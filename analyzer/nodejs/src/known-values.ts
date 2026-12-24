@@ -40,7 +40,7 @@ import { crossingPlace, pointerReads, type ReadPlace } from "./read-place.js";
 import { readRefSlot } from "./ref-slot.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { resolveRefIn, type ExternalSchemaResolver } from "./schema-compat.js";
-import { schemaDefaults } from "./schema-defaults.js";
+import { finishedFill, schemaDefaults } from "./schema-defaults.js";
 import { resolveReference, scopeReadAt, type ReferenceName } from "./scoped-name-resolver.js";
 import { pointerSegments } from "./text-slot.js";
 import { renderValuePath, type ValuePath } from "./value-schema-walk.js";
@@ -152,7 +152,8 @@ export function knownValuesHost(
 function filled(declaration: Record<string, any>, host: KnownValuesHost): Record<string, any> {
   const schema = host.schemaOf(declaration);
   if (!schema) return declaration;
-  return schemaDefaults(schema, { external: host.external }).fill(declaration) as Record<string, any>;
+  const defaults = schemaDefaults(schema, { external: host.external });
+  return finishedFill(() => defaults.fill(declaration), declaration) as Record<string, any>;
 }
 
 /**

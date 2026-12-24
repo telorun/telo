@@ -1,0 +1,19 @@
+# A resource nesting 101 levels deep outside any reference slot: one finding for the
+# whole resource, and nothing for the member of the wrong type beside it.
+kind: Telo.Application
+metadata: { name: DeepResourceApp, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Parcel }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-parcel?local_path=./rust#parcel"]
+schema:
+  type: object
+  properties: { weight: { type: integer }, tree: { $ref: "#/$defs/N" } }
+  $defs:
+    N: { anyOf: [{ const: 0 }, { type: array, items: { $ref: "#/$defs/N" } }] }
+---
+kind: Self.Parcel
+metadata: { name: parcel }
+weight: heavy
+tree: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]

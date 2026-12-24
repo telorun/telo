@@ -1,0 +1,104 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.CelEnvironment/OwnClock: /context/properties/clock must be equal to constant",
+      "data": {
+        "resource": {
+          "kind": "Telo.CelEnvironment",
+          "name": "OwnClock"
+        },
+        "filePath": "telo.yaml",
+        "path": "context.properties.clock",
+        "quotedPlace": [
+          {
+            "before": "Telo.CelEnvironment/OwnClock: ",
+            "after": " must be equal to constant",
+            "place": "context.properties.clock",
+            "from": 0,
+            "path": "context.properties.clock"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 16,
+          "character": 46
+        },
+        "end": {
+          "line": 16,
+          "character": 62
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.CelEnvironment/KernelName: /context/properties/secrets is not allowed here",
+      "data": {
+        "resource": {
+          "kind": "Telo.CelEnvironment",
+          "name": "KernelName"
+        },
+        "filePath": "telo.yaml",
+        "path": "context.properties.secrets",
+        "quotedPlace": [
+          {
+            "before": "Telo.CelEnvironment/KernelName: ",
+            "after": " is not allowed here",
+            "place": "context.properties.secrets",
+            "from": 0,
+            "path": "context.properties.secrets"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 20,
+          "character": 48
+        },
+        "end": {
+          "line": 20,
+          "character": 64
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.CelEnvironment/UnknownLibrary: /libraries must NOT have additional properties ('acme' is not allowed)",
+      "data": {
+        "resource": {
+          "kind": "Telo.CelEnvironment",
+          "name": "UnknownLibrary"
+        },
+        "filePath": "telo.yaml",
+        "path": "libraries",
+        "quotedPlace": [
+          {
+            "before": "Telo.CelEnvironment/UnknownLibrary: ",
+            "after": " must NOT have additional properties ('acme' is not allowed)",
+            "place": "libraries",
+            "from": 0,
+            "path": "libraries"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 24,
+          "character": 11
+        },
+        "end": {
+          "line": 24,
+          "character": 22
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Telo.CelEnvironment/OwnClock: /context/properties/clock must be equal to constant\n  [SCHEMA_VIOLATION] Telo.CelEnvironment/KernelName: /context/properties/secrets is not allowed here\n  [SCHEMA_VIOLATION] Telo.CelEnvironment/UnknownLibrary: /libraries must NOT have additional properties ('acme' is not allowed)"
+}

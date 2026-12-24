@@ -1,4 +1,4 @@
-import { appendConcreteKey, type ResourceDefinition } from "@telorun/sdk";
+import { appendConcreteKey, opaqueSchemaView, type ResourceDefinition } from "@telorun/sdk";
 import type { CelEnvironment } from "@telorun/cel";
 import { listRequests } from "./declaration-requests.js";
 import { isKindDocument } from "./kind-declaration.js";
@@ -298,7 +298,7 @@ const validateAbstractThrows = (value: unknown) => {
   abstractThrowsHost ??= createAjv();
   const validate = (abstractThrowsValidator ??= abstractThrowsHost.compile(abstractThrowsSchema()));
   return withinValueDepth(value, () =>
-    validate(value) ? finishedValidation([]) : judgedSchemaIssues(abstractThrowsHost!, validate.errors, value, validate.schema as object),
+    validate(opaqueSchemaView(value)) ? finishedValidation([]) : judgedSchemaIssues(abstractThrowsHost!, validate.errors, value, validate.schema as object),
   );
 };
 

@@ -1,0 +1,27 @@
+# A computed value stands in as the type its slot asks, so nothing is reported for it;
+# a tag that always builds text is text wherever it is written.
+kind: Telo.Application
+metadata: { name: ComputedApp, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Parcel }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-parcel?local_path=./rust#parcel"]
+schema:
+  type: object
+  properties:
+    weight: { type: integer, minimum: 1, x-telo-eval: compile }
+    label: { type: string, x-telo-eval: compile }
+    size: { anyOf: [{ type: integer }, { type: boolean }], x-telo-eval: compile }
+---
+kind: Self.Parcel
+metadata: { name: computed }
+weight: !cel "1 + 1"
+label: !cel "'a' + 'b'"
+size: !cel "2 + 2"
+---
+kind: Self.Parcel
+metadata: { name: text }
+weight: !interpolate "${{ 1 + 1 }}"
+label: !interpolate "n ${{ 1 + 1 }}"
+size: !interpolate "${{ 2 + 2 }}"

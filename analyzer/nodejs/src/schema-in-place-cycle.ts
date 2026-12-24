@@ -83,8 +83,9 @@ export interface WrittenReference {
   readonly ref: string;
 }
 
-/** Every reference `document` writes, at any keyword, in written order. */
-export function writtenReferences(document: unknown): WrittenReference[] {
+/** Every reference `document` writes at or beneath `pointer`, at any keyword, in
+ *  written order. */
+export function writtenReferences(document: unknown, pointer = "#"): WrittenReference[] {
   const out: WrittenReference[] = [];
   const visit = (node: unknown, at: string): void => {
     if (Array.isArray(node)) {
@@ -98,7 +99,7 @@ export function writtenReferences(document: unknown): WrittenReference[] {
       visit(child, `${at}/${escapeSegment(key)}`);
     }
   };
-  visit(document, "#");
+  visit(nodeAt(document, pointer), pointer);
   return out;
 }
 
@@ -175,8 +176,8 @@ class PlainGraph {
   private readonly successorMemo = new Map<string, { node: Node; hop: InPlaceHop }[]>();
   constructor(private readonly graph: InPlaceGraph) {}
 
-  nodesOf(document: string): Node[] {
-    return writtenReferences(this.graph.documentOf(document)).map(({ at, ref }) => ({
+  nodesOf(document: string, pointer = "#"): Node[] {
+    return writtenReferences(this.graph.documentOf(document), pointer).map(({ at, ref }) => ({
       key: nodeKey(document, at),
       document,
       at,
@@ -292,6 +293,51 @@ export class InPlaceCycleGuard {
     this.verdicts.set(schema, cyclic);
     return cyclic;
   }
+}
+
+const NODE_DOCUMENT = "\u0000node";
+/** Nodes already found to write no reference, which reach nothing. */
+const referenceFree = new WeakSet<object>();
+
+/**
+ * Whether `node`, written in the document `root`, reaches an in-place cycle
+ * through any keyword: {@link InPlaceCycleGuard.holds} asked of one node, so a
+ * cycle elsewhere in its document that it does not reach is not counted. Named
+ * documents are answered by `lookup`.
+ */
+export function reachesInPlaceCycle(node: Schema, root: Schema, lookup: (id: string) => unknown): boolean {
+  if (referenceFree.has(node)) return false;
+  const documents = new Map<string, unknown>([
+    [NODE_DOCUMENT, node],
+    [ROOT_DOCUMENT, root],
+  ]);
+  const documentOf = (id: string): unknown => {
+    if (!documents.has(id)) documents.set(id, lookup(id));
+    return documents.get(id);
+  };
+  const graph: InPlaceGraph = {
+    documentOf,
+    // A local reference of the node is read from the document it is written in.
+    targetOf: (ref, document) =>
+      lookupTarget(ref, document === NODE_DOCUMENT ? ROOT_DOCUMENT : document, (id) => documentOf(id) !== undefined),
+  };
+  const plain = new PlainGraph(graph);
+  const nodes = plain.nodesOf(NODE_DOCUMENT);
+  if (nodes.length === 0) {
+    referenceFree.add(node);
+    return false;
+  }
+  const read = new Set<string>();
+  // Grows as it is walked: what each reference names is read once.
+  for (const each of nodes) {
+    const target = graph.targetOf(each.ref, each.document);
+    if (!target) continue;
+    const key = nodeKey(target.document, target.pointer);
+    if (read.has(key)) continue;
+    read.add(key);
+    nodes.push(...plain.nodesOf(target.document, target.pointer));
+  }
+  return holdsCycle(nodes, plain);
 }
 
 /** Whether the reference graph over `nodes` holds a cycle: a depth-first walk

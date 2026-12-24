@@ -8,6 +8,10 @@
 //! A kind whose author chain holds a synthesized kind (a need type, a keyed translations
 //! declaration) has a schema this analysis does not derive — owed to 3e-20 and 3d-16 — so its
 //! effective schema is [`EffectiveSchema::NotDerived`], never an absent one.
+//!
+//! An effective schema keeps a root `$ref` to a named shape as written, where Node folds the shape
+//! into it: every reader here follows the reference, but the one needing the shape's keys at the
+//! root, which reads [`with_root_shape`].
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -18,6 +22,7 @@ use serde_json::Value;
 
 use crate::definition_kind_map::DefinitionKindMap;
 use crate::extends_resolution::{author_schema_chain, effective_author_schema, effective_status_schema, kind_role, published_own_fields, DefResolver};
+use crate::manifest_schemas::expanded_for_reach;
 use crate::role_roster::is_role;
 use crate::kind_declaration::{Definition, Synthesized, ABSTRACT_KIND};
 use crate::schema_projection::kind_projection_declarer;
@@ -110,7 +115,8 @@ impl DefinitionAncestry {
     pub fn effective_kind<'r, 'd>(&self, kinds: &'r DefinitionKindMap<'d>, kind: &str) -> Option<EffectiveKind<'r, 'd>> {
         let definition = kinds.resolve(kind)?;
         let resolve: &DefResolver<'_, 'r, 'd> = &|kind: &str| kinds.resolve(kind);
-        let schema_of = |link: &Definition<'d>| kinds.registered_schema_of(link);
+        // A shared fragment is folded as what it holds, as Node's loader hands it over.
+        let schema_of = |link: &Definition<'d>| kinds.registered_schema_of(link).map(|schema| expanded_for_reach(&schema));
         let chain = author_schema_chain(definition, resolve);
         let schema = if let Some(synthesized) = chain.iter().find_map(|link| link.synthesized()) {
             EffectiveSchema::NotDerived(synthesized)
@@ -209,6 +215,21 @@ impl DefinitionAncestry {
         }
         !self.ancestry_resolved(kinds, candidate)
     }
+}
+
+/// A schema whose root is a `$ref` to a named shape, read as the shape written in place, the
+/// root's other keys beside it. Any other schema as it is.
+pub fn with_root_shape(schema: Value, shape_of: &dyn Fn(&str) -> Option<Value>) -> Value {
+    let (Some(Value::Object(mut folded)), Value::Object(own)) = (root_shape_ref(&schema).and_then(shape_of), &schema) else { return schema };
+    folded.shift_remove("$id");
+    folded.shift_remove("$schema");
+    folded.extend(own.iter().filter(|(key, _)| *key != "$ref").map(|(key, value)| (key.clone(), value.clone())));
+    Value::Object(folded)
+}
+
+/// The named shape a schema's root is a `$ref` to, written canonical (`telo:<Module>/<Type>`).
+pub fn root_shape_ref(schema: &Value) -> Option<&str> {
+    schema.get("$ref")?.as_str().filter(|id| id.starts_with("telo:") && !id.contains('#'))
 }
 
 fn definitions_of<'m, 'd, 'k>(kinds: &'m DefinitionKindMap<'d>, keys: impl IntoIterator<Item = &'k String>) -> Vec<&'m Definition<'d>> {

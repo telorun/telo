@@ -54,6 +54,7 @@ import { isTaggedSentinel } from "@telorun/templating";
 import { decodePlainLiterals } from "./plain-literal-decoding.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { resolveRefIn, type ExternalSchemaResolver } from "./schema-compat.js";
+import { isValidationOverflow } from "./schema-validation.js";
 
 /** A schema node with the document its local references resolve against. */
 export interface SchemaPart {
@@ -82,6 +83,8 @@ export interface SchemaDefaultsOptions {
    *  leaves alone: answered by the caller — `fill` fills what it holds, `missing`
    *  is what the position holds where it holds nothing. Left as it is when absent. */
   readonly other?: (value: unknown, fill: (held: unknown) => unknown, missing: () => unknown) => unknown;
+  /** Told each default filled, with the keys of the member it fills. */
+  readonly filled?: (keys: readonly Key[], part: SchemaPart) => void;
   /** Each container copied, beside the one it copies. */
   readonly copied?: (copy: object, original: object) => void;
   /** How the `if` of `part` decides `value`, which stands at `keys` of the
@@ -118,6 +121,17 @@ export interface SchemaDefaults {
   missingAt(missing: readonly Key[], rest?: readonly Key[], path?: readonly unknown[]): unknown;
 }
 
+/** What `fill` answers, or `otherwise` where filling never ends: a default whose
+ *  own members fill it again, which the validation of the resource refuses. */
+export function finishedFill<T>(fill: () => T, otherwise: T): T {
+  try {
+    return fill();
+  } catch (error) {
+    if (isValidationOverflow(error)) return otherwise;
+    throw error;
+  }
+}
+
 /** A schema `default:` as a fresh value: a copy of what is written, its plain-encoded
  *  literals decoded against the node declaring it. */
 export function decodedSchemaDefault(
@@ -138,8 +152,22 @@ function isLeaf(value: unknown): boolean {
   return isCompiledValue(value) || isTaggedSentinel(value) || isResolvedReference(value);
 }
 
+/** The schema nodes whose visits of one value are under way, innermost first. */
+interface OpenNodes {
+  readonly schema: object;
+  readonly above: OpenNodes | undefined;
+}
+
+const isOpen = (schema: object, open: OpenNodes | undefined): boolean => {
+  for (let at = open; at; at = at.above) if (at.schema === schema) return true;
+  return false;
+};
+
 /** Where one visit stands. */
 interface Visit {
+  /** The nodes this value is being visited against. One met again beneath itself
+   *  closes an in-place cycle, refused where it is declared, and fills nothing. */
+  readonly open?: OpenNodes;
   /** Defaults being filled inside their own default, which never ends. */
   readonly filling: ReadonlySet<object>;
   /** Members a branch would fill hold `held`. */
@@ -152,7 +180,7 @@ interface Visit {
 }
 
 export function schemaDefaults(schema: Record<string, any>, options: SchemaDefaultsOptions = {}): SchemaDefaults {
-  const { external, admits = () => true, inPlace = false, other, copied, decide, reaches } = options;
+  const { external, admits = () => true, inPlace = false, other, filled, copied, decide, reaches } = options;
   const holds = "held" in options;
   const held = options.held;
   const leaf = (value: unknown): boolean =>
@@ -261,11 +289,14 @@ export function schemaDefaults(schema: Record<string, any>, options: SchemaDefau
 
   /** `value` filled against `part`, in the validator's order. */
   const visit = (value: unknown, part: SchemaPart, at: Visit): unknown => {
-    if (value === null || typeof value !== "object" || leaf(value)) return value;
+    if (value === null || typeof value !== "object" || leaf(value) || isOpen(part.schema, at.open)) return value;
     if (!at.trace && !fillsBeneath(part)) return value;
     if (!isContainer(value)) {
-      return other ? other(value, (inner) => visit(inner, part, { ...at, inPlace: false, trace: undefined }), () => undefined) : value;
+      return other
+        ? other(value, (inner) => visit(inner, part, { ...at, open: undefined, inPlace: false, trace: undefined }), () => undefined)
+        : value;
     }
+    const open: OpenNodes = { schema: part.schema, above: at.open };
     let out = value as Record<Key, unknown>;
     let owned = at.inPlace;
     const set = (key: Key, next: unknown) => {
@@ -279,7 +310,7 @@ export function schemaDefaults(schema: Record<string, any>, options: SchemaDefau
       out[key] = next;
     };
     const same = (p: SchemaPart, holding = at.holding) => {
-      const next = visit(out, p, { ...at, holding, inPlace: owned });
+      const next = visit(out, p, { ...at, open, holding, inPlace: owned });
       if (next !== out) {
         out = next as Record<Key, unknown>;
         owned = true;
@@ -297,8 +328,10 @@ export function schemaDefaults(schema: Record<string, any>, options: SchemaDefau
     const assign = (key: Key, child: SchemaPart) => {
       if (!fillsHere(child) || at.filling.has(child.schema)) return;
       const missing = () => (at.holding ? held : read(child));
-      if (out[key] === undefined) set(key, missing());
-      else if (other && isOther(out[key])) set(key, other(out[key], (inner) => inner, missing));
+      if (out[key] === undefined) {
+        set(key, missing());
+        if (!at.holding) filled?.([...at.keys, key], child);
+      } else if (other && isOther(out[key])) set(key, other(out[key], (inner) => inner, missing));
     };
 
     const target = referenced(part);

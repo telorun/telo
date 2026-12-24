@@ -17,7 +17,7 @@
  */
 import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
-import { EMITTED_STEP_MEMBER, schemaPattern } from "@telorun/sdk";
+import { EMITTED_STEP_MEMBER, opaqueSchemaView, schemaPattern } from "@telorun/sdk";
 import {
   expansionBody,
   expansionShapeCode,
@@ -638,7 +638,7 @@ function shapeProblems(
   if (nestsPastValueDepth(body)) return VALUE_DEPTH_EXCEEDED;
   let fits: boolean;
   try {
-    fits = validate(body);
+    fits = validate(opaqueSchemaView(body));
   } catch (error) {
     if (isValidationOverflow(error)) return VALIDATION_UNFINISHED;
     throw error;

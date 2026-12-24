@@ -1,299 +1,157 @@
 //! A `default:` at a slot whose value type is held as an instance, filled decoded before
 //! a validator fills defaults of its own. Mirrors `../../nodejs/src/value-type-defaults.ts`
-//! (`valueTypeDefaultFiller`, `decodedSchemaDefault`), the decoding walk of
-//! `plain-literal-decoding.ts` it runs a default through (`decodePlainLiterals`), and the
-//! members half of that file's `mapTextLeaves`, which the kernel builds a value of a type
+//! (`valueTypeDefaultFiller`'s test, whether a schema declares such a default), the decoding
+//! walk of `plain-literal-decoding.ts` a default is read through (`decodePlainLiterals`), and
+//! the members half of that file's `mapTextLeaves`, which the kernel builds a value of a type
 //! with members through.
 //!
-//! A validator writes a `default:` as the JSON it is, which the value type's assertion
-//! refuses (a duration's `"5s"` is text). So a default beneath a node that holds an
-//! instance is decoded first — through the value type's own encoding, or its integer
-//! form, or an object of its members — and written where the value leaves the key out.
+//! A validator writes a `default:` as the JSON it is, which the value type's assertion refuses
+//! (a duration's `"5s"` is text). So where a schema declares such a default at any position the
+//! one default rule fills (`schema_defaults.rs`), the rule fills every default of the value
+//! first, decoded, and the validator finds each member present — every one, so an `if` is judged
+//! on the value as the validator would have filled it. A schema declaring none is left to the
+//! validator whole.
 
-use std::collections::HashSet;
+use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};
+use telo_templating::is_tagged_sentinel;
 use telorun_cel_value::{CelHostValue, CelList, CelRecord, CelValue};
 use telorun_sdk_core::plain_encoding::{base64url, cel_duration, rfc3339, url_text, PLAIN_ENCODINGS};
 use telorun_sdk_core::value_type::{is_instance_slot, value_type_of};
 
 use crate::members_value_slot::{members_slot_of, settles_at, MembersSlot};
-use crate::schema_compat::{collect_properties, resolve_ref_in, select_union_branch, ExternalSchemaResolver};
+use crate::schema_compat::{collected_property, resolve_ref_in, select_union_branch, ExternalSchemaResolver};
+use crate::schema_defaults::{schema_defaults, SchemaDefaultsOptions, SchemaPart};
 use crate::schema_opaque_value::is_safe_integer;
+use crate::schema_reference::resolve_schema_reference;
 
+/// Whether `schema` declares a default of a value type held as an instance at a position the
+/// default rule fills — read once per schema, so a caller holding the answer pays nothing per
+/// value.
+pub fn declares_value_type_default(schema: &Value, external: Option<&ExternalSchemaResolver<'_>>) -> bool {
+    let answers = RefCell::new(HashMap::new());
+    let holds_instance = |part: SchemaPart<'_>| holds_instance(part, external, &answers);
+    schema_defaults(schema, SchemaDefaultsOptions { external, admits: Some(&holds_instance), ..Default::default() }).fills_any()
+}
+
+/// Whether a node's subtree holds a value type held as an instance, anywhere a decoding walk
+/// reaches: a default there has something to decode. Remembered per node in `answers`.
+fn holds_instance<'s: 'a, 'a>(
+    start: SchemaPart<'a>,
+    external: Option<&ExternalSchemaResolver<'s>>,
+    answers: &RefCell<HashMap<*const Value, bool>>,
+) -> bool {
+    if let Some(known) = answers.borrow().get(&(start.schema as *const Value)) {
+        return *known;
+    }
+    let mut seen: HashSet<*const Value> = HashSet::new();
+    let mut pending = vec![start];
+    let mut reached = false;
+    while let Some(part) = pending.pop().filter(|_| !reached) {
+        if !seen.insert(part.schema) {
+            continue;
+        }
+        if let Some(answered) = answers.borrow().get(&(part.schema as *const Value)) {
+            reached = *answered;
+            continue;
+        }
+        let s = part.schema;
+        if is_instance_slot(s) {
+            reached = true;
+            continue;
+        }
+        let maps = ["properties", "patternProperties", "dependencies"].iter().filter_map(|key| s.get(key)?.as_object()).flat_map(Map::values);
+        let lists = ["items", "allOf", "anyOf", "oneOf"].iter().filter_map(|key| s.get(key)?.as_array()).flatten();
+        let singles = ["items", "additionalItems", "additionalProperties", "then", "else"].iter().filter_map(|key| s.get(key));
+        pending.extend(maps.chain(lists).chain(singles).filter(|child| child.is_object()).map(|schema| SchemaPart { schema, root: part.root }));
+        let (schema, root) = resolve_ref_in(s, part.root, external);
+        if !std::ptr::eq(schema, s) {
+            pending.push(SchemaPart { schema, root });
+        }
+    }
+    answers.borrow_mut().insert(start.schema, reached);
+    reached
+}
+
+/// A schema node with the document its references resolve against; owned where a union's branch
+/// was merged over its shared base.
 #[derive(Clone)]
-struct Part {
-    schema: Value,
-    root: Value,
+pub(crate) struct Part<'a> {
+    pub(crate) schema: Cow<'a, Value>,
+    pub(crate) root: &'a Value,
 }
 
-fn is_schema_object(node: &Value) -> bool {
-    node.is_object()
-}
-
-fn resolved(schema: &Value, root: &Value, external: Option<&ExternalSchemaResolver<'_>>) -> Part {
-    let (schema, root) = resolve_ref_in(schema, root, external);
-    Part { schema: schema.clone(), root: root.clone() }
-}
-
-/// `expand`: a node with every `$ref` and `allOf` member it reaches.
-fn expand(start: &Part, external: Option<&ExternalSchemaResolver<'_>>) -> Vec<Part> {
-    let mut parts: Vec<Part> = Vec::new();
-    let mut seen: Vec<Value> = Vec::new();
-    let mut pending = vec![start.clone()];
-    while let Some(part) = pending.pop() {
-        if seen.contains(&part.schema) {
-            continue;
-        }
-        seen.push(part.schema.clone());
-        let mut next = Vec::new();
-        if part.schema.get("$ref").is_some_and(Value::is_string) {
-            let target = resolved(&part.schema, &part.root, external);
-            if target.schema != part.schema {
-                next.push(target);
-            }
-        }
-        for member in part.schema.get("allOf").and_then(Value::as_array).into_iter().flatten() {
-            if is_schema_object(member) {
-                next.push(Part { schema: member.clone(), root: part.root.clone() });
-            }
-        }
-        parts.push(part);
-        // Depth first, in written order, as the Node visit recurses.
-        pending.extend(next.into_iter().rev());
+impl<'a> Part<'a> {
+    pub(crate) fn of(schema: &'a Value, root: &'a Value) -> Self {
+        Self { schema: Cow::Borrowed(schema), root }
     }
-    parts
 }
 
-/// Whether `step` finds what it looks for anywhere reachable from `start`.
-fn reachable(start: &Part, step: &dyn Fn(&Part) -> (bool, Vec<Part>)) -> bool {
-    let mut seen: HashSet<String> = HashSet::new();
-    let mut pending = vec![start.clone()];
-    while let Some(part) = pending.pop() {
-        if !seen.insert(part.schema.to_string()) {
-            continue;
+/// `schema` with the reference it is followed, a node of its document kept a borrow of it.
+fn entered<'s: 'a, 'a>(schema: Cow<'a, Value>, root: &'a Value, external: Option<&ExternalSchemaResolver<'s>>) -> Part<'a> {
+    match schema {
+        Cow::Borrowed(schema) => {
+            let (schema, root) = resolve_ref_in(schema, root, external);
+            Part::of(schema, root)
         }
-        let (found, next) = step(&part);
-        if found {
-            return true;
-        }
-        pending.extend(next);
-    }
-    false
-}
-
-fn holds_instance(part: &Part, external: Option<&ExternalSchemaResolver<'_>>) -> bool {
-    reachable(part, &|part| {
-        let s = &part.schema;
-        let mut children: Vec<&Value> = Vec::new();
-        for key in ["properties", "patternProperties"] {
-            if let Some(map) = s.get(key).and_then(Value::as_object) {
-                children.extend(map.values());
+        Cow::Owned(schema) => {
+            let lookup = |id: &str| external.and_then(|resolve| resolve(id));
+            let target = schema.get("$ref").and_then(Value::as_str).and_then(|reference| resolve_schema_reference(reference, Some(root), Some(&lookup)));
+            match target {
+                Some((schema, root)) => Part::of(schema, root),
+                None => Part { schema: Cow::Owned(schema), root },
             }
         }
-        children.extend(s.get("items"));
-        children.extend(s.get("additionalProperties"));
-        for key in ["allOf", "anyOf", "oneOf"] {
-            children.extend(s.get(key).and_then(Value::as_array).into_iter().flatten());
-        }
-        let mut next: Vec<Part> = children.into_iter().filter(|c| is_schema_object(c)).map(|c| Part { schema: c.clone(), root: part.root.clone() }).collect();
-        if s.get("$ref").is_some_and(Value::is_string) {
-            let target = resolved(s, &part.root, external);
-            if target.schema != *s {
-                next.push(target);
-            }
-        }
-        (is_instance_slot(s), next)
-    })
+    }
 }
 
-fn fills_beneath(part: &Part, external: Option<&ExternalSchemaResolver<'_>>) -> bool {
-    reachable(part, &|part| {
-        let mut next = Vec::new();
-        let mut found = false;
-        for expanded in expand(part, external) {
-            for child in expanded.schema.get("properties").and_then(Value::as_object).into_iter().flat_map(Map::values) {
-                if !is_schema_object(child) {
-                    continue;
-                }
-                let at = Part { schema: child.clone(), root: expanded.root.clone() };
-                if child.get("default").is_some() && holds_instance(&at, external) {
-                    found = true;
-                }
-                next.push(at);
-            }
-            if let Some(items) = expanded.schema.get("items").filter(|i| is_schema_object(i)) {
-                next.push(Part { schema: items.clone(), root: expanded.root.clone() });
-            }
+pub(crate) fn expand_for<'s: 'a, 'a>(node: &Value, raw: &'a Part<'_>, external: Option<&ExternalSchemaResolver<'s>>) -> Vec<Part<'a>> {
+    let (schema, root) = resolve_ref_in(&raw.schema, raw.root, external);
+    let here = entered(select_union_branch(schema, node, root, external), root, external);
+    let mut met = vec![Part::of(schema, root), here.clone()];
+    conjuncts(here.clone(), node, external, &mut met).unwrap_or_else(|| vec![here])
+}
+
+/// Whether two parts are one schema node of one document; a merged branch is told by its content.
+fn same_node(a: &Part<'_>, b: &Part<'_>) -> bool {
+    std::ptr::eq(a.root, b.root)
+        && match (&a.schema, &b.schema) {
+            (Cow::Borrowed(a), Cow::Borrowed(b)) => std::ptr::eq(*a, *b),
+            (a, b) => a == b,
         }
-        (found, next)
-    })
 }
 
-/// `value` with every absent key whose slot holds an instance and declares a `default:`
-/// filled with that default decoded, or `None` when the schema has no such default.
-pub fn fill_value_type_defaults(value: &CelValue, schema: &Value, external: Option<&ExternalSchemaResolver<'_>>) -> Option<CelValue> {
-    let top = Part { schema: schema.clone(), root: schema.clone() };
-    if !fills_beneath(&top, external) {
-        return None;
-    }
-    Some(fill(value, &top, external))
-}
-
-/// `fill`: `value` with each default beneath `part` written in. Node's walk recurses into
-/// each list item and record member a default lies beneath; this one keeps a frame per
-/// container on the heap, so no depth of value reaches the native stack.
-fn fill(value: &CelValue, part: &Part, external: Option<&ExternalSchemaResolver<'_>>) -> CelValue {
-    enum Holding {
-        List { items: Vec<CelValue>, filled: Vec<CelValue> },
-        Record(CelRecord),
-    }
-    /// A container being filled: the parts its node expands to, the part being applied,
-    /// and — while a child is being filled — the child's part.
-    struct Frame {
-        holding: Holding,
-        parts: Vec<Part>,
-        part: usize,
-        keys: Option<Vec<String>>,
-        index: usize,
-        child: Option<Part>,
-    }
-    let open = |value: &CelValue, part: &Part| -> Result<Frame, CelValue> {
-        let holding = match value {
-            CelValue::List(items) => Holding::List { items: items.iter().cloned().collect(), filled: Vec::new() },
-            CelValue::Record(record) => Holding::Record(record.clone()),
-            other => return Err(other.clone()),
-        };
-        Ok(Frame { holding, parts: expand(part, external), part: 0, keys: None, index: 0, child: None })
+/// `schemaConjuncts`: a node and each `allOf` member, recursively, every member read in its
+/// parent's context through its references and union — or `None` when a member cannot be read.
+/// One of `met`, those read at this value already, says nothing more of it: what ends the reading
+/// of a schema recursing in place, refused where it is declared.
+fn conjuncts<'s: 'a, 'a>(part: Part<'a>, node: &Value, external: Option<&ExternalSchemaResolver<'s>>, met: &mut Vec<Part<'a>>) -> Option<Vec<Part<'a>>> {
+    let root = part.root;
+    let members: Vec<Cow<'a, Value>> = match &part.schema {
+        Cow::Borrowed(schema) => schema.get("allOf").and_then(Value::as_array).into_iter().flatten().map(Cow::Borrowed).collect(),
+        Cow::Owned(schema) => schema.get("allOf").and_then(Value::as_array).into_iter().flatten().cloned().map(Cow::Owned).collect(),
     };
-    let mut frames = match open(value, part) {
-        Ok(frame) => vec![frame],
-        Err(leaf) => return leaf,
-    };
-    let mut answer: Option<CelValue> = None;
-    loop {
-        let Frame { holding, parts, part, keys, index, child } = frames.last_mut().expect("a container being filled");
-        // The next child to fill under `child`, or the container filled.
-        let next: Result<CelValue, CelValue> = match holding {
-            Holding::List { items, filled } => loop {
-                if let Some(done) = answer.take() {
-                    filled.push(done);
-                    *index += 1;
-                }
-                if child.is_none() {
-                    let Some(expanded) = parts.get(*part) else { break Err(CelValue::List(std::mem::take(items).into_iter().collect::<CelList>())) };
-                    let at = expanded
-                        .schema
-                        .get("items")
-                        .filter(|i| is_schema_object(i))
-                        .map(|schema| Part { schema: schema.clone(), root: expanded.root.clone() })
-                        .filter(|at| fills_beneath(at, external));
-                    match at {
-                        Some(at) => {
-                            *child = Some(at);
-                            *index = 0;
-                            filled.clear();
-                        }
-                        None => {
-                            *part += 1;
-                            continue;
-                        }
-                    }
-                }
-                match items.get(*index) {
-                    Some(item) => break Ok(item.clone()),
-                    None => {
-                        *items = std::mem::take(filled);
-                        *child = None;
-                        *part += 1;
-                    }
-                }
-            },
-            Holding::Record(record) => loop {
-                if let Some(done) = answer.take() {
-                    let key = &keys.as_ref().expect("the keys being filled")[*index];
-                    record.insert(key.as_str(), done);
-                    *child = None;
-                    *index += 1;
-                }
-                let Some(expanded) = parts.get(*part) else { break Err(CelValue::Record(std::mem::take(record))) };
-                let Some(properties) = expanded.schema.get("properties").and_then(Value::as_object) else {
-                    *part += 1;
-                    continue;
-                };
-                let names = keys.get_or_insert_with(|| properties.keys().cloned().collect());
-                let Some(key) = names.get(*index) else {
-                    *keys = None;
-                    *index = 0;
-                    *part += 1;
-                    continue;
-                };
-                let schema = &properties[key.as_str()];
-                if !is_schema_object(schema) {
-                    *index += 1;
-                    continue;
-                }
-                let at = Part { schema: schema.clone(), root: expanded.root.clone() };
-                if record.get(key).is_none() && schema.get("default").is_some() && holds_instance(&at, external) {
-                    record.insert(key.as_str(), decoded_schema_default(schema, external, &expanded.root));
-                }
-                if let Some(held) = record.get(key).cloned() {
-                    if fills_beneath(&at, external) {
-                        *child = Some(at);
-                        break Ok(held);
-                    }
-                }
-                *index += 1;
-            },
-        };
-        match next {
-            Ok(value) => {
-                let at = frames.last().and_then(|frame| frame.child.as_ref()).expect("the child's part");
-                match open(&value, at) {
-                    Ok(frame) => frames.push(frame),
-                    Err(leaf) => answer = Some(leaf),
-                }
-            }
-            Err(filled) => {
-                frames.pop();
-                if frames.is_empty() {
-                    return filled;
-                }
-                answer = Some(filled);
-            }
-        }
-    }
-}
-
-/// `decodedSchemaDefault`: a node's `default:` read as its literal is.
-pub fn decoded_schema_default(node: &Value, external: Option<&ExternalSchemaResolver<'_>>, root: &Value) -> CelValue {
-    let written = node.get("default").cloned().unwrap_or(Value::Null);
-    decode_plain_literals(&written, &[Part { schema: node.clone(), root: root.clone() }], external)
-}
-
-fn expand_for(node: &Value, raw: &Part, external: Option<&ExternalSchemaResolver<'_>>) -> Vec<Part> {
-    let entered = resolved(&raw.schema, &raw.root, external);
-    let selected = select_union_branch(&entered.schema, node, &entered.root, external).into_owned();
-    let here = resolved(&selected, &entered.root, external);
-    conjuncts(&here, node, external).unwrap_or_else(|| vec![here])
-}
-
-/// `schemaConjuncts`: a node and each `allOf` member, recursively, every member read in
-/// its parent's context through its references and union — or `None` when a member
-/// cannot be read.
-fn conjuncts(part: &Part, node: &Value, external: Option<&ExternalSchemaResolver<'_>>) -> Option<Vec<Part>> {
-    let mut out = vec![part.clone()];
-    let Some(all) = part.schema.get("allOf").and_then(Value::as_array) else { return Some(out) };
-    for member in all {
+    let mut out = vec![part];
+    for member in members {
         if !member.is_object() {
             return None;
         }
-        let read = resolved(member, &part.root, external);
+        let read = entered(member, root, external);
         if read.schema.get("$ref").is_some_and(Value::is_string) {
             return None;
         }
-        let branch = select_union_branch(&read.schema, node, &read.root, external).into_owned();
-        out.extend(conjuncts(&resolved(&branch, &read.root, external), node, external)?);
+        if met.iter().any(|known| same_node(known, &read)) {
+            continue;
+        }
+        met.push(read.clone());
+        let branch = match read.schema {
+            Cow::Borrowed(schema) => select_union_branch(schema, node, read.root, external),
+            Cow::Owned(schema) => Cow::Owned(select_union_branch(&schema, node, read.root, external).into_owned()),
+        };
+        out.extend(conjuncts(entered(branch, read.root, external), node, external, met)?);
     }
     Some(out)
 }
@@ -335,20 +193,53 @@ fn compose_members(schema: &Value, record: &Map<String, Value>) -> Option<CelVal
 }
 
 /// `decodePlainLiterals(value, schema)`: a written literal with every leaf at an instance
-/// slot decoded, read against `schema` as its own root.
+/// slot decoded, a tagged value left as written, read against `schema` as its own root.
 pub fn decode_plain_literal(value: &Value, schema: &Value) -> CelValue {
-    decode_plain_literals(value, &[Part { schema: schema.clone(), root: schema.clone() }], None)
+    decode_plain_literal_in(value, schema, schema, None)
 }
 
 /// [`decode_plain_literal`], a reference out of `schema` read through `external`.
 pub fn decode_plain_literal_with(value: &Value, schema: &Value, external: &ExternalSchemaResolver<'_>) -> CelValue {
-    decode_plain_literals(value, &[Part { schema: schema.clone(), root: schema.clone() }], Some(external))
+    decode_plain_literal_in(value, schema, schema, Some(external))
 }
 
-/// `decodePlainLiterals`: a written literal with every leaf at an instance slot decoded.
-fn decode_plain_literals(node: &Value, raw: &[Part], external: Option<&ExternalSchemaResolver<'_>>) -> CelValue {
-    let parts: Vec<Part> = raw.iter().flat_map(|part| expand_for(node, part, external)).collect();
-    let slot = parts.iter().find(|part| value_type_of(&part.schema).is_some()).or(parts.first()).cloned().unwrap_or(Part { schema: Value::Object(Map::new()), root: Value::Null });
+/// `decodePlainLiterals`: a written literal with every leaf at an instance slot decoded,
+/// `schema`'s own references resolving in `root`.
+pub(crate) fn decode_plain_literal_in(value: &Value, schema: &Value, root: &Value, external: Option<&ExternalSchemaResolver<'_>>) -> CelValue {
+    decode_plain_literals(value, &[Part::of(schema, root)], external)
+}
+
+const NOTHING: &Value = &Value::Null;
+
+/// The part saying what the value IS — a value type's — else the first.
+pub(crate) fn slot_of<'p, 'a>(parts: &'p [Part<'a>]) -> &'p Part<'a> {
+    parts.iter().find(|part| value_type_of(&part.schema).is_some()).unwrap_or(&parts[0])
+}
+
+/// What `parts` say of a list's items; nothing, where none says it.
+pub(crate) fn item_parts<'p>(parts: &'p [Part<'_>]) -> Vec<Part<'p>> {
+    let mut each: Vec<Part<'p>> =
+        parts.iter().filter_map(|part| Some(Part::of(part.schema.get("items").filter(|items| items.is_object())?, part.root))).collect();
+    if each.is_empty() {
+        each.push(Part::of(NOTHING, slot_of(parts).root));
+    }
+    each
+}
+
+/// What `parts` say of the member `key`.
+pub(crate) fn member_parts<'p>(parts: &'p [Part<'_>], key: &str) -> Vec<Part<'p>> {
+    parts
+        .iter()
+        .filter_map(|part| {
+            let additional = || part.schema.get("additionalProperties").filter(|additional| additional.is_object()).map(Cow::Borrowed);
+            Some(Part { schema: collected_property(&part.schema, key).or_else(additional)?, root: part.root })
+        })
+        .collect()
+}
+
+fn decode_plain_literals(node: &Value, raw: &[Part<'_>], external: Option<&ExternalSchemaResolver<'_>>) -> CelValue {
+    let parts: Vec<Part<'_>> = raw.iter().flat_map(|part| expand_for(node, part, external)).collect();
+    let slot = slot_of(&parts);
     match node {
         Value::String(text) => return decode_text(&slot.schema, text),
         Value::Number(n) => return decode_integer(&slot.schema, n.as_f64().unwrap_or(f64::NAN)),
@@ -356,19 +247,13 @@ fn decode_plain_literals(node: &Value, raw: &[Part], external: Option<&ExternalS
         Value::Bool(b) => return CelValue::Bool(*b),
         _ => {}
     }
-    if parts.iter().any(|part| part.schema.get("x-telo-ref").is_some()) {
+    // A reference slot holds a reference, and a tagged value is no literal.
+    if parts.iter().any(|part| part.schema.get("x-telo-ref").is_some()) || is_tagged_sentinel(node) {
         return plain(node);
     }
     match node {
         Value::Array(items) => {
-            let mut each: Vec<Part> = parts
-                .iter()
-                .filter(|part| part.schema.get("items").is_some_and(Value::is_object))
-                .map(|part| Part { schema: part.schema["items"].clone(), root: part.root.clone() })
-                .collect();
-            if each.is_empty() {
-                each.push(Part { schema: Value::Object(Map::new()), root: slot.root.clone() });
-            }
+            let each = item_parts(&parts);
             CelValue::List(items.iter().map(|item| decode_plain_literals(item, &each, external)).collect::<CelList>())
         }
         Value::Object(entries) => {
@@ -377,14 +262,7 @@ fn decode_plain_literals(node: &Value, raw: &[Part], external: Option<&ExternalS
             }
             let mut record = CelRecord::new();
             for (key, item) in entries {
-                let children: Vec<Part> = parts
-                    .iter()
-                    .filter_map(|part| {
-                        let additional = part.schema.get("additionalProperties").filter(|a| a.is_object()).cloned();
-                        let child = collect_properties(&part.schema).get(key).cloned().or(additional)?;
-                        Some(Part { schema: child, root: part.root.clone() })
-                    })
-                    .collect();
+                let children = member_parts(&parts, key);
                 let value = if children.is_empty() { plain(item) } else { decode_plain_literals(item, &children, external) };
                 record.insert(key.as_str(), value);
             }
@@ -405,18 +283,18 @@ pub fn map_members_slots(
     schema: &Value,
     settle: &mut dyn FnMut(&Value, &MembersSlot, &CelValue, &str) -> CelValue,
 ) -> CelValue {
-    walk_members(written, value, &[Part { schema: schema.clone(), root: schema.clone() }], "", settle)
+    walk_members(written, value, &[Part::of(schema, schema)], "", settle)
 }
 
 fn walk_members(
     written: &Value,
     value: &CelValue,
-    raw: &[Part],
+    raw: &[Part<'_>],
     pointer: &str,
     settle: &mut dyn FnMut(&Value, &MembersSlot, &CelValue, &str) -> CelValue,
 ) -> CelValue {
-    let parts: Vec<Part> = raw.iter().flat_map(|part| expand_for(written, part, None)).collect();
-    let Some(slot) = parts.iter().find(|part| value_type_of(&part.schema).is_some()).or(parts.first()) else { return value.clone() };
+    let parts: Vec<Part<'_>> = raw.iter().flat_map(|part| expand_for(written, part, None)).collect();
+    let slot = slot_of(&parts);
     if let Some(members) = members_slot_of(&slot.schema).filter(|members| settles_at(members, value)) {
         return settle(&slot.schema, &members, value, pointer);
     }
@@ -425,14 +303,7 @@ fn walk_members(
     }
     match value {
         CelValue::List(items) => {
-            let mut each: Vec<Part> = parts
-                .iter()
-                .filter(|part| part.schema.get("items").is_some_and(Value::is_object))
-                .map(|part| Part { schema: part.schema["items"].clone(), root: part.root.clone() })
-                .collect();
-            if each.is_empty() {
-                each.push(Part { schema: Value::Object(Map::new()), root: slot.root.clone() });
-            }
+            let each = item_parts(&parts);
             let held = written.as_array();
             CelValue::List(
                 items
@@ -448,14 +319,7 @@ fn walk_members(
         CelValue::Record(record) => {
             let mut out = record.clone();
             for (key, item) in record.iter() {
-                let children: Vec<Part> = parts
-                    .iter()
-                    .filter_map(|part| {
-                        let additional = part.schema.get("additionalProperties").filter(|a| a.is_object()).cloned();
-                        let child = collect_properties(&part.schema).get(key).cloned().or(additional)?;
-                        Some(Part { schema: child, root: part.root.clone() })
-                    })
-                    .collect();
+                let children = member_parts(&parts, key);
                 if children.is_empty() {
                     continue;
                 }
@@ -470,7 +334,7 @@ fn walk_members(
 }
 
 /// A JSON literal as the plain value JavaScript holds: every number a double.
-fn plain(node: &Value) -> CelValue {
+pub(crate) fn plain(node: &Value) -> CelValue {
     match node {
         Value::Null => CelValue::Null,
         Value::Bool(b) => CelValue::Bool(*b),
@@ -483,6 +347,30 @@ fn plain(node: &Value) -> CelValue {
                 record.insert(k.as_str(), plain(v));
             }
             CelValue::Record(record)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// A schema recursing in place is refused where it is declared.
+    #[test]
+    fn a_literal_at_a_schema_recursing_in_place_is_read_by_each_node_once() {
+        let after = json!({ "properties": { "after": { "x-telo-type": "Telo.Duration" } } });
+        let referenced = json!({ "allOf": [{ "$ref": "#" }, after] });
+        // Each branch merged over its base is a node of its own, never met twice.
+        let merged = json!({
+            "type": "object",
+            "properties": { "after": { "x-telo-type": "Telo.Duration" } },
+            "allOf": [{ "type": "object", "oneOf": [{ "$ref": "#" }] }]
+        });
+        for schema in [referenced, merged] {
+            let CelValue::Record(value) = decode_plain_literal(&json!({ "after": "5s", "other": 1 }), &schema) else { panic!("a record") };
+            assert!(matches!(value.get("after"), Some(CelValue::Duration(_))), "{schema}");
+            assert!(value.get("other") == Some(&CelValue::Double(1.0)), "{schema}");
         }
     }
 }

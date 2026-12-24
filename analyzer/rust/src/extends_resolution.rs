@@ -5,10 +5,10 @@
 //! (`effectiveAuthorSchema`, the root-context, rule and text-keys joins included), the chain it
 //! folds (`authorSchemaChain`) and what a closed parent decides ([`effective_author_closure`]);
 //! the observed state folded along `extends` (`effectiveStatusSchema`) and the fields a merge-form
-//! delegating child publishes (`publishedOwnFields`), which the effective kind folds. Of the
-//! contract readers only the nearest declaration of a contract field is read
-//! ([`effective_contract_field`]); `textKeysDeclarer`, `inheritedRequiredFields`, the contract
-//! declarer and the contract-mapping readers have no reader here yet.
+//! delegating child publishes (`publishedOwnFields`), which the effective kind folds; and the
+//! parent's required fields such a child leaves on its own surface (`inheritedRequiredFields`). Of
+//! the contract readers only the nearest declaration of a contract field is read
+//! ([`effective_contract_field`]); `textKeysDeclarer`, the contract declarer and the contract-mapping readers have no reader here yet.
 
 use std::collections::HashSet;
 
@@ -195,6 +195,24 @@ pub fn effective_author_schema<'r, 'd>(
         Value::Object(merged)
     }
     fold(definition, resolve, schema_of, &mut HashSet::new())
+}
+
+/// The parent's required fields a merge-form child leaves on its own author surface: inherited, and
+/// not redeclared by the child. Empty for a child with `base:` and for a kind extending nothing.
+pub fn inherited_required_fields<'r, 'd>(
+    definition: &Definition<'d>,
+    resolve: &DefResolver<'_, 'r, 'd>,
+    schema_of: &dyn Fn(&Definition<'d>) -> Option<Value>,
+) -> Vec<String> {
+    if truthy(definition.document().get("base")) {
+        return Vec::new();
+    }
+    let Some(parent) = parent_by(definition, resolve) else { return Vec::new() };
+    let inherited = effective_author_schema(parent, resolve, schema_of);
+    let own = schema_of(definition);
+    let own = own.as_ref().and_then(|schema| schema.get("properties")).and_then(Value::as_object);
+    let required = inherited.get("required").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
+    required.filter(|field| own.is_none_or(|own| !own.contains_key(*field))).map(str::to_string).collect()
 }
 
 /// The definitions [`effective_author_schema`] folds into `definition`'s, the root-most first and

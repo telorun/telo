@@ -13,15 +13,18 @@ use std::rc::Rc;
 
 use serde_json::Value;
 use telo_analyzer::builtins::is_supported_role;
+use telo_analyzer::definition_reference_reach::ReachUnread;
 use telo_analyzer::role_roster::{entry_point_of, EntryPoint};
 use telo_analyzer::kind_spelling::print_kind;
 use telo_analyzer::schema_error_report::value_type_refusal_code;
 use telo_analyzer::schema_validation::{schema_nesting_exceeded_message, ValidationUnfinished, SCHEMA_NESTING_EXCEEDED};
 use telo_analyzer::runtime_code_of;
+use telo_analyzer::value_depth::{max_value_depth, nests_past_value_depth};
 
 use crate::controller_loader::ControllerLoader;
 use crate::controller_loaders::native_abi::host_vtable;
 use crate::controller_registry::Definition;
+use crate::controllers::module::module_references::{ModuleReach, OwnValues};
 use crate::error::KernelError;
 use crate::evaluation_context::ResourceInstance;
 use crate::host_paths::{refuse_mismatched_host_paths, refuse_relative_host_paths};
@@ -34,12 +37,13 @@ pub fn create_resource(
     name: &str,
     module: &str,
     loader: &ControllerLoader,
+    reach: &ModuleReach,
 ) -> Result<Rc<ResourceInstance>, KernelError> {
     refuse_unhosted_role(&definition, name)?;
 
     refuse_text_fields(&definition, name)?;
     refuse_relative_host_path_literals(&definition, manifest, name)?;
-    validate_against_kind_schema(&definition, manifest, name)?;
+    validate_against_kind_schema(&definition, manifest, name, reach)?;
     refuse_misplaced_host_paths(&definition, manifest, name)?;
 
     let contract = InvocationContract::resolve(&definition.manifest, manifest)?;
@@ -134,8 +138,8 @@ fn resource_label(definition: &Definition, manifest: &Value, name: &str) -> Stri
 
 /// A relative host path written in the document — what Node's load refuses as
 /// `HOST_PATH_RELATIVE` before anything is created, refused here before the schema,
-/// whose `x-telo-type` would otherwise word it, since this kernel's analysis has no
-/// host-path pass.
+/// whose `x-telo-type` would otherwise word it, since this kernel's analysis reads no
+/// host path a resource writes.
 fn refuse_relative_host_path_literals(definition: &Definition, manifest: &Value, name: &str) -> Result<(), KernelError> {
     let Some(schema) = definition.manifest.get("schema").filter(|_| definition.declares_host_path()) else {
         return Ok(());
@@ -155,11 +159,13 @@ fn refuse_misplaced_host_paths(definition: &Definition, manifest: &Value, name: 
 /// Check the document against the kind's author-facing schema, compiled once per kind by
 /// [`Definition::author_schema`], as Node's creation does: a copy validated, every literal
 /// at an instance slot decoded first; a value type's own refusal under its own code, naming
-/// the field and the reason, never the value.
+/// the field and the reason, never the value. Each value validated on its own is a leaf of the
+/// resource's depth; which ones those are matters only to a resource nested past the limit whole.
 fn validate_against_kind_schema(
     definition: &Definition,
     manifest: &Value,
     name: &str,
+    reach: &ModuleReach,
 ) -> Result<(), KernelError> {
     let written_kind = print_kind(&definition.kind, None, manifest.get("kind").and_then(Value::as_str));
     let refused = |reason: String| {
@@ -173,22 +179,41 @@ fn validate_against_kind_schema(
         Ok(None) => return Ok(()),
         Err(message) => return Err(refused(message)),
     };
-    let Err(refusal) = validator.check(&validator.decoded(manifest)) else { return Ok(()) };
+    let value = validator.decoded(manifest);
+    let own_values = if nests_past_value_depth(&value) { reach.own_values(manifest) } else { OwnValues::default() };
+    let Err(refusal) = validator.check_beside(&value, &own_values.positions) else { return Ok(()) };
     // A validation that could not finish holds no verdict on the resource.
     if refusal.issues.is_none() {
+        let label = resource_label(definition, manifest, name);
+        let unfinished = ValidationUnfinished::of(&refusal.message);
+        if let Some(why) = own_values.unread.filter(|_| unfinished == ValidationUnfinished::ValueDepth) {
+            return Err(unread_own_values(&label, &why));
+        }
         return Err(KernelError::new(
             runtime_code_of(SCHEMA_NESTING_EXCEEDED),
-            schema_nesting_exceeded_message(
-                &resource_label(definition, manifest, name),
-                "the resource",
-                ValidationUnfinished::of(&refusal.message),
-            ),
+            schema_nesting_exceeded_message(&label, "the resource", unfinished),
         ));
     }
     if let Some((issue, code)) = refusal.issues.iter().flatten().find_map(|issue| value_type_refusal_code(issue).map(|code| (issue, code))) {
         return Err(KernelError::new(format!("ERR_{code}"), format!("{}: {}", resource_label(definition, manifest, name), issue.message)));
     }
     Err(refused(refusal.message))
+}
+
+/// A resource nested past the limit whose reach this kernel cannot read: some value of it may be
+/// validated on its own, so whether the resource nests too deeply is not known.
+fn unread_own_values(label: &str, why: &ReachUnread) -> KernelError {
+    let reason = match why {
+        ReachUnread::SynthesizedKind(_) => "its kind's schema reaches a kind whose schema this kernel does not derive",
+        ReachUnread::Shape(_) => "its kind's schema reaches a named shape this kernel does not read",
+    };
+    KernelError::new(
+        "ERR_UNSUPPORTED_MANIFEST_FEATURE",
+        format!(
+            "`{label}`: nests past the {} levels a validation follows, and this kernel cannot tell which of its values are validated on their own: {reason}",
+            max_value_depth()
+        ),
+    )
 }
 
 #[cfg(test)]

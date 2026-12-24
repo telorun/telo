@@ -1,0 +1,38 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Timer (OpaqueValueApp.Timer)/both: /interval must match exactly one schema in oneOf",
+      "data": {
+        "resource": {
+          "kind": "Self.Timer",
+          "name": "both"
+        },
+        "filePath": "telo.yaml",
+        "path": "interval",
+        "quotedPlace": [
+          {
+            "before": "Self.Timer (OpaqueValueApp.Timer)/both: ",
+            "after": " must match exactly one schema in oneOf",
+            "place": "interval",
+            "from": 0,
+            "path": "interval"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 22,
+          "character": 10
+        },
+        "end": {
+          "line": 22,
+          "character": 12
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Self.Timer (OpaqueValueApp.Timer)/both: /interval must match exactly one schema in oneOf"
+}

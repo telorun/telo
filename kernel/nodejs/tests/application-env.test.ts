@@ -475,6 +475,28 @@ describe("resolveApplicationEnv", () => {
     ).toThrow(/port:/);
   });
 
+  it("refuses a value whose defaults fill themselves again without end, never quoting it", () => {
+    const growing = {
+      type: "object",
+      allOf: [{ properties: { a: { default: {} } } }, { properties: { a: { $ref: "#" } } }],
+    };
+    expect(() =>
+      resolveApplicationEnv(
+        { variables: { tree: { env: "TREE", ...growing } }, secrets: { key: { env: "KEY", ...growing } } },
+        { TREE: "{}", KEY: '{"token":"hush"}' },
+        buildValidator(), demandingEvery(),
+      ),
+    ).toThrow(
+      expect.objectContaining({
+        code: "ERR_MANIFEST_VALIDATION_FAILED",
+        message:
+          "Application input validation failed:\n" +
+          "  - tree: the value cannot be validated — validating it nests past what this engine can follow: nest it less deeply.\n" +
+          "  - key: the value cannot be validated — validating it nests past what this engine can follow: nest it less deeply.",
+      }),
+    );
+  });
+
   it("parses object env values from JSON", () => {
     const result = resolveApplicationEnv(
       {

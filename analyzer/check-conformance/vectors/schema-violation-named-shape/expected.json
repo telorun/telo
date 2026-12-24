@@ -1,0 +1,104 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Parcel (ShapedApp.Parcel)/parcel: /prices/1 must NOT have additional properties ('tax' is not allowed)",
+      "data": {
+        "resource": {
+          "kind": "Self.Parcel",
+          "name": "parcel"
+        },
+        "filePath": "telo.yaml",
+        "path": "prices[1]",
+        "quotedPlace": [
+          {
+            "before": "Self.Parcel (ShapedApp.Parcel)/parcel: ",
+            "after": " must NOT have additional properties ('tax' is not allowed)",
+            "place": "prices[1]",
+            "from": 0,
+            "path": "prices[1]"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 25,
+          "character": 4
+        },
+        "end": {
+          "line": 25,
+          "character": 25
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Parcel (ShapedApp.Parcel)/parcel: /prices/1/amount must be >= 1",
+      "data": {
+        "resource": {
+          "kind": "Self.Parcel",
+          "name": "parcel"
+        },
+        "filePath": "telo.yaml",
+        "path": "prices[1].amount",
+        "quotedPlace": [
+          {
+            "before": "Self.Parcel (ShapedApp.Parcel)/parcel: ",
+            "after": " must be >= 1",
+            "place": "prices[1].amount",
+            "from": 0,
+            "path": "prices[1].amount"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 25,
+          "character": 14
+        },
+        "end": {
+          "line": 25,
+          "character": 15
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Parcel (ShapedApp.Parcel)/parcel: /prices/1 is missing required property 'currency'",
+      "data": {
+        "resource": {
+          "kind": "Self.Parcel",
+          "name": "parcel"
+        },
+        "filePath": "telo.yaml",
+        "path": "prices[1].currency",
+        "quotedPlace": [
+          {
+            "before": "Self.Parcel (ShapedApp.Parcel)/parcel: ",
+            "after": " is missing required property 'currency'",
+            "place": "prices[1]",
+            "from": 0,
+            "path": "prices[1].currency"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 25,
+          "character": 4
+        },
+        "end": {
+          "line": 25,
+          "character": 25
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Self.Parcel (ShapedApp.Parcel)/parcel: /prices/1 must NOT have additional properties ('tax' is not allowed)\n  [SCHEMA_VIOLATION] Self.Parcel (ShapedApp.Parcel)/parcel: /prices/1 is missing required property 'currency'\n  [SCHEMA_VIOLATION] Self.Parcel (ShapedApp.Parcel)/parcel: /prices/1/amount must be >= 1"
+}

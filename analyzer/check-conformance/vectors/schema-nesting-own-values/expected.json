@@ -1,0 +1,38 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Parcel (OwnValuesApp.Parcel)/parcel: /weight must be integer",
+      "data": {
+        "resource": {
+          "kind": "Self.Parcel",
+          "name": "parcel"
+        },
+        "filePath": "telo.yaml",
+        "path": "weight",
+        "quotedPlace": [
+          {
+            "before": "Self.Parcel (OwnValuesApp.Parcel)/parcel: ",
+            "after": " must be integer",
+            "place": "weight",
+            "from": 0,
+            "path": "weight"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 25,
+          "character": 8
+        },
+        "end": {
+          "line": 25,
+          "character": 13
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Self.Parcel (OwnValuesApp.Parcel)/parcel: /weight must be integer"
+}

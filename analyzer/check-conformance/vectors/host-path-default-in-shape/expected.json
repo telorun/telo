@@ -1,0 +1,39 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "HOST_PATH_RELATIVE",
+      "source": "telo-analyzer",
+      "message": "Telo.JsonSchema/Site: default './site' at 'schema.properties.root.default' must be an absolute Telo.HostPath — a relative path names nothing fixed here. Write a file that ships with the module as !module-path <path>, or read a location on the host from a variable declared x-telo-type: Telo.HostPath, which resolves a relative value against the working directory. A named shape's default is resolved against nothing — drop it, so whatever supplies the value gives the path.",
+      "data": {
+        "resource": {
+          "kind": "Telo.JsonSchema",
+          "name": "Site"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.root.default",
+        "quotedPlace": [
+          {
+            "before": "Telo.JsonSchema/Site: default './site' at '",
+            "after": "' must be an absolute Telo.HostPath — a relative path names nothing fixed here. Write a file that ships with the module as !module-path <path>, or read a location on the host from a variable declared x-telo-type: Telo.HostPath, which resolves a relative value against the working directory. A named shape's default is resolved against nothing — drop it, so whatever supplies the value gives the path.",
+            "place": "schema.properties.root.default",
+            "from": 0,
+            "path": "schema.properties.root.default",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 11,
+          "character": 75
+        },
+        "end": {
+          "line": 11,
+          "character": 81
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [HOST_PATH_RELATIVE] Telo.JsonSchema/Site: default './site' at 'schema.properties.root.default' must be an absolute Telo.HostPath — a relative path names nothing fixed here. Write a file that ships with the module as !module-path <path>, or read a location on the host from a variable declared x-telo-type: Telo.HostPath, which resolves a relative value against the working directory. A named shape's default is resolved against nothing — drop it, so whatever supplies the value gives the path."
+}

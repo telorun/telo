@@ -1,10 +1,10 @@
 //! The kind-document stages. Mirrors `KIND_STAGES` / `kindDocumentFindings` of
 //! `../../nodejs/src/document-findings.ts` over the stages this analyzer has, in Node's
-//! order: `schemaCompile`, `schemaInPlaceCycle`, `extends`, `kindImplementation`, `kindAnnotations`
-//! (its co-referrer, sibling-annotation and `passes` findings). A kind document never varies, so
-//! each stage runs once. Node's other stages — `kindHostPathDefaults`, `controllerSelectors`, `baseMapping`,
-//! `bodyReferenceForms`, `kindMetadata`, `kindContracts`, `callableKinds` — have no twin here,
-//! and the module-document stages stay where the analysis runs them; the named-shape lookup they
+//! order: `kindHostPathDefaults`, `schemaCompile`, `schemaInPlaceCycle`, `extends`,
+//! `baseMapping`, `kindImplementation`, `kindAnnotations` (its co-referrer, sibling-annotation and
+//! `passes` findings). A kind document never varies, so each stage runs once. Node's other
+//! stages — `controllerSelectors`, `bodyReferenceForms`, `kindMetadata`, `kindContracts`,
+//! `callableKinds` — have no twin here, and the module-document stages stay where the analysis runs them; the named-shape lookup they
 //! read (`inputShapeLookup`) is here.
 
 use std::cell::RefCell;
@@ -22,7 +22,10 @@ use crate::named_shape_reader::{NamedShapeReader, ShapeAnswer};
 use crate::schema_compile_findings::schema_compile_findings;
 use crate::schema_in_place_cycle_findings::schema_in_place_cycle_findings;
 use crate::types::AnalysisDiagnostic;
+use crate::validate_base_mapping::validate_base_mapping;
 use crate::validate_extends::{validate_extends, KindDocument};
+use crate::validate_host_path_defaults::kind_host_path_default_findings;
+use crate::validate_input_defaults::InputDefaultsScope;
 use crate::validate_kind_implementation::validate_kind_implementation;
 
 /// What the kind stages read.
@@ -41,9 +44,12 @@ pub struct KindDocumentScope<'s, 'g, 'd> {
 /// What every kind document of `kinds` finds, each stage run once, in Node's order.
 /// `plane` is every kind document of the declaration plane, the schema stages' documents.
 pub fn kind_document_findings(graph: &LoadedGraph, kinds: &[KindDocument], plane: &[KindDocument], scope: &KindDocumentScope) -> Vec<AnalysisDiagnostic> {
-    let mut found = schema_compile_findings(plane, scope);
+    let inputs = InputDefaultsScope { aliases: scope.aliases, aliases_by_module: scope.aliases_by_module, root_modules: scope.root_modules };
+    let mut found = kind_host_path_default_findings(kinds, scope.shapes, &inputs, &input_shape_lookup(scope.shapes));
+    found.extend(schema_compile_findings(graph, plane, scope));
     found.extend(schema_in_place_cycle_findings(graph, plane, scope));
     found.extend(validate_extends(kinds, scope.defs, scope.aliases, scope.root_modules));
+    found.extend(validate_base_mapping(kinds, scope.defs, scope.aliases, scope.root_modules));
     found.extend(validate_kind_implementation(kinds, scope.defs, scope.aliases, scope.root_modules));
     found.extend(kind_annotation_findings(graph, kinds, scope));
     found

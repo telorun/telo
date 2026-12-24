@@ -48,7 +48,7 @@ import { validateApplicationArguments } from "./validate-application-arguments.j
 import { validateBaseMapping } from "./validate-base-mapping.js";
 import { validateCallableKindDocuments } from "./validate-callable-kinds.js";
 import { validateExtends } from "./validate-extends.js";
-import { validateKindHostPathDefaults, validateLibraryHostPathDefaults } from "./validate-host-path-defaults.js";
+import { kindHostPathDefaultFindings, reportedHostPaths, validateLibraryHostPathDefaults } from "./validate-host-path-defaults.js";
 import { canonicalInModule, validateInputDefaults, type InputDefaultsScope } from "./validate-input-defaults.js";
 import { validateModuleDocumentLogging } from "./validate-logging.js";
 import { validateMetricViews } from "./validate-metric-views.js";
@@ -87,12 +87,15 @@ export type KindStage =
 
 /** The stages of the kind documents, in the order a plain analysis runs them. */
 export const KIND_STAGES: readonly KindStage[] = [
-  { name: "kindHostPathDefaults", run: (kinds, { rootModules }) => validateKindHostPathDefaults(kinds, rootModules) },
+  {
+    name: "kindHostPathDefaults",
+    read: (kinds, scope) => kindHostPathDefaultFindings(kinds, scope.shapes, scope, (read) => inputShapeLookup(scope.shapes, read, scope)),
+  },
   { name: "controllerSelectors", run: (kinds) => validateControllerSelectorDocuments(kinds) },
   {
     name: "schemaCompile",
-    read: (kinds, { defs, aliases, aliasesByModule, rootModules, shapes }) =>
-      schemaCompileFindings(kinds, shapes, { defs, aliases, aliasesByModule, rootModules: new Set(rootModules) }),
+    read: (kinds, { defs, aliases, aliasesByModule, rootModules, shapes, moduleDocuments }) =>
+      schemaCompileFindings(kinds, shapes, { defs, aliases, aliasesByModule, rootModules: new Set(rootModules) }, moduleDocuments),
   },
   { name: "schemaInPlaceCycle", read: (kinds, scope) => schemaInPlaceCycleFindings(kinds, scope) },
   { name: "extends", run: (kinds, { defs, aliases, rootModules }) => validateExtends([...kinds], defs, aliases, rootModules) },
@@ -160,6 +163,18 @@ export function inputShapeLookup(
   };
 }
 
+/** What `documents`' input defaults find, each named shape as the configurations
+ *  `read` reads take it. */
+export function inputDefaultFindings(
+  documents: readonly ResourceManifest[],
+  shapes: NamedShapeReader,
+  read: WorldReader<Condition>,
+  scope: InputDefaultsScope,
+): AnalysisDiagnostic[] {
+  const shapeOf = inputShapeLookup(shapes, read, scope);
+  return validateInputDefaults(documents, scope, shapeOf, reportedHostPaths(shapes, read, scope, shapeOf));
+}
+
 /** One stage of a module document: the fields it reads, and what it finds in
  *  the document projected to them. */
 interface ModuleStage {
@@ -213,11 +228,15 @@ export function moduleDocumentFindings(inputs: ModuleDocumentInputs): PassTable 
     {
       name: "inputDefaults",
       fields: ["variables", "secrets"],
-      run: (docs, read) => validateInputDefaults(docs, inputScope, inputShapeLookup(inputs.shapes, read, inputScope)),
+      run: (docs, read) => inputDefaultFindings(docs, inputs.shapes, read, inputScope),
     },
     { name: "inputCycles", fields: ["variables", "secrets"], run: (docs) => moduleInputCycleDiagnostics(docs, rootModules, inputs.reach) },
     { name: "moduleArtifact", fields: ["layers", "exports"], run: (docs) => validateModuleDocumentArtifact(docs) },
-    { name: "hostPathDefaults", fields: ["variables", "secrets"], run: (docs) => validateLibraryHostPathDefaults(docs, rootModules) },
+    {
+      name: "hostPathDefaults",
+      fields: ["variables", "secrets"],
+      run: (docs, read) => validateLibraryHostPathDefaults(docs, inputScope, inputShapeLookup(inputs.shapes, read, inputScope)),
+    },
     { name: "logging", fields: ["logging", "imports"], run: (docs) => validateModuleDocumentLogging(docs) },
     { name: "metricViews", fields: ["metrics"], run: (docs) => validateMetricViews(docs) },
     { name: "moduleMetadata", fields: [], run: (docs) => validateModuleDocumentMetadata(docs, defs, aliases) },

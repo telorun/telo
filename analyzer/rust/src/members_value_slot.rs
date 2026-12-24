@@ -1,16 +1,18 @@
 //! A slot holding a value type that declares `members` — a URL — and why a value there is
 //! not one. Mirrors `../../nodejs/src/members-value-slot.ts` (`membersSlotOf`,
-//! `readMembersValue`, `membersValueRefusal`, `boundArgumentRefusal`,
-//! `membersRefusalCode`): read by the schema-error phraser, and by the kernel, which builds
-//! a value of the type at a contract boundary. Named by nothing but the entry: no type is
-//! spelled here, and every refusal names what is wrong without quoting the value.
+//! `memberSlotSchema`, `memberForbidden`, `composeStoodIn`, `readMembersValue`,
+//! `membersValueRefusal`, `boundArgumentRefusal`, `membersRefusalCode`): read by the
+//! schema-error phraser, by the stand-in builder, and by the kernel, which builds a value of
+//! the type at a contract boundary. Named by nothing but the entry: no type is spelled here,
+//! and every refusal names what is wrong without quoting the value.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use serde_json::{Map, Value};
-use telorun_cel_value::{CelHostValue, CelValue};
+use telorun_cel_value::{CelHostValue, CelRecord, CelValue};
 use telorun_sdk_core::plain_encoding::{host_members, url_text, PLAIN_ENCODINGS};
-use telorun_sdk_core::value_type::{value_type_of, ValueType, X_TELO_TYPE};
+use telorun_sdk_core::value_type::{value_type_of, value_type_placeholder, ValueType, X_TELO_TYPE};
 
 use crate::value_type_keyword::binding_holds;
 
@@ -32,6 +34,78 @@ pub fn members_slot_of(schema: &Value) -> Option<MembersSlot> {
     let binding = entry.binding.as_deref()?;
     let args = schema.get(X_TELO_TYPE).and_then(Value::as_object).cloned().unwrap_or_default();
     Some(MembersSlot { entry, args, encoding: encoding.name, form: encoding.form, binding })
+}
+
+/// A parameter's argument bound to `member`, as the slot supplies it.
+fn argument_of<'m>(slot: &'m MembersSlot, member: &str) -> Option<&'m Value> {
+    slot.args.get(&slot.entry.parameters.iter().find(|parameter| parameter.member.as_deref() == Some(member))?.name)
+}
+
+/// `memberSlotSchema`: the schema a member's value is held to at this slot — its own, with the
+/// argument of a parameter bound to it laid over it — or `None` for no member of the type.
+pub fn member_slot_schema(slot: &MembersSlot, member: &str) -> Option<Value> {
+    let mut schema = slot.entry.members.as_ref()?.get(member)?.as_object()?.clone();
+    if let Some(Value::Object(argument)) = argument_of(slot, member) {
+        schema.extend(argument.clone());
+    }
+    Some(Value::Object(schema))
+}
+
+/// `memberSlotSchemas`: each member's slot schema.
+pub fn member_slot_schemas(slot: &MembersSlot) -> Map<String, Value> {
+    let members = slot.entry.members.iter().flat_map(Map::keys);
+    members.filter_map(|member| Some((member.clone(), member_slot_schema(slot, member)?))).collect()
+}
+
+/// `memberForbidden`: whether the slot's argument for `member` refuses every value
+/// (`{ not: {} }`, `false`), so no value at the slot holds that member.
+pub fn member_forbidden(slot: &MembersSlot, member: &str) -> bool {
+    match argument_of(slot, member) {
+        Some(Value::Bool(false)) => true,
+        Some(Value::Object(argument)) => match argument.get("not") {
+            Some(Value::Bool(not)) => *not,
+            Some(Value::Object(not)) => not.is_empty(),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// The value the slot's encoding builds of `members`, or why it builds none.
+pub(crate) fn composed_value(slot: &MembersSlot, members: &Map<String, Value>) -> Result<CelValue, String> {
+    compose(slot.encoding, members)?;
+    built_value(slot.encoding, &crate::value_type_defaults::plain(&Value::Object(members.clone())))
+}
+
+/// The members the binding's own stand-in holds.
+pub(crate) fn stand_in_members(slot: &MembersSlot) -> Map<String, Value> {
+    match value_type_placeholder(&serde_json::json!({ X_TELO_TYPE: slot.entry.name })) {
+        Some(CelValue::Host(host)) => host_members(slot.encoding, &host).unwrap_or_default(),
+        _ => Map::new(),
+    }
+}
+
+/// `composeStoodIn`: the value an object of members builds where each member in `stood_in` is
+/// a stand-in for an expression — its members as given, or, when those build nothing, each
+/// stood-in member the binding's own stand-in holds taken from it instead, since a refusal
+/// only the stand-ins' combination makes is not the author's.
+pub fn compose_stood_in(slot: &MembersSlot, members: &CelRecord, stood_in: &HashSet<String>) -> Result<CelValue, String> {
+    let composed = |members: &CelRecord| match plain_members(&CelValue::Record(members.clone())) {
+        Some(members) => composed_value(slot, &members),
+        None => Err("a member holds a value of another type".into()),
+    };
+    let built = composed(members);
+    if built.is_ok() || stood_in.is_empty() {
+        return built;
+    }
+    let base = stand_in_members(slot);
+    let mut retried = members.clone();
+    for member in stood_in {
+        if let Some(value) = base.get(member) {
+            retried.insert(member.as_str(), crate::value_type_defaults::plain(value));
+        }
+    }
+    composed(&retried).or(built)
 }
 
 /// What a value at the slot builds, or why it builds nothing.
@@ -64,7 +138,7 @@ fn plain_members(value: &CelValue) -> Option<Map<String, Value>> {
     Some(out)
 }
 
-fn plain_json(value: &CelValue) -> Option<Value> {
+pub(crate) fn plain_json(value: &CelValue) -> Option<Value> {
     Some(match value {
         CelValue::Null => Value::Null,
         CelValue::Bool(b) => Value::Bool(*b),

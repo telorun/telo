@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import * as fs from "fs/promises";
 import * as os from "os";
 import * as path from "path";
@@ -352,5 +353,27 @@ describe("SchemaValidator disk cache", () => {
     // RE2's `.` matches a carriage return, where the host's regular expressions do not.
     expect(cached.isValid({ code: "a\rc" })).toBe(true);
     expect(cached.isValid({ code: "a\nc" })).toBe(false);
+  });
+
+  it("does not serve a validator cached before `contains` and list-form `items` were corrected", async () => {
+    const schema = { type: "object", properties: { lists: { items: { contains: { const: "a" } } } } };
+    const fileOf = (runtime: string) =>
+      `${createHash("sha256")
+        .update(JSON.stringify({ runtime, schema, references: "compiled", referenced: [] }))
+        .digest("hex")
+        .slice(0, 32)}.cjs`;
+    const previous = fileOf(VALIDATOR_RUNTIME_TAG.replace(/\+array-keywords@\d+$/, ""));
+    const body = "module.exports = () => true;\n";
+    await fs.writeFile(path.join(workdir, previous), `// sha256:${createHash("sha256").update(body).digest("hex")}\n${body}`);
+
+    const writer = new SchemaValidator();
+    writer.setCacheDir(workdir);
+    expect(writer.compile(schema).isValid({ lists: [["a"], []] })).toBe(false);
+    expect((await fs.readdir(workdir)).sort()).toEqual([previous, fileOf(VALIDATOR_RUNTIME_TAG)].sort());
+
+    // The one read back off disk carries the correction too.
+    const reader = new SchemaValidator();
+    reader.setCacheDir(workdir);
+    expect(reader.compile(schema).isValid({ lists: [["a"], []] })).toBe(false);
   });
 });

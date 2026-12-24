@@ -1,0 +1,35 @@
+# A value at a reference slot, the argument map its `inputs:` names and a step's, each
+# exactly 100 levels deep and so past the limit from the resource's root: validated on
+# their own, each is one level of the resource, which is held to its schema. The run is
+# refused by that finding.
+kind: Telo.Application
+metadata: { name: OwnValuesApp, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Parcel }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-parcel?local_path=./rust#parcel"]
+schema:
+  type: object
+  properties:
+    weight: { type: integer }
+    next:
+      anyOf:
+        - { x-telo-ref: { kind: Telo.Operation, use: call, inputs: /args } }
+        - { type: object, properties: { tree: { $ref: "#/$defs/N" } } }
+    args: { type: object, default: {} }
+  $defs:
+    N: { anyOf: [{ const: 0 }, { type: array, items: { $ref: "#/$defs/N" } }] }
+---
+kind: Self.Parcel
+metadata: { name: parcel }
+weight: heavy
+next: { tree: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]] }
+args: { tree: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]] }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: send
+    invoke: !ref parcel
+    inputs: { tree: [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[0]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]] }

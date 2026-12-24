@@ -1,0 +1,18 @@
+# A resource rule whose `reachable.kind`, or a kind of its `kinds:`, names nothing checks nothing.
+kind: Telo.Application
+metadata: { name: Slots }
+---
+kind: Telo.Definition
+metadata: { name: Ruled }
+extends: Telo.Type
+schema:
+  type: object
+  x-telo-resource-rules:
+    - condition: !cel "true"
+      code: RULE_ONE
+      message: one.
+      reachable: { kind: Nowhere.Thing, use: dependency, through: [dependency] }
+    - condition: !cel "satisfies(self, kinds.listed)"
+      code: RULE_TWO
+      message: two.
+      kinds: { listed: [Nowhere.Thing] }

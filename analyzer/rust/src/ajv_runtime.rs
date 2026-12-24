@@ -13,9 +13,7 @@
 //! - without `allErrors` each keyword runs only while the ones before it in its group
 //!   passed, and each group only while the schema has recorded no error;
 //! - a referenced schema compiled as a function of its own runs as one: its errors are
-//!   its own until it returns, and it starts outside every composite place;
-//! - a tuple's `valid` is one variable for the function's whole call, as the generated
-//!   `var` is, so an element a short array skips reads what an earlier pass left.
+//!   its own until it returns, and it starts outside every composite place.
 //!
 //! Nothing here recurses on its input. The walk is one loop over a heap stack of node
 //! activations — each holding its keyword's loop variables at the subschema it waits on —
@@ -207,7 +205,7 @@ pub(crate) enum Code {
     Items { max: bool, limit: f64 },
     AdditionalItems { length: usize, code: AdditionalItemsCode },
     ItemsAll(Box<Node>),
-    Tuple { elements: Vec<Option<Node>>, slot: usize },
+    Tuple(Vec<Option<Node>>),
     ContainsAny,
     Contains(Box<Node>),
     UniqueItems { item_types: Vec<JsonType>, optimize: bool },
@@ -220,11 +218,9 @@ pub(crate) enum Code {
     PatternProperties { entries: Vec<(Arc<Re2Program>, Option<Node>)> },
 }
 
-/// A compiled function: a schema compiled on its own, and how many tuple `valid`
-/// variables its code holds.
+/// A compiled function: a schema compiled on its own.
 pub(crate) struct Function {
     pub root: Node,
-    pub slots: usize,
 }
 
 enum Stop {
@@ -239,8 +235,9 @@ enum Stop {
 /// Counted on the walk's own stack of node activations.
 pub(crate) const MAX_NESTING: usize = 1000;
 
-/// The message a validation nesting past [`MAX_NESTING`] fails with: V8's `RangeError`.
-pub const NESTING_OVERFLOW: &str = "Maximum call stack size exceeded";
+/// Why a schema that nests without end does not compile, or a validation nesting past
+/// [`MAX_NESTING`] does not finish.
+pub const NESTING_OVERFLOW: &str = "it nests past what this engine can follow: nest it less deeply.";
 
 struct Location {
     path: String,
@@ -256,11 +253,9 @@ impl Location {
     }
 }
 
-/// One running compiled function: its errors, its tuple `valid` variables, and where in
-/// the value it is.
+/// One running compiled function: its errors, and where in the value it is.
 struct Call {
     errors: Vec<SchemaError>,
-    slots: Vec<Option<bool>>,
     location: Location,
 }
 
@@ -471,7 +466,7 @@ impl<'p> Runner<'p> {
                     }
                     let function = &functions[id];
                     let path = walk.calls.last().map_or_else(|| instance_path.to_string(), |call| call.location.path.clone());
-                    walk.calls.push(Call { errors: Vec::new(), slots: vec![None; function.slots], location: Location { path, property_name: None } });
+                    walk.calls.push(Call { errors: Vec::new(), location: Location { path, property_name: None } });
                     let data = activations.last().map_or(0, |activation| activation.data);
                     activations.push(Activation::new(&function.root, data, true));
                     let top = activations.last_mut().expect("the activation just entered");
@@ -1099,13 +1094,12 @@ impl<'p> Runner<'p> {
                 }
                 Ok(if run.i < run.length { item(child, run.i) } else { Step::Done(run.valid) })
             }
-            Code::Tuple { elements, slot } => {
+            Code::Tuple(elements) => {
                 let JsValue::Array(items) = &*data else { return Ok(Step::Done(true)) };
                 match answer {
                     None => run.length = items.len(),
                     Some(passed) => {
-                        call.slots[*slot] = Some(passed);
-                        if !all && call.slots[*slot] != Some(true) {
+                        if !all && !passed {
                             return Ok(Step::Done(false));
                         }
                         run.i += 1;
@@ -1115,9 +1109,6 @@ impl<'p> Runner<'p> {
                     if let Some(child) = element {
                         if run.length > run.i {
                             return Ok(item(child, run.i));
-                        }
-                        if !all && call.slots[*slot] != Some(true) {
-                            return Ok(Step::Done(false));
                         }
                     }
                     run.i += 1;

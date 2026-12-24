@@ -1,0 +1,29 @@
+# A `base:` mapping omitting a field the parent kind requires, at the top and in a nested object.
+kind: Telo.Application
+metadata: { name: BaseApp, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Parcel }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-parcel?local_path=./rust#parcel"]
+schema:
+  type: object
+  additionalProperties: false
+  required: [address, weight]
+  properties:
+    address: { type: string }
+    weight: { type: integer }
+    config:
+      type: object
+      required: [mode]
+      properties:
+        mode: { type: string }
+        level: { type: integer }
+---
+kind: Telo.Definition
+metadata: { name: Missing }
+extends: Self.Parcel
+base:
+  address: here
+  config: { level: 2 }
+schema: { type: object }

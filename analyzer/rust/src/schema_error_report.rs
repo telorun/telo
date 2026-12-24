@@ -209,6 +209,7 @@ fn describe_actual(error: &SchemaError) -> String {
         JsValue::String(_) => "string",
         JsValue::Object(_) | JsValue::Opaque(_) => "object",
         JsValue::Function(_) => "function",
+        JsValue::Symbol => "symbol",
     };
     format!(" (got {kind})")
 }

@@ -47,7 +47,7 @@ import { isConsumerForward, parseKeys, type ConsumerForward } from "./template-e
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { carryAuthoredSchemaRef, withCanonicalBodySchemaIds } from "./resolve-schema-type-refs.js";
 import { inheritSchemaPlace } from "./schema-provenance.js";
-import { schemaDefaults, type SchemaDefaults } from "./schema-defaults.js";
+import { finishedFill, schemaDefaults, type SchemaDefaults } from "./schema-defaults.js";
 import { schemaIfJudgement, shapeNodeValidator } from "./schema-if-judgement.js";
 import type { NamedShapeLookup } from "./schema-reference.js";
 import { boundReference, isResolvedReference, resolvedReference, type ReferenceBinding, type ResolvedReference } from "./resolved-reference.js";
@@ -1543,8 +1543,9 @@ interface SelfMapping {
 
 const UNMAPPED: SelfMapping = { at: [], from: 0 };
 
-/** A member a branch nobody can decide in the view would fill: a value the
- *  analysis cannot know, as a compile-eval expression the consumer wrote is. */
+/** A member a branch nobody can decide in the view would fill, or one whose
+ *  default never ends: a value the analysis cannot know, as a compile-eval
+ *  expression the consumer wrote is. */
 const HELD = Object.freeze({ heldByAnUndecidedBranch: true });
 
 /** True when `value` holds {@link HELD} at any depth. */
@@ -1583,7 +1584,7 @@ function selfDefaults(holder: Holder, input: ForwardViewInput, mapped = false): 
   let sites: CelEvalSites | undefined;
   const evaluatedAtCreation = (keys: readonly (string | number)[]): boolean =>
     celEvalModeAt((sites ??= kindCelEvalSites(holder.definition, input.registry, input.registry.shapeLookup)), formatPath(keys)) === "compile";
-  const reader = schemaDefaults(schema, {
+  const filling = schemaDefaults(schema, {
     external,
     read: (part) => structuredClone(part.schema.default),
     leaf: (value) => isOpaque(value) || isConsumerForward(value),
@@ -1605,6 +1606,13 @@ function selfDefaults(holder: Holder, input: ForwardViewInput, mapped = false): 
     },
     copied: (copy, original) => input.union.holdCopy(copy, original),
   });
+  const reader: SchemaDefaults = {
+    get fillsAny() {
+      return filling.fillsAny;
+    },
+    fill: (value, keys, path) => finishedFill(() => filling.fill(value, keys, path), HELD),
+    missingAt: (missing, rest, path) => finishedFill(() => filling.missingAt(missing, rest, path), HELD),
+  };
   if (mapped) readers.mapped = reader;
   else readers.own = reader;
   return reader;

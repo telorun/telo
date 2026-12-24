@@ -110,6 +110,8 @@ pub struct RefEntry<'s> {
     pub context: Option<&'s Value>,
     /// The slot opts a system kind's inline declaration in (`x-telo-inline: true`).
     pub inline: bool,
+    /// The `inputs:` pointer the slot writes: the argument map its call pairs with its target.
+    pub inputs: Option<&'s str>,
     /// The value branches the slot's own node unions beside its reference branches.
     pub own_value_branches: Vec<&'s Value>,
     /// The slot's value alternatives at its pattern.
@@ -436,6 +438,7 @@ impl<'s> Walk<'s> {
                     node,
                     context,
                     inline: slot_inline(node),
+                    inputs: ref_slot_inputs(node),
                     own_value_branches: own_value_branches(node),
                     alternatives: Vec::new(),
                     declaration,

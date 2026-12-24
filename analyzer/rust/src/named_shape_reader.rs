@@ -24,7 +24,10 @@
 //!       skipped whole (`HolderReach`, `AnalyzedSet::holder_reach`): the holder's inline
 //!       declarations and scope members, which Node extracts and collects, may declare it — that
 //!       module's ids only, an id the reader holds still Present; lifted by the reach reason's
-//!       owner.
+//!       owner;
+//!   (e) a library shape only a version reconciliation replaced declares, and every shape whose
+//!       fold reads one: Node resolves a reference to it and validates no value against it, though
+//!       the kernel holds no such shape — those ids only.
 //!
 //! A shape's classes are read only through [`NamedShapeReader::answer`], so an id not read never
 //! answers an empty list, and a walk crossing one records it as not read (`kind_shape_walk`).
@@ -68,6 +71,8 @@ pub enum Unread {
     KeyedTranslations,
     /// The id's fold reads a library shape writing a choice or a repeat (3e-19).
     LibraryExpansion,
+    /// The id's fold reads a library shape only a version reconciliation replaced declares.
+    ReplacedVersion,
     /// The id's module declares a holder the analyzed set skipped whole, so a declaration
     /// beneath it may declare the id (the reason's owner).
     HolderReach(Box<HolderUnread>),
@@ -89,9 +94,13 @@ pub struct NamedShapeReader<'r, 'g, 'd> {
     defs: &'r DefinitionRegistry<'d>,
     by_id: IndexMap<String, Vec<NamedShapeDeclarationAt<'g>>>,
     library_ids: IndexSet<String>,
+    /// The imported libraries' own shapes, canonical in the modules declaring them.
+    libraries: Vec<NamedShapeDeclaration>,
+    /// The shapes each shape's fold reads.
+    reads: FoldedNamedShapeReads,
     classes: IndexMap<String, Vec<ShapeClass>>,
-    /// The ids whose fold reads a library shape writing a choice or a repeat.
-    expansion_ids: IndexSet<String>,
+    /// The ids whose fold reads a library shape that is not read, each with the reason.
+    unread_ids: IndexMap<String, Unread>,
     /// The libraries whose shape identity a choice writes: none of their ids is read.
     choice_identity_modules: IndexSet<String>,
     /// The modules declaring a holder whose reach is not read, each with the reason: none of
@@ -102,7 +111,7 @@ pub struct NamedShapeReader<'r, 'g, 'd> {
 impl<'r, 'g, 'd> NamedShapeReader<'r, 'g, 'd> {
     /// The reader of `declarations` — the analysis's own — and `libraries`' shapes.
     pub fn new(defs: &'r DefinitionRegistry<'d>, declarations: Vec<NamedShapeDeclarationAt<'g>>, library_shapes: LibraryNamedShapes) -> Self {
-        let LibraryNamedShapes { shapes: libraries, expansion_ids: written_expansions, choice_identity_modules } = library_shapes;
+        let LibraryNamedShapes { shapes: libraries, expansion_ids: written_expansions, choice_identity_modules, replaced_ids } = library_shapes;
         let mut by_id: IndexMap<String, Vec<NamedShapeDeclarationAt<'g>>> = IndexMap::new();
         for declaration in declarations {
             let id = canonical_type_schema_id(&declaration.configured.module, &declaration.configured.name);
@@ -111,16 +120,22 @@ impl<'r, 'g, 'd> NamedShapeReader<'r, 'g, 'd> {
         let library_ids: IndexSet<String> =
             libraries.iter().map(|library| canonical_type_schema_id(&library.module, &library.name)).collect();
         let unread_id = |id: &String| {
-            written_expansions.contains(id)
-                || parse_canonical_type_schema_id(id).is_some_and(|(module, _)| choice_identity_modules.contains(module))
+            let expansion = written_expansions.contains(id)
+                || parse_canonical_type_schema_id(id).is_some_and(|(module, _)| choice_identity_modules.contains(module));
+            if expansion {
+                return Some(Unread::LibraryExpansion);
+            }
+            replaced_ids.contains(id).then_some(Unread::ReplacedVersion)
         };
         let mut reader = NamedShapeReader {
             unread: None,
             defs,
             by_id,
             library_ids,
+            libraries: Vec::new(),
+            reads: FoldedNamedShapeReads::new([]),
             classes: IndexMap::new(),
-            expansion_ids: IndexSet::new(),
+            unread_ids: IndexMap::new(),
             choice_identity_modules: choice_identity_modules.clone(),
             holder_reach: IndexMap::new(),
         };
@@ -130,8 +145,8 @@ impl<'r, 'g, 'd> NamedShapeReader<'r, 'g, 'd> {
         for id in reader.declared_ids() {
             let mut classes = Vec::new();
             if let Some((module, name)) = parse_canonical_type_schema_id(&id).filter(|_| reader.is_shape_id(&id)) {
-                if reads.reads(module, name).iter().any(unread_id) {
-                    reader.expansion_ids.insert(id.clone());
+                if let Some(why) = reads.reads(module, name).iter().find_map(unread_id) {
+                    reader.unread_ids.insert(id.clone(), why);
                     reader.classes.insert(id, classes);
                     continue;
                 }
@@ -148,6 +163,8 @@ impl<'r, 'g, 'd> NamedShapeReader<'r, 'g, 'd> {
             }
             reader.classes.insert(id, classes);
         }
+        reader.libraries = libraries;
+        reader.reads = reads;
         reader
     }
 
@@ -158,8 +175,10 @@ impl<'r, 'g, 'd> NamedShapeReader<'r, 'g, 'd> {
             defs,
             by_id: IndexMap::new(),
             library_ids: IndexSet::new(),
+            libraries: Vec::new(),
+            reads: FoldedNamedShapeReads::new([]),
             classes: IndexMap::new(),
-            expansion_ids: IndexSet::new(),
+            unread_ids: IndexMap::new(),
             choice_identity_modules: IndexSet::new(),
             holder_reach: IndexMap::new(),
         }
@@ -200,7 +219,10 @@ impl<'r, 'g, 'd> NamedShapeReader<'r, 'g, 'd> {
                 return ShapeAnswer::NotRead(Unread::KeyedTranslations);
             }
         }
-        if self.expansion_ids.contains(id) || parse_canonical_type_schema_id(id).is_some_and(|(module, _)| self.choice_identity_modules.contains(module)) {
+        if let Some(why) = self.unread_ids.get(id) {
+            return ShapeAnswer::NotRead(why.clone());
+        }
+        if parse_canonical_type_schema_id(id).is_some_and(|(module, _)| self.choice_identity_modules.contains(module)) {
             return ShapeAnswer::NotRead(Unread::LibraryExpansion);
         }
         match self.classes.get(id) {
@@ -210,6 +232,18 @@ impl<'r, 'g, 'd> NamedShapeReader<'r, 'g, 'd> {
                 None => ShapeAnswer::Absent,
             },
         }
+    }
+
+    /// The shapes `id`'s content is folded from, the one whose own content wins first: the shape
+    /// itself, then its `extends` parents, the last folded first.
+    pub fn folded_from(&self, id: &str) -> IndexSet<String> {
+        parse_canonical_type_schema_id(id).map(|(module, name)| self.reads.reads(module, name)).unwrap_or_default()
+    }
+
+    /// What the declaration of `id` writes as its own `schema:`, canonical in its module.
+    pub fn written_schema_of(&self, id: &str) -> Option<&Value> {
+        let library = || self.libraries.iter().find(|each| canonical_type_schema_id(&each.module, &each.name) == id);
+        self.declarations_of(id).first().map(|declaration| &declaration.configured).or_else(library).map(|declared| &declared.schema)
     }
 
     /// The declarations of `id`, as written.

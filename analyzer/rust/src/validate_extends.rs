@@ -1,8 +1,11 @@
 //! `extends:` on the entry's own kind documents. Mirrors `../../nodejs/src/validate-extends.ts`:
 //! `BASE_WITH_TEMPLATE_BODY`, `EXTENDS_MALFORMED` and `EXTENDS_UNKNOWN_TARGET` (for a
 //! `Telo.Abstract` too, since the kernel never registers one naming nothing), and for a
-//! `Telo.Definition` naming a registered target `EXTENDS_CLOSED_PARENT_ADDS_FIELD`. `extends` is read as written and resolved through the
-//! entry's alias table; a dependency's kind documents are its own check's.
+//! `Telo.Definition` naming a registered target `EXTENDS_CLOSED_PARENT_ADDS_FIELD`. `extends` is
+//! read as written and resolved through the entry's alias table; a dependency's kind documents are
+//! its own check's. A closed ancestor whose schema is synthesized — one descending from a need type
+//! (3e-20) or a keyed translations declaration (3d-16) — is not judged against, since the fields it
+//! derives are not known here.
 
 use std::collections::HashSet;
 
@@ -134,6 +137,9 @@ pub fn validate_extends(kinds: &[KindDocument], registry: &DefinitionRegistry, a
         // so a field that ancestor's closed schema lacks is refused when the resource is made.
         if m.get("base").is_none_or(Value::is_null) && is_inherited_delegation(m, resolve_def) {
             let Some(ancestor) = controller_bearing_ancestor(Some(written), resolve_def) else { continue };
+            if registry.not_derived(ancestor).is_some() {
+                continue;
+            }
             out.extend(closed_parent_findings(m, ancestor, resolve_def, &label, &at));
         }
     }

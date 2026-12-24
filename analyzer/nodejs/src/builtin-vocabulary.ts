@@ -1,10 +1,10 @@
 import { appendConcreteKey } from "@telorun/sdk";
-import { readText, readValueTypeSlot } from "@telorun/sdk";
+import { opaqueSchemaView, readText, readValueTypeSlot } from "@telorun/sdk";
 import { fullFormats } from "ajv-formats/dist/formats.js";
 import { parseAllDocuments } from "yaml";
 import { TELO_FORMATS } from "./telo-format.js";
 import { describeTextKey, judgeCatalog, keyOfText } from "./text-judgement.js";
-import { createAjv, finishedValidation, schemaNestingExceededSentence, withinValueDepth } from "./schema-validation.js";
+import { compileErrorText, createAjv, finishedValidation, schemaNestingExceededSentence, withinValueDepth } from "./schema-validation.js";
 import { readProvidesZone, readRequiresZone, readViolatesZone } from "./zone-slot.js";
 
 /**
@@ -311,12 +311,12 @@ function translationProblems(
     isTextCatalog = ajv.compile({ $ref: `${FRAGMENT_REF}TextCatalog` });
   } catch (error) {
     return [
-      `\`translations\` cannot be read: \`$defs.TextCatalog\` does not compile (${error instanceof Error ? error.message : String(error)}).`,
+      `\`translations\` cannot be read: \`$defs.TextCatalog\` does not compile (${compileErrorText(error)}).`,
     ];
   }
   for (const [key, catalog] of Object.entries(translations)) {
     const where = `\`translations.${key}\``;
-    const fits = withinValueDepth(catalog, () => finishedValidation(isTextCatalog(catalog) ? [] : [isTextCatalog.errors]));
+    const fits = withinValueDepth(catalog, () => finishedValidation(isTextCatalog(opaqueSchemaView(catalog)) ? [] : [isTextCatalog.errors]));
     if (!fits.finished) {
       problems.push(schemaNestingExceededSentence(where, fits));
       continue;

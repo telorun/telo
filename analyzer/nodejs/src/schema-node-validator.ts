@@ -254,17 +254,16 @@ export class SchemaNodeValidator {
    * Compiled once per node.
    */
   private validate(node: object, value: unknown, whole: boolean): LocatedFinding[] | undefined | ValidationUnfinished {
-    let validate = this.validators.get(node);
-    if (!validate) {
-      const place = whole ? (this.places.get(node) ?? this.hold(node)) : this.placeOf(node);
-      if (!place) return undefined;
-      validate = this.compile(whole ? place : this.throughBareReferences(node, place));
-      this.validators.set(node, validate);
-    }
     const run = this.options.run;
-    const compiled = validate;
+    let compiled = this.validators.get(node);
     let valid: unknown;
     try {
+      if (!compiled) {
+        const place = whole ? (this.places.get(node) ?? this.hold(node)) : this.placeOf(node);
+        if (!place) return undefined;
+        compiled = this.compile(whole ? place : this.throughBareReferences(node, place));
+        this.validators.set(node, compiled);
+      }
       valid = run ? run(compiled, value) : compiled(value);
     } catch (error) {
       if (isValidationOverflow(error)) return VALIDATION_UNFINISHED;
@@ -440,7 +439,10 @@ function missingSchemaOf(cause: unknown): string | undefined {
   return typeof missing === "string" && missing.length > 0 ? missing : undefined;
 }
 
+/** Why the validator refused a document. The engine's own overflow is no reason but
+ *  the judgement that could not finish, so it is rethrown as it is. */
 function reasonOf(cause: unknown): string {
+  if (isValidationOverflow(cause)) throw cause;
   return cause instanceof Error ? cause.message : String(cause);
 }
 

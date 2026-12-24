@@ -5,11 +5,10 @@
 //! input or a need type's documents naming no node of the document it is written in. Mirrors
 //! `../../nodejs/src/schema-in-place-cycle-findings.ts` over one configuration — every node and
 //! edge held, as Node's plain analysis reads it; a reference to an id the named-shape reader does
-//! not read adds no edge. The whole stage is silent while the named-shape reader is not read (an
-//! entry module writing a choice or a repeat, 3e-19). The kind documents are the declaration
-//! plane's — what
-//! Node's analysed set holds of them — each schema read canonical in its declaring module, as Node
-//! reads one whose registered copy holds a `!ref`; the registered copy differs from it only in the
+//! not read adds no edge. While the named-shape reader is not read (an entry module writing a
+//! choice or a repeat, 3e-19) only the documents making no reference out of themselves are judged.
+//! The kind documents are the declaration plane's — what Node's analysed set holds of them — each
+//! schema read canonical in its declaring module, as Node reads one whose registered copy holds a `!ref`; the registered copy differs from it only in the
 //! kinds its annotations name and the structural shapes it composes, neither of which holds a
 //! reference. The entry's own are reported where written, an imported library's at the entry's
 //! `imports:` entry first reaching it, since the kernel refuses the import all the same.
@@ -32,8 +31,8 @@ use crate::schema_reference::schema_reference_parts;
 use crate::kind_document_problem::{kind_document_problem_diagnostic, KindDocumentProblem};
 use crate::loaded_types::LoadedGraph;
 use crate::kind_spelling::canonical_kind_name;
-use crate::module_identity::module_identity_of;
-use crate::reaching_import::import_reach;
+use crate::module_documents::loaded_libraries;
+use crate::reaching_import::{import_reach, ImportReach};
 use crate::schema_in_place_cycle::{in_place_cycle_message, SCHEMA_IN_PLACE_CYCLE};
 use crate::system_kinds::is_module_document;
 use crate::types::{kind_of, name_of, AnalysisDiagnostic};
@@ -84,11 +83,9 @@ fn dangling_reference_problems(name: &str, documents: &[SchemaDocument]) -> Vec<
 pub fn module_input_cycle_diagnostics(graph: &LoadedGraph) -> Vec<AnalysisDiagnostic> {
     let reach = import_reach(graph);
     let mut out = Vec::new();
-    for (source, module) in &graph.modules {
-        let own = *source == graph.root_source;
-        if !own && module_identity_of(graph, source).and_then(|identity| reach.of(identity)).is_none() {
-            continue;
-        }
+    let libraries = loaded_libraries(graph);
+    let reached = libraries.iter().filter(|library| reach.of(library.identity).is_some()).map(|library| library.module);
+    for module in std::iter::once(graph.entry()).chain(reached) {
         for file in module.files() {
             for document in file.documents() {
                 if !kind_of(document).is_some_and(is_module_document) {
@@ -153,13 +150,33 @@ struct Edge {
     hop: InPlaceHop,
 }
 
+/// `cycleJudgedKinds`: the kind documents of `kinds` whose cycles are found — the first of each
+/// module and name.
+pub fn cycle_judged_kinds<'k, 'g>(kinds: &'k [KindDocument<'g>], reach: &ImportReach, scope: &KindDocumentScope) -> Vec<&'k KindDocument<'g>> {
+    let mut judged: HashSet<(&str, &str)> = HashSet::new();
+    let mut out = Vec::new();
+    for kind in kinds {
+        let own = kind.module.is_none_or(|module| scope.root_modules.contains(module));
+        let reported = own || kind.module.is_some_and(|module| reach.of(module).is_some());
+        if reported
+            && kind_of(kind.manifest).is_some_and(|name| KIND_DOCUMENTS.contains(&name))
+            && judged.insert((kind.module.unwrap_or_default(), name_of(kind.manifest).unwrap_or_default()))
+        {
+            out.push(kind);
+        }
+    }
+    out
+}
+
+/// `shapeCycleReportedWhere`: whether a cycle of the named shape `id` is reported at a
+/// declaration of it.
+pub fn is_shape_cycle_reported(graph: &LoadedGraph, scope: &KindDocumentScope, id: &str) -> bool {
+    parse_canonical_type_schema_id(id).is_some_and(|(module, type_name)| shape_declaration(graph, scope, id, module, type_name).is_some())
+}
+
 /// `schemaInPlaceCycleFindings`, the kind stage: the cycles of the kind documents' schemas and
 /// of the named shapes, and a need type's local references naming nothing.
 pub fn schema_in_place_cycle_findings<'g>(graph: &'g LoadedGraph, kinds: &[KindDocument<'g>], scope: &KindDocumentScope) -> Vec<AnalysisDiagnostic> {
-    // An unread reader judges nothing: Node's verdict here reads shapes this one cannot.
-    if scope.shapes.unread_reason().is_some() {
-        return Vec::new();
-    }
     let reach = import_reach(graph);
     let shapes = scope.shapes;
     let canonical_in = |schema: &Value, module: Option<&str>| -> Value {
@@ -170,28 +187,21 @@ pub fn schema_in_place_cycle_findings<'g>(graph: &'g LoadedGraph, kinds: &[KindD
 
     let mut out = Vec::new();
     let mut documents: Vec<Document> = Vec::new();
-    let mut judged: HashSet<(String, String)> = HashSet::new();
-    for kind in kinds {
+    for kind in cycle_judged_kinds(kinds, &reach, scope) {
         let (m, module_name) = (kind.manifest, kind.module);
-        let own = module_name.is_none_or(|module| scope.root_modules.contains(module));
-        if !own && module_name.and_then(|identity| reach.of(identity)).is_none() {
-            continue;
-        }
-        let Some(kind_name) = kind_of(m) else { continue };
-        if !KIND_DOCUMENTS.contains(&kind_name) {
-            continue;
-        }
         let name = name_of(m).unwrap_or_default();
-        if !judged.insert((module_name.unwrap_or_default().to_string(), name.to_string())) {
-            continue;
-        }
         let schemas = definition_schema_documents(m);
-        if kind_name == "Telo.NeedType" {
+        if kind_of(m) == Some("Telo.NeedType") {
             for problem in dangling_reference_problems(name, &schemas) {
                 out.push(kind_document_problem_diagnostic(m, module_name, Some(kind.source), &problem, &reach));
             }
         }
         for SchemaDocument { path, schema } in schemas {
+            // While the shapes are not read, a cycle through one is not known, nor so which cycle
+            // of a document that references one Node words.
+            if shapes.unread_reason().is_some() && written_references(&schema).iter().any(|written| !written.reference.starts_with('#')) {
+                continue;
+            }
             documents.push(Document {
                 key: serde_json::to_string(&("kind", module_name.unwrap_or_default(), name, &path)).expect("a key"),
                 module: module_name.map(str::to_string),
@@ -334,21 +344,19 @@ pub fn schema_in_place_cycle_findings<'g>(graph: &'g LoadedGraph, kinds: &[KindD
 
 /// Where the named shape `id` is declared: the analysis's own declaration, else the document of
 /// its library declaring a schema under its name.
-fn shape_declaration<'g>(
-    graph: &'g LoadedGraph,
-    scope: &KindDocumentScope<'_, 'g, '_>,
+fn shape_declaration<'a, 'g: 'a>(
+    graph: &'a LoadedGraph,
+    scope: &'a KindDocumentScope<'_, 'g, '_>,
     id: &str,
     module: &str,
     type_name: &str,
-) -> Option<(&'g Value, Option<&'g str>)> {
+) -> Option<(&'a Value, Option<&'a str>)> {
     if let Some(declaration) = scope.shapes.declarations_of(id).first() {
         return Some((declaration.manifest, declaration.source));
     }
-    let (source, _) =
-        graph.modules.iter().find(|(source, _)| **source != graph.root_source && module_identity_of(graph, source) == Some(module))?;
-    graph.modules[source]
-        .files()
-        .flat_map(|file| file.documents().map(move |document| (document, file.source.as_str())))
+    let library = loaded_libraries(graph).into_iter().find(|library| library.identity == module)?;
+    library
+        .documents()
         .find(|(document, _)| name_of(document) == Some(type_name) && document.get("schema").is_some())
         .map(|(document, source)| (document, Some(source)))
 }

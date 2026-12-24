@@ -1,0 +1,137 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Parcel (OwnSchemaApp.Parcel)/parcel: / must NOT have additional properties ('stamp' is not allowed)",
+      "data": {
+        "resource": {
+          "kind": "Self.Parcel",
+          "name": "parcel"
+        },
+        "filePath": "telo.yaml",
+        "path": "",
+        "quotedPlace": [
+          {
+            "before": "Self.Parcel (OwnSchemaApp.Parcel)/parcel: ",
+            "after": " must NOT have additional properties ('stamp' is not allowed)",
+            "place": "",
+            "from": 0,
+            "path": ""
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 18,
+          "character": 0
+        },
+        "end": {
+          "line": 18,
+          "character": 9007199254740991
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Parcel (OwnSchemaApp.Parcel)/parcel: / is missing required property 'address'",
+      "data": {
+        "resource": {
+          "kind": "Self.Parcel",
+          "name": "parcel"
+        },
+        "filePath": "telo.yaml",
+        "path": "address",
+        "quotedPlace": [
+          {
+            "before": "Self.Parcel (OwnSchemaApp.Parcel)/parcel: ",
+            "after": " is missing required property 'address'",
+            "place": "",
+            "from": 0,
+            "path": "address"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 18,
+          "character": 0
+        },
+        "end": {
+          "line": 18,
+          "character": 9007199254740991
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Parcel (OwnSchemaApp.Parcel)/parcel: /delay must be a Telo.Duration — text written in the manifest or an environment variable is read only as a CEL duration string within ±315576000000s (1h30m, 250ms, 30d), a number written in the manifest only as an integer, read as that many ms, and a computed value must already be one",
+      "data": {
+        "resource": {
+          "kind": "Self.Parcel",
+          "name": "parcel"
+        },
+        "filePath": "telo.yaml",
+        "path": "delay",
+        "quotedPlace": [
+          {
+            "before": "Self.Parcel (OwnSchemaApp.Parcel)/parcel: ",
+            "after": " must be a Telo.Duration — text written in the manifest or an environment variable is read only as a CEL duration string within ±315576000000s (1h30m, 250ms, 30d), a number written in the manifest only as an integer, read as that many ms, and a computed value must already be one",
+            "place": "delay",
+            "from": 0,
+            "path": "delay"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 21,
+          "character": 7
+        },
+        "end": {
+          "line": 21,
+          "character": 11
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Parcel (OwnSchemaApp.Parcel)/parcel: /weight must be integer",
+      "data": {
+        "resource": {
+          "kind": "Self.Parcel",
+          "name": "parcel"
+        },
+        "filePath": "telo.yaml",
+        "path": "weight",
+        "quotedPlace": [
+          {
+            "before": "Self.Parcel (OwnSchemaApp.Parcel)/parcel: ",
+            "after": " must be integer",
+            "place": "weight",
+            "from": 0,
+            "path": "weight"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 20,
+          "character": 8
+        },
+        "end": {
+          "line": 20,
+          "character": 13
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Self.Parcel (OwnSchemaApp.Parcel)/parcel: / must NOT have additional properties ('stamp' is not allowed)\n  [SCHEMA_VIOLATION] Self.Parcel (OwnSchemaApp.Parcel)/parcel: / is missing required property 'address'\n  [SCHEMA_VIOLATION] Self.Parcel (OwnSchemaApp.Parcel)/parcel: /weight must be integer\n  [SCHEMA_VIOLATION] Self.Parcel (OwnSchemaApp.Parcel)/parcel: /delay must be a Telo.Duration — text written in the manifest or an environment variable is read only as a CEL duration string within ±315576000000s (1h30m, 250ms, 30d), a number written in the manifest only as an integer, read as that many ms, and a computed value must already be one"
+}

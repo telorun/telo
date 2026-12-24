@@ -1,0 +1,62 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "EXTENDS_UNKNOWN_TARGET",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Misspelled': 'extends' target 'Telo.Invokable' is not a built-in kind. Extend one of: Telo.Callable, Telo.Component, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "probe"
+        },
+        "filePath": "telo.yaml",
+        "path": "with[0].extends"
+      },
+      "range": {
+        "start": {
+          "line": 15,
+          "character": 13
+        },
+        "end": {
+          "line": 15,
+          "character": 27
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Misnamed: / must NOT have additional properties ('controllrs' is not allowed)",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "probe"
+        },
+        "filePath": "telo.yaml",
+        "path": "with[1]",
+        "quotedPlace": [
+          {
+            "before": "Telo.Definition/Misnamed: ",
+            "after": " must NOT have additional properties ('controllrs' is not allowed)",
+            "place": "with[1]",
+            "from": 2,
+            "path": "with[1]"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 17,
+          "character": 4
+        },
+        "end": {
+          "line": 22,
+          "character": 0
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [EXTENDS_UNKNOWN_TARGET] Telo.Definition 'Misspelled': 'extends' target 'Telo.Invokable' is not a built-in kind. Extend one of: Telo.Callable, Telo.Component, Telo.Mount, Telo.Operation, Telo.Provider, Telo.Service, Telo.Sink, Telo.Task, Telo.Type.\n  [SCHEMA_VIOLATION] Telo.Definition/Misnamed: / must NOT have additional properties ('controllrs' is not allowed)"
+}

@@ -12,7 +12,7 @@ import type { Deadline } from "./deadline.js";
 import { type FailurePhase, pageFailure } from "./page-failure.js";
 import { isScriptTimeout, type ScriptRunner } from "./script-runner.js";
 import { type LineMatcher, patternMatcher, searchSnapshot, textMatcher } from "./snapshot-search.js";
-import { isDocumentGone, type Tab } from "./tab.js";
+import { type Activity, isDocumentGone, showsErrorPage, type Tab } from "./tab.js";
 
 /** How long a finished action is waited for: the page it opened, the requests it sent. */
 const SETTLE_MS = 5_000;
@@ -98,14 +98,20 @@ export class PageCall {
 
   /**
    * Do something to the page and wait for what it set off. A dialog ends it early: the
-   * page stands still until it is answered, and `action` with it.
+   * page stands still until it is answered, and `action` with it; the action answering it
+   * takes over the `activity`.
    */
-  async act<T>(action: () => Promise<T>, phase: FailurePhase = "acting"): Promise<T | undefined> {
-    const { tab, deadline } = this;
+  async act<T>(action: () => Promise<T>, phase: FailurePhase = "acting", activity = this.tab.activity()): Promise<T | undefined> {
+    const { deadline } = this;
     deadline.arm();
-    const activity = tab.activity();
     this.phase = phase;
-    const outcome = await this.unlessBlocked(action());
+    let outcome: { value: T } | undefined;
+    try {
+      outcome = await this.unlessBlocked(action(), activity);
+    } catch (err) {
+      const origin = isDocumentGone(err) ? activity.refusedOrigin() : undefined;
+      throw origin === undefined ? err : refusedNavigation(origin);
+    }
     deadline.met();
     this.phase = "acting";
     if (outcome) await this.settle(activity);
@@ -114,24 +120,26 @@ export class PageCall {
 
   /** What `work` answers, or undefined when a dialog blocks the page under it: `work` is
    *  then kept for the operation answering the dialog. A tab `work` closed is done with. */
-  private async unlessBlocked<T>(work: Promise<T>): Promise<{ value: T } | undefined> {
+  private async unlessBlocked<T>(work: Promise<T>, activity: Activity): Promise<{ value: T } | undefined> {
     const { tab, deadline } = this;
     const outcome = await deadline.within(tab.whileRunning(work.then((value) => ({ value })), deadline.signal));
     if (outcome) return outcome;
     // Whoever answers the dialog awaits it, and nobody a closed tab's.
     work.catch(() => undefined);
-    if (tab.dialog) tab.interrupted = work;
+    if (tab.dialog) tab.interrupted = { work, activity };
     return undefined;
   }
 
   /** What the page set off has ended, or {@link SETTLE_MS} have passed. */
-  private async settle(activity: ReturnType<Tab["activity"]>): Promise<void> {
+  private async settle(activity: Activity): Promise<void> {
     const { tab } = this;
     await this.settling(async (signal) => {
-      // A round trip through the page: a navigation its script began is known by then.
-      if (!tab.idle) {
+      // A round trip through the page: a navigation its script began has been asked for by
+      // then. A step in its history is put to the browser first, so that takes another.
+      for (let turns = 0; turns < 2 && !tab.idle && !signal.aborted; turns++) {
         const turn = tab.page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
         await tab.whileRunning(turn.catch(ignoreGone(tab)), signal);
+        if (tab.navigating) break;
       }
       await activity.settled(signal);
     });
@@ -144,12 +152,11 @@ export class PageCall {
     const activity = tab.activity();
     this.phase = "navigating";
     try {
-      await this.unlessBlocked(load());
+      await this.unlessBlocked(load(), activity);
     } catch (err) {
       const origin = activity.refusedOrigin();
       deadline.met();
-      // Chromium shows its own page for a failed navigation, a moment after reporting it.
-      if (/net::(?!ERR_ABORTED)/.test((err as Error).message)) {
+      if (showsErrorPage((err as Error).message)) {
         await this.settling((signal) => tab.until(() => tab.idle || tab.page.url().startsWith("chrome-error:"), signal));
       }
       throw origin === undefined ? err : refusedNavigation(origin);
@@ -337,10 +344,14 @@ const HANDLERS: { [O in PageOperation]: Handler<O> } = {
     const interrupted = tab.interrupted;
     tab.dialog = undefined;
     tab.interrupted = undefined;
-    await call.act(async () => {
-      await (accept ? dialog.accept(promptText) : dialog.dismiss());
-      await interrupted;
-    });
+    await call.act(
+      async () => {
+        await (accept ? dialog.accept(promptText) : dialog.dismiss());
+        await interrupted?.work;
+      },
+      "acting",
+      interrupted?.activity,
+    );
     return {};
   },
   "resize-viewport": async (call, { width, height }) => {

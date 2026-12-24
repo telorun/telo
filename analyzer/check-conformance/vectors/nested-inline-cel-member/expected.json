@@ -1,0 +1,171 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: /steps/0 must match \"else\" schema",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0]",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: ",
+            "after": " must match \"else\" schema",
+            "place": "steps[0]",
+            "from": 0,
+            "path": "steps[0]"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 20,
+          "character": 4
+        },
+        "end": {
+          "line": 21,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: /steps/0 is missing required property 'name'",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0].name",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: ",
+            "after": " is missing required property 'name'",
+            "place": "steps[0]",
+            "from": 0,
+            "path": "steps[0].name"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 20,
+          "character": 4
+        },
+        "end": {
+          "line": 21,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: /steps/1 must match \"else\" schema",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[1]",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: ",
+            "after": " must match \"else\" schema",
+            "place": "steps[1]",
+            "from": 0,
+            "path": "steps[1]"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 21,
+          "character": 4
+        },
+        "end": {
+          "line": 22,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: inline Self.Parcel (NestedApp.Parcel) at 'steps[1].invoke': /weight must be integer",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[1].invoke.weight",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: inline Self.Parcel (NestedApp.Parcel) at '",
+            "after": "': /weight must be integer",
+            "place": "steps[1].invoke",
+            "from": 0,
+            "path": "steps[1].invoke.weight",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 21,
+          "character": 66
+        },
+        "end": {
+          "line": 21,
+          "character": 71
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: /steps/1 is missing required property 'name'",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[1].name",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: ",
+            "after": " is missing required property 'name'",
+            "place": "steps[1]",
+            "from": 0,
+            "path": "steps[1].name"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 21,
+          "character": 4
+        },
+        "end": {
+          "line": 22,
+          "character": 0
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Telo.Sequence/main: /steps/0 must match \"else\" schema\n  [SCHEMA_VIOLATION] Telo.Sequence/main: /steps/0 is missing required property 'name'\n  [SCHEMA_VIOLATION] Telo.Sequence/main: /steps/1 must match \"else\" schema\n  [SCHEMA_VIOLATION] Telo.Sequence/main: /steps/1 is missing required property 'name'\n  [SCHEMA_VIOLATION] Telo.Sequence/main: inline Self.Parcel (NestedApp.Parcel) at 'steps[1].invoke': /weight must be integer"
+}

@@ -1,0 +1,77 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_IN_PLACE_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Alone': its schema comes back to where it started without descending into the value — '$defs/A' of schema refers to schema at '$defs/A' — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Alone"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 18,
+          "character": 2
+        },
+        "end": {
+          "line": 21,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_IN_PLACE_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Paired': its schema comes back to where it started without descending into the value — '$defs/A' of schema refers to schema at '$defs/B', where '$defs/B' of schema refers to schema at '$defs/A' — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Paired"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 27,
+          "character": 2
+        },
+        "end": {
+          "line": 30,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_IN_PLACE_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Telo.JsonSchema 'Pair': its schema comes back to where it started without descending into the value — '$defs/A' of Pair refers to Pair at '$defs/B', where '$defs/B' of Pair refers to Pair at '$defs/A' — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.JsonSchema",
+          "name": "Pair"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 9,
+          "character": 2
+        },
+        "end": {
+          "line": 12,
+          "character": 0
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_IN_PLACE_CYCLE] Telo.JsonSchema 'Pair': its schema comes back to where it started without descending into the value — '$defs/A' of Pair refers to Pair at '$defs/B', where '$defs/B' of Pair refers to Pair at '$defs/A' — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.\n  [SCHEMA_IN_PLACE_CYCLE] Telo.Definition 'Alone': its schema comes back to where it started without descending into the value — '$defs/A' of schema refers to schema at '$defs/A' — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.\n  [SCHEMA_IN_PLACE_CYCLE] Telo.Definition 'Paired': its schema comes back to where it started without descending into the value — '$defs/A' of schema refers to schema at '$defs/B', where '$defs/B' of schema refers to schema at '$defs/A' — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'."
+}

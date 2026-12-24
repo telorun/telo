@@ -1,0 +1,27 @@
+# A duration held by a schema that also asks about an object's members: no keyword but
+# `x-telo-type` reads one, so it is an object with none of its own.
+kind: Telo.Application
+metadata: { name: OpaqueValueApp, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Timer }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-timer?local_path=./rust#timer"]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    # Text is a duration, which the second branch accepts too: an object without `every`.
+    interval:
+      oneOf:
+        - { x-telo-type: Telo.Duration }
+        - { type: object, additionalProperties: false, properties: { every: { type: string } } }
+    delay: { x-telo-type: Telo.Duration, type: object, additionalProperties: false }
+---
+kind: Self.Timer
+metadata: { name: both }
+interval: 5s
+---
+kind: Self.Timer
+metadata: { name: closed }
+delay: 5s

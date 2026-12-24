@@ -293,8 +293,40 @@ pub struct Binding {
     /// compares through. An entry declaring a bound over an unordered binding is
     /// refused, as the Node reader refuses one whose binding has no `compare`.
     pub ordered: bool,
+    /// A value of the representation, standing in for an expression at such a slot — the
+    /// Node row's `placeholder`. A `live` row declares one too: its value is never
+    /// validated, but static analysis asserts the type.
+    pub placeholder: fn() -> telorun_cel_value::CelValue,
     /// What each function an entry over this binding declares does, by name.
     pub functions: &'static [(&'static str, ValueTypeFunction)],
+}
+
+fn bytes_placeholder() -> telorun_cel_value::CelValue {
+    telorun_cel_value::CelValue::Bytes(Vec::new().into())
+}
+
+fn duration_placeholder() -> telorun_cel_value::CelValue {
+    telorun_cel_value::CelValue::Duration(telorun_cel_value::CelDuration::from_total_nanos(0).expect("zero is a duration"))
+}
+
+fn timestamp_placeholder() -> telorun_cel_value::CelValue {
+    telorun_cel_value::CelValue::Timestamp(telorun_cel_value::CelTimestamp::from_unix_nanos(0).expect("the epoch is a timestamp"))
+}
+
+/// What stands in for a live stream: of the stream type, and nothing to read.
+struct StreamStandIn;
+
+fn stream_placeholder() -> telorun_cel_value::CelValue {
+    use telorun_cel_value::{CelHostValue, CelValue};
+    CelValue::Host(CelHostValue::named("Stream", std::sync::Arc::new(StreamStandIn)).expect("the stream type is a host's own"))
+}
+
+fn url_placeholder() -> telorun_cel_value::CelValue {
+    use crate::plain_encoding::url_text;
+    use telorun_cel_value::{CelHostValue, CelValue};
+    let members = [("scheme", "x"), ("host", "x")].into_iter().map(|(name, text)| (name.to_string(), Value::from(text))).collect();
+    let url = url_text::compose(&members).expect("a scheme and a host write a URL");
+    CelValue::Host(CelHostValue::named(url_text::URL_TYPE_KEY, std::sync::Arc::new(url)).expect("the URL type is a host's own"))
 }
 
 /// This runtime's binding table — the ONLY per-language artifact in the whole
@@ -304,15 +336,15 @@ fn bindings() -> &'static HashMap<&'static str, Binding> {
     static BINDINGS: OnceLock<HashMap<&'static str, Binding>> = OnceLock::new();
     BINDINGS.get_or_init(|| {
         HashMap::from([
-            ("bytes", Binding { rust_type: "Bytes", cel_type: "bytes", ordered: false, functions: &[] }),
+            ("bytes", Binding { rust_type: "Bytes", cel_type: "bytes", ordered: false, placeholder: bytes_placeholder, functions: &[] }),
             (
                 "duration",
-                Binding { rust_type: "Duration", cel_type: "google.protobuf.Duration", ordered: true, functions: &[] },
+                Binding { rust_type: "Duration", cel_type: "google.protobuf.Duration", ordered: true, placeholder: duration_placeholder, functions: &[] },
             ),
-            ("stream", Binding { rust_type: "Stream", cel_type: "Stream", ordered: false, functions: &[] }),
+            ("stream", Binding { rust_type: "Stream", cel_type: "Stream", ordered: false, placeholder: stream_placeholder, functions: &[] }),
             (
                 "timestamp",
-                Binding { rust_type: "Timestamp", cel_type: "google.protobuf.Timestamp", ordered: false, functions: &[] },
+                Binding { rust_type: "Timestamp", cel_type: "google.protobuf.Timestamp", ordered: false, placeholder: timestamp_placeholder, functions: &[] },
             ),
             (
                 "url",
@@ -320,6 +352,7 @@ fn bindings() -> &'static HashMap<&'static str, Binding> {
                     rust_type: "plain_encoding::url_text::Url",
                     cel_type: crate::plain_encoding::url_text::URL_TYPE_KEY,
                     ordered: false,
+                    placeholder: url_placeholder,
                     functions: &[("resolve", resolve_url)],
                 },
             ),
@@ -1126,6 +1159,31 @@ pub fn value_type_of(schema: &Value) -> Option<&'static ValueType> {
     value_types().get(declared_name(schema)?).filter(|entry| !is_structural_shape(entry))
 }
 
+/// Whether a parameter's argument is a written value — a token, a bound, a member type — rather
+/// than a schema. A member argument takes its target parameter's form.
+pub fn written_argument(entry: &ValueType, key: &str) -> bool {
+    let Some(parameter) = entry.parameters.iter().find(|parameter| parameter.name == key) else { return false };
+    if parameter.host_entry
+        || parameter.host_media_type
+        || parameter.host_contains
+        || parameter.token.is_some()
+        || parameter.bound.is_some()
+        || parameter.member_type.is_some()
+    {
+        return true;
+    }
+    let Some(argument) = &parameter.member_argument else { return false };
+    member_type_names(entry, &argument.member)
+        .iter()
+        .any(|name| value_types().get(*name).is_some_and(|entry| written_argument(entry, &argument.parameter)))
+}
+
+/// The stand-in for an expression at this slot, or `None` when the node declares no type
+/// represented as an instance, whose own shape decides then — Node's `valueTypePlaceholder`.
+pub fn value_type_placeholder(schema: &Value) -> Option<telorun_cel_value::CelValue> {
+    Some((bindings().get(value_type_of(schema)?.binding.as_deref()?)?.placeholder)())
+}
+
 /// The structural shape a schema node names, or `None`.
 pub fn structural_shape_of(schema: &Value) -> Option<&'static ValueType> {
     value_types().get(declared_name(schema)?).filter(|entry| is_structural_shape(entry))
@@ -1431,6 +1489,23 @@ pub fn holds_sensitive_member(value: &telorun_cel_value::CelValue) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_stand_in_is_a_value_of_its_type() {
+        use telorun_cel_value::CelValue;
+        let of = |name: &str| value_type_placeholder(&json!({ "x-telo-type": name }));
+        assert_eq!(of("Telo.Bytes"), Some(CelValue::Bytes(Vec::new().into())));
+        assert_eq!(of("Telo.Duration"), Some(CelValue::Duration(telorun_cel_value::CelDuration::from_total_nanos(0).unwrap())));
+        assert_eq!(of("Telo.Timestamp"), Some(CelValue::Timestamp(telorun_cel_value::CelTimestamp::from_unix_nanos(0).unwrap())));
+        let Some(CelValue::Host(stream)) = of("Telo.Stream") else { panic!("a stream's stand-in is a host value") };
+        assert_eq!(stream.type_name(), Some("Stream"));
+        let Some(CelValue::Host(url)) = of("Telo.Url") else { panic!("a URL's stand-in is a host value") };
+        let members = crate::plain_encoding::host_members("url-text", &url).unwrap();
+        assert_eq!(Value::Object(members), json!({ "scheme": "x", "host": "x" }));
+        assert_eq!(of("Telo.HostPath"), None);
+        assert_eq!(of("Telo.TcpPort"), None);
+        assert_eq!(value_type_placeholder(&json!({ "type": "string" })), None);
+    }
 
     #[test]
     fn reads_the_same_vocabulary_the_node_half_does() {

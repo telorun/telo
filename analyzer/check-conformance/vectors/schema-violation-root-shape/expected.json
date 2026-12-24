@@ -1,0 +1,137 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Parcel (RootShapeApp.Parcel)/refused: / must NOT have additional properties ('stamp' is not allowed)",
+      "data": {
+        "resource": {
+          "kind": "Self.Parcel",
+          "name": "refused"
+        },
+        "filePath": "telo.yaml",
+        "path": "",
+        "quotedPlace": [
+          {
+            "before": "Self.Parcel (RootShapeApp.Parcel)/refused: ",
+            "after": " must NOT have additional properties ('stamp' is not allowed)",
+            "place": "",
+            "from": 0,
+            "path": ""
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 35,
+          "character": 0
+        },
+        "end": {
+          "line": 35,
+          "character": 9007199254740991
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Parcel (RootShapeApp.Parcel)/refused: / is missing required property 'address'",
+      "data": {
+        "resource": {
+          "kind": "Self.Parcel",
+          "name": "refused"
+        },
+        "filePath": "telo.yaml",
+        "path": "address",
+        "quotedPlace": [
+          {
+            "before": "Self.Parcel (RootShapeApp.Parcel)/refused: ",
+            "after": " is missing required property 'address'",
+            "place": "",
+            "from": 0,
+            "path": "address"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 35,
+          "character": 0
+        },
+        "end": {
+          "line": 35,
+          "character": 9007199254740991
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Letter (RootShapeApp.Letter)/letter: /weight is not allowed here",
+      "data": {
+        "resource": {
+          "kind": "Self.Letter",
+          "name": "letter"
+        },
+        "filePath": "telo.yaml",
+        "path": "weight",
+        "quotedPlace": [
+          {
+            "before": "Self.Letter (RootShapeApp.Letter)/letter: ",
+            "after": " is not allowed here",
+            "place": "weight",
+            "from": 0,
+            "path": "weight"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 43,
+          "character": 8
+        },
+        "end": {
+          "line": 43,
+          "character": 9
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Parcel (RootShapeApp.Parcel)/refused: /weight must be integer",
+      "data": {
+        "resource": {
+          "kind": "Self.Parcel",
+          "name": "refused"
+        },
+        "filePath": "telo.yaml",
+        "path": "weight",
+        "quotedPlace": [
+          {
+            "before": "Self.Parcel (RootShapeApp.Parcel)/refused: ",
+            "after": " must be integer",
+            "place": "weight",
+            "from": 0,
+            "path": "weight"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 37,
+          "character": 8
+        },
+        "end": {
+          "line": 37,
+          "character": 13
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Self.Parcel (RootShapeApp.Parcel)/refused: / must NOT have additional properties ('stamp' is not allowed)\n  [SCHEMA_VIOLATION] Self.Parcel (RootShapeApp.Parcel)/refused: / is missing required property 'address'\n  [SCHEMA_VIOLATION] Self.Parcel (RootShapeApp.Parcel)/refused: /weight must be integer\n  [SCHEMA_VIOLATION] Self.Letter (RootShapeApp.Letter)/letter: /weight is not allowed here"
+}

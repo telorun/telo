@@ -193,7 +193,9 @@ describe.skipIf(process.platform === "win32")("telo run --watch reconciling", ()
       edit("words/telo.yaml", "metadata: { name: Words }", `metadata: { name: Words }\nimports: { Remote: ${url} }`);
       await session!.untilPrinted(/^\[watch\] reloaded Telo\.Import\//);
 
-      expect(fs.readdirSync(path.join(cache(), "manifests", "url"))).not.toEqual([]);
+      // The reload is announced before its manifests are cached.
+      const cached = path.join(cache(), "manifests", "url");
+      await session!.until("the manifest to be cached", () => fs.existsSync(cached) && fs.readdirSync(cached).length > 0);
     } finally {
       await new Promise((resolve) => remote.close(resolve));
     }

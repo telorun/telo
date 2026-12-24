@@ -7,6 +7,8 @@ import { moduleImportAliases, scopeArrayNameCollisions, scopedImportAliasCollisi
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { assembleAnalyzedSet, duplicateSchemaIdDiagnostic, registerNamedShapeSchemas } from "./assemble-analyzed-set.js";
 import { declarationKindFindings } from "./own-checks/declaration-kind-findings.js";
+import { ownSchemaChecks, projectionFailureCode } from "./own-checks/own-schema-checks.js";
+import { refConstraintDiagnostic, refSlotIssueDiagnostic } from "./schema-annotation-diagnostics.js";
 import type { OwnCheckWorld, OwnCreation, OwnFinding } from "./own-checks/own-check-world.js";
 import {
   canonicalTypeSchemaId,
@@ -16,12 +18,10 @@ import {
   parseCanonicalTypeSchemaId,
   parseTeloTypeRef,
   structuralShapeSchema,
-  VALUE_TYPES,
   X_TELO_TYPE,
 } from "@telorun/sdk";
 import type { CelEnvironment } from "@telorun/cel";
 import { memberSlotSchemas, membersSlotOf } from "./members-value-slot.js";
-import { valueTypeRefusalCode } from "./schema-error-report.js";
 import { childNodes, type CelNode } from "@telorun/cel";
 import {
   CEL_ENGINE,
@@ -47,7 +47,7 @@ import {
 } from "./alias-resolver.js";
 import { AnalysisRegistry } from "./analysis-registry.js";
 import { registerDefinitions, type DefinitionRegistration } from "./definition-registration.js";
-import { type KindScopes, kindScopeOf, printWrittenKind, printedKindOf, quoteKind, quoteKindFor, quoteWrittenKind, withKindScopes, printedModuleName, canonicalKindName } from "./kind-spelling.js";
+import { type KindScopes, kindScopeOf, printWrittenKind, printedKindOf, quoteKind, quoteWrittenKind, withKindScopes, printedModuleName, canonicalKindName } from "./kind-spelling.js";
 import { BUILTIN_VOCABULARY_KIND } from "./builtin-vocabulary.js";
 import {
   buildCelEnvironment,
@@ -64,7 +64,6 @@ import {
   ancestorChain,
   effectiveContractField,
   kindRole,
-  inheritedRequiredFields,
   resolveParent,
 } from "./extends-resolution.js";
 import {
@@ -191,7 +190,6 @@ import {
   analyzerKindSchemas,
   analyzerReferrerDeclares,
   analyzerReferrerSlot,
-  navigatePath,
 } from "./peer-binding.js";
 import {
   compileRuleCondition,
@@ -206,7 +204,6 @@ import {
   describeProjectionFailure,
   isReportedAtConsumer,
   projectionScopeOf,
-  resolveSchemaProjections,
   type ProjectionFailure,
 } from "./schema-projection.js";
 import {
@@ -215,14 +212,11 @@ import {
   type RefSlotIssue,
 } from "./validate-ref-slots.js";
 import { retryForProblems } from "./retry-for-slot.js";
-import { pathParamsAnnotationProblems, pathParamsProblems } from "./path-params-slot.js";
-import { namespacePrefixProblems, XPATH_PREFIX_UNDECLARED } from "./namespaces-from-slot.js";
-import { renderValuePath } from "./value-schema-walk.js";
-import { PROPERTY_NAME_UNDECLARED, propertyNameFindings } from "./property-name-of.js";
+import { pathParamsAnnotationProblems } from "./path-params-slot.js";
 import { catchesForProblems } from "./catches-for-slot.js";
 import { raisesProblems } from "./raises-slot.js";
 import { effectiveThrows } from "./throws-ceiling.js";
-import { serializableAnnotationProblems, serializableProblems } from "./serializable-slot.js";
+import { serializableAnnotationProblems } from "./serializable-slot.js";
 import { scopeOpenedByProblems, scopeSlotProblems } from "./validate-scope-slots.js";
 import { topologyRoleProblems } from "./validate-topology-roles.js";
 import { caughtMemberProblems } from "./validate-caught-members.js";
@@ -277,7 +271,6 @@ import {
   walkOwnCelExpressions,
 } from "./scope-members.js";
 import {
-  navigateSchemaToExprPath,
   resolveRefIn,
   fittingUnionBranches,
   selectUnionBranch,
@@ -285,9 +278,7 @@ import {
   VALUE_BRAND_BASE,
   type CompatJudgement,
   type ExternalSchemaResolver,
-  type SchemaIssue,
 } from "./schema-compat.js";
-import { ownValuePositions } from "./own-value-positions.js";
 import {
   SCHEMA_NESTING_EXCEEDED,
   schemaNestingExceededMessage,
@@ -297,10 +288,11 @@ import {
   type ValidationUnfinished,
 } from "./schema-validation.js";
 import { shapeNamedBy } from "./referenced-shape.js";
+import { reachesInPlaceCycle } from "./schema-in-place-cycle.js";
 import { isCallableKind, RETURNS_FROM_ANNOTATION } from "./callable-signature.js";
 import type { CallableSlotContext } from "./callable-slot.js";
 import { schemaFromIsKindDecidable } from "./schema-from-sites.js";
-import { valueSchemaJudgement, type ShapeAwareValidator } from "./validate-value-schema.js";
+import { type ShapeAwareValidator } from "./validate-value-schema.js";
 import {
   declared,
   issuesOf,
@@ -312,10 +304,9 @@ import {
   withConditions,
   type ConditionJudge,
   type Judgement,
-  type ValueComparison,
 } from "./schema-comparison.js";
-import { answeringInOrder, judgeComparison, judgePlan, judgePrepared, prepared, resolveJudgement } from "./schema-judge.js";
-import { fillReadingAt, placeSegments, relocatedFill } from "./fill-reading.js";
+import { answeringInOrder, judgePlan, prepared, resolveJudgement } from "./schema-judge.js";
+import { fillReadingAt, placeSegments } from "./fill-reading.js";
 import {
   boundaryPlanJudge,
   deferredPairsOf,
@@ -329,12 +320,9 @@ import { slotKindResolverOf, valueSchemaFromProblems } from "./validate-value-sc
 import { readSourcesOf } from "./cel-access-chains.js";
 import { annotationDeclarationProblems } from "./annotation-declarations.js";
 import {
-  knownValueProblems,
   knownValuesAnnotationProblems,
   knownValuesAnnotationsIn,
   knownValuesPlaces,
-  knownValuesHost,
-  VALUE_UNKNOWN,
   type KindPointerReach,
 } from "./known-values.js";
 import { substituteDecodedCelFields } from "./plain-literal-decoding.js";
@@ -422,19 +410,13 @@ import { validateNativeEntries } from "./validate-native-entries.js";
 import { validateSourceEntries } from "./validate-source-entries.js";
 import { validateIncludePlacement } from "./validate-include-placement.js";
 import { validateApplicationArguments } from "./validate-application-arguments.js";
-import { validateKindHostPathDefaults, validateLibraryHostPathDefaults } from "./validate-host-path-defaults.js";
-import { isNullPortDefaultFinding, validateInputDefaults } from "./validate-input-defaults.js";
+import { kindHostPathDefaultFindings, validateLibraryHostPathDefaults } from "./validate-host-path-defaults.js";
 import { untaggedInterpolationInManifests, untaggedInterpolationInLibraries, validateUntaggedInterpolation } from "./untagged-interpolation.js";
-import {
-  alsoAccepts,
-  HOST_PATH_SOURCES,
-} from "./host-path-slot.js";
 import { validateImportHostPaths } from "./validate-import-host-paths.js";
 import { bindReaderOf, bindReaderOver } from "./bind-endpoints.js";
 import { portBindPass, portListenerPass } from "./port-findings.js";
 import { validatePortBinds } from "./validate-port-binds.js";
 import { validatePortListeners } from "./validate-port-listeners.js";
-import { moduleFileEntryMismatches } from "./validate-host-path-entries.js";
 import { validateImportInputs } from "./validate-import-inputs.js";
 import {
   applicationInputsSlotSchema,
@@ -460,7 +442,7 @@ import { importInputClasses } from "./import-input-classes.js";
 import { isEntryOwned } from "./entry-ownership.js";
 import { schemaAnnotationFindings, schemaProjectionDiagnostic, valueTypeSlotDiagnostic } from "./schema-annotation-diagnostics.js";
 import { importHostPathFindings } from "./import-host-path-findings.js";
-import { inputShapeLookup, kindDocumentFindings, kindDocumentsOf, moduleDocumentFindings } from "./document-findings.js";
+import { inputDefaultFindings, inputShapeLookup, kindDocumentFindings, kindDocumentsOf, moduleDocumentFindings } from "./document-findings.js";
 import { NamedShapeReader, PLAIN_READER } from "./named-shape-reader.js";
 import { BoundarySplit } from "./boundary-split.js";
 import { DecidedInputAgreement, DecidedInputSplit } from "./decided-input-split.js";
@@ -523,7 +505,7 @@ import type { ModuleDocuments } from "./module-documents.js";
 import { moduleIdentityOfDocument } from "./module-identity.js";
 import { optionalInputReferenceMessage, optionalInputReferences } from "./optional-input-references.js";
 import { isKindDocument, kindDeclarationOf } from "./kind-declaration.js";
-import { needTableReportsFinding, needTypeOf } from "./need-type.js";
+import { needTypeOf } from "./need-type.js";
 import { keyedTranslationsOf } from "./keyed-translations.js";
 import { importNeedsSlotSchema, needTableDiagnostics, registeredNeedTable } from "./validate-needs.js";
 import { observesProblems } from "./observing-slot.js";
@@ -747,8 +729,7 @@ import {
   type DeclaredDefinitionScope,
   type ImportersByModule,
 } from "./declared-definition.js";
-import { removedKindReason, undeclaredKindMessage } from "./undeclared-kind.js";
-import { resolveScopeValues, synthesisOf, valueSchemaSlots } from "./value-schema-slot.js";
+import { resolveScopeValues, valueSchemaSlots } from "./value-schema-slot.js";
 import { fieldPlace, pointerReads, READS_IDENTITY, READS_WHOLE, type ReadPlace, type Referent, type ReferentPlace, type ReferentReads } from "./read-place.js";
 import { valueDerivedSlot } from "./value-derived-contract.js";
 import { type SlotOrigin } from "./cel-slot-origin.js";
@@ -804,11 +785,9 @@ import {
   isCarveToken,
   issueCarveToken,
   newCarveContext,
-  recordingCarveFocus,
   SCHEMA_CARVE_KEYWORD,
   valueAtPointer,
   withCarveContext,
-  withFill,
   type BoundaryFill,
   type CarveContext,
   type SchemaCarveSummary,
@@ -845,7 +824,7 @@ import { carvedWhere, nestedPlacesOf, ownSiteHolding, type OwnSite } from "./own
 import { shownEmpty } from "./shallow-member.js";
 import type { CarveSummary, UnionPlaces, UnionPlan } from "./schema-findings-judge.js";
 import type { UnionOutcome } from "./union-outcome.js";
-import { quotingIssue, relocatedRendering, rerootedQuotes, withQuotedPath, type QuotedPlace, type WrittenPlace } from "./quoted-place.js";
+import { relocatedRendering, rerootedQuotes, withQuotedPath, type WrittenPlace } from "./quoted-place.js";
 import {
   everyOptionOf,
   manifestHolding,
@@ -1854,170 +1833,6 @@ function contractOwnerLabel(
   return canonical;
 }
 
-
-/** A reference constraint a kind's schema writes that names no kind, as a diagnostic. */
-function refConstraintDiagnostic(
-  issue: RefConstraintIssue,
-  defs: DefinitionRegistry,
-  moduleDocuments: NonNullable<AnalysisOptions["moduleDocuments"]>,
-): AnalysisDiagnostic | undefined {
-  // An `unknown` prefix is also what an ALREADY-CANONICAL value looks like
-  // (`acme.Store` names a module, not an alias). Now that every kind is
-  // registered, the registry separates the two — anything it resolves was
-  // canonical, anything it doesn't names nothing at all.
-  if (issue.reason === "unknown" && defs.resolve(issue.ref)) return undefined;
-  const resource = {
-    kind: issue.manifest.kind,
-    name: issue.manifest.metadata?.name as string,
-  };
-  const filePath = (issue.manifest.metadata as { source?: string } | undefined)?.source;
-  const data = { resource, filePath, path: issue.path };
-  if (issue.annotation === "referrer") {
-    // Mirrors ZONE_PROVIDER_UNRESOLVED: a filter naming no kind matches no
-    // referrer, so the rule would pass on every manifest while checking
-    // nothing — reported at the kind that wrote it, since the consumer
-    // cannot see that the check is inert.
-    return {
-      severity: DiagnosticSeverity.Error,
-      code: "REFERRER_RULE_INVALID",
-      source: SOURCE,
-      message:
-        `x-telo-referrer-rules 'referrer: ${issue.ref}' at '${issue.path}' names no kind. ` +
-        `The prefix must be an import alias declared in this file's 'imports:' map, ` +
-        `'Self' for a kind in this library, or 'Telo' for a built-in. A filter that ` +
-        `matches nothing leaves the rule inert. Known aliases: ` +
-        `${issue.knownAliases?.join(", ") || "(none)"}.`,
-      data,
-    };
-  }
-  if (issue.annotation === "reachable") {
-    // A walk finding no reference of a kind that does not exist checks
-    // nothing, while every resource reads as passing it.
-    return {
-      severity: DiagnosticSeverity.Error,
-      code: "RESOURCE_RULE_INVALID",
-      source: SOURCE,
-      message:
-        `x-telo-resource-rules 'reachable.kind: ${issue.ref}' at '${issue.path}' names no kind. ` +
-        `The prefix must be an import alias declared in this file's 'imports:' map, ` +
-        `'Self' for a kind in this library, or 'Telo' for a built-in. A walk for a kind that ` +
-        `does not exist finds nothing, so the rule checks nothing. Known aliases: ` +
-        `${issue.knownAliases?.join(", ") || "(none)"}.`,
-      data,
-    };
-  }
-  if (issue.annotation === "resourceRuleKinds" || issue.annotation === "referrerRuleKinds") {
-    // `satisfies` against a kind that does not exist holds for nothing, so the
-    // rule would judge every declaration as outside the list.
-    const family = issue.annotation === "resourceRuleKinds" ? "resource" : "referrer";
-    return {
-      severity: DiagnosticSeverity.Error,
-      code: family === "resource" ? "RESOURCE_RULE_INVALID" : "REFERRER_RULE_INVALID",
-      source: SOURCE,
-      message:
-        `x-telo-${family}-rules 'kinds' entry '${issue.ref}' at '${issue.path}' names no kind. ` +
-        `The prefix must be an import alias declared in this file's 'imports:' map, ` +
-        `'Self' for a kind in this library, or 'Telo' for a built-in. 'satisfies' against a kind that ` +
-        `does not exist holds for nothing. Known aliases: ` +
-        `${issue.knownAliases?.join(", ") || "(none)"}.`,
-      data,
-    };
-  }
-  if (issue.annotation === "zone") {
-    // Mirrors X_TELO_REF_UNRESOLVED: an unresolvable provider kind would
-    // leave the requirement silently unenforced — no provider ever
-    // matches a kind that does not exist.
-    return {
-      severity: DiagnosticSeverity.Error,
-      code: "ZONE_PROVIDER_UNRESOLVED",
-      source: SOURCE,
-      message:
-        `x-telo-requires-zone '${issue.ref}' at '${issue.path}' names no kind. The prefix ` +
-        `must be an import alias declared in this file's 'imports:' map, 'Self' for a kind ` +
-        `in this library, or 'Telo' for a built-in. An unresolvable zone would leave the ` +
-        `requirement silently unenforced. Known aliases: ` +
-        `${issue.knownAliases?.join(", ") || "(none)"}.`,
-      data,
-    };
-  }
-  if (issue.reason === "legacy") {
-    return {
-      severity: DiagnosticSeverity.Warning,
-      code: "X_TELO_REF_LEGACY_IDENTITY",
-      source: SOURCE,
-      message:
-        `x-telo-ref '${issue.ref}' at '${issue.path}' uses the deprecated ` +
-        `'<namespace>/<module>#<Kind>' form. Write the target as an alias-qualified kind ` +
-        `instead — '<Alias>.<Kind>' for a module declared in this file's 'imports:' map, ` +
-        `'Self.<Kind>' for a kind in this library, or 'Telo.<Kind>' for a built-in kind.`,
-      data,
-    };
-  }
-  if (issue.reason === "gated") {
-    const name = issue.ref.slice(issue.ref.indexOf(".") + 1);
-    const module = issue.gate?.module;
-    if (module !== undefined && !defs.resolve(`${module}.${name}`)) {
-      const libraryDoc = moduleDocuments.find((doc) => doc.module === module)?.manifests.find((doc) => doc.kind === "Telo.Library");
-      return {
-        severity: DiagnosticSeverity.Error,
-        code: "UNDEFINED_KIND",
-        source: SOURCE,
-        message: `x-telo-ref at '${issue.path}': ${undeclaredKindMessage(issue.ref, module, name, removedKindReason(libraryDoc, name))}`,
-        data,
-      };
-    }
-    return {
-      severity: DiagnosticSeverity.Error,
-      code: "KIND_NOT_EXPORTED",
-      source: SOURCE,
-      message:
-        `x-telo-ref '${issue.ref}' at '${issue.path}' targets a kind module ` +
-        `'${issue.gate?.module}' does not export. Add ` +
-        `'${issue.ref.slice(issue.ref.indexOf(".") + 1)}' to that module's exports.kinds. ` +
-        `Exported kinds: ${issue.gate?.exported.join(", ") || "(none)"}.`,
-      data,
-    };
-  }
-  return {
-    severity: DiagnosticSeverity.Error,
-    code: "X_TELO_REF_UNRESOLVED",
-    source: SOURCE,
-    message:
-      `x-telo-ref '${issue.ref}' at '${issue.path}' names no kind. The prefix must be an ` +
-      `import alias declared in this file's 'imports:' map, 'Self' for a kind in this ` +
-      `library, or 'Telo' for a built-in kind. An unresolvable constraint would ` +
-      `leave the slot accepting any resource. Known aliases: ` +
-      `${issue.knownAliases?.join(", ") || "(none)"}.`,
-    data,
-  };
-}
-
-/** One mapping from a ref-slot issue to a diagnostic — the shape is identical
- *  for the schema-level and the manifest-level (dynamic selector) checks. */
-function refSlotIssueDiagnostic(issue: RefSlotIssue): AnalysisDiagnostic {
-  return {
-    severity: DiagnosticSeverity.Error,
-    code: issue.code,
-    source: SOURCE,
-    message: issue.message,
-    data: {
-      resource: { kind: issue.manifest.kind, name: issue.manifest.metadata?.name as string },
-      filePath: (issue.manifest.metadata as { source?: string } | undefined)?.source,
-      path: issue.path,
-    },
-  };
-}
-
-/**
- * A schema finding on a `Telo.Definition` / `Telo.Abstract` document that a
- * dedicated check reports instead, so each mistake is one diagnostic: the
- * `extends:` pattern (`EXTENDS_MALFORMED`) and the `throws:` refusals.
- */
-function kindDocumentFindingReportedElsewhere(issue: SchemaIssue): boolean {
-  if (issue.path === "extends") return true;
-  if (/^throws\.(inherit|passthrough)$/.test(issue.path) && issue.keyword === "false schema") return true;
-  return issue.path === "" && issue.keyword === "if";
-}
 
 /** The names the references a view holds name: a sibling's view its aimed
  *  references name, anything else as written. */
@@ -6789,33 +6604,6 @@ function isEntryDeclaration(m: ResourceManifest, rootModules: ReadonlySet<string
   return isEntryOwned(m, rootModules);
 }
 
-/** The definition the manifest walk resolves `m`'s kind to: in the alias scope
- *  of the module that declared it. */
-function walkedDefinitionOf(world: OwnCheckWorld, m: ResourceManifest): ResourceDefinition | undefined {
-  const resolvedKind = moduleAliasScope(m.metadata, world.aliases, world.aliasesByModule)?.resolveKind(m.kind);
-  return (world.defs.resolve(m.kind) ?? (resolvedKind ? world.defs.resolve(resolvedKind) : undefined)) as
-    | ResourceDefinition
-    | undefined;
-}
-
-/** A diagnostic about `m` at `path`, judged there. */
-function ownFindingAt(m: ResourceManifest, code: string, message: string, path: string, warning = false): OwnFinding {
-  return {
-    diagnostic: {
-      severity: warning ? DiagnosticSeverity.Warning : DiagnosticSeverity.Error,
-      code,
-      source: SOURCE,
-      message: `${printedKindOf(m)}/${m.metadata?.name as string}: ${message}`,
-      data: {
-        resource: { kind: m.kind, name: m.metadata?.name as string },
-        filePath: (m.metadata as { source?: string } | undefined)?.source,
-        path,
-      },
-    },
-    judgedAt: path,
-  };
-}
-
 /** One inline declaration extraction left in place at a reference slot: its
  *  kind, whether it can be instantiated, and its config, recursively. */
 function nestedInlineChecks(instance: RelationInstance, { identity, value, door }: RelationRuleInput): Judgement<RelationFinding[]> {
@@ -6878,345 +6666,6 @@ function browserEntriesIn(
       module === undefined ? rootModules.has(moduleIdentityOfDocument(candidate)!) : moduleIdentityOfDocument(candidate) === module,
     );
   return doc ? readBrowserEntries(doc).entries : [];
-}
-
-/** The place a schema issue's keyword was evaluated at. */
-function judgedPlaceOf(issue: SchemaIssue): string {
-  if (issue.keyword !== "required" || issue.missingProperty === undefined) return issue.path;
-  const keys = parseKeys(issue.path);
-  keys.pop();
-  return pathText(keys);
-}
-
-/** The code a projection failure reported at its consumer is raised under. */
-function projectionFailureCode(failure: ProjectionFailure): string {
-  return failure.reason === "condition-unfinished" ? SCHEMA_NESTING_EXCEEDED : "SCHEMA_PROJECTION_FROM_UNRESOLVED";
-}
-
-/** `SCHEMA_NESTING_EXCEEDED` for a validation of `m` that could not finish: of
- *  the value at `path`, the whole declaration when there is none, `place` naming
- *  it in the message. */
-function nestingDiagnostic(
-  m: ResourceManifest,
-  place: string,
-  unfinished: ValidationUnfinished,
-  path?: string,
-): AnalysisDiagnostic {
-  const name = m.metadata?.name as string;
-  const diagnostic: AnalysisDiagnostic = {
-    severity: DiagnosticSeverity.Error,
-    code: SCHEMA_NESTING_EXCEEDED,
-    source: SOURCE,
-    message: schemaNestingExceededMessage(`${printedKindOf(m)}/${name}`, place, unfinished),
-    data: {
-      resource: { kind: m.kind, name },
-      filePath: (m.metadata as { source?: string } | undefined)?.source,
-      ...(path ? { path } : {}),
-    },
-  };
-  return path ? withQuotedPath(diagnostic, path) : diagnostic;
-}
-
-/** `value` with an empty object or list at each missing place on the way to
- *  `at`, the place itself left as it is. */
-function withWayTo(value: unknown, at: readonly (string | number)[]): unknown {
-  if (at.length === 0 || value === null || typeof value !== "object") return value;
-  const [key, ...rest] = at;
-  const holder = value as Record<string | number, unknown>;
-  const inner = holder[key as string] ?? (rest.length === 0 ? undefined : typeof rest[0] === "number" ? [] : {});
-  const next = withWayTo(inner, rest);
-  if (next === holder[key as string]) return value;
-  const copy = (Array.isArray(value) ? [...value] : { ...holder }) as Record<string | number, unknown>;
-  copy[key as string] = next;
-  return copy;
-}
-
-/**
- * A declaration's own schema checks: the built-in shape of a `Telo.Abstract`;
- * for a declaration of a resolved kind, its configuration against the kind's
- * author schema (projections resolved, decided inputs as their literals), each
- * `x-telo-value-schema-from` slot against the types its locations name, and a
- * module file named at a host-path slot against the entry the slot names.
- */
-function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, declared: DeclaredDefinition): OwnFinding[] {
-  const { defs, aliases, rootModules } = world;
-  const out: OwnFinding[] = [];
-  const filePath = (m.metadata as { source?: string } | undefined)?.source;
-  const push = (diagnostic: AnalysisDiagnostic, judgedAt = (diagnostic.data as { path?: string }).path ?? "") =>
-    out.push({ diagnostic, judgedAt });
-  if (declared.status === "abstract-document") {
-    // An abstract is held to the built-in `Telo.Abstract` schema, which the
-    // kernel validates it against when it registers.
-    const abstractDefinition = defs.resolve("Telo.Abstract");
-    if (!abstractDefinition) return out;
-    const verdict = judgeComparison({ kind: "value", value: m, schema: world.validationSchemaFor(abstractDefinition) }, defs);
-    const unfinished = unfinishedOf(verdict);
-    if (unfinished) {
-      push(nestingDiagnostic(m, "the document", unfinished));
-      return out;
-    }
-    for (const issue of issuesOf(verdict)) {
-      // `throws:` is the rule-8 pass's, which names the rule.
-      if (kindDocumentFindingReportedElsewhere(issue) || /^throws(\.|$)/.test(issue.path)) continue;
-      const quoted = quotingIssue(`${printedKindOf(m)}/${m.metadata?.name as string}: `, issue, issue.path);
-      push(
-        {
-          severity: DiagnosticSeverity.Error,
-          code: "SCHEMA_VIOLATION",
-          source: SOURCE,
-          message: quoted.message,
-          data: {
-            resource: { kind: m.kind, name: m.metadata?.name as string },
-            filePath,
-            path: issue.path,
-            ...(quoted.quotedPlace ? { quotedPlace: quoted.quotedPlace } : {}),
-          },
-        },
-        judgedPlaceOf(issue),
-      );
-    }
-    return out;
-  }
-  if (declared.status !== "ok") return out;
-  const { definition, ownModule } = declared;
-  const resource = { kind: m.kind, name: m.metadata?.name as string };
-  const schema = world.focus ? focusedSchema(world.focus.at, world.focus.ref) : world.validationSchemaFor(definition);
-  if (Object.keys(schema).length === 0) return out;
-  // A kind's own schema may point a slot at a PROJECTION — of a resource it
-  // references, or of this very declaration — resolved per resource. A failure
-  // is reported, never dropped: an entry that could not be read vanishes from
-  // the projected shape, so the slot typed from it would reject a field the
-  // author did declare with nothing saying why.
-  const projectionFailures: ProjectionFailure[] = [];
-  const projected = resolveSchemaProjections(
-    schema,
-    m as Record<string, any>,
-    world.projectionScope,
-    projectionFailures,
-  ) as Record<string, any>;
-  if (projected !== schema) readingFor(m, "", () => recordRead(undefined, "schema", projected));
-  if (!ownModule || rootModules.has(ownModule)) {
-    for (const failure of projectionFailures) {
-      // A projection through a library's own resource INPUT is the injection
-      // site's to judge.
-      if (!isReportedAtConsumer(failure)) continue;
-      push({
-        severity: DiagnosticSeverity.Error,
-        code: projectionFailureCode(failure),
-        source: SOURCE,
-        message: `${printedKindOf(m)}/${resource.name}: ${describeProjectionFailure(failure)}`,
-        data: { resource, filePath, path: pointerToPath(failure.pointer) },
-      });
-    }
-  }
-  // AJV on substituted data — CEL fields replaced with typed placeholders —
-  // through the REGISTRY, so a kind whose schema references a shape declared
-  // elsewhere is checked on the instance that holds it. A whole-value chain to
-  // an input the configuration decides is held to its slot as that literal.
-  const narrowed = withNarrowedLiterals(m as Record<string, unknown>, world.narrowing?.(ownModule, importPathOf(m))?.chains);
-  const creation = world.creation?.(m);
-  // A sub-verdict's value as the validator holds it on reaching its boundary.
-  const handed = creation?.prefill
-    ? withFill(
-        creation.prefill.way ? withWayTo(narrowed.value, creation.prefill.at) : narrowed.value,
-        relocatedFill(creation.prefill.fill, creation.prefill.at),
-      )
-    : narrowed.value;
-  const comparison: ValueComparison = {
-    kind: "value",
-    value: handed,
-    schema: projected,
-    // A resource's own config: the kernel decodes its plain-encoded
-    // literals and fills its defaults when it creates it.
-    substitute: { decode: true },
-    defaults: "creation",
-    // Each value validated on its own is a leaf of the resource's depth.
-    ownValues: ownValuePositions(m as Record<string, unknown>, projected, defs.referenceSites(m, aliases, world.aliasesByModule)),
-  };
-  const ready = creation ? creation.filling(() => prepared(comparison, projected, defs)) : prepared(comparison, projected, defs);
-  creation?.prepared(projected, handed, ready.data);
-  if (creation?.discover) return out;
-  // A sub-verdict's summary is read off this validation.
-  const own = recordingCarveFocus(() => judgePrepared(comparison, projected, ready, defs));
-  // Value slots that must satisfy a type declared elsewhere on the resource
-  // (`x-telo-value-schema-from`).
-  const valueSchemaDeclared = valueSchemaJudgement(m as Record<string, any>, schema, world.types, world.valueSchemaHost);
-  const valueSchema = resolveJudgement(valueSchemaDeclared, (plan) => judgePlan(plan, defs), defs);
-  // A validation that could not finish holds no verdict on its value: that is
-  // its one finding.
-  const ownUnfinished = unfinishedOf(own);
-  if (ownUnfinished) push(nestingDiagnostic(m, "the resource", ownUnfinished));
-  for (const { path, unfinished } of valueSchema.unfinished) push(nestingDiagnostic(m, `'${path}'`, unfinished, path));
-  const issues = [...issuesOf(own), ...valueSchema.issues];
-  // A module file named at a host-path slot that says what the path names,
-  // where the loader found the other kind of entry.
-  if (!ownModule || rootModules.has(ownModule)) {
-    // A shape whose values are stored or serialized holds no live value.
-    for (const problem of serializableProblems(
-      projected,
-      m,
-      (value) => world.valueSchemaHost.typeSchemaOf(value, m as Record<string, any>),
-      (ref) => defs.schemaForId(ref),
-    )) {
-      push({
-        severity: DiagnosticSeverity.Error,
-        code: "SCHEMA_NOT_SERIALIZABLE",
-        source: SOURCE,
-        message: `${printedKindOf(m)}/${resource.name}: ${problem.message}`,
-        data: { resource, filePath, path: pointerToPath(problem.pointer) },
-      });
-    }
-    // A map of path variables against the template it fills.
-    for (const problem of pathParamsProblems(projected, m as Record<string, any>, {
-      external: (ref) => defs.schemaForId(ref),
-      declarationOf: (value, holder) => {
-        const found = world.projectionScope.resolveManifest(value, holder);
-        return found && "manifest" in found ? found.manifest : undefined;
-      },
-    })) {
-      push(
-        {
-          severity: DiagnosticSeverity.Error,
-          code: problem.code,
-          source: SOURCE,
-          message: `${printedKindOf(m)}/${resource.name}: ${problem.message}`,
-          data: { resource, filePath, path: problem.path },
-        },
-        problem.judgedAt,
-      );
-    }
-    // A selector's namespace prefixes against the map its annotation names.
-    for (const problem of namespacePrefixProblems(projected, m as Record<string, unknown>, (ref) => defs.schemaForId(ref))) {
-      push({
-        severity: DiagnosticSeverity.Error,
-        code: XPATH_PREFIX_UNDECLARED,
-        source: SOURCE,
-        message: `${printedKindOf(m)}/${resource.name}: ${problem.message}`,
-        data: { resource, filePath, path: problem.path },
-      });
-    }
-    // A literal against the map its known values are read from.
-    const knownHost = knownValuesHost(world.types, defs, aliases, world.aliasesByModule);
-    for (const problem of knownValueProblems(projected, m as Record<string, unknown>, m as Record<string, any>, knownHost)) {
-      const path = renderValuePath(problem.path);
-      push({
-        severity: DiagnosticSeverity.Error,
-        code: VALUE_UNKNOWN,
-        source: SOURCE,
-        message: `${printedKindOf(m)}/${resource.name}: ${problem.message}`,
-        data: { resource, filePath, path },
-      });
-    }
-    // A string naming a property of a schema computed from the resource.
-    for (const finding of propertyNameFindings(m as Record<string, any>, synthesisOf(world.valueSchemaHost))) {
-      push({
-        severity: DiagnosticSeverity.Error,
-        code: PROPERTY_NAME_UNDECLARED,
-        source: SOURCE,
-        message: `${printedKindOf(m)}/${resource.name}: ${finding.message}`,
-        data: { resource, filePath, path: finding.path },
-      });
-    }
-    for (const diagnostic of moduleFileEntryMismatches(m, (path) => navigateSchemaToExprPath(projected, path))) {
-      push(diagnostic);
-    }
-  }
-  // A child extending without `base:` keeps its parent's `required` on its own
-  // surface; a missing field it inherits says so, matched against names derived
-  // from the parent, never against the validator's prose.
-  const inheritedRequired = inheritedRequiredFields(definition, importerDefResolver(defs, aliases));
-  const parentKind = (definition as { extends?: string } | undefined)?.extends;
-  const fulfilment = needTypeOf(definition) !== undefined;
-  const kindDocument = m.kind === "Telo.Definition";
-  for (const issue of issues) {
-    // An undeclared or missing field of a fulfilment is the need table's one
-    // report.
-    if (fulfilment && needTableReportsFinding(issue)) continue;
-    if (kindDocument && kindDocumentFindingReportedElsewhere(issue)) continue;
-    // A port's `default: null` is `DEFAULT_INVALID`'s one report.
-    if (isNullPortDefaultFinding(m, issue.path)) continue;
-    const judgedAt = judgedPlaceOf(issue);
-    const inherited =
-      issue.keyword === "required" && issue.missingProperty !== undefined
-        ? inheritedRequired.filter((f) => f === issue.missingProperty)
-        : [];
-    const hint =
-      inherited.length > 0 && parentKind
-        ? ` — ${inherited.map((f) => `'${f}'`).join(", ")} ${inherited.length > 1 ? "come" : "comes"} from ${quoteKindFor(m, parentKind)}, which this kind extends without a 'base:' mapping, so the parent's required fields stay on this kind's author surface. Add 'base:' to set them internally; that also narrows the surface to this kind's own schema.`
-        : "";
-    // A value type admitting text refuses one that does not read under its own
-    // code, the reason already in the message.
-    const label = `${printedKindOf(m)}/${resource.name}: `;
-    const quote = (quoted: { quotedPlace?: QuotedPlace[] }) => (quoted.quotedPlace ? { quotedPlace: quoted.quotedPlace } : {});
-    const textRefusal = valueTypeRefusalCode(issue);
-    if (textRefusal !== undefined) {
-      const quoted = quotingIssue(label, issue, issue.path);
-      push(
-        {
-          severity: DiagnosticSeverity.Error,
-          code: textRefusal,
-          source: SOURCE,
-          message: quoted.message,
-          data: { resource, filePath, path: issue.path, ...quote(quoted) },
-        },
-        judgedAt,
-      );
-      continue;
-    }
-    // A relative literal at a host-path slot is its own finding, with the
-    // repair that is right when the path names a file of the module.
-    if (issue.valueType && VALUE_TYPES.get(issue.valueType)?.fromHost !== undefined) {
-      const written = navigatePath(m, issue.path);
-      // A tag that always builds a string (`!interpolate`) is a string source
-      // whatever its text, never a relative literal to repair.
-      const slotSchema = navigateSchemaToExprPath(projected, issue.path);
-      if (isTaggedSentinel(written)) {
-        push(
-          {
-            severity: DiagnosticSeverity.Error,
-            code: "HOST_PATH_UNTYPED_SOURCE",
-            source: SOURCE,
-            message:
-              `${printedKindOf(m)}/${resource.name}: '${issue.path}' is a Telo.HostPath, but !${written.engine} ` +
-              `produces a plain string. ${HOST_PATH_SOURCES}${alsoAccepts(slotSchema)}`,
-            data: { resource, filePath, path: issue.path },
-          },
-          judgedAt,
-        );
-        continue;
-      }
-      const quoted = quotingIssue(label, issue, issue.path, `.${alsoAccepts(slotSchema)}`);
-      push(
-        {
-          severity: DiagnosticSeverity.Error,
-          code: "HOST_PATH_RELATIVE",
-          source: SOURCE,
-          message: quoted.message,
-          data: {
-            resource,
-            filePath,
-            path: issue.path,
-            ...quote(quoted),
-            ...(typeof written === "string" ? { fix: { replacement: written, tag: "module-path" as const } } : {}),
-          },
-        },
-        judgedAt,
-      );
-      continue;
-    }
-    const quoted = quotingIssue(label, issue, issue.path, hint);
-    push(
-      {
-        severity: DiagnosticSeverity.Error,
-        code: "SCHEMA_VIOLATION",
-        source: SOURCE,
-        message: quoted.message,
-        data: { resource, filePath, path: issue.path, ...quote(quoted) },
-      },
-      judgedAt,
-    );
-  }
-  return out;
 }
 
 
@@ -7546,17 +6995,21 @@ export interface CelValueSlot {
  *  document — and each slot's schema is returned as the shape it names, read
  *  against that same root (`referenced-shape.ts`). A member or item is read
  *  from every `allOf` conjunct that declares it, so a leaf several declare is
- *  returned once per declaration and must fit each. */
+ *  returned once per declaration and must fit each. A leaf whose schema recurses
+ *  in place is no slot: the schema is refused where it is declared, and nothing
+ *  is held to it. */
 function collectCelValueSlots(
   data: unknown,
   schema: Record<string, any>,
   path: string,
   external: ExternalSchemaResolver,
 ): CelValueSlot[] {
-  return declaredCelSlots(data, schema, path, schema, external).map((slot) => ({
-    path: slot.path,
-    schema: namedSlotShape(slot, external),
-  }));
+  return declaredCelSlots(data, schema, path, schema, external)
+    .filter((slot) => !slot.root || !reachesInPlaceCycle(slot.schema, slot.root, external))
+    .map((slot) => ({
+      path: slot.path,
+      schema: namedSlotShape(slot, external),
+    }));
 }
 
 /** A pure-CEL leaf with the schema node declared for it, as written, and the
@@ -7596,12 +7049,15 @@ function conjunctsOf(
 const isSchemaNode = (value: unknown): value is Record<string, any> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
+/** `openUnions` holds the unions entered at this same value: one met again there
+ *  — a schema recursing in place, refused where it is declared — adds nothing. */
 function declaredCelSlots(
   data: unknown,
   raw: Record<string, any>,
   path: string,
   base: Record<string, any>,
   external: ExternalSchemaResolver,
+  openUnions: ReadonlySet<unknown> = new Set(),
 ): DeclaredCelSlot[] {
   const slots: DeclaredCelSlot[] = [];
 
@@ -7623,9 +7079,12 @@ function declaredCelSlots(
   if (data !== null && typeof data === "object") {
     const fits = fittingUnionBranches(schema, data, root, external);
     if (fits && fits.length > 1) {
+      const union: unknown = schema.oneOf ?? schema.anyOf;
+      if (openUnions.has(union)) return slots;
+      const open = new Set(openUnions).add(union);
       const byPath = new Map<string, DeclaredCelSlot[]>();
       for (const branch of fits) {
-        for (const slot of declaredCelSlots(data, branch, path, root, external)) {
+        for (const slot of declaredCelSlots(data, branch, path, root, external, open)) {
           const held = byPath.get(slot.path) ?? [];
           if (!held.some((other) => other.schema === slot.schema)) held.push(slot);
           byPath.set(slot.path, held);
@@ -13485,10 +12944,16 @@ export class StaticAnalyzer {
       // A relative host path is read only where the host supplies it, so one a
       // kind or a library writes as its own default names nothing fixed.
       if (!judging) {
+        const written = allManifests as unknown as ResourceManifest[];
+        const defaultScope = { aliases, aliasesByModule, rootModules };
+        const shapes = plainShapeReader(written);
+        const shapesAt = (read: typeof PLAIN_READER) => inputShapeLookup(shapes, read, defaultScope);
         reportDocumentStage("kindHostPathDefaults");
-        pushIn("kindDocuments", ...validateKindHostPathDefaults(allManifests as unknown as ResourceManifest[], rootModules));
+        for (const found of kindHostPathDefaultFindings(written, shapes, defaultScope, shapesAt)) {
+          pushIn("kindDocuments", ...found.render(PLAIN_READER));
+        }
         reportDocumentStage("hostPathDefaults");
-        pushIn("moduleDocuments", ...validateLibraryHostPathDefaults(allManifests as unknown as ResourceManifest[], rootModules));
+        pushIn("moduleDocuments", ...validateLibraryHostPathDefaults(written, defaultScope, shapesAt(PLAIN_READER)));
       }
       // The command-line bindings the kernel parses argv against: a conflict
       // between two of them, or a secret on the command line.
@@ -13496,14 +12961,13 @@ export class StaticAnalyzer {
         reportDocumentStage("applicationArguments");
         pushIn("moduleDocuments", ...validateApplicationArguments(allManifests as unknown as ResourceManifest[], rootModules));
         reportDocumentStage("inputDefaults");
-        pushIn("moduleDocuments", ...validateInputDefaults(
+        pushIn(
+          "moduleDocuments",
+          ...inputDefaultFindings(
             allManifests as unknown as ResourceManifest[],
+            plainShapeReader(allManifests as unknown as ResourceManifest[]),
+            PLAIN_READER,
             { aliases, aliasesByModule, rootModules },
-            inputShapeLookup(plainShapeReader(allManifests as unknown as ResourceManifest[]), PLAIN_READER, {
-              aliases,
-              aliasesByModule,
-              rootModules,
-            }),
           ),
         );
         // An input entry recursing in place: refused where it is declared, a
@@ -13645,12 +13109,12 @@ export class StaticAnalyzer {
     // A judged declaration's schemas are its kind's, but for a named shape's own.
     if ((!judging || judgedOf(allManifests as ResourceManifest[]).some((m) => namedShapeOf(m)))) {
       reportDocumentStage("schemaCompile");
-      for (const found of schemaCompileFindings(allManifests as ResourceManifest[], plainShapeReader(allManifests as ResourceManifest[]), {
-        defs,
-        aliases,
-        aliasesByModule,
-        rootModules,
-      })) {
+      for (const found of schemaCompileFindings(
+        allManifests as ResourceManifest[],
+        plainShapeReader(allManifests as ResourceManifest[]),
+        { defs, aliases, aliasesByModule, rootModules },
+        options?.moduleDocuments ?? [],
+      )) {
         if (found.held !== FALSE) pushIn("kindDocuments", ...found.render(PLAIN_READER));
       }
       // A schema recursing in place: refused at its declaration, and validated

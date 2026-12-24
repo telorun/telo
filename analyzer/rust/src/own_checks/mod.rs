@@ -2,3 +2,4 @@
 
 pub mod declaration_kind_findings;
 pub mod own_check_world;
+pub mod own_schema_checks;

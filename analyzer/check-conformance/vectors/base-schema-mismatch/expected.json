@@ -1,0 +1,77 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "BASE_SCHEMA_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Mismatch: 'base.address' does not match the parent field's schema: / must be string",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Mismatch"
+        },
+        "filePath": "telo.yaml",
+        "path": "base.address"
+      },
+      "range": {
+        "start": {
+          "line": 26,
+          "character": 11
+        },
+        "end": {
+          "line": 26,
+          "character": 12
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "BASE_SCHEMA_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Mismatch: 'base.config' does not match the parent field's schema: /mode must be string",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Mismatch"
+        },
+        "filePath": "telo.yaml",
+        "path": "base.config"
+      },
+      "range": {
+        "start": {
+          "line": 28,
+          "character": 10
+        },
+        "end": {
+          "line": 28,
+          "character": 21
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "BASE_SCHEMA_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Mismatch: 'base.weight' does not match the parent field's schema: / must be integer",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Mismatch"
+        },
+        "filePath": "telo.yaml",
+        "path": "base.weight"
+      },
+      "range": {
+        "start": {
+          "line": 27,
+          "character": 10
+        },
+        "end": {
+          "line": 27,
+          "character": 15
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [BASE_SCHEMA_MISMATCH] Telo.Definition/Mismatch: 'base.address' does not match the parent field's schema: / must be string\n  [BASE_SCHEMA_MISMATCH] Telo.Definition/Mismatch: 'base.weight' does not match the parent field's schema: / must be integer\n  [BASE_SCHEMA_MISMATCH] Telo.Definition/Mismatch: 'base.config' does not match the parent field's schema: /mode must be string"
+}

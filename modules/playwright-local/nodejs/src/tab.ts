@@ -1,5 +1,6 @@
 import { type ConsoleMessage, BrowserFailure, type OperationFailureReason, type TabState } from "@telorun/playwright";
 import type { ConsoleMessage as PageMessage, Dialog, FileChooser, Page, Request, Response } from "playwright-core";
+import type { MainFrameNavigation } from "./main-frame-navigation.js";
 import { originOf, type OriginRules } from "./origin-rules.js";
 import { RecentEntries } from "./recent-entries.js";
 
@@ -34,9 +35,14 @@ export class Tab {
   dialog: Dialog | undefined;
   chooser: FileChooser | undefined;
   /** An action a dialog interrupted; it goes on once the dialog is answered. */
-  interrupted: Promise<unknown> | undefined;
+  interrupted: { work: Promise<unknown>; activity: Activity } | undefined;
   private navigation: PendingNavigation | undefined;
+  /** Navigations that replaced the document; one that failed loads nothing to wait for. */
   private navigations = 0;
+  /** A navigation waited for in vain; its end may never be told. */
+  private abandoned: object | undefined;
+  /** The browser's own page for a failed navigation is still to come. */
+  private errorPageDue = false;
   private committed = false;
   private refusedOrigin: string | undefined;
   private readonly inFlight = new Set<Request>();
@@ -47,7 +53,9 @@ export class Tab {
     readonly id: string,
     readonly page: Page,
     private readonly rules: OriginRules,
+    private readonly mainFrame: MainFrameNavigation,
   ) {
+    mainFrame.onEnded(() => this.change(() => {}));
     page.on("console", (message) => this.log(consoleEntry(message)));
     page.on("pageerror", (error) => this.log({ level: "error", text: error.message, url: null, line: null }));
     page.on("request", (request) => this.requested(request));
@@ -128,15 +136,25 @@ export class Tab {
             .entries.map(({ value }) => value),
         );
         await this.until(
-          () => this.idle || (this.navigation === undefined && ![...started].some((request) => this.inFlight.has(request))),
+          () => this.idle || (!this.navigating && ![...started].some((request) => this.inFlight.has(request))),
           signal,
         );
+        if (signal.aborted) {
+          this.abandoned = this.mainFrame.pending();
+          this.errorPageDue = false;
+        }
         if (!this.idle && !signal.aborted && this.navigations !== navigations) {
           await this.whileRunning(this.page.waitForLoadState("load", { timeout: 0, signal }), signal);
         }
       },
       refusedOrigin: () => this.refusedOrigin,
     };
+  }
+
+  /** The page is on its way to another document. */
+  get navigating(): boolean {
+    const pending = this.mainFrame.pending();
+    return this.navigation !== undefined || this.errorPageDue || (pending !== undefined && pending !== this.abandoned);
   }
 
   /** The page runs no script: it is closed, or a dialog blocks it. */
@@ -172,7 +190,7 @@ export class Tab {
     if (request.isNavigationRequest() && request.frame() === this.page.mainFrame()) {
       const first = request.redirectedFrom() !== null && this.navigation ? this.navigation.requestsBefore : requestsBefore;
       this.navigation = { request, requestsBefore: first };
-      this.navigations++;
+      this.errorPageDue = false;
       if (!this.rules.permits(request.url())) this.refusedOrigin = originOf(request.url());
     }
     this.change(() => {});
@@ -182,17 +200,22 @@ export class Tab {
     this.change(() => {
       this.finished.add(request);
       this.inFlight.delete(request);
-      if (this.navigation?.request === request && request.failure()) this.navigation = undefined;
+      const failure = request.failure();
+      if (this.navigation?.request !== request || !failure) return;
+      this.navigation = undefined;
+      this.errorPageDue = showsErrorPage(failure.errorText);
     });
   }
 
   /** The main frame's address changed: a new document, or a move within the shown one. */
   private navigated(): void {
+    if (this.page.url().startsWith("chrome-error:")) this.change(() => (this.errorPageDue = false));
     const { navigation } = this;
     if (!navigation || withoutFragment(navigation.request.url()) !== withoutFragment(this.page.url())) return;
     this.change(() => {
       this.show(navigation.request.existingResponse(), navigation.requestsBefore);
       this.committed = true;
+      this.navigations++;
       this.navigation = undefined;
     });
   }
@@ -220,6 +243,11 @@ export interface Activity {
   settled(signal: AbortSignal): Promise<void>;
   /** The origin a main-frame navigation begun since was refused for. */
   refusedOrigin(): string | undefined;
+}
+
+/** Chromium shows its own page for a navigation that failed so, a moment after reporting it. */
+export function showsErrorPage(failure: string): boolean {
+  return /net::(?!ERR_ABORTED)/.test(failure);
 }
 
 /** The document an evaluation ran in was replaced under it. */

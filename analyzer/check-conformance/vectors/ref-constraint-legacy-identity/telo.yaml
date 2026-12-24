@@ -1,0 +1,19 @@
+# The deprecated `<namespace>/<module>#<Kind>` form is a warning; the unresolved constraint beside it is the refusal.
+kind: Telo.Application
+metadata: { name: Slots }
+---
+kind: Telo.Definition
+metadata: { name: Legacy }
+extends: Telo.Type
+schema:
+  type: object
+  properties:
+    store: { x-telo-ref: { kind: "acme/store#Store", use: dependency } }
+    other: { x-telo-ref: { kind: Nowhere.Thing, use: dependency } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Holder }
+schema:
+  type: object
+  properties:
+    store: { x-telo-ref: { kind: "acme/store#Store", use: dependency } }

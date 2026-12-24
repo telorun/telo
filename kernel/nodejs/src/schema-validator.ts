@@ -8,6 +8,7 @@ import * as path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { publishCacheFileSync } from "./cache-entries.js";
 import {
+  ARRAY_APPLICATOR_KEYWORDS_VERSION,
   assertValueDepth,
   createAjv,
   judgeSchemaFindings,
@@ -163,7 +164,7 @@ export function formatVocabularyDigest(entries: readonly TeloFormatEntry[]): str
 }
 export const VALIDATOR_RUNTIME_TAG =
   `ajv@${AJV_VERSION}+ajv-formats@${AJV_FORMATS_VERSION}+re2js@${RE2JS_VERSION}+value-types@${VALUE_TYPE_DIGEST}` +
-  `+formats@${formatVocabularyDigest([...TELO_FORMATS.values()])}`;
+  `+formats@${formatVocabularyDigest([...TELO_FORMATS.values()])}+array-keywords@${ARRAY_APPLICATOR_KEYWORDS_VERSION}`;
 
 /** Whether a compiled validator may be persisted or read back at all. */
 function validatorCacheKeyable(report: (message: string) => void): boolean {

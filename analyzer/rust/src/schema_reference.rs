@@ -1,8 +1,10 @@
 //! What a schema `$ref` names. A PARTIAL twin of `../../nodejs/src/schema-reference.ts`: the
 //! split of a reference at its fragment, a reference resolved to the node it names and the
 //! document that node lives in (`resolveSchemaReference`), and a node's own references followed
-//! (`followSchemaReferences`). `isPointerReference` has no reader here.
+//! (`followSchemaReferences`). `isPointerReference` has no reader here. [`ReachedShapes`] has no
+//! twin in Node, whose lookups answer a document held by the registry.
 
+use indexmap::IndexMap;
 use serde_json::Value;
 
 use crate::manifest_navigation::resolve_schema_pointer;
@@ -61,4 +63,52 @@ pub fn follow_schema_references<'a>(
         at = (next, Some(next_document));
     }
     at
+}
+
+/// Each named shape a schema reaches by canonical id, read once through `shape_of`: the documents
+/// a walk over the schema borrows its references from.
+pub struct ReachedShapes {
+    shapes: IndexMap<String, Option<Value>>,
+}
+
+impl ReachedShapes {
+    pub fn of(schema: &Value, shape_of: &dyn Fn(&str) -> Option<Value>) -> Self {
+        fn visit(node: &Value, shape_of: &dyn Fn(&str) -> Option<Value>, shapes: &mut IndexMap<String, Option<Value>>) {
+            match node {
+                Value::Array(items) => items.iter().for_each(|item| visit(item, shape_of, shapes)),
+                Value::Object(map) => {
+                    for (key, value) in map {
+                        if key != "$ref" {
+                            if !key.starts_with("x-telo-") {
+                                visit(value, shape_of, shapes);
+                            }
+                            continue;
+                        }
+                        let Some(id) = value.as_str().and_then(|reference| reference.split('#').next()) else { continue };
+                        if telorun_sdk_core::parse_canonical_type_schema_id(id).is_none() || shapes.contains_key(id) {
+                            continue;
+                        }
+                        let shape = shape_of(id);
+                        shapes.insert(id.to_string(), shape.clone());
+                        if let Some(shape) = shape {
+                            visit(&shape, shape_of, shapes);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut shapes = IndexMap::new();
+        visit(schema, shape_of, &mut shapes);
+        ReachedShapes { shapes }
+    }
+
+    pub fn shape(&self, id: &str) -> Option<&Value> {
+        self.shapes.get(id)?.as_ref()
+    }
+
+    /// Every id reached, one naming nothing included.
+    pub fn ids(&self) -> impl Iterator<Item = &str> {
+        self.shapes.keys().map(String::as_str)
+    }
 }

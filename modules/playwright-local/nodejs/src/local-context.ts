@@ -13,6 +13,7 @@ import { randomBytes } from "node:crypto";
 import type { BrowserContext as PlaywrightContext, Page, Request } from "playwright-core";
 import { closeOrKill } from "./browser-closing.js";
 import { Deadline } from "./deadline.js";
+import { mainFrameNavigation } from "./main-frame-navigation.js";
 import { isHttpUrl, originOf, type OriginRules } from "./origin-rules.js";
 import { PageCall, type PageOperation } from "./page-operations.js";
 import type { ScriptRunner } from "./script-runner.js";
@@ -286,7 +287,7 @@ export class LocalContext implements BrowserContext {
   }
 
   private adopt(page: Page): void {
-    const tab = new Tab(`t${++this.created}`, page, this.rules);
+    const tab = new Tab(`t${++this.created}`, page, this.rules, mainFrameNavigation(page));
     this.tabsInOrder.push(tab);
     this.selected ??= tab;
     const begun = [...this.early].filter(([request]) => pageOf(request) === page);

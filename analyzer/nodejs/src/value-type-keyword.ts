@@ -1,5 +1,6 @@
 /** The AJV half of `x-telo-type`, and the single place any Telo keyword is
- *  registered on an AJV instance.
+ *  registered on an AJV instance. (JSON Schema's own `contains` and list-form `items`,
+ *  whose code Telo replaces, are `array-applicator-keywords.ts`'s.)
  *
  *  WHY CODEGEN RATHER THAN A `validate` FUNCTION. The kernel compiles standalone
  *  validators and caches them on disk; a function-valued keyword does not survive

@@ -1,0 +1,137 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.TextTranslations/polish: / must NOT have additional properties ('stamp' is not allowed)",
+      "data": {
+        "resource": {
+          "kind": "Telo.TextTranslations",
+          "name": "polish"
+        },
+        "filePath": "telo.yaml",
+        "path": "",
+        "quotedPlace": [
+          {
+            "before": "Telo.TextTranslations/polish: ",
+            "after": " must NOT have additional properties ('stamp' is not allowed)",
+            "place": "",
+            "from": 0,
+            "path": ""
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 25,
+          "character": 0
+        },
+        "end": {
+          "line": 25,
+          "character": 9007199254740991
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Letter (InheritedApp.Letter)/letter: / is missing required property 'address' — 'address' comes from 'InheritedApp.Parcel', which this kind extends without a 'base:' mapping, so the parent's required fields stay on this kind's author surface. Add 'base:' to set them internally; that also narrows the surface to this kind's own schema.",
+      "data": {
+        "resource": {
+          "kind": "Self.Letter",
+          "name": "letter"
+        },
+        "filePath": "telo.yaml",
+        "path": "address",
+        "quotedPlace": [
+          {
+            "before": "Self.Letter (InheritedApp.Letter)/letter: ",
+            "after": " is missing required property 'address' — 'address' comes from 'InheritedApp.Parcel', which this kind extends without a 'base:' mapping, so the parent's required fields stay on this kind's author surface. Add 'base:' to set them internally; that also narrows the surface to this kind's own schema.",
+            "place": "",
+            "from": 0,
+            "path": "address"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 22,
+          "character": 0
+        },
+        "end": {
+          "line": 22,
+          "character": 9007199254740991
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.TextTranslations/polish: / is missing required property 'lang'",
+      "data": {
+        "resource": {
+          "kind": "Telo.TextTranslations",
+          "name": "polish"
+        },
+        "filePath": "telo.yaml",
+        "path": "lang",
+        "quotedPlace": [
+          {
+            "before": "Telo.TextTranslations/polish: ",
+            "after": " is missing required property 'lang'",
+            "place": "",
+            "from": 0,
+            "path": "lang"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 25,
+          "character": 0
+        },
+        "end": {
+          "line": 25,
+          "character": 9007199254740991
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Letter (InheritedApp.Letter)/letter: / is missing required property 'paper'",
+      "data": {
+        "resource": {
+          "kind": "Self.Letter",
+          "name": "letter"
+        },
+        "filePath": "telo.yaml",
+        "path": "paper",
+        "quotedPlace": [
+          {
+            "before": "Self.Letter (InheritedApp.Letter)/letter: ",
+            "after": " is missing required property 'paper'",
+            "place": "",
+            "from": 0,
+            "path": "paper"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 22,
+          "character": 0
+        },
+        "end": {
+          "line": 22,
+          "character": 9007199254740991
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Self.Letter (InheritedApp.Letter)/letter: / is missing required property 'address' — 'address' comes from 'InheritedApp.Parcel', which this kind extends without a 'base:' mapping, so the parent's required fields stay on this kind's author surface. Add 'base:' to set them internally; that also narrows the surface to this kind's own schema.\n  [SCHEMA_VIOLATION] Self.Letter (InheritedApp.Letter)/letter: / is missing required property 'paper'\n  [SCHEMA_VIOLATION] Telo.TextTranslations/polish: / must NOT have additional properties ('stamp' is not allowed)\n  [SCHEMA_VIOLATION] Telo.TextTranslations/polish: / is missing required property 'lang'"
+}

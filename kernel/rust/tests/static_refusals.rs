@@ -81,16 +81,18 @@ fn app(rest: &str) -> String {
 
 const NO_ENGINE: &str = "and this kernel has no expression engine";
 
+/// A resource holding `field`, of a kind that evaluates each field where the resource is created.
+fn load_evaluated(field: &str) -> KernelError {
+    let schema = "{ type: object, additionalProperties: false, properties: { text: { type: string, x-telo-eval: compile }, nested: { type: object, x-telo-eval: compile } } }";
+    load(&[("app/telo.yaml", &thing_app(field)), ("lib/telo.yaml", &kind_library(schema))]).1
+}
+
 /// A resource is refused where it is created.
 #[test]
 fn a_resource_holding_an_expression_is_refused_at_creation() {
-    let text = app(&format!(
-        "imports: {{ Console: {} }}\n---\nkind: Console.WriteLine\nmetadata: {{ name: w }}\noutput: !cel \"'x'\"\n",
-        console()
-    ));
-    let (_dir, err) = load(&[("app/telo.yaml", &text)]);
+    let err = load_evaluated("text: !cel \"'x'\"");
     assert_eq!(err.code, "ERR_UNSUPPORTED_MANIFEST_FEATURE", "{err}");
-    assert_eq!(err.message, format!("Console.WriteLine/w: field `output` holds `!cel`, {NO_ENGINE}"));
+    assert_eq!(err.message, format!("Lib.Thing/t: field `text` holds `!cel`, {NO_ENGINE}"));
 }
 
 /// A kind document is refused at registration, a schema keyword included.
@@ -156,13 +158,9 @@ fn a_target_holding_an_expression_is_refused_when_it_runs() {
 /// The pass descends into every object under a consumed value, a nested declaration included.
 #[test]
 fn an_expression_inside_a_nested_declaration_is_refused_with_the_path_through_it() {
-    let text = app(&format!(
-        "imports: {{ Console: {} }}\n---\nkind: Console.WriteLine\nmetadata: {{ name: w }}\nnested: {{ kind: Console.Write, output: !cel \"'x'\" }}\n",
-        console()
-    ));
-    let (_dir, err) = load(&[("app/telo.yaml", &text)]);
+    let err = load_evaluated("nested: { kind: Lib.Thing, text: !cel \"'x'\" }");
     assert_eq!(err.code, "ERR_UNSUPPORTED_MANIFEST_FEATURE", "{err}");
-    assert_eq!(err.message, format!("Console.WriteLine/w: field `nested.output` holds `!cel`, {NO_ENGINE}"));
+    assert_eq!(err.message, format!("Lib.Thing/t: field `nested.text` holds `!cel`, {NO_ENGINE}"));
 }
 
 fn inline_input_type_library(default: &str) -> String {
@@ -203,26 +201,18 @@ fn a_literal_in_an_inline_input_type_default_is_resolved_not_refused() {
 #[test]
 fn a_hole_less_interpolate_or_sql_is_refused() {
     for tag in ["interpolate", "sql"] {
-        let text = app(&format!(
-            "imports: {{ Console: {} }}\n---\nkind: Console.WriteLine\nmetadata: {{ name: w }}\noutput: !{tag} \"no holes\"\n",
-            console()
-        ));
-        let (_dir, err) = load(&[("app/telo.yaml", &text)]);
+        let err = load_evaluated(&format!("text: !{tag} \"no holes\""));
         assert_eq!(err.code, "ERR_UNSUPPORTED_MANIFEST_FEATURE", "{err}");
-        assert_eq!(err.message, format!("Console.WriteLine/w: field `output` holds `!{tag}`, {NO_ENGINE}"));
+        assert_eq!(err.message, format!("Lib.Thing/t: field `text` holds `!{tag}`, {NO_ENGINE}"));
     }
 }
 
 /// A source the engine cannot read is its own refusal, carrying the engine's message.
 #[test]
 fn an_unreadable_interpolation_is_refused_with_the_engines_message() {
-    let text = app(&format!(
-        "imports: {{ Console: {} }}\n---\nkind: Console.WriteLine\nmetadata: {{ name: w }}\noutput: !interpolate \"a ${{{{ 1\"\n",
-        console()
-    ));
-    let (_dir, err) = load(&[("app/telo.yaml", &text)]);
+    let err = load_evaluated("text: !interpolate \"a ${{ 1\"");
     assert_eq!(err.code, "ERR_MANIFEST_VALIDATION_FAILED", "{err}");
-    assert!(err.message.contains("Console.WriteLine/w: field `output`: "), "{err}");
+    assert!(err.message.contains("Lib.Thing/t: field `text`: "), "{err}");
     assert!(err.message.contains("!interpolate"), "{err}");
 }
 
@@ -284,10 +274,14 @@ fn a_literal_reaches_schema_validation_as_its_text() {
         ("app/telo.yaml", &string_field_app("!literal \"${{ not an expression }}\"")),
         ("lib/telo.yaml", THING_LIBRARY),
     ]);
-    assert_ne!(err.code, "ERR_RESOURCE_SCHEMA_VALIDATION_FAILED", "{err}");
+    assert_ne!(err.code, "ERR_MANIFEST_VALIDATION_FAILED", "{err}");
     let (_dir, err) = load(&[("app/telo.yaml", &string_field_app("7")), ("lib/telo.yaml", THING_LIBRARY)]);
-    assert_eq!(err.code, "ERR_RESOURCE_SCHEMA_VALIDATION_FAILED", "{err}");
-    assert!(err.message.ends_with("Error: /text must be string"), "{err}");
+    assert_refused_by_analysis(&err, "[SCHEMA_VIOLATION] Lib.Thing/t: /text must be string");
+}
+
+/// The one diagnostic an analysis refuses the load with, as `telo check` words it.
+fn assert_refused_by_analysis(err: &KernelError, finding: &str) {
+    assert_eq!(err.to_string(), format!("[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  {finding}"));
 }
 
 fn kind_library(schema: &str) -> String {
@@ -298,16 +292,18 @@ fn thing_app(fields: &str) -> String {
     app(&format!("imports: {{ Lib: ../lib }}\n---\nkind: Lib.Thing\nmetadata: {{ name: t }}\n{fields}\n"))
 }
 
-/// A value type's own refusal raises its own code, naming the field and the reason, never
+/// A value type's own refusal carries its own code, naming the field and the reason, never
 /// the value.
 #[test]
-fn a_literal_its_value_type_refuses_raises_the_type_s_own_code() {
+fn a_literal_its_value_type_refuses_carries_the_type_s_own_code() {
     let (_dir, err) = load(&[
         ("app/telo.yaml", &thing_app("url: not a url")),
         ("lib/telo.yaml", &kind_library("{ type: object, properties: { url: { type: string, x-telo-type: Telo.Url } } }")),
     ]);
-    assert_eq!(err.code, "ERR_URL_INVALID", "{err}");
-    assert_eq!(err.message, "Lib.Thing/t: /url is not a Telo.Url: it does not begin with a scheme ('postgres:', 'https:')");
+    assert_refused_by_analysis(
+        &err,
+        "[URL_INVALID] Lib.Thing/t: /url is not a Telo.Url: it does not begin with a scheme ('postgres:', 'https:')",
+    );
 }
 
 /// A failed union reports what the judge decides, as `telo check` does.
@@ -317,19 +313,23 @@ fn a_union_the_value_matches_no_branch_of_reports_the_alternatives() {
         ("app/telo.yaml", &thing_app("mode: 7")),
         ("lib/telo.yaml", &kind_library("{ type: object, properties: { mode: { anyOf: [{ type: string }, { type: boolean }] } } }")),
     ]);
-    assert_eq!(err.code, "ERR_RESOURCE_SCHEMA_VALIDATION_FAILED", "{err}");
-    assert!(err.message.ends_with("Error: /mode matches no alternative — expected a string, or a boolean"), "{err}");
+    assert_refused_by_analysis(
+        &err,
+        "[SCHEMA_VIOLATION] Lib.Thing/t: /mode matches no alternative — expected a string, or a boolean",
+    );
 }
 
-/// `format: path-template` is the path-template reader's verdict, enforced at creation.
+/// `format: path-template` is the path-template reader's verdict.
 #[test]
 fn a_path_naming_a_variable_twice_is_refused_by_its_format() {
     let (_dir, err) = load(&[
         ("app/telo.yaml", &thing_app("path: /x/{id}/{id}")),
         ("lib/telo.yaml", &kind_library("{ type: object, properties: { path: { type: string, format: path-template } } }")),
     ]);
-    assert_eq!(err.code, "ERR_RESOURCE_SCHEMA_VALIDATION_FAILED", "{err}");
-    assert!(err.message.contains("Error: /path must be a path-template: '{id}' appears twice"), "{err}");
+    assert_refused_by_analysis(
+        &err,
+        "[SCHEMA_VIOLATION] Lib.Thing/t: /path must be a path-template: '{id}' appears twice — each variable names one segment at offset 8 of \"/x/{id}/{id}\"",
+    );
 }
 
 /// A library's own string holding a `${{` no hole can be read out of is refused before

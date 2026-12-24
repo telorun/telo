@@ -9,15 +9,13 @@
 //!
 //! Over one configuration of the entry's own declarations: the template-body-entry queue is owed
 //! to 3d-18, the normalization over the classes of varying shapes and the cut points to 3e-19,
-//! and the reporting of a stamp written on a nested declaration to 3b-7b2. An extraction out of a
+//! and the reporting of a stamp written on a nested declaration with them. An extraction out of a
 //! dependency's forwarded declaration is that dependency's code: stamped `forwardedInternal`, with
 //! the declaring library's `moduleGlobals` and the module instance's `importPath` its holder
 //! carries. Whether an inline declaration at a site is one of its slots' value branches is judged
 //! here, as Node's `valueOutcomeAt` judges it (`value_at_slot`). A declaration is left whole as
-//! written, and recorded (`UnreadHolder`), where its reach is not read (`ReachUnread`), where a
-//! value at one of its slots holds a tag other than `!ref`, which only Node's typed placeholders
-//! judge (`HolderUnread::StandIn`, 3b-7b2), and where a slot's value branch or a legacy
-//! reference's kind reaches a synthesized schema — a need type (3e-20), a keyed translations
+//! written, and recorded (`UnreadHolder`), where its reach is not read (`ReachUnread`), and where
+//! a slot's value branch or a legacy reference's kind reaches a synthesized schema — a need type (3e-20), a keyed translations
 //! declaration (3d-16): what Node extracts from it and queues beneath it is not in the set, so a
 //! reader answering "none" for its module answers unread (`assemble_analyzed_set`).
 
@@ -32,7 +30,7 @@ use crate::forwarded_declaration::is_forwarded_declaration;
 use crate::kind_declaration::Definition;
 use crate::metadata_stamps::written_metadata_stamps;
 use crate::module_alias_scope::definition_in_scope;
-use crate::reference_field_map::{value_at_slot, SlotValueBranches, SlotValueUnread, ValueBranchOutcome};
+use crate::reference_field_map::{value_at_slot, SlotValueBranches, ValueBranchOutcome};
 use crate::resolved_reference::{as_resolved_reference, declares_name_field, is_inline_declaration, is_legacy_reference_form, resolved_reference};
 use crate::schema_walk::{gather_property_schemas, resolve_local_ref, walk_step_array};
 use crate::scope_declarations::{declared_scopes, is_scope_member, keys_under, member_names, outside_scope, outside_scopes_of, scope_encloses, DeclaredScope};
@@ -268,11 +266,7 @@ fn value_outcome_at(site: &Site, scope: &NormalizeScope) -> Result<Option<ValueB
         return Ok(None);
     }
     let slots: Vec<SlotValueBranches> = site.slots.iter().map(|slot| slot.branches()).collect();
-    match value_at_slot(&site.data, &slots, scope.defs) {
-        Ok(outcome) => Ok(Some(outcome)),
-        Err(SlotValueUnread::StandIn) => Err(HolderUnread::StandIn),
-        Err(SlotValueUnread::Synthesized(why)) => Err(HolderUnread::ValueBranch(why)),
-    }
+    value_at_slot(&site.data, &slots, scope.defs).map(Some).map_err(HolderUnread::ValueBranch)
 }
 
 /// Every inline dispatch target of every step in `resource`'s step bodies, named as the step

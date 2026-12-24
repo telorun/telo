@@ -16,6 +16,8 @@
 //! whose validation could not finish is the slot's `SCHEMA_NESTING_EXCEEDED`,
 //! with no reference-form finding beside it.
 
+use std::collections::HashSet;
+
 use serde_json::Value;
 use telorun_sdk_core::manifest_path::append_concrete_key;
 
@@ -117,7 +119,7 @@ pub fn find_invalid_reference_forms(
             if let Some(child_schema) = properties.get(key).or(additional) {
                 let at = Place { path: append_concrete_key("", key), pointer: format!("/{}", escape_pointer(key)) };
                 let walk = Walk { kind_declares_name };
-                walk.visit(child, child_schema, schema, &at, &mut found, 0);
+                walk.visit(child, child_schema, schema, &at, &mut found, &mut HashSet::new());
             }
         }
     }
@@ -170,10 +172,6 @@ pub fn reference_form_message(form: &InvalidReferenceForm) -> String {
     }
 }
 
-/// A schema hop that consumes no value — a `$ref`, a union branch, an `allOf`
-/// member — beyond this many in a row is a schema referring to itself in place.
-const MAX_HOPS: usize = 64;
-
 /// Where a value sits: its path for the message and its JSON Pointer.
 struct Place {
     path: String,
@@ -199,6 +197,8 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
+    /// `met` holds the nodes read at this value already: one met again says nothing more, which
+    /// is what ends a schema recursing in place, refused where it is declared.
     fn visit(
         &self,
         value: &Value,
@@ -206,12 +206,12 @@ impl Walk<'_> {
         root: &Value,
         at: &Place,
         found: &mut ReferenceFormFindings,
-        hops: usize,
+        met: &mut HashSet<*const Value>,
     ) {
-        if hops > MAX_HOPS {
+        let (here, root) = resolve_ref_in(raw, root, None);
+        if !met.insert(here) {
             return;
         }
-        let (here, root) = resolve_ref_in(raw, root, None);
         if here.get("x-telo-ref").is_some() {
             if let Some((form, name)) = authored_object_form(value, self.kind_declares_name) {
                 if !found.forms.iter().any(|existing| existing.path == at.path) {
@@ -249,10 +249,10 @@ impl Walk<'_> {
             if as_value && branch.get("x-telo-ref").is_some() {
                 continue;
             }
-            self.visit(value, branch, root, at, found, hops + 1);
+            self.visit(value, branch, root, at, found, met);
         }
         for member in here.get("allOf").and_then(Value::as_array).into_iter().flatten() {
-            self.visit(value, member, root, at, found, hops + 1);
+            self.visit(value, member, root, at, found, met);
         }
         match value {
             Value::Array(items) => {
@@ -260,7 +260,7 @@ impl Walk<'_> {
                     return;
                 };
                 for (index, child) in items.iter().enumerate() {
-                    self.visit(child, item, root, &at.index(index), found, 0);
+                    self.visit(child, item, root, &at.index(index), found, &mut HashSet::new());
                 }
             }
             Value::Object(entries) => {
@@ -268,7 +268,7 @@ impl Walk<'_> {
                 let additional = here.get("additionalProperties").filter(|a| a.is_object());
                 for (key, child) in entries {
                     if let Some(child_schema) = properties.get(key).or(additional) {
-                        self.visit(child, child_schema, root, &at.key(key), found, 0);
+                        self.visit(child, child_schema, root, &at.key(key), found, &mut HashSet::new());
                     }
                 }
             }

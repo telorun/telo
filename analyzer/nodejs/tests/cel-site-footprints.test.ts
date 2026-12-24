@@ -694,6 +694,8 @@ describe("the per-site model's boundary", () => {
       // The union world's placement of the passes' findings, each choice on
       // the way decided where the finding holds.
       "union-placement.ts",
+      // Relative host paths in schema defaults, a named shape's per class.
+      "validate-host-path-defaults.ts",
       // Scoped imports named like a module alias, held where present.
       "validate-scoped-imports.ts",
       // A view's binding: a definition's condition composed into the

@@ -1,0 +1,29 @@
+# A scope member, and a declaration written inline at a step and at a reference slot,
+# each held to its own kind's schema and reported where it is written.
+kind: Telo.Application
+metadata: { name: NestedApp, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Parcel }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-parcel?local_path=./rust#parcel"]
+schema:
+  type: object
+  required: [address]
+  properties:
+    address: { type: string }
+    next: { x-telo-ref: { kind: Self.Parcel, use: call } }
+---
+kind: Self.Parcel
+metadata: { name: parcel }
+address: here
+next: { kind: Self.Parcel, address: 1 }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+with:
+  - kind: Self.Parcel
+    metadata: { name: member }
+steps:
+  - name: send
+    invoke: { kind: Self.Parcel, address: 3 }

@@ -15,7 +15,8 @@
 //! author chain, [`EffectiveSchema::NotDerived`]) is registered under its id by nothing, and a
 //! verdict reaching that id answers NOT READ — never a missing reference.
 
-use std::cell::RefCell;
+use std::borrow::Cow;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -33,15 +34,18 @@ use crate::definition_ancestry::EffectiveSchema;
 use crate::definition_registry::DefinitionRegistry;
 use crate::kind_declaration::Synthesized;
 use crate::schema_at_pointer::schema_at_pointer;
+use crate::schema_compat::ExternalSchemaResolver;
+use crate::schema_defaults::fill_creation_defaults;
 use crate::schema_error_report::{explained_format_messages, schema_issues, SchemaIssue};
 use crate::schema_in_place_cycle::recurses_in_place;
+use crate::schema_opaque_value::{schema_view, value_of_view_keeping_holes};
 use crate::schema_tag_text::schema_with_tags_as_text;
 use crate::schema_validation::{
     json_value_of, judged_schema_findings, value_depth_exceeded_error, CompiledSchema, SchemaValidation,
     SchemaValidationConfiguration,
 };
 use crate::stand_in_findings::StandIns;
-use crate::value_depth::nests_past_value_depth_beside;
+use crate::value_depth::{nests_past_value_depth, nests_past_value_depth_beside};
 
 /// What a validation through the store answers.
 #[derive(Debug, Clone, PartialEq)]
@@ -52,6 +56,18 @@ pub enum StoreValidation<T> {
     /// The schema reaches a kind whose schema is not derived here, synthesized as this says.
     NotRead(Synthesized),
 }
+
+/// Which defaults a validation fills into its value first — a value comparison's `defaults:`.
+#[derive(Clone, Copy)]
+pub enum ValueDefaults<'e, 's> {
+    None,
+    /// Every one the schema declares, as a resource is created; a reference out of the schema is
+    /// read through `external`.
+    Creation { external: Option<&'e ExternalSchemaResolver<'s>> },
+}
+
+/// Where a value holds each value validated on its own, as keys from its root.
+pub type OwnValuePositions<'p> = dyn Fn() -> Vec<Vec<String>> + 'p;
 
 /// What compiling a schema through the store answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,7 +93,24 @@ enum Materialized {
 struct SchemaStore {
     validation: SchemaValidation,
     /// Per schema that compiled, by its text: the document compiled and its validator.
-    compiled: HashMap<String, (Arc<JsonValue>, Rc<CompiledSchema>)>,
+    compiled: HashMap<String, KeptValidator>,
+}
+
+/// A schema this store compiled: its document and the validator it compiled to.
+#[derive(Clone)]
+pub struct KeptValidator {
+    document: Arc<JsonValue>,
+    validator: Rc<CompiledSchema>,
+    /// Whether the schema recurses in place, once asked.
+    recurses: Rc<OnceCell<bool>>,
+}
+
+/// A schema a value is validated against, with the validator it compiled to, so that a caller
+/// validating many values against one schema has it looked up once.
+#[derive(Clone, Copy)]
+pub struct CompiledValueSchema<'k> {
+    pub schema: &'k Value,
+    pub validator: &'k KeptValidator,
 }
 
 struct StoreState {
@@ -253,8 +286,13 @@ impl DefinitionSchemaStore {
     /// `validateWithRefs`: `data` validated against `schema` and judged, each finding worded as
     /// a sentence — none for a schema that does not compile.
     pub fn validate_with_refs(&self, defs: &DefinitionRegistry, data: &CelValue, schema: &Value, stand_ins: StandIns) -> StoreValidation<Vec<String>> {
-        match self.judged_validation(defs, data, schema, stand_ins, &[]) {
-            StoreValidation::Finished(findings) => StoreValidation::Finished(explained_format_messages(&findings, data)),
+        let validator = match self.kept_validator(defs, schema) {
+            Err(why) => return StoreValidation::NotRead(why),
+            Ok(None) => return StoreValidation::Finished(Vec::new()),
+            Ok(Some(validator)) => validator,
+        };
+        match self.judged_validation(data, CompiledValueSchema { schema, validator: &validator }, stand_ins, &Vec::new, ValueDefaults::None) {
+            StoreValidation::Finished((findings, data)) => StoreValidation::Finished(explained_format_messages(&findings, &data)),
             StoreValidation::Unfinished(error) => StoreValidation::Unfinished(error),
             StoreValidation::NotRead(why) => StoreValidation::NotRead(why),
         }
@@ -274,51 +312,58 @@ impl DefinitionSchemaStore {
     }
 
     /// `validateResourceConfig`: the issues of `data` against `schema`, each anchored at its
-    /// path; each value at `own_values` is a leaf of the depth limit.
+    /// path; `defaults` are filled first. `own_values` answers where each value validated on its own
+    /// stands, a leaf of the depth limit; it is asked only of a value nesting past the limit.
     pub fn validate_resource_config(
         &self,
-        defs: &DefinitionRegistry,
         data: &CelValue,
-        schema: &Value,
+        schema: CompiledValueSchema<'_>,
         stand_ins: StandIns,
-        own_values: &[Vec<String>],
+        own_values: &OwnValuePositions,
+        defaults: ValueDefaults<'_, '_>,
     ) -> StoreValidation<Vec<SchemaIssue>> {
-        match self.judged_validation(defs, data, schema, stand_ins, own_values) {
-            StoreValidation::Finished(findings) => StoreValidation::Finished(schema_issues(&findings, Some(data))),
+        match self.judged_validation(data, schema, stand_ins, own_values, defaults) {
+            StoreValidation::Finished((findings, data)) => StoreValidation::Finished(schema_issues(&findings, Some(&data))),
             StoreValidation::Unfinished(error) => StoreValidation::Unfinished(error),
             StoreValidation::NotRead(why) => StoreValidation::NotRead(why),
         }
     }
 
-    /// `data` validated against `schema` and every finding judged — none for a schema that does
-    /// not compile or recurses in place.
-    fn judged_validation(
+    /// `data` validated against `schema` and every finding judged, beside the value they are about.
+    fn judged_validation<'d>(
         &self,
-        defs: &DefinitionRegistry,
-        data: &CelValue,
-        schema: &Value,
+        data: &'d CelValue,
+        schema: CompiledValueSchema<'_>,
         stand_ins: StandIns,
-        own_values: &[Vec<String>],
-    ) -> StoreValidation<Vec<SchemaError>> {
-        let compiled = match self.compiled_for(defs, schema) {
-            Err(why) => return StoreValidation::NotRead(why),
-            Ok(None) => return StoreValidation::Finished(Vec::new()),
-            Ok(Some(compiled)) => compiled,
+        own_values: &OwnValuePositions,
+        defaults: ValueDefaults<'_, '_>,
+    ) -> StoreValidation<(Vec<SchemaError>, Cow<'d, CelValue>)> {
+        let filled = match defaults {
+            ValueDefaults::None => Ok(None),
+            ValueDefaults::Creation { external } => fill_creation_defaults(data, schema.schema, external),
         };
-        if nests_past_value_depth_beside(data, own_values) {
+        let (mut view, data) = match filled {
+            Ok(Some(filled)) => {
+                let data = value_of_view_keeping_holes(&filled);
+                (filled, Cow::Owned(data))
+            }
+            Ok(None) => (schema_view(data), Cow::Borrowed(data)),
+            Err(error) => return StoreValidation::Unfinished(error),
+        };
+        if nests_past_value_depth(&data) && nests_past_value_depth_beside(&data, &own_values()) {
             return StoreValidation::Unfinished(value_depth_exceeded_error());
         }
-        let (document, validator) = compiled;
-        let errors = match validator.validate(data) {
-            Ok(validation) => validation.errors,
+        let KeptValidator { document, validator, .. } = schema.validator;
+        let errors = match validator.validate_view(&mut view) {
+            Ok(errors) => errors,
             Err(error) => return StoreValidation::Unfinished(error),
         };
         if errors.is_empty() {
-            return StoreValidation::Finished(Vec::new());
+            return StoreValidation::Finished((Vec::new(), data));
         }
         let mut state = self.state.borrow_mut();
-        match judged_schema_findings(&state.answering().validation, &errors, data, &document, stand_ins) {
-            Ok(findings) => StoreValidation::Finished(findings),
+        match judged_schema_findings(&state.answering().validation, &errors, &data, document, stand_ins) {
+            Ok(findings) => StoreValidation::Finished((findings, data)),
             Err(error) => StoreValidation::Unfinished(error),
         }
     }
@@ -326,12 +371,12 @@ impl DefinitionSchemaStore {
     /// The validator `schema` compiles to on the answering instance — none for a schema that does
     /// not compile, reported where it is declared, or that recurses in place, whose declaration is
     /// refused; `Err` for one reaching a kind not derived here.
-    fn compiled_for(&self, defs: &DefinitionRegistry, schema: &Value) -> Result<Option<(Arc<JsonValue>, Rc<CompiledSchema>)>, Synthesized> {
+    pub fn kept_validator(&self, defs: &DefinitionRegistry, schema: &Value) -> Result<Option<KeptValidator>, Synthesized> {
         let compiled = match self.compiled(defs, schema)? {
             Ok(compiled) => compiled,
             Err(_) => return Ok(None),
         };
-        if recurses_in_place(schema, &|id| self.schema_for_id(defs, id)) {
+        if *compiled.recurses.get_or_init(|| recurses_in_place(schema, &|id| self.schema_for_id(defs, id))) {
             return Ok(None);
         }
         Ok(Some(compiled))
@@ -341,7 +386,7 @@ impl DefinitionSchemaStore {
     /// way: its document and validator, kept by its text — AJV knows a schema by its document, so
     /// one compiled twice is compiled once — or AJV's refusal; `Err` for one reaching a kind not
     /// derived here.
-    fn compiled(&self, defs: &DefinitionRegistry, schema: &Value) -> Result<Result<(Arc<JsonValue>, Rc<CompiledSchema>), String>, Synthesized> {
+    fn compiled(&self, defs: &DefinitionRegistry, schema: &Value) -> Result<Result<KeptValidator, String>, Synthesized> {
         let document = authored(schema);
         let text = serde_json::to_string(&crate::ajv_runtime::json_of(&document)).expect("a schema serializes");
         let mut state = self.state.borrow_mut();
@@ -350,7 +395,7 @@ impl DefinitionSchemaStore {
         }
         match compile_resolving_kinds(&mut state, defs, &document) {
             CompileOutcome::Compiled(compiled) => {
-                let compiled = (document, Rc::new(compiled));
+                let compiled = KeptValidator { document, validator: Rc::new(compiled), recurses: Rc::default() };
                 state.answering().compiled.insert(text, compiled.clone());
                 Ok(Ok(compiled))
             }
@@ -544,6 +589,44 @@ mod tests {
             defs.schema_compile_error(&json!({ "$ref": "telo:m/Absent" })),
             CompileAnswer::Error("can't resolve reference telo:m/Absent from id #".to_string())
         );
+    }
+
+    /// A member a default supplies is present to a resource's own validation.
+    #[test]
+    fn validates_a_created_value_with_its_defaults_filled() {
+        let defs = DefinitionRegistry::new();
+        let schema = json!({ "type": "object", "required": ["size"], "properties": { "size": { "type": "integer", "default": 1 } } });
+        let value = CelValue::Record(Default::default());
+        let validator = defs.kept_validator(&schema).expect("a derived schema").expect("a schema that compiles");
+        let compiled = CompiledValueSchema { schema: &schema, validator: &validator };
+        let missing = |defaults| match defs.validate_resource_config(&value, compiled, StandIns::new(), &Vec::new, defaults) {
+            StoreValidation::Finished(issues) => issues.into_iter().filter_map(|issue| issue.missing_property).collect::<Vec<_>>(),
+            other => panic!("a finished validation, not {other:?}"),
+        };
+        assert_eq!(missing(ValueDefaults::None), ["size"]);
+        assert_eq!(missing(ValueDefaults::Creation { external: None }), Vec::<String>::new());
+    }
+
+    /// A list position the default after it leaves empty holds nothing, which a union refuses as any
+    /// other value of no branch — a `null` branch included.
+    #[test]
+    fn refuses_a_position_a_later_default_leaves_empty() {
+        let defs = DefinitionRegistry::new();
+        for (position, refusal) in [
+            (json!({ "type": "string" }), Some("must be string")),
+            (json!({ "anyOf": [{ "type": "string" }, { "type": "null" }] }), Some("matches no alternative — expected a string, or a null")),
+            (json!({}), None),
+        ] {
+            let schema = json!({ "type": "array", "items": [position, { "type": "integer", "default": 2 }] });
+            let validator = defs.kept_validator(&schema).expect("a derived schema").expect("a schema that compiles");
+            let compiled = CompiledValueSchema { schema: &schema, validator: &validator };
+            let value = CelValue::List(Default::default());
+            let StoreValidation::Finished(issues) = defs.validate_resource_config(&value, compiled, StandIns::new(), &Vec::new, ValueDefaults::Creation { external: None })
+            else {
+                panic!("a finished validation");
+            };
+            assert_eq!(issues.iter().map(|issue| issue.message.as_str()).collect::<Vec<_>>(), refusal.map(|text| format!("/0 {text}")).iter().map(String::as_str).collect::<Vec<_>>());
+        }
     }
 
     /// Compiled under a shape's id, a schema names it in its own errors, and the shape's stand-in

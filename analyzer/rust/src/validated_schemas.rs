@@ -3,8 +3,8 @@
 //! `../../nodejs/src/validated-schemas.ts` this analyzer reads: a kind's `schema:`, `status:`,
 //! contracts and signature, a need type's `fields` (each its own document) and `parameters`,
 //! each `variables:` / `secrets:` entry of a module document, and the local references a document
-//! writes naming no node of it. A callable instance's own signature and a named shape's cycle as
-//! the kernel registers it have no reader here.
+//! writes naming no node of it. A named shape's cycle is read over its own document alone; a
+//! callable instance's own signature has no reader here.
 
 use serde_json::Value;
 use telorun_sdk_core::manifest_path::append_concrete_key;
@@ -129,6 +129,21 @@ pub fn local_in_place_cycles(documents: &[SchemaDocument]) -> Vec<DocumentCycle>
                 .map(|cycle| DocumentCycle { path: document.path.clone(), cycle })
         })
         .collect()
+}
+
+/// `shapeInPlaceCycle`, read over the shape's own document alone: the in-place cycle the named
+/// shape `id` closes through its own references, local ones or its id.
+pub fn shape_in_place_cycle(id: &str, schema: &Value) -> Option<Vec<InPlaceHop>> {
+    struct Shape<'d>(&'d str, &'d Value);
+    impl InPlaceGraph for Shape<'_> {
+        fn document_of(&self, document: &str) -> Option<Value> {
+            (document == self.0).then(|| self.1.clone())
+        }
+        fn target_of(&self, reference: &str, document: &str) -> Option<InPlaceTarget> {
+            lookup_target(reference, document, |target| target == self.0)
+        }
+    }
+    in_place_cycle_through(id, &Shape(id, schema))
 }
 
 /// One key of the way from a document's root to a node: a member name, or a list index.

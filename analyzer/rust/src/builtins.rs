@@ -14,7 +14,8 @@
 
 use std::sync::OnceLock;
 
-use serde_json::Value;
+use serde_json::{json, Map, Value};
+use telorun_cel::{catalog_known_libraries, function_catalog};
 
 use crate::role_roster::{declarable_roles, entry_point_of, is_role, role_roster, roles_under, EntryPoint};
 use crate::kind_declaration::{kind_declaration_of, Definition};
@@ -82,7 +83,7 @@ pub struct BuiltinEntry {
     /// Whether a resource of a role may acquire in `init()` what only one instance can hold.
     pub acquires_at_init: Option<bool>,
     pub description: String,
-    /// The entry as written.
+    /// The entry, each `$catalog` marker derived.
     pub data: Value,
 }
 
@@ -94,8 +95,9 @@ pub fn builtin_entries() -> &'static [BuiltinEntry] {
         ENTRY_FILES
             .iter()
             .map(|(file, text)| {
-                let data: Value = serde_json::from_str(text)
+                let written: Value = serde_json::from_str(text)
                     .unwrap_or_else(|err| panic!("sdk/builtins/{file} is not JSON: {err}"));
+                let data = with_catalog_libraries(written);
                 let text_at = |pointer: &str| data.pointer(pointer).and_then(Value::as_str).map(str::to_string);
                 let name = text_at("/metadata/name")
                     .unwrap_or_else(|| panic!("sdk/builtins/{file} declares no metadata.name"));
@@ -115,6 +117,21 @@ pub fn builtin_entries() -> &'static [BuiltinEntry] {
             })
             .collect()
     })
+}
+
+/// `node` with each `{ "$catalog": "libraries" }` as one schema property per library of the function
+/// catalog, admitting each version that exists: what `scripts/render-builtin-vocabulary.mjs` derives.
+fn with_catalog_libraries(node: Value) -> Value {
+    match node {
+        Value::Object(map) if map.contains_key("$catalog") => catalog_known_libraries(function_catalog())
+            .into_iter()
+            .map(|library| (library.name, json!({ "type": "integer", "enum": library.versions })))
+            .collect::<Map<String, Value>>()
+            .into(),
+        Value::Object(map) => map.into_iter().map(|(key, value)| (key, with_catalog_libraries(value))).collect::<Map<_, _>>().into(),
+        Value::Array(items) => items.into_iter().map(with_catalog_libraries).collect(),
+        other => other,
+    }
 }
 
 /// The role of the built-in entry `name`: the nearest role along the entries' own `extends:`,

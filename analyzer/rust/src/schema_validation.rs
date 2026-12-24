@@ -2,7 +2,8 @@
 //! named configurations. Mirrors `../../nodejs/src/schema-validation.ts` (`createAjv`,
 //! `schemaPatternRefusalIn`, the compile wrapper); AJV's own behaviour is the flat
 //! `ajv_*` files, the value a validation reads is `schema_opaque_value`'s view, and a
-//! value type's default is decoded first by `value_type_defaults`.
+//! schema declaring a value type's default has every default filled decoded first
+//! (`value_type_defaults`, by the one rule of `schema_defaults`).
 //!
 //! Every configuration is draft-07, `strict: false`, with JSON Schema's formats and
 //! Telo's, every Telo keyword, and RE2 as the pattern language. They differ only in
@@ -30,25 +31,30 @@
 //! [`cel_value_of`] has no Node twin: JavaScript holds a parsed JSON document as values
 //! already, where Rust converts `serde_json` to the value domain once.
 
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
 use telorun_cel::JsonValue;
 use telorun_cel_value::{CelValue, PropertyMap};
+use telorun_sdk_core::manifest_path::ConcretePathKey;
 
 use crate::ajv_core::{draft_07, Ajv, AjvOptions, Validator};
 use crate::ajv_keywords::js_of;
 use crate::ajv_runtime::SchemaError;
-use crate::manifest_schemas::manifest_root_schema;
-use crate::schema_opaque_value::{schema_view, value_of_view, JsValue};
+use crate::manifest_schemas::{expand_manifest_fragments, manifest_document, manifest_root_schema};
+use crate::schema_compat::ExternalSchemaResolver;
+use crate::schema_defaults::{schema_defaults, SchemaDefaultsOptions, SchemaPart};
+use crate::schema_if_judgement::SchemaIfJudgement;
+use crate::schema_opaque_value::{schema_view, value_of_view, value_of_view_keeping_holes, JsValue};
 use crate::schema_pattern::schema_pattern_refusal;
 use crate::schema_error_report::{schema_issues, SchemaIssue};
 use crate::schema_findings_judge::{judge_schema_findings, SchemaJudgment};
 use crate::schema_node_validator::{NodeValidatorOptions, SchemaNodeValidator};
 use crate::stand_in_findings::StandIns;
 use crate::value_depth::{max_value_depth, nests_past_value_depth};
-use crate::value_type_defaults::fill_value_type_defaults;
+use crate::value_type_defaults::declares_value_type_default;
 
 /// The named configurations, in the order the factory documents them.
 pub const SCHEMA_VALIDATION_CONFIGURATIONS: [&str; 7] =
@@ -92,9 +98,18 @@ impl SchemaValidationConfiguration {
         AjvOptions { all_errors, verbose, use_defaults, remove_additional, validate_formats: true, assert_live, telo: true }
     }
 
-    /// Whether a value type's default is filled, decoded, before the validator fills its own.
-    fn fills_value_type_defaults(self) -> bool {
-        matches!(self, Self::AnalysisDefaults | Self::Primary | Self::Filling)
+    /// The configuration the `if`s of a schema are judged on while a value type's defaults are
+    /// filled, decoded, before the validator fills its own.
+    ///
+    /// The kernel's `primary` has none, as Node's: its judge holds a stripped copy of the schema
+    /// it is asked about, finds no node of the schema in it and leaves every `if` written as a
+    /// schema undecided.
+    fn judges_defaults_on(self) -> Option<Self> {
+        match self {
+            Self::AnalysisDefaults => Some(Self::AnalysisVerbose),
+            Self::Filling => Some(Self::Locating),
+            _ => None,
+        }
     }
 
     /// Whether the value type defaults read the documents registered beside the schema —
@@ -339,7 +354,10 @@ pub struct CompiledSchema {
     configuration: SchemaValidationConfiguration,
     validator: Validator,
     schema: Value,
+    /// The registered documents, held where the configuration fills defaults, which reads them.
     documents: HashMap<String, Value>,
+    /// Whether a value type's default is filled, decoded, before the validator fills its own.
+    prefills: bool,
 }
 
 impl SchemaValidation {
@@ -434,30 +452,54 @@ impl SchemaValidation {
         }
         let validator = self.ajv.compile(schema.clone())?;
         let schema = crate::ajv_runtime::json_of(&schema);
-        Ok(CompiledSchema { configuration: self.configuration, validator, schema, documents: self.documents.clone() })
+        let documents = if self.fills_defaults() { self.documents.clone() } else { HashMap::new() };
+        let mut compiled = CompiledSchema { configuration: self.configuration, validator, schema, documents, prefills: false };
+        compiled.prefills = self.fills_defaults() && declares_value_type_default(&compiled.schema, compiled.default_documents(&|id| compiled.document(id)));
+        Ok(compiled)
     }
 }
 
 impl CompiledSchema {
-    /// Validate `value`; a schema whose subschemas nest without end over it fails as
-    /// AJV's code throws, with V8's `RangeError` message.
+    /// Validate `value`; a schema whose subschemas nest without end over it fails with
+    /// [`NESTING_OVERFLOW`](crate::ajv_runtime::NESTING_OVERFLOW), where AJV's code throws.
     pub fn validate(&self, value: &CelValue) -> Result<Validation, String> {
-        let mut value = value.clone();
-        if self.configuration.fills_value_type_defaults() {
-            let resolve = |id: &str| self.documents.get(id);
-            let external: Option<&crate::schema_compat::ExternalSchemaResolver<'_>> =
-                if self.configuration.reads_documents() { Some(&resolve) } else { None };
-            if let Some(filled) = fill_value_type_defaults(&value, &self.schema, external) {
-                value = filled;
-            }
+        let mut view = schema_view(value);
+        if self.prefills {
+            view = self.with_defaults(view)?;
         }
-        let mut view = schema_view(&value);
         let errors = self.validator.validate(&mut view)?;
         let keep_exact = self.configuration != SchemaValidationConfiguration::SchemaValidate;
         Ok(Validation { valid: errors.is_empty(), errors, value: value_of_view(&view, keep_exact) })
     }
 
-    /// Validate the validator's view of a value directly, in place.
+    /// `view` with every default filled, each read as its literal is.
+    fn with_defaults(&self, view: JsValue) -> Result<JsValue, String> {
+        let document = |id: &str| self.document(id);
+        let judgement = OnceCell::new();
+        let decide = |part: SchemaPart<'_>, value: &JsValue| {
+            let configuration = self.configuration.judges_defaults_on()?;
+            let judge = judgement.get_or_init(|| {
+                let resolve_reference = Box::new(|id: &str| self.document(id).map(json_value_of));
+                let options = NodeValidatorOptions { resolve_reference, canonical: None, fill_defaults: None };
+                SchemaIfJudgement::new(SchemaNodeValidator::new(SchemaValidation::new(configuration), options))
+            });
+            judge.decide(part, value)
+        };
+        let options = SchemaDefaultsOptions { external: self.default_documents(&document), decide: Some(&decide), ..Default::default() };
+        schema_defaults(&self.schema, options).fill(view)
+    }
+
+    fn document(&self, id: &str) -> Option<&Value> {
+        self.documents.get(id).or_else(|| manifest_document(id))
+    }
+
+    /// The documents a reference out of the schema is read from while defaults are filled.
+    fn default_documents<'d>(&self, document: &'d ExternalSchemaResolver<'d>) -> Option<&'d ExternalSchemaResolver<'d>> {
+        self.configuration.reads_documents().then_some(document)
+    }
+
+    /// Validate the validator's view of a value directly, in place, no value type's default
+    /// filled first.
     pub fn validate_view(&self, view: &mut JsValue) -> Result<Vec<SchemaError>, String> {
         self.validator.validate(view)
     }
@@ -516,14 +558,38 @@ pub fn validate_against_schema(data: &CelValue, schema: &Value) -> Result<Vec<Sc
     judged_schema_issues(&host, &errors, data, &arc, StandIns::new())
 }
 
-/// `validateAgainstSchemaWithShapes`: [`validate_against_schema`] where `schema` may reference
-/// named shapes by canonical id, each read through `shape_of` and registered on a fresh instance
-/// under its id. A reference `shape_of` does not answer, or a shape recursing in place, leaves
-/// the value unjudged.
+/// A schema `default:` that filled a value, at the keys of the member it filled.
+pub struct FilledDefault<'a> {
+    pub keys: Vec<ConcretePathKey>,
+    pub part: SchemaPart<'a>,
+    /// The named shape writing it, by canonical id; none for the schema validated against.
+    pub shape: Option<&'a str>,
+}
+
+/// The value `root` holds at `keys`.
+fn member_at_mut<'v>(root: &'v mut JsValue, keys: &[ConcretePathKey]) -> Option<&'v mut JsValue> {
+    keys.iter().try_fold(root, |at, key| match (at, key) {
+        (JsValue::Array(items), ConcretePathKey::Index(index)) => items.get_mut(*index),
+        (JsValue::Object(object), ConcretePathKey::Key(name)) => object.get_mut(name),
+        _ => None,
+    })
+}
+
+/// `validateAgainstSchemaWithShapes`: [`validate_against_schema`] for a value the kernel binds with
+/// its defaults filled — by the one default rule, an `if` judged as the kernel's validator judges
+/// it — where `schema` may reference named shapes by canonical id, each read through `shape_of` and
+/// registered on a fresh instance under its id. The value's depth is its own, measured before it is
+/// filled; a default whose own members fill it again never finishes. A reference
+/// `shape_of` does not answer, or a schema recursing in place, leaves the value unjudged.
+/// Each shared fragment is judged where it is written, as Node's loader expands it: a finding's
+/// place in the schema is what tells which node raised it.
+/// `replaced` answers the values judged in place of ones the filled value holds, by their keys,
+/// given each default that filled it.
 pub fn validate_against_schema_with_shapes(
     data: &CelValue,
     schema: &Value,
     shape_of: &dyn Fn(&str) -> Option<Value>,
+    replaced: &dyn Fn(&[FilledDefault]) -> Vec<(Vec<ConcretePathKey>, CelValue)>,
 ) -> Result<Vec<SchemaIssue>, String> {
     fn visit(node: &Value, shape_of: &dyn Fn(&str) -> Option<Value>, reached: &mut indexmap::IndexMap<String, Value>, unresolved: &mut bool) {
         match node {
@@ -553,9 +619,6 @@ pub fn validate_against_schema_with_shapes(
     let mut reached = indexmap::IndexMap::new();
     let mut unresolved = false;
     visit(schema, shape_of, &mut reached, &mut unresolved);
-    if reached.is_empty() && !unresolved {
-        return validate_against_schema(data, schema);
-    }
     if unresolved || crate::schema_in_place_cycle::recurses_in_place(schema, &|id| reached.get(id).cloned()) {
         return Ok(Vec::new());
     }
@@ -563,25 +626,55 @@ pub fn validate_against_schema_with_shapes(
     let mut host = SchemaValidation::new(SchemaValidationConfiguration::Analysis);
     for (id, shape) in &reached {
         // A shape that does not register is its author's, reported where it is declared.
-        if host.add_json(json_value_of(shape), id, false).is_err() {
+        if host.add_json(json_value_of(&expand_manifest_fragments(shape)), id, false).is_err() {
             return Ok(Vec::new());
         }
     }
-    let arc = json_value_of(schema);
+    let arc = json_value_of(&expand_manifest_fragments(schema));
     let Ok(compiled) = host.compile_json(arc.clone()) else { return Ok(Vec::new()) };
-    let errors = compiled.validate(data)?.errors;
+    let judge = OnceCell::new();
+    let decide = |part: SchemaPart<'_>, value: &JsValue| {
+        let judge = judge.get_or_init(|| {
+            let resolve_reference = Box::new(|id: &str| host.registered_document(id));
+            let options = NodeValidatorOptions { resolve_reference, canonical: None, fill_defaults: None };
+            SchemaIfJudgement::new(SchemaNodeValidator::new(SchemaValidation::new(SchemaValidationConfiguration::AnalysisVerbose), options))
+        });
+        judge.decide(part, value)
+    };
+    let external = |id: &str| reached.get(id).or_else(|| manifest_document(id));
+    let filled = std::cell::RefCell::new(Vec::new());
+    let options = SchemaDefaultsOptions { external: Some(&external), decide: Some(&decide), ..Default::default() };
+    let mut view = schema_defaults(
+        schema,
+        SchemaDefaultsOptions {
+            filled: Some(&|keys, part| {
+                let shape = reached.iter().find(|(_, shape)| std::ptr::eq(*shape, part.root)).map(|(id, _)| id.as_str());
+                filled.borrow_mut().push(FilledDefault { keys, part, shape });
+            }),
+            ..options
+        },
+    )
+    .fill(schema_view(data))?;
+    for (keys, value) in replaced(&filled.borrow()) {
+        if let Some(place) = member_at_mut(&mut view, &keys) {
+            *place = schema_view(&value);
+        }
+    }
+    let bound = value_of_view_keeping_holes(&view);
+    let errors = compiled.validate(&bound)?.errors;
     if errors.is_empty() {
         return Ok(Vec::new());
     }
-    judged_schema_issues(&host, &errors, data, &arc, StandIns::new())
+    judged_schema_issues(&host, &errors, &bound, &arc, StandIns::new())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ajv_runtime::NESTING_OVERFLOW;
 
     #[test]
-    fn a_schema_nesting_without_end_fails_as_ajv_s_code_throws() {
+    fn a_schema_nesting_without_end_does_not_finish() {
         let mut validation = SchemaValidation::new(SchemaValidationConfiguration::Analysis);
         let schema = serde_json::json!({ "type": "object", "$ref": "#" });
         let compiled = validation.compile(&schema).expect("the schema compiles");
@@ -598,13 +691,48 @@ mod tests {
                 .join()
                 .expect("the validation returns")
         });
-        assert_eq!(answer, Err("Maximum call stack size exceeded".to_string()));
+        assert_eq!(answer, Err(NESTING_OVERFLOW.to_string()));
         // The backstop is worded as such, never as the value-depth limit.
         let cause = ValidationUnfinished::of(answer.as_ref().unwrap_err());
         assert_eq!(
             schema_nesting_exceeded_sentence("the value", cause),
             "the value cannot be validated — validating it nests past what this engine can follow: nest it less deeply."
         );
+    }
+
+    /// References naming the next one down compile and validate on a small stack, however many;
+    /// ones closing on themselves do not compile.
+    #[test]
+    fn a_long_chain_of_references_is_followed_on_the_heap() {
+        const LINKS: usize = 2_000;
+        let chain = |links: usize, last: &str, link: &dyn Fn(String) -> Value| {
+            let mut defs: serde_json::Map<String, Value> = (0..links).map(|i| (format!("D{i}"), link(format!("#/$defs/D{}", i + 1)))).collect();
+            defs.insert(format!("D{links}"), serde_json::from_str(last).expect("a schema"));
+            serde_json::json!({ "$ref": "#/$defs/D0", "$defs": defs })
+        };
+        let bare = |to: String| serde_json::json!({ "$ref": to });
+        let within = |to: String| serde_json::json!({ "allOf": [{ "$ref": to }] });
+        let text = r#"{ "type": "string" }"#;
+        std::thread::scope(|scope| {
+            std::thread::Builder::new()
+                .stack_size(256 << 10)
+                .spawn_scoped(scope, || {
+                    let mut validation = SchemaValidation::new(SchemaValidationConfiguration::Analysis);
+                    let number = CelValue::Double(1.0);
+                    let compiled = validation.compile(&chain(LINKS, text, &bare)).expect("the schema compiles");
+                    assert!(!compiled.validate(&number).expect("the validation finishes").valid);
+                    let compiled = validation.compile(&chain(300, text, &within)).expect("the schema compiles");
+                    assert!(!compiled.validate(&number).expect("the validation finishes").valid);
+                    validation.compile(&chain(LINKS, text, &within)).expect("the schema compiles");
+                    let missing = validation.compile(&chain(LINKS, r##"{ "$ref": "#/$defs/Gone" }"##, &within)).err();
+                    assert_eq!(missing.as_deref(), Some("can't resolve reference #/$defs/Gone from id #"));
+                    let closed = validation.compile(&chain(LINKS, r##"{ "$ref": "#/$defs/D0" }"##, &bare)).err();
+                    assert_eq!(closed.as_deref(), Some(NESTING_OVERFLOW));
+                })
+                .expect("the thread starts")
+                .join()
+                .expect("the compiles return")
+        });
     }
 
     /// A list nested `depth` deep around `leaf`, built without recursion.
@@ -644,8 +772,8 @@ mod tests {
                     assert_eq!(judged.errors[0].message, "must NOT have duplicate items (items ## 0 and 1 are identical)");
                     assert!(judged.errors[0].data.is_some());
                     assert!(judged.value == twins);
-                    // Every level's decoded default is filled before the walk reaches its bound.
-                    assert_eq!(chain.validate(&linked).map(|validation| validation.valid), Err("Maximum call stack size exceeded".to_string()));
+                    // Filling each level's decoded default reaches the walk's bound.
+                    assert_eq!(chain.validate(&linked).map(|validation| validation.valid), Err(NESTING_OVERFLOW.to_string()));
                 })
                 .expect("the thread starts")
                 .join()

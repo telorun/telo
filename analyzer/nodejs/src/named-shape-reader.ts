@@ -282,6 +282,20 @@ export class NamedShapeReader {
     return this.byId.get(id) ?? [];
   }
 
+  /** The shapes `id`'s content is folded from, the one whose own content wins
+   *  first: the shape itself, then its `extends` parents, the last folded first. */
+  foldedFrom(id: string): readonly string[] {
+    const named = parseCanonicalTypeSchemaId(id);
+    return named ? [...this.reads(named.moduleName, named.typeName)] : [];
+  }
+
+  /** What the declaration of `id` `read` takes writes as its own `schema:`. */
+  writtenSchemaOf(id: string, read: WorldReader<Condition>): unknown {
+    const declaration = this.declarationsOf(id).find((each) => read.holds(each.condition));
+    if (declaration) return declaration.project(read)?.schema;
+    return this.source.libraries.find((each) => canonicalTypeSchemaId(each.module, each.name) === id)?.schema;
+  }
+
   /** Where `id` is declared. */
   presence(id: string): Condition {
     return this.space.some(this.classes(id).map((each) => each.condition));

@@ -1,0 +1,46 @@
+# A `base:` value holding an expression is skipped but counts as present, the literals beside it are judged,
+# and the one unknown field beside them is the row's refusal: a clean row would run, and a kernel that
+# evaluates no expression yet refuses it.
+kind: Telo.Application
+metadata: { name: BaseApp, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Parcel }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-parcel?local_path=./rust#parcel"]
+schema:
+  type: object
+  additionalProperties: false
+  required: [address, weight]
+  properties:
+    address: { type: string }
+    weight: { type: integer }
+    config:
+      type: object
+      required: [mode]
+      properties:
+        mode: { type: string }
+        level: { type: integer }
+---
+kind: Telo.Definition
+metadata: { name: Computed }
+extends: Self.Parcel
+base:
+  address: !cel "self.where"
+  weight: !cel "self.count"
+  config: { mode: !cel "self.mode", level: 2 }
+schema:
+  type: object
+  properties:
+    where: { type: string }
+    count: { type: integer }
+    mode: { type: string }
+---
+kind: Telo.Definition
+metadata: { name: Unknown }
+extends: Self.Parcel
+base:
+  address: here
+  weight: 1
+  colour: red
+schema: { type: object }

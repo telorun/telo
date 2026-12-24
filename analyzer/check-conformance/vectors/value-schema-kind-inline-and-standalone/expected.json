@@ -1,0 +1,138 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Parcel (ValueSchemaApp.Parcel)/standalone: /address must be string",
+      "data": {
+        "resource": {
+          "kind": "Self.Parcel",
+          "name": "standalone"
+        },
+        "filePath": "telo.yaml",
+        "path": "address",
+        "quotedPlace": [
+          {
+            "before": "Self.Parcel (ValueSchemaApp.Parcel)/standalone: ",
+            "after": " must be string",
+            "place": "address",
+            "from": 0,
+            "path": "address"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 19,
+          "character": 9
+        },
+        "end": {
+          "line": 19,
+          "character": 10
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: /steps/0 must match \"else\" schema",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0]",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: ",
+            "after": " must match \"else\" schema",
+            "place": "steps[0]",
+            "from": 0,
+            "path": "steps[0]"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 24,
+          "character": 4
+        },
+        "end": {
+          "line": 25,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: inline Self.Parcel (ValueSchemaApp.Parcel) at 'steps[0].invoke': /address must be string",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0].invoke.address",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: inline Self.Parcel (ValueSchemaApp.Parcel) at '",
+            "after": "': /address must be string",
+            "place": "steps[0].invoke",
+            "from": 0,
+            "path": "steps[0].invoke.address",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 24,
+          "character": 42
+        },
+        "end": {
+          "line": 24,
+          "character": 43
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: /steps/0 is missing required property 'name'",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0].name",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: ",
+            "after": " is missing required property 'name'",
+            "place": "steps[0]",
+            "from": 0,
+            "path": "steps[0].name"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 24,
+          "character": 4
+        },
+        "end": {
+          "line": 25,
+          "character": 0
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Self.Parcel (ValueSchemaApp.Parcel)/standalone: /address must be string\n  [SCHEMA_VIOLATION] Telo.Sequence/main: /steps/0 must match \"else\" schema\n  [SCHEMA_VIOLATION] Telo.Sequence/main: /steps/0 is missing required property 'name'\n  [SCHEMA_VIOLATION] Telo.Sequence/main: inline Self.Parcel (ValueSchemaApp.Parcel) at 'steps[0].invoke': /address must be string"
+}

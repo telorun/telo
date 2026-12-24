@@ -89,6 +89,18 @@ export function collectModuleDocuments(graph: LoadedGraph): ModuleDocuments[] {
   return out;
 }
 
+/** The library document of `module` as the application loads it: never the one of a
+ *  version reconciliation replaced, whose identity is the winner's. Twin of Rust's
+ *  `loaded_libraries`. */
+export function loadedLibraryDocument(
+  moduleDocuments: readonly ModuleDocuments[],
+  module: string,
+): ResourceManifest | undefined {
+  return moduleDocuments
+    .find((library) => library.module === module && library.reached !== false)
+    ?.manifests.find((doc) => doc.kind === "Telo.Library");
+}
+
 /** The owner source of every module the entry reaches through import edges —
  *  edges reconciliation repointed at their winner, so a replaced version is not
  *  among them. */

@@ -4,11 +4,12 @@
 //! `../../nodejs/src/definition-registration.ts`, made once per analysed root into a fresh
 //! registry, as every analysis here registers once.
 //!
-//! Each registered definition carries the role roster's verdict on its `extends:`, its
+//! Each registered definition carries the role roster's verdict on its `extends:`, the kind names
+//! its annotations write that do not canonicalize (`resolve_schema_ref_kinds`), its
 //! reference-slot problems (`validate_ref_slots`) and its scope-slot problems
 //! (`SCOPE_SLOT_MISPLACED`, `SCOPE_OPENED_BY_INVALID`, the role read against what is registered so
 //! far). Node's
-//! registration also reads each definition's reference-constraint and zone-slot problems, its
+//! registration also reads each definition's zone-slot problems, its
 //! serializable and retry-for annotations and its referrer rules, registers every evaluation
 //! environment, and shares every library's own declarations with the registry; none of those
 //! readers is ported, so they are absent here. Each definition is registered with `extends`
@@ -27,7 +28,7 @@ use crate::alias_resolver::{AliasResolver, WrittenModulesAnswer};
 use crate::extends_resolution::kind_role;
 use crate::role_roster::{extends_not_declarable_problem, RoleProblem};
 use crate::kind_spelling::printed_kind_in;
-use crate::resolve_schema_ref_kinds::with_canonical_annotation_kinds;
+use crate::resolve_schema_ref_kinds::{ref_constraint_issues, with_canonical_annotation_kinds, RefConstraintIssue};
 use crate::resolve_schema_type_refs::registered_definition_copy;
 use crate::validate_ref_slots::{validate_ref_slot_declarations, RefSlotIssue};
 use crate::validate_scope_slots::{scope_opened_by_problems, scope_slot_problems};
@@ -51,6 +52,8 @@ pub struct RegisteredDefinition<'g> {
     pub source: &'g str,
     /// `EXTENDS_NOT_DECLARABLE`: an `extends:` naming a roster entry no module kind may extend.
     pub extends_role: Option<RoleProblem>,
+    /// Each kind name its annotations write that no alias of the declaring scope canonicalizes.
+    pub ref_constraint_issues: Vec<RefConstraintIssue>,
     /// The `x-telo-ref` annotations' own refusals.
     pub ref_slot_issues: Vec<RefSlotIssue>,
     /// `SCOPE_SLOT_MISPLACED` and `SCOPE_OPENED_BY_INVALID`, in that order.
@@ -255,6 +258,7 @@ pub fn register_definitions<'g>(plane: &[StampedDocument<'g>], mut registry: Def
             // A built-in's own chain is the vocabulary's; a module kind may extend only a
             // declarable role, or the kernel refuses it at registration.
             extends_role: if document.module == Some(TELO_BUILTIN_MODULE) { None } else { extends_not_declarable_problem(m.get("extends")) },
+            ref_constraint_issues: ref_constraint_issues(m, scope),
             ref_slot_issues: validate_ref_slot_declarations(m),
             slot_diagnostics,
         });

@@ -14,7 +14,7 @@ use serde_json::Value;
 use telo_templating::{expansion_tag_of, is_tagged_sentinel};
 use telorun_sdk_core::canonical_type_schema_id;
 
-use crate::module_identity::module_identity_of;
+use crate::module_documents::{loaded_libraries, replaced_libraries, LoadedLibrary};
 use crate::alias_resolver::AliasResolver;
 use crate::definition_registry::DefinitionRegistry;
 use crate::extends_resolution::role_of;
@@ -74,29 +74,43 @@ pub struct LibraryNamedShapes {
     /// The libraries whose shape identity a choice writes — a whole-document choice or repeat, a
     /// tag at a document's `kind:` or `metadata.name` — none of whose ids is read (3e-19).
     pub choice_identity_modules: IndexSet<String>,
+    /// The ids only a version reconciliation replaced declares, none of which is read.
+    pub replaced_ids: IndexSet<String>,
 }
 
-/// Each imported library's own named shapes, read from its full documents: a shape's `extends`
-/// may name one no forwarded declaration reaches, and the kernel folds it all the same. Each
-/// shape reference a schema holds — a `!ref` and an authored `telo://<authority>/<Type>` — is made
-/// canonical in its library's scope, as the copy flatten forwards is once the analysis resolves it.
+/// Each imported library's own named shapes, read from its full documents, with those only a version
+/// reconciliation replaced declares after them: one both versions declare is the loaded one's. A
+/// shape's `extends` may name one no forwarded declaration
+/// reaches, and the kernel folds it all the same. Each shape reference a schema holds — a `!ref`
+/// and an authored `telo://<authority>/<Type>` — is made canonical in its library's scope, as the
+/// copy flatten forwards is once the analysis resolves it.
 pub fn library_named_shapes(graph: &LoadedGraph, scope: &ConfiguredShapeScope) -> LibraryNamedShapes {
-    let mut out = LibraryNamedShapes { shapes: Vec::new(), expansion_ids: IndexSet::new(), choice_identity_modules: IndexSet::new() };
-    for (source, module) in &graph.modules {
-        if *source == graph.root_source {
-            continue;
-        }
-        let Some(library) = module_identity_of(graph, source) else { continue };
+    let mut out = LibraryNamedShapes { shapes: Vec::new(), expansion_ids: IndexSet::new(), choice_identity_modules: IndexSet::new(), replaced_ids: IndexSet::new() };
+    let loaded = loaded_libraries(graph);
+    let held: HashSet<String> = loaded
+        .iter()
+        .flat_map(|library| library.documents().filter_map(|(doc, _)| Some(canonical_type_schema_id(library.identity, name_of(doc)?))))
+        .collect();
+    let replaced = replaced_libraries(graph);
+    let of_loaded = loaded.iter().map(|library| (library, true));
+    for (LoadedLibrary { identity: library, module }, is_loaded) in of_loaded.chain(replaced.iter().map(|library| (library, false))) {
+        let library = *library;
         let library_scope = declaring_module_scope(Some(library), scope.aliases, scope.aliases_by_module, scope.root_modules);
         for doc in module.files().flat_map(|file| file.documents()) {
             if writes_identity_by_choice(doc) {
                 out.choice_identity_modules.insert(library.to_string());
             }
             let (Some(name), Some(kind)) = (name_of(doc), kind_of(doc)) else { continue };
+            if !is_loaded && held.contains(&canonical_type_schema_id(library, name)) {
+                continue;
+            }
             let Some(schema) = doc.get("schema").filter(|schema| schema.is_object() || schema.is_array()) else { continue };
             let canonical = library_scope.resolve_kind(kind).unwrap_or_else(|| kind.to_string());
             if role_of(scope.defs.resolve(&canonical), scope.defs).as_deref() != Some(TYPE_ROLE) {
                 continue;
+            }
+            if !is_loaded {
+                out.replaced_ids.insert(canonical_type_schema_id(library, name));
             }
             if holds_expansion(doc) {
                 out.expansion_ids.insert(canonical_type_schema_id(library, name));

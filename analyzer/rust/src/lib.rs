@@ -16,8 +16,8 @@
 //! declared runtime requirements against the surface this build implements (`telo_version`,
 //! read from the built-in vocabulary archive it embeds) with the gate's cover, an import alias
 //! repeated in one module scope, the role roster, the reference forms, a plain string left
-//! holding `${{`, a kind document's `extends:`, its role and its implementation (`document_findings`,
-//! the kind stages), a schema recursing in place — through the named shapes it reaches, read by the
+//! holding `${{`, a kind document's `extends:`, its `base:` mapping, its role, its implementation and
+//! the kinds its slot constraints name (`document_findings`, the kind stages), a schema recursing in place — through the named shapes it reaches, read by the
 //! one-configuration twin of the named-shape reader (`named_shape_reader`) — or holding a local
 //! reference that names nothing (`schema_in_place_cycle_findings`), a kind document's schema the
 //! validator cannot compile, its named shapes read as stand-ins (`schema_compile_findings`), a named
@@ -25,8 +25,9 @@
 //! `x-telo-known-values` — its declaration (`annotation_declarations`) and the
 //! literals it refuses (`known_values`, over the value/schema walk, a declaration's calls and the
 //! callee's input contract) — what a template body's dispatch key names (`validate_template_body`),
-//! an argument map passed to a task (`validate_step_inputs`), what the built-in schema of a module document, a `Telo.Import` or a kind
-//! document refuses in it, and the module documents' own
+//! an argument map passed to a task (`validate_step_inputs`), what the schema of its kind refuses in a
+//! module document, a kind document or a resource, one written inline or as a scope member included
+//! (`own_checks::own_schema_checks`), and the module documents' own
 //! blocks (a library's `env:` / `arg:` keys and exported names, the `native:` and `sources:` blocks
 //! and the module files they and the manifest claim, the placement of file embeds), and whether
 //! each module file claim of the entry and its path imports names something, asked of the
@@ -81,6 +82,7 @@ pub mod scoped_import_index;
 pub mod analysis_families;
 pub mod annotation_declarations;
 pub mod application_arguments;
+pub mod argument_map_default;
 pub mod application_contract;
 pub mod artifact_layer_index;
 pub mod artifact_selector;
@@ -218,9 +220,12 @@ pub mod root_context_inheritance;
 pub mod rule_inheritance;
 pub mod runtime_range;
 pub mod schema_at_pointer;
+pub mod schema_annotation_diagnostics;
 pub mod schema_compat;
+pub mod schema_defaults;
 pub mod schema_error_report;
 pub mod schema_findings_judge;
+pub mod schema_if_judgement;
 pub mod schema_in_place_cycle;
 pub mod schema_in_place_cycle_findings;
 pub mod schema_node_validator;
@@ -249,7 +254,11 @@ pub mod union_tags;
 pub mod untagged_interpolation;
 pub mod upgrade_clause;
 pub mod validate_cel_context;
+pub mod validate_base_mapping;
 pub mod validate_extends;
+pub mod validate_nested_inline;
+pub mod validate_scoped_kind_documents;
+pub mod validate_host_path_defaults;
 pub mod validate_identifier_names;
 pub mod validate_include_placement;
 pub mod validate_input_defaults;
@@ -266,8 +275,10 @@ pub mod validate_source_entries;
 pub mod validate_step_inputs;
 pub mod validate_template_body;
 pub mod validated_schemas;
+pub mod validation_schema;
 pub mod value_depth;
 pub mod value_schema_walk;
+pub mod value_schema_slot;
 pub mod value_type_defaults;
 pub mod value_type_keyword;
 pub mod vcs_revision_format;

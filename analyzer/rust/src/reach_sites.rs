@@ -2,10 +2,10 @@
 //! sites of one resource's data. A PARTIAL twin of `../../nodejs/src/reach-sites.ts`: `reachSites`
 //! over one configuration — schema and data in tandem, recursion unrolled as deep as the data
 //! goes, static schema-from anchors and named shapes expanded — each reference site with what
-//! `isValueAtSlot` reads of its slots; `siteRefEntry` as far as inline extraction reads it. The
-//! positions above a slot (`reachPositions`) and a slot's enclosing declarations are owed to 3b-7b3,
-//! `drivenSites` to 3c-12, the declared argument maps to 3e-21 and the reach conditioned on varying
-//! shapes to 3e-19.
+//! `isValueAtSlot` reads of its slots; `siteRefEntry` as far as inline extraction and own-value
+//! positions read it. The positions above a slot (`reachPositions`), a slot's enclosing
+//! declarations and the declared argument maps are owed to 3b-7b3, `drivenSites` to 3c-12 and the
+//! reach conditioned on varying shapes to 3e-19.
 
 use std::collections::{HashMap, HashSet};
 
@@ -27,6 +27,8 @@ pub struct ReachRef<'s, 'v> {
     pub field_keys: Vec<PatternSegment>,
     pub context: Option<&'s Value>,
     pub inline: bool,
+    /// The slot's `inputs:` pointer.
+    pub inputs: Option<&'s str>,
     /// What `isValueAtSlot` reads of the slot here.
     pub branches: SlotValueBranches<'s, 'v>,
 }
@@ -54,16 +56,22 @@ pub struct ReachSite<'s, 'v> {
     pub schema_from: Vec<ReachSchemaFrom<'s>>,
 }
 
-/// One entry standing for every slot at a site, as inline extraction reads it: the first slot's
-/// `x-telo-context`, and whether any slot opts a system kind's inline declaration in.
+/// One entry standing for every slot at a site, as inline extraction and own-value positions read
+/// it: the first `x-telo-context` and the first `inputs:` pointer a slot declares, and whether any
+/// slot opts a system kind's inline declaration in.
 pub struct SiteRefEntry<'a> {
     pub context: Option<&'a Value>,
     pub inline: bool,
+    pub inputs: Option<&'a str>,
 }
 
-/// `siteRefEntry`, as far as inline extraction reads it.
+/// `siteRefEntry`, as far as it is read here.
 pub fn site_ref_entry<'a>(site: &'a ReachSite) -> SiteRefEntry<'a> {
-    SiteRefEntry { context: site.refs.iter().find_map(|r| r.context), inline: site.refs.iter().any(|r| r.inline) }
+    SiteRefEntry {
+        context: site.refs.iter().find_map(|r| r.context),
+        inline: site.refs.iter().any(|r| r.inline),
+        inputs: site.refs.iter().find_map(|r| r.inputs),
+    }
 }
 
 /// A value found below a start, its path and keys relative to it.
@@ -182,6 +190,7 @@ impl<'s, 'v> SiteWalk<'_, 's, 'v> {
                             field_keys: pattern_base.iter().chain(&at.pattern).cloned().collect(),
                             context: entry.context,
                             inline: entry.inline,
+                            inputs: entry.inputs,
                             branches: SlotValueBranches { own: entry.own_value_branches.clone(), alternatives, document: reach.document },
                         });
                     }

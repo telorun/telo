@@ -8,7 +8,8 @@
  * EVERY AJV INSTANCE IS ONE OF SEVEN NAMED CONFIGURATIONS, built here and nowhere
  * else, so a schema means the same thing wherever it is validated. Each is
  * `strict: false` with JSON Schema's formats and Telo's, every Telo keyword, and the
- * schema pattern seam (`schemaPattern`, `@telorun/sdk`) as its pattern language. They
+ * schema pattern seam (`schemaPattern`, `@telorun/sdk`) as its pattern language, with
+ * Telo's code for `contains` and list-form `items` (`array-applicator-keywords.ts`). They
  * differ only in what a validation reports and writes:
  *
  *  - `analysis` — every error, no default filled: static analysis, which also
@@ -50,9 +51,11 @@ import { InPlaceCycleGuard } from "./schema-in-place-cycle.js";
 import { MAX_VALUE_DEPTH, nestsPastValueDepth, type OwnValuePositions } from "./value-depth.js";
 import { registeredDocument, SchemaNodeValidator } from "./schema-node-validator.js";
 import type { StandIns } from "./stand-in-findings.js";
+import { registerArrayApplicatorKeywords } from "./array-applicator-keywords.js";
 import { registerTeloKeywords } from "./value-type-keyword.js";
 import { valueTypeDefaultFiller } from "./value-type-defaults.js";
-import { schemaIfJudgement } from "./schema-if-judgement.js";
+import { schemaDefaults, type SchemaPart } from "./schema-defaults.js";
+import { schemaIfJudgement, shapeNodeValidator } from "./schema-if-judgement.js";
 import { countValidatorCompile, dropAfterJudgement, keepsValidator } from "./validator-cache.js";
 import type { ComparisonVerdict, ValueComparison } from "./schema-comparison.js";
 import { assertValidationAllowed } from "./reader-extent.js";
@@ -173,6 +176,7 @@ export function createAjv(
   ((addFormats as any).default ?? addFormats)(instance);
   // Every Telo keyword and format, `format: regex` as the pattern seam's verdict.
   registerTeloKeywords(instance, { assertLive: settings.assertLive });
+  registerArrayApplicatorKeywords(instance);
   // This package's own constant, meta-validated once by its test rather than on
   // every instance.
   if (options.manifestRoot !== false) instance.addSchema(ManifestRootSchema, undefined, undefined, false);
@@ -405,6 +409,13 @@ export function schemaNestingExceededSentence(place: string, unfinished: Validat
     : `${place} cannot be validated — validating it nests past what this engine can follow: nest it less deeply.`;
 }
 
+/** Why a schema does not compile, in Telo's words where the validator's compiler ran
+ *  out of the engine's stack, else in the validator's. */
+export function compileErrorText(error: unknown): string {
+  if (isValidationOverflow(error)) return "it nests past what this engine can follow: nest it less deeply.";
+  return error instanceof Error ? error.message : String(error);
+}
+
 /** The instance a condition is judged on, holding no named shape. */
 let conditionAjv: SchemaAjv | undefined;
 type ConditionCheck = ((entry: unknown) => SchemaValidationOutcome<unknown>) | { readonly error: string };
@@ -420,9 +431,9 @@ function conditionCheckOf(condition: unknown): ConditionCheck {
   let check: ConditionCheck;
   try {
     const validate = (conditionAjv ??= createAjv()).compile(condition);
-    check = (entry) => withinValueDepth(entry, () => finishedValidation(validate(entry) === true ? [] : [validate.errors]));
+    check = (entry) => withinValueDepth(entry, () => finishedValidation(validate(opaqueSchemaView(entry)) === true ? [] : [validate.errors]));
   } catch (error) {
-    check = { error: error instanceof Error ? error.message : String(error) };
+    check = { error: compileErrorText(error) };
   }
   compiledConditions.set(condition, check);
   return check;
@@ -454,7 +465,17 @@ export function judgeWithoutShapes(comparison: ValueComparison): ComparisonVerdi
  *  opaque. A schema that does not compile yields none. */
 export function validateAgainstSchema(data: unknown, schema: Record<string, any>): SchemaValidationOutcome {
   assertValidationAllowed("a value validated against a schema");
-  if (recursesInPlace(schema)) return finishedValidation([]);
+  const compiled = compiledWithoutShapes(schema);
+  if (!compiled) return finishedValidation([]);
+  return withinValueDepth(data, () =>
+    compiled(opaqueSchemaView(data)) ? finishedValidation([]) : judgedSchemaIssues(ajv, compiled.errors, data, schema),
+  );
+}
+
+/** `schema` compiled with no named shape held, or undefined for one nothing is
+ *  validated against: it recurses in place or does not compile. */
+function compiledWithoutShapes(schema: Record<string, any>): ReturnType<SchemaAjv["compile"]> | undefined {
+  if (recursesInPlace(schema)) return undefined;
   let validate = compiledSchemaValidators.get(schema);
   if (!validate) {
     try {
@@ -463,28 +484,32 @@ export function validateAgainstSchema(data: unknown, schema: Record<string, any>
       // A malformed original is the module author's, already reported once at the
       // definition as `SCHEMA_COMPILE_ERROR`; only a fault of ours is thrown.
       if (schemaCompiles(schema)) throw err;
-      return finishedValidation([]);
+      return undefined;
     }
     if (keepsValidator(schema)) compiledSchemaValidators.set(schema, validate);
   }
-  const compiled = validate;
-  return withinValueDepth(data, () =>
-    compiled(opaqueSchemaView(data)) ? finishedValidation([]) : judgedSchemaIssues(ajv, compiled.errors, data, schema),
-  );
+  return validate;
 }
 
 /**
- * {@link validateAgainstSchema} for a schema that may reference named shapes by
+ * {@link validateAgainstSchema} for a value the kernel binds with its defaults
+ * filled — on a copy, by the one default rule, an `if` judged as the kernel's
+ * validator judges it — against a schema that may reference named shapes by
  * canonical id (`telo:<Module>/<Type>`), each read through `shapeOf`: the
  * shapes it reaches are held by an instance of its own for this one
- * validation, so a recursive shape is followed. A schema reaching an in-place cycle is
+ * validation, so a recursive shape is followed. The value's depth is its own, as
+ * the kernel measures it before it fills; a default whose own members fill it
+ * again never finishes. A schema reaching an in-place cycle is
  * validated against by nothing — its declaration is refused — and one naming
  * a shape `shapeOf` does not answer is the unresolved reference's finding.
+ * `replaced` answers the values judged in place of ones the filled value holds,
+ * given each default that filled it.
  */
 export function validateAgainstSchemaWithShapes(
   data: unknown,
   schema: Record<string, any>,
   shapeOf: (id: string) => Record<string, any> | undefined,
+  replaced?: (filled: readonly FilledDefault[]) => readonly ReplacedValue[],
 ): SchemaValidationOutcome {
   assertValidationAllowed("a value validated against a schema");
   const reached = new Map<string, Record<string, any>>();
@@ -509,24 +534,75 @@ export function validateAgainstSchemaWithShapes(
     }
   };
   visit(schema);
-  if (reached.size === 0 && !unresolved) return validateAgainstSchema(data, schema);
-  if (unresolved || new InPlaceCycleGuard((id) => reached.get(id)).holds(schema)) return finishedValidation([]);
+  const shapes = (id: string) => reached.get(id);
+  if (unresolved || new InPlaceCycleGuard(shapes).holds(schema)) return finishedValidation([]);
+  const held = reached.size === 0 ? heldWithoutShapes(schema) : heldWithShapes(schema, reached);
+  if (!held) return finishedValidation([]);
+  const { host, compiled } = held;
+  let judgeIf: ReturnType<typeof schemaIfJudgement> | undefined;
+  const filled: FilledDefault[] = [];
+  const defaults = schemaDefaults(schema, {
+    external: shapes,
+    decide: (part, value, keys) => (judgeIf ??= schemaIfJudgement(shapeNodeValidator(shapes)))(part, value, keys),
+    filled: (keys, part) => filled.push({ keys, part, shape: [...reached].find(([, shape]) => shape === part.root)?.[0] }),
+  });
+  return withinValueDepth(data, () => {
+    let bound = defaults.fill(data);
+    for (const { keys, value } of replaced?.(filled) ?? []) bound = withValueAt(bound, keys, value);
+    return compiled(opaqueSchemaView(bound)) ? finishedValidation([]) : judgedSchemaIssues(host, compiled.errors, bound, schema);
+  });
+}
+
+/** A schema `default:` that filled a value, at the keys of the member it filled. */
+export interface FilledDefault {
+  readonly keys: readonly (string | number)[];
+  readonly part: SchemaPart;
+  /** The named shape writing it, by canonical id; none for the schema validated against. */
+  readonly shape: string | undefined;
+}
+
+/** A value judged in place of the one held at `keys`. */
+export interface ReplacedValue {
+  readonly keys: readonly (string | number)[];
+  readonly value: unknown;
+}
+
+/** `root` holding `value` at `keys`, copied along them. */
+function withValueAt(root: unknown, keys: readonly (string | number)[], value: unknown): unknown {
+  if (keys.length === 0) return value;
+  const [key, ...rest] = keys as [string | number, ...(string | number)[]];
+  const copy = (Array.isArray(root) ? [...root] : { ...(root as object) }) as Record<string | number, unknown>;
+  copy[key] = withValueAt(copy[key], rest, value);
+  return copy;
+}
+
+/** A compiled schema and the instance holding it. */
+interface HeldSchema {
+  readonly host: SchemaAjv;
+  readonly compiled: ReturnType<SchemaAjv["compile"]>;
+}
+
+function heldWithoutShapes(schema: Record<string, any>): HeldSchema | undefined {
+  const compiled = compiledWithoutShapes(schema);
+  return compiled && { host: ajv, compiled };
+}
+
+/** `schema` compiled on an instance holding `reached`, or undefined where a pattern of
+ *  it is refused. */
+function heldWithShapes(schema: Record<string, any>, reached: ReadonlyMap<string, Record<string, any>>): HeldSchema | undefined {
   // A fresh instance: the judge's twin of a host reads the shapes it held, and
   // another configuration's reading of one id must never answer this one.
   const host = createAjv("analysis");
   for (const [id, shape] of reached) host.addSchema(shape, id, undefined, false);
-  let compiled: ReturnType<SchemaAjv["compile"]>;
   try {
-    compiled = host.compile(schema);
+    const compiled = host.compile(schema);
     countValidatorCompile();
+    return { host, compiled };
   } catch (error) {
     // A pattern RE2 refuses is the author's, reported where the entry is declared.
-    if (error instanceof SchemaPatternError) return finishedValidation([]);
+    if (error instanceof SchemaPatternError) return undefined;
     throw error;
   }
-  return withinValueDepth(data, () =>
-    compiled(opaqueSchemaView(data)) ? finishedValidation([]) : judgedSchemaIssues(host, compiled.errors, data, schema),
-  );
 }
 
 /** `run`, with a validation nesting past the engine's stack answered as one that

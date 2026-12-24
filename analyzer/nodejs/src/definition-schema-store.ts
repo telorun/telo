@@ -7,10 +7,19 @@ import type { NamedShapeLookup } from "./eval-paths.js";
 import { InPlaceCycleGuard } from "./schema-in-place-cycle.js";
 import { countValidatorCompile, dropAfterJudgement, keepsValidator } from "./validator-cache.js";
 import { schemaWithTagsAsText } from "./schema-tag-text.js";
-import { canonicalTypeSchemaId, parseCanonicalTypeSchemaId, parseTeloTypeRef } from "@telorun/sdk";
+import { canonicalTypeSchemaId, opaqueSchemaView, parseCanonicalTypeSchemaId, parseTeloTypeRef } from "@telorun/sdk";
 import { type KindResolver } from "./module-alias-scope.js";
 import { schemaAtPointer } from "./schema-at-pointer.js";
-import { createAjv, finishedValidation, returnBlankAjv, takeBlankAjv, withinValueDepth, type SchemaValidationOutcome } from "./schema-validation.js";
+import {
+  compileErrorText,
+  createAjv,
+  finishedValidation,
+  isValidationOverflow,
+  returnBlankAjv,
+  takeBlankAjv,
+  withinValueDepth,
+  type SchemaValidationOutcome,
+} from "./schema-validation.js";
 import { SchemaNodeValidator } from "./schema-node-validator.js";
 import { judgeSchemaFindings, type UnionPlan } from "./schema-findings-judge.js";
 import type { StandIns } from "./stand-in-findings.js";
@@ -157,7 +166,7 @@ export class DefinitionSchemaStore {
 
   /** Whether the shared AJV instance holds a schema under `id`. */
   isSharedSchemaHeld(id: string): boolean {
-    return !!this.sharedStore.ajv.getSchema(id);
+    return this.heldSchema(this.sharedStore.ajv, id) !== undefined;
   }
 
   /** Returns the kind ids of `keys` to their claims, rebuilding the stores when a
@@ -217,7 +226,7 @@ export class DefinitionSchemaStore {
       this.onShapesChanged({ kind: "layer" });
       return true;
     }
-    if (this.registeredSchemaIds.has(id) || this.sharedStore.ajv.getSchema(id)) return true;
+    if (this.registeredSchemaIds.has(id) || this.isSharedSchemaHeld(id)) return true;
     const held = this.tryAddSchema(schema, id);
     if (!held) return true;
     this.registeredSchemaIds.add(id);
@@ -494,6 +503,7 @@ export class DefinitionSchemaStore {
         // resolves otherwise (one held though its registration was refused, an
         // `$id` a compiled schema carried) is read off it.
         resolveReference: (id) => this.schemaForId(id),
+        run: (check, value) => check(opaqueSchemaView(value)),
       });
       store.nodes = { ajv, validator };
     }
@@ -562,7 +572,7 @@ export class DefinitionSchemaStore {
     this.refuseWithheld(id);
     this.materializeKindSchema(id);
     return (
-      this.registeredSchemaIds.has(id) || !!this.layer?.registered.has(id) || this.ajv.getSchema(id) !== undefined
+      this.registeredSchemaIds.has(id) || !!this.layer?.registered.has(id) || this.heldSchema(this.ajv, id) !== undefined
     );
   }
 
@@ -587,8 +597,21 @@ export class DefinitionSchemaStore {
     if (pending) return this.answered(id, pending as Record<string, any>);
     let entry = this.ajv.schemas[id] ?? this.ajv.refs[id];
     while (typeof entry === "string") entry = this.ajv.schemas[entry] ?? this.ajv.refs[entry];
-    const schema = entry ? entry.schema : this.ajv.getSchema(id)?.schema;
+    const schema = entry ? entry.schema : this.heldSchema(this.ajv, id);
     return this.answered(id, schema && typeof schema === "object" ? (schema as Record<string, any>) : undefined);
+  }
+
+  /** The schema `ajv` holds under `id`, which it compiles on the way: one whose
+   *  references recurse without end is its declaration's finding, so it is
+   *  answered where it is held and names nothing where it is not. */
+  private heldSchema(ajv: ReturnType<typeof createAjv>, id: string): unknown {
+    try {
+      return ajv.getSchema(id)?.schema;
+    } catch (err) {
+      if (!isValidationOverflow(err)) throw err;
+      const entry = ajv.schemas[id] ?? ajv.refs[id];
+      return typeof entry === "object" ? entry.schema : undefined;
+    }
   }
 
   /**
@@ -639,7 +662,7 @@ export class DefinitionSchemaStore {
     return judged.finished ? finishedValidation(schemaIssues(judged.issues, data)) : judged;
   }
 
-  /** `data` validated against `schema` and every finding judged — none for a
+  /** `data`, its instance values opaque, validated against `schema` and every finding judged — none for a
    *  schema that does not compile — or that the validation could not finish.
    *  With `carveFocus`, a valid value is judged while a carve focus records. */
   private judgedValidation(
@@ -652,7 +675,7 @@ export class DefinitionSchemaStore {
     const validate = this.compiledFor(schema);
     if (!validate) return finishedValidation([]);
     return withinValueDepth(data, () => {
-      const valid = validate(data);
+      const valid = validate(opaqueSchemaView(data));
       if (valid && !this.judgedWhole(data) && !(carveFocus && isRecordingCarveFocus())) return finishedValidation([]);
       return this.judged(valid ? [] : validate.errors, data, schema, standIns);
     }, ownValues);
@@ -697,6 +720,13 @@ export class DefinitionSchemaStore {
     }
   }
 
+  /** Whether a value is validated against `schema`: one that does not compile, or
+   *  recurses in place, is its declaration's finding and judges nothing. */
+  validatesAgainst(schema: Record<string, any>): boolean {
+    assertValidationAllowed("a schema compiled through the registry");
+    return this.compiledFor(schema) !== undefined;
+  }
+
   /** How many compiled validators this store keeps. */
   keptValidatorCount(): number {
     return this.keptValidators;
@@ -716,7 +746,7 @@ export class DefinitionSchemaStore {
       return undefined;
     } catch (err) {
       this.refuseWithheld(missingSchemaOf(err));
-      return err instanceof Error ? err.message : String(err);
+      return compileErrorText(err);
     }
   }
 
@@ -724,14 +754,14 @@ export class DefinitionSchemaStore {
    * A compiler over this registry's registrations with each id of `standIns`
    * held by its stand-in document instead — what a schema compiles to with
    * every named shape it references read as a document that always compiles.
-   * It answers the compile error of a schema, `undefined` when it compiles;
+   * It answers why a schema does not compile, `undefined` when it does;
    * given `as`, the schema is compiled under that id in place of its stand-in,
    * so its own errors name it as a registered shape's do. The compiler answers
    * while `body` runs, on a blank instance handed back when it returns.
    */
   withStandInCompiler<T>(
     standIns: ReadonlyMap<string, Record<string, any>>,
-    body: (compile: (schema: Record<string, any>, as?: string) => string | undefined) => T,
+    body: (compile: StandInCompile) => T,
   ): T {
     assertValidationAllowed("a stand-in compiler");
     const ajv = takeBlankAjv("stand-in", () => createAjv("analysis"));
@@ -748,7 +778,7 @@ export class DefinitionSchemaStore {
     ajv: ReturnType<typeof createAjv>,
     standIns: ReadonlyMap<string, Record<string, any>>,
     isOpen: () => boolean,
-  ): (schema: Record<string, any>, as?: string) => string | undefined {
+  ): StandInCompile {
     const held = new Set<string>();
     const hold = (schema: object, id: string): void => {
       if (held.has(id)) return;
@@ -778,7 +808,7 @@ export class DefinitionSchemaStore {
           }
         }
       } catch (err) {
-        return err instanceof Error ? err.message : String(err);
+        return { text: compileErrorText(err), overflow: isValidationOverflow(err) };
       } finally {
         if (as !== undefined) {
           ajv.removeSchema(as);
@@ -866,6 +896,17 @@ export class DefinitionSchemaStore {
     }
   }
 }
+
+/** Why a schema does not compile. */
+export interface SchemaCompileFailure {
+  readonly text: string;
+  /** The compiler ran out of the engine's stack: the schema's references recurse, or
+   *  nest past what the engine follows. */
+  readonly overflow: boolean;
+}
+
+/** What {@link DefinitionSchemaStore.withStandInCompiler} hands its body. */
+export type StandInCompile = (schema: Record<string, any>, as?: string) => SchemaCompileFailure | undefined;
 
 /** An instance a key's door judges on, which answers the carves it issues. */
 function carvingAjv(): ReturnType<typeof createAjv> {

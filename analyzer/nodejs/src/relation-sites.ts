@@ -376,6 +376,7 @@ type ValidationMember =
   | "validateAtPointer"
   | "validateResourceConfig"
   | "schemaCompileError"
+  | "validatesAgainst"
   | "withStandInCompiler";
 
 /** The fields of `T` holding something that validates. */

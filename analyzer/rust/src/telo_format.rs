@@ -3,6 +3,10 @@
 //! JSON Schema validator (`schema_validation`) checks every one, and the readers of a
 //! `sources:` entry's identity ask the same checkers.
 
+use std::sync::OnceLock;
+
+use serde_json::Value;
+
 use crate::{
     cpe_format, css_selector_format, language_tag_format, message_pattern_format, package_url_format, path_template_format,
     re2_pattern_format, time_zone_format, vcs_revision_format, vcs_url_format, xpath_format, xslt_pattern_format,
@@ -50,6 +54,49 @@ pub const TELO_FORMATS: [&str; 12] = [
     "xslt-pattern",
 ];
 
+const ENTRY_FILES: [(&str, &str); 12] = [
+    ("cpe", include_str!("../../../sdk/formats/cpe.json")),
+    ("css-selector", include_str!("../../../sdk/formats/css-selector.json")),
+    ("language-tag", include_str!("../../../sdk/formats/language-tag.json")),
+    ("message-pattern", include_str!("../../../sdk/formats/message-pattern.json")),
+    ("package-url", include_str!("../../../sdk/formats/package-url.json")),
+    ("path-template", include_str!("../../../sdk/formats/path-template.json")),
+    ("re2-pattern", include_str!("../../../sdk/formats/re2-pattern.json")),
+    ("time-zone", include_str!("../../../sdk/formats/time-zone.json")),
+    ("vcs-revision", include_str!("../../../sdk/formats/vcs-revision.json")),
+    ("vcs-url", include_str!("../../../sdk/formats/vcs-url.json")),
+    ("xpath", include_str!("../../../sdk/formats/xpath.json")),
+    ("xslt-pattern", include_str!("../../../sdk/formats/xslt-pattern.json")),
+];
+
+/// A Telo format as its entry declares it: its name, and a value of its grammar standing in
+/// for one only known at runtime.
+#[derive(Debug)]
+pub struct TeloFormatEntry {
+    pub name: &'static str,
+    pub stand_in: String,
+}
+
+fn entries() -> &'static [TeloFormatEntry] {
+    static ENTRIES: OnceLock<Vec<TeloFormatEntry>> = OnceLock::new();
+    ENTRIES.get_or_init(|| {
+        ENTRY_FILES
+            .iter()
+            .map(|(name, text)| {
+                let entry: Value = serde_json::from_str(text).unwrap_or_else(|_| panic!("sdk/formats/{name}.json: an entry is JSON"));
+                let stand_in = entry["standIn"].as_str().unwrap_or_else(|| panic!("sdk/formats/{name}.json: 'standIn' is text"));
+                TeloFormatEntry { name, stand_in: stand_in.to_string() }
+            })
+            .collect()
+    })
+}
+
+/// The Telo format named `name`, or `None` for any other `format:` — a JSON Schema one such
+/// as `email` included.
+pub fn telo_format_named(name: &str) -> Option<&'static TeloFormatEntry> {
+    entries().iter().find(|entry| entry.name == name)
+}
+
 /// Whether `name` is a Telo format.
 pub fn is_telo_format(name: &str) -> bool {
     TELO_FORMATS.contains(&name)
@@ -87,6 +134,7 @@ mod tests {
             .collect();
         declared.sort();
         assert_eq!(declared, super::TELO_FORMATS);
+        assert_eq!(super::entries().iter().map(|entry| entry.name).collect::<Vec<_>>(), super::TELO_FORMATS);
     }
 }
 
