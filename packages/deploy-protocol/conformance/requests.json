@@ -187,7 +187,8 @@
             "memoryMiB": {
               "min": 128,
               "max": 16384
-            }
+            },
+            "scaleToZero": "optional"
           },
           "storage": {
             "offerings": [
@@ -228,8 +229,12 @@
           "suspendedReason": null,
           "health": "healthy",
           "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+          "scaleToZero": false,
+          "scaledToZero": false,
           "scaleStatus": "applied",
           "scaleErrorCode": null,
+          "scaleErrorMessage": null,
+          "scaleErrorDetail": null,
           "currentDeploymentId": "dpl_1111111111111111111111",
           "latestDeploymentId": "dpl_1111111111111111111111",
           "configurationChanged": {
@@ -515,7 +520,8 @@
           "memoryMiB": {
             "min": 128,
             "max": 16384
-          }
+          },
+          "scaleToZero": "optional"
         },
         "storage": {
           "offerings": [
@@ -556,8 +562,12 @@
         "suspendedReason": null,
         "health": "healthy",
         "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleToZero": false,
+        "scaledToZero": false,
         "scaleStatus": "applied",
         "scaleErrorCode": null,
+        "scaleErrorMessage": null,
+        "scaleErrorDetail": null,
         "currentDeploymentId": "dpl_1111111111111111111111",
         "latestDeploymentId": "dpl_1111111111111111111111",
         "configurationChanged": {
@@ -611,7 +621,8 @@
           "memoryMiB": {
             "min": 128,
             "max": 16384
-          }
+          },
+          "scaleToZero": "optional"
         },
         "storage": {
           "offerings": [
@@ -652,8 +663,12 @@
         "suspendedReason": null,
         "health": "dreaming",
         "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleToZero": false,
+        "scaledToZero": false,
         "scaleStatus": "napping",
         "scaleErrorCode": null,
+        "scaleErrorMessage": null,
+        "scaleErrorDetail": null,
         "currentDeploymentId": "dpl_1111111111111111111111",
         "latestDeploymentId": "dpl_1111111111111111111111",
         "configurationChanged": {
@@ -711,7 +726,8 @@
           "memoryMiB": {
             "min": 128,
             "max": 16384
-          }
+          },
+          "scaleToZero": "optional"
         },
         "storage": {
           "offerings": [
@@ -752,8 +768,12 @@
         "suspendedReason": null,
         "health": "healthy",
         "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleToZero": false,
+        "scaledToZero": false,
         "scaleStatus": "applied",
         "scaleErrorCode": null,
+        "scaleErrorMessage": null,
+        "scaleErrorDetail": null,
         "currentDeploymentId": "dpl_1111111111111111111111",
         "latestDeploymentId": "dpl_1111111111111111111111",
         "configurationChanged": {
@@ -1872,7 +1892,8 @@
               "memoryMiB": {
                 "min": 128,
                 "max": 16384
-              }
+              },
+              "scaleToZero": "optional"
             },
             "defaults": {
               "replicas": 1,
@@ -2256,7 +2277,8 @@
               "memoryMiB": {
                 "min": 128,
                 "max": 16384
-              }
+              },
+              "scaleToZero": "optional"
             },
             "defaults": {
               "replicas": 1,
@@ -2612,7 +2634,8 @@
               "memoryMiB": {
                 "min": 128,
                 "max": 16384
-              }
+              },
+              "scaleToZero": "optional"
             },
             "storage": {
               "offerings": [
@@ -2653,8 +2676,12 @@
             "suspendedReason": null,
             "health": "healthy",
             "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+            "scaleToZero": false,
+            "scaledToZero": false,
             "scaleStatus": "applied",
             "scaleErrorCode": null,
+            "scaleErrorMessage": null,
+            "scaleErrorDetail": null,
             "currentDeploymentId": "dpl_1111111111111111111111",
             "latestDeploymentId": "dpl_1111111111111111111111",
             "configurationChanged": {
@@ -2715,7 +2742,8 @@
               "memoryMiB": {
                 "min": 128,
                 "max": 16384
-              }
+              },
+              "scaleToZero": "optional"
             },
             "storage": {
               "offerings": [
@@ -2756,8 +2784,12 @@
             "suspendedReason": null,
             "health": "healthy",
             "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+            "scaleToZero": false,
+            "scaledToZero": false,
             "scaleStatus": "applied",
             "scaleErrorCode": null,
+            "scaleErrorMessage": null,
+            "scaleErrorDetail": null,
             "currentDeploymentId": "dpl_1111111111111111111111",
             "latestDeploymentId": "dpl_1111111111111111111111",
             "configurationChanged": {
@@ -2825,7 +2857,8 @@
           "memoryMiB": {
             "min": 128,
             "max": 16384
-          }
+          },
+          "scaleToZero": "optional"
         },
         "storage": {
           "offerings": [
@@ -2866,8 +2899,12 @@
         "suspendedReason": null,
         "health": "unknown",
         "healthCheckedAt": null,
+        "scaleToZero": false,
+        "scaledToZero": false,
         "scaleStatus": "applied",
         "scaleErrorCode": null,
+        "scaleErrorMessage": null,
+        "scaleErrorDetail": null,
         "currentDeploymentId": null,
         "latestDeploymentId": null,
         "configurationChanged": null,
@@ -2925,7 +2962,8 @@
           "memoryMiB": {
             "min": 128,
             "max": 16384
-          }
+          },
+          "scaleToZero": "optional"
         },
         "storage": {
           "offerings": [
@@ -2966,8 +3004,12 @@
         "suspendedReason": null,
         "health": "healthy",
         "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleToZero": false,
+        "scaledToZero": false,
         "scaleStatus": "applied",
         "scaleErrorCode": null,
+        "scaleErrorMessage": null,
+        "scaleErrorDetail": null,
         "currentDeploymentId": "dpl_1111111111111111111111",
         "latestDeploymentId": "dpl_1111111111111111111111",
         "configurationChanged": {
@@ -3021,7 +3063,8 @@
           "memoryMiB": {
             "min": 128,
             "max": 16384
-          }
+          },
+          "scaleToZero": "optional"
         },
         "storage": {
           "offerings": [
@@ -3062,8 +3105,12 @@
         "suspendedReason": null,
         "health": "healthy",
         "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleToZero": false,
+        "scaledToZero": false,
         "scaleStatus": "applied",
         "scaleErrorCode": null,
+        "scaleErrorMessage": null,
+        "scaleErrorDetail": null,
         "currentDeploymentId": "dpl_1111111111111111111111",
         "latestDeploymentId": "dpl_1111111111111111111111",
         "configurationChanged": {
@@ -3117,7 +3164,8 @@
           "memoryMiB": {
             "min": 128,
             "max": 16384
-          }
+          },
+          "scaleToZero": "optional"
         },
         "storage": {
           "offerings": [
@@ -3158,8 +3206,12 @@
         "suspendedReason": "restored",
         "health": "healthy",
         "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleToZero": false,
+        "scaledToZero": false,
         "scaleStatus": "applied",
         "scaleErrorCode": null,
+        "scaleErrorMessage": null,
+        "scaleErrorDetail": null,
         "currentDeploymentId": "dpl_1111111111111111111111",
         "latestDeploymentId": "dpl_1111111111111111111111",
         "configurationChanged": {
@@ -3234,7 +3286,8 @@
                     "memoryMiB": {
                       "min": 128,
                       "max": 16384
-                    }
+                    },
+                    "scaleToZero": "optional"
                   },
                   "storage": {
                     "offerings": [
@@ -3275,8 +3328,12 @@
                   "suspendedReason": null,
                   "health": "healthy",
                   "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+                  "scaleToZero": false,
+                  "scaledToZero": false,
                   "scaleStatus": "applied",
                   "scaleErrorCode": null,
+                  "scaleErrorMessage": null,
+                  "scaleErrorDetail": null,
                   "currentDeploymentId": "dpl_1111111111111111111111",
                   "latestDeploymentId": "dpl_1111111111111111111111",
                   "configurationChanged": {
@@ -3405,7 +3462,8 @@
           "memoryMiB": {
             "min": 128,
             "max": 16384
-          }
+          },
+          "scaleToZero": "optional"
         },
         "storage": {
           "offerings": [
@@ -3475,7 +3533,8 @@
           "memoryMiB": {
             "min": 128,
             "max": 16384
-          }
+          },
+          "scaleToZero": "optional"
         },
         "storage": {
           "offerings": [
@@ -3986,7 +4045,8 @@
           "memoryMiB": {
             "min": 128,
             "max": 16384
-          }
+          },
+          "scaleToZero": "optional"
         },
         "storage": {
           "offerings": [
@@ -4027,8 +4087,12 @@
         "suspendedReason": "requested",
         "health": "healthy",
         "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleToZero": false,
+        "scaledToZero": false,
         "scaleStatus": "pending",
         "scaleErrorCode": null,
+        "scaleErrorMessage": null,
+        "scaleErrorDetail": null,
         "currentDeploymentId": "dpl_1111111111111111111111",
         "latestDeploymentId": "dpl_1111111111111111111111",
         "configurationChanged": {
@@ -4082,7 +4146,8 @@
           "memoryMiB": {
             "min": 128,
             "max": 16384
-          }
+          },
+          "scaleToZero": "optional"
         },
         "storage": {
           "offerings": [
@@ -4123,8 +4188,12 @@
         "suspendedReason": null,
         "health": "healthy",
         "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleToZero": false,
+        "scaledToZero": false,
         "scaleStatus": "pending",
         "scaleErrorCode": null,
+        "scaleErrorMessage": null,
+        "scaleErrorDetail": null,
         "currentDeploymentId": "dpl_1111111111111111111111",
         "latestDeploymentId": "dpl_1111111111111111111111",
         "configurationChanged": {
@@ -4181,7 +4250,8 @@
           "memoryMiB": {
             "min": 128,
             "max": 16384
-          }
+          },
+          "scaleToZero": "optional"
         },
         "storage": {
           "offerings": [
@@ -4222,8 +4292,1150 @@
         "suspendedReason": null,
         "health": "healthy",
         "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleToZero": false,
+        "scaledToZero": false,
         "scaleStatus": "pending",
         "scaleErrorCode": null,
+        "scaleErrorMessage": null,
+        "scaleErrorDetail": null,
+        "currentDeploymentId": "dpl_1111111111111111111111",
+        "latestDeploymentId": "dpl_1111111111111111111111",
+        "configurationChanged": {
+          "variables": [
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "scale-to-zero-on",
+    "request": "scale",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "scaleToZero": true
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          },
+          "scaleToZero": "optional"
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 1,
+        "readyReplicas": 1,
+        "cpuMillicores": 1000,
+        "memoryMiB": 512,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": false,
+        "suspendedReason": null,
+        "health": "healthy",
+        "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleToZero": true,
+        "scaledToZero": false,
+        "scaleStatus": "applied",
+        "scaleErrorCode": null,
+        "scaleErrorMessage": null,
+        "scaleErrorDetail": null,
+        "currentDeploymentId": "dpl_1111111111111111111111",
+        "latestDeploymentId": "dpl_1111111111111111111111",
+        "configurationChanged": {
+          "variables": [
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "scale-to-zero-on-no-version",
+    "request": "scale",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "scaleToZero": true
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          },
+          "scaleToZero": "optional"
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 1,
+        "readyReplicas": null,
+        "cpuMillicores": 1000,
+        "memoryMiB": 512,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": false,
+        "suspendedReason": null,
+        "health": "unknown",
+        "healthCheckedAt": null,
+        "scaleToZero": true,
+        "scaledToZero": false,
+        "scaleStatus": "applied",
+        "scaleErrorCode": null,
+        "scaleErrorMessage": null,
+        "scaleErrorDetail": null,
+        "currentDeploymentId": null,
+        "latestDeploymentId": null,
+        "configurationChanged": null,
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "scale-to-zero-off-at-zero",
+    "request": "scale",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "replicas": 1,
+      "scaleToZero": false
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          },
+          "scaleToZero": "optional"
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 1,
+        "readyReplicas": 0,
+        "cpuMillicores": 1000,
+        "memoryMiB": 512,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": false,
+        "suspendedReason": null,
+        "health": "healthy",
+        "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleToZero": false,
+        "scaledToZero": false,
+        "scaleStatus": "pending",
+        "scaleErrorCode": null,
+        "scaleErrorMessage": null,
+        "scaleErrorDetail": null,
+        "currentDeploymentId": "dpl_1111111111111111111111",
+        "latestDeploymentId": "dpl_1111111111111111111111",
+        "configurationChanged": {
+          "variables": [
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-environment-scale-to-zero-off-failing",
+    "request": "getEnvironment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          },
+          "scaleToZero": "optional"
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 1,
+        "readyReplicas": 0,
+        "cpuMillicores": 1000,
+        "memoryMiB": 512,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": false,
+        "suspendedReason": null,
+        "health": "healthy",
+        "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleToZero": false,
+        "scaledToZero": false,
+        "scaleStatus": "failing",
+        "scaleErrorCode": "rollout_failed",
+        "scaleErrorMessage": "The app's instances keep exiting (exit code 1).",
+        "scaleErrorDetail": "Error: connect ECONNREFUSED 10.0.3.7:5432",
+        "currentDeploymentId": "dpl_1111111111111111111111",
+        "latestDeploymentId": "dpl_1111111111111111111111",
+        "configurationChanged": {
+          "variables": [
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-environment-scaled-to-zero",
+    "request": "getEnvironment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          },
+          "scaleToZero": "optional"
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 1,
+        "readyReplicas": 0,
+        "cpuMillicores": 1000,
+        "memoryMiB": 512,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": false,
+        "suspendedReason": null,
+        "health": "healthy",
+        "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleToZero": true,
+        "scaledToZero": true,
+        "scaleStatus": "applied",
+        "scaleErrorCode": null,
+        "scaleErrorMessage": null,
+        "scaleErrorDetail": null,
+        "currentDeploymentId": "dpl_1111111111111111111111",
+        "latestDeploymentId": "dpl_1111111111111111111111",
+        "configurationChanged": {
+          "variables": [
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-environment-start-failed",
+    "request": "getEnvironment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          },
+          "scaleToZero": "optional"
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 1,
+        "readyReplicas": 0,
+        "cpuMillicores": 1000,
+        "memoryMiB": 512,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": false,
+        "suspendedReason": null,
+        "health": "healthy",
+        "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleToZero": true,
+        "scaledToZero": true,
+        "scaleStatus": "failing",
+        "scaleErrorCode": "rollout_failed",
+        "scaleErrorMessage": "The app's instances keep exiting (exit code 1).",
+        "scaleErrorDetail": "Error: connect ECONNREFUSED 10.0.3.7:5432",
+        "currentDeploymentId": "dpl_1111111111111111111111",
+        "latestDeploymentId": "dpl_1111111111111111111111",
+        "configurationChanged": {
+          "variables": [
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-environment-suspended-scaling-to-zero",
+    "request": "getEnvironment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          },
+          "scaleToZero": "optional"
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 1,
+        "readyReplicas": 0,
+        "cpuMillicores": 1000,
+        "memoryMiB": 512,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": true,
+        "suspendedReason": "requested",
+        "health": "healthy",
+        "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleToZero": true,
+        "scaledToZero": false,
+        "scaleStatus": "applied",
+        "scaleErrorCode": null,
+        "scaleErrorMessage": null,
+        "scaleErrorDetail": null,
+        "currentDeploymentId": "dpl_1111111111111111111111",
+        "latestDeploymentId": "dpl_1111111111111111111111",
+        "configurationChanged": {
+          "variables": [
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-environment-required",
+    "request": "getEnvironment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          },
+          "scaleToZero": "required"
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 1,
+        "readyReplicas": 1,
+        "cpuMillicores": 1000,
+        "memoryMiB": 512,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": false,
+        "suspendedReason": null,
+        "health": "healthy",
+        "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleToZero": true,
+        "scaledToZero": false,
+        "scaleStatus": "applied",
+        "scaleErrorCode": null,
+        "scaleErrorMessage": null,
+        "scaleErrorDetail": null,
+        "currentDeploymentId": "dpl_1111111111111111111111",
+        "latestDeploymentId": "dpl_1111111111111111111111",
+        "configurationChanged": {
+          "variables": [
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-environment-required-lifted",
+    "request": "getEnvironment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          },
+          "scaleToZero": "optional"
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 1,
+        "readyReplicas": 1,
+        "cpuMillicores": 1000,
+        "memoryMiB": 512,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": false,
+        "suspendedReason": null,
+        "health": "healthy",
+        "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleToZero": false,
+        "scaledToZero": false,
+        "scaleStatus": "applied",
+        "scaleErrorCode": null,
+        "scaleErrorMessage": null,
+        "scaleErrorDetail": null,
+        "currentDeploymentId": "dpl_1111111111111111111111",
+        "latestDeploymentId": "dpl_1111111111111111111111",
+        "configurationChanged": {
+          "variables": [
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-environment-version-not-wakeable",
+    "request": "getEnvironment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          },
+          "scaleToZero": "required"
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 1,
+        "readyReplicas": 1,
+        "cpuMillicores": 1000,
+        "memoryMiB": 512,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": false,
+        "suspendedReason": null,
+        "health": "healthy",
+        "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleToZero": true,
+        "scaledToZero": false,
+        "scaleStatus": "failing",
+        "scaleErrorCode": "version_not_wakeable",
+        "scaleErrorMessage": "Nothing can start this app on demand: it declares no TCP port open to the network.",
+        "scaleErrorDetail": null,
+        "currentDeploymentId": "dpl_1111111111111111111111",
+        "latestDeploymentId": "dpl_1111111111111111111111",
+        "configurationChanged": {
+          "variables": [
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-environment-without-scale-to-zero",
+    "request": "getEnvironment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          },
+          "scaleToZero": "unavailable"
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 1,
+        "readyReplicas": 1,
+        "cpuMillicores": 1000,
+        "memoryMiB": 512,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": false,
+        "suspendedReason": null,
+        "health": "healthy",
+        "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleToZero": false,
+        "scaledToZero": false,
+        "scaleStatus": "applied",
+        "scaleErrorCode": null,
+        "scaleErrorMessage": null,
+        "scaleErrorDetail": null,
         "currentDeploymentId": "dpl_1111111111111111111111",
         "latestDeploymentId": "dpl_1111111111111111111111",
         "configurationChanged": {
@@ -6911,7 +8123,8 @@
                 "memoryMiB": {
                   "min": 128,
                   "max": 16384
-                }
+                },
+                "scaleToZero": "optional"
               },
               "storage": {
                 "offerings": [
@@ -6952,8 +8165,12 @@
               "suspendedReason": null,
               "health": "healthy",
               "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+              "scaleToZero": false,
+              "scaledToZero": false,
               "scaleStatus": "applied",
               "scaleErrorCode": null,
+              "scaleErrorMessage": null,
+              "scaleErrorDetail": null,
               "currentDeploymentId": "dpl_1111111111111111111111",
               "latestDeploymentId": "dpl_1111111111111111111111",
               "configurationChanged": {

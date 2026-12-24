@@ -2,7 +2,7 @@ import { output } from "../output.js";
 import type { CliServices } from "../share/cli-services.js";
 import { defaultDeployAccess, type DeployAccess } from "./control-plane-connection.js";
 import { logs, instantOf } from "./deploy-logs.js";
-import { cancelDeployment, listDeployments, redeploy, replicasProblem, restart, rollback, scale, showDeployment, suspendOrResume } from "./deploy-operations.js";
+import { cancelDeployment, listDeployments, NOTHING_TO_SCALE, redeploy, replicasProblem, restart, rollback, scale, showDeployment, suspendOrResume } from "./deploy-operations.js";
 import { tokensCommand, trustsCommand } from "./deploy-access-grants.js";
 import { addressesCommand, domainsCommand } from "./deploy-addresses.js";
 import { appsCommand } from "./deploy-apps.js";
@@ -116,16 +116,25 @@ const lifecycle: DeployCommandRegistration = (yargs, context) =>
     )
     .command(
       "scale [app]",
-      "Change how many instances the app runs, in place",
+      "Change how many instances the app runs, or whether it runs only while connections arrive, in place",
       (y) =>
         withStage(withApp(y))
-          .option("replicas", { type: "number", demandOption: true, requiresArg: true, describe: "The number of instances, 1 to 1000" })
+          .option("replicas", { type: "number", requiresArg: true, describe: "The number of instances, 1 to 1000; the number a connection starts while scaled to zero" })
+          .option("scale-to-zero", { type: "boolean", describe: "Run instances only while connections arrive; --no-scale-to-zero runs them always" })
           .check((argv) => {
+            if (argv.replicas === undefined && argv["scale-to-zero"] === undefined) throw new Error(NOTHING_TO_SCALE);
+            if (argv.replicas === undefined) return true;
             const problem = replicasProblem(argv.replicas);
             if (problem) throw new Error(problem);
             return true;
           }),
-      (argv) => context.run(() => scale(context.session(argv as DeployArgv), argv.app as string | undefined, argv.replicas as number)),
+      (argv) =>
+        context.run(() =>
+          scale(context.session(argv as DeployArgv), argv.app as string | undefined, {
+            ...(argv.replicas !== undefined ? { replicas: argv.replicas as number } : {}),
+            ...(argv["scale-to-zero"] !== undefined ? { scaleToZero: argv["scale-to-zero"] as boolean } : {}),
+          }),
+        ),
     );
 
 const versions: DeployCommandRegistration = (yargs, context) =>

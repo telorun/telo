@@ -31,6 +31,7 @@ export const FEATURES = {
   "restart": "restarting",
   "suspend": "suspending and resuming",
   "scale": "changing the instance count",
+  "scale.toZero": "scaling to zero",
   "resources": "changing CPU, memory and timeouts",
   "restore": "restoring what was deleted",
   "purge": "destroying at once (`purge=true`)",
@@ -345,6 +346,14 @@ export const PROBLEMS = {
     },
     "retry": "no"
   },
+  "version_not_wakeable": {
+    "status": [
+      409
+    ],
+    "meaning": "The version is not wakeable (§9), and its environment scales to zero, so no connection could start it.",
+    "extensions": {},
+    "retry": "no"
+  },
   "release_signature_invalid": {
     "status": [
       422
@@ -490,6 +499,11 @@ export const OUTCOMES = {
     "side": "app",
     "meaning": "The version drops a durable directory need whose volume is used, and adds one without.",
     "example": "The app no longer declares a durable directory whose volume is used, and declares a new one. Move the volume or choose one."
+  },
+  "version_not_wakeable": {
+    "side": "app",
+    "meaning": "The version is not wakeable (§9), and its environment scales to zero, so no connection could start it.",
+    "example": "Nothing can start this app on demand: it declares no TCP port open to the network."
   },
   "capacity_exceeded": {
     "side": "app",

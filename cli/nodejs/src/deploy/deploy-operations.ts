@@ -58,12 +58,35 @@ export function replicasProblem(replicas: unknown): string | undefined {
   return found.length === 0 ? undefined : `--replicas ${String(replicas)}: ${found.map((violation) => violation.message).join("; ")}. Running nothing is \`telo deploy suspend\`.`;
 }
 
-export async function scale(session: DeploySession, operand: string | undefined, replicas: number, signal?: AbortSignal): Promise<void> {
+/** The usage refusal of a `scale` naming nothing to change. */
+export const NOTHING_TO_SCALE = "Nothing to change: give --replicas, --scale-to-zero or --no-scale-to-zero.";
+
+/** What `scale` sends: only the members the user gave. */
+export interface ScaleChange {
+  readonly replicas?: number;
+  readonly scaleToZero?: boolean;
+}
+
+export async function scale(session: DeploySession, operand: string | undefined, change: ScaleChange, signal?: AbortSignal): Promise<void> {
   const located = await session.locate(operand);
   printScope(located.app, located.stage);
-  const { body } = await located.controlPlane.call("scale", { path: { environment: located.environment.id }, body: { replicas }, ...(signal ? { signal } : {}) });
-  output().line(`replicas ${body.replicas}  ${body.scaleStatus}${body.scaleErrorCode ? `  ${body.scaleErrorCode}` : ""}`);
-  output().emit({ ok: true, ...scopeOf(located), environment: { id: body.id, replicas: body.replicas, readyReplicas: body.readyReplicas, scaleStatus: body.scaleStatus, scaleErrorCode: body.scaleErrorCode } });
+  const { body } = await located.controlPlane.call("scale", { path: { environment: located.environment.id }, body: { ...change }, ...(signal ? { signal } : {}) });
+  output().line(`replicas ${body.replicas}  ${body.scaleToZero ? "scales to zero" : "always on"}  ${body.scaleStatus}${body.scaleErrorCode ? `  ${body.scaleErrorCode}` : ""}`);
+  output().emit({
+    ok: true,
+    ...scopeOf(located),
+    environment: {
+      id: body.id,
+      replicas: body.replicas,
+      readyReplicas: body.readyReplicas,
+      scaleToZero: body.scaleToZero ?? null,
+      scaledToZero: body.scaledToZero ?? null,
+      scaleStatus: body.scaleStatus,
+      scaleErrorCode: body.scaleErrorCode,
+      scaleErrorMessage: body.scaleErrorMessage ?? null,
+      scaleErrorDetail: body.scaleErrorDetail ?? null,
+    },
+  });
 }
 
 /**

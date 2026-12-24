@@ -56,6 +56,20 @@ The pages that follow walk through each model. Three of them apply whichever you
 - [**Upgrades & version skew**](/deploy/upgrades) — moving module pins and the kernel image without stranding one behind the other.
 - [**Security & supply chain**](/deploy/security) — what a module can reach on your host, how import pins are verified end to end, and the licence terms for self-hosting.
 
+## Scale to zero
+
+An environment that answers a request a day need not hold its instances the rest of the time. `telo deploy scale shop-admin -s production --scale-to-zero` stops its instances after the host's idle period with no open TCP connection to any port it opens to the network, and the next connection to one starts them; `--no-scale-to-zero` turns it off, and `--replicas` may stand beside either. Nothing changes in the manifest. Where the host does not offer the setting, the command fails before anything is sent.
+
+- **A placement can decide.** A host may make scale to zero the rule for every environment on a placement (`--no-scale-to-zero` is then refused), or not offer it at all (`--scale-to-zero` is refused). An environment already there follows a cap that changes later.
+- **Only an app that can be woken.** The app must declare a TCP port open to the network. Where scale to zero is in force, a release without one is refused. An app without one that was already running when its placement became capped is never stopped: it runs always on, can still be deployed to, and `telo deploy status` shows `scale  failing  version_not_wakeable`.
+- **What `status` shows.** `state  scaled to zero` while it is stopped, `state  scales to zero when idle` while it runs with the setting on, and, when a start on a connection failed, `scale  failing  <code>` with the host's message and detail beneath it.
+- **The connection that wakes it waits.** It is held until an instance is ready and then passed through with everything it sent, or closed if the start fails. A proxy in front of the app may give up sooner than the host does.
+- **What stops with the instances.** Timers, schedules and queue consumers, and every value held in memory. UDP traffic neither wakes the app nor keeps it running. Put what must survive in a database or a durable directory.
+- **Logs.** Output from before an idle stop is not kept; send what is worth keeping to a log sink. `telo deploy logs` at zero says `shop-admin is scaled to zero in production.` and then prints what the host still has.
+- **A release that adds a TCP port** makes an app that always ran start scaling to zero where the setting is on; `telo deploy rollback` returns it to running always on.
+
+The idle period, how many connections are held at once and how long the host's own edge waits are the host's, and each host documents them. Running the Telo control plane yourself is described in [Self-hosting](https://github.com/telorun/platform/blob/main/docs/self-hosting.md).
+
 ## Licensing for self-hosting
 
 You may self-host Telo to run your own commercial products and services. Offering Telo itself as a managed service needs a commercial licence; the terms are in [Licensing](/learn/licensing).

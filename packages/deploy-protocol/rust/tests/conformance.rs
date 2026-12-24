@@ -254,6 +254,8 @@ fn the_request_table() {
     );
     assert_eq!(missing(RequestId::DeleteApp, json!({}), &[("purge", "true")], &["apps.create"]), [Feature::Purge]);
     assert_eq!(missing(RequestId::DeleteApp, json!({}), &[("purge", "false")], &["apps.create"]), []);
+    assert_eq!(missing(RequestId::Scale, json!({ "scaleToZero": true }), &[], &["scale"]), [Feature::ScaleToZero]);
+    assert_eq!(missing(RequestId::Scale, json!({ "replicas": 2 }), &[], &["scale"]), []);
 }
 
 #[test]

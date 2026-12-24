@@ -249,6 +249,14 @@ pub struct Range {
     pub max: i64,
 }
 
+open_words! {
+    pub enum LimitsScaleToZero {
+        Required = "required",
+        Optional = "optional",
+        Unavailable = "unavailable",
+    }
+}
+
 /// What one environment may ask for where it runs.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -257,6 +265,8 @@ pub struct Limits {
     pub cpu_millicores: Range,
     #[serde(rename = "memoryMiB")]
     pub memory_mib: Range,
+    /// Whether an environment there scales to zero: `required` (every one does), `optional` (the deployer chooses) or `unavailable` (the host or its agent cannot).
+    pub scale_to_zero: LimitsScaleToZero,
 }
 
 open_words! {
@@ -739,9 +749,9 @@ pub struct Environment {
     pub label: Option<String>,
     /// Its main public address; null without one.
     pub url: Option<String>,
-    /// Instances asked for.
+    /// Instances asked for while it runs; the instances a connection starts while scaled to zero.
     pub replicas: i64,
-    /// Instances ready when last seen.
+    /// Instances ready when last seen; 0 while scaled to zero.
     pub ready_replicas: Option<i64>,
     pub cpu_millicores: i64,
     #[serde(rename = "memoryMiB")]
@@ -751,12 +761,22 @@ pub struct Environment {
     pub suspended: bool,
     /// Why it is suspended: `requested` by `suspend`, `restored` by a restore, `finished` because its app ended by itself on a desktop and the user closed it. Null exactly when `suspended` is false.
     pub suspended_reason: Option<EnvironmentSuspendedReason>,
+    /// Keeps its last observed value while scaled to zero.
     pub health: EnvironmentHealth,
+    /// The time of that check; kept while scaled to zero.
     pub health_checked_at: Option<Timestamp>,
-    /// Whether what runs has the instances asked for.
+    /// Whether scale to zero is in force: true where `limits.scaleToZero` is `required`, false where it is `unavailable`, the stored setting where `optional`.
+    pub scale_to_zero: bool,
+    /// True from when the last instance stopped for want of connections until an instance is ready again; false while suspended and where scale to zero is not in force.
+    pub scaled_to_zero: bool,
+    /// Whether what runs is what was asked: `replicas` instances, none while scaled to zero; while scaled to zero, whether the last start on a connection failed.
     pub scale_status: EnvironmentScaleStatus,
     /// An outcome code; set exactly while `failing`.
     pub scale_error_code: Option<String>,
+    /// One complete sentence, as in §8.4, saying why the scale or the start failed; null unless `failing`.
+    pub scale_error_message: Option<String>,
+    /// What failed, in its own words, withheld by the side of `scaleErrorCode` as in §8.4; null when the host has nothing to tell, and unless `failing`.
+    pub scale_error_detail: Option<String>,
     /// The last deployment that became healthy.
     pub current_deployment_id: Option<Id>,
     /// The newest, of any status.
@@ -1241,10 +1261,15 @@ pub struct Redeploy {
 pub struct Empty {
 }
 
+/// Names `replicas`, `scaleToZero` or both.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Scale {
-    pub replicas: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replicas: Option<i64>,
+    /// Turns scale to zero on or off. Refused where the placement's `limits.scaleToZero` is `required` for `false` and `unavailable` for `true`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scale_to_zero: Option<bool>,
 }
 
 /// One event of a deployment.

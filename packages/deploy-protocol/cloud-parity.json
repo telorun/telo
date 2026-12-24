@@ -226,7 +226,8 @@
     {
       "cloud": "POST /projects/{project}/environments/{env}/scale",
       "request": "scale",
-      "vector": "scale"
+      "vector": "scale",
+      "difference": "`replicas` is optional beside `scaleToZero`, which needs the feature `scale.toZero`; a `Scale` naming neither is 400 `validation_failed`."
     },
     {
       "cloud": "GET /projects/{project}/environments/{env}/logs",

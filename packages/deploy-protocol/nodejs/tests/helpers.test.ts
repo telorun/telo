@@ -109,6 +109,8 @@ describe("the request table", () => {
     expect(protocol.missingFeatures("createStage", { body: { protected: true, placement: { kind: "subscription" } } }, ["stages.create"])).toEqual(["stages.protected", "placements.subscription"]);
     expect(protocol.missingFeatures("deleteApp", { query: { purge: true } }, ["apps.create"])).toEqual(["purge"]);
     expect(protocol.missingFeatures("deleteApp", { query: { purge: false } }, ["apps.create"])).toEqual([]);
+    expect(protocol.missingFeatures("scale", { body: { scaleToZero: true } }, ["scale"])).toEqual(["scale.toZero"]);
+    expect(protocol.missingFeatures("scale", { body: { replicas: 2 } }, ["scale"])).toEqual([]);
   });
 });
 

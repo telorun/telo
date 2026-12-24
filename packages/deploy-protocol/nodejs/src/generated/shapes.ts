@@ -57,7 +57,7 @@ export interface Discovery {
   /** The host's own version; for display only. */
   readonly version: string;
   /** The optional parts the host serves. */
-  readonly features: readonly ("projects.create" | "stages.create" | "stages.order" | "stages.protected" | "apps.create" | "archives" | "teloVersions" | "variables" | "variables.erase" | "needs" | "events" | "logs" | "cancel" | "promote" | "rollback" | "redeploy" | "restart" | "suspend" | "scale" | "resources" | "restore" | "purge" | "volumes" | "volumes.move" | "addresses" | "domains" | "baseDomains" | "targets" | "targets.drain" | "sessions" | "tokens" | "trusts" | "defaultPlacement" | "placements.subscription" | "deploymentState" | "audit" | (string & {}))[];
+  readonly features: readonly ("projects.create" | "stages.create" | "stages.order" | "stages.protected" | "apps.create" | "archives" | "teloVersions" | "variables" | "variables.erase" | "needs" | "events" | "logs" | "cancel" | "promote" | "rollback" | "redeploy" | "restart" | "suspend" | "scale" | "scale.toZero" | "resources" | "restore" | "purge" | "volumes" | "volumes.move" | "addresses" | "domains" | "baseDomains" | "targets" | "targets.drain" | "sessions" | "tokens" | "trusts" | "defaultPlacement" | "placements.subscription" | "deploymentState" | "audit" | (string & {}))[];
   /** The types of version a deployment may name. */
   readonly versionTypes: readonly ("archive" | "oci" | "source" | (string & {}))[];
   /** How to obtain a credential, in the host's order of preference; a client takes the first type it can use and skips types it does not know. */
@@ -166,6 +166,8 @@ export interface Limits {
   readonly instances: Range;
   readonly cpuMillicores: Range;
   readonly memoryMiB: Range;
+  /** Whether an environment there scales to zero: `required` (every one does), `optional` (the deployer chooses) or `unavailable` (the host or its agent cannot). */
+  readonly scaleToZero: "required" | "optional" | "unavailable" | (string & {});
 }
 
 /** A kind of storage a volume may be made of. */
@@ -473,9 +475,9 @@ export interface Environment {
   readonly label: string | null;
   /** Its main public address; null without one. */
   readonly url: string | null;
-  /** Instances asked for. */
+  /** Instances asked for while it runs; the instances a connection starts while scaled to zero. */
   readonly replicas: number;
-  /** Instances ready when last seen. */
+  /** Instances ready when last seen; 0 while scaled to zero. */
   readonly readyReplicas: number | null;
   readonly cpuMillicores: number;
   readonly memoryMiB: number;
@@ -484,12 +486,22 @@ export interface Environment {
   readonly suspended: boolean;
   /** Why it is suspended: `requested` by `suspend`, `restored` by a restore, `finished` because its app ended by itself on a desktop and the user closed it. Null exactly when `suspended` is false. */
   readonly suspendedReason: "requested" | "restored" | "finished" | (string & {}) | null;
+  /** Keeps its last observed value while scaled to zero. */
   readonly health: "unknown" | "healthy" | "degraded" | "missing" | (string & {});
+  /** The time of that check; kept while scaled to zero. */
   readonly healthCheckedAt: Timestamp | null;
-  /** Whether what runs has the instances asked for. */
+  /** Whether scale to zero is in force: true where `limits.scaleToZero` is `required`, false where it is `unavailable`, the stored setting where `optional`. */
+  readonly scaleToZero: boolean;
+  /** True from when the last instance stopped for want of connections until an instance is ready again; false while suspended and where scale to zero is not in force. */
+  readonly scaledToZero: boolean;
+  /** Whether what runs is what was asked: `replicas` instances, none while scaled to zero; while scaled to zero, whether the last start on a connection failed. */
   readonly scaleStatus: "applied" | "pending" | "failing" | (string & {});
   /** An outcome code; set exactly while `failing`. */
   readonly scaleErrorCode: string | null;
+  /** One complete sentence, as in §8.4, saying why the scale or the start failed; null unless `failing`. */
+  readonly scaleErrorMessage: string | null;
+  /** What failed, in its own words, withheld by the side of `scaleErrorCode` as in §8.4; null when the host has nothing to tell, and unless `failing`. */
+  readonly scaleErrorDetail: string | null;
   /** The last deployment that became healthy. */
   readonly currentDeploymentId: Id | null;
   /** The newest, of any status. */
@@ -818,8 +830,11 @@ export interface Redeploy {
 /** Nothing. A request without a body means the same. */
 export type Empty = Record<string, never>;
 
+/** Names `replicas`, `scaleToZero` or both. */
 export interface Scale {
-  readonly replicas: number;
+  readonly replicas?: number;
+  /** Turns scale to zero on or off. Refused where the placement's `limits.scaleToZero` is `required` for `false` and `unavailable` for `true`. */
+  readonly scaleToZero?: boolean;
 }
 
 /** One event of a deployment. */
