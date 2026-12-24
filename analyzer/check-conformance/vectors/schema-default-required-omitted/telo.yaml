@@ -1,0 +1,25 @@
+# A required member with a `default:` may be left out, at the root and beneath a list
+# item: the resource is created with it. The run is refused by the companion alone.
+kind: Telo.Application
+metadata: { name: DefaultedApp, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Parcel }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-parcel?local_path=./rust#parcel"]
+schema:
+  type: object
+  required: [weight]
+  properties:
+    weight: { type: integer, default: 1 }
+    items:
+      type: array
+      items: { type: object, required: [count], properties: { count: { type: integer, default: 1 } } }
+---
+kind: Self.Parcel
+metadata: { name: parcel }
+items: [{ name: a }]
+---
+kind: Telo.Definition
+metadata: { name: Companion }
+extends: Telo.Invokable

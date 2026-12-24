@@ -1,7 +1,8 @@
 //! How ajv 8.20.0 compiles a schema into code, as the tree `ajv_runtime` walks: a twin of
 //! `compile/validate/index.js` (`validateFunctionCode`, `subschemaCode`, the rule groups
 //! and their type checks), `compile/validate/{dataType,defaults,subschema}.js` and the
-//! `code` of every keyword the draft-07 vocabulary, `ajv-formats` 3.0.1 and Telo register.
+//! `code` of every keyword the draft-07 vocabulary, `ajv-formats` 3.0.1 and Telo register
+//! (`contains` and list-form `items` among Telo's: `array-applicator-keywords.ts`).
 //!
 //! What this decides at compile time, AJV's codegen decides at compile time too: which
 //! keywords exist (an always-valid subschema compiles to nothing), where a type error is
@@ -243,7 +244,7 @@ impl<'a> Place<'a> {
 }
 
 /// A subschema of `it` at `place`, compiled.
-pub(crate) fn subschema(ajv: &mut Ajv, it: &It, place: Place, slots: &mut usize) -> Result<Node, String> {
+pub(crate) fn subschema(ajv: &mut Ajv, it: &It, place: Place) -> Result<Node, String> {
     let at = get(&it.schema, place.keyword).cloned().expect("the keyword the subschema sits at");
     let (schema, err_path) = match place.prop {
         None => (at, format!("{}/{}", it.err_path, place.keyword)),
@@ -263,11 +264,11 @@ pub(crate) fn subschema(ajv: &mut Ajv, it: &It, place: Place, slots: &mut usize)
         all_errors: place.all_errors.unwrap_or(it.flags.all_errors),
     };
     let next = It { schema, err_path, base_id: it.base_id.clone(), env: it.env, flags };
-    subschema_code(ajv, next, slots)
+    subschema_code(ajv, next)
 }
 
 /// `subschemaCode`.
-pub(crate) fn subschema_code(ajv: &mut Ajv, mut it: It, slots: &mut usize) -> Result<Node, String> {
+pub(crate) fn subschema_code(ajv: &mut Ajv, mut it: It) -> Result<Node, String> {
     if let JsonValue::Object(_) = &*it.schema {
         if schema_has_rules(ajv, &it.schema) {
             match get(&it.schema, "$id").map(|id| &**id) {
@@ -275,17 +276,17 @@ pub(crate) fn subschema_code(ajv: &mut Ajv, mut it: It, slots: &mut usize) -> Re
                 Some(id) if truthy(id) && !matches!(id, JsonValue::String(_)) => return Err("id.replace is not a function".into()),
                 _ => {}
             }
-            return rules_node(ajv, it, slots);
+            return rules_node(ajv, it);
         }
     }
     Ok(bool_node(&it, false))
 }
 
 /// `validateFunctionCode`: a compiled function's root.
-pub(crate) fn function_code(ajv: &mut Ajv, it: It, slots: &mut usize) -> Result<Node, String> {
+pub(crate) fn function_code(ajv: &mut Ajv, it: It) -> Result<Node, String> {
     if let JsonValue::Object(_) = &*it.schema {
         if schema_has_rules(ajv, &it.schema) {
-            return rules_node(ajv, it, slots);
+            return rules_node(ajv, it);
         }
     }
     Ok(bool_node(&it, true))
@@ -304,7 +305,7 @@ fn uses_group(it: &It, keywords: &[&str]) -> bool {
 }
 
 /// `typeAndKeywords` and `schemaKeywords`.
-fn rules_node(ajv: &mut Ajv, it: It, slots: &mut usize) -> Result<Node, String> {
+fn rules_node(ajv: &mut Ajv, it: It) -> Result<Node, String> {
     let types = schema_types(&it.schema)?;
     let groups = rule_groups(ajv);
     let has_rules_for = |ty: JsonType| groups.iter().any(|(group, keywords)| *group == Some(ty) && uses_group(&it, keywords));
@@ -319,7 +320,7 @@ fn rules_node(ajv: &mut Ajv, it: It, slots: &mut usize) -> Result<Node, String> 
         groups: Vec::new(),
     };
     if get(&it.schema, "$ref").is_some() && !schema_has_rules_but_ref(ajv, &it.schema) {
-        rules.ref_only = Some(keyword_code(ajv, &it, "$ref", None, slots)?.expect("a reference compiles to code"));
+        rules.ref_only = Some(keyword_code(ajv, &it, "$ref", None)?.expect("a reference compiles to code"));
         return Ok(Node { schema: it.schema.clone(), body: Body::Rules(Box::new(rules)) });
     }
     let use_defaults = ajv.current_options().use_defaults;
@@ -335,7 +336,7 @@ fn rules_node(ajv: &mut Ajv, it: It, slots: &mut usize) -> Result<Node, String> 
             if get(&it.schema, keyword).is_none() {
                 continue;
             }
-            if let Some(code) = keyword_code(ajv, &it, keyword, ty, slots)? {
+            if let Some(code) = keyword_code(ajv, &it, keyword, ty)? {
                 group.keywords.push(code);
             }
         }
@@ -401,7 +402,7 @@ fn format_run(ajv: &Ajv, name: &str, rule_type: Option<JsonType>) -> Option<Form
 }
 
 /// One keyword's code, or `None` where AJV emits none.
-fn keyword_code(ajv: &mut Ajv, it: &It, keyword: &'static str, rule_type: Option<JsonType>, slots: &mut usize) -> Result<Option<Keyword>, String> {
+fn keyword_code(ajv: &mut Ajv, it: &It, keyword: &'static str, rule_type: Option<JsonType>) -> Result<Option<Keyword>, String> {
     let value = keyword_value(it, keyword)?;
     let keyword_of = |code: Code, value: Arc<JsonValue>| Ok(Some(Keyword { name: keyword, value, code }));
     let opts = ajv.current_options().clone();
@@ -426,7 +427,7 @@ fn keyword_code(ajv: &mut Ajv, it: &It, keyword: &'static str, rule_type: Option
                 }
                 Some(RootRef::Schema(schema)) => {
                     let next = It { schema, err_path: reference.clone(), base_id: it.base_id.clone(), env: it.env, flags: it.flags };
-                    let node = subschema_code(ajv, next, slots)?;
+                    let node = subschema_code(ajv, next)?;
                     keyword_of(Code::Ref(RefCall::Inline(Box::new(node))), value.clone())
                 }
             }
@@ -447,7 +448,7 @@ fn keyword_code(ajv: &mut Ajv, it: &It, keyword: &'static str, rule_type: Option
             if always_valid(ajv, &value) {
                 return keyword_of(Code::NotAlways, value.clone());
             }
-            let child = subschema(ajv, it, Place::at("not").quiet(), slots)?;
+            let child = subschema(ajv, it, Place::at("not").quiet())?;
             keyword_of(Code::Not(Box::new(child)), value.clone())
         }
         "anyOf" | "oneOf" | "allOf" => {
@@ -464,7 +465,7 @@ fn keyword_code(ajv: &mut Ajv, it: &It, keyword: &'static str, rule_type: Option
                 }
                 let place = Place::at(keyword).prop(&index);
                 let place = if keyword == "allOf" { place } else { place.composite() };
-                compiled.push(Some(subschema(ajv, it, place, slots)?));
+                compiled.push(Some(subschema(ajv, it, place)?));
             }
             let code = match keyword {
                 "anyOf" => Code::AnyOf(compiled.into_iter().flatten().collect()),
@@ -479,12 +480,12 @@ fn keyword_code(ajv: &mut Ajv, it: &It, keyword: &'static str, rule_type: Option
             if !has_then && !has_else {
                 return Ok(None);
             }
-            let condition = subschema(ajv, it, Place::at("if").quiet(), slots)?;
-            let then = if has_then { Some(Box::new(subschema(ajv, it, Place::at("then"), slots)?)) } else { None };
-            let otherwise = if has_else { Some(Box::new(subschema(ajv, it, Place::at("else"), slots)?)) } else { None };
+            let condition = subschema(ajv, it, Place::at("if").quiet())?;
+            let then = if has_then { Some(Box::new(subschema(ajv, it, Place::at("then"))?)) } else { None };
+            let otherwise = if has_else { Some(Box::new(subschema(ajv, it, Place::at("else"))?)) } else { None };
             keyword_of(Code::If { condition: Box::new(condition), then, otherwise }, value.clone())
         }
-        "x-telo-type" => match compile_telo_type(ajv, it, &value, slots)? {
+        "x-telo-type" => match compile_telo_type(ajv, it, &value)? {
             Some(code) => keyword_of(code, value.clone()),
             None => Ok(None),
         },
@@ -543,7 +544,7 @@ fn keyword_code(ajv: &mut Ajv, it: &It, keyword: &'static str, rule_type: Option
             match &*value {
                 JsonValue::Bool(false) => keyword_of(Code::AdditionalItems { length, code: AdditionalItemsCode::False }, value.clone()),
                 JsonValue::Object(_) if !always_valid(ajv, &value) => {
-                    let child = subschema(ajv, it, Place::at("additionalItems"), slots)?;
+                    let child = subschema(ajv, it, Place::at("additionalItems"))?;
                     keyword_of(Code::AdditionalItems { length, code: AdditionalItemsCode::Schema(Box::new(child)) }, value.clone())
                 }
                 _ => Ok(None),
@@ -557,24 +558,22 @@ fn keyword_code(ajv: &mut Ajv, it: &It, keyword: &'static str, rule_type: Option
                         compiled.push(None);
                     } else {
                         let index = i.to_string();
-                        compiled.push(Some(subschema(ajv, it, Place::at("items").prop(&index), slots)?));
+                        compiled.push(Some(subschema(ajv, it, Place::at("items").prop(&index))?));
                     }
                 }
-                let slot = *slots;
-                *slots += 1;
-                return keyword_of(Code::Tuple { elements: compiled, slot }, value.clone());
+                return keyword_of(Code::Tuple(compiled), value.clone());
             }
             if always_valid(ajv, &value) {
                 return Ok(None);
             }
-            let child = subschema(ajv, it, Place::at("items"), slots)?;
+            let child = subschema(ajv, it, Place::at("items"))?;
             keyword_of(Code::ItemsAll(Box::new(child)), value.clone())
         }
         "contains" => {
             if always_valid(ajv, &value) {
                 return keyword_of(Code::ContainsAny, value.clone());
             }
-            let child = subschema(ajv, it, Place::at("contains").composite(), slots)?;
+            let child = subschema(ajv, it, Place::at("contains").composite())?;
             keyword_of(Code::Contains(Box::new(child)), value.clone())
         }
         "uniqueItems" => {
@@ -603,7 +602,7 @@ fn keyword_code(ajv: &mut Ajv, it: &It, keyword: &'static str, rule_type: Option
             if always_valid(ajv, &value) {
                 return Ok(None);
             }
-            let child = subschema(ajv, it, Place::at("propertyNames").composite(), slots)?;
+            let child = subschema(ajv, it, Place::at("propertyNames").composite())?;
             keyword_of(Code::PropertyNames(Box::new(child)), value.clone())
         }
         "additionalProperties" => {
@@ -622,7 +621,7 @@ fn keyword_code(ajv: &mut Ajv, it: &It, keyword: &'static str, rule_type: Option
             } else if matches!(&*value, JsonValue::Bool(false)) {
                 AdditionalCode::False
             } else if matches!(&*value, JsonValue::Object(_)) {
-                AdditionalCode::Schema(Box::new(subschema(ajv, it, Place::at("additionalProperties"), slots)?))
+                AdditionalCode::Schema(Box::new(subschema(ajv, it, Place::at("additionalProperties"))?))
             } else {
                 return Ok(None);
             };
@@ -647,7 +646,7 @@ fn keyword_code(ajv: &mut Ajv, it: &It, keyword: &'static str, rule_type: Option
                 if name == "__proto__" || matches!(&**dep, JsonValue::Array(_)) || always_valid(ajv, dep) {
                     continue;
                 }
-                schema.push((name.to_string(), subschema(ajv, it, Place::at("dependencies").prop(name), slots)?));
+                schema.push((name.to_string(), subschema(ajv, it, Place::at("dependencies").prop(name))?));
             }
             keyword_of(Code::Dependencies { property, schema }, value.clone())
         }
@@ -659,7 +658,7 @@ fn keyword_code(ajv: &mut Ajv, it: &It, keyword: &'static str, rule_type: Option
                     continue;
                 }
                 let has_default = opts.use_defaults && !it.flags.composite && get(&child, "default").is_some();
-                entries.push((name.clone(), subschema(ajv, it, Place::at("properties").prop(&name), slots)?, has_default));
+                entries.push((name.clone(), subschema(ajv, it, Place::at("properties").prop(&name))?, has_default));
             }
             if entries.is_empty() {
                 return Ok(None);
@@ -675,7 +674,7 @@ fn keyword_code(ajv: &mut Ajv, it: &It, keyword: &'static str, rule_type: Option
             let mut entries = Vec::new();
             for (source, always) in sources.iter().zip(always) {
                 let program = pattern(source)?;
-                let child = if always { None } else { Some(subschema(ajv, it, Place::at("patternProperties").prop(source), slots)?) };
+                let child = if always { None } else { Some(subschema(ajv, it, Place::at("patternProperties").prop(source))?) };
                 entries.push((program, child));
             }
             keyword_of(Code::PatternProperties { entries }, value.clone())

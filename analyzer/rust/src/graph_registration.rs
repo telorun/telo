@@ -6,8 +6,8 @@
 //! documents; here the plane borrows the graph's and the flattened set is a copy
 //! (`flatten_for_analyzer`). Like Node's, the registration carries the entry library's re-export
 //! duplicates (`reexport_selection`), read off the graph. The graph-level half alone
-//! ([`register_graph_declarations`]) registers without flattening; the Rust kernel's reference
-//! resolution reads it once per load.
+//! ([`register_graph_declarations`]) registers without flattening; the Rust kernel reads
+//! its reference sites off one per load.
 
 use serde_json::Value;
 

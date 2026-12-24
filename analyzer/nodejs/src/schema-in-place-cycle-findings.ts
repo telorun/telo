@@ -26,7 +26,8 @@ import type { KindDocumentScope } from "./document-findings.js";
 import { kindDeclarationOf } from "./kind-declaration.js";
 import { kindDocumentProblemDiagnostic } from "./kind-document-problem.js";
 import { declaringModuleScope } from "./module-alias-scope.js";
-import type { ShapeClass } from "./named-shape-reader.js";
+import type { ModuleDocuments } from "./module-documents.js";
+import type { NamedShapeReader, ShapeClass } from "./named-shape-reader.js";
 import { FALSE, TRUE, type Condition } from "./presence-condition.js";
 import { canonicalShapeSchema, withCanonicalRefSentinels } from "./resolve-schema-type-refs.js";
 import { frozenWalkSchema } from "./frozen-kind-schema.js";
@@ -82,6 +83,33 @@ interface Node {
 
 const nodeKey = (document: string, classIndex: number, at: string): string => JSON.stringify([document, classIndex, at]);
 
+/** The kind documents of `kinds` whose cycles are found: the first of each module and
+ *  name. */
+export function cycleJudgedKinds(kinds: readonly ResourceManifest[]): ReadonlySet<ResourceManifest> {
+  const first = new Map<string, ResourceManifest>();
+  for (const m of kinds) {
+    if (!kindDeclarationOf(m)) continue;
+    const identity = JSON.stringify([(m.metadata as { module?: string } | undefined)?.module ?? "", String(m.metadata?.name)]);
+    if (!first.has(identity)) first.set(identity, m);
+  }
+  return new Set(first.values());
+}
+
+/** The library document declaring the named shape `id` where the analysed set holds
+ *  no declaration of it. */
+function libraryShapeDocument(id: string, moduleDocuments: readonly ModuleDocuments[]): ResourceManifest | undefined {
+  const named = parseCanonicalTypeSchemaId(id);
+  return moduleDocuments
+    .find((library) => library.module === named?.moduleName)
+    ?.manifests.find((doc) => doc.metadata?.name === named?.typeName && doc.schema !== undefined);
+}
+
+/** Where a cycle of the named shape `id` is reported at a declaration of it. */
+export function shapeCycleReportedWhere(id: string, shapes: NamedShapeReader, moduleDocuments: readonly ModuleDocuments[]): Condition {
+  if (libraryShapeDocument(id, moduleDocuments)) return TRUE;
+  return shapes.space.some(shapes.declarationsOf(id).map((declaration) => declaration.condition));
+}
+
 export function schemaInPlaceCycleFindings(kinds: readonly ResourceManifest[], scope: KindDocumentScope): ReadFinding[] {
   const { shapes, reach } = scope;
   const { space } = shapes;
@@ -106,18 +134,13 @@ export function schemaInPlaceCycleFindings(kinds: readonly ResourceManifest[], s
     return named.moduleName === from ? named.typeName : canonicalKindName(`${named.moduleName}.${named.typeName}`);
   };
 
-  const judged = new Set<string>();
   // A need type's documents are validated alone, so a local reference naming
   // nothing in one is refused there; a kind's `schema:` is the compile pass's.
   const dangling: AnalysisDiagnostic[] = [];
-  for (const m of kinds) {
-    const definition = kindDeclarationOf(m);
-    if (!definition) continue;
+  for (const m of cycleJudgedKinds(kinds)) {
+    const definition = kindDeclarationOf(m)!;
     const module = (m.metadata as { module?: string } | undefined)?.module;
     const name = String(m.metadata?.name);
-    const identity = JSON.stringify([module ?? "", name]);
-    if (judged.has(identity)) continue;
-    judged.add(identity);
     if (needTypeOf(definition)) {
       for (const problem of danglingReferenceProblems(name, definitionSchemaDocuments(definition))) {
         dangling.push(kindDocumentProblemDiagnostic(m, module, problem, reach));
@@ -149,9 +172,7 @@ export function schemaInPlaceCycleFindings(kinds: readonly ResourceManifest[], s
       report: (read, message) => {
         const declared =
           shapes.declarationsOf(id).find((declaration) => read.holds(declaration.condition))?.manifest ??
-          scope.moduleDocuments
-            .find((library) => library.module === named.moduleName)
-            ?.manifests.find((doc) => doc.metadata?.name === named.typeName && doc.schema !== undefined);
+          libraryShapeDocument(id, scope.moduleDocuments);
         if (!declared) return [];
         const text = message(`'${named.typeName}'`, labelOf(named.moduleName));
         return [kindDocumentProblemDiagnostic(declared, named.moduleName, { code: SCHEMA_IN_PLACE_CYCLE, path: "schema", message: text }, reach)];

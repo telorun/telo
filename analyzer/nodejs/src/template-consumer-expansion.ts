@@ -55,7 +55,7 @@ import type { DefinitionRegistry } from "./definition-registry.js";
 import type { ExpansionSite } from "./expansion-sites.js";
 import { definitionInScope } from "./module-alias-scope.js";
 import { isResolvedReference } from "./resolved-reference.js";
-import { schemaDefaults, type SchemaDefaults } from "./schema-defaults.js";
+import { finishedFill, schemaDefaults, type SchemaDefaults } from "./schema-defaults.js";
 import { schemaIfJudgement, shapeNodeValidator } from "./schema-if-judgement.js";
 import type { NamedShapeLookup } from "./schema-reference.js";
 import { gatherPropertySchemas, resolveLocalRef } from "./schema-walk.js";
@@ -352,7 +352,8 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
         node = node !== null && typeof node === "object" ? (node as Record<string | number, unknown>)[key] : undefined;
       }
       path.push(node);
-      return ownDefaults.missingAt(keys, [], path);
+      const defaults = ownDefaults;
+      return finishedFill(() => defaults.missingAt(keys, [], path), undefined);
     };
     /** The schema default of a field `holder`'s kind declares at `keys`. A
      *  declaration read past a reference is read as it always was. */

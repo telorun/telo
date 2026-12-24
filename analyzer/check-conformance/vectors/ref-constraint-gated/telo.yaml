@@ -1,0 +1,20 @@
+# An `x-telo-ref` naming a kind its module declares and does not export, and one the module does not declare, in a kind and in a named shape.
+kind: Telo.Application
+metadata: { name: Slots }
+imports: { Lib: ./lib }
+---
+kind: Telo.Definition
+metadata: { name: Gates }
+extends: Telo.Type
+schema:
+  type: object
+  properties:
+    hidden: { x-telo-ref: { kind: Lib.Hidden, use: dependency } }
+    missing: { x-telo-ref: { kind: Lib.Missing, use: dependency } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Holder }
+schema:
+  type: object
+  properties:
+    hidden: { x-telo-ref: { kind: Lib.Hidden, use: dependency } }

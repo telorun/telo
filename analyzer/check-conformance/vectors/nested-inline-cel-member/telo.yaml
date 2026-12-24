@@ -1,0 +1,22 @@
+# An expression at a member of a declaration written inline in an unnamed step is not judged; the literals beside it are.
+kind: Telo.Application
+metadata: { name: NestedApp, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Parcel }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-parcel?local_path=./rust#parcel"]
+schema:
+  type: object
+  required: [address]
+  properties:
+    address: { type: string }
+    weight: { type: integer }
+    note: { type: object, additionalProperties: true }
+    next: { x-telo-ref: { kind: Self.Parcel, use: call } }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - invoke: { kind: Self.Parcel, address: !cel "'here'", weight: !cel "1 + 1" }
+  - invoke: { kind: Self.Parcel, address: !cel "'there'", weight: heavy }

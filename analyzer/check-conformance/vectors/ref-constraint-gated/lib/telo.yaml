@@ -1,0 +1,13 @@
+kind: Telo.Library
+metadata: { name: AcmeStore }
+exports: { kinds: [Store] }
+---
+kind: Telo.Definition
+metadata: { name: Store }
+extends: Telo.Type
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Hidden }
+extends: Telo.Type
+schema: { type: object }

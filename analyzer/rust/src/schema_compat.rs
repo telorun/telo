@@ -1,18 +1,33 @@
 //! The schema readers a walk over a value shares: union branches, reference
-//! resolution and the properties an object node declares. Mirrors those readers
-//! in `../../nodejs/src/schema-compat.ts`; the compatibility check itself has no
-//! Rust counterpart yet.
+//! resolution and the properties an object node declares; and the stand-in for a value
+//! only known at runtime ([`cel_placeholder_for_schema`], [`substitute_cel_fields`]).
+//! Mirrors those readers in `../../nodejs/src/schema-compat.ts`; the compatibility check
+//! itself has no Rust counterpart yet (3d-15).
 
 use std::borrow::Cow;
+use std::cell::Cell;
+use std::collections::HashSet;
+use std::rc::Rc;
 
 use serde_json::{Map, Value};
 
+use telo_templating::ref_sentinel_source;
+use telorun_cel_value::{CelList, CelRecord, CelValue};
 use telorun_sdk_core::plain_encoding::reads_text;
-use telorun_sdk_core::value_type::{value_type_of, ValueType, MAX_EXACT_INTEGER};
+use telorun_sdk_core::value_type::{host_anchor_of, value_type_of, value_type_placeholder, ValueType, MAX_EXACT_INTEGER};
 
-use crate::manifest_navigation::resolve_schema_pointer;
+use crate::members_value_slot::{
+    compose_stood_in, composed_value, member_forbidden, member_slot_schema, member_slot_schemas, members_slot_of, plain_json, stand_in_members,
+};
+use crate::migrations::r#match::deep_equals;
+use crate::schema_opaque_value::not_known_yet;
+use crate::schema_pattern::schema_pattern;
+use crate::schema_reference::resolve_schema_reference;
+use crate::stand_in_findings::{read_stand_in, StandIn, StandInClass, StandInReading, StandIns};
+use crate::telo_format::{telo_format_named, TeloFormatEntry};
+use crate::value_type_defaults::plain;
 
-/// Looks a registered schema up by its `$id`.
+/// Looks a registered schema up by its `$id`, the part of a reference before any `#`.
 pub type ExternalSchemaResolver<'s> = dyn Fn(&str) -> Option<&'s Value> + 's;
 
 /// The branches of a union node (`anyOf`, else `oneOf`), or `None` when the node
@@ -21,6 +36,7 @@ pub type ExternalSchemaResolver<'s> = dyn Fn(&str) -> Option<&'s Value> + 's;
 pub fn union_branches(schema: &Value) -> Option<Vec<&Value>> {
     let branches = schema
         .get("anyOf")
+        .filter(|branches| !branches.is_null())
         .or_else(|| schema.get("oneOf"))?
         .as_array()
         .filter(|branches| !branches.is_empty())?;
@@ -39,16 +55,8 @@ pub fn resolve_ref_in<'s: 'a, 'a>(
     let Some(reference) = schema.get("$ref").and_then(Value::as_str) else {
         return (schema, root);
     };
-    if reference.starts_with('#') {
-        return match resolve_schema_pointer(root, reference) {
-            Some(resolved) if resolved.is_object() => (resolved, root),
-            _ => (schema, root),
-        };
-    }
-    match external.and_then(|resolve| resolve(reference)) {
-        Some(target) => (target, target),
-        None => (schema, root),
-    }
+    let lookup = |id: &str| external.and_then(|resolve| resolve(id));
+    resolve_schema_reference(reference, Some(root), Some(&lookup)).unwrap_or((schema, root))
 }
 
 /// The `oneOf` / `anyOf` branch `data` is written against, when exactly one
@@ -320,28 +328,569 @@ fn merged_over(base: &Map<String, Value>, branch: &Value) -> Value {
 /// intersected with what an `allOf` branch says of it, then whatever a
 /// `oneOf` / `anyOf` branch alone contributes.
 pub fn collect_properties(schema: &Value) -> Map<String, Value> {
-    let mut properties = schema.get("properties").and_then(Value::as_object).cloned().unwrap_or_default();
-    for sub in schema.get("allOf").and_then(Value::as_array).into_iter().flatten() {
-        let Some(sub_properties) = sub.get("properties").and_then(Value::as_object) else {
-            continue;
-        };
-        for (key, value) in sub_properties {
-            match (properties.get_mut(key), value.as_object()) {
-                (Some(Value::Object(existing)), Some(more)) => existing.extend(more.clone()),
-                (Some(_), _) => {}
-                (None, _) => {
-                    properties.insert(key.clone(), value.clone());
-                }
-            }
-        }
-    }
-    let alternatives = schema.get("oneOf").or_else(|| schema.get("anyOf"));
-    for sub in alternatives.and_then(Value::as_array).into_iter().flatten() {
-        for (key, value) in sub.get("properties").and_then(Value::as_object).into_iter().flatten() {
-            properties.entry(key.clone()).or_insert_with(|| value.clone());
+    let mut properties = Map::new();
+    for key in property_maps(schema).flat_map(Map::keys) {
+        if !properties.contains_key(key) {
+            properties.extend(collected_property(schema, key).map(|property| (key.clone(), property.into_owned())));
         }
     }
     properties
+}
+
+/// The `properties` an object node declares: its own, its `allOf` members', then its branches'.
+fn property_maps(schema: &Value) -> impl Iterator<Item = &Map<String, Value>> {
+    let conjuncts = schema.get("allOf").and_then(Value::as_array).into_iter().flatten();
+    let branches = schema.get("oneOf").or_else(|| schema.get("anyOf")).and_then(Value::as_array).into_iter().flatten();
+    std::iter::once(schema).chain(conjuncts).chain(branches).filter_map(|node| node.get("properties")?.as_object())
+}
+
+/// [`collect_properties`]' answer for one `key`, copied only where an `allOf` member adds to it.
+pub fn collected_property<'a>(schema: &'a Value, key: &str) -> Option<Cow<'a, Value>> {
+    let declared = |node: &'a Value| node.get("properties").and_then(Value::as_object).and_then(|properties| properties.get(key));
+    let mut found = declared(schema).map(Cow::Borrowed);
+    for more in schema.get("allOf").and_then(Value::as_array).into_iter().flatten().filter_map(declared) {
+        match (&mut found, more) {
+            (None, more) => found = Some(Cow::Borrowed(more)),
+            (Some(existing), Value::Object(more)) if existing.is_object() => {
+                existing.to_mut().as_object_mut().expect("an object").extend(more.clone());
+            }
+            _ => {}
+        }
+    }
+    let alternatives = schema.get("oneOf").or_else(|| schema.get("anyOf")).and_then(Value::as_array);
+    found.or_else(|| alternatives.into_iter().flatten().find_map(declared).map(Cow::Borrowed))
+}
+
+/// The schema of a key `properties` does not declare: the first `patternProperties` entry
+/// matching it, else an object `additionalProperties`.
+pub fn undeclared_key_schema<'a>(schema: &'a Value, key: &str) -> Option<&'a Value> {
+    let patterns = schema.get("patternProperties").and_then(Value::as_object);
+    let matching = patterns.into_iter().flatten().filter(|(_, sub)| sub.is_object() || sub.is_array());
+    for (pattern, sub) in matching {
+        if schema_pattern(pattern, "u").is_ok_and(|pattern| pattern.is_match(key)) {
+            return Some(sub);
+        }
+    }
+    schema.get("additionalProperties").filter(|additional| additional.is_object() || additional.is_array())
+}
+
+/// A node that says nothing.
+const UNDESCRIBED: Value = Value::Null;
+
+/// The characters, items and schema nodes one placeholder is built of, at most. A schema asking for
+/// more — a huge `minLength` or `minItems`, a required member doubling at each level — is stood in
+/// for by a value not known yet, on which no verdict is made.
+const MAX_PLACEHOLDER_PARTS: usize = 10_000;
+
+/// What is open on a descent.
+#[derive(Clone, Default)]
+struct OpenReferences<'a> {
+    /// Each reference followed, with the document a local one is relative to.
+    references: Vec<(Option<*const Value>, &'a str)>,
+    /// Each node being answered: the node, its document, how many references were open there and
+    /// the value it is asked about. One met again never ends, where Node's walk overflows.
+    nodes: Vec<(*const Value, *const Value, usize, *const Value)>,
+    /// The parts built so far, over the whole placeholder.
+    parts: Rc<Cell<usize>>,
+}
+
+impl OpenReferences<'_> {
+    /// This descent within the node `raw` asked about `value`, or `None` when it is open already.
+    fn within(&self, raw: &Value, base: &Value, value: *const Value) -> Option<Self> {
+        let node = (raw as *const Value, base as *const Value, self.references.len(), value);
+        if self.nodes.contains(&node) {
+            return None;
+        }
+        let mut within = self.clone();
+        within.nodes.push(node);
+        Some(within)
+    }
+
+    /// Counts `parts` more; whether the placeholder still keeps within [`MAX_PLACEHOLDER_PARTS`].
+    fn spend(&self, parts: usize) -> bool {
+        self.parts.set(self.parts.get().saturating_add(parts));
+        self.parts.get() <= MAX_PLACEHOLDER_PARTS
+    }
+}
+
+/// The node a stand-in is built from: its schema with its reference followed, and the document
+/// the result's own `#/…` references resolve against.
+#[derive(Clone)]
+struct StandInNode<'a> {
+    schema: &'a Value,
+    root: &'a Value,
+    open: OpenReferences<'a>,
+}
+
+/// `enterStandInNode`: `schema` with every reference it is followed. A reference already open on
+/// this descent stands in as undescribed, which is what ends a shape that contains itself.
+fn enter_stand_in_node<'s: 'a, 'a>(
+    schema: &'a Value,
+    root: &'a Value,
+    external: Option<&ExternalSchemaResolver<'s>>,
+    open: &OpenReferences<'a>,
+) -> StandInNode<'a> {
+    let mut node = StandInNode { schema, root, open: open.clone() };
+    while let Some(reference) = node.schema.get("$ref").and_then(Value::as_str) {
+        let (target, target_root) = resolve_ref_in(node.schema, node.root, external);
+        if std::ptr::eq(target, node.schema) {
+            break;
+        }
+        let key = (reference.starts_with('#').then_some(node.root as *const Value), reference);
+        if node.open.references.contains(&key) {
+            return StandInNode { schema: &UNDESCRIBED, ..node };
+        }
+        node.open.references.push(key);
+        node.schema = target;
+        node.root = target_root;
+    }
+    node
+}
+
+/// A node with the constraints a placeholder must satisfy folded in from its `allOf` branches,
+/// the tightest bound winning. Each member keeps the document it was declared in.
+struct FoldedConstraints<'a> {
+    own: &'a Value,
+    /// Keywords a branch adds or tightens.
+    folded: Vec<(&'static str, &'a Value)>,
+    required: Vec<&'a str>,
+    /// Each `properties` map with its document, the first naming a member winning.
+    properties: Vec<Declared<'a>>,
+}
+
+fn tighter(key: &str, candidate: f64, than: f64) -> bool {
+    match key {
+        "maximum" | "exclusiveMaximum" => candidate < than,
+        _ => candidate > than,
+    }
+}
+
+impl<'a> FoldedConstraints<'a> {
+    /// `foldedConstraints`.
+    fn of<'s: 'a>(schema: &'a Value, root: &'a Value, external: Option<&ExternalSchemaResolver<'s>>, open: &OpenReferences<'a>) -> Self {
+        let mut out = FoldedConstraints {
+            own: schema,
+            folded: Vec::new(),
+            required: schema.get("required").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect(),
+            properties: schema.get("properties").filter(|map| map.is_object()).map(|properties| Declared { properties, root }).into_iter().collect(),
+        };
+        for branch in schema.get("allOf").and_then(Value::as_array).into_iter().flatten().filter(|branch| branch.is_object()) {
+            if !open.spend(1) {
+                break;
+            }
+            let entered = enter_stand_in_node(branch, root, external, open);
+            let branch = FoldedConstraints::of(entered.schema, entered.root, external, &entered.open);
+            for key in ["minimum", "exclusiveMinimum", "minLength", "minItems", "maximum", "exclusiveMaximum"] {
+                if let (Some(value), Some(bound)) = (branch.get(key), branch.number(key)) {
+                    if out.number(key).is_none_or(|held| tighter(key, bound, held)) {
+                        out.set(key, value);
+                    }
+                }
+            }
+            for key in ["type", "enum", "format", "default"] {
+                if let (None, Some(value)) = (out.get(key), branch.get(key)) {
+                    out.set(key, value);
+                }
+            }
+            for key in branch.required {
+                if !out.required.contains(&key) {
+                    out.required.push(key);
+                }
+            }
+            out.properties.extend(branch.properties);
+        }
+        out
+    }
+
+    fn set(&mut self, key: &'static str, value: &'a Value) {
+        self.folded.retain(|(held, _)| *held != key);
+        self.folded.push((key, value));
+    }
+
+    fn get(&self, key: &str) -> Option<&'a Value> {
+        self.folded.iter().find(|(held, _)| *held == key).map(|(_, value)| *value).or_else(|| self.own.get(key))
+    }
+
+    fn number(&self, key: &str) -> Option<f64> {
+        self.get(key)?.as_f64()
+    }
+
+    /// The member `key` declares, and its document.
+    fn member(&self, key: &str) -> Option<(&'a Value, &'a Value)> {
+        self.properties.iter().find_map(|declared| Some((declared.properties.get(key)?, declared.root)))
+    }
+
+    fn format(&self) -> Option<&'static TeloFormatEntry> {
+        telo_format_named(self.get("format")?.as_str()?)
+    }
+}
+
+/// A number inside the schema's declared bounds: an inclusive minimum as it is, a step past an
+/// exclusive one (or, where the band has no integral step, its midpoint), the maximum end of a
+/// wholly negative range, else `0`.
+fn numeric_placeholder(schema: &FoldedConstraints<'_>) -> f64 {
+    let maximum = schema.number("maximum");
+    if let Some(minimum) = schema.number("minimum") {
+        return minimum;
+    }
+    if let Some(exclusive) = schema.number("exclusiveMinimum") {
+        let candidate = exclusive + 1.0;
+        return match maximum.filter(|maximum| candidate > *maximum) {
+            Some(maximum) if schema.get("type").and_then(Value::as_str) == Some("integer") => maximum,
+            Some(maximum) => (exclusive + maximum) / 2.0,
+            None => candidate,
+        };
+    }
+    if let Some(maximum) = maximum.filter(|maximum| *maximum < 0.0) {
+        return maximum;
+    }
+    schema.number("exclusiveMaximum").filter(|exclusive| *exclusive <= 0.0).map_or(0.0, |exclusive| exclusive - 1.0)
+}
+
+/// The stand-in for an expression at a slot of a type declaring members: the binding's own
+/// with every member an argument binds standing in as that argument admits, so the stand-in
+/// satisfies the slot's assertion as the binding's does.
+fn members_placeholder(schema: &Value) -> Option<CelValue> {
+    let slot = members_slot_of(schema)?;
+    let base = value_type_placeholder(schema)?;
+    let mut members = stand_in_members(&slot);
+    for parameter in &slot.entry.parameters {
+        let Some(member) = parameter.member.as_deref().filter(|_| slot.args.contains_key(&parameter.name)) else { continue };
+        if member_forbidden(&slot, member) {
+            members.remove(member);
+            continue;
+        }
+        let stand_in = member_slot_schema(&slot, member).and_then(|schema| plain_json(&cel_placeholder_for_schema(&schema, None, None)));
+        members.insert(member.to_string(), stand_in.unwrap_or(Value::Null));
+    }
+    Some(composed_value(&slot, &members).unwrap_or(base))
+}
+
+/// The stand-in a node's value type declares: one of a type with members built member by
+/// member, else its binding's own — a `live` type's included, which static analysis asserts.
+fn instance_placeholder(schema: &Value) -> Option<CelValue> {
+    members_placeholder(schema).or_else(|| value_type_placeholder(schema))
+}
+
+/// A value the schema accepts, standing in for one only known at runtime. `root` is the document
+/// the schema's own `#/…` references resolve against (the schema itself when none is given),
+/// `external` reads a named shape. A node naming its shape is resolved before anything is built
+/// from it, at every descent. One too large to build is [`not_known_yet`].
+pub fn cel_placeholder_for_schema<'s: 'a, 'a>(
+    schema: &'a Value,
+    root: Option<&'a Value>,
+    external: Option<&ExternalSchemaResolver<'s>>,
+) -> CelValue {
+    stand_in(schema, root.unwrap_or(schema), external, &OpenReferences::default()).unwrap_or_else(not_known_yet)
+}
+
+/// [`cel_placeholder_for_schema`] on one descent, or `None` once the placeholder is too large.
+fn stand_in<'s: 'a, 'a>(raw: &'a Value, base: &'a Value, external: Option<&ExternalSchemaResolver<'s>>, open: &OpenReferences<'a>) -> Option<CelValue> {
+    let Some(open) = open.within(raw, base, std::ptr::null()) else { return Some(CelValue::Null) };
+    let node = enter_stand_in_node(raw, base, external, &open);
+    let schema = FoldedConstraints::of(node.schema, node.root, external, &node.open);
+    if !open.spend(1) {
+        return None;
+    }
+    let descend = |child: &'a Value, root: &'a Value| stand_in(child, root, external, &node.open);
+    // An instance-typed slot is asserted statically as at dispatch, so its stand-in is one.
+    if let Some(placeholder) = instance_placeholder(schema.own) {
+        return Some(placeholder);
+    }
+    if host_anchor_of(schema.own).is_some() {
+        return Some(CelValue::String("/".into()));
+    }
+    if let Some(format) = schema.format() {
+        return Some(CelValue::String(format.stand_in.as_str().into()));
+    }
+    let written_type = schema.get("type");
+    // A `json` value type written without a `type:` stands in as its base.
+    if let (Some(base), None, Value::Object(own)) = (value_type_of(schema.own).and_then(|entry| entry.base.as_deref()), written_type, node.schema) {
+        let mut typed = own.clone();
+        typed.insert("type".into(), base.into());
+        return stand_in(&Value::Object(typed), node.root, external, &node.open);
+    }
+    // A default stands in only when it fits what this node resolves to: a conjoined type may
+    // require what it lacks.
+    if let Some(default) = schema.get("default").filter(|default| fits_stand_in_constraints(default, &schema, &node, external)) {
+        return Some(plain(default));
+    }
+    if let Some(first) = schema.get("enum").and_then(Value::as_array).and_then(|values| values.first()) {
+        return Some(plain(first));
+    }
+    if let Some(constant) = schema.own.get("const") {
+        return Some(plain(constant));
+    }
+    // A union with no type of its own: the first branch that yields a placeholder.
+    let Some(written_type) = written_type else {
+        let branches = union_branches(schema.own).unwrap_or_default();
+        for branch in branches {
+            let value = descend(branch, node.root)?;
+            if value != CelValue::Null {
+                return Some(value);
+            }
+        }
+        return Some(CelValue::Null);
+    };
+    Some(match written_type.as_str() {
+        Some("integer" | "number") => CelValue::Double(numeric_placeholder(&schema)),
+        Some("string") => {
+            let length = schema.number("minLength").unwrap_or(0.0) as usize;
+            open.spend(length).then(|| CelValue::String("x".repeat(length).into()))?
+        }
+        Some("boolean") => CelValue::Bool(false),
+        Some("array") => {
+            let items = schema.own.get("items").filter(|items| !items.is_null()).unwrap_or(&UNDESCRIBED);
+            let length = schema.number("minItems").unwrap_or(0.0) as usize;
+            if !open.spend(length) {
+                return None;
+            }
+            CelValue::List((0..length).map(|_| descend(items, node.root)).collect::<Option<CelList>>()?)
+        }
+        // An object satisfying the schema's `required` list, its members filled by the same rule.
+        Some("object") => {
+            let member = |key: &str| schema.member(key).filter(|(child, _)| !child.is_null()).unwrap_or((&UNDESCRIBED, node.root));
+            CelValue::Record(
+                schema
+                    .required
+                    .iter()
+                    .map(|key| {
+                        let (child, root) = member(key);
+                        Some((key.to_string(), descend(child, root)?))
+                    })
+                    .collect::<Option<CelRecord>>()?,
+            )
+        }
+        _ => CelValue::Null,
+    })
+}
+
+/// Whether `value` fits the node `raw` names, entered and folded as a stand-in is built from
+/// it — a reference already open reads as undescribed.
+fn default_fits<'s: 'a, 'a>(
+    value: &Value,
+    raw: &'a Value,
+    base: &'a Value,
+    external: Option<&ExternalSchemaResolver<'s>>,
+    open: &OpenReferences<'a>,
+) -> bool {
+    let Some(open) = open.within(raw, base, value) else { return true };
+    let node = enter_stand_in_node(raw, base, external, &open);
+    let schema = FoldedConstraints::of(node.schema, node.root, external, &node.open);
+    fits_stand_in_constraints(value, &schema, &node, external)
+}
+
+/// Whether `value` satisfies the constraints a stand-in is built for at a folded node: its JSON
+/// type, `enum` / `const`, numeric bounds, `minLength`, `minItems` and each item, an object's
+/// required members and the members its `properties` describe, and — with no `type` — at least one
+/// union branch. Anything else is not judged, so it never refuses what a validator accepts.
+fn fits_stand_in_constraints<'s: 'a, 'a>(
+    value: &Value,
+    schema: &FoldedConstraints<'a>,
+    node: &StandInNode<'a>,
+    external: Option<&ExternalSchemaResolver<'s>>,
+) -> bool {
+    let fits = |member: &Value, child: &'a Value, root: &'a Value| default_fits(member, child, root, external, &node.open);
+    let types: Vec<&Value> = match schema.get("type") {
+        None => Vec::new(),
+        Some(Value::Array(types)) => types.iter().collect(),
+        Some(one) => vec![one],
+    };
+    if !types.is_empty() && !types.iter().any(|written| is_of_json_type(value, written)) {
+        return false;
+    }
+    if let Some(Value::Array(allowed)) = schema.get("enum") {
+        if !allowed.iter().any(|member| deep_equals(member, value)) {
+            return false;
+        }
+    }
+    if schema.own.get("const").is_some_and(|constant| !deep_equals(constant, value)) {
+        return false;
+    }
+    if types.is_empty() {
+        if let Some(branches) = union_branches(schema.own) {
+            if !branches.into_iter().any(|branch| fits(value, branch, node.root)) {
+                return false;
+            }
+        }
+    }
+    match value {
+        Value::Number(number) => {
+            let held = number.as_f64().unwrap_or(f64::NAN);
+            let within = |key: &str, holds: &dyn Fn(f64) -> bool| schema.number(key).is_none_or(holds);
+            within("minimum", &|bound| held >= bound)
+                && within("exclusiveMinimum", &|bound| held > bound)
+                && within("maximum", &|bound| held <= bound)
+                && within("exclusiveMaximum", &|bound| held < bound)
+        }
+        Value::String(text) => schema.number("minLength").is_none_or(|length| text.chars().count() as f64 >= length),
+        Value::Array(items) => {
+            schema.number("minItems").is_none_or(|length| items.len() as f64 >= length)
+                && match schema.own.get("items").filter(|item| item.is_object()) {
+                    Some(item) => items.iter().all(|held| fits(held, item, node.root)),
+                    None => true,
+                }
+        }
+        Value::Object(held) => {
+            schema.required.iter().all(|key| held.contains_key(*key))
+                && held.iter().all(|(key, member)| match schema.member(key).filter(|(child, _)| child.is_object() || child.is_array()) {
+                    Some((child, root)) => fits(member, child, root),
+                    None => true,
+                })
+        }
+        _ => true,
+    }
+}
+
+fn is_of_json_type(value: &Value, written: &Value) -> bool {
+    match written.as_str() {
+        Some("null") => value.is_null(),
+        Some("boolean") => value.is_boolean(),
+        Some("string") => value.is_string(),
+        Some("number") => value.is_number(),
+        Some("integer") => value.as_f64().is_some_and(|number| number.fract() == 0.0),
+        Some("array") => value.is_array(),
+        Some("object") => value.is_object(),
+        _ => true,
+    }
+}
+
+/// The stand-in for a tag whose produced type is a constant of the tag, placed at `slot`: that
+/// type's placeholder, so a string tag at an integer slot is still refused — except that text
+/// stands in as the value type a slot admitting text holds, and as a Telo format's own stand-in,
+/// since what it reads as is known only once it is produced.
+pub fn produced_placeholder<'s: 'a, 'a>(
+    produced: &Value,
+    slot: &'a Value,
+    root: Option<&'a Value>,
+    external: Option<&ExternalSchemaResolver<'s>>,
+) -> CelValue {
+    if produced.get("type").and_then(Value::as_str) == Some("string") {
+        let folded = FoldedConstraints::of(slot, root.unwrap_or(slot), external, &OpenReferences::default());
+        if value_type_of(folded.own).is_some_and(|entry| entry.accepts_text.is_some()) {
+            if let Some(placeholder) = instance_placeholder(folded.own) {
+                return placeholder;
+            }
+        }
+        if let Some(format) = folded.format() {
+            return CelValue::String(format.stand_in.as_str().into());
+        }
+    }
+    cel_placeholder_for_schema(produced, None, None)
+}
+
+/// The tagged sentinel `value` is, as the loader wrote it, or `None` for any other value.
+fn sentinel_of(value: &CelValue) -> Option<Value> {
+    let CelValue::Record(record) = value else { return None };
+    let (Some(CelValue::Bool(true)), Some(CelValue::String(engine)), Some(CelValue::String(source))) =
+        (record.get("__tagged"), record.get("engine"), record.get("source"))
+    else {
+        return None;
+    };
+    Some(telo_templating::make_tagged_sentinel(engine, source))
+}
+
+/// What a union branch is chosen by, of `data`: its kind and, for a record, its keys and literal
+/// scalar members — any other member an empty object.
+fn union_view(data: &CelValue) -> Value {
+    let scalar = |value: &CelValue| match value {
+        CelValue::Null => Value::Null,
+        CelValue::Bool(b) => Value::Bool(*b),
+        CelValue::Int(i) => Value::from(*i),
+        CelValue::Double(d) if d.fract() == 0.0 && d.abs() <= MAX_EXACT_INTEGER as f64 => Value::from(*d as i64),
+        CelValue::Double(d) => Value::from(*d),
+        CelValue::String(text) => Value::String(text.to_string()),
+        CelValue::List(_) => Value::Array(Vec::new()),
+        _ => Value::Object(Map::new()),
+    };
+    match data {
+        CelValue::Record(record) => Value::Object(record.iter().map(|(key, member)| (key.to_string(), scalar(member))).collect()),
+        other => scalar(other),
+    }
+}
+
+/// `data` with every tagged value replaced by a stand-in of the type it will be, so a validator
+/// can judge the literal fields; each stand-in is recorded in `stand_ins` by its JSON Pointer,
+/// with its class and identity. `root` is the document the schema's own references resolve against
+/// (the schema itself when none is given), `external` reads a named shape.
+///
+/// A `!ref` stays as written, an identity marker the slot's schema judges. A tag whose produced
+/// type is a constant of the tag stands in as that type, any other expression as its slot asks,
+/// and a tag its engine resolves now is its value. A tag its engine refuses is reported where it
+/// is compiled, and stands in as an expression with no identity.
+pub fn substitute_cel_fields<'s: 'a, 'a>(
+    data: &CelValue,
+    schema: &'a Value,
+    root: Option<&'a Value>,
+    external: Option<&ExternalSchemaResolver<'s>>,
+    stand_ins: &mut StandIns,
+) -> CelValue {
+    substituted(data, schema, root.unwrap_or(schema), external, "", stand_ins)
+}
+
+fn substituted<'s: 'a, 'a>(
+    data: &CelValue,
+    schema: &'a Value,
+    base: &'a Value,
+    external: Option<&ExternalSchemaResolver<'s>>,
+    pointer: &str,
+    stand_ins: &mut StandIns,
+) -> CelValue {
+    let (entered, root) = resolve_ref_in(schema, base, external);
+    let selected = match entered.get("oneOf").or_else(|| entered.get("anyOf")) {
+        Some(_) => select_union_branch(entered, &union_view(data), root, external),
+        None => Cow::Borrowed(entered),
+    };
+    let resolved: &Value = &selected;
+    if let Some(sentinel) = sentinel_of(data) {
+        if ref_sentinel_source(&sentinel).is_some() {
+            return data.clone();
+        }
+        return match read_stand_in(&sentinel) {
+            Ok(Some(StandInReading::Value(value))) => plain(&value),
+            Ok(Some(StandInReading::StandIn { stand_in, produced })) => {
+                stand_ins.insert(pointer.to_string(), stand_in);
+                match produced {
+                    Some(produced) => produced_placeholder(&produced, resolved, Some(root), external),
+                    None => cel_placeholder_for_schema(resolved, Some(root), external),
+                }
+            }
+            Ok(None) | Err(_) => {
+                stand_ins.insert(pointer.to_string(), StandIn { class: StandInClass::Computed, identity: None });
+                cel_placeholder_for_schema(resolved, Some(root), external)
+            }
+        };
+    }
+    match data {
+        CelValue::List(items) => {
+            let (item, item_root) = resolve_ref_in(resolved.get("items").unwrap_or(&UNDESCRIBED), root, external);
+            let each = items.iter().enumerate();
+            CelValue::List(each.map(|(i, element)| substituted(element, item, item_root, external, &format!("{pointer}/{i}"), stand_ins)).collect::<CelList>())
+        }
+        CelValue::Record(record) => {
+            let members = members_slot_of(resolved);
+            let member_schemas = members.as_ref().map(member_slot_schemas);
+            let mut out = CelRecord::new();
+            for (key, value) in record.iter() {
+                let declared = match &member_schemas {
+                    Some(schemas) => schemas.get(key).map(Cow::Borrowed),
+                    None => collected_property(resolved, key),
+                };
+                let declared = declared.filter(|child| !child.is_null());
+                let child = declared.as_deref().or_else(|| undeclared_key_schema(resolved, key)).unwrap_or(&UNDESCRIBED);
+                let child_root = if members.is_some() { child } else { root };
+                let at = format!("{pointer}/{}", key.replace('~', "~0").replace('/', "~1"));
+                out.insert(key, substituted(value, child, child_root, external, &at, stand_ins));
+            }
+            // An object of members holding an expression stands in as the value its members build,
+            // so a literal member that cannot stand is still the slot's refusal.
+            let Some(slot) = members else { return CelValue::Record(out) };
+            let stood_in: HashSet<String> =
+                record.iter().map(|(key, _)| key).filter(|key| stand_ins.contains_key(&format!("{pointer}/{}", key.replace('~', "~0").replace('/', "~1")))).map(str::to_string).collect();
+            compose_stood_in(&slot, &out, &stood_in).unwrap_or(CelValue::Record(out))
+        }
+        other => other.clone(),
+    }
 }
 
 #[cfg(test)]
@@ -351,6 +900,37 @@ mod tests {
 
     fn sqlite_file() -> Value {
         json!({ "anyOf": [{ "const": ":memory:" }, { "type": "string", "x-telo-type": "Telo.HostPath" }] })
+    }
+
+    /// A stand-in larger than any built is a value not known.
+    #[test]
+    fn stands_a_value_too_large_to_build_in_as_unknown() {
+        let nested = (0..4).fold(json!({ "type": "string" }), |items, _| json!({ "type": "array", "minItems": 100, "items": items }));
+        for schema in [
+            json!({ "type": "string", "minLength": 100000000000000000u64 }),
+            json!({ "type": "array", "minItems": 100000000000u64, "items": { "type": "string" } }),
+            json!({ "type": "object", "required": ["a"], "properties": { "a": { "type": "string", "minLength": 1e300 } } }),
+            nested,
+        ] {
+            assert!(crate::schema_opaque_value::is_not_known_yet(&cel_placeholder_for_schema(&schema, None, None)), "{schema}");
+        }
+        let held = cel_placeholder_for_schema(&json!({ "type": "string", "minLength": 5000 }), None, None);
+        assert!(held == CelValue::String("x".repeat(5000).into()));
+    }
+
+    /// Such a value is infinite; Node's stand-in for one overflows its stack.
+    #[test]
+    fn a_shape_requiring_itself_through_a_conjunct_stands_in_undescribed_beneath() {
+        let schema = json!({
+            "type": "object",
+            "required": ["next"],
+            "properties": { "next": { "allOf": [{ "$ref": "#" }] } }
+        });
+        let next = |value: CelValue| match value {
+            CelValue::Record(record) => record.get("next").cloned().expect("the required member"),
+            other => panic!("a record, not {other:?}"),
+        };
+        assert!(next(next(cel_placeholder_for_schema(&schema, None, None))) == CelValue::Null);
     }
 
     #[test]
@@ -553,5 +1133,226 @@ mod tests {
     #[test]
     fn leaves_the_union_ambiguous_when_the_tag_is_an_expression() {
         assert_eq!(titles_of(&node(), &json!({ "type": cel("'bar'"), "text": "x" }), None), ["text", "bar"]);
+    }
+
+    // The stand-ins below are what `celPlaceholderForSchema` and `substituteCelFields` of
+    // `../../nodejs/src/schema-compat.ts` answer for the same schemas and values.
+
+    /// A value as JSON, an instance as text naming it.
+    fn shown(value: &CelValue) -> Value {
+        match value {
+            CelValue::Record(record) => record.iter().map(|(key, member)| (key.to_string(), shown(member))).collect(),
+            CelValue::List(items) => items.iter().map(shown).collect(),
+            CelValue::Double(number) if number.fract() == 0.0 => json!(*number as i64),
+            CelValue::Bytes(_) => json!("<bytes>"),
+            CelValue::Duration(held) => json!(format!("<duration {}>", telorun_cel_value::duration_nanos(*held))),
+            CelValue::Timestamp(held) => json!(format!("<timestamp {}>", telorun_cel_value::timestamp_nanos(*held))),
+            CelValue::Host(host) => match host.payload().downcast_ref::<telorun_sdk_core::plain_encoding::url_text::Url>() {
+                Some(url) => json!(format!("<url {}>", url.text)),
+                None => json!(format!("<{}>", host.type_name().unwrap_or_default())),
+            },
+            scalar => plain_json(scalar).expect("a scalar"),
+        }
+    }
+
+    fn stand_in_of(schema: Value) -> Value {
+        shown(&cel_placeholder_for_schema(&schema, None, None))
+    }
+
+    #[test]
+    fn stands_a_number_in_inside_its_bounds() {
+        assert_eq!(stand_in_of(json!({ "type": "integer" })), json!(0));
+        assert_eq!(stand_in_of(json!({ "type": "number", "maximum": 5 })), json!(0));
+        assert_eq!(stand_in_of(json!({ "type": "integer", "minimum": 3 })), json!(3));
+        assert_eq!(stand_in_of(json!({ "type": "number", "exclusiveMinimum": 0 })), json!(1));
+        assert_eq!(stand_in_of(json!({ "type": "number", "exclusiveMinimum": 0, "maximum": 0.5 })), json!(0.25));
+        assert_eq!(stand_in_of(json!({ "type": "integer", "exclusiveMinimum": 0, "maximum": 0.5 })), json!(0.5));
+        assert_eq!(stand_in_of(json!({ "type": "number", "maximum": -2 })), json!(-2));
+        assert_eq!(stand_in_of(json!({ "type": "number", "exclusiveMaximum": 0 })), json!(-1));
+        // `multipleOf` constrains no stand-in: a finding of it is excused at one.
+        assert_eq!(stand_in_of(json!({ "type": "integer", "minimum": 3, "multipleOf": 2 })), json!(3));
+    }
+
+    #[test]
+    fn folds_the_tightest_constraint_of_every_all_of_branch() {
+        assert_eq!(stand_in_of(json!({ "type": "integer", "minimum": 1, "allOf": [{ "minimum": 10 }, { "minimum": 4 }] })), json!(10));
+        assert_eq!(stand_in_of(json!({ "type": "integer", "maximum": -1, "allOf": [{ "maximum": -7 }] })), json!(-7));
+    }
+
+    #[test]
+    fn stands_in_as_the_first_enum_member_or_the_constant() {
+        assert_eq!(stand_in_of(json!({ "type": "string", "enum": ["a", "b"] })), json!("a"));
+        assert_eq!(stand_in_of(json!({ "const": "c" })), json!("c"));
+        assert_eq!(stand_in_of(json!({ "enum": [] })), json!(null));
+    }
+
+    #[test]
+    fn stands_text_in_by_its_length_or_its_telo_format() {
+        assert_eq!(stand_in_of(json!({ "type": "string", "minLength": 3 })), json!("xxx"));
+        assert_eq!(stand_in_of(json!({ "type": "string", "format": "css-selector" })), json!("*"));
+        assert_eq!(stand_in_of(json!({ "type": "string", "minLength": 9, "format": "time-zone" })), json!("UTC"));
+        // JSON Schema's own formats keep the plain string.
+        assert_eq!(stand_in_of(json!({ "type": "string", "format": "email" })), json!(""));
+    }
+
+    #[test]
+    fn stands_a_value_type_in_as_a_value_of_it() {
+        assert_eq!(stand_in_of(json!({ "x-telo-type": "Telo.Bytes" })), json!("<bytes>"));
+        assert_eq!(stand_in_of(json!({ "x-telo-type": "Telo.Duration" })), json!("<duration 0>"));
+        assert_eq!(stand_in_of(json!({ "x-telo-type": "Telo.Timestamp" })), json!("<timestamp 0>"));
+        assert_eq!(stand_in_of(json!({ "x-telo-type": "Telo.Stream" })), json!("<Stream>"));
+        assert_eq!(stand_in_of(json!({ "x-telo-type": "Telo.HostPath", "type": "string" })), json!("/"));
+        // A `json` type written without a `type:` stands in as its base.
+        assert_eq!(stand_in_of(json!({ "x-telo-type": "Telo.TcpPort" })), json!(0));
+        assert_eq!(stand_in_of(json!({ "x-telo-type": "Telo.Uint64", "minimum": 4 })), json!(4));
+    }
+
+    #[test]
+    fn stands_a_value_with_members_in_as_its_arguments_admit() {
+        let url = |arguments: Value| {
+            let mut annotation = json!({ "name": "Telo.Url" });
+            annotation.as_object_mut().unwrap().extend(arguments.as_object().unwrap().clone());
+            stand_in_of(json!({ "x-telo-type": annotation }))
+        };
+        assert_eq!(url(json!({})), json!("<url x://x>"));
+        assert_eq!(url(json!({ "scheme": { "enum": ["postgres", "mysql"] } })), json!("<url postgres://x>"));
+        assert_eq!(url(json!({ "password": { "const": "p" }, "user": { "minLength": 2 } })), json!("<url x://xx:p@x>"));
+        // A member its argument refuses every value of is left out.
+        assert_eq!(url(json!({ "user": { "not": {} }, "path": { "const": "/x" } })), json!("<url x://x/x>"));
+    }
+
+    #[test]
+    fn stands_a_union_in_as_its_first_branch_that_yields_a_value() {
+        let schema = json!({ "anyOf": [{ "type": "null" }, { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": 2 } }, { "type": "boolean" }] });
+        assert_eq!(stand_in_of(schema), json!([2]));
+        assert_eq!(stand_in_of(json!({ "oneOf": [{ "type": "null" }] })), json!(null));
+        assert_eq!(stand_in_of(json!({ "type": ["string", "null"] })), json!(null));
+    }
+
+    #[test]
+    fn stands_in_as_a_default_that_fits() {
+        assert_eq!(stand_in_of(json!({ "type": "string", "default": "d" })), json!("d"));
+        // A `pattern` is not judged, so it never passes over a default a validator accepts.
+        assert_eq!(stand_in_of(json!({ "type": "string", "pattern": "^a$", "default": "zz" })), json!("zz"));
+        let turn = |fallback: Value| json!({ "type": "object", "default": fallback, "allOf": [{ "$ref": "#/$defs/Turn" }], "$defs": { "Turn": { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } } } });
+        assert_eq!(stand_in_of(turn(json!({ "id": "t0" }))), json!({ "id": "t0" }));
+    }
+
+    #[test]
+    fn passes_over_a_default_that_does_not_fit() {
+        assert_eq!(stand_in_of(json!({ "type": "integer", "default": "d" })), json!(0));
+        assert_eq!(stand_in_of(json!({ "type": "string", "minLength": 3, "default": "ab" })), json!("xxx"));
+        assert_eq!(stand_in_of(json!({ "type": "integer", "default": 0, "allOf": [{ "minimum": 10 }] })), json!(10));
+        assert_eq!(stand_in_of(json!({ "type": "array", "minItems": 2, "items": { "type": "string" }, "default": ["a", 1] })), json!(["", ""]));
+        assert_eq!(stand_in_of(json!({ "anyOf": [{ "type": "string" }, { "type": "boolean" }], "default": 3 })), json!(""));
+        let mode = json!({ "type": "object", "default": { "mode": "sideways" }, "allOf": [{ "required": ["mode"], "properties": { "mode": { "enum": ["up", "down"] } } }] });
+        assert_eq!(stand_in_of(mode), json!({ "mode": "up" }));
+        let lacking = json!({ "type": "object", "default": {}, "allOf": [{ "$ref": "#/$defs/Turn" }], "$defs": { "Turn": { "required": ["id"], "properties": { "id": { "type": "string" } } } } });
+        assert_eq!(stand_in_of(lacking), json!({ "id": "" }));
+    }
+
+    #[test]
+    fn fills_every_required_member_through_references() {
+        let nested = json!({ "type": "object", "required": ["a", "b"], "properties": { "a": { "type": "object", "required": ["c"], "properties": { "c": { "type": "boolean" } } } } });
+        assert_eq!(stand_in_of(nested), json!({ "a": { "c": false }, "b": null }));
+        // A shape requiring itself ends where it closes.
+        let node = json!({ "$ref": "#/$defs/N", "$defs": { "N": { "type": "object", "required": ["next"], "properties": { "next": { "$ref": "#/$defs/N" } } } } });
+        assert_eq!(stand_in_of(node), json!({ "next": null }));
+    }
+
+    /// A member folded in from a named shape, and one reached through a pointer into it, resolve
+    /// their local references in that shape, never in the referring document.
+    #[test]
+    fn resolves_a_named_shapes_local_references_in_the_shape() {
+        let shape = json!({
+            "type": "object",
+            "required": ["head"],
+            "properties": { "head": { "$ref": "#/$defs/Head" } },
+            "$defs": { "Head": { "type": "object", "required": ["title"], "properties": { "title": { "$ref": "#/$defs/Title" } } }, "Title": { "type": "string", "minLength": 2 } }
+        });
+        let external = |id: &str| (id == "telo:M/Doc").then_some(&shape);
+        let of = |schema: Value| shown(&cel_placeholder_for_schema(&schema, None, Some(&external)));
+        let own = json!({ "Head": { "type": "integer" } });
+        assert_eq!(of(json!({ "type": "array", "minItems": 1, "items": { "$ref": "telo:M/Doc" }, "$defs": own })), json!([{ "head": { "title": "xx" } }]));
+        assert_eq!(of(json!({ "allOf": [{ "$ref": "telo:M/Doc" }], "$defs": own })), json!({ "head": { "title": "xx" } }));
+        assert_eq!(of(json!({ "$ref": "telo:M/Doc#/$defs/Head", "$defs": own })), json!({ "title": "xx" }));
+    }
+
+    fn tag(engine: &str, source: &str) -> CelValue {
+        plain(&telo_templating::make_tagged_sentinel(engine, source))
+    }
+
+    fn record(members: Vec<(&str, CelValue)>) -> CelValue {
+        CelValue::Record(members.into_iter().collect())
+    }
+
+    /// The substituted value, and each stand-in's class by its pointer.
+    fn substituted_as(data: &CelValue, schema: Value) -> (Value, Vec<(String, StandInClass)>) {
+        let mut stand_ins = StandIns::new();
+        let value = shown(&substitute_cel_fields(data, &schema, None, None, &mut stand_ins));
+        let mut classes: Vec<_> = stand_ins.into_iter().map(|(pointer, stand_in)| (pointer, stand_in.class)).collect();
+        classes.sort_by(|a, b| a.0.cmp(&b.0));
+        (value, classes)
+    }
+
+    #[test]
+    fn substitutes_each_expression_by_the_slot_it_sits_at() {
+        use StandInClass::Computed;
+        let schema = json!({
+            "properties": { "a": { "type": "boolean" }, "b": { "items": { "type": "integer", "minimum": 2 } } },
+            "patternProperties": { "^b": { "type": "string", "minLength": 2 } },
+            "additionalProperties": { "type": "number", "minimum": 7 }
+        });
+        let list = CelValue::List([tag("cel", "x"), CelValue::Double(1.0)].into_iter().collect());
+        let data = record(vec![("a", tag("cel", "x")), ("b", list), ("bx", tag("cel", "x")), ("z", tag("cel", "x")), ("t", tag("literal", "${{"))]);
+        assert_eq!(
+            substituted_as(&data, schema),
+            (
+                json!({ "a": false, "b": [2, 1], "bx": "xx", "z": 7, "t": "${{" }),
+                vec![("/a".into(), Computed), ("/b/0".into(), Computed), ("/bx".into(), Computed), ("/z".into(), Computed)]
+            )
+        );
+        // A reference is an identity marker, left as written.
+        let reference = tag("ref", "thing");
+        let mut stand_ins = StandIns::new();
+        assert!(substitute_cel_fields(&reference, &json!({ "type": "string" }), None, None, &mut stand_ins) == reference && stand_ins.is_empty());
+    }
+
+    #[test]
+    fn substitutes_a_produced_tag_as_the_type_it_produces() {
+        use StandInClass::Produced;
+        let text = || tag("interpolate", "a ${{ x }}");
+        let schema = json!({ "properties": { "n": { "type": "integer" }, "u": { "x-telo-type": "Telo.Url" }, "s": { "format": "css-selector" }, "x": { "type": "string" } } });
+        let data = record(vec![("n", text()), ("u", text()), ("s", text()), ("x", tag("include-bytes", "./a"))]);
+        assert_eq!(
+            substituted_as(&data, schema),
+            (
+                json!({ "n": "", "u": "<url x://x>", "s": "*", "x": "<bytes>" }),
+                vec![("/n".into(), Produced), ("/s".into(), Produced), ("/u".into(), Produced), ("/x".into(), Produced)]
+            )
+        );
+    }
+
+    #[test]
+    fn substitutes_an_expression_beneath_the_branch_its_value_is_written_against() {
+        let schema = json!({ "oneOf": [
+            { "properties": { "kind": { "const": "a" }, "w": { "type": "string" } } },
+            { "properties": { "kind": { "const": "b" }, "w": { "type": "number", "minimum": 5 } } }
+        ] });
+        let data = record(vec![("kind", CelValue::String("b".into())), ("w", tag("cel", "x"))]);
+        assert_eq!(substituted_as(&data, schema).0, json!({ "kind": "b", "w": 5 }));
+    }
+
+    #[test]
+    fn builds_an_object_of_members_holding_expressions() {
+        let text = |text: &str| CelValue::String(text.into());
+        let schema = json!({ "x-telo-type": "Telo.Url" });
+        let built = record(vec![("scheme", text("amqp")), ("host", tag("cel", "x")), ("port", tag("cel", "x"))]);
+        assert_eq!(substituted_as(&built, schema.clone()).0, json!("<url amqp://x:0>"));
+        // A literal member that cannot stand is still the slot's refusal.
+        let refused = record(vec![("scheme", text("1x")), ("host", tag("cel", "x"))]);
+        assert_eq!(substituted_as(&refused, schema).0, json!({ "scheme": "1x", "host": "" }));
+        let bound = record(vec![("scheme", text("amqp")), ("host", text("h")), ("user", tag("cel", "x"))]);
+        assert_eq!(substituted_as(&bound, json!({ "x-telo-type": { "name": "Telo.Url", "user": { "const": "me" } } })).0, json!("<url amqp://me@h>"));
     }
 }

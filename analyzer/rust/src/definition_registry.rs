@@ -20,10 +20,10 @@ use crate::alias_resolver::{AliasResolver, WrittenModulesAnswer};
 use crate::loaded_types::LoadedGraph;
 use crate::written_schema_id::WrittenModules;
 use crate::builtins::builtin_definitions;
-use crate::definition_ancestry::{DefinitionAncestry, EffectiveKind};
+use crate::definition_ancestry::{DefinitionAncestry, EffectiveKind, EffectiveSchema};
 use crate::definition_kind_map::DefinitionKindMap;
-use crate::definition_schema_store::{CompileAnswer, DefinitionSchemaStore, StoreValidation};
-use crate::kind_declaration::Definition;
+use crate::definition_schema_store::{CompileAnswer, CompiledValueSchema, KeptValidator, OwnValuePositions, DefinitionSchemaStore, StoreValidation, ValueDefaults};
+use crate::kind_declaration::{Definition, Synthesized};
 use crate::schema_error_report::SchemaIssue;
 use crate::stand_in_findings::StandIns;
 
@@ -117,6 +117,15 @@ impl<'d> DefinitionRegistry<'d> {
         }
     }
 
+    /// Why the effective author schema of a definition is not derived here: a synthesized kind
+    /// along its author chain, whose fields are not known.
+    pub fn not_derived(&self, definition: &Definition<'d>) -> Option<Synthesized> {
+        match self.effective_kind_of(definition)?.schema {
+            EffectiveSchema::NotDerived(why) => Some(why),
+            _ => None,
+        }
+    }
+
     /// The kind a claimed schema id addresses.
     pub fn kind_of_schema_id(&self, id: &str) -> Option<String> {
         self.kind_map.kind_of_id(id).map(str::to_string)
@@ -169,8 +178,21 @@ impl<'d> DefinitionRegistry<'d> {
         self.schemas.validate_at_pointer(self, data, document, keys, stand_ins)
     }
 
-    pub fn validate_resource_config(&self, data: &CelValue, schema: &Value, stand_ins: StandIns, own_values: &[Vec<String>]) -> StoreValidation<Vec<SchemaIssue>> {
-        self.schemas.validate_resource_config(self, data, schema, stand_ins, own_values)
+    /// The validator `schema` compiles to: none for a schema that does not compile or that recurses
+    /// in place, each reported where it is declared; `Err` for one reaching a kind not derived here.
+    pub fn kept_validator(&self, schema: &Value) -> Result<Option<KeptValidator>, Synthesized> {
+        self.schemas.kept_validator(self, schema)
+    }
+
+    pub fn validate_resource_config(
+        &self,
+        data: &CelValue,
+        schema: CompiledValueSchema<'_>,
+        stand_ins: StandIns,
+        own_values: &OwnValuePositions,
+        defaults: ValueDefaults<'_, '_>,
+    ) -> StoreValidation<Vec<SchemaIssue>> {
+        self.schemas.validate_resource_config(data, schema, stand_ins, own_values, defaults)
     }
 
     pub fn schema_compile_error(&self, schema: &Value) -> CompileAnswer {

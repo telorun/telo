@@ -8,6 +8,9 @@ use serde_json::Value;
 use crate::kind_declaration::DEFINITION_KIND;
 use crate::types::kind_of;
 
+/// A kind document's template bodies: what instantiating it declares and runs.
+pub const TEMPLATE_BODY_FIELDS: [&str; 6] = ["resources", "invoke", "run", "provide", "mount", "targets"];
+
 /// One `resources:` entry of a template body.
 #[derive(Debug, Clone)]
 pub struct TemplateBodyEntry<'m> {

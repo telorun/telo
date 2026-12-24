@@ -1,0 +1,18 @@
+# An `x-telo-ref` naming a kind no alias of the declaring module resolves, in a kind and in a named shape: the slot would accept anything.
+kind: Telo.Application
+metadata: { name: Slots }
+---
+kind: Telo.Definition
+metadata: { name: Unresolved }
+extends: Telo.Type
+schema:
+  type: object
+  properties:
+    store: { x-telo-ref: { kind: Nowhere.Thing, use: dependency } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Holder }
+schema:
+  type: object
+  properties:
+    store: { x-telo-ref: { kind: Nowhere.Thing, use: dependency } }

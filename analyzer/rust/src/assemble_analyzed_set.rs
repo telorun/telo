@@ -16,13 +16,16 @@
 //! for that module's aliases from the holder on (`ScopedImportReading::HolderReach`). A `!ref`
 //! Phase 2.5 leaves unread — beneath such a holder, or naming a scoped `Telo.Import` — keeps its
 //! sentinel and is recorded ([`AnalyzedSet::unread_references`]), so a verdict reading it stays
-//! silent. Each reason is lifted by its owner: a value at a slot holding a stand-in 3b-7b2, a
-//! keyed translations declaration 3d-16, a choice or a repeat 3e-19, a need type 3e-20, a scoped
-//! import 3b-7c.
+//! silent. Each reason is lifted by its owner: a keyed translations declaration 3d-16, a choice or
+//! a repeat 3e-19, a need type 3e-20, a scoped import 3b-7c.
+
+use std::cell::OnceCell;
+use std::collections::HashMap;
 
 use indexmap::IndexMap;
 use serde_json::Value;
 
+use telo_templating::{is_tagged_sentinel, ref_sentinel_verdict, RefVerdict};
 use telorun_sdk_core::canonical_type_schema_id;
 
 use crate::definition_reference_reach::ReachUnread;
@@ -34,7 +37,10 @@ use crate::normalize_inline_resources::{normalize_inline_resources, value_at, Lo
 use crate::reference_resolution::list_resolution;
 use crate::resolve_ref_sentinels::{resolve_ref_sentinels, ScopeSiteSource, UnreadReference};
 use crate::scope_members::{collect_scope_members, HeldScopes, ScopeMember, ScopeMembers, NO_SCOPE_MEMBERS};
+use crate::resolved_reference::{is_inline_declaration, is_resolved_reference};
 use crate::rewrite_synthetic_origins::SyntheticOrigins;
+use crate::scope_declarations::key_text;
+use crate::value_schema_walk::PathSegment;
 
 /// One declaration of the analyzed set, as a pass reads it.
 pub struct AnalyzedDeclaration<'a> {
@@ -50,9 +56,6 @@ pub struct AnalyzedDeclaration<'a> {
 pub enum HolderUnread {
     /// Its reach is not read.
     Reach(ReachUnread),
-    /// A value at one of its slots holds a tag other than `!ref`, which only Node's typed
-    /// placeholders judge (3b-7b2).
-    StandIn,
     /// A slot's value branch reaches a kind whose schema is synthesized, not derived here (a need
     /// type, 3e-20; a keyed translations declaration, 3d-16).
     ValueBranch(Synthesized),
@@ -86,9 +89,45 @@ pub struct AnalyzedSet {
     pub unread_holders: Vec<UnreadHolder>,
     /// Every `!ref` Phase 2.5 left unread, its sentinel in place; `resource` indexes `roots`.
     pub unread_references: Vec<UnreadReference>,
+    /// Built on the first question about a declaration's place.
+    places: OnceCell<Places>,
+}
+
+/// Where each declaration of the set stands, by the address of its value there, which nothing moves
+/// once the set is assembled; and what of the set is not read, by where it stands.
+struct Places {
+    declarations: HashMap<*const Value, Location>,
+    skipped: HashMap<*const Value, HolderUnread>,
+    /// The indexes of the unread references of each root.
+    unread_references: HashMap<usize, Vec<usize>>,
 }
 
 impl AnalyzedSet {
+    fn places(&self) -> &Places {
+        self.places.get_or_init(|| {
+            let roots = (0..self.roots.len()).map(|root| Location { root, keys: Vec::new() });
+            let members = self.members.iter().map(|member| member.at.clone());
+            let mut declarations = HashMap::new();
+            for at in roots.chain(members) {
+                let Some(value) = value_at(&self.roots, &at) else { continue };
+                declarations.entry(value as *const Value).or_insert(at);
+            }
+            let mut skipped: HashMap<*const Value, HolderUnread> = HashMap::new();
+            for holder in &self.unread_holders {
+                let Some(value) = value_at(&self.roots, &holder.at) else { continue };
+                match skipped.get(&(value as *const Value)) {
+                    Some(known) if lifted_at(known) > lifted_at(&holder.why) => {}
+                    _ => drop(skipped.insert(value, holder.why.clone())),
+                }
+            }
+            let mut unread_references: HashMap<usize, Vec<usize>> = HashMap::new();
+            for (index, reference) in self.unread_references.iter().enumerate() {
+                unread_references.entry(reference.resource).or_default().push(index);
+            }
+            Places { declarations, skipped, unread_references }
+        })
+    }
+
     /// Each module declaring a skipped holder, with the reason whose owner lifts last.
     pub fn holder_reach(&self) -> IndexMap<String, HolderUnread> {
         let mut out: IndexMap<String, HolderUnread> = IndexMap::new();
@@ -106,11 +145,7 @@ impl AnalyzedSet {
 
     /// Why `holder`, a declaration of this set, was skipped; none when it was not.
     pub fn holder_reach_of(&self, holder: &Value) -> Option<HolderUnread> {
-        self.unread_holders
-            .iter()
-            .filter(|unread| value_at(&self.roots, &unread.at).is_some_and(|at| std::ptr::eq(at, holder)))
-            .map(|unread| unread.why.clone())
-            .max_by_key(lifted_at)
+        self.places().skipped.get(&(holder as *const Value)).cloned()
     }
 
     /// Every declaration: the flattened set's, then [`nested`](Self::nested).
@@ -128,6 +163,22 @@ impl AnalyzedSet {
         extracted.chain(members).collect()
     }
 
+    /// The JSON Pointer of each value of `manifest`, a declaration of this set, on which no
+    /// verdict is made: a `!ref` Phase 2.5 left unread; one Node refuses where it is written
+    /// (`REF_MEMBER_INVALID`, 3e-19), covering what is found at or beneath it; and, in a holder
+    /// Phase 2 skipped, each inline declaration it left in place, which Node may extract.
+    pub fn unread_values_of(&self, manifest: &Value) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        let places = self.places();
+        if let Some(at) = places.declarations.get(&(manifest as *const Value)) {
+            let within = places.unread_references.get(&at.root).into_iter().flatten().map(|index| &self.unread_references[*index]);
+            out.extend(within.filter_map(|reference| reference.keys.strip_prefix(at.keys.as_slice())).map(pointer_of_keys));
+        }
+        let skipped = self.holder_reach_of(manifest).is_some();
+        unjudged_values(manifest, skipped, "", &mut out);
+        out
+    }
+
     /// The index moving a finding about a scope member into its holder.
     pub fn scope_members(&self) -> ScopeMembers<'_> {
         ScopeMembers::new(&self.roots, &self.members, &self.held_scopes)
@@ -136,6 +187,39 @@ impl AnalyzedSet {
     /// The index moving a finding about an extraction to where it was written.
     pub fn origins(&self) -> SyntheticOrigins<'_> {
         SyntheticOrigins::new(&self.roots)
+    }
+}
+
+fn pointer_of_keys(keys: &[PathSegment]) -> String {
+    keys.iter().map(|key| format!("/{}", escape_pointer_segment(&key_text(key)))).collect()
+}
+
+fn escape_pointer_segment(key: &str) -> String {
+    key.replace('~', "~0").replace('/', "~1")
+}
+
+/// Adds to `at` the JSON Pointer of each reference beneath `value` the `!ref` grammar refuses or
+/// that indexes a family member, which Node refuses everywhere but in a template body; and, with
+/// `inline`, of each inline declaration beneath it.
+fn unjudged_values(value: &Value, inline: bool, pointer: &str, at: &mut Vec<String>) {
+    if let Some(verdict) = ref_sentinel_verdict(value) {
+        if !matches!(verdict, RefVerdict::Parsed(target) if target.indexes.is_empty()) {
+            at.push(pointer.to_string());
+        }
+        return;
+    }
+    let indexed = is_resolved_reference(value) && value.get("indexes").and_then(Value::as_array).is_some_and(|indexes| !indexes.is_empty());
+    if indexed || (inline && !pointer.is_empty() && is_inline_declaration(value)) {
+        at.push(pointer.to_string());
+        return;
+    }
+    match value {
+        Value::Object(_) if is_tagged_sentinel(value) => {}
+        Value::Object(map) => {
+            map.iter().for_each(|(key, member)| unjudged_values(member, inline, &format!("{pointer}/{}", escape_pointer_segment(key)), at))
+        }
+        Value::Array(items) => items.iter().enumerate().for_each(|(index, item)| unjudged_values(item, inline, &format!("{pointer}/{index}"), at)),
+        _ => {}
     }
 }
 
@@ -163,17 +247,18 @@ pub fn assemble_analyzed_set(manifests: Vec<Value>, scope: &NormalizeScope) -> A
     let unread_references =
         resolve_ref_sentinels(&mut roots, Some(scope.aliases), Some(scope.aliases_by_module), &mut resolution, Some(sites), &NO_SCOPE_MEMBERS);
     let collected = collect_scope_members(&mut roots, scope.reach, &mut unread_holders);
-    AnalyzedSet { roots, written, members: collected.members, held_scopes: collected.held, unread_holders, unread_references }
+    AnalyzedSet { roots, written, members: collected.members, held_scopes: collected.held, unread_holders, unread_references, places: OnceCell::new() }
 }
 
 /// Where in the build order the slice lifting `why` stands: of several reasons, the latest owns
 /// the silence.
 fn lifted_at(why: &HolderUnread) -> u8 {
     match why {
-        HolderUnread::StandIn => 1,
         HolderUnread::ValueBranch(why) | HolderUnread::Reach(ReachUnread::SynthesizedKind(why)) => synthesized_lifted_at(*why),
         HolderUnread::Reach(ReachUnread::Shape(Unread::KeyedTranslations)) => 3,
         HolderUnread::Reach(ReachUnread::Shape(Unread::EntryExpansion | Unread::LibraryExpansion)) => 4,
+        // Owned by no later slice.
+        HolderUnread::Reach(ReachUnread::Shape(Unread::ReplacedVersion)) => 6,
         HolderUnread::Reach(ReachUnread::Shape(Unread::HolderReach(why))) => lifted_at(why),
     }
 }

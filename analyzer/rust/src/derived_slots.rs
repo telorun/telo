@@ -4,13 +4,15 @@
 //! (`reference_reach`) records the slot — and `stepCallSites` — a step body's `invoke` beside
 //! the argument map its grammar marks `inputs`, through every nesting of the step array. A map
 //! the author does not write (its property's `default:`, a holder's own arguments) is not a
-//! call here, and the target's contract is `invocation_contract`'s.
+//! call here, and the target's contract is `invocation_contract`'s. `slotInputsPath` and
+//! `stepItemsOf` are also what own-value positions read (`own_value_positions`).
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use telo_templating::is_tagged_sentinel;
 
+use crate::argument_map_default::step_argument_field;
 use crate::reference_reach::{reach_of_schema, PatternSegment};
-use crate::schema_walk::{gather_property_schemas, resolve_local_ref, topology_role_of, walk_step_array};
+use crate::schema_walk::{resolve_local_ref, walk_step_array};
 use crate::step_slot::{is_step_slot, STEP_FRAGMENT};
 use crate::manifest_schemas::MANIFEST_SCHEMA_URI;
 use crate::value_schema_walk::PathSegment;
@@ -33,13 +35,12 @@ pub struct CallSite<'v> {
 pub fn slot_call_sites<'v>(manifest: &'v Value, schema: &Value) -> Vec<CallSite<'v>> {
     let mut out = Vec::new();
     for reach in reach_of_schema(schema).paths {
-        let Some(pointer) = reach.inputs.as_deref().and_then(pointer_segments) else { continue };
+        let Some(pointer) = reach.inputs.as_deref() else { continue };
         for (path, invoke) in concrete_sites(manifest, &reach.pattern) {
             if !invoke.is_object() {
                 continue;
             }
-            let mut inputs_path = enclosing(&path);
-            inputs_path.extend(pointer.iter().cloned().map(PathSegment::Key));
+            let Some(inputs_path) = slot_inputs_path(&path, pointer) else { continue };
             if let Some(values) = argument_map(navigate(manifest, &inputs_path)) {
                 out.push(CallSite { inputs_path, values, invoke, reference: path });
             }
@@ -48,9 +49,18 @@ pub fn slot_call_sites<'v>(manifest: &'v Value, schema: &Value) -> Vec<CallSite<
     out
 }
 
-/// Every argument map a step of `manifest`'s step bodies writes beside its `invoke`, its kind's
-/// schema being `schema`: each top-level property holding a step body.
-pub fn step_call_sites<'v>(manifest: &'v Value, schema: &Value) -> Vec<CallSite<'v>> {
+/// One step item of a step body whose item schema declares an argument map, at `path`.
+pub struct StepItem<'v> {
+    pub path: Vec<PathSegment>,
+    pub value: &'v Map<String, Value>,
+    /// The field holding its target, and the one holding its arguments.
+    pub invoke_field: String,
+    pub inputs_field: String,
+}
+
+/// `stepItemsOf`: every step item, at any nesting, of each step body `manifest` holds at a
+/// top-level property, its kind's schema being `schema`.
+pub fn step_items_of<'v>(manifest: &'v Value, schema: &Value) -> Vec<StepItem<'v>> {
     let mut out = Vec::new();
     let Some(properties) = schema.get("properties").and_then(Value::as_object) else { return out };
     for (field, field_schema) in properties {
@@ -58,26 +68,41 @@ pub fn step_call_sites<'v>(manifest: &'v Value, schema: &Value) -> Vec<CallSite<
         let Some(Value::Array(steps)) = manifest.get(field) else { continue };
         let Some(items) = field_schema.get("items") else { continue };
         let item_schema = resolve_local_ref(items, schema);
-        let Some(inputs_field) = gather_property_schemas(item_schema, schema)
-            .into_iter()
-            .find(|(_, property)| topology_role_of(property) == Some("inputs"))
-            .map(|(key, _)| key.to_string())
-        else {
-            continue;
-        };
-        let at = [PathSegment::Key(field.clone())];
-        walk_step_array(steps, item_schema, schema, &at, &mut |step, path| {
-            let Some(invoke) = step.get(invoke_field.as_str()).filter(|invoke| invoke.is_object()) else { return };
-            if let Some(values) = argument_map(step.get(&inputs_field)) {
-                let mut inputs_path = path.to_vec();
-                inputs_path.push(PathSegment::Key(inputs_field.clone()));
-                let mut reference = path.to_vec();
-                reference.push(PathSegment::Key(invoke_field.clone()));
-                out.push(CallSite { inputs_path, values, invoke, reference });
-            }
+        let Some(inputs_field) = step_argument_field(item_schema, schema) else { continue };
+        walk_step_array(steps, item_schema, schema, &[PathSegment::Key(field.clone())], &mut |step, path| {
+            out.push(StepItem { path: path.to_vec(), value: step, invoke_field: invoke_field.clone(), inputs_field: inputs_field.to_string() });
         });
     }
     out
+}
+
+/// Every argument map a step of `manifest`'s step bodies writes beside its `invoke`, its kind's
+/// schema being `schema`.
+pub fn step_call_sites<'v>(manifest: &'v Value, schema: &Value) -> Vec<CallSite<'v>> {
+    let beneath = |path: &[PathSegment], key: &str| path.iter().cloned().chain([PathSegment::Key(key.to_string())]).collect();
+    step_items_of(manifest, schema)
+        .into_iter()
+        .filter_map(|item| {
+            let invoke = item.value.get(&item.invoke_field).filter(|invoke| invoke.is_object())?;
+            let values = argument_map(item.value.get(&item.inputs_field))?;
+            Some(CallSite {
+                inputs_path: beneath(&item.path, &item.inputs_field),
+                values,
+                invoke,
+                reference: beneath(&item.path, &item.invoke_field),
+            })
+        })
+        .collect()
+}
+
+/// `slotInputsPath`: where the argument map a reference slot at `slot` names through its
+/// `inputs:` pointer stands, relative to the object enclosing the slot; `None` for a pointer
+/// naming no sibling field.
+pub fn slot_inputs_path(slot: &[PathSegment], pointer: &str) -> Option<Vec<PathSegment>> {
+    let pointer = pointer_segments(pointer)?;
+    let mut path = enclosing(slot);
+    path.extend(pointer.into_iter().map(PathSegment::Key));
+    Some(path)
 }
 
 /// The field a step body's steps invoke through: the one its `x-telo-step-context` names, or

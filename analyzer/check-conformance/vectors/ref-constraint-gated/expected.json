@@ -1,0 +1,77 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "KIND_NOT_EXPORTED",
+      "source": "telo-analyzer",
+      "message": "x-telo-ref 'Lib.Hidden' at 'schema.properties.hidden' targets a kind module 'AcmeStore' does not export. Add 'Hidden' to that module's exports.kinds. Exported kinds: Store.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Gates"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.hidden"
+      },
+      "range": {
+        "start": {
+          "line": 11,
+          "character": 12
+        },
+        "end": {
+          "line": 11,
+          "character": 65
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "KIND_NOT_EXPORTED",
+      "source": "telo-analyzer",
+      "message": "x-telo-ref 'Lib.Hidden' at 'schema.properties.hidden' targets a kind module 'AcmeStore' does not export. Add 'Hidden' to that module's exports.kinds. Exported kinds: Store.",
+      "data": {
+        "resource": {
+          "kind": "Telo.JsonSchema",
+          "name": "Holder"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.hidden"
+      },
+      "range": {
+        "start": {
+          "line": 19,
+          "character": 12
+        },
+        "end": {
+          "line": 19,
+          "character": 65
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "UNDEFINED_KIND",
+      "source": "telo-analyzer",
+      "message": "x-telo-ref at 'schema.properties.missing': No Telo.Definition found for kind 'Lib.Missing': module 'AcmeStore' declares no kind 'Missing'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Gates"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.missing"
+      },
+      "range": {
+        "start": {
+          "line": 12,
+          "character": 13
+        },
+        "end": {
+          "line": 12,
+          "character": 67
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [KIND_NOT_EXPORTED] x-telo-ref 'Lib.Hidden' at 'schema.properties.hidden' targets a kind module 'AcmeStore' does not export. Add 'Hidden' to that module's exports.kinds. Exported kinds: Store.\n  [UNDEFINED_KIND] x-telo-ref at 'schema.properties.missing': No Telo.Definition found for kind 'Lib.Missing': module 'AcmeStore' declares no kind 'Missing'.\n  [KIND_NOT_EXPORTED] x-telo-ref 'Lib.Hidden' at 'schema.properties.hidden' targets a kind module 'AcmeStore' does not export. Add 'Hidden' to that module's exports.kinds. Exported kinds: Store."
+}

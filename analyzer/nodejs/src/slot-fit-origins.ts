@@ -34,6 +34,7 @@ import { withoutNull } from "./output-to-slot.js";
 import { plainFormSchema, schemaOfPlainType } from "./plain-form-schema.js";
 import { withQuotedPath } from "./quoted-place.js";
 import { shapeNamedBy } from "./referenced-shape.js";
+import { reachesInPlaceCycle } from "./schema-in-place-cycle.js";
 import {
   celTypeIsText,
   celValueTypeSatisfiesJsonSchema,
@@ -77,9 +78,13 @@ function slotFinding(
   // A field whose value IS a callable's result is held to the declared
   // result rather than to its own schema, which cannot know it. The declared
   // result is a document of its own.
-  const result = declaredResultSchemaAt(slot.schema, slot.manifest, (schema) =>
-    shapeNamedBy(schema, schema, namedShape),
-  );
+  // One recursing in place is refused there, and nothing is held to it.
+  let refused = false;
+  const result = declaredResultSchemaAt(slot.schema, slot.manifest, (schema) => {
+    refused = reachesInPlaceCycle(schema, schema, namedShape);
+    return refused ? undefined : shapeNamedBy(schema, schema, namedShape);
+  });
+  if (refused) return undefined;
   const fit: SlotFit = {
     slot,
     target: slot.delegated ? plainFormSchema(result ?? slot.schema) : (result ?? slot.schema),

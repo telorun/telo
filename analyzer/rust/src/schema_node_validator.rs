@@ -1,5 +1,6 @@
 //! Validates a value against ONE NODE of a schema, inside the document that declares the
-//! node. Mirrors `../../nodejs/src/schema-node-validator.ts` (`findingsFor`, `reference`);
+//! node. Mirrors `../../nodejs/src/schema-node-validator.ts` (`findingsFor`, `findingsWithin`,
+//! `reference`);
 //! `unionsAt`, which only a value judged in parts reads, ships with that carve path.
 //!
 //! A union branch is not a document: its `#/…` references resolve against the schema it
@@ -14,7 +15,8 @@
 //!    with no default applied and nothing written.
 //! 3. `None` only for a node that lies in no document it holds.
 //! 4. A reference the instance cannot resolve is asked of the host.
-//! 5. Anything else is a defect and panics with its sentence: a located node that cannot
+//! 5. A compile that nests without end is a validation that could not finish.
+//! 6. Anything else is a defect and panics with its sentence: a located node that cannot
 //!    be registered or compiled where it stands.
 
 use std::collections::{HashMap, HashSet};
@@ -25,7 +27,7 @@ use telorun_cel_value::CelValue;
 
 use crate::ajv_core::Validator;
 use crate::ajv_keywords::is_rule;
-use crate::ajv_runtime::SchemaError;
+use crate::ajv_runtime::{SchemaError, NESTING_OVERFLOW};
 use crate::ajv_uri_resolver as uri;
 use crate::schema_opaque_value::schema_view;
 use crate::schema_validation::SchemaValidation;
@@ -159,6 +161,16 @@ impl<'h> SchemaNodeValidator<'h> {
         self.validate(node, value, whole)
     }
 
+    /// Every finding `node` raises against `value` on its own, as for a node inside a judged
+    /// schema: `document` is the one `node` lies in, held as a whole schema of its own unless a
+    /// held document already places `node`.
+    pub fn findings_within(&mut self, document: &Arc<JsonValue>, node: &Arc<JsonValue>, value: &CelValue) -> Result<Option<Vec<SchemaError>>, String> {
+        if self.place_of(node).is_none() {
+            self.hold(document);
+        }
+        self.validate(node, value, false)
+    }
+
     /// What a `$ref` written in `node` names, read as this validator compiles it.
     pub fn reference(&mut self, node: &Arc<JsonValue>, reference: &str) -> Option<Arc<JsonValue>> {
         let place = self.place_of(node)?;
@@ -195,7 +207,7 @@ impl<'h> SchemaNodeValidator<'h> {
                 let Some(place) = self.place_of(node) else { return Ok(None) };
                 self.through_bare_references(node, place)
             };
-            let validator = self.compile(&place);
+            let validator = self.compile(&place)?;
             self.held.push(node.clone());
             self.validators.insert(id(node), validator);
         }
@@ -203,13 +215,15 @@ impl<'h> SchemaNodeValidator<'h> {
         validator.validate(&mut schema_view(value)).map(Some)
     }
 
-    fn compile(&mut self, place: &NodePlace) -> Validator {
+    /// The validator of `place`; an error is a compile that could not finish.
+    fn compile(&mut self, place: &NodePlace) -> Result<Validator, String> {
         let key = if place.pointer.is_empty() { place.key.clone() } else { format!("{}#{}", place.key, place.pointer) };
         let mut adopted: HashSet<String> = HashSet::new();
         loop {
             match self.validation.ajv_mut().get_schema(&key) {
-                Ok(Some(validator)) => return validator,
+                Ok(Some(validator)) => return Ok(validator),
                 Ok(None) => panic!("{} resolves to no schema the validator can compile.", describe_place(place)),
+                Err(cause) if cause == NESTING_OVERFLOW => return Err(cause),
                 Err(cause) => {
                     let missing = self.validation.ajv_mut().take_missing_schema().filter(|m| !m.is_empty() && !adopted.contains(m));
                     let Some(missing) = missing else {

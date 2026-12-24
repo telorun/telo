@@ -1,0 +1,53 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "RESOURCE_RULE_INVALID",
+      "source": "telo-analyzer",
+      "message": "x-telo-resource-rules 'reachable.kind: Nowhere.Thing' at 'schema.x-telo-resource-rules[0].reachable.kind' names no kind. The prefix must be an import alias declared in this file's 'imports:' map, 'Self' for a kind in this library, or 'Telo' for a built-in. A walk for a kind that does not exist finds nothing, so the rule checks nothing. Known aliases: Telo, Self, Slots.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Ruled"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.x-telo-resource-rules[0].reachable.kind"
+      },
+      "range": {
+        "start": {
+          "line": 13,
+          "character": 25
+        },
+        "end": {
+          "line": 13,
+          "character": 38
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "RESOURCE_RULE_INVALID",
+      "source": "telo-analyzer",
+      "message": "x-telo-resource-rules 'kinds' entry 'Nowhere.Thing' at 'schema.x-telo-resource-rules[1].kinds.listed[0]' names no kind. The prefix must be an import alias declared in this file's 'imports:' map, 'Self' for a kind in this library, or 'Telo' for a built-in. 'satisfies' against a kind that does not exist holds for nothing. Known aliases: Telo, Self, Slots.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Ruled"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.x-telo-resource-rules[1].kinds.listed[0]"
+      },
+      "range": {
+        "start": {
+          "line": 17,
+          "character": 24
+        },
+        "end": {
+          "line": 17,
+          "character": 37
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [RESOURCE_RULE_INVALID] x-telo-resource-rules 'reachable.kind: Nowhere.Thing' at 'schema.x-telo-resource-rules[0].reachable.kind' names no kind. The prefix must be an import alias declared in this file's 'imports:' map, 'Self' for a kind in this library, or 'Telo' for a built-in. A walk for a kind that does not exist finds nothing, so the rule checks nothing. Known aliases: Telo, Self, Slots.\n  [RESOURCE_RULE_INVALID] x-telo-resource-rules 'kinds' entry 'Nowhere.Thing' at 'schema.x-telo-resource-rules[1].kinds.listed[0]' names no kind. The prefix must be an import alias declared in this file's 'imports:' map, 'Self' for a kind in this library, or 'Telo' for a built-in. 'satisfies' against a kind that does not exist holds for nothing. Known aliases: Telo, Self, Slots."
+}

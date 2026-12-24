@@ -1,0 +1,158 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_IN_PLACE_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Braided': its schema comes back to where it started without descending into the value — '$defs/Braid/oneOf/0' of schema refers to schema at '$defs/Braid' — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Braided"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 50,
+          "character": 2
+        },
+        "end": {
+          "line": 53,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_IN_PLACE_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Folded': its schema comes back to where it started without descending into the value — 'properties/part/anyOf/0' of schema refers to schema at 'properties/part' — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Folded"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 42,
+          "character": 2
+        },
+        "end": {
+          "line": 44,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_IN_PLACE_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Knotted': its schema comes back to where it started without descending into the value — '$defs/Knot' of schema refers to schema at '$defs/Knot' — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Knotted"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 33,
+          "character": 2
+        },
+        "end": {
+          "line": 36,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_IN_PLACE_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Looping': its schema comes back to where it started without descending into the value — 'allOf/0' of schema refers to schema — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Looping"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 14,
+          "character": 2
+        },
+        "end": {
+          "line": 21,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_IN_PLACE_CYCLE",
+      "source": "telo-analyzer",
+      "message": "Telo.Application 'LoopingApp': its schema comes back to where it started without descending into the value — 'allOf/0' of variables.tree refers to variables.tree — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "LoopingApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "variables.tree"
+      },
+      "range": {
+        "start": {
+          "line": 7,
+          "character": 8
+        },
+        "end": {
+          "line": 7,
+          "character": 81
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Parcel (LoopingApp.Parcel)/parcel: /weight must be integer",
+      "data": {
+        "resource": {
+          "kind": "Self.Parcel",
+          "name": "parcel"
+        },
+        "filePath": "telo.yaml",
+        "path": "weight",
+        "quotedPlace": [
+          {
+            "before": "Self.Parcel (LoopingApp.Parcel)/parcel: ",
+            "after": " must be integer",
+            "place": "weight",
+            "from": 0,
+            "path": "weight"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 62,
+          "character": 8
+        },
+        "end": {
+          "line": 62,
+          "character": 13
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_IN_PLACE_CYCLE] Telo.Application 'LoopingApp': its schema comes back to where it started without descending into the value — 'allOf/0' of variables.tree refers to variables.tree — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.\n  [SCHEMA_IN_PLACE_CYCLE] Telo.Definition 'Looping': its schema comes back to where it started without descending into the value — 'allOf/0' of schema refers to schema — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.\n  [SCHEMA_IN_PLACE_CYCLE] Telo.Definition 'Knotted': its schema comes back to where it started without descending into the value — '$defs/Knot' of schema refers to schema at '$defs/Knot' — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.\n  [SCHEMA_IN_PLACE_CYCLE] Telo.Definition 'Folded': its schema comes back to where it started without descending into the value — 'properties/part/anyOf/0' of schema refers to schema at 'properties/part' — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.\n  [SCHEMA_IN_PLACE_CYCLE] Telo.Definition 'Braided': its schema comes back to where it started without descending into the value — '$defs/Braid/oneOf/0' of schema refers to schema at '$defs/Braid' — so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', 'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.\n  [SCHEMA_VIOLATION] Self.Parcel (LoopingApp.Parcel)/parcel: /weight must be integer"
+}

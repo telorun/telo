@@ -85,6 +85,8 @@ pub struct Site {
     pub context: Option<Value>,
     /// Whether any slot opts a system kind's inline declaration in.
     pub inline: bool,
+    /// The first `inputs:` pointer a slot here writes.
+    pub inputs: Option<String>,
     pub steps: Vec<StepSlot>,
     pub scopes: Vec<Value>,
     pub schema_from: Vec<Value>,
@@ -323,6 +325,7 @@ impl<'w, 'd> DefinitionReferenceReach<'w, 'd> {
                 slots,
                 context: entry.context.cloned(),
                 inline: entry.inline,
+                inputs: entry.inputs.map(str::to_string),
                 steps: site.steps.clone(),
                 scopes: site.scopes.clone(),
                 schema_from: site.schema_from.iter().map(|each| each.schema_from.clone()).collect(),

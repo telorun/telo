@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "BASE_UNKNOWN_FIELD",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Unknown: 'base.colour' is not a field of the parent kind's schema.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Unknown"
+        },
+        "filePath": "telo.yaml",
+        "path": "base.colour"
+      },
+      "range": {
+        "start": {
+          "line": 44,
+          "character": 10
+        },
+        "end": {
+          "line": 44,
+          "character": 13
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [BASE_UNKNOWN_FIELD] Telo.Definition/Unknown: 'base.colour' is not a field of the parent kind's schema."
+}

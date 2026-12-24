@@ -31,6 +31,8 @@ const TAIL =
   "so validating any value against it never ends. A schema may refer back to itself only beneath 'properties', " +
   "'patternProperties', 'additionalProperties', 'items', 'additionalItems', 'prefixItems' or 'contains'.";
 
+const TOO_DEEP = "it nests past what this engine can follow: nest it less deeply.";
+
 /** A kind whose `s` holds a value of the named shape `S1`, and a resource giving one. */
 const HOLDER = `kind: Telo.Definition
 metadata: { name: Holder }
@@ -259,4 +261,202 @@ variables:
       ],
     ]);
   });
+});
+
+describe("the compile of a schema recursing in place", () => {
+  const LOOP = (schema: string) => `kind: Telo.Definition
+metadata: { name: Loop }
+extends: Telo.Provider
+controllers: ["pkg:telo/local/js?path=./x.mjs"]
+schema: ${schema}
+`;
+  const PAIR = `$defs: { A: { $ref: "#/$defs/B" }, B: { $ref: "#/$defs/A" } }`;
+  const PAIR_CYCLE = `Telo.Definition 'Loop': its schema comes back to where it started without descending into the value — '$defs/A' of schema refers to schema at '$defs/B', where '$defs/B' of schema refers to schema at '$defs/A' — ${TAIL}`;
+
+  it("keeps the compile error of a reference naming nothing that is met first", async () => {
+    expect(
+      await check(
+        app(LOOP(`{ type: object, properties: { gone: { $ref: "#/$defs/Gone" }, a: { $ref: "#/$defs/A" } }, ${PAIR} }`)),
+      ),
+    ).toEqual([
+      [
+        "SCHEMA_COMPILE_ERROR",
+        "schema",
+        "Telo.Definition/Loop: definition schema failed to compile: can't resolve reference #/$defs/Gone from id #",
+      ],
+      ["SCHEMA_IN_PLACE_CYCLE", "schema", PAIR_CYCLE],
+    ]);
+  });
+
+  it("is a compile error at a second kind document of one name, which the cycle is not reported at", async () => {
+    const second = LOOP(`{ type: object, properties: { a: { $ref: "#/$defs/A" } }, ${PAIR} }`);
+    const found = await check(app(`${LOOP("{ type: object }")}---\n${second}`));
+    expect(found.filter(([code]) => code !== "DUPLICATE_RESOURCE_NAME")).toEqual([
+      ["SCHEMA_COMPILE_ERROR", "schema", `Telo.Definition/Loop: definition schema failed to compile: ${TOO_DEEP}`],
+    ]);
+  });
+
+  it("is one finding where an expression is held to a function's result recursing in place", async () => {
+    const found = await check(
+      app(`kind: Telo.JsonSchema
+metadata: { name: Knot }
+schema: { anyOf: [{ $ref: "telo://Self/Knot" }, { type: integer }] }
+---
+kind: Telo.Function
+metadata: { name: tie }
+params: [{ name: x, schema: { type: boolean } }]
+returns: { schema: { $ref: "telo://Self/Knot" } }
+body: !cel "{'label': 'x'}"
+`),
+    );
+    expect(found.map(([code, path]) => [code, path])).toEqual([["SCHEMA_IN_PLACE_CYCLE", "schema"]]);
+  });
+
+  it("is one finding where a value read from it is held to another schema", async () => {
+    const knot = `{ type: object, properties: { part: { anyOf: [{ $ref: "#/properties/part" }, { type: string }] }, size: { type: integer } } }`;
+    const found = await check(
+      app(`kind: Telo.Definition
+metadata: { name: Tie }
+extends: Telo.Operation
+controllers: ["pkg:telo/local/js?path=./x.mjs"]
+schema: { type: object }
+inputType: ${knot}
+outputType: ${knot}
+---
+kind: Self.Tie
+metadata: { name: tie }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - { name: one, invoke: !ref tie }
+  - { name: two, invoke: !ref tie, inputs: { size: !cel "steps.one.result.part" } }
+`),
+    );
+    expect(found.map(([code, path]) => [code, path])).toEqual([
+      ["SCHEMA_IN_PLACE_CYCLE", "inputType"],
+      ["SCHEMA_IN_PLACE_CYCLE", "outputType"],
+    ]);
+  });
+
+  it("is one finding where a union's branch is the schema itself and a value fits several", async () => {
+    const loop = LOOP(`{ properties: { label: { type: string } }, anyOf: [{ $ref: "#" }, { type: object }] }`);
+    const found = await check(
+      app(`${loop}---\nkind: Self.Loop\nmetadata: { name: one }\nlabel: !cel "1 + 1"\n`),
+    );
+    expect(found.map(([code]) => code).sort()).toEqual(["CEL_TYPE_ERROR", "SCHEMA_IN_PLACE_CYCLE"]);
+  });
+});
+
+/** A property whose default is filled inside itself without end. */
+const GROWING = `{ type: object, properties: { a: { type: object } }, allOf: [{ properties: { a: { default: {} } } }, { properties: { a: { $ref: "#" } } }] }`;
+
+describe("a schema default that recreates itself", () => {
+  it("is refused at the resource of a templated kind whose body reads it", async () => {
+    expect(
+      await check(
+        app(`kind: Telo.Definition
+metadata: { name: Wrap }
+extends: Telo.Operation
+schema: ${GROWING}
+resources:
+  - kind: Telo.Value
+    metadata: { name: inner }
+    value: !cel "self.a"
+invoke: !ref inner
+---
+kind: Self.Wrap
+metadata: { name: wrap }
+`),
+      ),
+    ).toEqual([
+      [
+        "SCHEMA_NESTING_EXCEEDED",
+        "undefined",
+        "Self.Wrap (App.Wrap)/wrap: the resource cannot be validated — validating it nests past what this engine can follow: nest it less deeply.",
+      ],
+    ]);
+  });
+
+  it("is refused at the default of a library's own entry, and a nested one is filled before it is judged", async () => {
+    expect(
+      await check({
+        "/app/telo.yaml": `kind: Telo.Library
+metadata: { name: Lib }
+variables:
+  tree: { type: object, allOf: [{ properties: { a: { default: {} } } }, { properties: { a: { $ref: "#" } } }], default: {} }
+  server: { type: object, required: [port], properties: { port: { type: integer, default: 80 } }, default: {} }
+  files: { type: object, properties: { root: { type: string, x-telo-type: Telo.HostPath, default: data } }, default: {} }
+`,
+      }),
+    ).toEqual([
+      [
+        "SCHEMA_NESTING_EXCEEDED",
+        "variables.tree.default",
+        "Telo.Library/Lib: the default of variables.tree cannot be validated — validating it nests past what this engine can follow: nest it less deeply.",
+      ],
+      ["HOST_PATH_RELATIVE", "variables.files.properties.root.default", expect.any(String)],
+    ]);
+  });
+
+  it("leaves the names another resource reads off it as they are written", async () => {
+    const found = await check(
+      app(`kind: Telo.Definition
+metadata: { name: Registry }
+extends: Telo.Provider
+controllers: ["pkg:telo/local/js?path=./x.mjs"]
+schema:
+  type: object
+  properties: { handlers: { type: object }, a: { type: object } }
+  allOf: [{ properties: { a: { default: {} } } }, { properties: { a: { $ref: "#" } } }]
+---
+kind: Telo.Definition
+metadata: { name: Save }
+extends: Telo.Provider
+controllers: ["pkg:telo/local/js?path=./x.mjs"]
+schema:
+  type: object
+  properties:
+    registry: { x-telo-ref: { kind: Self.Registry, use: dependency } }
+    handler: { type: string, x-telo-known-values: { keysOf: /registry/handlers } }
+---
+kind: Self.Registry
+metadata: { name: registry }
+handlers: { article: {} }
+---
+kind: Self.Save
+metadata: { name: save }
+registry: !ref registry
+handler: articles
+`),
+    );
+    expect(found.map(([code, path]) => [code, path])).toEqual([
+      ["SCHEMA_NESTING_EXCEEDED", "undefined"],
+      ["VALUE_UNKNOWN", "handler"],
+    ]);
+  });
+});
+
+it("a long chain of references that closes nowhere is judged, or refused in Telo's words where the validator cannot follow it", async () => {
+  const links = 300;
+  const long = (link: (to: string) => string) => {
+    const defs = Array.from({ length: links }, (_, i) => `D${i}: ${link(`#/$defs/D${i + 1}`)}`).join(", ");
+    return app(`kind: Telo.Definition
+metadata: { name: Long }
+extends: Telo.Provider
+controllers: ["pkg:telo/local/js?path=./x.mjs"]
+schema: { type: object, properties: { label: { $ref: "#/$defs/D0" } }, $defs: { ${defs}, D${links}: { type: string } } }
+---
+kind: Self.Long
+metadata: { name: long }
+label: 5
+`);
+  };
+  // Where the validator's compile gives up is the engine's own bound.
+  const answers = [
+    [["SCHEMA_VIOLATION", "label", "Self.Long (App.Long)/long: /label must be string"]],
+    [["SCHEMA_COMPILE_ERROR", "schema", `Telo.Definition/Long: definition schema failed to compile: ${TOO_DEEP}`]],
+  ];
+  expect(answers).toContainEqual(await check(long((to) => `{ $ref: "${to}" }`)));
+  expect(answers).toContainEqual(await check(long((to) => `{ allOf: [{ $ref: "${to}" }] }`)));
 });

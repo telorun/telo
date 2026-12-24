@@ -1,0 +1,75 @@
+# Values at schemas recursing in place: a literal to decode, an expression, a default left out, an
+# Application variable's own default, an expression at the recursing node itself — a reference and a
+# union naming itself — and a literal at a union naming itself twice. Each cycle is reported where it is declared and nothing at a value;
+# the unrelated mistake beside them is reported all the same.
+kind: Telo.Application
+metadata: { name: LoopingApp, version: 1.0.0 }
+variables:
+  tree: { env: TREE, type: object, allOf: [{ $ref: "#" }], default: { leaf: 1 } }
+---
+kind: Telo.Definition
+metadata: { name: Looping }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-looping?local_path=./rust#looping"]
+schema:
+  type: object
+  allOf: [{ $ref: "#" }]
+  properties:
+    after: { x-telo-type: Telo.Duration }
+    label: { type: string }
+    count: { type: integer }
+    wait: { x-telo-type: Telo.Duration, default: 5s }
+---
+kind: Telo.Definition
+metadata: { name: Parcel }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-parcel?local_path=./rust#parcel"]
+schema: { type: object, properties: { weight: { type: integer } } }
+---
+kind: Telo.Definition
+metadata: { name: Knotted }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-knotted?local_path=./rust#knotted"]
+schema:
+  type: object
+  properties: { part: { $ref: "#/$defs/Knot" } }
+  $defs: { Knot: { $ref: "#/$defs/Knot" } }
+---
+kind: Telo.Definition
+metadata: { name: Folded }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-folded?local_path=./rust#folded"]
+schema:
+  type: object
+  properties: { part: { anyOf: [{ $ref: "#/properties/part" }, { type: string }] } }
+---
+kind: Telo.Definition
+metadata: { name: Braided }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-braided?local_path=./rust#braided"]
+schema:
+  type: object
+  properties: { part: { $ref: "#/$defs/Braid" } }
+  $defs: { Braid: { oneOf: [{ $ref: "#/$defs/Braid" }, { $ref: "#/$defs/Braid" }] } }
+---
+kind: Self.Looping
+metadata: { name: looping }
+after: 5s
+label: !cel "string(variables.tree.leaf)"
+count: many
+---
+kind: Self.Parcel
+metadata: { name: parcel }
+weight: heavy
+---
+kind: Self.Knotted
+metadata: { name: knotted }
+part: !cel "1"
+---
+kind: Self.Folded
+metadata: { name: folded }
+part: !cel "1"
+---
+kind: Self.Braided
+metadata: { name: braided }
+part: {}

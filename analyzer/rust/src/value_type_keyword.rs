@@ -53,12 +53,13 @@ impl Binding {
         })
     }
 
-    /// `VALUE_TYPE_BINDINGS[binding].holds`. No value of the domain is a live stream.
+    /// `VALUE_TYPE_BINDINGS[binding].holds`. A stream is a host value of the stream type.
     fn holds(self, value: &CelValue) -> bool {
         match (self, value) {
             (Binding::Bytes, CelValue::Bytes(_)) => true,
             (Binding::Duration, CelValue::Duration(_)) => true,
             (Binding::Timestamp, CelValue::Timestamp(_)) => true,
+            (Binding::Stream, CelValue::Host(host)) => host.type_name() == Some("Stream"),
             (Binding::Url, CelValue::Host(host)) => host.type_name() == Some(url_text::URL_TYPE_KEY),
             _ => false,
         }
@@ -199,7 +200,7 @@ fn producing_tags(name: &str) -> String {
 
 /// The `x-telo-type` keyword's code at `it`, or `None` where it emits none — an unknown
 /// name, a `json` type JSON Schema already states, a live type outside static analysis.
-pub(crate) fn compile_telo_type(ajv: &mut Ajv, it: &It, written: &Arc<JsonValue>, slots: &mut usize) -> Result<Option<Code>, String> {
+pub(crate) fn compile_telo_type(ajv: &mut Ajv, it: &It, written: &Arc<JsonValue>) -> Result<Option<Code>, String> {
     let slot = serde_json::json!({ X_TELO_TYPE: json_of(written) });
     let Some(entry) = value_type_of(&slot) else { return Ok(None) };
     let args = match &**written {
@@ -289,7 +290,7 @@ pub(crate) fn compile_telo_type(ajv: &mut Ajv, it: &It, written: &Arc<JsonValue>
     let mut members = Vec::new();
     for (parameter, member) in bound_members {
         let place = Place::at(X_TELO_TYPE).prop(&parameter).quiet();
-        members.push((member, subschema(ajv, it, place, slots)?));
+        members.push((member, subschema(ajv, it, place)?));
     }
     Ok(Some(Code::TeloType { message, params, check, members }))
 }

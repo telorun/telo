@@ -1,0 +1,53 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "BASE_MISSING_REQUIRED",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Missing: 'base' does not set required parent field 'weight'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Missing"
+        },
+        "filePath": "telo.yaml",
+        "path": "base"
+      },
+      "range": {
+        "start": {
+          "line": 26,
+          "character": 2
+        },
+        "end": {
+          "line": 28,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "BASE_SCHEMA_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Missing: 'base.config' does not match the parent field's schema: / is missing required property 'mode'",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Missing"
+        },
+        "filePath": "telo.yaml",
+        "path": "base.config"
+      },
+      "range": {
+        "start": {
+          "line": 27,
+          "character": 10
+        },
+        "end": {
+          "line": 27,
+          "character": 22
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [BASE_MISSING_REQUIRED] Telo.Definition/Missing: 'base' does not set required parent field 'weight'.\n  [BASE_SCHEMA_MISMATCH] Telo.Definition/Missing: 'base.config' does not match the parent field's schema: / is missing required property 'mode'"
+}

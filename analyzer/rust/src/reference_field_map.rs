@@ -4,18 +4,20 @@
 //! rest of that file, the reference field map itself, has no twin here yet. A slot's value is
 //! judged through the registry's schema store; [`value_branch_accepts`], a branch judged on an
 //! instance holding no registration, is the reference-form pass's. As in Node, the reach reader
-//! never asks it: inline extraction does, at each site holding an inline declaration. A value
-//! holding a tag other than `!ref` is not judged here (`SlotValueUnread::StandIn`, 3b-7b2).
+//! never asks it: inline extraction does, at each site holding an inline declaration. A tag in a
+//! value stands in as its slot's typed placeholder, a `!ref` as written.
 
 use serde_json::Value;
 
 use crate::schema_at_pointer::schema_within_document;
+use crate::schema_compat::substitute_cel_fields;
 use crate::schema_in_place_cycle::{recurses_in_place, written_references};
 use crate::definition_registry::DefinitionRegistry;
 use crate::definition_schema_store::{CompileAnswer, StoreValidation};
 use crate::kind_declaration::Synthesized;
 use crate::schema_validation::{cel_value_of, check_value_depth, SchemaValidation, SchemaValidationConfiguration, ValidationUnfinished};
 use crate::stand_in_findings::StandIns;
+use crate::value_type_defaults::plain;
 
 /// Whether a value branch takes a value: it accepts it, refuses it, or the validation could not
 /// finish and holds no verdict either way.
@@ -76,12 +78,25 @@ pub struct SlotValueBranches<'s, 'v> {
     pub document: &'s Value,
 }
 
+/// What a branch leaf stands the tags of its value in for, as Node's plan names it.
+#[derive(Clone, Copy)]
+enum Substitutes {
+    /// Nothing: the value is judged as written.
+    AsWritten,
+    /// What the branch, as it is validated, asks — a slot node's own branch (`valueBranchSchema`).
+    AsValidated,
+    /// What the branch, as it is declared, asks — a union member an alternative diverged through.
+    AsDeclared,
+}
+
 /// One value branch held to a value through the registry's schema store, as Node's plan judges a
 /// branch leaf: compiled first, a branch that does not compile refusing it, and only whether it
 /// accepts read. The branch is read where it sits in `root`, the document it was written in.
+/// `substitutes` says how each tag in the value stands in, reading through no named shape and
+/// decoding no literal, references of either schema resolving in `root`.
 /// `Err` where the store cannot judge it: it reaches a kind whose schema is not derived here,
 /// synthesized as the error says.
-pub fn value_branch_judged(defs: &DefinitionRegistry, branch: &Value, root: &Value, value: &Value) -> Result<ValueBranchOutcome, Synthesized> {
+fn value_branch_judged(defs: &DefinitionRegistry, branch: &Value, root: &Value, value: &Value, substitutes: Substitutes) -> Result<ValueBranchOutcome, Synthesized> {
     let local = written_references(branch).iter().any(|written| written.reference == "#" || written.reference.starts_with("#/"));
     let schema = if local { schema_within_document(branch, root) } else { branch.clone() };
     match defs.schema_compile_error(&schema) {
@@ -89,7 +104,14 @@ pub fn value_branch_judged(defs: &DefinitionRegistry, branch: &Value, root: &Val
         CompileAnswer::NotRead(why) => return Err(why),
         CompileAnswer::Compiles => {}
     }
-    match defs.validate_with_refs(&cel_value_of(value), &schema, StandIns::new()) {
+    let mut stand_ins = StandIns::new();
+    let written = plain(value);
+    let value = match substitutes {
+        Substitutes::AsWritten => written,
+        Substitutes::AsValidated => substitute_cel_fields(&written, &schema, Some(root), None, &mut stand_ins),
+        Substitutes::AsDeclared => substitute_cel_fields(&written, branch, Some(root), None, &mut stand_ins),
+    };
+    match defs.validate_with_refs(&value, &schema, stand_ins) {
         StoreValidation::Finished(issues) if issues.is_empty() => Ok(ValueBranchOutcome::Accepts),
         StoreValidation::Finished(_) => Ok(ValueBranchOutcome::Refuses),
         StoreValidation::Unfinished(error) => Ok(ValueBranchOutcome::Unfinished(ValidationUnfinished::of(&error))),
@@ -100,30 +122,15 @@ pub fn value_branch_judged(defs: &DefinitionRegistry, branch: &Value, root: &Val
 /// `isValueAtSlot`: whether the value at a reference site is one of its slots' value branches —
 /// a branch of a slot node's own union, or a pattern-level alternative whose union members all
 /// accept the value at their union's position — each branch judged through the registry's schema
-/// store, a `!ref` in the value kept as written. `Err` where this analysis cannot judge it as Node
-/// does: any other tag stands in there as its slot's typed placeholder (3b-7b2), and a branch
-/// reaching a kind whose schema is not derived here (a need type, 3e-20; a keyed translations
-/// declaration, 3d-16).
-pub fn value_at_slot(value: &Value, slots: &[SlotValueBranches], defs: &DefinitionRegistry) -> Result<ValueBranchOutcome, SlotValueUnread> {
+/// store. `Err` where a branch reaches a kind whose schema is not derived here, synthesized as the
+/// error says (a need type, 3e-20; a keyed translations declaration, 3d-16).
+pub fn value_at_slot(value: &Value, slots: &[SlotValueBranches], defs: &DefinitionRegistry) -> Result<ValueBranchOutcome, Synthesized> {
     let node_unions_value = slots.iter().any(|slot| !slot.own.is_empty());
     if node_unions_value && !matches!(value, Value::Object(_) | Value::Array(_) | Value::Null) {
         return Ok(ValueBranchOutcome::Accepts);
     }
-    let mut judged: Vec<(&Value, &Value)> = Vec::new();
-    for slot in slots {
-        judged.extend(slot.own.iter().map(|branch| (*branch, value)));
-        for (node, members) in &slot.alternatives {
-            if let Some(members) = members {
-                judged.push((node, value));
-                judged.extend(members.iter().map(|(member, at)| (*member, *at)));
-            }
-        }
-    }
-    if judged.iter().any(|(_, value)| holds_stand_in(value)) {
-        return Err(SlotValueUnread::StandIn);
-    }
     let unread: std::cell::Cell<Option<Synthesized>> = std::cell::Cell::new(None);
-    let leaf = |branch: &Value, at: &Value, document: &Value| match value_branch_judged(defs, branch, document, at) {
+    let leaf = |branch: &Value, at: &Value, document: &Value, substitutes: Substitutes| match value_branch_judged(defs, branch, document, at, substitutes) {
         Ok(outcome) => outcome,
         Err(why) => {
             unread.set(unread.get().or(Some(why)));
@@ -131,27 +138,17 @@ pub fn value_at_slot(value: &Value, slots: &[SlotValueBranches], defs: &Definiti
         }
     };
     let verdict = any(slots.iter().map(|slot| {
-        let own = any(slot.own.iter().map(|branch| leaf(branch, value, slot.document)));
+        let own = any(slot.own.iter().map(|branch| leaf(branch, value, slot.document, Substitutes::AsValidated)));
         let alternatives = any(slot.alternatives.iter().map(|(node, members)| match members {
             None => ValueBranchOutcome::Refuses,
-            Some(members) => all([leaf(node, value, slot.document), all(members.iter().map(|(member, at)| leaf(member, at, slot.document)))]),
+            Some(members) => all([leaf(node, value, slot.document, Substitutes::AsWritten), all(members.iter().map(|(member, at)| leaf(member, at, slot.document, Substitutes::AsDeclared)))]),
         }));
         any([own, alternatives])
     }));
     match unread.get() {
-        Some(why) => Err(SlotValueUnread::Synthesized(why)),
+        Some(why) => Err(why),
         None => Ok(verdict),
     }
-}
-
-/// Why a slot's value is not judged here.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SlotValueUnread {
-    /// The value holds a tag other than `!ref`, which only Node's typed placeholders judge
-    /// (3b-7b2).
-    StandIn,
-    /// A branch reaches a kind whose schema is not derived here, synthesized as this says.
-    Synthesized(Synthesized),
 }
 
 /// `judgePlan`'s `any`: accepts at the first that accepts, else the first unfinished, else refuses.
@@ -180,17 +177,6 @@ fn all(verdicts: impl IntoIterator<Item = ValueBranchOutcome>) -> ValueBranchOut
     unfinished.map_or(ValueBranchOutcome::Accepts, ValueBranchOutcome::Unfinished)
 }
 
-/// Whether `value` holds a tag a placeholder stands in for: any but `!ref`, an identity marker
-/// validated as written (`readStandIn`).
-fn holds_stand_in(value: &Value) -> bool {
-    match value {
-        Value::Object(_) if telo_templating::is_tagged_sentinel(value) => telo_templating::ref_sentinel_source(value).is_none(),
-        Value::Object(map) => map.values().any(holds_stand_in),
-        Value::Array(items) => items.iter().any(holds_stand_in),
-        _ => false,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -214,7 +200,7 @@ mod tests {
         let by_texts: &'static Value = Box::leak(Box::new(json!({ "$ref": "telo:m/Texts" })));
         assert_eq!(value_at_slot(&json!({ "id": "a" }), &[slot(by_kind)], &defs), Ok(ValueBranchOutcome::Accepts));
         assert_eq!(value_at_slot(&json!({ "name": "a" }), &[slot(by_kind)], &defs), Ok(ValueBranchOutcome::Refuses));
-        assert_eq!(value_at_slot(&json!({ "id": "a" }), &[slot(by_texts)], &defs), Err(SlotValueUnread::Synthesized(Synthesized::KeyedTranslations)));
+        assert_eq!(value_at_slot(&json!({ "id": "a" }), &[slot(by_texts)], &defs), Err(Synthesized::KeyedTranslations));
     }
 
     #[test]

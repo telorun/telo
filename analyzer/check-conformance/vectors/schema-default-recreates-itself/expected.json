@@ -1,0 +1,28 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_NESTING_EXCEEDED",
+      "source": "telo-analyzer",
+      "message": "Self.Growing (GrowingApp.Growing)/growing: the resource cannot be validated — validating it nests past what this engine can follow: nest it less deeply.",
+      "data": {
+        "resource": {
+          "kind": "Self.Growing",
+          "name": "growing"
+        },
+        "filePath": "telo.yaml"
+      },
+      "range": {
+        "start": {
+          "line": 15,
+          "character": 0
+        },
+        "end": {
+          "line": 15,
+          "character": 9007199254740991
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_SCHEMA_NESTING_EXCEEDED] telo.yaml: Self.Growing (GrowingApp.Growing)/growing: the resource cannot be validated — validating it nests past what this engine can follow: nest it less deeply.\n  [ERR_SCHEMA_NESTING_EXCEEDED] Self.Growing (GrowingApp.Growing)/growing: the resource cannot be validated — validating it nests past what this engine can follow: nest it less deeply."
+}

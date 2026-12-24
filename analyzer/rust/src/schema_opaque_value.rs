@@ -18,7 +18,7 @@
 
 use std::sync::Arc;
 
-use telorun_cel_value::{CelList, CelRecord, CelValue};
+use telorun_cel_value::{CelHostValue, CelList, CelRecord, CelValue};
 use telorun_sdk_core::plain_encoding::host_members;
 use telorun_sdk_core::value_type::{cel_type_of_value_type, value_types_in_order};
 
@@ -75,6 +75,9 @@ pub enum JsValue {
     Opaque(Box<Opaque>),
     /// A member every object inherits, read through a property access.
     Function(&'static str),
+    /// A value not known yet: present, of no JSON type and equal to nothing — what Node's `if`
+    /// judgement stands in for one with.
+    Symbol,
 }
 
 impl JsValue {
@@ -97,6 +100,7 @@ impl JsValue {
             JsValue::Number(n) => JsValue::Number(*n),
             JsValue::String(s) => JsValue::String(s.clone()),
             JsValue::Function(name) => JsValue::Function(name),
+            JsValue::Symbol => JsValue::Symbol,
             JsValue::Array(_) | JsValue::Object(_) | JsValue::Opaque(_) => return None,
         })
     }
@@ -357,6 +361,28 @@ impl JsValue {
     }
 }
 
+/// The host type a value not known yet carries, which no value type is named.
+const NOT_KNOWN_YET: &str = "telo:not-known-yet";
+
+/// A value not known yet, which a view presents as [`JsValue::Symbol`].
+pub fn not_known_yet() -> CelValue {
+    CelValue::Host(CelHostValue::named(NOT_KNOWN_YET, Arc::new(())).expect("no value type's name"))
+}
+
+/// Whether `value` is [`not_known_yet`].
+pub(crate) fn is_not_known_yet(value: &CelValue) -> bool {
+    matches!(value, CelValue::Host(host) if host.type_name() == Some(NOT_KNOWN_YET))
+}
+
+/// The host type of a list position holding nothing, which no value type is named.
+const HOLE: &str = "telo:hole";
+
+/// A list position holding nothing, which a view presents as [`JsValue::Undefined`]: a tuple's
+/// default past the end of a list leaves the positions before it empty.
+fn hole() -> CelValue {
+    CelValue::Host(CelHostValue::named(HOLE, Arc::new(())).expect("no value type's name"))
+}
+
 /// Whether a CEL value is an instance value a view presents opaque.
 pub fn is_schema_instance_value(value: &CelValue) -> bool {
     matches!(
@@ -429,6 +455,8 @@ fn leaf_view(value: &CelValue) -> JsValue {
         CelValue::Uint(u) => JsValue::Number(JsNumber { value: *u as f64, exact: Some(ExactInteger::Uint(*u)) }),
         CelValue::Double(d) => JsValue::number(*d),
         CelValue::String(s) => JsValue::String(s.clone()),
+        value if is_not_known_yet(value) => JsValue::Symbol,
+        CelValue::Host(host) if host.type_name() == Some(HOLE) => JsValue::Undefined,
         // A map with a key a plain object cannot hold is its carrier, whose one own
         // member holds the entries as a JavaScript `Map` — no own members.
         CelValue::Map(_) => {
@@ -454,8 +482,17 @@ fn leaf_view(value: &CelValue) -> JsValue {
 
 /// A view as a CEL value again: a stand-in its instance value, a rendered integer the
 /// integer it was rendered from when `keep_exact` (a kernel configuration's answer), or
-/// the double it renders (the validator's own view). Built without recursion.
+/// the double it renders (the validator's own view), a hole `null`. Built without recursion.
 pub fn value_of_view(view: &JsValue, keep_exact: bool) -> CelValue {
+    value_of(view, keep_exact, &CelValue::Null)
+}
+
+/// [`value_of_view`] as [`schema_view`] reads it back: exact, each hole kept one.
+pub fn value_of_view_keeping_holes(view: &JsValue) -> CelValue {
+    value_of(view, true, &hole())
+}
+
+fn value_of(view: &JsValue, keep_exact: bool, hole: &CelValue) -> CelValue {
     enum Step<'v> {
         Enter(&'v JsValue),
         List(usize),
@@ -482,6 +519,8 @@ pub fn value_of_view(view: &JsValue, keep_exact: bool) -> CelValue {
                 },
                 JsValue::String(s) => CelValue::String(s.clone()),
                 JsValue::Opaque(opaque) => opaque.held.clone(),
+                JsValue::Symbol => not_known_yet(),
+                JsValue::Undefined => hole.clone(),
                 _ => CelValue::Null,
             }),
             Step::List(len) => {

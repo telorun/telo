@@ -315,7 +315,7 @@ impl Kernel {
         crate::kernel_clock::refuse_health_listen(
             std::env::var_os(crate::kernel_clock::HEALTH_LISTEN_HOST_VALUE).as_deref(),
         )?;
-        // Registered once for the load: every module resolves its references against it.
+        // Registered once for the load: every module reads its reference sites off it.
         let declarations = register_graph_declarations(&env.graph);
         let shapes = written_shape_reader(&env.graph, &declarations.registration);
         let references = ReferenceWorld { graph: &env.graph, registration: &declarations.registration, shapes: &shapes };

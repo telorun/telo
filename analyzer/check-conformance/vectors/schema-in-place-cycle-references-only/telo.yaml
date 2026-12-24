@@ -1,0 +1,40 @@
+# Definitions that are nothing but references to each other: each cycle is one finding where it is
+# written, no schema is said not to compile, and nothing is said of the kind or the resource
+# reaching one.
+kind: Telo.Application
+metadata: { name: LoopingApp, version: 1.0.0 }
+---
+kind: Telo.JsonSchema
+metadata: { name: Pair }
+schema:
+  type: object
+  properties: { part: { $ref: "#/$defs/A" } }
+  $defs: { A: { $ref: "#/$defs/B" }, B: { $ref: "#/$defs/A" } }
+---
+kind: Telo.Definition
+metadata: { name: Alone }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-looping?local_path=./rust#looping"]
+schema:
+  type: object
+  properties: { part: { $ref: "#/$defs/A" }, count: { type: integer } }
+  $defs: { A: { $ref: "#/$defs/A" } }
+---
+kind: Telo.Definition
+metadata: { name: Paired }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-looping?local_path=./rust#looping"]
+schema:
+  type: object
+  properties: { part: { $ref: "#/$defs/A" } }
+  $defs: { A: { $ref: "#/$defs/B" }, B: { $ref: "#/$defs/A" } }
+---
+kind: Telo.Definition
+metadata: { name: Shaped }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-looping?local_path=./rust#looping"]
+schema: { type: object, properties: { pair: { $ref: "telo://Self/Pair" } } }
+---
+kind: Self.Alone
+metadata: { name: alone }
+count: many

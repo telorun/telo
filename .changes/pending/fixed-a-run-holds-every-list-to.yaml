@@ -1,0 +1,22 @@
+units:
+  kernel: Fixed
+body: >-
+  A run holds every list to its whole schema, and the Rust kernel creates a resource
+  whose slot values and `inputs:` maps each nest within 100 levels.
+
+
+  - `contains` refuses an empty list that follows a list holding a match, which the Node
+  kernel accepted.
+
+  - A list shorter than a list-form `items` is still held to the keywords beside it,
+  such as `contains`, on both kernels.
+
+  - The Rust kernel no longer refuses such a nested resource as
+  `ERR_SCHEMA_NESTING_EXCEEDED`; where it cannot tell which values those are, it answers
+  `ERR_UNSUPPORTED_MANIFEST_FEATURE`.
+
+  - The Rust kernel holds a host path a field declares through `allOf` to being absolute
+  and to its `entry`, `mediaType` and `contains`.
+
+  - A variable or secret whose defaults fill themselves again without end is refused
+  saying it nests too deeply, not `Maximum call stack size exceeded`.

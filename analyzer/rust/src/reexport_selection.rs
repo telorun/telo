@@ -51,6 +51,7 @@ use crate::reference_reach::{reach_of_node, reach_of_schema, SchemaReach};
 use crate::resolved_reference::is_resolved_reference;
 use crate::schema_reference::schema_reference_parts;
 use crate::system_kinds::{APPLICATION, LIBRARY};
+use crate::template_body::TEMPLATE_BODY_FIELDS;
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
 use crate::validate_requires::SourcedDocument;
 use crate::written_schema_id::{loaded_written_modules, written_module_of, LoadedWrittenModules, WrittenModuleGraph};
@@ -59,8 +60,6 @@ use crate::zone_slot::required_zone_kind;
 const KINDS: &str = "kinds";
 const RESOURCES: &str = "resources";
 
-/// A kind document's template bodies: what instantiating it declares and runs.
-const TEMPLATE_BODY_FIELDS: [&str; 6] = ["resources", "invoke", "run", "provide", "mount", "targets"];
 
 /// One name a marked import brings into the library's export tables.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

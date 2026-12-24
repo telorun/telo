@@ -1,0 +1,44 @@
+# A kind whose whole schema is a closed named shape, read as if written in place: a
+# resource's `kind` and `metadata` stay legal, and what the kind writes beside the
+# reference applies too.
+kind: Telo.Application
+metadata: { name: RootShapeApp, version: 1.0.0 }
+---
+kind: Telo.JsonSchema
+metadata: { name: Consignment }
+schema:
+  type: object
+  additionalProperties: false
+  required: [address]
+  properties:
+    address: { type: string }
+    weight: { type: integer }
+---
+kind: Telo.Definition
+metadata: { name: Parcel }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-parcel?local_path=./rust#parcel"]
+schema: { $ref: "telo://Self/Consignment" }
+---
+kind: Telo.Definition
+metadata: { name: Letter }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-parcel?local_path=./rust#parcel"]
+schema:
+  $ref: "telo://Self/Consignment"
+  allOf: [{ properties: { weight: false } }]
+---
+kind: Self.Parcel
+metadata: { name: accepted }
+address: Main Street 1
+weight: 2
+---
+kind: Self.Parcel
+metadata: { name: refused }
+weight: heavy
+stamp: red
+---
+kind: Self.Letter
+metadata: { name: letter }
+address: Main Street 1
+weight: 2

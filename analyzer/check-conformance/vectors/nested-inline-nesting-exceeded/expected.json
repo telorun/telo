@@ -1,0 +1,62 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_NESTING_EXCEEDED",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: the inline Self.Parcel (NestedApp.Parcel) at 'steps[0].invoke' cannot be validated — it is nested deeper than the 100 levels a validation follows: nest it less deeply.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0].invoke",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: the inline Self.Parcel (NestedApp.Parcel) at '",
+            "after": "' cannot be validated — it is nested deeper than the 100 levels a validation follows: nest it less deeply.",
+            "place": "steps[0].invoke",
+            "from": 0,
+            "path": "steps[0].invoke",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 21,
+          "character": 6
+        },
+        "end": {
+          "line": 24,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_NESTING_EXCEEDED",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: the resource cannot be validated — it is nested deeper than the 100 levels a validation follows: nest it less deeply.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml"
+      },
+      "range": {
+        "start": {
+          "line": 17,
+          "character": 0
+        },
+        "end": {
+          "line": 17,
+          "character": 9007199254740991
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_SCHEMA_NESTING_EXCEEDED] telo.yaml: Telo.Sequence/main: the resource cannot be validated — it is nested deeper than the 100 levels a validation follows: nest it less deeply.\ntelo.yaml: Telo.Sequence/main: the inline Self.Parcel (NestedApp.Parcel) at 'steps[0].invoke' cannot be validated — it is nested deeper than the 100 levels a validation follows: nest it less deeply.\n  [ERR_SCHEMA_NESTING_EXCEEDED] Telo.Sequence/main: the resource cannot be validated — it is nested deeper than the 100 levels a validation follows: nest it less deeply.\n  [ERR_SCHEMA_NESTING_EXCEEDED] Telo.Sequence/main: the inline Self.Parcel (NestedApp.Parcel) at 'steps[0].invoke' cannot be validated — it is nested deeper than the 100 levels a validation follows: nest it less deeply."
+}

@@ -212,6 +212,17 @@ describe("x-telo-synthesized-schema", () => {
     expect(Math.max(...leafLayers(60))).toBe(Math.max(...leafLayers(2)));
   });
 
+  it("finishes at a branch recursing in place through two references", () => {
+    const schema = {
+      type: "object",
+      properties: { tree: { anyOf: [{ $ref: "#/$defs/N" }, { type: "string", "x-acme-leaf": true }] } },
+      $defs: { N: { type: "object", allOf: [{ $ref: "#/$defs/N" }, { $ref: "#/$defs/N" }] } },
+    };
+    const synthesis = new SchemaSynthesis({ ...host, kindSchemaOf: () => schema });
+    const marked = (tree: unknown) => synthesis.annotatedPlaces({ kind: "Acme.Tree", metadata: { name: "t" }, tree }, "x-acme-leaf").length;
+    expect([marked({}), marked("x")]).toEqual([0, 1]);
+  });
+
   it("answers nothing for a node carrying no annotation", () => {
     expect(new SchemaSynthesis(host).schemaAt(declarations.orders!, ["columns"])).toBeUndefined();
   });

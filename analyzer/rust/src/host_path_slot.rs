@@ -2,7 +2,8 @@
 //! names (`entry: file | directory`), the media type its file holds
 //! (`mediaType`), the entries its directory holds (`contains`) and the anchor that applies to a given text. Mirrors the slot readers of `../../nodejs/src/host-path-slot.ts`, and the
 //! host-path inputs of a module document (`hostPathInputs`), which flatten stamps on an import;
-//! the static findings built on them have no Rust counterpart yet.
+//! of the static findings built on them only a schema default's (`validate_host_path_defaults.rs`)
+//! has a Rust counterpart.
 
 use serde_json::{Map, Value};
 use telorun_sdk_core::value_type::{

@@ -1,0 +1,53 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "REFERRER_RULE_INVALID",
+      "source": "telo-analyzer",
+      "message": "x-telo-referrer-rules 'referrer: Nowhere.Panel' at 'schema.x-telo-referrer-rules' names no kind. The prefix must be an import alias declared in this file's 'imports:' map, 'Self' for a kind in this library, or 'Telo' for a built-in. A filter that matches nothing leaves the rule inert. Known aliases: Telo, Self, Slots.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Ruled"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.x-telo-referrer-rules"
+      },
+      "range": {
+        "start": {
+          "line": 12,
+          "character": 4
+        },
+        "end": {
+          "line": 21,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "REFERRER_RULE_INVALID",
+      "source": "telo-analyzer",
+      "message": "x-telo-referrer-rules 'kinds' entry 'Nowhere.Thing' at 'schema.x-telo-referrer-rules[1].kinds.listed' names no kind. The prefix must be an import alias declared in this file's 'imports:' map, 'Self' for a kind in this library, or 'Telo' for a built-in. 'satisfies' against a kind that does not exist holds for nothing. Known aliases: Telo, Self, Slots.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Ruled"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.x-telo-referrer-rules[1].kinds.listed"
+      },
+      "range": {
+        "start": {
+          "line": 20,
+          "character": 23
+        },
+        "end": {
+          "line": 20,
+          "character": 36
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [REFERRER_RULE_INVALID] x-telo-referrer-rules 'referrer: Nowhere.Panel' at 'schema.x-telo-referrer-rules' names no kind. The prefix must be an import alias declared in this file's 'imports:' map, 'Self' for a kind in this library, or 'Telo' for a built-in. A filter that matches nothing leaves the rule inert. Known aliases: Telo, Self, Slots.\n  [REFERRER_RULE_INVALID] x-telo-referrer-rules 'kinds' entry 'Nowhere.Thing' at 'schema.x-telo-referrer-rules[1].kinds.listed' names no kind. The prefix must be an import alias declared in this file's 'imports:' map, 'Self' for a kind in this library, or 'Telo' for a built-in. 'satisfies' against a kind that does not exist holds for nothing. Known aliases: Telo, Self, Slots."
+}

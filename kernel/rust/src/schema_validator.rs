@@ -10,6 +10,8 @@
 //! A validation that could not finish is a [`SchemaRefusal`] with no issues, never read as a
 //! verdict: creation raises `ERR_SCHEMA_NESTING_EXCEEDED`, a members value's build passes it up
 //! as its error, and a dispatch's contract refuses it under its direction's code with no issues.
+//! A resource's depth is measured beside the values of it validated on their own
+//! ([`SchemaValidator::check_beside`]); a contract's or a members value's is the whole value's.
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -19,11 +21,13 @@ use telo_analyzer::ajv_runtime::SchemaError;
 use telo_analyzer::schema_error_report::{format_schema_errors, schema_issues, SchemaIssue};
 use telo_analyzer::schema_findings_judge::{judge_schema_findings, SchemaJudgment};
 use telo_analyzer::schema_node_validator::{NodeValidatorOptions, SchemaNodeValidator};
+use telo_analyzer::schema_opaque_value::{schema_view, value_of_view};
 use telo_analyzer::schema_tag_text::schema_with_tags_as_text;
 use telo_analyzer::schema_validation::{
-    cel_value_of, check_value_depth, json_value_of, CompiledSchema, SchemaValidation, SchemaValidationConfiguration,
+    cel_value_of, json_value_of, value_depth_exceeded_error, CompiledSchema, SchemaValidation, SchemaValidationConfiguration,
 };
 use telo_analyzer::stand_in_findings::StandIns;
+use telo_analyzer::value_depth::nests_past_value_depth_beside;
 use telo_analyzer::value_type_defaults::decode_plain_literal;
 use telorun_cel::JsonValue;
 use telorun_cel_value::{es_number, CelList, CelRecord, CelValue};
@@ -264,7 +268,15 @@ impl SchemaValidator {
     /// Validate `data`: the value with its defaults filled, or the refusal. A value nested past
     /// the shared limit is refused unvalidated, whatever the engine could follow.
     pub fn check(&self, data: &CelValue) -> Result<CelValue, SchemaRefusal> {
-        check_value_depth(data).map_err(SchemaRefusal::unfinished)?;
+        self.check_beside(data, &[])
+    }
+
+    /// [`Self::check`], each value of `data` at one of `own_values` a leaf of its depth, being
+    /// validated on its own (`own_value_positions.rs`).
+    pub fn check_beside(&self, data: &CelValue, own_values: &[Vec<String>]) -> Result<CelValue, SchemaRefusal> {
+        if nests_past_value_depth_beside(data, own_values) {
+            return Err(SchemaRefusal::unfinished(value_depth_exceeded_error()));
+        }
         let validation = self.primary.validate(data).map_err(SchemaRefusal::unfinished)?;
         if validation.valid {
             return Ok(validation.value);
@@ -282,7 +294,13 @@ impl SchemaValidator {
             NodeValidatorOptions {
                 resolve_reference: Box::new(|id| self.host.registered_document(id)),
                 canonical: None,
-                fill_defaults: Some(Box::new(move |_, value| fill.validate(value).map(|filled| filled.value))),
+                // The value holds its instance-typed defaults already, decoded by the validation that
+                // refused it, so the validator's own fill runs alone.
+                fill_defaults: Some(Box::new(move |_, value| {
+                    let mut view = schema_view(value);
+                    fill.validate_view(&mut view)?;
+                    Ok(value_of_view(&view, true))
+                })),
             },
         ));
         let validate = |node: &Arc<JsonValue>, value: &mut CelValue| twin.borrow_mut().findings(&self.canonical, node, value);
@@ -324,6 +342,29 @@ fn merge_integers(written: &Value, decoded: CelValue) -> CelValue {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Each answer is the Node kernel's.
+    #[test]
+    fn fills_a_value_type_s_default_wherever_a_default_fills() {
+        let ttl = serde_json::json!({ "x-telo-type": "Telo.Duration", "default": "5s" });
+        let check = |schema: Value, value: Value| {
+            let validator = SchemaValidator::compile(&schema).expect("the schema compiles");
+            validator.check(&validator.decoded(&value)).map(|value| json_of_cel(&value)).map_err(|refusal| refusal.message)
+        };
+        let beneath = serde_json::json!({ "type": "object", "additionalProperties": { "type": "object", "properties": { "ttl": ttl } } });
+        assert_eq!(check(beneath, serde_json::json!({ "a": {} })), Ok(serde_json::json!({ "a": { "ttl": "5s" } })));
+        // Every default is filled before the validator judges an `if`, not the decoded one alone.
+        let mode = serde_json::json!({ "required": ["mode"] });
+        let branch = |size: i64| serde_json::json!({ "properties": { "size": { "default": size } } });
+        let judged = serde_json::json!({
+            "type": "object", "properties": { "mode": { "default": "disk" }, "ttl": ttl }, "if": mode, "then": branch(1), "else": branch(2)
+        });
+        assert_eq!(check(judged, serde_json::json!({})), Ok(serde_json::json!({ "mode": "disk", "ttl": "5s", "size": 1 })));
+        // One beneath a branch an `if` schema decides reaches the validator as text.
+        let branched = serde_json::json!({ "type": "object", "if": mode, "then": { "properties": { "ttl": ttl } } });
+        let refused = check(branched, serde_json::json!({ "mode": "disk" })).expect_err("the text is refused");
+        assert!(refused.starts_with(r#"Invalid value passed: {"mode":"disk","ttl":"5s"}. Error: /ttl must be a Telo.Duration"#), "{refused}");
+    }
 
     #[test]
     fn describes_a_value_nested_past_any_stack() {

@@ -48,8 +48,27 @@ pub fn manifest_root_schema() -> Arc<JsonValue> {
     .clone()
 }
 
-/// The fragment a `telo://manifest#/$defs/<Name>` reference names, as written — the external
-/// resolver a reader walking a built-in schema follows its references through.
+/// The manifest root as the reference reach reads it: each fragment expanded
+/// ([`expanded_for_reach`]), a reference to a recursive one stamped and kept. The external resolver
+/// of a walk over an expanded schema; `None` for any other id.
+pub fn expanded_manifest_document(id: &str) -> Option<&'static serde_json::Value> {
+    static ROOT: OnceLock<serde_json::Value> = OnceLock::new();
+    (id == MANIFEST_SCHEMA_URI).then(|| {
+        ROOT.get_or_init(|| {
+            let defs: serde_json::Map<String, serde_json::Value> = MANIFEST_FRAGMENT_FILES
+                .iter()
+                .map(|(name, text)| {
+                    let fragment: serde_json::Value =
+                        serde_json::from_str(text).unwrap_or_else(|_| panic!("sdk/builtins/fragments/{name}.json: a fragment is JSON"));
+                    (name.to_string(), expanded_for_reach(&fragment))
+                })
+                .collect();
+            serde_json::json!({ "$id": MANIFEST_SCHEMA_URI, "$defs": defs })
+        })
+    })
+}
+
+/// The fragment a `telo://manifest#/$defs/<Name>` reference names, as written.
 pub fn manifest_fragment(reference: &str) -> Option<&'static serde_json::Value> {
     static FRAGMENTS: OnceLock<std::collections::HashMap<String, serde_json::Value>> = OnceLock::new();
     FRAGMENTS
@@ -63,6 +82,13 @@ pub fn manifest_fragment(reference: &str) -> Option<&'static serde_json::Value> 
                 .collect()
         })
         .get(reference)
+}
+
+/// The document `id` names among the built-in schemas: the manifest root, as written — the
+/// external resolver of a walk over a built-in schema. `None` for any other id.
+pub fn manifest_document(id: &str) -> Option<&'static serde_json::Value> {
+    static ROOT: OnceLock<serde_json::Value> = OnceLock::new();
+    (id == MANIFEST_SCHEMA_URI).then(|| ROOT.get_or_init(|| crate::ajv_runtime::json_of(&manifest_root_schema())))
 }
 
 const FRAGMENT_PREFIX: &str = "telo://manifest#/$defs/";
@@ -105,6 +131,17 @@ pub fn expanded_for_reach(schema: &serde_json::Value) -> serde_json::Value {
     let mut expanded = expand_manifest_fragments(schema);
     stamp_recursive_references(&mut expanded);
     expanded
+}
+
+/// A document as Node's loader hands it over, each shared fragment it names expanded where it is
+/// written, which the Rust loader leaves as references.
+pub fn expanded_document(document: &serde_json::Value) -> std::borrow::Cow<'_, serde_json::Value> {
+    let mut named = std::collections::HashSet::new();
+    referenced_fragments(document, &mut named);
+    if named.is_empty() {
+        return std::borrow::Cow::Borrowed(document);
+    }
+    std::borrow::Cow::Owned(expanded_for_reach(document))
 }
 
 fn stamp_recursive_references(node: &mut serde_json::Value) {

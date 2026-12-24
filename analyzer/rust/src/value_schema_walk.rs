@@ -79,10 +79,6 @@ pub struct Reading<'s> {
     pub opaque: bool,
 }
 
-/// A schema hop consuming no value beyond this many in a row is a schema referring to itself
-/// in place.
-const MAX_HOPS: usize = 64;
-
 const OPAQUE_KEYS: [&str; 5] = [
     "x-telo-scope",
     "x-telo-schema-from",
@@ -91,21 +87,32 @@ const OPAQUE_KEYS: [&str; 5] = [
     "x-telo-schema-projection",
 ];
 
-/// The nodes `places` reach for `value`.
+/// The nodes `places` reach for `value`, each once.
 pub fn read_position<'s>(places: &[SchemaPlace<'s>], value: &Value, shapes: &NamedShapes<'s>) -> Reading<'s> {
     let mut reading = Reading::default();
     for place in places {
-        expand(place.clone(), value, shapes, &mut reading, 0);
+        expand(place.clone(), value, shapes, &mut reading);
     }
     reading
 }
 
-fn expand<'s>(place: SchemaPlace<'s>, value: &Value, shapes: &NamedShapes<'s>, out: &mut Reading<'s>, hops: usize) {
-    if hops > MAX_HOPS {
-        out.opaque = true;
+/// Whether two places are one schema node, read alike; a copied node is told by its content.
+fn same_place(a: &SchemaPlace<'_>, b: &SchemaPlace<'_>) -> bool {
+    a.beneath_union == b.beneath_union
+        && std::ptr::eq(a.root, b.root)
+        && match (&a.node, &b.node) {
+            (Cow::Borrowed(a), Cow::Borrowed(b)) => std::ptr::eq(*a, *b),
+            (a, b) => a == b,
+        }
+}
+
+/// Reads `place` and every node of the same value it reaches. One met again says nothing more,
+/// which is what ends a schema recursing in place, refused where it is declared.
+fn expand<'s>(place: SchemaPlace<'s>, value: &Value, shapes: &NamedShapes<'s>, out: &mut Reading<'s>) {
+    let Some(node) = place.node.as_object() else { return };
+    if out.nodes.iter().chain(&out.slots).any(|met| same_place(met, &place)) {
         return;
     }
-    let Some(node) = place.node.as_object() else { return };
     if ref_slot_kinds(&place.node).is_some() {
         out.slots.push(place);
         return;
@@ -123,18 +130,18 @@ fn expand<'s>(place: SchemaPlace<'s>, value: &Value, shapes: &NamedShapes<'s>, o
     out.nodes.push(place.clone());
     if let Some(reference) = reference {
         match follow_reference(&place, &reference, shapes) {
-            Some(target) => expand(target, value, shapes, out, hops + 1),
+            Some(target) => expand(target, value, shapes, out),
             None => out.opaque = true,
         }
     }
     for index in 0..all_of {
         if let Some(member) = place.at(&["allOf", &index.to_string()]) {
-            expand(member, value, shapes, out, hops + 1);
+            expand(member, value, shapes, out);
         }
     }
     for (key, count) in unions {
         match admitted_branch(&place, key, count, value, shapes) {
-            Admitted::One(branch) => expand(branch, value, shapes, out, hops + 1),
+            Admitted::One(branch) => expand(branch, value, shapes, out),
             Admitted::None => {}
             Admitted::Undecided => out.opaque = true,
         }
@@ -372,6 +379,19 @@ mod tests {
             [("one", "one"), ("both", "first"), ("both", "second"), ("either", "number"), ("list[0]", "item"), ("list[1]", "item"), ("map.k", "member")]
         );
         assert_eq!(recorded.slots, ["slot"]);
+    }
+
+    /// A node met again at one value is read once, so a union or an `allOf` naming itself twice
+    /// ends — two branches a hop deep into 64 would be 2^64 readings.
+    #[test]
+    fn reads_a_schema_naming_itself_twice_in_place_once() {
+        for keyword in ["allOf", "anyOf", "oneOf"] {
+            let schema = json!({
+                "properties": { "b": { "$ref": "#/$defs/D" } },
+                "$defs": { "D": { "x-mark": "d", keyword: [{ "$ref": "#/$defs/D" }, { "$ref": "#/$defs/D" }] } }
+            });
+            assert_eq!(walk(&json!({ "b": {} }), &schema).nodes, [("b".to_string(), "d".to_string())], "{keyword}");
+        }
     }
 
     #[test]

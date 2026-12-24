@@ -1,0 +1,26 @@
+# A resource held to a named shape its kind's schema refers to, at the member the
+# shape describes.
+kind: Telo.Application
+metadata: { name: ShapedApp, version: 1.0.0 }
+---
+kind: Telo.JsonSchema
+metadata: { name: Price }
+schema:
+  type: object
+  required: [currency]
+  additionalProperties: false
+  properties: { currency: { type: string }, amount: { type: integer, minimum: 1 } }
+---
+kind: Telo.Definition
+metadata: { name: Parcel }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-parcel?local_path=./rust#parcel"]
+schema:
+  type: object
+  properties: { prices: { type: array, items: { $ref: "telo://Self/Price" } } }
+---
+kind: Self.Parcel
+metadata: { name: parcel }
+prices:
+  - { currency: EUR, amount: 3 }
+  - { amount: 0, tax: 1 }

@@ -1,0 +1,12 @@
+# An `x-telo-requires-zone` whose provider kind resolves to nothing leaves the requirement unenforced.
+kind: Telo.Application
+metadata: { name: Slots }
+---
+kind: Telo.Definition
+metadata: { name: Zoned }
+extends: Telo.Type
+schema:
+  type: object
+  x-telo-requires-zone: { zone: Nowhere.Zone, key: /holder }
+  properties:
+    holder: { type: string }

@@ -261,9 +261,21 @@ export function judgeSchemaCompatibility(
     under: [],
     refusesUndeclared: options.targetRefusesUndeclared === true,
   };
-  compare(source, target, options.path ?? "", scope, lookup, new Set(), roles, options.beneathTypeArgument === true, options.targetFillsDefaults === true);
+  compare(source, target, options.path ?? "", scope, lookup, new Set(), undefined, roles, options.beneathTypeArgument === true, options.targetFillsDefaults === true);
   return scope;
 }
+
+/** The pairs of nodes whose comparisons are under way, innermost first. */
+interface OpenPairs {
+  readonly source: object;
+  readonly target: object;
+  readonly above: OpenPairs | undefined;
+}
+
+const isOpenPair = (source: object, target: object, open: OpenPairs | undefined): boolean => {
+  for (let at = open; at; at = at.above) if (at.source === source && at.target === target) return true;
+  return false;
+};
 
 type RefResolver = ((ref: string) => Record<string, any> | undefined) | undefined;
 
@@ -340,6 +352,7 @@ function compare(
   scope: JudgeScope,
   lookup: CompatLookup,
   seen: Set<string>,
+  above: OpenPairs | undefined,
   roles: CompatibilityRoles,
   beneathTypeArgument: boolean,
   fillsDefaults: boolean,
@@ -367,8 +380,14 @@ function compare(
     if (seen.has(key)) return;
     seen.add(key);
   }
-  const sourceSide = soleConjunct(lookup.follow(rawSource, rawTarget));
-  const targetSide = soleConjunct(lookup.follow(rawTarget, rawSource));
+  const followedSource = lookup.follow(rawSource, rawTarget);
+  const followedTarget = lookup.follow(rawTarget, rawSource);
+  // A pair met again beneath itself, which only one side need reach through a
+  // reference (a union whose branch is the union), is that question still open.
+  if (isOpenPair(followedSource.node, followedTarget.node, above)) return;
+  const open: OpenPairs = { source: followedSource.node, target: followedTarget.node, above };
+  const sourceSide = soleConjunct(followedSource);
+  const targetSide = soleConjunct(followedTarget);
   if (deferred(sourceSide, targetSide, path, scope, lookup, beneathTypeArgument, fillsDefaults)) return;
   const source = sourceSide.node;
   const target = targetSide.node;
@@ -403,7 +422,7 @@ function compare(
         };
         // A fresh `seen` per probe: a pair rejected on one branch must not mark
         // a reference pair visited for the next, which would silently pass it.
-        compare(left, right, path, probe, lookup, new Set(seen), roles, beneathTypeArgument, fillsDefaults);
+        compare(left, right, path, probe, lookup, new Set(seen), open, roles, beneathTypeArgument, fillsDefaults);
         if (probe.conflicts.length > 0) {
           // An alternative failing on its own depends on nothing.
           const own = probe.conflicts.map((conflict) => conflict.message);
@@ -481,6 +500,7 @@ function compare(
         scope,
         lookup,
         seen,
+        open,
         roles,
         true,
         fillsDefaults,
@@ -571,6 +591,7 @@ function compare(
       scope,
       lookup,
       seen,
+      open,
       roles,
       beneathTypeArgument,
       fillsDefaults,
@@ -610,6 +631,7 @@ function compare(
         scope,
         lookup,
         seen,
+        open,
         roles,
         beneathTypeArgument,
         fillsDefaults,

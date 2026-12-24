@@ -11,7 +11,9 @@
  * shape there does not compile or holds no node at the pointer. The plain
  * analysis runs the same rule over its one configuration. A pattern RE2 refuses
  * is never one of these: the schema fragments report it as `SCHEMA_VIOLATION`
- * where the schema is written.
+ * where the schema is written. Nor is a document whose compile overflowed
+ * because it recurses in place, where that cycle is reported at its declaration
+ * (`schema-in-place-cycle-findings.ts`): one mistake is one finding.
  *
  * A shape of a library imported more than once is read as the classes of
  * every instance (`NamedShapeReader.classes`), never one instance's: a kind
@@ -24,13 +26,17 @@ import { schemaPatternRefusalIn } from "./schema-validation.js";
 import type { ResourceManifest } from "@telorun/sdk";
 import type { AliasResolver } from "./alias-resolver.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
+import type { SchemaCompileFailure } from "./definition-schema-store.js";
 import { declaringModuleScope } from "./module-alias-scope.js";
-import { nodeAtPointer, type NamedShapeReader, type ShapeEdge } from "./named-shape-reader.js";
-import { FALSE, TRUE } from "./presence-condition.js";
+import type { ModuleDocuments } from "./module-documents.js";
+import { nodeAtPointer, type NamedShapeReader, type ShapeClass, type ShapeEdge } from "./named-shape-reader.js";
+import { FALSE, TRUE, type Condition } from "./presence-condition.js";
 import { canonicalShapeSchema } from "./resolve-schema-type-refs.js";
+import { cycleJudgedKinds, shapeCycleReportedWhere } from "./schema-in-place-cycle-findings.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import type { ReadFinding } from "./union-passes.js";
 import { printedKindOf } from "./kind-spelling.js";
+import { localInPlaceCycles, shapeInPlaceCycle } from "./validated-schemas.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -85,24 +91,33 @@ export function schemaCompileFindings(
   kinds: readonly ResourceManifest[],
   shapes: NamedShapeReader,
   scope: SchemaCompileScope,
+  /** Each imported library's own documents. */
+  moduleDocuments: readonly ModuleDocuments[],
 ): ReadFinding[] {
   const { space } = shapes;
   const written = kindSchemas(kinds, scope);
   const roots = written.map((each) => shapes.edges(each.schema));
+  const cycleJudged = cycleJudgedKinds(kinds);
   return scope.defs.withStandInCompiler(shapes.standIns(roots), (compile) => {
-    const classError = (id: string, index: number): string | undefined => {
-      const shape = shapes.classes(id)[index]!;
-      const error = shapes.verdict("compile", shape, () => compile(shape.schema, id));
-      return error !== undefined && isPatternRefusal(shape.schema, error) ? undefined : error;
+    const classFailure = (id: string, shape: ShapeClass): SchemaCompileFailure | undefined => {
+      const failure = shapes.verdict("compile", shape, () => compile(shape.schema, id));
+      return failure !== undefined && isPatternRefusal(shape.schema, failure.text) ? undefined : failure;
     };
+    /** Where `failure` of `shape` is the in-place cycle reported at the shape. */
+    const reportedAsCycle = (id: string, shape: ShapeClass, failure: SchemaCompileFailure): Condition =>
+      failure.overflow && shapeInPlaceCycle(id, shape.schema, () => undefined) !== undefined
+        ? shapeCycleReportedWhere(id, shapes, moduleDocuments)
+        : FALSE;
     /** Where `edge`'s target compiles and holds a node at its pointer. */
     const compilesAt = (edge: ShapeEdge) => {
       let held = FALSE;
       for (const shape of shapes.classes(edge.target)) {
-        if (classError(edge.target, shape.index) !== undefined) continue;
+        const failure = classFailure(edge.target, shape);
+        const compiled = failure ? reportedAsCycle(edge.target, shape, failure) : TRUE;
+        if (compiled === FALSE) continue;
         const node = nodeAtPointer(shape.schema, edge.pointer);
         if (!node || typeof node !== "object") continue;
-        held = space.or(held, shape.condition);
+        held = space.or(held, space.and(shape.condition, compiled));
       }
       return held;
     };
@@ -120,8 +135,9 @@ export function schemaCompileFindings(
         },
       });
       const own = compile(schema);
-      if (own !== undefined && !isPatternRefusal(schema, own)) {
-        out.push({ held: TRUE, render: () => [diagnostic(own)] });
+      const reported = own?.overflow && cycleJudged.has(m) && localInPlaceCycles([{ path: "schema", schema }]).length > 0;
+      if (own !== undefined && !reported && !isPatternRefusal(schema, own.text)) {
+        out.push({ held: TRUE, render: () => [diagnostic(own.text)] });
       }
       for (const pair of shapes.reach(roots[at]!)) {
         const held = space.and(pair.condition, space.not(compilesAt(pair)));
@@ -131,8 +147,9 @@ export function schemaCompileFindings(
           held,
           render: (read) => {
             const shape = shapes.classAt(pair.target, read);
-            const error = shape ? classError(pair.target, shape.index) : undefined;
-            return [diagnostic(error ?? missingReference(pair.ref, from))];
+            const failure = shape ? classFailure(pair.target, shape) : undefined;
+            const cycle = shape !== undefined && failure !== undefined && read.holds(reportedAsCycle(pair.target, shape, failure));
+            return [diagnostic(failure && !cycle ? failure.text : missingReference(pair.ref, from))];
           },
         });
       }

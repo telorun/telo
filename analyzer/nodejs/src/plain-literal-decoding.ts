@@ -62,9 +62,10 @@ function composeLiteralMembers(schema: Record<string, any>, record: Record<strin
   return slot ? readMembersLiteral(slot, record) : undefined;
 }
 
-/** What a text leaf becomes, given the schema node it sits at and its JSON
- *  Pointer from the walked value's root. */
-export type TextLeafMapper = (schema: Record<string, any>, text: string, pointer: string) => unknown;
+/** What a text leaf becomes, given the schema node it sits at, its JSON Pointer
+ *  from the walked value's root and the document the node's references resolve
+ *  against. */
+export type TextLeafMapper = (schema: Record<string, any>, text: string, pointer: string, root: Record<string, any>) => unknown;
 
 /** Sees every node the walk reaches, whatever its type, with the schema node it
  *  sits at — for a question about a slot rather than about its text. */
@@ -99,11 +100,14 @@ export function mapTextLeaves(
   // A node is read as the conjunction it is: its own keywords and every `allOf`
   // member, each with the document its references resolve against — so a
   // contract node typed by `x-telo-value-schema-from` (an `allOf` of references
-  // into the contract's own `$defs`) decodes what its reached types declare.
+  // into the contract's own `$defs`) decodes what its reached types declare. A
+  // node met again at one value says nothing more of it, which is what ends the
+  // reading of a schema recursing in place (refused where it is declared).
   const expand = (node: unknown, raw: Record<string, any>, base: Record<string, any>): SchemaPart[] => {
     const entered = resolveRefIn(raw, base, external);
     const selected = selectUnionBranch(entered.schema, node, entered.root, external);
     const here = resolveRefIn(selected, entered.root, external);
+    const met = new Set<object>([entered.schema, here.schema]);
     return (
       schemaConjuncts<SchemaPart>(
         here,
@@ -112,6 +116,8 @@ export function mapTextLeaves(
           if (!member || typeof member !== "object" || Array.isArray(member)) return undefined;
           const read = resolveRefIn(member as Record<string, any>, part.root, external);
           if (typeof read.schema.$ref === "string") return undefined;
+          if (met.has(read.schema)) return { schema: {}, root: read.root };
+          met.add(read.schema);
           const branch = selectUnionBranch(read.schema, node, read.root, external);
           return resolveRefIn(branch, read.root, external);
         },
@@ -125,7 +131,7 @@ export function mapTextLeaves(
     const slot = parts.find((part) => isValueTypeSlot(part.schema)) ?? parts[0]!;
 
     visit?.(slot.schema, node, pointer);
-    if (typeof node === "string") return leaf(slot.schema, node, pointer);
+    if (typeof node === "string") return leaf(slot.schema, node, pointer, slot.root);
     if (typeof node === "number" && numeric) return numeric(slot.schema, node);
     if (!node || typeof node !== "object") return node;
     if (parts.some((part) => part.schema["x-telo-ref"] !== undefined)) return node;

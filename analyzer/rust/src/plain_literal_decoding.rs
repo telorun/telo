@@ -3,55 +3,32 @@
 //! `substituteDecodedCelFields` in `../../nodejs/src/plain-literal-decoding.ts`.
 //! The walk is read-only — its one use is a question about each leaf (is this host
 //! path absolute? does it name what its slot says?) — and stops where Node's does,
-//! at a reference slot and at a tagged sentinel, choosing the same union branch.
-//!
-//! [`substitute_decoded_cel_fields`] stands every tag in for `null`, classed
-//! computed whatever its engine produces: Node's typed placeholders, which keep a
-//! produced stand-in's type finding and resolve a `!ref`, are not ported, so a
-//! finding only such a placeholder keeps goes unreported here rather than reported
-//! wrongly.
+//! at a reference slot and at a tagged sentinel, choosing the same union branch and reading
+//! each node as the conjunction it is, its `allOf` members beside its own keywords.
 
 use serde_json::Value;
-use telo_templating::{is_tagged_sentinel, tagged_sentinel_parts};
+use telo_templating::is_tagged_sentinel;
 use telorun_cel_value::CelValue;
 
-use crate::schema_compat::{collect_properties, resolve_ref_in, select_union_branch, ExternalSchemaResolver};
-use crate::stand_in_findings::{read_stand_in, StandIn, StandInClass, StandInReading, StandIns};
-use crate::value_type_defaults::decode_plain_literal_with;
+use crate::schema_compat::{substitute_cel_fields, ExternalSchemaResolver};
+use crate::stand_in_findings::StandIns;
+use crate::value_type_defaults::{decode_plain_literal_in, expand_for, item_parts, member_parts, slot_of, Part};
 
-/// `substituteDecodedCelFields`: `value` with each tag stood in for and every literal at an
-/// instance slot decoded, read against `schema` (`external` resolving a reference out of
-/// it), and the stand-ins by JSON Pointer.
-pub fn substitute_decoded_cel_fields(value: &Value, schema: &Value, external: &ExternalSchemaResolver<'_>) -> (CelValue, StandIns) {
+/// `substituteDecodedCelFields`: `value` as the kernel reads it at a site it decodes — its
+/// plain-encoded literals decoded, then each tag stood in for by a value of the type it will be —
+/// read against `schema`, whose own references resolve in `root` (itself when none is given),
+/// with the stand-ins by JSON Pointer.
+pub fn substitute_decoded_cel_fields<'s: 'a, 'a>(
+    value: &Value,
+    schema: &'a Value,
+    root: Option<&'a Value>,
+    external: Option<&ExternalSchemaResolver<'s>>,
+) -> (CelValue, StandIns) {
     let mut stand_ins = StandIns::new();
-    let substituted = substituted(value, "", &mut stand_ins);
-    (decode_plain_literal_with(&substituted, schema, external), stand_ins)
+    let decoded = decode_plain_literal_in(value, schema, root.unwrap_or(schema), external);
+    let substituted = substitute_cel_fields(&decoded, schema, root, external, &mut stand_ins);
+    (substituted, stand_ins)
 }
-
-fn substituted(value: &Value, pointer: &str, stand_ins: &mut StandIns) -> Value {
-    if tagged_sentinel_parts(value).is_some() {
-        let identity = match read_stand_in(value) {
-            Ok(Some(StandInReading::Value(resolved))) => return resolved,
-            Ok(Some(StandInReading::StandIn { stand_in, .. })) => stand_in.identity,
-            // A `!ref`, or a tag whose engine refuses its text, which is reported where it
-            // is compiled.
-            Ok(None) | Err(_) => None,
-        };
-        stand_ins.insert(pointer.to_string(), StandIn { class: StandInClass::Computed, identity });
-        return Value::Null;
-    }
-    match value {
-        Value::Array(items) => Value::Array(items.iter().enumerate().map(|(i, item)| substituted(item, &format!("{pointer}/{i}"), stand_ins)).collect()),
-        Value::Object(map) => Value::Object(
-            map.iter()
-                .map(|(key, item)| (key.clone(), substituted(item, &format!("{pointer}/{}", key.replace('~', "~0").replace('/', "~1")), stand_ins)))
-                .collect(),
-        ),
-        other => other.clone(),
-    }
-}
-
-const NOTHING: Value = Value::Null;
 
 /// Call `leaf` with every string under `value`, the schema node it sits at and
 /// its JSON Pointer from `value`'s root, stopping at the first error.
@@ -61,50 +38,50 @@ pub fn walk_text_leaves<'s, E>(
     leaf: &mut dyn FnMut(&Value, &str, &str) -> Result<(), E>,
     external: Option<&ExternalSchemaResolver<'s>>,
 ) -> Result<(), E> {
-    walk(value, schema, schema, "", leaf, external)
+    walk(value, &[Part::of(schema, schema)], "", &mut |slot, text, pointer, _| leaf(slot, text, pointer), external)
 }
 
-fn walk<'s: 'a, 'a, E>(
-    node: &Value,
-    raw: &'a Value,
-    root: &'a Value,
-    pointer: &str,
-    leaf: &mut dyn FnMut(&Value, &str, &str) -> Result<(), E>,
+/// [`walk_text_leaves`] over a value of a node of `root`, `leaf` told the document each slot's
+/// references resolve against too.
+pub(crate) fn walk_text_leaves_in<'s, E>(
+    value: &Value,
+    schema: &Value,
+    root: &Value,
+    leaf: &mut TextLeaf<'_, E>,
     external: Option<&ExternalSchemaResolver<'s>>,
 ) -> Result<(), E> {
-    let (entered, entered_root) = resolve_ref_in(raw, root, external);
-    let selected = select_union_branch(entered, node, entered_root, external);
-    let (here, root) = resolve_ref_in(&selected, entered_root, external);
+    walk(value, &[Part::of(schema, root)], "", leaf, external)
+}
 
+/// Told a text, the schema node it sits at, its JSON Pointer and the node's document.
+pub(crate) type TextLeaf<'f, E> = dyn FnMut(&Value, &str, &str, &Value) -> Result<(), E> + 'f;
+
+fn walk<E>(node: &Value, raw: &[Part<'_>], pointer: &str, leaf: &mut TextLeaf<'_, E>, external: Option<&ExternalSchemaResolver<'_>>) -> Result<(), E> {
+    if !matches!(node, Value::String(_) | Value::Array(_) | Value::Object(_)) {
+        return Ok(());
+    }
+    let parts: Vec<Part<'_>> = raw.iter().flat_map(|part| expand_for(node, part, external)).collect();
     if let Value::String(text) = node {
-        return leaf(here, text, pointer);
+        let slot = slot_of(&parts);
+        return leaf(&slot.schema, text, pointer, slot.root);
     }
-    if !node.is_array() && !node.is_object() {
+    if parts.iter().any(|part| part.schema.get("x-telo-ref").is_some()) || is_tagged_sentinel(node) {
         return Ok(());
     }
-    if here.get("x-telo-ref").is_some() || is_tagged_sentinel(node) {
-        return Ok(());
-    }
-    if let Value::Array(items) = node {
-        let (item, item_root) = resolve_ref_in(here.get("items").unwrap_or(&NOTHING), root, external);
-        for (i, child) in items.iter().enumerate() {
-            walk(child, item, item_root, &format!("{pointer}/{i}"), leaf, external)?;
+    match node {
+        Value::Array(items) => {
+            let each = item_parts(&parts);
+            items.iter().enumerate().try_for_each(|(i, child)| walk(child, &each, &format!("{pointer}/{i}"), leaf, external))
         }
-        return Ok(());
+        Value::Object(entries) => entries.iter().try_for_each(|(key, child)| {
+            let children = member_parts(&parts, key);
+            if children.is_empty() {
+                return Ok(());
+            }
+            walk(child, &children, &format!("{pointer}/{}", key.replace('~', "~0").replace('/', "~1")), leaf, external)
+        }),
+        _ => Ok(()),
     }
-    let Value::Object(entries) = node else {
-        return Ok(());
-    };
-    let properties = collect_properties(here);
-    let additional = here.get("additionalProperties").filter(|a| a.is_object());
-    for (key, child) in entries {
-        let Some(child_schema) = properties.get(key).or(additional) else {
-            continue;
-        };
-        let escaped = key.replace('~', "~0").replace('/', "~1");
-        walk(child, child_schema, root, &format!("{pointer}/{escaped}"), leaf, external)?;
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -170,5 +147,21 @@ mod tests {
         let found = leaves(&json!({ "k": "v" }), &schema);
         assert_eq!(found[0].2, json!({ "type": "string", "title": "any" }));
         assert!(leaves(&json!({ "k": "v" }), &json!({ "type": "object" })).is_empty());
+    }
+
+    /// What `substituteDecodedCelFields` answers: a literal at an instance slot decoded, one its
+    /// encoding does not read left as written, an expression a value of the slot's type.
+    #[test]
+    fn decodes_a_literal_before_its_expressions_are_stood_in_for() {
+        use telorun_cel_value::CelDuration;
+        let slot = json!({ "x-telo-type": "Telo.Duration" });
+        let schema = json!({ "properties": { "at": slot, "bad": slot, "after": slot } });
+        let written = json!({ "at": "2s", "bad": "nope", "after": telo_templating::make_tagged_sentinel("cel", "x") });
+        let (value, stand_ins) = substitute_decoded_cel_fields(&written, &schema, None, None);
+        let CelValue::Record(value) = value else { panic!("a record") };
+        let seconds = |seconds: i128| CelValue::Duration(CelDuration::from_total_nanos(seconds * 1_000_000_000).unwrap());
+        assert!(value.get("at") == Some(&seconds(2)) && value.get("after") == Some(&seconds(0)));
+        assert!(value.get("bad") == Some(&CelValue::String("nope".into())));
+        assert_eq!(stand_ins.keys().collect::<Vec<_>>(), ["/after"]);
     }
 }

@@ -8,9 +8,9 @@
 //! (`X_TELO_REF_INVALID_REST_INPUTS`), over a definition's schema, a slot admitting a task while
 //! declaring what the holder passes or what it does with the answer (`slotRoleProblems`), and the
 //! walk every slot reader reports along (`forEachRefSlotNode`). Of `validateRefSlotDeclarations` the argument map's
-//! default (`ARGUMENT_MAP_DEFAULT_INVALID`, `argument-map-default.ts`) has no twin here, nor do
+//! default (`ARGUMENT_MAP_DEFAULT_INVALID`, `argument-map-default.ts`) is owed to 3b-7b3;
 //! `untypedCallableSlotIssues` and the dynamic selector, which read the callable signatures and
-//! the call graph.
+//! the call graph, have no twin here.
 
 use std::collections::HashSet;
 

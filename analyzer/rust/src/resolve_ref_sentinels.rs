@@ -497,7 +497,7 @@ mod tests {
         }
         let aliases = AliasResolver::new();
         let by_module = IndexMap::new();
-        let library = LibraryNamedShapes { shapes: Vec::new(), expansion_ids: Default::default(), choice_identity_modules: Default::default() };
+        let library = LibraryNamedShapes { shapes: Vec::new(), expansion_ids: Default::default(), choice_identity_modules: Default::default(), replaced_ids: Default::default() };
         let shapes = NamedShapeReader::new(&defs, Vec::new(), library);
         let reach = DefinitionReferenceReach::new(&defs, &aliases, &by_module, &shapes);
         let mut resolution = list_resolution(&resources, &[], &NO_SCOPE_MEMBERS);

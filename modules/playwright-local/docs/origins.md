@@ -21,8 +21,6 @@ WebSockets (as `http` or `https`), frames, and every address a redirect leads to
 
 - An operation that leads the page itself to a refused origin fails with
   `ERR_PLAYWRIGHT_ORIGIN_REFUSED`, whose `data.origin` names it.
-- In `webkit`, a script that sends the page to another site does so only after the operation
-  running it has answered. The page still goes nowhere, but no operation reports it.
 - Anything else a page asks for there fails as if the network had, and the page goes on.
 - `http` and `https` are the only schemes an operation may navigate to, with or without
   rules.

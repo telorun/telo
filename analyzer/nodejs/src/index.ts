@@ -1078,6 +1078,7 @@ export type { TopologyRoleProblem } from "./validate-topology-roles.js";
 export { isWithinSlot, stepValueSlotPaths, stepValueSlots } from "./step-bodies.js";
 export { readDeprecation } from "./deprecation.js";
 export type { Deprecation } from "./deprecation.js";
+export { ARRAY_APPLICATOR_KEYWORDS_VERSION } from "./array-applicator-keywords.js";
 export {
   ANNOTATION_KEYWORDS,
   hostPathRelativeMessage,

@@ -1,0 +1,25 @@
+# A kind with a value-schema slot adds findings to what its schema refuses, never silences it: the same
+# mistake written as a standalone resource and inline in an unnamed step is reported at both.
+kind: Telo.Application
+metadata: { name: ValueSchemaApp, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Parcel }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-parcel?local_path=./rust#parcel"]
+schema:
+  type: object
+  required: [address]
+  properties:
+    address: { type: string }
+    contract: { x-telo-ref: { kind: Telo.Type, use: schema } }
+    values: { type: object, additionalProperties: true, x-telo-value-schema-from: contract }
+---
+kind: Self.Parcel
+metadata: { name: standalone }
+address: 3
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - invoke: { kind: Self.Parcel, address: 3 }

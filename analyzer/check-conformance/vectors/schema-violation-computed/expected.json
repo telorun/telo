@@ -1,0 +1,71 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Parcel (ComputedApp.Parcel)/text: /size matches no alternative — expected a integer, or a boolean",
+      "data": {
+        "resource": {
+          "kind": "Self.Parcel",
+          "name": "text"
+        },
+        "filePath": "telo.yaml",
+        "path": "size",
+        "quotedPlace": [
+          {
+            "before": "Self.Parcel (ComputedApp.Parcel)/text: ",
+            "after": " matches no alternative — expected a integer, or a boolean",
+            "place": "size",
+            "from": 0,
+            "path": "size"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 26,
+          "character": 19
+        },
+        "end": {
+          "line": 26,
+          "character": 33
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Parcel (ComputedApp.Parcel)/text: /weight must be integer",
+      "data": {
+        "resource": {
+          "kind": "Self.Parcel",
+          "name": "text"
+        },
+        "filePath": "telo.yaml",
+        "path": "weight",
+        "quotedPlace": [
+          {
+            "before": "Self.Parcel (ComputedApp.Parcel)/text: ",
+            "after": " must be integer",
+            "place": "weight",
+            "from": 0,
+            "path": "weight"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 24,
+          "character": 21
+        },
+        "end": {
+          "line": 24,
+          "character": 35
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Self.Parcel (ComputedApp.Parcel)/text: /weight must be integer\n  [SCHEMA_VIOLATION] Self.Parcel (ComputedApp.Parcel)/text: /size matches no alternative — expected a integer, or a boolean"
+}

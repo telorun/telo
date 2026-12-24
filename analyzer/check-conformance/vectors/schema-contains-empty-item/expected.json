@@ -1,0 +1,38 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Rota (ContainsApp.Rota)/week: /shifts/1 must contain at least 1 valid item(s)",
+      "data": {
+        "resource": {
+          "kind": "Self.Rota",
+          "name": "week"
+        },
+        "filePath": "telo.yaml",
+        "path": "shifts[1]",
+        "quotedPlace": [
+          {
+            "before": "Self.Rota (ContainsApp.Rota)/week: ",
+            "after": " must contain at least 1 valid item(s)",
+            "place": "shifts[1]",
+            "from": 0,
+            "path": "shifts[1]"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 15,
+          "character": 17
+        },
+        "end": {
+          "line": 15,
+          "character": 19
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Self.Rota (ContainsApp.Rota)/week: /shifts/1 must contain at least 1 valid item(s)"
+}

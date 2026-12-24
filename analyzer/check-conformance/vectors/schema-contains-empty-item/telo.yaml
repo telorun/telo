@@ -1,0 +1,20 @@
+# `contains` beneath a list of lists: an empty inner list holds no matching item, whatever
+# the lists before it held.
+kind: Telo.Application
+metadata: { name: ContainsApp, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Rota }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-rota?local_path=./rust#rota"]
+schema:
+  type: object
+  properties: { shifts: { type: array, items: { type: array, contains: { const: lead } } } }
+---
+kind: Self.Rota
+metadata: { name: week }
+shifts: [[lead], []]
+---
+kind: Self.Rota
+metadata: { name: day }
+shifts: [[lead], [guest, lead]]

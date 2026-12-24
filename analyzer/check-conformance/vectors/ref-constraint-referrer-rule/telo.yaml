@@ -1,0 +1,21 @@
+# A referrer rule whose `referrer:` filter, or a kind of its `kinds:`, names nothing leaves the rule inert.
+kind: Telo.Application
+metadata: { name: Slots }
+---
+kind: Telo.Definition
+metadata: { name: Ruled }
+extends: Telo.Type
+schema:
+  type: object
+  properties:
+    store: { x-telo-ref: { kind: Self.Ruled, use: dependency } }
+  x-telo-referrer-rules:
+    - referrer: Nowhere.Panel
+      condition: !cel "true"
+      code: RULE_ONE
+      message: one.
+    - referrer: Self.Ruled
+      condition: !cel "satisfies(referrer, kinds.listed)"
+      code: RULE_TWO
+      message: two.
+      kinds: { listed: Nowhere.Thing }

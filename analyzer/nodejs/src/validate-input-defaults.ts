@@ -1,12 +1,13 @@
 import { isTaggedSentinel } from "@telorun/templating";
-import type { ResourceManifest } from "@telorun/sdk";
+import type { ConcretePathKey, ResourceManifest } from "@telorun/sdk";
 import type { AliasResolver } from "./alias-resolver.js";
 import { hostAnchorFor } from "./host-path-slot.js";
 import { declaringModuleScope } from "./module-alias-scope.js";
 import { decodePlainLiterals, mapTextLeaves } from "./plain-literal-decoding.js";
 import { residualEntrySchema } from "./residual-schema.js";
 import { canonicalShapeSchema, withCanonicalRefSentinels } from "./resolve-schema-type-refs.js";
-import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage, validateAgainstSchemaWithShapes } from "./schema-validation.js";
+import type { SchemaPart } from "./schema-defaults.js";
+import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage, validateAgainstSchemaWithShapes, type FilledDefault } from "./schema-validation.js";
 import { valueTypeRefusalCode } from "./schema-error-report.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { printedKindOf } from "./kind-spelling.js";
@@ -32,8 +33,8 @@ export function canonicalInModule(schema: Schema, module: string, scope: InputDe
 
 const SOURCE = "telo-analyzer";
 
-/** Stands in for a relative host path, which is anchored rather than refused
- *  here — the relative-default rules live in `validate-host-path-defaults.ts`. */
+/** Stands in for a relative host path that is no finding here: one the host anchors,
+ *  or one reported where it is written (`validate-host-path-defaults.ts`). */
 const ANCHORED = "/";
 
 /**
@@ -44,7 +45,14 @@ const ANCHORED = "/";
  * Either is read the way the kernel reads it: decoded through each instance
  * type's plain encoding — an Application binding's default as host TEXT's
  * stand-in against the residual schema, a Library's as what the import site
- * builds when its importer supplies nothing, against the rest of its entry.
+ * builds when its importer supplies nothing, against the rest of its entry —
+ * and every default the schema declares beneath it filled before it is judged.
+ * One that fills itself again without end is `SCHEMA_NESTING_EXCEEDED`.
+ *
+ * An Application's own literal is anchored where the application runs, so a
+ * relative host path in it is no finding. Any other relative host path is one:
+ * here, unless `reported` answers it as reported at the default holding it — the
+ * library's own entry, or the named shape whose default filled it.
  *
  * A named shape an entry references is read as the kernel reads it: by its
  * canonical id, resolved in the declaring module's scope, through `shapeOf` —
@@ -56,6 +64,7 @@ export function validateInputDefaults(
   manifests: readonly ResourceManifest[],
   scope: InputDefaultsScope,
   shapeOf: (id: string) => Schema | undefined,
+  reported: (part: SchemaPart, shape: string | undefined) => readonly { readonly keys: readonly ConcretePathKey[] }[],
 ): AnalysisDiagnostic[] {
   const out: AnalysisDiagnostic[] = [];
   for (const manifest of manifests) {
@@ -76,18 +85,22 @@ export function validateInputDefaults(
         const binding = "env" in entry || "arg" in entry;
         const { default: fallback, ...rest } = entry;
         const schema = canonicalInModule(binding ? residualEntrySchema(entry) : rest, name, scope);
-        const value = mapTextLeaves(
-          decodePlainLiterals(structuredClone(fallback), schema, shapeOf),
-          schema,
-          (slot, text) => (hostAnchorFor(slot, text) !== undefined ? ANCHORED : text),
-          shapeOf,
-        );
+        const library = manifest.kind === "Telo.Library";
+        const decoded = decodePlainLiterals(structuredClone(fallback), schema, shapeOf);
+        const value = library
+          ? decoded
+          : mapTextLeaves(decoded, schema, (slot, text) => (hostAnchorFor(slot, text) !== undefined ? ANCHORED : text), shapeOf);
         const at = {
           resource: { kind: manifest.kind, name },
           filePath: typeof metadata.source === "string" ? metadata.source : undefined,
           path: `${block}.${key}.default`,
         };
-        const outcome = validateAgainstSchemaWithShapes(value, schema, shapeOf);
+        const own: FilledDefault = { keys: [], part: { schema: { ...schema, default: fallback }, root: schema }, shape: undefined };
+        const outcome = validateAgainstSchemaWithShapes(value, schema, shapeOf, (filled) =>
+          [own, ...filled]
+            .filter(({ shape }) => shape !== undefined || library)
+            .flatMap(({ keys, part, shape }) => reported(part, shape).map((relative) => ({ keys: [...keys, ...relative.keys], value: ANCHORED }))),
+        );
         if (!outcome.finished) {
           out.push({
             severity: DiagnosticSeverity.Error,

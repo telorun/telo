@@ -1,0 +1,31 @@
+# A kind extending another without `base:` keeps its parent's required member on its
+# own surface: a resource leaving it out is told which kind it comes from.
+kind: Telo.Application
+metadata: { name: InheritedApp, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Parcel }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-parcel?local_path=./rust#parcel"]
+schema:
+  type: object
+  required: [address]
+  properties: { address: { type: string } }
+---
+kind: Telo.Definition
+metadata: { name: Letter }
+extends: Self.Parcel
+schema:
+  type: object
+  required: [paper]
+  properties: { paper: { type: string } }
+---
+kind: Self.Letter
+metadata: { name: letter }
+---
+# This kind redeclares the parent's required field through a shared fragment, so the missing
+# field is its own, and its closed schema wins over the parent's open one.
+kind: Telo.TextTranslations
+metadata: { name: polish }
+texts: []
+stamp: red

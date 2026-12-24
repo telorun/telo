@@ -37,6 +37,10 @@ pub fn import_reach(graph: &LoadedGraph) -> ImportReach {
     let root = module_identity_of(graph, &graph.root_source);
     let mut by_owner: HashMap<&str, Vec<&str>> = HashMap::new();
     for (file, aliases) in &graph.import_edges {
+        // A version reconciliation replaced has its winner's identity, whose imports are its own.
+        if graph.overrides.contains_key(file) {
+            continue;
+        }
         let Some(owner) = module_identity_of(graph, file) else { continue };
         for edge in aliases.values() {
             by_owner.entry(owner).or_default().push(&edge.target_module);

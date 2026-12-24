@@ -8,6 +8,7 @@ import { BUILTIN_VOCABULARY_NOT_A_MODULE } from "../builtin-vocabulary.js";
 import { type DeclaredDefinition } from "../declared-definition.js";
 import { type ResourceManifest } from "@telorun/sdk";
 import { computeSuggestKind } from "../kind-suggest.js";
+import { loadedLibraryDocument } from "../module-documents.js";
 import { quoteKind, quoteKindFor, quotedKindOf, printedModuleName } from "../kind-spelling.js";
 import { readDeprecation } from "../deprecation.js";
 import { removedKindReason, undeclaredKindMessage } from "../undeclared-kind.js";
@@ -48,9 +49,7 @@ export function declarationKindFindings(world: OwnCheckWorld, m: ResourceManifes
         data: { resource, filePath, path: "kind" },
       });
     case "undeclared": {
-      const libraryDoc = world.moduleDocuments
-        .find((doc) => doc.module === declared.module)
-        ?.manifests.find((doc) => doc.kind === "Telo.Library");
+      const libraryDoc = loadedLibraryDocument(world.moduleDocuments, declared.module);
       return found({
         severity: DiagnosticSeverity.Error,
         code: "UNDEFINED_KIND",

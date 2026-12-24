@@ -37,7 +37,7 @@ use telo_analyzer::resolve_ref_sentinels::{as_resolved_ref, ReferenceUnread, Unr
 use telo_analyzer::value_schema_walk::{render_value_path, PathSegment};
 
 use crate::controllers::module::import_controller::import_spec;
-use crate::controllers::module::module_references::{resolve_module_references, ReferenceWorld};
+use crate::controllers::module::module_references::{resolve_module_references, ModuleReach, ReferenceWorld};
 
 /// The built-in document a need type is declared with.
 const NEED_TYPE: &str = "Telo.NeedType";
@@ -184,7 +184,8 @@ pub fn load_module(
 
     read_reference_forms(&context, &mut documents, role)?;
     resolve_declared_kinds(&context, &documents)?;
-    let unread = resolve_module_references(&context, references, &mut documents);
+    let reach = ModuleReach::of(&context, references);
+    let unread = resolve_module_references(&context, &reach, &mut documents);
     reject_leftover_references(&context, &documents, &unread)?;
 
     let mut includes = IncludeCache::new();
@@ -225,7 +226,7 @@ pub fn load_module(
         }
         let name = resource_name(document, declared_in)?;
         let definition = resolve_resource_kind(&context, &kind, name)?;
-        let instance = create_resource(definition, document, name, &context.source, &env.controllers)?;
+        let instance = create_resource(definition, document, name, &context.source, &env.controllers, &reach)?;
         context.resources.set_resource(instance);
     }
 

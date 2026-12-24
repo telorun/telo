@@ -1,0 +1,16 @@
+# A named shape whose property defaults to a relative host path, filled into an input whose own
+# default leaves it out: reported once, where the shape writes it, and nothing at the input.
+kind: Telo.Application
+metadata: { name: SiteApp, version: 1.0.0 }
+variables:
+  site: { env: SITE, type: object, $ref: "telo://Self/Site", default: {} }
+---
+kind: Telo.JsonSchema
+metadata: { name: Site }
+schema:
+  type: object
+  properties: { root: { type: string, x-telo-type: Telo.HostPath, default: ./site } }
+---
+kind: Telo.Value
+metadata: { name: root }
+value: !cel "variables.site.root"

@@ -17,7 +17,14 @@ import { substituteDecodedCelFields } from "./plain-literal-decoding.js";
 import { withContractDefaults } from "./invocation-contract.js";
 import { schemaDefaults, type SchemaPart } from "./schema-defaults.js";
 import { currentCarveContext, isReachedBoundary, reachBoundary } from "./schema-carve.js";
-import { judgeWithoutShapes, validateAgainstSchema, type SchemaValidationOutcome } from "./schema-validation.js";
+import {
+  isValidationOverflow,
+  judgeWithoutShapes,
+  validateAgainstSchema,
+  VALIDATION_UNFINISHED,
+  type SchemaValidationOutcome,
+  type ValidationUnfinished,
+} from "./schema-validation.js";
 import type { StandIns } from "./stand-in-findings.js";
 import type { OwnValuePositions } from "./value-depth.js";
 import {
@@ -42,6 +49,9 @@ export interface SchemaJudgeRegistry extends SchemaComparisonLookup {
   ): SchemaValidationOutcome;
   validateWithRefs(data: unknown, schema: Record<string, any>, standIns?: StandIns): SchemaValidationOutcome<string>;
   schemaCompileError(schema: Record<string, any>): string | undefined;
+  /** Whether a value is validated against `schema`: neither refused by the compiler nor
+   *  recursing in place, each reported at its declaration. */
+  validatesAgainst(schema: Record<string, any>): boolean;
 }
 
 /** A value as a comparison prepared it: the data validated, the stand-ins its
@@ -50,11 +60,27 @@ export interface PreparedValue {
   readonly data: unknown;
   readonly standIns: StandIns | undefined;
   readonly filled: string[];
+  /** Set where preparing it could not finish — a default whose own members fill it
+   *  again nests without end — and `data` is the value as written. */
+  readonly unfinished?: ValidationUnfinished;
 }
 
 /** `comparison`'s value prepared as it declares: substituted, decoded and
  *  filled, with the stand-ins recorded and each path a default filled. */
 export function prepared(
+  comparison: ValueComparison,
+  schema: Record<string, any>,
+  registry: SchemaComparisonLookup,
+): PreparedValue {
+  try {
+    return finishedPreparation(comparison, schema, registry);
+  } catch (error) {
+    if (!isValidationOverflow(error)) throw error;
+    return { data: comparison.value, standIns: undefined, filled: [], unfinished: VALIDATION_UNFINISHED };
+  }
+}
+
+function finishedPreparation(
   comparison: ValueComparison,
   schema: Record<string, any>,
   registry: SchemaComparisonLookup,
@@ -155,7 +181,9 @@ export function judgePrepared(
   value: PreparedValue,
   registry: SchemaJudgeRegistry,
 ): ComparisonVerdict {
-  const { data, standIns, filled } = value;
+  const { data, standIns, filled, unfinished } = value;
+  // A schema nothing is validated against is its declaration's finding.
+  if (unfinished) return registry.validatesAgainst(schema) ? { verdict: "unfinished", unfinished } : { verdict: "accepts", filled };
   if (comparison.uncompiled === "refuses") {
     const outcome = registry.validateWithRefs(data, schema, standIns);
     if (!outcome.finished) return { verdict: "unfinished", unfinished: outcome };

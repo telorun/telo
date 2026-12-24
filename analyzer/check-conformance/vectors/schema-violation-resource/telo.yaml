@@ -1,0 +1,29 @@
+# A resource held to its kind's own schema: a required member missing, one of the
+# wrong type, one the closed schema does not declare and a text no duration reads.
+kind: Telo.Application
+metadata: { name: OwnSchemaApp, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Parcel }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-parcel?local_path=./rust#parcel"]
+schema:
+  type: object
+  required: [address]
+  additionalProperties: false
+  properties:
+    address: { type: string }
+    weight: { type: integer, minimum: 1 }
+    delay: { x-telo-type: Telo.Duration }
+---
+kind: Self.Parcel
+metadata: { name: parcel }
+weight: heavy
+delay: soon
+stamp: 1
+---
+kind: Self.Parcel
+metadata: { name: sent }
+address: here
+weight: 2
+delay: 5s

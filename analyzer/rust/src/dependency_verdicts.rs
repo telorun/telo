@@ -9,7 +9,12 @@
 //! ([`DependencyVerdictMemo`]) and through a host-supplied store ([`DependencyVerdictStore`]), in
 //! Node's format and keyed by Node's key function over what this build reads — no host
 //! versions or children. It touches no filesystem.
+//!
+//! An editable library writing a choice or a repeat is judged per configuration by Node, and by
+//! its own verdict here only in part (3e-19). A re-report of a defect written in one that no
+//! verdict confirms is not reported: Node reports it at the library's own line, or not at all.
 
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
 use indexmap::IndexMap;
@@ -26,6 +31,7 @@ use crate::loaded_types::LoadedGraph;
 use crate::metadata_stamp_refusals::metadata_stamp_diagnostics;
 use crate::module_identity::module_identity_of;
 use crate::module_file_existence::{found_children_of, found_entry_of, FOUND_HEAD};
+use crate::named_shape_reading::holds_expansion;
 use crate::module_origin::{module_origins, reached_module_sources, ModuleOrigin};
 use crate::reaching_import::{import_anchored_diagnostic, import_reach, ReachingImport};
 use crate::requires_block::object_keys;
@@ -121,6 +127,9 @@ pub struct DependencyAnalysis {
     /// Every library's findings as the application reports them, in load order.
     pub diagnostics: Vec<AnalysisDiagnostic>,
     pub verdicts: Vec<DependencyVerdictRecord>,
+    /// The files of each editable library whose own verdict is partial: one writing a choice or a
+    /// repeat.
+    partial_files: HashSet<String>,
 }
 
 /// Whether a rule ran is decided by the instances of the whole application, which the
@@ -206,6 +215,13 @@ pub fn analyze_dependencies(graph: &LoadedGraph, options: &DependencyAnalysisOpt
             diagnostics,
         });
     }
+    let partial_files: HashSet<String> = verdicts
+        .iter()
+        .filter(|record| record.origin == ModuleOrigin::Editable)
+        .map(|record| &graph.modules[&record.source])
+        .filter(|module| module.files().flat_map(|file| file.documents()).any(holds_expansion))
+        .flat_map(|module| module.files().map(|file| file.source.clone()))
+        .collect();
     // A library's finding about a library it imports, which that library's own verdict reports
     // as the same defect, is that library's to report.
     let settled: Vec<DependencyVerdictRecord> = verdicts
@@ -218,10 +234,11 @@ pub fn analyze_dependencies(graph: &LoadedGraph, options: &DependencyAnalysisOpt
                 .filter(|(other, _)| *other != index)
                 .flat_map(|(_, other)| other.diagnostics.iter().cloned())
                 .collect();
-            DependencyVerdictRecord { diagnostics: without_covered(&record.diagnostics, &coverers), ..record.clone() }
+            let diagnostics = without_unconfirmed(without_covered(&record.diagnostics, &coverers), &partial_files);
+            DependencyVerdictRecord { diagnostics, ..record.clone() }
         })
         .collect();
-    DependencyAnalysis { diagnostics: settled.iter().flat_map(|v| v.diagnostics.iter().cloned()).collect(), verdicts: settled }
+    DependencyAnalysis { diagnostics: settled.iter().flat_map(|v| v.diagnostics.iter().cloned()).collect(), verdicts: settled, partial_files }
 }
 
 /// `findings` minus each re-report — a finding carrying `data.writtenAt`, made at an import
@@ -252,6 +269,15 @@ fn without_covered(findings: &[AnalysisDiagnostic], coverers: &[AnalysisDiagnost
         .collect()
 }
 
+/// `findings`, none of them covered, without each re-report of a defect written in `partial_files`.
+fn without_unconfirmed(mut findings: Vec<AnalysisDiagnostic>, partial_files: &HashSet<String>) -> Vec<AnalysisDiagnostic> {
+    findings.retain(|d| {
+        let written = d.data.as_ref().and_then(|data| data.written_at.as_ref()).and_then(|at| at.file_path.as_ref());
+        !written.is_some_and(|file| partial_files.contains(file))
+    });
+    findings
+}
+
 fn is_re_report(d: &AnalysisDiagnostic) -> bool {
     d.data.as_ref().is_some_and(|data| data.written_at.is_some())
 }
@@ -263,13 +289,13 @@ fn severity_rank(d: &AnalysisDiagnostic) -> u8 {
 
 /// The entry's assembled findings minus each one a library's verdict, as folded, reports as
 /// the same defect at least as severely, so each defect is reported once, at the library's
-/// lines. An artifact's warning never covers an entry error: that one is a refusal of the
+/// lines, and minus each one no partial verdict confirms. An artifact's warning never covers an entry error: that one is a refusal of the
 /// entry's own.
 pub fn without_covered_dependency_findings(
     entry_diagnostics: &[AnalysisDiagnostic],
     dependencies: &DependencyAnalysis,
 ) -> Vec<AnalysisDiagnostic> {
-    without_covered(entry_diagnostics, &dependencies.diagnostics)
+    without_unconfirmed(without_covered(entry_diagnostics, &dependencies.diagnostics), &dependencies.partial_files)
 }
 
 /// Every library's findings as reported, minus each of an artifact's warnings at an import
@@ -484,6 +510,21 @@ mod tests {
             places(&analysis.diagnostics),
             [("EXTENDS_NOT_DECLARABLE".to_string(), error, "/app/lib/telo.yaml".to_string(), "extends".to_string())]
         );
+    }
+
+    /// A library writing a choice is judged by its own verdict only in part, so what the entry finds
+    /// in it and that verdict does not confirm is not reported at the import.
+    #[test]
+    fn reports_no_finding_about_a_partly_judged_library_its_verdict_does_not_confirm() {
+        let library = |value: &str| format!("kind: Telo.Library\nmetadata: {{ name: Lib }}\nvariables: {{ wide: {{ type: boolean, default: true }} }}\n---\nkind: Telo.Value\nmetadata: {{ name: chosen }}\nvalue: {value}\n---\nkind: Telo.Sequence\nmetadata: {{ name: main }}\nsteps: []\nwith: [{{ kind: Telo.Definition, metadata: {{ name: Inner }}, extends: Telo.Nope }}]\n");
+        let reported = |value: &str| {
+            let graph = graph(&[("/app/telo.yaml", &app("./lib")), ("/app/lib/telo.yaml", &library(value))]);
+            let analysis = crate::graph_analysis::analyze_loaded_graph(&graph, &options(None, None));
+            places(&analysis.diagnostics).into_iter().map(|(code, _, file, path)| (code, file, path)).collect::<Vec<_>>()
+        };
+        let own_line = ("EXTENDS_UNKNOWN_TARGET".to_string(), "/app/lib/telo.yaml".to_string(), "with[0].extends".to_string());
+        assert_eq!(reported("1"), [own_line]);
+        assert_eq!(reported("!if { if: !cel 'variables.wide', then: 1, else: 2 }"), []);
     }
 
     #[test]

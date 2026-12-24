@@ -1,0 +1,104 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Parcel (NestedApp.Parcel)/parcel: /next/address must be string",
+      "data": {
+        "resource": {
+          "kind": "Self.Parcel",
+          "name": "parcel"
+        },
+        "filePath": "telo.yaml",
+        "path": "next.address",
+        "quotedPlace": [
+          {
+            "before": "Self.Parcel (NestedApp.Parcel)/parcel: ",
+            "after": " must be string",
+            "place": "next.address",
+            "from": 0,
+            "path": "next.address"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 19,
+          "character": 36
+        },
+        "end": {
+          "line": 19,
+          "character": 37
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: /steps/0/invoke/address must be string",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0].invoke.address",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: ",
+            "after": " must be string",
+            "place": "steps[0].invoke.address",
+            "from": 0,
+            "path": "steps[0].invoke.address"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 28,
+          "character": 42
+        },
+        "end": {
+          "line": 28,
+          "character": 43
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Parcel (NestedApp.Parcel)/member: / is missing required property 'address'",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "with[0].address",
+        "quotedPlace": [
+          {
+            "before": "Self.Parcel (NestedApp.Parcel)/member: ",
+            "after": " is missing required property 'address'",
+            "place": "with[0]",
+            "from": 2,
+            "path": "with[0].address"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 24,
+          "character": 4
+        },
+        "end": {
+          "line": 26,
+          "character": 0
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Self.Parcel (NestedApp.Parcel)/parcel: /next/address must be string\n  [SCHEMA_VIOLATION] Self.Parcel (NestedApp.Parcel)/member: / is missing required property 'address'\n  [SCHEMA_VIOLATION] Telo.Sequence/main: /steps/0/invoke/address must be string"
+}

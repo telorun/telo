@@ -1,0 +1,30 @@
+# A CEL-free `base:` value violating the parent field's schema, at the top and in a nested object.
+kind: Telo.Application
+metadata: { name: BaseApp, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Parcel }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-parcel?local_path=./rust#parcel"]
+schema:
+  type: object
+  additionalProperties: false
+  required: [address, weight]
+  properties:
+    address: { type: string }
+    weight: { type: integer }
+    config:
+      type: object
+      required: [mode]
+      properties:
+        mode: { type: string }
+        level: { type: integer }
+---
+kind: Telo.Definition
+metadata: { name: Mismatch }
+extends: Self.Parcel
+base:
+  address: 4
+  weight: heavy
+  config: { mode: 1 }
+schema: { type: object }

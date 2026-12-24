@@ -1,0 +1,25 @@
+# An evaluation environment held to its built-in kind: it names only libraries and versions
+# that exist, declares no name the kernel binds, and declares the clock as the shared fragment.
+kind: Telo.Application
+metadata: { name: EnvironmentApp, version: 1.0.0 }
+---
+kind: Telo.CelEnvironment
+metadata: { name: Accepted }
+libraries: { json: 1 }
+context:
+  type: object
+  properties:
+    clock: { $ref: "telo://manifest#/$defs/Clock" }
+    locale: { $ref: "telo://manifest#/$defs/Locale" }
+---
+kind: Telo.CelEnvironment
+metadata: { name: OwnClock }
+context: { type: object, properties: { clock: { type: object } } }
+---
+kind: Telo.CelEnvironment
+metadata: { name: KernelName }
+context: { type: object, properties: { secrets: { type: object } } }
+---
+kind: Telo.CelEnvironment
+metadata: { name: UnknownLibrary }
+libraries: { acme: 1 }

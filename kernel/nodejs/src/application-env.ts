@@ -20,6 +20,8 @@ import {
   membersSlotOf,
   decodePlainLiterals,
   quoteKind,
+  schemaNestingExceededSentence,
+  unfinishedValidationOf,
   type KindSpelling,
 } from "@telorun/analyzer";
 import type {
@@ -1505,6 +1507,8 @@ function validateResidual(
     validator.compile(residual as any).validate(value);
     return null;
   } catch (e) {
+    const unfinished = unfinishedValidationOf(e);
+    if (unfinished) return schemaNestingExceededSentence("the value", unfinished);
     const msg = e instanceof Error ? e.message : String(e);
     // Strip SchemaValidator's "Invalid value passed: <JSON>. Error: " prefix
     // so the JSON-stringified value (which can be secret material for entries

@@ -1,0 +1,17 @@
+# A default whose own member takes it again nests without end, which is no in-place cycle: it
+# descends into the value each time. The resource it fills cannot be validated.
+kind: Telo.Application
+metadata: { name: GrowingApp, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Growing }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-growing?local_path=./rust#growing"]
+schema:
+  type: object
+  allOf:
+    - { properties: { a: { default: {} } } }
+    - { properties: { a: { $ref: "#" } } }
+---
+kind: Self.Growing
+metadata: { name: growing }

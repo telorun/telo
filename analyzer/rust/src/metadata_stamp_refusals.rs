@@ -1,8 +1,8 @@
 //! The refusal of every loader stamp an author wrote, over the loaded graph. Mirrors
 //! `metadataStampDiagnostics` in `../../nodejs/src/metadata-stamp-refusals.ts` for the
 //! top-level documents of each module's files; a nested declaration's stamp and a scoped
-//! `Telo.Import`'s have no twin, since this analyzer has no nested judge and this loader
-//! walks no scoped import.
+//! `Telo.Import`'s have no twin: Node judges the first over every option, which is owed to
+//! 3e-19 with the choices, and this loader walks no scoped import (3b-7c).
 
 use std::collections::{HashSet, VecDeque};
 

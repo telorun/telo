@@ -4,8 +4,14 @@
 //!
 //! A default is read the way the kernel reads it: decoded through each instance type's
 //! plain encoding — an Application binding's default against the residual schema, a
-//! Library's against the rest of its entry — with a host path standing as the anchor it is
-//! resolved against. Entry-module-scoped: a dependency's inputs are its author's to fix.
+//! Library's against the rest of its entry — and every default the schema declares beneath it
+//! filled before it is judged. One that fills itself again without end is
+//! `SCHEMA_NESTING_EXCEEDED`. Entry-module-scoped: a dependency's inputs are its author's to fix.
+//!
+//! An Application's own literal is anchored where the application runs, so a relative host path
+//! in it is no finding. Any other relative host path is one: here, unless it is reported at the
+//! default holding it — the library's own entry, or the named shape whose default filled it
+//! (`validate_host_path_defaults::reported_host_paths`).
 //!
 //! A named shape an entry references is read by its canonical id, the entry made canonical in
 //! the declaring module first, through `shape_of` — the plain shape reader's class of it
@@ -17,17 +23,22 @@ use std::collections::HashSet;
 use indexmap::IndexMap;
 use serde_json::Value;
 use telo_templating::is_tagged_sentinel;
+use telorun_cel_value::CelValue;
+use telorun_sdk_core::manifest_path::ConcretePathKey;
 
 use crate::alias_resolver::AliasResolver;
 use crate::host_path_slot::host_anchor_for;
-use crate::manifest_navigation::resolve_schema_pointer;
 use crate::module_alias_scope::declaring_module_scope;
+use crate::named_shape_reader::NamedShapeReader;
 use crate::plain_literal_decoding::walk_text_leaves;
 use crate::residual_schema::residual_entry_schema;
 use crate::resolve_schema_type_refs::canonical_named_shape_schema;
 use crate::schema_error_report::value_type_refusal_code;
-use crate::schema_validation::{schema_nesting_exceeded_message, validate_against_schema_with_shapes, ValidationUnfinished, SCHEMA_NESTING_EXCEEDED};
+use crate::schema_defaults::SchemaPart;
+use crate::schema_reference::ReachedShapes;
+use crate::schema_validation::{schema_nesting_exceeded_message, validate_against_schema_with_shapes, FilledDefault, ValidationUnfinished, SCHEMA_NESTING_EXCEEDED};
 use crate::types::{AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
+use crate::validate_host_path_defaults::reported_host_paths;
 use crate::validate_requires::SourcedDocument;
 use crate::value_type_defaults::decode_plain_literal_with;
 use crate::kind_spelling::printed_kind_in;
@@ -48,7 +59,8 @@ pub fn canonical_in_module(schema: &Value, module: &str, scope: &InputDefaultsSc
 const APPLICATION: &str = "Telo.Application";
 const LIBRARY: &str = "Telo.Library";
 
-/// Stands in for a host path, which is anchored rather than refused here.
+/// Stands in for a relative host path that is no finding here: one the host anchors, or one
+/// reported where it is written.
 const ANCHORED: &str = "/";
 
 fn holds_tag(value: &Value) -> bool {
@@ -86,54 +98,11 @@ fn anchored<'s>(fallback: &Value, schema: &'s Value, external: &crate::schema_co
     out
 }
 
-/// Each shape a schema reaches by canonical id, read once through `shape_of`, for the decoding's
-/// references: the node a reference names, in its shape.
-struct ReachedShapes {
-    shapes: IndexMap<String, Option<Value>>,
-}
-
-impl ReachedShapes {
-    fn of(schema: &Value, shape_of: &dyn Fn(&str) -> Option<Value>) -> Self {
-        fn visit(node: &Value, shape_of: &dyn Fn(&str) -> Option<Value>, shapes: &mut IndexMap<String, Option<Value>>) {
-            match node {
-                Value::Array(items) => items.iter().for_each(|item| visit(item, shape_of, shapes)),
-                Value::Object(map) => {
-                    for (key, value) in map {
-                        if key != "$ref" {
-                            if !key.starts_with("x-telo-") {
-                                visit(value, shape_of, shapes);
-                            }
-                            continue;
-                        }
-                        let Some(id) = value.as_str().and_then(|reference| reference.split('#').next()) else { continue };
-                        if telorun_sdk_core::parse_canonical_type_schema_id(id).is_none() || shapes.contains_key(id) {
-                            continue;
-                        }
-                        let shape = shape_of(id);
-                        shapes.insert(id.to_string(), shape.clone());
-                        if let Some(shape) = shape {
-                            visit(&shape, shape_of, shapes);
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-        let mut shapes = IndexMap::new();
-        visit(schema, shape_of, &mut shapes);
-        ReachedShapes { shapes }
-    }
-
-    fn resolve(&self, reference: &str) -> Option<&Value> {
-        let (id, pointer) = reference.split_once('#').map(|(id, pointer)| (id, format!("#{pointer}"))).unwrap_or((reference, "#".to_string()));
-        resolve_schema_pointer(self.shapes.get(id)?.as_ref()?, &pointer)
-    }
-}
-
 pub fn validate_input_defaults(
     documents: &[SourcedDocument],
     root_modules: &HashSet<String>,
     scope: &InputDefaultsScope,
+    shapes: &NamedShapeReader,
     shape_of: &dyn Fn(&str) -> Option<Value>,
 ) -> Vec<AnalysisDiagnostic> {
     let mut out = Vec::new();
@@ -158,7 +127,8 @@ pub fn validate_input_defaults(
                 // `default: null` declares that the input may be absent, whatever its type;
                 // a default holding a tag is never read as a value.
                 let Some(fallback) = entry.get("default").filter(|d| !d.is_null() && !holds_tag(d)) else { continue };
-                let written = if entry.contains_key("env") || entry.contains_key("arg") {
+                let binding = entry.contains_key("env") || entry.contains_key("arg");
+                let written = if binding {
                     residual_entry_schema(raw)
                 } else {
                     let mut rest = entry.clone();
@@ -167,10 +137,24 @@ pub fn validate_input_defaults(
                 };
                 let schema = canonical_in_module(&written, name, scope);
                 let reached = ReachedShapes::of(&schema, shape_of);
-                let external = |reference: &str| reached.resolve(reference);
-                let value = decode_plain_literal_with(&anchored(fallback, &schema, &external), &schema, &external);
-                // A validation that could not finish is the schema's own finding.
-                let issues = match validate_against_schema_with_shapes(&value, &schema, &|id| reached.shapes.get(id).cloned().flatten()) {
+                let external = |id: &str| reached.shape(id);
+                let library = kind == LIBRARY;
+                let literal = if library { fallback.clone() } else { anchored(fallback, &schema, &external) };
+                let value = decode_plain_literal_with(&literal, &schema, &external);
+                let mut entry_node = schema.clone();
+                if let Value::Object(node) = &mut entry_node {
+                    node.insert("default".into(), fallback.clone());
+                }
+                let replaced = |filled: &[FilledDefault]| {
+                    let own = FilledDefault { keys: Vec::new(), part: SchemaPart { schema: &entry_node, root: &schema }, shape: None };
+                    let anchored = |default: &FilledDefault| -> Vec<(Vec<ConcretePathKey>, CelValue)> {
+                        let relative = reported_host_paths(default.part, default.shape, shapes, scope, &external);
+                        relative.into_iter().map(|path| (default.keys.iter().cloned().chain(path.keys).collect(), CelValue::String(ANCHORED.into()))).collect()
+                    };
+                    std::iter::once(&own).chain(filled).filter(|default| default.shape.is_some() || library).flat_map(anchored).collect()
+                };
+                // A validation that could not finish is reported at the default.
+                let issues = match validate_against_schema_with_shapes(&value, &schema, &|id| reached.shape(id).cloned(), &replaced) {
                     Ok(issues) => issues,
                     Err(error) => {
                         out.push(AnalysisDiagnostic::error(

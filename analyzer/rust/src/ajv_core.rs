@@ -9,14 +9,14 @@
 //! (`ajv/dist/refs/json-schema-draft-07.json`) into `ajv_refs/`. As AJV compiles it, its
 //! options leave defaults, member removal and formats out.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
 use telorun_cel::{read_json_text, JsonValue};
 
 use crate::ajv_formats::ajv_format;
 use crate::ajv_keywords::{function_code, get, js_of, schema_has_rules_but_ref, truthy, It};
-use crate::ajv_runtime::{Body, Flags, Function, Node, Runner, SchemaError};
+use crate::ajv_runtime::{Body, Flags, Function, Node, Runner, SchemaError, NESTING_OVERFLOW};
 use crate::ajv_uri_resolver as uri;
 use crate::schema_opaque_value::{inherited_member, JsValue};
 use crate::schema_pattern::schema_regex_format;
@@ -88,8 +88,8 @@ pub struct Validator {
 
 impl Validator {
     /// Validate `data` in place — defaults filled and members removed as the
-    /// configuration says — answering the errors recorded, none when valid, or the
-    /// `RangeError` message AJV's code throws when a schema nests without end.
+    /// configuration says — answering the errors recorded, none when valid, or
+    /// [`NESTING_OVERFLOW`] where a schema nests without end, over which AJV's code throws.
     pub fn validate(&self, data: &mut JsValue) -> Result<Vec<SchemaError>, String> {
         let runner = Runner { functions: &self.functions, verbose: self.verbose };
         runner.call(self.root, data, "").map_err(str::to_string)
@@ -104,11 +104,82 @@ pub struct Ajv {
     schemas: HashMap<String, usize>,
     refs: HashMap<String, Registered>,
     cache: Vec<(Arc<JsonValue>, usize)>,
-    compilations: Vec<usize>,
+    /// The compile under way.
+    compilation: Option<Compilation>,
     functions: Vec<Arc<Function>>,
     /// The schema id the last compile could not resolve — a `MissingRefError`'s
     /// `missingSchema`.
     missing_schema: Option<String>,
+}
+
+/// A compile under way. A schema reached through a reference is left to it rather than compiled
+/// inside the one referring to it, so no chain of references reaches the native stack.
+#[derive(Default)]
+struct Compilation {
+    schemas: Vec<CompiledEnv>,
+    /// The function of each schema joined, by the schema, its root and its base id.
+    functions: HashMap<(usize, usize, String), usize>,
+    /// Which of `schemas` a function is.
+    of_function: HashMap<usize, usize>,
+    /// Which of `schemas` is being compiled.
+    current: Option<usize>,
+    /// Each reference resolved on the way, with its root.
+    resolved: Vec<(usize, String)>,
+}
+
+struct CompiledEnv {
+    env: usize,
+    /// The schemas its references reach, in order; its own failure comes after them.
+    reaches: Vec<usize>,
+    /// Why it does not compile, with the schema id it is missing.
+    failure: Option<(String, Option<String>)>,
+}
+
+impl Compilation {
+    /// Notes that the schema being compiled refers to `function`.
+    fn reach(&mut self, function: usize) {
+        if let (Some(current), Some(reached)) = (self.current, self.of_function.get(&function)) {
+            self.schemas[current].reaches.push(*reached);
+        }
+    }
+
+    /// The failure AJV meets first, which compiles a schema where it is first referred to.
+    fn first_failure(&self) -> Option<(String, Option<String>)> {
+        let mut met: HashSet<usize> = HashSet::from([0]);
+        let mut path = vec![(0, 0)];
+        while let Some((schema, next)) = path.last_mut() {
+            let CompiledEnv { reaches, failure, .. } = self.schemas.get(*schema)?;
+            match reaches.get(*next) {
+                Some(reached) => {
+                    *next += 1;
+                    if met.insert(*reached) {
+                        path.push((*reached, 0));
+                    }
+                }
+                None if failure.is_some() => return failure.clone(),
+                None => drop(path.pop()),
+            }
+        }
+        None
+    }
+}
+
+/// What resolving a reference does next.
+enum ResolveStep {
+    /// It is answered: an environment, or nothing.
+    Found(Option<usize>),
+    /// The node a pointer names within an environment.
+    Pointer(uri::Components, usize),
+    /// Another reference first, read from a root.
+    Reference(Waiting, (usize, String)),
+}
+
+/// What waits for the reference being resolved.
+enum Waiting {
+    /// A pointer into the schema an alias names.
+    Alias(uri::Components),
+    /// A node that is nothing but a reference.
+    Node { schema: Arc<JsonValue>, root: usize, base_id: String },
 }
 
 /// `normalizeId`: a trailing `#` or `#/` dropped.
@@ -253,7 +324,7 @@ impl Ajv {
             schemas: HashMap::new(),
             refs: HashMap::new(),
             cache: Vec::new(),
-            compilations: Vec::new(),
+            compilation: None,
             functions: Vec::new(),
             missing_schema: None,
         };
@@ -589,29 +660,73 @@ impl Ajv {
         result
     }
 
-    /// The function an environment compiles to, compiling it first where it has none.
+    /// The function an environment compiles to, compiled first where it has none.
     pub(crate) fn function_of(&mut self, env: usize) -> Result<usize, String> {
-        match self.envs[env].validate {
-            Some(function) => Ok(function),
-            None => self.compile_schema(env),
+        let Some(function) = self.envs[env].validate else { return self.compile_schema(env) };
+        if let Some(compilation) = &mut self.compilation {
+            compilation.reach(function);
         }
+        Ok(function)
     }
 
-    /// `compileSchema`.
+    /// `compileSchema`. Within a compile under way the schema is left to it, its function known.
     fn compile_schema(&mut self, env: usize) -> Result<usize, String> {
-        if let Some(compiling) = self.compilations.iter().copied().find(|c| {
-            Arc::ptr_eq(&self.envs[*c].schema, &self.envs[env].schema)
-                && self.envs[*c].root == self.envs[env].root
-                && self.envs[*c].base_id == self.envs[env].base_id
-        }) {
-            return Ok(self.envs[compiling].validate.expect("a compiling schema holds its function"));
+        if self.compilation.is_some() {
+            return self.left_to_compilation(env);
         }
-        let root_id = full_path(&self.envs[self.envs[env].root].base_id, true)?;
+        self.compilation = Some(Compilation::default());
+        let compiled = self.left_to_compilation(env).and_then(|function| {
+            let mut next = 0;
+            while let Some(env) = self.compilation.as_ref().and_then(|compilation| compilation.schemas.get(next)).map(|schema| schema.env) {
+                self.missing_schema = None;
+                self.compilation.as_mut().expect("the compile under way").current = Some(next);
+                let failure = self.compile_function(env).err().map(|error| (error, self.missing_schema.take()));
+                self.compilation.as_mut().expect("the compile under way").schemas[next].failure = failure;
+                next += 1;
+            }
+            Ok(function)
+        });
+        let compilation = self.compilation.take().expect("the compile under way");
+        let Some((error, missing)) = compilation.first_failure() else { return compiled };
+        for schema in &compilation.schemas {
+            self.envs[schema.env].validate = None;
+        }
+        for (root, reference) in &compilation.resolved {
+            self.envs[*root].refs.remove(reference);
+        }
+        self.missing_schema = missing;
+        Err(error)
+    }
+
+    /// The function `env` compiles to within the compile under way, joining it once.
+    fn left_to_compilation(&mut self, env: usize) -> Result<usize, String> {
+        let Env { schema, root, base_id, .. } = &self.envs[env];
+        let key = (Arc::as_ptr(schema) as usize, *root, base_id.clone());
+        full_path(&self.envs[*root].base_id, true)?;
         let function = self.functions.len();
-        self.functions.push(Arc::new(Function { root: Node { schema: self.envs[env].schema.clone(), body: Body::Valid }, slots: 0 }));
-        self.envs[env].validate = Some(function);
-        self.compilations.push(env);
-        let base_id = if self.envs[env].base_id.is_empty() { root_id } else { self.envs[env].base_id.clone() };
+        let compilation = self.compilation.as_mut().expect("the compile under way");
+        let function = match compilation.functions.get(&key) {
+            Some(known) => *known,
+            None => {
+                self.functions.push(Arc::new(Function { root: Node { schema: schema.clone(), body: Body::Valid } }));
+                compilation.functions.insert(key, function);
+                compilation.of_function.insert(function, compilation.schemas.len());
+                compilation.schemas.push(CompiledEnv { env, reaches: Vec::new(), failure: None });
+                self.envs[env].validate = Some(function);
+                function
+            }
+        };
+        compilation.reach(function);
+        Ok(function)
+    }
+
+    /// The code of `env`'s own function, put in the place kept for it.
+    fn compile_function(&mut self, env: usize) -> Result<(), String> {
+        let function = self.envs[env].validate.expect("a compiling schema holds its function");
+        let base_id = match self.envs[env].base_id.as_str() {
+            "" => full_path(&self.envs[self.envs[env].root].base_id, true)?,
+            base_id => base_id.to_string(),
+        };
         let it = It {
             schema: self.envs[env].schema.clone(),
             err_path: "#".into(),
@@ -619,19 +734,9 @@ impl Ajv {
             env,
             flags: Flags { all_errors: self.current_options().all_errors, composite: false, create_errors: true },
         };
-        let mut slots = 0;
-        let compiled = function_code(self, it, &mut slots);
-        self.compilations.retain(|c| *c != env);
-        match compiled {
-            Ok(root) => {
-                self.functions[function] = Arc::new(Function { root, slots });
-                Ok(function)
-            }
-            Err(error) => {
-                self.envs[env].validate = None;
-                Err(error)
-            }
-        }
+        let root = function_code(self, it)?;
+        self.functions[function] = Arc::new(Function { root });
+        Ok(())
     }
 
     /// `resolveRef(root, baseId, ref)`.
@@ -653,6 +758,9 @@ impl Ajv {
             self.function_of(env)?;
             RootRef::Env(env)
         };
+        if let Some(compilation) = &mut self.compilation {
+            compilation.resolved.push((root, reference.clone()));
+        }
         self.envs[root].refs.insert(reference, resolved.clone());
         Ok(Some(resolved))
     }
@@ -679,32 +787,65 @@ impl Ajv {
         self.resolve_schema(root, &reference)
     }
 
-    /// `resolveSchema(root, ref)`.
+    /// `resolveSchema(root, ref)`, the references it follows held on the heap: a chain of
+    /// references each naming only the next is followed whatever its length, and one coming back
+    /// to a reference it is resolving, over which Node's resolution overflows, fails as that does.
     fn resolve_schema(&mut self, root: usize, reference: &str) -> Result<Option<usize>, String> {
+        let mut resolving: HashSet<(usize, String)> = HashSet::new();
+        let mut waiting: Vec<(Waiting, (usize, String))> = Vec::new();
+        let mut asked = (root, reference.to_string());
+        loop {
+            if !resolving.insert(asked.clone()) {
+                return Err(NESTING_OVERFLOW.to_string());
+            }
+            let mut step = self.resolve_step(asked.0, &asked.1)?;
+            asked = loop {
+                match step {
+                    ResolveStep::Reference(wait, next) => {
+                        waiting.push((wait, asked));
+                        break next;
+                    }
+                    ResolveStep::Pointer(parsed, env) => step = self.json_pointer(parsed, env)?,
+                    ResolveStep::Found(found) => {
+                        resolving.remove(&asked);
+                        let Some((wait, by)) = waiting.pop() else { return Ok(found) };
+                        asked = by;
+                        step = match wait {
+                            Waiting::Alias(parsed) => match found {
+                                Some(env) if matches!(&*self.envs[env].schema, JsonValue::Object(_)) => ResolveStep::Pointer(parsed, env),
+                                _ => ResolveStep::Found(None),
+                            },
+                            // A reference that names nothing stands for itself, so the compile
+                            // says which schema is missing.
+                            Waiting::Node { schema, root, base_id } => {
+                                let env = found.unwrap_or_else(|| self.new_env(schema, root, base_id));
+                                self.apart_from_its_root(env)
+                            }
+                        };
+                    }
+                }
+            };
+        }
+    }
+
+    /// `resolveSchema`'s own step: what `reference` names, read from `root`.
+    fn resolve_step(&mut self, root: usize, reference: &str) -> Result<ResolveStep, String> {
         let parsed = uri::parse(reference);
         let ref_path = full_path_of(&parsed)?;
         let mut base_id = full_path(&self.envs[root].base_id, true)?;
         let root_has_keys = matches!(&*self.envs[root].schema, JsonValue::Object(map) if !map.is_empty());
         if root_has_keys && ref_path == base_id {
-            return self.json_pointer(&parsed, root);
+            return Ok(ResolveStep::Pointer(parsed, root));
         }
         let id = normalize_id(&ref_path);
         let registered = self.refs.get(&id).cloned().or_else(|| self.schemas.get(&id).map(|e| Registered::Env(*e)));
         match registered {
-            Some(Registered::Alias(alias)) => {
-                let Some(env) = self.resolve_schema(root, &alias)? else { return Ok(None) };
-                if !matches!(&*self.envs[env].schema, JsonValue::Object(_)) {
-                    return Ok(None);
-                }
-                self.json_pointer(&parsed, env)
-            }
+            Some(Registered::Alias(alias)) => Ok(ResolveStep::Reference(Waiting::Alias(parsed), (root, alias))),
             Some(Registered::Env(env)) => {
                 if !matches!(&*self.envs[env].schema, JsonValue::Object(_)) {
-                    return Ok(None);
+                    return Ok(ResolveStep::Found(None));
                 }
-                if self.envs[env].validate.is_none() {
-                    self.compile_schema(env)?;
-                }
+                self.function_of(env)?;
                 if id == normalize_id(reference) {
                     let schema = self.envs[env].schema.clone();
                     if let Some(JsonValue::String(schema_id)) = get(&schema, "$id").map(|i| &**i) {
@@ -712,23 +853,23 @@ impl Ajv {
                             base_id = self.resolve_url(&base_id, schema_id)?;
                         }
                     }
-                    return Ok(Some(self.new_env(schema, root, base_id)));
+                    return Ok(ResolveStep::Found(Some(self.new_env(schema, root, base_id))));
                 }
-                self.json_pointer(&parsed, env)
+                Ok(ResolveStep::Pointer(parsed, env))
             }
-            None => Ok(None),
+            None => Ok(ResolveStep::Found(None)),
         }
     }
 
     /// `getJsonPointer(parsedRef, env)`.
-    fn json_pointer(&mut self, parsed: &uri::Components, env: usize) -> Result<Option<usize>, String> {
-        let Some(fragment) = parsed.fragment.as_deref().filter(|f| f.starts_with('/')) else { return Ok(None) };
+    fn json_pointer(&mut self, parsed: uri::Components, env: usize) -> Result<ResolveStep, String> {
+        let Some(fragment) = parsed.fragment.as_deref().filter(|f| f.starts_with('/')) else { return Ok(ResolveStep::Found(None)) };
         let mut base_id = self.envs[env].base_id.clone();
         let mut schema = self.envs[env].schema.clone();
         let root = self.envs[env].root;
         for part in fragment[1..].split('/') {
             if matches!(&*schema, JsonValue::Bool(_)) {
-                return Ok(None);
+                return Ok(ResolveStep::Found(None));
             }
             let key = unescape_fragment(part)?;
             let next = match &*schema {
@@ -736,7 +877,7 @@ impl Ajv {
                 JsonValue::Array(items) => key.parse::<usize>().ok().filter(|i| i.to_string() == key).and_then(|i| items.get(i).cloned()),
                 _ => None,
             };
-            let Some(next) = next else { return Ok(None) };
+            let Some(next) = next else { return Ok(ResolveStep::Found(None)) };
             schema = next;
             if let Some(JsonValue::String(id)) = get(&schema, "$id").map(|i| &**i) {
                 if !id.is_empty() && !["properties", "patternProperties", "enum", "dependencies", "definitions"].contains(&part) {
@@ -744,20 +885,19 @@ impl Ajv {
                 }
             }
         }
-        let mut found = None;
         if let Some(JsonValue::String(reference)) = get(&schema, "$ref").map(|r| &**r) {
             if !reference.is_empty() && !schema_has_rules_but_ref(self, &schema) {
-                let resolved = self.resolve_url(&base_id, reference)?;
-                found = self.resolve_schema(root, &resolved)?;
+                let next = (root, self.resolve_url(&base_id, reference)?);
+                return Ok(ResolveStep::Reference(Waiting::Node { schema, root, base_id }, next));
             }
         }
-        let env = match found {
-            Some(env) => env,
-            None => self.new_env(schema, root, base_id),
-        };
-        if Arc::ptr_eq(&self.envs[env].schema, &self.envs[self.envs[env].root].schema) {
-            return Ok(None);
-        }
-        Ok(Some(env))
+        let env = self.new_env(schema, root, base_id);
+        Ok(self.apart_from_its_root(env))
+    }
+
+    /// `env`, or nothing where it holds the schema of its own root.
+    fn apart_from_its_root(&self, env: usize) -> ResolveStep {
+        let Env { schema, root, .. } = &self.envs[env];
+        ResolveStep::Found((!Arc::ptr_eq(schema, &self.envs[*root].schema)).then_some(env))
     }
 }

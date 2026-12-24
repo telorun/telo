@@ -19,7 +19,7 @@ import {
   type ReachDecision,
   type VaryingShapeClasses,
 } from "./definition-reference-reach.js";
-import { DefinitionSchemaStore } from "./definition-schema-store.js";
+import { DefinitionSchemaStore, type StandInCompile } from "./definition-schema-store.js";
 import { WrittenModules } from "./written-schema-id.js";
 
 export { observeVaryingShapeCopyReads, reportVaryingShapeCopyRead };
@@ -29,7 +29,7 @@ export type { EffectiveKind, ReachDecision, VaryingShapeClasses };
  *  reader holds this view alone; what it compares it declares. */
 export type DefinitionLookup = Omit<
   DefinitionRegistry,
-  "validateWithRefs" | "validateAtPointer" | "validateResourceConfig" | "schemaCompileError" | "withStandInCompiler"
+  "validateWithRefs" | "validateAtPointer" | "validateResourceConfig" | "schemaCompileError" | "validatesAgainst" | "withStandInCompiler"
 >;
 
 /** Pure kind → ResourceDefinition map. No controller loading, no lifecycle.
@@ -277,9 +277,13 @@ export class DefinitionRegistry {
     return this.schemas.schemaCompileError(schema);
   }
 
+  validatesAgainst(schema: Record<string, any>): boolean {
+    return this.schemas.validatesAgainst(schema);
+  }
+
   withStandInCompiler<T>(
     standIns: ReadonlyMap<string, Record<string, any>>,
-    body: (compile: (schema: Record<string, any>, as?: string) => string | undefined) => T,
+    body: (compile: StandInCompile) => T,
   ): T {
     return this.schemas.withStandInCompiler(standIns, body);
   }

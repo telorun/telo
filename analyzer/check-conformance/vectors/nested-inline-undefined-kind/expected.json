@@ -1,0 +1,95 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: /steps/0 must match \"else\" schema",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0]",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: ",
+            "after": " must match \"else\" schema",
+            "place": "steps[0]",
+            "from": 0,
+            "path": "steps[0]"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 20,
+          "character": 4
+        },
+        "end": {
+          "line": 21,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: /steps/0 is missing required property 'name'",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0].name",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: ",
+            "after": " is missing required property 'name'",
+            "place": "steps[0]",
+            "from": 0,
+            "path": "steps[0].name"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 20,
+          "character": 4
+        },
+        "end": {
+          "line": 21,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "UNDEFINED_KIND",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: inline Self.Nothing at 'steps[0].invoke': No Telo.Definition found for kind 'Self.Nothing'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0].invoke.kind"
+      },
+      "range": {
+        "start": {
+          "line": 20,
+          "character": 20
+        },
+        "end": {
+          "line": 20,
+          "character": 32
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Telo.Sequence/main: /steps/0 must match \"else\" schema\n  [SCHEMA_VIOLATION] Telo.Sequence/main: /steps/0 is missing required property 'name'\n  [UNDEFINED_KIND] Telo.Sequence/main: inline Self.Nothing at 'steps[0].invoke': No Telo.Definition found for kind 'Self.Nothing'."
+}

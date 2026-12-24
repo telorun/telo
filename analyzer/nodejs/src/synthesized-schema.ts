@@ -851,12 +851,32 @@ const typeMatches = (type: unknown, value: unknown): boolean => {
 };
 
 /** Whether `value` fits `node` on the keywords that tell one branch of a union
- *  from another, read without descending into its members. */
-function admits(value: unknown, node: Schema, document: Schema, shapes: NamedShapeLookup | undefined, depth = 0): boolean {
-  if (depth > 32) return true;
+ *  from another, read without descending into its members. `answers` holds each
+ *  node's answer once: one met beneath itself closes an in-place cycle, refused
+ *  where it is declared, and refuses nothing. */
+function admits(
+  value: unknown,
+  node: Schema,
+  document: Schema,
+  shapes: NamedShapeLookup | undefined,
+  answers: Map<object, boolean> = new Map(),
+): boolean {
   const reached = followSchemaReferences(node, document, shapes);
-  const resolved = reached.node;
-  const doc = reached.document ?? document;
+  const known = answers.get(reached.node);
+  if (known !== undefined) return known;
+  answers.set(reached.node, true);
+  const fits = admitsHere(value, reached.node, reached.document ?? document, shapes, answers);
+  answers.set(reached.node, fits);
+  return fits;
+}
+
+function admitsHere(
+  value: unknown,
+  resolved: Schema,
+  doc: Schema,
+  shapes: NamedShapeLookup | undefined,
+  answers: Map<object, boolean>,
+): boolean {
   if (resolved.type !== undefined && !typeMatches(resolved.type, value)) return false;
   if ("const" in resolved && JSON.stringify(resolved.const) !== JSON.stringify(value)) return false;
   if (Array.isArray(resolved.enum) && !resolved.enum.some((e: unknown) => JSON.stringify(e) === JSON.stringify(value))) return false;
@@ -874,9 +894,9 @@ function admits(value: unknown, node: Schema, document: Schema, shapes: NamedSha
       }
     }
   }
-  if (Array.isArray(resolved.allOf) && !resolved.allOf.every((b: unknown) => !isSchema(b) || admits(value, b, doc, shapes, depth + 1))) return false;
+  if (Array.isArray(resolved.allOf) && !resolved.allOf.every((b: unknown) => !isSchema(b) || admits(value, b, doc, shapes, answers))) return false;
   for (const keyword of ["anyOf", "oneOf"] as const) {
-    if (Array.isArray(resolved[keyword]) && !resolved[keyword].some((b: unknown) => isSchema(b) && admits(value, b, doc, shapes, depth + 1))) {
+    if (Array.isArray(resolved[keyword]) && !resolved[keyword].some((b: unknown) => isSchema(b) && admits(value, b, doc, shapes, answers))) {
       return false;
     }
   }

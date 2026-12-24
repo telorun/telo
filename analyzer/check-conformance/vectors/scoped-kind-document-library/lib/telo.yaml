@@ -1,0 +1,23 @@
+# A library whose exported sequence declares two kind documents in its `with:`
+# scope: one whose `extends:` names no kind, one carrying a key the
+# `Telo.Definition` schema does not declare. The kernel refuses both when the
+# scope opens, so `telo check` refuses them here, at the member's own line, and
+# at a consumer's `imports:` entry reaching the library.
+kind: Telo.Library
+metadata: { name: ScopedKindDocumentLib }
+exports: { resources: [probe] }
+---
+kind: Telo.Sequence
+metadata: { name: probe }
+with:
+  - kind: Telo.Definition
+    metadata: { name: Misspelled }
+    extends: Telo.Invokable
+    schema: { type: object }
+  - kind: Telo.Definition
+    metadata: { name: Misnamed }
+    extends: Telo.Operation
+    controllrs: [pkg:npm/thing@1.0.0]
+    schema: { type: object }
+steps:
+  - { name: done, value: true }

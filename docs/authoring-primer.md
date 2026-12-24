@@ -5294,7 +5294,9 @@ must not depend on which release publishes it.
   journal's `directory` and a file blob store's `root`. The variable feeding one MUST itself be declared
   `x-telo-type: Telo.HostPath` — a plain `type: string` one is an error
   (`HOST_PATH_UNTYPED_SOURCE`) — and only an APPLICATION variable resolves a
-  relative value: a library or a blueprint takes the path from its importer,
+  relative value (a relative path in a `default:` of a kind's schema, a named
+  shape or a library's input is `HOST_PATH_RELATIVE` there): a library or a
+  blueprint takes the path from its importer,
   so a blueprint's path field (`AgentApp.App.history`,
   `ApprovalApp.App.journal`) is required and the app passes its own
   host-path variable into it — or, for a directory that ships with the app,

@@ -8,7 +8,9 @@
 //! reference pair — the document writing the reference and the shape it names — is one
 //! `SCHEMA_COMPILE_ERROR` at the kind, where the shape does not compile or holds no node at the
 //! pointer. A pattern RE2 refuses is never one of these: the schema fragments report it as
-//! `SCHEMA_VIOLATION` where the schema is written.
+//! `SCHEMA_VIOLATION` where the schema is written. Nor is a document that nests without end because
+//! it recurses in place, where that cycle is reported at its declaration
+//! (`schema_in_place_cycle_findings.rs`): one mistake is one finding.
 //!
 //! The kind documents are those of the declaration plane the analysis registered, a dependency's
 //! reported at its own line as Node's flattened set holds it. The whole stage is silent while the
@@ -17,23 +19,28 @@
 //! (a synthesized kind, 3e-20 and 3d-16) leaves that verdict silent; a kind document writing a
 //! choice or a repeat is not judged, since Node reads it once per configuration (3e-19).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
+use crate::ajv_runtime::NESTING_OVERFLOW;
 use crate::definition_registry::DefinitionRegistry;
 use crate::definition_schema_store::CompileAnswer;
 use crate::document_findings::KindDocumentScope;
 use crate::kind_declaration::{ABSTRACT_KIND, DEFINITION_KIND};
 use crate::kind_spelling::printed_kind_in;
+use crate::loaded_types::LoadedGraph;
 use crate::module_alias_scope::declaring_module_scope;
 use crate::named_shape_reader::{node_at_pointer, ShapeAnswer, ShapeClass, ShapeEdge};
 use crate::named_shape_reading::holds_expansion;
+use crate::reaching_import::import_reach;
 use crate::resolve_schema_type_refs::canonical_shape_schema;
+use crate::schema_in_place_cycle_findings::{cycle_judged_kinds, is_shape_cycle_reported};
 use crate::schema_tag_text::schema_with_tags_as_text;
 use crate::schema_validation::{json_value_of, schema_pattern_refusal_in};
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
 use crate::validate_extends::KindDocument;
+use crate::validated_schemas::{local_in_place_cycles, shape_in_place_cycle, SchemaDocument};
 
 pub const SCHEMA_COMPILE_ERROR: &str = "SCHEMA_COMPILE_ERROR";
 
@@ -73,7 +80,7 @@ enum ClassVerdict {
     NotRead,
 }
 
-pub fn schema_compile_findings(kinds: &[KindDocument], scope: &KindDocumentScope) -> Vec<AnalysisDiagnostic> {
+pub fn schema_compile_findings(graph: &LoadedGraph, kinds: &[KindDocument], scope: &KindDocumentScope) -> Vec<AnalysisDiagnostic> {
     let shapes = scope.shapes;
     // An unread reader judges nothing: Node's verdict here reads shapes this one cannot.
     if shapes.unread_reason().is_some() {
@@ -90,6 +97,7 @@ pub fn schema_compile_findings(kinds: &[KindDocument], scope: &KindDocumentScope
     let roots: Vec<Vec<ShapeEdge>> = written.iter().map(|(_, _, schema)| shapes.edges(schema)).collect();
     let stand_ins = shapes.stand_ins(roots.iter().map(Vec::as_slice));
     let defs: &DefinitionRegistry = scope.defs;
+    let cycle_judged: HashSet<*const Value> = cycle_judged_kinds(kinds, &import_reach(graph), scope).into_iter().map(|kind| kind.manifest as *const Value).collect();
     defs.with_stand_in_compiler(&stand_ins, |compile| {
         let mut verdicts: HashMap<(String, usize), ClassVerdict> = HashMap::new();
         let mut class_verdict = |class: &ShapeClass, compile: &mut dyn FnMut(&Value, Option<&str>) -> CompileAnswer| -> ClassVerdict {
@@ -100,6 +108,10 @@ pub fn schema_compile_findings(kinds: &[KindDocument], scope: &KindDocumentScope
             let verdict = match compile(&class.schema, Some(id)) {
                 CompileAnswer::Compiles => ClassVerdict::Compiles,
                 CompileAnswer::Error(error) if is_pattern_refusal(&class.schema, &error) => ClassVerdict::Compiles,
+                // The cycle reported at the shape is its one finding.
+                CompileAnswer::Error(error) if error == NESTING_OVERFLOW
+                    && shape_in_place_cycle(id, &class.schema).is_some()
+                    && is_shape_cycle_reported(graph, scope, id) => ClassVerdict::Compiles,
                 CompileAnswer::Error(error) => ClassVerdict::Refused(error),
                 CompileAnswer::NotRead(_) => ClassVerdict::NotRead,
             };
@@ -123,7 +135,9 @@ pub fn schema_compile_findings(kinds: &[KindDocument], scope: &KindDocumentScope
                 )
             };
             if let CompileAnswer::Error(own) = compile(schema, None) {
-                if !is_pattern_refusal(schema, &own) {
+                let document = || [SchemaDocument { path: "schema".to_string(), schema: schema.clone() }];
+                let reported = own == NESTING_OVERFLOW && cycle_judged.contains(&(m as *const Value)) && !local_in_place_cycles(&document()).is_empty();
+                if !reported && !is_pattern_refusal(schema, &own) {
                     out.push(diagnostic(own));
                 }
             }
