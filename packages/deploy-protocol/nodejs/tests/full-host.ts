@@ -44,12 +44,20 @@ export function fullHostWorld(host: TenRequestHost): FullHostWorld {
   return world;
 }
 
-/** Every feature in memory, so that every check of the runner runs against something. */
-export function fullHost(address: string, features: readonly string[] = Object.keys(FEATURES)): TenRequestHost {
-  return new TenRequestHost({ address, stages: ["production", "staging"] }, (host) => extension(host, features));
+export type FullHostHandlers = Partial<Record<RequestId, Handler>>;
+
+/** What a full host's placement does about scale to zero; `optional` unless a test says otherwise. Where the host lists no `scale.toZero` it is `unavailable`. `handlers` replaces some of the handlers the host answers with: it receives them all and returns those to replace. */
+export interface FullHostOptions {
+  readonly scaleToZero?: "required" | "optional";
+  readonly handlers?: (own: FullHostHandlers) => FullHostHandlers;
 }
 
-function extension(host: TenRequestHost, features: readonly string[]): Partial<HostDescription> {
+/** Every feature in memory, so that every check of the runner runs against something. */
+export function fullHost(address: string, features: readonly string[] = Object.keys(FEATURES), options: FullHostOptions = {}): TenRequestHost {
+  return new TenRequestHost({ address, stages: ["production", "staging"] }, (host) => extension(host, features, features.includes("scale.toZero") ? (options.scaleToZero ?? "optional") : "unavailable", options.handlers));
+}
+
+function extension(host: TenRequestHost, features: readonly string[], cap: "required" | "optional" | "unavailable", replace: FullHostOptions["handlers"]): Partial<HostDescription> {
   const at = (): string => host.at();
   const variables = new Map<string, { revision: number; saved: Map<string, any> }>();
   const recorded = new Map<string, Map<string, any>>();
@@ -63,7 +71,17 @@ function extension(host: TenRequestHost, features: readonly string[]): Partial<H
   const placed = new Map<string, readonly TargetSession[]>();
   let defaultPlacement: any = null;
   const placement = { kind: "target", targetId: host.newId("target"), namespace: null, name: "eu-1", provider: null };
-  const option = { placement, limits: { instances: { min: 1, max: 5 }, cpuMillicores: { min: 1, max: 1 }, memoryMiB: { min: 1, max: 1 } }, defaults: { replicas: 1, cpuMillicores: 1, memoryMiB: 1 }, storage: { offerings: [], sizeGib: null, totalGib: null }, allowedNamespaces: [], isDefault: true };
+  const option = { placement, limits: { instances: { min: 1, max: 5 }, cpuMillicores: { min: 1, max: 1 }, memoryMiB: { min: 1, max: 1 }, scaleToZero: cap }, defaults: { replicas: 1, cpuMillicores: 1, memoryMiB: 1 }, storage: { offerings: [], sizeGib: null, totalGib: null }, allowedNamespaces: [], isDefault: true };
+  /** The setting each environment stored; `Environment.scaleToZero` serves the one in force under the cap. */
+  const stored = new Map<string, boolean>();
+  const served = <Item extends { id: string; limits: object; scaleToZero: boolean }>(environment: Item): Item => {
+    environment.limits = { ...environment.limits, scaleToZero: cap };
+    environment.scaleToZero = cap === "required" ? true : cap === "unavailable" ? false : (stored.get(environment.id) ?? false);
+    return environment;
+  };
+  for (const environment of host.environments.values()) served(environment);
+  const addEnvironment = host.addEnvironment.bind(host);
+  host.addEnvironment = (app, stage) => served(addEnvironment(app, stage));
   const page = ({ query }: HandledRequest, items: readonly unknown[], more: object = {}): Answer => ({ status: 200, body: { ...pageOf(items, query), ...more } });
   const env = ({ parameters }: HandledRequest) => host.named(host.environments, parameters.environment);
   const slugOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
@@ -226,7 +244,7 @@ function extension(host: TenRequestHost, features: readonly string[]): Partial<H
     },
   });
 
-  const handlers: Partial<Record<RequestId, Handler>> = {
+  const handlers: FullHostHandlers = {
     createProject: ({ body }) => {
       free(host.projects.values(), body.slug ?? slugOf(body.name));
       const project = host.addProject(body.slug ?? slugOf(body.name), body.name);
@@ -384,7 +402,17 @@ function extension(host: TenRequestHost, features: readonly string[]): Partial<H
     },
     suspend: (request) => ({ status: 200, body: Object.assign(env(request), { suspended: true, suspendedReason: "requested" }) }),
     resume: (request) => ({ status: 200, body: Object.assign(env(request), { suspended: false, suspendedReason: null }) }),
-    scale: (request) => ({ status: 200, body: Object.assign(env(request), { replicas: request.body.replicas }) }),
+    scale: (request) => {
+      const environment = env(request);
+      const { replicas, scaleToZero } = request.body;
+      if (scaleToZero !== undefined) {
+        const message = cap === "required" && !scaleToZero ? "this placement scales every environment to zero" : cap === "unavailable" && scaleToZero ? "this placement cannot scale an environment to zero" : null;
+        if (message !== null) throw new Refusal("validation_failed", "The setting is refused.", { status: 422, errors: [{ pointer: "/body/scaleToZero", code: "validation_failed", message }] });
+        stored.set(environment.id, scaleToZero);
+        served(environment);
+      }
+      return { status: 200, body: Object.assign(environment, replicas === undefined ? {} : { replicas }) };
+    },
     cancelDeployment: ({ parameters }) => {
       const deployment = host.named(host.deployments, parameters.deployment);
       if (deployment.finishedAt !== null) throw new Refusal("deployment_not_cancelable", undefined, { extensions: { deploymentStatus: deployment.status } });
@@ -646,7 +674,7 @@ function extension(host: TenRequestHost, features: readonly string[]): Partial<H
     features,
     versionTypes: features.includes("archives") ? ["archive", "source", "oci"] : ["oci"],
     authorization: [{ type: "token" }, { type: "id-token", url: `${host.address}/deploy/id-token` }],
-    handlers,
+    handlers: { ...handlers, ...(replace?.(handlers) ?? {}) },
     outside: async (request, url) => (url.href === `${host.address}/deploy/id-token` ? new Response(JSON.stringify({ ...problem("unauthorized"), sent: request.method }), { status: 401, headers: { "content-type": MEDIA_TYPES.problem, "www-authenticate": "Bearer" } }) : null),
   };
 }

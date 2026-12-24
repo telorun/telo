@@ -43,6 +43,7 @@ export async function logs(session: DeploySession, operand: string | undefined, 
     minSeverity: options.minSeverity,
     q: options.search,
   };
+  if (located.environment.scaledToZero) out.errLine(`${located.app.slug} is scaled to zero in ${located.stage.slug}.`);
   let lastEventId: string | undefined;
   for (;;) {
     const answer = await located.controlPlane.open("streamLogs", {

@@ -916,7 +916,9 @@ export const REQUESTS: readonly RequestDefinition<keyof RequestShapes>[] = [
     "responses": {
       "200": "Environment"
     },
-    "refusals": []
+    "refusals": [
+      "version_not_wakeable"
+    ]
   },
   {
     "id": "cancelDeployment",
@@ -2074,5 +2076,12 @@ export const MEMBER_FEATURES: readonly { readonly requests: readonly (keyof Requ
     ],
     "at": "/body/sessions",
     "feature": "sessions"
+  },
+  {
+    "requests": [
+      "scale"
+    ],
+    "at": "/body/scaleToZero",
+    "feature": "scale.toZero"
   }
 ];

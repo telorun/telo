@@ -1,0 +1,4 @@
+units:
+  cli: Fixed
+body: "`telo run --watch` no longer misses a file it was not yet watching when that file
+  is saved while the application loads or its load fails."

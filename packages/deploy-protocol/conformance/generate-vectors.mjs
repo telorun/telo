@@ -18,7 +18,7 @@ const born = { version: 1, createdAt: at, updatedAt: at };
 const principal = { type: "token", id: ids.token, name: "ci" };
 const placement = { kind: "target", targetId: ids.target, namespace: null, name: "eu-1", provider: null };
 const subscription = { kind: "subscription", subscriptionId: ids.subscription, status: "active", endsAt: null, name: "Standard", provider: { name: "Acme Hosting", verified: true } };
-const limits = { instances: { min: 1, max: 20 }, cpuMillicores: { min: 50, max: 8000 }, memoryMiB: { min: 128, max: 16384 } };
+const limits = { instances: { min: 1, max: 20 }, cpuMillicores: { min: 50, max: 8000 }, memoryMiB: { min: 128, max: 16384 }, scaleToZero: "optional" };
 const offering = { id: "directory", name: "Directory", access: ["single-writer", "shared"], defaultFor: ["single-writer", "shared"], expandable: true, guarantee: "single-machine", performance: "standard" };
 const storage = { offerings: [offering], sizeGib: { min: 1, max: 1024 }, totalGib: null };
 const project = { id: ids.project, name: "Acme", slug: "acme", defaultStageId: ids.staging, role: "admin", ...born };
@@ -26,7 +26,7 @@ const stage = (over = {}) => ({ id: ids.production, projectId: ids.project, name
 const staging = stage({ id: ids.staging, name: "Staging", slug: "staging", position: 1, isDefault: true, protected: false });
 const app = { id: ids.app, projectId: ids.project, name: "Shop", slug: "shop", source: { type: "workspace", path: "apps/shop", name: "Shop" }, deletedAt: null, restorableUntil: null, ...born };
 const deleted = { deletedAt: later, restorableUntil: "2026-12-31T10:01:00.000Z" };
-const environment = { id: ids.environment, projectId: ids.project, appId: ids.app, stageId: ids.production, protected: true, placement, limits, storage, label: "shop-production-k3x9q2", url: "https://shop-production-k3x9q2.apps.example.com", replicas: 1, readyReplicas: 1, cpuMillicores: 1000, memoryMiB: 512, timeouts: { startSeconds: 300, drainSeconds: 10, stopSeconds: 60 }, suspended: false, suspendedReason: null, health: "healthy", healthCheckedAt: later, scaleStatus: "applied", scaleErrorCode: null, currentDeploymentId: ids.deployment, latestDeploymentId: ids.deployment, configurationChanged: { variables: ["STRIPE_KEY"], needs: [], resources: [], volumes: [] }, deletedAt: null, restorableUntil: null, ...born };
+const environment = { id: ids.environment, projectId: ids.project, appId: ids.app, stageId: ids.production, protected: true, placement, limits, storage, label: "shop-production-k3x9q2", url: "https://shop-production-k3x9q2.apps.example.com", replicas: 1, readyReplicas: 1, cpuMillicores: 1000, memoryMiB: 512, timeouts: { startSeconds: 300, drainSeconds: 10, stopSeconds: 60 }, suspended: false, suspendedReason: null, health: "healthy", healthCheckedAt: later, scaleToZero: false, scaledToZero: false, scaleStatus: "applied", scaleErrorCode: null, scaleErrorMessage: null, scaleErrorDetail: null, currentDeploymentId: ids.deployment, latestDeploymentId: ids.deployment, configurationChanged: { variables: ["STRIPE_KEY"], needs: [], resources: [], volumes: [] }, deletedAt: null, restorableUntil: null, ...born };
 const archive = { type: "archive", digest };
 const source = { type: "source", digest: `sha256:${"5".repeat(64)}` };
 const oci = { type: "oci", ref: "registry.example.com/acme/shop", version: "1.4.0", digest, integrity: `sha256-${"b".repeat(64)}` };
@@ -139,6 +139,18 @@ v("restart", "restart", { parameters: E, headers: key }, 202, deployment({ trigg
 v("suspend", "suspend", { parameters: E }, 200, { ...environment, suspended: true, suspendedReason: "requested", scaleStatus: "pending" });
 v("resume", "resume", { parameters: E }, 200, { ...environment, scaleStatus: "pending" });
 v("scale", "scale", { parameters: E, body: { replicas: 3 } }, 200, { ...environment, replicas: 3, scaleStatus: "pending" });
+v("scale-to-zero-on", "scale", { parameters: E, body: { scaleToZero: true } }, 200, { ...environment, scaleToZero: true });
+v("scale-to-zero-on-no-version", "scale", { parameters: E, body: { scaleToZero: true } }, 200, { ...environment, scaleToZero: true, readyReplicas: null, health: "unknown", healthCheckedAt: null, currentDeploymentId: null, latestDeploymentId: null, configurationChanged: null });
+v("scale-to-zero-off-at-zero", "scale", { parameters: E, body: { replicas: 1, scaleToZero: false } }, 200, { ...environment, scaleToZero: false, scaledToZero: false, readyReplicas: 0, scaleStatus: "pending" });
+v("get-environment-scale-to-zero-off-failing", "getEnvironment", { parameters: E }, 200, { ...environment, readyReplicas: 0, scaleStatus: "failing", scaleErrorCode: "rollout_failed", scaleErrorMessage: "The app's instances keep exiting (exit code 1).", scaleErrorDetail: "Error: connect ECONNREFUSED 10.0.3.7:5432" }, { headers: etag });
+const scaledToZero = { ...environment, scaleToZero: true, scaledToZero: true, readyReplicas: 0 };
+v("get-environment-scaled-to-zero", "getEnvironment", { parameters: E }, 200, scaledToZero, { headers: etag });
+v("get-environment-start-failed", "getEnvironment", { parameters: E }, 200, { ...scaledToZero, scaleStatus: "failing", scaleErrorCode: "rollout_failed", scaleErrorMessage: "The app's instances keep exiting (exit code 1).", scaleErrorDetail: "Error: connect ECONNREFUSED 10.0.3.7:5432" }, { headers: etag });
+v("get-environment-suspended-scaling-to-zero", "getEnvironment", { parameters: E }, 200, { ...environment, scaleToZero: true, suspended: true, suspendedReason: "requested", readyReplicas: 0 }, { headers: etag });
+v("get-environment-required", "getEnvironment", { parameters: E }, 200, { ...environment, limits: { ...limits, scaleToZero: "required" }, scaleToZero: true }, { headers: etag });
+v("get-environment-required-lifted", "getEnvironment", { parameters: E }, 200, environment, { headers: etag });
+v("get-environment-version-not-wakeable", "getEnvironment", { parameters: E }, 200, { ...environment, limits: { ...limits, scaleToZero: "required" }, scaleToZero: true, scaleStatus: "failing", scaleErrorCode: "version_not_wakeable", scaleErrorMessage: "Nothing can start this app on demand: it declares no TCP port open to the network.", scaleErrorDetail: null }, { headers: etag });
+v("get-environment-without-scale-to-zero", "getEnvironment", { parameters: E }, 200, { ...environment, limits: { ...limits, scaleToZero: "unavailable" } }, { headers: etag });
 v("cancel-deployment", "cancelDeployment", { parameters: D }, 200, deployment({ status: "canceled", finishedAt: later }));
 const event = (seq, status, more = {}) => `id: ${seq}\ndata: ${JSON.stringify({ seq, at, status, message: `The deployment is ${status}.`, code: null, detail: null, ...more })}\n\n`;
 v("stream-deployment-events", "streamDeploymentEvents", { parameters: D, headers: { "Last-Event-ID": "1" } }, 200, undefined, { headers: { "Content-Type": "text/event-stream" }, text: event(2, "applying") + ": keepalive\n\n" + event(3, "failed", { message: "The app's instances keep exiting (exit code 1).", code: "rollout_failed", detail: "exit code 1" }) });
@@ -237,6 +249,10 @@ r("slug_taken", "createApp", 409, { parameters: P, body: { name: "Shop", source:
 r("app_source_mismatch", "createApp", 409, { parameters: P, body: { name: "Store", source: { type: "workspace", path: "apps/store", name: "Store" }, missingPaths: ["apps/shop"] } }, { apps: [{ id: ids.app, name: "Shop", slug: "shop", source: app.source }] });
 r("placement_required", "createStage", 422, { parameters: P, body: { name: "Staging" } });
 r("placement_required", "drainTarget", 422, { parameters: T, body: {} });
+r("validation_failed", "scale", 400, { parameters: E, body: {} }, {}, [{ pointer: "/body", code: "validation_failed", message: "names neither replicas nor scaleToZero" }]);
+r("validation_failed", "scale", 422, { parameters: E, body: { scaleToZero: false } }, {}, [{ pointer: "/body/scaleToZero", code: "validation_failed", message: "this placement scales every environment to zero" }]);
+r("validation_failed", "scale", 422, { parameters: E, body: { scaleToZero: true } }, {}, [{ pointer: "/body/scaleToZero", code: "validation_failed", message: "this placement cannot scale an environment to zero" }]);
+r("version_not_wakeable", "scale", 409, { parameters: E, body: { scaleToZero: true } });
 r("environment_suspended", "redeploy", 409, { parameters: E, headers: key, body: {} });
 r("environment_exists", "createEnvironment", 409, { parameters: A, body: { stageId: ids.production } }, { environmentIds: [ids.environment] });
 r("target_hosts_control_plane", "deleteTarget", 409, { parameters: T });
@@ -303,6 +319,7 @@ b("ref-in-two-lines", "CreateTrust", { type: "github", name: "ci", repository: "
 b("expiry-on-no-day", "CreateToken", { name: "ci", role: "deployer", expiresAt: "2027-02-30T00:00:00Z" }, "/expiresAt");
 b("expiry-without-a-zone", "CreateToken", { name: "ci", role: "deployer", expiresAt: "2027-02-28T00:00:00" }, "/expiresAt");
 b("project-named-twice", "CreateToken", { name: "ci", role: "deployer", projects: [ids.project, ids.project] }, "/projects");
+b("empty-scale", "Scale", {}, "");
 b("instances-in-parts", "Scale", { replicas: 1.5 }, "/replicas");
 write("refusals.json", { refusals, requests: bad });
 

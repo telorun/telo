@@ -30,6 +30,7 @@
     "restart": "restarting",
     "suspend": "suspending and resuming",
     "scale": "changing the instance count",
+    "scale.toZero": "scaling to zero",
     "resources": "changing CPU, memory and timeouts",
     "restore": "restoring what was deleted",
     "purge": "destroying at once (`purge=true`)",
@@ -1162,8 +1163,10 @@
       "responses": {
         "200": "Environment"
       },
-      "refusals": [],
-      "description": "Changes the instance count in place; no deployment is made. Follow `scaleStatus`. The last write wins."
+      "refusals": [
+        "version_not_wakeable"
+      ],
+      "description": "Changes the instance count, scale to zero or both in place; no deployment is made. Follow `scaleStatus`. The last write wins for each member."
     },
     {
       "id": "cancelDeployment",
@@ -1296,7 +1299,7 @@
         "204": null
       },
       "refusals": [],
-      "description": "The output of every instance, merged by time. Opening it is recorded in the audit log. 204 when it runs nowhere."
+      "description": "The output of every instance, merged by time. Opening it is recorded in the audit log. 204 only when the environment is suspended or nothing is deployed there; scaled to zero it answers a stream (§9)."
     },
     {
       "id": "listVariables",
@@ -2716,6 +2719,13 @@
       ],
       "at": "/body/sessions",
       "feature": "sessions"
+    },
+    {
+      "requests": [
+        "scale"
+      ],
+      "at": "/body/scaleToZero",
+      "feature": "scale.toZero"
     }
   ],
   "x-telo-problems": {
@@ -3012,6 +3022,14 @@
       },
       "retry": "no"
     },
+    "version_not_wakeable": {
+      "status": [
+        409
+      ],
+      "meaning": "The version is not wakeable (§9), and its environment scales to zero, so no connection could start it.",
+      "extensions": {},
+      "retry": "no"
+    },
     "release_signature_invalid": {
       "status": [
         422
@@ -3155,6 +3173,11 @@
       "side": "app",
       "meaning": "The version drops a durable directory need whose volume is used, and adds one without.",
       "example": "The app no longer declares a durable directory whose volume is used, and declares a new one. Move the volume or choose one."
+    },
+    "version_not_wakeable": {
+      "side": "app",
+      "meaning": "The version is not wakeable (§9), and its environment scales to zero, so no connection could start it.",
+      "example": "Nothing can start this app on demand: it declares no TCP port open to the network."
     },
     "capacity_exceeded": {
       "side": "app",
@@ -3350,6 +3373,7 @@
               "restart",
               "suspend",
               "scale",
+              "scale.toZero",
               "resources",
               "restore",
               "purge",
@@ -3789,12 +3813,22 @@
         },
         "memoryMiB": {
           "$ref": "#/$defs/Range"
+        },
+        "scaleToZero": {
+          "type": "string",
+          "x-telo-known": [
+            "required",
+            "optional",
+            "unavailable"
+          ],
+          "description": "Whether an environment there scales to zero: `required` (every one does), `optional` (the deployer chooses) or `unavailable` (the host or its agent cannot)."
         }
       },
       "required": [
         "instances",
         "cpuMillicores",
-        "memoryMiB"
+        "memoryMiB",
+        "scaleToZero"
       ]
     },
     "StorageOffering": {
@@ -4858,14 +4892,14 @@
         },
         "replicas": {
           "type": "integer",
-          "description": "Instances asked for."
+          "description": "Instances asked for while it runs; the instances a connection starts while scaled to zero."
         },
         "readyReplicas": {
           "type": [
             "integer",
             "null"
           ],
-          "description": "Instances ready when last seen."
+          "description": "Instances ready when last seen; 0 while scaled to zero."
         },
         "cpuMillicores": {
           "type": "integer"
@@ -4906,7 +4940,8 @@
             "healthy",
             "degraded",
             "missing"
-          ]
+          ],
+          "description": "Keeps its last observed value while scaled to zero."
         },
         "healthCheckedAt": {
           "anyOf": [
@@ -4916,7 +4951,16 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "The time of that check; kept while scaled to zero."
+        },
+        "scaleToZero": {
+          "type": "boolean",
+          "description": "Whether scale to zero is in force: true where `limits.scaleToZero` is `required`, false where it is `unavailable`, the stored setting where `optional`."
+        },
+        "scaledToZero": {
+          "type": "boolean",
+          "description": "True from when the last instance stopped for want of connections until an instance is ready again; false while suspended and where scale to zero is not in force."
         },
         "scaleStatus": {
           "type": "string",
@@ -4925,7 +4969,7 @@
             "pending",
             "failing"
           ],
-          "description": "Whether what runs has the instances asked for."
+          "description": "Whether what runs is what was asked: `replicas` instances, none while scaled to zero; while scaled to zero, whether the last start on a connection failed."
         },
         "scaleErrorCode": {
           "type": [
@@ -4933,6 +4977,21 @@
             "null"
           ],
           "description": "An outcome code; set exactly while `failing`."
+        },
+        "scaleErrorMessage": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "One complete sentence, as in §8.4, saying why the scale or the start failed; null unless `failing`."
+        },
+        "scaleErrorDetail": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1000,
+          "description": "What failed, in its own words, withheld by the side of `scaleErrorCode` as in §8.4; null when the host has nothing to tell, and unless `failing`."
         },
         "currentDeploymentId": {
           "anyOf": [
@@ -5017,8 +5076,12 @@
         "suspendedReason",
         "health",
         "healthCheckedAt",
+        "scaleToZero",
+        "scaledToZero",
         "scaleStatus",
         "scaleErrorCode",
+        "scaleErrorMessage",
+        "scaleErrorDetail",
         "currentDeploymentId",
         "latestDeploymentId",
         "configurationChanged",
@@ -6214,17 +6277,20 @@
     },
     "Scale": {
       "type": "object",
+      "description": "Names `replicas`, `scaleToZero` or both.",
       "properties": {
         "replicas": {
           "type": "integer",
           "minimum": 1,
           "maximum": 1000
+        },
+        "scaleToZero": {
+          "type": "boolean",
+          "description": "Turns scale to zero on or off. Refused where the placement's `limits.scaleToZero` is `required` for `false` and `unavailable` for `true`."
         }
       },
-      "required": [
-        "replicas"
-      ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "minProperties": 1
     },
     "DeploymentEvent": {
       "type": "object",

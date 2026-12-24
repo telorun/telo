@@ -80,5 +80,5 @@ fn a_word_and_a_kind_of_tomorrow_are_carried() {
 #[test]
 fn a_whole_number_is_an_integer_however_it_is_written() {
     let value: Value = serde_json::from_str(r#"{ "replicas": 2.0 }"#).unwrap();
-    assert_eq!(read_shape::<crate::shapes::Scale>(value).unwrap().replicas, 2);
+    assert_eq!(read_shape::<crate::shapes::Scale>(value).unwrap().replicas, Some(2));
 }

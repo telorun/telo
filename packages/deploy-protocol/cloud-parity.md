@@ -48,7 +48,7 @@ Every deploy route of Telo Cloud's API and the request of the [protocol](./READM
 | `POST /projects/{project}/environments/{env}/restart` | `restart` `POST environments/{environment}/restart` | `restart` | `restart` |  |
 | `POST /projects/{project}/environments/{env}/suspend` | `suspend` `POST environments/{environment}/suspend` | `suspend` | `suspend` |  |
 | `POST /projects/{project}/environments/{env}/resume` | `resume` `POST environments/{environment}/resume` | `suspend` | `resume` |  |
-| `POST /projects/{project}/environments/{env}/scale` | `scale` `POST environments/{environment}/scale` | `scale` | `scale` |  |
+| `POST /projects/{project}/environments/{env}/scale` | `scale` `POST environments/{environment}/scale` | `scale` | `scale` | `replicas` is optional beside `scaleToZero`, which needs the feature `scale.toZero`; a `Scale` naming neither is 400 `validation_failed`. |
 | `GET /projects/{project}/environments/{env}/logs` | `streamLogs` `GET environments/{environment}/logs` | `logs` | `stream-logs` |  |
 | `GET /projects/{project}/environments/{env}/config` | `listVariables` `GET environments/{environment}/variables` | `variables` | `list-variables` |  |
 | `GET /projects/{project}/environments/{env}/config/{key}` | `listVariables` `GET environments/{environment}/variables` | `variables` | `list-variables-named` | `?name=`. |

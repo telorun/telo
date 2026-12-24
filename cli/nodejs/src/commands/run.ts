@@ -183,8 +183,10 @@ type WatcherSet = {
   /** Add a watcher for any path not already watched; returns the live count.
    *  Persistent across reload cycles — the set only ever grows as new files
    *  enter the graph. A path is re-watched only when the file behind it is
-   *  replaced (see `rebindIfReplaced`). */
-  sync: (files: Set<string>) => number;
+   *  replaced (see `rebindIfReplaced`). A file entering the set that was written
+   *  at or after `readSince`, when the cycle began reading, is a change: nothing
+   *  watched it yet. */
+  sync: (files: Set<string>, readSince?: number) => number;
 };
 
 /** One watcher set for the whole watch session. `onChange` is called, debounced
@@ -208,6 +210,12 @@ function createWatcherSet(log: Logger, onChange: () => void): WatcherSet & Watch
     } catch {
       return null;
     }
+  }
+
+  /** The change time also moves for a file renamed into place with an old modification time. */
+  function writtenSince(fsPath: string, since: number): boolean {
+    const stat = fs.statSync(fsPath, { throwIfNoEntry: false });
+    return stat !== undefined && Math.max(stat.mtimeMs, stat.ctimeMs) >= since;
   }
 
   /** An editor's atomic save (write a temp file, then rename it over the path)
@@ -317,8 +325,12 @@ function createWatcherSet(log: Logger, onChange: () => void): WatcherSet & Watch
   }
 
   return {
-    sync(files: Set<string>): number {
-      for (const f of files) if (!refused.has(f)) watchFile(f);
+    sync(files: Set<string>, readSince?: number): number {
+      for (const f of files) {
+        if (refused.has(f) || watchers.has(f)) continue;
+        watchFile(f);
+        if (readSince !== undefined && watchers.has(f) && writtenSince(f, readSince)) scheduleChange(f);
+      }
       return watchers.size;
     },
     cleanup(): void {
@@ -1420,6 +1432,7 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
     };
 
     const writeManifestCacheOnce = manifestCacheWriter(cycle, kernel, log, cacheRoot);
+    let readSince = Date.now();
     try {
       await kernel.load(cycle.path, {
         cacheDir: cacheRoot,
@@ -1444,7 +1457,7 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
       debug?.markReady(kernel);
       share?.loaded(kernel);
       const watched = async () =>
-        watchers.sync(executable !== undefined ? new Set([executable]) : await collectWatchFiles(kernel));
+        watchers.sync(executable !== undefined ? new Set([executable]) : await collectWatchFiles(kernel), readSince);
       log.info(`[watch] watching ${await watched()} file(s)`);
 
       // start() resolves once the app is idle — a one-shot app when its targets
@@ -1499,6 +1512,7 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
         }
         // Saves from here on are the next cycle's, however many arrive.
         changed = changeGate(false);
+        readSince = Date.now();
         host?.beginReconcile();
         let outcome: ReconcileOutcome | undefined;
         let failure: unknown;
@@ -1568,7 +1582,7 @@ async function runWatch(given: RunArgv, log: Logger, services: CliServices): Pro
         hintUnresolvedInputs(error, asking, cycle);
       });
       // What the refused load did read — a file it imports, one that failed — is watched too.
-      if (executable === undefined && kernel.getEntryUrl() !== undefined) watchers.sync(await collectWatchFiles(kernel));
+      if (executable === undefined && kernel.getEntryUrl() !== undefined) watchers.sync(await collectWatchFiles(kernel), readSince);
       await kernel.teardown();
       await changed;
       restartReason = NOT_RUNNING;

@@ -835,7 +835,7 @@ pub static REQUESTS: [RequestDefinition; 94] = [
         etag: false,
         request: Content::Json("Scale"),
         responses: &[(200, Content::Json("Environment"))],
-        refusals: &[],
+        refusals: &[ProblemCode::VersionNotWakeable],
     },
     RequestDefinition {
         id: RequestId::CancelDeployment,
@@ -1707,7 +1707,7 @@ pub static REQUESTS: [RequestDefinition; 94] = [
 ];
 
 /// Members, query parameters and variants a feature advertises within a request every host of it serves.
-pub static MEMBER_FEATURES: [MemberFeature; 8] = [
+pub static MEMBER_FEATURES: [MemberFeature; 9] = [
     MemberFeature {
         requests: &[RequestId::CreateStage, RequestId::UpdateStage],
         part: RequestPart::Body,
@@ -1763,5 +1763,12 @@ pub static MEMBER_FEATURES: [MemberFeature; 8] = [
         member: "sessions",
         when: None,
         feature: Feature::Sessions,
+    },
+    MemberFeature {
+        requests: &[RequestId::Scale],
+        part: RequestPart::Body,
+        member: "scaleToZero",
+        when: None,
+        feature: Feature::ScaleToZero,
     },
 ];

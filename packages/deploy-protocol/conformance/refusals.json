@@ -348,6 +348,113 @@
       }
     },
     {
+      "name": "validation-failed-400-14",
+      "request": "scale",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "body": {},
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "validation failed",
+          "status": 400,
+          "code": "validation_failed",
+          "errors": [
+            {
+              "pointer": "/body",
+              "code": "validation_failed",
+              "message": "names neither replicas nor scaleToZero"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "validation-failed-422-15",
+      "request": "scale",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "body": {
+        "scaleToZero": false
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "validation failed",
+          "status": 422,
+          "code": "validation_failed",
+          "errors": [
+            {
+              "pointer": "/body/scaleToZero",
+              "code": "validation_failed",
+              "message": "this placement scales every environment to zero"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "validation-failed-422-16",
+      "request": "scale",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "body": {
+        "scaleToZero": true
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "validation failed",
+          "status": 422,
+          "code": "validation_failed",
+          "errors": [
+            {
+              "pointer": "/body/scaleToZero",
+              "code": "validation_failed",
+              "message": "this placement cannot scale an environment to zero"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "version-not-wakeable",
+      "request": "scale",
+      "parameters": {
+        "environment": "env_1111111111111111111111"
+      },
+      "body": {
+        "scaleToZero": true
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/problem+json"
+        },
+        "body": {
+          "type": "about:blank",
+          "title": "version not wakeable",
+          "status": 409,
+          "code": "version_not_wakeable"
+        }
+      }
+    },
+    {
       "name": "environment-suspended",
       "request": "redeploy",
       "parameters": {
@@ -750,7 +857,7 @@
       }
     },
     {
-      "name": "archive-missing-409-30",
+      "name": "archive-missing-409-34",
       "request": "createDeployment",
       "parameters": {
         "environment": "env_1111111111111111111111"
@@ -939,7 +1046,7 @@
       }
     },
     {
-      "name": "telo-version-unsupported-422-37",
+      "name": "telo-version-unsupported-422-41",
       "request": "createDeployment",
       "parameters": {
         "environment": "env_1111111111111111111111"
@@ -971,7 +1078,7 @@
       }
     },
     {
-      "name": "telo-version-unsupported-422-38",
+      "name": "telo-version-unsupported-422-42",
       "request": "createDeployment",
       "parameters": {
         "environment": "env_1111111111111111111111"
@@ -1216,7 +1323,7 @@
       }
     },
     {
-      "name": "internal-error-503-48",
+      "name": "internal-error-503-52",
       "request": "getAccess",
       "response": {
         "status": 503,
@@ -1555,6 +1662,12 @@
         ]
       },
       "pointer": "/projects"
+    },
+    {
+      "name": "empty-scale",
+      "definition": "Scale",
+      "value": {},
+      "pointer": ""
     },
     {
       "name": "instances-in-parts",

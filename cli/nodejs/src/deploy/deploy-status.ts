@@ -60,6 +60,12 @@ export interface StageStatus {
   readonly values: ConfigurationChange | null;
   /** Why the environment runs nothing, or null while it runs. */
   readonly suspended: { readonly reason: string; readonly text: string } | null;
+  readonly scaleToZero: boolean | null;
+  readonly scaledToZero: boolean | null;
+  readonly scaleStatus: string | null;
+  readonly scaleErrorCode: string | null;
+  readonly scaleErrorMessage: string | null;
+  readonly scaleErrorDetail: string | null;
   readonly hint: string | null;
 }
 
@@ -121,6 +127,7 @@ export async function status(operand: string | undefined, options: StatusOptions
     if (entry.telo) out.line(`${indent}telo   ${entry.telo.from} -> ${entry.telo.to}`);
     if (entry.values) out.line(`${indent}values ${describeValues(entry.values)}`);
     if (entry.suspended) out.line(`${indent}state  ${entry.suspended.text}`);
+    for (const line of scaleLines(entry, indent)) out.line(line);
   });
   const hints = statuses.filter((entry) => entry.hint !== null);
   if (hints.length > 0) out.line();
@@ -229,7 +236,7 @@ function checkoutDigest(basis: Basis, deps: StatusDependencies): (telo: string) 
 async function compare(session: DeploySession, stage: Stage, elsewhere: boolean, located: Located | null, deployment: Deployment | null, basis: Basis, digest: (telo: string) => Promise<string | { problem: string }>): Promise<StageStatus> {
   const identity = { id: stage.id, slug: stage.slug, isDefault: stage.isDefault, elsewhere };
   if (!located || !deployment) {
-    return { stage: identity, runs: null, state: "unknown", code: null, telo: null, values: null, suspended: located ? suspensionOf(located.environment) : null, hint: located ? "nothing serves here yet" : "the app is not in this stage" };
+    return { stage: identity, runs: null, state: "unknown", code: null, telo: null, values: null, suspended: located ? suspensionOf(located.environment) : null, ...scaleOf(located?.environment ?? null), hint: located ? "nothing serves here yet" : "the app is not in this stage" };
   }
   const runs = {
     deploymentId: deployment.id,
@@ -282,7 +289,34 @@ async function compare(session: DeploySession, stage: Stage, elsewhere: boolean,
   let hint: string | null = null;
   if (code?.state === "behind" || telo) hint = basis.kind === "checkout" && !stage.isDefault ? `telo deploy promote ${app} ${stage.slug}` : session.nextCommand("<path>", stage);
   else if (values) hint = `${session.nextCommand(`redeploy ${app}`, stage)}    applies the saved value${(values.variables.length + values.needs.length) === 1 ? "" : "s"}`;
-  return { stage: identity, runs, state, code, telo, values, suspended: suspensionOf(located.environment), hint };
+  return { stage: identity, runs, state, code, telo, values, suspended: suspensionOf(located.environment), ...scaleOf(located.environment), hint };
+}
+
+/** The six scale members as the host served them; null where the app is not in the stage or an older host leaves one out. */
+function scaleOf(environment: Located["environment"] | null): Pick<StageStatus, "scaleToZero" | "scaledToZero" | "scaleStatus" | "scaleErrorCode" | "scaleErrorMessage" | "scaleErrorDetail"> {
+  return {
+    scaleToZero: environment?.scaleToZero ?? null,
+    scaledToZero: environment?.scaledToZero ?? null,
+    scaleStatus: environment?.scaleStatus ?? null,
+    scaleErrorCode: environment?.scaleErrorCode ?? null,
+    scaleErrorMessage: environment?.scaleErrorMessage ?? null,
+    scaleErrorDetail: environment?.scaleErrorDetail ?? null,
+  };
+}
+
+/** The sublines a stage's scale adds: the one `state` line that applies, then a failing scale with its message and detail. */
+function scaleLines(entry: StageStatus, indent: string): string[] {
+  const lines: string[] = [];
+  if (!entry.suspended) {
+    if (entry.scaledToZero) lines.push(`${indent}state  scaled to zero`);
+    else if (entry.scaleToZero && entry.scaleStatus !== "failing") lines.push(`${indent}state  scales to zero when idle`);
+  }
+  if (entry.scaleStatus === "failing") {
+    lines.push(`${indent}scale  failing${entry.scaleErrorCode ? `  ${entry.scaleErrorCode}` : ""}`);
+    if (entry.scaleErrorMessage) lines.push(`${indent}  ${entry.scaleErrorMessage}`);
+    if (entry.scaleErrorDetail) for (const line of entry.scaleErrorDetail.split("\n")) lines.push(`${indent}  ${line}`);
+  }
+  return lines;
 }
 
 /** Why an environment runs nothing, in words: one its user closed says so. */

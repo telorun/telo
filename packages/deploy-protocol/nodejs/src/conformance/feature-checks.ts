@@ -390,6 +390,29 @@ export async function featureChecks(context: CheckContext): Promise<void> {
     },
   });
 
+  await within("scale.toZero", {
+    cap: async () => {
+      scratch();
+      const parameters = environment();
+      const now: Environment = await client.ok("getEnvironment", { parameters });
+      const { scaleToZero: cap } = now.limits;
+      if (cap === "optional") {
+        const { body: set, problem } = await client.call("scale", { parameters, body: { scaleToZero: true } });
+        if (problem?.code === "version_not_wakeable" && now.currentDeploymentId !== null) throw new Skipped("the version deployed declares no TCP port open to the network");
+        expect(problem === null, `scale was refused: ${problem?.status} ${problem?.code}`);
+        const back = await client.ok("scale", { parameters, body: { scaleToZero: now.scaleToZero } });
+        expect(set.scaleToZero === true && set.scaledToZero === false, "scaleToZero true did not answer scaleToZero true with scaledToZero false");
+        expect(back.scaleToZero === now.scaleToZero, "the setting was not put back");
+      } else if (cap === "required") {
+        expect(now.scaleToZero, "the cap is required and the environment does not scale to zero");
+        const refusal = await client.refused("scale", "validation_failed", { parameters, body: { scaleToZero: false } });
+        expect(refusal.status === 422 && refusal.errors?.some(({ pointer }) => pointer === "/body/scaleToZero") === true, "scaleToZero false was not refused with 422 at /body/scaleToZero");
+      } else {
+        throw new Skipped(`the placement's cap is ${cap}, neither optional nor required`);
+      }
+    },
+  });
+
   await within("resources", {
     changed: async () => {
       const { environment: { id, memoryMiB } } = scratch();

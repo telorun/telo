@@ -26,6 +26,52 @@ describe("the conformance runner", () => {
     expect(report.checks.filter(({ outcome }) => outcome === "skipped").map(({ id }) => id)).toEqual(["createDeployment.version_types"]);
   });
 
+  it("holds a placement that requires scale to zero to it, and puts back what it stored where it is optional", async () => {
+    const checked = (report: Awaited<ReturnType<typeof run>>) => report.checks.find(({ id }) => id === "scale.toZero.cap")?.outcome;
+    const required = await run(fullHost(address, undefined, { scaleToZero: "required" }));
+    expect([failures(required), checked(required)]).toEqual([[], "passed"]);
+    const sent: unknown[] = [];
+    const optional = fullHost(address, undefined, { handlers: (own) => ({ scale: (request) => (request.body.scaleToZero !== undefined && sent.push(request.body.scaleToZero), own.scale!(request)) }) });
+    expect(checked(await run(optional))).toBe("passed");
+    expect(sent).toEqual([true, false]);
+  });
+
+  it("fails a host that lets the setting be turned off where it is required", async () => {
+    const host: TenRequestHost = fullHost(address, undefined, { scaleToZero: "required", handlers: (own) => ({ scale: (request) => (request.body.scaleToZero === undefined ? own.scale!(request) : { status: 200, body: Object.assign(host.environments.get(request.parameters.environment)!, { scaleToZero: false }) }) }) });
+    expect(failures(await run(host))).toEqual(["scale.toZero.cap: scale answered 200  where validation_failed was due"]);
+  });
+
+  it("fails a host that ignores a turn-off where the setting is optional", async () => {
+    const host: TenRequestHost = fullHost(address, undefined, { handlers: (own) => ({ scale: (request) => (request.body.scaleToZero === false ? { status: 200, body: Object.assign(host.environments.get(request.parameters.environment)!, { scaleToZero: true }) } : own.scale!(request)) }) });
+    expect(failures(await run(host))).toEqual(["scale.toZero.cap: the setting was not put back"]);
+  });
+
+  it("skips the cap check, not fails it, where the deployed version declares no TCP port open to the network", async () => {
+    const host = fullHost(address, undefined, {
+      handlers: (own) => ({
+        scale: (request) => {
+          if (request.body.scaleToZero === true) throw new Refusal("version_not_wakeable");
+          return own.scale!(request);
+        },
+      }),
+    });
+    const report = await run(host);
+    expect([failures(report), report.checks.find(({ id }) => id === "scale.toZero.cap")?.outcome]).toEqual([[], "skipped"]);
+  });
+
+  it("fails a host that refuses a turn-off where the setting is required with 400 rather than 422", async () => {
+    const host = fullHost(address, undefined, {
+      scaleToZero: "required",
+      handlers: (own) => ({
+        scale: (request) => {
+          if (request.body.scaleToZero === false) throw new Refusal("validation_failed", undefined, { status: 400 });
+          return own.scale!(request);
+        },
+      }),
+    });
+    expect(failures(await run(host))).toEqual(["scale.toZero.cap: scaleToZero false was not refused with 422 at /body/scaleToZero"]);
+  });
+
   it("names the first placement when the host offers several and no default", async () => {
     const host = fullHost(address);
     const handlers = (host.core as any).host.handlers;

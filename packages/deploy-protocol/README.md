@@ -98,7 +98,7 @@ A control plane that lists `{ "type": "oauth", "issuer": <its address>, "clientI
 
 ## 4. Features
 
-A request of no feature is **required**. A minimal host implements ten: discovery and the nine of *Required* in §15. Everything else is advertised, whole: a host that lists a feature serves every request of it, and answers 404 `feature_unsupported` to the others. **A client never sends what is not advertised**: it refuses first, naming the feature (`ERR_DEPLOY_FEATURE_UNSUPPORTED`). The set is open; a client ignores features it does not know. A host that advertises `restore` or `domains` also advertises what they lead to: `suspend`, and `addresses`.
+A request of no feature is **required**. A minimal host implements ten: discovery and the nine of *Required* in §15. Everything else is advertised, whole: a host that lists a feature serves every request of it, and answers 404 `feature_unsupported` to the others. **A client never sends what is not advertised**: it refuses first, naming the feature (`ERR_DEPLOY_FEATURE_UNSUPPORTED`). The set is open; a client ignores features it does not know. A host that advertises `restore` or `domains` also advertises what they lead to: `suspend`, and `addresses`; one that advertises `scale.toZero` also advertises `scale`. `scale.toZero` advertises the request member `/body/scaleToZero` of `scale` only: every host serves `Environment.scaleToZero`, `Environment.scaledToZero` and `Limits.scaleToZero`, and one that does no scale to zero answers `false`, `false` and `unavailable`. A host may force scale to zero (`required`) without listing the feature.
 
 <!-- begin features -->
 
@@ -123,6 +123,7 @@ A request of no feature is **required**. A minimal host implements ten: discover
 | `restart` | restarting | `restart` |
 | `suspend` | suspending and resuming | `suspend`, `resume` |
 | `scale` | changing the instance count | `scale` |
+| `scale.toZero` | scaling to zero | `/body/scaleToZero` of `scale` |
 | `resources` | changing CPU, memory and timeouts | `updateEnvironment` |
 | `restore` | restoring what was deleted | `restoreApp`, `restoreEnvironment`, `/query/deleted` of `listApps`, `listEnvironments` |
 | `purge` | destroying at once (`purge=true`) | `/query/purge` of `deleteApp`, `deleteEnvironment` |
@@ -200,6 +201,7 @@ The set of codes is open: a client that does not know one shows `detail`, else `
 | `version_type_unsupported` | 422 | The host does not deploy versions of this type. | `versionTypes`: the types it does | no |
 | `telo_version_required` | 422 | No telo was named and no earlier deployment has one. | none | no |
 | `telo_version_unsupported` | 422 | The host cannot run this telo, or the version is a source and the telo answers no deploy contract that builds one. | `minimum`: the lowest it can, null when that is not the reason | no |
+| `version_not_wakeable` | 409 | The version is not wakeable (§9), and its environment scales to zero, so no connection could start it. | none | no |
 | `release_signature_invalid` | 422 | The telo release named does not verify against Telo's release keys. | none | no |
 | `release_older` | 409 | The release is older than what is installed. | none | no |
 | `version_mismatch` | 412 | The resource is not at the version `If-Match` names: read it again. | `currentVersion`: where it is, null when it has none | no |
@@ -212,7 +214,7 @@ The set of codes is open: a client that does not know one shows `detail`, else `
 
 <!-- end problems -->
 
-**An outcome code (§8.4) may also be a refusal**, with the same meaning, when the host knows it before anything starts: 409, and 503 with `Retry-After` for `target_unreachable`. `storage_single_writer` on `scale` and `volume_need_renamed` on a deployment are such.
+**An outcome code (§8.4) may also be a refusal**, with the same meaning, when the host knows it before anything starts: 409, and 503 with `Retry-After` for `target_unreachable`. `storage_single_writer` and `version_not_wakeable` on `scale` and `volume_need_renamed` on a deployment are such.
 
 ## 7. Concurrency and idempotency
 
@@ -238,7 +240,7 @@ The set of codes is open: a client that does not know one shows `detail`, else `
 | resume of an environment its target reports `finished` (§9) | the current | as recorded there | `resume` | the current |
 | a drain moving it to another target | the current | as recorded there | `drain` | the current |
 
-Values are the variables, need values, CPU, memory and timeouts. Addresses, volumes and the instance count are the environment's own, as they are when a deployment is applied, and no operation brings earlier ones back. Writing a value deploys nothing, except that a domain which becomes a need's address is a rollout. `provenance` of the version goes with it.
+Values are the variables, need values, CPU, memory and timeouts. Addresses, volumes, the instance count and the scale-to-zero setting are the environment's own, as they are when a deployment is applied, and no operation brings earlier ones back. A deployment into an environment that is scaled to zero starts its instances, whatever its trigger, and they idle out after it is healthy (§9). Writing a value deploys nothing, except that a domain which becomes a need's address is a rollout. `provenance` of the version goes with it.
 
 **Version** is `{ type: "archive", digest }`, an archive the project holds (else `archive_missing`), `{ type: "source", digest }`, a source archive the project holds (else `archive_missing`; one held as the other kind is `version_unavailable`), or `{ type: "oci", version, ref?, integrity? }`, a published application: `version` a tag or a manifest digest, `ref` the app's own when left out, and `integrity` refuses anything else. A type that is not in `versionTypes` is `version_type_unsupported`. Responses carry what a tag resolved to.
 
@@ -297,6 +299,7 @@ An archive whose `telo-archive.json` names an application other than the app's `
 | `storage_unavailable` | placement | A volume cannot be had, or not as the need asks. | The storage of this environment's volumes is not available. |
 | `storage_single_writer` | app | A `single-writer` directory and more than one instance. | A durable directory of the app may be used by one instance at a time, and the environment is set to run more. |
 | `volume_need_renamed` | app | The version drops a durable directory need whose volume is used, and adds one without. | The app no longer declares a durable directory whose volume is used, and declares a new one. Move the volume or choose one. |
+| `version_not_wakeable` | app | The version is not wakeable (§9), and its environment scales to zero, so no connection could start it. | Nothing can start this app on demand: it declares no TCP port open to the network. |
 | `capacity_exceeded` | app | There is no room for it: memory, instances, apps, storage or a limit of the placement. | There is no room for this where the environment runs. |
 | `rollout_failed` | app | An instance exited before it was healthy. The sentence says so when the application finished by itself, and gives the exit code otherwise. | The app's instances keep exiting (exit code 1). |
 | `rollout_timeout` | app | No instance became healthy in time. | The app's instances did not become ready in time. |
@@ -316,7 +319,22 @@ An archive whose `telo-archive.json` names an application other than the app's `
 ## 9. Environments and what is kept
 
 - `configurationChanged` names what is saved and not deployed: variables, need paths, resources, volumes. It is null when the current deployment holds everything, and without one. All lists empty means the host knows that something changed and not what.
-- `replicas` changes in place (`scale`): no deployment, no restart. `scaleStatus` follows it.
+- `replicas` and `scaleToZero` change in place (`scale`): no deployment, no restart; a `Scale` names either or both (400 `validation_failed` at `/body` for neither), and the last write wins for each member separately. `scaleStatus` follows them.
+- **Scaling to zero.** With `scaleToZero` in force, the environment returns to zero instances after the host's **idle period** with no open TCP connection to any of its network ports, and the next connection starts `replicas` instances. The period is the host's, and it documents it. The application binds its ports as ever and is not told it was started on demand, but scaling to zero stops its background work (timers, schedules, queue consumers) and loses its in-process state, and UDP traffic neither wakes it nor keeps it running. A client sends `scaleToZero` only to a host listing `scale.toZero` (§4).
+  - **The waking connection is held**, and so is every other to those ports from when the last instances begin to stop until an instance is ready. Each is then passed to an instance with everything it sent, or closed when the start it waits for fails. How many are held at once is the host's, and so is how long its own edge waits for an answer; it documents both.
+  - **The cap.** `Limits.scaleToZero` is `required` (every environment there scales to zero), `optional` (the deployer chooses) or `unavailable` (the host or its agent cannot). A new environment stores `false`; under `required` it serves `true`. `scale` with `false` where `required`, and with `true` where `unavailable`, is 422 `validation_failed` at `/body/scaleToZero`. An environment already there when its placement's cap changes follows it without a refusal: its stored setting is never rewritten, `Environment.scaleToZero` serves the value in force (`true` under `required`, `false` under `unavailable`, the stored one under `optional`), and lifting the cap brings back what was stored.
+  - **Wakeable.** A version is wakeable when the application it holds declares at least one port with `transport` `tcp` and `exposure` `network`, as the deploy contract states them. The host judges it from what it built or read; `DeploymentSpec.ports`, its own assignment, says nothing about it. A version whose declarations the host cannot read is not wakeable, and a host that reads no version's declarations serves `Limits.scaleToZero: unavailable`.
+  - **A deployment** of a version that is not wakeable, other than a `rollback`, fails with the outcome `version_not_wakeable` where scale to zero is in force and the environment's current version is wakeable or absent; what served before still serves. It is judged once, when the version's declarations are known and before anything is applied. A `rollback` is not judged: its version was already healthy in this environment.
+  - **A current version that is itself not wakeable**, because a cap came later, a drain or a stage's move brought it onto a capped placement, or a rollback returned to it, is never stopped: it runs and reports `scaleStatus: failing` with `scaleErrorCode: version_not_wakeable` until a wakeable version is current or scale to zero is off. Every deployment into it goes on, whatever its trigger, so it can be patched, restarted, rolled back and drained. A `scale` of its `replicas` is carried out, and one that fails is reported with its own code, message and detail; `version_not_wakeable` is what is reported while no other failure stands.
+  - **`scale` with `scaleToZero: true`** is 409 `version_not_wakeable` when it would turn the setting on while the current version is not wakeable. Where the setting is in force already the value is stored; with no current version it is accepted, and the first deployment is judged.
+  - **Transitions.** Zero is entered only by idling out; leaving it is a start like a `replicas` increase. When the setting comes into force while running (`scale` `true`, or a cap becoming `required`), it takes effect after the next idle period: until then `scaledToZero` is `false`, `readyReplicas` the running count and `scaleStatus` `applied`. When it goes out of force while at zero (`scale` `false`, a cap becoming `unavailable`, or a cap lifting to `optional` over a stored `false`), `scaledToZero` turns `false` at once and `replicas` instances start: `scaleStatus` is `pending` until they are ready, then `applied`, or `failing` with `rollout_failed`, `rollout_timeout` or `instance_start_failed`.
+  - **State.** `scaledToZero` is `true` from when the last instance stopped for want of connections until an instance is ready again; it is `false` while suspended and where scale to zero is not in force. While it is `true`, `readyReplicas` is 0 and `scaleStatus` is `applied` unless the last start failed. A start on a connection changes no member until it ends: once an instance is ready, `scaledToZero` is `false` and any failure cleared, and `scaleStatus` is `pending` until `replicas` are ready, then `applied`. A start that fails leaves `scaledToZero: true` with `scaleStatus: failing` and `rollout_failed`, `rollout_timeout` or `instance_start_failed`; the next connection tries again, and the failure stays through every retry until one succeeds. A `scale` answers the status as it stands. How often the host tries is the host's.
+  - **A failure says why.** While `scaleStatus` is `failing`, whatever failed, `scaleErrorMessage` is one complete sentence as in §8.4 and `scaleErrorDetail` (at most 1000 characters) what failed in its own words, withheld by the side of the code as there and null when the host has nothing to tell. Both are null otherwise.
+  - **Output.** `streamLogs` on an environment at zero answers 200: what the host still has of stopped instances, which may be nothing, then `end`; or, following, `live` and then the output of the instances the next connection starts. Following does not wake it. No host has to keep the output of stopped instances.
+  - **Suspension wins.** A suspended environment has `scaledToZero: false` and no connection wakes it; `resume` starts instances as ever, which then idle out.
+  - **Every deployment starts instances.** Deploy, promote, rollback, redeploy, restart, a drain and a resume deployment wake a scaled-to-zero environment, roll out to `healthy` as ever, then idle out. `scaledToZero` stays `true` until an instance of the deployment is ready, and after a failed one. Nothing is applied while at zero, so `healthy` always means it served.
+  - A `scale` changing only `replicas` while at zero changes the count a connection starts and wakes nothing.
+  - `health` keeps its last observed value while scaled to zero, and `healthCheckedAt` that check's time.
 - **Suspended**, an environment runs nothing, keeps everything and takes no deployment (`environment_suspended`). Its queued deployment is canceled; a running one finishes first. `suspendedReason` says why: `requested` (`suspend`), `restored` (a restore) or `finished`, and is null exactly when `suspended` is false.
 - **Finished.** An app that opens windows on a desktop target and ends by itself with status 0 — its user closed it — is reported `finished` by that target. The host then suspends the environment with reason `finished` and raises its desired state to agree with what runs; it does not raise `environment_suspended` for it and tells the agent nothing to undo. It stays closed through a restart of the host and any unrelated change. Deploy, promote, rollback, redeploy and restart are accepted into it and clear the suspension, so the new version opens; `resume`, where the target still reports it `finished`, makes a deployment of the current version (§8.1, trigger `resume`) together with clearing the suspension, since the same deployment would not open the app again; `suspend` on it sets the reason to `requested`, after which deployments are refused again.
 - **Deleting** an environment or an app stops it and releases its addresses and domains at once. Data, values and history are restorable for 30 days (`deletedAt`, `restorableUntil`), then destroyed; `purge=true` destroys them now and leaves `restorableUntil` null. Deleted ones are listed with `deleted=true`. One made again is new: it inherits no data, secret or address, and while it exists the deleted one cannot be restored (`environment_exists`). A restored environment is suspended.
@@ -461,10 +479,10 @@ An archive is stored per project under the digest of its content listing, which 
 | `POST` `environments/{environment}/restart` | `restart` | `restart` | `deployer` † | `Empty`; `Idempotency-Key` required | 202 `Deployment` | `current_deployment_missing`, `recorded_value_erased`, `environment_suspended` | Replaces every instance of the current deployment, values as recorded there. |
 | `POST` `environments/{environment}/suspend` | `suspend` | `suspend` | `deployer` † | `Empty` | 200 `Environment` | none | Runs no instance until resumed; a queued deployment is canceled. A suspended environment stays so; one suspended as `finished` becomes `requested`. |
 | `POST` `environments/{environment}/resume` | `resume` | `suspend` | `deployer` † | `Empty` | 200 `Environment` | `recorded_value_erased` | Runs the current deployment again; where nothing is left to start, or the target reports the app finished, a deployment of it is made (trigger `resume`). One that is not suspended stays so. |
-| `POST` `environments/{environment}/scale` | `scale` | `scale` | `deployer` † | `Scale` | 200 `Environment` | none | Changes the instance count in place; no deployment is made. Follow `scaleStatus`. The last write wins. |
+| `POST` `environments/{environment}/scale` | `scale` | `scale` | `deployer` † | `Scale` | 200 `Environment` | `version_not_wakeable` | Changes the instance count, scale to zero or both in place; no deployment is made. Follow `scaleStatus`. The last write wins for each member. |
 | `POST` `deployments/{deployment}/cancel` | `cancelDeployment` | `cancel` | `deployer` † | `Empty` | 200 `Deployment` | `deployment_not_cancelable` | Cancels a deployment that is `queued`, `resolving` or `preparing`. |
 | `GET` `deployments/{deployment}/events` | `streamDeploymentEvents` | `events` | `viewer` | nothing | 200 events of `DeploymentEvent`; 204 no body | none | The deployment's events, and each new one until it is over. 204 when it is over and nothing follows `Last-Event-ID`. |
-| `GET` `environments/{environment}/logs` | `streamLogs` | `logs` | `deployer` † | `follow`, `since`, `until`, `tail`, `instance`, `minSeverity`, `q` | 200 events of `LogEvent`; 204 no body | none | The output of every instance, merged by time. Opening it is recorded in the audit log. 204 when it runs nowhere. |
+| `GET` `environments/{environment}/logs` | `streamLogs` | `logs` | `deployer` † | `follow`, `since`, `until`, `tail`, `instance`, `minSeverity`, `q` | 200 events of `LogEvent`; 204 no body | none | The output of every instance, merged by time. Opening it is recorded in the audit log. 204 only when the environment is suspended or nothing is deployed there; scaled to zero it answers a stream (§9). |
 
 #### Values
 
@@ -569,7 +587,7 @@ An archive is stored per project under the digest of its content listing, which 
 - `Last-Event-ID` resumes after that event, with the same parameters; it wins over `since` and `tail`.
 - A comment is sent every 20 seconds. A client that hears nothing for 60 opens the stream again.
 - The stream is closed when the credential it was opened with expires, and may be at any time: a client opens it again after the last event it has.
-- 204 when nothing can follow: a finished deployment after its last event, an environment that runs nowhere.
+- 204 when nothing can follow: a finished deployment after its last event, an environment that is suspended or has nothing deployed. An environment scaled to zero (§9) answers a stream.
 - A client ignores an event `type`, and a deployment event's `status`, it does not know.
 
 A deployment event is `{ seq, at, status, message, code, detail }`, its `id` the `seq`; `message`, `code` and `detail` as in §8.4. The stream ends after the event of the status that ended it.
@@ -792,6 +810,7 @@ What one environment may ask for where it runs.
 | `instances` | `Range` |  |
 | `cpuMillicores` | `Range` |  |
 | `memoryMiB` | `Range` |  |
+| `scaleToZero` | string, known: `required`, `optional`, `unavailable` | Whether an environment there scales to zero: `required` (every one does), `optional` (the deployer chooses) or `unavailable` (the host or its agent cannot). |
 
 ##### StorageOffering
 
@@ -1144,17 +1163,21 @@ One app in one stage.
 | `storage` | `PlacementStorage` |  |
 | `label` | string or null | The label its addresses are made of, fixed for its life; null where the host makes none. |
 | `url` | string or null | Its main public address; null without one. |
-| `replicas` | integer | Instances asked for. |
-| `readyReplicas` | integer or null | Instances ready when last seen. |
+| `replicas` | integer | Instances asked for while it runs; the instances a connection starts while scaled to zero. |
+| `readyReplicas` | integer or null | Instances ready when last seen; 0 while scaled to zero. |
 | `cpuMillicores` | integer |  |
 | `memoryMiB` | integer |  |
 | `timeouts` | `Timeouts` or null | Null where the host fixes them. |
 | `suspended` | boolean |  |
 | `suspendedReason` | string, known: `requested`, `restored`, `finished` or null | Why it is suspended: `requested` by `suspend`, `restored` by a restore, `finished` because its app ended by itself on a desktop and the user closed it. Null exactly when `suspended` is false. |
-| `health` | string, known: `unknown`, `healthy`, `degraded`, `missing` |  |
-| `healthCheckedAt` | `Timestamp` or null |  |
-| `scaleStatus` | string, known: `applied`, `pending`, `failing` | Whether what runs has the instances asked for. |
+| `health` | string, known: `unknown`, `healthy`, `degraded`, `missing` | Keeps its last observed value while scaled to zero. |
+| `healthCheckedAt` | `Timestamp` or null | The time of that check; kept while scaled to zero. |
+| `scaleToZero` | boolean | Whether scale to zero is in force: true where `limits.scaleToZero` is `required`, false where it is `unavailable`, the stored setting where `optional`. |
+| `scaledToZero` | boolean | True from when the last instance stopped for want of connections until an instance is ready again; false while suspended and where scale to zero is not in force. |
+| `scaleStatus` | string, known: `applied`, `pending`, `failing` | Whether what runs is what was asked: `replicas` instances, none while scaled to zero; while scaled to zero, whether the last start on a connection failed. |
 | `scaleErrorCode` | string or null | An outcome code; set exactly while `failing`. |
+| `scaleErrorMessage` | string or null | One complete sentence, as in §8.4, saying why the scale or the start failed; null unless `failing`. |
+| `scaleErrorDetail` | string or null (0 to 1000 characters) | What failed, in its own words, withheld by the side of `scaleErrorCode` as in §8.4; null when the host has nothing to tell, and unless `failing`. |
 | `currentDeploymentId` | `Id` or null | The last deployment that became healthy. |
 | `latestDeploymentId` | `Id` or null | The newest, of any status. |
 | `configurationChanged` | `ConfigurationChange` or null | Null when the current deployment holds every saved value, and without one. |
@@ -1495,11 +1518,12 @@ Nothing. A request without a body means the same. Request, closed.
 
 ##### Scale
 
-Request, closed.
+Names `replicas`, `scaleToZero` or both. Request, closed.
 
 | Member | Type | Meaning |
 | --- | --- | --- |
-| `replicas` | integer (1 to 1000) |  |
+| `replicas?` | integer (1 to 1000) |  |
+| `scaleToZero?` | boolean | Turns scale to zero on or off. Refused where the placement's `limits.scaleToZero` is `required` for `false` and `unavailable` for `true`. |
 
 ##### DeploymentEvent
 
