@@ -1,0 +1,18 @@
+# Both transports inherit the contract's mark on the code that proves nothing was sent.
+kind: Telo.Application
+metadata: { name: Welcome }
+imports: { Mail: ../../.. }
+secrets: { smtpPassword: { env: SMTP_PASSWORD, type: string } }
+targets:
+  - name: welcome
+    invoke:
+      kind: Mail.Smtp
+      host: smtp.example.com
+      port: 587
+      auth: { user: mailer, pass: !cel "secrets.smtpPassword" }
+      from: { name: Example, address: no-reply@example.com }
+    inputs: { to: ada@example.com, subject: Welcome, text: Your account is ready. }
+    retry: { attempts: 4 }
+  - invoke: { kind: Mail.Capture }
+    inputs: { to: ada@example.com, subject: Welcome, text: Your account is ready. }
+    retry: { attempts: 4 }

@@ -21,7 +21,14 @@ import {
   hostUnreachable,
   outcomeUnknown,
 } from "@telorun/playwright";
-import { ERR_INPUT_INVALID, ERR_NETWORK_TIMEOUT, ERR_NETWORK_UNREACHABLE, InvokeError, type NetworkErrorData, type NetworkFailureReason } from "@telorun/sdk";
+import {
+  ERR_INPUT_INVALID,
+  ERR_NETWORK_CONNECTION_LOST,
+  ERR_NETWORK_TIMEOUT,
+  ERR_NETWORK_UNREACHABLE,
+  InvokeError,
+  type NetworkErrorData,
+} from "@telorun/sdk";
 
 // Every failure is worded from the facts of the client's own error, which is therefore not
 // carried as its cause.
@@ -49,27 +56,17 @@ const WIRE_CODES: ReadonlySet<string> = new Set([
   ERR_PLAYWRIGHT_SNAPSHOT_REF_STALE,
 ]);
 
-/** Why a connection was never made, so that nothing of the request left. */
-const NEVER_CONNECTED: ReadonlySet<NetworkFailureReason> = new Set([
-  "name-resolution",
-  "connection-refused",
-  "host-unreachable",
-  "connect-timeout",
-  "tls",
-]);
-
 /** The failure a request that got no response ended with; undefined for one that is not
  *  the network's, such as a credential's. */
 export function transportFailure(session: string, { code, data }: { code: string; data?: unknown }): InvokeError | undefined {
   switch (code) {
     case ERR_NETWORK_UNREACHABLE: {
-      const { reason, cause, host, port, detail } = data as NetworkErrorData;
-      const why = `${reason} (${cause}) at ${port === undefined ? host : `${host}:${port}`}`;
-      // A connection in use that loses its peer reports the codes of one that never found it.
-      const wasConnected = reason !== "tls" && /^(read|write) /.test(detail ?? "");
-      return NEVER_CONNECTED.has(reason) && !wasConnected
-        ? hostUnreachable(session, why)
-        : outcomeUnknown(session, `the connection failed: ${why}`);
+      const { reason, cause, host, port } = data as NetworkErrorData;
+      return hostUnreachable(session, `${reason} (${cause}) at ${port === undefined ? host : `${host}:${port}`}`);
+    }
+    case ERR_NETWORK_CONNECTION_LOST: {
+      const { reason, cause, host, port } = data as NetworkErrorData;
+      return outcomeUnknown(session, `the connection failed: ${reason} (${cause}) at ${port === undefined ? host : `${host}:${port}`}`);
     }
     case ERR_NETWORK_TIMEOUT:
       return outcomeUnknown(session, "the browser host did not answer within `timeout`");

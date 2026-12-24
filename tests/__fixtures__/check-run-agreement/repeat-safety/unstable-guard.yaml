@@ -1,0 +1,13 @@
+# A guard claiming a fresh key on every run of the slot holding it.
+kind: Telo.Application
+metadata: { name: RepeatUnstableGuard, version: 1.0.0 }
+imports: { Kinds: ./kinds }
+targets:
+  - invoke:
+      kind: Kinds.Hold
+      steps:
+        kind: Telo.Sequence
+        steps:
+          - name: once
+            invoke: { kind: Kinds.Once, invoke: { kind: Kinds.Charge } }
+            inputs: { key: !cel "uuidv4()", inputs: { amount: 5 } }

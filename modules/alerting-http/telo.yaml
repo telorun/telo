@@ -11,7 +11,7 @@ metadata:
     groups, and manage silences unchanged, and drives any server that speaks that
     API, an Alertmanager or another application, as an alert manager. One import
     also gives the operations that post, list, silence and acknowledge.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 imports: { Alerting: { source: ../alerting, reexport: true }, HttpClient: ../http-client }
 exports: { kinds: [Api, Manager] }
 ---

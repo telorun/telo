@@ -1,3 +1,4 @@
+import { openAttempt, type AttemptedCall } from "./attempt-record.js";
 import type { Invocable } from "./capabilities/invokable.js";
 import {
   type CancellationToken,
@@ -31,7 +32,9 @@ import { isCelDuration } from "./cel-value-identity.js";
 import { durationMs, tryParseDurationMs } from "./duration.js";
 import { fileStepResult, stepLabel } from "./emitted-step.js";
 import { InvokeError, strandInputPointer } from "./invoke-error.js";
+import type { Logger } from "./logger.js";
 import { RuntimeError } from "./types.js";
+import { errorTypeOf } from "./span-error-type.js";
 import { predicateResult } from "./step-predicate.js";
 import { isKindRef, refSentinelTarget, type KindRef, type ScopeContext } from "./ref.js";
 import { getRefIdentity, type ResourceInstance } from "./resource-instance.js";
@@ -194,6 +197,9 @@ export interface InvokeStepContext {
   /** The clock a step's `timeout:` and retry backoff run on, and a parked retry's due
    *  instant is read on: the kernel's, which its resource contexts carry. */
   readonly clock: Clock;
+  /** Where a retry says that it stopped short of its budget
+   *  (`telo.retry.withheld`). */
+  readonly log: Logger;
 }
 
 /**
@@ -438,6 +444,13 @@ function instanceBehind(
  *     up to `attempts × maxDelay`. Nothing about a misspelled resource name gets
  *     truer after eight seconds of backoff.
  *
+ * What the exclusions admit is re-attempted within the budget and only while
+ * nothing dispatched under the attempt may have taken effect: each attempt runs
+ * under a record of its own ({@link openAttempt}), asked last. A failure withheld
+ * with budget left is the step's outcome as it is, logged as
+ * `telo.retry.withheld`; the record is never journaled, since a due time is
+ * decided only for an attempt that will be repeated.
+ *
  * The WAIT between attempts is cancellable, for the first reason above. Every
  * other point in a sequence already is — the kernel refuses a dispatch reached
  * after the tree was cancelled — so a backoff is the one interval where a
@@ -467,10 +480,16 @@ async function withStepRetry<T>(
   const clock = ctx.clock;
 
   for (let resend = 0; ; resend++) {
+    const attempt = openAttempt(invokeCtx);
     try {
-      return await dispatch(invokeCtx);
+      return await dispatch(attempt.context);
     } catch (err) {
-      if (resend >= attempts || !isRetryable(err, policy.nonRetryable)) throw err;
+      if (!isRetryable(err, policy.nonRetryable) || resend >= attempts) throw err;
+      const { blockedBy } = attempt;
+      if (blockedBy !== undefined) {
+        reportWithheldRetry(ctx.log, step, err, blockedBy, { resend, attempts });
+        throw err;
+      }
       // The UN-JITTERED backoff, which is a pure function of the declared policy
       // and the attempt index — and which is therefore what the park decision
       // below turns on. Deciding on the jittered value instead would put
@@ -525,6 +544,34 @@ async function withStepRetry<T>(
       await waitBeforeResend(clock, delay, invokeCtx?.cancellation, step, err);
     }
   }
+}
+
+/** Says that a step's retry stopped with budget left, and which call stopped it. */
+function reportWithheldRetry(
+  log: Logger,
+  step: InvokeStep,
+  err: unknown,
+  blockedBy: AttemptedCall,
+  { resend, attempts }: { resend: number; attempts: number },
+): void {
+  const errorType = errorTypeOf(err);
+  const left = attempts - resend;
+  const why =
+    blockedBy.code === undefined
+      ? "may have taken effect"
+      : `failed with ${blockedBy.code}, which does not say that repeating it is safe`;
+  log.warn(
+    `Step '${stepLabel(step)}' failed with ${errorType} and is not repeated (${left} re-attempt${left === 1 ? "" : "s"} left): ` +
+      `${blockedBy.kind} '${blockedBy.name}' ${why}.`,
+    {
+      "error.type": errorType,
+      "telo.resource.kind": blockedBy.kind,
+      "telo.resource.name": blockedBy.name,
+      "telo.retry.attempt": resend + 1,
+      "telo.retry.attempts": attempts,
+    },
+    { eventName: "telo.retry.withheld" },
+  );
 }
 
 /**

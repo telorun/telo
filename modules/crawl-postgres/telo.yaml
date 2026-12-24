@@ -10,7 +10,7 @@ metadata:
     settings, revisions, schedule, run history and the files they link to — in
     PostgreSQL, so crawler replicas on many machines share one frontier and one
     politeness budget, and applications managing sites share the same records.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 imports:
   Crawl: { source: ../crawl, reexport: true }
   CrawlSql: { source: ../crawl-sql, reexport: true }

@@ -1,0 +1,66 @@
+# A template body's `targets:` behind every construct: an entry a choice names, an
+# inline one a choice holds, one a repeat emits, beside a service and a plain entry.
+kind: Telo.Application
+metadata: { name: App }
+imports: { Acme: ./kinds.yaml }
+variables:
+  one: { env: ONE, type: boolean, default: false }
+  two: { env: TWO, type: boolean, default: false }
+targets:
+  - !ref nightly
+  - !ref steady
+  - !ref boot
+---
+kind: Telo.Definition
+metadata: { name: Nightly, description: Starts what its fields choose. }
+extends: Telo.Task
+schema:
+  type: object
+  properties:
+    named: { type: boolean, default: false, x-telo-eval: compile }
+    inline: { type: boolean, default: false, x-telo-eval: compile }
+    parts: { type: array, items: { type: string }, default: [] }
+resources:
+  - { kind: Acme.Request, metadata: { name: named }, defaults: { verb: CREATE }, retry: { attempts: 3 } }
+  - { kind: Acme.Request, metadata: { name: plain }, defaults: { verb: CREATE }, retries: 2 }
+  - { kind: Acme.Batch, metadata: { name: waits }, steps: [{ name: a, invoke: { kind: Acme.Wait, topic: t } }] }
+  - { kind: Acme.Batch, metadata: { name: writes }, steps: [{ name: a, invoke: { kind: Acme.Write } }] }
+  - { kind: Acme.Tick, metadata: { name: tick }, invoke: { kind: Acme.Post, host: x }, inputs: { to: ada } }
+targets:
+  - !if { if: !cel "self.named", then: !ref named }
+  - !if
+    if: !cel "self.inline"
+    then: { kind: Acme.Request, defaults: { verb: CREATE }, retry: { attempts: 4 } }
+    else: { kind: Acme.Batch, steps: [{ name: a, invoke: { kind: Acme.Post, host: x }, inputs: { to: ada } }] }
+  - !for-each
+    in: !cel "self.parts"
+    emit: { kind: Acme.Request, defaults: { verb: CREATE }, retry: { attempts: 5 } }
+  - !ref tick
+  - !ref waits
+  - !ref writes
+  - !ref plain
+---
+kind: Self.Nightly
+metadata: { name: nightly }
+named: !cel "variables.one"
+inline: !cel "variables.two"
+parts: !if { if: !cel "variables.one", then: [first, second], else: [] }
+---
+kind: Self.Nightly
+metadata: { name: steady }
+inline: true
+parts: [only]
+---
+kind: Self.Nightly
+metadata: { name: retriedNightly }
+named: !if { if: !cel "variables.two", then: true, else: false }
+---
+{ kind: Acme.Lock, metadata: { name: lock }, invoke: !ref retriedNightly }
+---
+kind: Telo.Sequence
+metadata: { name: boot }
+steps:
+  - { name: a, invoke: !ref lock }
+  - name: b
+    invoke: !ref retriedNightly
+    retry: { attempts: !if { if: !cel "variables.one", then: 3, else: 0 } }

@@ -1,0 +1,13 @@
+# An unkeyed charge inside a slot that may run it again.
+kind: Telo.Application
+metadata: { name: RepeatHeld, version: 1.0.0 }
+imports: { Kinds: ./kinds }
+targets:
+  - invoke: !ref hold
+---
+kind: Kinds.Charge
+metadata: { name: charge }
+---
+kind: Kinds.Hold
+metadata: { name: hold }
+steps: !ref charge

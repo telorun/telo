@@ -10,7 +10,7 @@ metadata:
     forms, upload files, take screenshots and read rendered pages through a browser
     server's HTTP API. Fits scrapers, end-to-end checks and AI agents on small machines
     that cannot run a browser themselves.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 imports: { Playwright: { source: ../playwright, reexport: true }, HttpClient: ../http-client }
 exports: { kinds: [Host] }
 ---

@@ -511,7 +511,7 @@ export function knownValuesAnnotationsIn(schema: unknown, external?: ExternalSch
 }
 
 /** Each subschema `node` nests, with the keys it sits under. */
-function forEachSubschema(node: Schema, visit: (child: unknown, keys: readonly Key[]) => void): void {
+export function forEachSubschema(node: Schema, visit: (child: unknown, keys: readonly Key[]) => void): void {
   for (const map of ["properties", "patternProperties", "$defs", "definitions"] as const) {
     if (!isSchema(node[map])) continue;
     for (const [key, child] of Object.entries(node[map] as Schema)) visit(child, [map, key]);
@@ -530,9 +530,9 @@ function forEachSubschema(node: Schema, visit: (child: unknown, keys: readonly K
 // The strict half
 // ---------------------------------------------------------------------------
 
-/** How the strict half follows `keysOf` through a kind's schema. */
+/** How a pointer of an annotation is followed through a kind's schema. */
 export interface KindPointerReach {
-  /** The schema `keysOf` is read from: the kind's effective schema. */
+  /** The schema the pointer is read from: the kind's effective schema. */
   readonly root: Schema;
   /** The effective schemas of each kind a reference slot names and every kind
    *  assignable to it, or undefined when one of them does not resolve. */
@@ -576,6 +576,43 @@ function memberOf(alternative: Schema, segment: string): unknown[] {
 }
 
 /**
+ * What the pointer `segments` names in the kind's schema: every node of the
+ * property it ends at, none where nothing declares one. `crosses` says whether
+ * it goes on through a reference slot into what the kinds the slot names
+ * declare; undefined where one of those kinds does not resolve.
+ */
+export function pointerTargets(
+  segments: readonly string[],
+  reach: KindPointerReach,
+  external: ExternalSchemaResolver | undefined,
+  crosses: boolean,
+): Schema[] | undefined {
+  let current: Array<{ node: Schema; root: Schema }> = [{ node: reach.root, root: reach.root }];
+  for (const segment of segments) {
+    const next: Array<{ node: Schema; root: Schema }> = [];
+    for (const holder of current) {
+      for (const alternative of alternativesOf(holder.node, holder.root, external)) {
+        const slot = readRefSlot(alternative.node);
+        if (slot) {
+          if (!crosses) continue;
+          const schemas = reach.slotSchemas(slot.kinds);
+          if (!schemas) return undefined;
+          for (const schema of schemas) {
+            for (const child of alternativesOf(schema, schema, external)) {
+              for (const member of memberOf(child.node, segment)) next.push({ node: member as Schema, root: child.root });
+            }
+          }
+          continue;
+        }
+        for (const member of memberOf(alternative.node, segment)) next.push({ node: member as Schema, root: alternative.root });
+      }
+    }
+    current = next.filter((each) => isSchema(each.node));
+  }
+  return current.flatMap((target) => alternativesOf(target.node, target.root, external).map(({ node }) => node));
+}
+
+/**
  * Why the annotation on `node` is malformed or misplaced, or undefined when it
  * is not. `reach`, given for a kind's schema or a contract the kind declares,
  * also holds `keysOf` to the kind: it must name a property declared on its
@@ -598,37 +635,16 @@ export function knownValuesAnnotationProblem(
     return `'${where}' has a 'description' that is no JSON Pointer naming a member ('/description'). ${shape}`;
   }
   if (!reach) return undefined;
-  const segments = pointer(raw.keysOf)!;
   const written = raw.keysOf as string;
-  let current: Array<{ node: Schema; root: Schema }> = [{ node: reach.root, root: reach.root }];
-  for (const segment of segments) {
-    const next: Array<{ node: Schema; root: Schema }> = [];
-    for (const holder of current) {
-      for (const alternative of alternativesOf(holder.node, holder.root, external)) {
-        const slot = readRefSlot(alternative.node);
-        if (slot) {
-          const schemas = reach.slotSchemas(slot.kinds);
-          if (!schemas) return undefined;
-          for (const schema of schemas) {
-            for (const child of alternativesOf(schema, schema, external)) {
-              for (const member of memberOf(child.node, segment)) next.push({ node: member as Schema, root: child.root });
-            }
-          }
-          continue;
-        }
-        for (const member of memberOf(alternative.node, segment)) next.push({ node: member as Schema, root: alternative.root });
-      }
-    }
-    current = next.filter((each) => isSchema(each.node));
-  }
-  const targets = current.flatMap((target) => alternativesOf(target.node, target.root, external));
+  const targets = pointerTargets(pointer(raw.keysOf)!, reach, external, true);
+  if (!targets) return undefined;
   if (targets.length === 0) {
     return `'${where}: { keysOf: ${written} }' names no property the declaration declares; point it at the map whose member names are the known values.`;
   }
-  if (targets.some((target) => readRefSlot(target.node) !== undefined)) {
+  if (targets.some((target) => readRefSlot(target) !== undefined)) {
     return `'${where}: { keysOf: ${written} }' names a reference slot, not a map; point it at the map inside the declaration it references ('${written}/<field>').`;
   }
-  if (targets.every((target) => holdsNoObject(target.node))) {
+  if (targets.every(holdsNoObject)) {
     return `'${where}: { keysOf: ${written} }' names a property that holds no map; point it at the map whose member names are the known values.`;
   }
   return undefined;

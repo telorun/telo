@@ -211,6 +211,12 @@ run path — traced, marked started, and holding what its own `run()` allocated
 (a listening socket, a kernel hold) for as long as the instance lives. A target
 that fails stops the ones after it.
 
+A target is called with `{}`: it receives neither the instance's inputs nor the
+definition's `inputs:`. It runs inside whatever encloses the instance's run — a
+step's retry, a transaction, a durable region — so `telo check` holds it to that
+region as it would a call written there. What a started service does later leaves
+through the service's own trigger slots (a route, a schedule) and is outside it.
+
 - Each item is `!ref <entry>` naming a `resources:` entry, an inline
   declaration of an executable or a service — created with the
   body's entries and started like one — or an `!if` / `!switch` / `!for-each`

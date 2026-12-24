@@ -1,4 +1,5 @@
 import { timestampMillis, type CelTimestamp } from "@telorun/cel";
+import type { AttemptRecord } from "./attempt-record.js";
 import { InvokeError } from "./invoke-error.js";
 import type { Clock } from "./clock.js";
 import { RuntimeError } from "./types.js";
@@ -158,6 +159,14 @@ export interface InvokeContext {
    * An identity, never a value.
    */
   readonly owner?: object;
+  /**
+   * The attempt of a retry loop this invocation runs under, which every nested
+   * dispatch writes into ({@link openAttempt}). Inherited by every derived
+   * context; a detached task, a trigger's dispatch and the body of a call the
+   * kernel entered carry none. Like {@link durable} it never crosses the ABI:
+   * the kernel keeps the record, and a carrier sends its id.
+   */
+  readonly attempt?: AttemptRecord;
 }
 
 /**
@@ -171,7 +180,8 @@ export interface InvokeContext {
  * The members that do not propagate are the per-dispatch `inputsAt`, `calledAt`
  * and `scopeRun`: each is kept only when `overrides` states it. `owner` does
  * propagate, so a context derived to swap the cancellation token (a timeout, a
- * per-attempt source) stays owned by the dispatch it was derived in.
+ * per-attempt source) stays owned by the dispatch it was derived in — and so
+ * does `attempt`, so what it dispatches is recorded where the attempt is judged.
  */
 export function deriveContext(base: InvokeContext, overrides: Partial<InvokeContext>): InvokeContext {
   const { inputsAt, calledAt, scopeRun, ...inherited } = base;

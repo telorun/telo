@@ -84,6 +84,7 @@ import {
 } from "./scope-run-redaction.js";
 import { outermostDeclarationOf } from "./instance-declaration.js";
 import { recordDispatchExit } from "./failure-trace.js";
+import { executeUnderAttempt } from "./attempt-dispatch.js";
 import { effectOwnerOf, executeReturnedChain } from "./effect-scope.js";
 import { moduleCallsOf } from "./module-functions.js";
 import { declarationReadsOf } from "./declaration-reads.js";
@@ -3748,7 +3749,7 @@ export class EvaluationContext implements IEvaluationContext {
       // into a chain.
       const call = async () => {
         const returned = await (instance.run as (c?: InvokeContext) => Promise<unknown>)(invokeCtx);
-        await executeReturnedChain(returned, effects);
+        await executeUnderAttempt(returned, () => executeReturnedChain(returned, effects));
       };
       // A Service's run() leaves no ambient behind for the work it registers.
       await (isService ? cancellationStore.exit(call) : cancellationStore.run(invokeCtx, call));

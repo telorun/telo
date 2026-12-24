@@ -1,0 +1,43 @@
+kind: Telo.Application
+metadata:
+  name: IdempotencyOnceStoppedBodyTest
+  version: 1.0.0
+  description: >-
+    A guarded body that is cancelled, or parked by a durable run, ends the call as that
+    signal even when the store then fails to free the key.
+imports:
+  Idempotency: ../
+  FailingStore: ./__fixtures__/failing-store
+  StoppedCall: ./__fixtures__/stopped-call
+  KvStoreMemory: ../../kv-store-memory
+  Assert: ../../assert
+targets:
+  - !ref test
+---
+kind: FailingStore.Store
+metadata: { name: store }
+store: { kind: KvStoreMemory.Store }
+failedReleases: 2
+---
+kind: StoppedCall.Holds
+metadata: { name: holds }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: cancelled
+    invoke:
+      kind: StoppedCall.Outcome
+      cancelDuring: !ref holds
+      invoke: { kind: Idempotency.Once, store: !ref store, claimTtl: 30s, ttl: 60s, invoke: !ref holds }
+    inputs: { key: cancelled }
+  - name: suspended
+    invoke:
+      kind: StoppedCall.Outcome
+      invoke: { kind: Idempotency.Once, store: !ref store, claimTtl: 30s, ttl: 60s, invoke: { kind: StoppedCall.Suspends } }
+    inputs: { key: suspended }
+  - name: assertSignals
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { cancelled: !cel "steps.cancelled.result.code", suspended: !cel "steps.suspended.result.code" }
+      expected: { cancelled: ERR_INVOKE_CANCELLED, suspended: ERR_DURABLE_SUSPENDED }

@@ -256,6 +256,9 @@ describe("a rejection of the injected request", () => {
       expect(unreachable.data).toBeUndefined();
     }
 
+    const lost = network("ERR_NETWORK_CONNECTION_LOST", { reason: "connection-reset" });
+    expect(await rejects(lost)).toMatchObject({ code: "ERR_MODEL_UNREACHABLE", cause: lost });
+
     // The request's own `throwOnHttpError`: the same codes from its status and
     // body, without the wait a header would have named.
     const quota = await rejects(

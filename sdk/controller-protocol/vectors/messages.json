@@ -2,6 +2,60 @@
   "$comment": "Conformance vectors for the message bodies, normative in kernel/specs/controller-protocol.md §11. Every table here is normative. A `valid` row's `body` MUST satisfy the `request` or `response` schema of sdk/controller-protocol/messages/<message>, and every message in that directory has a `valid` request row, and a `valid` response row wherever its `response` is not null. An `invalid` row MUST be refused, and `pointer` is the RFC 6901 pointer INTO THE BODY that the refusal names — never a pointer into the schema — so two validators in two languages report the same place. Every body is written with plain JSON nodes, so a payload's decoded value and its frame text coincide; the typed frame's tagged forms are vectored by kernel/specs/durable-execution-typed-frame-vectors.json. A `Runtime.Exited` row whose body carries a `failure` also carries `rendered`: `text` is the child stderr text §9.2 fixes for that failure, each location's `source` written as `display` maps it.",
   "valid": [
     {
+      "message": "Attempt.Close",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "attempt": "a3"
+      }
+    },
+    {
+      "message": "Attempt.Close",
+      "part": "response",
+      "body": {
+        "repeatable": true
+      }
+    },
+    {
+      "message": "Attempt.Close",
+      "part": "response",
+      "body": {
+        "repeatable": false,
+        "blockedBy": {
+          "kind": "Acme.Send",
+          "name": "send",
+          "code": "ERR_UNKNOWN"
+        }
+      }
+    },
+    {
+      "message": "Attempt.Open",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "context": {
+          "cancellation": {
+            "source": "c1"
+          },
+          "owner": "o7"
+        }
+      }
+    },
+    {
+      "message": "Attempt.Open",
+      "part": "response",
+      "body": {
+        "attempt": "a3",
+        "context": {
+          "cancellation": {
+            "source": "c1"
+          },
+          "owner": "o7",
+          "attempt": "a3"
+        }
+      }
+    },
+    {
       "message": "Callable.Call",
       "part": "request",
       "body": {
@@ -2400,6 +2454,33 @@
     }
   ],
   "invalid": [
+    {
+      "name": "a blocked attempt naming no call",
+      "message": "Attempt.Close",
+      "part": "response",
+      "body": {
+        "repeatable": false
+      },
+      "pointer": ""
+    },
+    {
+      "name": "a dispatch whose attempt is empty",
+      "message": "Dispatch.Invoke",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "kind": "Acme.Send",
+        "name": "send",
+        "inputs": {},
+        "context": {
+          "cancellation": {
+            "source": "c1"
+          },
+          "attempt": ""
+        }
+      },
+      "pointer": "/context/attempt"
+    },
     {
       "name": "a zone entry whose keys are one handle rather than a list",
       "message": "Zone.Open",

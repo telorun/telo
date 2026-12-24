@@ -16,6 +16,7 @@ import { macroAt } from "../cel/macro-calls.js";
 import { celSymbolAt } from "../cel/symbols.js";
 import { describeKnownValue, knownValuesOf } from "../completions/known-value-offers.js";
 import { docIdentity } from "../doc-identity.js";
+import { policyHover, retryHover } from "./retry-hover.js";
 import { annotationValueSchema } from "../completions/annotation-value-schema.js";
 import { navigateSchema } from "../completions/detect-context.js";
 import {
@@ -132,7 +133,7 @@ export function buildHover(
   if (resolved.slot === "value") {
     return hoverForValue(resolved, registry, analysis, docIdentity(astDocs[resolved.docIndex]));
   }
-  return hoverForKey(resolved, registry);
+  return hoverForKey(resolved, registry, text, astDocs);
 }
 
 /**
@@ -231,13 +232,33 @@ function hoverForValue(
   return fieldDoc ? { contents: fieldDoc, range } : undefined;
 }
 
+const resourceKindOf = (resolved: ResolvedCursor): string | undefined => resolved.resourceKind ?? resolved.docKind;
+
 function hoverForKey(
   resolved: ResolvedCursor,
   registry: AnalysisRegistry | undefined,
+  text: string,
+  docs: AstDocument[],
 ): HoverResult | undefined {
   const keyName = scalarString(resolved.node);
   if (!keyName) return undefined;
   const range = resolved.replaceRange;
+
+  // A resource's retry policy tied to a slot, and a step's `retry` beside the
+  // `invoke:` it re-attempts: the schema walk below cannot see either, so say
+  // which failures of the call they repeat.
+  if (resolved.path.length === (resolved.resourceDepth ?? 0)) {
+    const policy = policyHover(resolved.container, resourceKindOf(resolved), keyName, text, docs, registry);
+    if (policy) {
+      // The field's own description first, then what its policy repeats.
+      const own = fieldSchemaFor(resourceKindOf(resolved), [keyName], registry);
+      return { contents: own ? `${fieldHover(keyName, own)}\n\n${policy}` : policy, range };
+    }
+  }
+  if (keyName === "retry") {
+    const repeated = retryHover(resolved.container, text, docs, registry);
+    if (repeated) return { contents: repeated, range };
+  }
 
   const resourceKind = resolved.resourceKind ?? resolved.docKind;
   const relativePath = [...resolved.path.slice(resolved.resourceDepth ?? 0), keyName];

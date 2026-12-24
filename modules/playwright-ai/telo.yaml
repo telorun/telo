@@ -9,7 +9,7 @@ metadata:
     Give an AI agent a real web browser: ready-made tools to open a browser session,
     navigate, click, type, fill forms, upload files, take screenshots and snapshots and
     read pages built by JavaScript, with code execution behind a human approval.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 imports: { Playwright: ../playwright, Ai: ../ai }
 resources:
   host: { kind: Playwright.Host, description: Where the browsers the tools drive run. }

@@ -1,0 +1,4 @@
+units:
+  modules/robots: Fixed
+body: A `robots.txt` fetch whose connection is lost is still `unreachable` now that
+  `Http.Request` reports it as `ERR_NETWORK_CONNECTION_LOST`.

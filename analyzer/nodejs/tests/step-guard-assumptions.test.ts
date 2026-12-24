@@ -246,7 +246,7 @@ schema:
     steps:
       type: array
       items: { $ref: "telo://manifest#/$defs/Step" }
-      x-telo-provides-zone: { replayed: every step's outcome is recorded and replayed }
+      x-telo-provides-zone: { replayed: every step's outcome is recorded and replayed, repeated: the step in flight at a crash runs again }
 ---
 kind: Self.Workflow
 metadata: { name: flow }

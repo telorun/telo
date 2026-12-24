@@ -330,6 +330,23 @@ export function expandTemplateBody(
   return assembleTemplateBody(walkTemplateBody(definition, expander));
 }
 
+const AS_WRITTEN: TemplateExpander = {
+  positionOf: () => undefined,
+  decide: () => undefined,
+  elements: () => undefined,
+  key: () => undefined,
+};
+
+const hoistedBodies = new WeakMap<ResourceManifest, ResourceManifest>();
+
+/** `definition` with every inline target hoisted, as each expansion of its body
+ *  hoists one, and every construct left as written. */
+export function hoistedTemplateBody(definition: ResourceManifest): ResourceManifest {
+  let body = hoistedBodies.get(definition);
+  if (!body) hoistedBodies.set(definition, (body = expandTemplateBody(definition, AS_WRITTEN).definition));
+  return body;
+}
+
 /** Walk `definition`'s body by `expander`, recording what it finds. */
 export function walkTemplateBody(definition: ResourceManifest, expander: TemplateExpander): RawTemplateBody {
   const mappings: RawMapping[] = [];
@@ -939,11 +956,18 @@ function hoistInlineTargets(
 ): { targets: unknown[]; resources: unknown[] } | undefined {
   const targets = body.targets;
   if (!Array.isArray(targets)) return undefined;
-  const inline = targets.some(isInlineDeclaration);
-  if (!inline) return undefined;
+  if (!targets.some(holdsInlineDeclaration)) return undefined;
   const resources = Array.isArray(body.resources) ? [...body.resources] : [];
   const parentName = (body.metadata as { name?: unknown } | undefined)?.name;
-  const items = targets.map((item, i) => {
+  // LIFTED, an item stands behind the choice taking it, and so does its entry.
+  const hoist = (item: unknown, i: number, held: (entry: unknown) => unknown): unknown => {
+    if (item instanceof Alternatives) {
+      return new Alternatives(
+        item.options.map((option) =>
+          option.present ? { ...option, value: hoist(option.value, i, (entry) => held(new Alternatives([{ ...option, value: entry }]))) } : option,
+        ),
+      );
+    }
     if (!isInlineDeclaration(item)) return item;
     const written = parseKeys(relocateTemplatePath(`targets[${i}]`, mappings));
     const instance = instanceAt(`targets[${i}]`);
@@ -951,23 +975,30 @@ function hoistInlineTargets(
     const at = resources.length;
     const fields: Record<string, unknown> = { ...(item as Record<string, unknown>) };
     delete fields.metadata;
-    resources.push({
-      ...fields,
-      metadata: {
-        name,
-        xTeloOrigin: {
-          parentKind: "Telo.Definition",
-          parentName,
-          pathFromParent: pathText(written),
-          keysFromParent: written,
+    resources.push(
+      held({
+        ...fields,
+        metadata: {
+          name,
+          xTeloOrigin: {
+            parentKind: "Telo.Definition",
+            parentName,
+            pathFromParent: pathText(written),
+            keysFromParent: written,
+          },
         },
-      },
-    });
+      }),
+    );
     mappings.push({ from: ["resources", at], to: written });
     if (instance.length > 0) emitted.push({ at: ["resources", at], written, instance });
     return resolvedReference((item as { kind: string }).kind, name);
-  });
-  return { targets: items, resources };
+  };
+  return { targets: targets.map((item, i) => hoist(item, i, (entry) => entry)), resources };
+}
+
+function holdsInlineDeclaration(item: unknown): boolean {
+  if (item instanceof Alternatives) return item.options.some((option) => option.present && holdsInlineDeclaration(option.value));
+  return isInlineDeclaration(item);
 }
 
 function isInlineDeclaration(item: unknown): boolean {

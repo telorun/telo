@@ -12,8 +12,8 @@ delivers.
   at least one of `text` and `html`; output `{ messageId, accepted, rejected }`.
   Recipients being rejected while others are accepted is a result, not an error.
   Its `throws:` ceiling is `ERR_MAIL_REJECTED` (the message, sender, credentials
-  or every recipient refused) and `ERR_MAIL_UNAVAILABLE` (unreachable, timed out,
-  failed on its side, or refused temporarily).
+  or every recipient refused), `ERR_MAIL_NOT_SENT` (certainly not sent, for a
+  reason that may pass) and `ERR_MAIL_UNAVAILABLE` (it may have been sent).
 - **`Mail.Smtp`** — delivers over SMTP through a connection pool. Config: `host`,
   `port`, `secure`, `starttls` (`require` by default | `opportunistic` | `never`), `auth`
   (`{ user, pass }`), the default sender `from` (required), `pool`
@@ -27,6 +27,10 @@ delivers.
 
 The contract, the SMTP settings, how failures are classified and how to test
 with the capture pair: [docs/transports.md](docs/transports.md).
+
+## Repeating a send
+
+A plain `retry:` on the step that sends repeats it only after `ERR_MAIL_NOT_SENT`, when nothing went out; any other failure ends the retry. Where more than the send runs again — a retry around a sequence or on a queue worker, a redelivery, a durable re-run — `telo check` asks for a guard (`Idempotency.Once` with a stable key) around it. See [docs/transports.md](docs/transports.md#repeating-a-send).
 
 ## Shapes
 

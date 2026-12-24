@@ -10,7 +10,7 @@ metadata:
     type, fill forms, upload files, take screenshots and accessibility snapshots, run
     JavaScript and read rendered pages. Fits web scraping, end-to-end checks, form
     automation and AI agents, against a browser in the same process or on a server.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 imports: { RecordStream: ../record-stream }
 exports:
   kinds: [Host, OpenSession, CloseSession, Session, Navigate, NavigateBack, Click, Hover, Drag, Drop, TypeText, PressKey, FillForm, SelectOption, UploadFiles, HandleDialog, ResizeViewport, EmulateMedia, Evaluate, RunCode, WaitFor, ListTabs, OpenTab, CloseTab, SelectTab, GetContent, TakeSnapshot, FindElements, TakeScreenshot, ListConsoleMessages, ListNetworkRequests, GetNetworkRequest, RenderPage]
@@ -110,6 +110,7 @@ metadata: { name: StepReplay }
 schema:
   type: boolean
   default: true
+  x-telo-idempotent-input: { enum: [true] }
   description: "Whether the step is recorded and performed again after a restart; false for one that must not repeat."
 ---
 kind: Telo.JsonSchema
@@ -173,15 +174,19 @@ throws:
       description: "The session reached the host's `maxSteps` or `maxUploadBytes`; open a new one."
       data: { type: object, additionalProperties: false, required: [session, limit], properties: { session: { type: string }, limit: { enum: [maxSteps, maxUploadBytes] } } }
     ERR_PLAYWRIGHT_SESSION_OVERLOADED:
+      retryable: true
       description: "Too many calls already wait on the session. Nothing ran; retry."
       data: { type: object, additionalProperties: false, required: [session, maxQueued], properties: { session: { type: string }, maxQueued: { type: integer } } }
     ERR_PLAYWRIGHT_SESSION_MISDIRECTED:
+      retryable: true
       description: "Another replica holds the session, or did until a moment ago. Nothing ran; retry, or close the session."
       data: { type: object, additionalProperties: false, required: [session], properties: { session: { type: string } } }
     ERR_PLAYWRIGHT_HOST_OVERLOADED:
+      retryable: true
       description: "The host holds as many sessions as it may. Nothing ran; retry."
       data: { type: object, additionalProperties: false, required: [maxSessions], properties: { maxSessions: { type: integer } } }
     ERR_PLAYWRIGHT_HOST_UNREACHABLE:
+      retryable: true
       description: "No connection to the host was made. Nothing ran; retry."
       data: { type: object, additionalProperties: false, required: [session], properties: { session: { type: string } } }
     ERR_PLAYWRIGHT_HOST_REFUSED:
@@ -194,9 +199,12 @@ throws:
       description: "The call may have run: its answer was lost, or its browser went while it ran."
       data: { type: object, additionalProperties: false, required: [session], properties: { session: { type: string } } }
     ERR_PLAYWRIGHT_JOURNAL_UNAVAILABLE:
+      retryable: true
       description: "The session's journal could not be reached. Nothing ran; retry."
       data: { type: object, additionalProperties: false, required: [session], properties: { session: { type: string } } }
-    ERR_PLAYWRIGHT_BROWSER_UNAVAILABLE: { description: "No browser could be started, or the host is stopping." }
+    ERR_PLAYWRIGHT_BROWSER_UNAVAILABLE:
+      retryable: true
+      description: "No browser could be started, or the host is stopping."
     ERR_PLAYWRIGHT_OPERATION_FAILED:
       description: "The browser could not do it, and may have done part of it; `reason` says why."
       data:
@@ -334,9 +342,13 @@ inputType:
         x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } }
         description: The address to open.
       timeout: { $ref: "telo://Self/OperationTimeout" }
-      replay: { $ref: "telo://Self/StepReplay" }
+      replay: { $ref: "telo://Self/StepReplay", default: true }
 outputType: !ref TabState
-schema: { type: object, additionalProperties: false }
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-violates-zone:
+    repeated: a browser action already performed has changed the page, so a repeat does it a second time unless its replay is true
 ---
 kind: Telo.Definition
 metadata:
@@ -356,9 +368,13 @@ inputType:
       session: { $ref: "telo://Self/SessionId" }
       tab: { $ref: "telo://Self/TabId" }
       timeout: { $ref: "telo://Self/OperationTimeout" }
-      replay: { $ref: "telo://Self/StepReplay" }
+      replay: { $ref: "telo://Self/StepReplay", default: true }
 outputType: !ref TabState
-schema: { type: object, additionalProperties: false }
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-violates-zone:
+    repeated: a browser action already performed has changed the page, so a repeat does it a second time unless its replay is true
 ---
 kind: Telo.Definition
 metadata:
@@ -383,9 +399,13 @@ inputType:
       button: { enum: [left, right, middle], default: left, description: The mouse button. }
       modifiers: { type: array, uniqueItems: true, items: { enum: [Alt, Control, ControlOrMeta, Meta, Shift] }, description: Keys held while clicking. }
       timeout: { $ref: "telo://Self/OperationTimeout" }
-      replay: { $ref: "telo://Self/StepReplay" }
+      replay: { $ref: "telo://Self/StepReplay", default: true }
 outputType: !ref TabState
-schema: { type: object, additionalProperties: false }
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-violates-zone:
+    repeated: a browser action already performed has changed the page, so a repeat does it a second time unless its replay is true
 ---
 kind: Telo.Definition
 metadata:
@@ -406,9 +426,13 @@ inputType:
       target: { $ref: "telo://Self/Target" }
       element: { $ref: "telo://Self/ElementDescription" }
       timeout: { $ref: "telo://Self/OperationTimeout" }
-      replay: { $ref: "telo://Self/StepReplay" }
+      replay: { $ref: "telo://Self/StepReplay", default: true }
 outputType: !ref TabState
-schema: { type: object, additionalProperties: false }
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-violates-zone:
+    repeated: a browser action already performed has changed the page, so a repeat does it a second time unless its replay is true
 ---
 kind: Telo.Definition
 metadata:
@@ -431,9 +455,13 @@ inputType:
       endTarget: { $ref: "telo://Self/Target" }
       endElement: { $ref: "telo://Self/ElementDescription" }
       timeout: { $ref: "telo://Self/OperationTimeout" }
-      replay: { $ref: "telo://Self/StepReplay" }
+      replay: { $ref: "telo://Self/StepReplay", default: true }
 outputType: !ref TabState
-schema: { type: object, additionalProperties: false }
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-violates-zone:
+    repeated: a browser action already performed has changed the page, so a repeat does it a second time unless its replay is true
 ---
 kind: Telo.Definition
 metadata:
@@ -464,9 +492,13 @@ inputType:
         additionalProperties: { type: string, maxLength: 65536 }
         description: "Data by media type, such as `text/plain`."
       timeout: { $ref: "telo://Self/OperationTimeout" }
-      replay: { $ref: "telo://Self/StepReplay" }
+      replay: { $ref: "telo://Self/StepReplay", default: true }
 outputType: !ref TabState
-schema: { type: object, additionalProperties: false }
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-violates-zone:
+    repeated: a browser action already performed has changed the page, so a repeat does it a second time unless its replay is true
 ---
 kind: Telo.Definition
 metadata:
@@ -491,9 +523,13 @@ inputType:
       submit: { type: boolean, default: false, description: Whether to press Enter afterwards. }
       slowly: { type: boolean, default: false, description: "Whether to type one character at a time, for a page that listens to keys." }
       timeout: { $ref: "telo://Self/OperationTimeout" }
-      replay: { $ref: "telo://Self/StepReplay" }
+      replay: { $ref: "telo://Self/StepReplay", default: true }
 outputType: !ref TabState
-schema: { type: object, additionalProperties: false }
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-violates-zone:
+    repeated: a browser action already performed has changed the page, so a repeat does it a second time unless its replay is true
 ---
 kind: Telo.Definition
 metadata:
@@ -513,9 +549,13 @@ inputType:
       tab: { $ref: "telo://Self/TabId" }
       key: { type: string, minLength: 1, maxLength: 1024, description: "A key or a character (`ArrowLeft`, `Control+a`, `x`)." }
       timeout: { $ref: "telo://Self/OperationTimeout" }
-      replay: { $ref: "telo://Self/StepReplay" }
+      replay: { $ref: "telo://Self/StepReplay", default: true }
 outputType: !ref TabState
-schema: { type: object, additionalProperties: false }
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-violates-zone:
+    repeated: a browser action already performed has changed the page, so a repeat does it a second time unless its replay is true
 ---
 kind: Telo.Definition
 metadata:
@@ -550,9 +590,13 @@ inputType:
             type: { enum: [textbox, checkbox, radio, combobox, slider] }
             value: { type: string, maxLength: 65536, x-telo-sensitive: true, description: "What to enter: `true` or `false` for a checkbox, an option's label for a combo box." }
       timeout: { $ref: "telo://Self/OperationTimeout" }
-      replay: { $ref: "telo://Self/StepReplay" }
+      replay: { $ref: "telo://Self/StepReplay", default: true }
 outputType: !ref TabState
-schema: { type: object, additionalProperties: false }
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-violates-zone:
+    repeated: a browser action already performed has changed the page, so a repeat does it a second time unless its replay is true
 ---
 kind: Telo.Definition
 metadata:
@@ -574,9 +618,13 @@ inputType:
       element: { $ref: "telo://Self/ElementDescription" }
       values: { type: array, minItems: 1, maxItems: 100, items: { type: string, maxLength: 65536 }, description: "The options' values or labels." }
       timeout: { $ref: "telo://Self/OperationTimeout" }
-      replay: { $ref: "telo://Self/StepReplay" }
+      replay: { $ref: "telo://Self/StepReplay", default: true }
 outputType: !ref TabState
-schema: { type: object, additionalProperties: false }
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-violates-zone:
+    repeated: a browser action already performed has changed the page, so a repeat does it a second time unless its replay is true
 ---
 kind: Telo.Definition
 metadata:
@@ -603,9 +651,13 @@ inputType:
       element: { $ref: "telo://Self/ElementDescription" }
       files: { $ref: "telo://Self/Files", default: [] }
       timeout: { $ref: "telo://Self/OperationTimeout" }
-      replay: { $ref: "telo://Self/StepReplay" }
+      replay: { $ref: "telo://Self/StepReplay", default: true }
 outputType: !ref TabState
-schema: { type: object, additionalProperties: false }
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-violates-zone:
+    repeated: a browser action already performed has changed the page, so a repeat does it a second time unless its replay is true
 ---
 kind: Telo.Definition
 metadata:
@@ -627,9 +679,13 @@ inputType:
       accept: { type: boolean, description: Whether to accept it. }
       promptText: { type: string, maxLength: 65536, x-telo-sensitive: true, description: The answer to a prompt. }
       timeout: { $ref: "telo://Self/OperationTimeout" }
-      replay: { $ref: "telo://Self/StepReplay" }
+      replay: { $ref: "telo://Self/StepReplay", default: true }
 outputType: !ref TabState
-schema: { type: object, additionalProperties: false }
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-violates-zone:
+    repeated: a browser action already performed has changed the page, so a repeat does it a second time unless its replay is true
 ---
 kind: Telo.Definition
 metadata:
@@ -650,9 +706,13 @@ inputType:
       width: { type: integer, minimum: 1 }
       height: { type: integer, minimum: 1 }
       timeout: { $ref: "telo://Self/OperationTimeout" }
-      replay: { $ref: "telo://Self/StepReplay" }
+      replay: { $ref: "telo://Self/StepReplay", default: true }
 outputType: !ref TabState
-schema: { type: object, additionalProperties: false }
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-violates-zone:
+    repeated: a browser action already performed has changed the page, so a repeat does it a second time unless its replay is true
 ---
 kind: Telo.Definition
 metadata:
@@ -684,9 +744,13 @@ inputType:
       contrast: { enum: [more, no-preference, null], description: Whether more contrast is preferred. }
       media: { enum: [screen, print, null], description: The medium the page is styled for. }
       timeout: { $ref: "telo://Self/OperationTimeout" }
-      replay: { $ref: "telo://Self/StepReplay" }
+      replay: { $ref: "telo://Self/StepReplay", default: true }
 outputType: !ref TabState
-schema: { type: object, additionalProperties: false }
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-violates-zone:
+    repeated: a browser action already performed has changed the page, so a repeat does it a second time unless its replay is true
 ---
 kind: Telo.Definition
 metadata:
@@ -710,7 +774,7 @@ inputType:
       element: { $ref: "telo://Self/ElementDescription" }
       maxBytes: { $ref: "telo://Self/MaxBytes" }
       timeout: { $ref: "telo://Self/OperationTimeout" }
-      replay: { $ref: "telo://Self/StepReplay" }
+      replay: { $ref: "telo://Self/StepReplay", default: true }
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -727,6 +791,8 @@ outputType:
 schema:
   type: object
   additionalProperties: false
+  x-telo-violates-zone:
+    repeated: a browser action already performed has changed the page, so a repeat does it a second time unless its replay is true
   properties:
     valueType:
       title: Value type
@@ -754,7 +820,7 @@ inputType:
       code: { type: string, minLength: 1, maxLength: 262144, description: "`async (page) => …`, `page` being Playwright's." }
       maxBytes: { $ref: "telo://Self/MaxBytes" }
       timeout: { $ref: "telo://Self/OperationTimeout" }
-      replay: { $ref: "telo://Self/StepReplay" }
+      replay: { $ref: "telo://Self/StepReplay", default: true }
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -771,6 +837,8 @@ outputType:
 schema:
   type: object
   additionalProperties: false
+  x-telo-violates-zone:
+    repeated: a browser action already performed has changed the page, so a repeat does it a second time unless its replay is true
   properties:
     valueType:
       title: Value type
@@ -799,9 +867,13 @@ inputType:
       text: { type: string, minLength: 1, maxLength: 65536, description: Text to appear. }
       textGone: { type: string, minLength: 1, maxLength: 65536, description: Text to disappear. }
       timeout: { $ref: "telo://Self/OperationTimeout" }
-      replay: { $ref: "telo://Self/StepReplay" }
+      replay: { $ref: "telo://Self/StepReplay", default: true }
 outputType: !ref TabState
-schema: { type: object, additionalProperties: false }
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-violates-zone:
+    repeated: a browser action already performed has changed the page, so a repeat does it a second time unless its replay is true
 ---
 kind: Telo.Definition
 metadata:
@@ -848,9 +920,13 @@ inputType:
         x-telo-type: { name: Telo.Url, scheme: { enum: [http, https] } }
         description: The address to open; a blank tab when omitted.
       timeout: { $ref: "telo://Self/OperationTimeout" }
-      replay: { $ref: "telo://Self/StepReplay" }
+      replay: { $ref: "telo://Self/StepReplay", default: true }
 outputType: !ref TabState
-schema: { type: object, additionalProperties: false }
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-violates-zone:
+    repeated: a browser action already performed has changed the page, so a repeat does it a second time unless its replay is true
 ---
 kind: Telo.Definition
 metadata:
@@ -870,9 +946,13 @@ inputType:
       session: { $ref: "telo://Self/SessionId" }
       tab: { $ref: "telo://Self/TabId" }
       timeout: { $ref: "telo://Self/OperationTimeout" }
-      replay: { $ref: "telo://Self/StepReplay" }
+      replay: { $ref: "telo://Self/StepReplay", default: true }
 outputType: !ref TabState
-schema: { type: object, additionalProperties: false }
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-violates-zone:
+    repeated: a browser action already performed has changed the page, so a repeat does it a second time unless its replay is true
 ---
 kind: Telo.Definition
 metadata:
@@ -891,9 +971,13 @@ inputType:
       session: { $ref: "telo://Self/SessionId" }
       tab: { $ref: "telo://Self/TabId", description: The tab to select. }
       timeout: { $ref: "telo://Self/OperationTimeout" }
-      replay: { $ref: "telo://Self/StepReplay" }
+      replay: { $ref: "telo://Self/StepReplay", default: true }
 outputType: !ref TabState
-schema: { type: object, additionalProperties: false }
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-violates-zone:
+    repeated: a browser action already performed has changed the page, so a repeat does it a second time unless its replay is true
 ---
 kind: Telo.Definition
 metadata:

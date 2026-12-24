@@ -69,24 +69,33 @@ the script threw: it may quote the page, so log `reason` instead.
 
 ## Retrying
 
-A step whose code guarantees that nothing ran can always be sent again. Retry
-`SESSION_MISDIRECTED`, `SESSION_OVERLOADED`, `HOST_OVERLOADED`, `JOURNAL_UNAVAILABLE` and
-`HOST_UNREACHABLE` with a backoff; a `SESSION_MISDIRECTED` after a crash lasts up to the
-journal's `writerTimeout`. `HOST_REFUSED` guarantees the same and does not pass by
-itself: the credentials or the address are wrong.
+A step whose code guarantees that nothing ran can always be sent again. These codes carry
+that guarantee, and a `retry:` re-attempts a step written `replay: false` after them and
+no other: `SESSION_MISDIRECTED`, `SESSION_OVERLOADED`, `HOST_OVERLOADED`,
+`JOURNAL_UNAVAILABLE`, `BROWSER_UNAVAILABLE` and `HOST_UNREACHABLE`. Give it a backoff; a
+`SESSION_MISDIRECTED` after a crash lasts up to the journal's `writerTimeout`.
+`HOST_REFUSED` guarantees the same and does not pass by itself: the credentials or the
+address are wrong.
 
-`OPERATION_FAILED` and `OUTCOME_UNKNOWN` do not: the browser may have acted. A retry
-policy on a step that must not happen twice names them:
+`OPERATION_FAILED`, `OUTCOME_UNKNOWN`, `CONTENT_TOO_LARGE` and `SESSION_LOST` do not: the
+browser may have acted. A step that must not happen twice is written `replay: false` with
+a plain `retry:`, which repeats only the failures after which nothing ran:
 
 ```yaml
 - name: buy
   invoke: { kind: Pw.Click, host: !ref browser }
   inputs: { session: !cel "resources.shop.status.session", target: "#buy", replay: false }
-  retry:
-    attempts: 5
-    initialDelay: 1s
-    nonRetryable: [ERR_PLAYWRIGHT_OPERATION_FAILED, ERR_PLAYWRIGHT_OUTCOME_UNKNOWN]
+  retry: { attempts: 5, initialDelay: 1s }
 ```
+
+A step that leaves `replay` at its default is performed again after any failure the policy
+does not exclude, as before.
+
+Where something else repeats the step, `telo check` refuses `replay: false` unless the
+repeat is that step's own `retry:`: inside a queue handler (the message is delivered
+again), in a durable body (a re-run performs it again) and in a `retry:` around a
+`Telo.Sequence` holding it. Put the `retry:` on the step itself, or leave `replay` at
+`true` and accept that the step is performed again.
 
 After `SESSION_LOST`, `SESSION_DIVERGED` or `SESSION_LIMIT` the session is of no more
 use: close it and open a new one.

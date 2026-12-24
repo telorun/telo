@@ -84,8 +84,9 @@ A proxy that cannot be reached or that refuses the request raises
 | `resource` | The client's name. |
 | `setting` | `proxy.username` for a 407, `proxy.noProxy` for a 403, `proxy.tls` for a TLS failure, else `proxy.url`. |
 
-It is retried under the request's `retry` when the proxy was not reached, or
-answered 429 or a 5xx; a 407, a 403 and every other refusal end the request on the
+A request that is [safe to repeat](../README.md#which-requests-a-retry-repeats) is
+retried under its `retry` when the proxy was not reached, or answered 429 or a 5xx;
+any other request is not retried after a proxy failure. A 407, a 403 and every other refusal end the request on the
 first attempt. A forwarded `http` response carries the server's status or the
 proxy's indistinguishably, so there only a 407 is the proxy's; every other status
 is the response, judged by `success` and `retryOn`. A request that outlasts its

@@ -1,0 +1,39 @@
+# Bodies that end by being stopped, and a caller that sees how its call ended.
+kind: Telo.Library
+metadata:
+  name: StoppedCall
+  version: 1.0.0
+  description: Fixture bodies that suspend or run until cancelled, and a caller answering the code its call ended with.
+exports: { kinds: [Suspends, Holds, Outcome] }
+---
+kind: Telo.Definition
+metadata: { name: Suspends, description: Ends as a parked durable run does. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./stopped-call.mjs#Suspends]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Holds, description: Runs until it is cancelled. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./stopped-call.mjs#Holds]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Outcome, description: "Makes one call and answers the code it ended with, null when it returned." }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./stopped-call.mjs#Outcome]
+inputType: { type: object, additionalProperties: true }
+outputType:
+  type: object
+  additionalProperties: false
+  required: [code]
+  properties: { code: { type: [string, "null"] } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [invoke]
+  properties:
+    invoke: { x-telo-ref: { kind: Telo.Executable, use: call } }
+    cancelDuring:
+      description: The body to cancel the call in, once it runs.
+      x-telo-ref: { kind: Self.Holds, use: dependency }

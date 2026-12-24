@@ -11,10 +11,10 @@ metadata:
     — base URL, default headers, timeout, redirect limit, HTTP proxy — live in a
     reusable client that individual requests inherit. Redirects are followed up to a limit,
     bodies can be streamed and network failures retried.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.144.0" }
-    reason: "Its controllers import the SDK's `networkUnreachable`, `ERR_NETWORK_TIMEOUT`, `readUrlText`, `writeUrlText` and `resolveUrl`, which an older runtime lacks, so the controller fails to load."
+    reason: "Its controllers import the SDK's `ERR_NETWORK_TIMEOUT`, `readUrlText`, `writeUrlText` and `resolveUrl`, which an older runtime lacks, so the controller fails to load."
   - requires: { telo: ">=0.147.0" }
     reason: A request's timeout and retry backoff run on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
 exports:
@@ -438,10 +438,12 @@ schema:
     retry:
       title: Retry
       $ref: "telo://manifest#/$defs/RetryPolicy"
+      x-telo-retry-for: { honorsRetryable: true }
       description: >-
         Default retry policy for requests made through this client; an individual
-        request replaces it wholesale. Its `retryAfter` is resolved once, when the
-        client is created, so it reads no `error`.
+        request replaces it wholesale. A request that is not safe to repeat is
+        re-attempted only where it was never sent. Its `retryAfter` is resolved once,
+        when the client is created, so it reads no `error`.
       properties:
         honorRetryAfter:
           type: boolean
@@ -484,8 +486,9 @@ metadata:
     after redirects, the status, lowercase headers and the body; which statuses
     count as success and which are retried, with backoff, are declared per request.
 extends: Telo.Operation
-# What a caller may pass; `inputs:` below is what an instance bakes in. Nothing is
-# `required` because the two are layered only after this is validated.
+# What a caller may pass, layered over what an instance bakes in: its `inputs:`, then
+# its own fields. Nothing is `required`, since the layers join after this is validated,
+# and no member has a `default:`, which would hide a baked value.
 inputType:
   kind: Telo.JsonSchema
   schema:
@@ -497,7 +500,23 @@ inputType:
         description: >-
           An `http://` or `https://` URL used as written, or a path joined to the
           client's base URL with exactly one `/` between them. A fragment is never sent.
-      method: { type: string, description: HTTP method. Defaults to GET. }
+      method:
+        type: string
+        x-telo-idempotent-input: { enum: [GET, HEAD, OPTIONS, TRACE, PUT, DELETE], defaultAt: [/inputs/method, /method] }
+        description: HTTP method. Defaults to GET.
+      idempotencyKey:
+        type: string
+        minLength: 1
+        x-telo-idempotent-input: true
+        description: >-
+          Sent as the `Idempotency-Key` header, the same value on every re-send of the
+          request; it replaces a header of that name written in `headers`.
+      idempotent:
+        type: boolean
+        x-telo-idempotent-input: { enum: [true], defaultAt: [/inputs/idempotent, /idempotent] }
+        description: >-
+          States the request is a read or safe to repeat by protocol (a search or a
+          GraphQL query over POST), so any failure may be retried. Nothing is sent.
       query:
         type: object
         additionalProperties: { type: string }
@@ -513,20 +532,21 @@ inputType:
       body:
         description: >-
           Payload to send: a string as-is (or decoded, see `bodyEncoding`), an object
-          as JSON or a form body when the content type says so, bytes and byte
-          streams verbatim.
+          as JSON or a form body when the content type says so, a list as JSON, bytes
+          and byte streams verbatim.
         anyOf:
           - { type: string }
           - { type: object }
+          - { type: array }
           - { x-telo-type: Telo.Bytes }
           - { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
       bodyEncoding:
         type: string
         enum: [utf8, base64]
-        default: utf8
         description: >-
-          How a string body is interpreted; `base64` decodes it to bytes before
-          sending. Bytes and byte streams are sent as they are.
+          How a string body is interpreted: `utf8` (the default) sends it as text,
+          `base64` decodes it to bytes before sending. Bytes and byte streams are sent
+          as they are.
       responseType:
         type: string
         enum: [json, text, bytes, stream]
@@ -549,8 +569,8 @@ throws:
         which would succeed against an empty payload.
     ERR_HTTP_PROXY_FAILED:
       description: >-
-        The client's proxy could not be reached or refused the request. Retried
-        under `retry` when it was not reached or answered 429 or a 5xx; any other
+        The client's proxy could not be reached or refused the request. A request safe
+        to repeat is retried when it was not reached or answered 429 or a 5xx; any other
         refusal is terminal. On a forwarded `http` request only a 407 is the proxy's.
       data:
         type: object
@@ -609,10 +629,12 @@ throws:
           location: { type: string, description: The `Location` header as sent. }
           redirects: { type: integer, description: The limit that was reached. }
     ERR_NETWORK_UNREACHABLE:
+      retryable: true
       description: >-
-        The request never reached the peer: name resolution, connecting, a reset or
-        TLS failed. Retried under `retry`.
-      data:
+        The request never reached the peer: name resolution, connecting or this
+        client's check of the server's certificate failed. A request that is not safe
+        to repeat raises it only where nothing of the call was sent.
+      data: &connectionFailure
         type: object
         additionalProperties: false
         required: [operation, url, host, reason, cause]
@@ -629,11 +651,17 @@ throws:
           detail: { type: string, description: The underlying error's message. }
           resource: { type: string }
           setting: { type: string }
+    ERR_NETWORK_CONNECTION_LOST:
+      description: >-
+        The connection failed once the request may have been sent: reset, closed or
+        refused mid-exchange or during the TLS handshake, or unreachable after a
+        redirect. The server may have acted on the request; the outcome is unknown.
+      data: *connectionFailure
     ERR_NETWORK_TIMEOUT:
       description: >-
         The request's `timeout` elapsed — connecting, waiting or reading the body,
         across every redirect it followed. The server may have acted on the
-        request; the outcome is unknown. Retried under `retry`.
+        request; the outcome is unknown.
       data:
         type: object
         additionalProperties: false
@@ -668,10 +696,65 @@ outputType:
           for an empty such body); the raw string otherwise.
 schema:
   type: "object"
+  x-telo-violates-zone:
+    repeated: a transmitted request may have taken effect, so a repeat can do it twice
   examples:
     - client: !ref PlaceholderApi
       throwOnHttpError: true
+    - { client: !ref PlaceholderApi, url: /todos/1, method: GET }
   properties:
+    url:
+      title: URL
+      type: string
+      description: >-
+        Absolute URL, or a path joined to the client's base URL. Used where neither
+        the call nor `inputs` gives one, as every request field written here is.
+    method:
+      title: Method
+      type: string
+      default: GET
+      description: HTTP method to use for the request.
+    idempotencyKey:
+      title: Idempotency key
+      type: string
+      minLength: 1
+      description: >-
+        Sent as the `Idempotency-Key` header on every send of the request. It is the
+        same for every call of this resource, so it does not make a retry safe; pass one
+        per call.
+    idempotent:
+      title: Idempotent
+      type: boolean
+      description: States the request is a read or safe to repeat by protocol, so any failure may be retried.
+    query:
+      title: Query
+      type: object
+      additionalProperties: { type: string }
+      description: Query parameters appended to the URL.
+    headers:
+      title: Headers
+      type: object
+      additionalProperties: { type: string }
+      description: Request headers, merged over the client's defaults.
+    body:
+      title: Body
+      description: Payload to send, of the same shape as the `inputType` contract's `body`.
+      anyOf:
+        - { type: string }
+        - { type: object }
+        - { type: array }
+        - { x-telo-type: Telo.Bytes }
+        - { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
+    bodyEncoding:
+      title: Body Encoding
+      type: string
+      enum: [utf8, base64]
+      description: How a string `body` is interpreted. See the `inputType` contract.
+    responseType:
+      title: Response Type
+      type: string
+      enum: [json, text, bytes, stream]
+      description: How to read the response body, over the deprecated `mode`. See the `inputType` contract.
     client:
       title: Client
       x-telo-ref: { kind: Self.Client, use: dependency }
@@ -718,7 +801,8 @@ schema:
       description: >-
         Which responses `success` rejected are worth retrying: a list of status
         codes, or a CEL boolean over the same scope. Defaults to 408, 429, 500, 502,
-        503 and 504 when `retry.attempts` is non-zero.
+        503 and 504 when `retry.attempts` is non-zero. Only a request safe to repeat
+        may write it.
       anyOf:
         - { type: array, items: { type: integer } }
         - { type: boolean }
@@ -734,11 +818,13 @@ schema:
       title: Retry
       # The sibling merged at the `$ref` keeps this schema closed; `allOf` cannot.
       $ref: "telo://manifest#/$defs/RetryPolicy"
+      x-telo-retry-for: { honorsRetryable: { unless: /retryOn } }
       description: >-
-        How a retryable failure is re-attempted: network failures always, a
-        response when `retryOn` accepts it. `retryAfter` and `nonRetryable` read a
-        retried response as `error` with code `ERR_HTTP_STATUS` and its `status`,
-        `url`, `headers` and `body` as `data`.
+        How a failure is re-attempted: network failures, and a response `retryOn`
+        accepts. A request neither safe by its method, keyed nor `idempotent` is
+        re-attempted only on `ERR_NETWORK_UNREACHABLE`. `retryAfter` and
+        `nonRetryable` read a retried response as `error` with code `ERR_HTTP_STATUS`
+        and its `status`, `url`, `headers` and `body` as `data`.
       properties:
         honorRetryAfter:
           type: boolean
@@ -749,22 +835,24 @@ schema:
     retries:
       title: Retries
       $ref: "telo://manifest#/$defs/RetryAttempts"
+      x-telo-retry-for: { honorsRetryable: { unless: /retryOn } }
       description: >-
-        DEPRECATED — use `retry.attempts`, which this sets when `retry` is absent.
+        DEPRECATED — use `retry.attempts`. How many re-attempts this request makes,
+        over its client's count; read where `retry` states no `attempts`.
     mode:
       title: Mode
       type: "string"
       enum: ["buffer", "stream"]
       default: "buffer"
       description: >-
-        DEPRECATED — use the per-call `responseType`, which this maps onto
-        (`buffer` → `json`, `stream` → `stream`) when a call declares none.
+        DEPRECATED — use `responseType`, which this maps onto (`buffer` → `json`,
+        `stream` → `stream`) where neither the call nor the resource states one.
     inputs:
       title: Inputs
       type: "object"
       description: >-
         Request parameters baked into this instance, layered under whatever a call
-        passes.
+        passes and over the same fields written beside `inputs`.
       examples:
         - { url: https://jsonplaceholder.typicode.com/todos/1, method: GET }
         - url: https://jsonplaceholder.typicode.com/posts
@@ -778,8 +866,19 @@ schema:
         method:
           title: Method
           type: "string"
-          default: "GET"
           description: "HTTP method to use for the request."
+        idempotencyKey:
+          title: Idempotency key
+          type: string
+          minLength: 1
+          description: >-
+            Sent as the `Idempotency-Key` header on every send of the request. It is the
+            same for every call of this resource, so it does not make a retry safe; pass
+            one per call.
+        idempotent:
+          title: Idempotent
+          type: boolean
+          description: States the request is a read or safe to repeat by protocol, so any failure may be retried.
         query:
           title: Query
           type: "object"
@@ -797,6 +896,7 @@ schema:
           anyOf:
             - { type: "string" }
             - { type: "object" }
+            - { type: "array" }
             - { x-telo-type: Telo.Bytes }
             - { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
         bodyEncoding:
@@ -809,4 +909,3 @@ schema:
           type: string
           enum: [json, text, bytes, stream]
           description: How to read the response body. See the `inputType` contract.
-      required: ["url"]

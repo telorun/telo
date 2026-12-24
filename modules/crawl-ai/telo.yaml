@@ -10,7 +10,7 @@ metadata:
     site's page types, extraction fields and link rules from sample pages, checking
     the answer into a definition and listing what it got wrong, and judges which of
     a page's links are worth following from instructions, each link once.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 imports: { Ai: ../ai, Crawl: ../crawl }
 exports: { kinds: [SiteProposer, LinkFilter] }
 ---

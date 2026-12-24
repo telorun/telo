@@ -1,0 +1,23 @@
+kind: Telo.Application
+metadata:
+  name: SmsRepeatSafetyTest
+  version: 1.0.0
+  description: >-
+    A text message is accepted under its own step's `retry:`,
+    and refused under a retry of the sequence around it.
+imports: { Assert: ../../assert }
+targets:
+  - !ref retried
+  - !ref retriedSequence
+---
+kind: Assert.Manifest
+metadata: { name: retried }
+source: ./__fixtures__/repeat-safety/retried.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: retriedSequence }
+source: ./__fixtures__/repeat-safety/retried-sequence.yaml
+expect:
+  errors:
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "is not safe to repeat: a text message already accepted cannot be taken back" }

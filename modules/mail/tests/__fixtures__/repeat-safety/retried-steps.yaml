@@ -1,0 +1,22 @@
+# The same steps, each retried on its own.
+kind: Telo.Application
+metadata: { name: SignUpByStep }
+imports: { Mail: ../../.., Http: ../../../../http-client }
+secrets: { smtpPassword: { env: SMTP_PASSWORD, type: string } }
+targets:
+  - name: signUp
+    invoke:
+      kind: Telo.Sequence
+      steps:
+        - name: send
+          invoke:
+            kind: Mail.Smtp
+            host: smtp.example.com
+            auth: { user: mailer, pass: !cel "secrets.smtpPassword" }
+            from: no-reply@example.com
+          inputs: { to: ada@example.com, subject: Welcome, text: Your account is ready. }
+          retry: { attempts: 3 }
+        - name: record
+          invoke: { kind: Http.Request, client: { kind: Http.Client, baseUrl: "https://crm.example.com" } }
+          inputs: { method: PUT, url: /contacts/ada, body: { welcomed: true } }
+          retry: { attempts: 3 }

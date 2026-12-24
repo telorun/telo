@@ -1,0 +1,4 @@
+units:
+  modules/oauth-client: Fixed
+body: A token refresh returns the refreshed token when the store fails to release the
+  refresh claim; the failure is logged.

@@ -36,6 +36,12 @@ can answer differently, and the failure that causes has no error attached to it.
 A resume feeds the recorded decisions back rather than re-deriving them, which
 makes a replay a function of the record alone.
 
+A templated kind's body is not a step of the run: the `inputs:` its definition
+writes are evaluated each time it is called, so a `uuidv4()` there is another value
+after a resume. Compute such a value in a step of the durable body and pass it in the
+calling step's `inputs`. What runs inside a transaction or an idempotent region that
+the record holds as one entry is computed again in the same way.
+
 ## 2. A body, a journal, a run id
 
 Three resources: something to record into, the body, and a way to start it.
@@ -142,12 +148,41 @@ numbers accept `!cel` over `variables`, evaluated once at start, e.g.
 
 `nonRetryable` is what stops a terminal failure spending the budget. For a
 payment, three more attempts are three more chances to double-charge, not merely
-wasted time. Each attempt is one dispatch; only the attempt that completes is
-recorded.
+wasted time. A retry directly on a call that is not safe to repeat (a mail send, an
+unkeyed POST) repeats only a failure after which the kind proves nothing happened,
+and `telo check` refuses one around a sequence holding such a call; see
+[Repeat safety](../extend/repeat-safety.md). Each attempt is one dispatch; only the attempt that completes is
+recorded. The record of what may have taken effect is not journaled: a crash during an
+attempt is the re-run below.
 
 A backoff longer than 30 seconds does not sleep — it **parks** the run (section
 4), which is what makes a long backoff free. It is also why such a retry is
 refused inside a region that cannot be held open (section 5).
+
+A crash re-runs the step that was in flight, so a step's effect can happen twice
+even with no `retry:`. A mail send in a durable body with no key and no guard is
+refused with `ZONE_ATTRIBUTE_VIOLATED`. Give the call the provider's key, or place
+it in `Idempotency.Once` keyed on a stable input, and when it answers
+`state: in-flight` wait out the claim and ask again:
+
+```yaml
+  - name: waitForClaim
+    while: !cel "steps.sendWelcome.result.state == 'in-flight'"
+    maxIterations: 10
+    do:
+      - name: pause
+        invoke: { kind: Durable.Sleep, for: 30s }
+      - name: sendWelcome
+        invoke: !ref welcomeOnce
+        inputs:
+          key: onboard-ada/welcome
+          inputs: { to: ada@example.com, subject: Welcome, text: Hello }
+```
+
+A guard clears a re-run after the send completed; a crash mid-send that outlasts
+the claim can still send twice, and only a provider key closes that. A `retry:` written
+directly on the guarded send step repeats only a failure after which nothing was sent
+(`ERR_MAIL_NOT_SENT`, `ERR_SMS_NOT_SENT`).
 
 ## 4. Waiting for days
 
@@ -326,7 +361,7 @@ reported before a run is ever started:
 | `DURABLE_UNJOURNALABLE_RESULT` | A step whose target returns a stream. A live value cannot be written down; collect what you need into a plain value inside the step. |
 | `DURABLE_CONTRACT_REQUIRED` | A warning: a step whose target declares no `outputType`, so its recorded result cannot be checked statically. Idempotent regions and targets whose result is typed from their own `outputs:` (a `Telo.Sequence`) are exempt. A kind that takes no `outputType` keeps the warning; a value that cannot be recorded fails at runtime with `ERR_DURABLE_UNJOURNALABLE_VALUE`. |
 | `DURABLE_NONDETERMINISM` | An impure call inside a region that re-runs whole. Pin it with `Durable.Value`. |
-| `ZONE_ATTRIBUTE_VIOLATED` | A wait, or a retry long enough to park, inside a region that promises nothing inside it waits. |
+| `ZONE_ATTRIBUTE_VIOLATED` | A wait, or a retry long enough to park, inside a region that promises nothing inside it waits; or a call that is not safe to repeat (a keyless mail send) in a body a crash re-runs. |
 
 ## See also
 

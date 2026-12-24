@@ -11,7 +11,7 @@ metadata:
     notification at least once and in order through a queue table, from any number
     of replicas. One import gives the manager, its operations, receivers and
     dispatcher, and the store.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 imports: { AlertingSql: { source: ../alerting-sql, reexport: true }, Alerting: { source: ../alerting, reexport: true }, SQLite: ../sqlite, QueueSqlite: ../queue-sqlite }
 exports: { kinds: [AlertTable, AlertGroupTable, SilenceTable, NotificationTable, Store] }
 ---

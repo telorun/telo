@@ -1,0 +1,34 @@
+# The provider transport inherits the contract's marks through `extends`, and its own
+# input clears a send even where the retry is around the whole sequence.
+kind: Telo.Application
+metadata: { name: ResendRetried }
+imports: { MailResend: ../../.. }
+secrets: { resendApiKey: { env: RESEND_API_KEY, type: string } }
+targets:
+  - !ref keylessStep
+  - !ref keyedInSequence
+---
+kind: MailResend.Transport
+metadata: { name: mail }
+apiKey: !cel "secrets.resendApiKey"
+from: { name: Example, address: no-reply@example.com }
+---
+kind: Telo.Sequence
+metadata: { name: keylessStep }
+steps:
+  - name: welcome
+    invoke: !ref mail
+    inputs: { to: ada@example.com, subject: Welcome, text: Hello }
+    retry: { attempts: 3 }
+---
+kind: Telo.Sequence
+metadata: { name: keyedInSequence }
+steps:
+  - name: signUp
+    retry: { attempts: 3 }
+    invoke:
+      kind: Telo.Sequence
+      steps:
+        - name: welcome
+          invoke: !ref mail
+          inputs: { to: ada@example.com, subject: Welcome, text: Hello, idempotencyKey: ada/welcome }

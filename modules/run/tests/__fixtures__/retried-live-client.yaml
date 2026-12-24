@@ -1,0 +1,27 @@
+# The re-attempt is declared on the CLIENT the request sends through; the
+# request writes no policy of its own.
+kind: Telo.Application
+metadata: { name: RetriedLiveClient, version: 1.0.0 }
+imports: { Stream: ../../../stream, Http: ../../../http-client }
+targets:
+  - !ref seq
+---
+kind: Http.Client
+metadata: { name: api }
+baseUrl: http://example.test
+retry: { attempts: 2 }
+---
+kind: Http.Request
+metadata: { name: upload }
+client: !ref api
+---
+kind: Telo.Sequence
+metadata: { name: seq }
+steps:
+  - { name: source, inputs: { items: [a, b] }, invoke: { kind: Stream.Of } }
+  - name: post
+    inputs:
+      url: /upload
+      method: POST
+      body: !cel "steps.source.result.output"
+    invoke: !ref upload

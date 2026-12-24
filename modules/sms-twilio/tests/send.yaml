@@ -13,8 +13,11 @@ metadata:
         naming none;
       - the result carries Twilio's SID as `messageId`, `sent` for Twilio's `sent`
         and `delivered`, `queued` for any other status;
-      - a 400 is `ERR_SMS_REJECTED` carrying Twilio's explanation, a 503, a 429, a 408, a
-        2xx without a SID and an endpoint nothing listens on `ERR_SMS_UNAVAILABLE`.
+      - a 400 is `ERR_SMS_REJECTED` carrying Twilio's explanation; a 429 and an endpoint
+        nothing listens on are `ERR_SMS_NOT_SENT`; a 503, a 408 and a 2xx without a SID are
+        `ERR_SMS_UNAVAILABLE`;
+      - a redirect is never followed: a 303 whose target would answer 429 is
+        `ERR_SMS_UNAVAILABLE`, since the message may have been accepted.
 imports: { SmsTwilio: ../, Server: ../../http-server, Assert: ../../assert }
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
@@ -81,6 +84,18 @@ with:
                   more_info: https://www.twilio.com/docs/errors/21211
                   status: 400
       - request: { path: "/limited/2010-04-01/Accounts/{account}/Messages.json", method: POST }
+        handler: !ref noop
+        returns:
+          - status: 429
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body: { code: 20429, message: Too Many Requests, status: 429 }
+      - request: { path: "/redirecting/2010-04-01/Accounts/{account}/Messages.json", method: POST }
+        handler: !ref noop
+        returns:
+          - { status: 303, headers: { Location: "/redirected/2010-04-01/Accounts/any/Messages.json" } }
+      - request: { path: "/redirected/2010-04-01/Accounts/{account}/Messages.json", method: GET }
         handler: !ref noop
         returns:
           - status: 429
@@ -197,6 +212,21 @@ steps:
     catch:
       - name: limitedSeen
         value: { code: !cel "error.code", message: !cel "error.message" }
+  - name: redirected
+    try:
+      - name: redirectedSend
+        invoke:
+          kind: SmsTwilio.Transport
+          accountSid: !cel "'AC' + '0123456789abcdef0123456789abcdef'"
+          authToken: test-token
+          from: "+15557654321"
+          baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/redirecting"
+        inputs: { to: "+15551234567", text: Hi }
+      - name: redirectedSent
+        throw: { code: TEST_FAILED, message: a redirected request was reported sent }
+    catch:
+      - name: redirectedSeen
+        value: !cel "error.code"
   - name: unavailable
     try:
       - name: unavailableSend
@@ -250,7 +280,7 @@ steps:
           accountSid: !cel "'AC' + '0123456789abcdef0123456789abcdef'"
           authToken: test-token
           from: "+15557654321"
-          baseUrl: http://127.0.0.1:1
+          baseUrl: http://127.0.0.1:2
         inputs: { to: "+15551234567", text: Hi }
       - name: unreachableSent
         throw: { code: TEST_FAILED, message: a call to nothing was reported sent }
@@ -263,6 +293,7 @@ steps:
       actual:
         rejected: !cel "steps.rejectedSeen.result"
         limited: !cel "steps.limitedSeen.result"
+        redirected: !cel "steps.redirectedSeen.result"
         timedOut: !cel "steps.timedOutSeen.result"
         noSid: !cel "steps.noSidSeen.result"
         unavailable: !cel "steps.unavailableSeen.result"
@@ -272,8 +303,9 @@ steps:
           code: ERR_SMS_REJECTED
           message: "Twilio refused the message with HTTP 400: 21211: The 'To' number is not a valid phone number."
         limited:
-          code: ERR_SMS_UNAVAILABLE
+          code: ERR_SMS_NOT_SENT
           message: "Twilio answered HTTP 429: 20429: Too Many Requests"
+        redirected: ERR_SMS_UNAVAILABLE
         timedOut:
           code: ERR_SMS_UNAVAILABLE
           message: "Twilio answered HTTP 408: 20408: Request Timeout"
@@ -283,4 +315,4 @@ steps:
         unavailable:
           code: ERR_SMS_UNAVAILABLE
           message: "Twilio answered HTTP 503: 20503: Service unavailable"
-        unreachable: ERR_SMS_UNAVAILABLE
+        unreachable: ERR_SMS_NOT_SENT

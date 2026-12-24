@@ -1,0 +1,25 @@
+# A browser step written `replay: false` is not safe to repeat. A retry around a composite
+# that holds it is refused, while the step's own retry, which repeats only failures after
+# which nothing ran, and a step left at the default `replay` are accepted.
+kind: Telo.Application
+metadata:
+  name: PlaywrightRepeatSafety
+  version: 1.0.0
+  description: A retry around a composite holding a replay false browser step is refused.
+imports: { Assert: ../../assert }
+targets:
+  - !ref compositeRefused
+  - !ref ownRetryAccepted
+---
+kind: Assert.Manifest
+metadata: { name: compositeRefused }
+source: ./__fixtures__/repeat-safety-refused.yaml
+expect:
+  errors:
+    - code: ZONE_ATTRIBUTE_VIOLATED
+      message: "Pw.Click (Playwright.Click) is not safe to repeat"
+---
+kind: Assert.Manifest
+metadata: { name: ownRetryAccepted }
+source: ./__fixtures__/repeat-safety-accepted.yaml
+expect: { errors: [] }

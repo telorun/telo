@@ -20,7 +20,10 @@ Every request is sent through the client, so its address, credential (re-asked
 once on a `401`), headers, TLS, proxy, timeout, redirect limit and retry policy
 apply; `url` is an absolute URL or a path joined to the client's `baseUrl`.
 
-- Posting alerts answers each alert's id as its fingerprint.
+- Posting alerts answers each alert's id as its fingerprint. An alert is its labels, so posting it
+  again updates it: the client's `retry` covers every failure of a post.
+- Creating a silence and acknowledging are re-attempted by the client's `retry` only when the request
+  was never sent, since a repeat could create a second silence or record a second acknowledgement.
 - `Acknowledge` and `Unacknowledge` need the acknowledgements extension: a server without it (`404`, `405`, `501`) gives `ACKNOWLEDGEMENT_UNSUPPORTED`. The acknowledging actor is the one the server derives from the request, not the one the caller names.
 - A refused silence (`400`) is an invalid-silence outcome; an unknown silence or alert is not-found.
 

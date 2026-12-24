@@ -29,6 +29,7 @@ targets:
   - !ref Suite.livesItsWholeLife
   - !ref Suite.announced
   - !ref Suite.deliversOnce
+  - !ref Suite.lapsedClaimsAreAttempts
   - !ref Suite.rollsBackWithItsHandlers
   - !ref Suite.handlersJoinTheChange
 ---

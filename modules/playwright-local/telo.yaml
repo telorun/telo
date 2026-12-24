@@ -10,7 +10,7 @@ metadata:
     Playwright on this machine, for scraping JavaScript pages, filling forms, screenshots
     and end-to-end checks. Downloads its browser on first use or takes an installed one,
     limits which sites pages reach, and replays sessions after a restart.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 imports: { Playwright: { source: ../playwright, reexport: true }, RecordStream: ../record-stream }
 needs:
   browsers:

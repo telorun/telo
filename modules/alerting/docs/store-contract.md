@@ -58,7 +58,7 @@ Field names and meanings are fixed; how a backend lays them out is its own.
 - **`StoredSilence`** — `id` (`sil_…`), `matchers`, `startsAt`, `endsAt`, `createdBy`, `comment`, `createdAt`, `updatedAt`, `endAnnounced`.
 - **`StoredNotification`** — `id` (`ntf_…`), `group`, `receiver`, `integration` (the integration's name), `status`, `payload` (plain JSON, instants in milliseconds), `state` (`pending` | `sent` | `failed`), `attempts`, `lastError`, `createdAt`, `updatedAt`, `sentAt`.
 
-A notification's `id` is derived from its group, flush, receiver and integration, and its delivery's `id` is the same: so a flush replayed after a rollback enqueues nothing twice, and the store's `duplicate` answer is what makes that hold.
+A notification's `id` is derived from its group, flush, receiver and integration, and its delivery's `id` is the same: so a flush replayed after a rollback enqueues nothing twice, and the store's `duplicate` answer is what makes that hold. The delivery's `id` is also what a receiver is handed as `notification.id`, so a claim's `attempt` counts every claim of it, lapsed ones included; the manager hands a notification over at most 8 times and a ninth claim fails it with `ERR_DELIVERY_LEASE_EXPIRED` without a call.
 
 ## The manager seam
 

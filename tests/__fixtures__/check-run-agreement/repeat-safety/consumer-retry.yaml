@@ -1,0 +1,10 @@
+# An unkeyed charge under a policy its consumer ties to the slot calling it.
+kind: Telo.Application
+metadata: { name: RepeatConsumerRetry, version: 1.0.0 }
+imports: { Kinds: ./kinds }
+targets:
+  - invoke:
+      kind: Kinds.Consumer
+      retry: { attempts: 3, initialDelay: 1ms, jitter: none }
+      invoke: { kind: Kinds.Charge }
+      inputs: { amount: 5 }

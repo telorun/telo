@@ -10,7 +10,7 @@ metadata:
     browser sessions, navigate, click, type, upload files, take screenshots and read
     rendered pages with one request each. Fits a shared browser farm for scraping,
     end-to-end checks and AI agents, behind the server's own authentication.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 imports: { Playwright: ../playwright }
 exports: { kinds: [Api] }
 # The wire's vectors, for a client or a server written elsewhere.

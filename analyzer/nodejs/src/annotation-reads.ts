@@ -79,6 +79,9 @@ export const ANNOTATION_READS: AnnotationReadTable = {
   "x-telo-context-withheld": READS_NOTHING,
   "x-telo-error-context": READS_NOTHING,
   "x-telo-eval": READS_NOTHING,
+  // What `defaultAt` names is read by the repeat check over the call graph,
+  // whose verdicts are kept per region and never per site.
+  "x-telo-idempotent-input": READS_NOTHING,
   "x-telo-inline": READS_NOTHING,
   "x-telo-known-values": knownValuesReads,
   "x-telo-namespaces-from": namespacesFromReads,

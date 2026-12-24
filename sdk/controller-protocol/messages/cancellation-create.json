@@ -74,6 +74,11 @@
             "description": "The dispatch this context belongs to, as an opaque id the kernel minted for its owner: inherited by every context derived from this one and replaced by the kernel at each dispatch, so a controller forwards it by forwarding its context. A held stream registered with an unknown or closed owner is cancelled at once.",
             "type": "string",
             "minLength": 1
+          },
+          "attempt": {
+            "description": "The attempt this context runs under, as the opaque id Attempt.Open answered: inherited by every context derived from this one, so a controller forwards it by forwarding its context. The kernel hands a kind that marks codes `retryable` a context without it, and detached work starts with none.",
+            "type": "string",
+            "minLength": 1
           }
         },
         "additionalProperties": false

@@ -253,6 +253,55 @@
       ]
     },
     {
+      "name": "an attempt that ended before the call it dispatched",
+      "note": "The dispatch forwards the attempt's id. A retry loop whose deadline passed closes the attempt while the call is still running, and is told not to repeat it, naming that call with no code; the answer that arrives later changes nothing.",
+      "open": [
+        "s1"
+      ],
+      "frames": [
+        {
+          "from": "kernel",
+          "meta": "{\"id\":0,\"payload\":{\"context\":{\"cancellation\":{\"source\":\"c1\"},\"owner\":\"o7\"},\"inputs\":{},\"instance\":\"h1\"},\"session\":\"s1\",\"type\":\"Controller.Invoke\"}",
+          "frame": "0000009701000000927b226964223a302c227061796c6f6164223a7b22636f6e74657874223a7b2263616e63656c6c6174696f6e223a7b22736f75726365223a226331227d2c226f776e6572223a226f37227d2c22696e70757473223a7b7d2c22696e7374616e6365223a226831227d2c2273657373696f6e223a227331222c2274797065223a22436f6e74726f6c6c65722e496e766f6b65227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":1,\"payload\":{\"context\":{\"cancellation\":{\"source\":\"c1\"},\"owner\":\"o7\"},\"instance\":\"h1\"},\"session\":\"s1\",\"type\":\"Attempt.Open\"}",
+          "frame": "0000008601000000817b226964223a312c227061796c6f6164223a7b22636f6e74657874223a7b2263616e63656c6c6174696f6e223a7b22736f75726365223a226331227d2c226f776e6572223a226f37227d2c22696e7374616e6365223a226831227d2c2273657373696f6e223a227331222c2274797065223a22417474656d70742e4f70656e227d"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":1,\"payload\":{\"ok\":{\"attempt\":\"a1\",\"context\":{\"attempt\":\"a1\",\"cancellation\":{\"source\":\"c1\"},\"owner\":\"o7\"}}},\"session\":\"s1\",\"type\":\"Attempt.Open\"}",
+          "frame": "0000009b01000000967b226964223a312c227061796c6f6164223a7b226f6b223a7b22617474656d7074223a226131222c22636f6e74657874223a7b22617474656d7074223a226131222c2263616e63656c6c6174696f6e223a7b22736f75726365223a226331227d2c226f776e6572223a226f37227d7d7d2c2273657373696f6e223a227331222c2274797065223a22417474656d70742e4f70656e227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":3,\"payload\":{\"context\":{\"attempt\":\"a1\",\"cancellation\":{\"source\":\"c1\"},\"owner\":\"o7\"},\"inputs\":{},\"instance\":\"h1\",\"kind\":\"Acme.Send\",\"name\":\"send\"},\"session\":\"s1\",\"type\":\"Dispatch.Invoke\"}",
+          "frame": "000000c501000000c07b226964223a332c227061796c6f6164223a7b22636f6e74657874223a7b22617474656d7074223a226131222c2263616e63656c6c6174696f6e223a7b22736f75726365223a226331227d2c226f776e6572223a226f37227d2c22696e70757473223a7b7d2c22696e7374616e6365223a226831222c226b696e64223a2241636d652e53656e64222c226e616d65223a2273656e64227d2c2273657373696f6e223a227331222c2274797065223a2244697370617463682e496e766f6b65227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":5,\"payload\":{\"attempt\":\"a1\",\"instance\":\"h1\"},\"session\":\"s1\",\"type\":\"Attempt.Close\"}",
+          "frame": "0000005e01000000597b226964223a352c227061796c6f6164223a7b22617474656d7074223a226131222c22696e7374616e6365223a226831227d2c2273657373696f6e223a227331222c2274797065223a22417474656d70742e436c6f7365227d"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":5,\"payload\":{\"ok\":{\"blockedBy\":{\"kind\":\"Acme.Send\",\"name\":\"send\"},\"repeatable\":false}},\"session\":\"s1\",\"type\":\"Attempt.Close\"}",
+          "frame": "0000008801000000837b226964223a352c227061796c6f6164223a7b226f6b223a7b22626c6f636b65644279223a7b226b696e64223a2241636d652e53656e64222c226e616d65223a2273656e64227d2c2272657065617461626c65223a66616c73657d7d2c2273657373696f6e223a227331222c2274797065223a22417474656d70742e436c6f7365227d"
+        },
+        {
+          "from": "kernel",
+          "meta": "{\"id\":3,\"payload\":{\"ok\":{\"result\":{\"accepted\":true}}},\"session\":\"s1\",\"type\":\"Dispatch.Invoke\"}",
+          "frame": "00000063010000005e7b226964223a332c227061796c6f6164223a7b226f6b223a7b22726573756c74223a7b226163636570746564223a747275657d7d7d2c2273657373696f6e223a227331222c2274797065223a2244697370617463682e496e766f6b65227d"
+        },
+        {
+          "from": "controller",
+          "meta": "{\"id\":0,\"payload\":{\"ok\":{\"result\":{\"outcome\":\"unknown\"}}},\"session\":\"s1\",\"type\":\"Controller.Invoke\"}",
+          "frame": "0000006901000000647b226964223a302c227061796c6f6164223a7b226f6b223a7b22726573756c74223a7b226f7574636f6d65223a22756e6b6e6f776e227d7d7d2c2273657373696f6e223a227331222c2274797065223a22436f6e74726f6c6c65722e496e766f6b65227d"
+        }
+      ]
+    },
+    {
       "name": "a reentrant call served while a synchronous request is outstanding",
       "note": "The controller end blocks on Value.Expand; the expression reaches a module function whose controller is that same blocked end, and it serves Callable.Call rather than deadlocking.",
       "open": [

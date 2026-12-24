@@ -24,6 +24,11 @@ imports:
   message may reach its handler more than once; a handler whose effects live in
   a database records `delivery.messageId` in the same transaction as the effects
   (`IdempotencySql.Once`), so they are committed once per message id.
+- **Unsafe repeats refused before they run.** A send that a redelivery or the
+  consumer's `retry` would repeat (a mail, a text, an unkeyed POST, an enqueue
+  without an `id`) is a `telo check` error unless it carries the provider's key,
+  an id, or a guard with a stable key. A `retry` repeats a send
+  only while nothing went out, and goes on past a guarded one that completed; see [Delivery semantics](docs/delivery.md#repeat-safety).
 - **Retries decided once, everywhere.** Exponential backoff, a wait the failure
   names (`retryAfter`), codes that are never re-attempted (`nonRetryable`), a
   timeout per attempt and a dead-letter handler — the same on every backend.

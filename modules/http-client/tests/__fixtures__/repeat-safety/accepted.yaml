@@ -1,0 +1,104 @@
+# Every shape of Http.Request a repeat leaves alone: one safe to repeat, and an unsafe one
+# in each place its method and its retry are written, repeated only where it was never sent.
+kind: Telo.Application
+metadata: { name: RepeatAccepted, version: 1.0.0 }
+imports: { Http: ../../../, Server: ../../../../http-server }
+targets:
+  - invoke: { kind: Http.Request, client: !ref api }
+    inputs: { method: GET, url: /status }
+    retry: { attempts: 3 }
+  - invoke: { kind: Http.Request, client: !ref api }
+    inputs: { url: /omitted }
+    retry: { attempts: 3 }
+  - invoke: { kind: Http.Request, client: !ref api }
+    inputs: { method: PUT, url: /put }
+    retry: { attempts: 3 }
+  - invoke: { kind: Http.Request, client: !ref api }
+    inputs: { method: DELETE, url: /delete }
+    retry: { attempts: 3 }
+  - invoke: { kind: Http.Request, client: !ref api, inputs: { method: GET, url: /baked } }
+    retry: { attempts: 3 }
+  - invoke: { kind: Http.Request, client: !ref api }
+    inputs: { method: POST, url: /charges, idempotencyKey: order-77 }
+    retry: { attempts: 3 }
+  - invoke: { kind: Http.Request, client: !ref api }
+    inputs: { method: POST, url: /query, idempotent: true, body: { q: telo } }
+    retry: { attempts: 3 }
+  - invoke: { kind: Http.Request, client: !ref api, inputs: { method: POST, url: /search, idempotent: true } }
+    retry: { attempts: 3 }
+  - invoke: { kind: Http.Request, client: !ref api, retry: { attempts: 3 } }
+    inputs: { method: POST, url: /ownRetry, idempotencyKey: order-77 }
+  - invoke: { kind: Http.Request, client: !ref api, retries: 2 }
+    inputs: { method: POST, url: /legacyRetries, idempotent: true }
+  - invoke: { kind: Http.Request, client: !ref api, url: /rootRead, method: GET }
+    retry: { attempts: 3 }
+  - invoke: { kind: Http.Request, client: !ref api, url: /rootPut, method: PUT }
+    retry: { attempts: 3 }
+  - invoke: { kind: Http.Request, client: !ref api, url: /nowhere }
+    retry: { attempts: 3 }
+  - invoke: { kind: Http.Request, client: !ref api, method: POST, inputs: { method: GET, url: /overRoot } }
+    retry: { attempts: 3 }
+  - invoke: { kind: Http.Request, client: !ref api, url: /rootSearch, method: POST, idempotent: true }
+    retry: { attempts: 3 }
+  - invoke: { kind: Http.Request, client: !ref api, method: POST, inputs: { url: /inputsSearch, idempotent: true } }
+    retry: { attempts: 3 }
+  - invoke: { kind: Http.Request, client: !ref api, url: /rootKeyed, method: POST }
+    inputs: { idempotencyKey: order-77 }
+    retry: { attempts: 3 }
+  - invoke: { kind: Http.Request, client: !ref retrying }
+    inputs: { method: POST, url: /clientRetry, idempotencyKey: order-77 }
+  - invoke: { kind: Http.Request, client: !ref retrying }
+    inputs: { method: GET, url: /clientRead }
+  - invoke: { kind: Http.Request, client: !ref api }
+    inputs: { method: POST, url: /stepRetry }
+    retry: { attempts: 3 }
+  - invoke: { kind: Http.Request, client: !ref api, inputs: { method: POST, url: /baked } }
+    retry: { attempts: 3 }
+  - invoke: { kind: Http.Request, client: !ref api, url: /rootKey, method: POST, idempotencyKey: order-77 }
+    retry: { attempts: 3 }
+  - { invoke: { kind: Self.Submit, path: /mapped }, retry: { attempts: 3 } }
+  - invoke: { kind: Http.Request, client: !ref api, retry: { attempts: 3 } }
+    inputs: { method: POST, url: /ownRetry }
+  - invoke: { kind: Http.Request, client: !ref api, retries: 2 }
+    inputs: { method: POST, url: /legacyRetries }
+  - invoke: { kind: Http.Request, client: !ref retrying }
+    inputs: { method: POST, url: /clientRetry }
+  - !ref bare
+  - invoke: { kind: Http.Request, client: !ref api, retry: { attempts: 3 }, retryOn: [409] }
+    inputs: { method: POST, url: /keyedRetryOn, idempotencyKey: order-77 }
+  # The request's own policy replaces the client's.
+  - invoke: { kind: Http.Request, client: !ref retrying, retry: { attempts: 0 } }
+    inputs: { method: POST, url: /noRetry }
+---
+kind: Http.Request
+metadata: { name: bare }
+client: !ref api
+inputs: { method: POST, url: /bareTarget }
+retry: { attempts: 4 }
+---
+kind: Server.Api
+metadata: { name: charges }
+routes:
+  - request: { method: POST, path: /charges }
+    handler: { kind: Http.Request, client: !ref api, retry: { attempts: 5 } }
+    inputs: { method: POST, url: /routeHandler }
+    returns:
+      - { status: 204 }
+    catches:
+      - { status: 502 }
+---
+# Its mapping bakes the method into the request it extends.
+kind: Telo.Definition
+metadata: { name: Submit }
+extends: Http.Request
+schema: { type: object, additionalProperties: false, required: [path], properties: { path: { type: string } } }
+base: { url: !cel "self.path", method: POST }
+---
+kind: Http.Client
+metadata: { name: api }
+baseUrl: https://api.example.com
+---
+kind: Http.Client
+metadata: { name: retrying }
+baseUrl: https://api.example.com
+retry: { attempts: 2 }

@@ -12,7 +12,7 @@ metadata:
     completions, token streaming, tool calling, image and document input, reasoning
     that survives a tool loop, prompt-to-picture generation and editing, and text
     vectors.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 imports: { Ai: { source: ../ai, reexport: true }, Embedding: ../embedding, Http: ../http-client }
 exports:
   resources: [OpenAIAcceptedContent]
@@ -190,8 +190,8 @@ throws:
             description: The HTTP status that carried the failure, when a response did.
     ERR_MODEL_UNREACHABLE:
       description: >-
-        Nothing answered: the connection was refused, the host name did not
-        resolve, or the secure handshake failed. Worth trying again.
+        No complete answer came: the connection was refused or lost, the host name
+        did not resolve, or the secure handshake failed. Worth trying again.
     ERR_MODEL_CONTEXT_TOO_LONG:
       description: >-
         The input exceeds the model's context window or the endpoint's request
@@ -393,8 +393,8 @@ throws:
             description: The HTTP status that carried the failure, when a response did.
     ERR_MODEL_UNREACHABLE:
       description: >-
-        Nothing answered: the connection was refused, the host name did not
-        resolve, or the secure handshake failed. Worth trying again.
+        No complete answer came: the connection was refused or lost, the host name
+        did not resolve, or the secure handshake failed. Worth trying again.
     ERR_MODEL_CONTEXT_TOO_LONG:
       description: >-
         The input exceeds the model's context window or the endpoint's request
@@ -638,8 +638,8 @@ throws:
             description: The HTTP status that carried the failure, when a response did.
     ERR_MODEL_UNREACHABLE:
       description: >-
-        Nothing answered: the connection was refused, the host name did not
-        resolve, or the secure handshake failed. Worth trying again.
+        No complete answer came: the connection was refused or lost, the host name
+        did not resolve, or the secure handshake failed. Worth trying again.
     ERR_MODEL_CONTEXT_TOO_LONG:
       description: >-
         The input exceeds the model's context window or the endpoint's request
@@ -854,8 +854,8 @@ throws:
             description: The HTTP status that carried the failure, when a response did.
     ERR_MODEL_UNREACHABLE:
       description: >-
-        Nothing answered: the connection was refused, the host name did not
-        resolve, or the secure handshake failed. Worth trying again.
+        No complete answer came: the connection was refused or lost, the host name
+        did not resolve, or the secure handshake failed. Worth trying again.
     ERR_MODEL_CONTEXT_TOO_LONG:
       description: >-
         The input exceeds the model's context window or the endpoint's request

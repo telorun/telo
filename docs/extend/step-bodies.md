@@ -205,7 +205,15 @@ exactly as a step's is, against the slot target's throws plus those codes. The
 annotation belongs on a named top-level property holding a retry policy, naming
 a slot that transfers control; anything else is `RETRY_FOR_INVALID` at the kind.
 Your controller still runs the loop — the annotation is read by `telo check`
-alone, and an older one ignores it.
+alone, and an older one ignores it. The same annotation makes the policy a retry
+region over the slot for the [repeat check](./repeat-safety.md): a call that is not
+safe to repeat inside the handler is refused unless it carries a key or the loop
+honours the attempt record. `slot` may be left out, for a policy re-attempting the
+resource's own call (or, on a client, the calls made through it), and
+`honorsRetryable: true | { unless: /<field> }` promises that each attempt runs under
+`openAttempt()` from `@telorun/sdk`, so a call that may have taken effect is not
+repeated ([A loop of your own](./repeat-safety.md#a-loop-of-your-own)). `codes`
+without `slot`, or neither `slot` nor `honorsRetryable`, is `RETRY_FOR_INVALID`.
 
 ## Publishing one
 

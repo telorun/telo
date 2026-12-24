@@ -1,0 +1,5 @@
+units:
+  modules/kv-store: Added
+body: "Breaking: `new KeyedClaim(store, now)` takes a clock, and `renew`, `settle` and
+  `release` take the `token` that `claim` returns instead of `version`; keep one
+  instance per resource."

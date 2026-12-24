@@ -1,0 +1,9 @@
+units:
+  modules/idempotency: Added
+body: >-
+  `Idempotency.Once` clears a repeat only with a stable `key`; a completed guard lets a
+  retry around it repeat, and it declares its body's errors, so a `catches:` may need
+  them.
+
+
+  - `telo check` says a failed body frees the key and runs again

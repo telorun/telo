@@ -243,12 +243,18 @@ export interface ConditionedView extends ConditionedDeclaration {
   readonly crossed: readonly ViewCrossing[];
   /** What the view holds of the body itself. */
   readonly body?: ViewBody;
-  /** The dispatch slots (`invoke` / `run` / `provide`) of its upstream's runner
-   *  that forward into this entry. */
-  readonly dispatchedBy?: readonly string[];
-  /** Where its upstream's runner dispatches this entry — `invoke` / `run` /
-   *  `provide` / `mount` and each `targets[i]` naming it — read by the start walk. */
-  readonly dispatchPaths?: readonly string[];
+  /** Where its upstream's body dispatches this entry. */
+  readonly dispatches: readonly BodyDispatch[];
+}
+
+/** One key of a template body dispatching an entry: `invoke` / `run` /
+ *  `provide` / `mount`, or `targets` for an item of it. */
+export interface BodyDispatch {
+  readonly key: string;
+  /** Its place among the body's dispatches. */
+  readonly rank: readonly number[];
+  /** Where the body as its consumer expands it dispatches the entry there. */
+  readonly holding: Holding;
 }
 
 /** What a view holds of its body entry as written. */

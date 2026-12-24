@@ -85,8 +85,8 @@ steps:
     inputs:
       sql: >-
         SELECT (SELECT COUNT(*) FROM record_stream_journal) > 0 AS recorded,
-        (SELECT COUNT(*) FROM record_stream_journal WHERE record LIKE '%pws_%' OR record LIKE '%hunter2%' OR journal_key LIKE '%pws_%')
-        + (SELECT COUNT(*) FROM record_stream_journal_keys WHERE header LIKE '%pws_%' OR journal_key LIKE '%pws_%') AS readable
+        (SELECT COUNT(*) FROM record_stream_journal WHERE instr(record, 'pws_') > 0 OR record LIKE '%hunter2%' OR instr(journal_key, 'pws_') > 0)
+        + (SELECT COUNT(*) FROM record_stream_journal_keys WHERE instr(header, 'pws_') > 0 OR instr(journal_key, 'pws_') > 0) AS readable
   - { name: secondLife, invoke: !ref secondLife, inputs: { session: !cel "steps.firstLife.result.session" } }
   - name: ordered
     invoke: { kind: HttpClient.Request, method: GET }

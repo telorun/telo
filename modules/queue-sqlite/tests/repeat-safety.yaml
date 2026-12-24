@@ -1,0 +1,49 @@
+kind: Telo.Application
+metadata:
+  name: QueueSqliteRepeatSafetyTest
+  version: 1.0.0
+  description: >-
+    What `telo check` holds a queue handler to: a send that a redelivery or the
+    consumer's `retry` would repeat needs the provider's key, an id or a guard with a
+    stable key, and the receipts worker that has all of them is accepted, its consumer's
+    `retry` included.
+imports: { Assert: ../../assert }
+targets:
+  - !ref receipts
+  - !ref retriedReceipts
+  - !ref accepted
+  - !ref refused
+---
+kind: Assert.Manifest
+metadata: { name: receipts }
+source: ./__fixtures__/repeat-safety/receipts.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: retriedReceipts }
+source: ./__fixtures__/repeat-safety/retried-receipts.yaml
+expect: { errors: [] }
+---
+# Retries around a keyed enqueue and around a guarded send with a step after it, and an
+# outbox enqueue in the guard's transaction.
+kind: Assert.Manifest
+metadata: { name: accepted }
+source: ./__fixtures__/repeat-safety/accepted.yaml
+expect: { errors: [] }
+---
+# One error per handler; each message names the worker it concerns.
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/repeat-safety/refused.yaml
+expect:
+  errors:
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "'chargeWithoutKey'). `method: POST` does not clear it. Fix" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "'chargeBakedOnTheRequest'). The resource bakes `method: POST`, which does not clear it" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "'chargeWithRandomKey'). `method: POST` does not clear it. `idempotencyKey` is not stable: `uuidv4()`" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "'guardWithRandomKey'). The Idempotency.Once around it does not end the region" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "'mailUnderRetry' repeats the whole Telo.Sequence" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "The Idempotency.Once around it does not hold the retry off" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "'mailWithoutGuard'). Fix, in this order: write a stable value at an input that clears it (this kind has none)" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "Queue.Enqueue (Queues.Enqueue) is not safe to repeat" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "messages[1] writes no `id`" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "a handler that failed is run again" }

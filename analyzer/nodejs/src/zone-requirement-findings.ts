@@ -53,7 +53,6 @@ import {
   attributesMissingWhy,
   BOOT_TARGETS_WHY,
   canonicalOf,
-  definitionResolver,
   dottedPattern,
   stepArrayRootPattern,
   exportNameOf,
@@ -77,6 +76,8 @@ import {
   type ZoneExportCache,
   type ZoneRequirementSpec,
 } from "./resolve-zone-requirements.js";
+import { bodyWroteIn } from "./body-writer.js";
+import { definitionResolver, writtenByBodyIn } from "./zone-kinds.js";
 import type { ScopeSite } from "./scope-address.js";
 import { importPathOf, referenceLookup } from "./scoped-name-resolver.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
@@ -151,7 +152,7 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
   const { graph, union, names, defs, aliases, aliasesByModule, rootModules } = inputs;
   const { space } = union;
   const manifests = union.declarations.map((d) => d.manifest);
-  const resolveDef = definitionResolver(defs, aliases, aliasesByModule);
+  const resolveDef = definitionResolver(defs, aliases, aliasesByModule, writtenByBodyIn(graph, bodyWroteIn(graph, union)));
   const seeds = requirementSeeds(inputs.moduleDocuments, defs, aliases, aliasesByModule, inputs.cache);
   const rootLibraries = rootLibraryExports(manifests, rootModules);
   const reach = importReach(manifests, rootModules);
@@ -369,7 +370,7 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
         const { id, held } = queue[i]!;
         const resource = resourceOf(id);
         const enlists = readZoneEnlists(
-          defs.effectiveSchemaOf(resolveDef(resource.kind, moduleOf(resource.manifest))) as Record<string, any> | undefined,
+          defs.effectiveSchemaOf(resolveDef(resource.kind, moduleOf(resource.manifest), resource)) as Record<string, any> | undefined,
         );
         if (enlists.length === 0) continue;
         const node = graph.node(id)!;
@@ -491,7 +492,7 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
         if (!callerNode || callerNode.node.type !== "resource") continue;
         const fromStep = edge.from !== edge.owner;
         const callerResource = callerNode.node as ResourceGraphNode;
-        const callerDef = resolveDef(callerResource.kind, moduleOf(callerResource.manifest));
+        const callerDef = resolveDef(callerResource.kind, moduleOf(callerResource.manifest), callerResource);
         const stepNode = fromStep ? (graph.node(edge.from)?.node as StepGraphNode | undefined) : undefined;
         const bodySlot = stepNode
           ? stepArrayRootPattern(stepNode.array)
@@ -540,7 +541,7 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
       const resource = node.node as ResourceGraphNode;
       if (isForwardedDeclaration(resource.manifest)) continue;
       const module = moduleOf(resource.manifest);
-      const def = resolveDef(resource.kind, module);
+      const def = resolveDef(resource.kind, module, resource);
       const schema = def?.schema as Record<string, any> | undefined;
       if (!def || !schema) continue;
       for (const { requires, field } of requirementSlotsOf(schema)) {
@@ -555,7 +556,7 @@ export function zoneRequirementFindings(inputs: ZoneRequirementInputs): PassTabl
         if (L.isFalse(held)) continue;
         let zone: string | undefined;
         if (requires.zone !== undefined) {
-          const zoneDef = resolveDef(requires.zone, def.metadata.module);
+          const zoneDef = resolveDef(requires.zone, def.metadata.module, "registered");
           if (!zoneDef) continue;
           zone = canonicalOf(zoneDef);
         }

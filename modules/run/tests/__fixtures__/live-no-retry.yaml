@@ -1,24 +1,21 @@
 # A live value with NO re-attempt anywhere — the ordinary streaming pipeline, and
-# the false positive the check must not produce.
+# an upload whose `retry` turns its deprecated count off — the false positives the
+# check must not produce.
 kind: Telo.Application
-metadata:
-  name: LiveNoRetry
-  version: 1.0.0
-imports:
-  Stream: ../../../stream
+metadata: { name: LiveNoRetry, version: 1.0.0 }
+imports: { Stream: ../../../stream, Http: ../../../http-client }
 targets:
   - !ref seq
 ---
 kind: Telo.Sequence
 metadata: { name: seq }
 steps:
-  - name: source
-    inputs:
-      items: [a, b]
-    invoke:
-      kind: Stream.Of
+  - { name: source, inputs: { items: [a, b] }, invoke: { kind: Stream.Of } }
   - name: drain
     inputs:
       input: !cel "steps.source.result.output"
-    invoke:
-      kind: Stream.Collect
+    invoke: { kind: Stream.Collect }
+  - { name: payload, inputs: { items: [a, b] }, invoke: { kind: Stream.Of } }
+  - name: upload
+    inputs: { url: "http://example.test/upload", method: POST, body: !cel "steps.payload.result.output" }
+    invoke: { kind: Http.Request, retry: { attempts: 0 }, retries: 3 }

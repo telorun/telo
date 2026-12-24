@@ -8,6 +8,7 @@ import {
   isCancellationError,
   durationMs,
   resolveInvocableDispatcher,
+  timestampMillis,
 } from "@telorun/sdk";
 import type { KvStore } from "@telorun/kv-store";
 import { randomUUID } from "node:crypto";
@@ -70,6 +71,9 @@ interface ActiveRun {
 class LeaseCritical implements ResourceInstance<CriticalInputs, CriticalResult> {
   private readonly ttlMs: number;
   private readonly active = new Map<string, ActiveRun>();
+  /** One for the instance's life: it remembers the leases the store failed to
+   *  free, which the next call through this resource frees. */
+  private mutex?: Mutex;
 
   constructor(
     private readonly resource: CriticalResource,
@@ -96,15 +100,8 @@ class LeaseCritical implements ResourceInstance<CriticalInputs, CriticalResult> 
     }
     if (inputs.op === "cancel") return this.cancelActive(inputs);
 
-    const store = this.ctx.resolveRef(
-      this.resource.store,
-      isKvStore,
-      () => `Lease.Critical "${name}": 'store'`,
-      "KvStore.Store",
-    );
-    const mutex = new Mutex(store, name, this.ttlMs);
-    // The holder token is both the 409 payload and the release guard — unique
-    // per acquisition so a stale holder can't free another owner's lease.
+    const mutex = this.keyedMutex();
+    // What a caller that finds the key held is told — the 409 payload.
     const holder = inputs.holder ?? randomUUID();
 
     const acq = await mutex.acquire(inputs.key, holder);
@@ -122,7 +119,7 @@ class LeaseCritical implements ResourceInstance<CriticalInputs, CriticalResult> 
       }
       return { acquired: false, holder: acq.holder ?? null };
     }
-    const version = acq.version!;
+    const token = acq.token!;
     if (this.ctx.log.enabled(SEVERITY.debug)) {
       this.ctx.log.debug("Lease acquired", { "lease.key": inputs.key, "lease.holder": holder });
     }
@@ -159,8 +156,7 @@ class LeaseCritical implements ResourceInstance<CriticalInputs, CriticalResult> 
         } finally {
           this.active.delete(inputs.key);
           source.dispose();
-          await mutex.release(inputs.key, version);
-          this.logReleased(inputs.key, holder, "the detached body reached its terminal");
+          await this.release(mutex, inputs.key, token, holder, "the detached body reached its terminal");
         }
       });
       return { acquired: true, holder: null };
@@ -179,18 +175,53 @@ class LeaseCritical implements ResourceInstance<CriticalInputs, CriticalResult> 
       );
       return { acquired: true, holder: null, result };
     } finally {
-      await mutex.release(inputs.key, version);
-      this.logReleased(inputs.key, holder, "the body returned");
+      await this.release(mutex, inputs.key, token, holder, "the body returned");
     }
   }
 
-  /** `debug`: a release is the routine half of an acquire, and the pair is what
-   *  makes a hold's duration readable when a later caller finds the key held. */
-  private logReleased(key: string, holder: unknown, because: string): void {
+  private keyedMutex(): Mutex {
+    const name = this.resource.metadata.name;
+    return (this.mutex ??= new Mutex(
+      this.ctx.resolveRef(
+        this.resource.store,
+        isKvStore,
+        () => `Lease.Critical "${name}": 'store'`,
+        "KvStore.Store",
+      ),
+      name,
+      this.ttlMs,
+      () => timestampMillis(this.ctx.now()),
+    ));
+  }
+
+  /** Free the lease of a body that ended. The body's outcome is the call's, so a
+   *  store that cannot free it is a warning and never replaces a result or an error.
+   *
+   *  `debug` when it is freed: a release is the routine half of an acquire, and the
+   *  pair is what makes a hold's duration readable when a later caller finds the key
+   *  held. */
+  private async release(
+    mutex: Mutex,
+    key: string,
+    token: string,
+    holder: string,
+    because: string,
+  ): Promise<void> {
+    try {
+      await mutex.release(key, token);
+    } catch (err) {
+      this.ctx.log.warn(
+        "The lease could not be released; the next call through this resource releases it, any " +
+          "other waits for it to expire",
+        { "lease.key": key, "lease.holder": holder },
+        { error: err },
+      );
+      return;
+    }
     if (!this.ctx.log.enabled(SEVERITY.debug)) return;
     this.ctx.log.debug(`Lease released — ${because}`, {
       "lease.key": key,
-      "lease.holder": String(holder),
+      "lease.holder": holder,
     });
   }
 

@@ -4,6 +4,8 @@ import {
   declaredScalarPaths,
   type DeclaredScalarPath,
   defaultBearingPaths,
+  idempotentContractOf,
+  type IdempotentContract,
   normalizeDeclaredScalars,
   sensitivePaths,
   describeSpanAttributeProblem,
@@ -19,7 +21,7 @@ import {
   withLiveValuesSkipped,
   isResolvedReference,
 } from "@telorun/analyzer";
-import type { ResourceDefinition, ResourceInstance, ResourceManifest } from "@telorun/sdk";
+import type { InvokeContext, ResourceDefinition, ResourceInstance, ResourceManifest } from "@telorun/sdk";
 import {
   ERR_CONTRACT_UNRESOLVABLE,
   ERR_INPUT_INVALID,
@@ -31,6 +33,7 @@ import {
 /** A contract whose `x-telo-span-attribute` marks cannot be read — the kernel
  *  twin of `SPAN_ATTRIBUTE_INVALID` / `SPAN_ATTRIBUTE_MISPLACED`. */
 export const ERR_SPAN_ATTRIBUTE_INVALID = "ERR_SPAN_ATTRIBUTE_INVALID";
+import { invokeUnderAttempt, runUnderAttempt, type AttemptedCall } from "./attempt-dispatch.js";
 import { schemaRefusalData } from "./schema-value-issues.js";
 import { typeReferenceKey } from "./type-field-schema.js";
 import type { WalkGuide } from "./held-streams.js";
@@ -81,6 +84,8 @@ export interface ContractValidatorFactory {
   /** Resolves a `$ref` to the registered schema it names, so the schema walks
    *  can see through the reference form the compiled validator keeps intact. */
   resolveRef(ref: string): Record<string, any> | undefined;
+  /** Whether some configuration varies the named shape at a reference. */
+  varies(ref: string): boolean;
   /** Compiles an adjusted schema while keeping the CEL `rules:` registered under
    *  a named type — the one path that survives stripping a stream property from
    *  a named contract without abandoning its invariants. */
@@ -106,6 +111,9 @@ export interface BoundContract {
   /** Properties the contract marked `x-telo-span-attribute` — the values its
    *  dispatch span carries. Empty when the contract marks none. */
   spanAttributes(): SpanAttributePath[];
+  /** Members the contract marked `x-telo-idempotent-input` — what makes a call
+   *  safe to repeat. Empty when the contract marks none. */
+  idempotentContract(): IdempotentContract;
   /** Resolve the contract's `x-telo-schema-projection-from` slots now, throwing
    *  `ERR_SCHEMA_PROJECTION_UNRESOLVED` for one that cannot resolve. Compiling
    *  stays lazy. */
@@ -199,6 +207,7 @@ export function resolveBoundContract(
   /** The stripped schema, when it reaches a slot of a type with members. */
   let members: Record<string, any> | undefined;
   let spanAttributes: SpanAttributePath[] | undefined;
+  let idempotentContract: IdempotentContract | undefined;
   let shaped: { schema: Record<string, any>; projected: Record<string, any> } | undefined;
 
   const shape = (): { schema: Record<string, any>; projected: Record<string, any> } => {
@@ -298,6 +307,14 @@ export function resolveBoundContract(
     return compiled;
   };
 
+  /** The marks as the repeat check reads them: a shape some configuration
+   *  varies holds none, whatever the running one says. */
+  const marksIn = (declared: unknown): IdempotentContract => {
+    const named = nameOf(declared) ?? (declared as { $ref?: unknown }).$ref;
+    if (typeof named === "string" && factory.varies(named)) return { inputs: [], whole: false };
+    return idempotentContractOf(shape().projected, (ref) => (factory.varies(ref) ? undefined : factory.resolveRef(ref)));
+  };
+
   return {
     direction,
     validate: (value: unknown) => resolve().validate(value),
@@ -330,6 +347,7 @@ export function resolveBoundContract(
       resolve();
       return spanAttributes ?? [];
     },
+    idempotentContract: () => (idempotentContract ??= marksIn(declared)),
     walkGuide: () => ({
       schema: shape().projected,
       resolveRef: (ref: string) => factory.resolveRef(ref),
@@ -535,6 +553,8 @@ export interface ContractBinding {
   /** Names the resource in a violation message — the target, so a caller several
    *  steps away can tell which boundary rejected the value. */
   describeTarget(): string;
+  /** Set for a kind whose calls are written into the attempt they run under. */
+  attempted?: AttemptedCall;
 }
 
 /**
@@ -547,8 +567,8 @@ export interface ContractBinding {
  * applied to `{}` after its dispatch context, and has no result to validate.
  */
 export function bindContract(instance: ResourceInstance, binding: ContractBinding): void {
-  const { input, output, describeTarget } = binding;
-  if (!input && !output) return;
+  const { input, output, describeTarget, attempted } = binding;
+  if (!input && !output && !attempted) return;
 
   // Values of a type with members a call produced arrive as text or an object of
   // members and are built here, in both directions, as at creation; one that does not
@@ -599,7 +619,9 @@ export function bindContract(instance: ResourceInstance, binding: ContractBindin
           throw contractViolation("inputType", describeTarget, error);
         }
       }
-      const produced = await original(effective, ...rest);
+      const produced = attempted
+        ? await invokeUnderAttempt(attempted, effective, rest[0] as InvokeContext | undefined, (ctx) => original(effective, ctx, ...rest.slice(1)))
+        : await original(effective, ...rest);
       if (output) {
         const result = built(output, produced);
         try {
@@ -621,16 +643,20 @@ export function bindContract(instance: ResourceInstance, binding: ContractBindin
   // A run is the contract applied to the empty call, handed over after the
   // dispatch context. Not async: `run()` may return an effect chain, which an
   // async wrapper would unwrap.
-  if (input && typeof instance.run === "function") {
+  if ((input || attempted) && typeof instance.run === "function") {
     const original = instance.run.bind(instance) as (...args: unknown[]) => unknown;
-    instance.run = ((invokeCtx?: unknown) => {
-      const effective = built(input, {});
-      try {
-        input.validate(effective);
-      } catch (error) {
-        throw contractViolation("inputType", describeTarget, error);
+    instance.run = ((invokeCtx?: unknown, ...rest: unknown[]) => {
+      let effective: unknown;
+      if (input) {
+        effective = built(input, {});
+        try {
+          input.validate(effective);
+        } catch (error) {
+          throw contractViolation("inputType", describeTarget, error);
+        }
       }
-      return original(invokeCtx, effective);
+      const run = (ctx: unknown) => (input ? original(ctx, effective) : original(ctx, ...rest));
+      return attempted ? runUnderAttempt(attempted, effective, invokeCtx as InvokeContext | undefined, run) : run(invokeCtx);
     }) as typeof instance.run;
   }
 

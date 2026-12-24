@@ -168,6 +168,10 @@ A token that matches nothing answers `{ "delivered": false }` rather than failin
 
 `Local.Resume` exists for one situation: work held because the code changed underneath it. It clears the hold and **records the override** as a journal entry, because work continued against different code may diverge, and a divergent run has to be identifiable afterwards rather than indistinguishable from a clean one. Parking is a hold, not a grave.
 
+## A send in a body can run twice
+
+A workflow's body is `replayed` and `repeated`: a completed step is returned from its record, but the step in flight at a crash runs again, which may be after its effect happened. `telo check` refuses a send that is not safe to repeat there (a mail, a text message, an unkeyed POST, an id-less enqueue). Fix it with the provider's key (`Http.Request`'s `idempotencyKey`), or place it in `Idempotency.Once` keyed on a stable input with a `while:` loop around `Durable.Sleep` that waits out `state: in-flight` and asks again: a crash mid-send that the resumer recovers within the claim's time finds its own dead claim held, and a throw there would fail the run. A guard clears only a repeat after the guarded send completed, and a `retry:` over a guarded send repeats it only after a failure that proves nothing was sent (`ERR_MAIL_NOT_SENT`, `ERR_SMS_NOT_SENT`), and replays it once the guard completed.
+
 ## Limits, stated plainly
 
 - **Finished runs are only purged by a running resumer** of their workflow.

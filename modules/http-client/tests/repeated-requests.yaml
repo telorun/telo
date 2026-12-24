@@ -1,0 +1,161 @@
+kind: Telo.Application
+metadata:
+  name: HttpClientRepeatedRequestsTest
+  version: 1.0.0
+  description: >-
+    A step's `retry:` around an unkeyed POST repeats it only where it was never sent:
+    a refused connection is tried again to the end of the budget, an answer of 503 and
+    a connection lost in its handshake are not. A POST stated `idempotent: true` is repeated after a 503.
+    A credential refused while re-sending a POST that was already answered is a lost connection, not
+    a refused one, so the POST is not repeated.
+imports: { Http: ../, Server: ../../http-server, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+  - !ref sends
+---
+kind: Telo.Value
+metadata: { name: receiveOrder }
+value: {}
+---
+kind: Telo.Value
+metadata: { name: receiveSearch }
+value: {}
+---
+kind: Telo.Value
+metadata: { name: receiveSign }
+value: {}
+---
+kind: Telo.Value
+metadata: { name: receiveFollow }
+value: {}
+---
+kind: Telo.Definition
+metadata: { name: TokenCredential }
+extends: Http.Credential
+schema: { type: object, additionalProperties: false }
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: get }
+    inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: true, properties: { forceRefresh: { type: boolean } } } }
+    steps:
+      - name: refresh
+        if: !cel "has(inputs.forceRefresh) && inputs.forceRefresh"
+        then:
+          # Nothing listens on port 2, so the token endpoint refuses the connection.
+          - name: token
+            invoke: { kind: Http.Request }
+            inputs: { url: "http://127.0.0.1:2/token", method: POST, idempotent: true }
+    outputs: { headers: { authorization: Bearer old } }
+invoke: !ref get
+inputs: { forceRefresh: !cel "has(inputs.forceRefresh) && inputs.forceRefresh" }
+---
+kind: Http.Request
+metadata: { name: refusedRequest }
+method: POST
+---
+kind: Http.Request
+metadata: { name: lostRequest }
+method: POST
+---
+kind: Assert.Events
+metadata: { name: sends }
+filter:
+  - { type: "receiveOrder.Invoked" }
+  - { type: "receiveSearch.Invoked" }
+  - { type: "refusedRequest.InvokeRejected" }
+  - { type: "lostRequest.InvokeRejected" }
+  - { type: "receiveSign.Invoked" }
+  - { type: "receiveFollow.Invoked" }
+expect:
+  - { event: receiveOrder.Invoked, times: 1 }
+  - { event: receiveSearch.Invoked, times: 3 }
+  - { event: refusedRequest.InvokeRejected, times: 3 }
+  - { event: lostRequest.InvokeRejected, times: 1 }
+  - { event: receiveSign.Invoked, times: 1 }
+  - { event: receiveFollow.Invoked, times: 1 }
+---
+kind: Http.Client
+metadata: { name: signClient }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+credential: { kind: Self.TokenCredential }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: api }
+    routes:
+      - request: { path: /orders, method: POST }
+        handler: !ref receiveOrder
+        returns: [{ status: 503 }]
+      - request: { path: /search, method: POST }
+        handler: !ref receiveSearch
+        returns: [{ status: 503 }]
+      - request: { path: /sign, method: POST }
+        handler: !ref receiveSign
+        returns: [{ status: 303, headers: { location: /signed/1 } }]
+      - request: { path: /signed/1, method: GET }
+        handler: !ref receiveFollow
+        returns: [{ status: 401 }]
+  - kind: Server.Server
+    metadata: { name: srv }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref api }]
+targets:
+  - !ref srv
+steps:
+  - name: order
+    try:
+      - name: submit
+        invoke: { kind: Http.Request, throwOnHttpError: true }
+        inputs: { method: POST, url: !interpolate "http://127.0.0.1:${{ ports.http }}/orders" }
+        retry: { attempts: 2, initialDelay: 1ms, jitter: none }
+    catch:
+      - name: assertOrder
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_HTTP_STATUS }
+  - name: search
+    try:
+      - name: query
+        invoke: { kind: Http.Request, throwOnHttpError: true }
+        inputs: { method: POST, idempotent: true, url: !interpolate "http://127.0.0.1:${{ ports.http }}/search" }
+        retry: { attempts: 2, initialDelay: 1ms, jitter: none }
+    catch:
+      - name: assertSearch
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_HTTP_STATUS }
+  # Nothing listens on port 2, and a kernel-assigned port would reset instead.
+  - name: refused
+    try:
+      - name: submit
+        invoke: !ref refusedRequest
+        inputs: { url: "http://127.0.0.1:2/x" }
+        retry: { attempts: 2, initialDelay: 1ms, jitter: none }
+    catch:
+      - name: assertRefused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_NETWORK_UNREACHABLE }
+  # The POST is answered 303, the followed GET 401, and the credential's refresh is refused:
+  # the POST went out, so the refusal is a lost connection and the plain retry does not send it again.
+  - name: signed
+    try:
+      - name: submit
+        invoke: { kind: Http.Request, client: !ref signClient, throwOnHttpError: true }
+        inputs: { method: POST, url: /sign }
+        retry: { attempts: 2, initialDelay: 1ms, jitter: none }
+    catch:
+      - name: assertSigned
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_NETWORK_CONNECTION_LOST }
+  # The server speaks no TLS, so the handshake fails once the connection is open.
+  - name: lost
+    try:
+      - name: submit
+        invoke: !ref lostRequest
+        inputs: { url: !interpolate "https://127.0.0.1:${{ ports.http }}/orders" }
+        retry: { attempts: 2, initialDelay: 1ms, jitter: none }
+    catch:
+      - name: assertLost
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_NETWORK_CONNECTION_LOST }

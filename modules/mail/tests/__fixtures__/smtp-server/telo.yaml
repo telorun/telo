@@ -1,0 +1,84 @@
+# An SMTP server on loopback whose failures a test writes down, and what reads what
+# reached it. Mailpit, in `tests/integration/`, is the real server; it cannot fail on cue.
+kind: Telo.Library
+metadata:
+  name: SmtpServer
+  version: 1.0.0
+  description: Fixture SMTP server failing as scripted and counting what reached it.
+imports: { Mail: ../../.. }
+exports: { kinds: [Server, Script, Received, LateServer] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Failure, description: One scripted failure and the point of a session it happens at. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [at]
+  properties:
+    at:
+      type: string
+      enum: [greeting, sign-in, sender, recipient, data, message, end]
+      description: >-
+        Which point: `data` answers the DATA command, `message` is the first bytes of a
+        body, `end` its end-of-message marker.
+    reply: { type: string, description: What is answered there; omitted, the connection is closed. }
+    delay: { type: integer, description: Milliseconds the reply waits. }
+---
+kind: Telo.Definition
+metadata: { name: Server, description: Takes any message but where its script says otherwise. }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./smtp-server.mjs#Server]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    pipelining: { type: boolean, default: false, description: Whether it offers PIPELINING. }
+    signIn: { type: boolean, default: false, description: Whether it offers AUTH. }
+    closed: { type: boolean, default: false, description: "Whether its port is closed until a `LateServer` opens it." }
+status:
+  type: object
+  additionalProperties: false
+  properties: { port: { type: integer } }
+---
+kind: Telo.Definition
+metadata: { name: Script, description: Forgets what was received and sets the failures that happen next in order. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./smtp-server.mjs#Script]
+inputType:
+  type: object
+  additionalProperties: false
+  required: [failures]
+  properties: { failures: { type: array, items: { $ref: "telo://Self/Failure" } } }
+outputType: { type: "null" }
+schema:
+  type: object
+  additionalProperties: false
+  required: [server]
+  properties: { server: { x-telo-ref: { kind: Self.Server, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Received, description: "How many connections it took, how many whole messages reached it and how many of those it took." }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./smtp-server.mjs#Received]
+outputType:
+  type: object
+  additionalProperties: false
+  required: [connections, messages, taken]
+  properties: { connections: { type: integer }, messages: { type: integer }, taken: { type: integer } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [server]
+  properties: { server: { x-telo-ref: { kind: Self.Server, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: LateServer, description: "Sends through a transport, first opening a closed server's port once two sends have failed." }
+extends: Mail.Transport
+controllers: [pkg:telo/local/js?path=./smtp-server.mjs#LateServer]
+schema:
+  type: object
+  additionalProperties: false
+  required: [server, transport]
+  properties:
+    server: { x-telo-ref: { kind: Self.Server, use: dependency } }
+    transport: { x-telo-ref: { kind: Mail.Transport, use: call } }

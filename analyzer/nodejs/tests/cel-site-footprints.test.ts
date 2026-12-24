@@ -550,6 +550,8 @@ describe("the per-site model's boundary", () => {
     expect(readers).toEqual([
       // The driver: one analysis, its configurations and the site solution.
       "analyzer.ts",
+      // What a body wrote in a forward view of the union, its options taken.
+      "body-writer.ts",
       // The one boot walk, lifted over the union: each reach where it holds.
       "boot-targets.ts",
       // Which boundary shapes a CEL key splits on, by where their classes hold.
@@ -679,6 +681,8 @@ describe("the per-site model's boundary", () => {
       "template-definition-check.ts",
       // Calls into a template's dispatch entry, each edge under its condition.
       "template-dispatch-edges.ts",
+      // What a lifted body dispatches, each dispatch under its condition.
+      "template-dispatches.ts",
       // The one body expansion, lifted for the forward views.
       "template-expansion.ts",
       // The one forward-view builder, lifted over the union.

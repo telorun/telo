@@ -1,0 +1,21 @@
+units:
+  blueprints/approval-app: Added
+  blueprints/monitoring: Added
+  modules/alert-rules-ui: Added
+  modules/alerting-postgres: Added
+  modules/alerting-sqlite: Added
+  modules/auth-bearer: Added
+  modules/brave: Added
+  modules/crawl-ai: Added
+  modules/crawl-postgres: Added
+  modules/crawl-sql: Added
+  modules/crawl-sqlite: Added
+  modules/crawl-ui: Added
+  modules/durable-journal-file: Added
+  modules/durable-journal-postgres: Added
+  modules/prometheus: Added
+  modules/queue-postgres: Added
+  modules/queue-sqlite: Added
+  modules/searxng: Added
+body: Requires the next telo release, because the modules it imports now mark their
+  retryable failures and repeated hazards.

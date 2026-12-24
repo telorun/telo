@@ -25,6 +25,89 @@ storage only stores.
 - **Attempts are counted by the storage.** Every claim is an attempt, including
   one whose lease lapsed; an attempt handed back at shutdown is not counted.
 
+## Repeat safety
+
+`telo check` and `telo run` hold a send that is not safe to repeat to the fixes
+below wherever a delivery can run it again: a mail or text message, an
+`Http.Request` that is neither a read nor keyed, a `Queue.Enqueue` or
+`Queue.EnqueueMany` without ids. Three things repeat a handler:
+
+- **The consumer's `retry`** re-attempts it after a failure. It never repeats an
+  attempt after which something may have been sent, so it accepts a send whose
+  kind says which failures prove that nothing was (`ERR_MAIL_NOT_SENT`,
+  `ERR_SMS_NOT_SENT`, `ERR_NETWORK_UNREACHABLE`). The send may be the handler
+  itself, or sit anywhere in it inside a guard with a stable key: once the guard
+  has completed, a re-attempt replays its result and goes on to the steps after
+  it. An unguarded send inside a sequence is refused, since the retry would end
+  at the send and leave every step after it uncovered. An enqueue names no such
+  failure, so under a `retry` it needs an `id`, guarded or not.
+- **A redelivery**: a lease that lapses mid-handler, a shutdown or a lost lease
+  hands the message to another consumer after the handler's effects may have
+  happened. `invoke` and `onDead.invoke` declare that they may run again. A send
+  is accepted there when it carries the provider's key (`Http.Request`'s
+  `idempotencyKey` from `delivery.messageId`), an `id` on an enqueue, or sits in
+  a guard whose key is stable (`Idempotency.Once`, `IdempotencySql.Once`).
+- **`defer` and a handback** return the message without counting an attempt and
+  run the handler again; a guard replays after a completed send, and a failed
+  body frees the key and runs again.
+
+A worker that sends one email per message, waiting out an outage of the mail
+server in the queue:
+
+```yaml
+kind: Queue.Worker
+metadata: { name: receiptWorker }
+queue: !ref receipts
+timeout: 2m
+retry: { attempts: 8, initialDelay: 30s, maxDelay: 1h }
+defer: !cel "result.state == 'in-flight' ? duration('1m') : null"
+inputs:
+  key: !cel "delivery.messageId"
+  inputs:
+    to: { name: Customer, address: !cel "message.email" }
+    subject: Your receipt
+    text: !interpolate "Thanks for order ${{ message.orderId }}."
+invoke: { kind: Idempotency.Once, store: !ref store, claimTtl: 1m, ttl: 7d, invoke: !ref mail }
+```
+
+**An attempt that may have taken effect is dead-lettered at once**, whatever
+budget is left, under its own failure: `ERR_MAIL_UNAVAILABLE` when a reply was
+lost, `ERR_QUEUE_TIMEOUT` when a send was cut off or finished after the attempt's
+`timeout`. The worker logs `telo.retry.withheld` first, naming the call. Such a
+message is for a person to judge; `Queue.Requeue` sends it again. A send no longer
+counts once the guard around it completed, nor does one whose call carries the
+provider's key: those attempts are repeated after any failure.
+
+What an attempt sent is remembered only while it runs. A worker that dies
+mid-handler leaves a redelivery, which only a guard or a key covers: a guard
+clears only a repeat after the guarded body completed, so a crash after the mail
+server took a message and before the guard recorded it can send twice, once the
+claim lapses. To dead-letter a crashed worker's message instead, list
+`ERR_QUEUE_LEASE_EXPIRED` in `nonRetryable`.
+
+`Idempotency.Once` answers `state: in-flight` when another holder's claim is
+live and the body did not run; ask again after the claim's time with `defer:`.
+A guard replays only until its `ttl` (a ledger's `retention`) ends, so make that
+longer than the longest wait between two attempts, `maxDelay` and `defer`
+included.
+
+A consumer's `retry` budget also counts the attempt of a claim whose lease had
+lapsed (a crashed worker), so a worker with `retry: { attempts: 0 }` dead-letters
+that message instead of redelivering it to the guarded handler; an operator
+requeues it with `Queue.Requeue`. `defer` and a shutdown or lost-lease handback
+are not counted and run the handler again.
+
+`onDead.invoke` runs again for as long as it fails. A guarded alert that was sent
+is replayed, not repeated, so a later step's failure runs the sequence again. When
+the alert's own outcome is unknown, `onDead` is not run again: the worker logs
+`telo.retry.withheld` and marks the message dead under the failure that killed it.
+Put the alert last, so that nothing is left to run after it.
+
+A key built from `delivery.attempt` is not a stable key. Only an addressable
+queue drops a repeated `id`, and a repeated id is dropped only while the earlier
+message is still held, so `retention` must cover the whole window in which
+anything that enqueues with an id can be redelivered.
+
 ## Fields
 
 | Field | Default | Meaning |
@@ -36,7 +119,7 @@ storage only stores.
 | `lease` | `30s` | How long a claim holds a message; renewed every third of it while the handler runs. The handler is cancelled when no renewal has been confirmed with a third of the lease left. |
 | `timeout` | required | How long one attempt may run before it is cancelled. |
 | `shutdownGrace` | `5s` | How long an in-flight delivery may finish when the application shuts down. |
-| `retry` | required | The shared retry policy; `attempts` is required. Its fields other than `retryAfter` accept `!cel`, evaluated once at start. |
+| `retry` | required | The shared retry policy; `attempts` is required. Its fields other than `retryAfter` accept `!cel`, evaluated once at start. An attempt that may have sent something is not repeated; see [Repeat safety](#repeat-safety). `attempts: 0` turns it off. |
 | `onDead` | none | `{ invoke, inputs }`: runs before a message is marked dead. |
 | `defer` | none | A value over `result`, `message` and `delivery`, evaluated after the handler returned: a duration or an instant makes the message visible again then, without counting an attempt; null completes it. See [Deferring](#deferring). |
 
@@ -66,6 +149,7 @@ consumes them.
 | The handler returned | The message is completed — removed from a plain queue, kept for `retention` on an addressable one. |
 | The handler returned and `defer` yielded a duration or an instant | The message is handed back, visible again at that time, its attempt not counted and no error recorded. |
 | The handler failed, retryably, with attempts left | The message is handed back, visible again after the backoff — or after the duration `retry.retryAfter` yields for this failure. The failure is recorded as its last error. |
+| The handler failed after something it sent may have gone out and no guard completed around it | `telo.retry.withheld` is logged when budget was left, `onDead` runs, then the message is marked dead under that failure. |
 | A code in `retry.nonRetryable`, a contract violation (`ERR_INPUT_INVALID`, …), a target that does not resolve, or the last allowed attempt failed | `onDead` runs, then the message is marked dead. |
 | The attempt ran past `timeout` | The handler is cancelled and the attempt fails with `ERR_QUEUE_TIMEOUT`, retried like any failure. |
 | A claim finds the previous claim's lease lapsed | The lapse is recorded as `ERR_QUEUE_LEASE_EXPIRED` for that attempt. If that used up the budget the handler is not run: `onDead` runs, then dead. |
@@ -73,7 +157,7 @@ consumes them.
 | Renewals failed or did not answer | The worker gives the message up itself: once a third of the lease is all that remains since the start of the last renewal the storage confirmed (measured on the worker's own monotonic clock), the handler is cancelled and nothing is settled — before the lease can lapse and another consumer claim the message. Each renewal is bounded by that same moment. |
 | `Queue.Cancel` was seen at a lease renewal | The handler is cancelled; the message is already settled `cancelled`. |
 | The application shuts down | Claiming stops. In-flight deliveries may finish for `shutdownGrace`; what is left is cancelled and handed back at once, its attempt not counted, and the worker then waits up to 1s more for those handlers to return before it stops — a handler that ignores its cancellation is left behind with a `warn` record. |
-| `onDead` failed | The message is handed back with a backoff, marked as dying: its next claim goes straight to `onDead` again. |
+| `onDead` failed | The message is handed back with a backoff, marked as dying: its next claim goes straight to `onDead` again. When something it sent may have gone out and no guard completed around it, the message is marked dead instead. |
 | The stored body does not have the `messageType` | The message is dead at once with `ERR_QUEUE_MESSAGE_INVALID`; the handler is never run, and `onDead` runs with `message: null`. |
 | The queue's storage fails | The worker keeps running, backs its claims off (250ms doubling to 30s), and recovers on its own. |
 

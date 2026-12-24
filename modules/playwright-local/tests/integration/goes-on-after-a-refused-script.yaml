@@ -1,0 +1,52 @@
+# A script that sends the page to a refused origin fails the operation running it, however
+# soon the script answers, and the next navigation is not cut short by the page the browser
+# shows for the refusal. Repeated, because each is a matter of a few milliseconds.
+kind: Telo.Application
+metadata: { name: PlaywrightLocalGoesOnAfterARefusedScript, version: 1.0.0, description: Every script navigation to a refused origin is reported and the next operation goes on. }
+imports: { Pw: ../../, App: ../../../app, Assert: ../../../assert }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: visit }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [allowed, refused], properties: { allowed: { type: string }, refused: { type: string } } }
+with:
+  - { kind: Pw.Host, metadata: { name: browser }, engine: chromium, executable: chrome, allowedOrigins: [!cel "inputs.allowed"] }
+  - { kind: Pw.Session, metadata: { name: shop }, host: !ref browser }
+  - { kind: Pw.Navigate, metadata: { name: navigate }, host: !ref browser }
+  - { kind: Pw.Evaluate, metadata: { name: evaluate }, host: !ref browser }
+steps:
+  - { name: refusals, value: !cel "0" }
+  - { name: round, value: !cel "0" }
+  - name: rounds
+    while: !cel "steps.round.result < 25"
+    do:
+      - name: shown
+        invoke: !ref navigate
+        inputs: { session: !cel "resources.shop.status.session", url: !cel "inputs.allowed" }
+      - name: script
+        try:
+          - name: scriptCall
+            invoke: !ref evaluate
+            inputs: { session: !cel "resources.shop.status.session", function: !interpolate "() => { location.href = '${{ inputs.refused }}/next' }" }
+        catch:
+          - name: refusals
+            value: !cel "steps.refusals.result + (error.code == 'ERR_PLAYWRIGHT_ORIGIN_REFUSED' ? 1 : 0)"
+      - { name: round, value: !cel "steps.round.result + 1" }
+outputs: { refusals: !cel "steps.refusals.result" }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: App.Instance, metadata: { name: site }, source: ../__fixtures__/site/telo.yaml, ports: { http: 0 } }
+targets: [!ref site]
+steps:
+  - name: visit
+    invoke: !ref visit
+    inputs:
+      allowed: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}"
+      refused: !interpolate "http://localhost:${{ resources.site.status.ports.http }}"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.visit.result.refusals", expected: 25 }

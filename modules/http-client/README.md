@@ -6,10 +6,10 @@ Outgoing HTTP calls for Telo. Language- and engine-neutral request/response cont
 
 - **Engine-neutral contract** — `fetch`, `reqwest`, or anything else; the same manifest serializes input and deserializes output the same way.
 - **Shared client defaults** — `Http.Client` defines base URL, headers, timeout, and redirect limit once; `Http.Request` overrides per call.
-- **Network vs. HTTP errors** — 4xx/5xx return a normal response object; only true network failures throw, as `ERR_NETWORK_UNREACHABLE` or `ERR_NETWORK_TIMEOUT`.
+- **Network vs. HTTP errors** — 4xx/5xx return a normal response object; only true network failures throw, as `ERR_NETWORK_UNREACHABLE` (never sent), `ERR_NETWORK_CONNECTION_LOST` or `ERR_NETWORK_TIMEOUT` (outcome unknown).
 - **JSON-aware** — `content-type: application/json` request bodies are serialized; JSON responses (`application/json` and every `+json` type, `application/problem+json` included) are parsed automatically.
-- **Buffer or stream** — pick `mode: stream` to receive a readable stream without buffering the response body.
-- **Built-in retries** — `retry` re-attempts network failures, and the statuses `retryOn` names; its `attempts`, `factor`, `initialDelay`, `maxDelay`, `jitter` and `nonRetryable` accept `!cel`, evaluated once at start.
+- **Buffer or stream** — pick `responseType: stream` to receive a readable stream without buffering the response body.
+- **Built-in retries** — `retry` re-attempts network failures, and the statuses `retryOn` names; an unkeyed POST is re-attempted only where it was never sent. Its `attempts`, `factor`, `initialDelay`, `maxDelay`, `jitter` and `nonRetryable` accept `!cel`, evaluated once at start.
 - **Authentication on the client** — attach an `Http.Credential` and every request through the client is authenticated, with one automatic retry when the server rejects it.
 
 ## TLS: private CAs and mutual TLS
@@ -160,6 +160,35 @@ inputs:
   method: GET
 ```
 
+## Where a request's fields are written
+
+`url`, `method`, `query`, `headers`, `body`, `bodyEncoding`, `responseType`,
+`idempotencyKey` and `idempotent` may be written in three places. Each field is taken on its own from
+the first of these that has it:
+
+1. the call (a step's `inputs:`);
+2. the resource's `inputs:`;
+3. the resource itself, beside `inputs:`;
+4. else its default: `GET`, `utf8`, `json`. A request no place gives a `url` fails with
+   `ERR_INPUT_INVALID`.
+
+```yaml
+kind: Http.Request
+metadata: { name: createOrder }
+client: !ref shop
+method: POST
+url: /orders
+```
+
+`query`, `headers` and `body` are taken whole, never merged between the places; the
+client's default headers are merged beneath the result.
+
+Whether a request is [safe to repeat](#which-requests-a-retry-repeats) is read from
+`method` and `idempotent` in the same order, by a retry and by `telo check` alike, so a
+request with `method: POST` on the resource counts as a POST for every call that writes
+no `method`. A baked `idempotencyKey`, in either place, is sent but makes no repeat safe,
+because every call of the resource sends the same one: pass a key per call.
+
 ## Implementation Contract
 
 ### 1. Request contract (input serialization)
@@ -167,9 +196,10 @@ inputs:
 When the Telo kernel executes an `Http.Request`, the underlying module must construct the outgoing request according to strict rules.
 
 - **Headers normalization:** all header keys provided in the manifest MUST be normalized to lowercase before sending.
+- **Idempotency key:** `idempotencyKey`, when present, MUST be sent as the `Idempotency-Key` header, the same value on every re-send of the request (a retry, a redirect, the 401 re-ask), and it replaces a header of that name written in `headers`. `idempotent` sends nothing: it states that the request is safe to repeat.
 - **Query parameters:** if `query` is provided as an object, the module MUST safely URL-encode the keys and values and append them to the `url`.
 - **Payload serialization (body):**
-  - If the `headers` include `content-type: application/json` (the default when `body` is an object), the module MUST serialize the `body` to a JSON string.
+  - If the `headers` include `content-type: application/json` (the default when `body` is an object or a list), the module MUST serialize the `body` to a JSON string.
   - If the `content-type` is `application/x-www-form-urlencoded`, the module MUST serialize the object into a URL-encoded string.
   - A CEL value in either form is written in its **plain encoding**, never type-tagged, because the receiving server is not Telo: a timestamp as RFC 3339 text in UTC (`"2026-01-15T07:30:00.000Z"`), a duration as seconds (`"5400s"`), bytes inside a JSON object as base64url, a `uint` as its digits, NaN and ±Infinity as `"NaN"` / `"Infinity"` / `"-Infinity"`, and a map with int or bool keys as an object keyed by their text.
   - **Raw bytes** (`Telo.Bytes`) and a **byte stream** (`Telo.Stream of Telo.Bytes`) MUST be sent verbatim, never serialized. They default the content type to `application/octet-stream` where the request declares none.
@@ -201,11 +231,11 @@ The output of an `Http.Request` becomes available to the Telo engine (e.g. for m
 - **Header normalization:** the module MUST normalize all incoming response headers to lowercase keys.
 - **Body deserialization** is chosen per call by `responseType`:
   - **`json`** (default): if the response media type (`content-type` without its parameters, compared case-insensitively) is `application/json` or carries the `+json` structured-syntax suffix (RFC 6839 — `application/problem+json`, `application/vnd.api+json`), the module MUST attempt to parse the body as JSON. If the response is empty (0 bytes) but claims to be JSON, the module MUST return `null` rather than throw. For any other content type the `body` is a raw string.
-  - **`text`**: always a string — the honest name for the old fallback, so a caller that wants text says so rather than getting it by omission.
+  - **`text`**: always a string — the honest name for the old fallback, so whoever wants text says so rather than getting it by omission.
   - **`bytes`**: the body buffered as raw bytes. Required for any binary payload: reading one as text corrupts it.
   - **`stream`**: a byte stream, returned in `body` without buffering.
 
-  `responseType` is an INPUT, so a kind wrapping `Http.Request` can vary it per call. The config-level `mode` is deprecated and maps onto it (`buffer` → `json`, `stream` → `stream`) only when a call declares none.
+  `responseType` is an INPUT, so a kind wrapping `Http.Request` can vary it per call; a resource may bake it like any other request field. The config-level `mode` is deprecated and maps onto it (`buffer` → `json`, `stream` → `stream`) only where neither the call nor the resource states one.
 
 ### 3. Error handling (network vs. HTTP)
 
@@ -221,11 +251,40 @@ It is crucial to differentiate between an HTTP error (the external server respon
 
 #### 3.1.1 Retrying
 
-`retryOn` names the FAILED responses worth another try — again a status list or a CEL predicate over the same scope — and is consulted only for responses `success` already rejected, so a status named by both is a success and no precedence rule is needed. It defaults to `408, 429, 500, 502, 503, 504` when `retry.attempts` is non-zero.
+`retryOn` names the FAILED responses worth another try — again a status list or a CEL predicate over the same scope — and is consulted only for responses `success` already rejected, so a status named by both is a success and no precedence rule is needed. It defaults to `408, 429, 500, 502, 503, 504` when `retry.attempts` is non-zero. It belongs on a request that is safe to repeat (below).
 
-`retry` is the shared retry policy: `attempts`, `initialDelay` and `maxDelay` (durations — `250ms`, `30s` — or integer milliseconds; 250ms and 32s when omitted), `factor`, `jitter` (`full` by default, picking each delay uniformly from `[0, delay]` so a fleet that failed together does not re-attempt together), `nonRetryable`, `retryAfter`, plus `honorRetryAfter` (a `Retry-After` header raises the delay, never lowers it). Both network codes are retried whatever `retryOn` says, each attempt follows the whole redirect chain, and network failures and retryable statuses share one attempt counter: an author who says five attempts means five, not five per failure mode. `Http.Client` supplies defaults, since backoff is a property of the API being called rather than of one call; `retries` is a deprecated alias for `retry.attempts`.
+`retry` is the shared retry policy: `attempts`, `initialDelay` and `maxDelay` (durations — `250ms`, `30s` — or integer milliseconds; 250ms and 32s when omitted), `factor`, `jitter` (`full` by default, picking each delay uniformly from `[0, delay]` so a fleet that failed together does not re-attempt together), `nonRetryable`, `retryAfter`, plus `honorRetryAfter` (a `Retry-After` header raises the delay, never lowers it). The three network codes are retried whatever `retryOn` says, each attempt follows the whole redirect chain, and network failures and retryable statuses share one attempt counter: an author who says five attempts means five, not five per failure mode. `Http.Client` supplies defaults, since backoff is a property of the API being called rather than of one call.
 
-`nonRetryable` and `retryAfter` read each failure as `error`. A network failure is `ERR_NETWORK_UNREACHABLE` (with `data.reason`) or `ERR_NETWORK_TIMEOUT`, each with `data.url`; a response `retryOn` accepted is `ERR_HTTP_STATUS` — the failure `throwOnHttpError` would raise — with `data.status`, `data.url` (the URL that answered, after redirects), `data.headers` and `data.body` (null for a streamed response). A code in `nonRetryable` ends the loop: a network failure is raised, a response returned. `retryAfter` is CEL over `error` yielding a duration or null: a duration is waited before the next attempt instead of both the computed backoff and the `Retry-After` header — no jitter, capped by `maxDelay` — and null leaves both in force, so `honorRetryAfter` applies only when `retryAfter` yields nothing:
+How many re-attempts a request makes is read in one order, by the request and by `telo check` alike:
+
+1. the request's own `retry.attempts`;
+2. else its own `retries` (deprecated), `0` included. With no `retry` on the request it sets the count alone: the client's delays, `factor`, `jitter`, `nonRetryable` and `retryAfter` stay;
+3. else none, where the request writes a `retry` without `attempts`;
+4. else, writing neither, the client's `retry`.
+
+##### Which requests a retry repeats
+
+A retry never sends twice a request whose repeat could act twice. The rule is one, whether the retry is a step's, the request's own `retry` or `retries`, or its client's:
+
+| The request | Re-attempted after |
+| --- | --- |
+| is safe to repeat: a safe `method` (GET, HEAD, OPTIONS, TRACE, PUT, DELETE), an `idempotencyKey` passed by the call, or `idempotent: true` | every failure a policy covers |
+| is anything else, such as a POST with no key | `ERR_NETWORK_UNREACHABLE` alone: the request was never sent |
+
+So a plain `retry:` around a webhook POST waits out a service that is down, and sends once to one that answers 503, drops the connection or times out:
+
+```yaml
+- name: notifyPartner
+  invoke: { kind: Http.Request, client: !ref partner }
+  inputs: { method: POST, url: /webhooks/orders, body: !cel "steps.order.result" }
+  retry: { attempts: 5 }
+```
+
+To have such a request retried after every failure, pass a stable `idempotencyKey` where the service honours one (sent as the `Idempotency-Key` header, the same value on every re-send; it replaces a header of that name written in `headers`), or write `idempotent: true` where the request is a read over POST (a search, a GraphQL query) or the service deduplicates it by its content. A request whose resource writes `method: POST`, in `inputs:` or beside it, and whose call omits it is a POST ([where a request's fields are written](#where-a-requests-fields-are-written)).
+
+`retryOn` asks for a repeat after an answer, so `telo check` refuses it under a non-zero budget on a request that is not safe to repeat; where the check cannot see the request, the field is ignored and logged. A failure left unrepeated with budget to spare is raised or returned as it is, and [logged](#5-what-is-logged) as `telo.retry.withheld`.
+
+`nonRetryable` and `retryAfter` read each failure as `error`. A network failure is `ERR_NETWORK_UNREACHABLE` or `ERR_NETWORK_CONNECTION_LOST` (each with `data.reason`) or `ERR_NETWORK_TIMEOUT`, each with `data.url`; a response `retryOn` accepted is `ERR_HTTP_STATUS` — the failure `throwOnHttpError` would raise — with `data.status`, `data.url` (the URL that answered, after redirects), `data.headers` and `data.body` (null for a streamed response). A code in `nonRetryable` ends the loop: a network failure is raised, a response returned. `retryAfter` is CEL over `error` yielding a duration or null: a duration is waited before the next attempt instead of both the computed backoff and the `Retry-After` header — no jitter, capped by `maxDelay` — and null leaves both in force, so `honorRetryAfter` applies only when `retryAfter` yields nothing:
 
 ```yaml
 retry:
@@ -239,24 +298,26 @@ An `Http.Client`'s `retry` is resolved once, when the client is created, so a `r
 
 #### 3.2 Network and engine errors
 
-A request that fails at the network layer raises an `InvokeError` that stops execution unless caught or retried. There are two codes, both declared in the kind's `throws:`; no other code stands for a network failure. A client's proxy failing is its own code, `ERR_HTTP_PROXY_FAILED` ([docs/proxy.md](docs/proxy.md#failures)).
+A request that fails at the network layer raises an `InvokeError` that stops execution unless caught or retried. There are three codes, all declared in the kind's `throws:`; no other code stands for a network failure. A client's proxy failing is its own code, `ERR_HTTP_PROXY_FAILED` ([docs/proxy.md](docs/proxy.md#failures)).
 
-**`ERR_NETWORK_UNREACHABLE`** — the request never reached the peer. `data`:
+**`ERR_NETWORK_UNREACHABLE`** — the request never reached the peer: resolving its name, connecting, or this client's own check of the server's certificate failed. Raised by a request that is [not safe to repeat](#which-requests-a-retry-repeats) only when nothing of the call was sent: once a redirect was answered, or a `401` sent it again with a fresh credential, the same failure is `ERR_NETWORK_CONNECTION_LOST`. It is the one code the kind marks `retryable`. `data`:
 
 - `operation` (`Http.Request`), `url` (the URL being requested when it failed, a redirect's target included), `host`, `port` (when the URL has one);
 - `reason` — the portable classification, the same on every platform: `name-resolution`, `connection-refused`, `connection-reset`, `host-unreachable`, `connect-timeout`, `tls` or `other`;
 - `cause` — the platform's own code (`ENOTFOUND`, `ECONNREFUSED`, `CERT_HAS_EXPIRED`, …), for diagnosis rather than for branching;
 - `detail` — the underlying error's message, when it has one beyond the code; `resource` and `setting` when a caller names them.
 
-The mapping from a platform code is `ENOTFOUND` / `EAI_AGAIN` → `name-resolution`; `ECONNREFUSED` → `connection-refused`; `ECONNRESET` / `EPIPE` / a closed socket → `connection-reset`; `EHOSTUNREACH` / `ENETUNREACH` → `host-unreachable`; `ETIMEDOUT` / `UND_ERR_CONNECT_TIMEOUT` → `connect-timeout`; certificate codes, `EPROTO` and `ERR_TLS_*` / `ERR_SSL_*` → `tls`; anything else → `other`. It is the SDK's `networkFailureReason`, which `fetchOrThrow` fills the same way.
+The mapping from a platform code is `ENOTFOUND` / `EAI_AGAIN` → `name-resolution`; `ECONNREFUSED` → `connection-refused`; `ECONNRESET` / `EPIPE` / a closed socket → `connection-reset`; `EHOSTUNREACH` / `ENETUNREACH` → `host-unreachable`; `ETIMEDOUT` / `UND_ERR_CONNECT_TIMEOUT` → `connect-timeout`; certificate codes, `EPROTO` and `ERR_TLS_*` / `ERR_SSL_*` → `tls`; anything else → `other`. It is the SDK's `networkFailureReason`; the code is chosen by its `networkFailure`.
 
-**`ERR_NETWORK_TIMEOUT`** — the request's `timeout` elapsed while connecting, waiting or reading the body. `data`: `url`, `host`, `port`, and `timeout` (a duration). **The outcome is unknown:** the server may have received the request and acted on it, so retry only what is safe to repeat.
+**`ERR_NETWORK_CONNECTION_LOST`** — the connection failed once the request may have been sent: a refused, reset or timed-out read or write, a connection the peer closed before its answer was complete, a TLS handshake that was reset or that the peer refused with an alert (a missing client certificate), or a failure that cannot be placed. `data` is `ERR_NETWORK_UNREACHABLE`'s. **The outcome is unknown.**
+
+**`ERR_NETWORK_TIMEOUT`** — the request's `timeout` elapsed while connecting, waiting or reading the body. `data`: `url`, `host`, `port`, and `timeout` (a duration). **The outcome is unknown:** the server may have received the request and acted on it, so only a request that is safe to repeat is retried.
 
 Two further failures are not network failures and are never retried:
 
 **`ERR_HTTP_URL_INVALID`** — the assembled URL (`baseUrl` plus `url` plus `query`) is not a URL, so nothing was sent. `data.url` is the URL text with any `user:password@` replaced by `***@`.
 
-**`ERR_HTTP_BODY_INVALID`** — a response arrived whole, but its body is not valid JSON though its media type says it is. `data`: `url`, `status`, `contentType` and `reason` (the parser's message). The peer already answered, so a `retry` policy does not send the request again; a connection that drops while the body is still being read stays `ERR_NETWORK_UNREACHABLE` and is retried.
+**`ERR_HTTP_BODY_INVALID`** — a response arrived whole, but its body is not valid JSON though its media type says it is. `data`: `url`, `status`, `contentType` and `reason` (the parser's message). The peer already answered, so a `retry` policy does not send the request again; a connection that drops while the body is still being read is `ERR_NETWORK_CONNECTION_LOST`.
 
 Cancellation stays `ERR_INVOKE_CANCELLED`.
 
@@ -271,9 +332,10 @@ Cancellation stays `ERR_INVOKE_CANCELLED`.
 
 ### 5. What is logged
 
-Records are written on the client's resource (on the request's own when it names no client). A completed request logs at `debug` with `http.request.method`, `http.response.status_code` and the elapsed time. Two things log higher, because only the *final* outcome reaches the caller:
+Records are written on the client's resource (on the request's own when it names no client). A completed request logs at `debug` with `http.request.method`, `http.response.status_code` and the elapsed time. Three things log higher, because only the *final* outcome reaches the caller:
 
 - a network failure that is **retried** logs at `warn` with `http.request.resend_count` — otherwise a request that failed twice and succeeded on the third attempt is indistinguishable from one that worked first time;
+- a failure or a refused status a policy left **unrepeated** with budget to spare, because the request is not [safe to repeat](#which-requests-a-retry-repeats), logs at `warn` as event `telo.retry.withheld`, with `error.type`, `telo.resource.kind` and `telo.resource.name` (the request), `telo.retry.attempt` and `telo.retry.attempts`; a `retryOn` ignored for the same reason logs at `warn`;
 - the **401 re-acquire-and-retry** logs at `info`, so a credential that has to be refreshed on every call does not look like one that never expires.
 
 **The URL is reported as `url.scheme`, `server.address`, `server.port` and `url.path` — never `url.full`.** The query string and any userinfo are dropped rather than scrubbed, so a presigned URL's `X-Amz-Signature`, a `sig` parameter, or `https://user:pass@host` cannot reach a record; a drop cannot be defeated by a parameter name nobody thought to list. The result is deliberately *not* published as `url.full`, which means the absolute URL — a consumer correlating on it would get a value that silently differs from the request actually made. Request and response **headers are never captured**, per the logging spec's opt-in rule for them.

@@ -124,6 +124,12 @@ describe("a status read nothing starts, over every configuration", () => {
     ]);
   });
 
+  it("is covered by an inline `targets:` item of a booted body, where the choice holding it is taken", async () => {
+    expect(await findings("never-run-body-inline-target.yaml", "OBSERVED_STATE_NEVER_RUN")).toEqual([
+      ["steps[0].value", `${NEVER_RUN}. ${ADD} (when variables.flag1 is false)`],
+    ]);
+  });
+
   it("is covered by a root inline invoke step for the application's own job alone", async () => {
     expect(await findings("never-run-root-invoke.yaml", "OBSERVED_STATE_NEVER_RUN")).toEqual([
       [

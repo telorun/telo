@@ -40,6 +40,7 @@ import {
   type ZoneEntry,
 } from "@telorun/sdk";
 import {
+  atomicRequirements,
   printKind,
   readProvidesZone,
   readRequiresZone,
@@ -48,6 +49,7 @@ import {
   type KindSpelling,
   type RequiresZoneSlot,
 } from "@telorun/analyzer";
+import { attemptInZone } from "./attempt-dispatch.js";
 import { ambientInvokeContext, runWithAmbientContext } from "./evaluation-context.js";
 import { crossReferences, crossedInstance, type WrittenScope } from "./reference-crossing.js";
 import { handleOfInstance } from "./resource-handle.js";
@@ -102,8 +104,12 @@ export class ZoneContext {
   readonly #requirements = new Map<string, ResolvedRequirement>();
   /** The requirement at the kind's schema root, resolved once. */
   #rootRequirement: ResolvedRequirement | undefined;
-  /** Slot → the handles a zone that slot provides is keyed on, in order. */
-  readonly #providers = new Map<string, readonly ResourceHandle[]>();
+  /** The fields of the kind whose requirement only an `atomic` zone satisfies,
+   *  the schema root's being undefined. */
+  #atomicFields: readonly (string | undefined)[] | undefined;
+  /** Slot → the handles a zone that slot provides is keyed on, in order, and what
+   *  the zone declares. */
+  readonly #providers = new Map<string, { readonly keys: readonly ResourceHandle[]; readonly attributes: ZoneAttributes }>();
   /** Providing kind → what the zone it provides declares about its contents.
    *  Keyed by kind rather than by slot because the question a caller asks is
    *  about an OPEN zone, which is reached by its entry's kind. */
@@ -118,7 +124,7 @@ export class ZoneContext {
     fn: (ctx: InvokeContext, entry: ZoneEntry) => Promise<T>,
     base?: InvokeContext,
   ): Promise<T> {
-    const keys = this.resolveProvider(slot);
+    const { keys, attributes } = this.resolveProvider(slot);
     // Every field derived: kind = the declaring kind, provider = this resource,
     // keys = the annotation's pointer over this resource's own manifest, then
     // what each key's kind enlists — which is the runtime half of why a schema
@@ -129,7 +135,10 @@ export class ZoneContext {
       ...(keys.length > 0 ? { keys } : {}),
     });
     const from = base ?? ambientInvokeContext() ?? UNCANCELLABLE_CONTEXT;
-    const derived = deriveContext(from, { zones: [...(from.zones ?? []), entry] });
+    const derived = deriveContext(from, {
+      zones: [...(from.zones ?? []), entry],
+      ...(from.attempt ? { attempt: attemptInZone(from.attempt, entry, attributes) } : {}),
+    });
     return runWithAmbientContext(derived, () => fn(derived, entry));
   }
 
@@ -155,6 +164,23 @@ export class ZoneContext {
 
   findZone(field: string | undefined, ctx?: InvokeContext): ZoneEntry | undefined {
     return this.match(this.resolveRequirement(field), ctx);
+  }
+
+  /** The outermost open zone a requirement only an `atomic` zone satisfies is met
+   *  by, or no answer for a resource with none. A keyed one is met by every zone
+   *  keyed alike, so the outermost settles what is written on its instance. */
+  guardRecordedIn(ctx: InvokeContext): { readonly zone?: ZoneEntry } | undefined {
+    this.#atomicFields ??= atomicRequirements(this.rootSchema() ?? {}, (kind) => this.#host.effectiveKind(kind)?.schema).map(({ field }) => field);
+    const requirements = this.#atomicFields
+      .filter((field) => field === undefined || (this.#host.manifest[field] ?? undefined) !== undefined)
+      .map((field) => this.resolveRequirement(field));
+    if (requirements.length === 0) return undefined;
+    const zone = ctx.zones?.find(
+      (entry) =>
+        this.attributesOfKind(entry.kind).atomic !== undefined &&
+        requirements.some(({ keyHandle, accepts }) => (keyHandle ? keyedOn(entry, keyHandle) : accepts(entry.kind))),
+    );
+    return zone ? { zone } : {};
   }
 
   zonesFor(instance: ResourceInstance, ctx?: InvokeContext): readonly ZoneEntry[] {
@@ -230,7 +256,7 @@ export class ZoneContext {
 
   // ── resolution ────────────────────────────────────────────────────────────
 
-  private resolveProvider(slot: string): readonly ResourceHandle[] {
+  private resolveProvider(slot: string): { readonly keys: readonly ResourceHandle[]; readonly attributes: ZoneAttributes } {
     const cached = this.#providers.get(slot);
     if (cached) return cached;
     const provides = readProvidesZone(this.slotSchema(slot));
@@ -243,9 +269,9 @@ export class ZoneContext {
       );
     }
     const key = provides.key ? this.resolveCorrelationInstance([provides.key]) : undefined;
-    const keys = key ? Object.freeze(this.enlisted(key)) : [];
-    this.#providers.set(slot, keys);
-    return keys;
+    const provider = { keys: key ? Object.freeze(this.enlisted(key)) : [], attributes: provides.attributes };
+    this.#providers.set(slot, provider);
+    return provider;
   }
 
   /**

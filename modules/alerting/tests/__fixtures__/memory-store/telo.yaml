@@ -6,7 +6,7 @@ metadata:
   version: 1.0.0
   description: An in-memory alerting store and a recording notification inbox, for tests.
 imports: { Alerting: ../../.. }
-exports: { kinds: [Store, Inbox, Received] }
+exports: { kinds: [Store, Inbox, Received, Dispatch] }
 ---
 kind: Telo.Definition
 metadata:
@@ -18,7 +18,10 @@ controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-stor
 kind: Telo.Definition
 metadata:
   name: Inbox
-  description: Records every call's inputs; fails its first `failFirst` calls with INBOX_UNAVAILABLE.
+  description: >-
+    Records every call's inputs; fails its first `failFirst` calls with INBOX_UNAVAILABLE, and
+    the first `failAfterTaking` calls after recording, so their outcome is unknown. With
+    `dedupeBy` naming an input, a call repeating a recorded value records nothing.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#Inbox]
 throws:
@@ -27,7 +30,10 @@ inputType: { kind: Telo.JsonSchema, schema: { type: object } }
 schema:
   type: object
   additionalProperties: false
-  properties: { failFirst: { type: integer, minimum: 0, default: 0 } }
+  properties:
+    failFirst: { type: integer, minimum: 0, default: 0 }
+    failAfterTaking: { type: integer, minimum: 0, default: 0 }
+    dedupeBy: { type: string }
 ---
 kind: Telo.Definition
 metadata:
@@ -47,3 +53,30 @@ schema:
   additionalProperties: false
   required: [inbox]
   properties: { inbox: { x-telo-ref: { kind: Self.Inbox, use: dependency } } }
+---
+kind: Telo.Definition
+metadata:
+  name: Dispatch
+  description: >-
+    Claims the deliveries due at `at` on a manager, hands each to its receiver and settles it, or with `crash`
+    leaves the claim unsettled. With `flush`, it flushes the due groups at `at` first. Answers how many it claimed.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./memory-store.mjs&local_path=./memory-store.ts#Dispatch]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [at]
+    properties:
+      at: { x-telo-type: Telo.Timestamp }
+      flush: { type: boolean, default: false }
+      crash: { type: boolean, default: false }
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [claimed], properties: { claimed: { type: integer } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [manager]
+  properties: { manager: { x-telo-ref: { kind: Alerting.StoredManager, use: dependency } } }

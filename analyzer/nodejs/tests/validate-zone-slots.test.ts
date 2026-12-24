@@ -78,7 +78,7 @@ describe("validate-zone-slots — zone attributes", () => {
     );
     expect(found).toHaveLength(1);
     expect(found[0]).toMatch(/Did you mean 'noSuspend'/);
-    expect(found[0]).toMatch(/atomic, idempotent, noSuspend, replayed/);
+    expect(found[0]).toMatch(/atomic, idempotent, noSuspend, repeated, replayed/);
   });
 
   it("enforces `requires:` from the vocabulary entry, not from a pair of names in code", () => {

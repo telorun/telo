@@ -1,0 +1,107 @@
+# Every part of the repeat check behind a choice: what repeats, what is called,
+# what it is sent, what the callee bakes and what guards it.
+kind: Telo.Application
+metadata: { name: App }
+imports: { Acme: ./kinds.yaml }
+variables:
+  one: { env: ONE, type: boolean, default: false }
+  two: { env: TWO, type: boolean, default: false }
+  three: { env: THREE, type: boolean, default: false }
+targets:
+  - !ref worker
+  - !ref run
+  - invoke: !ref post
+    retry: !if { if: !cel "variables.one", then: { attempts: 2 } }
+---
+kind: Acme.Request
+metadata: { name: post }
+defaults:
+  verb: !if { if: !cel "variables.two", then: READ, else: CREATE }
+---
+kind: Acme.Request
+metadata: { name: held }
+client: !ref client
+retry: !if { if: !cel "variables.three", then: { attempts: 0 } }
+---
+kind: Acme.Client
+metadata: { name: client }
+retry: { attempts: !if { if: !cel "variables.one", then: 2, else: 0 } }
+---
+kind: Acme.Once
+metadata: { name: once }
+invoke: { kind: Acme.Post, host: x }
+---
+kind: Acme.Worker
+metadata: { name: worker }
+retry: { attempts: !if { if: !cel "variables.three", then: 3, else: 0 } }
+invoke: !ref handler
+---
+kind: Telo.Sequence
+metadata: { name: handler }
+steps:
+  - name: keyed
+    invoke: !ref lookup
+    inputs:
+      verb: CREATE
+      requestKey: !if { if: !cel "variables.one", then: fixed, else: !cel "uuidv4()" }
+  - name: called
+    invoke: !if { if: !cel "variables.one", then: !ref post, else: !ref lookup }
+    inputs: { body: {} }
+  - name: guarded
+    invoke: !ref once
+    inputs:
+      key: !if { if: !cel "variables.two", then: fixed, else: !cel "uuidv4()" }
+      inputs: { to: ada }
+  - name: batch
+    invoke: { kind: Acme.EnqueueMany }
+    inputs:
+      messages:
+        - { id: fixed, body: x }
+        - !if { if: !cel "variables.three", then: { body: y }, else: { id: fixed, body: y } }
+  - name: omitted
+    invoke: !ref held
+    inputs: !if { if: !cel "variables.two", then: { verb: REPLACE }, else: { verb: CREATE, requestKey: k } }
+---
+kind: Acme.Request
+metadata: { name: lookup }
+---
+kind: Acme.Run
+metadata: { name: run }
+steps:
+  - name: present
+    invoke: !ref post
+  - !if
+    if: !cel "variables.three"
+    then: { name: sent, invoke: { kind: Acme.Post, host: x }, inputs: { to: ada }, retry: { attempts: 3 } }
+    else: { name: sent, value: 1 }
+  - name: retried
+    invoke: !ref held
+    inputs: { verb: CREATE }
+  - name: never
+    invoke: !if { if: false, then: { kind: Acme.Post, host: x }, else: !ref lookup }
+    inputs: !if { if: false, then: { to: ada }, else: {} }
+  # A slot run as one unit, or a sequence the record covers.
+  - name: covered
+    invoke: !if { if: !cel "variables.two", then: !ref scope, else: !ref flow }
+  - name: counted
+    invoke: !ref counted
+    inputs: { verb: CREATE, requestKey: null }
+---
+kind: Acme.Scope
+metadata: { name: scope }
+steps:
+  - { name: inner, invoke: !ref flow }
+---
+kind: Telo.Sequence
+metadata: { name: flow }
+steps:
+  - name: fresh
+    invoke: !ref lookup
+    inputs: { verb: CREATE, requestKey: !if { if: !cel "variables.one", then: fixed, else: !cel "uuidv4()" } }
+---
+# Both spellings of a budget, each behind a choice of its own, over a client's.
+kind: Acme.Request
+metadata: { name: counted }
+client: !ref client
+retry: !if { if: !cel "variables.two", then: { initialDelay: 1ms } }
+retries: !if { if: !cel "variables.three", then: 3 }

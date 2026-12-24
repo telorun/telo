@@ -24,7 +24,7 @@ integrations:
 - `inputs` is evaluated over `notification` for each delivery. It is typed by `Alerting.Notification`, so `notification.bogus` is refused before the app runs.
 - `sendResolved` / `sendAcknowledged` (default `false`) say whether the integration is also told when alerts it was told of resolve, or are all acknowledged. They plan what the manager sends; the receiver itself never reads them.
 
-The manager calls a receiver with `{ notification, integration }`, once per integration and notification. The call evaluates that integration's `inputs`, invokes its target and returns null; the target's error passes through unchanged, and an integration name the receiver does not declare is `INTEGRATION_NOT_FOUND` (`data: { integration }`). A receiver can be invoked directly too, with a notification of your own.
+The manager calls a receiver with `{ notification, integration }`, once per integration and notification. The call evaluates that integration's `inputs`, invokes its target and returns null; the target's error passes through unchanged, and an integration name the receiver does not declare is `INTEGRATION_NOT_FOUND` (`data: { integration }`). A receiver can be invoked directly too, with a notification of your own, which carries an `id`.
 
 The manager reads each integration's name and flags from the receiver's declaration and addresses every delivery by the integration's **name**, so reordering a receiver's integrations between runs leaves a queued delivery going to the same integration, and removing one makes its queued deliveries fail at once with `INTEGRATION_NOT_FOUND`.
 
@@ -34,6 +34,7 @@ The manager reads each integration's name and flags from the receiver's declarat
 
 | Member | What it is |
 |---|---|
+| `id` | The notification's own id (`ntf_…`), the same on every attempt and the `id` `ListNotifications` answers. Required, so a receiver invoked directly is handed one. |
 | `status` | `firing` while an unacknowledged alert fires, `acknowledged` when every firing alert is acknowledged, else `resolved`. |
 | `receiver` | The receiver's name. |
 | `groupLabels` | The labels the group is keyed by. |

@@ -1,0 +1,114 @@
+kind: Telo.Application
+metadata:
+  name: IdempotencySqliteRetriedSendTest
+  version: 1.0.0
+  description: >-
+    A send guarded in a transaction inside a retried sequence: once the transaction
+    committed, a failure of a later step is retried and the send skipped; a transaction
+    that rolled back after the send forgot its key, so it is not retried.
+imports:
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Idempotency: ../
+  Mail: ../../mail
+  Assert: ../../assert
+targets:
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Idempotency.Table
+metadata: { name: keys }
+table: idempotency_keys
+---
+kind: SQLite.Table
+metadata: { name: runs }
+table: step_runs
+columns: { id: { type: integer, primaryKey: true, identity: always } }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref keys, !ref runs]
+---
+kind: Idempotency.Ledger
+metadata: { name: ledger }
+connection: !ref db
+schema: !ref appSchema
+table: !ref keys
+name: sends
+retention: 1h
+---
+kind: Mail.Capture
+metadata: { name: mail }
+---
+kind: Idempotency.Once
+metadata: { name: sendOnce }
+ledger: !ref ledger
+invoke: !ref mail
+---
+kind: Telo.Sequence
+metadata: { name: committed }
+steps:
+  - name: transaction
+    invoke:
+      kind: Sql.Transaction
+      connection: !ref db
+      steps:
+        kind: Telo.Sequence
+        steps:
+          - name: send
+            invoke: !ref sendOnce
+            inputs: { key: committed, inputs: { to: committed@example.com, subject: Hi, text: Hi } }
+  - { name: record, invoke: { kind: Sql.Command, connection: !ref db }, inputs: { sql: !sql "INSERT INTO step_runs DEFAULT VALUES" } }
+  - { name: count, invoke: { kind: Sql.Query, connection: !ref db }, inputs: { sql: !sql "SELECT CAST(count(*) AS INTEGER) AS n FROM step_runs" } }
+  - name: failFirst
+    if: !cel "steps.count.result.rows[0].n == 1"
+    then:
+      - { name: failed, throw: { code: ERR_FOLLOW_UP_DOWN, message: the step after the commit failed } }
+outputs:
+  runs: !cel "steps.count.result.rows[0].n"
+---
+kind: Telo.Sequence
+metadata: { name: rolledBack }
+steps:
+  - name: transaction
+    invoke:
+      kind: Sql.Transaction
+      connection: !ref db
+      steps:
+        kind: Telo.Sequence
+        steps:
+          - name: send
+            invoke: !ref sendOnce
+            inputs: { key: rolled-back, inputs: { to: rolled-back@example.com, subject: Hi, text: Hi } }
+          - { name: failed, throw: { code: ERR_FOLLOW_UP_DOWN, message: the step after the send failed } }
+---
+kind: Mail.CaptureRead
+metadata: { name: sent }
+capture: !ref mail
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: committed, invoke: !ref committed, retry: { attempts: 3, initialDelay: 1ms, jitter: none } }
+  - { name: sentCommitted, invoke: !ref sent, inputs: { to: committed@example.com } }
+  - name: rolledBack
+    try:
+      - { name: rolledBackRun, invoke: !ref rolledBack, retry: { attempts: 3, initialDelay: 1ms, jitter: none } }
+      - { name: rolledBackDone, throw: { code: TEST_FAILED, message: a failing transaction was reported done } }
+    catch:
+      - { name: rolledBackSeen, value: !cel "error.code" }
+  - { name: sentRolledBack, invoke: !ref sent, inputs: { to: rolled-back@example.com } }
+  - name: assertSentOnce
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        committed: { runs: !cel "steps.committed.result.runs", messages: !cel "size(steps.sentCommitted.result.messages)" }
+        rolledBack: { code: !cel "steps.rolledBackSeen.result", messages: !cel "size(steps.sentRolledBack.result.messages)" }
+      expected:
+        committed: { runs: 2, messages: 1 }
+        rolledBack: { code: ERR_FOLLOW_UP_DOWN, messages: 1 }

@@ -10,11 +10,14 @@ metadata:
         asserted as Resend would see it: addresses as strings with display names
         (quoted when they hold a comma or a quote), one address or a list always
         a list, snake_case keys, attachments base64-encoded, the default sender
-        used for a message naming none;
+        used for a message naming none, an idempotency key sent as its header;
       - the result carries Resend's id as `messageId` and every to, cc and bcc
         address as accepted;
-      - a 422 is `ERR_MAIL_REJECTED` carrying Resend's explanation, a 503, a 429, a 408, a
-        2xx without an id and an endpoint nothing listens on `ERR_MAIL_UNAVAILABLE`.
+      - a 422 is `ERR_MAIL_REJECTED` carrying Resend's explanation; a 429 and an endpoint
+        nothing listens on are `ERR_MAIL_NOT_SENT`; a 503, a 408 and a 2xx without an id
+        are `ERR_MAIL_UNAVAILABLE`;
+      - a 409 is `ERR_MAIL_UNAVAILABLE` while an earlier send with the key still runs, and
+        `ERR_MAIL_REJECTED` when the key was used for another message.
 imports: { MailResend: ../, Server: ../../http-server, Assert: ../../assert }
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
@@ -41,7 +44,7 @@ with:
           method: POST
           schema:
             body: { type: object, additionalProperties: true }
-            headers: { type: object, properties: { authorization: { type: string } } }
+            headers: { type: object, properties: { authorization: { type: string }, idempotency-key: { type: string } } }
         handler: !ref noop
         returns:
           - status: 200
@@ -49,7 +52,7 @@ with:
               application/json:
                 schema: { type: object, additionalProperties: true }
                 body:
-                  id: !cel "json({'authorization': request.headers['authorization'], 'body': request.body})"
+                  id: !cel "json({'authorization': request.headers['authorization'], 'key': 'idempotency-key' in request.headers ? request.headers['idempotency-key'] : '', 'body': request.body})"
       - request: { path: /rejecting/emails, method: POST }
         handler: !ref noop
         returns:
@@ -82,6 +85,22 @@ with:
               application/json:
                 schema: { type: object, additionalProperties: true }
                 body: { statusCode: 408, name: request_timeout, message: Took too long. }
+      - request: { path: /running/emails, method: POST }
+        handler: !ref noop
+        returns:
+          - status: 409
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body: { statusCode: 409, name: concurrent_idempotent_requests, message: Same key is still in progress. }
+      - request: { path: /reused/emails, method: POST }
+        handler: !ref noop
+        returns:
+          - status: 409
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body: { statusCode: 409, name: invalid_idempotent_request, message: Same key with another body. }
       - request: { path: /noid/emails, method: POST }
         handler: !ref noop
         returns:
@@ -111,6 +130,7 @@ steps:
       attachments:
         - { filename: receipt.txt, content: !cel "bytes('order 42')", contentType: text/plain }
         - { filename: logo.png, content: !cel "bytes('png')" }
+      idempotencyKey: order-42
   - name: minimal
     invoke: !ref resend
     inputs: { to: dana@example.com, subject: Hi, html: <p>Hi</p> }
@@ -122,6 +142,7 @@ steps:
         - !cel "parseJson(steps.minimal.result.messageId)"
       expected:
         - authorization: Bearer re_test_key
+          key: order-42
           body:
             from: Billing <billing@example.com>
             to: [Ada Lovelace <ada@example.com>, bob@example.com]
@@ -136,6 +157,7 @@ steps:
               - { filename: receipt.txt, content: b3JkZXIgNDI=, content_type: text/plain }
               - { filename: logo.png, content: cG5n }
         - authorization: Bearer re_test_key
+          key: ""
           body:
             from: '"Example, \"Inc.\"" <no-reply@example.com>'
             to: [dana@example.com]
@@ -207,6 +229,32 @@ steps:
     catch:
       - name: timedOutSeen
         value: { code: !cel "error.code", message: !cel "error.message" }
+  - name: running
+    try:
+      - name: runningSend
+        invoke:
+          kind: MailResend.Transport
+          apiKey: re_test_key
+          from: no-reply@example.com
+          baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/running"
+        inputs: { to: ada@example.com, subject: Hi, text: Hi, idempotencyKey: order-42 }
+      - name: runningSent
+        throw: { code: TEST_FAILED, message: a conflicting key was reported sent }
+    catch:
+      - { name: runningSeen, value: !cel "error.code" }
+  - name: reused
+    try:
+      - name: reusedSend
+        invoke:
+          kind: MailResend.Transport
+          apiKey: re_test_key
+          from: no-reply@example.com
+          baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/reused"
+        inputs: { to: ada@example.com, subject: Hi, text: Hi, idempotencyKey: order-42 }
+      - name: reusedSent
+        throw: { code: TEST_FAILED, message: a conflicting key was reported sent }
+    catch:
+      - { name: reusedSeen, value: !cel "error.code" }
   - name: noId
     try:
       - name: noIdSend
@@ -228,7 +276,7 @@ steps:
           kind: MailResend.Transport
           apiKey: re_test_key
           from: no-reply@example.com
-          baseUrl: http://127.0.0.1:1
+          baseUrl: http://127.0.0.1:2
         inputs: { to: ada@example.com, subject: Hi, text: Hi }
       - name: unreachableSent
         throw: { code: TEST_FAILED, message: a call to nothing was reported sent }
@@ -243,6 +291,8 @@ steps:
         limited: !cel "steps.limitedSeen.result"
         timedOut: !cel "steps.timedOutSeen.result"
         noId: !cel "steps.noIdSeen.result"
+        running: !cel "steps.runningSeen.result"
+        reused: !cel "steps.reusedSeen.result"
         unavailable: !cel "steps.unavailableSeen.result"
         unreachable: !cel "steps.unreachableSeen.result"
       expected:
@@ -250,7 +300,7 @@ steps:
           code: ERR_MAIL_REJECTED
           message: "Resend refused the message with HTTP 422: validation_error: The `to` field must be an email address."
         limited:
-          code: ERR_MAIL_UNAVAILABLE
+          code: ERR_MAIL_NOT_SENT
           message: "Resend answered HTTP 429: rate_limit_exceeded: Too many requests."
         timedOut:
           code: ERR_MAIL_UNAVAILABLE
@@ -261,4 +311,6 @@ steps:
         unavailable:
           code: ERR_MAIL_UNAVAILABLE
           message: "Resend answered HTTP 503: service_unavailable: Try again later."
-        unreachable: ERR_MAIL_UNAVAILABLE
+        unreachable: ERR_MAIL_NOT_SENT
+        running: ERR_MAIL_UNAVAILABLE
+        reused: ERR_MAIL_REJECTED

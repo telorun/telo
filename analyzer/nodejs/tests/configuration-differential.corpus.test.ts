@@ -545,6 +545,8 @@ const PACKAGE_FIXTURES = [
   "analyzer/nodejs/tests/__fixtures__/context-withheld/destination/choice.yaml",
   "analyzer/nodejs/tests/__fixtures__/text-choice/literal.yaml",
   "analyzer/nodejs/tests/__fixtures__/forward-omitted-choice/choice.yaml",
+  "analyzer/nodejs/tests/__fixtures__/repeat-safety/choice.yaml",
+  "analyzer/nodejs/tests/__fixtures__/repeat-safety/body-targets.yaml",
 ];
 
 describe("each fixture projects as its configurations", () => {

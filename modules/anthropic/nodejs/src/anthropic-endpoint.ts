@@ -212,6 +212,8 @@ export async function sendMessages(
         },
         body: call.body,
         responseType,
+        // A repeated call costs tokens and changes nothing else.
+        idempotent: true,
       },
       ctx,
     );

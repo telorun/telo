@@ -6,11 +6,12 @@
 //!
 //! Each registered definition carries the role roster's verdict on its `extends:`, the kind names
 //! its annotations write that do not canonicalize (`resolve_schema_ref_kinds`), its
-//! reference-slot problems (`validate_ref_slots`) and its scope-slot problems
+//! reference-slot problems (`validate_ref_slots`), its `x-telo-retry-for` problems
+//! (`RETRY_FOR_INVALID`) and its scope-slot problems
 //! (`SCOPE_SLOT_MISPLACED`, `SCOPE_OPENED_BY_INVALID`, the role read against what is registered so
 //! far). Node's
 //! registration also reads each definition's zone-slot problems, its
-//! serializable and retry-for annotations and its referrer rules, registers every evaluation
+//! serializable annotations and its referrer rules, registers every evaluation
 //! environment, and shares every library's own declarations with the registry; none of those
 //! readers is ported, so they are absent here. Each definition is registered with `extends`
 //! canonical, beside it the copy holding every kind its `x-telo-ref` annotations name canonical
@@ -31,6 +32,8 @@ use crate::kind_spelling::printed_kind_in;
 use crate::resolve_schema_ref_kinds::{ref_constraint_issues, with_canonical_annotation_kinds, RefConstraintIssue};
 use crate::resolve_schema_type_refs::registered_definition_copy;
 use crate::validate_ref_slots::{validate_ref_slot_declarations, RefSlotIssue};
+use crate::manifest_schemas::expand_manifest_fragments;
+use crate::retry_for_slot::retry_for_problems;
 use crate::validate_scope_slots::{scope_opened_by_problems, scope_slot_problems};
 use crate::definition_registry::DefinitionRegistry;
 use crate::inline_imports::IMPORT;
@@ -56,7 +59,7 @@ pub struct RegisteredDefinition<'g> {
     pub ref_constraint_issues: Vec<RefConstraintIssue>,
     /// The `x-telo-ref` annotations' own refusals.
     pub ref_slot_issues: Vec<RefSlotIssue>,
-    /// `SCOPE_SLOT_MISPLACED` and `SCOPE_OPENED_BY_INVALID`, in that order.
+    /// `RETRY_FOR_INVALID`, `SCOPE_SLOT_MISPLACED` and `SCOPE_OPENED_BY_INVALID`, in that order.
     pub slot_diagnostics: Vec<AnalysisDiagnostic>,
 }
 
@@ -235,6 +238,12 @@ pub fn register_definitions<'g>(plane: &[StampedDocument<'g>], mut registry: Def
             )
         };
         let mut slot_diagnostics = Vec::new();
+        if let Some(schema) = m.get("schema") {
+            // The fragment stamp the loader leaves on an expanded field is what names a retry policy.
+            for problem in retry_for_problems(document.name().unwrap_or_default(), &expand_manifest_fragments(schema)) {
+                slot_diagnostics.push(at("RETRY_FOR_INVALID", problem.message, problem.path));
+            }
+        }
         for problem in scope_slot_problems(m) {
             slot_diagnostics.push(at("SCOPE_SLOT_MISPLACED", format!("{} {}", printed_kind_in(kind, document.module), problem.message), problem.path));
         }

@@ -175,6 +175,7 @@ function unionViews(world: Omit<UnionWorld, "placement">): ViewPlacing {
         rootPlaces,
         ...(reportedAs ? { reportedAs } : {}),
         body: view.body,
+        dispatches: view.dispatches,
       };
     },
   };

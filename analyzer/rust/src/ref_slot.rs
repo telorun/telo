@@ -3,7 +3,8 @@
 //! node and each `anyOf` / `oneOf` branch carrying an `x-telo-ref`; whether a node is a slot
 //! (`isRefSlot`); the closed vocabularies (`REF_USES`, `REST_INPUTS`, `NEED_CONSTRAINTS`) and their
 //! predicates, `isHolderInputType`, `readOutputTo` and the JSON Pointer grammar (`isJsonPointer`),
-//! and which of the keys describing a call a slot declares. A slot's uses, contracts and value
+//! which of the keys describing a call a slot declares, and every use a slot can take
+//! (`possibleUses`, `transfersControl`). A slot's selector, contracts and value
 //! branches are read by nothing here, and its `passes` is read where it is judged (`passes_slot`).
 
 use serde_json::Value;
@@ -52,6 +53,50 @@ pub fn ref_slot_kinds(node: &Value) -> Option<Vec<String>> {
         }
     }
     Some(kinds)
+}
+
+/// Every use a slot can take, across a fixed `use` and every case of a case map: the
+/// conservative reading for a consumer that does not resolve the selector. `None` when the node
+/// is no reference slot; empty when it declares no use (the bare-string form).
+pub fn ref_slot_possible_uses(node: &Value) -> Option<Vec<&'static str>> {
+    let nodes = annotation_nodes(node);
+    if nodes.is_empty() {
+        return None;
+    }
+    let mut uses: Vec<&'static str> = Vec::new();
+    let mut take = |value: &Value| {
+        let named = match value {
+            Value::Array(items) => items.iter().filter_map(Value::as_str).collect(),
+            Value::String(single) => vec![single.as_str()],
+            _ => Vec::new(),
+        };
+        for name in named {
+            if let Some(known) = REF_USES.iter().find(|known| **known == name) {
+                if !uses.contains(known) {
+                    uses.push(known);
+                }
+            }
+        }
+    };
+    let mut cases: Option<&serde_json::Map<String, Value>> = None;
+    for carrier in nodes {
+        let Some(annotation) = carrier[X_TELO_REF].as_object() else { continue };
+        let Some(written) = annotation.get("use") else { continue };
+        take(written);
+        if cases.is_none() && written.get("by").is_some_and(Value::is_string) {
+            cases = written.get("cases").and_then(Value::as_object);
+        }
+    }
+    for value in cases.into_iter().flat_map(|cases| cases.values()) {
+        take(value);
+    }
+    Some(uses)
+}
+
+/// Whether a use transfers control to the target at some point: everything but `schema` and
+/// `dependency`.
+pub fn transfers_control(use_: &str) -> bool {
+    use_ != "schema" && use_ != "dependency"
 }
 
 /// The argument map the slot's call pairs with its target, as its `inputs:` pointer writes it

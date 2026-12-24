@@ -13,7 +13,7 @@ metadata:
     own processing step, rendering script-built pages through a renderer you
     choose. Sites are declared or saved at run time, checked and
     versioned, and managed from another application.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 lang: en
 restrictions:
   - requires: { telo: ">=0.147.0" }
@@ -3344,7 +3344,7 @@ throws:
         required: [url, code, reason, client]
         properties:
           url: { type: string, description: The URL that could not be fetched. }
-          code: { type: string, description: "The fetch's failure: `ERR_NETWORK_UNREACHABLE`, `ERR_NETWORK_TIMEOUT` or `ERR_HTTP_PROXY_FAILED`." }
+          code: { type: string, description: "The fetch's failure: `ERR_NETWORK_UNREACHABLE`, `ERR_NETWORK_CONNECTION_LOST`, `ERR_NETWORK_TIMEOUT` or `ERR_HTTP_PROXY_FAILED`." }
           reason:
             type: string
             enum: [name-resolution, connection-refused, connection-reset, host-unreachable, connect-timeout, tls, timeout, proxy, other]

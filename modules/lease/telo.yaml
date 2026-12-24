@@ -18,20 +18,6 @@ restrictions:
 imports: { KvStore: ../kv-store }
 exports: { kinds: [Critical] }
 ---
-# Lease.Critical — run a body under a keyed lease, auto-managing acquire/
-# release. Two modes:
-#   - default (synchronous): acquire → run `invoke` inline → release on return
-#     OR error → { acquired: true, result } (or { acquired: false, holder }).
-#     For cron-overlap prevention, migrations, singleflight, idempotent handlers.
-#   - detach: true (async span): acquire → dispatch `invoke` DETACHED, hold the
-#     lease across it, release on the detached body's terminal → returns
-#     { acquired } synchronously (no result). For "one background operation per
-#     key" — the lease must own the detach so it can hold across a body that
-#     outlives the call.
-# A detached body can be ended early with `op: cancel` for its key: the body's
-# cancellation token trips (honoring leaves — model calls, timers, fetches —
-# abort) and the lease releases on its terminal. Cancellation is process-local
-# to the instance that dispatched the body.
 kind: Telo.Definition
 metadata:
   name: Critical
@@ -54,11 +40,9 @@ inputType:
         enum: [run, cancel]
         default: run
         description: >-
-          `run` (default) acquires the lease and runs the body. `cancel` cancels
-          the DETACHED body currently running under `key` (no acquire): its
-          cancellation token trips and the lease releases on the body's
-          terminal. Returns `cancelled: false` when nothing runs under the key
-          or a supplied `holder` doesn't match.
+          `run` acquires the lease and runs the body. `cancel` ends the detached
+          body this resource runs under `key`, answering `cancelled: false` when
+          there is none or a supplied `holder` does not match.
       key:
         type: string
         description: >-
@@ -67,11 +51,9 @@ inputType:
       holder:
         type: string
         description: >-
-          Opaque token identifying this holder, returned to a loser as `holder`
-          (e.g. an active turn id). Doubles as the release token, so a stale
-          holder can't release a lease another owner has since taken over. A
-          unique token is generated when omitted. With `op: cancel` it is a
-          guard: the cancel applies only when it matches the running holder.
+          Names this holder to a caller that finds the key held (an active turn
+          id); a unique one is generated when omitted. With `op: cancel` the
+          cancel applies only when it matches the running holder.
       inputs:
         type: object
         description: Inputs forwarded to the wrapped `invoke` body when the lease is acquired, held to that body's input contract.
@@ -130,14 +112,8 @@ schema:
       x-telo-ref:
         kind: Telo.Executable
         use: { by: /detach, cases: { false: call, true: detached } }
-      # "You are inside my body" is exactly the relation zones express, and a
-      # lease is one — held for the body's duration and released at its terminal.
-      # Uncorrelated: what the lease holds is a key it minted, not a resource a
-      # pointer could name.
-      #
-      # `noSuspend` and NOT `idempotent`: a lease makes nothing idempotent. It
-      # excludes concurrent holders; it says nothing about whether re-running the
-      # body a second time is a no-op.
+      # Not `idempotent`: a lease excludes concurrent holders and says nothing about
+      # whether running the body a second time is a no-op.
       x-telo-provides-zone:
         noSuspend: >-
           the lease expires on its own TTL and is renewed only while this body

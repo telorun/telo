@@ -1,0 +1,158 @@
+kind: Telo.Application
+metadata:
+  name: QueueSqliteGuardRedeliveryTest
+  version: 1.0.0
+  description: >-
+    An `Idempotency.Once` in a queue handler guards what a redelivery would repeat.
+    A message handed back by `defer:` finds the key settled and replays it, so the
+    guarded effect ran once for two deliveries. A message whose guarded body failed
+    finds the key free on its retry and runs the effect again.
+imports:
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Queue: ../
+  Queues: ../../queue
+  Idempotency: ../../idempotency
+  KvStoreMemory: ../../kv-store-memory
+  Assert: ../../assert
+targets:
+  - !ref appSchema
+  - !ref scenario
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Queue.Table
+metadata: { name: messages }
+table: queue_messages
+---
+kind: SQLite.Table
+metadata: { name: effects }
+table: guarded_effects
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  message_key: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref messages, !ref effects]
+---
+kind: Queue.Queue
+metadata: { name: jobs }
+connection: !ref db
+schema: !ref appSchema
+table: !ref messages
+name: jobs
+retention: 1h
+messageType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [key]
+    properties: { key: { type: string } }
+---
+kind: Sql.Command
+metadata: { name: write }
+connection: !ref db
+---
+kind: Sql.Query
+metadata: { name: read }
+connection: !ref db
+---
+kind: KvStoreMemory.Store
+metadata: { name: store }
+---
+# The guarded effect: records itself, and fails the first time for message "b".
+kind: Telo.Sequence
+metadata: { name: perform }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [key]
+    properties: { key: { type: string } }
+steps:
+  - name: record
+    invoke: !ref write
+    inputs:
+      sql: !sql "INSERT INTO guarded_effects (message_key) VALUES (${{ inputs.key }})"
+  - name: seen
+    invoke: !ref read
+    inputs:
+      sql: !sql "SELECT CAST(count(*) AS INTEGER) AS n FROM guarded_effects WHERE message_key = ${{ inputs.key }}"
+  - name: failFirst
+    if: !cel "inputs.key == 'b' && steps.seen.result.rows[0].n == 1"
+    then:
+      - name: fail
+        throw: { code: ERR_TRANSIENT, message: The first run of this effect fails. }
+---
+kind: Idempotency.Once
+metadata: { name: guard }
+store: !ref store
+claimTtl: 30s
+ttl: 1h
+invoke: !ref perform
+---
+kind: Telo.Sequence
+metadata: { name: handle }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [key]
+    properties: { key: { type: string } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [again]
+    properties: { again: { type: boolean } }
+steps:
+  - name: once
+    invoke: !ref guard
+    inputs: { key: !cel "inputs.key", inputs: { key: !cel "inputs.key" } }
+outputs:
+  again: !cel "inputs.key == 'a' && steps.once.result.state == 'fresh'"
+---
+kind: Queues.Drain
+metadata: { name: drain }
+queue: !ref jobs
+timeout: 30s
+retry: { attempts: 1, initialDelay: 1ms, jitter: none }
+invoke: !ref handle
+inputs: { key: !cel "message.key" }
+defer: !cel "result.again ? duration('100ms') : null"
+---
+kind: Telo.Sequence
+metadata: { name: scenario }
+steps:
+  - name: seedA
+    invoke: { kind: Queues.Enqueue, queue: !ref jobs }
+    inputs: { id: a, message: { key: a } }
+  - name: seedB
+    invoke: { kind: Queues.Enqueue, queue: !ref jobs }
+    inputs: { id: b, message: { key: b } }
+  - name: run
+    invoke: !ref drain
+  - name: effects
+    invoke: !ref read
+    inputs:
+      sql: !sql "SELECT message_key AS key, CAST(count(*) AS INTEGER) AS runs FROM guarded_effects GROUP BY message_key ORDER BY message_key"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        effects: !cel "steps.effects.result.rows"
+        counts: !cel "[steps.run.result.completed, steps.run.result.deferred, steps.run.result.retried, steps.run.result.dead]"
+      expected:
+        # "a" was delivered twice and its effect ran once; "b" failed, found the key free and ran again.
+        effects:
+          - { key: a, runs: 1 }
+          - { key: b, runs: 2 }
+        counts: [2, 1, 1, 0]

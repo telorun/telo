@@ -121,4 +121,79 @@ describe("buildHover", () => {
     // `name` under metadata has no schema field and isn't a structural root key.
     expect(buildHover(text, pos.line, pos.character, registry)).toBeUndefined();
   });
+
+  it("lists the codes a step's retry re-attempts for the call it makes", () => {
+    const sends = new AnalysisRegistry();
+    sends.registerModuleIdentity("std", "test-module");
+    sends.registerImport("Test", "test-module", ["Send", "Read"]);
+    sends.registerDefinition({
+      kind: "Telo.Definition",
+      metadata: { name: "Send", module: "test-module" },
+      extends: "Telo.Operation",
+      throws: {
+        codes: {
+          ERR_SEND_REFUSED: { description: "Refused for good." },
+          ERR_SEND_NOT_SENT: { retryable: true, description: "Nothing left." },
+        },
+      },
+      schema: { type: "object", "x-telo-violates-zone": { repeated: "a send cannot be taken back" } },
+    } as unknown as ResourceDefinition);
+    sends.registerDefinition({
+      kind: "Telo.Definition",
+      metadata: { name: "Read", module: "test-module" },
+      extends: "Telo.Operation",
+      schema: { type: "object" },
+    } as unknown as ResourceDefinition);
+
+    const step = (kind: string) =>
+      ["targets:", "  - name: notify", "    invoke:", `      kind: ${kind}`, "    retry: { attempts: 3 }"].join("\n");
+    const send = step("Test.Send");
+    const sendPos = at(send, "retry");
+    const hover = buildHover(send, sendPos.line, sendPos.character, sends);
+    expect(hover?.contents).toContain("`ERR_SEND_NOT_SENT`");
+    expect(hover?.contents).not.toContain("ERR_SEND_REFUSED");
+
+    const read = step("Test.Read");
+    const readPos = at(read, "retry");
+    expect(buildHover(read, readPos.line, readPos.character, sends)).toBeUndefined();
+  });
+
+  it("lists the codes a consumer's policy field re-attempts for its slot's target", () => {
+    const registry = new AnalysisRegistry();
+    registry.registerModuleIdentity("std", "test-module");
+    registry.registerImport("Test", "test-module", ["Send", "Worker"]);
+    registry.registerDefinition({
+      kind: "Telo.Definition",
+      metadata: { name: "Send", module: "test-module" },
+      extends: "Telo.Operation",
+      throws: { codes: { ERR_SEND_NOT_SENT: { retryable: true, description: "Nothing left." } } },
+      schema: { type: "object", "x-telo-violates-zone": { repeated: "a send cannot be taken back" } },
+    } as unknown as ResourceDefinition);
+    registry.registerDefinition({
+      kind: "Telo.Definition",
+      metadata: { name: "Worker", module: "test-module" },
+      extends: "Telo.Service",
+      schema: {
+        type: "object",
+        properties: {
+          invoke: { "x-telo-ref": { kind: "Telo.Executable", use: "trigger.inbound" } },
+          retry: {
+            type: "object",
+            description: "How a failed call is repeated.",
+            "x-telo-retry-for": { slot: "/invoke", honorsRetryable: true },
+          },
+        },
+      },
+    } as unknown as ResourceDefinition);
+
+    const worker = ["kind: Test.Worker", "metadata:", "  name: w", "retry: { attempts: 3 }", "invoke:", "  kind: Test.Send"].join("\n");
+    const pos = at(worker, "retry");
+    const hover = buildHover(worker, pos.line, pos.character, registry);
+    expect(hover?.contents).toContain("`ERR_SEND_NOT_SENT`");
+    expect(hover?.contents).toContain("`invoke`");
+    // The field's own description comes first, then the codes its policy repeats.
+    const text = hover?.contents as string;
+    expect(text).toContain("How a failed call is repeated.");
+    expect(text.indexOf("How a failed call is repeated.")).toBeLessThan(text.indexOf("`ERR_SEND_NOT_SENT`"));
+  });
 });

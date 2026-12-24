@@ -1,0 +1,104 @@
+# Calls recorded in the attempt of a retry loop: a kind proving which of its
+# failures took no effect, and the holders that call it.
+kind: Telo.Library
+metadata: { name: Acme, version: 1.0.0, description: Fixture kinds whose controllers answer as the test says. }
+exports: { kinds: [Send, Preset, Desk, Relay, Fire, Once, Joined, Tx, Db, Ship] }
+---
+kind: Telo.Definition
+metadata: { name: Send, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType:
+  type: object
+  properties:
+    sendKey: { type: [string, "null"], x-telo-idempotent-input: true }
+    copies: { type: integer, x-telo-idempotent-input: { enum: [0], defaultAt: [/defaults/copies, /copies] } }
+    parcels: { type: array, items: { type: object, properties: { id: { type: string, x-telo-idempotent-input: true } } } }
+throws:
+  codes:
+    ERR_NOT_SENT: { retryable: true, description: Nothing was sent. }
+    ERR_UNKNOWN: { description: It may have been sent. }
+schema:
+  type: object
+  x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back }
+  properties:
+    defaults: { type: object, properties: { copies: { type: integer } } }
+    copies: { type: integer }
+---
+# Its own field decides the copies its parent falls back to.
+kind: Telo.Definition
+metadata: { name: Preset, description: Sends a stated number of copies. }
+extends: Self.Send
+schema: { type: object, properties: { dryRun: { type: boolean } } }
+base: { copies: !cel "self.dryRun ? 0 : 1" }
+---
+# Speaks for the send its controller makes.
+kind: Telo.Definition
+metadata: { name: Desk, description: Hands a parcel to another sender. }
+extends: Self.Send
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Holder]
+schema: { type: object, properties: { to: { x-telo-ref: { kind: Telo.Executable, use: call } }, copies: { type: integer }, defaults: { type: object } } }
+---
+kind: Telo.Definition
+metadata: { name: Relay, description: Calls what it holds with inputs it composes. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Holder]
+schema: { type: object, properties: { to: { x-telo-ref: { kind: Telo.Executable, use: call } } } }
+---
+kind: Telo.Definition
+metadata: { name: Fire, description: Calls what it holds without waiting. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Holder]
+schema: { type: object, properties: { to: { x-telo-ref: { kind: Telo.Executable, use: detached } } } }
+---
+kind: Telo.Definition
+metadata: { name: Once, description: Runs its call once per key. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Zoned]
+inputType:
+  type: object
+  required: [key]
+  properties:
+    key: { type: [string, "null"], x-telo-idempotent-input: true }
+    inputs: { type: object, x-telo-value-schema-from: /to/inputType }
+schema:
+  type: object
+  properties:
+    to:
+      x-telo-ref: { kind: Telo.Executable, use: call }
+      x-telo-provides-zone: { idempotent: a completed call is recorded under its key }
+---
+# Records its key in its caller's transaction.
+kind: Telo.Definition
+metadata: { name: Joined, description: Runs its call once per key a transaction holds. }
+extends: Self.Once
+schema:
+  type: object
+  x-telo-requires-zone: { key: /db, attributes: [atomic], reason: the key would be recorded apart }
+  properties: { db: { x-telo-ref: { kind: Self.Db, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Tx, description: Runs its call in a transaction. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Zoned]
+schema:
+  type: object
+  properties:
+    db: { x-telo-ref: { kind: Self.Db, use: dependency } }
+    to:
+      x-telo-ref: { kind: Telo.Executable, use: call }
+      x-telo-provides-zone: { key: /db, atomic: a failure discards the writes }
+---
+kind: Telo.Definition
+metadata: { name: Db, description: A connection. }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Db]
+schema: { type: object }
+---
+# A task whose work is the effect chain it returns.
+kind: Telo.Definition
+metadata: { name: Ship, description: Ships the day's parcels. }
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Ship]
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }

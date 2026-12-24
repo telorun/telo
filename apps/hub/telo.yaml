@@ -14,7 +14,7 @@ requires:
   # Floor measured by `telo release floor`: an older analyzer reads the hub libraries'
   # `Telo.Sequence` as UNDEFINED_KIND, refuses `needs:` on an Application and
   # `resources:` on an import, and cannot follow an exported `catches:` across libraries.
-  telo: ">=0.148.0"
+  telo: ">=unreleased"
 imports:
   Http: ../../modules/http-server
   Sql: ../../modules/sql

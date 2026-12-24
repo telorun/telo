@@ -30,6 +30,7 @@ import {
   resolveLocalRef,
 } from "./manifest-navigation.js";
 import type { ModuleDocuments } from "./module-documents.js";
+import { definitionResolver } from "./zone-kinds.js";
 import { readProvidesZone, readRequiresZone, readZoneEnlists } from "./zone-slot.js";
 import { transfersControl } from "./ref-slot.js";
 import { ITEMS, MAP_VALUES, type Pattern, type PatternSegment } from "./reference-reach.js";
@@ -203,26 +204,13 @@ interface ProjectionArgs {
   /** How a path names a declaration whose own name is not the author's (a
    *  template body entry's view); undefined keeps the default. */
   shownAs?: (manifest: ResourceManifest) => string | undefined;
+  /** Whether a template body wrote a declaration a forward view holds. */
+  writtenByBody?: (node: ResourceGraphNode) => boolean;
 }
 
 interface ProjectionResult {
   diagnostics: AnalysisDiagnostic[];
   openExports: ZoneExportRequirements;
-}
-
-/** Resolve a possibly alias-form kind to its definition in the DECLARING
- *  module's scope — the same layering `AnalysisRegistry.resolveDefinitionIn`
- *  uses. */
-export function definitionResolver(
-  defs: DefinitionRegistry,
-  aliases: AliasResolver,
-  aliasesByModule: Map<string, AliasResolver>,
-) {
-  return (kind: string, module?: string): ResourceDefinition | undefined => {
-    const scope = moduleAliasScope({ module }, aliases, aliasesByModule);
-    const canonical = scope.resolveKind(kind);
-    return defs.resolve(kind) ?? (canonical ? defs.resolve(canonical) : undefined);
-  };
 }
 
 export const canonicalOf = (def: ResourceDefinition): string =>
@@ -582,7 +570,7 @@ export function projectZoneRequirements(args: ProjectionArgs): ProjectionResult 
   const { graph, defs, aliases, aliasesByModule, reportModules, seeds, exportOf, manifests, composed } = args;
   const shown = (node: ResourceGraphNode): string => args.shownAs?.(node.manifest) ?? shownName(node);
   const label = (node: ResourceGraphNode): string => args.shownAs?.(node.manifest) ?? labelOf(node);
-  const resolveDef = definitionResolver(defs, aliases, aliasesByModule);
+  const resolveDef = definitionResolver(defs, aliases, aliasesByModule, args.writtenByBody);
   const diagnostics: AnalysisDiagnostic[] = [];
   const openExports: ZoneExportRequirements = new Map();
   const reported = new Set<string>();
@@ -658,7 +646,7 @@ export function projectZoneRequirements(args: ProjectionArgs): ProjectionResult 
     new Set(
       enlistedDeclarations(
         key,
-        (node) => readZoneEnlists(defs.effectiveSchemaOf(resolveDef(node.kind, moduleOf(node))) as Record<string, any> | undefined),
+        (node) => readZoneEnlists(defs.effectiveSchemaOf(resolveDef(node.kind, moduleOf(node), node)) as Record<string, any> | undefined),
         (node, pointer) => resolveStaticKey(node, [pointer], resolveRef),
       ).map(identityOf),
     );
@@ -765,7 +753,7 @@ export function projectZoneRequirements(args: ProjectionArgs): ProjectionResult 
       // requirement and whose correlation payload is the same declaration
       // site. Checked BEFORE termination, so a terminating provider slot
       // (a detached durable body) still discharges its own zone.
-      const callerDef = resolveDef(caller.kind, moduleOf(caller));
+      const callerDef = resolveDef(caller.kind, moduleOf(caller), caller);
       // WHICH slot establishes the zone depends on the body's SHAPE, and both
       // shapes are real. A ref body annotates the slot the edge itself names
       // (a transaction's `steps`, holding a `!ref` to an executable). A NATIVE
@@ -846,7 +834,7 @@ export function projectZoneRequirements(args: ProjectionArgs): ProjectionResult 
     // against the flattened view would resolve correlation against a graph
     // that no longer holds the library's internals.
     if (isForwardedDeclaration(node.manifest)) continue;
-    const def = resolveDef(node.kind, meta?.module);
+    const def = resolveDef(node.kind, meta?.module, node);
     const schema = defs.effectiveSchemaOf(def) as Record<string, any> | undefined;
     if (!def || !schema) continue;
     // A requirement at the SCHEMA ROOT is unconditional: every instance of the
@@ -860,7 +848,7 @@ export function projectZoneRequirements(args: ProjectionArgs): ProjectionResult 
       }
       let zone: string | undefined;
       if (requires.zone !== undefined) {
-        const zoneDef = resolveDef(requires.zone, def.metadata.module);
+        const zoneDef = resolveDef(requires.zone, def.metadata.module, "registered");
         if (!zoneDef) continue; // ZONE_PROVIDER_UNRESOLVED is reported at registration
         zone = canonicalOf(zoneDef);
       }
@@ -1005,6 +993,8 @@ export interface ZoneAnalysisArgs {
   moduleDocuments?: readonly ModuleDocuments[];
   cache?: ZoneExportCache;
   shownAs?: (manifest: ResourceManifest) => string | undefined;
+  /** Whether a template body wrote a declaration a forward view holds. */
+  writtenByBody?: (node: ResourceGraphNode) => boolean;
 }
 
 /**
@@ -1034,6 +1024,7 @@ export function runZoneAnalysis(args: ZoneAnalysisArgs): AnalysisDiagnostic[] {
     manifests,
     composed: { reach: importReach(manifests, rootModules), imports: importsClosure(manifests) },
     shownAs: args.shownAs,
+    writtenByBody: args.writtenByBody,
   });
 
   // An export whose requirement correlates on a resource importers cannot

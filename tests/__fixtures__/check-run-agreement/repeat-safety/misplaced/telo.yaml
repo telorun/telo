@@ -1,0 +1,16 @@
+# A code marked `retryable` on a kind no repeat of which does harm.
+kind: Telo.Library
+metadata:
+  name: MisplacedRetryable
+  version: 1.0.0
+  description: >-
+    Fixture kind: a read saying which of its failures are safe to repeat, though
+    every one is.
+exports: { kinds: [Read] }
+---
+kind: Telo.Definition
+metadata: { name: Read, description: Answers a value. }
+extends: Telo.Operation
+invoke: { kind: Telo.Value, value: true }
+throws: { codes: { ERR_UNREACHABLE: { retryable: true, description: The source did not answer. } } }
+schema: { type: object, additionalProperties: false }

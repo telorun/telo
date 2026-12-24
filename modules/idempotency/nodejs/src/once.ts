@@ -2,7 +2,9 @@ import {
   InvokeError,
   SEVERITY,
   durationMs,
+  errorTypeOf,
   resolveInvocableDispatcher,
+  timestampMillis,
   type InvokeContext,
   type ResourceContext,
   type ResourceInstance,
@@ -49,12 +51,16 @@ function isKvStore(value: unknown): value is KvStore {
  * `KeyedClaim` over a plain `KvStore`, so no backend reimplements it.
  *
  * Failure is never settled. A body that throws releases the key so the operation
- * stays retryable, and the error propagates untouched — a swallowed failure here
- * would look exactly like a success that can never be retried.
+ * stays retryable, and its error propagates untouched, whether or not the store
+ * could free the key — a swallowed failure here would look exactly like a success
+ * that can never be retried.
  */
 class IdempotencyOnce implements ResourceInstance<OnceInputs, OnceResult> {
   private readonly claimTtlMs: number;
   private readonly ttlMs: number;
+  /** One for the instance's life: it remembers the keys the store failed to free
+   *  or settle, which the next call through this guard finishes. */
+  private claims?: KeyedClaim;
 
   constructor(
     private readonly resource: OnceResource,
@@ -74,6 +80,18 @@ class IdempotencyOnce implements ResourceInstance<OnceInputs, OnceResult> {
     return ms;
   }
 
+  private keyedClaim(): KeyedClaim {
+    return (this.claims ??= new KeyedClaim(
+      this.ctx.resolveRef(
+        this.resource.store,
+        isKvStore,
+        () => `Idempotency.Once "${this.resource.metadata.name}": 'store'`,
+        "KvStore.Store",
+      ),
+      () => timestampMillis(this.ctx.now()),
+    ));
+  }
+
   // A missing or empty `key` is rejected by the declared `inputType`
   // (`required: [key]`, `minLength: 1`) before this runs — the kernel binds the
   // contract to this instance and validates every call. The guard used to live
@@ -82,14 +100,7 @@ class IdempotencyOnce implements ResourceInstance<OnceInputs, OnceResult> {
   // and the offending value.
   async invoke(inputs: OnceInputs, invokeCtx?: InvokeContext): Promise<OnceResult> {
     const name = this.resource.metadata.name;
-
-    const store = this.ctx.resolveRef(
-      this.resource.store,
-      isKvStore,
-      () => `Idempotency.Once "${name}": 'store'`,
-      "KvStore.Store",
-    );
-    const claims = new KeyedClaim(store);
+    const claims = this.keyedClaim();
     const holder = newHolderToken();
     const claim = await claims.claim(inputs.key, holder, this.claimTtlMs);
 
@@ -116,10 +127,7 @@ class IdempotencyOnce implements ResourceInstance<OnceInputs, OnceResult> {
       () => `Idempotency.Once "${name}"`,
     );
 
-    // The revision advances on every renew, and each conditional write must
-    // present the CURRENT one — so the heartbeat threads it forward rather than
-    // holding the version the claim returned.
-    let version = claim.version!;
+    const token = claim.token!;
 
     // Keep the claim alive while a long body runs, so `claimTtl` bounds a DEAD
     // holder rather than a slow one. Half the window gives one missed beat of
@@ -131,28 +139,23 @@ class IdempotencyOnce implements ResourceInstance<OnceInputs, OnceResult> {
         Math.max(1, Math.floor(this.claimTtlMs / 2)),
         () => {
           beat();
-          void claims
-            .renew(inputs.key, version, this.claimTtlMs)
-            .then((renewed) => {
-              if (renewed?.version) version = renewed.version;
-            })
-            .catch((err: unknown) => {
-              // A failed renew is not fatal on its own — the claim simply lapses on
-              // schedule and another caller may take over, and the body's own outcome
-              // still decides settle-vs-release below.
-              //
-              // `warn` nonetheless: a failing renew is a STORE WRITE failing, which
-              // is an infrastructure fault, and it is the leading indicator of the
-              // `ERR_CLAIM_LOST` this kind raises later. At `debug` it would only be
-              // captured by someone who had already raised the level before the
-              // incident — and by the time anyone is diagnosing the lost claim, the
-              // store failure that caused it is long gone.
-              this.ctx.log.warn(
-                "Claim heartbeat failed; the claim will lapse on schedule unless a later beat succeeds",
-                { "idempotency.key": inputs.key },
-                { error: err },
-              );
-            });
+          void claims.renew(inputs.key, token, this.claimTtlMs).catch((err: unknown) => {
+            // A failed renew is not fatal on its own — the claim simply lapses on
+            // schedule and another caller may take over, and the body's own outcome
+            // still decides settle-vs-release below.
+            //
+            // `warn` nonetheless: a failing renew is a STORE WRITE failing, which
+            // is an infrastructure fault, and it is the leading indicator of the
+            // `ERR_CLAIM_LOST` this kind raises later. At `debug` it would only be
+            // captured by someone who had already raised the level before the
+            // incident — and by the time anyone is diagnosing the lost claim, the
+            // store failure that caused it is long gone.
+            this.ctx.log.warn(
+              "Claim heartbeat failed; the claim will lapse on schedule unless a later beat succeeds",
+              { "idempotency.key": inputs.key },
+              { error: err },
+            );
+          });
         },
         { background: true },
       );
@@ -180,24 +183,27 @@ class IdempotencyOnce implements ResourceInstance<OnceInputs, OnceResult> {
     } catch (err) {
       // The body failed, so nothing happened that must not happen twice: free the
       // key and let the caller retry. The error propagates untouched.
-      await claims.release(inputs.key, version);
-      if (this.ctx.log.enabled(SEVERITY.debug)) {
-        // The error itself reaches the caller; what does not is that the key was
-        // freed, which is why an immediate retry is admitted rather than replayed.
-        this.ctx.log.debug("Body failed; released the claim so the operation stays retryable", {
-          "idempotency.key": inputs.key,
-        });
-      }
+      await this.free(claims, inputs.key, token, err);
       throw err;
     } finally {
       disarmHeartbeat();
     }
 
     // From here the side effect HAS happened. The key is never released on this
-    // path: if recording the outcome fails, the claim simply lapses on
-    // `claimTtl`, which is the correct end state — the work is done, the record
-    // is not, and no retry may re-run the body inside the claim window.
-    const settled = await claims.settle(inputs.key, version, holder, result, this.ttlMs);
+    // path: when the store fails to record the outcome, the next call through
+    // this guard records and replays it, and for any other the claim lapses on
+    // `claimTtl` — no retry may re-run the body inside the claim window.
+    const settled = await claims
+      .settle(inputs.key, token, holder, result, this.ttlMs)
+      .catch((err: unknown) => {
+        this.ctx.log.warn(
+          "The body ran but its result could not be recorded; the next call through this guard " +
+            "records and replays it",
+          { "idempotency.key": inputs.key },
+          { error: err },
+        );
+        throw err;
+      });
     if (!settled) {
       // The claim was lost mid-body (it lapsed and someone else took the key, or
       // a renew failed long enough for it to expire). The result is NOT
@@ -225,6 +231,29 @@ class IdempotencyOnce implements ResourceInstance<OnceInputs, OnceResult> {
       });
     }
     return { executed: true, state: "fresh", result };
+  }
+
+  /** Free the key of a failed body. What the caller hears is the body's error,
+   *  so a store that cannot free the key is a warning, never the outcome. */
+  private async free(claims: KeyedClaim, key: string, token: string, failure: unknown): Promise<void> {
+    try {
+      await claims.release(key, token);
+    } catch (err) {
+      this.ctx.log.warn(
+        "The body failed and its key could not be freed; the next call through this guard frees " +
+          "it, any other waits for the claim to lapse",
+        { "idempotency.key": key, "error.type": errorTypeOf(failure) },
+        { error: err },
+      );
+      return;
+    }
+    if (this.ctx.log.enabled(SEVERITY.debug)) {
+      // The error itself reaches the caller; what does not is that the key was
+      // freed, which is why an immediate retry is admitted rather than replayed.
+      this.ctx.log.debug("Body failed; released the claim so the operation stays retryable", {
+        "idempotency.key": key,
+      });
+    }
   }
 
   snapshot(): Record<string, unknown> {

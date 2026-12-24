@@ -32,6 +32,7 @@
 //! * `type_schema_ref.rs` — `sdk/nodejs/src/type-schema-ref.ts`
 //! * `typed_frame.rs` (+ `typed_frame/`) — `sdk/nodejs/src/typed-frame.ts`
 //! * `value_type.rs` — `sdk/nodejs/src/value-type.ts`
+//! * `zone_attribute.rs` — `sdk/nodejs/src/zone-attribute.ts`
 //!
 //! `error.rs`, `invoke_context.rs` and `traits.rs` are the Rust controller
 //! contract, which the Node SDK states through its own context and error types
@@ -61,6 +62,7 @@ mod traits;
 pub mod type_schema_ref;
 pub mod typed_frame;
 pub mod value_type;
+pub mod zone_attribute;
 
 pub use cel_host_value::host_value_of;
 pub use cel_value_identity::{Bytes, Duration, Timestamp, Uint64};

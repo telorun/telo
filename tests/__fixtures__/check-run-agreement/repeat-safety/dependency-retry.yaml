@@ -1,0 +1,11 @@
+# An unkeyed charge under the retry of the till it goes through.
+kind: Telo.Application
+metadata: { name: RepeatDependencyRetry, version: 1.0.0 }
+imports: { Kinds: ./kinds }
+targets:
+  - invoke: { kind: Kinds.Charge, till: !ref till }
+    inputs: { amount: 5 }
+---
+kind: Kinds.Till
+metadata: { name: till }
+retry: { attempts: 3, initialDelay: 1ms, jitter: none }

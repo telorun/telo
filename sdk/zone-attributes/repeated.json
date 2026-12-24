@@ -1,0 +1,6 @@
+{
+  "$comment": "A FACT about the region rather than a guarantee it makes, which is why its violation is the one a call can discharge: a stable value at an input marked `x-telo-idempotent-input`, or a nested slot declaring `idempotent`. A kind that violates `noSuspend` violates it however it is configured. `replayed` requires it, since a body re-run from a record re-runs the step in flight; a redelivered handler declares it alone, because it has no record.",
+  "name": "repeated",
+  "value": { "type": "string", "minLength": 1 },
+  "description": "Execution inside may run again after an earlier execution may already have taken effect, so a call that is not safe to repeat must carry the provider's key or sit in a guard. This states a fact about what is inside rather than a guarantee to it: a stable value at an input marked `x-telo-idempotent-input`, or a nested slot declaring `idempotent`, discharges its violation."
+}

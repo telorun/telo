@@ -1,0 +1,20 @@
+# The same alert inside a retried sequence.
+kind: Telo.Application
+metadata: { name: OnCallEscalation }
+imports: { Twilio: ../../.. }
+secrets:
+  twilioAccountSid: { env: TWILIO_ACCOUNT_SID, type: string }
+  twilioAuthToken: { env: TWILIO_AUTH_TOKEN, type: string }
+targets:
+  - name: escalate
+    retry: { attempts: 5 }
+    invoke:
+      kind: Telo.Sequence
+      steps:
+        - name: alert
+          invoke:
+            kind: Twilio.Transport
+            accountSid: !cel "secrets.twilioAccountSid"
+            authToken: !cel "secrets.twilioAuthToken"
+            from: "+15557654321"
+          inputs: { to: "+15551234567", text: Disk space is below 5% on db-1. }

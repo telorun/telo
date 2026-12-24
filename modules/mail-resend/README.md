@@ -22,10 +22,31 @@ refuses a message whole. Config:
 | `from` | — | The sender of every message naming none, on a domain verified with Resend. Required. |
 | `baseUrl` | `https://api.resend.com` | Where the API is reached, without a trailing slash. |
 
-A 4xx answer other than 408 and 429 is `ERR_MAIL_REJECTED`; 408, 429, any other
-answer that is not a 2xx, a 2xx without a message id, and a request that never
-got an answer are `ERR_MAIL_UNAVAILABLE`. The error message carries Resend's own
+Beside the contract's message, a call takes an optional `idempotencyKey` (1–256
+characters), under which Resend sends the message once.
+
+A rate limit (429) and an API that could not be reached are `ERR_MAIL_NOT_SENT`.
+A 408, a 5xx, a 2xx without a message id, a timeout and a connection lost after
+the request was sent are `ERR_MAIL_UNAVAILABLE`: the message may have gone out.
+Any other 4xx is `ERR_MAIL_REJECTED`. The error message carries Resend's own
 explanation.
+
+## Repeating a send
+
+**Give the message a key.** Resend answers a repeat with the same `idempotencyKey` within 24 hours without sending again, so a keyed send may be retried after any failure, redelivered or re-run with no guard. Derive the key from what the message is about — an order id, `delivery.messageId` — and keep every repeat inside the 24 hours: after that the same key sends again.
+
+```yaml
+- name: receipt
+  invoke: !ref mail
+  inputs:
+    to: ada@example.com
+    subject: Your receipt
+    text: Thanks for your order.
+    idempotencyKey: !cel "'receipt/' + inputs.orderId"
+  retry: { attempts: 4 }
+```
+
+Without a key the contract's rules hold: a `retry:` on the sending step repeats only `ERR_MAIL_NOT_SENT`, and a handler that may be redelivered needs a guard. A library that sends through a `Mail.Transport` it is handed cannot pass a key, since the key is this transport's own.
 
 ## One import
 
@@ -64,4 +85,4 @@ provider in the same shape: [docs/providers.md](docs/providers.md).
 
 ## Tests
 
-`tests/send.yaml` runs against a local stand-in for Resend and needs no account.
+The tests run against local stand-ins for Resend and need no account.

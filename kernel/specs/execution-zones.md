@@ -116,6 +116,13 @@ contents rather than about ancestry, and the two are not interchangeable —
 parking inside a `Lease.Critical` body is wrong even though every enclosing-zone
 requirement it carries is satisfied.
 
+**`repeated` is the one attribute that states a fact rather than a guarantee**:
+what runs inside may run again after an earlier execution may already have taken
+effect. The others promise something a violating kind breaks however it is
+configured; a fact is something a call can be made safe against, so a violation of
+`repeated` is discharged — by a stable value at a marked member, or by a nested
+slot declaring `idempotent` (§4.3.1).
+
 **They are attributes on this annotation rather than a second annotation family
 because a slot that constrains its contents is a slot that already establishes a
 zone.** A separate family would restate the zone's location, its `extends`
@@ -134,9 +141,10 @@ under `sdk/zone-attributes/`, which every runtime reads identically (Rust with
 | Attribute     | Means                                                                                                                 |
 | ------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `atomic`      | Effects inside are discarded together on failure. **Requires `noSuspend`.**                                             |
-| `idempotent`  | Re-executing the zone is observably a no-op. Nothing is discarded, so there is no rollback for a consumer to join.       |
+| `idempotent`  | Re-executing the zone after a completed execution is observably a no-op; a failed execution may run again. Nothing is discarded, so there is no rollback for a consumer to join. |
 | `noSuspend`   | The zone holds something bounded that cannot outlive the current process — a connection, a lease, a claim.               |
-| `replayed`    | Execution inside may be re-run from a record of a previous one, so it must reach the same decisions and serialize.       |
+| `repeated`    | Execution inside may run again after an earlier execution may already have taken effect. A fact about the contents, not a guarantee to them (§4.3.1). |
+| `replayed`    | Execution inside may be re-run from a record of a previous one, so it must reach the same decisions and serialize. **Requires `repeated`**: the step in flight when a run stopped has no record, so it runs again. |
 
 **Each value is the author's REASON**, required by being the value itself rather
 than a sibling of a boolean. A consumer refusing on an attribute quotes that
@@ -147,8 +155,9 @@ prose carries the variation, so the vocabulary grows with kinds of *hazard*
 rather than kinds of provider.
 
 **`requires:` compiles to JSON Schema's `dependentRequired`**, so `atomic ⇒
-noSuspend` is a declaration in the data beside the thing it constrains rather
-than a hardcoded pair of names in a validator.
+noSuspend` and `replayed ⇒ repeated` are declarations in the data beside the
+thing they constrain rather than hardcoded pairs of names in a validator. A slot
+declaring one without the other is `ZONE_ATTRIBUTE_INCOMPLETE`.
 
 Names are **bare, not `Telo.`-qualified**: the position already implies the
 namespace, and a closed set has no second namespace to disambiguate against. The
@@ -158,7 +167,12 @@ prefixed spelling and a migration, not a new key beside the old ones.
 A runtime MUST reject an unknown attribute name and a value failing its entry's
 schema. It MUST NOT branch on any attribute name: interpreting one is entirely
 the consumer's, and a runtime that acted on `noSuspend` would be a runtime with
-an opinion about a feature it does not implement.
+an opinion about a feature it does not implement. There is one exception, the
+attempt record (`invocation-contract.md` §4.10), and it is a runtime's own feature:
+a kind whose chain violates `repeated` is one whose codes marked `retryable` count,
+and what a slot declaring `idempotent` and not `repeated` dispatches is taken back
+from the record once its holder completed, or once the outermost `atomic` zone
+holding its key did.
 
 ### 4.2 `x-telo-requires-zone: <kind> | { zone?, key?, reason?, attributes? }`
 
@@ -251,12 +265,188 @@ x-telo-violates-zone:
 Declared at the root because it is a property of the KIND rather than of one of
 its slots: a kind that suspends suspends however it is configured.
 
+**A kind's violations are the union along `extends`**, each attribute with its
+nearest declared reason, whichever form the child extends in (`base:` included).
+An implementation therefore carries its abstract's mark without declaring
+anything, and can never drop it. `analyzer/repeat-safety-conformance/` pins the
+union, the vocabulary's requirements and the annotation of §4.3.1.
+
 A resource declaring a violation, reached inside a region declaring that
 attribute, is an **error**. Both halves are declarations, so nothing about the
 runtime can reconcile them. The check is a **downward walk** from the providing
 slot and may under-approximate — an edge the call graph cannot see is invisible —
 so the runtime refusal in the violating controller remains the enforcement, in
 the *enforced at runtime, warned early* division this document takes throughout.
+`repeated` differs in both respects: its violation can be discharged, and no
+controller raises a code for it — a load refuses through its analysis, and a retry
+loop stops repeating a kind that marks its codes
+(`invocation-contract.md` §4.10).
+
+**A templated kind's body is inside whatever encloses the instance's run.** An
+instance calls the entry its `invoke:`, `run:` or `provide:` names and every entry
+its `targets:` start, a service's included: its start is awaited and receives the
+caller's zones. What a started service registers for later leaves through that
+service's own `trigger.*` slots. The entries are those of the body as the consumer
+expands it, so one a construct places counts only where the construct places it. A
+`mount:` is no call. This holds for a requirement (§4.2), a violation and the
+repeat check alike.
+
+#### 4.3.1 `repeated`: what repeats a call, and what clears it
+
+A call to a kind violating `repeated` is `ZONE_ATTRIBUTE_VIOLATED` inside anything
+that repeats it. Two sorts of region do.
+
+A **retry** repeats a call after it failed, under any budget but a literal `0` (a
+computed budget counts):
+
+- a step's own `retry:`, an Application's `targets:` entries included;
+- the invoked resource's own retry field — one built from the shared `RetryPolicy`
+  fragment, or a deprecated `retries:` count — and, where the resource writes none,
+  the same field of a resource it holds through a `use: dependency` slot;
+- a policy a kind ties to one of its slots with `x-telo-retry-for`, over what that
+  slot calls.
+
+A resource's own budget is read in one order: its policy's `attempts`, where
+written (an expression is a computed budget); else its deprecated count, where
+written, `0` included; else `0`, where it writes a policy stating no `attempts`;
+else, writing neither, the dependency's, in the same order. A schema default of `0`
+is not written. Along `extends` the fields are compared within one kind's level. A
+controller of a kind taking the deprecated count MUST honour it over a dependency's
+policy, or the run and this check disagree.
+
+A **re-run** repeats a call after it may have completed: a slot whose zone
+declares `repeated`. A loop is neither.
+
+The walk follows `call` edges, a templated kind's body included. A `detached`
+dispatch is not followed, and a slot naming no `inputs:` pointer is walked and not
+judged, since its holder composes the call in code. A bare boot entry — an item of
+`targets:` holding a reference, or its `{ ref, when }` form — is judged with `{}`,
+the arguments it is called with. So is the entry a templated body's `run:` names and
+each entry its `targets:` start: neither the consumer's arguments nor the
+definition's `inputs:` reach one.
+
+A resource's own retry lies inside the resource, so a call to it is judged under
+that retry wherever its arguments are written, a `trigger.*` slot's included; only
+a `detached` dispatch is left out.
+
+**A guard ends a re-run.** A nested slot declaring `idempotent`
+and not `repeated` ends a re-run for what it contains, at any depth, when its
+holder's own call is cleared by the holder's marks, or the holder has none; a guard
+whose key changes on every run ends nothing. A slot declaring both attributes ends
+nothing: its contents are judged as its own region. Under a retry that honours the
+marks, a guard that completed is replayed and one that failed passes its body's
+verdict on, so a marked call it holds is accepted at any depth. Under any other
+retry, and for a kind with no retryable codes, a guard clears nothing: a retry fires
+after a failure, a failed guard body may run again, and no run says what it did.
+
+**A retry that honours the marked codes accepts a call that is not cleared.** The
+kind's own failures then decide each repeat (`invocation-contract.md` §4.10). All
+of these hold:
+
+- the kind has retryable codes;
+- the call is the retried dispatch itself, or sits, at any depth, in a guard whose
+  own call is cleared for this retry or whose holder has no mark. A guard requiring
+  an `atomic` zone counts where the outermost zone meeting that requirement is
+  opened inside what is retried;
+- the loop honours the marks. A step's `retry:` always does. Any other says so
+  with `honorsRetryable`, below;
+- no value that may change between attempts stands at a `true` mark, since the run
+  would read it as a key and repeat an unknown outcome under a new one. A null or
+  an unlisted value is accepted: the run reads the value itself.
+
+An unguarded call held in anything else the retry repeats — a list of steps, a
+template's body — stays refused although the record would keep it safe: the retry
+would silently cover nothing after the call. So does one in a guard whose key can
+change between attempts, and one whose guard requires an `atomic` zone opened
+outside what is retried: its key stays recorded there after a failed body, so the
+next attempt would find it and skip the call. A zone's key a checker cannot resolve
+is taken to meet the requirement, as an open requirement is.
+
+**`x-telo-retry-for: { slot?, codes?, honorsRetryable?: true | { unless: <pointer> } }`**
+stands on a field holding a retry policy. `slot` names the resource's slot the
+policy re-attempts and `codes` the codes that makes unreachable. Without `slot` the
+policy re-attempts the resource's own call, or, on a dependency, the calls made
+through it. `honorsRetryable` promises that the controller opens an attempt record
+per try and stops when it says so; with `unless: /<field>`, a top-level field of the
+same resource, only where that field is not written. A callee's retry that a
+dependency's field supplies is honoured only when both fields declare it, each
+`unless` read on the resource declaring it. `codes` without `slot`, and neither
+`slot` nor `honorsRetryable`, are `RETRY_FOR_INVALID`.
+`analyzer/repeat-safety-conformance/` pins the shape and the retryable set.
+
+**A cleared call answers for its template's body**: what clears it ends the region
+for everything its definition's body calls.
+
+**`x-telo-idempotent-input: true | { enum: [...], defaultAt?: <pointer> | [<pointer>, ...] }`** marks
+the member of a kind's input contract that clears a call: with `true`, any stable
+value there; with `enum`, a literal it lists, compared as written. It sits on a
+top-level member, or on a member of the items of a top-level list — cleared when
+the list is a literal whose every item carries the member, or an expression whose
+element type has it required and not nullable. Anywhere else it clears nothing.
+A guard's key is marked the same way.
+
+`defaultAt` names the places of the callee's configuration its controller falls back
+to: JSON Pointers from the resource's root, highest precedence first, a single one
+written alone being a list of one. The controller MUST fall back in that order, to
+those places and no other. The value judged is the first of these, which decides
+whether or not it clears:
+
+1. what the call writes, `null`, an expression and an argument map computed as a whole
+   included;
+2. the member's own `default:`, which is filled into the call before the callee reads
+   it;
+3. what each `defaultAt` place holds **as written**, in order: what the resource, or the
+   `base:` mapping building it, hands the kind declaring the contract. `null` counts as
+   written, and an expression at or above a place counts as written and as no literal;
+4. where no place is written, the schema `default:` of each place, in the same order (an
+   absent object on the way reads as empty);
+5. nothing, which clears nothing.
+
+No place is read under step 4 before every place has been read under step 3. Steps 1
+and 2 read the call as `invocation-contract.md` §4.2 completes it, so a `default:` on
+a node a reference names is in no call and clears nothing; the mark itself is found
+through the references and `allOf` parts of the member. A contract the resource writes
+itself, and a shape some configuration varies, clear nothing. A
+malformed mark is `SCHEMA_VIOLATION` and reads as none. So is, at the mark, a
+`defaultAt` that is an empty list, repeats a pointer or stands beside the member's own
+`default:`, and one naming no member the schema of the kind declaring or taking the
+contract declares, a reference slot never crossed. A mark a named shape writes is held
+to each kind taking the shape as its contract, at that kind's `inputType`.
+
+A value is **stable** when it cannot be null and a repeat sends it again unchanged.
+Which reads change depends on the region that repeats and on where the value is
+written. `inputs.*` is stable in every region and is not traced to what a caller
+passes.
+
+| Region and place                                         | Not stable                                                                                        |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| A step's own `retry:`, at its own `inputs:`              | null — the inputs are evaluated once                                                              |
+| The invoked resource's own retry                         | null — it re-sends the call it was handed                                                         |
+| A slot declaring `replayed`, recorded, at a step's own `inputs:` | null — the inputs are read back from the record                                           |
+| A slot declaring `replayed`, recorded, written anywhere else | null, a nondeterministic call, `clock`, an unresolved module call, `resources.<name>.status`  |
+| A slot declaring `replayed`, not recorded                | the list of any other region                                                                      |
+| Any other                                                | null, a nondeterministic call, `clock`, an unresolved module call, `steps.*`, `resources.<name>.status` |
+
+The walk from a `replayed` slot starts **recorded** and stops being so, for good,
+where it enters a slot whose zone declares `atomic`, `idempotent` or `replayed`,
+whatever else it declares: such a slot runs again as one unit, or is a run of its
+own. A call reached both ways is judged both ways. A step's own `inputs:` include a
+member handed on to a slot's target, the whole map written as one expression, and
+the `inputs:` of a step in a body the walk reaches (a sequence a step invokes, a
+template's entry). Written anywhere else are a template body's `inputs:` and the
+argument map a resource holds beside its slot, both evaluated each time the resource
+is called. A guard's own key is judged by the same table. The two retry rows hold
+inside a `replayed` region as outside one.
+
+A call MUST be cleared, or accepted as above, for every region around it that no
+guard ended, each by its own rule. The verdict is per call site, so one resource
+called two ways is refused only where it is unsafe. The error is reported at the call
+when the entry's own modules wrote it, otherwise at what repeats it, and names a
+retry before a re-run. For a kind with retryable codes it names them and says what
+kept the retry from being accepted. Whatever a checker cannot decide clears nothing.
+
+**Polyglot debt:** the Rust analyzer walks no zone, so a load on the Rust kernel
+does not refuse a repeated call the Node analyzer refuses.
 
 ### 4.4 `x-telo-zone-enlists: <pointer> | [<pointer>, …]`
 
@@ -425,11 +615,11 @@ references.
 declared in a kind's `throws:`; the other three are runtime defects and MUST NOT
 be.
 
-A controller that declares `x-telo-violates-zone` raises on its own behalf too,
-with a code of its own choosing, quoting the zone's declared reason verbatim —
-the sentence belongs to the author who made the promise, and a generated message
-is exactly what requiring a reason exists to prevent. `Durable.Sleep` and
-`Durable.Await` raise `ERR_DURABLE_SUSPEND_FORBIDDEN` this way.
+A controller whose kind declares `x-telo-violates-zone` for any attribute but
+`repeated` raises on its own behalf too, with a code of its own choosing, quoting
+the zone's declared reason verbatim — the sentence belongs to the author who made
+the promise, and a generated message is exactly what requiring a reason exists to
+prevent. `Durable.Sleep` and `Durable.Await` raise `ERR_DURABLE_SUSPEND_FORBIDDEN` this way.
 
 Static diagnostics, for reference: `ZONE_REQUIREMENT_UNSATISFIED`,
 `ZONE_REQUIREMENT_DEFERRED`, `ZONE_EXPORT_UNSATISFIABLE`,

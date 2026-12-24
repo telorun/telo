@@ -1,0 +1,11 @@
+# A send in a sequence repeated as a whole.
+kind: Telo.Application
+metadata: { name: RepeatRetriedSequence, version: 1.0.0 }
+imports: { Kinds: ./kinds }
+targets:
+  - invoke:
+      kind: Telo.Sequence
+      steps:
+        - { name: send, invoke: { kind: Kinds.Send } }
+        - { name: record, invoke: { kind: Telo.Value, value: true } }
+    retry: { attempts: 3, initialDelay: 1ms, jitter: none }

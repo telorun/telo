@@ -1,0 +1,29 @@
+# The same shapes, none of which performs a step that must not repeat a second time.
+kind: Telo.Application
+metadata: { name: PlaywrightRepeatSafetyAccepted, version: 1.0.0 }
+imports: { Pw: ./memory-host }
+targets: [!ref wrapped]
+---
+kind: Pw.Host
+metadata: { name: browser }
+---
+kind: Telo.Sequence
+metadata: { name: buy }
+steps:
+  - name: click
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: pws_0123456789abcdefghijkl, target: "#buy" }
+---
+kind: Telo.Sequence
+metadata: { name: wrapped }
+steps:
+  - name: again
+    invoke: !ref buy
+    retry: { attempts: 2 }
+  - name: direct
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: pws_0123456789abcdefghijkl, target: "#buy", replay: false }
+    retry: { attempts: 2 }
+  - name: once
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: pws_0123456789abcdefghijkl, target: "#buy", replay: false }

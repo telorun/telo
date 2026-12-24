@@ -7,8 +7,10 @@
 //! `else` / `contains` / `x-telo-error-context`, `items`, the union and `allOf` branches and an
 //! `x-telo-context` — and an input contract through the plain subschema keywords alone, with
 //! `x-telo-known-values` its only reader here (`known_values`): a malformed annotation, and on a
-//! kind document a `keysOf` naming no map of the kind's resources. Node's other annotations of
-//! the file have no reader here yet.
+//! kind document a `keysOf` naming no map of the kind's resources; and `x-telo-idempotent-input`
+//! (`idempotent_input`), whose malformed value is reported the same way and whose `defaultAt` is
+//! held to the kind declaring or taking the contract. Node's other
+//! annotations of the file have no reader here yet.
 
 use std::collections::HashSet;
 
@@ -17,6 +19,7 @@ use telo_templating::is_tagged_sentinel;
 
 use crate::definition_registration::DefinitionRegistration;
 use crate::entry_ownership::is_entry_owned;
+use crate::idempotent_input::{idempotent_contract_problems, idempotent_input_problem, IDEMPOTENT_INPUT_ANNOTATION};
 use crate::kind_declaration::{ABSTRACT_KIND, DEFINITION_KIND};
 use crate::kind_spelling::printed_kind_in;
 use crate::known_values::{effective_schema_of, known_values_annotation_problem, KindPointerReach, KNOWN_VALUES};
@@ -76,6 +79,14 @@ fn visit(
         let at = render_value_path(path);
         path.pop();
         if let Some(message) = known_values_annotation_problem(annotation, &at, reach) {
+            problems.push(AnnotationProblem { code: SCHEMA_VIOLATION, path: at, message });
+        }
+    }
+    if map.contains_key(IDEMPOTENT_INPUT_ANNOTATION) {
+        path.push(PathSegment::Key(IDEMPOTENT_INPUT_ANNOTATION.to_string()));
+        let at = render_value_path(path);
+        path.pop();
+        if let Some(message) = idempotent_input_problem(map, &at) {
             problems.push(AnnotationProblem { code: SCHEMA_VIOLATION, path: at, message });
         }
     }
@@ -173,6 +184,18 @@ pub fn annotation_declaration_findings(graph: &LoadedGraph, registration: &Defin
         }
         if let Some((contract, at)) = registered.manifest.get("inputType").and_then(inline_contract_schema) {
             found.extend(annotation_declaration_problems(contract, &at, SchemaDocument::Contract, reach.as_ref()));
+        }
+        if let Some(written) = registered.manifest.get("inputType") {
+            let shape_of = |reference: &str| shapes.reference(reference, registered.module).map(|(node, _)| node);
+            let contract = match inline_contract_schema(written) {
+                Some((contract, at)) => Some((contract, at, false)),
+                None => shapes.named(written, registered.module).map(|shape| (shape, vec![PathSegment::Key("inputType".into())], true)),
+            };
+            found.extend(contract.into_iter().flat_map(|(contract, at, named)| {
+                idempotent_contract_problems(contract, &at, named, Some(&shape_of), reach.as_ref())
+                    .into_iter()
+                    .map(|problem| AnnotationProblem { code: SCHEMA_VIOLATION, path: problem.path, message: problem.message })
+            }));
         }
         findings.extend(found.into_iter().map(|problem| finding_at(registered.manifest, registered.source, problem)));
     }
@@ -324,6 +347,106 @@ schema:
                     "schema.properties.slot.x-telo-known-values".to_string(),
                     format!("{label}'schema.properties.slot.x-telo-known-values: {{ keysOf: /catalog }}' names a reference slot, not a map; point it at the map inside the declaration it references ('/catalog/<field>').")
                 ),
+            ]
+        );
+    }
+
+    /// A malformed `x-telo-idempotent-input` is refused where it is written, on a kind's schema
+    /// and its input contract alike; a well-formed one is not.
+    #[test]
+    fn refuses_a_malformed_idempotent_input_mark() {
+        let library = r#"kind: Telo.Library
+metadata: { name: Acme }
+---
+kind: Telo.Definition
+metadata: { name: Charge }
+extends: Telo.Operation
+controllers: [pkg:npm/acme-charge]
+schema:
+  type: object
+  properties:
+    method: { type: string, x-telo-idempotent-input: { enum: GET } }
+inputType:
+  type: object
+  properties:
+    requestKey: { type: string, x-telo-idempotent-input: true }
+    verb: { type: string, x-telo-idempotent-input: { enum: [READ], defaultAt: verb } }
+"#;
+        let label = "Telo.Definition/Charge: ";
+        let shape = "`x-telo-idempotent-input` is `true` or `{ enum, defaultAt? }`";
+        assert_eq!(
+            violations(library),
+            [
+                (
+                    "schema.properties.method.x-telo-idempotent-input".to_string(),
+                    format!("{label}'schema.properties.method.x-telo-idempotent-input' has an 'enum' that is not a list: {shape}.")
+                ),
+                (
+                    "inputType.properties.verb.x-telo-idempotent-input".to_string(),
+                    format!("{label}'inputType.properties.verb.x-telo-idempotent-input' has a 'defaultAt' that is no JSON Pointer naming a member of the resource ('/defaults/verb'), nor a list of them: {shape}.")
+                ),
+            ]
+        );
+    }
+
+    /// Each place a mark names is a member the kind declares, never one across a slot; a mark a
+    /// named shape writes is held to the kind taking it, and a default another part of the member
+    /// declares leaves it no place.
+    #[test]
+    fn holds_every_place_of_a_mark_to_the_kind() {
+        let library = r#"kind: Telo.Library
+metadata: { name: Acme }
+---
+kind: Telo.Definition
+metadata: { name: Client }
+extends: Telo.Provider
+controllers: [pkg:npm/acme-client]
+schema: { type: object, properties: { verb: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Charge }
+extends: Telo.Operation
+controllers: [pkg:npm/acme-charge]
+schema:
+  type: object
+  properties:
+    client: { x-telo-ref: { kind: Self.Client, use: dependency } }
+    defaults: { type: object, properties: { verb: { type: string } } }
+    extra: { type: object, additionalProperties: { type: string } }
+inputType:
+  type: object
+  properties:
+    a: { type: string, x-telo-idempotent-input: { enum: [READ], defaultAt: [/defaults/verb, /extra/any] } }
+    b: { type: string, x-telo-idempotent-input: { enum: [READ], defaultAt: [/defaults/verb, /defaults/verbs] } }
+    c: { type: string, x-telo-idempotent-input: { enum: [READ], defaultAt: /client/verb } }
+    d: { default: READ, allOf: [{ type: string, x-telo-idempotent-input: { enum: [READ], defaultAt: /defaults/verb } }] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Input }
+schema: { type: object, properties: { verb: { type: string, x-telo-idempotent-input: { enum: [READ], defaultAt: /verb } } } }
+---
+kind: Telo.Definition
+metadata: { name: Send }
+extends: Telo.Operation
+controllers: [pkg:npm/acme-send]
+inputType: !ref Input
+schema: { type: object }
+"#;
+        let undeclared = |kind: &str, what: String, pointer: &str| {
+            format!("Telo.Definition/{kind}: {what} has a 'defaultAt' naming '{pointer}', which no member the kind's 'schema:' declares: declare the field the controller falls back to, or name another.")
+        };
+        let at = |member: &str| format!("inputType.properties.{member}.x-telo-idempotent-input");
+        let beside = "inputType.properties.d.allOf[0].x-telo-idempotent-input";
+        assert_eq!(
+            violations(library),
+            [
+                (at("b"), undeclared("Charge", format!("'{}'", at("b")), "/defaults/verbs")),
+                (at("c"), undeclared("Charge", format!("'{}'", at("c")), "/client/verb")),
+                (
+                    beside.to_string(),
+                    format!("Telo.Definition/Charge: '{beside}' has a 'defaultAt' on a member with a 'default:' of its own, which decides before any place it names: keep one of the two.")
+                ),
+                ("inputType".to_string(), undeclared("Send", "The mark on 'verb' of 'inputType'".to_string(), "/verb")),
             ]
         );
     }

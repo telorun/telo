@@ -30,6 +30,7 @@ import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { liveValueIn } from "./serializable-slot.js";
 import { effectiveContractField } from "./extends-resolution.js";
 import { valueDerivedContract } from "./value-derived-contract.js";
+import { registeredKinds } from "./zone-kinds.js";
 import {
   findZoneRegions,
   type DefinitionLookup,
@@ -250,6 +251,7 @@ function checkUnjournalableResults(
       const def = resolveDef(
         target.kind,
         (target.manifest.metadata as { module?: string } | undefined)?.module,
+        target,
       );
       const declared =
         (target.manifest as Record<string, unknown>).outputType ??
@@ -305,16 +307,12 @@ function checkMissingContracts(
       const def = resolveDef(
         target.kind,
         (target.manifest.metadata as { module?: string } | undefined)?.module,
+        target,
       );
       if (!def) continue;
       const own = (target.manifest as Record<string, unknown>).outputType;
       if (own !== undefined && own !== null) continue;
-      const declared = effectiveContractField(
-        def,
-        (kind, from) =>
-          resolveDef(kind, (from?.metadata as { module?: string } | undefined)?.module),
-        "outputType",
-      );
+      const declared = effectiveContractField(def, registeredKinds(resolveDef), "outputType");
       if (declared !== undefined && declared !== null) continue;
       const authorSchema = schemaOf(def) ?? {};
       if (valueDerivedContract(target.manifest, authorSchema, "outputType")) continue;

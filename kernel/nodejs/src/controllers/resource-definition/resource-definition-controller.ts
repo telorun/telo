@@ -23,6 +23,7 @@ import { controllerResolver, type ControllerSources } from "./controller-resolut
 import { refuseInvalidCallable, type DefinitionScopeHost } from "./callable-guard.js";
 import { refuseBodyTargetRoles, refuseRoleProblems } from "./role-guard.js";
 import { refuseThrowsOutsideCeiling } from "./throws-ceiling-guard.js";
+import { refuseMisplacedRetryable } from "./throws-retryable-guard.js";
 import { refuseInvalidObserves } from "./observes-guard.js";
 import { refuseUnreportableObservedState } from "./observed-state-guard.js";
 import { refuseInvalidCompletedWhen } from "./completed-when-guard.js";
@@ -103,6 +104,7 @@ class ResourceDefinition implements ResourceInstance {
       ctx as unknown as DefinitionScopeHost,
     );
     refuseThrowsOutsideCeiling(this.resource as ResourceDefinitionManifest, resolveDef);
+    refuseMisplacedRetryable(this.resource as ResourceDefinitionManifest, resolveDef);
 
     // The declaration stays as written; what it means along `extends` is the
     // analysis registry's answer, folded through the canonical kind `extends`

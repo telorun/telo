@@ -59,6 +59,25 @@ steps:
   - name: run
     invoke: !ref scenario
 ---
+# The worker has saved the site and published what it offers.
+kind: Telo.Sequence
+metadata: { name: assertOffered }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [api], properties: { api: { type: string } } }
+steps:
+  - name: site
+    invoke: { kind: HttpClient.Request, method: GET, throwOnHttpError: true }
+    inputs: { url: !cel "inputs.api + '/sites/quotes'" }
+  - name: proposers
+    invoke: { kind: HttpClient.Request, method: GET, throwOnHttpError: true }
+    inputs: { url: !cel "inputs.api + '/proposers'" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.proposers.result.body.rows.map(r, r.key)"
+      expected: [claude]
+---
 # The proposal is no longer waiting or running.
 kind: Telo.Sequence
 metadata: { name: assertFinished }
@@ -94,9 +113,12 @@ with:
 targets:
   - !ref app
 steps:
-  # Refused until the worker has saved the site and published what it offers.
-  - name: propose
+  # Asked for once: a repeated request would make a second proposal.
+  - name: offered
     retry: { attempts: 240, initialDelay: 500ms, factor: 1, jitter: none }
+    invoke: !ref assertOffered
+    inputs: { api: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl" }
+  - name: propose
     invoke: { kind: HttpClient.Request, method: POST, timeout: 120000, throwOnHttpError: true }
     inputs:
       url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl/sites/quotes/proposals"

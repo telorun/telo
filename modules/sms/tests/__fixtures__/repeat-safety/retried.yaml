@@ -1,0 +1,8 @@
+# The capture transport inherits the contract's marks.
+kind: Telo.Application
+metadata: { name: SmsRetried }
+imports: { Sms: ../../.. }
+targets:
+  - invoke: { kind: Sms.Capture }
+    inputs: { to: "+15551234567", text: Your code is 123456 }
+    retry: { attempts: 3 }

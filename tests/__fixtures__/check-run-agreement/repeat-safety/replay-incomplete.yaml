@@ -1,0 +1,14 @@
+# A replayed body whose kind declares no `repeated`.
+kind: Telo.Application
+metadata: { name: ReplayIncomplete, version: 1.0.0 }
+imports: { Kinds: ./incomplete }
+targets:
+  - invoke: !ref replay
+---
+kind: Telo.Value
+metadata: { name: noop }
+value: {}
+---
+kind: Kinds.Replay
+metadata: { name: replay }
+steps: !ref noop

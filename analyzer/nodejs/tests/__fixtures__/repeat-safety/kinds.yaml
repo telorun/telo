@@ -1,0 +1,426 @@
+# Kinds for the repeat check: calls that are not safe to repeat, the inputs that
+# make them safe, the guards around them and everything that repeats them.
+kind: Telo.Library
+metadata: { name: Acme }
+exports:
+  kinds: [Transport, Post, Courier, Request, Client, Preset, Once, Claim, Pinned, Worker, Drain, Run, Enqueue, EnqueueMany, Scope, Model, Search, Submit, Relay, Fire, Unmarked, Reading, Job, Approval, Lock, Tick, Deferred, Batch, Tx, Write, Wait, Lossy, Send, Dispatch, Link, OldLink, Joined, Ledger, Courteous, Shaped]
+---
+kind: Telo.Abstract
+metadata: { name: Transport }
+extends: Telo.Operation
+inputType: { type: object, required: [to], properties: { to: { type: string } } }
+outputType: { type: object, properties: { id: { type: string } } }
+schema:
+  type: object
+  x-telo-violates-zone: { repeated: a message already accepted cannot be taken back }
+---
+kind: Telo.Definition
+metadata: { name: Post }
+extends: Self.Transport
+controllers: ["pkg:npm/acme"]
+schema: { type: object, properties: { host: { type: string } } }
+---
+# Extends through a mapping, so its own schema carries nothing of its parent's.
+kind: Telo.Definition
+metadata: { name: Courier }
+extends: Self.Post
+schema: { type: object, properties: { server: { type: string } } }
+base: { host: !cel "self.server" }
+---
+kind: Telo.Definition
+metadata: { name: Client }
+extends: Telo.Provider
+controllers: ["pkg:npm/acme"]
+schema: { type: object, properties: { url: { type: string }, retry: { $ref: "telo://manifest#/$defs/RetryPolicy" } } }
+---
+kind: Telo.Definition
+metadata: { name: Request }
+extends: Telo.Operation
+controllers: ["pkg:npm/acme"]
+inputType:
+  type: object
+  properties:
+    verb: { type: string, x-telo-idempotent-input: { enum: [READ, REPLACE], defaultAt: /defaults/verb } }
+    requestKey: { type: [string, "null"], minLength: 1, x-telo-idempotent-input: true }
+    lookup: { type: boolean, x-telo-idempotent-input: { enum: [true], defaultAt: /defaults/lookup } }
+    body: { type: object, additionalProperties: true }
+outputType: { type: object, properties: { id: { type: string } } }
+schema:
+  type: object
+  x-telo-violates-zone: { repeated: a transmitted request may have taken effect }
+  properties:
+    client: { x-telo-ref: { kind: Self.Client, use: dependency } }
+    retry: { $ref: "telo://manifest#/$defs/RetryPolicy" }
+    retries: { $ref: "telo://manifest#/$defs/RetryAttempts" }
+    defaults:
+      type: object
+      properties: { verb: { type: string, default: READ }, lookup: { type: boolean } }
+      additionalProperties: true
+---
+# A request whose verb its own field decides.
+kind: Telo.Definition
+metadata: { name: Preset }
+extends: Self.Request
+schema: { type: object, required: [does], properties: { does: { type: string } } }
+base: { defaults: { verb: !cel "self.does" } }
+---
+kind: Telo.Definition
+metadata: { name: Once }
+extends: Telo.Operation
+controllers: ["pkg:npm/acme"]
+inputType:
+  type: object
+  required: [key]
+  properties:
+    key: { type: string, minLength: 1, x-telo-idempotent-input: true }
+    inputs: { type: object, x-telo-value-schema-from: /invoke/inputType }
+schema:
+  type: object
+  properties:
+    invoke:
+      x-telo-ref: { kind: Telo.Executable, use: call }
+      x-telo-provides-zone: { idempotent: a completed body is recorded under its key }
+---
+# A guard with no key of its own.
+kind: Telo.Definition
+metadata: { name: Claim }
+extends: Telo.Operation
+controllers: ["pkg:npm/acme"]
+schema:
+  type: object
+  properties:
+    steps:
+      type: array
+      items: { $ref: "telo://manifest#/$defs/Step" }
+      x-telo-provides-zone: { idempotent: the body is recorded once }
+---
+kind: Telo.Definition
+metadata: { name: Pinned }
+extends: Telo.Operation
+controllers: ["pkg:npm/acme"]
+schema:
+  type: object
+  properties:
+    steps:
+      type: array
+      items: { $ref: "telo://manifest#/$defs/Step" }
+      x-telo-provides-zone: { idempotent: the author says a second pass changes nothing, repeated: a resume runs the body again }
+---
+kind: Telo.Definition
+metadata: { name: Worker }
+extends: Telo.Service
+controllers: ["pkg:npm/acme"]
+schema:
+  type: object
+  properties:
+    retry:
+      $ref: "telo://manifest#/$defs/RetryPolicy"
+      x-telo-retry-for: { slot: /invoke }
+    inputs:
+      type: object
+      additionalProperties: true
+      default: {}
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        properties:
+          delivery: { type: object, required: [messageId], properties: { messageId: { type: string }, partition: { type: [string, "null"] } } }
+    invoke:
+      x-telo-ref: { kind: Telo.Executable, use: trigger.inbound, inputs: /inputs }
+      x-telo-provides-zone: { repeated: a lapsed lease hands the message to another worker }
+---
+kind: Telo.Definition
+metadata: { name: Drain }
+extends: Telo.Operation
+controllers: ["pkg:npm/acme"]
+schema:
+  type: object
+  properties:
+    retry:
+      $ref: "telo://manifest#/$defs/RetryPolicy"
+      x-telo-retry-for: { slot: /invoke }
+    inputs: { type: object, additionalProperties: true, default: { lookup: true }, x-telo-eval: runtime }
+    invoke:
+      x-telo-ref: { kind: Telo.Executable, use: call, inputs: /inputs }
+      x-telo-provides-zone: { repeated: a lapsed lease hands the message to another worker }
+---
+kind: Telo.Definition
+metadata: { name: Run }
+extends: Telo.Task
+controllers: ["pkg:npm/acme"]
+schema:
+  type: object
+  properties:
+    steps:
+      type: array
+      items: { $ref: "telo://manifest#/$defs/Step" }
+      x-telo-provides-zone: { replayed: every step's outcome is recorded, repeated: the step in flight at a crash runs again }
+---
+kind: Telo.JsonSchema
+metadata: { name: Item }
+schema: { type: object, required: [body], properties: { id: { type: string, x-telo-idempotent-input: true }, body: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Enqueue }
+extends: Telo.Operation
+controllers: ["pkg:npm/acme"]
+inputType: !ref Item
+schema: { type: object, x-telo-violates-zone: { repeated: a stored message is delivered again } }
+---
+kind: Telo.Definition
+metadata: { name: EnqueueMany }
+extends: Telo.Operation
+controllers: ["pkg:npm/acme"]
+inputType:
+  type: object
+  required: [messages]
+  properties: { messages: { type: array, items: { $ref: "telo://Self/Item" } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a stored message is delivered again } }
+---
+# A scope of writes retried whole, which declares no hazard of its own.
+kind: Telo.Definition
+metadata: { name: Scope }
+extends: Telo.Operation
+controllers: ["pkg:npm/acme"]
+schema: { type: object, properties: { steps: { type: array, items: { $ref: "telo://manifest#/$defs/Step" }, x-telo-provides-zone: { atomic: a failure discards the writes, noSuspend: the scope holds a connection } } } }
+---
+# Sends through a request it composes in code.
+kind: Telo.Definition
+metadata: { name: Model }
+extends: Telo.Operation
+controllers: ["pkg:npm/acme"]
+schema: { type: object, properties: { request: { x-telo-ref: { kind: Self.Request, use: call } } } }
+---
+kind: Telo.Definition
+metadata: { name: Search }
+extends: Telo.Operation
+schema: { type: object, properties: { url: { type: string } } }
+resources:
+  - { kind: Self.Request, metadata: { name: send }, defaults: { verb: CREATE } }
+invoke: !ref send
+inputs: { verb: CREATE, lookup: true }
+---
+kind: Telo.Definition
+metadata: { name: Submit }
+extends: Telo.Operation
+inputType: { type: object, properties: { key: { type: string } } }
+schema: { type: object, properties: { url: { type: string } } }
+resources:
+  - { kind: Self.Request, metadata: { name: send } }
+invoke: !ref send
+inputs: { verb: CREATE, body: { q: 1 } }
+---
+# A template handing its caller's arguments on.
+kind: Telo.Definition
+metadata: { name: Relay }
+extends: Telo.Operation
+inputType: { type: object, properties: { verb: { type: string }, requestKey: { type: string } } }
+schema: { type: object, properties: { url: { type: string } } }
+resources:
+  - { kind: Self.Request, metadata: { name: send } }
+invoke: !ref send
+---
+kind: Telo.Definition
+metadata: { name: Fire }
+extends: Telo.Operation
+controllers: ["pkg:npm/acme"]
+schema: { type: object, properties: { handler: { x-telo-ref: { kind: Telo.Executable, use: detached, inputs: /inputs } }, inputs: { type: object, additionalProperties: true, default: {}, x-telo-eval: runtime } } }
+---
+kind: Telo.Definition
+metadata: { name: Unmarked }
+extends: Telo.Operation
+controllers: ["pkg:npm/acme"]
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Reading }
+extends: Telo.Service
+controllers: ["pkg:npm/acme"]
+schema: { type: object }
+status: { type: object, properties: { token: { type: string } } }
+---
+# A templated worker: its region and its unsafe call are both its body's.
+kind: Telo.Definition
+metadata: { name: Job }
+extends: Telo.Service
+schema: { type: object, properties: { url: { type: string } } }
+resources:
+  - { kind: Self.Post, metadata: { name: mail } }
+  - kind: Self.Worker
+    metadata: { name: worker }
+    invoke: !ref mail
+    inputs: { to: ada }
+run: !ref worker
+---
+kind: Telo.Definition
+metadata: { name: Wait }
+extends: Telo.Operation
+controllers: ["pkg:npm/acme"]
+schema:
+  type: object
+  properties: { topic: { type: string } }
+  x-telo-violates-zone: { noSuspend: a delivery may be days away }
+---
+# Says nothing about zones itself: the kind it extends does.
+kind: Telo.Definition
+metadata: { name: Approval }
+extends: Self.Wait
+schema: { type: object, properties: { desk: { type: string } } }
+base: { topic: !cel "self.desk" }
+---
+kind: Telo.Definition
+metadata: { name: Lock }
+extends: Telo.Operation
+controllers: ["pkg:npm/acme"]
+schema:
+  type: object
+  properties:
+    invoke:
+      x-telo-ref: { kind: Telo.Executable, use: call }
+      x-telo-provides-zone: { noSuspend: the lock lapses unrenewed }
+---
+# Registers a call made later, on its timer, with the arguments it writes.
+kind: Telo.Definition
+metadata: { name: Tick }
+extends: Telo.Service
+controllers: ["pkg:npm/acme"]
+schema:
+  type: object
+  properties:
+    inputs: { type: object, additionalProperties: true, default: {}, x-telo-eval: runtime }
+    invoke: { x-telo-ref: { kind: Telo.Executable, use: trigger.inbound, inputs: /inputs } }
+---
+# Hands its caller's arguments to a call made when its answer is drained.
+kind: Telo.Definition
+metadata: { name: Deferred }
+extends: Telo.Operation
+controllers: ["pkg:npm/acme"]
+inputType: { type: object, properties: { inputs: { type: object, x-telo-value-schema-from: /invoke/inputType } } }
+schema: { type: object, properties: { invoke: { x-telo-ref: { kind: Telo.Executable, use: trigger.consumer } } } }
+---
+# A one-shot task of steps, which opens no zone.
+kind: Telo.Definition
+metadata: { name: Batch }
+extends: Telo.Task
+controllers: ["pkg:npm/acme"]
+schema: { type: object, properties: { steps: { type: array, items: { $ref: "telo://manifest#/$defs/Step" } } } }
+---
+kind: Telo.Definition
+metadata: { name: Tx }
+extends: Telo.Operation
+controllers: ["pkg:npm/acme"]
+schema: { type: object, properties: { invoke: { x-telo-ref: { kind: Telo.Executable, use: call }, x-telo-provides-zone: true } } }
+---
+kind: Telo.Definition
+metadata: { name: Write }
+extends: Telo.Operation
+controllers: ["pkg:npm/acme"]
+schema: { type: object, x-telo-requires-zone: { zone: Self.Tx, reason: a write outside a transaction is lost } }
+---
+kind: Telo.Definition
+metadata: { name: Lossy }
+extends: Telo.Operation
+controllers: ["pkg:npm/acme"]
+schema: { type: object, x-telo-violates-zone: { replayed: a hint already sent is not recorded } }
+---
+# Marks the failure that sent nothing.
+kind: Telo.Abstract
+metadata: { name: Carrier }
+extends: Telo.Operation
+inputType:
+  type: object
+  required: [to]
+  properties:
+    to: { type: string }
+    sendKey: { type: [string, "null"], x-telo-idempotent-input: true }
+    preview: { type: boolean, x-telo-idempotent-input: { enum: [true] } }
+outputType: { type: object, properties: { id: { type: string } } }
+throws:
+  codes:
+    ERR_NOT_SENT: { retryable: true, description: nothing was sent }
+    ERR_UNKNOWN: { description: it may have been sent }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }
+---
+# Its own list replaces the parent's, whose mark stays.
+kind: Telo.Definition
+metadata: { name: Send }
+extends: Self.Carrier
+controllers: ["pkg:npm/acme"]
+throws: { codes: { ERR_NOT_SENT: { description: nothing was sent }, ERR_UNKNOWN: { description: it may have been sent } } }
+schema:
+  type: object
+  properties:
+    link: { x-telo-ref: { kind: Self.Link, use: dependency } }
+    oldLink: { x-telo-ref: { kind: Self.OldLink, use: dependency } }
+    retry: { $ref: "telo://manifest#/$defs/RetryPolicy", x-telo-retry-for: { honorsRetryable: { unless: /retryOn } } }
+    retries: { $ref: "telo://manifest#/$defs/RetryAttempts", x-telo-retry-for: { honorsRetryable: true } }
+    retryOn: { type: array, items: { type: string } }
+---
+kind: Telo.Definition
+metadata: { name: Link }
+extends: Telo.Provider
+controllers: ["pkg:npm/acme"]
+schema: { type: object, properties: { retry: { $ref: "telo://manifest#/$defs/RetryPolicy", x-telo-retry-for: { honorsRetryable: true } } } }
+---
+kind: Telo.Definition
+metadata: { name: OldLink }
+extends: Telo.Provider
+controllers: ["pkg:npm/acme"]
+schema: { type: object, properties: { retry: { $ref: "telo://manifest#/$defs/RetryPolicy" } } }
+---
+# A template speaking for the unmarked call its body makes.
+kind: Telo.Definition
+metadata: { name: Dispatch }
+extends: Self.Carrier
+schema: { type: object, properties: { url: { type: string } } }
+resources:
+  - { kind: Self.Request, metadata: { name: send }, defaults: { verb: CREATE } }
+invoke: !ref send
+inputs: { verb: CREATE, body: { q: 1 } }
+---
+# A guard recording its key in the caller's zone.
+kind: Telo.Definition
+metadata: { name: Joined }
+extends: Self.Once
+controllers: ["pkg:npm/acme"]
+schema: { type: object, x-telo-requires-zone: { key: /ledger, attributes: [atomic], reason: the key would be recorded apart }, properties: { ledger: { x-telo-ref: { kind: Self.Client, use: dependency } } } }
+---
+# The zone it runs in, keyed on what the caller writes.
+kind: Telo.Definition
+metadata: { name: Ledger }
+extends: Telo.Operation
+controllers: ["pkg:npm/acme"]
+schema:
+  type: object
+  properties:
+    key: { x-telo-ref: { kind: Self.Client, use: dependency } }
+    steps:
+      type: array
+      items: { $ref: "telo://manifest#/$defs/Step" }
+      x-telo-provides-zone: { key: /key, atomic: a failure discards the writes, noSuspend: the scope holds a connection }
+---
+# A worker whose loop stops once an attempt may have taken effect.
+kind: Telo.Definition
+metadata: { name: Courteous }
+extends: Self.Worker
+controllers: ["pkg:npm/acme"]
+schema:
+  type: object
+  properties:
+    retry: { $ref: "telo://manifest#/$defs/RetryPolicy", x-telo-retry-for: { slot: /invoke, honorsRetryable: true } }
+---
+kind: Telo.JsonSchema
+metadata: { name: RequestKey }
+schema: { type: string, minLength: 1, x-telo-idempotent-input: true }
+---
+kind: Telo.JsonSchema
+metadata: { name: ShapedInputs }
+schema: { type: object, properties: { requestKey: { $ref: "telo://Self/RequestKey" } } }
+---
+# Its whole contract is a shape, whose member is another.
+kind: Telo.Definition
+metadata: { name: Shaped }
+extends: Telo.Operation
+controllers: ["pkg:npm/acme"]
+inputType: !ref ShapedInputs
+schema: { type: object, x-telo-violates-zone: { repeated: a transmitted request may have taken effect } }

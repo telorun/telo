@@ -1,0 +1,16 @@
+# The same sends without a retry.
+kind: Telo.Application
+metadata: { name: MailSentOnce }
+imports: { Mail: ../../.. }
+secrets: { smtpPassword: { env: SMTP_PASSWORD, type: string } }
+targets:
+  - invoke:
+      kind: Mail.Smtp
+      host: smtp.example.com
+      starttls: require
+      auth: { user: mailer, pass: !cel "secrets.smtpPassword" }
+      from: { name: Example, address: no-reply@example.com }
+    inputs: { to: ada@example.com, subject: Welcome, text: Hello }
+  - invoke: { kind: Mail.Capture }
+    inputs: { to: ada@example.com, subject: Welcome, text: Hello }
+    retry: { attempts: 0 }

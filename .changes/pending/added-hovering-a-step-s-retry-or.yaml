@@ -1,0 +1,4 @@
+units:
+  packages/ide-support: Added
+body: Hovering a step's `retry:` or a retry policy tied to a slot lists the failures it
+  repeats and the calls that are withheld.

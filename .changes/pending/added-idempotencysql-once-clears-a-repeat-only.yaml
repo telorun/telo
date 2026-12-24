@@ -1,0 +1,4 @@
+units:
+  modules/idempotency-sql: Added
+body: "`IdempotencySql.Once` clears a repeat only with a stable `key`, and `telo check`
+  says a failed body or a rolled-back transaction frees the key."

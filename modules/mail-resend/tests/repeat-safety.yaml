@@ -1,0 +1,23 @@
+kind: Telo.Application
+metadata:
+  name: MailResendRepeatSafetyTest
+  version: 1.0.0
+  description: >-
+    A send through the Resend transport is accepted under its own step's `retry:`, and
+    under any retry once it carries an idempotency key.
+imports: { Assert: ../../assert }
+targets:
+  - !ref retried
+  - !ref retriedSequence
+---
+kind: Assert.Manifest
+metadata: { name: retried }
+source: ./__fixtures__/repeat-safety/retried.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: retriedSequence }
+source: ./__fixtures__/repeat-safety/retried-sequence.yaml
+expect:
+  errors:
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: write a stable value at `idempotencyKey` }

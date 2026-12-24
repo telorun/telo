@@ -16,6 +16,8 @@ export interface RemoteRequest {
   path: string;
   query?: [string, string][];
   body?: unknown;
+  /** Whether a POST may be repeated without changing more than one does. */
+  idempotent?: boolean;
 }
 
 /** The HTTP calls of one remote manager, sent through its client. */
@@ -52,6 +54,7 @@ export class RemoteCall {
           method: request.method,
           headers: { accept: "application/json" },
           ...(request.body === undefined ? {} : { body: request.body as object }),
+          ...(request.idempotent ? { idempotent: true } : {}),
           responseType: "text",
         },
         { throwOnHttpError: false },

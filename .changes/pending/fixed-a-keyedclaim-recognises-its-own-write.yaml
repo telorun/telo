@@ -1,0 +1,4 @@
+units:
+  modules/kv-store: Fixed
+body: A `KeyedClaim` recognises its own write when the store's client sent it twice, so
+  a claim it took is no longer answered `held`, nor a recorded result a lost claim.

@@ -1,0 +1,244 @@
+kind: Telo.Application
+metadata:
+  name: IdempotencyOnceStoreFailuresTest
+  version: 1.0.0
+  description: >-
+    A guard whose store fails while its key is freed or its result recorded: the caller
+    hears what the body did, and the next call through the same guard finishes what the
+    store did not confirm before it claims the key. A guard that did not make that claim
+    still finds the key in flight.
+logging: { sinks: [!ref log] }
+imports:
+  Idempotency: ../
+  FailingStore: ./__fixtures__/failing-store
+  CapturedLog: ./__fixtures__/captured-log
+  KvStoreMemory: ../../kv-store-memory
+  Mail: ../../mail
+  SmtpServer: ../../mail/tests/__fixtures__/smtp-server
+  Assert: ../../assert
+targets:
+  - !ref test
+  - !ref bodyRanOnce
+---
+kind: CapturedLog.Sink
+metadata: { name: log }
+---
+kind: SmtpServer.Server
+metadata: { name: server }
+---
+kind: Mail.Smtp
+metadata: { name: mail }
+host: 127.0.0.1
+port: !cel "resources.server.status.port"
+starttls: never
+from: no-reply@example.com
+timeout: 10s
+---
+kind: SmtpServer.Script
+metadata: { name: script }
+server: !ref server
+---
+kind: SmtpServer.Received
+metadata: { name: received }
+server: !ref server
+---
+kind: Idempotency.Once
+metadata: { name: releasedLate }
+store: { kind: FailingStore.Store, store: { kind: KvStoreMemory.Store }, failedReleases: 1 }
+claimTtl: 30s
+ttl: 60s
+invoke: !ref mail
+---
+kind: Idempotency.Once
+metadata: { name: releasedUnreported }
+store: { kind: FailingStore.Store, store: { kind: KvStoreMemory.Store }, unreportedReleases: 1 }
+claimTtl: 30s
+ttl: 60s
+invoke: !ref mail
+---
+kind: Idempotency.Once
+metadata: { name: unrepeated }
+store: { kind: FailingStore.Store, store: { kind: KvStoreMemory.Store }, failedReleases: 1 }
+claimTtl: 30s
+ttl: 60s
+invoke: !ref mail
+---
+kind: Idempotency.Once
+metadata: { name: unknownSend }
+store: { kind: FailingStore.Store, store: { kind: KvStoreMemory.Store }, failedReleases: 1 }
+claimTtl: 30s
+ttl: 60s
+invoke: !ref mail
+---
+kind: Idempotency.Once
+metadata: { name: neverReleased }
+store: { kind: FailingStore.Store, store: { kind: KvStoreMemory.Store }, failedReleases: 100 }
+claimTtl: 30s
+ttl: 60s
+invoke: !ref mail
+---
+kind: Idempotency.Once
+metadata: { name: claimedUnreported }
+store: { kind: FailingStore.Store, store: { kind: KvStoreMemory.Store }, unreportedClaims: 1 }
+claimTtl: 30s
+ttl: 60s
+invoke: !ref mail
+---
+kind: Telo.Value
+metadata: { name: receipt }
+value: { receipt: 7 }
+---
+kind: Idempotency.Once
+metadata: { name: settledLate }
+store: { kind: FailingStore.Store, store: { kind: KvStoreMemory.Store }, failedSettlements: 1 }
+claimTtl: 30s
+ttl: 60s
+invoke: !ref receipt
+---
+kind: FailingStore.Store
+metadata: { name: sharedStore }
+store: { kind: KvStoreMemory.Store }
+failedReleases: 1
+---
+kind: Idempotency.Once
+metadata: { name: firstGuard }
+store: !ref sharedStore
+claimTtl: 30s
+ttl: 60s
+invoke: !ref mail
+---
+kind: Idempotency.Once
+metadata: { name: secondGuard }
+store: !ref sharedStore
+claimTtl: 30s
+ttl: 60s
+invoke: !ref mail
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: refuseLate, invoke: !ref script, inputs: { failures: [{ at: recipient, reply: 451 try later }] } }
+  - name: releasedLate
+    invoke: !ref releasedLate
+    inputs: { key: released-late, inputs: { to: ada@example.com, subject: Hi, text: Hi } }
+    retry: { attempts: 3, initialDelay: 1ms, jitter: none }
+  - { name: afterReleasedLate, invoke: !ref received }
+
+  - { name: refuseUnreported, invoke: !ref script, inputs: { failures: [{ at: recipient, reply: 451 try later }] } }
+  - name: releasedUnreported
+    invoke: !ref releasedUnreported
+    inputs: { key: released-unreported, inputs: { to: ada@example.com, subject: Hi, text: Hi } }
+    retry: { attempts: 3, initialDelay: 1ms, jitter: none }
+  - { name: afterReleasedUnreported, invoke: !ref received }
+
+  - { name: refuseUnrepeated, invoke: !ref script, inputs: { failures: [{ at: recipient, reply: 451 try later }] } }
+  - name: unrepeated
+    try:
+      - name: sendUnrepeated
+        invoke: !ref unrepeated
+        inputs: { key: unrepeated, inputs: { to: ada@example.com, subject: Hi, text: Hi } }
+        retry: { attempts: 0 }
+      - { name: sentUnrepeated, throw: { code: TEST_FAILED, message: a refused send was reported sent } }
+    catch:
+      - { name: unrepeatedError, value: !cel "error.code" }
+
+  - { name: loseReply, invoke: !ref script, inputs: { failures: [{ at: end }] } }
+  - name: unknownSend
+    try:
+      - name: sendUnknown
+        invoke: !ref unknownSend
+        inputs: { key: unknown, inputs: { to: ada@example.com, subject: Hi, text: Hi } }
+        retry: { attempts: 3, initialDelay: 1ms, jitter: none }
+      - { name: sentUnknown, throw: { code: TEST_FAILED, message: a message with no final reply was reported sent } }
+    catch:
+      - { name: unknownError, value: !cel "error.code" }
+  - { name: afterUnknown, invoke: !ref received }
+
+  - { name: refuseNever, invoke: !ref script, inputs: { failures: [{ at: recipient, reply: 451 try later }] } }
+  - name: neverReleased
+    try:
+      - name: sendNever
+        invoke: !ref neverReleased
+        inputs: { key: never-released, inputs: { to: ada@example.com, subject: Hi, text: Hi } }
+        retry: { attempts: 3, initialDelay: 1ms, jitter: none }
+      - { name: sentNever, throw: { code: TEST_FAILED, message: an unsent message was reported settled } }
+    catch:
+      - { name: neverError, value: !cel "error.code" }
+  - { name: afterNever, invoke: !ref received }
+
+  - { name: acceptClaimed, invoke: !ref script, inputs: { failures: [] } }
+  - name: claimedUnreported
+    invoke: !ref claimedUnreported
+    inputs: { key: claimed-unreported, inputs: { to: ada@example.com, subject: Hi, text: Hi } }
+    retry: { attempts: 3, initialDelay: 1ms, jitter: none }
+  - { name: afterClaimed, invoke: !ref received }
+
+  - name: settledLate
+    invoke: !ref settledLate
+    inputs: { key: settled-late }
+    retry: { attempts: 3, initialDelay: 1ms, jitter: none }
+
+  - { name: refuseFirst, invoke: !ref script, inputs: { failures: [{ at: recipient, reply: 451 try later }] } }
+  - name: firstGuard
+    try:
+      - name: sendFirst
+        invoke: !ref firstGuard
+        inputs: { key: shared, inputs: { to: ada@example.com, subject: Hi, text: Hi } }
+      - { name: sentFirst, throw: { code: TEST_FAILED, message: a refused send was reported sent } }
+    catch:
+      - { name: firstError, value: !cel "error.code" }
+  - name: secondGuard
+    invoke: !ref secondGuard
+    inputs: { key: shared, inputs: { to: ada@example.com, subject: Hi, text: Hi } }
+  - name: firstGuardAgain
+    invoke: !ref firstGuard
+    inputs: { key: shared, inputs: { to: ada@example.com, subject: Hi, text: Hi } }
+
+  - { name: logged, invoke: { kind: CapturedLog.Read, sink: !ref log } }
+  - name: assertOutcomes
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        releasedLate: { state: !cel "steps.releasedLate.result.state", taken: !cel "steps.afterReleasedLate.result.taken" }
+        releasedUnreported: { state: !cel "steps.releasedUnreported.result.state", taken: !cel "steps.afterReleasedUnreported.result.taken" }
+        unrepeated: !cel "steps.unrepeatedError.result"
+        unknown: { code: !cel "steps.unknownError.result", messages: !cel "steps.afterUnknown.result.messages" }
+        neverReleased: { code: !cel "steps.neverError.result", messages: !cel "steps.afterNever.result.messages" }
+        claimedUnreported: { state: !cel "steps.claimedUnreported.result.state", messages: !cel "steps.afterClaimed.result.messages" }
+        settledLate: !cel "steps.settledLate.result"
+        shared:
+          first: !cel "steps.firstError.result"
+          second: !cel "steps.secondGuard.result.state"
+          firstAgain: !cel "steps.firstGuardAgain.result.state"
+      expected:
+        releasedLate: { state: fresh, taken: 1 }
+        releasedUnreported: { state: fresh, taken: 1 }
+        unrepeated: ERR_MAIL_NOT_SENT
+        unknown: { code: ERR_MAIL_UNAVAILABLE, messages: 1 }
+        neverReleased: { code: ERR_STORE_DOWN, messages: 0 }
+        claimedUnreported: { state: fresh, messages: 1 }
+        settledLate: { executed: false, state: replayed, result: { receipt: 7 } }
+        shared: { first: ERR_MAIL_NOT_SENT, second: in-flight, firstAgain: fresh }
+  - name: assertWarnings
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        steps.logged.result.warnings.map(w, {
+          'of': w.eventName != null ? w.eventName : w.message.contains('could not be freed') ? 'release' : 'record',
+          'key': w.attributes[?'idempotency.key'].orValue(''),
+          'after': w.attributes[?'error.type'].orValue('')
+        })
+      expected:
+        - { of: release, key: released-late, after: ERR_MAIL_NOT_SENT }
+        - { of: release, key: released-unreported, after: ERR_MAIL_NOT_SENT }
+        - { of: release, key: unrepeated, after: ERR_MAIL_NOT_SENT }
+        - { of: release, key: unknown, after: ERR_MAIL_UNAVAILABLE }
+        - { of: telo.retry.withheld, key: "", after: ERR_MAIL_UNAVAILABLE }
+        - { of: release, key: never-released, after: ERR_MAIL_NOT_SENT }
+        - { of: record, key: settled-late, after: "" }
+        - { of: release, key: shared, after: ERR_MAIL_NOT_SENT }
+---
+kind: Assert.Events
+metadata: { name: bodyRanOnce }
+filter: [{ type: receipt.Invoked }]
+expect: [{ event: receipt.Invoked, times: 1 }]

@@ -1,0 +1,12 @@
+# A mark that is neither `true` nor a list of values.
+kind: Telo.Application
+metadata: { name: RepeatMalformedMark, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Charge, description: Takes a payment. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds/repeat-kinds.mjs#Charge]
+inputType:
+  type: object
+  properties: { mode: { type: string, x-telo-idempotent-input: { enum: TEST } } }
+schema: { type: object, additionalProperties: false }

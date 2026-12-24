@@ -1,0 +1,13 @@
+# The same send inside a retried sequence.
+kind: Telo.Application
+metadata: { name: SmsRetriedSequence }
+imports: { Sms: ../../.. }
+targets:
+  - name: signIn
+    retry: { attempts: 3 }
+    invoke:
+      kind: Telo.Sequence
+      steps:
+        - name: code
+          invoke: { kind: Sms.Capture }
+          inputs: { to: "+15551234567", text: Your code is 123456 }

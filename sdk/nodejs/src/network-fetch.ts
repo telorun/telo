@@ -7,11 +7,16 @@ import { InvokeError } from "./invoke-error.js";
  *  interprets itself. */
 export const ERR_NETWORK_UNREACHABLE = "ERR_NETWORK_UNREACHABLE";
 
+/** Raised when a connection failed once the request may have been sent, or in a way
+ *  that does not prove it was not. The outcome on the peer is unknown. Only
+ *  {@link networkFailure} raises it. */
+export const ERR_NETWORK_CONNECTION_LOST = "ERR_NETWORK_CONNECTION_LOST";
+
 /** Raised when a request's own timeout elapsed — connecting, waiting or reading the
  *  body. The outcome on the peer is unknown: it may have acted on the request. */
 export const ERR_NETWORK_TIMEOUT = "ERR_NETWORK_TIMEOUT";
 
-/** Why a request never reached the peer, in terms no platform spells differently. */
+/** Why a connection failed, in terms no platform spells differently. */
 export type NetworkFailureReason =
   | "name-resolution"
   | "connection-refused"
@@ -168,6 +173,82 @@ export function networkUnreachable(
   url: string,
   context: { operation: string; resource?: string; setting?: string },
 ): InvokeError {
+  return transportError(ERR_NETWORK_UNREACHABLE, err, url, context);
+}
+
+/** Codes that name the moment on their own: the name, or connecting. Bun's `fetch`
+ *  reports a refused connection with no `syscall`, and raises the code for no other. */
+const CONNECTING_CODES: ReadonlySet<string> = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "UND_ERR_CONNECT_TIMEOUT"]);
+
+/** The client's own refusals of a server's certificate, made before it sends
+ *  anything. A server's refusal of the client's is an alert, and has other codes. */
+const CERTIFICATE_REFUSAL_CODES: ReadonlySet<string> = new Set([
+  "CERT_CHAIN_TOO_LONG",
+  "CERT_HAS_EXPIRED",
+  "CERT_NOT_YET_VALID",
+  "CERT_REJECTED",
+  "CERT_REVOKED",
+  "CERT_SIGNATURE_FAILURE",
+  "CERT_UNTRUSTED",
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+  "HOSTNAME_MISMATCH",
+  "INVALID_CA",
+  "INVALID_PURPOSE",
+  "PATH_LENGTH_EXCEEDED",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_GET_ISSUER_CERT",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+]);
+
+/**
+ * Whether a failure proves that nothing was sent: it arose while resolving the
+ * name, while connecting, or from the client's own check of the certificate.
+ * Judged by what was happening, since one code names several moments (a reset
+ * while connecting and one while reading), and false for a failure that cannot
+ * be placed.
+ */
+function failedBeforeSending(err: unknown): boolean {
+  let current: unknown = err;
+  for (let depth = 0; current && depth < 5; depth++) {
+    const { code, syscall, errors, cause } = current as { code?: unknown; syscall?: unknown; errors?: unknown; cause?: unknown };
+    if (typeof code === "string") {
+      if (typeof syscall === "string") return syscall === "connect" || syscall.startsWith("getaddrinfo");
+      // Every address of a name was tried, and each has its own failure.
+      if (Array.isArray(errors) && errors.length > 0) return errors.every(failedBeforeSending);
+      return CONNECTING_CODES.has(code) || CERTIFICATE_REFUSAL_CODES.has(code);
+    }
+    current = cause;
+  }
+  return false;
+}
+
+/**
+ * The {@link InvokeError} a connection failure is raised as where the caller
+ * tells a request that was never sent from one that may have been:
+ * `ERR_NETWORK_UNREACHABLE` when the failure proves that nothing was sent, else
+ * `ERR_NETWORK_CONNECTION_LOST`, both carrying {@link NetworkErrorData}.
+ *
+ * @param context.mayHaveBeenSent An earlier part of the same call — a redirect
+ *   hop, an attempt — may already have reached a peer, so no failure of a later
+ *   part proves that the call did nothing.
+ */
+export function networkFailure(
+  err: unknown,
+  url: string,
+  context: { operation: string; resource?: string; setting?: string; mayHaveBeenSent?: boolean },
+): InvokeError {
+  const unsent = !context.mayHaveBeenSent && failedBeforeSending(err);
+  return transportError(unsent ? ERR_NETWORK_UNREACHABLE : ERR_NETWORK_CONNECTION_LOST, err, url, context);
+}
+
+function transportError(
+  raised: typeof ERR_NETWORK_UNREACHABLE | typeof ERR_NETWORK_CONNECTION_LOST,
+  err: unknown,
+  url: string,
+  context: { operation: string; resource?: string; setting?: string },
+): InvokeError {
   const code = networkCauseCode(err) ?? "UNKNOWN";
   let host = url;
   let port: number | undefined;
@@ -203,12 +284,14 @@ export function networkUnreachable(
     ? ` Check \`${context.setting}\`${context.resource ? ` on resource '${context.resource}'` : ""}.`
     : "";
 
+  const lost = raised === ERR_NETWORK_CONNECTION_LOST;
   const message =
-    `${context.operation} failed: cannot reach ${url} — ${code}: ${because}.${fix}`;
+    `${context.operation} failed: ${lost ? "no complete answer from" : "cannot reach"} ${url} — ${code}: ${because}.` +
+    `${lost ? " Whether a peer acted on the request is unknown." : ""}${fix}`;
 
   // The wrapped error stays reachable as `cause`: the code mapping is a
   // convenience, never a reason to destroy what was actually thrown.
-  return new InvokeError(ERR_NETWORK_UNREACHABLE, message, data, { cause: err });
+  return new InvokeError(raised, message, data, { cause: err });
 }
 
 /**

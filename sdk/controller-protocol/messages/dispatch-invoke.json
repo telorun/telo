@@ -60,6 +60,11 @@
             "type": "string",
             "minLength": 1
           },
+          "attempt": {
+            "description": "The attempt this context runs under, as the opaque id Attempt.Open answered: inherited by every context derived from this one, so a controller forwards it by forwarding its context. The kernel hands a kind that marks codes `retryable` a context without it, and detached work starts with none.",
+            "type": "string",
+            "minLength": 1
+          },
           "inputsAt": {
             "description": "Where the caller wrote this dispatch's inputs: an RFC 6901 pointer into the calling resource's own declaration. Per dispatch: the kernel hands the target a context without it.",
             "type": "string",

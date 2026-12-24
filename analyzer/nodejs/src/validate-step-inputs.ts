@@ -7,7 +7,6 @@ import { resolveReference, scopeReadAt, type ReferenceName } from "./scoped-name
 import type { DefinitionLookup } from "./definition-registry.js";
 import { analyzerContractScope, resolveContract } from "./invocation-contract.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
-import { gatherPropertySchemas } from "./schema-walk.js";
 import { holderInputNames } from "./ref-slot.js";
 import { restInputsLiveMember, restInputsLiveMessage } from "./rest-inputs-slot.js";
 import { schemaAtTypePath } from "./type-path.js";
@@ -26,12 +25,13 @@ import {
 import { valueTypeRefusalCode } from "./schema-error-report.js";
 import { plainChainOf } from "@telorun/templating";
 import { isLiveSlot } from "@telorun/sdk";
-import { manifestFragmentOf } from "./manifest-schemas.js";
 import { isGeneratedDeclaration } from "./generated-name.js";
 import { holderPassedNames, type SlotHolderInputs, type CallSite, type DerivedSlotContext } from "./derived-slots.js";
 import { printedKindOf } from "./kind-spelling.js";
 import { kindRole } from "./extends-resolution.js";
 import { entryPointOf } from "./role-roster.js";
+import { isResolvedReference } from "./resolved-reference.js";
+import { dependencySitesOf, retriesInForce, type RetryHolder, type RetryInForce } from "./retry-budget.js";
 import { knownValueProblems, knownValuesHost, VALUE_UNKNOWN } from "./known-values.js";
 import { renderValuePath, type ValuePath } from "./value-schema-walk.js";
 
@@ -261,10 +261,21 @@ export function checkCallSite(
           const slotSchema = (contract.schema.properties as Record<string, any> | undefined)?.[inputName];
           if (!produced || !slotSchema || !isLiveSlot(produced)) return;
           const retry = declaredRetry(
-            site.step!.value,
-            site.step!.schema,
-            invokedManifest,
-            defs.effectiveSchemaOf(invokedDefinition) as Record<string, any> | undefined,
+            { value: site.step!.value, schema: site.step!.schema },
+            { value: invokedManifest, schema: defs.effectiveSchemaOf(invokedDefinition) as Record<string, any> | undefined },
+            function* () {
+              if (!invokedManifest) return;
+              const module = (invokedManifest.metadata as { module?: string } | undefined)?.module;
+              const from = callSiteContext(invokedManifest, types, defs, aliases, scopes, conditions);
+              for (const { data, path } of dependencySitesOf(
+                defs.referenceSites(invokedManifest as ResourceManifest, aliases, scopes.aliasesByModule),
+              )) {
+                const value = isResolvedReference(data) ? from.resolveTarget(data, path) : undefined;
+                if (!value) continue;
+                const definition = contractScope.resolveIn(value.kind as string, (value.metadata as { module?: string } | undefined)?.module ?? module);
+                yield { value, schema: defs.effectiveSchemaOf(definition) as Record<string, any> | undefined, slot: path };
+              }
+            },
           );
           if (retry === undefined) return;
           out.push({
@@ -272,9 +283,9 @@ export function checkCallSite(
             targetLabel,
             message:
               `'${inputName}' is a live value, which is consumed by reading and so exists ` +
-              `once — but ${retry} re-attempts the dispatch, and a re-attempt would pass ` +
+              `once — but ${retry.where} re-attempts the dispatch, and a re-attempt would pass ` +
               `nothing. Collect it to a value first, or chunk the work so each attempt ` +
-              `carries its own replayable piece.`,
+              `carries its own replayable piece${retry.optOut ? `, or write \`${retry.optOut}\` on the target to send it once` : ""}.`,
             code: "LIVE_VALUE_RETRIED",
           });
         });
@@ -417,67 +428,29 @@ function holderInputIssues(
  * Where a re-attempt is declared for this dispatch, described for a diagnostic,
  * or undefined when none is.
  *
- * A field declares one when its schema was expanded from a shared retry fragment
- * — the shape the author pointed at, rather than a marker they had to remember to
- * write beside it. Which fragment also says WHERE the budget is, so the two
- * spellings a kind may carry (a policy object, or the deprecated bare count) need
- * no guessing between them and no rule about which one wins.
- *
- * Two sites are consulted because there are two real ones: the STEP's own policy
- * — `retry` on the kernel-owned dispatch site — and the TARGET's, a field on an
- * arbitrary kind, because a request kind re-attempts inside its own `invoke()`
- * where only it can tell a 429 from a 500. A live value is equally doomed by
- * either. EVERY retry-bearing field at a site is checked, not the first, since
- * a request kind carries both spellings and property order must not decide which
- * is seen.
+ * The STEP's own policy — `retry` on the kernel-owned dispatch site — is
+ * consulted, and the TARGET's, a field on an arbitrary kind, because a request
+ * kind re-attempts inside its own `invoke()` where only it can tell a 429 from a
+ * 500 — or, where the target writes none, the same field of what it sends
+ * through. A live value is equally doomed by each. Which fields declare one, and
+ * which holds, is `retry-budget.ts`'s.
  *
  * Only a STATICALLY KNOWN non-zero budget counts. An `attempts` written as CEL
  * says nothing here, and guessing would report a conflict against a manifest that
  * may never retry — the same posture the `use` case-map selector takes.
  */
 function declaredRetry(
-  step: Record<string, any>,
-  stepItemSchema: Record<string, any> | undefined,
-  invokedManifest: Record<string, any> | undefined,
-  invokedSchema: Record<string, any> | undefined,
-): string | undefined {
-  for (const [field, budget] of retryFields(stepItemSchema)) {
-    if (budget(step?.[field]) > 0) return `the step's \`${field}\``;
-  }
-  for (const [field, budget] of retryFields(invokedSchema as Record<string, any>)) {
-    if (budget(invokedManifest?.[field]) > 0) return `the target's \`${field}\``;
-  }
-  return undefined;
-}
-
-/** How each shared retry fragment carries its budget. Keyed on fragment name —
- *  the analyzer's own built-ins, never a module's kind — so a kind that adopts a
- *  shape is covered without naming it here. */
-const RETRY_BUDGET: Record<string, (value: unknown) => number> = {
-  RetryPolicy: (value) => {
-    if (!value || typeof value !== "object") return 0;
-    const attempts = (value as Record<string, unknown>).attempts;
-    return typeof attempts === "number" ? attempts : 0;
-  },
-  RetryAttempts: (value) => (typeof value === "number" ? value : 0),
-};
-
-/** The fields of a kind's `schema` declaring a re-attempt of its dispatch: what
- *  a call to an instance of it reads of the instance beside its contract. */
-export function retryFieldsOf(schema: Record<string, any> | undefined): string[] {
-  return retryFields(schema).map(([field]) => field);
-}
-
-/** Every property of `schema` whose shape came from a retry fragment, paired with
- *  the reader for that fragment's budget. */
-function retryFields(
-  schema: Record<string, any> | undefined,
-): Array<[string, (value: unknown) => number]> {
-  if (!schema) return [];
-  const out: Array<[string, (value: unknown) => number]> = [];
-  for (const [key, sub] of gatherPropertySchemas(schema)) {
-    const budget = RETRY_BUDGET[manifestFragmentOf(sub) ?? ""];
-    if (budget) out.push([key, budget]);
-  }
-  return out;
+  step: RetryHolder,
+  target: RetryHolder,
+  dependencies: () => Iterable<RetryHolder & { readonly slot: string }>,
+): { readonly where: string; readonly optOut?: string } | undefined {
+  const retrying = (found: readonly RetryInForce[]) => found.find(({ budget }) => typeof budget === "number" && budget > 0);
+  const onStep = retrying(retriesInForce(step));
+  if (onStep) return { where: `the step's \`${onStep.field.name}\`` };
+  const inside = retrying(retriesInForce(target, dependencies));
+  if (!inside) return undefined;
+  const { field, slot } = inside;
+  if (slot === undefined) return { where: `the target's \`${field.name}\`` };
+  const none = field.budgetAt.reduceRight((value, key) => `{ ${key}: ${value} }`, "0");
+  return { where: `the ${slot}'s \`${field.name}\``, optOut: `${field.name}: ${none}` };
 }

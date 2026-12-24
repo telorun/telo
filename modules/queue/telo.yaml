@@ -13,7 +13,7 @@ metadata:
     delayed delivery and dead-lettering, so work survives crashes and restarts.
     Delivery is at-least-once; messages can be deduplicated, looked up,
     cancelled and requeued by id, and handled in order per group.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.147.0" }
     reason: A worker's polls, waits and timeouts run on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
@@ -126,6 +126,7 @@ schema:
         repeating an id stores nothing.
       type: string
       minLength: 1
+      x-telo-idempotent-input: true
       maxLength: 128
       pattern: "^[!-~]+$"
     after:
@@ -231,6 +232,8 @@ schema:
   type: object
   additionalProperties: false
   required: [queue]
+  x-telo-violates-zone:
+    repeated: a message already stored is delivered to a consumer again by a repeat, unless an id lets the queue drop it
   properties:
     queue:
       title: Queue
@@ -347,9 +350,11 @@ inputType:
             id:
               title: Id
               description: >-
-                The message's id. Omitted, a fresh id is minted.
+                The message's id. Omitted, a fresh id is minted; a repeated id stores
+                nothing on an addressable queue.
               type: string
               minLength: 1
+              x-telo-idempotent-input: true
               maxLength: 128
               pattern: "^[!-~]+$"
             after:
@@ -387,6 +392,8 @@ schema:
   type: object
   additionalProperties: false
   required: [queue]
+  x-telo-violates-zone:
+    repeated: a message already stored is delivered to a consumer again by a repeat, unless an id lets the queue drop it
   properties:
     queue:
       title: Queue
@@ -434,6 +441,10 @@ schema:
           the lease is renewed only while this process runs the handler, so a
           handler that parked would resume after the message was redelivered to
           another consumer
+        repeated: >-
+          a lease that lapses mid-handler, a shutdown or a lost lease hands the
+          message to another consumer after the handler's effects may already have
+          happened
     inputs:
       title: Inputs
       description: >-
@@ -506,12 +517,16 @@ schema:
       description: >-
         How a failed attempt is re-attempted: `attempts` re-attempts after the
         first, each made visible again after the backoff, or after the duration
-        `retryAfter` yields. A code in `nonRetryable`, a contract violation or
-        an exhausted budget dead-letters the message.
+        `retryAfter` yields. A code in `nonRetryable`, a contract violation, an
+        exhausted budget or a failure after a send that may have gone out, with
+        no guard completed around it, dead-letters the message under that failure.
+        `telo check` refuses an unguarded send inside a sequence here;
+        `attempts: 0` turns retrying off.
       $ref: telo://manifest#/$defs/RetryPolicy
       required: [attempts]
       x-telo-retry-for:
         slot: /invoke
+        honorsRetryable: true
         codes:
           ERR_QUEUE_TIMEOUT:
             description: An attempt ran longer than the worker's `timeout` and was cancelled.
@@ -521,8 +536,9 @@ schema:
       title: On dead
       description: >-
         What runs before a message is marked dead, at least once: a message is
-        marked dead only after this returned. `message` is null when the stored
-        body no longer has the queue's `messageType`.
+        marked dead once this returned. A failed run is repeated, unless something
+        it sent may have gone out with no guard completed around it: the message
+        is then marked dead. `message` is null when the stored body no longer has the queue's `messageType`.
       type: object
       additionalProperties: false
       required: [invoke]
@@ -553,6 +569,11 @@ schema:
               the lease is renewed only while this process runs the handler, so
               a handler that parked would resume after the message was
               redelivered to another consumer
+            repeated: >-
+              a handler that failed is run again, and a lease that lapses
+              mid-handler, a shutdown or a lost lease hands the message to
+              another consumer after the handler's effects may already have
+              happened
         inputs:
           title: Inputs
           description: The handler's inputs, evaluated over `message`, `delivery` and `error`.

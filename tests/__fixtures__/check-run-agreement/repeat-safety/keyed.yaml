@@ -1,0 +1,8 @@
+# The same retry over a charge that carries its key.
+kind: Telo.Application
+metadata: { name: RepeatKeyed, version: 1.0.0 }
+imports: { Kinds: ./kinds }
+targets:
+  - invoke: { kind: Kinds.Charge }
+    inputs: { key: order-77, amount: 5 }
+    retry: { attempts: 3, initialDelay: 1ms, jitter: none }

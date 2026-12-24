@@ -38,8 +38,10 @@ export interface ManagerConfig {
 /** How long a dispatcher holds a group it flushes, and a delivery it sends. */
 export const GROUP_LEASE_MS = 30_000;
 export const DELIVERY_LEASE_MS = 120_000;
-/** A notification is tried this many times before it is given up. */
+/** A notification is handed over at most this many times, a claim that lapsed unsettled included. */
 export const MAX_DELIVERY_ATTEMPTS = 8;
+/** The last claim allowed lapsed before its outcome was recorded; the notification is not handed over again. */
+export const DELIVERY_LEASE_EXPIRED = "ERR_DELIVERY_LEASE_EXPIRED";
 
 /** The wait before the next attempt after `attempt` failed: 0.5 s doubling, at most 5 min. */
 export function retryDelayMs(attempt: number): number {
@@ -526,12 +528,16 @@ export class StoredManager implements AlertingManager, NotificationLog {
   async attemptDelivery(delivery: ClaimedDelivery, ctx: InvokeContext): Promise<{ entry: StoredNotification | undefined; outcome: DeliveryOutcome }> {
     const [entry] = await this.store.transaction(undefined, (tx) => tx.notifications({ ids: [delivery.id], limit: 1 }), ctx);
     if (!entry) return { entry, outcome: { ok: false, terminal: true, error: { code: "ERR_NOTIFICATION_MISSING", message: `notification ${delivery.id} is no longer kept` } } };
+    if (delivery.attempt > MAX_DELIVERY_ATTEMPTS) {
+      const message = `the claim of attempt ${MAX_DELIVERY_ATTEMPTS} lapsed before its outcome was recorded, so notification ${delivery.id} is not handed over again`;
+      return { entry, outcome: { ok: false, terminal: true, error: { code: DELIVERY_LEASE_EXPIRED, message } } };
+    }
     const receiver = this.receivers.get(entry.receiver);
     if (!receiver) {
       return { entry, outcome: { ok: false, terminal: true, error: { code: "ERR_RECEIVER_UNDECLARED", message: `no receiver '${entry.receiver}' is named by this manager's routes` } } };
     }
     try {
-      await receiver.deliver(celNotification(entry.payload), entry.integration, ctx);
+      await receiver.deliver(celNotification(entry), entry.integration, ctx);
       return { entry, outcome: { ok: true } };
     } catch (error) {
       const e = error as { code?: unknown; message?: unknown };
@@ -546,24 +552,25 @@ export class StoredManager implements AlertingManager, NotificationLog {
   /**
    * Records an attempt's outcome under the delivery's claim and announces it: sent;
    * failed and retried after a backoff; or failed for good once `MAX_DELIVERY_ATTEMPTS`
-   * attempts failed, or at once for a terminal failure. A claim another dispatcher has since taken records nothing.
+   * attempts failed or lapsed, or at once for a terminal failure. A claim another dispatcher has since taken records nothing.
    */
   async settleDelivery(delivery: ClaimedDelivery, entry: StoredNotification | undefined, outcome: DeliveryOutcome, session: ManagerSession): Promise<void> {
     const { now } = session;
+    const attempt = Math.min(delivery.attempt, MAX_DELIVERY_ATTEMPTS);
     await this.store.transaction(session.zone, async (tx) => {
-      const final = !outcome.ok && (outcome.terminal || delivery.attempt >= MAX_DELIVERY_ATTEMPTS);
+      const final = !outcome.ok && (outcome.terminal || attempt >= MAX_DELIVERY_ATTEMPTS);
       const settled = outcome.ok
         ? await tx.completeDelivery(delivery.claim)
         : final
           ? await tx.killDelivery(delivery.claim)
-          : await tx.releaseDelivery(delivery.claim, now + retryDelayMs(delivery.attempt));
+          : await tx.releaseDelivery(delivery.claim, now + retryDelayMs(attempt));
       if (settled === "lost" || !entry) return;
-      const base = { notification: entry.id, group: entry.group, receiver: entry.receiver, integration: entry.integration, status: entry.status, attempt: delivery.attempt };
+      const base = { notification: entry.id, group: entry.group, receiver: entry.receiver, integration: entry.integration, status: entry.status, attempt };
       if (outcome.ok) {
-        await tx.putNotifications([{ ...entry, state: "sent", attempts: delivery.attempt, lastError: null, updatedAt: now, sentAt: now }]);
+        await tx.putNotifications([{ ...entry, state: "sent", attempts: attempt, lastError: null, updatedAt: now, sentAt: now }]);
         await announcer(session)({ type: "notificationSent", payload: base });
       } else {
-        await tx.putNotifications([{ ...entry, state: final ? "failed" : "pending", attempts: delivery.attempt, lastError: outcome.error, updatedAt: now }]);
+        await tx.putNotifications([{ ...entry, state: final ? "failed" : "pending", attempts: attempt, lastError: outcome.error, updatedAt: now }]);
         await announcer(session)({ type: "notificationFailed", payload: { ...base, error: outcome.error, retrying: !final } });
       }
     }, session.ctx);
@@ -588,11 +595,13 @@ export class StoredManager implements AlertingManager, NotificationLog {
   }
 }
 
-/** The notification as an integration's `inputs` read it: instants as timestamps. */
-export function celNotification(payload: Record<string, unknown>): Record<string, unknown> {
+/** The notification as an integration's `inputs` read it: its log entry's id, instants as timestamps. */
+export function celNotification(entry: StoredNotification): Record<string, unknown> {
+  const payload = entry.payload;
   const alerts = (payload.alerts as Record<string, unknown>[] | undefined) ?? [];
   return {
     ...payload,
+    id: entry.id,
     alerts: alerts.map((a) => ({
       ...a,
       startsAt: timestampOf(a.startsAt as number),

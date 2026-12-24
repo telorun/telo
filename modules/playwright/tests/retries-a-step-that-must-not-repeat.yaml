@@ -1,0 +1,56 @@
+# A step written `replay: false` is re-attempted by a plain `retry:` after a failure
+# that proves nothing ran, and not after one that may have run. A step with the default
+# `replay` is re-attempted after either. A host's answer counts the calls it has had.
+kind: Telo.Application
+metadata:
+  name: PlaywrightRetriesAStepThatMustNotRepeat
+  version: 1.0.0
+  description: A retry re-attempts a browser step that must not repeat only after failures that ran nothing.
+imports: { Pw: ./__fixtures__/memory-host, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Pw.FlakyHost
+metadata: { name: overloaded }
+failures: [ERR_PLAYWRIGHT_SESSION_OVERLOADED, ERR_PLAYWRIGHT_SESSION_OVERLOADED]
+---
+kind: Pw.FlakyHost
+metadata: { name: unknown }
+failures: [ERR_PLAYWRIGHT_OUTCOME_UNKNOWN]
+---
+kind: Pw.FlakyHost
+metadata: { name: unknownDefault }
+failures: [ERR_PLAYWRIGHT_OUTCOME_UNKNOWN]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: afterNothingRan
+    invoke: { kind: Pw.Click, host: !ref overloaded }
+    inputs: { session: pws_0123456789abcdefghijkl, target: "#buy", replay: false }
+    retry: { attempts: 2, initialDelay: 10ms, jitter: none }
+  - name: afterItMayHaveRun
+    try:
+      - name: click
+        invoke: { kind: Pw.Click, host: !ref unknown }
+        inputs: { session: pws_0123456789abcdefghijkl, target: "#buy", replay: false }
+        retry: { attempts: 2, initialDelay: 10ms, jitter: none }
+      - { name: unexpected, throw: { code: NOT_REFUSED, message: The step was repeated. } }
+    catch:
+      - name: verifyRefused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_PLAYWRIGHT_OUTCOME_UNKNOWN }
+  - name: callsSoFar
+    invoke: { kind: Pw.Click, host: !ref unknown }
+    inputs: { session: pws_0123456789abcdefghijkl, target: "#buy" }
+  - name: byDefault
+    invoke: { kind: Pw.Click, host: !ref unknownDefault }
+    inputs: { session: pws_0123456789abcdefghijkl, target: "#buy" }
+    retry: { attempts: 2, initialDelay: 10ms, jitter: none }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        afterNothingRan: !cel "steps.afterNothingRan.result.title"
+        callsSoFar: !cel "steps.callsSoFar.result.title"
+        byDefault: !cel "steps.byDefault.result.title"
+      expected: { afterNothingRan: "3", callsSoFar: "2", byDefault: "2" }

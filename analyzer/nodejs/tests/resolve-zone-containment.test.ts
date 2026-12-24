@@ -96,6 +96,7 @@ const workflowDef = {
         items: { $ref: "#/$defs/step" },
         "x-telo-provides-zone": {
           replayed: "every step is journaled and replayed from the record on resume",
+          repeated: "the step in flight at a crash runs again",
         },
       },
     },

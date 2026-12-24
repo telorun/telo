@@ -1,0 +1,113 @@
+kind: Telo.Application
+metadata:
+  name: DurableLocalRecordedInputsTest
+  version: 1.0.0
+  description: >-
+    A step in flight when a run stopped is continued with the inputs it was first
+    called with, so a key its own `inputs:` computed with `uuidv4()` is the same key
+    after a resume. `telo check` accepts such a key in a durable body on this promise.
+imports:
+  Durable: ../../durable
+  Local: ../
+  Journal: ../../durable-journal-file
+  Assert: ../../assert
+variables:
+  journalDir:
+    env: DURABLE_RECORDED_INPUTS_TEST_DIR
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/durable-recorded-inputs-test
+targets: [!ref test]
+---
+kind: Journal.Journal
+metadata: { name: journal }
+directory: !cel "variables.journalDir"
+---
+kind: Durable.Await
+metadata: { name: approval }
+token: !cel "'recorded-inputs:' + inputs.ticket"
+timeout: 30d
+outputType: { kind: Telo.JsonSchema, schema: { type: object } }
+---
+# The call in flight: it parks between its two reads of the key it was sent.
+kind: Telo.Sequence
+metadata: { name: charging }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [ticket, key]
+    properties: { ticket: { type: string }, key: { type: string } }
+steps:
+  - { name: sent, value: !cel "inputs.key" }
+  - { name: wait, invoke: !ref approval, inputs: { ticket: !cel "inputs.ticket" } }
+  - { name: resent, value: !cel "inputs.key" }
+outputs:
+  sent: !cel "steps.sent.result"
+  resent: !cel "steps.resent.result"
+---
+kind: Local.Workflow
+metadata: { name: charge }
+journal: !ref journal
+runId: !cel "'recorded-inputs:' + inputs.ticket"
+inputs: { ticket: !cel "inputs.ticket" }
+steps:
+  - name: call
+    invoke: !ref charging
+    inputs: { ticket: !cel "inputs.ticket", key: !cel "uuidv4()" }
+---
+kind: Local.Status
+metadata: { name: status }
+journal: !ref journal
+---
+kind: Local.Deliver
+metadata: { name: approve }
+journal: !ref journal
+await: !ref approval
+token: !cel "'recorded-inputs:' + inputs.ticket"
+payload: {}
+---
+kind: Local.Result
+metadata: { name: outcome }
+journal: !ref journal
+wait: 15s
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  # One ticket per process, so a journal an earlier run left behind holds nothing.
+  - { name: ticket, value: !cel "uuidv4()" }
+  - name: start
+    invoke: !ref charge
+    inputs: { ticket: !cel "steps.ticket.result" }
+  - name: assertParked
+    retry: { attempts: 200, initialDelay: 10ms, factor: 1, jitter: none }
+    invoke:
+      kind: Telo.Sequence
+      inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [run], properties: { run: { type: string } } } }
+      steps:
+        - { name: read, invoke: !ref status, inputs: { run: !cel "inputs.run" } }
+        - name: parked
+          invoke: { kind: Assert.Equals }
+          inputs: { actual: !cel "steps.read.result.status", expected: parked }
+    inputs: { run: !cel "steps.start.result.runId" }
+  - name: deliver
+    invoke: !ref approve
+    inputs: { ticket: !cel "steps.ticket.result" }
+  - name: resume
+    invoke: !ref charge
+    inputs: { ticket: !cel "steps.ticket.result" }
+  - name: finished
+    invoke: !ref outcome
+    inputs: { run: !cel "steps.start.result.runId" }
+  - name: assertSameKey
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        status: !cel "steps.finished.result.status"
+        replayed: !cel "steps.finished.result.replayed"
+        resent: !cel "steps.finished.result.result.steps.call.result.resent"
+      expected:
+        status: completed
+        replayed: true
+        resent: !cel "steps.finished.result.result.steps.call.result.sent"

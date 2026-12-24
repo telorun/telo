@@ -1,0 +1,53 @@
+# An HTTP endpoint on loopback that reads a request and then answers it, drops the
+# connection or never answers: what an `Http.Server` stand-in cannot do.
+kind: Telo.Library
+metadata:
+  name: ScriptedApi
+  version: 1.0.0
+  description: Fixture HTTP endpoint treating each request it has read as scripted and recording its idempotency key.
+exports: { kinds: [Endpoint, Script, Received] }
+---
+kind: Telo.Definition
+metadata: { name: Endpoint, description: Answers every request with one JSON body but where its script says otherwise. }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./scripted-api.mjs#Endpoint]
+schema:
+  type: object
+  additionalProperties: false
+  required: [answer]
+  properties: { answer: { type: object, additionalProperties: true, description: The body of every 200. } }
+status:
+  type: object
+  additionalProperties: false
+  properties: { url: { type: string } }
+---
+kind: Telo.Definition
+metadata: { name: Script, description: Forgets what was received and says how the next requests are treated in order. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./scripted-api.mjs#Script]
+inputType:
+  type: object
+  additionalProperties: false
+  required: [requests]
+  properties: { requests: { type: array, items: { type: string, enum: [drop, hang, redirect, limit] } } }
+outputType: { type: "null" }
+schema:
+  type: object
+  additionalProperties: false
+  required: [endpoint]
+  properties: { endpoint: { x-telo-ref: { kind: Self.Endpoint, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Received, description: "The `Idempotency-Key` of every request received, empty where it had none." }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./scripted-api.mjs#Received]
+outputType:
+  type: object
+  additionalProperties: false
+  required: [keys]
+  properties: { keys: { type: array, items: { type: string } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [endpoint]
+  properties: { endpoint: { x-telo-ref: { kind: Self.Endpoint, use: dependency } } }

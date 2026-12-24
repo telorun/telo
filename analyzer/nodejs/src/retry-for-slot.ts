@@ -1,15 +1,12 @@
 /**
- * The single reader of `x-telo-retry-for` — a kind declaring that the retry
- * policy at one of its fields re-attempts the dispatch through one of its own
- * reference slots, and which codes it raises into that loop itself.
+ * The single reader of `x-telo-retry-for` — what the retry policy at a kind's
+ * field re-attempts, which codes the kind raises into that loop itself, and
+ * whether the loop honours the callee's `retryable` marks (`retryable-codes.ts`).
  *
- * A step's own `retry:` sits beside the `invoke:` it re-attempts, so the throws
- * pass finds both through the step grammar. A kind that drives a handler and
- * retries it on its own — a queue worker re-delivering a message — holds the
- * policy at a field of its own, beside the slot, and raises a code of its own
- * into the loop (an attempt that overran its deadline). Nothing in the schema
- * relates the two fields, so `nonRetryable` and `retryAfter` went unjudged for
- * exactly the holders whose policy decides whether a message is dead-lettered.
+ * A step's own `retry:` sits beside the `invoke:` it re-attempts, so every pass
+ * finds both through the step grammar. A kind that drives a handler and retries
+ * it on its own — a queue worker re-delivering a message — holds the policy at a
+ * field of its own, beside the slot, and raises a code of its own into the loop.
  * The annotation is that relation, as data:
  *
  * ```yaml
@@ -17,18 +14,25 @@
  *   $ref: telo://manifest#/$defs/RetryPolicy
  *   x-telo-retry-for:
  *     slot: /invoke
+ *     honorsRetryable: true
  *     codes:
- *       ERR_QUEUE_TIMEOUT: { description: The attempt overran its timeout. }
+ *       ERR_WORKER_TIMEOUT: { description: The attempt overran its timeout. }
  * ```
  *
- * `codes` has the `throws:` vocabulary's shape — a description per code and an
- * optional `data` schema — because the holder is usually a `Telo.Service`, which
- * may declare no `throws:` of its own.
+ * - `slot` — the reference slot whose dispatch is re-attempted. Without it the
+ *   policy re-attempts the resource's own call or, on a resource another holds
+ *   as a dependency, the calls made through it.
+ * - `codes` — beside `slot` alone, in the `throws:` vocabulary's shape, because
+ *   the holder is usually a `Telo.Service`, which may declare no `throws:`.
+ * - `honorsRetryable` — the promise that the controller runs each attempt under
+ *   an attempt record (`openAttempt`) and stops once something may have taken
+ *   effect; `{ unless: /<field> }` withdraws it where that field is written.
+ *   `telo check` then accepts a retry over a kind that marks its codes.
  *
- * Placement: a named top-level property of the kind's schema, holding a retry
- * policy, naming a top-level reference slot that transfers control. Read only by
- * the analyzer, so there is no runtime twin — the holder's controller runs its
- * own loop.
+ * Placement: a named top-level property of the kind's schema holding a retry
+ * policy, or, without a `slot`, a bare count of re-attempts. Read only by the
+ * analyzer, so there is no runtime twin — the holder's controller runs its own
+ * loop.
  *
  * Lenient here, the `ref-slot.ts` precedent: anything unreadable reads as
  * absent, and {@link retryForProblems} is the strict half.
@@ -44,22 +48,39 @@ import { schemaChildren } from "./value-schema-slot.js";
 
 export const RETRY_FOR_ANNOTATION = "x-telo-retry-for";
 
-/** The fragment a retry policy expands from, read off the expansion's stamp. */
+/** The fragments a retry field expands from, read off the expansion's stamp. */
 const RETRY_POLICY_FRAGMENT = "RetryPolicy";
+const RETRY_ATTEMPTS_FRAGMENT = "RetryAttempts";
+
+const KEYS: readonly string[] = ["slot", "codes", "honorsRetryable"];
 
 const CODE_PATTERN = /^[A-Z][A-Z0-9_]*$/;
 
-export interface RetryForSlot {
-  /** The top-level reference slot whose dispatch the policy re-attempts. */
-  readonly slot: string;
+/** That a loop stops once an attempt may have taken effect. */
+export interface HonorsRetryable {
+  /** The top-level field whose presence withdraws the promise. */
+  readonly unless?: string;
+}
+
+/** The annotation, read. */
+export interface RetryFor {
+  /** The top-level reference slot whose dispatch the policy re-attempts; absent,
+   *  the resource's own call or the calls made through it. */
+  readonly slot?: string;
   /** Codes the holder raises into the loop itself, beside the slot target's. */
   readonly codes: ReadonlyMap<string, ThrowsCodeMeta>;
+  readonly honorsRetryable?: HonorsRetryable;
+}
+
+/** An annotation tying its policy to a slot. */
+export interface RetryForSlot extends RetryFor {
+  readonly slot: string;
 }
 
 /** One annotated field of a kind: the policy's field and what it retries. */
-export interface RetryForSite {
+export interface RetryForSite<R extends RetryFor = RetryForSlot> {
   readonly field: string;
-  readonly retryFor: RetryForSlot;
+  readonly retryFor: R;
 }
 
 function isObject(value: unknown): value is Record<string, any> {
@@ -74,9 +95,12 @@ function topLevelField(pointer: unknown): string | undefined {
 
 /** The annotation on one schema node, or undefined when it is absent or
  *  unreadable. */
-export function readRetryFor(node: Record<string, any> | undefined): RetryForSlot | undefined {
+export function readRetryFor(node: Record<string, any> | undefined): RetryFor | undefined {
   const raw = node?.[RETRY_FOR_ANNOTATION];
-  if (!isObject(raw) || topLevelField(raw.slot) === undefined) return undefined;
+  if (!isObject(raw) || (raw.slot !== undefined && topLevelField(raw.slot) === undefined)) return undefined;
+  const honorsRetryable = raw.honorsRetryable === undefined ? undefined : readHonorsRetryable(raw.honorsRetryable);
+  if (raw.honorsRetryable !== undefined && honorsRetryable === undefined) return undefined;
+  if (raw.slot === undefined && (honorsRetryable === undefined || raw.codes !== undefined)) return undefined;
   const codes = new Map<string, ThrowsCodeMeta>();
   if (raw.codes !== undefined) {
     if (!isObject(raw.codes)) return undefined;
@@ -85,13 +109,27 @@ export function readRetryFor(node: Record<string, any> | undefined): RetryForSlo
       codes.set(code, isObject(meta.data) ? { data: meta.data } : {});
     }
   }
-  return { slot: raw.slot as string, codes };
+  return { ...(raw.slot === undefined ? {} : { slot: raw.slot as string }), codes, ...(honorsRetryable ? { honorsRetryable } : {}) };
 }
 
+/** `honorsRetryable` as written, or undefined when it is malformed. */
+function readHonorsRetryable(raw: unknown): HonorsRetryable | undefined {
+  if (raw === true) return {};
+  if (!isObject(raw) || Object.keys(raw).length !== 1) return undefined;
+  const unless = topLevelField(raw.unless);
+  return unless === undefined ? undefined : { unless };
+}
+
+const tiesSlot = (site: RetryForSite<RetryFor>): site is RetryForSite => site.retryFor.slot !== undefined;
+
+/** Every top-level field of a kind's schema whose policy re-attempts a slot's
+ *  dispatch. */
+export const retryForSites = (schema: unknown): RetryForSite[] => retryForFields(schema).filter(tiesSlot);
+
 /** Every top-level field of a kind's schema carrying the annotation. */
-export function retryForSites(schema: unknown): RetryForSite[] {
+export function retryForFields(schema: unknown): RetryForSite<RetryFor>[] {
   if (!isObject(schema) || !isObject(schema.properties)) return [];
-  const out: RetryForSite[] = [];
+  const out: RetryForSite<RetryFor>[] = [];
   for (const [field, node] of Object.entries(schema.properties)) {
     const retryFor = isObject(node) ? readRetryFor(node) : undefined;
     if (retryFor) out.push({ field, retryFor });
@@ -107,8 +145,8 @@ export function retryForTargetField(retryFor: RetryForSlot): string {
 /** What `x-telo-retry-for` reads: the throws of what the slot it names
  *  dispatches, as a catch list reads its handler's. */
 export const retryForReads: ReadReporter = ({ node }) => {
-  const retryFor = readRetryFor(node);
-  return retryFor ? [{ kind: "reference", keys: [retryForTargetField(retryFor)], transitive: true, reads: drivenReads }] : [];
+  const slot = topLevelField(readRetryFor(node)?.slot);
+  return slot !== undefined ? [{ kind: "reference", keys: [slot], transitive: true, reads: drivenReads }] : [];
 };
 
 export interface RetryForProblem {
@@ -170,20 +208,38 @@ function annotationProblems(
     problems.push({ path: where, message: `'${name}' ${message}` });
   const raw = node[RETRY_FOR_ANNOTATION];
   if (!isObject(raw)) {
-    problem(at, `\`${RETRY_FOR_ANNOTATION}\` must be an object: { slot: /<field>, codes?: { <CODE>: { description, data? } } }.`);
+    problem(at, `\`${RETRY_FOR_ANNOTATION}\` must be an object: { slot?: /<field>, codes?: { <CODE>: { description, data? } }, honorsRetryable?: true | { unless: /<field> } }.`);
     return problems;
   }
   for (const key of Object.keys(raw)) {
-    if (key !== "slot" && key !== "codes") {
-      problem(appendConcreteKey(at, key), `\`${RETRY_FOR_ANNOTATION}\` has no key '${key}' — only 'slot' and 'codes'.`);
+    if (!KEYS.includes(key)) {
+      problem(appendConcreteKey(at, key), `\`${RETRY_FOR_ANNOTATION}\` has no key '${key}' — only 'slot', 'codes' and 'honorsRetryable'.`);
     }
   }
-  if (node["x-telo-fragment"] !== RETRY_POLICY_FRAGMENT) {
+  const tied = raw.slot !== undefined;
+  if (node["x-telo-fragment"] !== RETRY_POLICY_FRAGMENT && (tied || node["x-telo-fragment"] !== RETRY_ATTEMPTS_FRAGMENT)) {
     problem(
       at,
       `annotates '${field}', which does not hold a retry policy. Write the field as ` +
         "`$ref: telo://manifest#/$defs/RetryPolicy` beside the annotation.",
     );
+  }
+  if (raw.honorsRetryable !== undefined) {
+    const honors = readHonorsRetryable(raw.honorsRetryable);
+    if (!honors) {
+      problem(`${at}.honorsRetryable`, "writes 'honorsRetryable' as neither `true` nor { unless: /<field> }, naming one top-level field of the kind.");
+    } else if (honors.unless !== undefined && !(honors.unless in properties)) {
+      problem(`${at}.honorsRetryable.unless`, `names '${raw.honorsRetryable.unless}', which is no field the kind's 'schema:' declares.`);
+    }
+  }
+  if (!tied) {
+    if (raw.honorsRetryable === undefined) {
+      problem(at, `says nothing at '${field}': write the 'slot' the policy re-attempts, 'honorsRetryable', or both.`);
+    }
+    if (raw.codes !== undefined) {
+      problem(`${at}.codes`, "lists 'codes' with no 'slot': a kind retrying its own call declares its codes in `throws:`.");
+    }
+    return problems;
   }
   const target = topLevelField(raw.slot);
   if (target === undefined) {

@@ -1,5 +1,5 @@
 import { storeSettingsOf } from "@telorun/alerting";
-import { InvokeError } from "@telorun/sdk";
+import { InvokeError, timestampMillis } from "@telorun/sdk";
 
 interface State {
   alerts: Map<string, any>;
@@ -190,13 +190,23 @@ export const Store = {
 class InboxInstance {
   calls = 0;
   readonly accepted: unknown[] = [];
+  private readonly keys = new Set<unknown>();
 
-  constructor(private readonly failFirst: number) {}
+  constructor(
+    private readonly failFirst: number,
+    private readonly failAfterTaking: number,
+    private readonly dedupeBy: string | undefined,
+  ) {}
 
-  async invoke(inputs: unknown) {
+  async invoke(inputs: Record<string, unknown>) {
     this.calls++;
     if (this.calls <= this.failFirst) throw new InvokeError("INBOX_UNAVAILABLE", `call ${this.calls} of the first ${this.failFirst} fails`);
-    this.accepted.push(structuredClone(inputs));
+    const key = this.dedupeBy === undefined ? undefined : inputs[this.dedupeBy];
+    if (key === undefined || !this.keys.has(key)) {
+      this.keys.add(key);
+      this.accepted.push(structuredClone(inputs));
+    }
+    if (this.calls <= this.failAfterTaking) throw new InvokeError("INBOX_UNAVAILABLE", `call ${this.calls} of the first ${this.failAfterTaking} takes effect, then fails`);
     return {};
   }
 
@@ -207,7 +217,29 @@ class InboxInstance {
 
 export const Inbox = {
   async create(resource: any) {
-    return new InboxInstance(Number(resource.failFirst ?? 0));
+    return new InboxInstance(Number(resource.failFirst ?? 0), Number(resource.failAfterTaking ?? 0), resource.dedupeBy);
+  },
+};
+
+const isManager = (v: unknown): v is any => typeof (v as any)?.claimDeliveries === "function" && typeof (v as any)?.settleDelivery === "function";
+
+/** One dispatcher pass of delivery at a stated instant, so a test steps past a claim's lapse instead of waiting for it. */
+export const Dispatch = {
+  async create(resource: any, ctx: any) {
+    return {
+      invoke: async (inputs: { at: unknown; flush?: boolean; crash?: boolean }, invokeCtx?: any) => {
+        const manager = ctx.resolveRef(resource.manager, isManager, () => "Dispatch: 'manager'");
+        const now = timestampMillis(inputs.at as never);
+        if (inputs.flush) await manager.flushDueGroups("fixture", 10, now, invokeCtx);
+        const claimed = await manager.claimDeliveries("fixture", 10, now, invokeCtx);
+        for (const delivery of claimed) {
+          const { entry, outcome } = await manager.attemptDelivery(delivery, invokeCtx);
+          if (!inputs.crash) await manager.settleDelivery(delivery, entry, outcome, { now, ctx: invokeCtx });
+        }
+        return { claimed: claimed.length };
+      },
+      snapshot: () => ({}),
+    };
   },
 };
 

@@ -1,0 +1,84 @@
+{
+  "name": "Attempt.Close",
+  "direction": "controller-to-kernel",
+  "spec": "6. Invocation",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "The attempt ended: ask whether it may be repeated, and release its record.",
+    "type": "object",
+    "properties": {
+      "instance": {
+        "type": "string",
+        "minLength": 1
+      },
+      "attempt": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "instance",
+      "attempt"
+    ],
+    "additionalProperties": false
+  },
+  "response": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "Whether the attempt may be repeated. `blockedBy` is the first call under it that may have taken effect, present exactly when it may not.",
+    "type": "object",
+    "properties": {
+      "repeatable": {
+        "type": "boolean"
+      },
+      "blockedBy": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "code": {
+            "description": "The code it failed with; absent for a call that returned, failed with none or is still running.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "repeatable"
+    ],
+    "if": {
+      "properties": {
+        "repeatable": {
+          "const": false
+        }
+      }
+    },
+    "then": {
+      "required": [
+        "blockedBy"
+      ]
+    },
+    "else": {
+      "not": {
+        "required": [
+          "blockedBy"
+        ]
+      }
+    },
+    "additionalProperties": false
+  },
+  "errors": [],
+  "synchronous": false,
+  "reentrant": false
+}

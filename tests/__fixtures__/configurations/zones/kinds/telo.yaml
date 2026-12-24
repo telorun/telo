@@ -134,7 +134,9 @@ schema:
     steps:
       type: array
       items: { $ref: "telo://manifest#/$defs/Step" }
-      x-telo-provides-zone: { replayed: the body is replayed from its journal on resume }
+      x-telo-provides-zone:
+        replayed: the body is replayed from its journal on resume
+        repeated: a resume runs the step in flight again after it may have taken effect
 ---
 kind: Telo.Definition
 metadata: { name: Fanout }

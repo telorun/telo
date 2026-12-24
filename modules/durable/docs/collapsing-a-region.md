@@ -66,6 +66,10 @@ The region re-runs with its earlier effects **intact** — nothing discarded the
 
 The **same expression in an ordinary durable step is fine**: it is recorded once and replayed identically, which is exactly what a durable identifier should be. That is why the rule keys on the idempotent property and not on durability in general — firing there would have authors rewriting correct manifests.
 
+## `idempotent` promises a no-op after a completed run, and `repeated` is a different fact
+
+`idempotent` says re-executing the region after a **completed** execution is observably a no-op; a failed execution may run again. A guard inside a durable body ends the re-run region for `telo check` only on that promise, so it clears the repeat of a send that already completed and nothing else. `Durable.Idempotent.steps` also declares `repeated`: its body runs again after an earlier execution may already have taken effect, so a keyless send inside it is refused unless something around the send guards it (`Idempotency.Once`); the region never discharges its own contents.
+
 ## `atomic` is a separate attribute, deliberately
 
 `atomic` means *effects are discarded together*, and it collapses **unless** the recorder attests its own writes land inside that atomicity — when they do, per-step recording is consistent by construction and strictly better. `idempotent` rolls nothing back, so there is nothing for a recorder to be inside; it collapses unconditionally. Borrowing one name for both would make an attestation relax collapse for a region whose effects will genuinely re-run.

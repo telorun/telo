@@ -68,6 +68,7 @@ import {
 } from "./schema-compat.js";
 import { schemaReferenceParts } from "./schema-reference.js";
 import { isSignatureComparison, signatureComparisons } from "./signature-substitution.js";
+import { misplacedRetryableCodes, throwsRetryableInvalidMessage } from "./retryable-codes.js";
 import { codesOutsideCeiling, throwsNotSubstitutableMessage } from "./throws-ceiling.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import type { ReadFinding } from "./union-passes.js";
@@ -511,19 +512,24 @@ export function kindContractFindings(kinds: readonly ResourceManifest[], scope: 
   // definition at registration, so staying silent only moves the failure to boot.
   for (const m of documents) {
     const def = m as unknown as ResourceDefinition;
+    const refuse = (code: string, message: string, path: string) =>
+      always({
+        severity: DiagnosticSeverity.Error,
+        code,
+        source: SOURCE,
+        message,
+        data: {
+          resource: { kind: m.kind, name: m.metadata?.name as string },
+          filePath: (m.metadata as { source?: string } | undefined)?.source,
+          path,
+        },
+      });
     const violation = codesOutsideCeiling(def, resolveDef);
-    if (!violation) continue;
-    always({
-      severity: DiagnosticSeverity.Error,
-      code: "THROWS_NOT_SUBSTITUTABLE",
-      source: SOURCE,
-      message: throwsNotSubstitutableMessage(def, violation),
-      data: {
-        resource: { kind: m.kind, name: m.metadata?.name as string },
-        filePath: (m.metadata as { source?: string } | undefined)?.source,
-        path: `throws.codes.${violation.outside[0]}`,
-      },
-    });
+    if (violation) refuse("THROWS_NOT_SUBSTITUTABLE", throwsNotSubstitutableMessage(def, violation), `throws.codes.${violation.outside[0]}`);
+    const misplaced = misplacedRetryableCodes(def, resolveDef);
+    if (misplaced.length > 0) {
+      refuse("THROWS_RETRYABLE_INVALID", throwsRetryableInvalidMessage(def, misplaced), `throws.codes.${misplaced[0]}.retryable`);
+    }
   }
 
   for (const m of documents) {

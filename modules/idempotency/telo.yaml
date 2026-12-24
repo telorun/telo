@@ -31,6 +31,8 @@ metadata:
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/idempotency.mjs&local_path=./nodejs/src/index.ts#once]
 throws:
+  # Whatever the body throws passes through unchanged, its key freed.
+  inherit: true
   codes:
     # An absent or empty `key` is the ambient ERR_INPUT_INVALID, raised for every
     # kind alike, so it is not declared here.
@@ -48,6 +50,7 @@ inputType:
       key:
         type: string
         minLength: 1
+        x-telo-idempotent-input: true
         description: >-
           The idempotency key: a deterministic id for the logical operation (a
           request id, an order id), so a retry targets the same key.
@@ -111,7 +114,8 @@ schema:
       x-telo-provides-zone:
         idempotent: >-
           the claim settles the key with this body's result, so a second
-          execution replays that result instead of running the body again
+          execution after a completed one replays that result instead of running
+          the body again; a failed body frees the key and runs again
         noSuspend: >-
           the claim is renewed on a heartbeat only while this body runs, so a
           body that parked here would resume after the key had already been

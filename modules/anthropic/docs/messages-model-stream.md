@@ -112,7 +112,7 @@ A route's `catches:` or a `try:` step around the call can answer these.
 | What happened | Code |
 | --- | --- |
 | The endpoint answered a status that is not a success | by status and error type, as for the buffered kind — a 429 is `ERR_MODEL_RATE_LIMITED` with `retryAfterSeconds` from `Retry-After` |
-| The request did not complete — refused connection, timeout, unresolved host | `ERR_MODEL_UNREACHABLE` / `ERR_MODEL_TIMEOUT` |
+| The request did not complete — refused or lost connection, timeout, unresolved host | `ERR_MODEL_UNREACHABLE` / `ERR_MODEL_TIMEOUT` |
 | An `error` event, or any event carrying the API's error object, after the answer began | by the error's `type`, with no `status`: `overloaded_error` and `api_error` → `ERR_MODEL_UNAVAILABLE`, `rate_limit_error` → `ERR_MODEL_RATE_LIMITED`, and so on; a type nothing names → `ERR_MODEL_UNAVAILABLE` |
 | A frame that is not a JSON object, or an event with no `type` | `ERR_MODEL_RESPONSE_INVALID` |
 | An event for a content block the stream never opened | `ERR_MODEL_RESPONSE_INVALID` |

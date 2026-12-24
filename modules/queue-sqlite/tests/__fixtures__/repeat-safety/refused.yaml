@@ -1,0 +1,215 @@
+# One refused handler per shape: each sends something a redelivery or a retry repeats.
+kind: Telo.Application
+metadata: { name: ReceiptsRefused }
+imports:
+  SQLite: ../../../../sqlite
+  Queue: ../../..
+  Http: ../../../../http-client
+  Mail: ../../../../mail
+  Idempotency: ../../../../idempotency
+  KvStoreMemory: ../../../../kv-store-memory
+targets:
+  - !ref appSchema
+  - !ref chargeWithoutKey
+  - !ref chargeBakedOnTheRequest
+  - !ref chargeWithRandomKey
+  - !ref guardWithRandomKey
+  - !ref mailUnderRetry
+  - !ref randomGuardUnderRetry
+  - !ref mailWithoutGuard
+  - !ref enqueueWithoutId
+  - !ref batchMissingId
+  - !ref deadMailWithoutGuard
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Queue.Table
+metadata: { name: queueMessages }
+table: queue_messages
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref queueMessages]
+---
+kind: Queue.Queue
+metadata: { name: jobs }
+connection: !ref db
+schema: !ref appSchema
+table: !ref queueMessages
+name: jobs
+retention: 24h
+messageType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [orderId, email]
+    properties: { orderId: { type: string }, email: { type: string } }
+---
+kind: KvStoreMemory.Store
+metadata: { name: store }
+---
+kind: Http.Client
+metadata: { name: payments }
+baseUrl: https://payments.example.com
+---
+kind: Idempotency.Once
+metadata: { name: sendOnceRandom }
+store: !ref store
+claimTtl: 30s
+ttl: 24h
+invoke: { kind: Mail.Capture }
+---
+# An unkeyed POST in a handler that a redelivery runs again.
+kind: Queue.Worker
+metadata: { name: chargeWithoutKey }
+queue: !ref jobs
+timeout: 1m
+retry: { attempts: 0 }
+inputs: { messageId: !cel "delivery.messageId" }
+invoke:
+  kind: Telo.Sequence
+  inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [messageId], properties: { messageId: { type: string } } } }
+  steps:
+    - name: charge
+      invoke: { kind: Http.Request, client: !ref payments }
+      inputs: { method: POST, url: /charges }
+---
+# The request itself posts, whatever the call leaves out.
+kind: Queue.Worker
+metadata: { name: chargeBakedOnTheRequest }
+queue: !ref jobs
+timeout: 1m
+retry: { attempts: 0 }
+inputs: { body: !cel "message" }
+invoke: { kind: Http.Request, client: !ref payments, url: /charges, method: POST }
+---
+# A key that differs on every redelivery.
+kind: Queue.Worker
+metadata: { name: chargeWithRandomKey }
+queue: !ref jobs
+timeout: 1m
+retry: { attempts: 0 }
+inputs: { messageId: !cel "delivery.messageId" }
+invoke:
+  kind: Telo.Sequence
+  inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [messageId], properties: { messageId: { type: string } } } }
+  steps:
+    - name: charge
+      invoke: { kind: Http.Request, client: !ref payments }
+      inputs: { method: POST, url: /random, idempotencyKey: !cel "uuidv4()" }
+---
+# A guard whose key differs on every redelivery dedupes nothing.
+kind: Queue.Worker
+metadata: { name: guardWithRandomKey }
+queue: !ref jobs
+timeout: 1m
+retry: { attempts: 0 }
+inputs: { email: !cel "message.email" }
+invoke:
+  kind: Telo.Sequence
+  inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [email], properties: { email: { type: string } } } }
+  steps:
+    - name: notify
+      invoke: !ref sendOnceRandom
+      inputs:
+        key: !cel "uuidv4()"
+        inputs: { to: { name: Customer, address: !cel "inputs.email" }, subject: Random, text: Hello }
+---
+# An unguarded send in a sequence under a consumer that retries: the retry would end at
+# the send and leave every step after it uncovered.
+kind: Queue.Worker
+metadata: { name: mailUnderRetry }
+queue: !ref jobs
+timeout: 1m
+retry: { attempts: 3 }
+inputs: { email: !cel "message.email" }
+invoke:
+  kind: Telo.Sequence
+  inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [email], properties: { email: { type: string } } } }
+  steps:
+    - name: notify
+      invoke: { kind: Mail.Capture }
+      inputs: { to: { name: Customer, address: !cel "inputs.email" }, subject: Retried, text: Hello }
+    - { name: follow, value: done }
+---
+# A guard claiming another key on every attempt replays nothing.
+kind: Queue.Worker
+metadata: { name: randomGuardUnderRetry }
+queue: !ref jobs
+timeout: 1m
+retry: { attempts: 3 }
+inputs: { email: !cel "message.email" }
+invoke:
+  kind: Telo.Sequence
+  inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [email], properties: { email: { type: string } } } }
+  steps:
+    - name: notify
+      invoke: { kind: Idempotency.Once, store: !ref store, claimTtl: 30s, ttl: 24h, invoke: { kind: Mail.Capture } }
+      inputs:
+        key: !cel "uuidv4()"
+        inputs: { to: { name: Customer, address: !cel "inputs.email" }, subject: Retried, text: Hello }
+    - { name: follow, value: done }
+---
+kind: Queue.Worker
+metadata: { name: mailWithoutGuard }
+queue: !ref jobs
+timeout: 1m
+retry: { attempts: 0 }
+inputs: { email: !cel "message.email" }
+invoke:
+  kind: Telo.Sequence
+  inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [email], properties: { email: { type: string } } } }
+  steps:
+    - name: notify
+      invoke: { kind: Mail.Capture }
+      inputs: { to: { name: Customer, address: !cel "inputs.email" }, subject: Unguarded, text: Hello }
+---
+kind: Queue.Worker
+metadata: { name: enqueueWithoutId }
+queue: !ref jobs
+timeout: 1m
+retry: { attempts: 0 }
+inputs: { orderId: !cel "message.orderId" }
+invoke:
+  kind: Telo.Sequence
+  inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [orderId], properties: { orderId: { type: string } } } }
+  steps:
+    - name: follow
+      invoke: { kind: Queue.Enqueue, queue: !ref jobs }
+      inputs: { message: { orderId: !cel "inputs.orderId", email: a@example.com } }
+---
+kind: Queue.Worker
+metadata: { name: batchMissingId }
+queue: !ref jobs
+timeout: 1m
+retry: { attempts: 0 }
+inputs: { messageId: !cel "delivery.messageId" }
+invoke:
+  kind: Telo.Sequence
+  inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [messageId], properties: { messageId: { type: string } } } }
+  steps:
+    - name: fanOut
+      invoke: { kind: Queue.EnqueueMany, queue: !ref jobs }
+      inputs:
+        messages:
+          - { id: !cel "inputs.messageId + '/archive'", message: { orderId: o1, email: a@example.com } }
+          - { message: { orderId: o1, email: b@example.com } }
+---
+# `onDead.invoke` runs again after a failed run of itself.
+kind: Queue.Worker
+metadata: { name: deadMailWithoutGuard }
+queue: !ref jobs
+timeout: 1m
+retry: { attempts: 0 }
+invoke: { kind: Telo.Value, value: {} }
+onDead:
+  invoke:
+    kind: Telo.Sequence
+    steps:
+      - name: alert
+        invoke: { kind: Mail.Capture }
+        inputs: { to: ops@example.com, subject: Dead message, text: A message died. }

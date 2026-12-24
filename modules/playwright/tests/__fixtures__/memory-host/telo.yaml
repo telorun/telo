@@ -8,7 +8,7 @@ metadata:
 imports:
   Playwright: { source: ../../.., reexport: true }
   RecordStream: ../../../../record-stream
-exports: { kinds: [Host, UnversionedHost, CountOpenContexts] }
+exports: { kinds: [Host, UnversionedHost, FlakyHost, CountOpenContexts] }
 ---
 kind: Telo.Definition
 metadata: { name: Host, description: A browser host over declared pages. }
@@ -31,6 +31,15 @@ metadata: { name: UnversionedHost, description: A host written before the contra
 extends: Playwright.Host
 controllers: [pkg:telo/local/js?path=./nodejs/memory-playwright.mjs&local_path=./nodejs/src/index.ts#UnversionedHost]
 schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: FlakyHost, description: A host whose first calls fail with declared codes. }
+extends: Playwright.Host
+controllers: [pkg:telo/local/js?path=./nodejs/memory-playwright.mjs&local_path=./nodejs/src/index.ts#FlakyHost]
+schema:
+  type: object
+  additionalProperties: false
+  properties: { failures: { type: array, items: { type: string } } }
 ---
 kind: Telo.Definition
 metadata: { name: CountOpenContexts, description: Answers how many browser contexts a memory host has open. }

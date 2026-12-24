@@ -1,0 +1,102 @@
+kind: Telo.Application
+metadata:
+  name: MailSmtpRetryTest
+  version: 1.0.0
+  description: >-
+    A plain `retry:` on a send repeats it only while nothing was sent: a server refusing
+    the connection, or answering with a temporary refusal, gets the message once it
+    takes it; a connection lost after the message was handed over, and a send that
+    succeeded after the step's `timeout:`, are attempted once.
+imports: { Mail: ../, SmtpServer: ./__fixtures__/smtp-server, Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: SmtpServer.Server
+metadata: { name: closedServer }
+closed: true
+---
+kind: Mail.Smtp
+metadata: { name: closedMail }
+host: 127.0.0.1
+port: !cel "resources.closedServer.status.port"
+starttls: never
+from: no-reply@example.com
+timeout: 10s
+---
+kind: SmtpServer.Server
+metadata: { name: server }
+---
+kind: Mail.Smtp
+metadata: { name: mail }
+host: 127.0.0.1
+port: !cel "resources.server.status.port"
+starttls: never
+from: no-reply@example.com
+timeout: 10s
+---
+kind: SmtpServer.Script
+metadata: { name: script }
+server: !ref server
+---
+kind: SmtpServer.Received
+metadata: { name: received }
+server: !ref server
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: refusedTwice
+    invoke: { kind: SmtpServer.LateServer, server: !ref closedServer, transport: !ref closedMail }
+    inputs: { to: ada@example.com, subject: Hi, text: Hi }
+    retry: { attempts: 3, initialDelay: 1ms, jitter: none }
+  - { name: afterRefusals, invoke: { kind: SmtpServer.Received, server: !ref closedServer } }
+
+  - { name: scriptTemporary, invoke: !ref script, inputs: { failures: [{ at: end, reply: 451 try later }] } }
+  - name: temporary
+    invoke: !ref mail
+    inputs: { to: ada@example.com, subject: Hi, text: Hi }
+    retry: { attempts: 3, initialDelay: 1ms, jitter: none }
+  - { name: afterTemporary, invoke: !ref received }
+
+  - { name: scriptLost, invoke: !ref script, inputs: { failures: [{ at: end }] } }
+  - name: lost
+    try:
+      - name: send
+        invoke: !ref mail
+        inputs: { to: ada@example.com, subject: Hi, text: Hi }
+        retry: { attempts: 3, initialDelay: 1ms, jitter: none }
+      - name: sent
+        throw: { code: TEST_FAILED, message: a message with no final reply was reported sent }
+    catch:
+      - { name: lostError, value: !cel "error.code" }
+  - { name: afterLost, invoke: !ref received }
+
+  # The server takes the message four seconds after it arrived, well past the step's bound,
+  # which leaves the hand-over itself the whole of that bound on a stalled runner.
+  - { name: scriptLate, invoke: !ref script, inputs: { failures: [{ at: end, reply: 250 taken, delay: 4000 }] } }
+  - name: late
+    try:
+      - name: sendLate
+        invoke: !ref mail
+        inputs: { to: ada@example.com, subject: Hi, text: Hi }
+        timeout: 2s
+        retry: { attempts: 3, initialDelay: 1ms, jitter: none }
+      - name: sentLate
+        throw: { code: TEST_FAILED, message: a send past its step's timeout was reported sent }
+    catch:
+      - { name: lateError, value: !cel "error.code" }
+  - { name: afterLate, invoke: !ref received }
+
+  - name: assertSentOnce
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        refusedTwice: !cel "steps.afterRefusals.result"
+        temporary: !cel "steps.afterTemporary.result.taken"
+        lost: { code: !cel "steps.lostError.result", messages: !cel "steps.afterLost.result.messages" }
+        late: { code: !cel "steps.lateError.result", messages: !cel "steps.afterLate.result.messages" }
+      expected:
+        refusedTwice: { connections: 1, messages: 1, taken: 1 }
+        temporary: 1
+        lost: { code: ERR_MAIL_UNAVAILABLE, messages: 1 }
+        late: { code: ERR_STEP_TIMEOUT, messages: 1 }

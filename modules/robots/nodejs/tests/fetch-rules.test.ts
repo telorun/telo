@@ -38,3 +38,15 @@ describe("fetchRules answered 401", () => {
     expect(served).toEqual(["Bearer stale", "Bearer fresh"]);
   });
 });
+
+describe("fetchRules whose connection is dropped", () => {
+  it("reads the file as unreachable", async () => {
+    server = createServer((request) => request.socket.destroy());
+    await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
+    const site = `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
+
+    const rules = await fetchRules(defaultClient(ctx as never), { url: site, userAgent: "AcmeBot" });
+
+    expect(rules.availability).toBe("unreachable");
+  });
+});

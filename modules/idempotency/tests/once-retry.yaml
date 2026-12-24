@@ -1,0 +1,64 @@
+kind: Telo.Application
+metadata:
+  name: IdempotencyOnceRetryTest
+  version: 1.0.0
+  description: >-
+    A step's `retry:` around a guarded send: a guard whose store fails before the send
+    started is tried again, and one that lost its claim after the send completed is not,
+    so the message goes out once either way.
+imports:
+  Idempotency: ../
+  FailingStore: ./__fixtures__/failing-store
+  KvStoreMemory: ../../kv-store-memory
+  Mail: ../../mail
+  Assert: ../../assert
+targets:
+  - !ref test
+---
+kind: Mail.Capture
+metadata: { name: mail }
+---
+kind: Idempotency.Once
+metadata: { name: sendOnce }
+store: { kind: FailingStore.Store, store: { kind: KvStoreMemory.Store }, failures: 2 }
+claimTtl: 30s
+ttl: 60s
+invoke: !ref mail
+---
+kind: Mail.Capture
+metadata: { name: unrecordedMail }
+---
+kind: Idempotency.Once
+metadata: { name: sendUnrecorded }
+store: { kind: FailingStore.Store, store: { kind: KvStoreMemory.Store }, losesClaims: true }
+claimTtl: 30s
+ttl: 60s
+invoke: !ref unrecordedMail
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: send
+    invoke: !ref sendOnce
+    inputs: { key: ada/welcome, inputs: { to: ada@example.com, subject: Welcome, text: Hello } }
+    retry: { attempts: 3, initialDelay: 1ms, jitter: none }
+  - { name: sent, invoke: { kind: Mail.CaptureRead, capture: !ref mail }, inputs: {} }
+  - name: unrecorded
+    try:
+      - name: sendUnrecorded
+        invoke: !ref sendUnrecorded
+        inputs: { key: ada/welcome, inputs: { to: ada@example.com, subject: Welcome, text: Hello } }
+        retry: { attempts: 3, initialDelay: 1ms, jitter: none }
+      - { name: recorded, throw: { code: TEST_FAILED, message: an unrecorded send was reported settled } }
+    catch:
+      - { name: unrecordedSeen, value: !cel "error.code" }
+  - { name: sentUnrecorded, invoke: { kind: Mail.CaptureRead, capture: !ref unrecordedMail }, inputs: {} }
+  - name: assertSentOnce
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        storeDown: { state: !cel "steps.send.result.state", messages: !cel "size(steps.sent.result.messages)" }
+        claimLost: { code: !cel "steps.unrecordedSeen.result", messages: !cel "size(steps.sentUnrecorded.result.messages)" }
+      expected:
+        storeDown: { state: fresh, messages: 1 }
+        claimLost: { code: ERR_CLAIM_LOST, messages: 1 }

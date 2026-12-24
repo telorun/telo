@@ -1,0 +1,21 @@
+# A durable-style body that is replayed from a record but declares nothing about
+# running again.
+kind: Telo.Library
+metadata:
+  name: IncompleteKinds
+  version: 1.0.0
+  description: A fixture kind whose replayed body does not declare `repeated`.
+exports: { kinds: [Replay] }
+---
+kind: Telo.Definition
+metadata: { name: Replay, description: Runs its steps from a record on a resume. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./incomplete-kinds.mjs#Replay]
+schema:
+  type: object
+  additionalProperties: false
+  required: [steps]
+  properties:
+    steps:
+      x-telo-ref: { kind: Telo.Executable, use: call }
+      x-telo-provides-zone: { replayed: the body's outcomes are recorded and returned on a resume }

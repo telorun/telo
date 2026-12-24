@@ -39,6 +39,7 @@ import { parseFieldPath, type ResourceDefinition, type ResourceManifest } from "
 import type { CallGraph, CallGraphEdge, CallGraphNode, ResourceGraphNode } from "./call-graph.js";
 import { propertySchemas, resolveLocalRef } from "./manifest-navigation.js";
 import { isStepSlot } from "./step-slot.js";
+import type { DefinitionLookup } from "./zone-kinds.js";
 import { readProvidesZone } from "./zone-slot.js";
 import { transfersControl } from "./ref-slot.js";
 import { ITEMS, MAP_VALUES, patternText, samePattern, type Pattern } from "./reference-reach.js";
@@ -87,10 +88,7 @@ export interface ZoneRegion {
   boundaries: readonly RegionBoundary[];
 }
 
-/** Resolves a kind name to its definition in the scope of the module that
- *  DECLARED it — the same resolver the projection takes, passed in rather than
- *  rebuilt so both walks agree about what a kind means. */
-export type DefinitionLookup = (kind: string, module?: string) => ResourceDefinition | undefined;
+export type { DefinitionLookup };
 
 /** A definition's author schema along `extends` — what its instances are written against. */
 export type KindSchemaOf = (definition: ResourceDefinition) => Record<string, any> | undefined;
@@ -225,7 +223,7 @@ export function findZoneProviders(
 
   for (const node of graph.nodes.values()) {
     if (node.type !== "resource") continue;
-    const def = resolveDef(node.kind, moduleOf(node));
+    const def = resolveDef(node.kind, moduleOf(node), node);
     const rootSchema = def ? schemaOf(def) : undefined;
     if (!rootSchema) continue;
 

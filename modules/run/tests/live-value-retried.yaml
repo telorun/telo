@@ -18,6 +18,7 @@ targets:
   - !ref stepRetry
   - !ref targetRetry
   - !ref legacyRetries
+  - !ref clientRetry
   - !ref forwardedInput
   - !ref bootTarget
   - !ref replayableValue
@@ -50,6 +51,15 @@ source: ./__fixtures__/retried-live-legacy.yaml
 expect:
   errors:
     - { code: LIVE_VALUE_RETRIED, message: "the target's `retries`" }
+---
+# The re-attempt is on the CLIENT the request sends through, which holds where the
+# request writes none.
+kind: Assert.Manifest
+metadata: { name: clientRetry }
+source: ./__fixtures__/retried-live-client.yaml
+expect:
+  errors:
+    - { code: LIVE_VALUE_RETRIED, message: "the client's `retry`" }
 ---
 # The live value arrives through the composer's OWN declared inputType rather
 # than from an earlier step — how an uploaded body reaches a handler. A check

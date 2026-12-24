@@ -46,7 +46,7 @@ One store backs every consumer that needs a durable conditional write, so a leas
 
 ## Storage, not protocol
 
-The abstract is four primitives. Locks, leases and idempotency records are **protocols**, and they live one layer up: `KeyedClaim` (exported from `@telorun/kv-store`) implements *claim → renew → settle | release* once, over any conforming backend.
+The abstract is four primitives. Locks, leases and idempotency records are **protocols**, and they live one layer up: `KeyedClaim` (exported from `@telorun/kv-store`) implements *claim → renew → settle | release* once, over any conforming backend. Each claim is identified by a token minted for it, and a resource keeps one `KeyedClaim`, which finishes on its next claim what the store failed to confirm (see [the protocol](docs/contract.md#the-keyedclaim-protocol)).
 
 That split is load-bearing. An earlier version of this module put the claim protocol *in the abstract*, which forced every backend to re-express the same ownership guard — once in JavaScript, once in SQL `WHERE` clauses, once in Lua. Three expressions of one rule is three times the surface for a bug that admits a second holder. Now a backend implements only what its engine already does natively, and the state machine has one home.
 

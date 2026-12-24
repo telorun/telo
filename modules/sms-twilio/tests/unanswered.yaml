@@ -1,0 +1,63 @@
+kind: Telo.Application
+metadata:
+  name: SmsTwilioUnansweredTest
+  version: 1.0.0
+  description: >-
+    A request to Twilio that was read and never answered, the connection dropped or the
+    time run out, is `ERR_SMS_UNAVAILABLE`, and a retried step sends it once.
+imports:
+  SmsTwilio: ../
+  ScriptedApi: ../../mail-resend/tests/__fixtures__/scripted-api
+  Assert: ../../assert
+targets:
+  - !ref test
+---
+kind: ScriptedApi.Endpoint
+metadata: { name: endpoint }
+answer: { sid: SM-sent, status: queued }
+---
+kind: SmsTwilio.Transport
+metadata: { name: twilio }
+accountSid: !cel "'AC' + '0123456789abcdef0123456789abcdef'"
+authToken: test-token
+from: "+15557654321"
+baseUrl: !cel "resources.endpoint.status.url"
+---
+kind: ScriptedApi.Script
+metadata: { name: script }
+endpoint: !ref endpoint
+---
+kind: ScriptedApi.Received
+metadata: { name: received }
+endpoint: !ref endpoint
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: scriptDropped, invoke: !ref script, inputs: { requests: [drop] } }
+  - name: dropped
+    try:
+      - name: droppedSend
+        invoke: !ref twilio
+        inputs: { to: "+15551234567", text: Hi }
+        retry: { attempts: 2, initialDelay: 1ms, jitter: none }
+      - { name: droppedSent, throw: { code: TEST_FAILED, message: an unanswered message was reported sent } }
+    catch:
+      - { name: droppedSeen, value: !cel "error.code" }
+  - { name: afterDropped, invoke: !ref received }
+  # The transport's own request timeout, which it does not expose, is ten seconds.
+  - { name: scriptUnanswered, invoke: !ref script, inputs: { requests: [hang] } }
+  - name: unanswered
+    try:
+      - { name: unansweredSend, invoke: !ref twilio, inputs: { to: "+15551234567", text: Hi } }
+      - { name: unansweredSent, throw: { code: TEST_FAILED, message: an unanswered message was reported sent } }
+    catch:
+      - { name: unansweredSeen, value: !cel "error.code" }
+  - name: assertOutcomes
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        dropped: !cel "steps.droppedSeen.result"
+        requests: !cel "size(steps.afterDropped.result.keys)"
+        unanswered: !cel "steps.unansweredSeen.result"
+      expected: { dropped: ERR_SMS_UNAVAILABLE, requests: 1, unanswered: ERR_SMS_UNAVAILABLE }

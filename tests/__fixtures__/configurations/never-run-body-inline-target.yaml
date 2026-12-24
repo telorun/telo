@@ -1,0 +1,44 @@
+# A job only an inline `targets:` item of a booted templated service starts, the
+# item behind a choice variables.flag1 decides: a read of the job's observed state
+# is refused where it is not taken.
+kind: Telo.Application
+metadata: { name: NeverRunBodyInlineTarget }
+variables: { flag1: { env: FLAG_1, type: boolean, default: false } }
+targets:
+  - !ref reader
+  - !ref stack
+---
+kind: Telo.Definition
+metadata: { name: Job }
+extends: Telo.Task
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema: { type: object }
+status: { type: object, properties: { done: { type: boolean } } }
+---
+kind: Telo.Definition
+metadata: { name: Runner }
+extends: Telo.Service
+controllers: [pkg:telo/local/js?path=./probe.mjs#Probe]
+schema:
+  type: object
+  properties: { start: { x-telo-ref: { kind: [Telo.Task, Telo.Service], use: call } } }
+---
+kind: Self.Job
+metadata: { name: job }
+---
+kind: Telo.Definition
+metadata: { name: Stack }
+extends: Telo.Service
+schema: { type: object, properties: { on: { type: boolean, x-telo-eval: compile } } }
+targets:
+  - !if { if: !cel "self.on", then: { kind: Self.Runner, start: !ref job } }
+---
+kind: Self.Stack
+metadata: { name: stack }
+on: !cel "variables.flag1"
+---
+kind: Telo.Sequence
+metadata: { name: reader }
+steps:
+  - name: read
+    value: !cel "resources.job.status.done"
