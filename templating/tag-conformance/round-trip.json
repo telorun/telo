@@ -11,5 +11,6 @@
     "name": "a whole document behind a tag",
     "yaml": "kind: Telo.Application\nmetadata:\n  name: App\n--- !switch\nmetadata:\n  name: db\nswitch: !cel \"variables.dialect\"\ncases:\n  postgres:\n    kind: Pg.Connection\n  sqlite:\n    kind: Lite.Connection\n",
     "written": "kind: Telo.Application\nmetadata:\n  name: App\n---\n!switch\nmetadata:\n  name: db\nswitch: !cel \"variables.dialect\"\ncases:\n  postgres:\n    kind: Pg.Connection\n  sqlite:\n    kind: Lite.Connection\n"
-  }
+  },
+  { "name": "a native path", "yaml": "args:\n  - !native-path postgresql/bin/psql\n  - --file=-\n" }
 ]

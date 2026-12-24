@@ -10,6 +10,7 @@ import type { ModuleDocuments } from "./module-documents.js";
 import { bindReaderOf } from "./bind-endpoints.js";
 import { listenPortInputsOf, type ListenPortGraph, type ListenPortInput } from "./listen-port-inputs.js";
 import { forgetReexports, reexportDuplicateDiagnostics, stampEntryReexports } from "./reexport-selection.js";
+import { nativePathDiagnostics } from "./validate-native-paths.js";
 import { upgradeClausesOf } from "./upgrade-clause.js";
 
 /** A loaded graph ready for {@link StaticAnalyzer.analyzeRegistered}: its
@@ -51,11 +52,17 @@ export function registerLoadedGraph(graph: LoadedGraph, registry: AnalysisRegist
       plane = declarationPlaneOf(graph);
     }
   }
+  // Before flatten, which carries what the tags are stamped with.
+  const nativePathFindings = nativePathDiagnostics(graph.entry);
   const manifests = flattenForAnalyzer(graph, plane);
   stampEntryReexports(graph, manifests);
   stampListenPortInputs(graph, registry, registration.rootModules, manifests, moduleDocuments);
   return {
-    registration: { ...registration, reexportDuplicates: reexportDuplicateDiagnostics(graph, graph.entry) },
+    registration: {
+      ...registration,
+      reexportDuplicates: reexportDuplicateDiagnostics(graph, graph.entry),
+      nativePathFindings,
+    },
     manifests,
     moduleDocuments,
     applicationSources: collectApplicationSources(graph),

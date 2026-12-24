@@ -58,7 +58,7 @@ import { valueTypeRefusalCode } from "./schema-error-report.js";
 import { substituteDecodedCelFields } from "./plain-literal-decoding.js";
 import type { StandIns } from "./stand-in-findings.js";
 import type { ModuleDocuments } from "./module-documents.js";
-import { isExpansionSentinel, isModulePathSentinel, isRefSentinel, isTaggedSentinel, type TaggedSentinel } from "@telorun/templating";
+import { isExpansionSentinel, isModulePathSentinel, isNativePathSentinel, isRefSentinel, isTaggedSentinel, type TaggedSentinel } from "@telorun/templating";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { templateBodyEntries } from "./template-body.js";
 import type { ReachSite } from "./reach-sites.js";
@@ -1241,8 +1241,8 @@ function fieldsFindingsHeld<T>(
 /**
  * What is wrong with a need supplied field by field (`subject` names the supply,
  * `<who>: need '<name>'`): every key a field of the type, every required field
- * present, each literal held to its field's schema, a `!module-path` at a host
- * path field to the field's `entry` / `mediaType` (`hostPathSubject` naming the
+ * present, each literal held to its field's schema, a `!module-path` or
+ * `!native-path` at a host path field to the field's `entry` / `mediaType` (`hostPathSubject` naming the
  * need as its library does), and — for a generated type — to the need's
  * `parameters` (`NEED_VALUE_INVALID`); an expression is held to them when the
  * supplier evaluates it.
@@ -1286,7 +1286,7 @@ export function fieldSupplyFindings(
       });
       continue;
     }
-    if (isModulePathSentinel(written) && holdsHostPath(schema)) {
+    if ((isModulePathSentinel(written) || isNativePathSentinel(written)) && holdsHostPath(schema)) {
       const mismatch = moduleFileMismatch(written, {
         entry: hostEntryAt(schema),
         mediaType: hostMediaTypeAt(schema),

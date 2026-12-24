@@ -3524,6 +3524,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "telorun-provisioner-protocol"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "telorun-release"
 version = "0.5.1"
 dependencies = [

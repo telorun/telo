@@ -3,6 +3,8 @@ import { createHash } from "crypto";
 import * as fs from "fs/promises";
 import * as path from "path";
 
+import { measureDirectory } from "./staged-directory.js";
+
 /** What is on disk at a staged path, measured against the `sources:` entry that
  *  stages it. */
 export type StagedEntryState =
@@ -13,7 +15,8 @@ export type StagedEntryState =
 
 /**
  * Check a staged entry against its declaration: a file's bytes and execute bit
- * against its pin, a link's stored target against `target`. A link is followed
+ * against its pin, a directory's digest against its own, a link's stored target
+ * against `target`. A link is followed
  * through the entries of its own source, so it matches only when the file at the
  * end of the chain does.
  *
@@ -57,6 +60,26 @@ export async function checkStagedEntry(
     }
     if (!current.pin) return { state: "unpinned" };
     if (!stat) return { state: "missing", detail: `${via}'${current.path}' is not on disk` };
+    if (current.kind === "directory") {
+      if (!stat.isDirectory()) {
+        return { state: "mismatch", detail: `${via}'${current.path}' is not a directory` };
+      }
+      const measure = await measureDirectory(abs, current);
+      if ("problem" in measure) {
+        return { state: "mismatch", detail: `${via}'${current.path}' ${measure.problem}` };
+      }
+      if (measure.digest === current.pin.sha256) return { state: "match" };
+      return {
+        state: "mismatch",
+        detail:
+          `${via}'${current.path}' hashes to sha256 ${measure.digest} as a directory, but the pin ` +
+          `is ${current.pin.sha256}` +
+          (process.platform === "win32" && current.executeBits
+            ? ` — this system keeps no execute bit, so a directory holding an executable file ` +
+              `cannot be verified on it`
+            : ""),
+      };
+    }
     if (!stat.isFile()) {
       return { state: "mismatch", detail: `${via}'${current.path}' is not a regular file` };
     }

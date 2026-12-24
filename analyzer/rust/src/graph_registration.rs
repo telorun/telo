@@ -5,7 +5,7 @@
 //! whose migration may apply (`library_migrations`). Node's flattened set holds the plane's own
 //! documents; here the plane borrows the graph's and the flattened set is a copy
 //! (`flatten_for_analyzer`). Like Node's, the registration carries the entry library's re-export
-//! duplicates (`reexport_selection`), read off the graph. The graph-level half alone
+//! duplicates (`reexport_selection`) and what its `!native-path` tags name, read off the graph. The graph-level half alone
 //! ([`register_graph_declarations`]) registers without flattening; the Rust kernel reads
 //! its reference sites off one per load.
 
@@ -17,6 +17,7 @@ use crate::flatten_for_analyzer::{declaration_plane_of, flatten_for_analyzer, De
 use crate::loaded_types::LoadedGraph;
 use crate::reexport_selection::reexport_duplicate_diagnostics;
 use crate::upgrade_clause::upgrade_clauses_of;
+use crate::validate_native_paths::native_path_diagnostics;
 
 /// A loaded graph's declaration plane, its registration and its flattened set.
 pub struct RegisteredGraph<'g> {
@@ -49,5 +50,6 @@ pub fn register_graph_declarations(graph: &LoadedGraph) -> RegisteredDeclaration
     let plane = declaration_plane_of(graph);
     let mut registration = register_definitions(&plane.manifests, registry);
     registration.reexport_duplicates = reexport_duplicate_diagnostics(graph, graph.entry());
+    registration.native_path_findings = native_path_diagnostics(graph.entry());
     RegisteredDeclarations { registration, plane }
 }

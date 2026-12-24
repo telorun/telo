@@ -117,6 +117,7 @@ import {
 import { assignmentKey, type Assignment } from "./configuration-dimensions.js";
 import type { ConditionedNameIndex } from "./conditioned-name-index.js";
 import { isKindDocument } from "./kind-declaration.js";
+import { isKindExample } from "./kind-example.js";
 import { isModuleKind } from "./module-kinds.js";
 import { isModuleInstanceDeclaration } from "./declaration-requests.js";
 import { isOptionalResourceInput } from "./resource-input.js";
@@ -823,6 +824,8 @@ interface UnionSite {
   readonly condition: Condition;
   readonly engine: string;
   readonly source: string;
+  /** Set for a kind's example, which reads nothing. */
+  readonly example?: true;
   /** Set for a site inside a branch no configuration takes. */
   readonly dead?: { readonly branch: DeadBranch };
 }
@@ -984,6 +987,7 @@ function unionSites(
           condition,
           engine: value.engine,
           source: value.source,
+          ...(isKindExample(declaration.manifest, unionKeys) ? { example: true as const } : {}),
           ...(deadAt ? { dead: deadAt } : {}),
         });
         return;
@@ -1063,6 +1067,8 @@ interface TreeReads {
   readonly chains: readonly string[][];
   readonly calls: ReadonlySet<string>;
 }
+
+const NO_READS: TreeReads = { chains: [], calls: new Set() };
 
 function treeReads(engine: string, source: string, moduleNames: ReadonlySet<string>): TreeReads {
   const chains: string[][] = [];
@@ -2214,7 +2220,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
   const stepReaders = new Map<UnionSite, Set<UnionSite>>();
   const treeOf = new Map<UnionSite, TreeReads>();
   for (const site of sites) {
-    treeOf.set(site, treeReads(site.engine, site.source, input.moduleNamesOf(site.declaration.manifest)));
+    treeOf.set(site, site.example ? NO_READS : treeReads(site.engine, site.source, input.moduleNamesOf(site.declaration.manifest)));
   }
 
   /** The names of the objects at each union path of a declaration, in any of
@@ -3249,7 +3255,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
         classes.push(...shapeClasses(kindShapes, wit));
       }
     }
-    if (readsObservedStateGate(site.declaration.manifest, site.unionKeys, chains)) classes.push(observedClass(wit));
+    if (!site.example && readsObservedStateGate(site.declaration.manifest, site.unionKeys, chains)) classes.push(observedClass(wit));
     // A guard enclosing the site is an assumption it is judged under: the
     // outermost step carrying one is part of its region.
     const guarding = guardingStepKeys(projected, keys);
@@ -3975,7 +3981,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
       }
       if (isTaggedSentinel(value)) {
         if (isRefSentinel(value)) refs.push({ value, unionKeys: keys });
-        else expressions.push({ engine: value.engine, source: value.source });
+        else if (!isKindExample(declaration.manifest, keys)) expressions.push({ engine: value.engine, source: value.source });
         return { value, taken: TRUE };
       }
       if (value === null || typeof value !== "object" || (value as { __compiled?: unknown }).__compiled) return { value, taken: TRUE };
@@ -6457,15 +6463,16 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
       classes.push({ text: textOf([at.keys, readValue.value]), condition: space.and(at.taken, readValue.taken) });
       if (listedByName) for (const name of refNamesIn(readValue.value)) named.add(name);
       namesIn(readValue.value, placeShapes, false);
-      const collect = (value: unknown): void => {
+      const collect = (value: unknown, valueKeys: Keys): void => {
         if (isTaggedSentinel(value)) {
-          if (!isRefSentinel(value)) expressions.push({ engine: value.engine, source: value.source });
+          if (!isRefSentinel(value) && !isKindExample(declaration.manifest, valueKeys)) expressions.push({ engine: value.engine, source: value.source });
           return;
         }
         if (value === null || typeof value !== "object") return;
-        for (const field of Array.isArray(value) ? value : Object.values(value)) collect(field);
+        if (Array.isArray(value)) value.forEach((item, index) => collect(item, [...valueKeys, index]));
+        else for (const [key, field] of Object.entries(value)) collect(field, [...valueKeys, key]);
       };
-      collect(readValue.value);
+      collect(readValue.value, place.unionKeys);
     };
     // What each target it follows reaches, and the places it reads there.
     const follow = (asRead: RelationTarget): void => {

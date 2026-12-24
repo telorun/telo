@@ -57,6 +57,14 @@ variables:
     # The fixture desktop host listens on a unix socket path; Windows would need a named
     # pipe, and a manifest cannot choose its endpoint by operating system.
     - "modules/desktop/tests/host-session.yaml"
+
+    # Their programs are scripts, which only a POSIX system executes by themselves. The
+    # module's own unit tests start `node` instead and cover Windows.
+    - "modules/process/tests/ends-its-whole-tree.yaml"
+    - "modules/process/tests/fails-a-start-naming-why.yaml"
+    - "modules/process/tests/logs-what-the-program-writes.yaml"
+    - "modules/process/tests/restarts-after-every-exit.yaml"
+    - "tests/need-provisioner-check.yaml"
   filter:
     type: string
     arg: { position: 0 }

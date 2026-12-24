@@ -29,7 +29,7 @@ const boundDeclarations = new WeakSet<object>();
 const comparableTags = new WeakSet<object>();
 
 /** Records `declaration` as one the binder resolved a reference to, and each
- *  value in it `comparable` says compares as written (a `!module-path`). */
+ *  value in it `comparable` says compares as written (a `!module-path`, a `!native-path`). */
 export function markBoundDeclaration<T extends object>(declaration: T, comparable: (value: unknown) => boolean): T {
   boundDeclarations.add(declaration);
   const walk = (value: unknown): void => {

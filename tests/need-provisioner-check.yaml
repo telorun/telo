@@ -1,0 +1,55 @@
+kind: Telo.Application
+metadata:
+  name: NeedProvisionerCheckTest
+  version: 1.0.0
+  description: >-
+    The test manifest an author copies to check a need provisioner passes against a provisioner
+    that answers its claims directly and against one that supervises its queue server on a port
+    supplied 0, and fails against one whose second PUT of a claim answers another value set.
+imports: { App: ../modules/app, Channel: ../modules/channel, Run: ../modules/run, Timer: ../modules/timer, Assert: ../modules/assert }
+targets:
+  - !ref direct
+  - !ref supervised
+  - !ref diverging
+  - !ref test
+---
+kind: App.Instance
+metadata: { name: direct }
+source: ./__fixtures__/need-provisioners/direct/tests/provisioner.yaml
+---
+kind: App.Instance
+metadata: { name: supervised }
+source: ./__fixtures__/need-provisioners/supervised/tests/provisioner.yaml
+---
+kind: App.Instance
+metadata: { name: diverging }
+source: ./__fixtures__/need-provisioners/diverging/tests/provisioner.yaml
+---
+kind: Channel.ReadUntil
+metadata: { name: readDiverging }
+channel: !ref diverging
+timeout: 30s
+---
+kind: Run.Loop
+metadata: { name: awaitExits }
+condition: !cel "resources.direct.status.exitCode == null || resources.supervised.status.exitCode == null || resources.diverging.status.exitCode == null"
+maxIterations: 1000
+steps:
+  - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 50ms } }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: awaitExits
+    invoke: !ref awaitExits
+  - name: failure
+    invoke: !ref readDiverging
+    inputs: { until: "again equal: false\n" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        direct: !cel "resources.direct.status.exitCode"
+        supervised: !cel "resources.supervised.status.exitCode"
+        diverging: !cel "resources.diverging.status.exitCode != 0"
+      expected: { direct: 0, supervised: 0, diverging: true }

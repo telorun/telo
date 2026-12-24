@@ -2404,6 +2404,24 @@ importers:
         specifier: ^5.0.0
         version: 5.9.3
 
+  modules/kubernetes/nodejs:
+    devDependencies:
+      '@telorun/sdk':
+        specifier: workspace:*
+        version: link:../../../sdk/nodejs
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
+      esbuild:
+        specifier: ^0.25.12
+        version: 0.25.12
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
+
   modules/kv-store-memory/nodejs:
     devDependencies:
       '@telorun/kv-store':
@@ -3133,6 +3151,27 @@ importers:
       '@types/pg':
         specifier: ^8.0.0
         version: 8.23.1
+      esbuild:
+        specifier: ^0.25.12
+        version: 0.25.12
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
+
+  modules/process/nodejs:
+    devDependencies:
+      '@telorun/kernel':
+        specifier: workspace:*
+        version: link:../../../kernel/nodejs
+      '@telorun/sdk':
+        specifier: workspace:*
+        version: link:../../../sdk/nodejs
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
       esbuild:
         specifier: ^0.25.12
         version: 0.25.12

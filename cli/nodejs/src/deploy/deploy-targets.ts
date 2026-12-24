@@ -118,7 +118,8 @@ async function targetNamed(controlPlane: ControlPlane, name: string, signal?: Ab
   return found;
 }
 
-async function hostControlPlane(session: DeploySession): Promise<ControlPlane> {
+/** The control plane a command acting on no project talks to. */
+export async function hostControlPlane(session: DeploySession): Promise<ControlPlane> {
   return session.controlPlane((await session.destination(undefined)).address);
 }
 

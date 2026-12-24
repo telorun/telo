@@ -8,7 +8,7 @@
  *   where the endpoint, that option and the entry are; in each branch no
  *   configuration takes holding one, read at its witness.
  * - `portListeners` — `PORT_LISTENER_UNDECLARED` at `ports.<name>`: held where the
- *   entry is present and nothing reaching it is. It stands at the root `ports:`
+ *   entry is present, a `Telo.DesktopHost` need names it and nothing reaching it is. It stands at the root `ports:`
  *   entry, outside every branch, so no branch no configuration takes is read.
  *
  * A source is a resource node of the conditioned call graph — a declaration, one
@@ -43,6 +43,7 @@ import { isKindDocumentOrImport } from "./system-kinds.js";
 import { pathText } from "./template-expansion.js";
 import type { AnalysisDiagnostic } from "./types.js";
 import { readDeadBranches, type PassTable, type ReadFinding } from "./union-passes.js";
+import { DESKTOP_HOST_TYPE } from "./desktop-host.js";
 import { listenerDiagnostic } from "./validate-port-listeners.js";
 import { bindVerdict, endpointBindDiagnostic, importBindDiagnostic } from "./validate-port-binds.js";
 import type { DeadBranchRun } from "./world-reader.js";
@@ -263,8 +264,31 @@ export function portBindPass(inputs: PortPassInputs): PassTable {
   };
 }
 
+/** Where each `ports:` key is named by a `Telo.DesktopHost` need's `port` parameter. */
+function desktopHostNamed(app: ConditionedDeclaration, reading: ValueReading<HeldAt>, everywhere: HeldAt, space: ConditionSpace): Map<string, Condition> {
+  const named = new Map<string, Condition>();
+  const objects = (value: unknown, held: HeldAt) =>
+    reading.options(value, held).filter((o): o is { value: Record<string, unknown>; holding: HeldAt } =>
+      o.value !== null && typeof o.value === "object" && !Array.isArray(o.value),
+    );
+  for (const block of objects((app.manifest as Record<string, unknown>).needs, everywhere)) {
+    for (const entry of Object.values(block.value)) {
+      for (const need of objects(entry, block.holding)) {
+        if (need.value.kind !== DESKTOP_HOST_TYPE) continue;
+        for (const parameters of objects(need.value.parameters, need.holding)) {
+          for (const port of reading.options(parameters.value.port, parameters.holding)) {
+            if (typeof port.value !== "string") continue;
+            named.set(port.value, space.or(named.get(port.value) ?? FALSE, port.holding.condition));
+          }
+        }
+      }
+    }
+  }
+  return named;
+}
+
 /** `PORT_LISTENER_UNDECLARED` over every configuration: each root `ports:` entry
- *  held where it is present and nothing reaching it is. */
+ *  a `Telo.DesktopHost` need names, held where it is present and nothing reaching it is. */
 export function portListenerPass(inputs: PortPassInputs): PassTable {
   const { union, rootModules } = inputs;
   const { space } = union;
@@ -290,9 +314,10 @@ export function portListenerPass(inputs: PortPassInputs): PassTable {
     const name = portChainOf(item.port);
     if (name !== undefined) reached.set(name, space.or(reached.get(name) ?? FALSE, item.holding.condition));
   }
+  const named = desktopHostNamed(app, reading, everywhere, space);
   const found: ReadFinding[] = [];
   for (const [name, condition] of present) {
-    const held = space.and(condition, space.not(reached.get(name) ?? FALSE));
+    const held = space.and(space.and(condition, named.get(name) ?? FALSE), space.not(reached.get(name) ?? FALSE));
     if (held === FALSE) continue;
     found.push({
       held,

@@ -1,8 +1,8 @@
 //! Runs the tag vectors (`templating/tag-conformance/`), the Rust twin of
 //! `../../nodejs/tests/tag-conformance.test.ts`.
 
-use serde_json::Value;
-use telo_templating::{compose_yaml, document_to_json, expansion_tag_misuse, parse_ref_source};
+use serde_json::{json, Value};
+use telo_templating::{compose_yaml, document_to_json, expansion_tag_misuse, parse_native_path, parse_ref_source};
 
 fn vectors(file: &str) -> Vec<Value> {
     let path = format!("{}/../tag-conformance/{file}", env!("CARGO_MANIFEST_DIR"));
@@ -24,6 +24,22 @@ fn ref_grammar() {
             "{}",
             row["name"]
         );
+    }
+}
+
+#[test]
+fn native_path_grammar() {
+    for row in vectors("native-path.json") {
+        let answered = match parse_native_path(row["source"].as_str().unwrap()) {
+            Ok(target) => match target.path {
+                Some(path) => json!({ "target": { "name": target.name, "path": path } }),
+                None => json!({ "target": { "name": target.name } }),
+            },
+            Err(refusal) => json!({ "refusal": refusal }),
+        };
+        let mut expected = row.clone();
+        expected.as_object_mut().unwrap().retain(|key, _| key == "target" || key == "refusal");
+        assert_eq!(answered, expected, "{}", row["name"]);
     }
 }
 

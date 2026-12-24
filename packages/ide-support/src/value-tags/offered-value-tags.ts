@@ -27,9 +27,10 @@ export interface ValueTag {
    *  plain value does not. An embed is the other case: it supplies a value, and
    *  evaluation was never involved. */
   requiresEvalSlot?: boolean;
-  /** Set when the scalar under the tag is a module-root-relative location of
-   *  something that ships with the module, saying what it may name. */
-  names?: "file" | "file-or-directory";
+  /** Set when the scalar under the tag names something that ships with the
+   *  module, saying what: a module-root-relative location of a file, or of a file
+   *  or a directory, or the name of a `native:` entry. */
+  names?: "file" | "file-or-directory" | "native-entry";
 }
 
 /**
@@ -76,6 +77,11 @@ const AUTHORABLE: Record<string, Omit<ValueTag, "id">> = {
     label: "!module-path",
     hint: "Location of a file or directory shipped with this module.",
     names: "file-or-directory",
+  },
+  "native-path": {
+    label: "!native-path",
+    hint: "Path of what a native: entry ships for the running platform.",
+    names: "native-entry",
   },
 };
 

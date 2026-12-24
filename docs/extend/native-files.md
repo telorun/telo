@@ -1,14 +1,15 @@
 ---
 sidebar_label: Native Files
 slug: /extend/native-files
-description: "Declare a module's platform-specific files — prebuilt addons, shared libraries, per-platform data — once in a native: block, so publish ships each platform's file in its own layer and the platform-neutral bundle ships once."
+description: "Declare a module's platform-specific files — prebuilt addons, shared libraries, per-platform data, whole directory trees — once in a native: block, so publish ships each platform's files in their own layer and the platform-neutral bundle ships once."
 ---
 
 # Native files
 
 A module that needs a platform-specific file — a Node addon, a shared library
 opened at run time, a per-platform data blob — declares it in a `native:` block
-on its module doc. Each entry names one file for one platform tuple:
+on its module doc. Each entry names one file, or [one whole directory](#a-whole-directory),
+for one platform tuple:
 
 ```yaml
 kind: Telo.Library
@@ -45,7 +46,8 @@ many kinds the module has.
 | `arch` | yes | CPU architecture, in the OCI/GOOS vocabulary (`amd64`, `arm64`, `arm`) |
 | `libc` | no | `gnu` or `musl`; Linux only |
 | `abi` | no | the runtime ABI, as `<family>-<version>` (`node-137`) |
-| `path` | yes | the file, relative to the module root |
+| `entry` | no | `directory` when `path` is a directory shipped whole; without it the entry is one file |
+| `path` | yes | the file or directory, relative to the module root |
 
 `format`, `os`, `arch`, `libc` and `abi` form the entry's **selector** and are
 read by the same rules as a bundled controller candidate's qualifiers:
@@ -54,6 +56,61 @@ values are lowercased, must be canonical tokens, and `abi` must have the
 violation.
 
 One name may have many entries, one per tuple. Several names may share a tuple.
+
+## A whole directory
+
+A program that ships as a tree — a server with its binaries, libraries and data
+files — is one entry per platform with `entry: directory`:
+
+```yaml
+native:
+  - name: runtime
+    format: tree
+    os: linux
+    arch: amd64
+    libc: gnu
+    entry: directory
+    path: ./native/linux-amd64-gnu
+  - name: runtime
+    format: tree
+    os: windows
+    arch: amd64
+    entry: directory
+    path: ./native/windows-amd64
+sources:
+  runtime:
+    version: 4.2.0
+    purl: pkg:generic/acme-runtime
+    url: https://downloads.acme.example/runtime/{version}/runtime-{upstream}.tar.gz
+    archive: tar.gz
+    notices: [./notices/runtime.LICENSE]
+    entries:
+      ./native/linux-amd64-gnu: { upstream: linux-x64, member: runtime, sha256: 7b1f… }
+      ./native/windows-amd64: { upstream: windows-x64, member: runtime, sha256: e02c… }
+```
+
+Everything beneath the path ships in the entry's `native` layer: files, execute
+bits and symbolic links, whatever `files:` or `assets:` says of them. `ctx.resolveNativeFile("runtime")` answers the `file://` URI of the directory
+itself, on disk whole. Nothing else may claim a file inside it: another `native:`
+entry there is `NATIVE_PATH_NESTED`, a controller, an `exports.code:` entry or an
+embed `NATIVE_PATH_CLAIMED`, and a `sources:` entry `SOURCE_ENTRY_NESTED` or
+`SOURCE_ENTRY_UNCLAIMED`.
+
+**A directory has one pin**, the `sha256` of its `sources:` entry, which `telo
+release stage --pin` writes. It covers every path, every file's bytes and execute
+bit and every link's target, so one changed byte, one file more or one file less
+makes the directory stale, and it is staged again whole. The `executable` key is a
+file's: on a directory it is `SOURCE_ENTRY_INVALID`. For an `os: windows` entry
+execute bits are left out of the digest, since Windows keeps none, so such a
+directory verifies on every system. A directory for another system that holds an
+executable file cannot be verified on Windows.
+
+`member` names the directory inside the archive; `member: .` is the whole archive.
+A hard link inside it is staged as a copy of the file it names. The directory is
+refused, and nothing of it is written, when an entry would not stay a file of the
+directory: a path or a link leading out of it, a link to a directory or to nothing,
+a hard link to a file outside it, a path occurring twice, a name holding a
+backslash, or a device, socket or pipe.
 
 ## What an entry promises
 
@@ -90,10 +147,10 @@ module's own block is checked; a dependency's block is its publisher's to fix.
 | `NATIVE_LIBC_OFF_LINUX` | an entry states `libc` for an `os` other than `linux`, where libc is never determined, so it could never match |
 | `NATIVE_ENTRY_DUPLICATE` | two entries of one `name` state the same selector |
 | `NATIVE_PATH_SHARED` | two entries of different selectors share one `path` |
-| `NATIVE_PATH_NESTED` | one entry's `path` runs through another entry's `path` as a directory |
-| `NATIVE_PATH_CLAIMED` | a `path` is also a controller candidate's `path=`, an `exports.code:` entry's `path` or an `!include-*` embed in the same module — the message names that declaration |
+| `NATIVE_PATH_NESTED` | one entry's `path` lies beneath another entry's `path`, whether that one is a file or a directory |
+| `NATIVE_PATH_CLAIMED` | a `path` is also a controller candidate's `path=`, an `exports.code:` entry's `path` or an `!include-*` embed in the same module, or a directory holding one — the message names that declaration |
 | `NATIVE_PATH_ESCAPES_MODULE` | a `path` is absolute, a URL, or climbs above the module root |
-| `NATIVE_ENTRY_INVALID` | an empty required value, a `name` or selector value outside the token grammar, an `abi` outside `<family>-<version>`, or a `path` that is a pattern or the module root |
+| `NATIVE_ENTRY_INVALID` | an empty required value, a `name` or selector value outside the token grammar, an `abi` outside `<family>-<version>`, a `path` that is a pattern or the module root, or one `path` written as a file by one entry and as a directory by another |
 
 Paths must differ per tuple, and none may be both a file and a directory,
 because every layer of a module extracts into one module directory. Put the
@@ -126,12 +183,64 @@ native node (darwin/arm64/node-137): 1 file(s)
 - An entry whose file no `sources:` entry stages and that is not on disk fails,
   naming the entry; at publish a file no source stages must also be tracked by
   git, and a staged one must be on disk and match its pin.
+- An `entry: directory` ships everything beneath its path. It fails when the
+  directory is missing, for any platform's entry, and when it holds no file. One no
+  source stages is checked in: git must track every file of it, and each link in it
+  must lead to a file of it.
 - The published `telo.yaml` carries the `native:` block unchanged, beside the
   generated `layers:` index, which lists one `role: native` entry per selector.
 
 A module adopting `native:` declares `requires: telo:` at the release that
 carries the block, since an older analyzer rejects the key on the module doc —
 see [Runtime Requirements](./declaring-runtime-requirements.md).
+
+## Naming a native file in a manifest: `!native-path`
+
+`!native-path <name>` is the absolute path of what the `native:` entry of that name
+ships for the machine running the manifest, and `!native-path <name>/<path>` of a file
+or directory inside an entry that is a directory:
+
+```yaml
+kind: Telo.Library
+metadata: { name: Tools, version: 1.0.0 }
+imports: { Shell: oci://ghcr.io/telorun/shell@<version> }
+native:
+  - { name: runtime, format: tree, os: linux, arch: amd64, entry: directory, path: ./native/linux-amd64 }
+  - { name: runtime, format: tree, os: darwin, arch: arm64, entry: directory, path: ./native/darwin-arm64 }
+---
+kind: Telo.Sequence
+metadata: { name: initialize }
+steps:
+  - name: run
+    invoke: { kind: Shell.Command, host: { kind: Shell.LocalHost } }
+    inputs: { args: [!native-path runtime/bin/initialize, --quiet] }
+```
+
+- **Where it goes.** The value is a `Telo.HostPath`. Write the tag in any field of a
+  resource that takes a path or text, a list item included, and in the `variables:`,
+  `secrets:` and field-by-field `needs:` an import hands its library. A need's
+  `parameters:` are read before any native file is on disk, so the tag there is
+  `NEED_PARAMETERS_INVALID`.
+- **Which module.** The `native:` block of the module the tag is written in, also when
+  that module is an imported library.
+- **When.** The tag is resolved once, when the resource holding it is created, by the
+  rules of `ctx.resolveNativeFile` below: only the layer this machine needs is fetched,
+  and in a source checkout the entry is staged and held to its pin. No file is claimed by
+  the tag — the `native:` entry already ships it.
+- **What it may name.** The source is written text, never an expression. `.` and `..`
+  are folded out, and a path climbing out of the entry is refused. A link inside the
+  directory is followed only as far as the directory: one leading out of it is refused.
+
+`telo check` reports a tag that names nothing, whatever machine it runs on:
+
+| Code | When |
+| --- | --- |
+| `NATIVE_NAME_UNDECLARED` | the module's `native:` block declares no entry of that name; the message lists the names it does declare |
+| `NATIVE_PATH_INVALID` | the source is empty, a URL, a pattern or an absolute path; a path climbs out of the entry, or follows the name of an entry that is one file; or the tag is written where nothing reads it |
+
+A path inside a directory that is not there is known only once the directory is on disk,
+so it fails when the resource is created, as `ERR_NATIVE_FILE_UNAVAILABLE` — as does an
+entry with none for this machine.
 
 ## Reading a native file from a controller
 
@@ -164,6 +273,9 @@ const db = new Database(filename, { nativeBinding: fileURLToPath(uri) });
   since the unreadable block may be the one staging it. A file no source names is
   checked in and read as it is; a checked-in symbolic link is read only when it
   leads to a file inside the module.
+- **A directory entry** answers the URI of the directory, by the same rules. In a
+  source checkout its digest is derived once per process, and a missing or stale
+  directory is staged whole beside its path and renamed into place.
 
 A prebuilt controller staged by `sources:` gets the same treatment before it is
 opened: a `pkg:telo/local/napi` addon on the Node kernel and a
@@ -226,12 +338,15 @@ level is closed.
 | `entries` | yes | a map keyed by the module-relative path each entry produces |
 | `build` | no | how the files are built from your own source, keyed by build system: `cargo` names the module-relative directory of the crate, and `inputs` is the digest of its build inputs, `sha256-<base64url>`, written by `telo release stage --pin` |
 
-An entry is one of two shapes:
+An entry is one of three shapes:
 
 - **a file** — `upstream` (substituted for `{upstream}`) and `member` (the
   path inside the archive; an npm registry tarball nests everything under
   `package/`), plus `sha256` (64 lowercase hex characters of the file's bytes)
   and `executable`, both written by `telo release stage --pin`;
+- **a directory** — the entry's path is a `native:` entry with `entry: directory`:
+  `upstream` and `member`, the directory inside the archive, plus `sha256`, the
+  [directory's one digest](#a-whole-directory), written by `--pin`;
 - **a link** — `target` alone, the link target exactly as it is stored,
   resolved relative to the link's own directory.
 
@@ -309,14 +424,14 @@ One `version` and one `url` serve every entry, so an upstream bump edits
 | `SOURCE_URL_PLACEHOLDER_UNKNOWN` | the `url` uses a placeholder other than `{version}` or `{upstream}` |
 | `SOURCE_URL_INSECURE` | the `url` is not `https://`, and not plain `http://` to a loopback host (`localhost`, `127.0.0.0/8`, `[::1]`) |
 | `SOURCE_ENTRY_UNCLAIMED` | an entry's path is not a `native:` entry's path, not the `path=` of a controller candidate carrying a platform qualifier, not selected by an `assets:` pattern, and not one of the source's own `notices` |
-| `SOURCE_ENTRY_UNPINNED` | a file entry carries no `sha256` / `executable` — a kernel refuses to read it and publish to ship it |
+| `SOURCE_ENTRY_UNPINNED` | a file entry carries no `sha256` / `executable`, or a directory entry no `sha256` — a kernel refuses to read it and publish to ship it |
 | `SOURCE_BUILD_UNPINNED` | a `build` records no `inputs` — `telo release check` and publish refuse it |
-| `SOURCE_LINK_TARGET_UNRESOLVED` | a link's `target` does not resolve to another entry of the same source, or resolves to one that ships in a different layer (another tuple's `native:` or candidate path, an asset, or a notice in `common`) |
+| `SOURCE_LINK_TARGET_UNRESOLVED` | a link's `target` does not resolve to another entry of the same source, resolves to a directory entry, or resolves to one that ships in a different layer (another tuple's `native:` or candidate path, an asset, or a notice in `common`) |
 | `SOURCE_LINK_CYCLE` | a link resolves to itself, or a chain of links never reaches a file entry |
-| `SOURCE_ENTRY_INVALID` | an entry mixes the two shapes, a `sha256` is not 64 lowercase hex, `sha256` and `executable` are not written together, a required value is empty, or the path is not a single module-relative file |
+| `SOURCE_ENTRY_INVALID` | an entry mixes the two shapes, a `sha256` is not 64 lowercase hex, a file's `sha256` and `executable` are not written together, a directory's entry carries `executable` or `target`, a required value is empty, or the path is not a single module-relative file or directory |
 | `SOURCE_ENTRY_DUPLICATE` | two entries — in one source or in two — produce the same path |
 | `SOURCE_ENTRY_NESTED` | one entry's path runs through another entry's path as a directory |
-| `SOURCE_INVALID` | a source name outside the token grammar, an empty `version` or `url`, a `url` that is not absolute, a notice path that is not a single module-relative file, a `build.cargo` outside the module, or a `build.inputs` that is not `sha256-<base64url>` |
+| `SOURCE_INVALID` | a source name outside the token grammar, an empty `version` or `url`, a `url` that is not absolute, a notice path that is not a single module-relative file or lies inside a `native:` directory, a `build.cargo` outside the module, or a `build.inputs` that is not `sha256-<base64url>` |
 
 An unknown key, a missing required field, an `archive` other than `tar.gz`, a
 `build` naming no build system, empty `notices` or an entry with neither shape
@@ -331,14 +446,14 @@ reads no native file of a module whose block does not read.
 ```console
 $ telo release stage                          # fetch and verify every module's sources
 $ telo release stage --module modules/sqlite  # narrow to one module (repeatable)
-$ telo release stage --pin                    # fetch every file entry and write its pins first
+$ telo release stage --pin                    # fetch every file and directory entry and write its pins first
 ```
 
 Plain `stage` walks the workspace's modules — and the libraries nested inside each
 module's directory, which ship in its artifact and declare their own `sources:` —
 and, for each entry:
 
-- fails when a file entry is unpinned, naming the entry and `--pin`;
+- fails when a file or directory entry is unpinned, naming the entry and `--pin`;
 - skips the fetch when the file is already on disk and matches its pin, so an
   unreachable upstream is fatal only for a file not yet staged;
 - otherwise fetches the archive (once per URL per module), extracts `member`, and
@@ -346,7 +461,9 @@ and, for each entry:
   executable bit differs from `executable`;
 - writes the file with mode `0755` when executable and `0644` otherwise,
   creating directories, then creates the link entries, each once the file it
-  leads to is staged.
+  leads to is staged;
+- brings a directory entry to its one `sha256` the same way, the directory built
+  whole beside its path and renamed into place.
 
 A fetch — by `stage` or by a kernel staging on first use — follows at most ten
 redirects, each vetted before it is requested by the rule `SOURCE_URL_INSECURE`
@@ -366,8 +483,8 @@ starts.
 what its resolutions reach. A fresh clone therefore runs a manifest with no
 staging step.
 
-`--pin` fetches every file entry, writes `sha256` and `executable` — and each
-`build`'s `inputs` — into `telo.yaml` as a byte splice, in block and flow
+`--pin` fetches every file and directory entry, writes `sha256` and `executable` — a
+directory's `sha256` alone, and each `build`'s `inputs` — into `telo.yaml` as a byte splice, in block and flow
 mappings alike, keeping the file's line endings, and nothing else in the file
 changes. The edited text is read back with the same reader `telo check` uses and
 written only when it carries exactly the pins computed, replacing the file in

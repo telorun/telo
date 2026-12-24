@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata: { name: Invalid, version: 0.0.0 }
+imports: { Process: ../../../ }
+targets:
+  - !ref program
+---
+kind: Process.Instance
+metadata: { name: program }
+program: bin/program

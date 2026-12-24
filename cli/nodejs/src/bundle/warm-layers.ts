@@ -192,7 +192,7 @@ export function readModuleArtifacts(
     owners.set(file.source, owner);
     const moduleDir = moduleDirectories.get(file.source) ?? null;
     directories.set(file.source, moduleDir ?? undefined);
-    const artifact = moduleArtifactFor({ pinnedRef: file.requestedUrl, layers: owner.layers, moduleDir, transports });
+    const artifact = moduleArtifactFor({ pinnedRef: file.requestedUrl, layers: owner.layers, nativeDirectories: owner.nativeDirectories, moduleDir, transports });
     if (artifact) artifacts.set(file.source, artifact);
     modules.push({ file, owner, ...(artifact ? { artifact } : {}) });
   }

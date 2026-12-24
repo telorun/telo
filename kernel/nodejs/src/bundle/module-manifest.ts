@@ -1,4 +1,5 @@
 import {
+  nativeDirectoriesOf,
   parseLayerIndex,
   readBrowserEntries,
   readLibraryCandidates,
@@ -8,6 +9,7 @@ import {
   type BrowserEntry,
   type LibraryCandidate,
   type ModuleSources,
+  type NativeDirectory,
   type NativeEntries,
 } from "@telorun/analyzer";
 import { defaultCustomTags } from "@telorun/templating";
@@ -67,6 +69,9 @@ export interface OwnerManifest {
    *  beside the entries rather than a dropped line, so a lookup that finds no
    *  entry can say why. */
   native: NativeEntries;
+  /** The directories that block ships whole (`entry: directory`), one that has
+   *  another problem included. */
+  nativeDirectories: NativeDirectory[];
   /** The `sources:` block, which a published manifest no longer carries — only a
    *  source checkout has one to verify staged files against. */
   sources: ModuleSources;
@@ -113,6 +118,7 @@ export function ownerManifestOf(owner: unknown): OwnerManifest {
     browser: readBrowserEntries(parsed).entries,
     declaresFiles: Array.isArray(parsed?.files) && parsed.files.length > 0,
     native: readNativeEntries(parsed),
+    nativeDirectories: nativeDirectoriesOf(parsed),
     sources: readModuleSources(parsed),
     description: str(md.description),
     repository: str(md.repository),

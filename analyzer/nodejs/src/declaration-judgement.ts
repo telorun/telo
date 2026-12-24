@@ -25,6 +25,7 @@ import type { DefinitionRegistration } from "./definition-registration.js";
 import { kindRole, resolveParent } from "./extends-resolution.js";
 import { JUDGED_DECLARATION_SOURCE, JUDGED_DECLARATION_STAMP, JUDGED_RELATION } from "./judged-declaration.js";
 import { isKindDocument } from "./kind-declaration.js";
+import { isKindExample } from "./kind-example.js";
 import { definitionInScope } from "./module-alias-scope.js";
 import type { ModuleDocuments } from "./module-documents.js";
 import { readModuleGlobals } from "./flatten-for-analyzer.js";
@@ -108,11 +109,11 @@ interface Population {
 
 const populations = new WeakMap<ResourceManifest[], Population>();
 
-/** The names `value` references, reads under `resources` or calls, at any
+/** The names `declaration` references, reads under `resources` or calls, at any
  *  depth, read off each expression's parsed tree: a compiled value's own
  *  `refs` and `calls`, a tag no loader compiled parsed against `moduleNames`,
  *  the declaring module's call names. */
-function readsOfValue(value: unknown, moduleNames: ReadonlySet<string>): Reads {
+function readsOfDeclaration(declaration: ResourceManifest, moduleNames: ReadonlySet<string>): Reads {
   const reads: Reads = { names: new Set(), open: false };
   const call = (qualified: string) => reads.names.add(qualified.slice(qualified.lastIndexOf(".") + 1));
   /** Reads what `expression` reads under `resources`; false when it does not parse. */
@@ -126,7 +127,7 @@ function readsOfValue(value: unknown, moduleNames: ReadonlySet<string>): Reads {
     }
     return true;
   };
-  const walk = (node: unknown): void => {
+  const walk = (node: unknown, keys: readonly (string | number)[]): void => {
     if (node === null || typeof node !== "object") return;
     if (isRefSentinel(node)) {
       const target = refSentinelTarget(node);
@@ -134,7 +135,7 @@ function readsOfValue(value: unknown, moduleNames: ReadonlySet<string>): Reads {
       return;
     }
     if (isTaggedSentinel(node)) {
-      if (typeof node.source !== "string") return;
+      if (typeof node.source !== "string" || isKindExample(declaration, keys)) return;
       for (const expression of readSourcesOf(node.engine, node.source)) {
         // One that does not parse is refused by the analysis; read whole until then.
         if (!chains(expression)) reads.open = true;
@@ -143,7 +144,7 @@ function readsOfValue(value: unknown, moduleNames: ReadonlySet<string>): Reads {
       return;
     }
     if (Array.isArray(node)) {
-      for (const item of node) walk(item);
+      node.forEach((item, index) => walk(item, [...keys, index]));
       return;
     }
     const record = node as Record<string, unknown>;
@@ -159,9 +160,9 @@ function readsOfValue(value: unknown, moduleNames: ReadonlySet<string>): Reads {
     }
     // A resolved reference, or the `{ kind, name }` form a dependency may hold.
     if (typeof record.kind === "string" && typeof record.name === "string") reads.names.add(record.name);
-    for (const [key, field] of Object.entries(record)) if (key !== "metadata") walk(field);
+    for (const [key, field] of Object.entries(record)) if (key !== "metadata") walk(field, [...keys, key]);
   };
-  walk(value);
+  walk(declaration, []);
   return reads;
 }
 
@@ -208,7 +209,7 @@ function populationOf(load: JudgedLoad): Population {
   const callNames = moduleCallNamesByModule(load.manifests);
   const readsOf = (m: ResourceManifest): Reads => {
     let found = reads.get(m);
-    if (!found) reads.set(m, (found = readsOfValue(m, moduleCallNamesOf(callNames, m))));
+    if (!found) reads.set(m, (found = readsOfDeclaration(m, moduleCallNamesOf(callNames, m))));
     return found;
   };
   for (const m of load.manifests) {
@@ -281,7 +282,7 @@ export function judgementPopulation(load: JudgedLoad, judged: ResourceManifest):
       for (const name of kindReads.names) for (const named of population.byName.get(name) ?? []) reach(named);
     }
   };
-  const own = readsOfValue(judged, moduleCallNamesOf(population.callNames, judged));
+  const own = readsOfDeclaration(judged, moduleCallNamesOf(population.callNames, judged));
   readsFrom(judged, own);
   // A declaration of the same name, and the others referencing what it references.
   for (const named of population.byName.get(judged.metadata?.name as string) ?? []) reach(named);
@@ -350,7 +351,7 @@ function libraryPeers(
     const name = m.metadata!.name as string;
     const key = JSON.stringify([module, importPath ?? null, name]);
     if (population.held.has(key)) continue;
-    if (!coDeclared && ![...readsOfValue(m, moduleCallNamesOf(callNames, m)).names].some((read) => names.has(read))) continue;
+    if (!coDeclared && ![...readsOfDeclaration(m, moduleCallNamesOf(callNames, m)).names].some((read) => names.has(read))) continue;
     let forwarded = population.internals.get(key);
     if (forwarded === undefined) {
       forwarded = libraryInternal(load, { module, ...(importPath ? { importPath } : {}), name }) ?? null;

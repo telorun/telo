@@ -66,14 +66,18 @@ pub fn validate_native_entries(
         let module_name = document.module.or(Some(name));
         let claims = module_document_claims(documents, module_name, claim_registry());
         for conflict in native_claim_conflicts(&read.entries, &claims) {
+            let what = match conflict.inside {
+                None => format!("is also named by {}", describe_claim(conflict.claim)),
+                Some(inside) => format!("is a directory holding '{inside}', named by {}", describe_claim(conflict.claim)),
+            };
             report(
                 "NATIVE_PATH_CLAIMED",
                 format!("native[{}].path", conflict.entry.index),
                 format!(
-                    "{}: path '{}' is also named by {}. A native file ships only in its platform's native layer and a file extracts from exactly one layer, so publish refuses it — give the native entry its own file, or drop the other declaration.",
+                    "{}: path '{}' {what}. A native {} ships only in its platform's native layer and a file extracts from exactly one layer, so publish refuses it — give the native entry its own path, or drop the other declaration.",
                     conflict.entry.origin,
                     conflict.entry.path,
-                    describe_claim(conflict.claim)
+                    if conflict.entry.directory { "directory" } else { "file" }
                 ),
             );
         }
@@ -147,11 +151,17 @@ pub fn validate_native_entries(
                 } else {
                     format!("is a directory that '{}' runs through", through.path)
                 };
+                let outer = if entry.path.len() < through.path.len() { entry } else { through };
+                let why = if outer.directory {
+                    "A native directory ships whole, so no other entry may lie in it — give each entry its own path."
+                } else {
+                    "Every layer of a module extracts into one directory, so a path cannot be both a file and a directory — give each entry its own path."
+                };
                 report(
                     "NATIVE_PATH_NESTED",
                     format!("{at}.path"),
                     format!(
-                        "{}: path '{}' {relation}, and {} declares '{}'. Every layer of a module extracts into one directory, so a path cannot be both a file and a directory — give each entry its own path.",
+                        "{}: path '{}' {relation}, and {} declares '{}'. {why}",
                         entry.origin, entry.path, through.origin, through.path
                     ),
                 );

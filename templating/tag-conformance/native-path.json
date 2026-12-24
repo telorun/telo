@@ -1,0 +1,42 @@
+[
+  { "name": "an entry", "source": "postgresql", "target": { "name": "postgresql" } },
+  { "name": "a path inside an entry", "source": " postgresql/bin/psql ", "target": { "name": "postgresql", "path": "bin/psql" } },
+  { "name": "folded segments", "source": "acme-db/./lib//x/../libacme.so.1", "target": { "name": "acme-db", "path": "lib/libacme.so.1" } },
+  { "name": "back to the entry", "source": "acme-db/bin/..", "target": { "name": "acme-db" } },
+  { "name": "backslashes", "source": "acme-db\\bin\\acme.exe", "target": { "name": "acme-db", "path": "bin/acme.exe" } },
+  {
+    "name": "nothing",
+    "source": "",
+    "refusal": "!native-path names nothing. Write a native: entry's name, and a path inside it where the entry is a directory."
+  },
+  {
+    "name": "climbing out",
+    "source": "postgresql/../secrets",
+    "refusal": "!native-path 'postgresql/../secrets' climbs out of the native entry postgresql."
+  },
+  {
+    "name": "climbing out and back",
+    "source": "postgresql/bin/../../postgresql/bin",
+    "refusal": "!native-path 'postgresql/bin/../../postgresql/bin' climbs out of the native entry postgresql."
+  },
+  {
+    "name": "an absolute path",
+    "source": "/usr/bin/psql",
+    "refusal": "!native-path '/usr/bin/psql' is a location of its own. Start it with the name of a native: entry."
+  },
+  {
+    "name": "a drive",
+    "source": "C:\\psql.exe",
+    "refusal": "!native-path 'C:\\psql.exe' is a location of its own. Start it with the name of a native: entry."
+  },
+  {
+    "name": "a pattern",
+    "source": "postgresql/bin/*",
+    "refusal": "!native-path 'postgresql/bin/*' looks like a pattern. It names one file or directory."
+  },
+  {
+    "name": "a module-relative path",
+    "source": "./native/linux-amd64-gnu",
+    "refusal": "!native-path './native/linux-amd64-gnu' starts with '.', which cannot name a native: entry. A name is lowercase letters, digits, '.', '-' or '_', starting with a letter or digit."
+  }
+]

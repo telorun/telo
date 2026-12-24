@@ -1,0 +1,4 @@
+units:
+  modules/http-server: Added
+body: "`listen.port` takes a port whose protocol runs over the one served:
+  `acme.example/sync+http`, or `acme.example/sync+https` under `listen.tls`."

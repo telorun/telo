@@ -1,0 +1,19 @@
+units:
+  packages/deploy-protocol: Added
+body: >-
+  Breaking: every `Environment` carries `needOfferings` and every `NeedValues` carries
+  `offering`, for hosts that supply needs from offerings.
+
+
+  - Without the features, answer `needOfferings: []` and `offering: null`.
+
+  - Read `SetNeedValues.values` as optional: a request gives `values` or `offering`, and
+  both or neither is 422 `validation_failed` at `/body`.
+
+  - `needOfferings` adds the `need-offerings` requests, and `needClaims` lists and
+  deletes the claims made from them.
+
+  - New refusals `need_offering_exists`, `need_claim_exists` and `need_claim_attached`;
+  new outcomes `need_claim_unavailable` and `claim_need_renamed`.
+
+  - A deployment's trigger may be `claims`, and `purge` also deletes need claims.

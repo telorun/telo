@@ -294,6 +294,41 @@ describe("partitionLayers native entries", () => {
     expect(describePartition(p)).toContain("native node (linux/amd64/gnu/node-137): 2 file(s)");
   });
 
+  it("holds a native directory as one item, over files:, assets: and siblings patterns selecting inside it", () => {
+    const { entries } = readNativeEntries({
+      native: [
+        { name: "runtime", format: "tree", os: "linux", arch: "amd64", entry: "directory", path: "./native/linux" },
+        { name: "runtime", format: "tree", os: "windows", arch: "amd64", entry: "directory", path: "./native/windows" },
+      ],
+    });
+    const p = partitionLayers(
+      manifest("pkg:telo/local/js?path=./nodejs/c.mjs&siblings=./native/**"),
+      ["native/linux/bin/tool", "native/windows/bin/tool.exe", "native/readme.txt"],
+      ["native/linux/**"],
+      entries,
+    );
+    expect(p).toEqual({
+      layers: [
+        { role: "controller", selector: { format: "js" }, files: ["native/readme.txt", "nodejs/c.mjs"] },
+        {
+          role: "native",
+          selector: { format: "tree", os: "linux", arch: "amd64" },
+          files: ["native/linux"],
+          directories: [{ path: "native/linux", executeBits: true }],
+        },
+        {
+          role: "native",
+          selector: { format: "tree", os: "windows", arch: "amd64" },
+          files: ["native/windows"],
+          directories: [{ path: "native/windows", executeBits: false }],
+        },
+      ],
+      unmatchedAssets: [],
+      unmatchedSiblings: [],
+    });
+    expect(describePartition(p)).toContain("native tree (linux/amd64): 1 native directory");
+  });
+
   it("refuses a native file also named by a controller candidate or an exports.code entry", () => {
     const claims = collectModuleFileClaims(
       [

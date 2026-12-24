@@ -1,0 +1,23 @@
+kind: Telo.Application
+metadata: { name: ForwardsAHeldPort, version: 0.0.0 }
+imports: { App: ../../../app, Timer: ../../../timer }
+ports: { server: { env: PORT, protocol: http, default: 0 } }
+targets:
+  - !ref child
+  - !ref ended
+---
+kind: App.Instance
+metadata: { name: child }
+source: ./owner.yaml
+ports: { server: !cel "ports.server" }
+---
+# The refusal is on the child's standard error, which this application's carries on.
+kind: Telo.Sequence
+metadata: { name: ended }
+steps:
+  - name: untilEnded
+    while: !cel "resources.child.status.exitCode == null"
+    maxIterations: 1000
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+  - { name: childEnded, throw: { code: CHILD_ENDED, message: the child ended } }

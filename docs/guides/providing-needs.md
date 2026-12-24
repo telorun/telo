@@ -687,6 +687,20 @@ it, and supplies needs by kind, per app and stage:
   --size <n>Gi` sizes one, and `volumes move` hands one to a renamed need; until it is
   moved, a deployment whose need was renamed is refused rather than given an empty
   directory. More than one replica beside a `single-writer` directory is refused.
+- **Offerings** — a host admin registers an application that serves the provisioner
+  protocol as a named offering of one need type (`telo deploy offerings create postgres
+  postgres-provisioner -s production --allow-project acme`; `offerings list`, `update`
+  and `delete` manage them). A need nothing else supplies, and which the app's running
+  configuration requires, is then claimed from the oldest fitting offering on the
+  environment's own target, else the oldest elsewhere. An offering fits when it is of the
+  need's type, open to the project, and covers its version range and features. `telo deploy needs set <app> <need> --offering <name>`
+  chooses one for any other need, optional ones included. `telo deploy claims list
+  [app]` shows what each need is supplied through, and `claims delete <app> <claim>`
+  deletes a detached one at once; a version that stops declaring a need leaves its claim
+  detached for 30 days. No data moves between offerings: an app that names another
+  offering starts empty, and naming the old one again within the 30 days takes its data
+  back. A version that renames a need whose claim holds data is refused until it keeps
+  the old name or names an offering for the new one.
 - **Generated keys and passwords** — derived from a secret seed each environment has of
   its own, the same across deployments.
 - **Every other need** — saved with `telo deploy needs set <app> <need>

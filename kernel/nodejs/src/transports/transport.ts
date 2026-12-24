@@ -4,6 +4,7 @@ import type {
   LayerRole,
   ManifestCacheCoords,
   ManifestSource,
+  NativeDirectory,
 } from "@telorun/analyzer";
 
 import type { PayloadFile } from "../bundle/files-integrity.js";
@@ -16,6 +17,8 @@ export interface PayloadLayer {
   /** Present on the selector-keyed roles (`controller`, `library`, `native`) only. */
   selector?: ArtifactSelector;
   files: PayloadFile[];
+  /** The native directories among `files`, each one line of the layer's integrity. */
+  directories?: readonly NativeDirectory[];
 }
 
 /** The module bundle handed to a transport for publishing: the final,

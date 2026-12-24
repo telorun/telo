@@ -52,6 +52,15 @@ pub fn resolved_positions(manifest: &serde_json::Value) -> Vec<String> {
     positions
 }
 
+/// Why a tag outside [`resolved_positions`] of a doc of `kind` is read by nothing.
+pub(crate) fn never_read_reason(kind: &str) -> String {
+    if kind == IMPORT {
+        "a Telo.Import reads only what it hands its library (its variables:, its secrets: and the fields of a need it supplies)".to_string()
+    } else {
+        format!("a {kind} doc is not instantiated")
+    }
+}
+
 pub fn validate_include_placement(documents: &[SourcedDocument]) -> Vec<AnalysisDiagnostic> {
     let mut out = Vec::new();
     for document in documents {
@@ -73,11 +82,7 @@ pub fn validate_include_placement(documents: &[SourcedDocument]) -> Vec<Analysis
             } else {
                 "a module path is resolved when the resource holding it is created. Move it onto the resource that needs the location."
             };
-            let reason = if kind == IMPORT {
-                "a Telo.Import reads only what it hands its library (its variables:, its secrets: and the fields of a need it supplies)".to_string()
-            } else {
-                format!("a {kind} doc is not instantiated")
-            };
+            let reason = never_read_reason(kind);
             out.push(AnalysisDiagnostic::error(
                 if embed { "INCLUDE_OUTSIDE_RESOURCE" } else { "MODULE_PATH_OUTSIDE_RESOURCE" },
                 format!("{subject}: `!{engine_name} {source}` at '{path}' is never read — {reason}, and {remedy}"),

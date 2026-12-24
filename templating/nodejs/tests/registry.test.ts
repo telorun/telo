@@ -52,6 +52,7 @@ describe("builtinEngines + createDefaultRegistry", () => {
       "interpolate",
       "literal",
       "module-path",
+      "native-path",
       "path",
       "ref",
       "sql",

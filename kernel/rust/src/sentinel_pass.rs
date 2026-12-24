@@ -5,7 +5,7 @@
 //! engine's own answer decides what happens — a `Compiled` value is an expression this
 //! kernel has no engine to evaluate and is refused (`ERR_UNSUPPORTED_MANIFEST_FEATURE`), a
 //! `Resolved` one (`!literal`) is replaced by its value, an `Unchanged` one (`!ref`,
-//! `!include-*`, `!module-path`) is left for its own resolver, and a compile refusal
+//! `!include-*`, `!module-path`, `!native-path`) is left for its own resolver, and a compile refusal
 //! (a hole-less `!interpolate`, an unreadable expression) propagates with the engine's
 //! message. No tag is recognised by name.
 //!

@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 priority: high
 depends-on: []
 packages: [packages/provisioner-protocol, packages/deploy-protocol, packages/ide-support, kernel, analyzer, templating, sdk, cli, release, modules/kubernetes, modules/process, docs]
@@ -25,7 +25,7 @@ None.
 **Added**
 
 - `packages/provisioner-protocol` (MIT) — the provisioner protocol: normative README, `provisioner-protocol-schema.json` and `conformance/` vectors; Rust crate `telorun-provisioner-protocol` with the shapes and their readers.
-- Port protocol `telo.run/provisioner` — the protocol of the one port, `transport: tcp`, `exposure: network`, a provisioner serves the protocol on; no host ever routes such a port.
+- Port protocol `telo.run/provisioner+http` — the protocol of the one port, `transport: tcp`, `exposure: network`, a provisioner serves the protocol on; no host ever routes such a port.
 - Provisioner protocol, HTTP/1.1 with JSON:
   - `GET /v1/offering` → 200 `Offering { type: { module, name }, version, features, external }`;
   - `PUT /v1/claims/{claimId}` with `ClaimRequest { need: { path, version, features, parameters }, addresses: { <port>: { host, port } } }` → 200 `ClaimValues { internal: { <field>: string }, external: { <field>: string } | null }` or 202 `Pending { message }`, `Retry-After` optional;
@@ -39,7 +39,7 @@ None.
 - Refusals, all 409: `need_offering_exists` (on `createNeedOffering`, `deleteEnvironment`, `deleteApp` and `drainTarget`; extension `needOfferingIds`), `need_claim_exists` (on `deleteNeedOffering`; extension `needClaimIds`), `need_claim_attached` (on `deleteNeedClaim`).
 - Deployment outcomes, both of side `app`: `need_claim_unavailable`, `claim_need_renamed` (also a 409 where the host knows it at the request).
 - Module `kubernetes` (`oci://ghcr.io/telorun/kubernetes`): need type `NamespaceAccess` (`unique`; fields `server`, `namespace`, `caCertificate`, `tokenFile`; parameter `rules`); provider `Connection` (`access`); operations `Apply` (`{ object }` → `{ object }`), `Get` (`{ apiVersion, kind, name }` → `{ object }`), `Delete` (`{ apiVersion, kind, name }` → `{ deleted }`), each with a `connection`; throw codes `ERR_KUBERNETES_KIND_NOT_SERVED`, `ERR_KUBERNETES_FORBIDDEN`, `ERR_KUBERNETES_REJECTED`, `ERR_KUBERNETES_UNAVAILABLE`.
-- Module `process` (`oci://ghcr.io/telorun/process`): service `Instance` — `program`, `args`, `env`, `cwd`, `ports`, `restart { initialDelay, maxDelay }`, `stop { signal, grace }`; status `{ pid, state, restarts }`; log field `stream`; error code `ERR_PROCESS_START_FAILED`.
+- Module `process` (`oci://ghcr.io/telorun/process`): service `Instance` — `program`, `args`, `env`, `cwd`, `ports`, `restart { initialDelay, maxDelay }`, `stop { signal, grace }`; status `{ pid, state, restarts }`; log field `stream`; error code `ERR_PROCESS_START_FAILED`; a `restart.initialDelay` longer than `maxDelay` is refused, `PROCESS_RESTART_DELAY_INVALID` at check and `ERR_PROCESS_RESTART_DELAY_INVALID` at run.
 - CLI: `telo deploy offerings create <name> <app> [-s <stage>] [--allow-project <project>…]`, `telo deploy offerings list`, `telo deploy offerings update <name>` with one of `--allow-project <project>…`, `--all-projects` or `--closed`, `telo deploy offerings delete <name>`; `telo deploy needs set <app> <need> --offering <name>`; `telo deploy claims list [app]`, `telo deploy claims delete <app> <claim>`, both with `-s <stage>`.
 - `!native-path <name>[/<path>]` — the absolute `Telo.HostPath` of a `native:` entry materialized for the running platform, or of a path inside a directory entry.
 - Diagnostics `NATIVE_NAME_UNDECLARED`, `NATIVE_PATH_INVALID`.
@@ -47,6 +47,8 @@ None.
 **Changed**
 
 - `native:` entries — `entry: directory` names a directory tree.
+- `ports.<name>.protocol`, and the `protocol` / `tlsProtocol` arguments of the port and listen-address value types — a domain-prefixed name may end in `+<carrier>`, the IANA name of the protocol it runs over; such a port fits an endpoint naming the whole protocol or its carrier.
+- CEL in a kind's `examples:` — checked for syntax only, in its own module.
 - `sources:` entries — one whose path is a `native:` directory stages that whole directory, pinned by `sha256` alone.
 - Layer `integrity` — one more line form, `<path>\0d\0<digest>`, for a native directory.
 - `setNeed` — `SetNeedValues` is `values` or `offering`, never both (422 `validation_failed` at `/body`); an unknown offering, or one closed to the project, is 422 `validation_failed` at `/body/offering`, listing the open ones.
@@ -62,7 +64,7 @@ None.
 
 ## Vocabulary
 
-**+1**, and two widened shapes. Each gets its measured floor from `telo release floor` in every module that writes it.
+**+1**, and three widened shapes. Each gets its measured floor from `telo release floor` in every module that writes it.
 
 - **`native:` `entry: directory`.**
   - Need: the `postgres-provisioner` manifest below ships a PostgreSQL build, a tree (`bin`, `lib`, `share`), not one file.
@@ -74,6 +76,11 @@ None.
   - Cheaper options: a pin per file is 7,000 to 14,000 lines in the manifest; committing seven PostgreSQL builds to git; a module-level form cannot exist, since publish reads the block before any module runs.
   - Future uses: `./native/linux-amd64-gnu: { upstream: linux-x64, member: tesseract }` and `./native/darwin-arm64: { upstream: mac-aarch64, member: Contents/Home }`, for the two trees above.
   - Editor: the same schema as a file entry, which already allows an unwritten `sha256`; no new work.
+- **`protocol:` with a carrier suffix.**
+  - Need: both provisioner manifests below are refused at `listen.port` without it, since the server's endpoint serves `http` and the port names another protocol.
+  - Cheaper options: no existing spelling says that a named protocol runs over HTTP; `protocol: http` hides the port from the host and gets it routed; a module cannot widen a built-in key; accepting any custom name at any endpoint ends the check that catches TLS on a clear port.
+  - Future uses: a webhook receiver a host finds by name — `protocol: acme.example/webhook-relay+http`; an agent protocol served under TLS — `protocol: acme.example/agent+https`.
+  - Editor: the port field is a text field checked by the schema's pattern in VS Code and in the form, with hover from its description; no new work.
 - **`!native-path`** (new tag).
   - Need: `Process.Instance.program` and the `psql` calls below must name files inside the native directory of the running platform, which no author-written path can.
   - Cheaper options: `!module-path ./native/linux-amd64-gnu/bin/postgres` names one platform; widening `!module-path` gives one tag two meanings, since it promises a module-relative path that is the same on every platform and ships in the assets layer; a controller can ask for a native file by name but a manifest cannot, so no module can add it; there is no term to replace.
@@ -83,13 +90,13 @@ None.
 ## Impact
 
 **Performance:** none on any hot path; a native directory is materialized once per machine, on its first use or by a cache warm.
-**Complexity:** one Rust-only protocol package with vectors; offerings and claims in the deploy protocol with their vectors; two modules; one tag engine in each language; a narrower rule for ports supplied `0` in kernel and analyzer; two widened shapes across analyzer, kernel and release, with a layer-digest form in both the Node and the Rust readers.
+**Complexity:** one Rust-only protocol package with vectors; offerings and claims in the deploy protocol with their vectors; two modules; one tag engine in each language; a narrower rule for ports supplied `0` in kernel and analyzer; three widened shapes across analyzer, kernel and release, with a layer-digest form in both the Node and the Rust readers.
 
 ## Solution
 
 ### Provisioners and offerings
 
-A **provisioner** is an ordinary `Telo.Application` that serves the provisioner protocol on one port declared `protocol: telo.run/provisioner`. It is deployed like any application, into an environment of any project, and runs whatever makes what it supplies: its own server as a workload, or the objects of an operator it drives. An **offering** is a host's registration of such an environment under a name — the entry a claim picks, as a volume picks a `StorageOffering`. A host admin creates it, as a Cloud Foundry admin registers a service broker. Nothing in Telo's built-in vocabulary marks a provisioner: what it supplies is what its `GET /v1/offering` answers.
+A **provisioner** is an ordinary `Telo.Application` that serves the provisioner protocol on one port declared `protocol: telo.run/provisioner+http`. It is deployed like any application, into an environment of any project, and runs whatever makes what it supplies: its own server as a workload, or the objects of an operator it drives. An **offering** is a host's registration of such an environment under a name — the entry a claim picks, as a volume picks a `StorageOffering`. A host admin creates it, as a Cloud Foundry admin registers a service broker. Nothing in Telo's built-in vocabulary marks a provisioner: what it supplies is what its `GET /v1/offering` answers.
 
 A **claim** (`NeedClaim`) is one supplied need of one environment: a database and its role, made by one `PUT` and removed by one `DELETE`. It belongs to its environment as a volume does: detached as a volume is, deleted 30 days later or at once on `purge`.
 
@@ -97,7 +104,7 @@ A **claim** (`NeedClaim`) is one supplied need of one environment: a database an
 
 `packages/provisioner-protocol` is the normative spec, MIT because authors implement it, with a schema and conformance vectors. Its Rust crate carries the shapes and the readers the host uses, held to the vectors. There is no Node twin: no Node code consumes it, as with `http-transport`. An author checks a provisioner with a test manifest, which the docs give complete.
 
-- **Caller:** the agent of the target hosting the offering's environment, on that target's own network; nothing else reaches the port, which is the protocol's authentication (the platform half admits it by network on every driver). **No host routes a port of protocol `telo.run/provisioner`, in any environment**, registered as an offering or not: a public address need naming one fails with the existing `routing_unavailable`.
+- **Caller:** the agent of the target hosting the offering's environment, on that target's own network; nothing else reaches the port, which is the protocol's authentication (the platform half admits it by network on every driver). **No host routes a port of protocol `telo.run/provisioner+http`, in any environment**, registered as an offering or not: a public address need naming one fails with the existing `routing_unavailable`.
 - **`GET /v1/offering`** answers what the provisioner supplies: the need type as `{ module, name }` — `module` its location as `telo needs report` prints it, a ref with no version and no pin —, the version of what it runs, the need features it carries and whether claims get an `external` value set.
 - **`PUT /v1/claims/{claimId}`** ensures the claim. `claimId` matches `^[a-z][a-z0-9]{7,31}$`: at once a Kubernetes object name with room for a suffix, an unquoted SQL identifier and a URL user. The host mints it, never reuses it, and it is opaque. `need` is what the claimant declares, `parameters` included. `addresses` gives, for each other `exposure: network` port of the provisioner's environment, where claimants on the hosting target reach it. It is an upsert: a changed need or address binds again. It answers 200 with the value sets, by field, or 202 while the work runs.
 - **`external`** is the value set for claimants on other targets. Its address is the provisioner's own to make and know, such as a load balancer it creates; one that makes none answers `external: false` on its offering and `null` on its claims.
@@ -112,7 +119,7 @@ A **claim** (`NeedClaim`) is one supplied need of one environment: a database an
 
 The README states each rule below; the control plane in the platform half implements them.
 
-**Offerings.** `createNeedOffering` names an environment whose current, healthy version declares exactly one `telo.run/provisioner` port; any other is 422 `validation_failed` at `/body/environmentId`, and one already holding an offering is 409 `need_offering_exists`. `name` is unique per host, a lowercase DNS label of at most 24 characters (409 `slug_taken`). `allowedProjectIds` limits which projects may make new claims from it: null for every project, `[]` for none, which is how an offering that still holds claims is retired. `updateNeedOffering` replaces it, last write wins; attached claims stay, and a detached one can still be taken back. `type`, `version`, `features` and `external` are what the provisioner last answered to `GET /v1/offering`, read when the offering is created, retried as a claim is, and after each deployment of its environment; null until the first answer. The type is fixed at the first answer: a later deployment answering another makes the offering unavailable, `offering <name> supplies <type>; its environment now answers <other>`, and so does one dropping the port. `available` says whether it takes new claims — its type known, its port there, and its environment neither deleted nor suspended — and no health moves it; `message` says why not, or what the last read failed with. An environment holding an offering is not deleted (`need_offering_exists`, purge included), and an offering holding claims, detached ones included, is not deleted (`need_claim_exists`, its `detail` giving each claim still being deleted with its message).
+**Offerings.** `createNeedOffering` names an environment whose current, healthy version declares exactly one `telo.run/provisioner+http` port; any other is 422 `validation_failed` at `/body/environmentId`, and one already holding an offering is 409 `need_offering_exists`. `name` is unique per host, a lowercase DNS label of at most 24 characters (409 `slug_taken`). `allowedProjectIds` limits which projects may make new claims from it: null for every project, `[]` for none, which is how an offering that still holds claims is retired. `updateNeedOffering` replaces it, last write wins; attached claims stay, and a detached one can still be taken back. `type`, `version`, `features` and `external` are what the provisioner last answered to `GET /v1/offering`, read when the offering is created, retried as a claim is, and after each deployment of its environment; null until the first answer. The type is fixed at the first answer: a later deployment answering another makes the offering unavailable, `offering <name> supplies <type>; its environment now answers <other>`, and so does one dropping the port. `available` says whether it takes new claims — its type known, its port there, and its environment neither deleted nor suspended — and no health moves it; `message` says why not, or what the last read failed with. An environment holding an offering is not deleted (`need_offering_exists`, purge included), and an offering holding claims, detached ones included, is not deleted (`need_claim_exists`, its `detail` giving each claim still being deleted with its message).
 
 **Claim ids.** The control plane makes a claim's id as `clm_` and 26 lowercase characters: `c` and 25 random base-36 ones (at least 128 bits). The provisioner protocol's `claimId` is the part after `clm_`.
 
@@ -147,7 +154,7 @@ The README states each rule below; the control plane in the platform half implem
 - `Kubernetes.Apply` applies server-side as field manager `telo`, forced, and answers the object read back. `Kubernetes.Get` answers the object, or null.
 - `Kubernetes.Delete` sends the deletion and answers at once: `deleted` is true when the object no longer exists, never having existed included, and false while it is still going (finalizers). The caller answers 202 and is called again. A kind its group serves in no version has no objects, so it is `deleted: true`.
 - An `object` requires `apiVersion`, `kind` and `metadata.name`; its body is the API server's to validate.
-- A kind the cluster does not serve is `ERR_KUBERNETES_KIND_NOT_SERVED`, read from API discovery; this is how a missing or too old operator is reported. A 401 or 403 is `ERR_KUBERNETES_FORBIDDEN`; a 429, a 5xx or no answer `ERR_KUBERNETES_UNAVAILABLE` (retryable); any other 4xx `ERR_KUBERNETES_REJECTED`, the object itself refused. Each message is the server's own.
+- A kind the cluster does not serve is `ERR_KUBERNETES_KIND_NOT_SERVED`, read from API discovery; this is how a missing or too old operator is reported. A 401 or 403 is `ERR_KUBERNETES_FORBIDDEN`; a 429, a 5xx or no answer `ERR_KUBERNETES_UNAVAILABLE` (temporary; the operations are safe to repeat, so a plain `retry:` repeats it, and the code carries no `retryable` mark); any other 4xx `ERR_KUBERNETES_REJECTED`, the object itself refused. Each message is the server's own.
 - Readiness is the caller's CEL over what `Apply` and `Get` answer. There is no waiting kind.
 
 ### Process module (`process`)
@@ -198,7 +205,7 @@ A `ports:` entry supplied `0` is held as a socket by the kernel, which only a ki
 - **Deploy protocol:** the request and refusal vectors cover:
   - `createNeedOffering` refused `validation_failed` for an environment with no provisioner port, `slug_taken` and `need_offering_exists`; `deleteEnvironment` and `drainTarget` refused `need_offering_exists`; `deleteNeedOffering` refused `need_claim_exists`; `deleteNeedClaim` refused `need_claim_attached`;
   - `setNeed` with both `values` and `offering`, and with an unknown offering; `getNeed` returning the offering;
-  - each outcome code's shape, `claim_need_renamed` with both its ways out, and a public address need on a `telo.run/provisioner` port failing `routing_unavailable` with no offering registered;
+  - each outcome code's shape, `claim_need_renamed` with both its ways out, and a public address need on a `telo.run/provisioner+http` port failing `routing_unavailable` with no offering registered;
   - a rollback after a claim's values changed taking the current ones; an offering that never answered leaving a need of another type untouched;
   - resolution: a required need takes the oldest fitting offering, and a second offering changes nothing for a new environment; an optional need stays empty until an offering is named; a need asking for `pgvector` takes the offering carrying it and, with none, is `inputs_missing` naming the feature; a need type from `./…` is claimed only once an offering is named;
   - restriction: after `updateNeedOffering` with `[]`, a new environment takes the next offering, an attached claim keeps working and a detached one is taken back; `Environment.needOfferings`, read by a viewer, holds no closed offering;
@@ -347,7 +354,7 @@ needs:
   claimSecret: { kind: Telo.GeneratedSecretKey, parameters: { bytes: 32, encoding: base64url } }
 ports:
   postgres: { env: PGPORT, protocol: postgresql, transport: tcp, exposure: network, default: 5432 }
-  provisioner: { env: PROVISIONER_PORT, protocol: telo.run/provisioner, transport: tcp, exposure: network, default: 8099 }
+  provisioner: { env: PROVISIONER_PORT, protocol: telo.run/provisioner+http, transport: tcp, exposure: network, default: 8099 }
 native:
   - { name: postgresql, entry: directory, format: program, os: linux, arch: amd64, libc: gnu, path: ./native/linux-amd64-gnu }
   - { name: postgresql, entry: directory, format: program, os: darwin, arch: arm64, path: ./native/darwin-arm64 }
@@ -623,10 +630,10 @@ needs:
         - { apiGroups: [networking.k8s.io], resources: [networkpolicies], verbs: [get, create, patch, delete] }
   claimSecret: { kind: Telo.GeneratedSecretKey, parameters: { bytes: 32, encoding: base64url } }
 ports:
-  provisioner: { env: PROVISIONER_PORT, protocol: telo.run/provisioner, transport: tcp, exposure: network, default: 8099 }
+  provisioner: { env: PROVISIONER_PORT, protocol: telo.run/provisioner+http, transport: tcp, exposure: network, default: 8099 }
 targets:
   - name: cluster
-    invoke: { kind: Kubernetes.Apply, connection: !ref namespace }
+    invoke: { kind: Kubernetes.Apply, connection: !ref ownNamespace }
     inputs:
       object:
         apiVersion: postgresql.cnpg.io/v1
@@ -638,7 +645,7 @@ targets:
           storage: { size: 10Gi }
           postgresql: { pg_hba: [hostssl sameuser all all scram-sha-256, host all all all reject] }
   - name: admission
-    invoke: { kind: Kubernetes.Apply, connection: !ref namespace }
+    invoke: { kind: Kubernetes.Apply, connection: !ref ownNamespace }
     inputs:
       object:
         apiVersion: networking.k8s.io/v1
@@ -654,7 +661,7 @@ targets:
   - !ref api
 ---
 kind: Kubernetes.Connection
-metadata: { name: namespace }
+metadata: { name: ownNamespace }
 access: !ref access
 ---
 kind: Http.Server
@@ -703,7 +710,7 @@ routes:
             info: !cel "inputs.claimId"
             length: 24
         - name: credentials
-          invoke: { kind: Kubernetes.Apply, connection: !ref namespace }
+          invoke: { kind: Kubernetes.Apply, connection: !ref ownNamespace }
           inputs:
             object:
               apiVersion: v1
@@ -714,7 +721,7 @@ routes:
                 username: !cel "inputs.claimId"
                 password: !cel "steps.password.result.key"
         - name: role
-          invoke: { kind: Kubernetes.Apply, connection: !ref namespace }
+          invoke: { kind: Kubernetes.Apply, connection: !ref ownNamespace }
           inputs:
             object:
               apiVersion: postgresql.cnpg.io/v1
@@ -727,7 +734,7 @@ routes:
                 passwordSecret: { name: !interpolate "${{ inputs.claimId }}-credentials" }
                 databaseRoleReclaimPolicy: delete
         - name: database
-          invoke: { kind: Kubernetes.Apply, connection: !ref namespace }
+          invoke: { kind: Kubernetes.Apply, connection: !ref ownNamespace }
           inputs:
             object:
               apiVersion: postgresql.cnpg.io/v1
@@ -739,7 +746,7 @@ routes:
                 owner: !cel "inputs.claimId"
                 databaseReclaimPolicy: delete
         - name: cluster
-          invoke: { kind: Kubernetes.Get, connection: !ref namespace }
+          invoke: { kind: Kubernetes.Get, connection: !ref ownNamespace }
           inputs: { apiVersion: postgresql.cnpg.io/v1, kind: Cluster, name: postgres }
       outputs:
         ready: !cel >-
@@ -758,6 +765,10 @@ routes:
         content: { application/json: { body: { message: !cel "result.message" } } }
       - status: 200
         content: { application/json: { body: { internal: { url: !cel "result.url" }, external: null } } }
+    catches:
+      - status: 503
+        headers: { Retry-After: "10" }
+        content: { application/problem+json: {} }
   - request:
       path: /claims/{claimId}
       method: DELETE
@@ -770,15 +781,15 @@ routes:
         schema: { type: object, required: [claimId], properties: { claimId: { type: string } } }
       steps:
         - name: database
-          invoke: { kind: Kubernetes.Delete, connection: !ref namespace }
+          invoke: { kind: Kubernetes.Delete, connection: !ref ownNamespace }
           inputs: { apiVersion: postgresql.cnpg.io/v1, kind: Database, name: !cel "inputs.claimId" }
         - name: role
           when: !cel "steps.database.result.deleted"
-          invoke: { kind: Kubernetes.Delete, connection: !ref namespace }
+          invoke: { kind: Kubernetes.Delete, connection: !ref ownNamespace }
           inputs: { apiVersion: postgresql.cnpg.io/v1, kind: DatabaseRole, name: !cel "inputs.claimId" }
         - name: credentials
           when: !cel "steps.database.result.deleted && steps.role.result.deleted"
-          invoke: { kind: Kubernetes.Delete, connection: !ref namespace }
+          invoke: { kind: Kubernetes.Delete, connection: !ref ownNamespace }
           inputs: { apiVersion: v1, kind: Secret, name: !interpolate "${{ inputs.claimId }}-credentials" }
       outputs:
         gone: !cel "steps.database.result.deleted && steps.role.result.deleted && steps.credentials.result.deleted"
@@ -790,6 +801,10 @@ routes:
         headers: { Retry-After: "10" }
         content: { application/json: { body: { message: the database is being removed } } }
       - status: 204
+    catches:
+      - status: 503
+        headers: { Retry-After: "10" }
+        content: { application/problem+json: {} }
 ```
 
 On a target that does not give it those rights:
@@ -903,7 +918,7 @@ $ telo deploy offerings create postgres postgres-provisioner -s production --all
 postgres  postgres-provisioner · production  shop-vm  reading what it supplies
 
 $ telo deploy offerings create analytics shop -s production
-error  shop's version 1.0.0 in production declares no telo.run/provisioner port. /body/environmentId  validation_failed
+error  shop's version 1.0.0 in production declares no telo.run/provisioner+http port. /body/environmentId  validation_failed
 
 $ telo deploy offerings list
 postgres   postgres-provisioner · production  shop-vm  postgres/DatabaseAccess  17.2.0  open to acme

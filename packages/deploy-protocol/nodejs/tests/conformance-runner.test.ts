@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { runConformance } from "../src/conformance/index.js";
 import { Refusal, startFixtureHost, TenRequestHost } from "../src/fixture-host/index.js";
-import { fullHost } from "./full-host.js";
+import { fullHost, fullHostWorld } from "./full-host.js";
 
 const address = "https://telo.example.com/acme";
 const version = { type: "oci", ref: "registry.example.com/acme/shop", version: "1.0.0" } as const;
@@ -70,6 +70,24 @@ describe("the conformance runner", () => {
       }),
     });
     expect(failures(await run(host))).toEqual(["scale.toZero.cap: scaleToZero false was not refused with 422 at /body/scaleToZero"]);
+  });
+
+  it("judges Environment.needOfferings against the offerings a new claim can be made from", async () => {
+    const host = fullHost(address);
+    const [{ id: environmentId }] = [...host.environments.values()];
+    fullHostWorld(host).provision(environmentId!, { type: { module: "oci://ghcr.io/acme/postgres", name: "DatabaseAccess" }, version: "17.2.0" });
+    const made = await host.handle(new Request(`${host.core.discovery().generations[0]!.url}/need-offerings`, { method: "POST", headers: { authorization: `Bearer ${host.token}`, "content-type": "application/json" }, body: JSON.stringify({ name: "postgres", environmentId }) }));
+    expect(made.status).toBe(201);
+    expect(failures(await run(host))).toEqual([]);
+    const hidden = fullHost(address, undefined, { handlers: () => ({ listNeedOfferings: () => ({ status: 200, body: { items: [], nextCursor: null } }) }) });
+    fullHostWorld(hidden).provision([...hidden.environments.values()][0]!.id, { type: { module: "oci://ghcr.io/acme/postgres", name: "DatabaseAccess" }, version: "17.2.0" });
+    await hidden.handle(new Request(`${hidden.core.discovery().generations[0]!.url}/need-offerings`, { method: "POST", headers: { authorization: `Bearer ${hidden.token}`, "content-type": "application/json" }, body: JSON.stringify({ name: "postgres", environmentId: [...hidden.environments.values()][0]!.id }) }));
+    expect(failures(await run(hidden))).toEqual(["needOfferings.listed: Environment.needOfferings holds postgres, which no new claim of the project can be made from"]);
+  });
+
+  it("fails a host that accepts an offering nobody registered", async () => {
+    const host = fullHost(address, undefined, { handlers: (own) => ({ setNeed: (request) => (request.body.offering === "conformancenone" ? { status: 200, body: { need: request.parameters.need, fields: [], offering: "conformancenone", updatedAt: new Date().toISOString(), updatedBy: { type: "token", id: "x", name: null } } } : own.setNeed!(request)) }) });
+    expect(failures(await run(host))).toEqual(["needOfferings.named: setNeed answered 200  where validation_failed was due"]);
   });
 
   it("names the first placement when the host offers several and no default", async () => {

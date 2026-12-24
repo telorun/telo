@@ -1,0 +1,42 @@
+kind: Telo.Application
+metadata: { name: NativePathApp, description: !native-path postgresql }
+native:
+  - { name: postgresql, format: program, os: linux, arch: amd64, entry: directory, path: ./native/postgresql }
+  - { name: addon, format: napi, os: linux, arch: amd64, path: ./native/addon.node }
+imports:
+  Lib:
+    source: ./lib
+    variables: { tool: !native-path postgresql/bin/psql }
+  Missing:
+    source: ./lib
+    variables: { tool: !native-path tool/bin/tool }
+---
+kind: Telo.Definition
+metadata: { name: Command }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-command?local_path=./rust#command"]
+schema:
+  type: object
+  properties:
+    program: { x-telo-type: Telo.HostPath }
+    args: { type: array, items: {} }
+---
+kind: Self.Command
+metadata: { name: declared }
+program: !native-path postgresql/bin/postgres
+args: [!native-path addon, !native-path postgresql/./bin/../share]
+---
+kind: Self.Command
+metadata: { name: undeclared }
+program: !native-path postgres/bin/postgres
+---
+kind: Self.Command
+metadata: { name: invalid }
+program: !native-path postgresql/../secrets
+args: [--quiet, !native-path addon/inner, !native-path /usr/bin/psql, !native-path ""]
+---
+kind: Telo.Sequence
+metadata: { name: nested }
+steps:
+  - name: run
+    invoke: { kind: Self.Command, args: [!native-path postgresq/bin/psql] }

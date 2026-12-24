@@ -25,7 +25,7 @@ import {
 import { ERR_NETWORK_UNREACHABLE } from "@telorun/sdk";
 import { fileURLToPath } from "url";
 import {
-  computeFilesIntegrity,
+  computeLayerIntegrity,
   type PayloadFile,
 } from "../../bundle/files-integrity.js";
 import { readOwnerManifest } from "../../bundle/module-manifest.js";
@@ -655,7 +655,7 @@ export class OciTransport implements Transport {
         role: layer.role,
         ...(layer.selector ? { selector: layer.selector } : {}),
         blob: blobDigest(tar),
-        integrity: await computeFilesIntegrity(layer.files),
+        integrity: await computeLayerIntegrity(layer),
       });
     }
     return index;

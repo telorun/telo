@@ -7,6 +7,7 @@ import {
   walkCelExpressions,
 } from "@telorun/templating";
 import { parseCelSource } from "./cel-environment.js";
+import { isKindExample } from "./kind-example.js";
 import { moduleCallNamesByModule, moduleCallNamesOf } from "./module-call-names.js";
 import { addressNeedPorts } from "./public-address.js";
 import { type AnalysisDiagnostic, DiagnosticSeverity } from "./types.js";
@@ -25,7 +26,7 @@ const NAMESPACES = ["variables", "secrets", "ports"] as const;
  * advertise a port the app never listens on).
  *
  * Generic across all three namespaces. References are collected from every CEL
- * expression (every tagged scalar's CEL, via `walkCelExpressions`) by
+ * expression (every tagged scalar's CEL but a kind's `examples:`, via `walkCelExpressions`) by
  * extracting member-access chains: a `<ns>.<name>` chain marks `<name>` used.
  * Dynamic access (`<ns>[expr]`, or the namespace passed whole, e.g.
  * `keys(variables)`) yields a chain that stops at the namespace root — that
@@ -62,7 +63,8 @@ export function validateUnusedDeclarations(manifests: ResourceManifest[]): Analy
 
   for (const m of manifests) {
     const moduleNames = moduleCallNamesOf(moduleCallNames, m);
-    walkCelExpressions(m, "", (source, _path, engineName) => {
+    walkCelExpressions(m, "", (source, path, engineName) => {
+      if (isKindExample(m, path)) return;
       for (const expr of celExpressionsOf(engineName, source)) {
         // Read under the module's own names, like every other chain walk: a
         // module call's receiver is a module name, not a namespace root. A

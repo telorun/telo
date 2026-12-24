@@ -111,6 +111,8 @@ describe("the request table", () => {
     expect(protocol.missingFeatures("deleteApp", { query: { purge: false } }, ["apps.create"])).toEqual([]);
     expect(protocol.missingFeatures("scale", { body: { scaleToZero: true } }, ["scale"])).toEqual(["scale.toZero"]);
     expect(protocol.missingFeatures("scale", { body: { replicas: 2 } }, ["scale"])).toEqual([]);
+    expect(protocol.missingFeatures("setNeed", { body: { offering: "postgres" } }, ["needs"])).toEqual(["needOfferings"]);
+    expect(protocol.missingFeatures("setNeed", { body: { values: { url: "x" } } }, ["needs"])).toEqual([]);
   });
 });
 

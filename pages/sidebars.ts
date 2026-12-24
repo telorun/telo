@@ -104,6 +104,7 @@ const sidebars: SidebarsConfig = {
         { type: "doc", id: "docs/extend/library-exports", label: "Re-exporting a Contract" },
         { type: "doc", id: "docs/extend/need-types", label: "Need Types" },
         { type: "doc", id: "docs/extend/consuming-needs", label: "Consuming Needs" },
+        { type: "doc", id: "docs/extend/need-provisioners", label: "Need Provisioners" },
         { type: "doc", id: "docs/extend/execution-zones", label: "Execution Zones" },
         { type: "doc", id: "docs/extend/repeat-safety", label: "Repeat Safety" },
         {

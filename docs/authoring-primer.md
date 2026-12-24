@@ -3467,6 +3467,26 @@ how you write against them.
     text }] }`. A text over the instance's `maxInputBytes` (262144 for the
     exported one) yields `comparable: false` and nulls, never an error.
 
+## Programs and cluster objects — the `process` and `kubernetes` modules
+
+`Process.Instance` (a `Telo.Service`, so listed in `targets:`) runs one local
+program beside the application: `program` is a `Telo.HostPath` file
+(`!native-path`, `!module-path` or a host path), then `args`, `env` (a sensitive
+value is redacted in its logged output), `cwd`, `ports: { <name>: <port> }` (ready
+once each accepts a TCP connection; none, once it runs), `restart` and `stop`. Once
+ready it is started again after EVERY exit, so a program meant to finish is a
+`Shell.Command`. A program that cannot start, or ends before it was first ready, is
+`ERR_PROCESS_START_FAILED`. First-time setup of its data is a `Telo.Sequence`
+listed in `targets:` before it.
+
+`Kubernetes.Apply` / `Get` / `Delete` drive the objects of ONE namespace through a
+`Kubernetes.Connection` over the need `Kubernetes.NamespaceAccess` (`parameters.rules`
+lists the `{ apiGroups, resources, verbs }` wanted; a host supplies it only where its
+admin allows). A kind the cluster does not serve (a missing operator) is
+`ERR_KUBERNETES_KIND_NOT_SERVED`; also `ERR_KUBERNETES_FORBIDDEN`,
+`ERR_KUBERNETES_REJECTED`, `ERR_KUBERNETES_UNAVAILABLE`. Readiness is your own CEL
+over what they answer.
+
 ## Stored files — the `blob` and `blob-fs` modules
 
 Uploads, attachments and generated files that an application keeps are BLOBS:
@@ -4238,17 +4258,24 @@ must not depend on which release publishes it.
   (required), optionally an `arg:` beside it, and optional `default:`; the
   value is implicitly a port integer. Read as `ports.X`. `protocol:` is
   REQUIRED and names what the port speaks (`http`, `https`, `grpc`, `mqtt`,
-  `dns`, or your own token; never `tcp` / `udp`, which a legacy entry is
+  `dns`, or your own domain-prefixed token; a protocol of your own running over
+  another names it after `+`: `acme.example/sync+http` fits an endpoint serving
+  `http`, `acme.example/sync+https` one with `tls`, and `acme.example/sync`
+  neither. A deployment host exposes no such port, but `telo run --share` shares it like any other, `telo.run/provisioner+http` excepted. Never `tcp` / `udp`, which a legacy entry is
   rewritten from with `DEPRECATED_PORT_TRANSPORT_PROTOCOL`). `transport:`
   (`tcp` default | `udp`) picks the brand of `ports.X`; `exposure:` (`network`
   default | `local`) — a `local` port is never exposed by a target or `--share`.
   The value `0` (a `default:`, the env var, an `arg:`, an `App.Instance`
-  `ports:` value) asks the kernel for a free port on 127.0.0.1, which it holds
-  and hands to the server; `ports.X` then reads the assigned number, never `0`.
-  Only a server whose `listen` is typed `Telo.ListenAddress` (`{ address, port,
-  tls? }`, with `protocol` / `tlsProtocol` arguments) can serve a held socket;
-  a `ports:` entry no such endpoint reaches is `PORT_LISTENER_UNDECLARED`, and
-  at load with a held socket `ERR_PORT_LISTENER_UNDECLARED`. An `Http.Server`
+  `ports:` value) asks for a free port on 127.0.0.1; `ports.X` then reads the
+  assigned number, never `0`. A port a listen endpoint reads (a field typed
+  `Telo.ListenAddress` — `{ address, port, tls? }`, with `protocol` /
+  `tlsProtocol` arguments) is held by the kernel and handed to the server as a
+  socket. One no such field reads gets a free number the kernel does not hold,
+  bound by whoever reads `ports.X` (a `Process.Instance`'s program).
+  `ERR_PORT_LISTENER_UNDECLARED` is only for a socket the host or a parent holds:
+  a parent forwarding its own `0` port to such a child is refused it — supply `0`
+  to the child itself and read `status.ports`. `PORT_LISTENER_UNDECLARED` is only
+  at the port a `Telo.DesktopHost` need names. An `Http.Server`
   binds it under `listen:` — `listen: { port: !cel "ports.http" }`; the
   top-level `port:` / `host:` spelling is refused (`HTTP_SERVER_LISTEN_MOVED`). Set NO `listen.address`
   on an application's server — the default `0.0.0.0` is what a container, a
@@ -4258,6 +4285,10 @@ must not depend on which release publishes it.
   declares `exposure: local` on the port with `address: 127.0.0.1`. A server on
   an assigned (`0`) port writes no address. The address a server is
   REACHED at is a public address need (below), never a value in the manifest.
+  A server that ships as a binary runs beside the application as a
+  `Process.Instance` listed in `targets:` (`program`, `args`, `env`,
+  `ports: { <name>: !cel "ports.<name>" }`): ready when its ports accept,
+  started again after every exit; a program meant to finish is a `Shell.Command`.
 - **Every application serving HTTP declares its public address** — every
   `Http.Server`, whether or not it builds a link today:
   `needs: { site: { kind: Telo.PublicUrl, parameters: { port: http, primary: true } } }`
@@ -4304,7 +4335,12 @@ must not depend on which release publishes it.
   targets are machines or clusters each running one `telo-agent` (Docker,
   systemd, a Helm chart or, on the user's computer, "This computer"); the
   control plane supplies its public addresses, durable
-  directories and generated keys, and the user sets variables with `telo deploy
+  directories and generated keys — and a need of a module's own type when a host
+  admin registered a provisioner for it as an offering (`telo deploy offerings`,
+  `telo deploy needs set <app> <need> --offering <name>`; one reachable offering
+  covering a required need supplies it with nothing to set, and a provisioner is an
+  application serving the provisioner protocol, `docs/extend/need-provisioners.md`)
+  — and the user sets variables with `telo deploy
   variables set`. Nothing in the manifest names a host, a domain or a stage, so
   the same application runs under `telo run`, a Studio session and a deployment
   unchanged. A desktop app (`Telo.DesktopHost`) deploys only to "This computer"
@@ -4891,7 +4927,13 @@ must not depend on which release publishes it.
   and must not be the same file as a controller `path=`, an `exports.code:` path or an `!include-*` embed.
   Controller code reaches a file by `name` through `ctx.resolveNativeFile(name)`,
   which resolves against the module declaring the kind (never the consumer's)
-  and picks the first entry matching the host.
+  and picks the first entry matching the host. `entry: directory` makes the entry a
+  whole directory tree at `path`, shipped and resolved whole; nothing else may name a
+  file inside it. A manifest names a native file with `!native-path <name>[/<path>]`:
+  the absolute `Telo.HostPath` of the entry for the running platform, or of a path inside
+  a directory entry (`program: !native-path postgresql/bin/postgres`); a name the module
+  does not declare is `NATIVE_NAME_UNDECLARED`, any other bad form (a path climbing
+  out, one after a file entry's name, a tag where nothing reads it) `NATIVE_PATH_INVALID`.
 - `sources:` — OPTIONAL map beside `native:` saying where each prebuilt
   file is fetched from, keyed by source name (a lowercase token); `telo builtins
   ModuleSources` prints a source's fields. A source also carries `purl:` — the VERSIONLESS package URL its files are a release of
@@ -4921,7 +4963,9 @@ must not depend on which release publishes it.
   plain `telo release stage` fetches and verifies; an unpinned entry is a
   `telo check` error and a kernel will not read its file. Running a manifest
   from a source checkout needs no staging step: a kernel fetches a missing or
-  stale staged file on first use and verifies it against its pin. A link entry is
+  stale staged file on first use and verifies it against its pin. An entry whose path is
+  a `native:` directory names a directory as `member` (`.` for the whole archive), is
+  pinned by `sha256` alone and never carries `executable`. A link entry is
   `{ target }` alone, resolving relative to the link's directory to another
   entry of the same source, and a chain of links must end at a file. Every
   entry path must be a `native:` path, a platform-qualified controller
@@ -5359,6 +5403,9 @@ must not depend on which release publishes it.
       relative, inside a resource or an import's values), but it yields the location, not the
       contents, and may name a directory; publish and packaging carry it
       with no `files:` entry;
+    - a platform-specific file the module ships under `native:` is
+      `!native-path <name>[/<path>]` — the one tag that names a different file per
+      platform (a supervised server's `program`);
     - a location ON THE HOST — data the app writes, an upload directory, a
       database file — comes from a variable declared
       `x-telo-type: Telo.HostPath`, whose env value or `default:` may be

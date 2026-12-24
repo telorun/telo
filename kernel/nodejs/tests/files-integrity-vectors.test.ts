@@ -3,7 +3,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { computeFilesIntegrity, type PayloadFile } from "../src/bundle/files-integrity.js";
+import type { NativeDirectory } from "@telorun/analyzer";
+import { computeFilesIntegrity, type LayerEntry } from "../src/bundle/files-integrity.js";
 
 // The same cases `kernel/rust/src/bundle/files_integrity.rs` runs: a layer
 // whose integrity the two kernels compute differently verifies on one of them
@@ -19,7 +20,14 @@ const { filesIntegrity } = JSON.parse(
 ) as {
   filesIntegrity: Array<{
     name: string;
-    files: Array<{ name: string; content?: string; executable?: boolean; link?: string }>;
+    directories?: NativeDirectory[];
+    files: Array<{
+      name: string;
+      content?: string;
+      executable?: boolean;
+      link?: string;
+      directorySha256?: string;
+    }>;
     integrity: string;
   }>;
 };
@@ -27,12 +35,14 @@ const { filesIntegrity } = JSON.parse(
 describe("shared files-integrity vectors", () => {
   it("computes each layer's integrity", async () => {
     for (const v of filesIntegrity) {
-      const files: PayloadFile[] = v.files.map((f) =>
+      const files: LayerEntry[] = v.files.map((f) =>
         f.link !== undefined
           ? { name: f.name, link: f.link }
-          : { name: f.name, content: Buffer.from(f.content ?? ""), executable: f.executable },
+          : f.directorySha256 !== undefined
+            ? { name: f.name, directorySha256: f.directorySha256 }
+            : { name: f.name, content: Buffer.from(f.content ?? ""), executable: f.executable },
       );
-      expect(await computeFilesIntegrity(files), v.name).toBe(v.integrity);
+      expect(await computeFilesIntegrity(files, v.directories), v.name).toBe(v.integrity);
     }
   });
 });

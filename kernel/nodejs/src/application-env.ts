@@ -199,6 +199,8 @@ export interface ApplicationInputSources {
    *  the OS assigned — which the port resolves to from then on, so nothing reads
    *  `0`. Without it a `0` is resolved as it is. */
   assignPort?(port: ApplicationPortDeclaration): Promise<number>;
+  /** Called once every `0` port of a round has its number, or the assignment failed: what `assignPort` kept open to keep numbers apart is let go. */
+  releaseFreePorts?(): Promise<void>;
   /** Whether a socket is already bound to `number` on the port's transport. Set
    *  only for a root a person can be asked about: a port whose value is its
    *  `default:` and is in use reaches the resolver as a refused input. Advisory —
@@ -285,7 +287,11 @@ export async function resolveApplicationInputs(
         ? readApplicationPorts(manifest).filter((port) => reading.result.ports[port.name] === 0)
         : [];
     if (unassigned.length > 0) {
-      for (const port of unassigned) assigned.set(port.name, await sources.assignPort!(port));
+      try {
+        for (const port of unassigned) assigned.set(port.name, await sources.assignPort!(port));
+      } finally {
+        await sources.releaseFreePorts?.();
+      }
       continue;
     }
     if (!refusal) return reading.result;

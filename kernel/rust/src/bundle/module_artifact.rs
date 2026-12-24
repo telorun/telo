@@ -9,8 +9,7 @@
 //!
 //! What the Node file has and this one lacks, each for want of a consumer:
 //! `materializeLibrary` (a dependent's JS bundle resolving a sibling's
-//! specifier), `materializeNative` (`ctx.resolveNativeFile`) and `materializeAll`
-//! / `warmPlan` (`telo install`'s warm). Node's in-flight promise maps and
+//! specifier) and `materializeAll` / `warmPlan` (`telo install`'s warm). Node's in-flight promise maps and
 //! `transferred` progress flag become a completed-tree memo: this kernel is
 //! synchronous and reports no download progress. `materializeBrowser` is absent
 //! too: a `browser` layer is read off the index like any other and never
@@ -28,17 +27,19 @@ use telo_analyzer::artifact_layer_index::{code_layer_for, singleton_layer, Artif
 use telo_analyzer::artifact_selector::{
     describe_selector, ArtifactSelector, LayerRole, PlatformAxis, PlatformTarget,
 };
+use telo_analyzer::native_entries::{NativeDirectory, NativeEntries};
 use telo_analyzer::source_entries::ModuleSources;
 use telo_analyzer::sources::integrity::split_integrity;
 
 use sha2::{Digest, Sha256};
 
-use crate::bundle::files_integrity::{compute_files_integrity, read_payload_file, PayloadFile};
-use crate::bundle::layer_entry_rules::{describe_layer_violations, find_layer_violations};
+use crate::bundle::files_integrity::{compute_layer_integrity, list_payload_files, read_payload_file, PayloadFile};
+use crate::bundle::layer_entry_rules::{describe_layer_violations, find_layer_violations, LAYER_SCOPE};
 use crate::cache_entries::publish_cache_directory;
 use crate::error::KernelError;
 use crate::lexical_path;
 use crate::manifest_sources::local_manifest_cache_source::{cache_path_for_canonical, module_home_for_canonical};
+use crate::module_file_resolution::{resolve_native_entry, ResolvedNativeEntry};
 
 /// Where a layer's files come from — the OCI source in production. The fetcher
 /// verifies the transfer against `blob`; the artifact verifies the contents.
@@ -131,13 +132,16 @@ pub enum ModuleFiles {
 }
 
 /// What one kernel run learned, at load, about each module's files: its artifact
-/// (or why it has none) and its `sources:` block. Keyed by the canonical `source`
-/// a definition's controller resolves against.
+/// (or why it has none) and its `native:` and `sources:` blocks. Keyed by the
+/// canonical `source` a definition's controller resolves against.
 #[derive(Default)]
 pub struct ModuleArtifacts {
     by_source: RefCell<HashMap<String, Rc<ModuleArtifact>>>,
     unlocatable: RefCell<HashSet<String>>,
+    native: RefCell<HashMap<String, Rc<NativeEntries>>>,
     sources: RefCell<HashMap<String, Rc<ModuleSources>>>,
+    /// The entries resolved so far, by module source and name.
+    resolved_native: RefCell<HashMap<(String, String), Rc<ResolvedNativeEntry>>>,
 }
 
 impl ModuleArtifacts {
@@ -153,6 +157,25 @@ impl ModuleArtifacts {
 
     pub fn register_sources(&self, source: &str, sources: ModuleSources) {
         self.sources.borrow_mut().insert(source.to_string(), Rc::new(sources));
+    }
+
+    pub fn register_native(&self, source: &str, native: NativeEntries) {
+        self.native.borrow_mut().insert(source.to_string(), Rc::new(native));
+    }
+
+    /// The `native:` entry `name` of the module at `source` for this host, on disk —
+    /// resolved once per load, however many tags name it.
+    pub fn native_entry(&self, source: &str, name: &str) -> Result<Rc<ResolvedNativeEntry>, KernelError> {
+        let key = (source.to_string(), name.to_string());
+        if let Some(resolved) = self.resolved_native.borrow().get(&key) {
+            return Ok(Rc::clone(resolved));
+        }
+        let native = self.native.borrow().get(source).cloned().unwrap_or_default();
+        let sources = self.sources(source).unwrap_or_default();
+        let resolved =
+            Rc::new(resolve_native_entry(name, source, &native, &sources, &self.files(source), host_platform_target())?);
+        self.resolved_native.borrow_mut().insert(key, Rc::clone(&resolved));
+        Ok(resolved)
     }
 
     /// The artifact of the module whose manifest resolved from `source`, or
@@ -211,6 +234,9 @@ pub struct ModuleArtifact {
     /// The importer's pinned ref, as written — what keeps verification anchored.
     pinned_ref: String,
     layers: Vec<ArtifactLayer>,
+    /// The directories the module's `native:` block ships whole, which a native
+    /// layer's integrity holds as one line each.
+    native_directories: Vec<NativeDirectory>,
     dir: PathBuf,
     fetcher: Rc<dyn LayerFetcher>,
     /// Trees resolved in this process, with the files each holds.
@@ -225,6 +251,7 @@ impl ModuleArtifact {
     pub fn new(
         pinned_ref: String,
         layers: Vec<ArtifactLayer>,
+        native_directories: Vec<NativeDirectory>,
         dir: PathBuf,
         fetcher: Rc<dyn LayerFetcher>,
     ) -> Result<Self, KernelError> {
@@ -240,6 +267,7 @@ impl ModuleArtifact {
         Ok(Self {
             pinned_ref,
             layers,
+            native_directories,
             dir,
             fetcher,
             trees: RefCell::new(HashMap::new()),
@@ -274,6 +302,15 @@ impl ModuleArtifact {
         let mut set: Vec<&ArtifactLayer> = singleton_layer(&self.layers, LayerRole::Common).into_iter().collect();
         set.extend(wanted);
         self.materialize_tree(&set).map(Some)
+    }
+
+    /// Materialize the `native` layer carrying `selector` exactly, and nothing else:
+    /// a native file is opened by path, never imported, so no `common` layer rides
+    /// along. `None` when the artifact ships no native layer for the selector.
+    pub fn materialize_native(&self, selector: &ArtifactSelector) -> Result<Option<MaterializedLayer>, KernelError> {
+        code_layer_for(&self.layers, LayerRole::Native, selector)
+            .map(|layer| self.materialize_tree(&[layer]))
+            .transpose()
     }
 
     /// Materialize everything a module-relative file read could need — the
@@ -358,7 +395,7 @@ impl ModuleArtifact {
                 extracted.insert(blob, (tree.clone(), layer_names));
             }
         }
-        let files = list_tree(&tree, "").map_err(tree_failed)?;
+        let files = list_payload_files(&tree, "").map_err(tree_failed)?;
         self.trees.borrow_mut().insert(tree.clone(), files.clone());
         Ok(MaterializedLayer { dir: tree, files })
     }
@@ -371,13 +408,13 @@ impl ModuleArtifact {
             // tree removed by hand is gone: either is a miss, and the layer is fetched.
             let read: Result<Vec<PayloadFile>, _> = names.iter().map(|name| read_payload_file(tree, name)).collect();
             if let Ok(files) = read {
-                if compute_files_integrity(&files) == layer.integrity {
+                if self.integrity_of(layer, &files) == layer.integrity {
                     return Ok(files);
                 }
             }
         }
         let files = self.fetcher.fetch_layer(&self.pinned_ref, &layer.blob)?;
-        let actual = compute_files_integrity(&files);
+        let actual = self.integrity_of(layer, &files);
         if actual != layer.integrity {
             return Err(KernelError::new(
                 "ERR_MODULE_LAYER_INTEGRITY",
@@ -393,6 +430,12 @@ impl ModuleArtifact {
         }
         self.assert_extractable(&files, layer)?;
         Ok(files)
+    }
+
+    fn integrity_of(&self, layer: &ArtifactLayer, files: &[PayloadFile]) -> String {
+        let directories: &[NativeDirectory] =
+            if layer.role == LayerRole::Native { &self.native_directories } else { &[] };
+        compute_layer_integrity(files, directories)
     }
 
     /// Every entry is checked before anything is written, so a refused layer
@@ -412,7 +455,7 @@ impl ModuleArtifact {
                 ),
             ));
         }
-        let violations = find_layer_violations(files);
+        let violations = find_layer_violations(files, LAYER_SCOPE);
         if !violations.is_empty() {
             return Err(KernelError::new(
                 "ERR_MODULE_LAYER_INVALID",
@@ -530,23 +573,6 @@ impl ModuleArtifact {
     }
 }
 
-/// Every file and link of a published tree, by tree-relative POSIX path, sorted.
-fn list_tree(dir: &Path, prefix: &str) -> std::io::Result<Vec<String>> {
-    let mut out = Vec::new();
-    for entry in fs::read_dir(dir.join(prefix))? {
-        let entry = entry?;
-        let file_name = entry.file_name().to_string_lossy().into_owned();
-        let name = if prefix.is_empty() { file_name } else { format!("{prefix}/{file_name}") };
-        if entry.file_type()?.is_dir() {
-            out.extend(list_tree(dir, &name)?);
-        } else {
-            out.push(name);
-        }
-    }
-    out.sort();
-    Ok(out)
-}
-
 #[cfg(unix)]
 fn symlink(target: &str, dest: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(target, dest)
@@ -608,18 +634,20 @@ pub fn module_directory_for(
 pub fn module_artifact_for(
     pinned_ref: &str,
     layers: Option<Vec<ArtifactLayer>>,
+    native_directories: Vec<NativeDirectory>,
     module_dir: Option<PathBuf>,
     fetcher: Rc<dyn LayerFetcher>,
 ) -> Result<Option<ModuleArtifact>, KernelError> {
     let (Some(layers), Some(dir)) = (layers.filter(|layers| !layers.is_empty()), module_dir) else {
         return Ok(None);
     };
-    ModuleArtifact::new(pinned_ref.to_string(), layers, dir, fetcher).map(Some)
+    ModuleArtifact::new(pinned_ref.to_string(), layers, native_directories, dir, fetcher).map(Some)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bundle::files_integrity::compute_files_integrity;
     use std::collections::HashMap as Map;
 
     const REF: &str = "oci://reg.test/acme/demo@1.0.0#sha256-abc";
@@ -685,7 +713,7 @@ mod tests {
         }
         let fetcher = Rc::new(fetcher);
         let index = layers.into_iter().map(|(layer, _)| layer).collect();
-        let artifact = ModuleArtifact::new(REF.into(), index, dir.to_path_buf(), fetcher.clone()).unwrap();
+        let artifact = ModuleArtifact::new(REF.into(), index, Vec::new(), dir.to_path_buf(), fetcher.clone()).unwrap();
         (artifact, fetcher)
     }
 

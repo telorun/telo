@@ -554,7 +554,8 @@ export const REQUESTS: readonly RequestDefinition<keyof RequestShapes>[] = [
       "202": "App"
     },
     "refusals": [
-      "environment_exists"
+      "environment_exists",
+      "need_offering_exists"
     ]
   },
   {
@@ -661,7 +662,9 @@ export const REQUESTS: readonly RequestDefinition<keyof RequestShapes>[] = [
     "responses": {
       "202": "Environment"
     },
-    "refusals": []
+    "refusals": [
+      "need_offering_exists"
+    ]
   },
   {
     "id": "restoreEnvironment",
@@ -1390,6 +1393,71 @@ export const REQUESTS: readonly RequestDefinition<keyof RequestShapes>[] = [
     "refusals": []
   },
   {
+    "id": "listNeedClaims",
+    "area": "Values",
+    "method": "GET",
+    "path": "environments/{environment}/need-claims",
+    "feature": "needClaims",
+    "role": "viewer",
+    "scope": "project",
+    "protectedStage": false,
+    "query": [
+      "cursor",
+      "limit"
+    ],
+    "ifMatch": null,
+    "idempotencyKey": null,
+    "etag": false,
+    "request": null,
+    "responses": {
+      "200": "NeedClaimPage"
+    },
+    "refusals": []
+  },
+  {
+    "id": "deleteNeedClaim",
+    "area": "Values",
+    "method": "DELETE",
+    "path": "environments/{environment}/need-claims/{claim}",
+    "feature": "needClaims",
+    "role": "admin",
+    "scope": "project",
+    "protectedStage": true,
+    "query": [],
+    "ifMatch": null,
+    "idempotencyKey": null,
+    "etag": false,
+    "request": null,
+    "responses": {
+      "202": "NeedClaim"
+    },
+    "refusals": [
+      "need_claim_attached"
+    ]
+  },
+  {
+    "id": "listProjectNeedClaims",
+    "area": "Values",
+    "method": "GET",
+    "path": "projects/{project}/need-claims",
+    "feature": "needClaims",
+    "role": "viewer",
+    "scope": "project",
+    "protectedStage": false,
+    "query": [
+      "cursor",
+      "limit"
+    ],
+    "ifMatch": null,
+    "idempotencyKey": null,
+    "etag": false,
+    "request": null,
+    "responses": {
+      "200": "NeedClaimPage"
+    },
+    "refusals": []
+  },
+  {
     "id": "headArchive",
     "area": "Content",
     "method": "HEAD",
@@ -1662,7 +1730,8 @@ export const REQUESTS: readonly RequestDefinition<keyof RequestShapes>[] = [
       "200": "Target"
     },
     "refusals": [
-      "placement_required"
+      "placement_required",
+      "need_offering_exists"
     ]
   },
   {
@@ -1854,6 +1923,109 @@ export const REQUESTS: readonly RequestDefinition<keyof RequestShapes>[] = [
     },
     "refusals": [
       "base_domain_in_use"
+    ]
+  },
+  {
+    "id": "listNeedOfferings",
+    "area": "Administration",
+    "method": "GET",
+    "path": "need-offerings",
+    "feature": "needOfferings",
+    "role": "admin",
+    "scope": "host",
+    "protectedStage": false,
+    "query": [
+      "cursor",
+      "limit"
+    ],
+    "ifMatch": null,
+    "idempotencyKey": null,
+    "etag": false,
+    "request": null,
+    "responses": {
+      "200": "NeedOfferingPage"
+    },
+    "refusals": []
+  },
+  {
+    "id": "createNeedOffering",
+    "area": "Administration",
+    "method": "POST",
+    "path": "need-offerings",
+    "feature": "needOfferings",
+    "role": "admin",
+    "scope": "host",
+    "protectedStage": false,
+    "query": [],
+    "ifMatch": null,
+    "idempotencyKey": null,
+    "etag": false,
+    "request": "CreateNeedOffering",
+    "responses": {
+      "201": "NeedOffering"
+    },
+    "refusals": [
+      "slug_taken",
+      "need_offering_exists"
+    ]
+  },
+  {
+    "id": "getNeedOffering",
+    "area": "Administration",
+    "method": "GET",
+    "path": "need-offerings/{offering}",
+    "feature": "needOfferings",
+    "role": "admin",
+    "scope": "host",
+    "protectedStage": false,
+    "query": [],
+    "ifMatch": null,
+    "idempotencyKey": null,
+    "etag": false,
+    "request": null,
+    "responses": {
+      "200": "NeedOffering"
+    },
+    "refusals": []
+  },
+  {
+    "id": "updateNeedOffering",
+    "area": "Administration",
+    "method": "PATCH",
+    "path": "need-offerings/{offering}",
+    "feature": "needOfferings",
+    "role": "admin",
+    "scope": "host",
+    "protectedStage": false,
+    "query": [],
+    "ifMatch": null,
+    "idempotencyKey": null,
+    "etag": false,
+    "request": "UpdateNeedOffering",
+    "responses": {
+      "200": "NeedOffering"
+    },
+    "refusals": []
+  },
+  {
+    "id": "deleteNeedOffering",
+    "area": "Administration",
+    "method": "DELETE",
+    "path": "need-offerings/{offering}",
+    "feature": "needOfferings",
+    "role": "admin",
+    "scope": "host",
+    "protectedStage": false,
+    "query": [],
+    "ifMatch": null,
+    "idempotencyKey": null,
+    "etag": false,
+    "request": null,
+    "responses": {
+      "204": null
+    },
+    "refusals": [
+      "need_claim_exists"
     ]
   },
   {
@@ -2083,5 +2255,12 @@ export const MEMBER_FEATURES: readonly { readonly requests: readonly (keyof Requ
     ],
     "at": "/body/scaleToZero",
     "feature": "scale.toZero"
+  },
+  {
+    "requests": [
+      "setNeed"
+    ],
+    "at": "/body/offering",
+    "feature": "needOfferings"
   }
 ];

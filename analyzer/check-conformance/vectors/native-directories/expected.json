@@ -1,0 +1,278 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "NATIVE_PATH_CLAIMED",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/NativeDirectoriesApp: native[2] ('runtime'): path 'native/windows' is a directory holding 'native/windows/thing.node', named by the controller candidate pkg:telo/local/napi?path=./native/windows/thing.node&os=windows&arch=amd64 on Telo.Definition/Thing. A native directory ships only in its platform's native layer and a file extracts from exactly one layer, so publish refuses it — give the native entry its own path, or drop the other declaration.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "NativeDirectoriesApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "native[2].path"
+      },
+      "range": {
+        "start": {
+          "line": 5,
+          "character": 83
+        },
+        "end": {
+          "line": 5,
+          "character": 99
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "NATIVE_PATH_NESTED",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/NativeDirectoriesApp: native[4] ('inner'): path 'native/linux/inner.so' runs through 'native/linux' as a directory, and native[0] ('runtime') declares 'native/linux'. A native directory ships whole, so no other entry may lie in it — give each entry its own path.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "NativeDirectoriesApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "native[4].path"
+      },
+      "range": {
+        "start": {
+          "line": 7,
+          "character": 62
+        },
+        "end": {
+          "line": 7,
+          "character": 85
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "NATIVE_ENTRY_INVALID",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/NativeDirectoriesApp: native[5] ('single'): path 'native/darwin' is one file here and a directory in native[1] ('runtime'). A path is one of the two — give each entry its own path.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "NativeDirectoriesApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "native[5].path"
+      },
+      "range": {
+        "start": {
+          "line": 8,
+          "character": 63
+        },
+        "end": {
+          "line": 8,
+          "character": 78
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/NativeDirectoriesApp: /native/6/entry must be equal to one of the allowed values (directory)",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "NativeDirectoriesApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "native[6].entry",
+        "quotedPlace": [
+          {
+            "before": "Telo.Application/NativeDirectoriesApp: ",
+            "after": " must be equal to one of the allowed values (directory)",
+            "place": "native[6].entry",
+            "from": 0,
+            "path": "native[6].entry"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 9,
+          "character": 63
+        },
+        "end": {
+          "line": 9,
+          "character": 69
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SOURCE_ENTRY_UNPINNED",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/NativeDirectoriesApp: source 'pinned' entry 'native/darwin' carries no pin (sha256), so nothing can verify the directory it stages: a kernel refuses to read it and publish refuses to ship it — run `telo release stage --pin`.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "NativeDirectoriesApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "sources.pinned.entries.native/darwin"
+      },
+      "range": {
+        "start": {
+          "line": 21,
+          "character": 21
+        },
+        "end": {
+          "line": 21,
+          "character": 58
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SOURCE_INVALID",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/NativeDirectoriesApp: source 'executable': notice './native/windows/LICENSE' lies in the native directory 'native/windows', which ships only to its platform. A notice ships to every consumer — keep it outside that directory.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "NativeDirectoriesApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "sources.executable.notices[0]"
+      },
+      "range": {
+        "start": {
+          "line": 27,
+          "character": 14
+        },
+        "end": {
+          "line": 27,
+          "character": 38
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SOURCE_ENTRY_INVALID",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/NativeDirectoriesApp: source 'executable' entry 'native/windows': native: names 'native/windows' as a directory, so the entry is upstream, member and sha256 — remove 'executable'. The pin covers each file's own execute bit.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "NativeDirectoriesApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "sources.executable.entries.native/windows"
+      },
+      "range": {
+        "start": {
+          "line": 30,
+          "character": 8
+        },
+        "end": {
+          "line": 30,
+          "character": 138
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SOURCE_ENTRY_INVALID",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/NativeDirectoriesApp: source 'linked' entry 'native/windows': native: names 'native/windows' as a directory, so the entry is upstream, member and sha256 — remove 'target'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "NativeDirectoriesApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "sources.linked.entries.native/windows"
+      },
+      "range": {
+        "start": {
+          "line": 38,
+          "character": 22
+        },
+        "end": {
+          "line": 38,
+          "character": 39
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SOURCE_LINK_TARGET_UNRESOLVED",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/NativeDirectoriesApp: source 'linked' entry 'native/current': link target 'windows' resolves to the native directory 'native/windows'. A link names a file.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "NativeDirectoriesApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "sources.linked.entries.native/current.target"
+      },
+      "range": {
+        "start": {
+          "line": 39,
+          "character": 32
+        },
+        "end": {
+          "line": 39,
+          "character": 39
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SOURCE_ENTRY_NESTED",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/NativeDirectoriesApp: source 'linked' entry 'native/linux/extra.so': path 'native/linux/extra.so' runs through 'native/linux' as a directory, and source 'pinned' entry 'native/linux' produces 'native/linux'. The native directory 'native/linux' is staged whole from one archive, so no other entry may lie in it — give each entry its own path.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "NativeDirectoriesApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "sources.linked.entries[\"native/linux/extra.so\"]"
+      },
+      "range": {
+        "start": {
+          "line": 40,
+          "character": 29
+        },
+        "end": {
+          "line": 40,
+          "character": 66
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SOURCE_ENTRY_UNCLAIMED",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/NativeDirectoriesApp: source 'loose' entry 'native/arm/extra.bin': nothing in the module names 'native/arm/extra.bin' — no native: entry's path, no platform-qualified controller candidate's path=, no assets: pattern, and none of the source's notices. Name the file where it is used, or remove the entry.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "NativeDirectoriesApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "sources.loose.entries[\"native/arm/extra.bin\"]"
+      },
+      "range": {
+        "start": {
+          "line": 49,
+          "character": 8
+        },
+        "end": {
+          "line": 49,
+          "character": 133
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [NATIVE_PATH_CLAIMED] Telo.Application/NativeDirectoriesApp: native[2] ('runtime'): path 'native/windows' is a directory holding 'native/windows/thing.node', named by the controller candidate pkg:telo/local/napi?path=./native/windows/thing.node&os=windows&arch=amd64 on Telo.Definition/Thing. A native directory ships only in its platform's native layer and a file extracts from exactly one layer, so publish refuses it — give the native entry its own path, or drop the other declaration.\n  [NATIVE_PATH_NESTED] Telo.Application/NativeDirectoriesApp: native[4] ('inner'): path 'native/linux/inner.so' runs through 'native/linux' as a directory, and native[0] ('runtime') declares 'native/linux'. A native directory ships whole, so no other entry may lie in it — give each entry its own path.\n  [NATIVE_ENTRY_INVALID] Telo.Application/NativeDirectoriesApp: native[5] ('single'): path 'native/darwin' is one file here and a directory in native[1] ('runtime'). A path is one of the two — give each entry its own path.\n  [SCHEMA_VIOLATION] Telo.Application/NativeDirectoriesApp: /native/6/entry must be equal to one of the allowed values (directory)\n  [SOURCE_ENTRY_UNPINNED] Telo.Application/NativeDirectoriesApp: source 'pinned' entry 'native/darwin' carries no pin (sha256), so nothing can verify the directory it stages: a kernel refuses to read it and publish refuses to ship it — run `telo release stage --pin`.\n  [SOURCE_INVALID] Telo.Application/NativeDirectoriesApp: source 'executable': notice './native/windows/LICENSE' lies in the native directory 'native/windows', which ships only to its platform. A notice ships to every consumer — keep it outside that directory.\n  [SOURCE_ENTRY_INVALID] Telo.Application/NativeDirectoriesApp: source 'executable' entry 'native/windows': native: names 'native/windows' as a directory, so the entry is upstream, member and sha256 — remove 'executable'. The pin covers each file's own execute bit.\n  [SOURCE_ENTRY_INVALID] Telo.Application/NativeDirectoriesApp: source 'linked' entry 'native/windows': native: names 'native/windows' as a directory, so the entry is upstream, member and sha256 — remove 'target'.\n  [SOURCE_LINK_TARGET_UNRESOLVED] Telo.Application/NativeDirectoriesApp: source 'linked' entry 'native/current': link target 'windows' resolves to the native directory 'native/windows'. A link names a file.\n  [SOURCE_ENTRY_NESTED] Telo.Application/NativeDirectoriesApp: source 'linked' entry 'native/linux/extra.so': path 'native/linux/extra.so' runs through 'native/linux' as a directory, and source 'pinned' entry 'native/linux' produces 'native/linux'. The native directory 'native/linux' is staged whole from one archive, so no other entry may lie in it — give each entry its own path.\n  [SOURCE_ENTRY_UNCLAIMED] Telo.Application/NativeDirectoriesApp: source 'loose' entry 'native/arm/extra.bin': nothing in the module names 'native/arm/extra.bin' — no native: entry's path, no platform-qualified controller candidate's path=, no assets: pattern, and none of the source's notices. Name the file where it is used, or remove the entry."
+}

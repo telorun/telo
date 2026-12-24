@@ -572,8 +572,8 @@ resolve every host path in that value against the entry's `fromHost` anchor
 (`working-directory`: the process working directory) before validating it. A
 compile-eval expression at a host-path slot is only a placeholder when the
 configuration is validated, so its RESULT MUST be refused at creation when it is
-relative (`ERR_HOST_PATH_RELATIVE`). `!module-path` resolves to an absolute path
-at creation, beside the embeds.
+relative (`ERR_HOST_PATH_RELATIVE`). `!module-path` and `!native-path` resolve to
+an absolute path at creation, beside the embeds.
 
 ### 4.7 Writing for a reader outside the runtime
 

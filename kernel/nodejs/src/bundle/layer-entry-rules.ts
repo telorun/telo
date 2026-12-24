@@ -11,6 +11,16 @@ export interface LayerViolation {
   reason: string;
 }
 
+/** What the entries under judgement are, for a violation's wording. */
+export interface EntryScope {
+  /** The directory no entry may leave. */
+  readonly root: string;
+  /** The set a link's target has to be in. */
+  readonly set: string;
+}
+
+const LAYER_SCOPE: EntryScope = { root: "the module directory", set: "the layer" };
+
 /**
  * Every entry of one layer that breaks the rules extraction relies on to stay
  * inside the module directory:
@@ -27,11 +37,13 @@ export interface LayerViolation {
  *
  * `elsewhere` is the module's paths outside this layer, when the caller knows
  * them (publish does, extraction does not), so a target in another layer is told
- * apart from one that names nothing.
+ * apart from one that names nothing. A directory staged from an archive is held
+ * to the same rules, under its own `scope`.
  */
 export function findLayerViolations(
   files: readonly LayerEntry[],
   elsewhere?: ReadonlySet<string>,
+  scope: EntryScope = LAYER_SCOPE,
 ): LayerViolation[] {
   const violations: LayerViolation[] = [];
   const byPath = new Map<string, LayerEntry>();
@@ -39,7 +51,7 @@ export function findLayerViolations(
     const key = entryPath(file.name);
     const existing = key === undefined ? undefined : byPath.get(key);
     if (key === undefined) {
-      violations.push({ path: file.name, reason: "escapes the module directory" });
+      violations.push({ path: file.name, reason: `escapes ${scope.root}` });
     } else if (existing) {
       violations.push({ path: file.name, reason: `is the same path as '${existing.name}'` });
     } else {
@@ -53,14 +65,14 @@ export function findLayerViolations(
       if (!parent) continue;
       violations.push({
         path: file.name,
-        reason: `runs through '${parent.name}', another entry of the layer, as a directory`,
+        reason: `runs through '${parent.name}', another entry of ${scope.set}, as a directory`,
       });
       break;
     }
   }
   for (const file of byPath.values()) {
     if (!isPayloadLink(file)) continue;
-    const reason = linkProblem(file, byPath, elsewhere);
+    const reason = linkProblem(file, byPath, elsewhere, scope);
     if (reason) violations.push({ path: file.name, target: file.link, reason });
   }
   return violations;
@@ -79,6 +91,7 @@ function linkProblem(
   start: PayloadLink,
   byPath: ReadonlyMap<string, LayerEntry>,
   elsewhere: ReadonlySet<string> | undefined,
+  scope: EntryScope,
 ): string | undefined {
   const visited = new Set<string>([start.name]);
   let current = start;
@@ -86,15 +99,18 @@ function linkProblem(
     const via = current === start ? "" : `through '${current.name}', `;
     if (current.link === "") return `${via}has no target`;
     if (path.posix.isAbsolute(current.link)) {
-      return `${via}is absolute, so it escapes the module directory`;
+      return `${via}is absolute, so it escapes ${scope.root}`;
     }
     const target = resolveLinkTarget(current);
-    if (target === undefined) return `${via}escapes the module directory`;
+    if (target === undefined) return `${via}escapes ${scope.root}`;
     const entry = byPath.get(target);
     if (!entry) {
+      if ([...byPath.keys()].some((key) => key.startsWith(`${target}/`))) {
+        return `${via}names '${target}', which is a directory; a link has to lead to a file`;
+      }
       return elsewhere?.has(target)
         ? `${via}names '${target}', which ships in another layer`
-        : `${via}names '${target}', which no file of the layer has (the link dangles)`;
+        : `${via}names '${target}', which no file of ${scope.set} has (the link dangles)`;
     }
     if (!isPayloadLink(entry)) return undefined;
     if (visited.has(entry.name)) return `forms a cycle through '${current.name}'`;

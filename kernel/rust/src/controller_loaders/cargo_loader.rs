@@ -390,7 +390,7 @@ mod tests {
         std::fs::create_dir_all(dir.path().join("rust")).unwrap();
         std::fs::write(dir.path().join("rust/Cargo.toml"), "[package]\nname = \"x\"\n").unwrap();
         let base = dir.path().join("telo.yaml").display().to_string();
-        let artifact = ModuleArtifact::new("oci://r.test/x@1".into(), Vec::new(), dir.path().into(), Rc::new(NoLayers)).unwrap();
+        let artifact = ModuleArtifact::new("oci://r.test/x@1".into(), Vec::new(), Vec::new(), dir.path().into(), Rc::new(NoLayers)).unwrap();
         for files in [ModuleFiles::Artifact(Rc::new(artifact)), ModuleFiles::Unlocatable] {
             match CargoControllerLoader.resolve("pkg:cargo/x?local_path=./rust", &base, &files) {
                 Err(ResolveError::EnvMissing(missing)) => assert!(missing.reason.contains("source checkout"), "{}", missing.reason),

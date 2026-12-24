@@ -1,0 +1,56 @@
+kind: Telo.Application
+metadata: { name: NativeDirectoriesApp }
+native:
+  - { name: runtime, format: elf, os: linux, arch: amd64, entry: directory, path: ./native/linux }
+  - { name: runtime, format: elf, os: darwin, arch: arm64, entry: directory, path: ./native/darwin }
+  - { name: runtime, format: pe, os: windows, arch: amd64, entry: directory, path: ./native/windows }
+  - { name: runtime, format: elf, os: linux, arch: arm64, entry: directory, path: ./native/arm }
+  - { name: inner, format: elf, os: linux, arch: amd64, path: ./native/linux/inner.so }
+  - { name: single, format: elf, os: linux, arch: amd64, path: ./native/darwin }
+  - { name: other, format: elf, os: linux, arch: amd64, entry: folder, path: ./native/other }
+assets: [native/arm/*.bin]
+sources:
+  pinned:
+    version: 1.0.0
+    purl: pkg:generic/pinned
+    url: https://example.test/{version}/{upstream}.tar.gz
+    archive: tar.gz
+    notices: [./LICENSE]
+    entries:
+      native/linux:
+        { upstream: linux, member: runtime, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa }
+      native/darwin: { upstream: darwin, member: runtime }
+  executable:
+    version: 1.0.0
+    purl: pkg:generic/executable
+    url: https://example.test/{version}/{upstream}.tar.gz
+    archive: tar.gz
+    notices: [./native/windows/LICENSE]
+    entries:
+      native/windows:
+        { upstream: windows, member: runtime, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, executable: true }
+  linked:
+    version: 1.0.0
+    purl: pkg:generic/linked
+    url: https://example.test/{version}/{upstream}.tar.gz
+    archive: tar.gz
+    notices: [./LICENSE]
+    entries:
+      native/windows: { target: linux }
+      native/current: { target: windows }
+      native/linux/extra.so: { upstream: linux, member: extra.so }
+  loose:
+    version: 1.0.0
+    purl: pkg:generic/loose
+    url: https://example.test/{version}/{upstream}.tar.gz
+    archive: tar.gz
+    notices: [./LICENSE]
+    entries:
+      native/arm/extra.bin:
+        { upstream: arm, member: e.bin, sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, executable: false }
+---
+kind: Telo.Definition
+metadata: { name: Thing }
+extends: Telo.Operation
+controllers: ["pkg:telo/local/napi?path=./native/windows/thing.node&os=windows&arch=amd64"]
+schema: { type: object }

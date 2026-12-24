@@ -1,0 +1,51 @@
+kind: Telo.Application
+metadata:
+  name: RestartsAfterEveryExitTest
+  version: 1.0.0
+  description: >-
+    A program on a port supplied 0, which it binds itself, is started and answers the first
+    request with no retry, though it takes a moment to listen. It is started again after it
+    exits with status 0, as another process, and counts the restart.
+imports: { Process: ../, HttpClient: ../../http-client, Timer: ../../timer, Assert: ../../assert }
+ports: { server: { env: PROCESS_RESTART_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Process.Instance
+    metadata: { name: server }
+    program: !module-path ./__fixtures__/server.mjs
+    args: [!cel "string(ports.server)"]
+    ports: { http: !cel "ports.server" }
+targets:
+  - !ref server
+steps:
+  - name: first
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.server }}/" }
+  - name: before
+    value: !cel "resources.server.status"
+  - name: leave
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.server }}/exit?status=0" }
+  - name: untilReadyAgain
+    while: !cel "resources.server.status.restarts == 0 || resources.server.status.state != 'ready'"
+    maxIterations: 1000
+    do:
+      - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 50ms } }
+  - name: second
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.server }}/" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        before: !cel "steps.before.result"
+        after: !cel "resources.server.status"
+        another: !cel "steps.first.result.body.pid != steps.second.result.body.pid"
+      expected:
+        before: { pid: !cel "steps.first.result.body.pid", state: ready, restarts: 0 }
+        after: { pid: !cel "steps.second.result.body.pid", state: ready, restarts: 1 }
+        another: true

@@ -8,12 +8,14 @@ import {
   describeSelector,
   type ArtifactSelector,
   type LayerRole,
+  type NativeDirectory,
 } from "@telorun/analyzer";
 import {
-  computeFilesIntegrity,
+  computeLayerIntegrity,
   describeLayerViolations,
   findLayerViolations,
   isPayloadLink,
+  isPinnedDirectory,
   isPinnedFile,
   type LayerEntry,
   type LayerViolation,
@@ -31,13 +33,20 @@ export interface BuiltLayer {
   /** A pinned entry appears only when the builder reads staged files from their
    *  pins, which publish never does. */
   files: LayerEntry[];
+  /** The native directories `files` lie in, each one line of the integrity. */
+  directories?: readonly NativeDirectory[];
+}
+
+/** Whether an entry is known by its pin alone, so its layer cannot be framed. */
+export function isPinned(file: LayerEntry): boolean {
+  return isPinnedFile(file) || isPinnedDirectory(file);
 }
 
 /** The layers a transport can push: every entry carries its bytes. Throws for a
  *  payload built from pins, which has none to push. */
 export function pushableLayers(layers: readonly BuiltLayer[]): PayloadLayer[] {
   for (const layer of layers) {
-    const pinned = layer.files.find(isPinnedFile);
+    const pinned = layer.files.find(isPinned);
     if (pinned) {
       throw new Error(
         `'${pinned.name}' is known only by its sources: pin, so its layer cannot be pushed — ` +
@@ -55,8 +64,8 @@ export function pushableLayers(layers: readonly BuiltLayer[]): PayloadLayer[] {
  * forks. It addresses nothing a registry holds, so only a digest of the manifest
  * that carries it may ever see it; publish frames the staged bytes instead.
  */
-export async function pinnedLayerBlob(files: readonly LayerEntry[]): Promise<string> {
-  const integrity = await computeFilesIntegrity(files);
+export async function pinnedLayerBlob(layer: BuiltLayer): Promise<string> {
+  const integrity = await computeLayerIntegrity(layer);
   return `sha256:${Buffer.from(integrity.slice("sha256-".length), "base64url").toString("hex")}`;
 }
 

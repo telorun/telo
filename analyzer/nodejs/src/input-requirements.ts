@@ -46,6 +46,7 @@ import { isStandInDeclaration } from "./choice-expansion.js";
 import { branchesOf, branchForValue, readChoices, type ChoiceReading } from "./choice-reading.js";
 import { expandUnion, isAlternatives, type ConditionedExpansion } from "./conditioned-expansion.js";
 import { holdsChoice } from "./key-door.js";
+import { isKindExample } from "./kind-example.js";
 import {
   ABSENT,
   admitsAbsence,
@@ -757,7 +758,8 @@ function conditionedReads(
             return out;
           }
         : undefined;
-    walkConditionedExpressions(space, m, condition, (source, engine, held) => {
+    walkConditionedExpressions(space, m, condition, (source, engine, held, keys) => {
+      if (isKindExample(m, keys)) return;
       for (const expression of celExpressionsOf(engine, source)) {
         const parsed = parseCelSource(expression, names);
         if (!parsed) continue;
@@ -808,12 +810,15 @@ function walkConditionedExpressions(
   space: ConditionSpace,
   value: unknown,
   condition: Condition,
-  found: (source: string, engine: string, condition: Condition) => void,
+  found: (source: string, engine: string, condition: Condition, keys: readonly (string | number)[]) => void,
   branches?: (sentinel: ExpansionSentinel) => ReadonlyMap<string, Condition> | undefined,
+  /** Where `value` is written, an option adding no key. */
+  keys: readonly (string | number)[] = [],
 ): void {
-  const walk = (at: unknown, held: Condition) => walkConditionedExpressions(space, at, held, found, branches);
+  const walk = (at: unknown, held: Condition, ...beneath: readonly (string | number)[]) =>
+    walkConditionedExpressions(space, at, held, found, branches, [...keys, ...beneath]);
   if (isTaggedSentinel(value)) {
-    found(value.source, value.engine, condition);
+    found(value.source, value.engine, condition, keys);
     return;
   }
   if (isAlternatives(value)) {
@@ -824,7 +829,7 @@ function walkConditionedExpressions(
     return;
   }
   if (Array.isArray(value)) {
-    for (const item of value) walk(item, condition);
+    value.forEach((item, index) => walk(item, condition, index));
     return;
   }
   if (value === null || typeof value !== "object" || isCompiledValue(value)) return;
@@ -835,15 +840,15 @@ function walkConditionedExpressions(
   if (sentinel && taken) {
     const tag = expansionTagOf(sentinel) as "if" | "switch";
     const branchKeys = new Set<string>();
-    for (const [branch, keys] of branchesOf({ sentinel, tag })) {
-      branchKeys.add(String(keys[0]));
+    for (const [branch, at] of branchesOf({ sentinel, tag })) {
+      branchKeys.add(String(at[0]));
       const held = space.and(condition, taken.get(branch) ?? FALSE);
-      if (held !== FALSE) walk(keys.reduce<unknown>((at, key) => (at as Record<string, unknown>)?.[key], value), held);
+      if (held !== FALSE) walk(at.reduce<unknown>((node, key) => (node as Record<string, unknown>)?.[key], value), held, ...at);
     }
-    for (const key in value) if (!branchKeys.has(key)) walk((value as Record<string, unknown>)[key], condition);
+    for (const key in value) if (!branchKeys.has(key)) walk((value as Record<string, unknown>)[key], condition, key);
     return;
   }
-  for (const key in value) walk((value as Record<string, unknown>)[key], condition);
+  for (const key in value) walk((value as Record<string, unknown>)[key], condition, key);
 }
 
 /** Where each of the module's own kinds is instantiated among `declarations` —

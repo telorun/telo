@@ -62,16 +62,19 @@ export function validateNativeEntries(
     if (entries.length === 0) continue;
 
     const moduleName = typeof metadata.module === "string" ? metadata.module : name;
-    for (const { entry, claim } of nativeClaimConflicts(
+    for (const { entry, claim, inside } of nativeClaimConflicts(
       entries,
       moduleDocumentClaims(manifests, moduleName),
     )) {
       report(
         "NATIVE_PATH_CLAIMED",
         `native[${entry.index}].path`,
-        `${entry.origin}: path '${entry.path}' is also named by ${describeClaim(claim)}. A native ` +
-          `file ships only in its platform's native layer and a file extracts from exactly one ` +
-          `layer, so publish refuses it — give the native entry its own file, or drop the other ` +
+        `${entry.origin}: path '${entry.path}' ` +
+          (inside === undefined
+            ? `is also named by ${describeClaim(claim)}`
+            : `is a directory holding '${inside}', named by ${describeClaim(claim)}`) +
+          `. A native ${entry.directory ? "directory" : "file"} ships only in its platform's native layer and a file extracts from exactly one ` +
+          `layer, so publish refuses it — give the native entry its own path, or drop the other ` +
           `declaration.`,
       );
     }
@@ -138,8 +141,12 @@ export function validateNativeEntries(
           "NATIVE_PATH_NESTED",
           `${at}.path`,
           `${entry.origin}: path '${entry.path}' ${relation}, and ${through.origin} declares ` +
-            `'${through.path}'. Every layer of a module extracts into one directory, so a path ` +
-            `cannot be both a file and a directory — give each entry its own path.`,
+            `'${through.path}'. ` +
+            ((entry.path.length < through.path.length ? entry : through).directory
+              ? `A native directory ships whole, so no other entry may lie in it — give each entry ` +
+                `its own path.`
+              : `Every layer of a module extracts into one directory, so a path cannot be both a ` +
+                `file and a directory — give each entry its own path.`),
         );
       }
     }

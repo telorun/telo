@@ -1,0 +1,22 @@
+kind: Telo.Application
+metadata: { name: MisspeltResult, version: 0.1.0 }
+imports: { Kubernetes: ../../../, Assert: ../../../../assert }
+needs:
+  access:
+    kind: Kubernetes.NamespaceAccess
+    parameters: { rules: [{ apiGroups: [acme.example], resources: [clusters], verbs: [get] }] }
+targets:
+  - name: read
+    invoke:
+      kind: Telo.Sequence
+      steps:
+        - name: cluster
+          invoke: { kind: Kubernetes.Get, connection: !ref shop }
+          inputs: { apiVersion: acme.example/v1, kind: Cluster, name: main }
+        - name: check
+          invoke: { kind: Assert.Equals }
+          inputs: { actual: !cel "steps.cluster.result.deleted", expected: true }
+---
+kind: Kubernetes.Connection
+metadata: { name: shop }
+access: !ref access

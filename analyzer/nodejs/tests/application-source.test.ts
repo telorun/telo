@@ -361,7 +361,6 @@ ports:
       ),
     );
     expect(diagnostics.map(([code, path]) => [code, path])).toEqual([
-      ["PORT_LISTENER_UNDECLARED", "ports.http"],
       ["NEED_SLOT_MISMATCH", "needs.state"],
       ["NEED_FIELD_UNDECLARED", "needs.state.extra"],
       ["NEED_FORWARD_INCOMPATIBLE", "needs.state"],

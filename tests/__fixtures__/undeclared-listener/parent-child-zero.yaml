@@ -1,0 +1,10 @@
+kind: Telo.Application
+metadata: { name: ParentChildZero, version: 0.0.0 }
+imports: { App: ../../../modules/app }
+targets:
+  - !ref child
+---
+kind: App.Instance
+metadata: { name: child }
+source: ./child-plain.yaml
+ports: { http: 0 }

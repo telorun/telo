@@ -129,5 +129,10 @@
       "c": { "__tagged": true, "engine": "sql", "source": "SELECT * FROM t WHERE id = ${{ inputs.id }}" },
       "d": { "__tagged": true, "engine": "literal", "source": "${{ not an expression }}" }
     }
+  },
+  {
+    "name": "a native path",
+    "yaml": "args: [!native-path postgresql/bin/psql, --file=-]",
+    "json": { "args": [{ "__tagged": true, "engine": "native-path", "source": "postgresql/bin/psql" }, "--file=-"] }
   }
 ]

@@ -1,8 +1,8 @@
 # Tag conformance vectors
 
 What every manifest loader answers for the tags the templating layer owns — the
-expansion tags (`!if`, `!switch`, `!for-each`), the `...` splice key and the
-`!ref` grammar — and for the YAML beneath them: how scalars resolve, where each
+expansion tags (`!if`, `!switch`, `!for-each`), the `...` splice key, and the
+`!ref` and `!native-path` grammars — and for the YAML beneath them: how scalars resolve, where each
 field sits and how a malformed file is worded. Language-neutral rows; the data is
 the artifact, the values are the Node loader's answers, and no generator is
 committed. The Node loader runs them in `templating/nodejs/tests/tag-conformance.test.ts`,
@@ -23,6 +23,14 @@ The grammar has three forms — `<name>`, `<Alias>.<name>`, and `<name>` followe
 one or more `[<binding>.key]` / `[<binding>.index]` — each name an identifier
 (`[A-Za-z_][A-Za-z0-9_]*`), no whitespace, no quoting, no alias beside an index.
 Compared in full, key order included.
+
+## `native-path.json` — the `!native-path` grammar
+
+Each row is `{ name, source }` plus exactly one of:
+
+- `target: { name, path? }` — what the text names: a `native:` entry's name, and the
+  `/`-separated path inside it with `.` and `..` folded out.
+- `refusal` — the whole sentence saying why the text is outside the grammar.
 
 ## `sentinels.json` — what a document loads as
 

@@ -57,7 +57,7 @@ export interface Discovery {
   /** The host's own version; for display only. */
   readonly version: string;
   /** The optional parts the host serves. */
-  readonly features: readonly ("projects.create" | "stages.create" | "stages.order" | "stages.protected" | "apps.create" | "archives" | "teloVersions" | "variables" | "variables.erase" | "needs" | "events" | "logs" | "cancel" | "promote" | "rollback" | "redeploy" | "restart" | "suspend" | "scale" | "scale.toZero" | "resources" | "restore" | "purge" | "volumes" | "volumes.move" | "addresses" | "domains" | "baseDomains" | "targets" | "targets.drain" | "sessions" | "tokens" | "trusts" | "defaultPlacement" | "placements.subscription" | "deploymentState" | "audit" | (string & {}))[];
+  readonly features: readonly ("projects.create" | "stages.create" | "stages.order" | "stages.protected" | "apps.create" | "archives" | "teloVersions" | "variables" | "variables.erase" | "needs" | "events" | "logs" | "cancel" | "promote" | "rollback" | "redeploy" | "restart" | "suspend" | "scale" | "scale.toZero" | "resources" | "restore" | "purge" | "volumes" | "volumes.move" | "needOfferings" | "needClaims" | "addresses" | "domains" | "baseDomains" | "targets" | "targets.drain" | "sessions" | "tokens" | "trusts" | "defaultPlacement" | "placements.subscription" | "deploymentState" | "audit" | (string & {}))[];
   /** The types of version a deployment may name. */
   readonly versionTypes: readonly ("archive" | "oci" | "source" | (string & {}))[];
   /** How to obtain a credential, in the host's order of preference; a client takes the first type it can use and skips types it does not know. */
@@ -181,6 +181,39 @@ export interface StorageOffering {
   readonly expandable: boolean;
   readonly guarantee: "single-machine" | "replicated" | "multi-zone" | (string & {});
   readonly performance: "standard" | "high" | (string & {});
+}
+
+/** A host's registration of a provisioner's environment under a name: what a need's claim is made from. `type`, `version`, `features` and `external` are what the provisioner last answered, null until its first answer. */
+export interface NeedOffering {
+  /** Starts with `nof_`. */
+  readonly id: Id;
+  readonly name: NeedOfferingName;
+  /** The provisioner's environment. */
+  readonly environmentId: Id;
+  /** The target it runs on. */
+  readonly targetId: Id;
+  /** The projects that may make new claims from it: null for every project, empty for none. */
+  readonly allowedProjectIds: readonly Id[] | null;
+  /** What it supplies; fixed at the first answer. */
+  readonly type: NeedType | null;
+  /** The version of what the provisioner runs. */
+  readonly version: string | null;
+  /** The need features it carries. */
+  readonly features: readonly string[] | null;
+  /** Whether its claims get a value set for claimants on other targets. */
+  readonly external: boolean | null;
+  /** Whether it takes new claims: its type known, its port there, and its environment neither deleted nor suspended. No health moves it. */
+  readonly available: boolean;
+  /** Why it is not available, or what the last read of the provisioner failed with. */
+  readonly message: string | null;
+}
+
+/** A need offering a new claim could be made from, as a viewer sees it: no environment, target, project or message. */
+export interface OpenNeedOffering {
+  readonly name: NeedOfferingName;
+  readonly type: NeedType;
+  readonly version: string;
+  readonly features: readonly string[];
 }
 
 /** The storage of a placement. */
@@ -471,6 +504,8 @@ export interface Environment {
   readonly placement: Placement;
   readonly limits: Limits;
   readonly storage: PlacementStorage;
+  /** The offerings a new claim of this environment could be made from, oldest first; empty on a host without the feature `needOfferings`. */
+  readonly needOfferings: readonly OpenNeedOffering[];
   /** The label its addresses are made of, fixed for its life; null where the host makes none. */
   readonly label: string | null;
   /** Its main public address; null without one. */
@@ -574,7 +609,7 @@ export interface DeploymentStatePage {
 }
 
 /** What made a deployment. */
-export type Trigger = "deploy" | "promote" | "redeploy" | "rollback" | "restart" | "addresses" | "resume" | "drain" | (string & {});
+export type Trigger = "deploy" | "promote" | "redeploy" | "rollback" | "restart" | "addresses" | "resume" | "drain" | "claims" | (string & {});
 
 /** Where a deployment is. */
 export type DeploymentStatus = "queued" | "resolving" | "preparing" | "applying" | "progressing" | "healthy" | "failed" | "canceled" | "superseded" | (string & {});
@@ -953,11 +988,13 @@ export interface ValuesRevision {
   readonly configurationChanged: ConfigurationChange | null;
 }
 
-/** A need whose values the environment sets. */
+/** A need whose values, or whose offering, the environment sets. */
 export interface NeedValues {
   readonly need: NeedPath;
   /** Names only; values are never returned. */
   readonly fields: readonly string[];
+  /** The offering the need is supplied by; null when it has values of its own, and on a host without the feature `needOfferings`. */
+  readonly offering: NeedOfferingName | null;
   readonly updatedAt: Timestamp;
   readonly updatedBy: Principal;
 }
@@ -969,10 +1006,23 @@ export interface NeedValuesPage {
   readonly nextCursor: string | null;
 }
 
-/** Every field; it replaces the need's whole set. */
+/** Either every field, which replaces the need's whole set, or the offering that supplies it: exactly one of `values` and `offering`, else 422 `validation_failed` at `/body`. */
 export interface SetNeedValues {
   /** By field. */
-  readonly values: Readonly<Record<string, string>>;
+  readonly values?: Readonly<Record<string, string>>;
+  /** Needs the feature `needOfferings`. A need that names another offering than it had starts empty; what it had is kept 30 days. */
+  readonly offering?: NeedOfferingName;
+}
+
+/** The name a need offering is chosen by: a lowercase DNS label of at most 24 characters, unique on the host. */
+export type NeedOfferingName = string;
+
+/** A need type, as its provisioner answers it. */
+export interface NeedType {
+  /** The module's location as `telo needs report` prints it: a ref with no version and no pin. */
+  readonly module: string;
+  /** The need type's name in that module. */
+  readonly name: string;
 }
 
 /** Why an address is not routed, or does not answer. */
@@ -1150,6 +1200,32 @@ export interface Volume {
 /** By need path, the detached last. */
 export interface VolumePage {
   readonly items: readonly Volume[];
+  /** The cursor of the next page, null on the last. */
+  readonly nextCursor: string | null;
+}
+
+/** One supplied need of one environment, made and removed through its offering's provisioner. */
+export interface NeedClaim {
+  /** Starts with `clm_`; the rest is the provisioner protocol's claim id. */
+  readonly id: Id;
+  readonly environmentId: Id;
+  readonly appId: Id;
+  /** Null while detached. */
+  readonly need: NeedPath | null;
+  readonly detachedAt: Timestamp | null;
+  readonly detachedFrom: NeedPath | null;
+  /** The offering it is made from. */
+  readonly offering: NeedOfferingName;
+  readonly state: "pending" | "ready" | "failing" | "deleting" | (string & {});
+  /** Why it is `failing`, what its provisioner answered while it is `deleting`, or what it waits for. */
+  readonly message: string | null;
+  /** When it is deleted with what it holds. */
+  readonly deletesAt: Timestamp | null;
+}
+
+/** By need path, the detached last. */
+export interface NeedClaimPage {
+  readonly items: readonly NeedClaim[];
   /** The cursor of the next page, null on the last. */
   readonly nextCursor: string | null;
 }
@@ -1357,6 +1433,26 @@ export interface BaseDomainPage {
   readonly nextCursor: string | null;
 }
 
+export interface CreateNeedOffering {
+  readonly name: NeedOfferingName;
+  /** An environment whose current, healthy version declares exactly one port of protocol `telo.run/provisioner+http`. */
+  readonly environmentId: Id;
+  /** Null, or left out, for every project; empty for none. */
+  readonly allowedProjectIds?: readonly Id[] | null;
+}
+
+export interface UpdateNeedOffering {
+  /** Replaces the list: null for every project, empty for none, which is how an offering that still holds claims is retired. */
+  readonly allowedProjectIds: readonly Id[] | null;
+}
+
+/** Oldest first. */
+export interface NeedOfferingPage {
+  readonly items: readonly NeedOffering[];
+  /** The cursor of the next page, null on the last. */
+  readonly nextCursor: string | null;
+}
+
 export interface CreateBaseDomain {
   readonly domain: PlainHostName;
 }
@@ -1472,7 +1568,7 @@ export interface AuditEntry {
   readonly id: Id;
   readonly at: Timestamp;
   readonly actor: Principal;
-  /** `<resource>.<verb>`: `deployment.created`. */
+  /** `<resource>.<verb>`: `deployment.created`. An open set; those of need offerings and claims are `need_offering.created`, `need_offering.updated`, `need_offering.deleted` and `need_claim.deleted`. */
   readonly action: string;
   /** What it was done to. */
   readonly target: {
@@ -1482,7 +1578,7 @@ export interface AuditEntry {
   readonly projectId: Id | null;
   readonly clientAddress: string | null;
   readonly userAgent: string | null;
-  /** Told by `action`; never a value or a secret. */
+  /** Told by `action`; never a value or a secret. `need.set` tells the `offering` the need names, null for values. */
   readonly metadata: Readonly<Record<string, unknown>>;
 }
 
@@ -1664,6 +1760,9 @@ export interface RequestShapes {
   readonly deleteVolume: { readonly body: undefined; readonly response: Volume };
   readonly moveVolume: { readonly body: MoveVolume; readonly response: Volume };
   readonly listProjectVolumes: { readonly body: undefined; readonly response: VolumePage };
+  readonly listNeedClaims: { readonly body: undefined; readonly response: NeedClaimPage };
+  readonly deleteNeedClaim: { readonly body: undefined; readonly response: NeedClaim };
+  readonly listProjectNeedClaims: { readonly body: undefined; readonly response: NeedClaimPage };
   readonly headArchive: { readonly body: undefined; readonly response: undefined };
   readonly putArchive: { readonly body: Uint8Array | ReadableStream<Uint8Array>; readonly response: undefined };
   readonly getArchive: { readonly body: undefined; readonly response: ReadableStream<Uint8Array> };
@@ -1686,6 +1785,11 @@ export interface RequestShapes {
   readonly getBaseDomain: { readonly body: undefined; readonly response: BaseDomain };
   readonly deleteBaseDomain: { readonly body: undefined; readonly response: undefined };
   readonly verifyBaseDomain: { readonly body: Empty; readonly response: BaseDomain };
+  readonly listNeedOfferings: { readonly body: undefined; readonly response: NeedOfferingPage };
+  readonly createNeedOffering: { readonly body: CreateNeedOffering; readonly response: NeedOffering };
+  readonly getNeedOffering: { readonly body: undefined; readonly response: NeedOffering };
+  readonly updateNeedOffering: { readonly body: UpdateNeedOffering; readonly response: NeedOffering };
+  readonly deleteNeedOffering: { readonly body: undefined; readonly response: undefined };
   readonly listTokens: { readonly body: undefined; readonly response: TokenPage };
   readonly createToken: { readonly body: CreateToken; readonly response: CreatedToken };
   readonly revokeToken: { readonly body: undefined; readonly response: undefined };

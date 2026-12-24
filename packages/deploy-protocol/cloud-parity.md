@@ -55,8 +55,8 @@ Every deploy route of Telo Cloud's API and the request of the [protocol](./READM
 | `PUT /projects/{project}/environments/{env}/config/{key}` | `writeVariables` `PATCH environments/{environment}/variables` | `variables` | `set-variables` | `set`, for any number of names at once. |
 | `DELETE /projects/{project}/environments/{env}/config/{key}` | `writeVariables` `PATCH environments/{environment}/variables` | `variables` | `unset-variable-erased` | `unset`, for any number of names at once. |
 | `GET /projects/{project}/environments/{env}/needs` | `listNeeds` `GET environments/{environment}/needs` | `needs` | `list-needs` |  |
-| `GET /projects/{project}/environments/{env}/needs/{need}` | `getNeed` `GET environments/{environment}/needs/{need}` | `needs` | `get-need` |  |
-| `PUT /projects/{project}/environments/{env}/needs/{need}` | `setNeed` `PUT environments/{environment}/needs/{need}` | `needs` | `set-need` |  |
+| `GET /projects/{project}/environments/{env}/needs/{need}` | `getNeed` `GET environments/{environment}/needs/{need}` | `needs` | `get-need` | Answers the `offering` a need names, null for values of its own. |
+| `PUT /projects/{project}/environments/{env}/needs/{need}` | `setNeed` `PUT environments/{environment}/needs/{need}` | `needs` | `set-need` | Takes `offering` instead of `values`, with the feature `needOfferings`; both is 422 `validation_failed` at `/body`. |
 | `DELETE /projects/{project}/environments/{env}/needs/{need}` | `unsetNeed` `DELETE environments/{environment}/needs/{need}` | `needs` | `unset-need` |  |
 | `GET /projects/{project}/environments/{env}/addresses` | `listAddresses` `GET environments/{environment}/addresses` | `addresses` | `list-addresses` |  |
 | `PUT /projects/{project}/environments/{env}/addresses/{need}` | `setAddress` `PUT environments/{environment}/addresses/{need}` | `addresses` | `set-address` | `refusals` is `errors`, each entry's `code` the reason. |
@@ -71,6 +71,9 @@ Every deploy route of Telo Cloud's API and the request of the [protocol](./READM
 | `DELETE /projects/{project}/environments/{env}/volumes/{volume}` | `deleteVolume` `DELETE environments/{environment}/volumes/{volume}` | `volumes` | `delete-volume` |  |
 | `POST /projects/{project}/environments/{env}/volumes/{volume}/move` | `moveVolume` `POST environments/{environment}/volumes/{volume}/move` | `volumes.move` | `move-volume` |  |
 | `GET /projects/{project}/volumes` | `listProjectVolumes` `GET projects/{project}/volumes` | `volumes` | `list-project-volumes` |  |
+| `GET /projects/{project}/environments/{env}/need-claims` | `listNeedClaims` `GET environments/{environment}/need-claims` | `needClaims` | `list-need-claims` | New with the feature `needClaims`; Cloud serves it at the protocol's own path. |
+| `DELETE /projects/{project}/environments/{env}/need-claims/{claim}` | `deleteNeedClaim` `DELETE environments/{environment}/need-claims/{claim}` | `needClaims` | `delete-need-claim` | New with the feature `needClaims`; Cloud serves it at the protocol's own path. |
+| `GET /projects/{project}/need-claims` | `listProjectNeedClaims` `GET projects/{project}/need-claims` | `needClaims` | `list-project-need-claims` | New with the feature `needClaims`; Cloud serves it at the protocol's own path. |
 | `GET /target-drivers` | `listTargets` `GET targets` | `targets` | `list-targets-drivers` | `drivers` of the first page. |
 | `GET /target-drivers/{driver}/setup` | `listTargets` `GET targets` | `targets` | `list-targets` | `setup` and `requirements` of the driver. |
 | `GET /targets` | `listTargets` `GET targets` | `targets` | `list-targets` |  |
@@ -86,6 +89,11 @@ Every deploy route of Telo Cloud's API and the request of the [protocol](./READM
 | `GET /base-domains/{domain}` | `getBaseDomain` `GET base-domains/{baseDomain}` | `baseDomains` | `get-base-domain` |  |
 | `DELETE /base-domains/{domain}` | `deleteBaseDomain` `DELETE base-domains/{baseDomain}` | `baseDomains` | `delete-base-domain` |  |
 | `POST /base-domains/{domain}/verify` | `verifyBaseDomain` `POST base-domains/{baseDomain}/verify` | `baseDomains` | `verify-base-domain` |  |
+| `GET /need-offerings` | `listNeedOfferings` `GET need-offerings` | `needOfferings` | `list-need-offerings` | New with the feature `needOfferings`; Cloud serves it at the protocol's own path. |
+| `POST /need-offerings` | `createNeedOffering` `POST need-offerings` | `needOfferings` | `create-need-offering` | New with the feature `needOfferings`; Cloud serves it at the protocol's own path. |
+| `GET /need-offerings/{offering}` | `getNeedOffering` `GET need-offerings/{offering}` | `needOfferings` | `get-need-offering` | New with the feature `needOfferings`; Cloud serves it at the protocol's own path. |
+| `PATCH /need-offerings/{offering}` | `updateNeedOffering` `PATCH need-offerings/{offering}` | `needOfferings` | `update-need-offering-closed` | New with the feature `needOfferings`; Cloud serves it at the protocol's own path. |
+| `DELETE /need-offerings/{offering}` | `deleteNeedOffering` `DELETE need-offerings/{offering}` | `needOfferings` | `delete-need-offering` | New with the feature `needOfferings`; Cloud serves it at the protocol's own path. |
 
 <!-- end parity -->
 
@@ -118,6 +126,11 @@ Cloud's codes and the ones of the protocol. Both sets are open: a host may answe
 | `storage_unavailable`, `storage_offering_required` | `storage_unavailable` |
 | `storage_single_writer` | `storage_single_writer` |
 | `volume_need_renamed` | `volume_need_renamed` |
+| `need_offering_exists` | `need_offering_exists` |
+| `need_claim_exists` | `need_claim_exists` |
+| `need_claim_attached` | `need_claim_attached` |
+| `need_claim_unavailable` | `need_claim_unavailable` |
+| `claim_need_renamed` | `claim_need_renamed` |
 | `tier_limit_exceeded`, `tier_capacity_exhausted`, `stage_limit_reached`, `volume_limit_exceeded`, `resource_limit_reached`, `address_limit_exceeded` | `capacity_exceeded` |
 | `needs_unmet` | `inputs_missing` |
 | `needs_conflict` | `inputs_invalid` |

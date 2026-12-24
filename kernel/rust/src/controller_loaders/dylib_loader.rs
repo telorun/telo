@@ -196,12 +196,12 @@ fn assert_staged_library(
                 return Ok(Some(format!("it is staged by source '{}': {detail}", source.name)))
             }
             Err(err @ StagingError::Content(_)) => {
-                return Err(staged_invalid(format!("{by}, {}", err.describe())))
+                return Err(staged_invalid(format!("{by}, {}", err.describe("file"))))
             }
             Err(err @ StagingError::Failed(_)) => {
                 return Err(ResolveError::Fatal(KernelError::new(
                     "ERR_STAGING_FAILED",
-                    format!("{by}, {}", err.describe()),
+                    format!("{by}, {}", err.describe("file")),
                 )))
             }
         };

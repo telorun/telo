@@ -1,0 +1,4 @@
+units:
+  apps/hub: Added
+body: "The library design guide says how a host supplies a need type of your own: from a
+  provisioner application its admin registers as an offering."

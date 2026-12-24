@@ -1,0 +1,11 @@
+kind: Telo.Application
+metadata: { name: Invalid, version: 0.0.0 }
+imports: { Process: ../../../ }
+variables: { delay: { env: PROCESS_TEST_DELAY, type: string, x-telo-type: Telo.Duration, default: 1m } }
+targets:
+  - !ref program
+---
+kind: Process.Instance
+metadata: { name: program }
+program: /nowhere/program
+restart: { initialDelay: !cel "variables.delay" }

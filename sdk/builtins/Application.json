@@ -263,14 +263,11 @@
               "$ref": "telo://manifest#/$defs/ArgBinding"
             },
             "protocol": {
-              "description": "The application protocol the port speaks: an IANA service name (`http`, `dns`) or a domain-prefixed name (`acme.example/sync`). `tcp` and `udp` are transports, written under `transport`.",
+              "description": "The application protocol the port speaks: an IANA service name (`http`, `dns`) or a domain-prefixed name (`acme.example/sync`), which may end in `+` and the IANA name of the protocol it runs over (`acme.example/sync+http`). `tcp` and `udp` are transports, written under `transport`.",
               "type": "string",
-              "pattern": "^(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z][a-z0-9-]*/)?[a-z][a-z0-9-]*$",
+              "pattern": "^(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z][a-z0-9-]*/[a-z][a-z0-9-]*(?:\\+[a-z][a-z0-9-]*)?|[a-z][a-z0-9-]*)$",
               "not": {
-                "enum": [
-                  "tcp",
-                  "udp"
-                ]
+                "pattern": "^(?:.*\\+)?(?:tcp|udp)$"
               }
             },
             "transport": {

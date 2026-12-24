@@ -84,9 +84,9 @@ describe("resource rules — resolve", () => {
     ]);
   });
 
-  it("compares a model located by !module-path as written, rather than skipping it", () => {
+  it.each(["module-path", "native-path"])("compares a model located by !%s as written, rather than skipping it", (tag) => {
     const located = (name: string, code: string) =>
-      ({ ...language(name, code), data: makeTaggedSentinel("module-path", `./${name}`) }) as unknown as ResourceManifest;
+      ({ ...language(name, code), data: makeTaggedSentinel(tag, name) }) as unknown as ResourceManifest;
     const binder = binderOver([located("eng", "eng"), located("invoices", "eng")]);
     const findings = evaluateResourceRules(recognizer("eng", "invoices"), schema, undefined, undefined, binder);
     expect(findings.every((f) => f.kind === "violation")).toBe(true);

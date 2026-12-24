@@ -183,9 +183,9 @@ fn registered_analysis(
 ) -> Analysis {
     let registration = &registered.registration;
     // An alias repeated in one module scope, and a name two `reexport: true` imports both bring,
-    // are the registration's, judged once.
-    let duplicates = registration.duplicate_aliases.iter().chain(&registration.reexport_duplicates).cloned().collect();
-    diagnostics.extend(in_family("moduleDocuments", duplicates));
+    // and what its `!native-path` tags name are the registration's, judged once.
+    let found = [&registration.duplicate_aliases, &registration.reexport_duplicates, &registration.native_path_findings];
+    diagnostics.extend(in_family("moduleDocuments", found.into_iter().flatten().cloned().collect()));
     diagnostics.extend(in_family("kindDocuments", role_diagnostics(graph, registration)));
     diagnostics.extend(in_family("templateBody", body_target_findings(registration)));
     diagnostics.extend(validate_reference_forms(graph, registration));

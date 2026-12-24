@@ -42,6 +42,7 @@ needs:
 - Every `network` `tcp` port gets its own `<port>-<id>` address, and every address the
   control plane's templates derive for a `Telo.PublicUrl` is added.
 - A port declared `exposure: local` is never shared.
+- A port of protocol `telo.run/provisioner+http` is never shared: the provisioner protocol has no credentials.
 - A `Telo.PublicUrl` whose `TELO_NEED_…__URL` you set keeps that value and is
   listed as `not shared: set by TELO_NEED_SITE__URL`: whoever sets it is its host.
 - A `Telo.PublicHostPattern` need, or a `customDomains` one, still comes from
@@ -52,7 +53,7 @@ needs:
   written; both once the share is first connected. Any other address, one with
   credentials included, opens as the app asked.
 - A port that does not speak HTTP answers visitors `502`.
-- An application declaring `Telo.DesktopHost`, or no `tcp` port, cannot be shared.
+- An application declaring `Telo.DesktopHost`, no `tcp` port that can be shared, or a public address need on a port of protocol `telo.run/provisioner+http`, cannot be shared.
 
 ## The control plane and signing in
 
@@ -190,7 +191,7 @@ on stdout; a refusal is on stderr and `ok` is false.
 | `ERR_SHARE_CONTROL_PLANE_UNSUPPORTED` | The control plane serves no runner protocol, offers no shares, or speaks no tunnel generation this telo offers. |
 | `ERR_SHARE_CONTROL_PLANE_UNRECOGNIZED` | The host is no control plane this telo recognizes, or its discovery and runner identity disagree with the address, its issuer or ES256; nothing was sent to it. |
 | `ERR_SIGN_IN_FAILED` | A login did not complete: denied, expired, timed out, cancelled or the issuer could not be reached. |
-| `ERR_SHARE_APP_UNSUPPORTED` | The root declares no `tcp` port, or `Telo.DesktopHost`. |
+| `ERR_SHARE_APP_UNSUPPORTED` | The root declares no `tcp` port that can be shared, a public address need on a port of protocol `telo.run/provisioner+http`, or `Telo.DesktopHost`. |
 | `ERR_SHARE_HOST_VALUE_CONFLICT` | `TELO_HOST_PUBLIC_URL_TEMPLATE` or `TELO_HOST_PUBLIC_URL_SECONDARY_TEMPLATE` is set: `--share` is the host of the run's public addresses. |
 | `ERR_SHARE_LOST` | The share was deleted or taken over while the run was going. |
 

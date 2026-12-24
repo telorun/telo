@@ -21,6 +21,7 @@ import {
 import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { parseCelSource } from "./cel-environment.js";
+import { isKindExample } from "./kind-example.js";
 
 /** Every source a tag holds whose chains are read: its expressions, and the one
  *  chain a `!path` names — which is no expression, and reads what it names. */
@@ -81,6 +82,7 @@ export function moduleCallSites(
   const out: ModuleCallSite[] = [];
   const seen = new WeakSet<object>();
   const record = (path: string, calls: Iterable<string>) => {
+    if (isKindExample(manifest, path)) return;
     for (const call of new Set(calls)) out.push({ path, call });
   };
   const visit = (value: unknown, path: string): void => {
@@ -134,7 +136,8 @@ export function moduleCallSites(
  */
 export function celResourceReads(manifest: ResourceManifest): string[] {
   const names = new Set<string>();
-  walkCelExpressions(manifest as Record<string, unknown>, "", (source, _path, engine) => {
+  walkCelExpressions(manifest as Record<string, unknown>, "", (source, path, engine) => {
+    if (isKindExample(manifest, path)) return;
     for (const expression of celExpressionsOf(engine, source)) {
       for (const name of resourceReadsOf(expression)) names.add(name);
     }

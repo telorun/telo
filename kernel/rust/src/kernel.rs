@@ -23,7 +23,7 @@ use telo_analyzer::{
 };
 
 use crate::bundle::module_artifact::{
-    module_artifact_for, module_directory_for, LayerFetcher, ModuleArtifacts, ModuleFiles,
+    module_artifact_for, module_directory_for, LayerFetcher, ModuleArtifacts,
 };
 use crate::bundle::module_manifest::read_owner_manifest;
 use crate::controller_loader::ControllerLoader;
@@ -109,7 +109,7 @@ impl ImportTargetPort for ArtifactManifestLoader {
 }
 
 impl ArtifactManifestLoader {
-    /// Register every module of `graph`'s artifact and `sources:` block — between the
+    /// Register every module of `graph`'s artifact and its `native:` and `sources:` blocks — between the
     /// load refusal rule's parse group and its version conflicts, as the Node kernel
     /// builds them, so a manifest that does not parse is refused before its owner
     /// fields are read.
@@ -128,6 +128,7 @@ impl ArtifactManifestLoader {
             match module_artifact_for(
                 &loaded.requested_url,
                 owner.layers,
+                owner.native_directories,
                 module_dir,
                 Rc::clone(&self.layer_fetcher),
             )? {
@@ -137,14 +138,15 @@ impl ArtifactManifestLoader {
                 }
                 None => {}
             }
+            self.artifacts.register_native(&loaded.source, owner.native);
             self.artifacts.register_sources(&loaded.source, owner.sources);
         }
         Ok(())
     }
 
-    /// Where the files of the module whose manifest resolved from `source` are.
-    pub fn module_files(&self, source: &str) -> ModuleFiles {
-        self.artifacts.files(source)
+    /// Where the files of every module this load read are.
+    pub fn module_artifacts(&self) -> &ModuleArtifacts {
+        &self.artifacts
     }
 }
 

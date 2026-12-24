@@ -17,7 +17,7 @@ use telorun_glob::{last_match_index, select_by_patterns, SelectOptions};
 
 use crate::artifact_selector::{describe_selector, PlatformAxis};
 use crate::module_file_claims::{LocatedClaim, ModuleFileClaim};
-use crate::native_entries::NativeEntry;
+use crate::native_entries::{lies_beneath, NativeEntry};
 use crate::source_entries::{ModuleSource, SourceEntry};
 
 /// The declaration behind a claim, for messages:
@@ -39,19 +39,27 @@ pub fn describe_claim(located: &LocatedClaim) -> String {
 pub struct NativeClaimConflict<'a> {
     pub entry: &'a NativeEntry,
     pub claim: &'a LocatedClaim,
+    /// The path the declaration names, when it lies inside a native directory rather than being
+    /// the entry's own path.
+    pub inside: Option<&'a str>,
 }
 
 /// Every `native:` entry whose path the module also names as code or as an embed. Each
-/// declaration decides a different layer, and a file extracts from exactly one.
+/// declaration decides a different layer, and a file extracts from exactly one. A directory owns
+/// every path in it; a declaration naming several is one conflict.
 pub fn native_claim_conflicts<'a>(
     native: &'a [NativeEntry],
     claims: &'a [LocatedClaim],
 ) -> Vec<NativeClaimConflict<'a>> {
     let mut out = Vec::new();
     for entry in native {
+        let mut said: HashSet<String> = HashSet::new();
         for claim in claims {
-            if claim.claim.path() == entry.path {
-                out.push(NativeClaimConflict { entry, claim });
+            let path = claim.claim.path();
+            if path == entry.path {
+                out.push(NativeClaimConflict { entry, claim, inside: None });
+            } else if entry.directory && lies_beneath(path, &entry.path) && said.insert(describe_claim(claim)) {
+                out.push(NativeClaimConflict { entry, claim, inside: Some(path) });
             }
         }
     }
@@ -88,8 +96,8 @@ pub struct StagedAssets<'a> {
 
 /// The files the module names that a `sources:` entry may stage: every `native:` entry's path,
 /// every bundled controller candidate's `path=` that carries a platform qualifier, and every
-/// entry an `assets:` pattern selects. A platform-neutral candidate is one bundle for every
-/// host, which nothing stages.
+/// entry an `assets:` pattern selects outside a native directory, which ships whole in its own
+/// layer. A platform-neutral candidate is one bundle for every host, which nothing stages.
 pub fn stageable_files(
     native: &[NativeEntry],
     claims: &[LocatedClaim],
@@ -135,7 +143,9 @@ pub fn stageable_files(
     let no_default_ignore = SelectOptions { apply_default_ignore: Some(false), exclude: Vec::new() };
     for source in assets.map_or(&[][..], |assets| assets.sources) {
         for entry in &source.entries {
-            if out.contains_key(entry.path()) {
+            if out.contains_key(entry.path())
+                || native.iter().any(|native| native.directory && lies_beneath(entry.path(), &native.path))
+            {
                 continue;
             }
             if select_by_patterns(&[entry.path().to_string()], patterns, &no_default_ignore).is_empty() {
@@ -266,6 +276,7 @@ mod tests {
             name: "addon".into(),
             selector: ArtifactSelector { format: "napi".into(), axes },
             path: path.into(),
+            directory: false,
             index: 0,
             origin: "native[0] ('addon')".into(),
         }

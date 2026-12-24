@@ -306,6 +306,43 @@ pub struct StorageOffering {
     pub performance: StorageOfferingPerformance,
 }
 
+/// A host's registration of a provisioner's environment under a name: what a need's claim is made from. `type`, `version`, `features` and `external` are what the provisioner last answered, null until its first answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NeedOffering {
+    /// Starts with `nof_`.
+    pub id: Id,
+    pub name: NeedOfferingName,
+    /// The provisioner's environment.
+    pub environment_id: Id,
+    /// The target it runs on.
+    pub target_id: Id,
+    /// The projects that may make new claims from it: null for every project, empty for none.
+    pub allowed_project_ids: Option<Vec<Id>>,
+    /// What it supplies; fixed at the first answer.
+    pub r#type: Option<NeedType>,
+    /// The version of what the provisioner runs.
+    pub version: Option<String>,
+    /// The need features it carries.
+    pub features: Option<Vec<String>>,
+    /// Whether its claims get a value set for claimants on other targets.
+    pub external: Option<bool>,
+    /// Whether it takes new claims: its type known, its port there, and its environment neither deleted nor suspended. No health moves it.
+    pub available: bool,
+    /// Why it is not available, or what the last read of the provisioner failed with.
+    pub message: Option<String>,
+}
+
+/// A need offering a new claim could be made from, as a viewer sees it: no environment, target, project or message.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenNeedOffering {
+    pub name: NeedOfferingName,
+    pub r#type: NeedType,
+    pub version: String,
+    pub features: Vec<String>,
+}
+
 /// The storage of a placement.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -745,6 +782,8 @@ pub struct Environment {
     pub placement: Placement,
     pub limits: Limits,
     pub storage: PlacementStorage,
+    /// The offerings a new claim of this environment could be made from, oldest first; empty on a host without the feature `needOfferings`.
+    pub need_offerings: Vec<OpenNeedOffering>,
     /// The label its addresses are made of, fixed for its life; null where the host makes none.
     pub label: Option<String>,
     /// Its main public address; null without one.
@@ -888,6 +927,7 @@ open_words! {
         Addresses = "addresses",
         Resume = "resume",
         Drain = "drain",
+        Claims = "claims",
     }
 }
 
@@ -1464,13 +1504,15 @@ pub struct ValuesRevision {
     pub configuration_changed: Option<ConfigurationChange>,
 }
 
-/// A need whose values the environment sets.
+/// A need whose values, or whose offering, the environment sets.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NeedValues {
     pub need: NeedPath,
     /// Names only; values are never returned.
     pub fields: Vec<String>,
+    /// The offering the need is supplied by; null when it has values of its own, and on a host without the feature `needOfferings`.
+    pub offering: Option<NeedOfferingName>,
     pub updated_at: Timestamp,
     pub updated_by: Principal,
 }
@@ -1484,12 +1526,29 @@ pub struct NeedValuesPage {
     pub next_cursor: Option<String>,
 }
 
-/// Every field; it replaces the need's whole set.
+/// Either every field, which replaces the need's whole set, or the offering that supplies it: exactly one of `values` and `offering`, else 422 `validation_failed` at `/body`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SetNeedValues {
     /// By field.
-    pub values: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub values: Option<BTreeMap<String, String>>,
+    /// Needs the feature `needOfferings`. A need that names another offering than it had starts empty; what it had is kept 30 days.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offering: Option<NeedOfferingName>,
+}
+
+/// The name a need offering is chosen by: a lowercase DNS label of at most 24 characters, unique on the host.
+pub type NeedOfferingName = String;
+
+/// A need type, as its provisioner answers it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NeedType {
+    /// The module's location as `telo needs report` prints it: a ref with no version and no pin.
+    pub module: String,
+    /// The need type's name in that module.
+    pub name: String,
 }
 
 /// Why an address is not routed, or does not answer.
@@ -1794,6 +1853,45 @@ pub struct Volume {
 #[serde(rename_all = "camelCase")]
 pub struct VolumePage {
     pub items: Vec<Volume>,
+    /// The cursor of the next page, null on the last.
+    pub next_cursor: Option<String>,
+}
+
+open_words! {
+    pub enum NeedClaimState {
+        Pending = "pending",
+        Ready = "ready",
+        Failing = "failing",
+        Deleting = "deleting",
+    }
+}
+
+/// One supplied need of one environment, made and removed through its offering's provisioner.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NeedClaim {
+    /// Starts with `clm_`; the rest is the provisioner protocol's claim id.
+    pub id: Id,
+    pub environment_id: Id,
+    pub app_id: Id,
+    /// Null while detached.
+    pub need: Option<NeedPath>,
+    pub detached_at: Option<Timestamp>,
+    pub detached_from: Option<NeedPath>,
+    /// The offering it is made from.
+    pub offering: NeedOfferingName,
+    pub state: NeedClaimState,
+    /// Why it is `failing`, what its provisioner answered while it is `deleting`, or what it waits for.
+    pub message: Option<String>,
+    /// When it is deleted with what it holds.
+    pub deletes_at: Option<Timestamp>,
+}
+
+/// By need path, the detached last.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NeedClaimPage {
+    pub items: Vec<NeedClaim>,
     /// The cursor of the next page, null on the last.
     pub next_cursor: Option<String>,
 }
@@ -2137,6 +2235,33 @@ pub struct BaseDomainPage {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CreateNeedOffering {
+    pub name: NeedOfferingName,
+    /// An environment whose current, healthy version declares exactly one port of protocol `telo.run/provisioner+http`.
+    pub environment_id: Id,
+    /// Null, or left out, for every project; empty for none.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "present")]
+    pub allowed_project_ids: Option<Option<Vec<Id>>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdateNeedOffering {
+    /// Replaces the list: null for every project, empty for none, which is how an offering that still holds claims is retired.
+    pub allowed_project_ids: Option<Vec<Id>>,
+}
+
+/// Oldest first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NeedOfferingPage {
+    pub items: Vec<NeedOffering>,
+    /// The cursor of the next page, null on the last.
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateBaseDomain {
     pub domain: PlainHostName,
 }
@@ -2302,14 +2427,14 @@ pub struct AuditEntry {
     pub id: Id,
     pub at: Timestamp,
     pub actor: Principal,
-    /// `<resource>.<verb>`: `deployment.created`.
+    /// `<resource>.<verb>`: `deployment.created`. An open set; those of need offerings and claims are `need_offering.created`, `need_offering.updated`, `need_offering.deleted` and `need_claim.deleted`.
     pub action: String,
     /// What it was done to.
     pub target: Option<AuditEntryTarget>,
     pub project_id: Option<Id>,
     pub client_address: Option<String>,
     pub user_agent: Option<String>,
-    /// Told by `action`; never a value or a secret.
+    /// Told by `action`; never a value or a secret. `need.set` tells the `offering` the need names, null for values.
     pub metadata: Map<String, Value>,
 }
 
@@ -2503,6 +2628,12 @@ impl Shape for Limits {
 impl Shape for StorageOffering {
     const SCHEMA: &'static SchemaNode = &super::definitions::STORAGE_OFFERING;
 }
+impl Shape for NeedOffering {
+    const SCHEMA: &'static SchemaNode = &super::definitions::NEED_OFFERING;
+}
+impl Shape for OpenNeedOffering {
+    const SCHEMA: &'static SchemaNode = &super::definitions::OPEN_NEED_OFFERING;
+}
 impl Shape for PlacementStorage {
     const SCHEMA: &'static SchemaNode = &super::definitions::PLACEMENT_STORAGE;
 }
@@ -2692,6 +2823,9 @@ impl Shape for NeedValuesPage {
 impl Shape for SetNeedValues {
     const SCHEMA: &'static SchemaNode = &super::definitions::SET_NEED_VALUES;
 }
+impl Shape for NeedType {
+    const SCHEMA: &'static SchemaNode = &super::definitions::NEED_TYPE;
+}
 impl Shape for AddressError {
     const SCHEMA: &'static SchemaNode = &super::definitions::ADDRESS_ERROR;
 }
@@ -2740,6 +2874,12 @@ impl Shape for Volume {
 impl Shape for VolumePage {
     const SCHEMA: &'static SchemaNode = &super::definitions::VOLUME_PAGE;
 }
+impl Shape for NeedClaim {
+    const SCHEMA: &'static SchemaNode = &super::definitions::NEED_CLAIM;
+}
+impl Shape for NeedClaimPage {
+    const SCHEMA: &'static SchemaNode = &super::definitions::NEED_CLAIM_PAGE;
+}
 impl Shape for SetVolume {
     const SCHEMA: &'static SchemaNode = &super::definitions::SET_VOLUME;
 }
@@ -2787,6 +2927,15 @@ impl Shape for BaseDomain {
 }
 impl Shape for BaseDomainPage {
     const SCHEMA: &'static SchemaNode = &super::definitions::BASE_DOMAIN_PAGE;
+}
+impl Shape for CreateNeedOffering {
+    const SCHEMA: &'static SchemaNode = &super::definitions::CREATE_NEED_OFFERING;
+}
+impl Shape for UpdateNeedOffering {
+    const SCHEMA: &'static SchemaNode = &super::definitions::UPDATE_NEED_OFFERING;
+}
+impl Shape for NeedOfferingPage {
+    const SCHEMA: &'static SchemaNode = &super::definitions::NEED_OFFERING_PAGE;
 }
 impl Shape for CreateBaseDomain {
     const SCHEMA: &'static SchemaNode = &super::definitions::CREATE_BASE_DOMAIN;
@@ -2871,6 +3020,8 @@ pub(crate) fn round_trip(name: &str, value: Value) -> Option<Result<Value, Vec<c
         "Range" => of::<Range>(value),
         "Limits" => of::<Limits>(value),
         "StorageOffering" => of::<StorageOffering>(value),
+        "NeedOffering" => of::<NeedOffering>(value),
+        "OpenNeedOffering" => of::<OpenNeedOffering>(value),
         "PlacementStorage" => of::<PlacementStorage>(value),
         "PlacementProvider" => of::<PlacementProvider>(value),
         "Placement" => of::<Placement>(value),
@@ -2934,6 +3085,7 @@ pub(crate) fn round_trip(name: &str, value: Value) -> Option<Result<Value, Vec<c
         "NeedValues" => of::<NeedValues>(value),
         "NeedValuesPage" => of::<NeedValuesPage>(value),
         "SetNeedValues" => of::<SetNeedValues>(value),
+        "NeedType" => of::<NeedType>(value),
         "AddressError" => of::<AddressError>(value),
         "AddressDomain" => of::<AddressDomain>(value),
         "Address" => of::<Address>(value),
@@ -2950,6 +3102,8 @@ pub(crate) fn round_trip(name: &str, value: Value) -> Option<Result<Value, Vec<c
         "DomainConnection" => of::<DomainConnection>(value),
         "Volume" => of::<Volume>(value),
         "VolumePage" => of::<VolumePage>(value),
+        "NeedClaim" => of::<NeedClaim>(value),
+        "NeedClaimPage" => of::<NeedClaimPage>(value),
         "SetVolume" => of::<SetVolume>(value),
         "MoveVolume" => of::<MoveVolume>(value),
         "TeloRelease" => of::<TeloRelease>(value),
@@ -2966,6 +3120,9 @@ pub(crate) fn round_trip(name: &str, value: Value) -> Option<Result<Value, Vec<c
         "Enrollment" => of::<Enrollment>(value),
         "BaseDomain" => of::<BaseDomain>(value),
         "BaseDomainPage" => of::<BaseDomainPage>(value),
+        "CreateNeedOffering" => of::<CreateNeedOffering>(value),
+        "UpdateNeedOffering" => of::<UpdateNeedOffering>(value),
+        "NeedOfferingPage" => of::<NeedOfferingPage>(value),
         "CreateBaseDomain" => of::<CreateBaseDomain>(value),
         "Token" => of::<Token>(value),
         "TokenPage" => of::<TokenPage>(value),

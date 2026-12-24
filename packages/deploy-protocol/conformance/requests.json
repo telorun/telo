@@ -214,6 +214,7 @@
             },
             "totalGib": null
           },
+          "needOfferings": [],
           "label": "shop-production-k3x9q2",
           "url": "https://shop-production-k3x9q2.apps.example.com",
           "replicas": 1,
@@ -547,6 +548,7 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
         "label": "shop-production-k3x9q2",
         "url": "https://shop-production-k3x9q2.apps.example.com",
         "replicas": 1,
@@ -648,6 +650,7 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
         "label": "shop-production-k3x9q2",
         "url": "https://shop-production-k3x9q2.apps.example.com",
         "replicas": 1,
@@ -753,6 +756,7 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
         "label": "shop-production-k3x9q2",
         "url": "https://shop-production-k3x9q2.apps.example.com",
         "replicas": 1,
@@ -1653,6 +1657,335 @@
               "column": 3
             }
           ]
+        },
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": "2026-12-01T10:00:00.000Z",
+        "finishedAt": "2026-12-01T10:01:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-deployment-claims",
+    "request": "getDeployment",
+    "parameters": {
+      "deployment": "dpl_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "claims",
+        "status": "healthy",
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.150.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "provenance": {
+          "repository": "https://github.com/acme/shop",
+          "commit": "4f2c9a1000000000000000000000000000000000",
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": 214
+        },
+        "origin": null,
+        "sourceDeploymentId": "dpl_2222222222222222222222",
+        "spec": {
+          "application": {
+            "name": "Shop",
+            "version": "1.4.0"
+          },
+          "inputs": {
+            "variables": {},
+            "secrets": {},
+            "ports": {}
+          },
+          "needsReport": {
+            "needs": []
+          },
+          "variables": [
+            {
+              "name": "REGION",
+              "secret": false,
+              "value": "eu"
+            },
+            {
+              "name": "STRIPE_KEY",
+              "secret": true,
+              "value": null
+            }
+          ],
+          "needs": [
+            {
+              "need": "databaseAccess",
+              "fields": [
+                "url"
+              ]
+            }
+          ],
+          "valuesRevision": 7,
+          "replicas": 1,
+          "cpuMillicores": 1000,
+          "memoryMiB": 512,
+          "ports": [
+            {
+              "name": "http",
+              "env": "PORT",
+              "port": 8080,
+              "protocol": "tcp"
+            }
+          ],
+          "closure": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "error": null,
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": "2026-12-01T10:00:00.000Z",
+        "finishedAt": "2026-12-01T10:01:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-deployment-need-claim-unavailable",
+    "request": "getDeployment",
+    "parameters": {
+      "deployment": "dpl_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "deploy",
+        "status": "failed",
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.150.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "provenance": {
+          "repository": "https://github.com/acme/shop",
+          "commit": "4f2c9a1000000000000000000000000000000000",
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": 214
+        },
+        "origin": null,
+        "sourceDeploymentId": null,
+        "spec": null,
+        "error": {
+          "code": "need_claim_unavailable",
+          "message": "A service this app needs could not be supplied.",
+          "detail": "db: offering postgres carries no feature pgvector",
+          "diagnostics": []
+        },
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": "2026-12-01T10:00:00.000Z",
+        "finishedAt": "2026-12-01T10:01:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-deployment-claim-need-renamed",
+    "request": "getDeployment",
+    "parameters": {
+      "deployment": "dpl_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "deploy",
+        "status": "failed",
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.150.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "provenance": {
+          "repository": "https://github.com/acme/shop",
+          "commit": "4f2c9a1000000000000000000000000000000000",
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": 214
+        },
+        "origin": null,
+        "sourceDeploymentId": null,
+        "spec": null,
+        "error": {
+          "code": "claim_need_renamed",
+          "message": "The app no longer declares a need whose claim holds data, and declares a new one of the same type.",
+          "detail": "db is gone and store is new. Keep the name db to keep its data, or start empty with `telo deploy needs set shop store --offering postgres -s production`",
+          "diagnostics": []
+        },
+        "createdBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        },
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "startedAt": "2026-12-01T10:00:00.000Z",
+        "finishedAt": "2026-12-01T10:01:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-deployment-provisioner-port-not-routed",
+    "request": "getDeployment",
+    "parameters": {
+      "deployment": "dpl_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "dpl_1111111111111111111111",
+        "environmentId": "env_1111111111111111111111",
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "trigger": "deploy",
+        "status": "failed",
+        "version": {
+          "type": "archive",
+          "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "runtime": {
+          "telo": "0.150.0",
+          "kernel": "node",
+          "artifacts": [
+            {
+              "type": "image",
+              "reference": "docker.io/telorun/node:0.150.0-slim",
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "type": "binary",
+              "file": "telo-0.150.0-linux-x64-gnu.tar.gz",
+              "os": "linux",
+              "arch": "amd64",
+              "libc": "gnu",
+              "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+            }
+          ]
+        },
+        "provenance": {
+          "repository": "https://github.com/acme/shop",
+          "commit": "4f2c9a1000000000000000000000000000000000",
+          "path": "apps/shop",
+          "dirty": false,
+          "gitIgnoredFiles": 214
+        },
+        "origin": null,
+        "sourceDeploymentId": null,
+        "spec": null,
+        "error": {
+          "code": "routing_unavailable",
+          "message": "The app declares a public address, and it cannot be routed where this environment runs.",
+          "detail": "The port provisioner has the protocol telo.run/provisioner+http, which no host routes.",
+          "diagnostics": []
         },
         "createdBy": {
           "type": "token",
@@ -2661,6 +2994,7 @@
               },
               "totalGib": null
             },
+            "needOfferings": [],
             "label": "shop-production-k3x9q2",
             "url": "https://shop-production-k3x9q2.apps.example.com",
             "replicas": 1,
@@ -2769,6 +3103,7 @@
               },
               "totalGib": null
             },
+            "needOfferings": [],
             "label": "shop-production-k3x9q2",
             "url": "https://shop-production-k3x9q2.apps.example.com",
             "replicas": 1,
@@ -2884,6 +3219,7 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
         "label": "shop-production-k3x9q2",
         "url": null,
         "replicas": 2,
@@ -2989,6 +3325,7 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
         "label": "shop-production-k3x9q2",
         "url": "https://shop-production-k3x9q2.apps.example.com",
         "replicas": 1,
@@ -3090,6 +3427,7 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
         "label": "shop-production-k3x9q2",
         "url": "https://shop-production-k3x9q2.apps.example.com",
         "replicas": 1,
@@ -3191,6 +3529,7 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
         "label": "shop-production-k3x9q2",
         "url": "https://shop-production-k3x9q2.apps.example.com",
         "replicas": 1,
@@ -3313,6 +3652,7 @@
                     },
                     "totalGib": null
                   },
+                  "needOfferings": [],
                   "label": "shop-production-k3x9q2",
                   "url": "https://shop-production-k3x9q2.apps.example.com",
                   "replicas": 1,
@@ -4072,6 +4412,7 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
         "label": "shop-production-k3x9q2",
         "url": "https://shop-production-k3x9q2.apps.example.com",
         "replicas": 1,
@@ -4173,6 +4514,7 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
         "label": "shop-production-k3x9q2",
         "url": "https://shop-production-k3x9q2.apps.example.com",
         "replicas": 1,
@@ -4277,6 +4619,7 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
         "label": "shop-production-k3x9q2",
         "url": "https://shop-production-k3x9q2.apps.example.com",
         "replicas": 3,
@@ -4381,6 +4724,7 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
         "label": "shop-production-k3x9q2",
         "url": "https://shop-production-k3x9q2.apps.example.com",
         "replicas": 1,
@@ -4485,6 +4829,7 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
         "label": "shop-production-k3x9q2",
         "url": "https://shop-production-k3x9q2.apps.example.com",
         "replicas": 1,
@@ -4583,6 +4928,7 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
         "label": "shop-production-k3x9q2",
         "url": "https://shop-production-k3x9q2.apps.example.com",
         "replicas": 1,
@@ -4687,6 +5033,7 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
         "label": "shop-production-k3x9q2",
         "url": "https://shop-production-k3x9q2.apps.example.com",
         "replicas": 1,
@@ -4791,6 +5138,7 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
         "label": "shop-production-k3x9q2",
         "url": "https://shop-production-k3x9q2.apps.example.com",
         "replicas": 1,
@@ -4895,6 +5243,7 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
         "label": "shop-production-k3x9q2",
         "url": "https://shop-production-k3x9q2.apps.example.com",
         "replicas": 1,
@@ -4999,6 +5348,7 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
         "label": "shop-production-k3x9q2",
         "url": "https://shop-production-k3x9q2.apps.example.com",
         "replicas": 1,
@@ -5103,6 +5453,7 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
         "label": "shop-production-k3x9q2",
         "url": "https://shop-production-k3x9q2.apps.example.com",
         "replicas": 1,
@@ -5207,6 +5558,7 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
         "label": "shop-production-k3x9q2",
         "url": "https://shop-production-k3x9q2.apps.example.com",
         "replicas": 1,
@@ -5311,6 +5663,7 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
         "label": "shop-production-k3x9q2",
         "url": "https://shop-production-k3x9q2.apps.example.com",
         "replicas": 1,
@@ -5415,6 +5768,124 @@
           },
           "totalGib": null
         },
+        "needOfferings": [],
+        "label": "shop-production-k3x9q2",
+        "url": "https://shop-production-k3x9q2.apps.example.com",
+        "replicas": 1,
+        "readyReplicas": 1,
+        "cpuMillicores": 1000,
+        "memoryMiB": 512,
+        "timeouts": {
+          "startSeconds": 300,
+          "drainSeconds": 10,
+          "stopSeconds": 60
+        },
+        "suspended": false,
+        "suspendedReason": null,
+        "health": "healthy",
+        "healthCheckedAt": "2026-12-01T10:01:00.000Z",
+        "scaleToZero": false,
+        "scaledToZero": false,
+        "scaleStatus": "applied",
+        "scaleErrorCode": null,
+        "scaleErrorMessage": null,
+        "scaleErrorDetail": null,
+        "currentDeploymentId": "dpl_1111111111111111111111",
+        "latestDeploymentId": "dpl_1111111111111111111111",
+        "configurationChanged": {
+          "variables": [
+            "STRIPE_KEY"
+          ],
+          "needs": [],
+          "resources": [],
+          "volumes": []
+        },
+        "deletedAt": null,
+        "restorableUntil": null,
+        "version": 1,
+        "createdAt": "2026-12-01T10:00:00.000Z",
+        "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "get-environment-need-offerings",
+    "request": "getEnvironment",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "headers": {
+        "ETag": "\"1\""
+      },
+      "body": {
+        "id": "env_1111111111111111111111",
+        "projectId": "prj_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "stageId": "stg_1111111111111111111111",
+        "protected": true,
+        "placement": {
+          "kind": "target",
+          "targetId": "tgt_1111111111111111111111",
+          "namespace": null,
+          "name": "eu-1",
+          "provider": null
+        },
+        "limits": {
+          "instances": {
+            "min": 1,
+            "max": 20
+          },
+          "cpuMillicores": {
+            "min": 50,
+            "max": 8000
+          },
+          "memoryMiB": {
+            "min": 128,
+            "max": 16384
+          },
+          "scaleToZero": "optional"
+        },
+        "storage": {
+          "offerings": [
+            {
+              "id": "directory",
+              "name": "Directory",
+              "access": [
+                "single-writer",
+                "shared"
+              ],
+              "defaultFor": [
+                "single-writer",
+                "shared"
+              ],
+              "expandable": true,
+              "guarantee": "single-machine",
+              "performance": "standard"
+            }
+          ],
+          "sizeGib": {
+            "min": 1,
+            "max": 1024
+          },
+          "totalGib": null
+        },
+        "needOfferings": [
+          {
+            "name": "postgres",
+            "type": {
+              "module": "oci://ghcr.io/telorun/postgres",
+              "name": "DatabaseAccess"
+            },
+            "version": "17.2.0",
+            "features": [
+              "pgvector"
+            ]
+          }
+        ],
         "label": "shop-production-k3x9q2",
         "url": "https://shop-production-k3x9q2.apps.example.com",
         "replicas": 1,
@@ -5766,6 +6237,7 @@
             "fields": [
               "url"
             ],
+            "offering": null,
             "updatedAt": "2026-12-01T10:00:00.000Z",
             "updatedBy": {
               "type": "token",
@@ -5794,6 +6266,7 @@
         "fields": [
           "url"
         ],
+        "offering": null,
         "updatedAt": "2026-12-01T10:00:00.000Z",
         "updatedBy": {
           "type": "token",
@@ -5824,12 +6297,105 @@
         "fields": [
           "url"
         ],
+        "offering": null,
         "updatedAt": "2026-12-01T10:00:00.000Z",
         "updatedBy": {
           "type": "token",
           "id": "tok_1111111111111111111111",
           "name": "ci"
         }
+      }
+    }
+  },
+  {
+    "name": "set-need-offering",
+    "request": "setNeed",
+    "parameters": {
+      "environment": "env_1111111111111111111111",
+      "need": "db"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "offering": "postgres"
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "need": "db",
+        "fields": [],
+        "offering": "postgres",
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "updatedBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        }
+      }
+    }
+  },
+  {
+    "name": "get-need-from-offering",
+    "request": "getNeed",
+    "parameters": {
+      "environment": "env_1111111111111111111111",
+      "need": "db"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "need": "db",
+        "fields": [],
+        "offering": "postgres",
+        "updatedAt": "2026-12-01T10:00:00.000Z",
+        "updatedBy": {
+          "type": "token",
+          "id": "tok_1111111111111111111111",
+          "name": "ci"
+        }
+      }
+    }
+  },
+  {
+    "name": "list-needs-with-offering",
+    "request": "listNeeds",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "need": "databaseAccess",
+            "fields": [
+              "url"
+            ],
+            "offering": null,
+            "updatedAt": "2026-12-01T10:00:00.000Z",
+            "updatedBy": {
+              "type": "token",
+              "id": "tok_1111111111111111111111",
+              "name": "ci"
+            }
+          },
+          {
+            "need": "db",
+            "fields": [],
+            "offering": "postgres",
+            "updatedAt": "2026-12-01T10:00:00.000Z",
+            "updatedBy": {
+              "type": "token",
+              "id": "tok_1111111111111111111111",
+              "name": "ci"
+            }
+          }
+        ],
+        "nextCursor": null
       }
     }
   },
@@ -6572,6 +7138,171 @@
         "environmentDeletedAt": null,
         "createdAt": "2026-12-01T10:00:00.000Z",
         "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "list-need-claims",
+    "request": "listNeedClaims",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "clm_c8f3k2m1x7qz4n6t0w5y9r3hb2",
+            "environmentId": "env_1111111111111111111111",
+            "appId": "app_1111111111111111111111",
+            "need": "db",
+            "detachedAt": null,
+            "detachedFrom": null,
+            "offering": "postgres",
+            "state": "ready",
+            "message": null,
+            "deletesAt": null
+          },
+          {
+            "id": "clm_c9a1c7p4w2hd5s8j3v6g1k0xe7",
+            "environmentId": "env_1111111111111111111111",
+            "appId": "app_1111111111111111111111",
+            "need": null,
+            "detachedAt": "2026-12-01T10:01:00.000Z",
+            "detachedFrom": "reports",
+            "offering": "postgres",
+            "state": "ready",
+            "message": null,
+            "deletesAt": "2027-01-13T09:12:00.000Z"
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "list-need-claims-failing",
+    "request": "listNeedClaims",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "clm_c8f3k2m1x7qz4n6t0w5y9r3hb2",
+            "environmentId": "env_1111111111111111111111",
+            "appId": "app_1111111111111111111111",
+            "need": "db",
+            "detachedAt": null,
+            "detachedFrom": null,
+            "offering": "postgres",
+            "state": "failing",
+            "message": "The provisioner refused the need: the field url is not one it supplies.",
+            "deletesAt": null
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "list-need-claims-deleting",
+    "request": "listNeedClaims",
+    "parameters": {
+      "environment": "env_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "clm_c9a1c7p4w2hd5s8j3v6g1k0xe7",
+            "environmentId": "env_1111111111111111111111",
+            "appId": "app_1111111111111111111111",
+            "need": null,
+            "detachedAt": "2026-12-01T10:01:00.000Z",
+            "detachedFrom": "reports",
+            "offering": "postgres",
+            "state": "deleting",
+            "message": "The server is shutting down.",
+            "deletesAt": "2027-01-13T09:12:00.000Z"
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "delete-need-claim",
+    "request": "deleteNeedClaim",
+    "parameters": {
+      "environment": "env_1111111111111111111111",
+      "claim": "clm_c9a1c7p4w2hd5s8j3v6g1k0xe7"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 202,
+      "body": {
+        "id": "clm_c9a1c7p4w2hd5s8j3v6g1k0xe7",
+        "environmentId": "env_1111111111111111111111",
+        "appId": "app_1111111111111111111111",
+        "need": null,
+        "detachedAt": "2026-12-01T10:01:00.000Z",
+        "detachedFrom": "reports",
+        "offering": "postgres",
+        "state": "deleting",
+        "message": null,
+        "deletesAt": "2027-01-13T09:12:00.000Z"
+      }
+    }
+  },
+  {
+    "name": "list-project-need-claims",
+    "request": "listProjectNeedClaims",
+    "parameters": {
+      "project": "prj_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "clm_c8f3k2m1x7qz4n6t0w5y9r3hb2",
+            "environmentId": "env_1111111111111111111111",
+            "appId": "app_1111111111111111111111",
+            "need": "db",
+            "detachedAt": null,
+            "detachedFrom": null,
+            "offering": "postgres",
+            "state": "ready",
+            "message": null,
+            "deletesAt": null
+          },
+          {
+            "id": "clm_c9a1c7p4w2hd5s8j3v6g1k0xe7",
+            "environmentId": "env_1111111111111111111111",
+            "appId": "app_1111111111111111111111",
+            "need": null,
+            "detachedAt": "2026-12-01T10:01:00.000Z",
+            "detachedFrom": "reports",
+            "offering": "postgres",
+            "state": "ready",
+            "message": null,
+            "deletesAt": "2027-01-13T09:12:00.000Z"
+          }
+        ],
+        "nextCursor": null
       }
     }
   },
@@ -8150,6 +8881,7 @@
                 },
                 "totalGib": null
               },
+              "needOfferings": [],
               "label": "shop-production-k3x9q2",
               "url": "https://shop-production-k3x9q2.apps.example.com",
               "replicas": 1,
@@ -8348,6 +9080,232 @@
         ],
         "nextCursor": null
       }
+    }
+  },
+  {
+    "name": "list-need-offerings",
+    "request": "listNeedOfferings",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "nof_1111111111111111111111",
+            "name": "postgres",
+            "environmentId": "env_3333333333333333333333",
+            "targetId": "tgt_1111111111111111111111",
+            "allowedProjectIds": [
+              "prj_1111111111111111111111"
+            ],
+            "type": {
+              "module": "oci://ghcr.io/telorun/postgres",
+              "name": "DatabaseAccess"
+            },
+            "version": "17.2.0",
+            "features": [],
+            "external": false,
+            "available": true,
+            "message": null
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  },
+  {
+    "name": "create-need-offering",
+    "request": "createNeedOffering",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "body": {
+      "name": "postgres",
+      "environmentId": "env_3333333333333333333333",
+      "allowedProjectIds": [
+        "prj_1111111111111111111111"
+      ]
+    },
+    "response": {
+      "status": 201,
+      "body": {
+        "id": "nof_1111111111111111111111",
+        "name": "postgres",
+        "environmentId": "env_3333333333333333333333",
+        "targetId": "tgt_1111111111111111111111",
+        "allowedProjectIds": [
+          "prj_1111111111111111111111"
+        ],
+        "type": null,
+        "version": null,
+        "features": null,
+        "external": null,
+        "available": false,
+        "message": null
+      }
+    }
+  },
+  {
+    "name": "create-need-offering-open-to-all",
+    "request": "createNeedOffering",
+    "parameters": {},
+    "query": {},
+    "headers": {},
+    "body": {
+      "name": "postgres",
+      "environmentId": "env_3333333333333333333333"
+    },
+    "response": {
+      "status": 201,
+      "body": {
+        "id": "nof_1111111111111111111111",
+        "name": "postgres",
+        "environmentId": "env_3333333333333333333333",
+        "targetId": "tgt_1111111111111111111111",
+        "allowedProjectIds": null,
+        "type": null,
+        "version": null,
+        "features": null,
+        "external": null,
+        "available": false,
+        "message": null
+      }
+    }
+  },
+  {
+    "name": "get-need-offering",
+    "request": "getNeedOffering",
+    "parameters": {
+      "offering": "nof_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "nof_1111111111111111111111",
+        "name": "postgres",
+        "environmentId": "env_3333333333333333333333",
+        "targetId": "tgt_1111111111111111111111",
+        "allowedProjectIds": [
+          "prj_1111111111111111111111"
+        ],
+        "type": {
+          "module": "oci://ghcr.io/telorun/postgres",
+          "name": "DatabaseAccess"
+        },
+        "version": "17.2.0",
+        "features": [],
+        "external": false,
+        "available": true,
+        "message": null
+      }
+    }
+  },
+  {
+    "name": "get-need-offering-unavailable",
+    "request": "getNeedOffering",
+    "parameters": {
+      "offering": "nof_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "nof_1111111111111111111111",
+        "name": "postgres",
+        "environmentId": "env_3333333333333333333333",
+        "targetId": "tgt_1111111111111111111111",
+        "allowedProjectIds": [
+          "prj_1111111111111111111111"
+        ],
+        "type": {
+          "module": "oci://ghcr.io/telorun/postgres",
+          "name": "DatabaseAccess"
+        },
+        "version": "17.2.0",
+        "features": [],
+        "external": false,
+        "available": false,
+        "message": "offering postgres supplies oci://ghcr.io/telorun/postgres DatabaseAccess; its environment now answers oci://ghcr.io/acme/queue QueueAccess"
+      }
+    }
+  },
+  {
+    "name": "update-need-offering-closed",
+    "request": "updateNeedOffering",
+    "parameters": {
+      "offering": "nof_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "allowedProjectIds": []
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "nof_1111111111111111111111",
+        "name": "postgres",
+        "environmentId": "env_3333333333333333333333",
+        "targetId": "tgt_1111111111111111111111",
+        "allowedProjectIds": [],
+        "type": {
+          "module": "oci://ghcr.io/telorun/postgres",
+          "name": "DatabaseAccess"
+        },
+        "version": "17.2.0",
+        "features": [],
+        "external": false,
+        "available": true,
+        "message": null
+      }
+    }
+  },
+  {
+    "name": "update-need-offering-open-to-all",
+    "request": "updateNeedOffering",
+    "parameters": {
+      "offering": "nof_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "body": {
+      "allowedProjectIds": null
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "id": "nof_1111111111111111111111",
+        "name": "postgres",
+        "environmentId": "env_3333333333333333333333",
+        "targetId": "tgt_1111111111111111111111",
+        "allowedProjectIds": null,
+        "type": {
+          "module": "oci://ghcr.io/telorun/postgres",
+          "name": "DatabaseAccess"
+        },
+        "version": "17.2.0",
+        "features": [],
+        "external": false,
+        "available": true,
+        "message": null
+      }
+    }
+  },
+  {
+    "name": "delete-need-offering",
+    "request": "deleteNeedOffering",
+    "parameters": {
+      "offering": "nof_1111111111111111111111"
+    },
+    "query": {},
+    "headers": {},
+    "response": {
+      "status": 204
     }
   },
   {

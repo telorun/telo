@@ -15,6 +15,7 @@ import { detectContext, lookupRefSlot, navigateSchema } from "./detect-context.j
 import { familyIndexCompletions } from "./family-index.js";
 import { importSourceCompletions } from "./import-source.js";
 import { moduleFileCompletions, moduleFileEntry, narrowedNames } from "./module-file-completions.js";
+import { nativeNameCompletions } from "./native-name-completions.js";
 import { newDeclarationEdit, startsDeclaration } from "./new-declaration-edits.js";
 import { describeKnownValue, knownValuesOf } from "./known-value-offers.js";
 import { valueTagCompletions } from "./value-tag-completions.js";
@@ -271,6 +272,9 @@ export async function buildCompletions(
   }
   if (ctx.type === "value-tag") return valueTagCompletions(ctx, registry);
   if (ctx.type === "module-file") {
+    if (ctx.names === "native-entry") {
+      return nativeNameCompletions(ctx.prefix, moduleFileEntry(ctx, registry), ctx.replaceRange, astDocs, analysis);
+    }
     return moduleFileCompletions(
       narrowedNames(ctx.names, moduleFileEntry(ctx, registry)),
       ctx.prefix,

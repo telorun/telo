@@ -280,7 +280,7 @@ import { declaringModule, placedDiagnostics } from "./refusal-location.js";
 import { InProcessRuntime } from "./in-process-runtime.js";
 import { ProcessRuntime } from "./process-runtime.js";
 import type { ManifestChecker } from "./runtime-checkers.js";
-import { ASSIGNED_PORT_ADDRESS, assignPortSocket, type AssignedPortCarry } from "./assigned-ports.js";
+import { ASSIGNED_PORT_ADDRESS, assignPortSocket, reserveFreePortNumber, type AssignedPortCarry, type ReservedPortNumber } from "./assigned-ports.js";
 import { isPortInUse } from "./port-probe.js";
 import { undeclaredListenerRefusal } from "./undeclared-listeners.js";
 
@@ -452,6 +452,7 @@ import {
   describeNativeLoadFailure,
   type HandedOutNativeFile,
   type NativeFileModule,
+  type ResolvedNativeEntry,
 } from "./module-file-resolution.js";
 import * as path from "path";
 import { type RemoteModuleFiles, remoteManifestUrl, remoteModuleScratchDirectory } from "./remote-module-files.js";
@@ -837,6 +838,10 @@ export class Kernel implements IKernel {
   private readonly inheritedClaims: KernelListeners[];
   /** The number each port supplied `0` was assigned, by port name. */
   private readonly assignedPorts = new Map<string, number>();
+  /** Numbers given to `0` ports no listen endpoint reads; no socket is held for them. */
+  private readonly freePorts = new Map<string, number>();
+  /** Probe sockets of the free numbers handed out, open until every `0` port of the load has its number. */
+  private freeProbes: ReservedPortNumber[] = [];
   private readonly carriedPorts: AssignedPortCarry | undefined;
   /** What the load did that outlives it — each assigned socket — undone at
    *  teardown, or at once when the load fails. */
@@ -1451,9 +1456,25 @@ export class Kernel implements IKernel {
     ];
   }
 
-  /** Binds and holds a socket on `127.0.0.1` for a port supplied `0`, as an
-   *  effect of the load whose inverse closes it; the number the OS assigned. */
+  /** Closes the probes of the free numbers handed out, all of them even when one refuses. */
+  private async releaseFreePorts(): Promise<void> {
+    const probes = this.freeProbes.splice(0);
+    const refused = (await Promise.allSettled(probes.map((probe) => probe.release()))).flatMap((outcome) => (outcome.status === "rejected" ? [outcome.reason] : []));
+    if (refused.length > 0) throw new AggregateError(refused, "closing the sockets that probed free port numbers failed");
+  }
+
+  /** The number the OS assigned a port supplied `0`: held as a socket on `127.0.0.1`,
+   *  as an effect of the load whose inverse closes it, when a listen endpoint reads the
+   *  port; otherwise only a free number, left for whoever reads the port to bind. */
   private async assignPort(port: ApplicationPortDeclaration): Promise<number> {
+    if (this.loaded.undeclaredListeners.has(port.name)) {
+      const known = this.freePorts.get(port.name);
+      if (known !== undefined) return known;
+      const reserved = await reserveFreePortNumber(port);
+      this.freeProbes.push(reserved);
+      this.freePorts.set(port.name, reserved.port);
+      return reserved.port;
+    }
     const held = this.assignedPorts.get(port.name);
     if (held !== undefined) return held;
     const carry = this.carriedPorts;
@@ -2862,6 +2883,7 @@ export class Kernel implements IKernel {
           argv: this.argv,
           needs: { entries: environment, shapeOf, kindNames: this.kindNames },
           assignPort: (port) => this.assignPort(port),
+          releaseFreePorts: () => this.releaseFreePorts(),
           // Asked about a busy default only where a person can answer: the root, with a resolver.
           ...(inputResolver && !this._inputs?.child
             ? { portInUse: (port: ApplicationPortDeclaration, number: number) => isPortInUse(port, number, this.logging.kernelLogger()) }
@@ -3994,6 +4016,7 @@ export class Kernel implements IKernel {
       const artifact = moduleArtifactFor({
         pinnedRef: file.requestedUrl,
         layers: owner.layers,
+        nativeDirectories: owner.nativeDirectories,
         moduleDir,
         transports,
         log: this.logging.kernelLogger(),
@@ -4125,20 +4148,37 @@ export class Kernel implements IKernel {
         ),
       );
     }
+    return this.nativeEntryIn(module, name).then(({ uri, entry }) => {
+      this.nativeFilesHandedOut.set(fileURLToPath(uri), { module: module.source, name, entry });
+      return uri;
+    });
+  }
+
+  /** As {@link FileTagLookup.resolveNativeEntryOf}: what a `!native-path` written
+   *  in the module at `source` is resolved against. */
+  resolveNativeEntryOf(source: string, name: string): Promise<ResolvedNativeEntry> {
+    const module = this.getDeclaringModule(source);
+    if (module) return this.nativeEntryIn(module, name);
+    return Promise.reject(
+      new RuntimeError(
+        "ERR_NATIVE_FILE_UNAVAILABLE",
+        `Cannot resolve native file '${name}': the module '${source}' was not loaded from a manifest, ` +
+          `so there is no native: block to resolve it against.`,
+      ),
+    );
+  }
+
+  /** The entry `name` of `module` for this host, resolved once per load. */
+  private nativeEntryIn(module: NativeFileModule, name: string): Promise<ResolvedNativeEntry> {
+    const { nativeEntries } = this.loaded;
     const key = `${module.source}\0${name}`;
-    let pending = this.loaded.nativeFileUris.get(key);
+    let pending = nativeEntries.get(key);
     if (!pending) {
-      pending = resolveNativeEntry(name, module, this).then(
-        ({ uri, entry }) => {
-          this.nativeFilesHandedOut.set(fileURLToPath(uri), { module: module.source, name, entry });
-          return uri;
-        },
-        (err) => {
-          this.loaded.nativeFileUris.delete(key);
-          throw err;
-        },
-      );
-      this.loaded.nativeFileUris.set(key, pending);
+      pending = resolveNativeEntry(name, module, this).catch((err) => {
+        nativeEntries.delete(key);
+        throw err;
+      });
+      nativeEntries.set(key, pending);
     }
     return pending;
   }

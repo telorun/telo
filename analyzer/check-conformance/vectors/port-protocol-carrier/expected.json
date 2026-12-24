@@ -1,0 +1,104 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/CarriersApp: /ports/bare/protocol must match pattern \"^(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z][a-z0-9-]*/[a-z][a-z0-9-]*(?:\\+[a-z][a-z0-9-]*)?|[a-z][a-z0-9-]*)$\"",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "CarriersApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "ports.bare.protocol",
+        "quotedPlace": [
+          {
+            "before": "Telo.Application/CarriersApp: ",
+            "after": " must match pattern \"^(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z][a-z0-9-]*/[a-z][a-z0-9-]*(?:\\+[a-z][a-z0-9-]*)?|[a-z][a-z0-9-]*)$\"",
+            "place": "ports.bare.protocol",
+            "from": 0,
+            "path": "ports.bare.protocol"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 5,
+          "character": 36
+        },
+        "end": {
+          "line": 5,
+          "character": 45
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/CarriersApp: /ports/transport/protocol matches a shape that is not allowed here",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "CarriersApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "ports.transport.protocol",
+        "quotedPlace": [
+          {
+            "before": "Telo.Application/CarriersApp: ",
+            "after": " matches a shape that is not allowed here",
+            "place": "ports.transport.protocol",
+            "from": 0,
+            "path": "ports.transport.protocol"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 4,
+          "character": 46
+        },
+        "end": {
+          "line": 4,
+          "character": 67
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/CarriersApp: /ports/twice/protocol must match pattern \"^(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z][a-z0-9-]*/[a-z][a-z0-9-]*(?:\\+[a-z][a-z0-9-]*)?|[a-z][a-z0-9-]*)$\"",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "CarriersApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "ports.twice.protocol",
+        "quotedPlace": [
+          {
+            "before": "Telo.Application/CarriersApp: ",
+            "after": " must match pattern \"^(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z][a-z0-9-]*/[a-z][a-z0-9-]*(?:\\+[a-z][a-z0-9-]*)?|[a-z][a-z0-9-]*)$\"",
+            "place": "ports.twice.protocol",
+            "from": 0,
+            "path": "ports.twice.protocol"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 6,
+          "character": 38
+        },
+        "end": {
+          "line": 6,
+          "character": 59
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Telo.Application/CarriersApp: /ports/transport/protocol matches a shape that is not allowed here\n  [SCHEMA_VIOLATION] Telo.Application/CarriersApp: /ports/bare/protocol must match pattern \"^(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z][a-z0-9-]*/[a-z][a-z0-9-]*(?:\\+[a-z][a-z0-9-]*)?|[a-z][a-z0-9-]*)$\"\n  [SCHEMA_VIOLATION] Telo.Application/CarriersApp: /ports/twice/protocol must match pattern \"^(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z][a-z0-9-]*/[a-z][a-z0-9-]*(?:\\+[a-z][a-z0-9-]*)?|[a-z][a-z0-9-]*)$\""
+}

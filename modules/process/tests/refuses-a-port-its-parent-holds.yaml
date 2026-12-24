@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata:
+  name: RefusesAPortItsParentHoldsTest
+  version: 1.0.0
+  description: >-
+    A program binds its port itself, so an application that hands its own port 0, a socket it
+    holds, to the application running the program has that one refused.
+imports: { Assert: ../../assert }
+targets:
+  - !ref forwardsAHeldPort
+---
+kind: Assert.Manifest
+metadata: { name: forwardsAHeldPort }
+source: ./__fixtures__/forwards-a-held-port.yaml
+expect: { errors: [], runFails: "is served from a socket a parent application holds, but no listen endpoint reads it" }

@@ -36,6 +36,8 @@
     "purge": "destroying at once (`purge=true`)",
     "volumes": "volumes of durable directories",
     "volumes.move": "moving a volume to another need",
+    "needOfferings": "need offerings: a host registering the environment of a provisioner, and a need naming the offering that supplies it",
+    "needClaims": "need claims: reading and deleting what offerings supply",
     "addresses": "public addresses",
     "domains": "custom domains",
     "baseDomains": "base domains",
@@ -729,7 +731,7 @@
           "schema": {
             "type": "boolean"
           },
-          "description": "Destroys its data, values and history now. Needs the feature `purge`."
+          "description": "Destroys its data, values, need claims and history now. Needs the feature `purge`."
         }
       ],
       "ifMatch": null,
@@ -740,9 +742,10 @@
         "202": "App"
       },
       "refusals": [
-        "environment_exists"
+        "environment_exists",
+        "need_offering_exists"
       ],
-      "description": "Deletes an app in every stage: it stops, and its addresses are released. Restorable for 30 days unless purged; `restorableUntil` says whether. A host that destroys apps at once refuses while an environment runs."
+      "description": "Deletes an app in every stage: it stops, and its addresses are released. Restorable for 30 days unless purged; `restorableUntil` says whether. A host that destroys apps at once refuses while an environment runs. An app with an environment that holds a need offering is not deleted."
     },
     {
       "id": "restoreApp",
@@ -870,7 +873,7 @@
           "schema": {
             "type": "boolean"
           },
-          "description": "Destroys its data, values and history now. Needs the feature `purge`."
+          "description": "Destroys its data, values, need claims and history now. Needs the feature `purge`."
         }
       ],
       "ifMatch": null,
@@ -880,8 +883,10 @@
       "responses": {
         "202": "Environment"
       },
-      "refusals": [],
-      "description": "Takes the app out of the stage: it stops, and its addresses are released. Restorable for 30 days unless purged."
+      "refusals": [
+        "need_offering_exists"
+      ],
+      "description": "Takes the app out of the stage: it stops, and its addresses are released. Restorable for 30 days unless purged. An environment that holds a need offering is not deleted, purged or not."
     },
     {
       "id": "restoreEnvironment",
@@ -1409,7 +1414,7 @@
         "200": "NeedValuesPage"
       },
       "refusals": [],
-      "description": "The needs whose values the environment sets."
+      "description": "The needs whose values or offering the environment sets."
     },
     {
       "id": "getNeed",
@@ -1429,7 +1434,7 @@
         "200": "NeedValues"
       },
       "refusals": [],
-      "description": "One of them."
+      "description": "One of them: its fields, or the offering it names."
     },
     {
       "id": "setNeed",
@@ -1449,7 +1454,7 @@
         "200": "NeedValues"
       },
       "refusals": [],
-      "description": "Sets a need's values. One the host supplies itself is 422 `validation_failed`. Deploys nothing."
+      "description": "Sets a need's values, or names the offering that supplies it: `values` or `offering`, never both (422 `validation_failed` at `/body`). One the host supplies itself is 422 `validation_failed`; so is an unknown offering, or one closed to the project, at `/body/offering`, its message listing the open ones. Deploys nothing."
     },
     {
       "id": "unsetNeed",
@@ -1828,6 +1833,106 @@
       "description": "Every volume of the project, of deleted environments that can be restored too: what deleting destroys."
     },
     {
+      "id": "listNeedClaims",
+      "area": "Values",
+      "method": "GET",
+      "path": "environments/{environment}/need-claims",
+      "feature": "needClaims",
+      "role": "viewer",
+      "scope": "project",
+      "protectedStage": false,
+      "query": [
+        {
+          "name": "cursor",
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "description": "The cursor of an earlier page."
+        },
+        {
+          "name": "limit",
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "description": "At most this many; 50 when left out."
+        }
+      ],
+      "ifMatch": null,
+      "idempotencyKey": null,
+      "etag": false,
+      "request": null,
+      "responses": {
+        "200": "NeedClaimPage"
+      },
+      "refusals": [],
+      "description": "The environment's need claims, the detached ones until they are deleted."
+    },
+    {
+      "id": "deleteNeedClaim",
+      "area": "Values",
+      "method": "DELETE",
+      "path": "environments/{environment}/need-claims/{claim}",
+      "feature": "needClaims",
+      "role": "admin",
+      "scope": "project",
+      "protectedStage": true,
+      "query": [],
+      "ifMatch": null,
+      "idempotencyKey": null,
+      "etag": false,
+      "request": null,
+      "responses": {
+        "202": "NeedClaim"
+      },
+      "refusals": [
+        "need_claim_attached"
+      ],
+      "description": "Deletes a detached claim and what it holds, now, through its provisioner. There is no restore."
+    },
+    {
+      "id": "listProjectNeedClaims",
+      "area": "Values",
+      "method": "GET",
+      "path": "projects/{project}/need-claims",
+      "feature": "needClaims",
+      "role": "viewer",
+      "scope": "project",
+      "protectedStage": false,
+      "query": [
+        {
+          "name": "cursor",
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "description": "The cursor of an earlier page."
+        },
+        {
+          "name": "limit",
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "description": "At most this many; 50 when left out."
+        }
+      ],
+      "ifMatch": null,
+      "idempotencyKey": null,
+      "etag": false,
+      "request": null,
+      "responses": {
+        "200": "NeedClaimPage"
+      },
+      "refusals": [],
+      "description": "Every need claim of the project, of deleted environments that can be restored too: what deleting destroys."
+    },
+    {
       "id": "headArchive",
       "area": "Content",
       "method": "HEAD",
@@ -2144,9 +2249,10 @@
         "200": "Target"
       },
       "refusals": [
-        "placement_required"
+        "placement_required",
+        "need_offering_exists"
       ],
-      "description": "Drains a target: it takes no new environment, every stage and the default placement naming it name the destination, and everything bound to it moves there, a few at a time, each a deployment (trigger `drain`) whose new instances are ready before the old stop. A move that fails leaves its environment serving where it was. Sent again, it tries the blocked ones again."
+      "description": "Drains a target: it takes no new environment, every stage and the default placement naming it name the destination, and everything bound to it moves there, a few at a time, each a deployment (trigger `drain`) whose new instances are ready before the old stop. A move that fails leaves its environment serving where it was. Sent again, it tries the blocked ones again. Refused while the target holds the environment of a need offering."
     },
     {
       "id": "undrainTarget",
@@ -2417,6 +2523,130 @@
         "base_domain_in_use"
       ],
       "description": "Checks it now; `lastCheck` says what was found."
+    },
+    {
+      "id": "listNeedOfferings",
+      "area": "Administration",
+      "method": "GET",
+      "path": "need-offerings",
+      "feature": "needOfferings",
+      "role": "admin",
+      "scope": "host",
+      "protectedStage": false,
+      "query": [
+        {
+          "name": "cursor",
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "description": "The cursor of an earlier page."
+        },
+        {
+          "name": "limit",
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "description": "At most this many; 50 when left out."
+        }
+      ],
+      "ifMatch": null,
+      "idempotencyKey": null,
+      "etag": false,
+      "request": null,
+      "responses": {
+        "200": "NeedOfferingPage"
+      },
+      "refusals": [],
+      "description": "The host's need offerings, oldest first."
+    },
+    {
+      "id": "createNeedOffering",
+      "area": "Administration",
+      "method": "POST",
+      "path": "need-offerings",
+      "feature": "needOfferings",
+      "role": "admin",
+      "scope": "host",
+      "protectedStage": false,
+      "query": [],
+      "ifMatch": null,
+      "idempotencyKey": null,
+      "etag": false,
+      "request": "CreateNeedOffering",
+      "responses": {
+        "201": "NeedOffering"
+      },
+      "refusals": [
+        "slug_taken",
+        "need_offering_exists"
+      ],
+      "description": "Registers the environment of a provisioner under a name. The environment's current, healthy version must declare exactly one port of protocol `telo.run/provisioner+http` (422 `validation_failed` at `/body/environmentId`); one that holds an offering is `need_offering_exists`, a name another has `slug_taken`."
+    },
+    {
+      "id": "getNeedOffering",
+      "area": "Administration",
+      "method": "GET",
+      "path": "need-offerings/{offering}",
+      "feature": "needOfferings",
+      "role": "admin",
+      "scope": "host",
+      "protectedStage": false,
+      "query": [],
+      "ifMatch": null,
+      "idempotencyKey": null,
+      "etag": false,
+      "request": null,
+      "responses": {
+        "200": "NeedOffering"
+      },
+      "refusals": [],
+      "description": "A need offering."
+    },
+    {
+      "id": "updateNeedOffering",
+      "area": "Administration",
+      "method": "PATCH",
+      "path": "need-offerings/{offering}",
+      "feature": "needOfferings",
+      "role": "admin",
+      "scope": "host",
+      "protectedStage": false,
+      "query": [],
+      "ifMatch": null,
+      "idempotencyKey": null,
+      "etag": false,
+      "request": "UpdateNeedOffering",
+      "responses": {
+        "200": "NeedOffering"
+      },
+      "refusals": [],
+      "description": "Replaces the projects that may make new claims from it; the last write wins. Claims it holds stay."
+    },
+    {
+      "id": "deleteNeedOffering",
+      "area": "Administration",
+      "method": "DELETE",
+      "path": "need-offerings/{offering}",
+      "feature": "needOfferings",
+      "role": "admin",
+      "scope": "host",
+      "protectedStage": false,
+      "query": [],
+      "ifMatch": null,
+      "idempotencyKey": null,
+      "etag": false,
+      "request": null,
+      "responses": {
+        "204": null
+      },
+      "refusals": [
+        "need_claim_exists"
+      ],
+      "description": "Removes an offering that holds no claim, a detached one included."
     },
     {
       "id": "listTokens",
@@ -2726,6 +2956,13 @@
       ],
       "at": "/body/scaleToZero",
       "feature": "scale.toZero"
+    },
+    {
+      "requests": [
+        "setNeed"
+      ],
+      "at": "/body/offering",
+      "feature": "needOfferings"
     }
   ],
   "x-telo-problems": {
@@ -2958,6 +3195,34 @@
       },
       "retry": "no"
     },
+    "need_offering_exists": {
+      "status": [
+        409
+      ],
+      "meaning": "The environment already holds a need offering, or one stands in the way of removing the environment, its app or the target it runs on.",
+      "extensions": {
+        "needOfferingIds": "the offerings"
+      },
+      "retry": "no"
+    },
+    "need_claim_exists": {
+      "status": [
+        409
+      ],
+      "meaning": "The offering holds need claims, detached ones included; the `detail` gives each one still being deleted with its message.",
+      "extensions": {
+        "needClaimIds": "the claims"
+      },
+      "retry": "no"
+    },
+    "need_claim_attached": {
+      "status": [
+        409
+      ],
+      "meaning": "The claim is attached to a need.",
+      "extensions": {},
+      "retry": "no"
+    },
     "archive_missing": {
       "status": [
         409
@@ -3174,6 +3439,16 @@
       "meaning": "The version drops a durable directory need whose volume is used, and adds one without.",
       "example": "The app no longer declares a durable directory whose volume is used, and declares a new one. Move the volume or choose one."
     },
+    "need_claim_unavailable": {
+      "side": "app",
+      "meaning": "A need's offering, or the claim it holds, cannot be had as the need asks: gone, unavailable, out of reach, lacking the version or a feature, refusing the need, not made in time, or closed to the project.",
+      "example": "A service this app needs could not be supplied."
+    },
+    "claim_need_renamed": {
+      "side": "app",
+      "meaning": "The version drops a need whose claim holds data, and declares another of the same type with no values, no offering named and no claim.",
+      "example": "The app no longer declares a need whose claim holds data, and declares a new one of the same type."
+    },
     "version_not_wakeable": {
       "side": "app",
       "meaning": "The version is not wakeable (§9), and its environment scales to zero, so no connection could start it.",
@@ -3379,6 +3654,8 @@
               "purge",
               "volumes",
               "volumes.move",
+              "needOfferings",
+              "needClaims",
               "addresses",
               "domains",
               "baseDomains",
@@ -3890,6 +4167,123 @@
         "expandable",
         "guarantee",
         "performance"
+      ]
+    },
+    "NeedOffering": {
+      "type": "object",
+      "description": "A host's registration of a provisioner's environment under a name: what a need's claim is made from. `type`, `version`, `features` and `external` are what the provisioner last answered, null until its first answer.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id",
+          "description": "Starts with `nof_`."
+        },
+        "name": {
+          "$ref": "#/$defs/NeedOfferingName"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/Id",
+          "description": "The provisioner's environment."
+        },
+        "targetId": {
+          "$ref": "#/$defs/Id",
+          "description": "The target it runs on."
+        },
+        "allowedProjectIds": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "description": "The projects that may make new claims from it: null for every project, empty for none."
+        },
+        "type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NeedType"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What it supplies; fixed at the first answer."
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The version of what the provisioner runs."
+        },
+        "features": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The need features it carries."
+        },
+        "external": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Whether its claims get a value set for claimants on other targets."
+        },
+        "available": {
+          "type": "boolean",
+          "description": "Whether it takes new claims: its type known, its port there, and its environment neither deleted nor suspended. No health moves it."
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why it is not available, or what the last read of the provisioner failed with."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "environmentId",
+        "targetId",
+        "allowedProjectIds",
+        "type",
+        "version",
+        "features",
+        "external",
+        "available",
+        "message"
+      ]
+    },
+    "OpenNeedOffering": {
+      "type": "object",
+      "description": "A need offering a new claim could be made from, as a viewer sees it: no environment, target, project or message.",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/NeedOfferingName"
+        },
+        "type": {
+          "$ref": "#/$defs/NeedType"
+        },
+        "version": {
+          "type": "string"
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "version",
+        "features"
       ]
     },
     "PlacementStorage": {
@@ -4876,6 +5270,13 @@
         "storage": {
           "$ref": "#/$defs/PlacementStorage"
         },
+        "needOfferings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OpenNeedOffering"
+          },
+          "description": "The offerings a new claim of this environment could be made from, oldest first; empty on a host without the feature `needOfferings`."
+        },
         "label": {
           "type": [
             "string",
@@ -5065,6 +5466,7 @@
         "placement",
         "limits",
         "storage",
+        "needOfferings",
         "label",
         "url",
         "replicas",
@@ -5331,7 +5733,8 @@
         "restart",
         "addresses",
         "resume",
-        "drain"
+        "drain",
+        "claims"
       ],
       "description": "What made a deployment."
     },
@@ -6773,7 +7176,7 @@
     },
     "NeedValues": {
       "type": "object",
-      "description": "A need whose values the environment sets.",
+      "description": "A need whose values, or whose offering, the environment sets.",
       "properties": {
         "need": {
           "$ref": "#/$defs/NeedPath"
@@ -6785,6 +7188,17 @@
           },
           "description": "Names only; values are never returned."
         },
+        "offering": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NeedOfferingName"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The offering the need is supplied by; null when it has values of its own, and on a host without the feature `needOfferings`."
+        },
         "updatedAt": {
           "$ref": "#/$defs/Timestamp"
         },
@@ -6795,6 +7209,7 @@
       "required": [
         "need",
         "fields",
+        "offering",
         "updatedAt",
         "updatedBy"
       ]
@@ -6824,7 +7239,7 @@
     },
     "SetNeedValues": {
       "type": "object",
-      "description": "Every field; it replaces the need's whole set.",
+      "description": "Either every field, which replaces the need's whole set, or the offering that supplies it: exactly one of `values` and `offering`, else 422 `validation_failed` at `/body`.",
       "properties": {
         "values": {
           "type": "object",
@@ -6839,12 +7254,40 @@
             "maxLength": 256
           },
           "description": "By field."
+        },
+        "offering": {
+          "$ref": "#/$defs/NeedOfferingName",
+          "description": "Needs the feature `needOfferings`. A need that names another offering than it had starts empty; what it had is kept 30 days."
+        }
+      },
+      "additionalProperties": false
+    },
+    "NeedOfferingName": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([a-z0-9-]{0,22}[a-z0-9])?$",
+      "description": "The name a need offering is chosen by: a lowercase DNS label of at most 24 characters, unique on the host."
+    },
+    "NeedType": {
+      "type": "object",
+      "description": "A need type, as its provisioner answers it.",
+      "properties": {
+        "module": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "The module's location as `telo needs report` prints it: a ref with no version and no pin."
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "maxLength": 256,
+          "description": "The need type's name in that module."
         }
       },
       "required": [
-        "values"
-      ],
-      "additionalProperties": false
+        "module",
+        "name"
+      ]
     },
     "AddressError": {
       "type": "object",
@@ -7607,6 +8050,119 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/Volume"
+          }
+        },
+        "nextCursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The cursor of the next page, null on the last."
+        }
+      },
+      "required": [
+        "items",
+        "nextCursor"
+      ]
+    },
+    "NeedClaim": {
+      "type": "object",
+      "description": "One supplied need of one environment, made and removed through its offering's provisioner.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id",
+          "description": "Starts with `clm_`; the rest is the provisioner protocol's claim id."
+        },
+        "environmentId": {
+          "$ref": "#/$defs/Id"
+        },
+        "appId": {
+          "$ref": "#/$defs/Id"
+        },
+        "need": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NeedPath"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null while detached."
+        },
+        "detachedAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "detachedFrom": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NeedPath"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "offering": {
+          "$ref": "#/$defs/NeedOfferingName",
+          "description": "The offering it is made from."
+        },
+        "state": {
+          "type": "string",
+          "x-telo-known": [
+            "pending",
+            "ready",
+            "failing",
+            "deleting"
+          ]
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why it is `failing`, what its provisioner answered while it is `deleting`, or what it waits for."
+        },
+        "deletesAt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it is deleted with what it holds."
+        }
+      },
+      "required": [
+        "id",
+        "environmentId",
+        "appId",
+        "need",
+        "detachedAt",
+        "detachedFrom",
+        "offering",
+        "state",
+        "message",
+        "deletesAt"
+      ]
+    },
+    "NeedClaimPage": {
+      "type": "object",
+      "description": "By need path, the detached last.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NeedClaim"
           }
         },
         "nextCursor": {
@@ -8449,6 +9005,79 @@
         "nextCursor"
       ]
     },
+    "CreateNeedOffering": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/NeedOfferingName"
+        },
+        "environmentId": {
+          "$ref": "#/$defs/Id",
+          "description": "An environment whose current, healthy version declares exactly one port of protocol `telo.run/provisioner+http`."
+        },
+        "allowedProjectIds": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "uniqueItems": true,
+          "maxItems": 1000,
+          "description": "Null, or left out, for every project; empty for none."
+        }
+      },
+      "required": [
+        "name",
+        "environmentId"
+      ],
+      "additionalProperties": false
+    },
+    "UpdateNeedOffering": {
+      "type": "object",
+      "properties": {
+        "allowedProjectIds": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "uniqueItems": true,
+          "maxItems": 1000,
+          "description": "Replaces the list: null for every project, empty for none, which is how an offering that still holds claims is retired."
+        }
+      },
+      "required": [
+        "allowedProjectIds"
+      ],
+      "additionalProperties": false
+    },
+    "NeedOfferingPage": {
+      "type": "object",
+      "description": "Oldest first.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NeedOffering"
+          }
+        },
+        "nextCursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The cursor of the next page, null on the last."
+        }
+      },
+      "required": [
+        "items",
+        "nextCursor"
+      ]
+    },
     "CreateBaseDomain": {
       "type": "object",
       "properties": {
@@ -8892,7 +9521,7 @@
         },
         "action": {
           "type": "string",
-          "description": "`<resource>.<verb>`: `deployment.created`."
+          "description": "`<resource>.<verb>`: `deployment.created`. An open set; those of need offerings and claims are `need_offering.created`, `need_offering.updated`, `need_offering.deleted` and `need_claim.deleted`."
         },
         "target": {
           "type": [
@@ -8937,7 +9566,7 @@
         },
         "metadata": {
           "type": "object",
-          "description": "Told by `action`; never a value or a secret."
+          "description": "Told by `action`; never a value or a secret. `need.set` tells the `offering` the need names, null for values."
         }
       },
       "required": [

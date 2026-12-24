@@ -20,6 +20,9 @@
  *         target: libvips.so.42
  * ```
  *
+ * An entry whose path is a `native:` directory (`entry: directory`) stages the
+ * directory `member` names in the archive, pinned by `sha256` alone.
+ *
  * Keyed by the module-relative path an entry produces, because the manifest
  * already names every staged file — a `native:` entry's path or a
  * platform-qualified controller candidate's `path=`.
@@ -30,7 +33,7 @@
  */
 
 import { appendConcreteKey } from "@telorun/sdk";
-import { normalizeNativePath } from "./native-entries.js";
+import { nativeDirectoriesOf, nativeDirectoryHolding, normalizeNativePath } from "./native-entries.js";
 
 const SOURCE_NAME_TOKEN = /^[a-z0-9][a-z0-9_.-]*$/;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
@@ -48,10 +51,17 @@ const LOOPBACK_HOST = /^(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[::1\])$/i;
 export const SOURCE_ARCHIVE_FORMATS = ["tar.gz"] as const;
 export type SourceArchiveFormat = (typeof SOURCE_ARCHIVE_FORMATS)[number];
 
+/** What a file entry is pinned by. */
 export interface SourcePin {
   /** Lowercase hex digest of the file's bytes. */
   readonly sha256: string;
   readonly executable: boolean;
+}
+
+/** What a directory entry is pinned by. */
+export interface SourceDirectoryPin {
+  /** Lowercase hex digest over the directory's sorted entry lines. */
+  readonly sha256: string;
 }
 
 interface SourceEntryBase {
@@ -69,6 +79,16 @@ export type SourceEntry =
       readonly member: string;
       /** Absent until `telo release stage --pin` writes it. */
       readonly pin?: SourcePin;
+    })
+  | (SourceEntryBase & {
+      readonly kind: "directory";
+      readonly upstream: string;
+      /** Path of the directory inside the archive. */
+      readonly member: string;
+      /** Whether its digest tells an executable file apart. */
+      readonly executeBits: boolean;
+      /** Absent until `telo release stage --pin` writes it. */
+      readonly pin?: SourceDirectoryPin;
     })
   | (SourceEntryBase & {
       readonly kind: "link";
@@ -241,6 +261,7 @@ export function readModuleSources(
     return { sources, problems };
   }
 
+  const directories = new Map(nativeDirectoriesOf(ownerJson).map((d) => [d.path, d]));
   const producers = new Map<string, { source: string; key: string }>();
   for (const [name, raw] of Object.entries(declared)) {
     const at = appendConcreteKey("sources", name);
@@ -347,7 +368,18 @@ export function readModuleSources(
     (raw.notices as string[]).forEach((notice, index) => {
       const verdict = normalizeNativePath(notice.trim());
       if ("path" in verdict) {
-        notices.push(verdict.path);
+        const holder = directories.get(verdict.path) ?? nativeDirectoryHolding(directories.values(), verdict.path);
+        if (holder === undefined) {
+          notices.push(verdict.path);
+          return;
+        }
+        problem(
+          "SOURCE_INVALID",
+          `${at}.notices[${index}]`,
+          `${label}: notice '${notice}' lies in the native directory '${holder.path}', which ships ` +
+            `only to its platform. A notice ships to every consumer — keep it outside that directory.`,
+        );
+        valid = false;
         return;
       }
       problem("SOURCE_INVALID", `${at}.notices[${index}]`, `${label}: notice ${verdict.detail}`);
@@ -423,6 +455,18 @@ export function readModuleSources(
       }
       const fileKeys = FILE_KEYS.filter((k) => k in value);
       const isLink = "target" in value;
+      const directory = directories.get(path);
+      if (directory && (isLink || "executable" in value)) {
+        problem(
+          "SOURCE_ENTRY_INVALID",
+          entryAt,
+          `${entryLabel}: native: names '${path}' as a directory, so the entry is upstream, member ` +
+            `and sha256 — remove '${isLink ? "target" : "executable"}'.` +
+            (isLink ? "" : " The pin covers each file's own execute bit."),
+        );
+        valid = false;
+        continue;
+      }
       if (isLink && fileKeys.length > 0) {
         problem(
           "SOURCE_ENTRY_INVALID",
@@ -465,6 +509,18 @@ export function readModuleSources(
             `\`telo release stage --pin\` to write it.`,
         );
         valid = false;
+        continue;
+      }
+      if (directory) {
+        entries.push({
+          kind: "directory",
+          key,
+          path,
+          upstream: value.upstream as string,
+          member: value.member as string,
+          executeBits: directory.executeBits,
+          ...(sha256 !== undefined ? { pin: { sha256 } } : {}),
+        });
         continue;
       }
       if ((sha256 === undefined) !== (executable === undefined)) {
@@ -511,6 +567,16 @@ export function readModuleSources(
         valid = false;
         continue;
       }
+      if (directories.has(resolved)) {
+        problem(
+          "SOURCE_LINK_TARGET_UNRESOLVED",
+          targetAt,
+          `${label} entry '${link.key}': link target '${link.target}' resolves to the native ` +
+            `directory '${resolved}'. A link names a file.`,
+        );
+        valid = false;
+        continue;
+      }
       linkTargets.set(link.path, resolved);
       entries.push({ kind: "link", key: link.key, path: link.path, target: link.target, resolved });
     }
@@ -552,12 +618,16 @@ export function readModuleSources(
             ? `is a directory that '${path}' runs through`
             : undefined;
         if (relation === undefined) continue;
+        const outer = path.length < entry.path.length ? path : entry.path;
         problem(
           "SOURCE_ENTRY_NESTED",
           appendConcreteKey(`${at}.entries`, entry.key),
           `${label} entry '${entry.key}': path '${entry.path}' ${relation}, and source ` +
-            `'${producer.source}' entry '${producer.key}' produces '${path}'. A staged path cannot ` +
-            `be both a file and a directory — give each entry its own path.`,
+            `'${producer.source}' entry '${producer.key}' produces '${path}'. ` +
+            (directories.has(outer)
+              ? `The native directory '${outer}' is staged whole from one archive, so no other ` +
+                `entry may lie in it — give each entry its own path.`
+              : `A staged path cannot be both a file and a directory — give each entry its own path.`),
         );
         valid = false;
         break;

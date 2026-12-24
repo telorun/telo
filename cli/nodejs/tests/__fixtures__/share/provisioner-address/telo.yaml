@@ -1,0 +1,6 @@
+kind: Telo.Application
+metadata: { name: Broker }
+ports:
+  http: { env: PORT, default: 8080, protocol: http }
+  provisioner: { env: PROVISIONER_PORT, default: 8099, protocol: telo.run/provisioner+http }
+needs: { site: { kind: Telo.PublicUrl, parameters: { port: provisioner } } }

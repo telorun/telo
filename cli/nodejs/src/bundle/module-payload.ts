@@ -45,18 +45,21 @@ import {
   stagedModuleFiles,
   type ArtifactLayer,
   type ModuleSource,
+  type NativeDirectory,
 } from "@telorun/analyzer";
 import {
   buildControllerBundle,
-  computeFilesIntegrity,
+  computeLayerIntegrity,
   defaultTransportRegistry,
   injectLayerIndex,
   isPayloadLink,
-  isPinnedFile,
+  listPayloadFiles,
   readOwnerManifest,
   readPayloadFile,
+  readPayloadFiles,
   serializeManifestDocs,
   type LayerEntry,
+  type PayloadFile,
   type PayloadLayer,
   type SiblingLibrary,
 } from "@telorun/kernel";
@@ -66,7 +69,7 @@ import * as path from "node:path";
 import { parseAllDocuments } from "yaml";
 import { findModuleDoc, importSourceRefs } from "../commands/manifest-imports.js";
 import { assertSidecarNamesFree, buildBrowserClaims } from "./browser-entries.js";
-import { assertLayerEntries, pinnedLayerBlob, type BuiltLayer } from "./built-layers.js";
+import { assertLayerEntries, isPinned, pinnedLayerBlob, type BuiltLayer } from "./built-layers.js";
 import { expandAndInlineIncludes, readAssetPatterns, readFilesPatterns } from "./manifest-text.js";
 import { PublishFailure } from "../publish-failure.js";
 import {
@@ -812,6 +815,15 @@ export class ModulePayloadBuilder {
       for (const rel of layer.files) {
         const content = built.get(rel);
         const stagedEntry = staged.get(rel)?.entry;
+        const directory = layer.directories?.find((candidate) => candidate.path === rel);
+        if (directory) {
+          if (fromPins && stagedEntry?.kind === "directory") {
+            files.push({ name: rel, directorySha256: stagedEntry.pin!.sha256 });
+          } else {
+            files.push(...(await directoryFiles(manifestDir, directory)));
+          }
+          continue;
+        }
         if (content) {
           files.push({ name: rel, content });
         } else if (fromPins && stagedEntry?.kind === "link") {
@@ -829,7 +841,12 @@ export class ModulePayloadBuilder {
           files.push(await readPayloadFile(manifestDir, rel));
         }
       }
-      layers.push({ role: layer.role, ...(layer.selector ? { selector: layer.selector } : {}), files });
+      layers.push({
+        role: layer.role,
+        ...(layer.selector ? { selector: layer.selector } : {}),
+        files,
+        ...(layer.directories ? { directories: layer.directories } : {}),
+      });
     }
     // The record describes the layers above, so it is the last of them.
     layers.push(billOfMaterialsLayer(billOfMaterials.text));
@@ -855,15 +872,15 @@ export class ModulePayloadBuilder {
     const transport = this.transportFor(manifestPath);
     const index: ArtifactLayer[] = [];
     for (const layer of layers) {
-      if (!layer.files.some(isPinnedFile)) {
+      if (!layer.files.some(isPinned)) {
         index.push(...(await transport.layerIndex([layer as PayloadLayer])));
         continue;
       }
       index.push({
         role: layer.role,
         ...(layer.selector ? { selector: layer.selector } : {}),
-        blob: await pinnedLayerBlob(layer.files),
-        integrity: await computeFilesIntegrity(layer.files),
+        blob: await pinnedLayerBlob(layer),
+        integrity: await computeLayerIntegrity(layer),
       });
     }
 
@@ -879,6 +896,14 @@ export class ModulePayloadBuilder {
       authoredPins,
     };
   }
+}
+
+/** A native directory's files as they ship: every one of them, a file of a
+ *  directory that keeps no execute bit as a plain one. */
+async function directoryFiles(manifestDir: string, directory: NativeDirectory): Promise<PayloadFile[]> {
+  const names = await listPayloadFiles(path.join(manifestDir, directory.path));
+  const files = await readPayloadFiles(manifestDir, names.map((name) => `${directory.path}/${name}`));
+  return files.map((file) => (isPayloadLink(file) || directory.executeBits ? file : { name: file.name, content: file.content }));
 }
 
 /** What one root's build shares between the libraries shipping inside it. */

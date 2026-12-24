@@ -9,7 +9,7 @@ import {
   type ArtifactSelector,
   type LayerDigests,
 } from "@telorun/analyzer";
-import { computeFilesIntegrity, defaultTransportRegistry } from "@telorun/kernel";
+import { computeLayerIntegrity, defaultTransportRegistry } from "@telorun/kernel";
 import { parseAllDocuments } from "yaml";
 
 /**
@@ -142,7 +142,7 @@ async function layerDrift(
   for (const layer of built) {
     const key = layerKey(layer.role, layer.selector);
     seen.add(key);
-    const integrity = await computeFilesIntegrity(layer.files);
+    const integrity = await computeLayerIntegrity(layer);
     const before = publishedByKey.get(key);
     if (before?.integrity !== integrity) {
       drift.push({

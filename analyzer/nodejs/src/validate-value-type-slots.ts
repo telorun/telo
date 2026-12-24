@@ -35,15 +35,9 @@ import {
   type ValueTypeParameter,
 } from "@telorun/sdk";
 import { appendConcreteKey } from "@telorun/sdk";
-import { re2Pattern } from "@telorun/cel";
 import { distance } from "./levenshtein.js";
 import { isInSchemaRegion } from "./schema-region.js";
-
-/** Whether `written` is a token, or a non-empty list of tokens, each matching `pattern`. */
-function isTokenSet(written: unknown, pattern: string): boolean {
-  const tokens = Array.isArray(written) ? written : [written];
-  return tokens.length > 0 && tokens.every((token) => typeof token === "string" && tokenMatches(pattern, token));
-}
+import { isTokenSet } from "./token-set.js";
 
 /** The parameter of a member's value type a member argument is handed to — read off the
  *  first type the member may carry that declares it (the entry's reader holds every one
@@ -57,15 +51,6 @@ function memberArgumentTarget(entry: ValueTypeEntry, argument: ValueTypeMemberAr
     if (parameter) return parameter;
   }
   return undefined;
-}
-
-/** Whether `token` fully matches a token parameter's RE2 `pattern`. */
-function tokenMatches(pattern: string, token: string): boolean {
-  const compiled = re2Pattern(`^(?:${pattern})$`);
-  if ("refused" in compiled) {
-    throw new Error(`value-type token pattern '${pattern}' is not an RE2 pattern: ${compiled.refused.message}`);
-  }
-  return compiled.pattern.matcher(token).find();
 }
 
 export interface ValueTypeSlotIssue {
@@ -241,7 +226,7 @@ function checkNode(
     const token = parameter?.token ?? target?.token;
     if (token) {
       const written = slot.args[argument];
-      if (isTokenSet(written, token.pattern)) continue;
+      if (isTokenSet(written, token)) continue;
       issues.push({
         code: "X_TELO_TYPE_ARGUMENT_INVALID",
         manifest,

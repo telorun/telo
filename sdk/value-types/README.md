@@ -37,7 +37,7 @@ An entry declares **how the value is represented** and nothing about any runtime
 | `integerForm`    | Non-live `instance` with an `encoding` only: `{ unit }`. A JSON integer written where text is decoded is read as the text `<integer><unit>` through the encoding (`Telo.Duration`: `250` is `250ms`). The encoding must read `0<unit>`, or the entry is a startup error. |
 | `bind`           | Structural shape only: `{ address, port }`, the members that are a local bind endpoint's interface and port. Its presence makes a value of the type a bind endpoint, which the port checks find by this key. |
 | `functions`      | `instance` only: the CEL functions a value of the type answers when called (`url.resolve(href)`), a non-empty list of `{ name, params, returns, description }` — `params` and `returns` a callable's (`params` each `{ name, schema, description? }`, `returns` `{ schema, nullable?, description? }`). Each is implemented by the runtime's binding row under its name; one with no implementation there is a startup error. No name may be a member's. |
-| `parameters`     | Named type parameters. Each is optional and defaults to *any*. A parameter's own keys: `name`, `description`, `element` (its argument is what iterating a value yields), `member` (its argument is a schema the member of that name must satisfy), `hostEntry` (its argument is a token, `file` or `directory`, saying what a host path names — only on a `fromHost` type, at most one), `hostMediaType` with `signatures` (its argument is a media type, a key of `signatures`, saying what the file a host path names starts with — only on a `fromHost` type, at most one), `hostContains` (its argument is a list of relative paths a directory a host path names must hold — only on a `fromHost` type, at most one), `bound` (`minimum`, `maximum`, `exclusiveMinimum` or `exclusiveMaximum`: its argument is a value of the type, below), `token` (`{ pattern }`: its argument is a token or a non-empty list of tokens, each fully matching the RE2 `pattern`, read as a set — a source fits a slot when its set is within the slot's), `memberType` and `memberArgument` (structural shapes only, below). `token`, `memberType` and `memberArgument` each take no other role. |
+| `parameters`     | Named type parameters. Each is optional and defaults to *any*. A parameter's own keys: `name`, `description`, `element` (its argument is what iterating a value yields), `member` (its argument is a schema the member of that name must satisfy), `hostEntry` (its argument is a token, `file` or `directory`, saying what a host path names — only on a `fromHost` type, at most one), `hostMediaType` with `signatures` (its argument is a media type, a key of `signatures`, saying what the file a host path names starts with — only on a `fromHost` type, at most one), `hostContains` (its argument is a list of relative paths a directory a host path names must hold — only on a `fromHost` type, at most one), `bound` (`minimum`, `maximum`, `exclusiveMinimum` or `exclusiveMaximum`: its argument is a value of the type, below), `token` (`{ pattern, suffixSeparator? }`: its argument is a token or a non-empty list of tokens, each fully matching the RE2 `pattern`, read as a set — a source fits a slot when the slot's set holds each of its tokens; under a `suffixSeparator`, a source token also stands for what follows that separator in it, a slot's token only for itself), `memberType` and `memberArgument` (structural shapes only, below). `token`, `memberType` and `memberArgument` each take no other role. |
 | `description`    | What `telo builtins` and the generated docs section print.                     |
 
 `binding` is deliberately **not** a constructor name — that is a fact about one
@@ -63,7 +63,10 @@ Application's `ports.<name>` carries its entry's `protocol`, so a port declared
 `http` read where a slot declares `mqtt` is `CEL_TYPE_ARGUMENT_MISMATCH`. A token
 outside the parameter's pattern is `X_TELO_TYPE_ARGUMENT_INVALID`. A slot may take
 several protocols as a list (`protocol: [http, https]`); a port fits when its
-protocol is one of them.
+protocol is one of them. A domain-prefixed protocol may end in `+` and the IANA name of
+the protocol it runs over — the parameter's `suffixSeparator` — and such a port fits a
+slot naming either: `acme.example/sync+http` fits a slot of `http`, and a slot of
+`acme.example/sync+http` takes no port declared `http` or `acme.example/sync`.
 
 In CEL a brand converts to its base with the base's own conversion —
 `int(ports.http)`, `string(variables.dataDir)` — and flows into a slot that
@@ -83,7 +86,8 @@ value, or the `default:` standing in for it, which the kernel resolves against t
 anchor at load. Absoluteness is judged host-neutrally (`isAbsoluteHostPath`:
 POSIX, drive letter, UNC), so the static check and the runtime assertion agree
 whichever machine runs them. A file that ships with the module is not a host path
-at all until `!module-path` resolves it to one. A host path is extended with
+at all until `!module-path` — or `!native-path`, for what a `native:` entry ships —
+resolves it to one. A host path is extended with
 `.joinPath('sub/dir')`, which keeps it a host path and joins with the separator of
 the machine running it; `+` would make it a plain string, which is refused where
 a host path is required.
@@ -102,8 +106,9 @@ what uses the path may create it.
 
 It is checked wherever the kind of entry is known:
 
-- a `!module-path` the module ships, whose entry the loader records, at a slot
-  naming the other kind — `HOST_PATH_ENTRY_MISMATCH`;
+- a `!module-path` the module ships, whose entry the loader records, or a
+  `!native-path` naming a whole `native:` entry, at a slot naming the other kind —
+  `HOST_PATH_ENTRY_MISMATCH`;
 - a plain chain from a variable declaring the other `entry`, at a resource field
   (`HOST_PATH_ENTRY_MISMATCH`), at an import's `variables:` against the library's
   input (`HOST_PATH_ENTRY_MISMATCH`), and at a call's `inputs:`

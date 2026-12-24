@@ -78,6 +78,9 @@ pub struct DefinitionRegistration<'g> {
     /// `reexport: true` imports bring twice, at the later import; read off the loaded graph, so
     /// empty for a registration of a plane alone.
     pub reexport_duplicates: Vec<AnalysisDiagnostic>,
+    /// `NATIVE_NAME_UNDECLARED` / `NATIVE_PATH_INVALID` for each `!native-path` the entry
+    /// module's files write; read off the loaded graph, as they are.
+    pub native_path_findings: Vec<AnalysisDiagnostic>,
     /// Every definition registered, need types and keyed declarations aside, in the order
     /// written.
     pub definitions: Vec<RegisteredDefinition<'g>>,
@@ -280,6 +283,7 @@ pub fn register_definitions<'g>(plane: &[StampedDocument<'g>], mut registry: Def
         root_modules,
         duplicate_aliases,
         reexport_duplicates: Vec::new(),
+        native_path_findings: Vec::new(),
         definitions,
     }
 }

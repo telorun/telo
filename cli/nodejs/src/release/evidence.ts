@@ -25,7 +25,7 @@ import {
 } from "@telorun/analyzer";
 import { PACKAGE_JSON, diffLayers, type UnitKey as ModuleKey } from "@telorun/release";
 import { owningUnit, type EvidenceAdapter, type EvidenceSession, type ReadBack } from "@telorun/release/node";
-import { computeFilesIntegrity } from "@telorun/kernel";
+import { computeFilesIntegrity, computeLayerIntegrity } from "@telorun/kernel";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { readPublishedDigests } from "../bundle/payload-drift.js";
@@ -54,7 +54,7 @@ export async function digestPayload(payload: ModulePayload): Promise<LayerDigest
     ]),
   };
   for (const layer of payload.layers) {
-    layers[layerDigestKey(layer.role, layer.selector)] = await computeFilesIntegrity(layer.files);
+    layers[layerDigestKey(layer.role, layer.selector)] = await computeLayerIntegrity(layer);
   }
   // A library shipping inside the artifact moves the module with it.
   for (const nested of payload.nested) {
@@ -62,7 +62,7 @@ export async function digestPayload(payload: ModulePayload): Promise<LayerDigest
       { name: MANIFEST_LAYER, content: Buffer.from(nested.manifest, "utf8") },
     ]);
     for (const layer of nested.layers) {
-      layers[`${nested.path}:${layerDigestKey(layer.role, layer.selector)}`] = await computeFilesIntegrity(layer.files);
+      layers[`${nested.path}:${layerDigestKey(layer.role, layer.selector)}`] = await computeLayerIntegrity(layer);
     }
   }
   return layers;

@@ -1,0 +1,88 @@
+kind: Telo.Application
+metadata: { name: QueueProvisioner, version: 0.1.0 }
+imports: { Http: ../../../../modules/http-server, Crypto: ../../../../modules/crypto }
+needs:
+  claimSecret: { kind: Telo.GeneratedSecretKey, parameters: { bytes: 32, encoding: base64url } }
+ports:
+  queue: { env: QUEUE_PORT, protocol: amqp, transport: tcp, exposure: network, default: 5672 }
+  provisioner: { env: PROVISIONER_PORT, protocol: telo.run/provisioner+http, transport: tcp, exposure: network, default: 8099 }
+targets:
+  - !ref api
+---
+kind: Http.Server
+metadata: { name: api }
+listen:
+  port: !cel "ports.provisioner"
+mounts:
+  - path: /v1
+    mount: !ref protocol
+---
+kind: Http.Api
+metadata: { name: protocol }
+routes:
+  - request: { path: /offering, method: GET }
+    handler:
+      kind: Telo.Value
+      value:
+        type: { module: oci://ghcr.io/acme/queue, name: QueueAccess }
+        version: 3.1.0
+        features: []
+        external: false
+    returns:
+      - status: 200
+        content: { application/json: { body: !cel "result" } }
+  - request:
+      path: /claims/{claimId}
+      method: PUT
+      schema:
+        params: { type: object, required: [claimId], properties: { claimId: { type: string } } }
+        body:
+          type: object
+          required: [addresses]
+          properties:
+            addresses:
+              type: object
+              required: [queue]
+              properties:
+                queue:
+                  type: object
+                  required: [host, port]
+                  properties: { host: { type: string }, port: { type: integer } }
+    handler:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [claimId, host, port]
+          properties: { claimId: { type: string }, host: { type: string }, port: { type: integer } }
+      outputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [url]
+          properties: { url: { type: string, x-telo-sensitive: true } }
+      steps:
+        - name: password
+          invoke: { kind: Crypto.DeriveKey }
+          inputs:
+            secret: !cel "resources.claimSecret.key"
+            info: !cel "inputs.claimId"
+            length: 24
+      outputs:
+        url: !interpolate "amqp://${{ inputs.claimId }}:${{ steps.password.result.key }}@${{ inputs.host }}:${{ inputs.port }}/${{ inputs.claimId }}"
+    inputs:
+      claimId: !cel "request.params.claimId"
+      host: !cel "request.body.addresses.queue.host"
+      port: !cel "request.body.addresses.queue.port"
+    returns:
+      - status: 200
+        content: { application/json: { body: { internal: { url: !cel "result.url" }, external: null } } }
+  - request:
+      path: /claims/{claimId}
+      method: DELETE
+      schema:
+        params: { type: object, required: [claimId], properties: { claimId: { type: string } } }
+    handler: { kind: Telo.Value, value: {} }
+    returns:
+      - { status: 204 }

@@ -88,7 +88,8 @@ export interface ValueTypeParameter {
   readonly bound?: ValueTypeBound;
   /** This parameter's argument is a TOKEN SET — a string, or a non-empty list of
    *  strings, each fully matching `pattern` (RE2), read as a set: a source fits a slot
-   *  when its set is within the slot's. An open vocabulary, unlike {@link hostEntry}'s. */
+   *  when the slot's set holds each of its tokens, whole or by its suffix. An open
+   *  vocabulary, unlike {@link hostEntry}'s. */
   readonly token?: ValueTypeToken;
   /** This parameter's argument is a token picking the value type of a member — only on
    *  an entry declaring `members`. Found by this flag, never by the parameter's name. */
@@ -123,9 +124,11 @@ export interface ValueTypeBind {
   readonly port: string;
 }
 
-/** What a token parameter's argument must look like. */
+/** What a token parameter's argument must look like, and what else it stands for. */
 export interface ValueTypeToken {
   readonly pattern: string;
+  /** A source token also stands for what follows this separator in it. */
+  readonly suffixSeparator?: string;
 }
 
 /** The closed vocabulary of a bound parameter, named as JSON Schema names the same
@@ -460,13 +463,16 @@ function requireString(file: string, node: Record<string, unknown>, key: string)
 }
 
 function readToken(file: string, i: number, raw: unknown): ValueTypeToken {
-  if (!isPlainObject(raw) || Object.keys(raw).some((key) => key !== "pattern")) {
-    throw new ValueTypeEntryError(file, `parameters[${i}].token must be a mapping holding only 'pattern'`);
+  if (!isPlainObject(raw) || Object.keys(raw).some((key) => key !== "pattern" && key !== "suffixSeparator")) {
+    throw new ValueTypeEntryError(file, `parameters[${i}].token must be a mapping holding only 'pattern' and 'suffixSeparator'`);
   }
   if (typeof raw.pattern !== "string" || raw.pattern.length === 0) {
     throw new ValueTypeEntryError(file, `parameters[${i}].token.pattern must be a non-empty string`);
   }
-  return { pattern: raw.pattern };
+  if (raw.suffixSeparator !== undefined && (typeof raw.suffixSeparator !== "string" || raw.suffixSeparator.length === 0)) {
+    throw new ValueTypeEntryError(file, `parameters[${i}].token.suffixSeparator must be a non-empty string when present`);
+  }
+  return { pattern: raw.pattern, ...(raw.suffixSeparator === undefined ? {} : { suffixSeparator: raw.suffixSeparator }) };
 }
 
 function readMemberType(file: string, i: number, raw: unknown): ValueTypeMemberType {

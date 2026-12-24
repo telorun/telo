@@ -69,6 +69,9 @@ export interface DefinitionRegistration {
    *  library's `reexport: true` imports bring twice, at the later import; read
    *  off the loaded graph, so absent for a registration of manifests alone. */
   readonly reexportDuplicates?: readonly AnalysisDiagnostic[];
+  /** `NATIVE_NAME_UNDECLARED` / `NATIVE_PATH_INVALID` for each `!native-path` the
+   *  entry module's files write; read off the loaded graph, as they are. */
+  readonly nativePathFindings?: readonly AnalysisDiagnostic[];
   /** Every definition registered, need types and keyed declarations aside, in
    *  the order written. */
   readonly definitions: readonly RegisteredDefinition[];

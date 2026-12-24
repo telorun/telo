@@ -2,9 +2,12 @@ import {
   describeClaim,
   describeSelector,
   nativeClaimConflicts,
+  nativeDirectoryHolding,
+  nativeDirectoryOf,
   selectorKey,
   type ArtifactSelector,
   type ModuleFileClaim,
+  type NativeDirectory,
   type NativeEntry,
 } from "@telorun/analyzer";
 import { selectByPatterns } from "@telorun/glob";
@@ -16,7 +19,10 @@ import type { PayloadLayer } from "@telorun/kernel";
 export interface LayerPlan {
   role: PayloadLayer["role"];
   selector?: ArtifactSelector;
+  /** A native directory is one item here, whatever it holds. */
   files: string[];
+  /** The native directories among `files`. */
+  directories?: NativeDirectory[];
 }
 
 /** Where every selected file landed, for the publish-time printout. The author's
@@ -39,7 +45,8 @@ export interface Partition {
  * whatever their sibling qualifiers claim. A **native layer** per distinct
  * selector of the module's `native:` entries, holding their files — a claim that
  * outranks `files:`, `assets:` and a sibling pattern selecting the same file, so
- * a platform's binary never ships to another platform. The **assets** layer
+ * a platform's binary never ships to another platform. A native directory
+ * outranks them for everything in it, and is one item of its layer. The **assets** layer
  * holds what `assets:` claims — it is fetched lazily, on first module-relative
  * access. The **common** layer holds everything left over.
  *
@@ -75,6 +82,8 @@ export function partitionLayers(
 ): Partition {
   const nativeFiles = new Set(native.map((entry) => entry.path));
   assertNativeFilesUnclaimed(native, claims);
+  const directories = native.flatMap((entry) => nativeDirectoryOf(entry) ?? []);
+  const inNativeDirectory = (file: string) => nativeDirectoryHolding(directories, file) !== undefined;
 
   // Narrowing predicates, so the controller branch reaches `selector` and
   // `siblings` as declared fields rather than through a non-null assertion —
@@ -110,7 +119,9 @@ export function partitionLayers(
     ...claims.map((claim) => claim.path),
     ...nativeFiles,
   ]);
-  const unclaimed = new Set([...files, ...claimedAssets.map((claim) => claim.path)]);
+  const unclaimed = new Set(
+    [...files, ...claimedAssets.map((claim) => claim.path)].filter((file) => !inNativeDirectory(file)),
+  );
 
   // Controller layers first: a file an entry point or sibling claims belongs to
   // that selector, never to assets or common, so the layer a kernel skips is
@@ -151,7 +162,7 @@ export function partitionLayers(
     for (const file of [claim.path, ...siblings]) {
       // A native file a sibling pattern also matches belongs to its platform's
       // native layer; copying it here would ship it to every host of this format.
-      if (nativeFiles.has(file)) continue;
+      if (nativeFiles.has(file) || inNativeDirectory(file)) continue;
       unclaimed.delete(file);
       // A controller entry point that is also this module's library entry point
       // ships once, in the library layer; the controller layer would be a second
@@ -187,7 +198,10 @@ export function partitionLayers(
       bySelector.set(key, plan);
     }
     unclaimed.delete(entry.path);
-    if (!plan.files.includes(entry.path)) plan.files.push(entry.path);
+    if (plan.files.includes(entry.path)) continue;
+    plan.files.push(entry.path);
+    const directory = nativeDirectoryOf(entry);
+    if (directory) (plan.directories ??= []).push(directory);
   }
 
   // A file a tag embeds is an asset by declaration, so it needs no `assets:`
@@ -229,8 +243,8 @@ function assertNativeFilesUnclaimed(
     native,
     claims.map((claim) => ({ claim })),
   ).map(
-    ({ entry, claim }) =>
-      `  '${entry.path}': ${entry.origin} for ${describeSelector(entry.selector)}, and ` +
+    ({ entry, claim, inside }) =>
+      `  '${inside ?? entry.path}': ${entry.origin} for ${describeSelector(entry.selector)}, and ` +
       describeClaim(claim),
   );
   if (conflicts.length === 0) return;
@@ -238,7 +252,7 @@ function assertNativeFilesUnclaimed(
     `The manifest names ${conflicts.length === 1 ? "a file" : "files"} both as a native file ` +
       `and through another declaration:\n${conflicts.join("\n")}\n` +
       `A native file ships only in its platform's native layer, and a file extracts from ` +
-      `exactly one layer. Give the native entry its own file, or drop the other declaration.`,
+      `exactly one layer. Give the native entry its own path, or drop the other declaration.`,
   );
 }
 
@@ -253,7 +267,12 @@ function assertNativeFilesUnclaimed(
 export function describePartition(partition: Partition): string[] {
   const lines = partition.layers.map((layer) => {
     const label = layer.selector ? `${layer.role} ${describeSelector(layer.selector)}` : layer.role;
-    return `${label}: ${layer.files.length} file(s)`;
+    const directories = layer.directories?.length ?? 0;
+    const files = layer.files.length - directories;
+    return `${label}: ${[
+      ...(files > 0 || directories === 0 ? [`${files} file(s)`] : []),
+      ...(directories > 0 ? [`${directories} native ${directories === 1 ? "directory" : "directories"}`] : []),
+    ].join(", ")}`;
   });
   for (const pattern of partition.unmatchedAssets) {
     lines.push(`assets pattern '${pattern}' matched no file`);

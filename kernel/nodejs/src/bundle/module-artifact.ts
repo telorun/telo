@@ -13,6 +13,7 @@ import {
   type ArtifactLayer,
   type ArtifactSelector,
   type LoadedGraph,
+  type NativeDirectory,
   type PlatformAxis,
   type PlatformTarget,
 } from "@telorun/analyzer";
@@ -29,7 +30,13 @@ import type { ControllerWorkReporter } from "../controller-loader.js";
 import { publishCacheDirectory } from "../cache-entries.js";
 import { cachePathForCanonical, moduleHomeForCanonical } from "../manifest-sources/local-manifest-cache-source.js";
 import type { TransportRegistry } from "../transports/transport-registry.js";
-import { computeFilesIntegrity, isPayloadLink, readPayloadFile, type PayloadFile } from "./files-integrity.js";
+import {
+  computeFilesIntegrity,
+  isPayloadLink,
+  listPayloadFiles,
+  readPayloadFiles,
+  type PayloadFile,
+} from "./files-integrity.js";
 import { describeLayerViolations, findLayerViolations } from "./layer-entry-rules.js";
 
 /** A materialized layer: the directory its files were extracted into (the
@@ -186,6 +193,9 @@ export class ModuleArtifact {
    *  against, and what keeps the Merkle chain anchored. */
   private readonly pinnedRef: string;
   private readonly layers: readonly ArtifactLayer[];
+  /** The directories the module's `native:` block ships whole, which a native
+   *  layer's integrity holds as one line each. */
+  private readonly nativeDirectories: readonly NativeDirectory[];
   private readonly dir: string;
   private readonly transports: TransportRegistry;
   private readonly log: Logger;
@@ -205,12 +215,14 @@ export class ModuleArtifact {
   constructor(opts: {
     pinnedRef: string;
     layers: readonly ArtifactLayer[];
+    nativeDirectories?: readonly NativeDirectory[];
     dir: string;
     transports: TransportRegistry;
     log?: Logger;
   }) {
     this.pinnedRef = opts.pinnedRef;
     this.layers = opts.layers;
+    this.nativeDirectories = opts.nativeDirectories ?? [];
     this.dir = opts.dir;
     this.transports = opts.transports;
     this.log = opts.log ?? NOOP_LOGGER;
@@ -459,7 +471,7 @@ export class ModuleArtifact {
       }
     }
     if (existsSync(tree)) {
-      return { layer: { dir: tree, files: await listTree(tree) }, transferred: false };
+      return { layer: { dir: tree, files: await listPayloadFiles(tree) }, transferred: false };
     }
 
     // The tree is not published, so this call builds it — the one point at
@@ -484,7 +496,7 @@ export class ModuleArtifact {
       "telo.layer.roles": set.map((l) => l.role).join(","),
       "telo.layer.tree": tree,
     });
-    return { layer: { dir: tree, files: await listTree(tree) }, transferred: true };
+    return { layer: { dir: tree, files: await listPayloadFiles(tree) }, transferred: true };
   }
 
   /** One layer's files, transferred and held to the index's integrity before
@@ -497,13 +509,13 @@ export class ModuleArtifact {
       if (home) {
         // A later layer of that tree may have replaced one of its paths, and a
         // tree removed by hand is gone: either is a miss, and the layer is fetched.
-        const files = await Promise.all(home.names.map((name) => readPayloadFile(home.tree, name))).catch(
+        const files = await readPayloadFiles(home.tree, home.names).catch(
           () => undefined,
         );
-        if (files && (await computeFilesIntegrity(files)) === layer.integrity) return files;
+        if (files && (await this.integrityOf(layer, files)) === layer.integrity) return files;
       }
       const files = await this.transports.fetchLayer(this.pinnedRef, layer.blob);
-      const actual = await computeFilesIntegrity(files);
+      const actual = await this.integrityOf(layer, files);
       if (actual !== layer.integrity) {
         throw new RuntimeError(
           "ERR_MODULE_LAYER_INTEGRITY",
@@ -518,6 +530,10 @@ export class ModuleArtifact {
     })().finally(() => this.fetching.delete(layer.blob));
     this.fetching.set(layer.blob, work);
     return work;
+  }
+
+  private integrityOf(layer: ArtifactLayer, files: PayloadFile[]): Promise<string> {
+    return computeFilesIntegrity(files, layer.role === "native" ? this.nativeDirectories : []);
   }
 
   /** Every entry is checked before anything is written, so a refused layer
@@ -614,17 +630,6 @@ export class ModuleArtifact {
         `entries do not overlap that way.`,
     );
   }
-}
-
-/** Every file and link of a published tree, by tree-relative POSIX path. */
-async function listTree(dir: string, prefix = ""): Promise<string[]> {
-  const out: string[] = [];
-  for (const entry of await fs.readdir(path.join(dir, prefix), { withFileTypes: true })) {
-    const name = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
-    if (entry.isDirectory()) out.push(...(await listTree(dir, name)));
-    else out.push(name);
-  }
-  return out.sort();
 }
 
 /**
@@ -728,6 +733,8 @@ export function moduleDirectoriesOf(
 export function moduleArtifactFor(opts: {
   pinnedRef: string;
   layers: readonly ArtifactLayer[] | undefined;
+  /** The owner manifest's `nativeDirectories`. */
+  nativeDirectories: readonly NativeDirectory[];
   moduleDir: string | null;
   transports: TransportRegistry;
   log?: Logger;
@@ -737,6 +744,7 @@ export function moduleArtifactFor(opts: {
   return new ModuleArtifact({
     pinnedRef: opts.pinnedRef,
     layers: opts.layers,
+    nativeDirectories: opts.nativeDirectories,
     dir: opts.moduleDir,
     transports: opts.transports,
     log: opts.log,

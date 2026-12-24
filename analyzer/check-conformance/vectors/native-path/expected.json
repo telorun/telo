@@ -1,0 +1,221 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "NATIVE_NAME_UNDECLARED",
+      "source": "telo-analyzer",
+      "message": "!native-path names 'postgresql', which this module does not declare under native:. It declares tool.",
+      "data": {
+        "resource": {
+          "kind": "Self.Runner",
+          "name": "importers"
+        },
+        "filePath": "lib/telo.yaml",
+        "path": "program"
+      },
+      "range": {
+        "start": {
+          "line": 23,
+          "character": 22
+        },
+        "end": {
+          "line": 23,
+          "character": 41
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "NATIVE_NAME_UNDECLARED",
+      "source": "telo-analyzer",
+      "message": "!native-path names 'postgres', which this module does not declare under native:. It declares postgresql, addon.",
+      "data": {
+        "resource": {
+          "kind": "Self.Command",
+          "name": "undeclared"
+        },
+        "filePath": "telo.yaml",
+        "path": "program"
+      },
+      "range": {
+        "start": {
+          "line": 30,
+          "character": 22
+        },
+        "end": {
+          "line": 30,
+          "character": 43
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "NATIVE_NAME_UNDECLARED",
+      "source": "telo-analyzer",
+      "message": "!native-path names 'postgresq', which this module does not declare under native:. It declares postgresql, addon.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "nested"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0].invoke.args[0]"
+      },
+      "range": {
+        "start": {
+          "line": 41,
+          "character": 54
+        },
+        "end": {
+          "line": 41,
+          "character": 72
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "NATIVE_NAME_UNDECLARED",
+      "source": "telo-analyzer",
+      "message": "!native-path names 'tool', which this module does not declare under native:. It declares postgresql, addon.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Import",
+          "name": "Missing"
+        },
+        "filePath": "telo.yaml",
+        "path": "variables.tool"
+      },
+      "range": {
+        "start": {
+          "line": 11,
+          "character": 36
+        },
+        "end": {
+          "line": 11,
+          "character": 49
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "NATIVE_PATH_INVALID",
+      "source": "telo-analyzer",
+      "message": "!native-path 'addon/inner' names 'inner' inside the native entry addon, which is one file. Write the name alone, or make it entry: directory.",
+      "data": {
+        "resource": {
+          "kind": "Self.Command",
+          "name": "invalid"
+        },
+        "filePath": "telo.yaml",
+        "path": "args[1]"
+      },
+      "range": {
+        "start": {
+          "line": 35,
+          "character": 29
+        },
+        "end": {
+          "line": 35,
+          "character": 40
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "NATIVE_PATH_INVALID",
+      "source": "telo-analyzer",
+      "message": "!native-path '/usr/bin/psql' is a location of its own. Start it with the name of a native: entry.",
+      "data": {
+        "resource": {
+          "kind": "Self.Command",
+          "name": "invalid"
+        },
+        "filePath": "telo.yaml",
+        "path": "args[2]"
+      },
+      "range": {
+        "start": {
+          "line": 35,
+          "character": 55
+        },
+        "end": {
+          "line": 35,
+          "character": 68
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "NATIVE_PATH_INVALID",
+      "source": "telo-analyzer",
+      "message": "!native-path names nothing. Write a native: entry's name, and a path inside it where the entry is a directory.",
+      "data": {
+        "resource": {
+          "kind": "Self.Command",
+          "name": "invalid"
+        },
+        "filePath": "telo.yaml",
+        "path": "args[3]"
+      },
+      "range": {
+        "start": {
+          "line": 35,
+          "character": 83
+        },
+        "end": {
+          "line": 35,
+          "character": 85
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "NATIVE_PATH_INVALID",
+      "source": "telo-analyzer",
+      "message": "!native-path 'postgresql' at 'metadata.description' is never read — a Telo.Application doc is not instantiated, and a native path is resolved when the resource holding it is created. Move it onto the resource that needs the location.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "NativePathApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "metadata.description"
+      },
+      "range": {
+        "start": {
+          "line": 1,
+          "character": 59
+        },
+        "end": {
+          "line": 1,
+          "character": 69
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "NATIVE_PATH_INVALID",
+      "source": "telo-analyzer",
+      "message": "!native-path 'postgresql/../secrets' climbs out of the native entry postgresql.",
+      "data": {
+        "resource": {
+          "kind": "Self.Command",
+          "name": "invalid"
+        },
+        "filePath": "telo.yaml",
+        "path": "program"
+      },
+      "range": {
+        "start": {
+          "line": 34,
+          "character": 22
+        },
+        "end": {
+          "line": 34,
+          "character": 43
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [NATIVE_PATH_INVALID] !native-path 'postgresql' at 'metadata.description' is never read — a Telo.Application doc is not instantiated, and a native path is resolved when the resource holding it is created. Move it onto the resource that needs the location.\n  [NATIVE_NAME_UNDECLARED] !native-path names 'tool', which this module does not declare under native:. It declares postgresql, addon.\n  [NATIVE_NAME_UNDECLARED] !native-path names 'postgres', which this module does not declare under native:. It declares postgresql, addon.\n  [NATIVE_PATH_INVALID] !native-path 'postgresql/../secrets' climbs out of the native entry postgresql.\n  [NATIVE_PATH_INVALID] !native-path 'addon/inner' names 'inner' inside the native entry addon, which is one file. Write the name alone, or make it entry: directory.\n  [NATIVE_PATH_INVALID] !native-path '/usr/bin/psql' is a location of its own. Start it with the name of a native: entry.\n  [NATIVE_PATH_INVALID] !native-path names nothing. Write a native: entry's name, and a path inside it where the entry is a directory.\n  [NATIVE_NAME_UNDECLARED] !native-path names 'postgresq', which this module does not declare under native:. It declares postgresql, addon."
+}

@@ -25,7 +25,7 @@ export interface ValueTagSite {
  * offered rather than none.
  *
  * On a tag with nothing after it, a pick carries a trailing space and, for a tag
- * naming a module location, reopens completion on the path.
+ * naming what ships with the module, reopens completion on it.
  */
 export function valueTagCompletions(
   site: ValueTagSite,

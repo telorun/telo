@@ -128,16 +128,30 @@ export async function listNeeds(session: DeploySession, operand: string | undefi
   printScope(located.app, located.stage);
   const needs = await allPages((cursor) => located.controlPlane.call("listNeeds", { path: { environment: located.environment.id }, query: { cursor, limit: 100 }, ...(signal ? { signal } : {}) }).then(({ body }) => body));
   const pending = new Set(located.environment.configurationChanged?.needs ?? []);
-  for (const need of needs) output().line(`${need.need}  ${need.fields.join(", ")}${pending.has(need.need) ? "  saved, not deployed" : ""}`);
+  for (const need of needs) output().line(`${need.need}  ${need.offering != null ? `offering ${need.offering}` : need.fields.join(", ")}${pending.has(need.need) ? "  saved, not deployed" : ""}`);
   output().emit({ ok: true, ...scopeOf(located), needs, ...changed(located.environment.configurationChanged) });
 }
 
-/** Sets every field of a need, which replaces what it had: the fields it drops are said before anything is sent. */
-export async function setNeed(session: DeploySession, operand: string, need: string, assignments: readonly string[], options: { redeploy: boolean }, prompts: DeployPrompts | null, signal?: AbortSignal): Promise<void> {
+/** Why `needs set` is refused before anything is sent: the need's fields and `--offering` are alternatives, and one is given. */
+export function needsSetProblem(fields: readonly string[], offering: string | undefined): string | undefined {
+  if (offering !== undefined && fields.length > 0) return "Give the need's fields or --offering, not both.";
+  if (offering === undefined && fields.length === 0) return "Give the need's fields or --offering.";
+  return undefined;
+}
+
+/**
+ * Sets every field of a need, which replaces what it had, or names the offering that supplies it,
+ * which replaces its fields: what is dropped is said before anything is sent.
+ */
+export async function setNeed(session: DeploySession, operand: string, need: string, assignments: readonly string[], options: { redeploy: boolean; offering?: string }, prompts: DeployPrompts | null, signal?: AbortSignal): Promise<void> {
+  const problem = needsSetProblem(assignments, options.offering);
+  if (problem) throw new DeployInvocationRefused(problem);
   const located = await session.locate(operand);
   printScope(located.app, located.stage);
   const { controlPlane, environment } = located;
   if (options.redeploy) controlPlane.requireFeatures("redeploy");
+  const request = options.offering !== undefined ? { offering: options.offering } : undefined;
+  if (request) controlPlane.requireFeatures("setNeed", { body: request });
   const before = await controlPlane.call("getNeed", { path: { environment: environment.id, need }, ...(signal ? { signal } : {}) }).then(
     ({ body }) => body.fields,
     (error: unknown) => {
@@ -155,8 +169,13 @@ export async function setNeed(session: DeploySession, operand: string, need: str
   }
   const dropped = before.filter((field) => !(field in values));
   if (dropped.length > 0) output().errLine(`  replaces every field of ${need}; drops ${dropped.join(", ")}`);
-  const { body } = await controlPlane.call("setNeed", { path: { environment: environment.id, need }, body: { values }, ...(signal ? { signal } : {}) });
-  output().errLine(`  saved ${need}: ${body.fields.join(", ")}`);
+  const { body } = await controlPlane.call("setNeed", { path: { environment: environment.id, need }, body: request ?? { values }, ...(signal ? { signal } : {}) });
+  if (options.offering !== undefined) {
+    output().errLine(`  saved ${need}: offering ${options.offering}`);
+    output().errLine("  A need that names another offering starts empty; what it had is kept 30 days.");
+  } else {
+    output().errLine(`  saved ${need}: ${body.fields.join(", ")}`);
+  }
   await applySaved(session, located, { ...scopeOf(located), need: body, dropped }, options.redeploy, prompts, signal);
 }
 
@@ -241,23 +260,28 @@ export const needsCommand: DeployCommandRegistration = (yargs, context) =>
         (argv) => context.run(() => listNeeds(context.session(argv as DeployArgv), argv.app as string | undefined)),
       )
       .command(
-        "set <app> <need> <fields..>",
-        "Set every field of a need, field=value or a bare field that is asked for hidden; it replaces what the need had",
+        "set <app> <need> [fields..]",
+        "Set every field of a need, field=value or a bare field that is asked for hidden, or name the offering that supplies it; either replaces what the need had",
         (yy) =>
           withStage(withApp(yy, true))
             .positional("need", { type: "string", demandOption: true, describe: "The need's path, as telo needs report prints it" })
-            .positional("fields", { type: "string", array: true, describe: "field=value, or field" })
+            .positional("fields", { type: "string", array: true, describe: "field=value, or field; none beside --offering" })
+            .option("offering", { type: "string", requiresArg: true, describe: "The host's offering that supplies the need, by name; the need's fields are then left out" })
             .option("redeploy", REDEPLOY)
-            .check((argv) =>
-              bareNamesCheck(
+            .check((argv) => {
+              const problem = needsSetProblem(argv.fields as string[], argv.offering as string | undefined);
+              if (problem) throw new Error(problem);
+              return bareNamesCheck(
                 context,
                 (argv.fields as string[]).map(splitAssignment).filter((assignment) => assignment.value === undefined).map((assignment) => assignment.name),
                 false,
                 "field=value",
-              ),
-            ),
+              );
+            }),
         (argv) =>
-          context.run(() => setNeed(context.session(argv as DeployArgv), argv.app as string, argv.need as string, argv.fields as string[], { redeploy: argv.redeploy as boolean }, context.prompts())),
+          context.run(() =>
+            setNeed(context.session(argv as DeployArgv), argv.app as string, argv.need as string, argv.fields as string[], { redeploy: argv.redeploy as boolean, ...(argv.offering !== undefined ? { offering: argv.offering as string } : {}) }, context.prompts()),
+          ),
       )
       .command(
         "unset <app> <need>",

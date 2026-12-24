@@ -7,7 +7,10 @@ serves that socket's connections instead of binding. Two parties hold one:
   port's `default:`, its environment variable (`PORT=0`), its argument, or a
   parent's `App.Instance` `ports:` value. The kernel binds a socket on
   `127.0.0.1` with a number the OS assigns and holds it for as long as the
-  application runs; `ports.<name>` is that number, never `0`.
+  application runs; `ports.<name>` is that number, never `0`. This holds for a
+  port a listen endpoint reads, as `Http.Server`'s `listen` does. A `0` no
+  listen endpoint reads — a program binding the number itself — is only given a
+  free number, with no socket held.
 - **The host.** A process that embeds the Telo kernel may own a port's socket
   itself — to put its own admission in front of every connection, to keep the
   port confined to loopback, or to hold a port it picked before the application
@@ -71,7 +74,10 @@ A child application started with `App.Instance` and handed a held number serves
 that socket: a parent whose own `ports.http` was supplied `0` and which forwards
 it (`ports: { http: !cel "ports.http" }`) has the child's server serve the
 parent's socket. A child given `ports: { http: 0 }` is assigned a port of its
-own by its kernel, so two such children never collide.
+own by its kernel, so two such children never collide. A child whose port no
+listen endpoint reads, handed the parent's own held number, is refused with
+`ERR_PORT_LISTENER_UNDECLARED`: supply `0` to the child itself and read the
+number from `status.ports`.
 
 ## What happens to an unclaimed connection
 

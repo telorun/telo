@@ -33,7 +33,7 @@ import { isDelegatedExpression } from "./delegated-binding.js";
 import { unsuppliedFunctionReason } from "./cel-environment-document.js";
 import type { AliasResolver } from "./alias-resolver.js";
 import { auditFlagsOf, renderChain } from "./callable-flags.js";
-import { parseCelSource, valueBrandHint } from "./cel-environment.js";
+import { buildCelEnvironment, parseCelSource, valueBrandHint } from "./cel-environment.js";
 import { delegatedLoopBindings } from "./delegated-scope.js";
 import { unrunStepReadMessage } from "./step-run-order.js";
 import { chainNodeOf, slotOriginsOf, type SlotOrigin } from "./cel-slot-origin.js";
@@ -55,12 +55,14 @@ import {
   type NamedShapeLookup,
 } from "./eval-paths.js";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
+import { isEntryOwned } from "./entry-ownership.js";
 import { isTypeLevelName } from "./identifier-name.js";
 import { expandedAtTemplateInit } from "./template-body-lookup.js";
 import { isSelfForward } from "./template-self-forward.js";
 import { pathInBody, templateBodyEntries } from "./template-body.js";
 import { KERNEL_GLOBAL_NAMES, type KernelGlobalsIndex } from "./kernel-globals.js";
 import { isKindDocument } from "./kind-declaration.js";
+import { isKindExample } from "./kind-example.js";
 import { moduleCallNamesOf } from "./module-call-names.js";
 import type { FunctionReader } from "./module-function-index.js";
 import { isModuleKind } from "./module-kinds.js";
@@ -391,6 +393,18 @@ export class CelJudge {
     const isPath = engineName === PATH_ENGINE;
     const expressions = isPath ? [expr] : celExpressionsOf(engineName, expr);
 
+    // A kind's example is text: its engine and its syntax, in its own module.
+    if (isKindExample(m, path)) {
+      reportCelSiteJudgement({ site: counted?.site, key: counted?.key });
+      if (!isEntryOwned(m, w.rootModules)) return;
+      const engine = defaultRegistry().get(engineName);
+      if (!engine) diagnostics.push(unknownEngineDiagnostic(m, engineName, { resource, filePath, path }));
+      for (const f of engine?.analyze(expr, { celEnv: exampleEnvironment() }).diagnostics ?? []) {
+        if (f.code === "CEL_SYNTAX_ERROR") diagnostics.push(syntaxErrorDiagnostic(f.message, { resource, filePath, path }));
+      }
+      return;
+    }
+
     // A forwarded expression is checked once, where it is evaluated: at the
     // entry's view unless this kind evaluates it at compile time.
     if (w.forwardViews?.defersCel(m, path)) return;
@@ -605,16 +619,7 @@ export class CelJudge {
       if (!engine) {
         // No registered engine owns this tag — the expression would go
         // entirely unanalyzed. Surface it rather than skipping silently.
-        diagnostics.push({
-          severity: DiagnosticSeverity.Error,
-          code: "UNKNOWN_ENGINE",
-          source: SOURCE,
-          ...quotedAt(`${printedKindOf(m)}/${resource.name}: no templating engine registered for '!${engineName}' at '`, `'.`, {
-            resource,
-            filePath,
-            path,
-          }),
-        });
+        diagnostics.push(unknownEngineDiagnostic(m, engineName, { resource, filePath, path }));
         return;
       }
       // The engine type-checks, so it gets the environment typed for THIS
@@ -944,13 +949,7 @@ export class CelJudge {
         const fix = f.fix;
         const data = { resource, filePath, path, ...(fix ? { fix } : {}) };
         if (f.code === "CEL_SYNTAX_ERROR") {
-          diagnostics.push({
-            severity: DiagnosticSeverity.Error,
-            code: "CEL_SYNTAX_ERROR",
-            source: SOURCE,
-            message: `CEL syntax error: ${f.message}`,
-            data,
-          });
+          diagnostics.push(syntaxErrorDiagnostic(f.message, data));
         } else if (f.code === undefined) {
           // No code from a future engine — pass the message through, tagged
           // with a generic ENGINE_DIAGNOSTIC code so downstream filters can
@@ -1004,6 +1003,29 @@ export class CelJudge {
     );
   }
 }
+
+interface OccurrenceData {
+  readonly resource: { readonly kind: string; readonly name: string };
+  readonly filePath: string | undefined;
+  readonly path: string;
+}
+
+function unknownEngineDiagnostic(m: ResourceManifest, engineName: string, data: OccurrenceData): AnalysisDiagnostic {
+  return {
+    severity: DiagnosticSeverity.Error,
+    code: "UNKNOWN_ENGINE",
+    source: SOURCE,
+    ...quotedAt(`${printedKindOf(m)}/${data.resource.name}: no templating engine registered for '!${engineName}' at '`, `'.`, { ...data }),
+  };
+}
+
+function syntaxErrorDiagnostic(message: string, data: OccurrenceData): AnalysisDiagnostic {
+  return { severity: DiagnosticSeverity.Error, code: "CEL_SYNTAX_ERROR", source: SOURCE, message: `CEL syntax error: ${message}`, data };
+}
+
+let exampleCelEnvironment: CelEnvironment | undefined;
+/** The environment an example is parsed in; only its syntax is asked. */
+const exampleEnvironment = (): CelEnvironment => (exampleCelEnvironment ??= buildCelEnvironment());
 
 /** What an unknown identifier that some environment supplies adds: the
  *  environment putting it in scope, at the fields delegated to it. */

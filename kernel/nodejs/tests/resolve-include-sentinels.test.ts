@@ -16,7 +16,8 @@ import {
 const localModule = {
   getModuleArtifact: () => undefined,
   getDeclaringModule: () => undefined,
-  checkStagedEntry: () => Promise.reject(new Error("no module declares staged files here")),
+  ensureStagedEntry: () => Promise.reject(new Error("no module declares staged files here")),
+  resolveNativeEntryOf: () => Promise.reject(new Error("no module declares native files here")),
 };
 
 const text = (p: string) => makeTaggedSentinel("include-text", p);

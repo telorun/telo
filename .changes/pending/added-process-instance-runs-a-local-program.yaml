@@ -1,0 +1,4 @@
+units:
+  modules/process: Added
+body: "`Process.Instance` runs a local program beside an application, waits for its
+  ports, restarts it when it exits and ends its processes with the application."

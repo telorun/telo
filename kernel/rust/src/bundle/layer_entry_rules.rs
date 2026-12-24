@@ -18,18 +18,30 @@ pub struct LayerViolation {
     pub reason: String,
 }
 
+/// What the entries under judgement are, for a violation's wording.
+#[derive(Clone, Copy, Debug)]
+pub struct EntryScope {
+    /// The directory no entry may leave.
+    pub root: &'static str,
+    /// The set a link's target has to be in.
+    pub set: &'static str,
+}
+
+pub const LAYER_SCOPE: EntryScope = EntryScope { root: "the module directory", set: "the layer" };
+
 /// Every entry of one layer breaking the rules extraction relies on to stay
 /// inside the module directory (spec §5): unique paths inside the module
 /// directory, no entry running through another as a directory, and the link
 /// rule — a link names, within the module directory, another entry of the same
-/// layer, a chain of links ending at a file.
-pub fn find_layer_violations(files: &[PayloadFile]) -> Vec<LayerViolation> {
+/// layer, a chain of links ending at a file. A directory staged from an archive
+/// is held to the same rules, under its own `scope`.
+pub fn find_layer_violations(files: &[PayloadFile], scope: EntryScope) -> Vec<LayerViolation> {
     let mut violations = Vec::new();
     let mut order: Vec<(String, &PayloadFile)> = Vec::new();
     let mut by_path: HashMap<String, &PayloadFile> = HashMap::new();
     for file in files {
         match entry_path(file.name()) {
-            None => violations.push(violation(file.name(), None, "escapes the module directory")),
+            None => violations.push(violation(file.name(), None, &format!("escapes {}", scope.root))),
             Some(key) => match by_path.get(&key) {
                 Some(existing) => violations.push(violation(
                     file.name(),
@@ -51,8 +63,9 @@ pub fn find_layer_violations(files: &[PayloadFile]) -> Vec<LayerViolation> {
                     file.name(),
                     None,
                     &format!(
-                        "runs through '{}', another entry of the layer, as a directory",
-                        parent.name()
+                        "runs through '{}', another entry of {}, as a directory",
+                        parent.name(),
+                        scope.set
                     ),
                 ));
                 break;
@@ -61,7 +74,7 @@ pub fn find_layer_violations(files: &[PayloadFile]) -> Vec<LayerViolation> {
     }
     for (_, file) in &order {
         if let PayloadFile::Link { name, link } = file {
-            if let Some(reason) = link_problem(name, link, &by_path) {
+            if let Some(reason) = link_problem(name, link, &by_path, scope) {
                 violations.push(violation(name, Some(link), &reason));
             }
         }
@@ -103,7 +116,7 @@ fn entry_path(name: &str) -> Option<String> {
     Some(normalized.to_string())
 }
 
-fn link_problem(start: &str, link: &str, by_path: &HashMap<String, &PayloadFile>) -> Option<String> {
+fn link_problem(start: &str, link: &str, by_path: &HashMap<String, &PayloadFile>, scope: EntryScope) -> Option<String> {
     let mut visited: HashSet<&str> = HashSet::from([start]);
     let (mut name, mut target) = (start, link);
     loop {
@@ -116,14 +129,19 @@ fn link_problem(start: &str, link: &str, by_path: &HashMap<String, &PayloadFile>
             return Some(format!("{via}has no target"));
         }
         if target.starts_with('/') {
-            return Some(format!("{via}is absolute, so it escapes the module directory"));
+            return Some(format!("{via}is absolute, so it escapes {}", scope.root));
         }
         let Some(resolved) = resolve_link_target(name, target) else {
-            return Some(format!("{via}escapes the module directory"));
+            return Some(format!("{via}escapes {}", scope.root));
         };
         let Some(entry) = by_path.get(&resolved) else {
+            let beneath = format!("{resolved}/");
+            if by_path.keys().any(|key| key.starts_with(&beneath)) {
+                return Some(format!("{via}names '{resolved}', which is a directory; a link has to lead to a file"));
+            }
             return Some(format!(
-                "{via}names '{resolved}', which no file of the layer has (the link dangles)"
+                "{via}names '{resolved}', which no file of {} has (the link dangles)",
+                scope.set
             ));
         };
         let PayloadFile::Link {

@@ -7,7 +7,9 @@ proxy, and read the certificate the proxy forwards with
 
 A port feeding a TLS server declares `protocol: https` in the application's
 `ports:`, and one feeding a plain server `protocol: http`; the other is
-`CEL_TYPE_ARGUMENT_MISMATCH` at `listen.port`. A top-level `tls`, the earlier
+`CEL_TYPE_ARGUMENT_MISMATCH` at `listen.port`. A protocol of your own running over
+one of them names it after `+`: `acme.example/sync+https` feeds a TLS server,
+`acme.example/sync+http` a plain one. A top-level `tls`, the earlier
 spelling, is rewritten to `listen.tls` with the warning
 `DEPRECATED_HTTP_SERVER_TLS`; `telo migrate` writes it back.
 

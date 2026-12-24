@@ -1,6 +1,6 @@
 import { EventStreamDecoder } from "../event-stream.js";
 import { MEDIA_TYPES } from "../generated/codes.js";
-import type { Deployment, DeploymentEvent, Environment, Stage, Variable } from "../generated/shapes.js";
+import type { Deployment, DeploymentEvent, Environment, NeedOffering, OpenNeedOffering, Stage, Variable } from "../generated/shapes.js";
 import { encodeBase64url } from "../base64url.js";
 import { decodeBase64url } from "../base64url.js";
 import { decodeToken } from "../tokens.js";
@@ -428,6 +428,55 @@ export async function featureChecks(context: CheckContext): Promise<void> {
     missing: async () => void (await client.refused("deleteVolume", "not_found", { parameters: { ...environment(), volume: NO_ID } })),
   });
   await within("volumes.move", { missing: async () => void (await client.refused("moveVolume", "not_found", { parameters: { ...environment(), volume: NO_ID }, body: { need: "data" } })) });
+  await within("needOfferings", {
+    listed: async () => {
+      const offerings: NeedOffering[] = await client.all("listNeedOfferings");
+      const { project: { id: project } } = context.need();
+      const open: OpenNeedOffering[] = (await client.ok("getEnvironment", { parameters: environment() })).needOfferings;
+      let last = -1;
+      for (const { name } of open) {
+        const at = offerings.findIndex((one) => one.name === name);
+        const one = offerings[at];
+        expect(one !== undefined && one.available && (one.allowedProjectIds === null || one.allowedProjectIds.includes(project)), `Environment.needOfferings holds ${name}, which no new claim of the project can be made from`);
+        expect(at > last, "Environment.needOfferings is not oldest first");
+        last = at;
+      }
+    },
+    missing: async () => {
+      const parameters = { offering: NO_ID };
+      await client.refused("getNeedOffering", "not_found", { parameters });
+      await client.refused("updateNeedOffering", "not_found", { parameters, body: { allowedProjectIds: null } });
+      await client.refused("deleteNeedOffering", "not_found", { parameters });
+    },
+    unprovisioned: async () => {
+      const { environment: { id } } = scratch();
+      const called = await client.call("createNeedOffering", { body: { name: `no${context.unique.slice(-10)}`, environmentId: id } });
+      if (called.problem === null) {
+        await client.ok("deleteNeedOffering", { parameters: { offering: called.body.id } });
+        throw new Skipped("the version deployed declares a telo.run/provisioner+http port");
+      }
+      expect(called.status === 422 && called.problem.code === "validation_failed" && called.problem.errors?.some(({ pointer }) => pointer === "/body/environmentId") === true, `createNeedOffering answered ${called.status} ${called.problem.code} for an environment with no provisioner port, where 422 validation_failed at /body/environmentId was due`);
+    },
+    named: async () => {
+      if (!client.serves("needs")) throw new Skipped("the host serves no need values");
+      const parameters = { ...environment(), need: "conformanceOfferedNeed" };
+      const unknown = await client.refused("setNeed", "validation_failed", { parameters, body: { offering: "conformancenone" } });
+      expect(unknown.status === 422 && unknown.errors?.some(({ pointer }) => pointer === "/body/offering") === true, `an unknown offering was not refused with 422 at /body/offering`);
+      for (const body of [{ values: { url: "postgres://example.com/x" }, offering: "conformancenone" }, {}]) {
+        const both = await client.refused("setNeed", "validation_failed", { parameters, body });
+        expect(both.status === 422 && both.errors?.some(({ pointer }) => pointer === "/body") === true, "values and offering together, or neither, were not refused with 422 at /body");
+      }
+    },
+  });
+
+  await within("needClaims", {
+    listed: async () => {
+      await client.all("listNeedClaims", { parameters: environment() });
+      await client.all("listProjectNeedClaims", { parameters: project() });
+    },
+    missing: async () => void (await client.refused("deleteNeedClaim", "not_found", { parameters: { ...environment(), claim: NO_ID } })),
+  });
+
   await within("addresses", {
     listed: async () => void (await client.all("listAddresses", { parameters: environment() })),
     missing: async () => void (await client.refused("setAddress", "not_found", { parameters: { ...environment(), need: "conformanceNoSuchNeed" }, body: { domain: null, extraDomains: [] } })),

@@ -1,12 +1,12 @@
-//! Fetching, extracting and writing a file a module's `sources:` block stages, on
-//! first use. Mirrors `../../../nodejs/src/bundle/source-staging.ts`: a file is
-//! written only once its bytes and execute bit match the pin, under a name of this
-//! process's own renamed into place, so a reader sees the old file or the staged
-//! one and never a partial write. No process locks the module directory: two
-//! staging one file at once each write the same bytes. Staging every entry of a
-//! module (`telo release stage`) is the Node CLI's, which this runtime does not
-//! carry.
+//! Fetching, extracting and writing what a module's `sources:` block stages, on
+//! first use. Mirrors `../../../nodejs/src/bundle/source-staging.ts`: a file or a
+//! directory is written only once it matches the pin, whole under a name of this
+//! process's own renamed into place, so a reader sees the old one or the staged one
+//! and never a partial write. No process locks the module directory: two staging one
+//! entry at once each write the same bytes. Staging every entry of a module
+//! (`telo release stage`) is the Node CLI's, which this runtime does not carry.
 
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{ErrorKind, Read};
 use std::path::Path;
@@ -18,10 +18,12 @@ use telo_analyzer::source_entries::{
 };
 use ureq::Agent;
 
-use crate::bundle::files_integrity::PayloadFile;
+use crate::bundle::files_integrity::{compute_directory_digest, PayloadFile};
+use crate::bundle::layer_entry_rules::{describe_layer_violations, find_layer_violations};
 use crate::bundle::source_mirror::SourceMirror;
+use crate::bundle::staged_directory::{replace_directory, set_mode, write_link, DIRECTORY_SCOPE};
 use crate::bundle::staged_entry::{check_staged_entry, StagedEntryState};
-use crate::bundle::tar::read_tar_gz_bounded;
+use crate::bundle::tar::{read_archive_entries, ArchiveEntry};
 use crate::cache_entries::temporary_name;
 use telorun_oci_client::{assert_public_egress, localhost_agent, resolve_location};
 
@@ -37,9 +39,9 @@ pub enum StagingError {
     /// egress policy refused it.
     #[error("{0}")]
     Fetch(String),
-    /// The archive was obtained and does not hold the file its entry declares:
-    /// the member is absent or ambiguous, the archive does not read, or the bytes
-    /// or execute bit differ from the pin.
+    /// The archive was obtained and does not hold what its entry declares: the
+    /// member is absent or ambiguous, the archive does not read, or the content
+    /// differs from the pin.
     #[error("{0}")]
     Content(String),
     /// Anything else: a write that failed, a path that would stage outside the
@@ -50,11 +52,12 @@ pub enum StagingError {
 
 impl StagingError {
     /// The clause after "the file is staged by source 'x'", saying which kind of
-    /// failure it was, so a failed write is never read as a bad pin.
-    pub fn describe(&self) -> String {
+    /// failure it was, so a failed write is never read as a bad pin. `what` is the
+    /// entry: `file` or `directory`.
+    pub fn describe(&self, what: &str) -> String {
         match self {
             StagingError::Fetch(detail) => format!("and its archive could not be fetched: {detail}"),
-            StagingError::Content(detail) => format!("but its archive does not hold the pinned file: {detail}"),
+            StagingError::Content(detail) => format!("but its archive does not hold the pinned {what}: {detail}"),
             StagingError::Failed(detail) => format!("and staging it failed: {detail}"),
         }
     }
@@ -163,10 +166,13 @@ fn member_name(name: &str) -> &str {
 }
 
 /// One file out of an archive's entries.
-fn extract_member(entries: Vec<PayloadFile>, member: &str) -> Result<(Vec<u8>, bool), StagingError> {
+fn extract_member(entries: Vec<ArchiveEntry>, member: &str) -> Result<(Vec<u8>, bool), StagingError> {
     let mut matches: Vec<PayloadFile> = entries
         .into_iter()
-        .filter(|entry| member_name(entry.name()) == member_name(member))
+        .filter_map(|entry| match entry {
+            ArchiveEntry::Payload(file) if member_name(file.name()) == member_name(member) => Some(file),
+            _ => None,
+        })
         .collect();
     if matches.len() > 1 {
         return Err(StagingError::Content(format!(
@@ -180,6 +186,154 @@ fn extract_member(entries: Vec<PayloadFile>, member: &str) -> Result<(Vec<u8>, b
             "member '{member}' is a symbolic link in the archive, not a file"
         ))),
         Some(PayloadFile::Regular { content, executable, .. }) => Ok((content, executable)),
+    }
+}
+
+/// The segments of an archive path, `.` and empty ones dropped.
+fn segments_of(name: &str) -> Vec<&str> {
+    name.split('/').filter(|segment| !segment.is_empty() && *segment != ".").collect()
+}
+
+/// The path a segment list names once its `..` are applied, climbing out dropped.
+fn resolved_segments<'a>(segments: &[&'a str]) -> Vec<&'a str> {
+    let mut out = Vec::new();
+    for segment in segments {
+        if *segment == ".." {
+            out.pop();
+        } else {
+            out.push(*segment);
+        }
+    }
+    out
+}
+
+/// One directory out of an archive's entries: every file and link beneath `member`
+/// (`.` for the whole archive), by path relative to it. A hard link is the file it
+/// names. Nothing of it may leave the directory: a name or a link's target that
+/// does, a link leading to anything but a file of the directory, and an entry that
+/// is no file or link refuse it whole. Without `execute_bits` no file of it is
+/// executable.
+fn extract_directory(
+    entries: &[ArchiveEntry],
+    member: &str,
+    execute_bits: bool,
+) -> Result<Vec<PayloadFile>, StagingError> {
+    let refuse = |reason: String| StagingError::Content(format!("member '{member}' {reason}"));
+    let prefix = segments_of(member);
+    if prefix.contains(&"..") {
+        return Err(refuse("points outside the archive".into()));
+    }
+    let mut inside: Vec<(String, &ArchiveEntry)> = Vec::new();
+    let mut present = prefix.is_empty();
+    for entry in entries {
+        let segments = segments_of(entry.name());
+        if segments.contains(&"..") {
+            if segments.starts_with(&prefix) || resolved_segments(&segments).starts_with(&prefix) {
+                return Err(refuse(format!("cannot be staged: the archive path '{}' leads through '..'", entry.name())));
+            }
+            continue;
+        }
+        if !segments.starts_with(&prefix) {
+            continue;
+        }
+        let is_directory = matches!(entry, ArchiveEntry::Other { kind: "directory", .. });
+        if segments.len() == prefix.len() {
+            if !is_directory && !prefix.is_empty() {
+                let what = match entry {
+                    ArchiveEntry::Payload(PayloadFile::Link { .. }) => "a symbolic link",
+                    _ => "one file",
+                };
+                return Err(refuse(format!("is {what} in the archive, not a directory")));
+            }
+            present = true;
+            continue;
+        }
+        present = true;
+        if !is_directory {
+            inside.push((segments[prefix.len()..].join("/"), entry));
+        }
+    }
+    if !present {
+        return Err(refuse("is not in the archive".into()));
+    }
+    if inside.is_empty() {
+        return Err(refuse("holds no file in the archive".into()));
+    }
+
+    let by_name: HashMap<&str, &ArchiveEntry> = inside.iter().map(|(name, entry)| (name.as_str(), *entry)).collect();
+    let mut files = Vec::new();
+    let mut problems = Vec::new();
+    let unshippable = |text: &str| text.contains(['\\', '\0']);
+    for (name, entry) in &inside {
+        let link = match entry {
+            ArchiveEntry::Payload(PayloadFile::Link { link, .. }) => link.as_str(),
+            _ => "",
+        };
+        if unshippable(name) || unshippable(link) {
+            problems.push(format!("  '{name}': holds a character no path of a module may"));
+            continue;
+        }
+        let file = match entry {
+            ArchiveEntry::Other { kind, .. } => {
+                problems.push(format!("  '{name}': is a {kind}; only files and links can ship"));
+                continue;
+            }
+            ArchiveEntry::HardLink { target, .. } => match hard_linked_file(target, &prefix, &by_name) {
+                Some(file) => file,
+                None => {
+                    problems.push(format!(
+                        "  '{name}' → '{target}': is a hard link to nothing that is a file of the directory"
+                    ));
+                    continue;
+                }
+            },
+            ArchiveEntry::Payload(file) => file,
+        };
+        files.push(match file {
+            PayloadFile::Link { link, .. } => PayloadFile::Link { name: name.clone(), link: link.clone() },
+            PayloadFile::Regular { content, executable, .. } => PayloadFile::Regular {
+                name: name.clone(),
+                content: content.clone(),
+                executable: execute_bits && *executable,
+            },
+        });
+    }
+    let violations = find_layer_violations(&files, DIRECTORY_SCOPE);
+    if !violations.is_empty() {
+        problems.push(describe_layer_violations(&violations));
+    }
+    if !problems.is_empty() {
+        return Err(refuse(format!(
+            "cannot be staged, because an entry of it would not stay a file of the directory:\n{}",
+            problems.join("\n")
+        )));
+    }
+    Ok(files)
+}
+
+/// The file a hard link names, through any chain of them, within the directory.
+fn hard_linked_file<'a>(
+    start: &'a str,
+    prefix: &[&str],
+    by_name: &HashMap<&str, &'a ArchiveEntry>,
+) -> Option<&'a PayloadFile> {
+    let mut visited: HashSet<String> = HashSet::new();
+    let mut target = start;
+    loop {
+        let segments = segments_of(target);
+        if segments.contains(&"..") || !segments.starts_with(prefix) {
+            return None;
+        }
+        let name = segments[prefix.len()..].join("/");
+        let entry = by_name.get(name.as_str())?;
+        if !visited.insert(name) {
+            return None;
+        }
+        match entry {
+            ArchiveEntry::Payload(file @ PayloadFile::Regular { .. }) => return Some(file),
+            ArchiveEntry::HardLink { target: next, .. } => target = next,
+            _ => return None,
+        }
     }
 }
 
@@ -226,49 +380,36 @@ fn replace_entry(abs: &Path, write: impl FnOnce(&Path) -> std::io::Result<()>) -
     Ok(())
 }
 
-#[cfg(unix)]
-fn write_file(path: &Path, content: &[u8], executable: bool) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    fs::write(path, content)?;
-    fs::set_permissions(path, fs::Permissions::from_mode(if executable { 0o755 } else { 0o644 }))
-}
-
-#[cfg(windows)]
-fn write_file(path: &Path, content: &[u8], _executable: bool) -> std::io::Result<()> {
-    fs::write(path, content)
-}
-
-#[cfg(unix)]
-fn write_link(target: &str, path: &Path) -> std::io::Result<()> {
-    std::os::unix::fs::symlink(target, path)
-}
-
-#[cfg(windows)]
-fn write_link(target: &str, path: &Path) -> std::io::Result<()> {
-    std::os::windows::fs::symlink_file(target, path)
-}
-
 fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Fetch one file entry from its source's archive and write it, once its bytes
-/// and execute bit match the pin.
-fn stage_file_entry(
-    dir: &Path,
-    path: &str,
-    url: &str,
+/// Every entry of the archive a source names.
+fn read_archive(
     source: &ModuleSource,
+    url: &str,
+    mirror: Option<&SourceMirror>,
+) -> Result<Vec<ArchiveEntry>, StagingError> {
+    let archive = fetch_archive(url, mirror)?;
+    read_archive_entries(&archive, MAX_EXTRACTED_BYTES).map_err(|err| {
+        StagingError::Content(format!("the archive {url} does not read as {}: {err}{}", source.archive, served_by(mirror)))
+    })
+}
+
+/// How a refusal of an archive's content names the mirror that served it.
+fn served_by(mirror: Option<&SourceMirror>) -> String {
+    mirror.map_or_else(String::new, |mirror| format!(" (served by the source mirror {})", mirror.base))
+}
+
+/// Write one file entry out of its archive's entries, once its bytes and execute
+/// bit match the pin.
+fn stage_file_entry(
+    abs: &Path,
+    entries: Vec<ArchiveEntry>,
     member: &str,
     pin: &SourcePin,
-    mirror: Option<&SourceMirror>,
+    served: &str,
 ) -> Result<(), StagingError> {
-    assert_confined(dir, path)?;
-    let archive = fetch_archive(url, mirror)?;
-    let served = mirror.map_or_else(String::new, |mirror| format!(" (served by the source mirror {})", mirror.base));
-    let entries = read_tar_gz_bounded(&archive, MAX_EXTRACTED_BYTES).map_err(|err| {
-        StagingError::Content(format!("the archive {url} does not read as {}: {err}{served}", source.archive))
-    })?;
     let (content, executable) = extract_member(entries, member)?;
     let digest = sha256_hex(&content);
     if digest != pin.sha256 {
@@ -284,7 +425,31 @@ fn stage_file_entry(
             pin.executable
         )));
     }
-    replace_entry(&dir.join(path), |temp| write_file(temp, &content, executable))
+    replace_entry(abs, |temp| {
+        fs::write(temp, &content)?;
+        set_mode(temp, executable)
+    })
+}
+
+/// Put one directory entry out of its archive's entries in place whole, once its
+/// digest matches the pin. `matches` says whether what stands there does.
+fn stage_directory_entry(
+    abs: &Path,
+    entries: &[ArchiveEntry],
+    member: &str,
+    execute_bits: bool,
+    sha256: &str,
+    served: &str,
+    matches: impl Fn() -> std::io::Result<bool>,
+) -> Result<(), StagingError> {
+    let files = extract_directory(entries, member, execute_bits)?;
+    let digest = compute_directory_digest(&files, execute_bits);
+    if digest != sha256 {
+        return Err(StagingError::Content(format!(
+            "member '{member}' hashes to sha256 {digest} as a directory, but the pin is {sha256}{served}"
+        )));
+    }
+    replace_directory(abs, &files, matches).map_err(io_failed)
 }
 
 fn stage_link_entry(dir: &Path, path: &str, target: &str) -> Result<(), StagingError> {
@@ -327,10 +492,11 @@ fn ensure_staged_entry_through(
     }
 
     let mut links: Vec<(&str, &str)> = Vec::new();
-    let mut current = entry;
-    let (file, path, upstream, member, pin) = loop {
-        match current {
-            SourceEntry::File { path, upstream, member, pin, .. } => break (current, path, upstream, member, pin),
+    let mut staged = entry;
+    let upstream = loop {
+        match staged {
+            SourceEntry::File { upstream, pin, .. } => break pin.as_ref().map(|_| upstream),
+            SourceEntry::Directory { upstream, pin, .. } => break pin.as_ref().map(|_| upstream),
             SourceEntry::Link { path, target, resolved, .. } => {
                 if links.iter().any(|(seen, _)| seen == path) {
                     return Err(StagingError::Failed(format!(
@@ -340,7 +506,7 @@ fn ensure_staged_entry_through(
                     )));
                 }
                 links.push((path, target));
-                current = source.entries.iter().find(|candidate| candidate.path() == resolved).ok_or_else(|| {
+                staged = source.entries.iter().find(|candidate| candidate.path() == resolved).ok_or_else(|| {
                     StagingError::Failed(format!(
                         "the link '{path}' of source '{}' leads to no entry of that source",
                         source.name
@@ -349,15 +515,27 @@ fn ensure_staged_entry_through(
             }
         }
     };
-    let Some(pin) = pin else {
+    let Some(upstream) = upstream else {
         return Ok(EnsuredEntryState::Unpinned);
     };
     let url = resolve_source_url(source, upstream);
     let mirror = mirror()?;
 
-    if check_staged_entry(dir, source, file).map_err(io_failed)? != StagedEntryState::Match {
+    let matches = || Ok(check_staged_entry(dir, source, staged)? == StagedEntryState::Match);
+    if !matches().map_err(io_failed)? {
+        let path = staged.path();
         eprintln!("telo: staging '{path}' of the module at {} from {url}", dir.display());
-        stage_file_entry(dir, path, &url, source, member, pin, mirror.as_ref())?;
+        assert_confined(dir, path)?;
+        let entries = read_archive(source, &url, mirror.as_ref())?;
+        let served = served_by(mirror.as_ref());
+        let abs = dir.join(path);
+        match staged {
+            SourceEntry::File { member, pin: Some(pin), .. } => stage_file_entry(&abs, entries, member, pin, &served)?,
+            SourceEntry::Directory { member, execute_bits, pin: Some(pin), .. } => {
+                stage_directory_entry(&abs, &entries, member, *execute_bits, &pin.sha256, &served, matches)?
+            }
+            _ => return Ok(EnsuredEntryState::Unpinned),
+        }
     }
     for (path, target) in links.iter().rev() {
         stage_link_entry(dir, path, target)?;
@@ -384,6 +562,22 @@ mod tests {
         header.set_mode(0o644);
         header.set_cksum();
         builder.append_data(&mut header, "package/lib/libx.so.1", LIB).unwrap();
+        let mut entry = |kind: tar::EntryType, name: &str, link: Option<&str>, content: &[u8]| {
+            let mut header = tar::Header::new_gnu();
+            header.set_entry_type(kind);
+            header.set_size(content.len() as u64);
+            header.set_mode(0o755);
+            match link {
+                Some(link) => builder.append_link(&mut header, name, link).unwrap(),
+                None => builder.append_data(&mut header, name, content).unwrap(),
+            }
+        };
+        // What `git archive` writes first: a PAX global header, not a member.
+        entry(tar::EntryType::XGlobalHeader, "pax_global_header", None, b"52 comment=0123456789abcdef0123456789abcdef01234567\n");
+        entry(tar::EntryType::Directory, "package/runtime/", None, b"");
+        entry(tar::EntryType::Regular, "package/runtime/bin/tool", None, LIB);
+        entry(tar::EntryType::Link, "package/runtime/again", Some("package/runtime/bin/tool"), b"");
+        entry(tar::EntryType::Symlink, "package/runtime/tool", Some("bin/tool"), b"");
         let tar = builder.into_inner().unwrap();
         let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
         gz.write_all(&tar).unwrap();
@@ -460,6 +654,117 @@ mod tests {
         // Already matching: no second fetch.
         ensure_staged_entry(dir.path(), &lib, entry(&lib, "native/libx.so.1")).unwrap();
         assert_eq!(requests.load(Ordering::SeqCst), 1);
+    }
+
+    /// The entries of an archive holding `runtime/`, with one more.
+    fn runtime_entries(extra: Option<ArchiveEntry>) -> Vec<ArchiveEntry> {
+        let file = |name: &str| {
+            ArchiveEntry::Payload(PayloadFile::Regular { name: name.into(), content: LIB.into(), executable: false })
+        };
+        let mut entries = vec![file("./runtime/bin/tool"), file("other/x")];
+        entries.extend(extra);
+        entries
+    }
+
+    /// The archive's `package/runtime`, its hard link staged as the file it names.
+    fn runtime() -> Vec<PayloadFile> {
+        let file = |name: &str| PayloadFile::Regular { name: name.into(), content: LIB.into(), executable: true };
+        vec![file("again"), file("bin/tool"), PayloadFile::Link { name: "tool".into(), link: "bin/tool".into() }]
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stages_a_directory_whole_over_what_stood_there() {
+        use crate::bundle::files_integrity::{list_payload_files, read_payload_file};
+        let (base, requests) = serve();
+        let dir = tempfile::tempdir().unwrap();
+        let abs = dir.path().join("native/runtime");
+        fs::create_dir_all(&abs).unwrap();
+        fs::write(abs.join("stale"), "an older release").unwrap();
+        let stage = |sha256: &str| {
+            let read = read_module_sources(&json!({
+                "native": [{ "name": "runtime", "format": "tree", "os": "linux", "arch": "amd64", "entry": "directory", "path": "native/runtime" }],
+                "sources": { "runtime": {
+                    "version": "1.0.0", "purl": "pkg:generic/runtime", "url": format!("{base}/lib-{{version}}.tgz"),
+                    "archive": "tar.gz", "notices": ["LICENSE"],
+                    "entries": { "native/runtime": { "upstream": "x", "member": "package/runtime", "sha256": sha256 } },
+                } },
+            }));
+            assert_eq!(read.problems, []);
+            ensure_staged_entry(dir.path(), &read.sources[0], &read.sources[0].entries[0])
+        };
+
+        let refused = stage(&"0".repeat(64)).unwrap_err();
+        assert!(refused.to_string().contains("as a directory, but the pin is"), "{refused}");
+        assert!(abs.join("stale").exists());
+
+        let pin = compute_directory_digest(&runtime(), true);
+        assert_eq!(stage(&pin).unwrap(), EnsuredEntryState::Match);
+        let placed: Vec<PayloadFile> =
+            list_payload_files(&abs, "").unwrap().iter().map(|name| read_payload_file(&abs, name).unwrap()).collect();
+        assert_eq!(placed, runtime());
+        let beside: Vec<_> = fs::read_dir(dir.path().join("native")).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(beside, ["runtime"]);
+
+        // Already matching: no third fetch.
+        stage(&pin).unwrap();
+        assert_eq!(requests.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn stages_a_dot_member_past_the_archives_pax_global_header() {
+        let (base, _requests) = serve();
+        let dir = tempfile::tempdir().unwrap();
+        let stage = |sha256: &str| {
+            let read = read_module_sources(&json!({
+                "native": [{ "name": "all", "format": "tree", "os": "linux", "arch": "amd64", "entry": "directory", "path": "native/all" }],
+                "sources": { "all": {
+                    "version": "1.0.0", "purl": "pkg:generic/all", "url": format!("{base}/lib-{{version}}.tgz"),
+                    "archive": "tar.gz", "notices": ["LICENSE"],
+                    "entries": { "native/all": { "upstream": "x", "member": ".", "sha256": sha256 } },
+                } },
+            }));
+            assert_eq!(read.problems, []);
+            ensure_staged_entry(dir.path(), &read.sources[0], &read.sources[0].entries[0])
+        };
+
+        let refused = stage(&"0".repeat(64)).unwrap_err();
+        assert!(refused.to_string().contains("as a directory, but the pin is"), "{refused}");
+
+        let file = |name: &str, executable: bool| PayloadFile::Regular {
+            name: name.into(),
+            content: LIB.into(),
+            executable,
+        };
+        let whole = vec![
+            file("package/lib/libx.so.1", false),
+            file("package/runtime/again", true),
+            file("package/runtime/bin/tool", true),
+            PayloadFile::Link { name: "package/runtime/tool".into(), link: "bin/tool".into() },
+        ];
+        let pin = compute_directory_digest(&whole, true);
+        assert_eq!(stage(&pin).unwrap(), EnsuredEntryState::Match);
+    }
+
+    #[test]
+    fn refuses_a_directory_an_entry_of_which_would_leave_it() {
+        let link = |link: &str| ArchiveEntry::Payload(PayloadFile::Link { name: "runtime/out".into(), link: link.into() });
+        let hard = |target: &str| ArchiveEntry::HardLink { name: "runtime/out".into(), target: target.into() };
+        let cases = [
+            (link("../other/x"), "'out' → '../other/x': escapes the directory"),
+            (link("/etc/passwd"), "is absolute, so it escapes the directory"),
+            (hard("other/x"), "is a hard link to nothing that is a file of the directory"),
+            (ArchiveEntry::Other { name: "runtime/out".into(), kind: "fifo" }, "is a fifo; only files and links can ship"),
+            (ArchiveEntry::Other { name: "x/../runtime/out".into(), kind: "fifo" }, "leads through '..'"),
+        ];
+        for (extra, reason) in cases {
+            let refused = extract_directory(&runtime_entries(Some(extra)), "runtime", true).unwrap_err();
+            assert!(matches!(&refused, StagingError::Content(detail) if detail.contains(reason)), "{refused}");
+        }
+        for (member, reason) in [("other/x", "is one file in the archive"), ("gone", "is not in the archive")] {
+            let refused = extract_directory(&runtime_entries(None), member, true).unwrap_err().to_string();
+            assert!(refused.contains(reason), "{refused}");
+        }
     }
 
     #[test]

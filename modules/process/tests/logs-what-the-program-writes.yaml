@@ -1,0 +1,66 @@
+kind: Telo.Application
+metadata:
+  name: LogsWhatTheProgramWritesTest
+  version: 1.0.0
+  description: >-
+    Each line a program writes is one record naming its stream. The application's secrets are
+    redacted in it, one of several lines included, and a variable set to null in `env` is not
+    inherited.
+logging:
+  level: info
+  sinks:
+    # A literal path: `Telo.FileSink.destination` is not a CEL slot. Records of other runs are
+    # told apart by the marker each line begins with.
+    - kind: Telo.FileSink
+      destination: /tmp/telo-process-output.jsonl
+      flush_interval: 20ms
+imports: { Process: ../, Fs: ../../fs, Timer: ../../timer, Assert: ../../assert }
+secrets:
+  token: { env: PROCESS_OUTPUT_TEST_TOKEN, type: string, default: tok-52ce08 }
+  key: { env: PROCESS_OUTPUT_TEST_KEY, type: string, default: "first-half\nsecond-half" }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: run }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [marker], properties: { marker: { type: string } } }
+with:
+  - kind: Process.Instance
+    metadata: { name: program }
+    program: !module-path ./__fixtures__/speaks.sh
+    env:
+      RUN: !cel "inputs.marker"
+      TOKEN: !cel "secrets.token"
+      KEY: !cel "secrets.key"
+      HOME: null
+targets:
+  - !ref program
+steps:
+  - { name: records, value: [] }
+  - name: untilWritten
+    while: !cel "size(steps.records.result) < 5"
+    maxIterations: 400
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 25ms } }
+      - { name: read, invoke: { kind: Fs.File }, inputs: { path: /tmp/telo-process-output.jsonl } }
+      - name: records
+        value: !cel >-
+          steps.read.result.content.split('\n').filter(line, line.contains(inputs.marker)).map(line, parseJson(line))
+outputs:
+  lines: !cel "sort(steps.records.result.map(r, string(r.attributes.stream) + ' ' + string(r.msg)))"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: marker
+    value: !cel "'run-' + uuidv4()"
+  - name: written
+    invoke: !ref run
+    inputs: { marker: !cel "steps.marker.result" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.written.result.lines.map(line, replace(string(line), steps.marker.result + ' ', ''))"
+      expected: ["stderr token is [redacted]", "stdout has no HOME", "stdout key holds [redacted]", "stdout key holds [redacted]", "stdout token is [redacted]"]

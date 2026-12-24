@@ -25,12 +25,22 @@ export interface DeclaredVolume {
   readonly sizeGib?: number;
 }
 
+/** What a provisioner answers to `GET /v1/offering`. */
+export interface ProvisionerAnswer {
+  readonly type: { readonly module: string; readonly name: string };
+  readonly version: string;
+  readonly features?: readonly string[];
+  readonly external?: boolean;
+}
+
 /** What a test says of an environment the host runs nothing for, and the DNS it would find. */
 export interface FullHostWorld {
   /** The public and durable directory needs of what the environment runs, replacing what was said before. */
   declare(environmentId: string, runs: { readonly addresses?: readonly DeclaredAddress[]; readonly volumes?: readonly DeclaredVolume[] }): void;
   /** A domain whose proof record the host's DNS checks find. */
   prove(domain: string): void;
+  /** An environment whose version declares one `telo.run/provisioner+http` port, and what its provisioner answers to `GET /v1/offering`. */
+  provision(environmentId: string, answer: ProvisionerAnswer): void;
   /** The editor sessions placed on a target, and whether it takes them, replacing what was said before. */
   sessions(targetId: string, placed: readonly TargetSession[], capability?: TargetCapability): void;
 }
@@ -67,6 +77,8 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
   const audit: any[] = [];
   const addresses = new Map<string, Map<string, any>>();
   const volumes = new Map<string, any>();
+  const provisioners = new Map<string, ProvisionerAnswer>();
+  const offerings = new Map<string, any>();
   const proven = new Set<string>();
   const placed = new Map<string, readonly TargetSession[]>();
   let defaultPlacement: any = null;
@@ -74,6 +86,17 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
   const option = { placement, limits: { instances: { min: 1, max: 5 }, cpuMillicores: { min: 1, max: 1 }, memoryMiB: { min: 1, max: 1 }, scaleToZero: cap }, defaults: { replicas: 1, cpuMillicores: 1, memoryMiB: 1 }, storage: { offerings: [], sizeGib: null, totalGib: null }, allowedNamespaces: [], isDefault: true };
   /** The setting each environment stored; `Environment.scaleToZero` serves the one in force under the cap. */
   const stored = new Map<string, boolean>();
+  const openTo = (project: string): any[] => [...offerings.values()].filter((one) => one.available && (one.allowedProjectIds === null || one.allowedProjectIds.includes(project)));
+  /** What a viewer reads of the offerings a new claim of each environment could be made from. */
+  const offered = (): void => {
+    for (const environment of host.environments.values()) {
+      environment.needOfferings = openTo(environment.projectId).map(({ name, type, version, features }) => ({ name, type, version, features }));
+    }
+  };
+  const holding = (environmentIds: readonly string[]): void => {
+    const held = [...offerings.values()].filter((one) => environmentIds.includes(one.environmentId));
+    if (held.length > 0) throw new Refusal("need_offering_exists", `The environment holds the need offering ${held[0].name}.`, { extensions: { needOfferingIds: held.map(({ id }) => id) } });
+  };
   const served = <Item extends { id: string; limits: object; scaleToZero: boolean }>(environment: Item): Item => {
     environment.limits = { ...environment.limits, scaleToZero: cap };
     environment.scaleToZero = cap === "required" ? true : cap === "unavailable" ? false : (stored.get(environment.id) ?? false);
@@ -81,7 +104,11 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
   };
   for (const environment of host.environments.values()) served(environment);
   const addEnvironment = host.addEnvironment.bind(host);
-  host.addEnvironment = (app, stage) => served(addEnvironment(app, stage));
+  host.addEnvironment = (app, stage) => {
+    const made = served(addEnvironment(app, stage));
+    offered();
+    return made;
+  };
   const page = ({ query }: HandledRequest, items: readonly unknown[], more: object = {}): Answer => ({ status: 200, body: { ...pageOf(items, query), ...more } });
   const env = ({ parameters }: HandledRequest) => host.named(host.environments, parameters.environment);
   const slugOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
@@ -242,6 +269,10 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
     prove(domain) {
       proven.add(domain);
     },
+    provision(environmentId, answer) {
+      if (!host.environments.has(environmentId)) throw new TypeError(`no environment ${environmentId}`);
+      provisioners.set(environmentId, answer);
+    },
   });
 
   const handlers: FullHostHandlers = {
@@ -323,6 +354,7 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
     },
     deleteApp: ({ parameters, query }) => {
       const app = host.named(host.apps, parameters.app);
+      holding([...host.environments.values()].filter((environment) => environment.appId === app.id).map(({ id }) => id));
       for (const environment of host.environments.values()) if (environment.appId === app.id && environment.deletedAt === null) remove(environment);
       Object.assign(app, remove(app));
       if (query.get("purge") === "true") Object.assign(app, { restorableUntil: null });
@@ -349,7 +381,10 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
       at_(request, env(request));
       return changed(env(request), request.body);
     },
-    deleteEnvironment: (request) => ({ status: 202, body: remove(env(request)) }),
+    deleteEnvironment: (request) => {
+      holding([env(request).id]);
+      return { status: 202, body: remove(env(request)) };
+    },
     restoreEnvironment: ({ parameters }) => {
       const environment = host.environments.get(parameters.environment!);
       if (!environment || environment.restorableUntil === null) throw new Refusal("not_found");
@@ -458,7 +493,13 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
     setNeed: (request) => {
       const all = needs.get(env(request).id) ?? new Map();
       needs.set(env(request).id, all);
-      all.set(request.parameters.need!, { need: request.parameters.need, fields: Object.keys(request.body.values), updatedAt: at(), updatedBy: principal });
+      const { values, offering } = request.body;
+      if ((values === undefined) === (offering === undefined)) throw new Refusal("validation_failed", undefined, { status: 422, errors: [{ pointer: "/body", code: "validation_failed", message: "names both values and an offering, or neither" }] });
+      if (offering !== undefined) {
+        const open = openTo(env(request).projectId).map(({ name }) => name);
+        if (!open.includes(offering)) throw new Refusal("validation_failed", undefined, { status: 422, errors: [{ pointer: "/body/offering", code: "validation_failed", message: `No offering ${offering} is open to this project; open are ${open.join(", ") || "none"}.` }] });
+      }
+      all.set(request.parameters.need!, { need: request.parameters.need, fields: Object.keys(values ?? {}), offering: offering ?? null, updatedAt: at(), updatedBy: principal });
       return { status: 200, body: all.get(request.parameters.need!) };
     },
     unsetNeed: (request) => {
@@ -623,6 +664,8 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
     revokeAgent: (request) => (collection("targets", "target", request), { status: 204 }),
     drainTarget: (request) => {
       const target = collection("targets", "target", request);
+      const held = [...offerings.values()].filter((one) => one.targetId === target.id);
+      if (held.length > 0) throw new Refusal("need_offering_exists", `The target holds the environment of the need offering ${held[0].name}.`, { extensions: { needOfferingIds: held.map(({ id }) => id) } });
       // No agent enrolls here, so no target holds an environment: what a drain needs is a destination.
       const destination = request.body.toTargetId === undefined ? undefined : collections.targets.get(request.body.toTargetId);
       if (!destination || destination.id === target.id || destination.drain) throw new Refusal("placement_required");
@@ -668,6 +711,37 @@ function extension(host: TenRequestHost, features: readonly string[], cap: "requ
     },
     deleteTrust: (request) => (collections.trusts.delete(collection("trusts", "trust", request).id), { status: 204 }),
     listAudit: (request) => page(request, audit),
+    listNeedOfferings: (request) => page(request, [...offerings.values()]),
+    createNeedOffering: ({ body }) => {
+      const environment = host.environments.get(body.environmentId);
+      const answer = provisioners.get(body.environmentId);
+      if (!environment || environment.deletedAt !== null || !answer) throw new Refusal("validation_failed", undefined, { status: 422, errors: [{ pointer: "/body/environmentId", code: "validation_failed", message: "is no environment of a version that declares one telo.run/provisioner+http port" }] });
+      holding([environment.id]);
+      if ([...offerings.values()].some((one) => one.name === body.name)) throw new Refusal("slug_taken");
+      const made = { id: host.newId("needOffering"), name: body.name, environmentId: environment.id, targetId: environment.placement.kind === "target" ? environment.placement.targetId : null, allowedProjectIds: body.allowedProjectIds ?? null, ...answer, features: [...(answer.features ?? [])], external: answer.external ?? false, available: true, message: null };
+      offerings.set(made.id, made);
+      offered();
+      return created(made);
+    },
+    getNeedOffering: (request) => ({ status: 200, body: host.named(offerings, request.parameters.offering) }),
+    updateNeedOffering: (request) => {
+      const offering = host.named(offerings, request.parameters.offering);
+      offering.allowedProjectIds = request.body.allowedProjectIds;
+      offered();
+      return { status: 200, body: offering };
+    },
+    deleteNeedOffering: (request) => {
+      offerings.delete(host.named(offerings, request.parameters.offering).id);
+      offered();
+      return { status: 204 };
+    },
+    // No provisioner here makes a claim, so there is none to list or delete.
+    listNeedClaims: (request) => (env(request), page(request, [])),
+    deleteNeedClaim: (request) => {
+      env(request);
+      throw new Refusal("not_found");
+    },
+    listProjectNeedClaims: (request) => (host.named(host.projects, request.parameters.project), page(request, [])),
   };
   audit.push({ id: "aud_0000000000000000000000", at: at(), actor: principal, action: "project.created", target: null, projectId: null, clientAddress: null, userAgent: null, metadata: {} });
   return {
