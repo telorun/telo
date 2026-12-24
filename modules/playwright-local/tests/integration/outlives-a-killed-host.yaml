@@ -2,7 +2,7 @@
 # `writerTimeout` has passed; then another host replays them, that step included.
 kind: Telo.Application
 metadata: { name: PlaywrightLocalOutlivesAKilledHost, version: 1.0.0, description: A browser session goes on in another process after its host was killed. }
-imports: { App: ../../../app, HttpClient: ../../../http-client, Assert: ../../../assert }
+imports: { App: ../../../app, HttpClient: ../../../http-client, Timer: ../../../timer, Assert: ../../../assert }
 variables:
   stateRoot: { env: PLAYWRIGHT_LOCAL_TEST_STATE_DIR, type: string, x-telo-type: { name: Telo.HostPath, entry: directory }, default: ./.telo }
 targets: [!ref test]
@@ -64,9 +64,17 @@ steps:
     invoke: { kind: HttpClient.Request, method: POST }
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.heir.status.ports.http }}/click", body: { session: !cel "steps.open.result.body.session", target: "#order" } }
   - name: orderAgain
-    invoke: { kind: HttpClient.Request, method: POST, throwOnHttpError: true }
-    retry: { attempts: 120, initialDelay: 250ms, factor: 1, jitter: none }
+    invoke: { kind: HttpClient.Request, method: POST }
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.heir.status.ports.http }}/click", body: { session: !cel "steps.open.result.body.session", target: "#order" } }
+  # Asked again only once the heir has answered that the session is still the killed host's.
+  - name: untilTakenOver
+    while: !cel "steps.orderAgain.result.status == 503 && steps.orderAgain.result.body.code == 'ERR_PLAYWRIGHT_SESSION_MISDIRECTED'"
+    maxIterations: 120
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 250ms } }
+      - name: orderAgain
+        invoke: { kind: HttpClient.Request, method: POST }
+        inputs: { url: !interpolate "http://127.0.0.1:${{ resources.heir.status.ports.http }}/click", body: { session: !cel "steps.open.result.body.session", target: "#order" } }
   - name: ordered
     invoke: { kind: HttpClient.Request, method: GET }
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}/hits/order" }

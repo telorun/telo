@@ -1,0 +1,101 @@
+kind: Telo.Application
+metadata:
+  name: LeaseCriticalReleaseFailure
+  version: 1.0.0
+  description: |
+    A store that fails to free the lease never changes what the body did: a result is
+    returned, an error raised or, detached, reported as the body's own. The failure is
+    logged, and the next call through the same resource acquires the lease.
+logging: { sinks: [!ref log] }
+imports:
+  Lease: ../
+  FailingStore: ../../idempotency/tests/__fixtures__/failing-store
+  CapturedLog: ../../idempotency/tests/__fixtures__/captured-log
+  KvStoreMemory: ../../kv-store-memory
+  Assert: ../../assert
+targets:
+  - !ref test
+---
+kind: CapturedLog.Sink
+metadata: { name: log }
+---
+kind: Telo.Sequence
+metadata: { name: body }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [fails], properties: { fails: { type: boolean } } }
+steps:
+  - name: fail
+    if: !cel "inputs.fails"
+    then:
+      - { name: failed, throw: { code: ERR_REPORT_EMPTY, message: nothing to report } }
+outputs: { ok: true }
+---
+kind: Lease.Critical
+metadata: { name: returning }
+store: { kind: FailingStore.Store, store: { kind: KvStoreMemory.Store }, failedReleases: 1 }
+ttl: 30s
+invoke: !ref body
+---
+kind: Lease.Critical
+metadata: { name: failing }
+store: { kind: FailingStore.Store, store: { kind: KvStoreMemory.Store }, failedReleases: 1 }
+ttl: 30s
+invoke: !ref body
+---
+# Its scope ends only once the detached body has.
+kind: Telo.Sequence
+metadata: { name: runDetached }
+with:
+  - kind: Lease.Critical
+    metadata: { name: detached }
+    store: { kind: FailingStore.Store, store: { kind: KvStoreMemory.Store }, failedReleases: 1 }
+    ttl: 30s
+    detach: true
+    invoke: !ref body
+steps:
+  - { name: start, invoke: !ref detached, inputs: { key: detached, holder: C, inputs: { fails: true } } }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: returned, invoke: !ref returning, inputs: { key: returning, holder: A, inputs: { fails: false } } }
+  - { name: afterReturned, invoke: !ref returning, inputs: { key: returning, inputs: { fails: false } } }
+
+  - name: failing
+    try:
+      - { name: run, invoke: !ref failing, inputs: { key: failing, holder: B, inputs: { fails: true } } }
+      - { name: ran, throw: { code: TEST_FAILED, message: a failing body was reported finished } }
+    catch:
+      - { name: failure, value: !cel "error.code" }
+  - { name: afterFailing, invoke: !ref failing, inputs: { key: failing, inputs: { fails: false } } }
+
+  - { name: detached, invoke: !ref runDetached }
+  - { name: logged, invoke: { kind: CapturedLog.Read, sink: !ref log } }
+  - name: assertOutcomes
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        returned: !cel "steps.returned.result"
+        afterReturned: !cel "steps.afterReturned.result.acquired"
+        failure: !cel "steps.failure.result"
+        afterFailing: !cel "steps.afterFailing.result.acquired"
+      expected:
+        returned: { acquired: true, holder: null, result: { ok: true } }
+        afterReturned: true
+        failure: ERR_REPORT_EMPTY
+        afterFailing: true
+  - name: assertLogged
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        steps.logged.result.warnings.map(w, {
+          'of': w.eventName != null ? w.eventName : w.message.contains('could not be released') ? 'release' : w.message,
+          'lease': w.attributes[?'lease.key'].orValue('') + '/' + w.attributes[?'lease.holder'].orValue(''),
+          'error': w.error
+        })
+      expected:
+        - { of: release, lease: returning/A, error: ERR_STORE_DOWN }
+        - { of: release, lease: failing/B, error: ERR_STORE_DOWN }
+        - { of: release, lease: detached/C, error: ERR_STORE_DOWN }
+        - { of: background.task.error, lease: /, error: ERR_REPORT_EMPTY }

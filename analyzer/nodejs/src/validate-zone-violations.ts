@@ -12,7 +12,8 @@
  * **Generic over the whole vocabulary, and it names no kind.** The rule is one
  * sentence — *a region declaring attribute A must not contain a resource
  * declaring it violates A* — and it is run once per attribute in
- * `sdk/zone-attributes/`. So `noSuspend` (a parking kind inside a lease) and any
+ * `sdk/zone-attributes/` but `repeated`, whose violation a call can discharge
+ * and which `repeat-check.ts` judges. So `noSuspend` (a parking kind inside a lease) and any
  * attribute added later are covered by the same traversal, and the durable-execution module
  * stays outside the analyzer's surface exactly as the topology-driven constraint
  * requires.
@@ -40,14 +41,16 @@ import {
   ZONE_ATTRIBUTES,
   durationMs,
   retryBackoffMs,
+  type ResourceDefinition,
   type ResourceManifest,
 } from "@telorun/sdk";
-import type { CallGraph } from "./call-graph.js";
+import type { CallGraph, ResourceGraphNode } from "./call-graph.js";
 import { RetryPolicySchema } from "./manifest-schemas.js";
 import { decodePlainLiterals } from "./plain-literal-decoding.js";
-import { findZoneRegions, type DefinitionLookup, type KindSchemaOf } from "./resolve-zone-containment.js";
+import { findZoneRegions, type KindSchemaOf } from "./resolve-zone-containment.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
-import { readViolatesZone } from "./zone-slot.js";
+import { registeredKinds, type DefinitionLookup } from "./zone-kinds.js";
+import { kindViolations } from "./zone-slot.js";
 import { printedKindOf } from "./kind-spelling.js";
 
 const SOURCE = "telo";
@@ -66,21 +69,22 @@ export function validateZoneViolations(args: ZoneViolationArgs): AnalysisDiagnos
   const diagnostics: AnalysisDiagnostic[] = [];
   const reported = new Set<string>();
 
-  // What each kind in the graph declares it cannot honour, resolved once. A
-  // graph holds many instances of few kinds, and this is a schema read.
-  const violationsOf = new Map<string, Record<string, string>>();
-  const violations = (kind: string, module?: string): Record<string, string> => {
-    const key = `${module ?? ""}\0${kind}`;
-    let found = violationsOf.get(key);
-    if (!found) {
-      const def = resolveDef(kind, module);
-      found = readViolatesZone(def ? schemaOf(def) : undefined);
-      violationsOf.set(key, found);
-    }
+  // What each kind in the graph declares it cannot honour, along `extends`,
+  // resolved once. A graph holds many instances of few kinds, and this is a schema read.
+  const resolver = registeredKinds(resolveDef);
+  const violationsOf = new Map<ResourceDefinition, Record<string, string>>();
+  const violations = (node: ResourceGraphNode): Record<string, string> => {
+    const def = resolveDef(node.kind, (node.manifest.metadata as { module?: string } | undefined)?.module, node);
+    if (!def) return {};
+    let found = violationsOf.get(def);
+    if (!found) violationsOf.set(def, (found = kindViolations(def, resolver) as Record<string, string>));
     return found;
   };
 
   for (const attribute of ZONE_ATTRIBUTES.keys()) {
+    // The repeat check's (`repeat-check.ts`): the one violation a call may
+    // discharge, by a stable value at a marked input or a guard around it.
+    if (attribute === "repeated") continue;
     for (const region of findZoneRegions(graph, resolveDef, attribute, schemaOf)) {
       for (const contained of region.contents.values()) {
         // The one step-level rule, and it is separate because it is a property
@@ -116,8 +120,7 @@ export function validateZoneViolations(args: ZoneViolationArgs): AnalysisDiagnos
         // report one placement twice.
         if (contained.node.type !== "resource") continue;
         const manifest = contained.node.manifest;
-        const module = (manifest.metadata as { module?: string } | undefined)?.module;
-        const rebuttal = violations(contained.node.kind, module)[attribute];
+        const rebuttal = violations(contained.node)[attribute];
         if (!rebuttal) continue;
         if (!owned(manifest, reportModules)) continue;
 

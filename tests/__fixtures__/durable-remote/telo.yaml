@@ -56,6 +56,9 @@ schema:
         replayed: >-
           every step is shipped to a child kernel and its result recorded, so a step
           reached twice is answered from the record rather than executed again
+        repeated: >-
+          a resume after a crash runs the step in flight again, which may be after
+          it took effect
       x-telo-context: { type: object, properties: { inputs: {} } }
 ---
 # The child kernel's half. It receives an ENCODED IDENTITY and nothing else, so a

@@ -1,0 +1,101 @@
+# A call that is not safe to repeat, with a key that clears it, everything that
+# repeats it and a guard around it.
+kind: Telo.Library
+metadata:
+  name: RepeatKinds
+  version: 1.0.0
+  description: >-
+    Fixture kinds: a charge carrying a repeat hazard that a key clears, a send saying
+    which of its failures sent nothing, the till a charge goes through, a hold whose steps may run again, a retrying consumer and a guard.
+exports: { kinds: [Charge, Send, Till, Hold, Consumer, Once] }
+---
+kind: Telo.Definition
+metadata: { name: Charge, description: Takes a payment; a repeat takes it twice unless it carries a key. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./repeat-kinds.mjs#Charge]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      key: { type: string, minLength: 1, x-telo-idempotent-input: true }
+      amount: { type: integer }
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-violates-zone: { repeated: a payment already taken is taken again by a repeat }
+  properties:
+    till: { x-telo-ref: { kind: Self.Till, use: dependency } }
+    retry: { $ref: "telo://manifest#/$defs/RetryPolicy" }
+---
+kind: Telo.Definition
+metadata: { name: Send, description: Hands a parcel over; a repeat hands it over twice unless nothing was sent. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./repeat-kinds.mjs#Send]
+throws:
+  codes:
+    ERR_NOT_SENT: { retryable: true, description: Nothing was sent. }
+    ERR_OUTCOME_UNKNOWN: { description: The parcel may have been sent. }
+schema:
+  type: object
+  additionalProperties: false
+  x-telo-violates-zone: { repeated: a parcel already handed over is handed over again by a repeat }
+---
+kind: Telo.Definition
+metadata: { name: Till, description: Where charges go; its retry is every charge's that writes none. }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./repeat-kinds.mjs#Till]
+schema:
+  type: object
+  additionalProperties: false
+  properties: { retry: { $ref: "telo://manifest#/$defs/RetryPolicy" } }
+---
+kind: Telo.Definition
+metadata: { name: Hold, description: Runs its steps in a slot that may run them again. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./repeat-kinds.mjs#Hold]
+schema:
+  type: object
+  additionalProperties: false
+  required: [steps]
+  properties:
+    steps:
+      x-telo-ref: { kind: Telo.Executable, use: call, inputs: /inputs }
+      x-telo-provides-zone: { repeated: the holder is handed the work again after a lapse }
+    inputs: { type: object, additionalProperties: true, default: {} }
+---
+kind: Telo.Definition
+metadata: { name: Consumer, description: Calls its handler again, by its own policy, when it fails. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./repeat-kinds.mjs#Consumer]
+schema:
+  type: object
+  additionalProperties: false
+  required: [invoke]
+  properties:
+    retry: { $ref: "telo://manifest#/$defs/RetryPolicy", x-telo-retry-for: { slot: /invoke } }
+    invoke: { x-telo-ref: { kind: Telo.Executable, use: call, inputs: /inputs } }
+    inputs: { type: object, additionalProperties: true, default: {} }
+---
+kind: Telo.Definition
+metadata: { name: Once, description: Runs its call once per key. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./repeat-kinds.mjs#Once]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [key]
+    properties:
+      key: { type: string, minLength: 1, x-telo-idempotent-input: true }
+      inputs: { type: object, x-telo-value-schema-from: /invoke/inputType }
+schema:
+  type: object
+  additionalProperties: false
+  required: [invoke]
+  properties:
+    invoke:
+      x-telo-ref: { kind: Telo.Executable, use: call }
+      x-telo-provides-zone: { idempotent: a completed call is recorded under its key }

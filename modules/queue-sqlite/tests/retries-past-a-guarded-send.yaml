@@ -1,0 +1,226 @@
+kind: Telo.Application
+metadata:
+  name: QueueSqliteRetriesPastGuardedSendTest
+  version: 1.0.0
+  description: >-
+    A handler and a dead-letter handler that send under a guard and then do more. Once
+    the guard completed, a failure of a later step, or the attempt's `timeout`, runs the
+    handler again and the send is replayed. A dead-letter alert that was not sent is
+    sent on a later run; one whose outcome is unknown ends the runs, and the message is
+    dead under the failure of its handler.
+imports:
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Queue: ../
+  Idempotency: ../../idempotency
+  KvStoreMemory: ../../kv-store-memory
+  Rendezvous: ../../rendezvous
+  Mail: ../../mail
+  SmtpServer: ../../mail/tests/__fixtures__/smtp-server
+  Run: ../../run
+  Assert: ../../assert
+targets:
+  - !ref appSchema
+  - !ref scenario
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Queue.Table
+metadata: { name: messages }
+table: queue_messages
+---
+kind: SQLite.Table
+metadata: { name: runs }
+table: step_runs
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  message_id: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref messages, !ref runs]
+---
+# `failures` is how often the step after the send fails; `stall` makes its first run last
+# past the attempt's timeout; `dies` fails the handler for good.
+kind: Queue.Queue
+metadata: { name: jobs }
+connection: !ref db
+schema: !ref appSchema
+table: !ref messages
+name: jobs
+retention: 1h
+messageType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [failures, stall, dies]
+    properties: { failures: { type: integer }, stall: { type: boolean }, dies: { type: boolean } }
+---
+kind: SmtpServer.Server
+metadata: { name: server }
+---
+kind: Mail.Smtp
+metadata: { name: mail }
+host: 127.0.0.1
+port: !cel "resources.server.status.port"
+starttls: never
+from: no-reply@example.com
+timeout: 10s
+---
+kind: Idempotency.Once
+metadata: { name: sendOnce }
+store: { kind: KvStoreMemory.Store }
+claimTtl: 30s
+ttl: 1h
+invoke: !ref mail
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: nobody }
+payloadType: { kind: Telo.JsonSchema, schema: { type: object } }
+hold: 1s
+---
+# What a handler does after its send.
+kind: Telo.Sequence
+metadata: { name: follow }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [messageId, failures, stall]
+    properties: { messageId: { type: string }, failures: { type: integer }, stall: { type: boolean } }
+steps:
+  - name: record
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "INSERT INTO step_runs (message_id) VALUES (${{ inputs.messageId }})" }
+  - name: count
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT CAST(count(*) AS INTEGER) AS n FROM step_runs WHERE message_id = ${{ inputs.messageId }}" }
+  - name: stall
+    if: !cel "inputs.stall && steps.count.result.rows[0].n == 1"
+    then:
+      - { name: wait, invoke: { kind: Rendezvous.Await, point: !ref nobody, timeout: 1h }, inputs: { key: !cel "inputs.messageId" } }
+  - name: fail
+    if: !cel "steps.count.result.rows[0].n <= inputs.failures"
+    then:
+      - { name: failed, throw: { code: ERR_FOLLOW_UP_DOWN, message: the step after the send failed } }
+---
+# A guarded send and the step after it: the handler, and the dead-letter handler.
+kind: Telo.Sequence
+metadata: { name: sendThenFollow }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [messageId, failures, stall, dies]
+    properties:
+      messageId: { type: string }
+      failures: { type: integer }
+      stall: { type: boolean }
+      dies: { type: boolean }
+steps:
+  - name: refuse
+    if: !cel "inputs.dies"
+    then:
+      - { name: refused, throw: { code: ERR_ORDER_GONE, message: the handler can never succeed } }
+  - name: send
+    invoke: !ref sendOnce
+    inputs:
+      key: !cel "inputs.messageId"
+      inputs: { to: ada@example.com, subject: Hi, text: Hi }
+  - name: follow
+    invoke: !ref follow
+    inputs: { messageId: !cel "inputs.messageId", failures: !cel "inputs.failures", stall: !cel "inputs.stall" }
+---
+kind: Queue.Drain
+metadata: { name: drain }
+queue: !ref jobs
+timeout: 3s
+retry: { attempts: 3, initialDelay: 1ms, jitter: none, nonRetryable: [ERR_ORDER_GONE] }
+inputs:
+  messageId: !cel "delivery.messageId"
+  failures: !cel "message.failures"
+  stall: !cel "message.stall"
+  dies: !cel "message.dies"
+invoke: !ref sendThenFollow
+onDead:
+  invoke: !ref sendThenFollow
+  inputs:
+    messageId: !cel "delivery.messageId"
+    failures: !cel "message == null ? 0 : message.failures"
+    stall: false
+    dies: false
+---
+kind: Run.Projection
+metadata: { name: outcomes }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [cases]
+    properties:
+      cases:
+        type: array
+        items:
+          type: object
+          required: [id, message, smtp]
+          properties:
+            id: { type: string }
+            smtp: { type: array, items: { type: object } }
+            message:
+              type: object
+              additionalProperties: false
+              required: [failures, stall, dies]
+              properties: { failures: { type: integer }, stall: { type: boolean }, dies: { type: boolean } }
+collection: !cel "inputs.cases"
+steps:
+  - name: script
+    invoke: { kind: SmtpServer.Script, server: !ref server }
+    inputs: { failures: !cel "item.smtp" }
+  - name: enqueue
+    invoke: { kind: Queue.Enqueue, queue: !ref jobs }
+    inputs: { id: !cel "item.id", message: !cel "item.message" }
+  - { name: drained, invoke: !ref drain }
+  - { name: received, invoke: { kind: SmtpServer.Received, server: !ref server } }
+  - name: runs
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT CAST(count(*) AS INTEGER) AS n FROM step_runs WHERE message_id = ${{ item.id }}" }
+  - name: status
+    invoke: { kind: Queue.Status, queue: !ref jobs }
+    inputs: { id: !cel "item.id" }
+outputs:
+  id: !cel "item.id"
+  state: !cel "steps.status.result.state"
+  error: !cel "steps.status.result.?lastError.?code.orValue('')"
+  messages: !cel "steps.received.result.messages"
+  runs: !cel "steps.runs.result.rows[0].n"
+---
+kind: Telo.Sequence
+metadata: { name: scenario }
+steps:
+  - name: outcomes
+    invoke: !ref outcomes
+    inputs:
+      cases:
+        - { id: later-step-fails, smtp: [], message: { failures: 1, stall: false, dies: false } }
+        - { id: attempt-times-out, smtp: [], message: { failures: 0, stall: true, dies: false } }
+        - { id: dead-later-step-fails, smtp: [], message: { failures: 2, stall: false, dies: true } }
+        - id: dead-alert-not-sent
+          smtp: [{ at: sender }, { at: recipient, reply: 450 try later }]
+          message: { failures: 0, stall: false, dies: true }
+        - { id: dead-alert-unknown, smtp: [{ at: end }], message: { failures: 0, stall: false, dies: true } }
+  - name: assertOutcomes
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.outcomes.result"
+      expected:
+        - { id: later-step-fails, state: completed, error: ERR_FOLLOW_UP_DOWN, messages: 1, runs: 2 }
+        - { id: attempt-times-out, state: completed, error: ERR_QUEUE_TIMEOUT, messages: 1, runs: 2 }
+        - { id: dead-later-step-fails, state: dead, error: ERR_ORDER_GONE, messages: 1, runs: 3 }
+        - { id: dead-alert-not-sent, state: dead, error: ERR_ORDER_GONE, messages: 1, runs: 1 }
+        - { id: dead-alert-unknown, state: dead, error: ERR_ORDER_GONE, messages: 1, runs: 0 }

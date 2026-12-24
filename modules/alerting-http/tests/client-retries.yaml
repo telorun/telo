@@ -1,0 +1,84 @@
+kind: Telo.Application
+metadata:
+  name: AlertingHttpClientRetries
+  version: 1.0.0
+  description: >-
+    Under its client's retry policy a manager posts alerts again after a 503, since a
+    repeated post updates the same alert, and creates a silence once.
+imports:
+  AlertingHttp: ../
+  HttpClient: ../../http-client
+  Http: ../../http-server
+  Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, exposure: local, default: 0 } }
+targets:
+  - !ref test
+  - !ref received
+---
+kind: AlertingHttp.Manager
+metadata: { name: manager }
+client:
+  kind: HttpClient.Client
+  baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+  retry: { attempts: 2, initialDelay: 1ms, jitter: none }
+url: /
+---
+kind: Telo.Value
+metadata: { name: receiveAlerts }
+value: {}
+---
+kind: Telo.Value
+metadata: { name: receiveSilence }
+value: {}
+---
+kind: Assert.Events
+metadata: { name: received }
+filter:
+  - { type: "receiveAlerts.Invoked" }
+  - { type: "receiveSilence.Invoked" }
+expect:
+  - { event: receiveAlerts.Invoked, times: 3 }
+  - { event: receiveSilence.Invoked, times: 1 }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { address: 127.0.0.1, port: !cel "ports.http" }
+    mounts:
+      - path: /
+        mount:
+          kind: Http.Api
+          routes:
+            - request: { path: /api/v2/alerts, method: POST }
+              handler: !ref receiveAlerts
+              returns: [{ status: 503 }]
+            - request: { path: /api/v2/silences, method: POST }
+              handler: !ref receiveSilence
+              returns: [{ status: 503 }]
+        authentication: { anonymous: allow }
+targets: [!ref server]
+steps:
+  - name: posting
+    try:
+      - name: post
+        invoke: { kind: AlertingHttp.PostAlerts, manager: !ref manager }
+        inputs: { alerts: [{ labels: { alertname: Down }, endsAt: "2099-01-01T00:00:00Z" }] }
+    catch:
+      - name: assertPosting
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_ALERTING_HTTP_UNAVAILABLE }
+  - name: silencing
+    try:
+      - name: silence
+        invoke: { kind: AlertingHttp.Silence, manager: !ref manager }
+        inputs:
+          matchers: [{ label: alertname, op: "=", value: Down }]
+          endsAt: "2099-01-01T00:00:00Z"
+          createdBy: ada
+          comment: Planned work
+    catch:
+      - name: assertSilencing
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_ALERTING_HTTP_UNAVAILABLE }

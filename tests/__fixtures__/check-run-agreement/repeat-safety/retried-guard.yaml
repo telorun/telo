@@ -1,0 +1,8 @@
+# A retry around a guard, which a failed charge leaves open.
+kind: Telo.Application
+metadata: { name: RepeatRetriedGuard, version: 1.0.0 }
+imports: { Kinds: ./kinds }
+targets:
+  - invoke: { kind: Kinds.Once, invoke: { kind: Kinds.Charge } }
+    inputs: { key: order-77, inputs: { amount: 5 } }
+    retry: { attempts: 3, initialDelay: 1ms, jitter: none }

@@ -63,7 +63,9 @@ The message names the proxy.
 
 A complete answer or a generated image arrives in one response, so a buffered call must finish within the timeout — and a long answer, a reasoning model or a local model on modest hardware takes minutes. A plain `Http.Client` defaults to 10 seconds, which ends most of them with `ERR_MODEL_TIMEOUT`. A streamed call must only start within the timeout. Set `timeout` lower to fail faster, or higher for the slowest calls you allow.
 
-Retries are the request's: put a `retry:` policy on the `Http.Request` the model calls through.
+Retries are the request's: put a `retry:` policy on the `Http.Request` the model calls through. A model
+call changes nothing outside the account it is billed to, so each is sent as `idempotent: true` and every
+failure the policy covers is retried, a 429, a 5xx and a lost connection included; a repeat may be billed again.
 
 ## What it publishes
 

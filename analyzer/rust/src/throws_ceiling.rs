@@ -13,7 +13,7 @@ use crate::schema_opaque_value::is_array_index;
 
 /// The `throws:` a definition writes, `null` included; none for a synthesized kind, whose
 /// definition declares none.
-fn throws_of<'d>(definition: &Definition<'d>) -> Option<&'d Value> {
+pub(crate) fn throws_of<'d>(definition: &Definition<'d>) -> Option<&'d Value> {
     if definition.synthesized().is_some() {
         return None;
     }
@@ -21,7 +21,7 @@ fn throws_of<'d>(definition: &Definition<'d>) -> Option<&'d Value> {
 }
 
 /// `definition`, then its `extends` chain, nearest first.
-fn self_and_ancestors<'r, 'd>(definition: &'r Definition<'d>, resolve: &DefResolver<'_, 'r, 'd>) -> Vec<&'r Definition<'d>> {
+pub(crate) fn self_and_ancestors<'r, 'd>(definition: &'r Definition<'d>, resolve: &DefResolver<'_, 'r, 'd>) -> Vec<&'r Definition<'d>> {
     let mut chain = vec![definition];
     chain.extend(ancestors_from(definition.extends(), resolve));
     chain
@@ -54,7 +54,7 @@ pub fn throws_declarer_name(definition: &Definition) -> String {
 
 /// `Object.entries` of a `codes:` value: an object's own keys, array indexes first ascending,
 /// a list's by index; nothing else holds an object entry.
-fn code_entries(codes: &Value) -> Vec<(String, &Value)> {
+pub(crate) fn code_entries(codes: &Value) -> Vec<(String, &Value)> {
     match codes {
         Value::Object(map) => {
             let mut entries: Vec<(String, &Value)> = map.iter().map(|(key, value)| (key.clone(), value)).collect();

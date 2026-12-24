@@ -1,0 +1,10 @@
+units:
+  modules/sms: Added
+body: >-
+  Breaking: an SMS send under a redelivery or durable re-run is refused unless in
+  `Idempotency.Once`; a plain `retry:` on it repeats only `ERR_SMS_NOT_SENT`, the new
+  code for a send that sent nothing.
+
+
+  - `ERR_SMS_UNAVAILABLE` now means the outcome is unknown, so a `catches:` handling an
+  unavailable service also names `ERR_SMS_NOT_SENT`

@@ -1,0 +1,39 @@
+units:
+  analyzer: Added
+body: >-
+  Breaking: a call that may have taken effect, repeated by a retry, a queue redelivery
+  or a durable re-run, is refused unless keyed, guarded or the retried call itself
+  marking `retryable`.
+
+
+  - `repeated` zone attribute; `replayed` requires it (`ZONE_ATTRIBUTE_INCOMPLETE`);
+  `ZONE_ATTRIBUTE_VIOLATED` reports a repeated unsafe call
+
+
+  - `x-telo-idempotent-input` marks the input that clears a `repeated` violation;
+  `defaultAt` lists the fields a call leaving it out falls back to
+
+
+  - `throws.codes.<CODE>.retryable: true` marks a failure after which nothing took
+  effect; a kind with no `repeated` hazard on its `extends` chain is refused
+  (`THROWS_RETRYABLE_INVALID`)
+
+
+  - `x-telo-retry-for` takes `honorsRetryable` and may omit `slot`; `codes` without
+  `slot`, or neither `slot` nor `honorsRetryable`, is `RETRY_FOR_INVALID`
+
+
+  - A retry around an unguarded send inside a sequence is refused; one around a send in
+  a guard with a stable key, such as `Idempotency.Once`, is accepted
+
+
+  - `LIVE_VALUE_RETRIED` also reports a stream passed through a client that declares a
+  retry
+
+
+  - `x-telo-violates-zone` is read as the union along `extends`
+
+
+  - `ZONE_*` checks follow the entries a template body's `targets:` start, and read a
+  kind through its own import when the alias is spelled like another loaded module's
+  name

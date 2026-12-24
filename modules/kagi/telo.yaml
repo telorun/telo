@@ -10,7 +10,7 @@ metadata:
     results with title, URL, snippet and date for a query, with region, recency and
     safe-search settings, paging with an opaque cursor. Authenticated with an API
     token on a configurable HTTP client.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 imports: { WebSearch: { source: ../web-search, reexport: true }, Http: ../http-client }
 exports: { kinds: [WebSearchEngine] }
 ---
@@ -158,6 +158,7 @@ resources:
             inputs:
               url: /api/v1/search
               method: POST
+              idempotent: true
               body: !cel "inputs.body"
               responseType: json
         catch:

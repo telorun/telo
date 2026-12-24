@@ -97,7 +97,8 @@ written into a native controller's PURL as `abi=telo-<n>`.
   and no artifact could declare one, so each is superseded rather than kept
   readable.
 - **Generation `11` is the generation this specification defines.** It is `10`'s
-  message set plus the six meter messages (§9.5), `Schema.Synthesized`
+  message set plus the six meter messages (§9.5), `Attempt.Open` / `Attempt.Close`
+  (§6.8), `Schema.Synthesized`
   (§7.2), `Ref.Contract` (§7.1), `Declaration.Prepare` / `Declaration.Release`
   with `Declaration.Prepare`'s `standIns` (§7.9), the listener
   claim answering who holds the socket, with its datagram form (§9.4),
@@ -233,6 +234,7 @@ other side sends, or by the lifetime of something already handled:
 | hold | kernel | `Hold.Release` |
 | cancellation source | kernel | `Cancellation.Dispose` |
 | span | kernel | `Span.Settle` |
+| attempt | kernel | `Attempt.Close` |
 | validator | kernel | the instance that compiled it |
 | detached task | kernel | `Dispatch.DetachSettle` |
 | channel | the opener | `Channel.Close` |
@@ -255,6 +257,8 @@ One row per message, in the lexical order of the file names in
 
 | Message | Direction | Section | Synchronous | Reentrant |
 | --- | --- | --- | --- | --- |
+| `Attempt.Close` | `controller-to-kernel` | `6. Invocation` | no | no |
+| `Attempt.Open` | `controller-to-kernel` | `6. Invocation` | no | no |
 | `Callable.Call` | `kernel-to-controller` | `6. Invocation` | yes | yes |
 | `Cancellation.Cancel` | `controller-to-kernel` | `6. Invocation` | no | no |
 | `Cancellation.Create` | `controller-to-kernel` | `6. Invocation` | no | no |
@@ -858,7 +862,8 @@ callback dispatch it issues under that context, which is what makes what the cal
 returns owned by that dispatch. A context the kernel cannot match to a live owner —
 an id it never minted or one whose dispatch has ended — counts as closed: a held
 stream registered with it is cancelled at once. `owner` is an additive member within
-`telo-11`. One member of the in-process context deliberately does **not**
+`telo-11`. So is `attempt`, the id of the attempt the context runs under (§6.8),
+inherited as `owner` is. One member of the in-process context deliberately does **not**
 cross: the durable run handle, which is a live object with methods. The kernel is
 a pure conduit for it — it carries it and never calls it — so a second runtime
 threads a handle it owns rather than deserializing this one.
@@ -958,6 +963,33 @@ nothing in a manifest shows why.
 A `Telo.Callable`'s `call` is synchronous by contract: a controller MUST NOT make
 it await anything, and a runtime MUST NOT make `Callable.Call` a door back into
 asynchronous work.
+
+### 6.8 Attempts
+
+A controller running a retry loop of its own opens one attempt per try, so it
+learns whether anything under the try may have taken effect
+(`kernel/specs/invocation-contract.md` §4.10).
+
+- `Attempt.Open` mints an attempt and answers its id with the context to dispatch
+  it with: the one sent, else the uncancellable root, carrying the id as `attempt`.
+  A `context` that already carries an attempt makes that one the enclosing attempt.
+- A controller forwards `attempt` by forwarding its context, on every callback
+  dispatch it issues under it. The kernel writes the record at its own dispatch
+  chokepoint, so the record itself never crosses. The context `Zone.Open` answers
+  may carry another `attempt` than the one it was sent: what a guard's slot
+  dispatches is written under one of its own, which the kernel alone takes back.
+- `Attempt.Close` ends the attempt and answers `repeatable`, with `blockedBy` — the
+  first call that may have taken effect — when it is false; a call still running
+  counts. The controller MUST send it on every path out of the try, and MUST NOT
+  re-attempt one answered `repeatable: false`.
+
+A dispatch carrying a closed attempt is written into the enclosing attempts still
+open and nowhere else. An id the kernel never minted is an unrecognised handle
+(§1.4).
+
+**Polyglot debt.** No carrier speaks these messages yet, and neither `sdk/rust` nor
+`kernel/rust` has an attempt record: a Rust controller running a retry loop of its
+own cannot declare that it stops for one (`honorsRetryable`).
 
 ## 7. Resolution & schema
 

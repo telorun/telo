@@ -31,6 +31,8 @@ The queue module's own `Queue.Enqueue` / `Queue.EnqueueMany` also work on a SQL 
 
 The pair was named `QueueSql.Enqueue` / `EnqueueMany` before. The library's migration `QUEUE_SQL_ENQUEUE_RENAMED` rewrites a declaration in the old spelling, under whatever alias the module is imported as, and `telo migrate` writes it back. The old names stay unoccupied, because reusing one would turn an outbox into a plain enqueue silently; a third-party kind that `extends:` one is `EXTENDS_UNKNOWN_TARGET`.
 
+The transactional kinds inherit the queue module's repeat check: under a retry or a redelivery, an enqueue needs a stable `id` (`delivery.messageId` plus a suffix), because the transaction may commit and a later step fail, so the retry would enqueue again; with an `id` the queue drops it. Inside `IdempotencySql.Once` under redelivery, the key already makes the transaction run once.
+
 ### Deduplication
 
 An id names at most one message until `retention` has passed after it completed or was cancelled. Enqueueing an id the queue holds stores nothing: the same message (by the digest of its canonical body) answers `enqueued: false`, a different one is `ERR_QUEUE_ID_CONFLICT`. Two transactions enqueueing one new id concurrently meet at the table's unique index: the second waits for the first, then finds its message (it committed) or stores its own (it rolled back). A message settled longer ago than `retention` reads as absent: the enqueue removes its row and stores the new one, in the same transaction. Dead messages never expire.

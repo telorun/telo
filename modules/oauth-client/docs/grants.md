@@ -46,7 +46,7 @@ which covers both clock difference against the server and the time the call itse
 takes.
 
 **Only one refresh per key runs at a time.** The refreshing caller claims
-`refresh:<key>` on the same store the grant lives in; a caller that arrives while
+`oauth/refresh/<key>` on the same store the grant lives in; a caller that arrives while
 someone holds it re-reads the grant the winner wrote instead of issuing its own
 request. This is the same claim protocol `Lease.Critical` and `Idempotency.Once`
 are built on, so the exclusion holds across processes.
@@ -77,6 +77,10 @@ logging:
 A grant that has expired with no refresh token logs at `warn`: it cannot be
 recovered without a human signing in again, and that is the moment a background
 job silently stops being authorized.
+
+A store that fails to release the refresh claim logs at `warn` too. The refresh
+keeps its own outcome: the new token is stored and returned, and the claim is
+released by the next refresh through the same token source, or lapses by itself.
 
 At `debug` you also get which trigger caused a refresh — the stored token being
 expired or inside `refreshSkew`, versus the server having just rejected it

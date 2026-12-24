@@ -1,0 +1,5 @@
+units:
+  modules/durable-local: Added
+body: "Breaking: `Workflow.steps` counts as repeatable, so a mail send, an unkeyed POST
+  or an id-less enqueue in a workflow step is refused unless it carries a key or sits in
+  `Idempotency.Once`."

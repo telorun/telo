@@ -1,0 +1,41 @@
+kind: Telo.Application
+metadata:
+  name: MailResendRedirectedTest
+  version: 1.0.0
+  description: >-
+    A redirect is never followed: a send answered 303 whose target would answer 429 is
+    `ERR_MAIL_UNAVAILABLE`, not the marked `ERR_MAIL_NOT_SENT`, since the message may
+    have been accepted.
+imports: { MailResend: ../, ScriptedApi: ./__fixtures__/scripted-api, Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: ScriptedApi.Endpoint
+metadata: { name: endpoint }
+answer: { id: sent-1 }
+---
+kind: MailResend.Transport
+metadata: { name: resend }
+apiKey: re_test_key
+from: no-reply@example.com
+baseUrl: !cel "resources.endpoint.status.url"
+---
+kind: ScriptedApi.Script
+metadata: { name: script }
+endpoint: !ref endpoint
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: scriptRedirect, invoke: !ref script, inputs: { requests: [redirect, limit] } }
+  - name: redirected
+    try:
+      - { name: redirectedSend, invoke: !ref resend, inputs: { to: ada@example.com, subject: Hi, text: Hi } }
+      - { name: redirectedSent, throw: { code: TEST_FAILED, message: a redirected request was reported sent } }
+    catch:
+      - { name: redirectedSeen, value: !cel "error.code" }
+  - name: assertOutcome
+    invoke: !ref Assert.equals
+    inputs:
+      actual: !cel "steps.redirectedSeen.result"
+      expected: ERR_MAIL_UNAVAILABLE

@@ -1,5 +1,6 @@
 import {
   ERR_INVOKE_CANCELLED,
+  ERR_NETWORK_CONNECTION_LOST,
   ERR_NETWORK_TIMEOUT,
   ERR_NETWORK_UNREACHABLE,
   InvokeError,
@@ -7,9 +8,12 @@ import {
   SEVERITY,
   Stream,
   celDurationFromNanos,
+  deriveContext,
   durationNanos,
   isCelDuration,
-  networkUnreachable,
+  isInvokeError,
+  networkFailure,
+  openAttempt,
   parseDurationMs,
   plainScalar,
   readUrlText,
@@ -18,6 +22,7 @@ import {
   retryFactor,
   writePlainJson,
   writeUrlText,
+  type AttemptedCall,
   type Clock,
   type InvokeContext,
   type Logger,
@@ -42,6 +47,10 @@ const DEFAULT_TIMEOUT = 10000;
  *  guidance mandates backoff on. A list rather than a predicate because this is
  *  the default: an author who needs more says so. */
 const DEFAULT_RETRY_STATUSES = [408, 429, 500, 502, 503, 504];
+
+/** The methods whose repeat leaves the server as one request does — what the mark on
+ *  `Http.Request`'s `method` lists. */
+const SAFE_METHODS = ["GET", "HEAD", "OPTIONS", "TRACE", "PUT", "DELETE"];
 
 /** The shared policy's defaults. The two delays are stated here and in the
  *  fragment's descriptions alone: a schema `default:` at a duration slot would be
@@ -127,6 +136,11 @@ export interface SendRequest {
   method?: string;
   query?: Record<string, string>;
   headers?: Record<string, string>;
+  /** Sent as the `Idempotency-Key` header, the same value on every re-send; it wins over a header of that name. */
+  idempotencyKey?: string;
+  /** States that the request is safe to repeat: a read over POST, or a call the
+   *  service deduplicates. Nothing is sent for it. */
+  idempotent?: boolean;
   body?: unknown;
   bodyEncoding?: "utf8" | "base64";
   responseType?: ResponseType;
@@ -171,6 +185,20 @@ export interface SendOptions {
   /** The wait after this failure: a duration, or null to keep the computed delay. */
   retryAfter?: (error: RetryFailure) => unknown;
   throwOnHttpError?: boolean;
+}
+
+/** What `Http.Request` adds to its own sends: how a record names the call. */
+export interface RequestSendOptions extends SendOptions {
+  sender?: { kind: string; name: string };
+}
+
+/** A send that is not safe to repeat: neither a safe method, nor keyed, nor stated
+ *  idempotent. Shared by every request of one call. */
+interface UnsafeSend {
+  /** As a record names it. */
+  readonly call: Pick<AttemptedCall, "kind" | "name">;
+  /** A response arrived, so a request of the call went out. */
+  answered: boolean;
 }
 
 /** What sends through a client that sets TLS or a proxy: undici's own fetch with
@@ -244,6 +272,20 @@ function proxyError(failure: ProxyFailure, url: string, resource: string | null)
   );
 }
 
+/** A refused connection another request raised (a credential's, a body source's)
+ *  after this call may have sent bytes: that request reaching nothing does not prove
+ *  this call sent nothing, so the marked code is withdrawn. Any other failure passes
+ *  unchanged. */
+export function unprovenUnsent(err: unknown, url: string, mayHaveBeenSent: boolean): unknown {
+  if (!mayHaveBeenSent || !isInvokeError(err) || err.code !== ERR_NETWORK_UNREACHABLE) return err;
+  const endpoint = (err.data as { url?: unknown } | undefined)?.url;
+  const lost = networkFailure(err.cause ?? err, typeof endpoint === "string" ? endpoint : url, {
+    operation: OPERATION,
+    mayHaveBeenSent: true,
+  });
+  return new InvokeError(ERR_NETWORK_CONNECTION_LOST, lost.message, lost.data, { cause: err });
+}
+
 function normalizeHeaders(headers: Record<string, string>): Record<string, string> {
   const result: Record<string, string> = {};
   for (const [key, value] of Object.entries(headers)) {
@@ -282,6 +324,7 @@ interface ChainRequest {
   callerSignal?: AbortSignal;
   transport?: ClientTransport;
   resource: string | null;
+  unsafe?: UnsafeSend;
 }
 
 /**
@@ -320,6 +363,7 @@ async function executeRequest(req: ChainRequest): Promise<TeloResponse> {
         redirect: "manual",
         signal,
       } as RequestInit);
+      if (req.unsafe) req.unsafe.answered = true;
 
       const responseHeaders: Record<string, string> = {};
       response.headers.forEach((value, key) => {
@@ -398,11 +442,14 @@ async function executeRequest(req: ChainRequest): Promise<TeloResponse> {
     if (callerSignal?.aborted) {
       throw new InvokeError(ERR_INVOKE_CANCELLED, "Request cancelled");
     }
-    if (err instanceof InvokeError) throw err;
+    // Not safe to repeat: a response, or a body already being read, means bytes may
+    // be out, whatever the failure then looks like (a body source's own refusal).
+    const mayHaveBeenSent = req.unsafe ? req.unsafe.answered || bodyBegun(body) : undefined;
+    if (isInvokeError(err)) throw unprovenUnsent(err, currentUrl, mayHaveBeenSent === true);
     if (controller.signal.aborted) throw timeoutError(currentUrl, timeout);
     const refused = proxyFailureOf(err);
     if (refused) throw proxyError(refused, currentUrl, req.resource);
-    throw networkUnreachable(err, currentUrl, { operation: OPERATION });
+    throw networkFailure(err, currentUrl, { operation: OPERATION, mayHaveBeenSent });
   } finally {
     disarmTimeout();
   }
@@ -633,9 +680,11 @@ interface RequestAttempt {
   /** What the policy's `retryAfter` asks to wait after this failure, in
    *  milliseconds, or undefined to keep the computed delay. */
   retryAfter: (failure: RetryFailure) => number | undefined;
-  callerSignal?: AbortSignal;
+  invokeCtx?: InvokeContext;
   transport?: ClientTransport;
   resource: string | null;
+  /** Absent for a call safe to repeat. */
+  unsafe?: UnsafeSend;
 }
 
 function statusFailure(response: TeloResponse, responseType: ResponseType): RetryFailure {
@@ -653,13 +702,14 @@ function statusFailure(response: TeloResponse, responseType: ResponseType): Retr
   };
 }
 
-/** A network failure — the request never reached the peer, or its timeout elapsed —
- *  or a proxy failure that may pass, as a retry reads it; undefined for any other
- *  failure, which is never retried. */
+/** A network failure — the request never reached the peer, its connection was lost or
+ *  its timeout elapsed — or a proxy failure that may pass, as a retry reads it;
+ *  undefined for any other failure, which is never retried. */
 function transportFailure(err: unknown): RetryFailure | undefined {
-  if (!(err instanceof InvokeError)) return undefined;
+  if (!isInvokeError(err)) return undefined;
   const retryable =
     err.code === ERR_NETWORK_UNREACHABLE ||
+    err.code === ERR_NETWORK_CONNECTION_LOST ||
     err.code === ERR_NETWORK_TIMEOUT ||
     (err.code === ERR_HTTP_PROXY_FAILED &&
       proxyFailureIsRetryable((err.data as { status: number | null }).status));
@@ -750,6 +800,36 @@ function sleep(clock: Clock, ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/** Says that a policy stopped with budget left, since the request may have taken effect. */
+function reportWithheldRetry(
+  attempt: RequestAttempt,
+  failure: RetryFailure,
+  blockedBy: AttemptedCall,
+  resendCount: number,
+): void {
+  const { attempts } = attempt.retry;
+  const left = attempts - resendCount;
+  const why =
+    blockedBy.code === undefined
+      ? "may have taken effect"
+      : `failed with ${blockedBy.code}, which does not say that repeating it is safe`;
+  attempt.log.warn(
+    `${OPERATION} failed with ${failure.code} and is not repeated (${left} re-attempt${left === 1 ? "" : "s"} left): ` +
+      `${blockedBy.kind} '${blockedBy.name}' ${why}.`,
+    {
+      "error.type": failure.code,
+      "telo.resource.kind": blockedBy.kind,
+      "telo.resource.name": blockedBy.name,
+      "telo.retry.attempt": resendCount + 1,
+      "telo.retry.attempts": attempts,
+      "http.request.method": attempt.method,
+      ...urlAttributes(attempt.url),
+      ...(failure.code === ERR_HTTP_STATUS ? { "http.response.status_code": failure.data.status as number } : {}),
+    },
+    { eventName: "telo.retry.withheld" },
+  );
+}
+
 /**
  * One request, re-attempted while the policy allows and the outcome is
  * retryable.
@@ -758,6 +838,11 @@ function sleep(clock: Clock, ms: number, signal?: AbortSignal): Promise<void> {
  * failure throws, a rejected response returns. Both run through the same
  * attempt counter and the same backoff, because an author who says "five
  * attempts" means five, not five-per-failure-mode.
+ *
+ * A request that is not safe to repeat is re-attempted only after a failure proving
+ * that nothing was sent. It is written into a record of this loop's own, never into the
+ * caller's attempt: what a retry around the caller repeats is its kind's to say, and the
+ * kernel's to record.
  *
  * A NON-REPLAYABLE BODY IS REFUSED RATHER THAN RE-SENT. A stream has been
  * consumed by the first attempt, so a second would transmit nothing and a server
@@ -779,11 +864,14 @@ async function executeWithRetry(attempt: RequestAttempt): Promise<TeloResponse> 
     isSuccess,
     isRetryable,
     retryAfter,
-    callerSignal,
+    invokeCtx,
     transport,
     clock,
     resource,
+    unsafe,
   } = attempt;
+  const callerSignal = invokeCtx?.cancellation.signal;
+  const ownContext = invokeCtx && deriveContext(invokeCtx, { attempt: undefined });
 
   // Checked ONCE, before anything is sent. A stream body with a non-zero attempt
   // budget is a manifest fault knowable without a request, and raising it here
@@ -794,6 +882,8 @@ async function executeWithRetry(attempt: RequestAttempt): Promise<TeloResponse> 
 
   for (let resendCount = 0; ; resendCount++) {
     const canResend = resendCount < retry.attempts;
+    const record = openAttempt(ownContext);
+    const settle = unsafe && record.context.attempt?.enter(unsafe.call);
     try {
       const response = await executeRequest({
         url,
@@ -808,13 +898,20 @@ async function executeWithRetry(attempt: RequestAttempt): Promise<TeloResponse> 
         transport,
         clock,
         resource,
+        unsafe,
       });
-      if (isSuccess(response.status, response.headers, response.body)) return response;
+      const succeeded = isSuccess(response.status, response.headers, response.body);
+      settle?.(false, succeeded ? undefined : ERR_HTTP_STATUS);
+      if (succeeded) return response;
       if (!canResend || !isRetryable(response.status, response.headers, response.body)) {
         return response;
       }
       const failure = statusFailure(response, responseType);
       if (retry.nonRetryable.includes(failure.code)) return response;
+      if (record.blockedBy) {
+        reportWithheldRetry(attempt, failure, record.blockedBy, resendCount);
+        return response;
+      }
       const wait = retryDelay(retry, resendCount + 1, response.headers, retryAfter(failure));
       if (wait.exceedsCeiling) {
         log.warn("Retry-After exceeds the retry ceiling; returning the response", {
@@ -840,9 +937,15 @@ async function executeWithRetry(attempt: RequestAttempt): Promise<TeloResponse> 
       await sleep(clock, wait.delay, callerSignal);
       continue;
     } catch (err) {
+      const code = isInvokeError(err) ? err.code : undefined;
+      settle?.(code === ERR_NETWORK_UNREACHABLE, code);
       const failure = transportFailure(err);
       if (!canResend || failure === undefined) throw err;
       if (retry.nonRetryable.includes(failure.code)) throw err;
+      if (record.blockedBy) {
+        reportWithheldRetry(attempt, failure, record.blockedBy, resendCount);
+        throw err;
+      }
       // Only the FINAL failure reaches the caller, so an attempt that failed and
       // was retried is invisible to everything except this record — including the
       // common case where the retry succeeds and the call looks perfectly healthy.
@@ -961,6 +1064,12 @@ function serializeBody(
   return { body: text };
 }
 
+/** A streamed body whose reading has started. Every streamed body is a Node
+ *  `Readable` here (a web stream or async iterable is adapted by `serializeBody`). */
+function bodyBegun(body: OutgoingBody): boolean {
+  return body instanceof Readable && (body.readableDidRead === true || body.readableFlowing === true);
+}
+
 function isNodeReadable(value: unknown): value is Readable {
   return (
     !!value &&
@@ -1043,7 +1152,7 @@ function joinBaseUrl(base: string, reference: string): string {
 export async function sendRequest(
   client: ClientSettings,
   request: SendRequest,
-  options: SendOptions = {},
+  options: RequestSendOptions = {},
   invokeCtx?: InvokeContext,
 ): Promise<HttpResponse> {
   const { log, clock } = client;
@@ -1062,18 +1171,31 @@ export async function sendRequest(
     return retryAfterMs(client.evaluateRetryAfter(policy.retryAfter, failure), failure);
   };
 
+  const method = ((request.method ?? "GET") || "GET").toUpperCase();
+  const baseUrl = withoutFragment(joinBaseUrl(clientBaseUrl, request.url));
+  const repeatable =
+    SAFE_METHODS.includes(method) || typeof request.idempotencyKey === "string" || request.idempotent === true;
+  const unsafe: UnsafeSend | undefined = repeatable
+    ? undefined
+    : { call: options.sender ?? { kind: "HttpClient.Client", name: client.name ?? "" }, answered: false };
+
   // Classification sees the same scope in both fields, and `retryOn` is
   // consulted only for what `success` rejected — so a status named by both is a
   // success, and nothing has to say which wins.
   const isSuccess = classifierOf(options.success, (status) => status < 400);
-  const isRetryable = classifierOf(options.retryOn, (status) => DEFAULT_RETRY_STATUSES.includes(status));
+  const ignoresRetryOn = unsafe !== undefined && retry.attempts > 0 && options.retryOn !== undefined;
+  if (ignoresRetryOn) {
+    log.warn("'retryOn' is ignored: the request is not safe to repeat, so no response is retried", {
+      "http.request.method": method,
+      ...urlAttributes(baseUrl),
+    });
+  }
+  const isRetryable = classifierOf(ignoresRetryOn ? undefined : options.retryOn, (status) => DEFAULT_RETRY_STATUSES.includes(status));
 
-  const rawUrl = request.url;
-  const method = ((request.method ?? "GET") || "GET").toUpperCase();
   const requestHeaders = normalizeHeaders((request.headers ?? {}) as Record<string, string>);
+  if (typeof request.idempotencyKey === "string") requestHeaders["idempotency-key"] = request.idempotencyKey;
   const query = (request.query ?? {}) as Record<string, string>;
   const responseType: ResponseType = request.responseType ?? "json";
-  const baseUrl = withoutFragment(joinBaseUrl(clientBaseUrl, rawUrl));
 
   // Append query params — the credential may contribute more (an API key in a
   // query parameter), so the URL is assembled per attempt rather than once.
@@ -1121,7 +1243,9 @@ export async function sendRequest(
       const applied = (await applyCredential(
         { request: { method, url, headers, query }, forceRefresh },
         invokeCtx,
-      )) as { headers?: Record<string, string>; query?: Record<string, string> } | undefined;
+      ).catch((err: unknown) => {
+        throw unprovenUnsent(err, url, unsafe?.answered === true);
+      })) as { headers?: Record<string, string>; query?: Record<string, string> } | undefined;
       // Client defaults < credential < this request's own. An explicit per-call
       // header is the most specific statement of intent there is, so it must not
       // be silently replaced by the credential; the client's defaults are the
@@ -1153,10 +1277,11 @@ export async function sendRequest(
       isSuccess,
       isRetryable,
       retryAfter,
-      callerSignal: invokeCtx?.cancellation.signal,
+      invokeCtx,
       transport: client.transport,
       clock,
       resource: client.name,
+      unsafe,
     });
     if (log.enabled(SEVERITY.debug)) {
       log.debug("Request completed", {

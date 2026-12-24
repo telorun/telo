@@ -42,6 +42,8 @@ So a key is **committed once**, together with the effects it guards. The guarant
 
 **Errors.** `ERR_IDEMPOTENCY_KEY_CONFLICT` and `ERR_ZONE_REQUIRED` are `Once`'s own; everything the body throws passes through.
 
+**For `telo check`**, `Once` ends a redelivery or re-run region for what it holds when its `key` is stable: a failed body, or a rolled-back enclosing transaction, frees the key and the body runs again. Under a `retry` around the transaction it covers a send whose kind says which failures prove that nothing was sent: once the transaction committed, a later step's failure is retried and the send skipped, while a transaction that rolled back after the send ends the retry. A `retry` inside the transaction is refused: a failed attempt leaves the key recorded there, so the next would skip the send and report success. It dedupes only what the database holds, so a send outside the database (mail, a text message, an HTTP call) belongs in `Idempotency.Once`, which is accepted by the check there; one inside this kind is accepted too, but a rollback after the send forgets it. A guard is as durable as the ledger's database.
+
 ## `Ledger`
 
 | Field | Purpose |

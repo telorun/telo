@@ -463,6 +463,8 @@ export {
   throwsNotSubstitutableMessage,
   type DeclaredDisplayMessageEntry,
 } from "./throws-ceiling.js";
+// The codes a retry may repeat after, read once for `telo check` and the kernel.
+export { misplacedRetryableCodes, retryableCodes, throwsRetryableInvalidMessage } from "./retryable-codes.js";
 export { builtinDocumentSchema, declarableBuiltinKinds } from "./builtins.js";
 // The closed role roster, read from the built-in entries for `telo check`, the
 // kernel and the editor support alike.
@@ -1164,6 +1166,7 @@ export {
   providedZoneAttributes,
   readProvidesZone,
   readRequiresZone,
+  kindViolations,
   readViolatesZone,
   readZoneEnlists,
 } from "./zone-slot.js";
@@ -1276,6 +1279,15 @@ export {
   type ZoneRegion,
 } from "./resolve-zone-containment.js";
 export type { ZoneSlotIssue } from "./validate-zone-slots.js";
+export { atomicRequirements, guardsContents, zonesProvided } from "./guard-slots.js";
+export {
+  readRetryFor,
+  retryForSites,
+  type HonorsRetryable,
+  type RetryFor,
+  type RetryForSite,
+  type RetryForSlot,
+} from "./retry-for-slot.js";
 export { REST_INPUTS_CODE, restInputsProblems, slotRoleProblems, validateDynamicSelectors, validateRefSlotDeclarations } from "./validate-ref-slots.js";
 export { restInputsLiveMember, restInputsLiveMessage, restInputsSites } from "./rest-inputs-slot.js";
 export type { RestInputsSite } from "./rest-inputs-slot.js";
@@ -1644,6 +1656,16 @@ export {
   namespacePrefixProblems,
   type NamespacePrefixProblem,
 } from "./namespaces-from-slot.js";
+export {
+  IDEMPOTENT_INPUT_ANNOTATION,
+  idempotentContractOf,
+  idempotentInputsOf,
+  readIdempotentInput,
+  type IdempotentContract,
+  type IdempotentInput,
+  type IdempotentInputMark,
+} from "./idempotent-input.js";
+export { callClears, contractOfItsOwn, type KeptConfiguration } from "./repeat-clearing.js";
 export {
   KNOWN_VALUES_ANNOTATION,
   VALUE_UNKNOWN,

@@ -1,0 +1,82 @@
+kind: Telo.Application
+metadata:
+  name: MailResendUnansweredTest
+  version: 1.0.0
+  description: >-
+    A request to Resend that was read and never answered, the connection dropped or the
+    time run out, is `ERR_MAIL_UNAVAILABLE`. A retried step whose send timed out repeats
+    it under the same `Idempotency-Key` where it has one, and sends once without one.
+imports: { MailResend: ../, ScriptedApi: ./__fixtures__/scripted-api, Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: ScriptedApi.Endpoint
+metadata: { name: endpoint }
+answer: { id: sent-1 }
+---
+kind: MailResend.Transport
+metadata: { name: resend }
+apiKey: re_test_key
+from: no-reply@example.com
+baseUrl: !cel "resources.endpoint.status.url"
+---
+kind: ScriptedApi.Script
+metadata: { name: script }
+endpoint: !ref endpoint
+---
+kind: ScriptedApi.Received
+metadata: { name: received }
+endpoint: !ref endpoint
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: scriptDropped, invoke: !ref script, inputs: { requests: [drop] } }
+  - name: dropped
+    try:
+      - { name: droppedSend, invoke: !ref resend, inputs: { to: ada@example.com, subject: Hi, text: Hi } }
+      - { name: droppedSent, throw: { code: TEST_FAILED, message: an unanswered message was reported sent } }
+    catch:
+      - { name: droppedSeen, value: !cel "error.code" }
+  # The transport's own request timeout, which it does not expose, is ten seconds.
+  - { name: scriptUnanswered, invoke: !ref script, inputs: { requests: [hang] } }
+  - name: unanswered
+    try:
+      - { name: unansweredSend, invoke: !ref resend, inputs: { to: ada@example.com, subject: Hi, text: Hi } }
+      - { name: unansweredSent, throw: { code: TEST_FAILED, message: an unanswered message was reported sent } }
+    catch:
+      - { name: unansweredSeen, value: !cel "error.code" }
+
+  - { name: scriptKeyed, invoke: !ref script, inputs: { requests: [hang] } }
+  - name: keyed
+    invoke: !ref resend
+    inputs: { to: ada@example.com, subject: Hi, text: Hi, idempotencyKey: order-42 }
+    timeout: 2s
+    retry: { attempts: 2, initialDelay: 1ms, jitter: none }
+  - { name: afterKeyed, invoke: !ref received }
+  - { name: scriptKeyless, invoke: !ref script, inputs: { requests: [hang] } }
+  - name: keyless
+    try:
+      - name: keylessSend
+        invoke: !ref resend
+        inputs: { to: ada@example.com, subject: Hi, text: Hi }
+        timeout: 2s
+        retry: { attempts: 2, initialDelay: 1ms, jitter: none }
+      - { name: keylessSent, throw: { code: TEST_FAILED, message: an unanswered message was reported sent } }
+    catch:
+      - { name: keylessSeen, value: !cel "error.code" }
+  - { name: afterKeyless, invoke: !ref received }
+
+  - name: assertOutcomes
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        dropped: !cel "steps.droppedSeen.result"
+        unanswered: !cel "steps.unansweredSeen.result"
+        keyed: { messageId: !cel "steps.keyed.result.messageId", keys: !cel "steps.afterKeyed.result.keys" }
+        keyless: { code: !cel "steps.keylessSeen.result", keys: !cel "steps.afterKeyless.result.keys" }
+      expected:
+        dropped: ERR_MAIL_UNAVAILABLE
+        unanswered: ERR_MAIL_UNAVAILABLE
+        keyed: { messageId: sent-1, keys: [order-42, order-42] }
+        keyless: { code: ERR_STEP_TIMEOUT, keys: [""] }

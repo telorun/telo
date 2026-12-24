@@ -1,0 +1,32 @@
+# Shapes and a contract other modules mark their members with.
+kind: Telo.Library
+metadata: { name: Shapes, version: 1.0.0, description: Marked members and a contract others take. }
+exports: { kinds: [Sender], resources: [Again, Defaulted, Entry, Contract] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Again }
+schema: { type: boolean, x-telo-idempotent-input: { enum: [true] } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Defaulted }
+schema: { type: boolean, default: true, x-telo-idempotent-input: { enum: [true] } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Entry }
+schema: { type: object, properties: { id: { $ref: "telo://Self/Key" } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Key }
+schema: { type: string, x-telo-idempotent-input: true }
+---
+kind: Telo.JsonSchema
+metadata: { name: Contract }
+schema: { type: object, properties: { again: { $ref: "telo://Self/Again" } } }
+---
+# Its references name this module's shapes, whoever extends it.
+kind: Telo.Abstract
+metadata: { name: Sender, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+inputType: { type: object, properties: { again: { $ref: "telo://Self/Again", default: true } } }
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }

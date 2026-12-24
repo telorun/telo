@@ -26,7 +26,12 @@ import { ERR_CRAWL_FETCH_FAILED, ERR_CRAWL_ROBOTS_UNREACHABLE, fetchReason } fro
 type Dispatch = (inputs: Record<string, unknown>, invokeCtx?: InvokeContext) => Promise<unknown>;
 
 const ERR_HTTP_PROXY_FAILED = "ERR_HTTP_PROXY_FAILED";
-const FETCH_FAILURES = new Set(["ERR_NETWORK_UNREACHABLE", "ERR_NETWORK_TIMEOUT", ERR_HTTP_PROXY_FAILED]);
+const FETCH_FAILURES = new Set([
+  "ERR_NETWORK_UNREACHABLE",
+  "ERR_NETWORK_CONNECTION_LOST",
+  "ERR_NETWORK_TIMEOUT",
+  ERR_HTTP_PROXY_FAILED,
+]);
 export const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 export const HTML_TYPES = new Set(["text/html", "application/xhtml+xml"]);
 /** HTML is parsed; every other type is identified as a file. */

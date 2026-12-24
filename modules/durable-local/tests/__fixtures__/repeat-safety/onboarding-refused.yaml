@@ -1,0 +1,41 @@
+# A durable body sends mail with no key or guard, and a Durable.Idempotent region
+# holds a send nothing guards.
+kind: Telo.Application
+metadata: { name: OnboardingRefused }
+imports:
+  Journal: ../../../../durable-journal-file
+  Durable: ../../../../durable
+  Mail: ../../../../mail
+variables:
+  journalDir: { env: JOURNAL_DIR, type: string, x-telo-type: { name: Telo.HostPath, entry: directory }, default: .telo/durable }
+secrets: { smtpPassword: { env: SMTP_PASSWORD, type: string } }
+targets:
+  - !ref onboard
+  - !ref resumer
+  - !ref assertedNoop
+---
+kind: Journal.Workflow
+metadata: { name: onboard }
+journal: { kind: Journal.Journal, directory: !cel "variables.journalDir" }
+runId: !cel "'onboard-ada'"
+steps:
+  - name: sendWelcome
+    invoke:
+      kind: Mail.Smtp
+      host: smtp.example.com
+      starttls: require
+      auth: { user: mailer, pass: !cel "secrets.smtpPassword" }
+      from: { name: Example, address: no-reply@example.com }
+    inputs: { to: ada@example.com, subject: Welcome, text: Hello }
+---
+kind: Durable.Idempotent
+metadata: { name: assertedNoop }
+reason: Every write below is an upsert.
+steps:
+  - name: again
+    invoke: { kind: Mail.Capture }
+    inputs: { to: ada@example.com, subject: Again, text: Hello }
+---
+kind: Journal.Resumer
+metadata: { name: resumer }
+workflow: !ref onboard

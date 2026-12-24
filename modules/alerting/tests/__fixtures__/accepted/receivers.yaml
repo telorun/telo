@@ -1,0 +1,30 @@
+# Integrations the dispatcher may call again: a plain mail send, a chat webhook with no key
+# and one keyed by the notification's own id.
+kind: Telo.Application
+metadata: { name: AcceptedReceivers, version: 1.0.0, description: Receivers whose targets are not safe to repeat. }
+imports: { Alerting: ../../../, Fixture: ../memory-store, Mail: ../../../../mail, Http: ../../../../http-client }
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Http.Client
+metadata: { name: chat }
+baseUrl: https://chat.example.com
+---
+kind: Alerting.Receiver
+metadata: { name: oncall }
+integrations:
+  email:
+    invoke: { kind: Mail.Smtp, host: smtp.example.com, from: no-reply@example.com }
+    inputs: { to: oncall@example.com, subject: Down, text: Down }
+  webhook:
+    invoke: { kind: Http.Request, client: !ref chat }
+    inputs: { method: POST, url: /hooks/oncall, body: { text: !cel "notification.status" } }
+  keyedWebhook:
+    invoke: { kind: Http.Request, client: !ref chat }
+    inputs: { method: POST, url: /hooks/keyed, idempotencyKey: !cel "notification.id", body: { text: !cel "notification.status" } }
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+route: { receiver: !ref oncall }

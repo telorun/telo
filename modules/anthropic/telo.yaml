@@ -11,7 +11,7 @@ metadata:
     input, extended thinking that survives a tool loop, and prompt caching at
     declared breakpoints with a five-minute or one-hour lifetime. The API key and
     base URL live on a configurable HTTP client.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.114.0" }
     reason: "Declared by hand: 0.114.0 is the release this module was first checked against, and measurement cannot confirm an older one runs it."
@@ -201,8 +201,8 @@ throws:
             description: The HTTP status that carried the failure, when a response did.
     ERR_MODEL_UNREACHABLE:
       description: >-
-        Nothing answered: the connection was refused, the host name did not
-        resolve, or the secure handshake failed. Worth trying again.
+        No complete answer came: the connection was refused or lost, the host name
+        did not resolve, or the secure handshake failed. Worth trying again.
     ERR_MODEL_CONTEXT_TOO_LONG:
       description: >-
         The input exceeds the model's context window or the endpoint's request
@@ -454,8 +454,8 @@ throws:
             description: The HTTP status that carried the failure, when a response did.
     ERR_MODEL_UNREACHABLE:
       description: >-
-        Nothing answered: the connection was refused, the host name did not
-        resolve, or the secure handshake failed. Worth trying again.
+        No complete answer came: the connection was refused or lost, the host name
+        did not resolve, or the secure handshake failed. Worth trying again.
     ERR_MODEL_CONTEXT_TOO_LONG:
       description: >-
         The input exceeds the model's context window or the endpoint's request

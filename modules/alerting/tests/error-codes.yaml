@@ -63,6 +63,7 @@ steps:
         inputs:
           integration: sms
           notification:
+            id: ntf_0000000000000000000000
             status: firing
             receiver: oncall
             groupLabels: {}

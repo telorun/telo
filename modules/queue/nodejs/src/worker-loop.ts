@@ -1,10 +1,13 @@
 import {
   celDurationFromNanos,
   deriveContext,
+  errorTypeOf,
   InvokeError,
   isCelDuration,
   isRetryable,
+  openAttempt,
   retryBackoffMs,
+  type AttemptedCall,
   type CancellationSource,
   type CelDuration,
   type CelTimestamp,
@@ -154,8 +157,11 @@ export interface Consumption {
  * Queue.Worker's delivery loop: claims while there is room, runs each
  * message's handler under a renewed lease and a per-attempt timeout, and
  * settles it — completed, re-attempted after a backoff stored as a visibility
- * time, or dead-lettered after `onDead` ran. Every decision is made here, once
- * for every backend; the store only stores.
+ * time, or dead-lettered after `onDead` ran. Each run of either handler is an
+ * attempt under a record of its own, and one that failed after a call may have
+ * taken effect is not repeated. The record is this process's: a delivery it lost
+ * is a redelivery. Every decision is made here, once for every backend; the store
+ * only stores.
  */
 export class WorkerLoop {
   private readonly inFlight = new Map<string, InFlight>();
@@ -405,7 +411,10 @@ export class WorkerLoop {
         return this.dead(flight, base, value, lapse);
       }
     }
-    const run = await this.runBounded(flight, base, (ctx) => this.host.runHandler(flight.delivery, value, ctx));
+    const attempt = openAttempt(base);
+    const run = await this.runBounded(flight, attempt.context, (ctx) =>
+      this.host.runHandler(flight.delivery, value, ctx),
+    );
     if (flight.ending) return "cancelled";
     let outcome: RunResult = run;
     if (run.ok && this.host.deferMs) {
@@ -437,6 +446,14 @@ export class WorkerLoop {
     if (!isRetryable(failure, this.policy.retry.nonRetryable) || message.attempt >= this.budget) {
       return this.dead(flight, base, value, error);
     }
+    if (attempt.blockedBy) {
+      const left = this.budget - message.attempt;
+      this.reportWithheld(`Attempt ${message.attempt}`, `${left} re-attempt${left === 1 ? "" : "s"} left`, failure, attempt.blockedBy, {
+        "telo.retry.attempt": message.attempt,
+        "telo.retry.attempts": this.policy.retry.attempts,
+      });
+      return this.dead(flight, base, value, error);
+    }
     const waitMs = this.retryWaitMs(flight, failure, message.attempt - 1);
     const released = await this.settle(flight, "release", (ctx) =>
       this.host.store.release(
@@ -455,9 +472,10 @@ export class WorkerLoop {
   }
 
   /**
-   * Dead-letter: `onDead` runs first and the message is marked dead only once it
+   * Dead-letter: `onDead` runs first and the message is marked dead once it
    * returned. One that fails hands the message back with a backoff, marked as
-   * dying, so its next claim goes straight to `onDead` again.
+   * dying, so its next claim goes straight to `onDead` again — unless it may have
+   * taken effect, which marks the message dead without another run.
    */
   private async dead(
     flight: InFlight,
@@ -468,9 +486,14 @@ export class WorkerLoop {
     const { message } = flight;
     const onDead = this.host.runOnDead;
     if (onDead) {
-      const run = await this.runBounded(flight, base, (ctx) => onDead(flight.delivery, value, error, ctx));
+      const attempt = openAttempt(base);
+      const run = await this.runBounded(flight, attempt.context, (ctx) => onDead(flight.delivery, value, error, ctx));
       if (flight.ending) return "cancelled";
-      if (!run.ok) {
+      if (!run.ok && attempt.blockedBy) {
+        this.reportWithheld("The dead-letter handler", "it is otherwise run until it succeeds", run.error, attempt.blockedBy, {
+          "telo.retry.attempt": message.attempt,
+        });
+      } else if (!run.ok) {
         const waitMs = this.jittered(retryBackoffMs(this.policy.retry, message.attempt - 1));
         this.host.log.warn(
           `${this.label}: the dead-letter handler failed; the message is offered to it again in ` +
@@ -526,6 +549,33 @@ export class WorkerLoop {
       flight.running(undefined);
       source.dispose();
     }
+  }
+
+  /** Says that a run which failed is not repeated though it could be, and which
+   *  call stopped it. */
+  private reportWithheld(
+    what: string,
+    left: string,
+    failure: unknown,
+    blockedBy: AttemptedCall,
+    counts: Record<string, number>,
+  ): void {
+    const errorType = errorTypeOf(failure);
+    const why =
+      blockedBy.code === undefined
+        ? "may have taken effect"
+        : `failed with ${blockedBy.code}, which does not say that repeating it is safe`;
+    this.host.log.warn(
+      `${this.label}: ${what} failed with ${errorType} and is not repeated (${left}): ` +
+        `${blockedBy.kind} '${blockedBy.name}' ${why}.`,
+      {
+        "error.type": errorType,
+        "telo.resource.kind": blockedBy.kind,
+        "telo.resource.name": blockedBy.name,
+        ...counts,
+      },
+      { eventName: "telo.retry.withheld", error: failure },
+    );
   }
 
   private timeoutError(flight: InFlight): InvokeError {

@@ -11,7 +11,7 @@ metadata:
     query, with language, country, recency and safe-search settings. Up to 20
     results per query, sliced with an opaque cursor. Authenticated with an API key
     on a configurable HTTP client.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 imports: { WebSearch: { source: ../web-search, reexport: true }, Http: ../http-client }
 exports: { kinds: [WebSearchEngine] }
 ---
@@ -304,6 +304,7 @@ resources:
             inputs:
               url: /search
               method: POST
+              idempotent: true
               body: !cel "inputs.body"
               responseType: json
         catch:

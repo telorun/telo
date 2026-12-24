@@ -158,8 +158,9 @@ metadata:
 schema:
   type: object
   additionalProperties: false
-  required: [status, receiver, groupLabels, commonLabels, commonAnnotations, alerts, externalUrl]
+  required: [id, status, receiver, groupLabels, commonLabels, commonAnnotations, alerts, externalUrl]
   properties:
+    id: { description: "The notification's own id (`ntf_…`), the same on every attempt; pass it where a target takes an idempotency key.", type: string }
     status: { description: "`firing` while an unacknowledged alert fires, `acknowledged` when every firing alert is acknowledged, else `resolved`.", enum: [firing, acknowledged, resolved] }
     receiver: { description: The receiver's name., type: string }
     groupLabels: { description: The labels the group is keyed by., type: object, additionalProperties: { type: string } }
@@ -200,7 +201,7 @@ schema:
   properties:
     integrations:
       title: Integrations
-      description: By name; the manager hands each every notification it plans for it, and a failing one is retried on its own.
+      description: By name; the manager hands each every notification it plans for it, and a failing one is retried on its own, so its target may be called again for the same `notification.id`.
       type: object
       minProperties: 1
       propertyNames: { pattern: "^[a-z_][A-Za-z0-9_]*$" }
@@ -471,6 +472,7 @@ schema:
     status: { enum: [firing, acknowledged, resolved] }
     attempt: { type: integer, minimum: 1 }
     error:
+      description: "`ERR_DELIVERY_LEASE_EXPIRED` when the claim of the last allowed attempt lapsed before its outcome was recorded."
       type: object
       additionalProperties: false
       required: [code, message]
@@ -1042,7 +1044,7 @@ outputType:
             integration: { type: string }
             status: { enum: [firing, acknowledged, resolved] }
             alerts: { type: array, items: { type: string } }
-            state: { description: "`pending` until an attempt succeeds, `failed` once retries are exhausted or the integration is not declared.", enum: [pending, sent, failed] }
+            state: { description: "`pending` until an attempt succeeds; `failed` after the 8th attempt failed or its claim lapsed, or when no later attempt can succeed. It does not prove nothing arrived: read `lastError`.", enum: [pending, sent, failed] }
             attempts: { type: integer }
             lastError:
               anyOf:
@@ -1064,9 +1066,10 @@ metadata:
   name: Dispatcher
   description: >-
     Flushes a manager's alert groups when they are due and delivers their
-    notifications at least once, in order per group, receiver and integration, with
-    retries and backoff; resolves alerts nobody re-posts, ends silences and
-    purges past retention. Any number of replicas share the work.
+    notifications at least once, up to 8 attempts each, repeating one whose
+    outcome is unknown, in order per group, receiver and integration, with
+    backoff; resolves alerts nobody re-posts, ends silences and purges past
+    retention. Any number of replicas share the work.
 extends: Telo.Service
 schema:
   type: object

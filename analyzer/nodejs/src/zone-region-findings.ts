@@ -6,6 +6,8 @@
  * and the checks over regions, each by its plain pass's own rule:
  * `ZONE_ATTRIBUTE_VIOLATED` (`validate-zone-violations.ts`) and the durable
  * checks (`validate-durable-regions.ts`), `DURABLE_CONTRACT_REQUIRED` among them.
+ * The repeat check, which is one algorithm over either driver's graph
+ * (`repeat-check.ts`), runs here over the conditioned one.
  *
  * A value a rule reads whole — a retry policy, a declared output — is judged
  * once per way its own choices write it; a CEL leaf once where it is written.
@@ -19,12 +21,14 @@
  * Browser-safe.
  */
 import { aboutDeclaration } from "./placement.js";
-import { isCompiledValue, ZONE_ATTRIBUTES, type ResourceManifest } from "@telorun/sdk";
+import { isCompiledValue, ZONE_ATTRIBUTES, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
 import { celExpressionsOf, isTaggedSentinel } from "@telorun/templating";
 import type { AliasResolver } from "./alias-resolver.js";
 import type { ResourceGraphNode, StepGraphNode } from "./call-graph.js";
 import type { CallableFlags } from "./callable-flags.js";
 import { reportKeyCost } from "./cel-site-judgements.js";
+import { celSiteId } from "./cel-site-name.js";
+import type { CelOccurrenceFacts } from "./cel-site-solve.js";
 import {
   compareRanks,
   type ConditionedCallGraph,
@@ -38,21 +42,29 @@ import {
   type AlternativeOption,
   type ChoiceDecider,
   type ConditionedExpansion,
+  type ConditionedView,
   World,
 } from "./conditioned-expansion.js";
+import type { DeclarationRequests } from "./declaration-requests.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import { shownDeclaration } from "./generated-name.js";
+import { printedKindOf } from "./kind-spelling.js";
 import { moduleCallNamesOf } from "./module-call-names.js";
 import type { ConditionedDeclaration } from "./conditioned-expansion.js";
 import { FALSE, type Condition } from "./presence-condition.js";
 import { samePattern, patternText } from "./reference-reach.js";
+import { repeatFindings, type RepeatFacts, type RepeatNode, type RepeatWorld } from "./repeat-check.js";
 import { escapingUses, extendsZone, providingSlots } from "./resolve-zone-containment.js";
-import { definitionResolver } from "./resolve-zone-requirements.js";
+import { definitionResolver, registeredKinds, writtenByBodyIn } from "./zone-kinds.js";
+import { bodyWroteIn } from "./body-writer.js";
+import type { ExternalSchemaResolver } from "./schema-compat.js";
 import { isStepSlot } from "./step-slot.js";
+import { pathText } from "./template-expansion.js";
 import type { AnalysisDiagnostic } from "./types.js";
 import { readDeadBranches, type DeadFinding, type PassTable } from "./union-passes.js";
 import { splitByReads, type DeadBranchRun, type WorldReader } from "./world-reader.js";
 import { effectiveAuthorSchema, effectiveContractField } from "./extends-resolution.js";
+import { repeatDiagnostic, repeatLabel, repeatScope } from "./validate-repeats.js";
 import { valueDerivedSlot } from "./value-derived-contract.js";
 import {
   contractRequiredDiagnostic,
@@ -68,7 +80,7 @@ import {
   suspendingBackoff,
   violationDiagnostic,
 } from "./validate-zone-violations.js";
-import { readProvidesZone, readViolatesZone } from "./zone-slot.js";
+import { kindViolations, readProvidesZone } from "./zone-slot.js";
 
 type Keys = readonly (string | number)[];
 
@@ -77,6 +89,21 @@ export type ModuleCallFlags = (caller: ResourceManifest, qualified: string) => C
 
 export interface ZoneRegionInputs {
   readonly graph: ConditionedCallGraph;
+  /** {@link graph} with each templated declaration's dispatch edges, which the
+   *  violation walks follow into a body. */
+  readonly dispatchGraph: ConditionedCallGraph;
+  /** What the CEL site judgement typed an expression as at `witness` — a site of
+   *  a declaration, or of a kind document's body — and the class of
+   *  configurations that answer holds over. */
+  readonly factsAt: (
+    at: { readonly declaration: ConditionedDeclaration; readonly unionKeys: Keys } | { readonly body: string },
+    witness: World,
+  ) => { readonly facts: readonly CelOccurrenceFacts[]; readonly condition: Condition } | undefined;
+  /** The definition whose body a forward view is an entry of. */
+  readonly bodyWriterOf: (view: ConditionedView) => ResourceManifest | undefined;
+  /** Every declaration of the union, where a contract names a shape. */
+  readonly declarations: DeclarationRequests;
+  readonly external: ExternalSchemaResolver;
   readonly union: ConditionedExpansion;
   readonly defs: DefinitionRegistry;
   readonly aliases: AliasResolver;
@@ -134,6 +161,8 @@ interface RegionWorld<T> extends GraphWorld<T> {
   flagParts<V>(held: T, render: (flags: ModuleCallFlags) => V): readonly { readonly held: T; readonly value: V }[];
   /** Where, within `held`, the expressions at `keys` of `declaration` read a time-varying value. */
   timeVarying(declaration: ConditionedDeclaration, keys: readonly (string | number)[], held: T): T;
+  /** `held` split by what the site judgement typed the expression at `at` as. */
+  factParts(at: Parameters<ZoneRegionInputs["factsAt"]>[0], held: T): readonly { readonly held: T; readonly facts: readonly RepeatFacts[] }[];
 }
 
 interface Found<T> {
@@ -150,9 +179,12 @@ export interface ZoneRegionTables {
 }
 
 export function zoneRegionFindings(inputs: ZoneRegionInputs): ZoneRegionTables {
-  const { graph, union, defs, aliases, aliasesByModule, rootModules, universe, moduleCallNames } = inputs;
+  const { graph, dispatchGraph, union, defs, aliases, aliasesByModule, rootModules, universe, moduleCallNames } = inputs;
   const { space } = union;
-  const resolveDef = definitionResolver(defs, aliases, aliasesByModule);
+  const bodyWrote = bodyWroteIn(graph, union);
+  const resolveDef = definitionResolver(defs, aliases, aliasesByModule, writtenByBodyIn(graph, bodyWrote));
+  const schemaOf = (definition: ResourceDefinition) => defs.effectiveSchemaOf(definition) as Record<string, any> | undefined;
+  const extendsResolver = registeredKinds(resolveDef);
   const resourceOf = (id: string): ResourceGraphNode => graph.node(id)!.node as ResourceGraphNode;
 
   // Every resource node, in the order a run's graph lists them: module scope,
@@ -201,12 +233,13 @@ export function zoneRegionFindings(inputs: ZoneRegionInputs): ZoneRegionTables {
   const viaText = (via: readonly Hop[], read: ChoiceDecider): string[] => via.map((hop) => hopText(hop, read));
   const stepHop = (step: HeldGraphNode): Hop => ({ step: step.id });
 
-  function regionsIn<T>(world: RegionWorld<T>): Region<T>[] {
+  function regionsIn<T>(world: RegionWorld<T>, graph: ConditionedCallGraph): Region<T>[] {
     const L = world.logic;
     const out: Region<T>[] = [];
     for (const node of resources) {
       const resource = node.node as ResourceGraphNode;
-      const schema = resolveDef(resource.kind, moduleOf(resource.manifest))?.schema as Record<string, any> | undefined;
+      const definition = resolveDef(resource.kind, moduleOf(resource.manifest), resource);
+      const schema = definition && schemaOf(definition);
       if (!schema) continue;
       const held = world.at(node);
       if (L.isFalse(held)) continue;
@@ -230,7 +263,7 @@ export function zoneRegionFindings(inputs: ZoneRegionInputs): ZoneRegionTables {
             }
           }
         }
-        const { contents, boundaries } = collect(world, entries);
+        const { contents, boundaries } = collect(world, graph, entries);
         out.push({ provider: node, slot, attributes: provides.attributes as Readonly<Record<string, string>>, contents, boundaries });
       }
     }
@@ -238,7 +271,7 @@ export function zoneRegionFindings(inputs: ZoneRegionInputs): ZoneRegionTables {
   }
 
   /** The walk down from a region's entries: each node at its first route. */
-  function collect<T>(world: RegionWorld<T>, entries: readonly Contained<T>[]): { contents: Contained<T>[]; boundaries: Boundary<T>[] } {
+  function collect<T>(world: RegionWorld<T>, graph: ConditionedCallGraph, entries: readonly Contained<T>[]): { contents: Contained<T>[]; boundaries: Boundary<T>[] } {
     const L = world.logic;
     const contents: Contained<T>[] = [];
     const boundaries: Boundary<T>[] = [];
@@ -315,26 +348,24 @@ export function zoneRegionFindings(inputs: ZoneRegionInputs): ZoneRegionTables {
     });
   }
 
-  /** The kind-level facts `DURABLE_CONTRACT_REQUIRED` reads, per kind and module:
+  /** The kind-level facts `DURABLE_CONTRACT_REQUIRED` reads, per definition:
    *  undefined where the kind declares a contract or resolves to no definition. */
-  const contractFreeKinds = new Map<string, { slot: string[] | undefined; takesOutputType: boolean } | undefined>();
-  const contractFreeKind = (kind: string, module: string | undefined) => {
-    const key = `${module ?? ""}\0${kind}`;
-    if (contractFreeKinds.has(key)) return contractFreeKinds.get(key);
-    const def = resolveDef(kind, module);
-    const resolveKind = (k: string, from?: { metadata?: unknown }) => resolveDef(k, (from?.metadata as { module?: string } | undefined)?.module);
+  const contractFreeKinds = new Map<ResourceDefinition | undefined, { slot: string[] | undefined; takesOutputType: boolean } | undefined>();
+  const contractFreeKind = (resource: ResourceGraphNode) => {
+    const def = resolveDef(resource.kind, moduleOf(resource.manifest), resource);
+    if (contractFreeKinds.has(def)) return contractFreeKinds.get(def);
     let facts: { slot: string[] | undefined; takesOutputType: boolean } | undefined;
     if (def) {
-      const declared = effectiveContractField(def, resolveKind, "outputType");
+      const declared = effectiveContractField(def, extendsResolver, "outputType");
       if (declared === undefined || declared === null) {
-        const authorSchema = effectiveAuthorSchema(def, resolveKind);
+        const authorSchema = effectiveAuthorSchema(def, extendsResolver);
         facts = {
           slot: valueDerivedSlot(authorSchema, "outputType"),
           takesOutputType: Boolean((authorSchema.properties as Record<string, unknown> | undefined)?.outputType),
         };
       }
     }
-    contractFreeKinds.set(key, facts);
+    contractFreeKinds.set(def, facts);
     return facts;
   };
 
@@ -386,14 +417,16 @@ export function zoneRegionFindings(inputs: ZoneRegionInputs): ZoneRegionTables {
       if (!L.isFalse(at)) reported.set(key, L.or(prior, at));
       return at;
     };
-    const violationsOf = new Map<string, Record<string, string>>();
-    const violations = (kind: string, module: string | undefined): Record<string, string> => {
-      const key = `${module ?? ""}\0${kind}`;
-      let known = violationsOf.get(key);
-      if (!known) violationsOf.set(key, (known = readViolatesZone(resolveDef(kind, module)?.schema as Record<string, any> | undefined)));
+    const violationsOf = new Map<ResourceDefinition | undefined, Record<string, string>>();
+    const violations = (resource: ResourceGraphNode): Record<string, string> => {
+      const definition = resolveDef(resource.kind, moduleOf(resource.manifest), resource);
+      let known = violationsOf.get(definition);
+      if (!known) violationsOf.set(definition, (known = kindViolations(definition, extendsResolver) as Record<string, string>));
       return known;
     };
     for (const attribute of ZONE_ATTRIBUTES.keys()) {
+      // The repeat check's, which a stable value or a guard discharges.
+      if (attribute === "repeated") continue;
       for (const region of regions) {
         const reason = region.attributes[attribute];
         if (typeof reason !== "string") continue;
@@ -430,7 +463,7 @@ export function zoneRegionFindings(inputs: ZoneRegionInputs): ZoneRegionTables {
           }
           if (node.node.type !== "resource") continue;
           const resource = node.node as ResourceGraphNode;
-          const rebuttal = violations(resource.kind, moduleOf(resource.manifest))[attribute];
+          const rebuttal = violations(resource)[attribute];
           if (!rebuttal || !owned(resource.manifest, rootModules)) continue;
           const at = once(`${region.provider.id}\0${region.slot}\0${contained.id}\0${attribute}`, contained.held);
           if (L.isFalse(at)) continue;
@@ -456,6 +489,70 @@ export function zoneRegionFindings(inputs: ZoneRegionInputs): ZoneRegionTables {
       }
     }
     return found;
+  }
+
+  const scope = repeatScope(
+    {
+      resolveDef,
+      schemaOf,
+      declarations: inputs.declarations,
+      external: inputs.external,
+      varies: (id) => defs.isWithheldShape(id),
+      moduleCallNames,
+      reportModules: rootModules,
+    },
+    (node, keys) => {
+      const held = node as HeldGraphNode;
+      return bodyWrote(held, keys) ? inputs.bodyWriterOf(held.declaration as ConditionedView) : undefined;
+    },
+  );
+
+  /** The calls that are not safe to repeat, inside anything that repeats them. */
+  function repeatsIn<T>(world: RegionWorld<T>): Found<T>[] {
+    const held = (node: RepeatNode) => node as HeldGraphNode;
+    const beneath = (keys: Keys, node: HeldGraphNode | undefined): Keys => keys.slice(node?.keys.length ?? 0);
+    const read: RepeatWorld<T> = {
+      logic: world.logic,
+      resources,
+      node: (id) => dispatchGraph.node(id),
+      at: (node) => world.at(held(node)),
+      stepsOf: (id) => dispatchGraph.stepsOf(id),
+      ownerOf: (step) => dispatchGraph.node(held(step).owner!)!,
+      edgesFrom: (id) => dispatchGraph.edgesFrom(id),
+      targets: (edge) => world.targets(edge as HeldGraphEdge),
+      valueOf: (node) => rawAt(held(node), held(node).keys),
+      keysOf: (edge) => beneath((edge as HeldGraphEdge).keys, dispatchGraph.node((edge as HeldGraphEdge).from)),
+      placeOf: (node) => (node.node.type === "step" ? beneath(held(node).keys, dispatchGraph.node(held(node).owner!)) : []),
+      open: (value, at) => writings(world, value, at),
+      facts: (source, keys, at) => {
+        if ("document" in source) {
+          const { kind, metadata } = source.document;
+          return world.factParts({ body: celSiteId(kind, metadata?.name, (metadata as { source?: unknown } | undefined)?.source, pathText(keys)) }, at);
+        }
+        const node = held(source.node);
+        return world.factParts({ declaration: node.declaration, unionKeys: [...node.keys, ...keys] }, at);
+      },
+      flagParts: (at, render) => world.flagParts(at, render),
+    };
+    return repeatFindings(read, scope).map((finding) => ({
+      held: finding.held,
+      render: (decide) => {
+        const absolute = (id: string, keys: Keys): Keys => [...dispatchGraph.node(id)!.keys, ...keys];
+        const pathOf = (id: string, keys: Keys) => dispatchGraph.relativePathBy(id, absolute(id, keys), decide);
+        return aboutDeclaration(
+          repeatDiagnostic(
+            dispatchGraph.identityBy(finding.node, decide),
+            finding.message({
+              kindOf: (id) => printedKindOf(dispatchGraph.identityBy(id, decide).manifest),
+              labelled: (id) => repeatLabel(dispatchGraph.identityBy(id, decide)),
+              pathOf,
+            }),
+            finding.keys && pathOf(finding.node, finding.keys),
+          ),
+          finding.node,
+        );
+      },
+    }));
   }
 
   function durableIn<T>(world: RegionWorld<T>, regions: readonly Region<T>[]): Found<T>[] {
@@ -499,7 +596,7 @@ export function zoneRegionFindings(inputs: ZoneRegionInputs): ZoneRegionTables {
             const targetNode = graph.node(target.to);
             if (!targetNode || targetNode.node.type !== "resource") continue;
             const resource = targetNode.node as ResourceGraphNode;
-            const kind = contractFreeKind(resource.kind, moduleOf(resource.manifest));
+            const kind = contractFreeKind(resource);
             if (!kind) continue;
             const owner = node.owner !== undefined ? graph.node(node.owner) : undefined;
             const manifest = owner?.node.type === "resource" ? (owner.node as ResourceGraphNode).manifest : resource.manifest;
@@ -540,7 +637,7 @@ export function zoneRegionFindings(inputs: ZoneRegionInputs): ZoneRegionTables {
             const targetNode = graph.node(target.to);
             if (!targetNode || targetNode.node.type !== "resource") continue;
             const resource = targetNode.node as ResourceGraphNode;
-            const kindOutput = (resolveDef(resource.kind, moduleOf(resource.manifest)) as Record<string, unknown> | undefined)?.outputType;
+            const kindOutput = (resolveDef(resource.kind, moduleOf(resource.manifest), resource) as Record<string, unknown> | undefined)?.outputType;
             const owner = node.owner !== undefined ? graph.node(node.owner) : undefined;
             const manifest = owner?.node.type === "resource" ? (owner.node as ResourceGraphNode).manifest : resource.manifest;
             if (!owned(manifest, rootModules)) continue;
@@ -612,7 +709,7 @@ export function zoneRegionFindings(inputs: ZoneRegionInputs): ZoneRegionTables {
   }
 
   const conditionWorld: RegionWorld<Condition> = {
-    ...graph.conditionWorld(),
+    ...dispatchGraph.conditionWorld(),
     option: (option) => option.condition,
     // Split only where what is rendered reads a condition differently.
     flagParts: (held, render) =>
@@ -637,9 +734,28 @@ export function zoneRegionFindings(inputs: ZoneRegionInputs): ZoneRegionTables {
       }
       return varying;
     },
+    factParts: (at, held) => {
+      const parts: { held: Condition; facts: readonly RepeatFacts[] }[] = [];
+      let remaining = space.and(held, universe);
+      while (remaining !== FALSE) {
+        const assignment = space.firstAssignment(remaining);
+        const answer = assignment && inputs.factsAt(at, World.key(assignment));
+        const within = answer ? space.and(remaining, answer.condition) : FALSE;
+        if (!answer || within === FALSE) {
+          parts.push({ held: remaining, facts: [] });
+          break;
+        }
+        parts.push({ held: within, facts: answer.facts });
+        remaining = space.and(remaining, space.not(answer.condition));
+      }
+      return parts;
+    },
   };
-  const regions = regionsIn(conditionWorld);
-  const violations = violationsIn(conditionWorld, regions);
+  const regions = regionsIn(conditionWorld, graph);
+  const violations = [
+    ...violationsIn(conditionWorld, dispatchGraph === graph ? regions : regionsIn(conditionWorld, dispatchGraph)),
+    ...repeatsIn(conditionWorld),
+  ];
   const durable = durableIn(conditionWorld, regions);
 
   // Each branch no configuration takes, walked once.
@@ -651,12 +767,13 @@ export function zoneRegionFindings(inputs: ZoneRegionInputs): ZoneRegionTables {
       taken: (option) => takenAt(space, option.condition, option.path, witness.assignment, witness.forcing),
     };
     const world: RegionWorld<boolean> = {
-      ...graph.witnessWorld(witness),
+      ...dispatchGraph.witnessWorld(witness),
       option: (option) => takenAt(space, option.condition, option.path, witness.assignment, witness.forcing),
       flagParts: (held, render) => (held ? [{ held: true, value: render((flags ??= inputs.flagsIn(read))) }] : []),
       timeVarying: (declaration, keys, held) => held && inputs.timeVaryingAt?.(declaration, keys, witness)?.timeVarying === true,
+      factParts: (at, held) => (held ? [{ held, facts: inputs.factsAt(at, witness)?.facts ?? [] }] : []),
     };
-    return [branch, { world, regions: regionsIn(world) }] as const;
+    return [branch, { world, regions: regionsIn(world, graph) }] as const;
   }));
   const table = (
     pass: "zoneViolations" | "durableRegions",
@@ -670,7 +787,10 @@ export function zoneRegionFindings(inputs: ZoneRegionInputs): ZoneRegionTables {
     }),
   });
   return {
-    violations: table("zoneViolations", violations, (world, regions) => violationsIn(world, regions)),
+    violations: table("zoneViolations", violations, (world, regions) => [
+      ...violationsIn(world, dispatchGraph === graph ? regions : regionsIn(world, dispatchGraph)),
+      ...repeatsIn(world),
+    ]),
     durable: table("durableRegions", durable, (world, regions) => durableIn(world, regions)),
   };
 }

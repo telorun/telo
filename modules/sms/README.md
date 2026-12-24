@@ -11,8 +11,8 @@ delivers.
   `{ to, from?, text }`, `to` and `from` being E.164 numbers (`+15551234567`);
   output `{ messageId, status }`, `status` being `sent` or `queued`. Its
   `throws:` ceiling is `ERR_SMS_REJECTED` (the message, sender, recipient or
-  credentials refused) and `ERR_SMS_UNAVAILABLE` (unreachable, timed out, failed
-  on its side, or refused temporarily).
+  credentials refused), `ERR_SMS_NOT_SENT` (certainly not sent, for a reason that
+  may pass) and `ERR_SMS_UNAVAILABLE` (it may have been sent).
 - **`Sms.Capture`** — records each message in memory and answers a fresh message
   id with status `sent`. For tests and development.
 - **`Sms.CaptureRead`** — invocable over one capture (`capture: !ref …`). Input
@@ -22,6 +22,10 @@ delivers.
 The contract, how failures are classified and how to test with the capture pair:
 [docs/transports.md](docs/transports.md). A provider ships as its
 own module extending `Sms.Transport`.
+
+## Repeating a send
+
+A plain `retry:` on the step that sends repeats it only after `ERR_SMS_NOT_SENT`, when nothing went out; any other failure ends the retry. Where more than the send runs again — a retry around a sequence or on a queue worker, a redelivery, a durable re-run — `telo check` asks for a guard (`Idempotency.Once` with a stable key) around it. See [docs/transports.md](docs/transports.md#repeating-a-send).
 
 ## Shapes
 

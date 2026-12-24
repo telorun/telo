@@ -179,6 +179,8 @@ export async function sendOpenAi(
         headers: { "content-type": call.contentType ?? "application/json" },
         body: call.body,
         responseType: call.stream ? "stream" : "text",
+        // A repeated call costs tokens and changes nothing else.
+        idempotent: true,
       },
       ctx,
     );

@@ -10,7 +10,7 @@ it("lists every operation kind of the manifest, `journaled` exactly where the ki
     .filter((document) => document.includes("extends: Self.HostOperation"))
     .map((document) => ({
       kind: /^ {2}name: (\w+)$/m.exec(document)![1]!,
-      journaled: document.includes('replay: { $ref: "telo://Self/StepReplay" }'),
+      journaled: document.includes('replay: { $ref: "telo://Self/StepReplay"'),
     }))
     // What opens a session, or ends one, is no operation of an open one.
     .filter(({ kind }) => !["OpenSession", "CloseSession", "RenderPage"].includes(kind));

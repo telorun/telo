@@ -11,7 +11,7 @@ metadata:
     contract every provider implements. Tells a refused message apart from an
     unreachable or failing service, and includes an in-memory capture transport
     that records each message so tests can read it back.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.100.0" }
     reason: "The `throws:` ceiling on a `Telo.Abstract` that every transport falls within, which a kernel before 0.100.0 does not enforce."
@@ -66,8 +66,8 @@ metadata:
   description: >-
     Sends one text message to one phone number, from an optional sender number.
     Returns the provider's message id and whether the message was already sent or
-    only queued for sending. A refused message and an unreachable or failing
-    service are distinct errors.
+    only queued for sending. A refused message, one that was certainly not sent and
+    one whose outcome is unknown are distinct errors.
 extends: Telo.Operation
 throws:
   codes:
@@ -75,13 +75,25 @@ throws:
       description: >-
         The provider refused the message, its sender, its recipient or the
         credentials. Sending the same message again is unlikely to succeed.
+    ERR_SMS_NOT_SENT:
+      retryable: true
+      description: >-
+        Nothing was sent, for a reason that may pass: the service could not be
+        reached, or refused temporarily before accepting the message. Thrown only
+        when that is certain.
     ERR_SMS_UNAVAILABLE:
       description: >-
-        The transport could not be reached, timed out, or failed on its own side,
-        including a temporary refusal or a rate limit. The same message may succeed
-        if retried.
+        The service timed out, dropped the connection or failed after the message may
+        have been handed over. Whether it was sent is unknown, so sending it again may
+        deliver it twice.
 inputType: !ref Message
 outputType: !ref SendResult
+schema:
+  type: object
+  x-telo-violates-zone:
+    repeated: >-
+      a text message already accepted cannot be taken back, so a repeat sends it
+      to the recipient a second time
 ---
 kind: Telo.Definition
 metadata:

@@ -40,7 +40,7 @@ Both the path and each pattern are first brought to one spelling (RFC 9309 secti
 | 2xx | `available`, the body parsed |
 | 4xx | `unavailable` |
 | 5xx, any other status | `unreachable` |
-| connection, DNS, TLS, proxy or timeout failure | `unreachable` |
+| connection (refused or lost), DNS, TLS, proxy or timeout failure | `unreachable` |
 | more than five redirects (RFC 9309 §2.3.1.2) | `unavailable` |
 | a redirect to a URL that is not an http or https address | `unreachable` |
 

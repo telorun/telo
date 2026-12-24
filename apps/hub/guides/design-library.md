@@ -8,8 +8,7 @@ module's directory is private to it and ships in its artifact.
 The exact schema of every kind and each module's `imports:` line (version and
 integrity pin) come from the [hub](https://hub.telo.run) (`get_kinds`);
 snippets write `<ref>@<version>#<pin>`. A `Telo.*` kind and every schema
-fragment is built in — import nothing; `get_kinds` returns it with no import line, at the
-telo version you pass as `telo`. Never write a `JS.Script`: compose a kind
+fragment is built in: import nothing; `get_kinds` returns it at the `telo` you pass. Never write a `JS.Script`: compose a kind
 from existing kinds, specialize one, or give new runtime behaviour a
 controller in a module of its own.
 
@@ -22,27 +21,22 @@ controller in a module of its own.
   reads no environment (an `env:` key in a library is
   `LIBRARY_ENV_KEY_REJECTED`) and is given every value by whoever imports it.
 
-Keep behaviour in libraries and the application thin wiring, so a library's
-test exercises what the application runs.
+Keep behaviour in libraries and the application thin wiring.
 
-A **starter** is a manifest copied once into a workspace, then the
-user's; a **blueprint** a whole-application library, updated by bumping
-the import; a **template** only a definition's body (below).
+A **starter** is a manifest copied once into a workspace, then the user's;
+a **blueprint** a whole-application library, updated by bumping the import;
+a **template** only a definition's body (below).
 
 `include:` splits a long file into partials: one scope, no contract. A
 library is for what should be reusable, configurable or opaque.
 
 ## What to export
 
-- **`exports.resources` — ready-made instances.** "Here is a configured
-  thing; use it." Importers write `!ref <Alias>.<name>` and read
+- **`exports.resources` — ready-made instances.** Importers write `!ref <Alias>.<name>` and read
   `resources.<Alias>.<name>.<field>`. Entries are plain names.
-- **`exports.kinds` — types the importer instantiates.** "Here is a kind;
-  declare your own." Importers write `kind: <Alias>.<Kind>`.
+- **`exports.kinds` — types the importer instantiates.** Importers write `kind: <Alias>.<Kind>`.
 - **A named shape** is exported in `exports.resources`, used as
   `$ref: "telo:<Alias>/<Shape>"`.
-
-Choose by who configures it:
 
 | Situation | Export |
 | --- | --- |
@@ -68,8 +62,7 @@ order, booted as `targets: [!ref <Alias>.stack]`. When the importer's config
 shapes the composition and it needs nothing back, export a kind whose body
 `targets:` its entries.
 
-**Singletons.** Inside the library, your own kinds are `Self.<Kind>` (`Self`
-resolves every kind the library declares, exported or not). Declare the one
+**Singletons.** Inside the library, your own kinds, exported or not, are `Self.<Kind>`. Declare the one
 instance as `kind: Self.<Kind>`, export the instance and withhold the kind:
 importers can use it but cannot construct another.
 
@@ -102,14 +95,14 @@ value:
 Both lists also take `<Alias>.<name>` to re-export what an import of yours
 owns, keeping the owner's identity through every hop. A name is exported
 once per list (`EXPORT_KIND_DUPLICATE` / `EXPORT_RESOURCE_DUPLICATE`).
-Without an `exports` block nothing is gated — always write one.
+Without `exports` nothing is gated: always write one.
 
 ## Announcing events
 
-A library telling its importers something happened emits a business event
-instead of writing the reaction itself. Import `domain-events` as `Domain`,
-declare a `Domain.Event` (a named shape: the payload's schema), export it in
-`exports.resources`, and emit it with the payload as `inputs`.
+A library tells importers something happened with a business event. Import
+`domain-events` as `Domain`, declare a `Domain.Event` (a named shape: the
+payload's schema), export it in `exports.resources`, emit it with the payload
+as `inputs`.
 
 ```yaml
 exports:
@@ -144,9 +137,8 @@ inputs:
 
 Handlers run inside the emitter's call and join its transaction: a failing
 handler rolls the library's writes back, and the emit fails with
-`ERR_DOMAIN_EVENT_HANDLER_FAILED` (`data: { event, handler }`). Say so in
-your docs. Keep external I/O out of handlers; after-commit work is an outbox
-enqueue. Never declare a handler in a `with:` scope. Generic over a store?
+`ERR_DOMAIN_EVENT_HANDLER_FAILED` (`data: { event, handler }`). Keep external
+I/O out of handlers; after-commit work is an outbox enqueue. Never declare a handler in a `with:` scope. Generic over a store?
 Key your zone on it; its kind enlists the connection
 (`x-telo-zone-enlists: /connection`), so handlers' writes join it.
 
@@ -155,6 +147,17 @@ needs it `lifecycle: shared`, or each import has its own event.
 The implementing kind announces from its template body (an inline
 `Domain.Emit` at its controller's `use: call` slot), so the application wires
 no emit. `telo check` warns at a handler no emit names.
+
+## Calls not safe to repeat
+
+A kind whose repeat has a second effect (a send, a charge) declares
+`x-telo-violates-zone: { repeated: <reason> }` at its schema root, so `telo check`
+refuses it under a retry, a queue consumer or a durable body. On `inputType`, mark
+the provider's key `x-telo-idempotent-input: true`, a safe value
+`{ enum: [GET], defaultAt: /method }` (every fallback field).
+Mark a `throws` code `retryable: true` only when nothing took effect: a plain
+`retry:` on the call then repeats just it.
+A slot that may re-run provides the zone `repeated`.
 
 ## Making a kind
 
@@ -245,17 +248,12 @@ result:
   member of its instance.
 - **A forwarded value is checked as the entry's own field**, against the
   entry kind's schema, reference slots and CEL contexts, and reported on the
-  importer's own line. So your `schema:` declares only what your kind adds —
-  titles, required fields — and does not restate the entry's constraints or
-  context blocks; it keeps every **reference slot** (`x-telo-ref`) beneath a
+  importer's own line. So your `schema:` declares only what your kind adds, never
+  the entry's constraints or context blocks; it keeps every **reference slot** (`x-telo-ref`) beneath a
   forwarded value, so the reference resolves where the importer wrote it. A contradiction is `TEMPLATE_FORWARD_INCOMPATIBLE`.
-- **Starting several things.** A service or task kind that starts more
-  than one entry lists them in `targets: [!ref migrate, !ref server]`, started in
-  order, instead of `run:`. Never both, and never on an operation, provider
-  or mount kind.
-- `provide:` reads its target — invoked (with `inputs:` when written) or, for
-  a provider target, read through its own `provide()`; a provider target
-  takes no `inputs:`.
+- **Starting several things.** A service or task kind (no other) lists them in
+  `targets: [!ref migrate, !ref server]`, started in order, never beside `run:`.
+- `provide:` invokes its target with `inputs:`; a provider target takes none.
 
 ### Inheritance — one kind, specialized
 

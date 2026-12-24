@@ -23,10 +23,15 @@ any other status it accepts. Config:
 | `from` | — | The sender of every message naming none, a Twilio number of the account in E.164 form. Required. |
 | `baseUrl` | `https://api.twilio.com` | Where the API is reached, without a trailing slash. |
 
-A 4xx answer other than 408 and 429 is `ERR_SMS_REJECTED`; 408, 429, any other
-answer that is not a 2xx, a 2xx without a message SID, and a request that never
-got an answer are `ERR_SMS_UNAVAILABLE`. The error message carries Twilio's own
-error code and explanation.
+A rate limit (429) and an API that could not be reached are `ERR_SMS_NOT_SENT`.
+A 408, a 5xx, a 2xx without a message SID, a timeout and a connection lost after
+the request was sent are `ERR_SMS_UNAVAILABLE`: the message may have gone out.
+Any other 4xx is `ERR_SMS_REJECTED`. The error message carries Twilio's own error
+code and explanation.
+
+## Repeating a send
+
+A `retry:` on the sending step repeats a message only after `ERR_SMS_NOT_SENT`; every other failure ends it. Twilio takes no idempotency key, so a send whose outcome is unknown is never repeated, and one in a handler that may be redelivered needs a guard (`Idempotency.Once` with a stable key).
 
 ## One import
 
@@ -64,4 +69,4 @@ provider in the same shape: [docs/providers.md](docs/providers.md).
 
 ## Tests
 
-`tests/send.yaml` runs against a local stand-in for Twilio and needs no account.
+The tests run against local stand-ins for Twilio and need no account.

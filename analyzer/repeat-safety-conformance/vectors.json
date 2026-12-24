@@ -1,0 +1,403 @@
+{
+  "attributes": [
+    { "name": "atomic", "requires": ["noSuspend"] },
+    { "name": "idempotent", "requires": [] },
+    { "name": "noSuspend", "requires": [] },
+    { "name": "repeated", "requires": [] },
+    { "name": "replayed", "requires": ["repeated"] }
+  ],
+  "provisions": [
+    {
+      "id": "complete/replayed-with-repeated",
+      "provides": { "replayed": "every step's outcome is recorded", "repeated": "the step in flight at a crash runs again" },
+      "missing": []
+    },
+    {
+      "id": "complete/repeated-alone",
+      "provides": { "repeated": "a lapsed lease hands the message to another worker" },
+      "missing": []
+    },
+    {
+      "id": "complete/idempotent-and-repeated",
+      "provides": { "idempotent": "the outcome is written with the work", "repeated": "the work runs again after a crash" },
+      "missing": []
+    },
+    {
+      "id": "incomplete/replayed-alone",
+      "provides": { "replayed": "every step's outcome is recorded" },
+      "missing": [{ "attribute": "replayed", "requires": "repeated" }]
+    },
+    {
+      "id": "incomplete/two-attributes",
+      "provides": { "atomic": "a rollback discards the writes", "replayed": "every step's outcome is recorded" },
+      "missing": [
+        { "attribute": "atomic", "requires": "noSuspend" },
+        { "attribute": "replayed", "requires": "repeated" }
+      ]
+    }
+  ],
+  "violations": [
+    {
+      "id": "own/declared",
+      "kinds": [
+        { "kind": "Telo.Definition", "metadata": { "name": "Post", "module": "Acme" }, "extends": "Telo.Operation", "schema": { "type": "object", "x-telo-violates-zone": { "repeated": "a message already accepted cannot be taken back" } } }
+      ],
+      "read": "Acme.Post",
+      "violates": { "repeated": "a message already accepted cannot be taken back" }
+    },
+    {
+      "id": "own/none",
+      "kinds": [
+        { "kind": "Telo.Definition", "metadata": { "name": "Lookup", "module": "Acme" }, "extends": "Telo.Operation", "schema": { "type": "object" } }
+      ],
+      "read": "Acme.Lookup",
+      "violates": {}
+    },
+    {
+      "id": "own/unknown-attribute-and-a-value-that-is-no-reason-are-dropped",
+      "kinds": [
+        { "kind": "Telo.Definition", "metadata": { "name": "Post", "module": "Acme" }, "extends": "Telo.Operation", "schema": { "type": "object", "x-telo-violates-zone": { "repeats": "no such attribute", "noSuspend": true, "atomic": "", "repeated": "kept" } } }
+      ],
+      "read": "Acme.Post",
+      "violates": { "repeated": "kept" }
+    },
+    {
+      "id": "inherited/from-an-abstract",
+      "kinds": [
+        { "kind": "Telo.Abstract", "metadata": { "name": "Transport", "module": "Acme" }, "extends": "Telo.Operation", "schema": { "type": "object", "x-telo-violates-zone": { "repeated": "a message already accepted cannot be taken back" } } },
+        { "kind": "Telo.Definition", "metadata": { "name": "Post", "module": "Acme" }, "extends": "Acme.Transport", "schema": { "type": "object", "properties": { "host": { "type": "string" } } } }
+      ],
+      "read": "Acme.Post",
+      "violates": { "repeated": "a message already accepted cannot be taken back" }
+    },
+    {
+      "id": "inherited/through-a-base-mapping",
+      "kinds": [
+        { "kind": "Telo.Definition", "metadata": { "name": "Await", "module": "Acme" }, "extends": "Telo.Operation", "schema": { "type": "object", "properties": { "topic": { "type": "string" } }, "x-telo-violates-zone": { "noSuspend": "this waits for a delivery days away" } } },
+        { "kind": "Telo.Definition", "metadata": { "name": "Approval", "module": "Desk" }, "extends": "Acme.Await", "schema": { "type": "object", "properties": { "desk": { "type": "string" } } }, "base": { "topic": "approvals" } }
+      ],
+      "read": "Desk.Approval",
+      "violates": { "noSuspend": "this waits for a delivery days away" }
+    },
+    {
+      "id": "inherited/union-of-every-level",
+      "kinds": [
+        { "kind": "Telo.Abstract", "metadata": { "name": "Transport", "module": "Acme" }, "extends": "Telo.Operation", "schema": { "type": "object", "x-telo-violates-zone": { "repeated": "a message already accepted cannot be taken back" } } },
+        { "kind": "Telo.Definition", "metadata": { "name": "Post", "module": "Acme" }, "extends": "Acme.Transport", "schema": { "type": "object", "x-telo-violates-zone": { "atomic": "a sent message is not rolled back" } } },
+        { "kind": "Telo.Definition", "metadata": { "name": "SlowPost", "module": "Acme" }, "extends": "Acme.Post", "schema": { "type": "object", "x-telo-violates-zone": { "noSuspend": "this waits for an operator" } } }
+      ],
+      "read": "Acme.SlowPost",
+      "violates": {
+        "atomic": "a sent message is not rolled back",
+        "noSuspend": "this waits for an operator",
+        "repeated": "a message already accepted cannot be taken back"
+      }
+    },
+    {
+      "id": "inherited/the-nearest-reason-wins",
+      "kinds": [
+        { "kind": "Telo.Abstract", "metadata": { "name": "Transport", "module": "Acme" }, "extends": "Telo.Operation", "schema": { "type": "object", "x-telo-violates-zone": { "repeated": "a message already accepted cannot be taken back" } } },
+        { "kind": "Telo.Definition", "metadata": { "name": "Post", "module": "Acme" }, "extends": "Acme.Transport", "schema": { "type": "object", "x-telo-violates-zone": { "repeated": "a letter already posted cannot be taken back" } } }
+      ],
+      "read": "Acme.Post",
+      "violates": { "repeated": "a letter already posted cannot be taken back" }
+    },
+    {
+      "id": "inherited/an-empty-declaration-drops-nothing",
+      "kinds": [
+        { "kind": "Telo.Abstract", "metadata": { "name": "Transport", "module": "Acme" }, "extends": "Telo.Operation", "schema": { "type": "object", "x-telo-violates-zone": { "repeated": "a message already accepted cannot be taken back" } } },
+        { "kind": "Telo.Definition", "metadata": { "name": "Post", "module": "Acme" }, "extends": "Acme.Transport", "schema": { "type": "object", "x-telo-violates-zone": {} } }
+      ],
+      "read": "Acme.Post",
+      "violates": { "repeated": "a message already accepted cannot be taken back" }
+    }
+  ],
+  "marks": [
+    {
+      "id": "read/any-value",
+      "contract": { "type": "object", "properties": { "requestKey": { "type": "string", "x-telo-idempotent-input": true }, "body": {} } },
+      "inputs": [{ "member": "requestKey", "mark": {} }],
+      "problems": []
+    },
+    {
+      "id": "read/listed-literals",
+      "contract": { "type": "object", "properties": { "verb": { "type": "string", "x-telo-idempotent-input": { "enum": ["READ", "REPLACE"] } }, "lookup": { "type": "boolean", "x-telo-idempotent-input": { "enum": [true] } } } },
+      "inputs": [
+        { "member": "verb", "mark": { "values": ["READ", "REPLACE"] } },
+        { "member": "lookup", "mark": { "values": [true] } }
+      ],
+      "problems": []
+    },
+    {
+      "id": "read/default-at",
+      "contract": { "type": "object", "properties": { "verb": { "type": "string", "x-telo-idempotent-input": { "enum": ["READ"], "defaultAt": "/a~1b/verb" } } } },
+      "inputs": [{ "member": "verb", "mark": { "values": ["READ"], "defaultAt": [["a/b", "verb"]] } }],
+      "problems": []
+    },
+    {
+      "id": "read/default-at-one-place-in-a-list",
+      "contract": { "type": "object", "properties": { "verb": { "type": "string", "x-telo-idempotent-input": { "enum": ["READ"], "defaultAt": ["/a~1b/verb"] } } } },
+      "inputs": [{ "member": "verb", "mark": { "values": ["READ"], "defaultAt": [["a/b", "verb"]] } }],
+      "problems": []
+    },
+    {
+      "id": "read/default-at-several-places-in-order",
+      "contract": { "type": "object", "properties": { "verb": { "type": "string", "x-telo-idempotent-input": { "enum": ["READ"], "defaultAt": ["/defaults/verb", "/verb"] } } } },
+      "inputs": [{ "member": "verb", "mark": { "values": ["READ"], "defaultAt": [["defaults", "verb"], ["verb"]] } }],
+      "problems": []
+    },
+    {
+      "id": "read/a-default-of-the-members-own",
+      "contract": { "type": "object", "properties": { "verb": { "type": "string", "default": "READ", "x-telo-idempotent-input": { "enum": ["READ"] } } } },
+      "inputs": [{ "member": "verb", "mark": { "values": ["READ"] } }],
+      "problems": []
+    },
+    {
+      "id": "read/list-item",
+      "contract": { "type": "object", "properties": { "messages": { "type": "array", "items": { "type": "object", "properties": { "id": { "type": "string", "x-telo-idempotent-input": true }, "body": {} } } } } },
+      "inputs": [{ "member": "messages", "item": "id", "mark": {} }],
+      "problems": []
+    },
+    {
+      "id": "read/through-a-local-reference-and-allOf",
+      "contract": {
+        "type": "object",
+        "$defs": { "Key": { "type": "string", "x-telo-idempotent-input": true } },
+        "allOf": [{ "properties": { "requestKey": { "$ref": "#/$defs/Key" } } }]
+      },
+      "inputs": [{ "member": "requestKey", "mark": {} }],
+      "problems": []
+    },
+    {
+      "id": "read/nothing-below-the-first-level-or-in-a-union-branch",
+      "contract": {
+        "type": "object",
+        "properties": {
+          "options": { "type": "object", "properties": { "requestKey": { "type": "string", "x-telo-idempotent-input": true } } },
+          "either": { "anyOf": [{ "type": "string", "x-telo-idempotent-input": true }, { "type": "integer" }] }
+        }
+      },
+      "inputs": [],
+      "problems": []
+    },
+    {
+      "id": "refused/not-a-mark",
+      "contract": { "type": "object", "properties": { "a": { "x-telo-idempotent-input": false }, "b": { "x-telo-idempotent-input": "READ" }, "c": { "x-telo-idempotent-input": ["READ"] } } },
+      "inputs": [],
+      "problems": [
+        { "path": "inputType.properties.a.x-telo-idempotent-input", "message": "'inputType.properties.a.x-telo-idempotent-input' marks nothing: `x-telo-idempotent-input` is `true` or `{ enum, defaultAt? }`." },
+        { "path": "inputType.properties.b.x-telo-idempotent-input", "message": "'inputType.properties.b.x-telo-idempotent-input' marks nothing: `x-telo-idempotent-input` is `true` or `{ enum, defaultAt? }`." },
+        { "path": "inputType.properties.c.x-telo-idempotent-input", "message": "'inputType.properties.c.x-telo-idempotent-input' marks nothing: `x-telo-idempotent-input` is `true` or `{ enum, defaultAt? }`." }
+      ]
+    },
+    {
+      "id": "refused/enum",
+      "contract": { "type": "object", "properties": { "a": { "x-telo-idempotent-input": {} }, "b": { "x-telo-idempotent-input": { "enum": "READ" } }, "c": { "x-telo-idempotent-input": { "enum": [] } }, "d": { "x-telo-idempotent-input": { "enum": ["READ", null] } }, "e": { "x-telo-idempotent-input": { "enum": ["READ"], "values": ["READ"] } } } },
+      "inputs": [],
+      "problems": [
+        { "path": "inputType.properties.a.x-telo-idempotent-input", "message": "'inputType.properties.a.x-telo-idempotent-input' declares no 'enum': `x-telo-idempotent-input` is `true` or `{ enum, defaultAt? }`." },
+        { "path": "inputType.properties.b.x-telo-idempotent-input", "message": "'inputType.properties.b.x-telo-idempotent-input' has an 'enum' that is not a list: `x-telo-idempotent-input` is `true` or `{ enum, defaultAt? }`." },
+        { "path": "inputType.properties.c.x-telo-idempotent-input", "message": "'inputType.properties.c.x-telo-idempotent-input' has an empty 'enum', which no value satisfies: `x-telo-idempotent-input` is `true` or `{ enum, defaultAt? }`." },
+        { "path": "inputType.properties.d.x-telo-idempotent-input", "message": "'inputType.properties.d.x-telo-idempotent-input' has an 'enum' holding something other than strings, numbers and booleans: `x-telo-idempotent-input` is `true` or `{ enum, defaultAt? }`." },
+        { "path": "inputType.properties.e.x-telo-idempotent-input", "message": "'inputType.properties.e.x-telo-idempotent-input' declares 'values', which it does not take: `x-telo-idempotent-input` is `true` or `{ enum, defaultAt? }`." }
+      ]
+    },
+    {
+      "id": "refused/default-at",
+      "contract": { "type": "object", "properties": { "a": { "x-telo-idempotent-input": { "enum": ["READ"], "defaultAt": "verb" } }, "b": { "x-telo-idempotent-input": { "enum": ["READ"], "defaultAt": "" } }, "c": { "x-telo-idempotent-input": { "enum": ["READ"], "defaultAt": ["/verb", "defaults"] } }, "d": { "x-telo-idempotent-input": { "enum": ["READ"], "defaultAt": [] } }, "e": { "x-telo-idempotent-input": { "enum": ["READ"], "defaultAt": ["/verb", "/defaults/verb", "/verb"] } }, "f": { "x-telo-idempotent-input": { "enum": ["READ"], "defaultAt": [["/verb"]] } } } },
+      "inputs": [],
+      "problems": [
+        { "path": "inputType.properties.a.x-telo-idempotent-input", "message": "'inputType.properties.a.x-telo-idempotent-input' has a 'defaultAt' that is no JSON Pointer naming a member of the resource ('/defaults/verb'), nor a list of them: `x-telo-idempotent-input` is `true` or `{ enum, defaultAt? }`." },
+        { "path": "inputType.properties.b.x-telo-idempotent-input", "message": "'inputType.properties.b.x-telo-idempotent-input' has a 'defaultAt' that is no JSON Pointer naming a member of the resource ('/defaults/verb'), nor a list of them: `x-telo-idempotent-input` is `true` or `{ enum, defaultAt? }`." },
+        { "path": "inputType.properties.c.x-telo-idempotent-input", "message": "'inputType.properties.c.x-telo-idempotent-input' has a 'defaultAt' that is no JSON Pointer naming a member of the resource ('/defaults/verb'), nor a list of them: `x-telo-idempotent-input` is `true` or `{ enum, defaultAt? }`." },
+        { "path": "inputType.properties.d.x-telo-idempotent-input", "message": "'inputType.properties.d.x-telo-idempotent-input' has an empty 'defaultAt', which names no place: `x-telo-idempotent-input` is `true` or `{ enum, defaultAt? }`." },
+        { "path": "inputType.properties.e.x-telo-idempotent-input", "message": "'inputType.properties.e.x-telo-idempotent-input' names '/verb' twice in its 'defaultAt': `x-telo-idempotent-input` is `true` or `{ enum, defaultAt? }`." },
+        { "path": "inputType.properties.f.x-telo-idempotent-input", "message": "'inputType.properties.f.x-telo-idempotent-input' has a 'defaultAt' that is no JSON Pointer naming a member of the resource ('/defaults/verb'), nor a list of them: `x-telo-idempotent-input` is `true` or `{ enum, defaultAt? }`." }
+      ]
+    },
+    {
+      "id": "refused/default-at-beside-a-default-of-the-members-own",
+      "contract": { "type": "object", "properties": { "verb": { "type": "string", "default": "READ", "x-telo-idempotent-input": { "enum": ["READ"], "defaultAt": "/verb" } } } },
+      "inputs": [{ "member": "verb", "mark": { "values": ["READ"], "defaultAt": [["verb"]] } }],
+      "problems": [
+        { "path": "inputType.properties.verb.x-telo-idempotent-input", "message": "'inputType.properties.verb.x-telo-idempotent-input' has a 'defaultAt' on a member with a 'default:' of its own, which decides before any place it names: keep one of the two." }
+      ]
+    }
+  ],
+  "retryable": [
+    {
+      "id": "own/marked-beside-the-hazard",
+      "kinds": [
+        { "kind": "Telo.Definition", "metadata": { "name": "Post", "module": "Acme" }, "extends": "Telo.Operation", "throws": { "codes": { "ERR_NOT_SENT": { "retryable": true, "description": "nothing was sent" }, "ERR_UNKNOWN": { "description": "it may have been sent" } } }, "schema": { "type": "object", "x-telo-violates-zone": { "repeated": "a message already accepted cannot be taken back" } } }
+      ],
+      "read": "Acme.Post",
+      "codes": ["ERR_NOT_SENT"],
+      "misplaced": []
+    },
+    {
+      "id": "own/no-hazard",
+      "kinds": [
+        { "kind": "Telo.Definition", "metadata": { "name": "Lookup", "module": "Acme" }, "extends": "Telo.Operation", "throws": { "codes": { "ERR_NOT_SENT": { "retryable": true, "description": "nothing was sent" }, "ERR_UNKNOWN": { "description": "it may have been sent" } } }, "schema": { "type": "object" } }
+      ],
+      "read": "Acme.Lookup",
+      "codes": [],
+      "misplaced": ["ERR_NOT_SENT"]
+    },
+    {
+      "id": "own/no-mark",
+      "kinds": [
+        { "kind": "Telo.Definition", "metadata": { "name": "Post", "module": "Acme" }, "extends": "Telo.Operation", "throws": { "codes": { "ERR_NOT_SENT": { "description": "nothing was sent" } } }, "schema": { "type": "object", "x-telo-violates-zone": { "repeated": "a message already accepted cannot be taken back" } } }
+      ],
+      "read": "Acme.Post",
+      "codes": [],
+      "misplaced": []
+    },
+    {
+      "id": "own/false-is-no-mark",
+      "kinds": [
+        { "kind": "Telo.Definition", "metadata": { "name": "Post", "module": "Acme" }, "extends": "Telo.Operation", "throws": { "codes": { "ERR_NOT_SENT": { "retryable": false, "description": "nothing was sent" } } }, "schema": { "type": "object", "x-telo-violates-zone": { "repeated": "a message already accepted cannot be taken back" } } }
+      ],
+      "read": "Acme.Post",
+      "codes": [],
+      "misplaced": []
+    },
+    {
+      "id": "abstract/no-hazard-is-no-misuse",
+      "kinds": [
+        { "kind": "Telo.Abstract", "metadata": { "name": "Codes", "module": "Acme" }, "extends": "Telo.Operation", "throws": { "codes": { "ERR_NOT_SENT": { "retryable": true, "description": "nothing was sent" }, "ERR_UNKNOWN": { "description": "it may have been sent" } } }, "schema": { "type": "object" } }
+      ],
+      "read": "Acme.Codes",
+      "codes": [],
+      "misplaced": []
+    },
+    {
+      "id": "inherited/kept-under-a-replaced-throws",
+      "kinds": [
+        { "kind": "Telo.Abstract", "metadata": { "name": "Transport", "module": "Acme" }, "extends": "Telo.Operation", "throws": { "codes": { "ERR_NOT_SENT": { "retryable": true, "description": "nothing was sent" }, "ERR_UNKNOWN": { "description": "it may have been sent" } } }, "schema": { "type": "object", "x-telo-violates-zone": { "repeated": "a message already accepted cannot be taken back" } } },
+        { "kind": "Telo.Definition", "metadata": { "name": "Post", "module": "Acme" }, "extends": "Acme.Transport", "throws": { "codes": { "ERR_NOT_SENT": { "description": "nothing was sent" } } }, "schema": { "type": "object" } }
+      ],
+      "read": "Acme.Post",
+      "codes": ["ERR_NOT_SENT"],
+      "misplaced": []
+    },
+    {
+      "id": "inherited/joined-with-the-kinds-own-nearest-first",
+      "kinds": [
+        { "kind": "Telo.Abstract", "metadata": { "name": "Codes", "module": "Acme" }, "extends": "Telo.Operation", "throws": { "codes": { "ERR_NOT_SENT": { "retryable": true, "description": "nothing was sent" }, "ERR_UNKNOWN": { "description": "it may have been sent" } } }, "schema": { "type": "object" } },
+        { "kind": "Telo.Abstract", "metadata": { "name": "Transport", "module": "Acme" }, "extends": "Acme.Codes", "throws": { "codes": { "ERR_BUSY": { "retryable": true, "description": "refused before anything was read" } } }, "schema": { "type": "object", "x-telo-violates-zone": { "repeated": "a message already accepted cannot be taken back" } } },
+        { "kind": "Telo.Definition", "metadata": { "name": "Post", "module": "Acme" }, "extends": "Acme.Transport", "schema": { "type": "object" } }
+      ],
+      "read": "Acme.Post",
+      "codes": ["ERR_BUSY", "ERR_NOT_SENT"],
+      "misplaced": []
+    },
+    {
+      "id": "inherited/by-a-kind-with-no-hazard-does-nothing",
+      "kinds": [
+        { "kind": "Telo.Abstract", "metadata": { "name": "Codes", "module": "Acme" }, "extends": "Telo.Operation", "throws": { "codes": { "ERR_NOT_SENT": { "retryable": true, "description": "nothing was sent" }, "ERR_UNKNOWN": { "description": "it may have been sent" } } }, "schema": { "type": "object" } },
+        { "kind": "Telo.Definition", "metadata": { "name": "Lookup", "module": "Acme" }, "extends": "Acme.Codes", "schema": { "type": "object" } }
+      ],
+      "read": "Acme.Lookup",
+      "codes": [],
+      "misplaced": []
+    },
+    {
+      "id": "inherited/the-hazard-alone-admits-an-own-mark",
+      "kinds": [
+        { "kind": "Telo.Abstract", "metadata": { "name": "Transport", "module": "Acme" }, "extends": "Telo.Operation", "schema": { "type": "object", "x-telo-violates-zone": { "repeated": "a message already accepted cannot be taken back" } } },
+        { "kind": "Telo.Definition", "metadata": { "name": "Post", "module": "Acme" }, "extends": "Acme.Transport", "throws": { "codes": { "ERR_NOT_SENT": { "retryable": true, "description": "nothing was sent" }, "ERR_UNKNOWN": { "description": "it may have been sent" } } }, "schema": { "type": "object" } }
+      ],
+      "read": "Acme.Post",
+      "codes": ["ERR_NOT_SENT"],
+      "misplaced": []
+    }
+  ],
+  "retryFor": [
+    {
+      "id": "slot/alone",
+      "properties": { "invoke": { "x-telo-ref": { "kind": "Telo.Executable", "use": "call" } }, "retryOn": { "type": "array" }, "retry": { "x-telo-fragment": "RetryPolicy", "x-telo-retry-for": { "slot": "/invoke" } } },
+      "read": { "slot": "/invoke", "codes": [] },
+      "problems": []
+    },
+    {
+      "id": "slot/with-codes-and-the-promise",
+      "properties": { "invoke": { "x-telo-ref": { "kind": "Telo.Executable", "use": "call" } }, "retryOn": { "type": "array" }, "retry": { "x-telo-fragment": "RetryPolicy", "x-telo-retry-for": { "slot": "/invoke", "codes": { "ERR_LATE": { "description": "the attempt overran its timeout" } }, "honorsRetryable": true } } },
+      "read": { "slot": "/invoke", "codes": ["ERR_LATE"], "honorsRetryable": {} },
+      "problems": []
+    },
+    {
+      "id": "own/the-promise-alone",
+      "properties": { "invoke": { "x-telo-ref": { "kind": "Telo.Executable", "use": "call" } }, "retryOn": { "type": "array" }, "retry": { "x-telo-fragment": "RetryPolicy", "x-telo-retry-for": { "honorsRetryable": true } } },
+      "read": { "codes": [], "honorsRetryable": {} },
+      "problems": []
+    },
+    {
+      "id": "own/withdrawn-by-a-field",
+      "properties": { "invoke": { "x-telo-ref": { "kind": "Telo.Executable", "use": "call" } }, "retryOn": { "type": "array" }, "retry": { "x-telo-fragment": "RetryPolicy", "x-telo-retry-for": { "honorsRetryable": { "unless": "/retryOn" } } } },
+      "read": { "codes": [], "honorsRetryable": { "unless": "retryOn" } },
+      "problems": []
+    },
+    {
+      "id": "own/on-a-bare-count",
+      "properties": { "invoke": { "x-telo-ref": { "kind": "Telo.Executable", "use": "call" } }, "retryOn": { "type": "array" }, "retry": { "x-telo-fragment": "RetryAttempts", "x-telo-retry-for": { "honorsRetryable": true } } },
+      "read": { "codes": [], "honorsRetryable": {} },
+      "problems": []
+    },
+    {
+      "id": "malformed/nothing-said",
+      "properties": { "invoke": { "x-telo-ref": { "kind": "Telo.Executable", "use": "call" } }, "retryOn": { "type": "array" }, "retry": { "x-telo-fragment": "RetryPolicy", "x-telo-retry-for": {} } },
+      "read": null,
+      "problems": [
+        { "path": "schema.properties.retry.x-telo-retry-for", "message": "'Worker' says nothing at 'retry': write the 'slot' the policy re-attempts, 'honorsRetryable', or both." }
+      ]
+    },
+    {
+      "id": "malformed/codes-with-no-slot",
+      "properties": { "invoke": { "x-telo-ref": { "kind": "Telo.Executable", "use": "call" } }, "retryOn": { "type": "array" }, "retry": { "x-telo-fragment": "RetryPolicy", "x-telo-retry-for": { "codes": { "ERR_LATE": { "description": "the attempt overran its timeout" } }, "honorsRetryable": true } } },
+      "read": null,
+      "problems": [
+        { "path": "schema.properties.retry.x-telo-retry-for.codes", "message": "'Worker' lists 'codes' with no 'slot': a kind retrying its own call declares its codes in `throws:`." }
+      ]
+    },
+    {
+      "id": "malformed/false",
+      "properties": { "invoke": { "x-telo-ref": { "kind": "Telo.Executable", "use": "call" } }, "retryOn": { "type": "array" }, "retry": { "x-telo-fragment": "RetryPolicy", "x-telo-retry-for": { "slot": "/invoke", "honorsRetryable": false } } },
+      "read": null,
+      "problems": [
+        { "path": "schema.properties.retry.x-telo-retry-for.honorsRetryable", "message": "'Worker' writes 'honorsRetryable' as neither `true` nor { unless: /<field> }, naming one top-level field of the kind." }
+      ]
+    },
+    {
+      "id": "malformed/unless-no-pointer",
+      "properties": { "invoke": { "x-telo-ref": { "kind": "Telo.Executable", "use": "call" } }, "retryOn": { "type": "array" }, "retry": { "x-telo-fragment": "RetryPolicy", "x-telo-retry-for": { "honorsRetryable": { "unless": "retryOn" } } } },
+      "read": null,
+      "problems": [
+        { "path": "schema.properties.retry.x-telo-retry-for.honorsRetryable", "message": "'Worker' writes 'honorsRetryable' as neither `true` nor { unless: /<field> }, naming one top-level field of the kind." }
+      ]
+    },
+    {
+      "id": "malformed/unless-undeclared",
+      "properties": { "invoke": { "x-telo-ref": { "kind": "Telo.Executable", "use": "call" } }, "retryOn": { "type": "array" }, "retry": { "x-telo-fragment": "RetryPolicy", "x-telo-retry-for": { "honorsRetryable": { "unless": "/retryOnce" } } } },
+      "read": { "codes": [], "honorsRetryable": { "unless": "retryOnce" } },
+      "problems": [
+        { "path": "schema.properties.retry.x-telo-retry-for.honorsRetryable.unless", "message": "'Worker' names '/retryOnce', which is no field the kind's 'schema:' declares." }
+      ]
+    },
+    {
+      "id": "malformed/unknown-key",
+      "properties": { "invoke": { "x-telo-ref": { "kind": "Telo.Executable", "use": "call" } }, "retryOn": { "type": "array" }, "retry": { "x-telo-fragment": "RetryPolicy", "x-telo-retry-for": { "slot": "/invoke", "when": "/retryOn" } } },
+      "read": { "slot": "/invoke", "codes": [] },
+      "problems": [
+        { "path": "schema.properties.retry.x-telo-retry-for.when", "message": "'Worker' `x-telo-retry-for` has no key 'when' — only 'slot', 'codes' and 'honorsRetryable'." }
+      ]
+    },
+    {
+      "id": "malformed/a-slot-on-a-bare-count",
+      "properties": { "invoke": { "x-telo-ref": { "kind": "Telo.Executable", "use": "call" } }, "retryOn": { "type": "array" }, "retry": { "x-telo-fragment": "RetryAttempts", "x-telo-retry-for": { "slot": "/invoke" } } },
+      "read": { "slot": "/invoke", "codes": [] },
+      "problems": [
+        { "path": "schema.properties.retry.x-telo-retry-for", "message": "'Worker' annotates 'retry', which does not hold a retry policy. Write the field as `$ref: telo://manifest#/$defs/RetryPolicy` beside the annotation." }
+      ]
+    }
+  ]
+}

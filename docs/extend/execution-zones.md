@@ -208,6 +208,11 @@ propagation, separately, needs *every* member that dispatches to be `call`
 an Application's `targets:`, so an open requirement arriving at boot errors
 there.
 
+A **templated** instance calls what its body dispatches: the entry its `invoke:`,
+`run:` or `provide:` names, and every entry its `targets:` start. Each is inside
+whatever encloses the instance's run. A service is no exception — its start is
+awaited there, and the work it does later leaves through its own `trigger.*` slots.
+
 The check **under-approximates on purpose**: an edge whose `use` cannot be
 decided neither propagates nor terminates, it warns. The runtime is the
 enforcement; static analysis moves the failure earlier for the paths it can see.
@@ -245,7 +250,12 @@ enforcement; static analysis moves the failure earlier for the paths it can see.
   vocabulary. Lists the valid names and suggests a spelling, rather than leaving
   a typo to read as an attribute nothing enforces.
 - **`ZONE_ATTRIBUTE_INCOMPLETE`** (error) — an attribute declared without one its
-  entry `requires:` (today: `atomic` without `noSuspend`).
+  entry `requires:` (`atomic` without `noSuspend`, `replayed` without `repeated`).
+- **`ZONE_ATTRIBUTE_VIOLATED`** (error) — a call to a kind violating an attribute
+  inside a region declaring it; for `repeated`, a call under a retry or a
+  redelivery that no stable key or guard clears, and that a retry placed
+  directly on it does not accept through the codes its kind marks `retryable`
+  ([Repeat safety](./repeat-safety.md)).
 
 All of these are **entry-module-scoped**: a published dependency's annotations
 are not the consumer's to fix.
@@ -277,9 +287,10 @@ steps:
 | Attribute     | Declare it when                                                                          |
 | ------------- | ----------------------------------------------------------------------------------------- |
 | `atomic`      | failure discards everything inside together. Requires `noSuspend`.                          |
-| `idempotent`  | re-running the region is observably a no-op — the same writes land, or land once.           |
+| `idempotent`  | re-executing the region after a completed execution is observably a no-op; a failed execution may run again. |
 | `noSuspend`   | the region holds something bounded that cannot outlive this process.                        |
-| `replayed`    | execution inside may be re-run from a record of a previous one.                             |
+| `repeated`    | execution inside may run again after an earlier execution may already have taken effect.    |
+| `replayed`    | execution inside may be re-run from a record of a previous one. Requires `repeated`.        |
 
 **The value is your reason, not `true`.** Whatever refuses on your attribute
 quotes that sentence at the author, so write the consequence rather than the
@@ -287,6 +298,15 @@ condition — "the lease lapses unrenewed while the run sleeps, so another holde
 may already be running" beats "leases cannot suspend". This is also what keeps
 the vocabulary small: `noSuspend` is worn by a transaction, a lease, a claim and
 later a deadline scope — four providers, four reasons, one name.
+
+**`repeated` states a fact, not a guarantee.** The other attributes promise
+something a violating kind breaks however it is configured. What runs inside a
+`repeated` slot may run again, and a call can be made safe against that, so its
+violation is discharged by a stable key at a marked input or by a nested
+`idempotent` slot, and a retry directly on a kind whose codes are marked
+`retryable: true` repeats only the failures that prove nothing took effect. `replayed` requires `repeated`: the step in flight at a crash
+has no record and runs again. Declaring `replayed` alone is
+`ZONE_ATTRIBUTE_INCOMPLETE`. See [Repeat safety](./repeat-safety.md).
 
 **The vocabulary is closed on purpose.** Every attribute exists to be branched
 on, and a module cannot contribute an analyzer pass — so a third-party attribute
@@ -329,6 +349,9 @@ schema:
 
 At the schema root, because it is a property of the kind rather than of one of
 its slots: a kind that suspends suspends however it is configured.
+
+A kind's violations are the **union along `extends`**: an implementation carries
+its abstract's mark without declaring anything and can never drop it.
 
 This is the third relation, and the other two cannot express it. `provides` says
 what your region guarantees about its contents; `requires` says what you need of

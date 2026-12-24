@@ -24,6 +24,7 @@ import { CONTEXT_WITHHELD, withheldProblem, withheldReason } from "./context-wit
 import { ITEM_FILLS, itemFillsValueProblem } from "./context-fill-cycle.js";
 import { NULLABLE_WHEN, nullableWhenRefusal, nullableWhenValueProblem, readNullableWhen } from "./context-nullable-when.js";
 import { ELEMENT_FROM_ITEM, readRelativePointer, relativePointerRefusal, type SchemaLevel } from "./element-from-item.js";
+import { IDEMPOTENT_INPUT_ANNOTATION, idempotentInputProblem } from "./idempotent-input.js";
 import { KNOWN_VALUES_ANNOTATION, knownValuesAnnotationProblem, type KindPointerReach } from "./known-values.js";
 import { NAMESPACES_FROM_ANNOTATION, namespacesFromAnnotationProblem } from "./namespaces-from-slot.js";
 import { renderValuePath, type ValuePath } from "./text-slot.js";
@@ -264,6 +265,12 @@ export function annotationDeclarationProblems(
     if (KNOWN_VALUES_ANNOTATION in node) {
       const where = renderValuePath([...path, KNOWN_VALUES_ANNOTATION]);
       const problem = knownValuesAnnotationProblem(node, where, shapes, isResource ? reach : undefined);
+      if (problem) problems.push({ code: "SCHEMA_VIOLATION", path: where, message: problem });
+    }
+
+    if (IDEMPOTENT_INPUT_ANNOTATION in node) {
+      const where = renderValuePath([...path, IDEMPOTENT_INPUT_ANNOTATION]);
+      const problem = idempotentInputProblem(node, where);
       if (problem) problems.push({ code: "SCHEMA_VIOLATION", path: where, message: problem });
     }
 

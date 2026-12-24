@@ -131,6 +131,8 @@ class RemoteManager implements AlertingManager {
       {
         method: "POST",
         path: "/api/v2/alerts",
+        // An alert is its labels: posting it again updates the one posted.
+        idempotent: true,
         body: alerts.map((alert) => ({
           labels: alert.labels,
           ...(alert.annotations ? { annotations: alert.annotations } : {}),

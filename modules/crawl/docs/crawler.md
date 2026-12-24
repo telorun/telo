@@ -220,7 +220,7 @@ What an entry's failure does to the entry; what a run records about it, and the 
 
 | Code | When | What happens |
 | --- | --- | --- |
-| `ERR_CRAWL_FETCH_FAILED` | A request failed with `ERR_NETWORK_UNREACHABLE`, `ERR_NETWORK_TIMEOUT` or `ERR_HTTP_PROXY_FAILED` after the fetch's retries. `data`: `url`, `code`, `reason` (`proxy` for the proxy), `client`, and `proxy` / `proxyStatus` for the proxy. | Dead-lettered at once, with no second retry layer. |
+| `ERR_CRAWL_FETCH_FAILED` | A request failed with `ERR_NETWORK_UNREACHABLE`, `ERR_NETWORK_CONNECTION_LOST`, `ERR_NETWORK_TIMEOUT` or `ERR_HTTP_PROXY_FAILED` after the fetch's retries. `data`: `url`, `code`, `reason` (`proxy` for the proxy), `client`, and `proxy` / `proxyStatus` for the proxy. | Dead-lettered at once, with no second retry layer. |
 | `ERR_CRAWL_ROBOTS_UNREACHABLE` | The host's robots.txt answered a 5xx or could not be fetched, the proxy included. `data`: `origin`, `url`, `reason`, `client`, and `proxy` / `proxyStatus` for the proxy. | Re-attempted under `retry`, then dead-lettered. |
 | `ERR_CRAWL_RENDER_FAILED` | The site's renderer failed, answered no rendered page or did not answer in time, and the client got neither a file nor a redirect. `data`: `url`, `causeCode`. | Re-attempted under `retry`, then dead-lettered. |
 | `ERR_CRAWL_LINK_FILTER_FAILED` | The site's link filter failed. `data`: `url`, `causeCode`. | Dead-lettered at once; the handler's write stays, the links are not followed, and the next run works the page again. |

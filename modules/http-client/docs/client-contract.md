@@ -34,7 +34,9 @@ const response = await client.send(
 
 - **`request`** is `Http.Request`'s input contract: `url` (absolute, or a path
   joined to the client's `baseUrl` as below), `method` (`GET` by default), `query`,
-  `headers`, `body`, `bodyEncoding` and `responseType` (`json` by default).
+  `headers`, `idempotencyKey` (sent as the `Idempotency-Key` header on every send,
+  replacing a header of that name in `headers`), `idempotent` (below), `body`, `bodyEncoding`
+  (`utf8` by default) and `responseType` (`json` by default).
 - **`invokeCtx`** is the caller's invocation context. Its cancellation aborts
   the send (`ERR_INVOKE_CANCELLED`), and the credential is dispatched under it.
 - **The answer** is `Http.Request`'s output, `{ url, status, headers, body }`.
@@ -43,9 +45,28 @@ const response = await client.send(
 - **The failures** are `Http.Request`'s codes: `ERR_HTTP_STATUS`,
   `ERR_HTTP_BODY_NOT_REPLAYABLE`, `ERR_HTTP_PROXY_FAILED`, `ERR_HTTP_URL_INVALID`,
   `ERR_HTTP_BODY_INVALID`, `ERR_HTTP_REDIRECT_INVALID`,
-  `ERR_HTTP_TOO_MANY_REDIRECTS`, `ERR_NETWORK_UNREACHABLE`, `ERR_NETWORK_TIMEOUT`
-  and `ERR_INVOKE_CANCELLED`, with the data the module README describes.
-  Messages name the operation `Http.Request`.
+  `ERR_HTTP_TOO_MANY_REDIRECTS`, `ERR_NETWORK_UNREACHABLE`,
+  `ERR_NETWORK_CONNECTION_LOST`, `ERR_NETWORK_TIMEOUT` and `ERR_INVOKE_CANCELLED`,
+  with the data the module README describes. Messages name the operation
+  `Http.Request`.
+
+### Stating that a request is safe to repeat
+
+`send` re-attempts after every failure the policy covers only a request that is
+safe to repeat: one whose `method` is GET, HEAD, OPTIONS, TRACE, PUT or DELETE,
+one with an `idempotencyKey` (a null is no key), or one with `idempotent: true`.
+Any other request is re-attempted only on `ERR_NETWORK_UNREACHABLE`, which says
+that nothing of the call was sent: never on a status, a timeout, a proxy failure
+or `ERR_NETWORK_CONNECTION_LOST`. A streamed body whose reading has begun counts as sent: a refused
+connection raised by the body's own source is then `ERR_NETWORK_CONNECTION_LOST`.
+
+**A module that sends a repeatable POST passes `idempotent: true`** — a search, a
+query, a model call, a write its service deduplicates by content. Nothing is sent
+for it. A module that sends any other POST passes nothing.
+
+This decides what `send` itself repeats. What a retry around the calling kind
+repeats — a step's `retry:` — is that kind's to state: with
+`x-telo-violates-zone: { repeated }` and the codes it marks `retryable`.
 
 ### Options
 
@@ -56,9 +77,9 @@ Each omitted option takes the client's setting, then the default.
 | `credential` | `(inputs, invokeCtx) => Promise<output>`, an invocable with `Http.Credential`'s contract | `credential`, then none |
 | `timeout` | milliseconds for the whole call, redirects and body included | `timeout`, then 10000 |
 | `maxRedirects` | integer, at least 0 | `maxRedirects`, then 5 |
-| `retry` | the shared retry policy; replaces the client's whole | `retry`, then no re-attempt |
+| `retry` | the shared retry policy; replaces the client's whole. What it repeats depends on the request (above) | `retry`, then no re-attempt |
 | `success` | a list of statuses, or `({ status, headers, body }) => boolean` | `status < 400` |
-| `retryOn` | the same two forms | 408, 429, 500, 502, 503, 504 |
+| `retryOn` | the same two forms; ignored, and logged, for a request not safe to repeat under a non-zero budget | 408, 429, 500, 502, 503, 504 |
 | `retryAfter` | `(error) => duration \| null`, read for each failure | the policy's own `retryAfter`, then none |
 | `throwOnHttpError` | boolean | `throwOnHttpError`, then `false` |
 
@@ -70,6 +91,12 @@ Each omitted option takes the client's setting, then the default.
   credential returns gives way to one the request sets. Every header the
   credential returned, with `authorization`, `proxy-authorization` and `cookie`,
   is dropped on a redirect to another origin.
+- **`retry`**: `Http.Request` passes the policy its own fields give, read in one
+  order `telo check` shares: its `retry.attempts`; else its deprecated `retries`,
+  `0` included, which over an omitted `retry` sets the client's count and keeps the
+  client's other settings; else no re-attempt under a `retry` with no `attempts`;
+  else nothing, so the client's policy holds. A kind that takes a deprecated count
+  beside a policy follows the same order.
 - **`success` and `retryOn`**: `body` is null for a streamed response. A
   predicate that throws fails the send with what it threw. `retryOn` is consulted
   only for a response `success` rejected.

@@ -1,0 +1,77 @@
+kind: Telo.Application
+metadata:
+  name: HttpClientIdempotencyKeyTest
+  version: 1.0.0
+  description: >-
+    `idempotencyKey` is sent as the `Idempotency-Key` header, the same value on every
+    send of a retried request, and it replaces a header of that name written in
+    `headers`.
+imports: { Http: ../, Server: ../../http-server, Assert: ../../assert }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+  - !ref receipts
+---
+kind: Telo.Value
+metadata: { name: receiveCharge }
+value: {}
+---
+kind: Telo.Value
+metadata: { name: receiveReplace }
+value: {}
+---
+kind: Http.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+---
+kind: Assert.Events
+metadata: { name: receipts }
+filter:
+  - { type: "receiveCharge.Invoked" }
+  - { type: "receiveReplace.Invoked" }
+expect:
+  - { event: receiveCharge.Invoked, times: 3 }
+  - { event: receiveCharge.Invoked, times: 3, payload: { inputs: { key: order-77 } } }
+  - { event: receiveReplace.Invoked, times: 1, payload: { inputs: { key: from-field } } }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: api }
+    routes:
+      - request: { path: /charge, method: POST }
+        handler: !ref receiveCharge
+        inputs: { key: !cel "request.headers['idempotency-key']" }
+        returns: [{ status: 503 }]
+      - request: { path: /replace, method: POST }
+        handler: !ref receiveReplace
+        inputs: { key: !cel "request.headers['idempotency-key']" }
+        returns: [{ status: 204 }]
+  - kind: Server.Server
+    metadata: { name: srv }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /, mount: !ref api }
+targets:
+  - !ref srv
+steps:
+  # The server answers 503 every time, so the request is sent three times.
+  - name: charge
+    invoke:
+      kind: Http.Request
+      client: !ref client
+      retry: { attempts: 2, initialDelay: 1ms, jitter: none }
+    inputs: { method: POST, url: /charge, idempotencyKey: order-77 }
+  - name: assertExhausted
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.charge.result.status"
+      expected: 503
+  - name: replace
+    invoke: { kind: Http.Request, client: !ref client }
+    inputs:
+      method: POST
+      url: /replace
+      headers: { Idempotency-Key: from-header }
+      idempotencyKey: from-field

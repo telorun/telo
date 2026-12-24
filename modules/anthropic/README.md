@@ -177,7 +177,7 @@ How this module arrives at a code:
 | 413 | `ERR_MODEL_CONTEXT_TOO_LONG` |
 | any other 4xx; a status that is neither a success nor an error; a success the request's own `success:` rule refused | `ERR_MODEL_REQUEST_REJECTED` |
 | 5xx, 529 included | `ERR_MODEL_UNAVAILABLE`, with `retryAfterSeconds` when the response named a wait |
-| The connection was refused, the host did not resolve, the handshake failed | `ERR_MODEL_UNREACHABLE` |
+| The connection was refused or lost, the host did not resolve, the handshake failed | `ERR_MODEL_UNREACHABLE` |
 | A 2xx body that is empty, not JSON, not an object, or carries no `content` list; a member of it has the wrong shape; or it could not be read for any other reason | `ERR_MODEL_RESPONSE_INVALID`, the original kept as the error's cause when there is one |
 | In a stream: a frame that is not a JSON object, an event with no `type` or for a block never opened, a line or a frame over 1 MiB, a body that breaks, or an end with neither a stop reason nor the closing `message_stop` event | `ERR_MODEL_RESPONSE_INVALID` |
 | In a stream: an `error` event after the answer began | by its `error.type`, with no `status` |

@@ -75,18 +75,28 @@ A key under the protocol holds one of:
 
 | State | Meaning |
 | --- | --- |
-| **held** | An owner token plus a TTL. It frees on its own when the TTL lapses, so an owner that dies never wedges the key. |
+| **held** | An owner's name, the claim's token and a TTL. It frees on its own when the TTL lapses, so an owner that dies never wedges the key. |
 | **settled** | A terminal value retained for a window. |
 
 ```
-claim(key, holder, claimTtlMs)              → { state: new | held | settled, holder?, value?, version? }
-renew(key, version, claimTtlMs)             → ClaimResult | null
-settle(key, version, holder, value, ttlMs)  → ClaimResult | null
-release(key, version)                       → boolean
+new KeyedClaim(store, now)                  now() is the kernel clock, in epoch milliseconds
+
+claim(key, holder, claimTtlMs)              → { state: new | held | settled, token?, holder?, value? }
+renew(key, token, claimTtlMs)               → ClaimResult | null
+settle(key, token, holder, value, ttlMs)    → ClaimResult | null
+release(key, token)                         → boolean
 read(key)                                   → ClaimResult
 ```
 
-Every mutating step presents the **version** the caller last saw, so a holder whose claim lapsed cannot touch a record its successor has since written. That guard is what makes TTL-based expiry safe rather than a race, and it is why `renew` returns the new revision: the token advances on every write, and the caller must thread it forward.
+A `claim` that takes the key answers a **token** minted for that one claim and stored in the record beside `holder`. `holder` is what a loser is told; it does not identify a claim, since a caller may choose it and use it again. `renew`, `settle` and `release` present the token: each reads the record and writes at its current revision while the record still carries it, so a holder whose claim lapsed cannot touch a record its successor has since written. That guard is what makes TTL-based expiry safe rather than a race. A renewal of the same claim landing in between moves the revision and the write is repeated; `null` / `false` means the key no longer holds the claim. A record written by a version that stored no token matches no claim, and lapses.
+
+### When the store fails
+
+A store failure is raised to the caller, and it can come after the work under the claim has ended: a release, a settlement, or a `claim` whose write was stored although it was reported failed. The instance keeps such a claim until the store confirms it or it would have lapsed, and the next `claim` on the key through it finishes what is outstanding — it frees the key, or records the kept value and answers `settled` — before it claims normally. While the store still fails, that `claim` raises the store's failure and never answers `held`.
+
+This needs **one `KeyedClaim` per resource**, kept for the resource's life. Another instance, in this process or another, does not know the claim is dead and hears `held` until it lapses.
+
+**Whoever runs work under a claim raises the work's own outcome, never the failure to settle or free it.** A body that failed raises its own error, a cancellation or a durable suspension passes through, and the failed release is logged. The one exception is a result that had to be recorded and was not: `Idempotency.Once` promises the record, so it raises the store's failure.
 
 ## Clock sensitivity
 

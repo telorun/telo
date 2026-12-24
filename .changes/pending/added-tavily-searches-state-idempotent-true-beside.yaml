@@ -1,0 +1,4 @@
+units:
+  modules/tavily: Added
+body: "`Tavily` searches state `idempotent: true` beside their POST, so a search under a
+  retry passes `telo check`."

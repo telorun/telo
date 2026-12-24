@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata:
+  name: ExaRepeatSafetyTest
+  version: 1.0.0
+  description: >-
+    A search is a read over POST, so it passes `telo check` under a step's `retry:`
+    and through a client that retries.
+imports: { Assert: ../../assert }
+targets:
+  - !ref retriedSearch
+---
+kind: Assert.Manifest
+metadata: { name: retriedSearch }
+source: ./__fixtures__/retried-search.yaml
+expect: { errors: [] }

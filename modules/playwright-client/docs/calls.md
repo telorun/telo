@@ -9,11 +9,11 @@ Each call is one HTTP request to the server, described on `playwright-server`'s 
 
 An operation that changes the page is sent exactly once, whatever `retry` the `Http.Client`
 sets, because the server may have carried it out although its answer was lost. Reading,
-opening and closing are safe to repeat and follow the client's policy.
+opening and closing are safe to repeat and are sent as repeatable requests, so the client's policy applies to them in full.
 
 A `retry:` written on a step performs the step again. Whether that is safe depends on the
-code; which ones say that nothing ran, and a policy for a step that must not happen twice,
-are on the `playwright` module's page about
+code; which ones say that nothing ran, and the plain `retry:` that re-attempts a step written
+`replay: false` after those alone, are on the `playwright` module's page about
 [failures and retries](https://hub.telo.run/module/oci/ghcr.io/telorun/playwright/).
 
 ## When the request itself fails
@@ -22,7 +22,7 @@ are on the `playwright` module's page about
 |---|---|---|
 | `ERR_PLAYWRIGHT_HOST_UNREACHABLE` | no connection to the server was made | yes, nothing ran |
 | `ERR_PLAYWRIGHT_HOST_REFUSED` | the server turned the request away (`data.status`) | nothing ran, but it stays so until the credential, the address or the size of the upload is changed |
-| `ERR_PLAYWRIGHT_OUTCOME_UNKNOWN` | the answer was lost, did not come in time or was no browser server's | only a step that may happen twice |
+| `ERR_PLAYWRIGHT_OUTCOME_UNKNOWN` | the connection was lost once the request may have been sent, the answer did not come in time or was no browser server's | only a step that may happen twice |
 
 Every other failure is the server's, raised with its code and `data`.
 

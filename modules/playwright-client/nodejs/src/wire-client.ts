@@ -47,6 +47,8 @@ export async function sendOverWire(client: HttpClient, request: WireRequest, inv
       {
         url: operation === undefined ? address : `${address}/${operation}`,
         method,
+        // A call that leaves the page as it is is safe to send again; one that changes it is sent once.
+        idempotent: !once,
         headers: { "Playwright-Session-Id": session, ...(body && { "content-type": body.contentType }) },
         ...(body && { body: body.content }),
         responseType: "bytes",

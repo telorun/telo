@@ -1,0 +1,17 @@
+# The keyless send inside a retried sequence.
+kind: Telo.Application
+metadata: { name: ResendRetriedSequence }
+imports: { MailResend: ../../.. }
+secrets: { resendApiKey: { env: RESEND_API_KEY, type: string } }
+targets:
+  - name: signUp
+    retry: { attempts: 3 }
+    invoke:
+      kind: Telo.Sequence
+      steps:
+        - name: welcome
+          invoke:
+            kind: MailResend.Transport
+            apiKey: !cel "secrets.resendApiKey"
+            from: { name: Example, address: no-reply@example.com }
+          inputs: { to: ada@example.com, subject: Welcome, text: Hello }

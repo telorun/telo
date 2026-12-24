@@ -9,9 +9,9 @@ metadata:
     Send transactional email — verification links, password resets, receipts,
     notifications — through the Resend email API, authenticated with an API key.
     Handles display names, copies, reply-to, plain-text and HTML bodies, custom
-    headers and file attachments, and tells a refused message apart from an
-    unreachable or failing service.
-requires: { telo: ">=0.148.0" }
+    headers and file attachments, tells a refused message, one that was not sent
+    and one whose outcome is unknown apart, and sends once per idempotency key.
+requires: { telo: ">=unreleased" }
 imports: { Mail: { source: ../mail, reexport: true }, Http: ../http-client }
 exports: { kinds: [Transport] }
 ---
@@ -63,10 +63,37 @@ metadata:
   description: >-
     Sends one email through the Resend API with a bearer API key. A message without
     a sender is sent from the configured default. Every recipient is reported
-    accepted, since Resend accepts or refuses a message whole; a refused request is
-    a rejection, while a timeout, a rate limit, an unreachable or failing service
-    is unavailability.
+    accepted, since Resend accepts or refuses a message whole. A rate limit or a
+    failed connection sent nothing; a timeout, a lost connection or a failing service
+    leaves the outcome unknown, and an idempotency key makes a repeat safe.
 extends: Mail.Transport
+# `Mail.Message` with a key beside it; a closed shape cannot be widened by reference.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [to, subject]
+    anyOf: [{ required: [text] }, { required: [html] }]
+    properties:
+      from: { $ref: "telo://Mail/Message#/properties/from" }
+      to: { $ref: "telo://Mail/Message#/properties/to" }
+      cc: { $ref: "telo://Mail/Message#/properties/cc" }
+      bcc: { $ref: "telo://Mail/Message#/properties/bcc" }
+      replyTo: { $ref: "telo://Mail/Message#/properties/replyTo" }
+      subject: { $ref: "telo://Mail/Message#/properties/subject" }
+      text: { $ref: "telo://Mail/Message#/properties/text" }
+      html: { $ref: "telo://Mail/Message#/properties/html" }
+      headers: { $ref: "telo://Mail/Message#/properties/headers" }
+      attachments: { $ref: "telo://Mail/Message#/properties/attachments" }
+      idempotencyKey:
+        type: string
+        minLength: 1
+        maxLength: 256
+        x-telo-idempotent-input: true
+        description: >-
+          Identifies this message, such as an order id: Resend answers a repeat with the
+          same key within 24 hours without sending again. After that it sends again.
 schema:
   type: object
   additionalProperties: false
@@ -101,8 +128,11 @@ resources:
       schema:
         type: object
         additionalProperties: false
-        required: [body, recipients]
-        properties: { body: { type: object }, recipients: { type: array, items: { type: string } } }
+        required: [body, idempotencyKey, recipients]
+        properties:
+          body: { type: object }
+          idempotencyKey: { type: [string, "null"] }
+          recipients: { type: array, items: { type: string } }
     outputType:
       kind: Telo.JsonSchema
       schema:
@@ -119,13 +149,23 @@ resources:
               client:
                 kind: Http.Client
                 baseUrl: !cel "self.baseUrl"
+                # A followed redirect would judge the answer of a request the message never went in.
+                maxRedirects: 0
                 credential: { kind: Http.BearerToken, token: !cel "self.apiKey" }
-            inputs: { url: /emails, method: POST, body: !cel "inputs.body" }
+            inputs: !cel "merge({'url': '/emails', 'method': 'POST', 'body': inputs.body}, compact({'idempotencyKey': inputs.idempotencyKey}))"
         catch:
-          - name: unreachable
-            throw:
-              code: ERR_MAIL_UNAVAILABLE
-              message: !interpolate "The request to Resend failed: ${{ error.message }}"
+          - name: unanswered
+            if: !cel "error.code == 'ERR_NETWORK_UNREACHABLE'"
+            then:
+              - name: unreachable
+                throw:
+                  code: ERR_MAIL_NOT_SENT
+                  message: !interpolate "Resend could not be reached: ${{ error.message }}"
+            else:
+              - name: lost
+                throw:
+                  code: ERR_MAIL_UNAVAILABLE
+                  message: !interpolate "The request to Resend failed: ${{ error.message }}"
       # Resend's error body is `{ statusCode, name, message }`.
       - name: detail
         value: !cel >-
@@ -133,12 +173,15 @@ resources:
             type(body) == type({}) && 'message' in body && type(body.message) == type('')
               ? ('name' in body && type(body.name) == type('') ? body.name + ': ' : '') + body.message
               : '')
-      # 408 and 429 are temporary refusals; any other 4xx refuses the message.
+      # 408 and 5xx may come from a gateway that had already passed the request on, and
+      # a 409 may name an earlier request with the same key that is still running.
       - name: outcome
         switch: !cel >-
           cel.bind(status, steps.http.result.status,
             status >= 200 && status < 300 ? 'accepted' :
-            status >= 400 && status < 500 && status != 408 && status != 429 ? 'rejected' : 'unavailable')
+            status == 429 ? 'limited' :
+            status == 408 || status == 409 && steps.detail.result.startsWith('concurrent_idempotent_requests') ? 'unavailable' :
+            status >= 400 && status < 500 ? 'rejected' : 'unavailable')
         cases:
           accepted:
             - name: readable
@@ -156,6 +199,13 @@ resources:
                 code: ERR_MAIL_REJECTED
                 message: !cel >-
                   'Resend refused the message with HTTP ' + string(steps.http.result.status) +
+                  (steps.detail.result != '' ? ': ' + steps.detail.result : '')
+          limited:
+            - name: notSent
+              throw:
+                code: ERR_MAIL_NOT_SENT
+                message: !cel >-
+                  'Resend answered HTTP ' + string(steps.http.result.status) +
                   (steps.detail.result != '' ? ': ' + steps.detail.result : '')
           unavailable:
             - name: failed
@@ -191,6 +241,7 @@ inputs:
       merge(
         has(inputs.text) ? {'text': inputs.text} : {},
         has(inputs.html) ? {'html': inputs.html} : {}))
+  idempotencyKey: !cel "has(inputs.idempotencyKey) ? inputs.idempotencyKey : null"
   recipients: !cel >-
     Self.bareAddresses(inputs.to) +
     (has(inputs.cc) ? Self.bareAddresses(inputs.cc) : []) +

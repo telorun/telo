@@ -177,7 +177,7 @@ A breakpoint on a part a model produces (`tool-call`, `reasoning`, `citation`, `
 | `ERR_MODEL_QUOTA_EXCEEDED` | The account's credit or plan is exhausted. | `status?` | no |
 | `ERR_MODEL_UNAVAILABLE` | The provider is overloaded or failing on its side, including a failure it reported after the answer began. | `status?`, `retryAfterSeconds?` | yes |
 | `ERR_MODEL_TIMEOUT` | No complete response in time; whether the request ran is unknown. | `status?` | yes |
-| `ERR_MODEL_UNREACHABLE` | Nothing answered: refused connection, unresolved host name, failed handshake. | — | yes |
+| `ERR_MODEL_UNREACHABLE` | No complete answer came: refused or lost connection, unresolved host name, failed handshake. | — | yes |
 | `ERR_MODEL_CONTEXT_TOO_LONG` | The input exceeds the context window or the endpoint's request size limit. | `status?` | not with that input |
 | `ERR_MODEL_CONTENT_REFUSED` | The endpoint rejected the request on content-policy grounds. | `status?` | no |
 | `ERR_MODEL_REQUEST_REJECTED` | The endpoint refused the request as one it cannot serve, the provider refused it before sending, the request could not be built, or it failed in a way nothing else here names (`cause` holds the original). | `status?` | no |

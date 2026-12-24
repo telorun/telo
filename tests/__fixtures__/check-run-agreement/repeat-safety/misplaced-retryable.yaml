@@ -1,0 +1,6 @@
+# Imports a kind marking a code `retryable` with no repeat hazard.
+kind: Telo.Application
+metadata: { name: RepeatMisplacedRetryable, version: 1.0.0 }
+imports: { Kinds: ./misplaced }
+targets:
+  - { invoke: { kind: Kinds.Read } }

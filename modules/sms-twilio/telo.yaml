@@ -9,9 +9,9 @@ metadata:
     Send text messages — one-time codes, verification and sign-in links, alerts,
     notifications — to phone numbers through the Twilio Messaging API,
     authenticated with an account SID and auth token. Reports whether a message
-    was sent or queued, and tells a refused message apart from a rate limit or an
-    unreachable or failing service.
-requires: { telo: ">=0.148.0" }
+    was sent or queued, and tells a refused message, one that was not sent and one
+    whose outcome is unknown apart.
+requires: { telo: ">=unreleased" }
 imports: { Sms: { source: ../sms, reexport: true }, Http: ../http-client }
 exports: { kinds: [Transport] }
 ---
@@ -22,9 +22,9 @@ metadata:
     Sends one text message through Twilio's Messages API with the account SID and
     auth token as Basic credentials. A message without a sender is sent from the
     configured default number. Returns Twilio's message SID, with status sent once
-    Twilio reports it sent or delivered and queued otherwise; a refused request is
-    a rejection, while a timeout, a rate limit, an unreachable or failing service
-    is unavailability.
+    Twilio reports it sent or delivered and queued otherwise. A rate limit or a failed
+    connection sent nothing; a timeout, a lost connection or a failing service leaves
+    the outcome unknown.
 extends: Sms.Transport
 schema:
   type: object
@@ -87,6 +87,8 @@ resources:
               client:
                 kind: Http.Client
                 baseUrl: !cel "self.baseUrl"
+                # A followed redirect would judge the answer of a request the message never went in.
+                maxRedirects: 0
                 credential: { kind: Http.BasicAuth, username: !cel "self.accountSid", password: !cel "self.authToken" }
             inputs:
               url: !interpolate "/2010-04-01/Accounts/${{ self.accountSid }}/Messages.json"
@@ -94,10 +96,18 @@ resources:
               headers: { content-type: application/x-www-form-urlencoded }
               body: !cel "inputs.body"
         catch:
-          - name: unreachable
-            throw:
-              code: ERR_SMS_UNAVAILABLE
-              message: !interpolate "The request to Twilio failed: ${{ error.message }}"
+          - name: unanswered
+            if: !cel "error.code == 'ERR_NETWORK_UNREACHABLE'"
+            then:
+              - name: unreachable
+                throw:
+                  code: ERR_SMS_NOT_SENT
+                  message: !interpolate "Twilio could not be reached: ${{ error.message }}"
+            else:
+              - name: lost
+                throw:
+                  code: ERR_SMS_UNAVAILABLE
+                  message: !interpolate "The request to Twilio failed: ${{ error.message }}"
       # Twilio's error body is `{ code, message, more_info, status }`.
       - name: detail
         value: !cel >-
@@ -106,12 +116,13 @@ resources:
               ? ('code' in body && (type(body.code) == type(1) || type(body.code) == type(1.0))
                   ? string(int(body.code)) + ': ' : '') + body.message
               : '')
-      # 408 and 429 are temporary refusals; any other 4xx refuses the message.
+      # 408 and 5xx may come from a gateway that had already passed the request on.
       - name: outcome
         switch: !cel >-
           cel.bind(status, steps.http.result.status,
             status >= 200 && status < 300 ? 'accepted' :
-            status >= 400 && status < 500 && status != 408 && status != 429 ? 'rejected' : 'unavailable')
+            status == 429 ? 'limited' :
+            status >= 400 && status < 500 && status != 408 ? 'rejected' : 'unavailable')
         cases:
           accepted:
             - name: readable
@@ -129,6 +140,13 @@ resources:
                 code: ERR_SMS_REJECTED
                 message: !cel >-
                   'Twilio refused the message with HTTP ' + string(steps.http.result.status) +
+                  (steps.detail.result != '' ? ': ' + steps.detail.result : '')
+          limited:
+            - name: notSent
+              throw:
+                code: ERR_SMS_NOT_SENT
+                message: !cel >-
+                  'Twilio answered HTTP ' + string(steps.http.result.status) +
                   (steps.detail.result != '' ? ': ' + steps.detail.result : '')
           unavailable:
             - name: failed

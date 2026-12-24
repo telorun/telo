@@ -83,7 +83,6 @@ describe("a request that reached nobody", () => {
   it.each([
     ["a name that does not resolve", { baseUrl: "http://browsers.invalid" }],
     ["a port nothing listens on", { baseUrl: "http://127.0.0.1:2", retry: { attempts: 1, initialDelay: 0 } }],
-    ["a server speaking no TLS", () => ({ baseUrl: `https://${address}` })],
     ["a client with no address", {}],
   ])("says that nothing ran: %s", async (_name, client) => {
     const host = await remoteHost(typeof client === "function" ? client() : client);
@@ -92,13 +91,18 @@ describe("a request that reached nobody", () => {
     expect((failure as Error).message).not.toContain(SESSION);
   });
 
-  // No test can make the network lose a connected peer: the platform's error is given.
-  it("says nothing of the kind when the peer was lost after it was connected", () => {
-    const lost = (reason: string, cause: string, detail: string) =>
-      transportFailure(SESSION, { code: "ERR_NETWORK_UNREACHABLE", data: { reason, cause, detail, host: "browsers.example" } })?.code;
-    expect(lost("connect-timeout", "ETIMEDOUT", "connect ETIMEDOUT 10.0.0.1:443")).toBe("ERR_PLAYWRIGHT_HOST_UNREACHABLE");
-    expect(lost("connect-timeout", "ETIMEDOUT", "read ETIMEDOUT")).toBe("ERR_PLAYWRIGHT_OUTCOME_UNKNOWN");
-    expect(lost("host-unreachable", "EHOSTUNREACH", "read EHOSTUNREACH")).toBe("ERR_PLAYWRIGHT_OUTCOME_UNKNOWN");
+  it("does not say so of a handshake that failed, which proves nothing about what was sent", async () => {
+    const host = await remoteHost({ baseUrl: `https://${address}` });
+    const failure = await host.open(OPEN, UNCANCELLABLE_CONTEXT).catch((err: unknown) => err);
+    expect(failure).toMatchObject({ code: "ERR_PLAYWRIGHT_OUTCOME_UNKNOWN", data: { session: SESSION } });
+  });
+
+  // No test can make the network lose a connected peer: the client's own error is given.
+  it("says that nothing ran only for a connection never made", () => {
+    const failure = (code: string) =>
+      transportFailure(SESSION, { code, data: { reason: "connection-reset", cause: "ECONNRESET", host: "browsers.example" } })?.code;
+    expect(failure("ERR_NETWORK_UNREACHABLE")).toBe("ERR_PLAYWRIGHT_HOST_UNREACHABLE");
+    expect(failure("ERR_NETWORK_CONNECTION_LOST")).toBe("ERR_PLAYWRIGHT_OUTCOME_UNKNOWN");
   });
 });
 

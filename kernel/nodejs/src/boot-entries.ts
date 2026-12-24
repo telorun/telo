@@ -7,6 +7,7 @@ import {
   type InvokeContext,
   type InvokeStep,
   type InvokeStepContext,
+  type Logger,
   type ResourceInstance,
 } from "@telorun/sdk";
 import { bootEntryStepName, isResolvedReference } from "@telorun/analyzer";
@@ -48,6 +49,7 @@ export async function startBootEntries(
   entries: readonly BootTarget[],
   caller: DispatchCaller,
   ctx: InvokeContext,
+  log: Logger,
   starter: Holder | undefined,
 ): Promise<void> {
   const steps: Record<string, unknown> = {};
@@ -62,6 +64,7 @@ export async function startBootEntries(
       context.invokeResolved(kind, name, instance, inputs, dispatchCtx(sent), caller),
     resolveImportedInstance: (alias, name) => context.resolveImportedInstance(alias, name),
     clock: context.clock.shifted,
+    log,
   };
   let from: StartedFrom = { starter };
   const startNamed = async (name: string) => {

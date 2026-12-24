@@ -1,6 +1,7 @@
 import { InvokeError, type InvokeContext, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
 import type {
   HttpResponse,
+  RequestSendOptions,
   ResponseClassifier,
   ResponseFacts,
   ResponseType,
@@ -23,6 +24,20 @@ interface HttpRequestManifest extends Partial<SendRequest> {
   mode?: "buffer" | "stream";
   inputs?: Partial<SendRequest>;
 }
+
+/** What a request sends, each member kept at the resource's root, in its
+ *  `inputs:` and in the call. */
+const REQUEST_MEMBERS = [
+  "url",
+  "method",
+  "query",
+  "headers",
+  "body",
+  "bodyEncoding",
+  "responseType",
+  "idempotencyKey",
+  "idempotent",
+] as const satisfies readonly (keyof SendRequest)[];
 
 /**
  * A response classifier from either spelling of the same field.
@@ -59,6 +74,17 @@ function classifier(
   };
 }
 
+/**
+ * A key the resource bakes, handed over as the header it is: every call of the
+ * resource sends the same one, so it states nothing about repeating a call, and the
+ * send must read the request as `telo check` and the kernel do.
+ */
+function withoutBakedKey(request: SendRequest, callerInput: Record<string, unknown>): SendRequest {
+  const { idempotencyKey, ...rest } = request;
+  if (typeof idempotencyKey !== "string" || typeof callerInput.idempotencyKey === "string") return request;
+  return { ...rest, headers: { ...request.headers, "idempotency-key": idempotencyKey } };
+}
+
 /** The client's published policy, read only to honour the deprecated `retries`. */
 function clientRetry(client: HttpClient): RetryPolicy | undefined {
   const snapshot = (client as { snapshot?: () => { retry?: RetryPolicy } }).snapshot;
@@ -87,53 +113,51 @@ class HttpRequestResource implements ResourceInstance {
       ? ctx.resolveRef(m.client, isHttpClient, () => "Http.Request 'client'", "Http.Client")
       : defaultClient(ctx);
 
-    // Build the effective inputs by layering, lowest precedence to highest:
-    //   1. manifest-level fields (url, method, ...) — fallback defaults
-    //   2. m.inputs — manifest-baked inputs (legacy, still supported when present)
-    //   3. call-site `input` — the canonical sibling-form invocation args
+    // Each member is the call's, else `inputs:`'s, else the resource's own field: the
+    // order the kind's `x-telo-idempotent-input` marks give `telo check`.
     // CEL expressions inside any of these resolve against `input` as the context.
     const callerInput = (input ?? {}) as Record<string, unknown>;
-    const manifestInputs: Partial<SendRequest> = {
-      url: m.url,
-      method: m.method,
-      query: m.query,
-      headers: m.headers,
-      body: m.body,
+    const layered: Record<string, unknown> = {
+      ...Object.fromEntries(REQUEST_MEMBERS.map((member) => [member, m[member]])),
       ...m.inputs,
       ...callerInput,
     };
-    const resolved = ctx.expandValue(manifestInputs, callerInput) as SendRequest;
+    const resolved = withoutBakedKey(ctx.expandValue(layered, callerInput) as SendRequest, callerInput);
+    if (typeof resolved.url !== "string") {
+      const message =
+        "Http.Request: no 'url' to send to — write one in the call's inputs, in the resource's `inputs:` or on the resource itself.";
+      throw new InvokeError("ERR_INPUT_INVALID", message, { issues: [{ path: "url", message }] });
+    }
 
-    // `mode` is config and `responseType` is an input, so the deprecated field can
-    // only ever be the fallback — a call that states one wins over an instance
-    // that stated the other years ago.
+    // `mode` is deprecated, so it decides only where no layer states a `responseType`.
     const responseType: ResponseType = resolved.responseType ?? (m.mode === "stream" ? "stream" : "json");
 
-    // `retries` is the deprecated spelling of exactly one field of `retry`, so it
-    // fills that field of whichever policy is in force rather than competing with it.
-    const declaredRetry = m.retry ?? (m.retries !== undefined ? clientRetry(client) : undefined);
+    // The order `telo check` reads a budget in: the request's `retry.attempts`, else
+    // its `retries`, `0` included, over whichever policy holds the rest; else no
+    // re-attempt under a `retry` stating none, else the client's policy.
+    const policy = m.retry ?? (m.retries !== undefined ? clientRetry(client) : undefined);
     const retry =
-      m.retries !== undefined && declaredRetry?.attempts === undefined
-        ? { ...declaredRetry, attempts: m.retries }
-        : declaredRetry;
+      m.retries !== undefined && m.retry?.attempts === undefined ? { ...policy, attempts: m.retries } : policy;
 
     const evaluate = (expr: unknown, scope: Record<string, unknown>): unknown =>
       ctx.expandValue(expr, { ...callerInput, ...scope });
     const ownRetryAfter = m.retry?.retryAfter;
 
+    const options: RequestSendOptions = {
+      timeout: m.timeout,
+      maxRedirects: m.maxRedirects,
+      throwOnHttpError: m.throwOnHttpError,
+      retry,
+      success: classifier("success", m.success, evaluate),
+      retryOn: classifier("retryOn", m.retryOn, evaluate),
+      ...(ownRetryAfter === undefined
+        ? {}
+        : { retryAfter: (error: RetryFailure) => evaluate(ownRetryAfter, { error }) }),
+      sender: { kind: "HttpClient.Request", name: m.metadata?.name ?? "" },
+    };
     return client.send(
-      { ...resolved, responseType },
-      {
-        timeout: m.timeout,
-        maxRedirects: m.maxRedirects,
-        throwOnHttpError: m.throwOnHttpError,
-        retry,
-        success: classifier("success", m.success, evaluate),
-        retryOn: classifier("retryOn", m.retryOn, evaluate),
-        ...(ownRetryAfter === undefined
-          ? {}
-          : { retryAfter: (error: RetryFailure) => evaluate(ownRetryAfter, { error }) }),
-      },
+      { ...resolved, bodyEncoding: resolved.bodyEncoding ?? "utf8", responseType },
+      options,
       invokeCtx,
     );
   }

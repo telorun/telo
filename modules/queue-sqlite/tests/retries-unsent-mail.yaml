@@ -1,0 +1,108 @@
+kind: Telo.Application
+metadata:
+  name: QueueSqliteRetriesUnsentMailTest
+  version: 1.0.0
+  description: >-
+    A consumer's `retry` over a guarded send delivers the message again while nothing was
+    sent, and dead-letters it on the attempt whose outcome is unknown, under that
+    attempt's own failure.
+imports:
+  SQLite: ../../sqlite
+  Queue: ../
+  Idempotency: ../../idempotency
+  KvStoreMemory: ../../kv-store-memory
+  Mail: ../../mail
+  SmtpServer: ../../mail/tests/__fixtures__/smtp-server
+  Assert: ../../assert
+targets:
+  - !ref appSchema
+  - !ref scenario
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Queue.Table
+metadata: { name: messages }
+table: queue_messages
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref messages]
+---
+kind: Queue.Queue
+metadata: { name: receipts }
+connection: !ref db
+schema: !ref appSchema
+table: !ref messages
+name: receipts
+retention: 1h
+messageType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [email]
+    properties: { email: { type: string } }
+---
+kind: SmtpServer.Server
+metadata: { name: server }
+---
+kind: Mail.Smtp
+metadata: { name: mail }
+host: 127.0.0.1
+port: !cel "resources.server.status.port"
+starttls: never
+from: no-reply@example.com
+timeout: 10s
+---
+kind: KvStoreMemory.Store
+metadata: { name: store }
+---
+kind: Queue.Drain
+metadata: { name: drain }
+queue: !ref receipts
+timeout: 30s
+retry: { attempts: 3, initialDelay: 1ms, jitter: none }
+inputs:
+  key: !cel "delivery.messageId"
+  inputs: { to: { name: Customer, address: !cel "message.email" }, subject: Your receipt, text: Thanks. }
+invoke: { kind: Idempotency.Once, store: !ref store, claimTtl: 30s, ttl: 1h, invoke: !ref mail }
+---
+kind: Telo.Sequence
+metadata: { name: scenario }
+steps:
+  - name: unsent
+    invoke: { kind: Queue.Enqueue, queue: !ref receipts }
+    inputs: { id: unsent, message: { email: ada@example.com } }
+  - name: scriptUnsent
+    invoke: { kind: SmtpServer.Script, server: !ref server }
+    # Replies, since the transport itself moves a send off a reused connection that dropped.
+    inputs: { failures: [{ at: recipient, reply: 450 try later }, { at: sender, reply: 451 try later }] }
+  - { name: drainUnsent, invoke: !ref drain }
+  - { name: afterUnsent, invoke: { kind: SmtpServer.Received, server: !ref server } }
+
+  - name: unknown
+    invoke: { kind: Queue.Enqueue, queue: !ref receipts }
+    inputs: { id: unknown, message: { email: ada@example.com } }
+  - name: scriptUnknown
+    invoke: { kind: SmtpServer.Script, server: !ref server }
+    inputs: { failures: [{ at: end }] }
+  - { name: drainUnknown, invoke: !ref drain }
+  - { name: afterUnknown, invoke: { kind: SmtpServer.Received, server: !ref server } }
+  - name: dead
+    invoke: { kind: Queue.Status, queue: !ref receipts }
+    inputs: { id: unknown }
+
+  - name: assertDelivery
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        unsent: { counts: !cel "steps.drainUnsent.result", messages: !cel "steps.afterUnsent.result.messages" }
+        unknown: { counts: !cel "steps.drainUnknown.result", messages: !cel "steps.afterUnknown.result.messages" }
+        dead: { state: !cel "steps.dead.result.state", attempts: !cel "steps.dead.result.attempts", code: !cel "steps.dead.result.lastError.code" }
+      expected:
+        unsent: { counts: { completed: 1, deferred: 0, retried: 2, dead: 0 }, messages: 1 }
+        unknown: { counts: { completed: 0, deferred: 0, retried: 0, dead: 1 }, messages: 1 }
+        dead: { state: dead, attempts: 1, code: ERR_MAIL_UNAVAILABLE }

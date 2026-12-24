@@ -37,7 +37,10 @@ const workflowDef = {
   schema: {
     type: "object",
     properties: {
-      steps: stepSlot({ replayed: "every step's outcome is recorded and replayed" }),
+      steps: stepSlot({
+        replayed: "every step's outcome is recorded and replayed",
+        repeated: "the step in flight at a crash runs again",
+      }),
     },
   },
 };

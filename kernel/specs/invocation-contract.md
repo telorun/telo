@@ -711,6 +711,91 @@ holds until its first dispatch has walked its inputs. A runtime shutting down, o
 tearing the holder down, cancels a pending run's held streams first and then waits
 for its teardown.
 
+### 4.10 The attempt record
+
+A retry loop MUST NOT repeat an attempt after which a call may have taken effect,
+where the call's kind says which of its failures prove that nothing did. A loop whose
+kind promises at-least-once delivery of a message is the exception: it repeats an
+unknown outcome, MUST bound the calls it makes for one message, lapsed claims
+included, MUST hand the call an identity that is the same on every repeat, and MUST
+NOT declare `honorsRetryable`. The
+failure reaching the loop cannot tell: a deadline replaces it, and turns an answer
+that came late into a failure too. So each attempt has a **record**, carried as the
+invocation context's `attempt` and inherited by every context derived from it.
+
+**The marked codes.** A code is *retryable* for a kind when any declaration along
+its `extends` chain marks it `retryable: true` (§5.3) and the chain declares the
+`repeated` hazard (`execution-zones.md` §4.3.1); a chain declaring none has no
+retryable code. A runtime computes the set once, when the kind is registered.
+
+**Opening.** A loop opens one record per attempt and dispatches the attempt under
+it: a step's `retry:`, an Application's `targets:` entries included, and any
+controller whose kind declares `honorsRetryable`. A loop holding no context to
+derive from derives from the uncancellable root, so no retry runs without a record.
+A record opened under another is written into both, so a call blocking an inner
+attempt blocks every enclosing one at once.
+
+**Writing.** A dispatch of a kind with retryable codes, under a context carrying a
+record, is written:
+
+- it is **entered** once its inputs satisfied its contract, just before its
+  controller runs, as a call that may have taken effect. A call refused by a
+  cancelled context, or by its own input contract, is not entered;
+- a call that is **cleared** — a value at an input its contract marks
+  `x-telo-idempotent-input`, read in the order `execution-zones.md` §4.3.1 gives,
+  from what the call sends and the configuration the kind declaring the contract
+  received — is not entered. A contract the resource writes itself, and a shape
+  some configuration varies, hold no mark. A `true` mark is met by any value but null, an `enum`
+  mark by a literal it lists, a mark on a list's items by every item meeting it;
+- it is taken back only when it fails with a retryable code of its kind. Any other
+  failure, an uncoded one and a result leave it standing. So does a call still
+  running when its attempt ends;
+- its controller, and all it dispatches, runs under no record: the kind's own
+  verdict stands for its whole call. For a task returning effects, the call ends
+  when they have executed.
+
+A **guard's completion clears its contents**. A guard is a slot whose zone declares
+`idempotent` and not `repeated` (`execution-zones.md` §4.3.1), of a holder whose call
+is cleared, or whose contract marks no member; a contract holding a shape some
+configuration varies is one whose marks are unknown, so its slot is none. What the
+slot dispatches, which runs in the zone the holder opens there, is entered as any
+call is, and:
+
+- once the holder's call returned, every entry from inside the guard is taken back,
+  that of a call its body caught, or left running, included. A repeat replays what
+  the guard recorded;
+- a holder that failed takes nothing back: each entry stands as its own call left it;
+- while the holder's call runs, it stands in the record itself, as a call that may
+  have taken effect;
+- a holder requiring an `atomic` zone has recorded its key only once that zone is
+  committed. Its entries are taken back when the call that opened the outermost
+  `atomic` zone meeting the requirement returns, and never when that call failed or
+  was opened outside every attempt.
+
+Taking back reaches every enclosing attempt, as entering does. It is the runtime's
+own, off the annotations: a guard's controller does nothing for it.
+
+Concurrent calls of one attempt are written alike, and any one standing blocks it.
+Detached work carries no record. A call no static check can see — its inputs
+composed in code — is written as any other.
+
+**Reading.** Having caught a failure, a loop re-attempts only when, in this order:
+the failure is none its policy never repeats (`nonRetryable`, a cancellation, a
+suspension, a contract error); budget is left; the record is clean. Otherwise it
+raises the failure it caught, unchanged. A loop stopped by the record alone MUST
+log `telo.retry.withheld` at `warn` before raising it, with `error.type` (the
+failure's code), `telo.resource.kind` and `telo.resource.name` (the first call that
+blocked it), `telo.retry.attempt` (the attempt that failed, from 1) and
+`telo.retry.attempts` (the re-attempts the policy allows).
+
+A record is never journaled. A durable retry journals a due time only for an
+attempt it decided to repeat, so a withheld failure is the step's outcome; an
+attempt cut off by a crash runs again as the re-run §4.3.1 of
+`execution-zones.md` governs.
+
+**Polyglot debt:** the Rust kernel runs no retry loop; it owes the record, and the
+controller protocol's `Attempt.Open` / `Attempt.Close`, with its first one.
+
 ## 5. Errors
 
 ### 5.1 Codes
@@ -819,6 +904,14 @@ whose role is dispatched by `invoke` or `run` feeds a throw union or a ceiling.
   `throwsAllowed` roles, `Telo.Operation` and `Telo.Task`; a
   kind of any other role may carry a literal `codes` list only), MUST be the same
   rule for a checker and a runtime.
+- A code's entry MAY state `retryable: true`: after this failure nothing took
+  effect, so the same call may be made again and may succeed. Unlike the list, the
+  mark is **inherited per code** along `extends`: it survives a descendant's own
+  `throws:`, which cannot remove it. It is legal on any `Telo.Abstract`; on a
+  `Telo.Definition` whose chain declares no `repeated` hazard nothing would read
+  it, since every failure there is already retried, so a runtime MUST refuse it at
+  registration (`ERR_THROWS_RETRYABLE_INVALID`) and a checker MUST report it
+  (`THROWS_RETRYABLE_INVALID`). A retry loop reads it as §4.10 states.
 - A checker resolving what a dispatch MAY throw through a target known only by
   its kind (a library's resource input) MUST read the nearest declared list along
   that kind's chain, and MUST treat a chain declaring none as unbounded, never
@@ -969,6 +1062,9 @@ A conforming runtime:
     and trace payload, and records a host stack only for an uncoded failure.
 16. dispatches an omitted argument map at a paired site as its property's
     `default:`, and a written one exactly as evaluated (§4.8).
+17. repeats an attempt of a retry loop only while its record is clean, and says on
+    the log when the record alone stopped one (§4.10); refuses a misplaced
+    `retryable` (§5.3).
 
 ## 7. Module functions
 

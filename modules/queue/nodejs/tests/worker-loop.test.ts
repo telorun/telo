@@ -115,6 +115,7 @@ const policy = (overrides: Partial<WorkerPolicy> = {}): WorkerPolicy => ({
 interface Recorded {
   warnings: string[];
   warningEvents: Array<string | undefined>;
+  withheld: unknown[];
   handled: Array<{ delivery: Delivery; message: unknown }>;
   dead: Array<{ message: unknown; error: QueueError }>;
 }
@@ -123,16 +124,17 @@ function host(
   store: FakeStore,
   behaviour: {
     handler?: (ctx: InvokeContext) => Promise<unknown>;
-    onDead?: ((error: QueueError) => Promise<unknown>) | null;
+    onDead?: ((error: QueueError, ctx: InvokeContext) => Promise<unknown>) | null;
     read?: (message: ClaimedMessage) => DecodedMessage;
     retryAfterMs?: (err: unknown) => number | undefined;
     deferMs?: (delivery: Delivery, message: unknown, result: unknown) => number | undefined;
   } = {},
 ): { host: WorkerHost; recorded: Recorded } {
-  const recorded: Recorded = { warnings: [], warningEvents: [], handled: [], dead: [] };
+  const recorded: Recorded = { warnings: [], warningEvents: [], withheld: [], handled: [], dead: [] };
   const log: Logger = { ...NOOP_LOGGER, warn: (message: string, attributes?: unknown, options?: { eventName?: string }) => {
       recorded.warnings.push(message);
       recorded.warningEvents.push(options?.eventName);
+      if (options?.eventName === "telo.retry.withheld") recorded.withheld.push(attributes);
     },
   };
   const onDead = behaviour.onDead === undefined ? async () => undefined : behaviour.onDead;
@@ -154,9 +156,9 @@ function host(
       ...(onDead === null
         ? {}
         : {
-            runOnDead: async (delivery: Delivery, message: unknown, error: QueueError) => {
+            runOnDead: async (delivery: Delivery, message: unknown, error: QueueError, ctx: InvokeContext) => {
               recorded.dead.push({ message, error });
-              return onDead(error);
+              return onDead(error, ctx);
             },
           }),
       ...(behaviour.deferMs ? { deferMs: behaviour.deferMs } : {}),
@@ -461,6 +463,70 @@ describe("Queue.Worker delivery outcomes", () => {
     expect(store.calls.filter(([what]) => what === "claim-failed")).toHaveLength(2);
     expect(store.settlements()).toEqual([["complete", "c1"]]);
     expect(recorded.warnings.filter((w) => w.includes("claiming from the queue failed"))).toHaveLength(2);
+  });
+});
+
+/** Calls a kind marking codes `retryable`, as the kernel writes one into the attempt
+ *  it runs under: `outcome` is the code it failed with, if any. */
+function send(ctx: InvokeContext, outcome?: { code: string; notSent: boolean }): void {
+  const settle = ctx.attempt!.enter({ kind: "Acme.Transport", name: "mail" });
+  settle(outcome?.notSent ?? false, outcome?.code);
+  if (outcome) throw new InvokeError(outcome.code, "the send failed", { recipients: 1 });
+}
+
+describe("Queue.Worker attempts that may have taken effect", () => {
+  it("re-attempts a failure after which nothing took effect", async () => {
+    const store = new FakeStore([claimed()]);
+    const { host: h, recorded } = host(store, { handler: async (ctx) => send(ctx, { code: "ERR_NOT_SENT", notSent: true }) });
+    await runUntil(worker(store, h), store);
+    expect(store.settlements()).toMatchObject([["release", "c1", { giveBack: false, error: { code: "ERR_NOT_SENT" } }]]);
+    expect(recorded.withheld).toEqual([]);
+  });
+
+  it("dead-letters any other failure at once under its own code, message and data", async () => {
+    const store = new FakeStore([claimed()]);
+    const { host: h, recorded } = host(store, { handler: async (ctx) => send(ctx, { code: "ERR_UNKNOWN_OUTCOME", notSent: false }) });
+    await runUntil(worker(store, h), store);
+    const error = { code: "ERR_UNKNOWN_OUTCOME", message: "the send failed", data: { recipients: 1 } };
+    expect(recorded.dead).toEqual([{ message: { orderId: "o-1" }, error }]);
+    expect(store.settlements()).toEqual([["kill", "c1", error]]);
+    expect(recorded.withheld).toEqual([
+      {
+        "error.type": "ERR_UNKNOWN_OUTCOME",
+        "telo.resource.kind": "Acme.Transport",
+        "telo.resource.name": "mail",
+        "telo.retry.attempt": 1,
+        "telo.retry.attempts": 2,
+      },
+    ]);
+  });
+
+  it("dead-letters an attempt whose send succeeded after its timeout", async () => {
+    const store = new FakeStore([claimed()]);
+    const { host: h } = host(store, {
+      handler: (ctx) => new Promise((resolve) => ctx.cancellation.onCancelled(() => resolve(send(ctx)))),
+    });
+    await runUntil(worker(store, h, policy({ timeoutMs: 20 })), store);
+    expect(store.settlements()).toMatchObject([["kill", "c1", { code: "ERR_QUEUE_TIMEOUT" }]]);
+  });
+
+  it("says nothing about a withheld retry once the budget is spent", async () => {
+    const store = new FakeStore([claimed({ attempt: 3 })]);
+    const { host: h, recorded } = host(store, { handler: async (ctx) => send(ctx, { code: "ERR_UNKNOWN_OUTCOME", notSent: false }) });
+    await runUntil(worker(store, h), store);
+    expect(store.settlements()).toMatchObject([["kill", "c1", { code: "ERR_UNKNOWN_OUTCOME" }]]);
+    expect(recorded.withheld).toEqual([]);
+  });
+
+  it("marks a message dead under its own failure when onDead failed after a call that may have taken effect", async () => {
+    const dying = { code: "ERR_UPSTREAM", message: "down" };
+    const store = new FakeStore([claimed({ dying })]);
+    const { host: h, recorded } = host(store, {
+      onDead: async (_error, ctx) => send(ctx, { code: "ERR_UNKNOWN_OUTCOME", notSent: false }),
+    });
+    await runUntil(worker(store, h), store);
+    expect(store.settlements()).toEqual([["kill", "c1", dying]]);
+    expect(recorded.withheld).toMatchObject([{ "error.type": "ERR_UNKNOWN_OUTCOME", "telo.resource.name": "mail" }]);
   });
 });
 

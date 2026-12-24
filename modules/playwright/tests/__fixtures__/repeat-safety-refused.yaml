@@ -1,0 +1,22 @@
+# A browser step that must not repeat, where a retry around a composite repeats it.
+kind: Telo.Application
+metadata: { name: PlaywrightRepeatSafetyRefused, version: 1.0.0 }
+imports: { Pw: ./memory-host }
+targets: [!ref wrapped]
+---
+kind: Pw.Host
+metadata: { name: browser }
+---
+kind: Telo.Sequence
+metadata: { name: buy }
+steps:
+  - name: click
+    invoke: { kind: Pw.Click, host: !ref browser }
+    inputs: { session: pws_0123456789abcdefghijkl, target: "#buy", replay: false }
+---
+kind: Telo.Sequence
+metadata: { name: wrapped }
+steps:
+  - name: again
+    invoke: !ref buy
+    retry: { attempts: 2 }

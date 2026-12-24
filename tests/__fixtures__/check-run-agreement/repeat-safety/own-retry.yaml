@@ -1,0 +1,7 @@
+# An unkeyed charge under the retry its own resource writes.
+kind: Telo.Application
+metadata: { name: RepeatOwnRetry, version: 1.0.0 }
+imports: { Kinds: ./kinds }
+targets:
+  - invoke: { kind: Kinds.Charge, retry: { attempts: 3, initialDelay: 1ms, jitter: none } }
+    inputs: { amount: 5 }

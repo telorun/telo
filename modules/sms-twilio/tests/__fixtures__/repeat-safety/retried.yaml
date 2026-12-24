@@ -1,0 +1,16 @@
+# The provider transport inherits the contract's marks through `extends`.
+kind: Telo.Application
+metadata: { name: OnCallAlert }
+imports: { Twilio: ../../.. }
+secrets:
+  twilioAccountSid: { env: TWILIO_ACCOUNT_SID, type: string }
+  twilioAuthToken: { env: TWILIO_AUTH_TOKEN, type: string }
+targets:
+  - name: alert
+    invoke:
+      kind: Twilio.Transport
+      accountSid: !cel "secrets.twilioAccountSid"
+      authToken: !cel "secrets.twilioAuthToken"
+      from: "+15557654321"
+    inputs: { to: "+15551234567", text: Disk space is below 5% on db-1. }
+    retry: { attempts: 5 }

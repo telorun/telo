@@ -133,7 +133,7 @@ export function modelTimeout(
   return failure("ERR_MODEL_TIMEOUT", message, statusData(data), options);
 }
 
-/** Nothing answered: a refused connection, a name that did not resolve, a failed handshake. */
+/** No complete answer came: a refused or lost connection, a name that did not resolve, a failed handshake. */
 export function modelUnreachable(message: string, options?: ModelFailureOptions): InvokeError {
   return failure("ERR_MODEL_UNREACHABLE", message, undefined, options);
 }

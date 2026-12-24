@@ -32,7 +32,7 @@ Every field above is its default, so `retry: { attempts: 3 }` is the whole polic
 - **Cancellation.** The invocation has been asked to stop; re-issuing it ignores that.
 - **A contract violation** — `ERR_INPUT_INVALID`, `ERR_OUTPUT_INVALID`, `ERR_CONTRACT_UNRESOLVABLE`. These are the kernel's verdict on the *shape of the call*, not on the work. They are a property of the manifest, so every re-attempt fails identically; retrying one only puts `attempts × maxDelay` of sleeping between a typo and the message naming it.
 
-Everything else is retried, including an error a `catch:` would have matched. `retry:` runs first — it is per-dispatch, and `try`/`catch` sees only what survives the budget.
+Everything else is retried, including an error a `catch:` would have matched — unless the failed attempt made a call that [may have taken effect](#a-call-that-may-have-taken-effect-is-not-repeated). `retry:` runs first — it is per-dispatch, and `try`/`catch` sees only what survives the budget.
 
 ## Codes that end the loop: `nonRetryable:`
 
@@ -83,7 +83,40 @@ Three things about it are deliberate.
 
 **Enforced by cancellation, not by abandonment.** The step mints a cancellation scope linked to the caller's and threads it into the dispatch, so a target that honours cancellation *stops*. A `Promise.race` that merely rejected would leave the call running, holding its connection and eventually completing a side effect nobody is waiting on — which is usually the exact thing a timeout was adopted to prevent.
 
-A timeout is **not** non-retryable by default: whether a slow call is worth re-attempting is your judgement, so `ERR_STEP_TIMEOUT` is retried like any other domain failure unless you list it.
+A timeout is **not** non-retryable by default: whether a slow call is worth re-attempting is your judgement, so `ERR_STEP_TIMEOUT` is retried like any other domain failure unless you list it. Around a send it is not, since the call may have gone out before it was cut off.
+
+## A call that may have taken effect is not repeated
+
+A retry fires after a failure, and the failed call may already have done its work: the mail server took the message and the connection dropped before its reply. Kinds whose calls cannot be taken back say so (a mail or text message, an `Http.Request` that is neither a read nor keyed, an enqueue without an `id`), and some also say which of their failures prove that nothing happened:
+
+| Call | Repeated after |
+| --- | --- |
+| A mail send | `ERR_MAIL_NOT_SENT` |
+| A text message | `ERR_SMS_NOT_SENT` |
+| An `Http.Request` that is not a read and has no key | `ERR_NETWORK_UNREACHABLE` |
+
+Around such a call a plain `retry:` repeats only those failures:
+
+```yaml
+- name: Welcome
+  invoke: !ref mail
+  inputs: { to: ada@example.com, subject: Welcome, text: Your account is ready. }
+  retry: { attempts: 4 }
+```
+
+Any other failure ends the loop at once and is the step's outcome unchanged — an unknown outcome, an uncoded error, and an `ERR_STEP_TIMEOUT` whose call had not already failed with one of those codes, even when the call went on to succeed. When re-attempts were left, a `telo.retry.withheld` warning names the call that ended it. `nonRetryable:` still narrows further.
+
+A call carrying a value that makes a repeat harmless (`idempotencyKey`, an enqueue `id`, a literal safe `method`, `idempotent: true`) is repeated after every failure, as is every call of a kind that declares no such hazard.
+
+`telo check` refuses what this cannot cover:
+
+- **A call whose kind names no such failure**, an enqueue without an `id` for one. Write a stable value at the member the kind marks, or remove the retry.
+- **A retry around a sequence holding such a call unguarded.** It would end at that call and silently leave every step after it uncovered. Place the call in a guard with a stable key, or put `retry:` on the step that calls it and on each other step that needs one.
+- **A key that changes between attempts.** A step's own `inputs:` do not, because a retry reuses the inputs it evaluated once: `idempotencyKey: !cel "uuidv4()"` at a retried step is accepted.
+
+A guard (`Idempotency.Once`) with a stable key holds such a call at any depth: once it completed, a re-attempt replays its result and goes on to the steps after it; one that failed is judged by the call it holds.
+
+The same rule holds wherever the retry is written: a request's own `retry`, its client's, a queue consumer's.
 
 ## A live value cannot be retried
 
@@ -97,7 +130,7 @@ A stream is consumed by reading, so it exists exactly once. Passing one into a d
     retry: { attempts: 3 }                      # ← LIVE_VALUE_RETRIED
 ```
 
-The analyzer reports this as `LIVE_VALUE_RETRIED` before anything runs, on the step's own policy and on the invoked target's alike — it knows the field is a re-attempt because of the shape it was declared with, not because the kind remembered to flag it. Two ways out, depending on the size of the payload:
+The analyzer reports this as `LIVE_VALUE_RETRIED` before anything runs, on the step's own policy, on the invoked target's and, where the target writes none, on its client's alike — it knows the field is a re-attempt because of the shape it was declared with, not because the kind remembered to flag it. Two ways out, depending on the size of the payload:
 
 - **Collect it first**, when it fits in memory — `Stream.Collect` turns it into a list a re-attempt can replay.
 - **Chunk the work**, when it does not — `Stream.Chunk` gives each piece its own offset, so each dispatch carries a replayable unit and the retry applies per chunk.
@@ -109,6 +142,7 @@ A step's `retry:` wraps the whole dispatch, and a target that re-attempts intern
 ```yaml
   - name: Charge
     invoke: !ref PaymentApi     # Http.Request with retry: { attempts: 3 }
+    inputs: { method: POST, url: /charges, idempotencyKey: !cel "inputs.orderId" }
     retry: { attempts: 3 }      # → up to 4 × 4 = 16 requests
 ```
 

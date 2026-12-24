@@ -1,0 +1,42 @@
+kind: Telo.Application
+metadata:
+  name: DurableLocalRepeatSafetyTest
+  version: 1.0.0
+  description: >-
+    A durable body re-runs the step in flight after a crash, so `telo check` refuses a
+    send in it that is not safe to repeat. A send guarded by `Idempotency.Once` with a
+    stable key, whose `in-flight` answer is waited out, is accepted, retried or not; a
+    key a resume computes again is not: one a templated kind's body writes, or one at a
+    step of a transaction.
+imports: { Assert: ../../assert }
+targets:
+  - !ref refused
+  - !ref guarded
+  - !ref retriedGuard
+  - !ref recomputedKey
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/repeat-safety/onboarding-refused.yaml
+expect:
+  errors:
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "Mail.Smtp is not safe to repeat" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "Mail.Capture is not safe to repeat" }
+---
+kind: Assert.Manifest
+metadata: { name: guarded }
+source: ./__fixtures__/repeat-safety/onboarding-guarded.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: retriedGuard }
+source: ./__fixtures__/repeat-safety/retried-guard.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: recomputedKey }
+source: ./__fixtures__/repeat-safety/recomputed-key.yaml
+expect:
+  errors:
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "the body's `inputs:` are evaluated on every run" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "declares `atomic`, so a resume runs it again as a whole" }

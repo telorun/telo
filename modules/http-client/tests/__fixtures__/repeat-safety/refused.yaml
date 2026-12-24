@@ -1,0 +1,84 @@
+# Every shape of Http.Request refused under a repeat: `retryOn` over an unsafe send in
+# each place its method and its budget are written, and a retry repeating more than
+# the send. The budgets differ so that a message names its site.
+kind: Telo.Application
+metadata: { name: RepeatRefused, version: 1.0.0 }
+imports: { Http: ../../../, Server: ../../../../http-server }
+targets:
+  - invoke: { kind: Http.Request, client: !ref api, retry: { attempts: 3 }, retryOn: [503] }
+    inputs: { method: POST, url: /ownRetry }
+  - invoke: { kind: Http.Request, client: !ref api, retries: 2, retryOn: [503] }
+    inputs: { method: POST, url: /legacyRetries }
+  - invoke: { kind: Http.Request, client: !ref api, retry: { attempts: !cel "variables.budget" }, retryOn: [503] }
+    inputs: { method: POST, url: /computedBudget }
+  - invoke: { kind: Http.Request, client: !ref retrying, retryOn: [503] }
+    inputs: { method: POST, url: /clientRetry }
+  - !ref bare
+  - invoke:
+      kind: Http.Request
+      client: !ref api
+      retry: { attempts: 6 }
+      retryOn: !cel "status == 409"
+      inputs: { method: POST, url: /baked }
+  # The method is the resource's own field, wherever nothing over it writes one.
+  - invoke: { kind: Http.Request, client: !ref api, retry: { attempts: 7 }, retryOn: [503], url: /root, method: POST }
+  - invoke:
+      kind: Http.Request
+      client: !ref api
+      retry: { attempts: 8 }
+      retryOn: [503]
+      method: GET
+      inputs: { method: POST, url: /overRoot }
+  # A key the resource writes is every call's.
+  - invoke:
+      kind: Http.Request
+      client: !ref api
+      retry: { attempts: 9 }
+      retryOn: [503]
+      url: /rootKey
+      method: POST
+      idempotencyKey: order-77
+  - invoke: { kind: Telo.Sequence, steps: [{ name: submit, invoke: { kind: Self.Submit, path: /mapped } }] }
+    retry: { attempts: 10 }
+  - invoke:
+      kind: Telo.Sequence
+      steps:
+        - name: submit
+          invoke: { kind: Http.Request, client: !ref api }
+          inputs: { method: POST, url: /composite }
+    retry: { attempts: 11 }
+variables: { budget: { env: TELO_TEST_BUDGET, type: integer, default: 2 } }
+---
+kind: Http.Request
+metadata: { name: bare }
+client: !ref api
+inputs: { method: POST, url: /bareTarget }
+retry: { attempts: 4 }
+retryOn: [503]
+---
+kind: Server.Api
+metadata: { name: charges }
+routes:
+  - request: { method: POST, path: /charges }
+    handler: { kind: Http.Request, client: !ref api, retry: { attempts: 5 }, retryOn: [503] }
+    inputs: { method: POST, url: /routeHandler }
+    returns:
+      - { status: 204 }
+    catches:
+      - { status: 502 }
+---
+# Its mapping bakes the method into the request it extends.
+kind: Telo.Definition
+metadata: { name: Submit }
+extends: Http.Request
+schema: { type: object, additionalProperties: false, required: [path], properties: { path: { type: string } } }
+base: { url: !cel "self.path", method: POST }
+---
+kind: Http.Client
+metadata: { name: api }
+baseUrl: https://api.example.com
+---
+kind: Http.Client
+metadata: { name: retrying }
+baseUrl: https://api.example.com
+retry: { attempts: 12 }

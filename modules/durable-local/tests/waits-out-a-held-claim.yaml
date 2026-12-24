@@ -1,0 +1,200 @@
+kind: Telo.Application
+metadata:
+  name: DurableLocalHeldClaimTest
+  version: 1.0.0
+  description: |
+    A durable body asks a guarded send while another holder's claim on its key is
+    still live, which is what a run resumed within the claim's time of a crash inside
+    the send finds. The guard answers `in-flight` and the body did not run, so the run
+    waits (`Durable.Sleep` inside a `while:`), parks, and on resubmission finds the
+    holder's settled result: the run completes and the message was sent once.
+
+    The holder is a detached call whose body waits for the test to release it, standing
+    for the crashed process: it holds the claim until the run has parked.
+imports:
+  Durable: ../../durable
+  Local: ../
+  Journal: ../../durable-journal-file
+  Idempotency: ../../idempotency
+  KvStoreMemory: ../../kv-store-memory
+  Mail: ../../mail
+  Run: ../../run
+  Rendezvous: ../../rendezvous
+  Assert: ../../assert
+variables:
+  journalDir:
+    env: DURABLE_HELD_CLAIM_TEST_DIR
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/durable-held-claim-test
+targets: [!ref test]
+---
+kind: Journal.Journal
+metadata: { name: journal }
+directory: !cel "variables.journalDir"
+---
+kind: KvStoreMemory.Store
+metadata: { name: store }
+---
+kind: Mail.Capture
+metadata: { name: mail }
+---
+kind: Mail.CaptureRead
+metadata: { name: sent }
+capture: !ref mail
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: releases }
+payloadType: { kind: Telo.JsonSchema, schema: { type: object } }
+---
+kind: Rendezvous.Await
+metadata: { name: untilReleased }
+point: !ref releases
+timeout: 30s
+---
+kind: Rendezvous.Await
+metadata: { name: untilClaimed }
+point: !ref releases
+timeout: 30s
+---
+kind: Rendezvous.Deliver
+metadata: { name: release }
+point: !ref releases
+---
+# The holder's send: it says it holds the claim, waits to be released, then sends.
+kind: Telo.Sequence
+metadata: { name: slowSend }
+outputType: !ref Mail.SendResult
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [to, subject, text]
+    properties: { to: { type: string }, subject: { type: string }, text: { type: string } }
+steps:
+  - name: announce
+    invoke: !ref release
+    inputs: { key: claimed, payload: {} }
+  - name: held
+    invoke: !ref untilReleased
+    inputs: { key: release }
+  - name: send
+    invoke: !ref mail
+    inputs: { to: !cel "inputs.to", subject: !cel "inputs.subject", text: !cel "inputs.text" }
+outputs:
+  messageId: !cel "steps.send.result.messageId"
+  accepted: !cel "steps.send.result.accepted"
+  rejected: !cel "steps.send.result.rejected"
+---
+kind: Idempotency.Once
+metadata: { name: holderOnce }
+store: !ref store
+claimTtl: 30s
+ttl: 1h
+invoke: !ref slowSend
+---
+# The run's own guard over the same store and key; a replay is all it ever does here.
+kind: Idempotency.Once
+metadata: { name: welcomeOnce }
+store: !ref store
+claimTtl: 30s
+ttl: 1h
+invoke: !ref mail
+---
+kind: Run.Detach
+metadata: { name: holder }
+invoke: !ref holderOnce
+---
+kind: Local.Workflow
+metadata: { name: onboard }
+journal: !ref journal
+runId: !cel "'onboard:' + inputs.ticket"
+inputs:
+  ticket: !cel "inputs.ticket"
+steps:
+  - name: sendWelcome
+    invoke: !ref welcomeOnce
+    inputs:
+      key: !cel "'welcome:' + inputs.ticket"
+      inputs: { to: ada@example.com, subject: Welcome, text: Hello }
+  - name: waitForClaim
+    while: !cel "steps.sendWelcome.result.state == 'in-flight'"
+    maxIterations: 20
+    do:
+      - { name: pause, invoke: { kind: Durable.Sleep, for: 300ms } }
+      - name: sendWelcome
+        invoke: !ref welcomeOnce
+        inputs:
+          key: !cel "'welcome:' + inputs.ticket"
+          inputs: { to: ada@example.com, subject: Welcome, text: Hello }
+---
+kind: Local.Status
+metadata: { name: status }
+journal: !ref journal
+---
+kind: Local.Result
+metadata: { name: settled }
+journal: !ref journal
+wait: 300ms
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: ticket
+    value: !cel "'t' + uuidv4()"
+  - name: claim
+    invoke: !ref holder
+    inputs:
+      key: !cel "'welcome:' + steps.ticket.result"
+      inputs: { to: ada@example.com, subject: Welcome, text: Hello }
+  # The run asks only once the holder holds the claim.
+  - name: holderClaimed
+    invoke: !ref untilClaimed
+    inputs: { key: claimed }
+  - name: start
+    invoke: !ref onboard
+    inputs:
+      ticket: !cel "steps.ticket.result"
+  - name: parkedRun
+    invoke: !ref status
+    inputs:
+      run: !cel "steps.start.result.runId"
+  - name: untilParked
+    while: !cel "steps.parkedRun.result.status != 'parked'"
+    maxIterations: 200
+    do:
+      - name: parkedRun
+        invoke: !ref status
+        inputs:
+          run: !cel "steps.start.result.runId"
+  - name: assertParked
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.parkedRun.result.status"
+      expected: parked
+  # The holder's send completes and settles the key.
+  - name: releaseHolder
+    invoke: !ref release
+    inputs: { key: release, payload: {} }
+  # A submission before the wake time parks the run again, so it is submitted until it completes.
+  - name: untilCompleted
+    while: !cel "steps.parkedRun.result.status != 'completed'"
+    maxIterations: 50
+    do:
+      - name: resume
+        invoke: !ref onboard
+        inputs:
+          ticket: !cel "steps.ticket.result"
+      - name: parkedRun
+        invoke: !ref settled
+        inputs:
+          run: !cel "steps.start.result.runId"
+  - name: messages
+    invoke: !ref sent
+  - name: assertSentOnce
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        status: !cel "steps.parkedRun.result.status"
+        sent: !cel "size(steps.messages.result.messages)"
+      expected: { status: completed, sent: 1 }

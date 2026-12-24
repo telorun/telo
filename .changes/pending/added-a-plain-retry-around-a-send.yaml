@@ -1,0 +1,18 @@
+units:
+  kernel: Added
+body: >-
+  A plain `retry:` around a send that may have gone out re-attempts only after a failure
+  its kind marks `retryable`, and logs `telo.retry.withheld` when it stops with budget
+  left.
+
+
+  - A guard with a stable key that completed clears what ran inside it, so a retry
+  around it repeats and replays the result
+
+
+  - A definition marking `retryable: true` without a `repeated` hazard fails to register
+  with `ERR_THROWS_RETRYABLE_INVALID`
+
+
+  - The controller protocol defines `Attempt.Open` and `Attempt.Close` for a retry loop
+  outside the process; no carrier speaks them yet

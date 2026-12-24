@@ -181,7 +181,7 @@ export function zoneAttributeNames(): string[] {
  * `readRefSlot` hands back `use` without acting on it.
  */
 export type ZoneAttributes = {
-  readonly [K in "atomic" | "idempotent" | "noSuspend" | "replayed"]?: string;
+  readonly [K in "atomic" | "idempotent" | "noSuspend" | "repeated" | "replayed"]?: string;
 };
 
 /**

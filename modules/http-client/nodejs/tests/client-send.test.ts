@@ -75,3 +75,33 @@ describe("Http.Request answered 401", () => {
     expect(server.served.map((headers) => headers.authorization)).toEqual(["Bearer stale", "Bearer fresh"]);
   });
 });
+
+describe("Http.Request answered 503 over a client with a retry policy", () => {
+  /** How many requests one call sends, `own` being what the request writes. */
+  async function sent(own: object, clientRetry: object): Promise<number> {
+    const server = await origin((request, response) => response.writeHead(503).end());
+    const client = await createClient({ retry: { initialDelay: 1, jitter: "none", ...clientRetry } } as never, ctx as never);
+    const request = await createRequest({ client, ...own } as never, ctx as never);
+
+    const response = await request.invoke({ url: server.url });
+
+    expect(response.status).toBe(503);
+    return server.served.length;
+  }
+
+  it.each([
+    ["`retries: 0` turns the client's off", { retries: 0 }, 2, 1],
+    ["`retries` sets the count over the client's", { retries: 3 }, 1, 4],
+    ["`retry.attempts` wins over `retries`", { retry: { attempts: 0 }, retries: 3 }, 2, 1],
+    ["`retry.attempts` wins over `retries: 0`", { retry: { attempts: 3, initialDelay: 1 }, retries: 0 }, 2, 4],
+    ["`retries` fills a `retry` with no `attempts`", { retry: { initialDelay: 1 }, retries: 2 }, 0, 3],
+    ["a `retry` with no `attempts` makes no re-attempt", { retry: { initialDelay: 1 } }, 2, 1],
+    ["neither leaves the client's", {}, 2, 3],
+  ])("%s", async (_, own, attempts, requests) => {
+    expect(await sent(own, { attempts })).toBe(requests);
+  });
+
+  it("keeps the rest of the client's policy under `retries`", async () => {
+    expect(await sent({ retries: 3 }, { attempts: 1, nonRetryable: ["ERR_HTTP_STATUS"] })).toBe(1);
+  });
+});

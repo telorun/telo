@@ -1,0 +1,66 @@
+# A worker whose handler is the guarded send itself: its `retry` waits out an SMTP
+# outage, and its guard a redelivery.
+kind: Telo.Application
+metadata: { name: RetriedReceipts }
+imports:
+  SQLite: ../../../../sqlite
+  Queue: ../../..
+  Mail: ../../../../mail
+  Idempotency: ../../../../idempotency
+  KvStore: ../../../../kv-store-sql
+variables:
+  dbFile: { env: DB_FILE, type: string, x-telo-type: Telo.HostPath, default: ./receipts.db }
+secrets: { smtpPassword: { env: SMTP_PASSWORD, type: string } }
+targets:
+  - !ref appSchema
+  - !ref receiptWorker
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "variables.dbFile"
+---
+kind: Queue.Table
+metadata: { name: queueMessages }
+table: queue_messages
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref queueMessages]
+---
+kind: Queue.Worker
+metadata: { name: receiptWorker }
+queue:
+  kind: Queue.Queue
+  connection: !ref db
+  schema: !ref appSchema
+  table: !ref queueMessages
+  name: receipts
+  retention: 7d
+  messageType:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      additionalProperties: false
+      required: [orderId, email]
+      properties: { orderId: { type: string }, email: { type: string } }
+timeout: 2m
+retry: { attempts: 8, initialDelay: 30s, maxDelay: 1h }
+defer: !cel "result.state == 'in-flight' ? duration('1m') : null"
+inputs:
+  key: !cel "delivery.messageId"
+  inputs:
+    to: { name: Customer, address: !cel "message.email" }
+    subject: Your receipt
+    text: !interpolate "Thanks for order ${{ message.orderId }}."
+invoke:
+  kind: Idempotency.Once
+  store: { kind: KvStore.Store, connection: !ref db }
+  claimTtl: 1m
+  ttl: 7d
+  invoke:
+    kind: Mail.Smtp
+    host: smtp.example.com
+    port: 587
+    auth: { user: mailer, pass: !cel "secrets.smtpPassword" }
+    from: { name: Example, address: no-reply@example.com }

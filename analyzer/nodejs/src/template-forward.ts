@@ -13,6 +13,7 @@ import {
   isAlternatives,
   meet,
   type AlternativeOption,
+  type BodyDispatch,
   type ConditionedDeclaration,
   type ConditionedExpansion,
   type Forcing,
@@ -43,7 +44,8 @@ import { ConditionSpace, FALSE, TRUE } from "./presence-condition.js";
 import { isInjectedDeclaration } from "./resource-input.js";
 import type { ScopeSite } from "./scope-address.js";
 import { declaringScopeOf } from "./scope-members.js";
-import { isConsumerForward, parseKeys, type ConsumerForward } from "./template-expansion.js";
+import { bodyDispatches } from "./template-dispatches.js";
+import { hoistedTemplateBody, isConsumerForward, parseKeys, type ConsumerForward } from "./template-expansion.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { carryAuthoredSchemaRef, withCanonicalBodySchemaIds } from "./resolve-schema-type-refs.js";
 import { inheritSchemaPlace } from "./schema-provenance.js";
@@ -215,6 +217,8 @@ export interface ForwardedEntry {
   readonly rootPlaces?: PlaceMap;
   /** What the view holds of the body itself. */
   readonly body: ViewBody;
+  /** Where the body dispatches the entry. */
+  readonly dispatches: readonly BodyDispatch[];
 }
 
 /** The views a configuration's analysis carries, and the questions asked of
@@ -258,6 +262,11 @@ export class TemplateForwardViews {
    *  whose slot drew it out; undefined for any other declaration. */
   rootOf(declaration: ResourceManifest): ResourceManifest | undefined {
     return this.byView.get(declaration)?.root ?? this.drawnFor.get(declaration);
+  }
+
+  /** The view of every body entry `holder` forwards into. */
+  entriesOf(holder: ResourceManifest): readonly ForwardedEntry[] {
+    return this.outgoing.get(holder) ?? [];
   }
 
   /** Each view with the consumer its diagnostics are reported at. */
@@ -443,6 +452,7 @@ export function buildTemplateForwardViews(
       root,
       places: projected.places,
       body: view.body,
+      dispatches: view.dispatches,
     });
   }
   for (const [manifest, sites] of built.sites) views.addHolder(settled.get(manifest) ?? manifest, sites);
@@ -642,6 +652,7 @@ export function placedViews(
       rootPlaces: entry.rootPlaces,
       ...(entry.reportedAs ? { reportedAs: entry.reportedAs } : {}),
       body: entry.body,
+      dispatches: [],
     });
   }
   return views;
@@ -737,6 +748,8 @@ export interface BuiltView {
   readonly definition: ResourceDefinition;
   /** What it holds of the body itself. */
   readonly body: ViewBody;
+  /** Where the body dispatches the entry. */
+  readonly dispatches: readonly BodyDispatch[];
 }
 
 /** What one build read and made. */
@@ -872,8 +885,10 @@ export function buildForwardViews(input: ForwardViewInput): BuiltViews {
     const runner = templateRunnerOf(holder.definition, resolveDef);
     if (!runner) continue;
     const expanded = holder.isView ? undefined : input.bodyOf?.(holder.manifest);
-    const entries = forwardedEntries(holder, runner, input, expanded?.definition);
+    const body = expanded?.definition ?? hoistedTemplateBody(runner as unknown as ResourceManifest);
+    const entries = forwardedEntries(holder, runner, input, body);
     if (entries.length === 0) continue;
+    const dispatches = bodyDispatches(body as unknown as Record<string, unknown>, space);
     runners.set(holder.manifest, runner);
     sites.set(holder.manifest, kindCelEvalSites(holder.definition, registry, registry.shapeLookup));
     const binding = input.bindingOf?.(holder.manifest, runner);
@@ -914,6 +929,7 @@ export function buildForwardViews(input: ForwardViewInput): BuiltViews {
           siblings: entry.siblings.map((reference) => reference.at),
           ...(binding ? { binding } : {}),
         },
+        dispatches: dispatches.get(entry.name) ?? [],
       });
       sites.set(view, kindCelEvalSites(entry.definition, registry, registry.shapeLookup));
       if (!holder.chain.has(entry.definition)) {
@@ -1016,14 +1032,14 @@ function forwardedEntries(
   holder: Holder,
   runner: ResourceDefinition,
   input: ForwardViewInput,
-  expanded: ResourceManifest | undefined,
+  /** The runner's body as this consumer expands it. */
+  body: ResourceManifest,
 ): BuiltEntry[] {
   const { registry, aliases, scopes, union } = input;
   const definition = holder.definition;
   const base = runner === definition ? undefined : (definition as { base?: unknown }).base;
   const runnerScope = moduleAliasScope(runner.metadata, aliases, scopes.aliasesByModule);
   const canonicalInRunner = (kind: string): string => runnerScope?.resolveKind(kind) ?? kind;
-  const body = expanded ?? (runner as unknown as ResourceManifest);
   // A nested kind is written through the alias scope of the module that
   // declared the definition.
   const bodyScope = moduleAliasScope(body.metadata, aliases, scopes.aliasesByModule);

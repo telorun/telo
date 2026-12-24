@@ -1,0 +1,75 @@
+# A mail server that takes the message and drops the connection before replying leaves the
+# outcome unknown. The dispatcher repeats the send, as a duplicate alert is better than a
+# missed one, and no retry loop withholds it.
+kind: Telo.Application
+metadata:
+  name: AlertingUnknownOutcome
+  version: 1.0.0
+  description: A notification whose first two sends end with no reply is delivered by the third attempt.
+logging: { sinks: [!ref log] }
+imports:
+  Alerting: ../
+  Fixture: ./__fixtures__/memory-store
+  SmtpServer: ../../mail/tests/__fixtures__/smtp-server
+  CapturedLog: ../../idempotency/tests/__fixtures__/captured-log
+  Mail: ../../mail
+  Timer: ../../timer
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: CapturedLog.Sink
+metadata: { name: log }
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: SmtpServer.Server
+metadata: { name: server }
+---
+kind: Alerting.Receiver
+metadata: { name: oncall }
+integrations:
+  email:
+    invoke:
+      kind: Mail.Smtp
+      host: 127.0.0.1
+      port: !cel "resources.server.status.port"
+      starttls: never
+      from: no-reply@example.com
+    inputs: { to: oncall@example.com, subject: Down, text: Down }
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+route: { receiver: !ref oncall, groupWait: 0s, groupInterval: 100ms, repeatInterval: 1h }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: Alerting.Dispatcher, metadata: { name: dispatcher }, manager: !ref manager }
+targets: [!ref dispatcher]
+steps:
+  - { name: script, invoke: { kind: SmtpServer.Script, server: !ref server }, inputs: { failures: [{ at: end }, { at: end }] } }
+  - name: post
+    invoke: { kind: Alerting.PostAlerts, manager: !ref manager }
+    inputs: { alerts: [{ labels: { alertname: Down }, endsAt: "2999-01-01T00:00:00Z" }] }
+  - { name: listed, invoke: { kind: Alerting.ListNotifications, manager: !ref manager } }
+  - name: untilDelivered
+    while: !cel "size(steps.listed.result.notifications.filter(n, n.state != 'pending')) == 0"
+    maxIterations: 400
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 50ms } }
+      - { name: listed, invoke: { kind: Alerting.ListNotifications, manager: !ref manager } }
+  - { name: received, invoke: { kind: SmtpServer.Received, server: !ref server } }
+  - { name: logged, invoke: { kind: CapturedLog.Read, sink: !ref log } }
+  - name: delivered
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        notifications: !cel "steps.listed.result.notifications.map(n, {'state': n.state, 'attempts': n.attempts, 'lastError': n.lastError})"
+        messages: !cel "steps.received.result.messages"
+        withheld: !cel "steps.logged.result.warnings.filter(w, w.eventName != null && w.eventName == 'telo.retry.withheld').size()"
+      expected:
+        notifications: [{ state: sent, attempts: 3, lastError: null }]
+        messages: 3
+        withheld: 0

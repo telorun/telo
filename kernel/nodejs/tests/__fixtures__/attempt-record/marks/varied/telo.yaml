@@ -1,0 +1,35 @@
+# A kind whose contract is a shape one variable decides.
+kind: Telo.Library
+metadata: { name: Varied, version: 1.0.0, description: A contract and a member some configuration varies. }
+variables: { agreed: { type: boolean, default: true } }
+exports: { kinds: [Whole, Member] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Contract }
+schema: !if
+  if: !cel "variables.agreed"
+  then: { type: object, properties: { again: { type: boolean, default: true, x-telo-idempotent-input: { enum: [true] } } } }
+  else: { type: object, properties: { again: { type: boolean } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Again }
+schema: !if
+  if: !cel "variables.agreed"
+  then: { type: boolean, x-telo-idempotent-input: { enum: [true] } }
+  else: { type: boolean }
+---
+kind: Telo.Definition
+metadata: { name: Whole, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: !ref Contract
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }
+---
+kind: Telo.Definition
+metadata: { name: Member, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: { type: object, properties: { again: { $ref: "telo://Self/Again", default: true } } }
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }

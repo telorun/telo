@@ -1,0 +1,67 @@
+# A target that remembers each key it took records one effect however often it is called:
+# its first two calls take effect and then fail, so the dispatcher repeats the notification,
+# and every call carries the notification's own id.
+kind: Telo.Application
+metadata:
+  name: AlertingKeyedTarget
+  version: 1.0.0
+  description: A keyed target hears one notification three times and records it once, under the id the log lists.
+imports:
+  Alerting: ../
+  Fixture: ./__fixtures__/memory-store
+  Timer: ../../timer
+  Assert: ../../assert
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Inbox
+metadata: { name: effects }
+failAfterTaking: 2
+dedupeBy: key
+---
+kind: Fixture.Received
+metadata: { name: taken }
+inbox: !ref effects
+---
+kind: Alerting.Receiver
+metadata: { name: oncall }
+integrations:
+  keyed:
+    invoke: !ref effects
+    inputs: { key: !cel "notification.id" }
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+route: { receiver: !ref oncall, groupWait: 0s, groupInterval: 100ms, repeatInterval: 1h }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: Alerting.Dispatcher, metadata: { name: dispatcher }, manager: !ref manager }
+targets: [!ref dispatcher]
+steps:
+  - name: post
+    invoke: { kind: Alerting.PostAlerts, manager: !ref manager }
+    inputs: { alerts: [{ labels: { alertname: Down }, endsAt: "2999-01-01T00:00:00Z" }] }
+  - { name: listed, invoke: { kind: Alerting.ListNotifications, manager: !ref manager } }
+  - name: untilDelivered
+    while: !cel "size(steps.listed.result.notifications.filter(n, n.state != 'pending')) == 0"
+    maxIterations: 400
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 50ms } }
+      - { name: listed, invoke: { kind: Alerting.ListNotifications, manager: !ref manager } }
+  - { name: took, invoke: !ref taken }
+  - name: recordedOnce
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        calls: !cel "steps.took.result.calls"
+        keys: !cel "steps.took.result.accepted.map(a, a.key)"
+        listed: !cel "steps.listed.result.notifications.map(n, {'id': n.id, 'state': n.state, 'attempts': n.attempts})"
+      expected:
+        calls: 3
+        keys: !cel "steps.listed.result.notifications.map(n, n.id)"
+        listed: !cel "steps.listed.result.notifications.map(n, {'id': n.id, 'state': 'sent', 'attempts': 3})"

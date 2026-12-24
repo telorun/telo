@@ -426,7 +426,7 @@ pub fn value_unknown_findings(graph: &LoadedGraph, registered: &RegisteredGraph)
     diagnostics
 }
 
-/// How the strict half follows `keysOf` through a kind's schema: from the kind's effective
+/// How a pointer of an annotation is followed through a kind's schema: from the kind's effective
 /// schema, across each reference slot into what the kinds it names, and those assignable to them,
 /// declare.
 pub struct KindPointerReach<'a, 's> {
@@ -439,6 +439,38 @@ pub struct KindPointerReach<'a, 's> {
 
 const ANNOTATION_SHAPE: &str =
     "The annotation is { keysOf: <JSON Pointer from the declaration's root to the map>, description?: <JSON Pointer from each member's value> }.";
+
+/// What the pointer `segments` names in the kind's schema: every node of the property it ends at,
+/// none where nothing declares one. `crosses` says whether it goes on through a reference slot into
+/// what the kinds the slot names declare; `None` where this analysis cannot follow it.
+pub fn pointer_targets<'s>(segments: &[String], reach: &KindPointerReach<'_, 's>, crosses: bool) -> Option<Vec<SchemaPlace<'s>>> {
+    let mut current = vec![reach.root.clone()];
+    for segment in segments {
+        let mut next = Vec::new();
+        for holder in &current {
+            for alternative in alternatives_of(holder, reach.shapes)? {
+                if let Some(kinds) = ref_slot_kinds(&alternative.node) {
+                    if !crosses {
+                        continue;
+                    }
+                    for schema in (reach.slot_schemas)(&kinds)? {
+                        for child in alternatives_of(&schema, reach.shapes)? {
+                            next.extend(members_of(&child, segment)?);
+                        }
+                    }
+                    continue;
+                }
+                next.extend(members_of(&alternative, segment)?);
+            }
+        }
+        current = next;
+    }
+    let mut targets = Vec::new();
+    for target in &current {
+        targets.extend(alternatives_of(target, reach.shapes)?);
+    }
+    Some(targets)
+}
 
 /// Why the annotation `raw`, written at `at`, is malformed or misplaced, or `None` when it is
 /// not. `reach`, given for a kind's schema or a contract the kind declares, also holds `keysOf`
@@ -458,28 +490,7 @@ pub fn known_values_annotation_problem(raw: &Value, at: &str, reach: Option<&Kin
     }
     let reach = reach?;
     let written = entries["keysOf"].as_str().unwrap_or_default();
-    let mut current = vec![reach.root.clone()];
-    for segment in &segments {
-        let mut next = Vec::new();
-        for holder in &current {
-            for alternative in alternatives_of(holder, reach.shapes)? {
-                if let Some(kinds) = ref_slot_kinds(&alternative.node) {
-                    for schema in (reach.slot_schemas)(&kinds)? {
-                        for child in alternatives_of(&schema, reach.shapes)? {
-                            next.extend(members_of(&child, segment)?);
-                        }
-                    }
-                    continue;
-                }
-                next.extend(members_of(&alternative, segment)?);
-            }
-        }
-        current = next;
-    }
-    let mut targets = Vec::new();
-    for target in &current {
-        targets.extend(alternatives_of(target, reach.shapes)?);
-    }
+    let targets = pointer_targets(&segments, reach, true)?;
     if targets.is_empty() {
         return Some(format!(
             "'{at}: {{ keysOf: {written} }}' names no property the declaration declares; point it at the map whose member names are the known values."

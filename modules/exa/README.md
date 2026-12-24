@@ -67,6 +67,10 @@ steps:
       output: !cel "steps.found.result.results.map(r, r.title + ' — ' + r.url).join('\\n')"
 ```
 
+## Retrying a search
+
+The search is a POST that only reads, so the engine writes `idempotent: true` beside its method: a step's `retry:` or a retrying client around it passes `telo check` without a key.
+
 ## Documentation
 
 - [`Exa.WebSearchEngine`](./docs/web-search-engine.md): credentials,

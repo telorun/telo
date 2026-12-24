@@ -1,0 +1,45 @@
+kind: Telo.Application
+metadata:
+  name: MailRepeatSafetyTest
+  version: 1.0.0
+  description: >-
+    Every mail transport carries the contract's repeat mark, and its code for a message
+    that was not sent, without declaring either: a retried send is accepted, on its own
+    step only.
+imports: { Assert: ../../assert }
+targets:
+  - !ref retried
+  - !ref retriedSequence
+  - !ref retriedSteps
+  - !ref sentOnce
+---
+kind: Assert.Manifest
+metadata: { name: retried }
+source: ./__fixtures__/repeat-safety/retried.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: retriedSequence }
+source: ./__fixtures__/repeat-safety/retried-sequence.yaml
+expect:
+  errors:
+    - code: ZONE_ATTRIBUTE_VIOLATED
+      message: >-
+        Mail.Smtp is not safe to repeat: a message already accepted cannot be taken back, so
+        a repeat delivers it to the recipients a second time. It runs again: the step's
+        `retry` (attempts: 3) repeats the whole Telo.Sequence, and a failure after this call
+        comes when it may already have taken effect.
+    - code: ZONE_ATTRIBUTE_VIOLATED
+      message: >-
+        put `retry` on the step that calls it, where only a failure after which nothing took
+        effect (`ERR_MAIL_NOT_SENT`) is repeated, and on each other step that needs one
+---
+kind: Assert.Manifest
+metadata: { name: retriedSteps }
+source: ./__fixtures__/repeat-safety/retried-steps.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: sentOnce }
+source: ./__fixtures__/repeat-safety/sent-once.yaml
+expect: { errors: [] }

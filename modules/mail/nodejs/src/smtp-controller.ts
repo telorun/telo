@@ -6,7 +6,8 @@ import {
   type ResourceContext,
   type ResourceInstance,
 } from "@telorun/sdk";
-import { createTransport } from "nodemailer";
+import { createTransport, type SendMailOptions } from "nodemailer";
+import { HandOver } from "./hand-over.js";
 import type { MailAddress, MailMessage, MailSendResult } from "./mail-message.js";
 import { bareAddress } from "./mail-message.js";
 
@@ -35,13 +36,18 @@ interface SmtpFailure {
   response?: string;
 }
 
+/** A message as nodemailer carries it to the plugin that follows it. */
+interface FollowedMail extends SendMailOptions {
+  handOver: HandOver;
+}
+
 /** Nodemailer codes for something the server or the envelope refused rather than
- *  a connection that failed. */
+ *  a connection that failed, where no reply says so. */
 const REFUSAL_CODES = new Set(["EENVELOPE", "EMESSAGE", "EAUTH", "ENOAUTH", "EMAXRECIPIENTS"]);
 
 function createSmtpMailer(resource: SmtpResource, label: () => string) {
   const timeoutMs = timeoutInput(resource.timeout, () => `${label()}: 'timeout'`);
-  return createTransport({
+  const mailer = createTransport({
     pool: true,
     host: resource.host,
     port: optionalInteger(resource.port, () => `${label()}: 'port'`),
@@ -59,6 +65,12 @@ function createSmtpMailer(resource: SmtpResource, label: () => string) {
     disableFileAccess: true,
     disableUrlAccess: true,
   });
+  mailer.use("stream", (mail, done) => {
+    const { handOver } = mail.data as FollowedMail;
+    mail.message.processFunc((encoded) => handOver.follow(encoded));
+    done();
+  });
+  return mailer;
 }
 
 function optionalInteger(value: unknown, describe: () => string): number | undefined {
@@ -81,16 +93,20 @@ function timeoutInput(value: unknown, describe: () => string): number {
   return ms;
 }
 
-function failureCode(failure: SmtpFailure): "ERR_MAIL_REJECTED" | "ERR_MAIL_UNAVAILABLE" {
+type FailureCode = "ERR_MAIL_REJECTED" | "ERR_MAIL_NOT_SENT" | "ERR_MAIL_UNAVAILABLE";
+
+/** `ERR_MAIL_NOT_SENT` only where a server's reply or the message's own progress
+ *  proves it; whatever cannot be placed is unavailable. */
+function failureCode(failure: SmtpFailure, handOver: HandOver): FailureCode {
+  if (handOver.unanswered) return "ERR_MAIL_UNAVAILABLE";
   const status = failure.responseCode;
   // 4yz is transient by RFC 5321, and 503 says the session was out of step rather
   // than that the message was refused.
-  if (status !== undefined && ((status >= 400 && status < 500) || status === 503)) {
-    return "ERR_MAIL_UNAVAILABLE";
-  }
+  if (status !== undefined && ((status >= 400 && status < 500) || status === 503)) return "ERR_MAIL_NOT_SENT";
   if (status !== undefined && status >= 500 && status < 600) return "ERR_MAIL_REJECTED";
+  if (handOver.complete) return "ERR_MAIL_UNAVAILABLE";
   if (failure.code !== undefined && REFUSAL_CODES.has(failure.code)) return "ERR_MAIL_REJECTED";
-  return "ERR_MAIL_UNAVAILABLE";
+  return "ERR_MAIL_NOT_SENT";
 }
 
 /** Mail.Smtp — one pooled nodemailer transport per resource. */
@@ -121,8 +137,10 @@ class MailSmtp implements ResourceInstance<MailMessage, MailSendResult> {
     const mailer = this.mailer;
     if (!mailer) throw new Error(`${this.label()} was invoked before it started`);
     const server = `${this.resource.host}${this.resource.port === undefined ? "" : `:${String(this.resource.port)}`}`;
+    const handOver = new HandOver();
     try {
-      const info = await mailer.sendMail({
+      const followed: FollowedMail = {
+        handOver,
         from: message.from ?? this.resource.from,
         to: message.to,
         cc: message.cc,
@@ -141,7 +159,8 @@ class MailSmtp implements ResourceInstance<MailMessage, MailSendResult> {
           ),
           contentType: attachment.contentType,
         })),
-      });
+      };
+      const info = await mailer.sendMail(followed);
       return {
         messageId: info.messageId,
         accepted: info.accepted.map(recipientAddress),
@@ -151,7 +170,7 @@ class MailSmtp implements ResourceInstance<MailMessage, MailSendResult> {
       const failure = (typeof error === "object" && error !== null ? error : {}) as SmtpFailure;
       const reason = failure.response ?? failure.message ?? String(error);
       throw new InvokeError(
-        failureCode(failure),
+        failureCode(failure, handOver),
         `${this.label()}: sending through ${server} failed: ${reason}`,
         undefined,
         { cause: error },

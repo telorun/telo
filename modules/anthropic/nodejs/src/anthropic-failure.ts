@@ -204,13 +204,16 @@ function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+const NETWORK_FAILURES = new Set(["ERR_NETWORK_UNREACHABLE", "ERR_NETWORK_CONNECTION_LOST", "ERR_NETWORK_TIMEOUT"]);
+
 /**
  * What a rejection of the injected request is raised as, once the boundary has
  * passed what is not a model failure. First match wins:
  *
  *   1. a refused status (the request's own `throwOnHttpError`) is classified
  *      from its status and body;
- *   2. a network failure is a timeout or an unreachable endpoint;
+ *   2. a network failure, a lost connection included, is a timeout or an
+ *      unreachable endpoint;
  *   3. a proxy that refused the sign-in or the host (403, 407) is a request
  *      that fails until the client changes; any other proxy failure is an
  *      unreachable endpoint;
@@ -227,7 +230,7 @@ export function requestRejection(label: string, err: unknown): InvokeError {
     const data = (err.data ?? {}) as { status?: unknown; body?: unknown };
     return responseFailure(label, { status: data.status }, data.body, cause);
   }
-  if (err instanceof InvokeError && (code === "ERR_NETWORK_UNREACHABLE" || code === "ERR_NETWORK_TIMEOUT")) {
+  if (err instanceof InvokeError && code !== undefined && NETWORK_FAILURES.has(code)) {
     const message = `${label}: the request did not complete. ${messageOf(err)}`;
     return code === "ERR_NETWORK_TIMEOUT"
       ? modelTimeout(message, undefined, cause)

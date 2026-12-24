@@ -2,12 +2,8 @@
 # before `retry:` existed carries it, so leaving it unannotated would leave the
 # spelling most manifests in the wild still use silently unchecked.
 kind: Telo.Application
-metadata:
-  name: RetriedLiveLegacy
-  version: 1.0.0
-imports:
-  Stream: ../../../stream
-  Http: ../../../http-client
+metadata: { name: RetriedLiveLegacy, version: 1.0.0 }
+imports: { Stream: ../../../stream, Http: ../../../http-client }
 targets:
   - !ref seq
 ---
@@ -18,14 +14,11 @@ retries: 3
 kind: Telo.Sequence
 metadata: { name: seq }
 steps:
-  - name: source
-    inputs:
-      items: [a, b]
-    invoke:
-      kind: Stream.Of
+  - { name: source, inputs: { items: [a, b] }, invoke: { kind: Stream.Of } }
   - name: post
     inputs:
       url: http://example.test/upload
       method: POST
+      idempotencyKey: upload-1
       body: !cel "steps.source.result.output"
     invoke: !ref upload

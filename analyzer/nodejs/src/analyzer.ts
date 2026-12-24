@@ -135,6 +135,8 @@ import { refConstraintIssues as refConstraintIssuesOf, type RefConstraintIssue }
 import { runZoneAnalysis, type ZoneExportCache } from "./resolve-zone-requirements.js";
 import { validateDurableRegions, validateTimeVaryingReads } from "./validate-durable-regions.js";
 import { CLOCK_ROOT, clockInScope } from "./clock-root.js";
+import { dependencySitesOf, retryFieldsOf } from "./retry-budget.js";
+import { validateRepeats } from "./validate-repeats.js";
 import { validateZoneViolations } from "./validate-zone-violations.js";
 import { ManifestRootSchema, manifestFragmentRef } from "./manifest-schemas.js";
 import { gatherPropertySchemas, resolveLocalRef, walkStepArray } from "./schema-walk.js";
@@ -319,6 +321,7 @@ import {
 import { slotKindResolverOf, valueSchemaFromProblems } from "./validate-value-schema-location.js";
 import { readSourcesOf } from "./cel-access-chains.js";
 import { annotationDeclarationProblems } from "./annotation-declarations.js";
+import { idempotentContractProblems, idempotentInputProblems } from "./idempotent-input.js";
 import {
   knownValuesAnnotationProblems,
   knownValuesAnnotationsIn,
@@ -401,6 +404,8 @@ import { rethrowPlacement, validateRethrowPlacement } from "./validate-rethrow-p
 import { rethrowFindings } from "./rethrow-findings.js";
 import { zoneRequirementFindings } from "./zone-requirement-findings.js";
 import { throwsFindings } from "./throws-findings.js";
+import { definitionResolver } from "./zone-kinds.js";
+import { bodyWritingOf } from "./body-writer.js";
 import { zoneRegionFindings } from "./zone-region-findings.js";
 import { validateExtends } from "./validate-extends.js";
 import { validateObservedStateMapping } from "./validate-observed-state-mapping.js";
@@ -460,7 +465,6 @@ import { kindContractFindings } from "./kind-contract-findings.js";
 import {
   callSiteContext,
   checkCallSite,
-  retryFieldsOf,
   type CallScopes,
   type CallSiteArguments,
   type StepInputIssue,
@@ -538,8 +542,6 @@ import { valueAtSlotPlan, valueBranchOutcomeOf } from "./reference-field-map.js"
 import { dispatchTargetOf, templateBodies } from "./template-body.js";
 import {
   conditionedViewShownAs,
-  bodyDispatchPathsInto,
-  dispatchSlotsInto,
   templateViewShownAs,
   withBodyDispatchEdges,
   withConditionedBodyDispatchEdges,
@@ -2402,7 +2404,23 @@ function inlineContractSchema(value: unknown): { schema: Record<string, any>; at
   return { schema: contract, at: ["inputType"] };
 }
 
-/** How a known-values pointer is followed through the kind a kind document
+/** The id of the named shape a kind document's contract references, read in the
+ *  document's module; none for a contract written in place. */
+function namedContractId(
+  value: unknown,
+  identity: DeclarationIdentity,
+  scope: Pick<RelationReaderScope, "aliases" | "aliasesByModule">,
+): string | undefined {
+  if (!isResolvedReference(value)) return undefined;
+  const own = identity.metadata.module as string | undefined;
+  const module =
+    value.alias === undefined || value.alias === "Self"
+      ? own
+      : moduleAliasScope(identity.metadata, scope.aliases, scope.aliasesByModule).declaringModule(value.alias, value.name);
+  return module ? canonicalTypeSchemaId(module, value.name) : undefined;
+}
+
+/** How an annotation's pointer is followed through the kind a kind document
  *  declares: from its effective schema, across each reference slot into each
  *  kind the slot names and every kind assignable to it, read in the document's
  *  module. */
@@ -2916,19 +2934,32 @@ function knownValuesTarget(
   return target ? [{ at: target.at, hop: "resolved", reads: knownValuesCalleeReads(scope), transitive: false }] : [];
 }
 
+/** The fields of `referent` declaring a re-attempt, and the same fields of each
+ *  resource it depends on. */
+function retryReads(referent: Referent, scope: Pick<RelationReaderScope, "defs" | "aliases" | "aliasesByModule">): ReferentPlace[] {
+  const fields = retryFieldsOf(referent.schema).map((field) => ({ kind: "value" as const, keys: [field] }));
+  if (fields.length === 0) return [];
+  const sites = scope.defs.referenceSites(referent.value as ResourceManifest, scope.aliases, scope.aliasesByModule);
+  return [
+    ...fields,
+    ...dependencySitesOf(sites).map(({ keys }) => ({ kind: "reference" as const, keys, transitive: false, reads: () => fields })),
+  ];
+}
+
 const dispatchReadsByRegistry = new WeakMap<DefinitionLookup, Map<string, ReferentReads>>();
 
 /**
  * What a dispatch to a declaration reads in it, its `direction` contract
  * typing the call: what that contract reads (`contractReads`, the kind's
  * resolved along `extends`), the value slot its kind derives an output
- * contract from, and, for a step, the fields declaring a re-attempt — read off
- * the declaration it resolves to, never the kind stamped on the reference. One
+ * contract from, and, for a step, the fields declaring a re-attempt, its own
+ * and those of what it depends on — read off the declaration it resolves to,
+ * never the kind stamped on the reference. One
  * function per registry and form, so a declaration read twice is read once.
  */
 function dispatchContractReads(
   direction: ContractDirection,
-  scope: Pick<RelationReaderScope, "defs" | "aliases">,
+  scope: Pick<RelationReaderScope, "defs" | "aliases" | "aliasesByModule">,
   retry: boolean,
 ): ReferentReads {
   let byForm = dispatchReadsByRegistry.get(scope.defs);
@@ -2948,7 +2979,7 @@ function dispatchContractReads(
         return place;
       }),
       ...(slot ? [{ kind: "value" as const, keys: slot }] : []),
-      ...(retry && referent.schema ? retryFieldsOf(referent.schema).map((field) => ({ kind: "value" as const, keys: [field] })) : []),
+      ...(retry ? retryReads(referent, scope) : []),
     ];
   };
   byForm.set(form, reads);
@@ -2964,7 +2995,7 @@ function dispatchTarget(
   reference: unknown,
   at: readonly (string | number)[],
   direction: ContractDirection,
-  scope: Pick<RelationReaderScope, "defs" | "aliases">,
+  scope: Pick<RelationReaderScope, "defs" | "aliases" | "aliasesByModule">,
   retry = false,
 ): RelationTarget | undefined {
   // A reference resolving to nothing here is read too: what it resolves to is
@@ -4814,14 +4845,25 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
       if (!isEntryIdentity(identity, door.rootModules)) return [];
       const reach = kindPointerReach(identity, door);
       if (instance.anchor[0] === "inputType") {
-        // An input contract's annotations other than the known values are read
-        // by nothing here; those are held to the kind declaring the contract.
+        // An input contract's annotations other than the known values and the
+        // idempotent inputs are read by nothing here; both are held to the kind
+        // declaring the contract, or taking the shape it names.
         const inline = inlineContractSchema(value);
-        if (!inline) return [];
+        if (!inline) {
+          const named = namedContractId(value, identity, door);
+          if (named === undefined) return [];
+          return asking((ask) =>
+            idempotentContractProblems({ $ref: named }, instance.anchor, ask.shape, reach).map((problem) =>
+              relationFindingAt(identity, "SCHEMA_VIOLATION", problem.message, problem.path),
+            ),
+          );
+        }
         return asking((ask) =>
-          knownValuesAnnotationProblems(inline.schema, inline.at, ask.shape, reach).map((problem) =>
-            relationFindingAt(identity, "SCHEMA_VIOLATION", problem.message, problem.path),
-          ),
+          [
+            ...knownValuesAnnotationProblems(inline.schema, inline.at, ask.shape, reach),
+            ...idempotentInputProblems(inline.schema, inline.at),
+            ...idempotentContractProblems(inline.schema, inline.at, ask.shape, reach),
+          ].map((problem) => relationFindingAt(identity, "SCHEMA_VIOLATION", problem.message, problem.path)),
         );
       }
       return asking((ask) =>
@@ -6960,19 +7002,6 @@ function stepInvokeFindings(holder: ResourceManifest, value: unknown, path: stri
  * specific field name (or `Telo.Sequence`) is hardcoded; any composer that tags
  * its error-bearing branch fields opts in the same way.
  */
-/** How the zone walks resolve a kind read off a node of a given module. */
-function regionDefResolver(
-  defs: DefinitionRegistry,
-  aliases: AliasResolver,
-  aliasesByModule: Map<string, AliasResolver>,
-): (kind: string, module?: string) => ResourceDefinition | undefined {
-  return (kind, module) => {
-    const scope = moduleAliasScope({ module }, aliases, aliasesByModule);
-    const canonical = scope.resolveKind(kind);
-    return defs.resolve(kind) ?? (canonical ? defs.resolve(canonical) : undefined);
-  };
-}
-
 /** A pure-CEL leaf and the schema of the field it sits in. */
 export interface CelValueSlot {
   readonly path: string;
@@ -8037,6 +8066,21 @@ export class StaticAnalyzer {
                   }
                 : {}),
               graph: callGraph,
+              dispatchGraph: withConditionedTemplateDispatchEdges(callGraph, union!),
+              factsAt: (at, witness) => solution.factsAt(at, witness),
+              bodyWriterOf: (view) => {
+                const upstream = view.upstream.manifest;
+                const definition = definitionResolver(defs, aliases, aliasesByModule)(
+                  upstream.kind,
+                  upstream.metadata?.module as string | undefined,
+                  // A view further out is spelled by its entry's canonical kind.
+                  (union!.views as readonly object[]).includes(view.upstream) ? "registered" : undefined,
+                );
+                const resolve = moduleScopedDefResolver<ResourceDefinition>(defs, aliases, { aliasesByModule, rootModules });
+                return definition ? (templateRunnerOf(definition, resolve) as unknown as ResourceManifest | undefined) : undefined;
+              },
+              declarations: listRequests(unionManifests, { derivedShapes: defs.derivedShapeLookup }),
+              external: (ref) => scopeDefs.schemaForId(ref) as Record<string, any> | undefined,
               union: union!,
               defs,
               aliases,
@@ -9531,9 +9575,6 @@ export class StaticAnalyzer {
     };
     const linksOf = new Map<ConditionedView, BuiltView>();
     for (const view of built.views) {
-      const runner = built.runners.get(view.upstream);
-      const dispatchedBy = runner ? dispatchSlotsInto(runner, view.entryName) : [];
-      const dispatchPaths = runner ? bodyDispatchPathsInto(runner, view.entryName) : [];
       const conditioned: ConditionedView = {
         condition: view.holding.condition,
         path: view.holding.path,
@@ -9546,8 +9587,7 @@ export class StaticAnalyzer {
         entryName: view.entryName,
         crossed: view.crossed.map(heldCrossing),
         body: view.body,
-        ...(dispatchedBy.length > 0 ? { dispatchedBy } : {}),
-        ...(dispatchPaths.length > 0 ? { dispatchPaths } : {}),
+        dispatches: view.dispatches,
         ...(view.root.unreachable ? { unreachable: true as const } : {}),
       };
       held.set(view.manifest, conditioned);
@@ -12714,9 +12754,13 @@ export class StaticAnalyzer {
         aliasesByModule,
         libraries: options?.moduleDocuments,
       }));
-
-
-
+    // The same graph, each templated declaration joined to the entry its body
+    // dispatches: what a zone walk follows into a body.
+    let dispatchGraphMemo: ReturnType<typeof buildCallGraph> | undefined;
+    const dispatchGraph = () => (dispatchGraphMemo ??= withTemplateDispatchEdges(getCallGraph(), forwardViews));
+    // What every zone pass resolves a kind through.
+    const writtenByBody = bodyWritingOf(getCallGraph, forwardViews);
+    const zoneKinds = () => definitionResolver(defs, aliases, aliasesByModule, writtenByBody);
 
     // A `use` case map's selector written in CEL is a hard diagnostic — a call
     // graph known only at runtime is not statically analyzable, and no fallback
@@ -12764,8 +12808,9 @@ export class StaticAnalyzer {
       pushIn("zoneRequirements", 
         ...runZoneAnalysis({
           manifests: allManifests as unknown as ResourceManifest[],
-          graph: withTemplateDispatchEdges(getCallGraph(), forwardViews),
+          graph: dispatchGraph(),
           shownAs: templateViewShownAs(forwardViews),
+          writtenByBody,
           defs,
           aliases,
           aliasesByModule,
@@ -12776,14 +12821,15 @@ export class StaticAnalyzer {
       );
 
       // A region must not contain a resource that declares it cannot honour what
-      // the region promises — the downward walk over every zone attribute. The
-      // durable rules walk the same regions once each function's flags are
-      // derived, below.
+      // the region promises — the downward walk over every zone attribute, into
+      // each templated declaration's body. The durable rules walk the regions
+      // once each function's flags are derived, and the repeat check once every
+      // expression is typed, below.
       reportConditionedPass("zoneViolations");
       pushIn("zoneViolations", 
         ...validateZoneViolations({
-          graph: getCallGraph(),
-          resolveDef: regionDefResolver(defs, aliases, aliasesByModule),
+          graph: dispatchGraph(),
+          resolveDef: zoneKinds(),
           schemaOf: (def) => defs.effectiveSchemaOf(def) as Record<string, any> | undefined,
           reportModules: rootModules,
         }),
@@ -13267,7 +13313,7 @@ export class StaticAnalyzer {
     pushIn("durableRegions", 
       ...validateDurableRegions({
         graph: getCallGraph(),
-        resolveDef: regionDefResolver(defs, aliases, aliasesByModule),
+        resolveDef: zoneKinds(),
         schemaOf: (def) => defs.effectiveSchemaOf(def) as Record<string, any> | undefined,
         reportModules: rootModules,
         moduleCallNames,
@@ -13807,7 +13853,7 @@ export class StaticAnalyzer {
       "durableRegions",
       ...validateTimeVaryingReads({
         graph: getCallGraph(),
-        resolveDef: regionDefResolver(defs, aliases, aliasesByModule),
+        resolveDef: zoneKinds(),
         schemaOf: (def) => defs.effectiveSchemaOf(def) as Record<string, any> | undefined,
         reportModules: rootModules,
         moduleCallNames,
@@ -13815,6 +13861,27 @@ export class StaticAnalyzer {
         timeVarying: (manifest, path) => celJudge.timeVaryingByPath.get(manifest)?.get(path) === true,
       }),
     );
+
+    // A call that is not safe to repeat, inside anything that repeats it: judged
+    // once each expression is typed, since a value that may be null clears nothing.
+    if (!options?.skipValidation) {
+      pushIn(
+        "zoneViolations",
+        ...validateRepeats({
+          graph: dispatchGraph(),
+          ...(forwardViews ? { forwardViews } : {}),
+          resolveDef: zoneKinds(),
+          schemaOf: (def) => defs.effectiveSchemaOf(def) as Record<string, any> | undefined,
+          declarations: declarationRequests,
+          external: (ref) => defs.schemaForId(ref),
+          reportModules: rootModules,
+          moduleCallNames,
+          moduleCallFlags: (caller, qualified) => callableFlags.ofCall(caller, qualified),
+          facts: celJudge,
+          manifests: allManifests as unknown as ResourceManifest[],
+        }),
+      );
+    }
 
     // A kind document's annotations, and the formats its accessors name — judged
     // against the type the walk above recorded for each chain, at every resource

@@ -1,0 +1,151 @@
+kind: Telo.Application
+metadata:
+  name: MailSmtpOutcomesTest
+  version: 1.0.0
+  description: >-
+    What `Mail.Smtp` reports for a send that failed, by where the session was: a
+    temporary reply at any stage, and a connection lost before the end-of-message marker
+    was handed over, sent nothing (`ERR_MAIL_NOT_SENT`); a permanent reply is a
+    rejection; a connection lost after the marker leaves the outcome unknown
+    (`ERR_MAIL_UNAVAILABLE`), also when the library had moved the send to another
+    connection before.
+imports:
+  Mail: ../
+  SmtpServer: ./__fixtures__/smtp-server
+  Run: ../../run
+  Assert: ../../assert
+targets:
+  - !ref test
+---
+kind: SmtpServer.Server
+metadata: { name: server }
+signIn: true
+---
+kind: Mail.Smtp
+metadata: { name: mail }
+host: 127.0.0.1
+port: !cel "resources.server.status.port"
+starttls: never
+auth: { user: mailer, pass: secret }
+from: no-reply@example.com
+timeout: 10s
+---
+kind: SmtpServer.Server
+metadata: { name: pipeliningServer }
+pipelining: true
+---
+kind: Mail.Smtp
+metadata: { name: pipelinedMail }
+host: 127.0.0.1
+port: !cel "resources.pipeliningServer.status.port"
+starttls: never
+from: no-reply@example.com
+timeout: 10s
+---
+kind: Run.Projection
+metadata: { name: outcomes }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [cases, longText]
+    properties:
+      longText: { type: string }
+      cases:
+        type: array
+        items:
+          type: object
+          required: [name, failures]
+          properties: { name: { type: string }, long: { type: boolean }, failures: { type: array, items: { type: object } } }
+elementType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [name, outcome, messages]
+    properties: { name: { type: string }, outcome: { type: string }, messages: { type: integer } }
+collection: !cel "inputs.cases"
+steps:
+  - name: script
+    invoke: { kind: SmtpServer.Script, server: !ref server }
+    inputs: { failures: !cel "item.failures" }
+  - name: scriptPipelining
+    invoke: { kind: SmtpServer.Script, server: !ref pipeliningServer }
+    inputs: { failures: !cel "item.failures" }
+  - name: attempt
+    try:
+      - name: send
+        if: !cel "item.name.startsWith('pipelined')"
+        then:
+          - name: pipelined
+            invoke: !ref pipelinedMail
+            inputs: { to: ada@example.com, subject: Hi, text: Hi }
+        else:
+          - name: plain
+            invoke: !ref mail
+            inputs: { to: ada@example.com, subject: Hi, text: !cel "item.?long.orValue(false) ? inputs.longText : 'Hi'" }
+      - { name: sent, value: sent }
+    catch:
+      - { name: failed, value: !cel "error.code" }
+  - name: received
+    invoke: { kind: SmtpServer.Received, server: !ref server }
+  - name: receivedPipelined
+    invoke: { kind: SmtpServer.Received, server: !ref pipeliningServer }
+outputs:
+  name: !cel "item.name"
+  outcome: !cel "steps.?failed.result.orValue('sent')"
+  messages: !cel "steps.received.result.messages + steps.receivedPipelined.result.messages"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  # 16 MiB, past what the sockets on the way buffer, so a connection dropped while it is
+  # written is dropped before its end.
+  - { name: kibibyte, value: !cel "replace('################', '#', '################################################################')" }
+  - { name: mebibyte, value: !cel "replace(replace('################################', '#', '################################'), '#', steps.kibibyte.result)" }
+  - name: outcomes
+    invoke: !ref outcomes
+    inputs:
+      longText: !cel "replace('################', '#', steps.mebibyte.result)"
+      cases:
+        - { name: temporary greeting, failures: [{ at: greeting, reply: 421 too busy }] }
+        - { name: temporary sign-in failure, failures: [{ at: sign-in, reply: 454 try later }] }
+        - { name: refused sign-in, failures: [{ at: sign-in, reply: 535 wrong password }] }
+        - { name: closed at the sender, failures: [{ at: sender }] }
+        - { name: greylisted recipient, failures: [{ at: recipient, reply: 450 try later }] }
+        - { name: refused recipient, failures: [{ at: recipient, reply: 550 no such user }] }
+        - { name: refused DATA, failures: [{ at: data, reply: 452 out of space }] }
+        - { name: closed in the message, long: true, failures: [{ at: message }] }
+        - { name: temporary final reply, failures: [{ at: end, reply: 451 try later }] }
+        - { name: out-of-step final reply, failures: [{ at: end, reply: 503 bad sequence }] }
+        - { name: refused message, failures: [{ at: end, reply: 554 spam }] }
+        - { name: closed after the message, failures: [{ at: end }] }
+        - { name: unreadable final reply, failures: [{ at: end, reply: whatever }] }
+        # The library reconnects by itself when a server closes before its greeting.
+        - { name: closed after a reconnect, failures: [{ at: greeting }, { at: end }] }
+        - { name: sent after a reconnect, failures: [{ at: greeting }] }
+        - { name: pipelined closed at the sender, failures: [{ at: sender }] }
+        - { name: pipelined greylisted recipient, failures: [{ at: recipient, reply: 450 try later }] }
+        - { name: pipelined closed after the message, failures: [{ at: end }] }
+  - name: assertOutcomes
+    invoke: !ref Assert.equals
+    inputs:
+      actual: !cel "steps.outcomes.result"
+      expected:
+        - { name: temporary greeting, outcome: ERR_MAIL_NOT_SENT, messages: 0 }
+        - { name: temporary sign-in failure, outcome: ERR_MAIL_NOT_SENT, messages: 0 }
+        - { name: refused sign-in, outcome: ERR_MAIL_REJECTED, messages: 0 }
+        - { name: closed at the sender, outcome: ERR_MAIL_NOT_SENT, messages: 0 }
+        - { name: greylisted recipient, outcome: ERR_MAIL_NOT_SENT, messages: 0 }
+        - { name: refused recipient, outcome: ERR_MAIL_REJECTED, messages: 0 }
+        - { name: refused DATA, outcome: ERR_MAIL_NOT_SENT, messages: 0 }
+        - { name: closed in the message, outcome: ERR_MAIL_NOT_SENT, messages: 0 }
+        - { name: temporary final reply, outcome: ERR_MAIL_NOT_SENT, messages: 1 }
+        - { name: out-of-step final reply, outcome: ERR_MAIL_NOT_SENT, messages: 1 }
+        - { name: refused message, outcome: ERR_MAIL_REJECTED, messages: 1 }
+        - { name: closed after the message, outcome: ERR_MAIL_UNAVAILABLE, messages: 1 }
+        - { name: unreadable final reply, outcome: ERR_MAIL_UNAVAILABLE, messages: 1 }
+        - { name: closed after a reconnect, outcome: ERR_MAIL_UNAVAILABLE, messages: 1 }
+        - { name: sent after a reconnect, outcome: sent, messages: 1 }
+        - { name: pipelined closed at the sender, outcome: ERR_MAIL_NOT_SENT, messages: 0 }
+        - { name: pipelined greylisted recipient, outcome: ERR_MAIL_NOT_SENT, messages: 0 }
+        - { name: pipelined closed after the message, outcome: ERR_MAIL_UNAVAILABLE, messages: 1 }

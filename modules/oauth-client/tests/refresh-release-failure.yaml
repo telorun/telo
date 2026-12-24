@@ -1,0 +1,78 @@
+kind: Telo.Application
+metadata:
+  name: OAuthClientRefreshReleaseFailureTest
+  version: 1.0.0
+  description: |
+    A refresh whose claim the store fails to release answers the token it stored, and
+    logs the failure.
+logging: { sinks: [!ref log] }
+imports:
+  OAuth: ../
+  Http: ../../http-server
+  FailingStore: ../../idempotency/tests/__fixtures__/failing-store
+  CapturedLog: ../../idempotency/tests/__fixtures__/captured-log
+  KvStoreMemory: ../../kv-store-memory
+  Assert: ../../assert
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+---
+kind: CapturedLog.Sink
+metadata: { name: log }
+---
+kind: OAuth.TokenSource
+metadata: { name: tokens }
+client:
+  kind: OAuth.Client
+  authorizationServer:
+    kind: OAuth.AuthorizationServer
+    issuer: !cel "'http://127.0.0.1:' + string(ports.http)"
+    authorizationEndpoint: !cel "'http://127.0.0.1:' + string(ports.http) + '/authorize'"
+    tokenEndpoint: !cel "'http://127.0.0.1:' + string(ports.http) + '/token'"
+  clientId: test-client
+  clientSecret: test-secret
+  scopes: [read, write]
+  tokenEndpointAuthMethod: client_secret_post
+store: { kind: FailingStore.Store, store: { kind: KvStoreMemory.Store }, failedReleases: 1 }
+key: default
+---
+kind: Http.Api
+metadata: { name: tokenApi }
+routes:
+  - operationId: token
+    request: { method: POST, path: /token }
+    handler:
+      kind: Telo.Value
+      value: { access_token: at-fresh, token_type: Bearer, expires_in: 3600, refresh_token: rt-2, scope: read write }
+    returns:
+      - { status: 200, content: { application/json: { body: !cel "result" } } }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: authorizationServer }
+    listen: { port: !cel "ports.http" }
+    contentTypeParsers: [{ contentType: application/x-www-form-urlencoded }]
+    mounts: [{ path: /, mount: !ref tokenApi }]
+targets:
+  - !ref authorizationServer
+steps:
+  - name: signedIn
+    invoke: { kind: OAuth.GrantWrite, source: !ref tokens }
+    inputs: { tokens: { accessToken: at-old, tokenType: Bearer, expiresAt: 1, refreshToken: rt-1, scope: read write } }
+  - { name: refreshed, invoke: { kind: OAuth.TokenRefresh, source: !ref tokens }, inputs: {} }
+  - { name: logged, invoke: { kind: CapturedLog.Read, sink: !ref log } }
+  - name: assertRefreshed
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        token: !cel "steps.refreshed.result.accessToken"
+        logged: !cel "steps.logged.result.warnings"
+      expected:
+        token: at-fresh
+        logged:
+          - eventName: null
+            message: The refresh claim could not be released; it lapses by itself
+            attributes: { oauth.key: default }
+            error: ERR_STORE_DOWN

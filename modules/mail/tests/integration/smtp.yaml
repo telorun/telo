@@ -7,7 +7,7 @@ metadata:
     API: a message with cc, reply-to, headers, both bodies and an attachment
     arrives as sent; a recipient the server refuses is reported as rejected
     beside the accepted one; a message whose every recipient is refused is
-    `ERR_MAIL_REJECTED`; a port nothing listens on is `ERR_MAIL_UNAVAILABLE`.
+    `ERR_MAIL_REJECTED`; a port nothing listens on is `ERR_MAIL_NOT_SENT`.
 
     NEEDS A CONTAINER ENGINE: it starts its own Mailpit, which is why it is under `tests/integration/`.
 imports:
@@ -166,8 +166,8 @@ steps:
       - name: accepted
         throw: { code: NOT_REFUSED, message: a message was sent to a closed port }
     catch:
-      - name: assertUnavailable
+      - name: assertNotSent
         invoke: !ref Assert.equals
         inputs:
           actual: !cel "error.code"
-          expected: ERR_MAIL_UNAVAILABLE
+          expected: ERR_MAIL_NOT_SENT

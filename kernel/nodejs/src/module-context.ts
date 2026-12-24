@@ -12,6 +12,7 @@ import type {
   ControllerPolicy,
   Invocable,
   InvokeContext,
+  Logger,
   ModuleContext as IModuleContext,
   ResourceInstance,
   ResourceManifest,
@@ -1077,6 +1078,9 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
     await super.run(name, ctx, caller, calledAt, from);
   }
 
+  /** The logger a boot entry's step reports on, set by the kernel. */
+  bootLog!: () => Logger;
+
   async runTargets(ctx?: InvokeContext, appName?: string, traceParent?: TraceCarrier) {
     // Open a trace span for the application's boot run so the app itself is a
     // trace participant: every target dispatches under `targetCtx`, parenting to
@@ -1144,7 +1148,7 @@ export class ModuleContext extends EvaluationContext implements IModuleContext {
     };
     if (tracing) await this.emit(`${appLabel}.Running`, appSpan("start", undefined));
     try {
-      await startBootEntries(this, this.targets, caller, targetCtx, undefined);
+      await startBootEntries(this, this.targets, caller, targetCtx, this.bootLog(), undefined);
       if (tracing) {
         await this.emit(`${appLabel}.Run`, appSpan("end", "ok"));
         finishApp("ok");

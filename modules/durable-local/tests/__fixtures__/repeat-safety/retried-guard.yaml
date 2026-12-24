@@ -1,0 +1,32 @@
+# A durable step retried around a guarded send: the guard covers a resume, and the retry
+# repeats only a failure after which nothing was sent.
+kind: Telo.Application
+metadata: { name: OnboardingRetriedGuard }
+imports:
+  Journal: ../../../../durable-journal-file
+  Mail: ../../../../mail
+  Idempotency: ../../../../idempotency
+  KvStoreMemory: ../../../../kv-store-memory
+variables:
+  journalDir: { env: JOURNAL_DIR, type: string, x-telo-type: { name: Telo.HostPath, entry: directory }, default: .telo/durable }
+targets:
+  - !ref onboard
+---
+kind: Idempotency.Once
+metadata: { name: welcomeOnce }
+store: { kind: KvStoreMemory.Store }
+claimTtl: 30s
+ttl: 30d
+invoke: { kind: Mail.Capture }
+---
+kind: Journal.Workflow
+metadata: { name: onboard }
+journal: { kind: Journal.Journal, directory: !cel "variables.journalDir" }
+runId: !cel "'onboard-ada'"
+steps:
+  - name: sendWelcome
+    invoke: !ref welcomeOnce
+    inputs:
+      key: onboard-ada/welcome
+      inputs: { to: ada@example.com, subject: Welcome, text: Hello }
+    retry: { attempts: 3 }

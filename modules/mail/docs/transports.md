@@ -35,15 +35,16 @@ refused for every recipient is an error.
 
 ### Errors
 
-Every transport raises only these two codes (the abstract's `throws:` ceiling),
-so a caller's `catches:` written against the contract covers any transport:
+Every transport raises only these codes (the abstract's `throws:` ceiling), so a
+caller's `catches:` written against the contract covers any transport:
 
-| Code | When | Retry? |
+| Code | When | Under `retry:` |
 | --- | --- | --- |
-| `ERR_MAIL_REJECTED` | The server or provider refused the message, its sender, its credentials, or every recipient. | The same message will be refused again. |
-| `ERR_MAIL_UNAVAILABLE` | The transport could not be reached, timed out, failed on its side, or refused temporarily. | May succeed later — a retry policy belongs here. |
+| `ERR_MAIL_REJECTED` | The server or provider refused the message, its sender, its credentials, or every recipient. | Not repeated: the same message will be refused again. |
+| `ERR_MAIL_NOT_SENT` | Nothing was sent, for a reason that may pass: the service could not be reached, or refused temporarily before accepting the message. Raised only when that is certain. | Repeated. |
+| `ERR_MAIL_UNAVAILABLE` | The service timed out, dropped the connection or failed after the message may have been handed over. | Not repeated: whether it was sent is unknown, so a repeat may deliver it twice. |
 
-The message of either error carries the server's own reply where there is one.
+The message of any of them carries the server's own reply where there is one.
 
 ## SMTP
 
@@ -65,11 +66,40 @@ starts and closed when it stops.
 A message never makes the transport read a local file or fetch a URL: attachment
 content is always the bytes handed over.
 
-**How a failure is classified.** A reply in the 4xx range, or 503, is temporary
-and is `ERR_MAIL_UNAVAILABLE`; any other 5xx reply is `ERR_MAIL_REJECTED`. With no
-reply code, a refused envelope, message or sign-in (bad or missing credentials,
-too many recipients) is `ERR_MAIL_REJECTED`, and everything else — a refused or
-dropped connection, DNS, TLS, a timeout — is `ERR_MAIL_UNAVAILABLE`.
+**How a failure is classified.**
+
+| What happened | Code |
+| --- | --- |
+| A permanent reply (5xx except 503), or an envelope, message or sign-in refused without one (bad or missing credentials, too many recipients) | `ERR_MAIL_REJECTED` |
+| A 4xx or 503 reply at any stage, after the message included: the server says it did not take it | `ERR_MAIL_NOT_SENT` |
+| No reply (DNS, a refused or dropped connection, TLS, a timeout) before the end of the message was written to the connection | `ERR_MAIL_NOT_SENT` |
+| No reply after that | `ERR_MAIL_UNAVAILABLE` |
+
+A server that never received the end of a message has not accepted it. A
+connection that drops while a message is being written counts as before its end
+only where the transport had not yet written all of it to the connection, so for
+a message smaller than the connection's buffers it is `ERR_MAIL_UNAVAILABLE`.
+
+## Repeating a send
+
+A message already accepted cannot be taken back, so a repeat delivers it a second time. SMTP has no key a server would recognise a repeat by; what makes a repeat safe is knowing that nothing went out.
+
+**Retry on the step that sends.** Write a plain policy; only `ERR_MAIL_NOT_SENT` is repeated:
+
+```yaml
+- name: welcome
+  invoke: !ref mail
+  inputs: { to: ada@example.com, subject: Welcome, text: Your account is ready. }
+  retry: { attempts: 4 }
+```
+
+After any other failure, an uncoded one and a step `timeout:` that cut the send off included, the step fails with that failure and logs `telo.retry.withheld` when re-attempts were left. A transport that never raises `ERR_MAIL_NOT_SENT` is attempted once.
+
+**On what contains it, with a guard.** `telo check` refuses a `retry` around a sequence holding a bare send: it would end at the send and silently leave every step after it uncovered. Place the send in `Idempotency.Once` with a stable key, and a later step's failure runs the sequence again while the send is replayed; or put `retry` on the send and on each other step that needs one.
+
+**In a queue handler or a durable body**, which may run again after the send. Place a send that a redelivery or a re-run can repeat in `Idempotency.Once` (not `IdempotencySql.Once`, whose key is lost when its transaction rolls back after the send) with a stable `key` (`delivery.messageId`, an order id; never `uuidv4()` or a value read from `steps.*`). The guard clears only a repeat after the guarded send completed: a process that dies after the server took the message and before the guard recorded it can still send twice, once the claim lapses. `state: in-flight` means another holder's claim is live: ask again after the claim's time (`defer:` in a queue handler, a `while:` loop around a durable sleep). A worker may set `retry` over a guarded send, which waits an outage out without holding a lease; an attempt whose outcome is unknown dead-letters its message under `ERR_MAIL_UNAVAILABLE`, for a person to judge.
+
+A provider that does recognise a repeat offers a key on its own transport, which needs neither a guard nor a retry policy of its own.
 
 ## Capture in tests
 

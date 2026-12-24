@@ -5,13 +5,13 @@
 ## Why use this
 
 - **At most one holder per `key`** — a conversation, a job name, a tenant, a resource id. A second attempt while one is active does **not** run the body; it reports the current holder so the caller can branch (skip, or return 409).
-- **Self-healing** — leases are time-bounded (`ttl`). If a holder dies without releasing, the lease frees on expiry; no stuck locks.
+- **Self-healing** — leases are time-bounded (`ttl`). If a holder dies without releasing, the lease frees on expiry; no stuck locks. A release that fails never changes the outcome of the body: it is logged, and the lease is freed by the next call through the same resource or on expiry.
 - **Race-free & shareable** — the atomic gate is the store's conditional write (`putIfAbsent`, via `KeyedClaim`), so the mutex is correct across concurrent callers and shared across instances when the store is (`KvStoreSql.Store`, `KvStoreRedis.Store`; `KvStoreMemory.Store` is single-process). The store is durable and non-evicting by contract — resting mutual exclusion on a cache would let an evicted record admit a second holder.
 - **No imperative actions** — there is no `Acquire`/`Release` kind to misuse. The lifecycle is structural.
 - **Fails closed** — a missing or empty `key` is refused rather than collapsed into one shared lease. The refusal is logged at `warn`: `{ acquired: false }` is also what genuine contention returns, so nothing else would distinguish it from a body that legitimately skipped.
-- **Observable** — cancellation logs at `info`; contention, acquire and release log at `debug`, each carrying `lease.key` and `lease.holder`. Contention is `debug` because it is the steady state of a mutex, not an anomaly: the cross-replica pattern below produces N−1 contended calls on every tick, forever. When you are asking "why did nothing happen", raise this module's import to `level: debug`.
+- **Observable** — a release that fails logs at `warn`, with the store's failure; cancellation logs at `info`; contention, acquire and release log at `debug`, each carrying `lease.key` and `lease.holder`. Contention is `debug` because it is the steady state of a mutex, not an anomaly: the cross-replica pattern below produces N−1 contended calls on every tick, forever. When you are asking "why did nothing happen", raise this module's import to `level: debug`.
 
-> **`lease.key` and `lease.holder` are on those records.** A lease key is typically a conversation, tenant or resource id. Both are `debug`-level, so nothing is emitted by default; redact them at the root with `logging.redact.paths: ["lease.key", "lease.holder"]` if you raise the level and that is not acceptable.
+> **`lease.key` and `lease.holder` are on those records.** A lease key is typically a conversation, tenant or resource id. A cancellation and a failed release emit them at the default level; redact them at the root with `logging.redact.paths: ["lease.key", "lease.holder"]` if that is not acceptable.
 
 ## Kinds
 
@@ -72,7 +72,7 @@ Cancellation state is **process-local**: the cancel must reach the same instance
 
 ## `holder`
 
-The optional `holder` input is an opaque token identifying this holder; it's returned to a loser (so a 409 can name the in-flight operation) and doubles as the **release guard** — a stale holder whose lease already expired and was taken over by another owner cannot release the new owner's lease. A unique token is generated when omitted.
+The optional `holder` input is an opaque token identifying this holder; it's returned to a loser (so a 409 can name the in-flight operation). A unique one is generated when omitted. It is only a name: each acquisition is told apart by a token of its own, so a stale holder whose lease already expired and was taken over cannot release the new owner's lease, even when both passed the same `holder`.
 
 ## Composition
 

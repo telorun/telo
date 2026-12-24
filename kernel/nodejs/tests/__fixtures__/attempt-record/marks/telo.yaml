@@ -1,0 +1,230 @@
+# Kinds marking what makes a call safe to repeat through every form of reference.
+kind: Telo.Library
+metadata: { name: Marks, version: 1.0.0, description: Fixture kinds whose marks are reached through references. }
+imports: { Shapes: ./shapes }
+exports: { kinds: [Own, OwnDefault, BesideDefault, Imported, ImportedDefault, Local, LocalDefault, Folded, FoldedDefault, Parts, Pointer, WholeNamed, WholeExtended, WholeImported, WholeRaw, List, ListOwn, Kept, KeptDefault, KeptBehind, Taken, Replaced, Remarked, Narrowed, Hold] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Again }
+schema: { type: boolean, x-telo-idempotent-input: { enum: [true] } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Defaulted }
+schema: { type: boolean, default: true, x-telo-idempotent-input: { enum: [true] } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Whole }
+schema: { type: object, properties: { again: { type: boolean, default: true, x-telo-idempotent-input: { enum: [true] } } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: WholeContract }
+schema: { type: object, properties: { again: { $ref: "telo://Self/Again", default: true } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Extended }
+extends: Whole
+schema: { type: object, properties: { note: { type: string } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: No }
+schema: { type: integer, default: 0 }
+---
+kind: Telo.Definition
+metadata: { name: Own, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: { type: object, properties: { again: { $ref: "telo://Self/Again" } } }
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }
+---
+kind: Telo.Definition
+metadata: { name: OwnDefault, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: { type: object, properties: { again: { $ref: "telo://Self/Defaulted" } } }
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }
+---
+kind: Telo.Definition
+metadata: { name: BesideDefault, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: { type: object, properties: { again: { $ref: "telo://Self/Again", default: true } } }
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }
+---
+kind: Telo.Definition
+metadata: { name: Imported, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: { type: object, properties: { again: { $ref: "telo://Shapes/Again", default: true } } }
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }
+---
+kind: Telo.Definition
+metadata: { name: ImportedDefault, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: { type: object, properties: { again: { $ref: "telo://Shapes/Defaulted" } } }
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }
+---
+kind: Telo.Definition
+metadata: { name: Local, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: { type: object, $defs: { Again: { type: boolean, x-telo-idempotent-input: { enum: [true] } } }, properties: { again: { $ref: "#/$defs/Again", default: true } } }
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }
+---
+kind: Telo.Definition
+metadata: { name: LocalDefault, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: { type: object, $defs: { Again: { type: boolean, default: true, x-telo-idempotent-input: { enum: [true] } } }, properties: { again: { $ref: "#/$defs/Again" } } }
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }
+---
+kind: Telo.Definition
+metadata: { name: Folded, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: { type: object, properties: { again: { default: true, allOf: [{ $ref: "telo://Self/Again" }] } } }
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }
+---
+kind: Telo.Definition
+metadata: { name: FoldedDefault, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: { type: object, properties: { again: { allOf: [{ $ref: "telo://Self/Defaulted" }] } } }
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }
+---
+kind: Telo.Definition
+metadata: { name: Parts, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: { type: object, allOf: [{ $ref: "telo://Self/Whole" }] }
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }
+---
+kind: Telo.Definition
+metadata: { name: Pointer, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: { type: object, properties: { again: { $ref: "telo://Self/Whole#/properties/again", default: true } } }
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }
+---
+kind: Telo.Definition
+metadata: { name: WholeNamed, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: !ref WholeContract
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }
+---
+kind: Telo.Definition
+metadata: { name: WholeExtended, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: !ref Extended
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }
+---
+kind: Telo.Definition
+metadata: { name: WholeImported, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: !ref Shapes.Contract
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }
+---
+kind: Telo.Definition
+metadata: { name: WholeRaw, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: { $ref: "telo://Self/Whole" }
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }
+---
+kind: Telo.Definition
+metadata: { name: List, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: { type: object, properties: { entries: { type: array, items: { $ref: "telo://Shapes/Entry" } } } }
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }
+---
+kind: Telo.Definition
+metadata: { name: ListOwn, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: { type: object, properties: { entries: { type: array, items: { type: object, properties: { id: { type: boolean, $ref: "telo://Self/Again", default: true } } } } } }
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }
+---
+kind: Telo.Definition
+metadata: { name: Kept, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: { type: object, properties: { copies: { type: integer, x-telo-idempotent-input: { enum: [0], defaultAt: /copies } } } }
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back }, properties: { copies: { type: integer } } }
+---
+kind: Telo.Definition
+metadata: { name: KeptDefault, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: { type: object, properties: { copies: { type: integer, x-telo-idempotent-input: { enum: [0], defaultAt: /copies } } } }
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back }, properties: { copies: { $ref: "telo://Self/No", default: 0 } } }
+---
+kind: Telo.Definition
+metadata: { name: KeptBehind, description: Sends once; a repeat may send twice. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: { type: object, properties: { copies: { type: integer, x-telo-idempotent-input: { enum: [0], defaultAt: /copies } } } }
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back }, properties: { copies: { $ref: "telo://Self/No" } } }
+---
+kind: Telo.Definition
+metadata: { name: Taken, description: Sends once; a repeat may send twice. }
+extends: Shapes.Sender
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Replaced, description: Sends once; a repeat may send twice. }
+extends: Shapes.Sender
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: { type: object, properties: { again: { type: boolean, default: true } } }
+schema: { type: object }
+---
+kind: Telo.Definition
+metadata: { name: Remarked, description: Sends once; a repeat may send twice. }
+extends: Shapes.Sender
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+inputType: { type: object, properties: { sure: { $ref: "telo://Self/Again", default: true } } }
+schema: { type: object }
+---
+# Its resource may write a contract of its own, which replaces this one.
+kind: Telo.Definition
+metadata: { name: Narrowed, description: Sends once; a repeat may send twice. }
+extends: Shapes.Sender
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+schema: { type: object, properties: { inputType: { type: object, additionalProperties: true } } }
+---
+# Hands its call out again, whatever it failed with.
+kind: Telo.Definition
+metadata: { name: Hold, description: Holds a call it is handed again. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Holder]
+schema:
+  type: object
+  properties:
+    to:
+      x-telo-ref: { kind: Telo.Executable, use: call, inputs: /inputs }
+      x-telo-provides-zone: { repeated: the holder is handed the work again }
+    inputs: { type: object, additionalProperties: true, default: {} }

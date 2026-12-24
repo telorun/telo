@@ -870,6 +870,21 @@ targets:
   - !ref templateDispatchZoneChoice
   - !ref zoneEnlistsNotReference
   - !ref zoneRequiresNeither
+  - !ref repeatRetried
+  - !ref repeatKeyed
+  - !ref repeatHeld
+  - !ref repeatOwnRetry
+  - !ref repeatDependencyRetry
+  - !ref repeatConsumerRetry
+  - !ref repeatUnstableGuard
+  - !ref repeatRetriedGuard
+  - !ref repeatRetriedSend
+  - !ref repeatRetriedSequence
+  - !ref repeatConsumerSend
+  - !ref repeatMisplacedRetryable
+  - !ref repeatMisplacedRetryableAtRuntime
+  - !ref repeatMalformedMark
+  - !ref repeatReplayIncomplete
   - !ref crossingForward
   - !ref schemaNotSerializable
   - !ref schemaNotSerializableAtRuntime
@@ -9314,6 +9329,149 @@ expect:
     - code: ZONE_REQUIREMENT_UNSATISFIED
       message: "requires a zone declaring atomic on SQLite.Connection 'otherDb'"
   runFails: "[ZONE_REQUIREMENT_UNSATISFIED]"
+---
+# A call whose kind declares a repeat hazard is refused under a step's `retry:` in
+# both halves…
+kind: Assert.Manifest
+metadata: { name: repeatRetried }
+source: ./__fixtures__/check-run-agreement/repeat-safety/retried.yaml
+expect:
+  errors:
+    - code: ZONE_ATTRIBUTE_VIOLATED
+      message: "the step's `retry` (attempts: 3) repeats it"
+  runFails: "[ZONE_ATTRIBUTE_VIOLATED]"
+---
+# …and accepted, in both, once the call writes the key its kind marks.
+kind: Assert.Manifest
+metadata: { name: repeatKeyed }
+source: ./__fixtures__/check-run-agreement/repeat-safety/keyed.yaml
+expect: { errors: [], runs: true }
+---
+# A slot declaring `repeated` holds the same call to the same verdict.
+kind: Assert.Manifest
+metadata: { name: repeatHeld }
+source: ./__fixtures__/check-run-agreement/repeat-safety/held.yaml
+expect:
+  errors:
+    - code: ZONE_ATTRIBUTE_VIOLATED
+      message: "the holder is handed the work again after a lapse"
+  runFails: "[ZONE_ATTRIBUTE_VIOLATED]"
+---
+# The retry a kind writes for its own dispatch is held to it too…
+kind: Assert.Manifest
+metadata: { name: repeatOwnRetry }
+source: ./__fixtures__/check-run-agreement/repeat-safety/own-retry.yaml
+expect:
+  errors:
+    - code: ZONE_ATTRIBUTE_VIOLATED
+      message: "the resource's own `retry` (attempts: 3) repeats it"
+  runFails: "[ZONE_ATTRIBUTE_VIOLATED]"
+---
+# …as is the same field of a resource the kind holds, where it writes none…
+kind: Assert.Manifest
+metadata: { name: repeatDependencyRetry }
+source: ./__fixtures__/check-run-agreement/repeat-safety/dependency-retry.yaml
+expect:
+  errors:
+    - code: ZONE_ATTRIBUTE_VIOLATED
+      message: "the till's `retry` (attempts: 3) repeats it"
+  runFails: "[ZONE_ATTRIBUTE_VIOLATED]"
+---
+# …and a policy a kind ties to its slot with `x-telo-retry-for`.
+kind: Assert.Manifest
+metadata: { name: repeatConsumerRetry }
+source: ./__fixtures__/check-run-agreement/repeat-safety/consumer-retry.yaml
+expect:
+  errors:
+    - code: ZONE_ATTRIBUTE_VIOLATED
+      message: "the consumer's `retry` (attempts: 3)"
+  runFails: "[ZONE_ATTRIBUTE_VIOLATED]"
+---
+# A guard whose key each run computes again ends nothing…
+kind: Assert.Manifest
+metadata: { name: repeatUnstableGuard }
+source: ./__fixtures__/check-run-agreement/repeat-safety/unstable-guard.yaml
+expect:
+  errors:
+    - code: ZONE_ATTRIBUTE_VIOLATED
+      message: "around it does not end the region: `key` is not stable: `uuidv4()` is nondeterministic"
+  runFails: "[ZONE_ATTRIBUTE_VIOLATED]"
+---
+# …and no guard clears a retry of a kind that does not say which failures did nothing.
+kind: Assert.Manifest
+metadata: { name: repeatRetriedGuard }
+source: ./__fixtures__/check-run-agreement/repeat-safety/retried-guard.yaml
+expect:
+  errors:
+    - code: ZONE_ATTRIBUTE_VIOLATED
+      message: "A guard (Kinds.Once (RepeatKinds.Once)) does not help"
+  runFails: "[ZONE_ATTRIBUTE_VIOLATED]"
+---
+# A kind marking those failures is accepted under a step's `retry:`, alone and at any
+# depth of a guard, in both halves…
+kind: Assert.Manifest
+metadata: { name: repeatRetriedSend }
+source: ./__fixtures__/check-run-agreement/repeat-safety/retried-send.yaml
+expect: { errors: [], runs: true }
+---
+# …refused unguarded in a sequence the retry repeats whole…
+kind: Assert.Manifest
+metadata: { name: repeatRetriedSequence }
+source: ./__fixtures__/check-run-agreement/repeat-safety/retried-sequence.yaml
+expect:
+  errors:
+    - code: ZONE_ATTRIBUTE_VIOLATED
+      message: "place the call in a guard with a stable key, or put `retry` on the step that calls it, where only a failure after which nothing took effect (`ERR_NOT_SENT`) is repeated"
+  runFails: "[ZONE_ATTRIBUTE_VIOLATED]"
+---
+# …and under a retry whose kind does not declare `honorsRetryable`.
+kind: Assert.Manifest
+metadata: { name: repeatConsumerSend }
+source: ./__fixtures__/check-run-agreement/repeat-safety/consumer-send.yaml
+expect:
+  errors:
+    - code: ZONE_ATTRIBUTE_VIOLATED
+      message: "does not declare that it stops after an attempt that may have taken effect (`honorsRetryable`)"
+  runFails: "[ZONE_ATTRIBUTE_VIOLATED]"
+---
+# A code marked `retryable` on a kind declaring no repeat hazard.
+kind: Assert.Manifest
+metadata: { name: repeatMisplacedRetryable }
+source: ./__fixtures__/check-run-agreement/repeat-safety/misplaced/telo.yaml
+expect:
+  errors:
+    - { code: THROWS_RETRYABLE_INVALID, message: "'ERR_UNREACHABLE'" }
+---
+# …refused by the load of a consumer too.
+kind: Assert.Manifest
+metadata: { name: repeatMisplacedRetryableAtRuntime }
+source: ./__fixtures__/check-run-agreement/repeat-safety/misplaced-retryable.yaml
+expect:
+  errors:
+    - { code: THROWS_RETRYABLE_INVALID, message: "'ERR_UNREACHABLE'" }
+  runFails: "[THROWS_RETRYABLE_INVALID]"
+---
+# A malformed mark is refused where it is written, rather than read as none.
+kind: Assert.Manifest
+metadata: { name: repeatMalformedMark }
+source: ./__fixtures__/check-run-agreement/repeat-safety/malformed-mark.yaml
+expect:
+  errors:
+    - code: SCHEMA_VIOLATION
+      message: "has an 'enum' that is not a list: `x-telo-idempotent-input` is `true` or `{ enum, defaultAt? }`"
+  runFails: "[SCHEMA_VIOLATION]"
+---
+# A body declaring `replayed` without `repeated` is incomplete: the check reports it
+# in the library that declares the kind, and the run still boots, since a library's
+# own defect is a check-only verdict (see the header).
+kind: Assert.Manifest
+metadata: { name: repeatReplayIncomplete }
+source: ./__fixtures__/check-run-agreement/repeat-safety/replay-incomplete.yaml
+expect:
+  errors:
+    - code: ZONE_ATTRIBUTE_INCOMPLETE
+      message: "declares 'replayed' without 'repeated'"
+  runs: true
 ---
 # A requirement inside a template body leaves it through the consumer's call into
 # the body's dispatch entry, and reaches the boot targets in both halves.

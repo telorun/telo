@@ -144,6 +144,7 @@ const KNOWN_VALUES_ENTRY = {
   properties: { keysOf: { type: "string" }, description: { type: "string" } },
   additionalProperties: false,
 };
+const X_TELO_IDEMPOTENT_INPUT = "x-telo-idempotent-input" as const;
 /** Read on a binding of an `x-telo-context` alone. */
 const X_TELO_CONTEXT_EVAL = "x-telo-context-eval" as const;
 const X_TELO_CONTEXT_FROM_REFERRER = "x-telo-context-from-referrer" as const;
@@ -199,6 +200,7 @@ export const TELO_SCHEMA_ANNOTATIONS: Record<
       | typeof X_TELO_CONTEXT_NULLABLE_WHEN
       | typeof X_TELO_CONTEXT_ITEM_FILLS
       | typeof X_TELO_CAUGHT_MEMBER
+      | typeof X_TELO_IDEMPOTENT_INPUT
     >
   | typeof X_TELO_TYPE,
   Record<string, unknown>
@@ -461,11 +463,13 @@ export const TELO_SCHEMA_ANNOTATIONS: Record<
   "x-telo-retry-for": {
     title: "Retry for",
     description:
-      "The retry policy at this field re-attempts the dispatch through one of this kind's own " +
-      "reference slots: `slot` is a JSON Pointer to that top-level field, and `codes` lists the codes " +
-      "the kind raises into the loop itself, each with a `description` and an optional `data` schema. " +
-      "`telo check` then judges `nonRetryable` and types `retryAfter`'s `error` against that dispatch's " +
-      "throws plus these codes, as it does a step's own retry.",
+      "What the retry policy at this field re-attempts. `slot` is a JSON Pointer to the reference slot " +
+      "of this kind whose dispatch it repeats, and `codes` lists the codes the kind raises into that loop " +
+      "itself, each with a `description` and an optional `data` schema: `telo check` then judges " +
+      "`nonRetryable` and types `retryAfter`'s `error` as in a step's own retry. Without `slot` the policy " +
+      "repeats the resource's own call, or the calls made through it. `honorsRetryable: true` promises that " +
+      "the loop stops once an attempt may have taken effect, so a retry over a kind marking its codes " +
+      "`retryable: true` is accepted; `{ unless: /<field> }` withdraws it where that field is written.",
     type: "object",
   },
   "x-telo-serializable": {
@@ -640,10 +644,33 @@ export const TELO_DATA_SCHEMA_ANNOTATIONS: Record<
   | typeof X_TELO_TEXT_VALUES
   | typeof X_TELO_TEXT_VALUES_FOR
   | typeof X_TELO_PATH_PARAMS_FOR
-  | typeof X_TELO_KNOWN_VALUES,
+  | typeof X_TELO_KNOWN_VALUES
+  | typeof X_TELO_IDEMPOTENT_INPUT,
   Record<string, unknown>
 > = {
   [X_TELO_KNOWN_VALUES]: KNOWN_VALUES_ENTRY,
+  [X_TELO_IDEMPOTENT_INPUT]: {
+    title: "Idempotent input",
+    description:
+      "Supplying this input makes a repeated call safe, so it discharges the kind's `repeated` violation. `true`: any stable value does — the provider's own key. `{ enum }`: one of these literals does — a safe method; `defaultAt` is a JSON Pointer from the resource's root to the field a call leaving the input out falls back to, or a list of them, highest precedence first. An input with its own `default` takes no `defaultAt`. Read on a top-level member of an input contract, or on a member of the items of a top-level list.",
+    anyOf: [
+      { type: "boolean", const: true },
+      {
+        type: "object",
+        required: ["enum"],
+        properties: {
+          enum: { type: "array", minItems: 1, items: { type: ["string", "number", "boolean"] } },
+          defaultAt: {
+            anyOf: [
+              { type: "string", pattern: "^/" },
+              { type: "array", minItems: 1, uniqueItems: true, items: { type: "string", pattern: "^/" } },
+            ],
+          },
+        },
+        additionalProperties: false,
+      },
+    ],
+  },
   [X_TELO_TEXT_CONTEXT]: {
     title: "Text context",
     description:

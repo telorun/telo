@@ -45,6 +45,15 @@ Codes:
 Whether an enqueue joins a transaction the caller has open is the storage's own
 rule; this module promises no atomicity with anything else.
 
+An enqueue is not safe to repeat: under a step's `retry:`, a consumer's `retry`
+or in a handler that may be redelivered, `telo check` refuses it unless `id`
+writes a stable value (`inputs.messageId`, `delivery.messageId`). A guard with a
+stable key clears a redelivery only, never a retry, and a consumer's
+`retry: { attempts: 0 }` alone does not clear it, because the handler can still
+be redelivered. Only an addressable queue drops a repeated id, and every shipped
+queue is addressable; a library taking a queue as a resource input constrains it
+to `Queue.AddressableQueue`. `retention` must cover the redelivery window.
+
 ## Queue.EnqueueMany
 
 Adds 1–1000 messages in one call to the storage. Input `messages`, a list of
@@ -55,6 +64,11 @@ stored, with data `{ index, bytes, maxBytes }`, as is a group refusal
 that has one, `{ index, id }`, and the other items may have been stored —
 retrying the batch with the same ids stores nothing twice on an addressable
 queue.
+
+For `messages`, a call is cleared when the list is a literal whose every item
+writes a stable `id`, or an expression whose element type has `id` required and
+not nullable; one item without an `id`, or a list built with `uuidv4()`, is
+refused under a repeat.
 
 ## Queue.Stats
 

@@ -18,6 +18,7 @@
  *
  *   x-telo-violates-zone:                 # what this kind cannot honour
  *     noSuspend: this waits for a delivery that may be days away
+ *                                         # read as the union along `extends`
  *
  *   x-telo-requires-zone: Self.Transaction        # uncorrelated string form
  *   x-telo-requires-zone:                          # object form
@@ -35,7 +36,8 @@
  *                                                  # keyed on what this names too
  */
 
-import { ZONE_ATTRIBUTES, type ZoneAttributes } from "@telorun/sdk";
+import { ZONE_ATTRIBUTES, type ResourceDefinition, type ZoneAttributes } from "@telorun/sdk";
+import { ancestorChain, type DefResolver } from "./extends-resolution.js";
 import {
   crossingPlace,
   placeAt,
@@ -209,6 +211,22 @@ export function readViolatesZone(node: Record<string, any> | undefined): ZoneAtt
     // consumer matching a name that means nothing.
     if (!ZONE_ATTRIBUTES.has(name) || typeof value !== "string" || !value) continue;
     out[name] = value;
+  }
+  return out as ZoneAttributes;
+}
+
+/**
+ * What instances of a kind cannot honour, read as the UNION along `extends`:
+ * each attribute's nearest declared reason. An implementation carries its
+ * abstract's mark, whichever form it extends in, and can never drop it.
+ */
+export function kindViolations(definition: ResourceDefinition | undefined, resolve: DefResolver): ZoneAttributes {
+  const out: Record<string, string> = {};
+  if (!definition) return out;
+  for (const declarer of [definition, ...ancestorChain(definition, resolve)]) {
+    for (const [name, reason] of Object.entries(readViolatesZone(declarer.schema as Record<string, any> | undefined))) {
+      out[name] ??= reason;
+    }
   }
   return out as ZoneAttributes;
 }

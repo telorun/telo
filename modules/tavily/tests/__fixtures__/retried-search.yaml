@@ -1,0 +1,22 @@
+# A search under a step's retry and through a retrying client: a read over POST.
+kind: Telo.Application
+metadata: { name: TavilyRetriedSearch, version: 1.0.0 }
+imports: { Tavily: ../.., Http: ../../../http-client }
+targets:
+  - !ref search
+---
+kind: Http.Request
+metadata: { name: request }
+client: { kind: Http.Client, baseUrl: "https://api.tavily.com", retry: { attempts: 2 } }
+---
+kind: Tavily.WebSearchEngine
+metadata: { name: web }
+request: !ref request
+---
+kind: Telo.Sequence
+metadata: { name: search }
+steps:
+  - name: found
+    invoke: !ref web
+    inputs: { query: telo declarative runtime }
+    retry: { attempts: 3 }

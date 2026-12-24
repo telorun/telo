@@ -1,0 +1,4 @@
+units:
+  modules/alerting: Fixed
+body: A notification is handed over at most 8 times, lapsed claims included, then fails
+  with `ERR_DELIVERY_LEASE_EXPIRED` when the last claim lapsed.

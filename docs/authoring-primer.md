@@ -760,7 +760,7 @@ never against a vendor's own code:
 - `ERR_MODEL_UNAVAILABLE` — provider overloaded or failing, also a failure
   reported after the answer began. `status?`, `retryAfterSeconds?`. Retry.
 - `ERR_MODEL_TIMEOUT` — no complete response in time. `status?`. Retry.
-- `ERR_MODEL_UNREACHABLE` — nothing answered (refused, DNS, TLS). Retry.
+- `ERR_MODEL_UNREACHABLE` — no complete answer (refused, lost, DNS, TLS). Retry.
 - `ERR_MODEL_CONTEXT_TOO_LONG` — input exceeds the context window or request
   size limit. `status?`. Not with that input.
 - `ERR_MODEL_CONTENT_REFUSED` — the ENDPOINT rejected the request on content
@@ -1702,7 +1702,10 @@ runtime guarantees those a fresh context), at a `use` SET containing either of
 those (the controller really does detach on some dispatch), and at an
 Application's `targets:` (nothing encloses boot); it WARNS only where the
 target genuinely might still be in a zone — a `trigger.consumer` edge, an
-unresolvable case-map selector, an undeclared `use`. Diagnostics:
+unresolvable case-map selector, an undeclared `use`. A templated instance calls
+what its body's `invoke:` / `run:` / `provide:` / `targets:` name, a started
+service included, so all of it is inside whatever encloses the instance; `run:`
+and `targets:` hand their entry `{}`, never the instance's inputs. Diagnostics:
 ZONE_REQUIREMENT_UNSATISFIED, ZONE_REQUIREMENT_DEFERRED,
 ZONE_EXPORT_UNSATISFIABLE, ZONE_PROVIDER_UNRESOLVED, ZONE_ANNOTATION_INVALID,
 ZONE_ATTRIBUTE_UNKNOWN, ZONE_ATTRIBUTE_INCOMPLETE.
@@ -1725,11 +1728,22 @@ The vocabulary is CLOSED and kernel-owned (`sdk/zone-attributes/*.json`):
 
   - `atomic` — effects inside are discarded together on failure. REQUIRES
     `noSuspend`.
-  - `idempotent` — re-executing the region is observably a no-op.
+  - `idempotent` — re-executing the region after a completed execution is
+    observably a no-op; a failed execution may run again.
   - `noSuspend` — the region holds something bounded that cannot outlive this
     process (a connection, a lease, a claim).
+  - `repeated` — execution inside may run again after an earlier execution may
+    already have taken effect. A FACT, not a guarantee: a kind declaring
+    `x-telo-violates-zone: { repeated: <reason> }` is refused inside it unless
+    the call writes a stable value at an input marked
+    `x-telo-idempotent-input` (`true`, or `{ enum, defaultAt? }`), or sits in an
+    `idempotent` slot (a redelivery or re-run only). `defaultAt` is a pointer, or a
+    list of them highest precedence first, naming EVERY own field the controller
+    falls back to when a call leaves the member out; each must be declared in the
+    kind's `schema:`, and a member with its own `default:` takes none.
   - `replayed` — execution inside may be re-run from a record of a previous
     one, so it must reach the same decisions and its results must serialize.
+    REQUIRES `repeated` (`ZONE_ATTRIBUTE_INCOMPLETE`).
 
 EACH VALUE IS THE AUTHOR'S REASON, never `true`. Whatever enforces the
 attribute quotes that sentence, so write the consequence rather than the
@@ -1737,8 +1751,10 @@ condition. `atomic: true` fails the check.
 
 Declared today by `Sql.Transaction.steps` (atomic + noSuspend),
 `Idempotency.Once.invoke` (idempotent + noSuspend — its claim EARNS the first),
-`Lease.Critical.invoke` (noSuspend alone — a lease makes nothing idempotent)
-and every durable backend's body slot (`replayed`).
+`Lease.Critical.invoke` (noSuspend alone — a lease makes nothing idempotent),
+every durable backend's body slot (`replayed` + `repeated`),
+`Durable.Idempotent.steps` (idempotent + repeated) and a queue consumer's
+`invoke` and `onDead.invoke` (noSuspend + repeated).
 
 A THIRD annotation completes the set. `x-telo-provides-zone` says what a region
 guarantees about its contents; `x-telo-requires-zone` says what a resource
@@ -2052,7 +2068,9 @@ When you AUTHOR a durable manifest:
   - Do NOT use an impure expression (`uuidv4()`, a read of `clock`) inside a
     `Durable.Idempotent` region — it makes the no-op claim false, and
     `telo check` rejects it (DURABLE_NONDETERMINISM). The same expression in an
-    ordinary durable step is FINE: it is recorded once and replayed.
+    ordinary durable step is FINE: it is recorded once and replayed. In a
+    templated kind's body `inputs:` it is not recorded, and a resume computes it
+    again: compute it in a step and pass it in.
   - Do not stream inside a durable body: a live value cannot be recorded
     (DURABLE_UNJOURNALABLE_RESULT).
   - Give a step's target inside a durable body a declared `outputType:` where its
@@ -2169,7 +2187,11 @@ things. Import it as `Metrics`.
 An alert manager inside the app, with Alertmanager's semantics. Import it as `Alerting` (shared, no inputs) beside a
 store backend (a kind extending `Alerting.Store`, with `retention`). `Alerting.StoredManager` (`store`, `route`,
 `inhibitRules`, `resolveTimeout` default `5m`, optional `externalUrl` — an http/https `Telo.Url`) takes alerts;
-`Alerting.Dispatcher` (`manager`, `concurrency`) MUST be in `targets:` or nothing is ever sent.
+`Alerting.Dispatcher` (`manager`, `concurrency`) MUST be in `targets:` or nothing is ever sent. It delivers each
+notification at least once, up to 8 attempts, repeating one whose outcome is unknown (a duplicate alert beats a missed
+one; a notification whose 8th claim lapsed is `failed` with `ERR_DELIVERY_LEASE_EXPIRED`), so an integration's target may
+be called again: pass `notification.id`, the same on every attempt, where it takes a key (`idempotencyKey: !cel
+"notification.id"`), and never wrap an integration in `Idempotency.Once`.
   - **Alerts**: `Alerting.PostAlerts` (`manager:`; input `{ alerts: [{ labels, annotations?, startsAt?, endsAt?,
     generatorURL? }] }`) — equal labels are one alert (`id` `alt_…`); a past `endsAt` resolves it, no `endsAt` resolves
     it after `resolveTimeout` unless posted again. `ListAlerts`, `ListAlertGroups`, `Silence` (`SILENCE_INVALID`),
@@ -2182,7 +2204,7 @@ store backend (a kind extending `Alerting.Store`, with `retention`). `Alerting.S
     `location`), `routes`. A child inherits receiver, `groupBy` and intervals.
   - **Receivers**: `Alerting.Receiver` `integrations: { <name>: { invoke: !ref <any operation or task>, inputs,
     sendResolved?, sendAcknowledged? } }` — `inputs` is CEL over `notification` (`status`, `receiver`, `groupLabels`,
-    `commonLabels`, `commonAnnotations`, `externalUrl` (nullable), `alerts[]` with `labels`, `annotations`, `status`,
+    `commonLabels`, `commonAnnotations`, `externalUrl` (nullable), `id` (`ntf_…`, required), `alerts[]` with `labels`, `annotations`, `status`,
     `acknowledged`, `startsAt`, `endsAt`), typed, so a misspelt member is refused. `Alerting.EscalationPolicy` `steps:
     [{ after, receivers: [!ref …] }]`, `repeat` tells more receivers while a group stays unacknowledged.
   - **HTTP**: `AlertingHttp.Api` (`manager:`; module `alerting-http`, which re-exports the operations above) is a mount
@@ -2328,7 +2350,13 @@ write "exactly once". Make a repeat harmless:
             inputs: { order: !cel "inputs.order" }
 
   - effects elsewhere (an email, another API): pass `delivery.messageId` as
-    that system's idempotency key (an `Idempotency-Key` header).
+    that system's idempotency key (`Http.Request`'s `idempotencyKey`, sent as
+    the `Idempotency-Key` header). A send with no key (mail, SMS) goes inside
+    `Idempotency.Once` keyed on `delivery.messageId`; the worker's `retry:` directly
+    around that guarded send, or around a sequence holding it, repeats only
+    `ERR_MAIL_NOT_SENT` / `ERR_SMS_NOT_SENT`; on `state: in-flight` return `defer:`. A consumer's
+    handler and `onDead` count as repeated: an unkeyed send, or an enqueue with
+    no `id`, there is refused by `telo check`.
 
 `IdempotencySql.Once` is not `Idempotency.Once`: the latter (over a
 `KvStore.Store`) replays a stored result and suits effects outside the
@@ -2923,8 +2951,14 @@ body: !cel "net * (1.0 + rate)"
 
 ## Bytes and streams over HTTP
 
+A request's fields (`url`, `method`, `query`, `headers`, `body`, `bodyEncoding`,
+`responseType`, `idempotencyKey`) may be written in the call, in the resource's
+`inputs:` or on the resource itself, each taken whole from the first of the three
+that has it. So `method: POST` on the resource is a POST for every call writing no
+`method`, and `telo check` judges a repeat of it as one.
+
 `Http.Request`'s `body` takes a string, an object (serialized as JSON, or as a
-form body when the content type says so), raw `Telo.Bytes`, or a
+form body when the content type says so), a list (as JSON), raw `Telo.Bytes`, or a
 `Telo.Stream of Telo.Bytes`. A string body may be declared `bodyEncoding:
 base64` to be decoded to bytes before sending — the escape hatch when a payload
 reaches the manifest as text.
@@ -2935,7 +2969,7 @@ re-send — a retry, or the credential's 401 re-acquire — raises
 payload. For a large upload that must survive a retry, chunk it with
 `Stream.Chunk` so each request carries replayable bytes.
 
-`responseType` chooses how the response body is read, PER CALL: `json`
+`responseType` chooses how the response body is read: `json`
 (default), `text`, `bytes` (required for binary — reading it as text corrupts
 it) or `stream`. A streamed response arrives in `body`, the same slot every
 other response type fills, so `status` and `headers` read identically either
@@ -2959,15 +2993,23 @@ predicate reading it must guard for null.
 `retryOn:` takes the same two spellings and is consulted ONLY for responses
 `success` rejected, so a status named by both is a success. `retry:` carries
 the shared retry policy plus `honorRetryAfter`; `Http.Client` supplies defaults
-for a whole API. `nonRetryable` and `retryAfter` read each failure as `error`: a
-network failure as `ERR_NETWORK_UNREACHABLE` (`data.reason` says why) or
+for a whole API, read when the request writes neither `retry` nor the deprecated
+`retries` (which over an omitted `retry` sets the client's count alone, `0`
+included). `nonRetryable` and `retryAfter` read each failure as `error`: a
+network failure as `ERR_NETWORK_UNREACHABLE` (`data.reason` says why; the name,
+the connection or the certificate failed, so nothing was sent), `ERR_NETWORK_CONNECTION_LOST`
+(the connection failed once the request may have been sent) or
 `ERR_NETWORK_TIMEOUT` (`data.timeout`; the outcome is unknown) and a
 retried response as `ERR_HTTP_STATUS` with `data.status` / `headers` / `body`. A
 duration `retryAfter` yields wins over the `Retry-After` header. On an
 `Http.Client`, `retryAfter` is resolved once when the client is created and
 cannot read `error`. A route handler calling `Http.Request` throws
-`ERR_NETWORK_UNREACHABLE`, `ERR_NETWORK_TIMEOUT` and `ERR_HTTP_TOO_MANY_REDIRECTS`,
-so its route's `catches:` needs entries for them or a catch-all.
+`ERR_NETWORK_UNREACHABLE`, `ERR_NETWORK_CONNECTION_LOST`, `ERR_NETWORK_TIMEOUT` and
+`ERR_HTTP_TOO_MANY_REDIRECTS`, so its route's `catches:` needs entries for them or a
+catch-all. A request that is not safe to repeat (not GET, HEAD, OPTIONS, TRACE, PUT or
+DELETE, no `idempotencyKey`, no `idempotent: true`) is re-attempted by its own `retry`
+or its client's only after `ERR_NETWORK_UNREACHABLE`, never after a status, a timeout
+or a lost connection; `retryOn` on such a request is refused by `telo check`.
 
     - name: fetch
       inputs:
@@ -3375,7 +3417,12 @@ does not run on cancellation** (a step `timeout:`, a stopped application), so
 the browser stays open until the host's idle timeout. `openTimeout` on
 `Pw.Session` (`2m` when omitted) bounds opening it. `Pw.RenderPage`
 (`{ url }` → `{ url, baseUrl, status, headers, html }`) loads one page in a session of its
-own. A session id is a credential: never log it.
+own. A session id is a credential: never log it. A step that must not happen
+twice (a purchase click) is written `replay: false` with a plain `retry:`: only the
+failures after which nothing ran (`ERR_PLAYWRIGHT_SESSION_OVERLOADED`,
+`_SESSION_MISDIRECTED`, `_HOST_OVERLOADED`, `_HOST_UNREACHABLE`,
+`_JOURNAL_UNAVAILABLE`, `_BROWSER_UNAVAILABLE`) are re-attempted, never
+`_OPERATION_FAILED` or `_OUTCOME_UNKNOWN`; no `nonRetryable` is needed.
 
 ## Files and line diffs — the `fs` and `text-diff` modules
 
@@ -3588,8 +3635,8 @@ which is a property of the manifest and would fail identically every time. The
 wait between attempts is cancellable, so a deadline or a disconnected client
 ends a run parked in a backoff instead of waiting it out.
 
-NEVER pass a live value — a stream — to a retried dispatch, at the step's policy
-or the target's. It is consumed by reading, so the re-attempt sends nothing;
+NEVER pass a live value — a stream — to a retried dispatch, at the step's policy,
+the target's or, where the target writes none, its client's. It is consumed by reading, so the re-attempt sends nothing;
 `telo check` reports `LIVE_VALUE_RETRIED`. Collect it with `Stream.Collect`
 first when it fits in memory, or chunk it with `Stream.Chunk` so each attempt
 carries its own replayable piece.
@@ -3597,7 +3644,10 @@ carries its own replayable piece.
     - name: charge
       invoke: !ref paymentApi
       inputs:
-        amount: !cel "inputs.amount"
+        method: POST
+        url: /charges
+        idempotencyKey: !cel "inputs.orderId"
+        body: { amount: !cel "inputs.amount" }
       retry: { attempts: 3 }
 
 A KIND that re-attempts a handler itself (a worker redelivering a message)
@@ -3606,6 +3656,35 @@ handler slot; annotating that field `x-telo-retry-for: { slot: /invoke, codes:
 { <CODE>: { description } } }` makes `telo check` judge its `nonRetryable` and
 `retryAfter` against the handler's throws plus the codes the kind raises into
 the loop, exactly as for a step.
+
+A call that is not safe to repeat is judged under a retry (`ZONE_ATTRIBUTE_VIOLATED`):
+a mail or SMS send, an `Http.Request` that is not a safe method, a `Queue.Enqueue`
+or `Queue.EnqueueMany` with no `id`, a Playwright step written `replay: false`.
+A kind that marks codes `retryable: true` (`ERR_MAIL_NOT_SENT`, `ERR_SMS_NOT_SENT`,
+`ERR_NETWORK_UNREACHABLE`, the Playwright host codes) takes a plain `retry:` placed
+DIRECTLY on the call (or on a stable-key `Idempotency.Once` around it): only a
+failure after which nothing took effect is re-attempted, any other ends the retry,
+raises the original failure and logs `telo.retry.withheld`. A retry around a
+`Telo.Sequence` is accepted when the call sits in a stable-key guard
+(`Idempotency.Once`, at any depth; a completed guard is replayed) and refused when
+unguarded: guard it or put `retry:` on the step that sends. Otherwise fix it with, in order: a stable key (`idempotencyKey: !cel "inputs.messageId"`, an
+enqueue `id`), a stated read (`idempotent: true`, `method: GET`), or removing the
+retry (`attempts: 0`); a key makes every failure repeatable, an unknown outcome
+included. A guard (`Idempotency.Once`) clears a queue redelivery or a durable
+re-run; under a retry a completed guard is replayed and a failed one passes its
+body's verdict on. A key read from `uuidv4()`, `now()` or `steps.*` is not stable under
+a redelivery. A
+durable step's own `inputs:` are recorded, so such a key is stable there; one a
+templated kind's body writes in its `inputs:`, or a step inside a transaction or an
+idempotent region, is computed again on a resume: compute it in a step of the
+durable body and pass it in `inputs`.
+
+A KIND author marks a code `retryable: true` in `throws.codes` on an abstract, or on a
+kind whose `extends` chain declares `x-telo-violates-zone: { repeated }` (else
+`THROWS_RETRYABLE_INVALID`), throws it only
+when nothing can have left, and a kind with its own loop declares
+`x-telo-retry-for: { slot?, honorsRetryable: true | { unless: /<field> } }` and runs
+each attempt under `openAttempt()` from `@telorun/sdk`.
 
 Retries COMPOSE MULTIPLICATIVELY: a step `retry: { attempts: 3 }` around an
 Http.Request that itself declares `retry: { attempts: 3 }` is up to 16 requests,
@@ -4010,7 +4089,9 @@ transport as a resource input typed by the abstract
 - SMS inputs: `to`, optional `from`, `text`; numbers in E.164 (`+15551234567`).
   Output `{ messageId, status }`.
 - A failed send is `ERR_MAIL_REJECTED` / `ERR_SMS_REJECTED` (will be refused
-  again) and `ERR_MAIL_UNAVAILABLE` / `ERR_SMS_UNAVAILABLE` (retry may work).
+  again), `ERR_MAIL_NOT_SENT` / `ERR_SMS_NOT_SENT` (nothing was sent; the only one a
+  `retry:` repeats) or `ERR_MAIL_UNAVAILABLE` / `ERR_SMS_UNAVAILABLE` (it may have
+  been sent, so it is not repeated).
 - Tests send through `Mail.Capture` / `Sms.Capture` and read back with
   `Mail.CaptureRead` / `Sms.CaptureRead` (`capture: !ref …`, input `{ to? }`,
   output `{ messages }`) — never a real provider.

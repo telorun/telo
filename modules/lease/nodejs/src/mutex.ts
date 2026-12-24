@@ -4,9 +4,9 @@ export interface AcquireResult {
   acquired: boolean;
   /** The current holder's token when not acquired (undefined if unknown). */
   holder?: unknown;
-  /** The revision of the claim this call took — the guard `release` must present
-   *  so a holder whose lease already lapsed cannot free its successor's. */
-  version?: string;
+  /** Names the lease this call took — the guard `release` must present so a holder
+   *  whose lease already lapsed cannot free its successor's. */
+  token?: string;
 }
 
 /**
@@ -20,8 +20,12 @@ export interface AcquireResult {
  * body, exactly the failure a lease exists to prevent.
  *
  * The TTL keeps the lease self-healing: a holder that dies without releasing frees
- * the key when its claim lapses. Release is revision-guarded, so a stale holder
- * whose lease already expired (and was re-acquired) cannot free the new owner's.
+ * the key when its claim lapses. Release is guarded by a token minted per lease, so
+ * a stale holder whose lease already expired (and was re-acquired) cannot free the
+ * new owner's, whatever name either of them gave as `holder`.
+ *
+ * One per resource: it remembers the leases the store failed to free, and the next
+ * `acquire` of such a key frees it first.
  */
 export class Mutex {
   private readonly claims: KeyedClaim;
@@ -30,8 +34,9 @@ export class Mutex {
     store: KvStore,
     private readonly name: string,
     private readonly ttlMs: number,
+    now: () => number,
   ) {
-    this.claims = new KeyedClaim(store);
+    this.claims = new KeyedClaim(store, now);
   }
 
   /** Namespaced so leases from different resources — and other consumers of a
@@ -42,7 +47,7 @@ export class Mutex {
 
   async acquire(key: string, holder: string): Promise<AcquireResult> {
     const claim = await this.claims.claim(this.leaseKey(key), holder, this.ttlMs);
-    if (claim.state === "new") return { acquired: true, version: claim.version };
+    if (claim.state === "new") return { acquired: true, token: claim.token };
     if (claim.state === "settled") {
       // A lease never settles, and its keys are namespaced, so this is
       // unreachable through lease traffic — it means something else wrote a
@@ -58,7 +63,7 @@ export class Mutex {
     return { acquired: false, holder: claim.holder };
   }
 
-  async release(key: string, version: string): Promise<void> {
-    await this.claims.release(this.leaseKey(key), version);
+  async release(key: string, token: string): Promise<void> {
+    await this.claims.release(this.leaseKey(key), token);
   }
 }

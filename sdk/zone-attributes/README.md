@@ -46,6 +46,16 @@ for *if this property is present, those must be too*. That keeps the completenes
 rule (`atomic ⇒ noSuspend`) in the data beside the thing it constrains rather
 than as a hardcoded pair of names in a validator.
 
+**An attribute states a guarantee or a fact.** `atomic`, `idempotent`,
+`noSuspend` and `replayed` are what a region promises about its contents or
+demands of them. `repeated` is a fact: what is inside may run again after an
+earlier execution may already have taken effect. That is why a kind violating it
+can still be placed there — a stable value at an input marked
+`x-telo-idempotent-input`, or a nested slot declaring `idempotent`, discharges
+the violation — while a kind violating `noSuspend` violates it however it is
+configured. `replayed` requires `repeated`, because a body re-run from a record
+runs the step in flight again.
+
 ## The set is closed
 
 Unlike `metadata.categories`, which is open precisely because **nothing branches
@@ -63,5 +73,5 @@ against. The cost, stated rather than hidden — reopening the vocabulary later
 means a prefixed spelling and a migration, not a new key beside the old ones.
 
 Adding an attribute is one file here plus a reader. The set is expected to reach
-six (`deferred` for regions whose effects are not visible until exit,
+seven (`deferred` for regions whose effects are not visible until exit,
 `compensable` for sagas), which is what makes closing it cheap.

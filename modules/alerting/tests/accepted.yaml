@@ -1,0 +1,14 @@
+# What `telo check` leaves alone: the dispatcher repeats an integration on purpose, so a
+# plain mail send and an unkeyed webhook are accepted, as is a key that is the notification's id.
+kind: Telo.Application
+metadata:
+  name: AlertingAccepted
+  version: 1.0.0
+  description: Receivers whose targets are not safe to repeat are accepted as integrations.
+imports: { Assert: ../../assert }
+targets: [!ref receivers]
+---
+kind: Assert.Manifest
+metadata: { name: receivers }
+source: ./__fixtures__/accepted/receivers.yaml
+expect: { errors: [] }

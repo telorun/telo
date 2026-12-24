@@ -38,7 +38,7 @@ resources:
       Named `outbox` on the connection, retention 1h, message `{ name: string }`,
       required. No worker serves it.
 exports:
-  resources: [livesItsWholeLife, deliversOnce, rollsBackWithItsHandlers, handlersJoinTheChange, announced]
+  resources: [livesItsWholeLife, deliversOnce, lapsedClaimsAreAttempts, rollsBackWithItsHandlers, handlersJoinTheChange, announced]
 ---
 kind: Fixture.Inbox
 metadata: { name: pager }
@@ -305,6 +305,49 @@ steps:
     inputs:
       actual: !cel "steps.finalPaged.result"
       expected: { calls: 2, accepted: [{ alerts: [a] }, { alerts: [a, b] }] }
+---
+# Eight claims that lapse unsettled are eight calls; the ninth claim fails the notification
+# without a call. Each claim is taken at an instant past the previous claim's lease.
+kind: Telo.Sequence
+metadata: { name: lapsedClaimsAreAttempts }
+steps:
+  - { name: before, invoke: !ref sharedPaged }
+  - name: posted
+    invoke: !ref sharedPost
+    inputs: { alerts: [{ labels: { alertname: Down, service: c }, endsAt: "2999-01-01T00:00:00Z" }] }
+  - name: first
+    invoke: { kind: Fixture.Dispatch, manager: !ref sharedManager }
+    inputs: { at: !cel "clock.now + duration('1s')", flush: true, crash: true }
+  - { name: laps, value: 1 }
+  - name: lapsing
+    while: !cel "steps.laps.result < 8"
+    maxIterations: 8
+    do:
+      - name: lapsed
+        invoke: { kind: Fixture.Dispatch, manager: !ref sharedManager }
+        inputs: { at: !cel "clock.now + duration(string(130 * steps.laps.result + 1) + 's')", crash: true }
+      - { name: laps, value: !cel "steps.laps.result + 1" }
+  - name: ninth
+    invoke: { kind: Fixture.Dispatch, manager: !ref sharedManager }
+    inputs: { at: !cel "clock.now + duration('1100s')" }
+  - name: tenth
+    invoke: { kind: Fixture.Dispatch, manager: !ref sharedManager }
+    inputs: { at: !cel "clock.now + duration('1300s')" }
+  - { name: after, invoke: !ref sharedPaged }
+  - { name: listed, invoke: { kind: Alerting.ListNotifications, manager: !ref sharedManager } }
+  - name: eightCalls
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        calls: !cel "steps.after.result.calls - steps.before.result.calls"
+        ninthClaimed: !cel "steps.ninth.result.claimed"
+        tenthClaimed: !cel "steps.tenth.result.claimed"
+        newest: !cel "steps.listed.result.notifications.map(n, {'state': n.state, 'attempts': n.attempts, 'lastError': n.lastError == null ? '' : n.lastError.code})[0]"
+      expected:
+        calls: 8
+        ninthClaimed: 1
+        tenthClaimed: 0
+        newest: { state: failed, attempts: 8, lastError: ERR_DELIVERY_LEASE_EXPIRED }
 ---
 kind: Fixture.Inbox
 metadata: { name: guardedPager }

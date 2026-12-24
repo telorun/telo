@@ -1,0 +1,32 @@
+units:
+  modules/http-client: Added
+body: >-
+  Breaking: `ERR_NETWORK_CONNECTION_LOST` is split out of `ERR_NETWORK_UNREACHABLE`, so
+  a catch list naming only the latter misses a lost connection; an unkeyed POST is
+  retried only after the latter.
+
+
+  - An unkeyed POST under a queue redelivery or a durable re-run is refused by `telo
+  check`; pass `idempotencyKey` (sent as `Idempotency-Key`) or `idempotent: true`
+
+
+  - A module sending its own repeatable POST through the client passes `idempotent:
+  true` to keep it retryable after any failure
+
+
+  - `Http.Request` takes `idempotencyKey`, the same on every re-send, and `idempotent`,
+  which `retry` and `telo check` read alike
+
+
+  - `Http.Request` declares its request fields beside `inputs:`; a value of the wrong
+  type there, such as a number in `query`, is refused
+
+
+  - `Http.Request` sends a list `body` as JSON
+
+
+  - `Http.Request` no longer requires `url` in `inputs:`; a request given none fails
+  with `ERR_INPUT_INVALID`
+
+
+  - A failure left unrepeated with budget to spare is logged as `telo.retry.withheld`

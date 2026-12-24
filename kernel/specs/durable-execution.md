@@ -159,6 +159,12 @@ under a path qualified by the dispatch it belongs to and by the turn. A composer
 that skips this leaves two holes in the closure property at exactly the points
 this table names.
 
+**What a dispatched target evaluates for itself is no decision.** A templated
+kind's body `inputs:` — the map its definition writes for the entry it calls — are
+evaluated each time an instance is called, so a resume that calls it again computes
+them again. A value that must survive a resume belongs in a step of the durable body
+and is passed in the calling step's `inputs`, which are recorded.
+
 **The tempting claim — "a run's entire mutable state is the `steps` map" — is
 FALSE, and this is the load-bearing paragraph of the whole specification.** The
 CEL scope those expressions evaluate against also carries `resources.<name>`
@@ -866,8 +872,9 @@ Every backend, whatever its vocabulary:
    workflow kind then layers its own zone and the run handle onto that root.
 4. **Declare `replayed`.** A backend's workflow kind MUST carry
    `x-telo-provides-zone` with the `replayed` attribute on the slot holding the
-   body, and MUST extend the marker abstract the parking kinds require. One
-   without the other yields either parking kinds no zone satisfies, or a durable
+   body — and `repeated` beside it, which `replayed` requires, since the step in
+   flight at a crash runs again — and MUST extend the marker abstract the parking
+   kinds require. One without the other yields either parking kinds no zone satisfies, or a durable
    zone the static checks never look inside.
 5. **Locality is decided by zones.** A step whose dispatch sits inside any open
    zone *other than the durable zone itself* MUST execute locally. A zone is
@@ -919,7 +926,7 @@ Collapse is derived from a declared **zone attribute** (`kernel/specs/execution-
 §4.1.1), never from a field at a call site:
 
 - **`idempotent`** — collapse, full stop. There is nothing for the journal to be
-  inside, and re-running is a no-op either way.
+  inside, and re-running a completed region is a no-op either way.
 - **`atomic`** — collapse **unless** the run handle attests via `writesInside`
   that its own entries land inside that zone's atomicity.
 

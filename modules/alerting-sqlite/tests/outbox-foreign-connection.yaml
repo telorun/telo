@@ -7,11 +7,22 @@ metadata:
   version: 1.0.0
   description: An alert handler enqueuing on another connection than the store's is refused at check and at run.
 imports: { Assert: ../../assert }
-targets: [!ref foreignConnection]
+targets: [!ref foreignConnection, !ref fromADispatcher]
 ---
 kind: Assert.Manifest
 metadata: { name: foreignConnection }
 source: ./__fixtures__/outbox-foreign-connection.yaml
+expect:
+  errors:
+    - code: ZONE_REQUIREMENT_UNSATISFIED
+      message: "requires a zone declaring atomic on SQLite.Connection 'otherDb'"
+  runFails: "[ZONE_REQUIREMENT_UNSATISFIED]"
+---
+# The dispatcher starts the entry that announces, so its handlers are reached
+# too; the one on the store's own connection joins the change and is accepted.
+kind: Assert.Manifest
+metadata: { name: fromADispatcher }
+source: ./__fixtures__/outbox-from-a-dispatcher.yaml
 expect:
   errors:
     - code: ZONE_REQUIREMENT_UNSATISFIED

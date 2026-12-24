@@ -1,0 +1,66 @@
+# Keys a resume computes again: one a templated kind's body writes, evaluated on every
+# run, and one at a step inside a transaction, which runs again as a whole. The key at
+# the durable step's own `inputs:` is recorded, and so is the one it hands the body.
+kind: Telo.Application
+metadata: { name: RecomputedKey }
+imports:
+  Journal: ../../../../durable-journal-file
+  Http: ../../../../http-client
+  SQLite: ../../../../sqlite
+variables:
+  journalDir: { env: JOURNAL_DIR, type: string, x-telo-type: { name: Telo.HostPath, entry: directory }, default: .telo/durable }
+  dbFile: { env: DB_FILE, type: string, x-telo-type: Telo.HostPath, default: ./charges.db }
+targets:
+  - !ref charge
+---
+kind: Telo.Definition
+metadata: { name: FreshCharge, description: Charges under a key its body computes. }
+extends: Telo.Operation
+schema: { type: object }
+outputType: { type: object, additionalProperties: true }
+resources:
+  - { kind: Http.Request, metadata: { name: send } }
+invoke: !ref send
+inputs: { method: POST, url: "https://payments.example.com/charges", idempotencyKey: !cel "uuidv4()" }
+---
+kind: Telo.Definition
+metadata: { name: KeyedCharge, description: Charges under the key it is passed. }
+extends: Telo.Operation
+inputType:
+  type: object
+  required: [key]
+  properties: { key: { type: string, minLength: 1 } }
+outputType: { type: object, additionalProperties: true }
+schema: { type: object }
+resources:
+  - { kind: Http.Request, metadata: { name: send } }
+invoke: !ref send
+inputs: { method: POST, url: "https://payments.example.com/charges", idempotencyKey: !cel "inputs.key" }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "variables.dbFile"
+---
+kind: Journal.Workflow
+metadata: { name: charge }
+journal: { kind: Journal.Journal, directory: !cel "variables.journalDir" }
+runId: !cel "'charge-77'"
+steps:
+  - name: direct
+    invoke: { kind: Http.Request }
+    inputs: { method: POST, url: "https://payments.example.com/charges", idempotencyKey: !cel "uuidv4()" }
+  - { name: key, value: !cel "uuidv4()" }
+  - name: keyed
+    invoke: { kind: Self.KeyedCharge }
+    inputs: { key: !cel "steps.key.result" }
+  - { name: fresh, invoke: { kind: Self.FreshCharge } }
+  - name: transactional
+    invoke:
+      kind: SQLite.Transaction
+      connection: !ref db
+      steps:
+        kind: Telo.Sequence
+        steps:
+          - name: inside
+            invoke: { kind: Http.Request }
+            inputs: { method: POST, url: "https://payments.example.com/charges", idempotencyKey: !cel "uuidv4()" }

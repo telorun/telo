@@ -144,7 +144,7 @@ How this module arrives at a code:
 | any other 4xx; a status that is neither a success nor an error (an unfollowed redirect); a success the request's own `success:` rule refused | `ERR_MODEL_REQUEST_REJECTED` |
 | The request could not be built | `ERR_MODEL_REQUEST_REJECTED`, no `status`, before anything is sent, the original kept as the error's cause |
 | 5xx | `ERR_MODEL_UNAVAILABLE`, with `retryAfterSeconds` when the response named a wait |
-| The connection was refused, the host did not resolve, the handshake failed | `ERR_MODEL_UNREACHABLE` |
+| The connection was refused or lost, the host did not resolve, the handshake failed | `ERR_MODEL_UNREACHABLE` |
 | A 2xx body that is empty, not JSON, not an object, or carries no answer (`choices[0].message`; an `output` list); a malformed stream frame; a frame or line over 1 MiB; a body that breaks mid-stream; a stream that ends before its terminal event | `ERR_MODEL_RESPONSE_INVALID` |
 | A member of a 2xx body or of a stream frame has the wrong shape — a list that must hold objects (`choices`, `tool_calls`, `output`, an item's `content` or `summary`) or an object (`message`, `delta`, a tool call's `function`, a frame's `item` or `response`) | `ERR_MODEL_RESPONSE_INVALID`, naming the member |
 | The answer could not be read for any other reason | `ERR_MODEL_RESPONSE_INVALID`, the original kept as the error's cause |

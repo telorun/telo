@@ -11,7 +11,7 @@ metadata:
     recipients, subject, text and HTML bodies, headers and attachments. Includes
     SMTP delivery with a connection pool and an in-memory capture transport that
     records each message so tests can read it back.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.108.0" }
     reason: "The SMTP controller reads `timeout` through the value domain (`isCelDuration`, `durationNanos`), which SDKs before 0.108.0 do not export; also its controllers return revertible effect chains from `init()` / `run()`, which kernels before 0.82.0 do not unwind."
@@ -115,8 +115,8 @@ metadata:
     Sends one email: an optional sender, recipients in to, cc and bcc, a reply-to,
     a subject, a plain-text and/or HTML body, extra headers and attachments.
     Returns the message id and which recipients were accepted and rejected; some
-    recipients being rejected is a result, not an error. A refused message and an
-    unreachable or failing service are distinct errors.
+    recipients being rejected is a result, not an error. A refused message, one
+    that was certainly not sent and one whose outcome is unknown are distinct errors.
 extends: Telo.Operation
 throws:
   codes:
@@ -124,12 +124,25 @@ throws:
       description: >-
         The server or provider refused the message, its sender, its credentials or
         every recipient. Sending the same message again is unlikely to succeed.
+    ERR_MAIL_NOT_SENT:
+      retryable: true
+      description: >-
+        Nothing was sent, for a reason that may pass: the service could not be
+        reached, or refused temporarily before accepting the message. Thrown only
+        when that is certain.
     ERR_MAIL_UNAVAILABLE:
       description: >-
-        The transport could not be reached, timed out, or failed on its own side,
-        including a temporary refusal. The same message may succeed if retried.
+        The service timed out, dropped the connection or failed after the message may
+        have been handed over. Whether it was sent is unknown, so sending it again may
+        deliver it twice.
 inputType: !ref Message
 outputType: !ref SendResult
+schema:
+  type: object
+  x-telo-violates-zone:
+    repeated: >-
+      a message already accepted cannot be taken back, so a repeat delivers it to
+      the recipients a second time
 ---
 kind: Telo.Definition
 metadata:
@@ -137,9 +150,9 @@ metadata:
   description: >-
     Sends email through an SMTP server over a pool of reused connections, with
     implicit TLS or STARTTLS and optional username and password authentication. A
-    message without a sender is sent from the configured default. A permanent
-    refusal is a rejection; a temporary refusal, a timeout or a lost connection is
-    unavailability.
+    message without a sender is sent from the configured default. A temporary refusal
+    or a failure before the whole message was handed over sent nothing; a connection
+    lost while waiting for the server to accept it leaves the outcome unknown.
 extends: Self.Transport
 controllers: [pkg:telo/local/js?path=./nodejs/mail.mjs&local_path=./nodejs/src/index.ts#Smtp]
 schema:
@@ -225,8 +238,7 @@ schema:
       x-telo-eval: compile
       description: >-
         How long connecting, the server's greeting and each wait for a reply may
-        take before the send fails as unavailable. Must be longer than zero; 30s
-        when omitted.
+        take before the send fails. Must be longer than zero; 30s when omitted.
   x-telo-resource-rules:
     - condition: !cel "!has(self.timeout) || duration(self.timeout) > duration('0s')"
       code: MAIL_SMTP_TIMEOUT_NOT_POSITIVE

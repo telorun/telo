@@ -1,0 +1,134 @@
+# Two handlers of an alert a booted dispatcher resolves: one enqueues on the
+# store's own connection and joins the change, the other on another connection.
+kind: Telo.Application
+metadata:
+  name: AlertingSqliteOutboxFromADispatcher
+  version: 1.0.0
+  description: Handlers of a dispatcher's announcement enqueuing on the store's connection and on another.
+imports:
+  Alerting: ../../
+  SQLite: ../../../sqlite
+  QueueSqlite: ../../../queue-sqlite
+  QueueSql: ../../../queue-sql
+  Domain: ../../../domain-events
+targets: [!ref schema, !ref otherSchema, !ref dispatcher]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Connection
+metadata: { name: otherDb }
+file: ":memory:"
+---
+kind: Alerting.AlertTable
+metadata: { name: alerts }
+table: alerting_alerts
+---
+kind: Alerting.AlertGroupTable
+metadata: { name: groups }
+table: alerting_groups
+---
+kind: Alerting.SilenceTable
+metadata: { name: silences }
+table: alerting_silences
+---
+kind: Alerting.NotificationTable
+metadata: { name: notifications }
+table: alerting_notifications
+---
+kind: QueueSqlite.Table
+metadata: { name: deliveries }
+table: alerting_deliveries
+---
+kind: SQLite.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref alerts, !ref groups, !ref silences, !ref notifications, !ref deliveries, !ref ownMessages]
+---
+kind: QueueSqlite.Table
+metadata: { name: ownMessages }
+table: own_messages
+---
+kind: QueueSqlite.Table
+metadata: { name: otherMessages }
+table: other_messages
+---
+kind: SQLite.Schema
+metadata: { name: otherSchema }
+connection: !ref otherDb
+tables: [!ref otherMessages]
+---
+kind: Telo.JsonSchema
+metadata: { name: Announcement }
+schema:
+  type: object
+  additionalProperties: false
+  required: [name]
+  properties: { name: { type: string } }
+---
+kind: QueueSqlite.Queue
+metadata: { name: ownOutbox }
+connection: !ref db
+schema: !ref schema
+table: !ref ownMessages
+name: ownOutbox
+retention: 1h
+messageType: !ref Announcement
+---
+kind: QueueSqlite.Queue
+metadata: { name: otherOutbox }
+connection: !ref otherDb
+schema: !ref otherSchema
+table: !ref otherMessages
+name: otherOutbox
+retention: 1h
+messageType: !ref Announcement
+---
+kind: Alerting.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref schema
+alerts: !ref alerts
+groups: !ref groups
+silences: !ref silences
+notifications: !ref notifications
+deliveries: !ref deliveries
+---
+kind: Alerting.StoredManager
+metadata: { name: manager }
+store: !ref store
+route: { receiver: !ref nobody, groupWait: 1h }
+---
+kind: Alerting.Receiver
+metadata: { name: nobody }
+integrations:
+  page:
+    invoke: { kind: Telo.Value, value: !cel "{}" }
+    inputs: {}
+---
+kind: Domain.Handler
+metadata: { name: joins }
+event: !ref Alerting.AlertResolved
+inputs: !cel "event"
+invoke:
+  kind: Telo.Sequence
+  steps:
+    - name: enqueue
+      invoke: { kind: QueueSql.TransactionalEnqueue, queue: !ref ownOutbox }
+      inputs: { message: { name: !cel "inputs.labels.alertname" } }
+---
+kind: Domain.Handler
+metadata: { name: leaves }
+event: !ref Alerting.AlertResolved
+inputs: !cel "event"
+invoke:
+  kind: Telo.Sequence
+  steps:
+    - name: enqueue
+      invoke: { kind: QueueSql.TransactionalEnqueue, queue: !ref otherOutbox }
+      inputs: { message: { name: !cel "inputs.labels.alertname" } }
+---
+kind: Alerting.Dispatcher
+metadata: { name: dispatcher }
+manager: !ref manager

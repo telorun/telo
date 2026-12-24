@@ -1,0 +1,136 @@
+# What a redelivery or a retry leaves alone: an enqueue that names its id, a guarded send
+# with a step after it, and an outbox enqueue inside the transaction that records its
+# delivery key.
+kind: Telo.Application
+metadata: { name: ReceiptsAccepted }
+imports:
+  SQLite: ../../../../sqlite
+  Sql: ../../../../sql
+  Queue: ../../..
+  QueueSql: ../../../../queue-sql
+  Idempotency: ../../../../idempotency-sqlite
+  IdempotencySql: ../../../../idempotency-sql
+  Guard: ../../../../idempotency
+  KvStoreMemory: ../../../../kv-store-memory
+  Mail: ../../../../mail
+targets:
+  - !ref appSchema
+  - !ref keyedFanOut
+  - !ref guardedMailUnderRetry
+  - !ref outbox
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Queue.Table
+metadata: { name: queueMessages }
+table: queue_messages
+---
+kind: Idempotency.Table
+metadata: { name: keys }
+table: idempotency_keys
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref queueMessages, !ref keys]
+---
+kind: Idempotency.Ledger
+metadata: { name: ledger }
+connection: !ref db
+schema: !ref appSchema
+table: !ref keys
+name: outbox
+retention: 1h
+---
+kind: Queue.Queue
+metadata: { name: jobs }
+connection: !ref db
+schema: !ref appSchema
+table: !ref queueMessages
+name: jobs
+retention: 24h
+messageType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [orderId]
+    properties: { orderId: { type: string } }
+---
+# The consumer retries, and so does the step: a stable `id` makes the queue drop a repeat.
+kind: Queue.Worker
+metadata: { name: keyedFanOut }
+queue: !ref jobs
+timeout: 1m
+retry: { attempts: 3 }
+inputs: { messageId: !cel "delivery.messageId", orderId: !cel "message.orderId" }
+invoke:
+  kind: Telo.Sequence
+  inputType:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      required: [messageId, orderId]
+      properties: { messageId: { type: string }, orderId: { type: string } }
+  steps:
+    - name: follow
+      invoke: { kind: Queue.Enqueue, queue: !ref jobs }
+      inputs: { id: !cel "inputs.messageId + '/follow'", message: { orderId: !cel "inputs.orderId" } }
+      retry: { attempts: 3 }
+    - name: batch
+      invoke: { kind: Queue.EnqueueMany, queue: !ref jobs }
+      inputs:
+        messages:
+          - { id: !cel "inputs.messageId + '/archive'", message: { orderId: !cel "inputs.orderId" } }
+          - { id: !cel "inputs.messageId + '/review'", message: { orderId: !cel "inputs.orderId" } }
+---
+# The consumer retries a sequence holding a guarded send: a completed guard is replayed,
+# so a retry reaches the step after it.
+kind: Queue.Worker
+metadata: { name: guardedMailUnderRetry }
+queue: !ref jobs
+timeout: 1m
+retry: { attempts: 3 }
+inputs: { messageId: !cel "delivery.messageId" }
+invoke:
+  kind: Telo.Sequence
+  inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [messageId], properties: { messageId: { type: string } } } }
+  steps:
+    - name: notify
+      invoke: { kind: Guard.Once, store: { kind: KvStoreMemory.Store }, claimTtl: 30s, ttl: 24h, invoke: { kind: Mail.Capture } }
+      inputs:
+        key: !cel "inputs.messageId"
+        inputs: { to: ada@example.com, subject: Retried, text: Hello }
+    - { name: follow, value: done }
+---
+# The enqueue is stored with the key that records it, so a redelivery skips both.
+kind: Queue.Worker
+metadata: { name: outbox }
+queue: !ref jobs
+timeout: 1m
+retry: { attempts: 0 }
+inputs: { messageId: !cel "delivery.messageId", orderId: !cel "message.orderId" }
+invoke:
+  kind: Sql.Transaction
+  connection: !ref db
+  inputType:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      required: [messageId, orderId]
+      properties: { messageId: { type: string }, orderId: { type: string } }
+  steps:
+    kind: Telo.Sequence
+    steps:
+      - name: once
+        invoke:
+          kind: IdempotencySql.Once
+          ledger: !ref ledger
+          invoke:
+            kind: QueueSql.TransactionalEnqueue
+            queue: !ref jobs
+        inputs:
+          key: !cel "inputs.messageId"
+          inputs: { message: { orderId: !cel "inputs.orderId" } }

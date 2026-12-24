@@ -86,7 +86,7 @@ export class TokenSourceResource implements ResourceInstance {
       () => `${describe()}: 'store'`,
       "KvStore.Store",
     );
-    this.claims = new KeyedClaim(this.store);
+    this.claims = new KeyedClaim(this.store, this.now);
     this.grantTtlMs = slotMs(manifest.grantTtl, 8_760 * 3_600_000, `${describe()}: 'grantTtl'`);
     this.refreshSkewMs = slotMs(manifest.refreshSkew, 60_000, `${describe()}: 'refreshSkew'`);
     this.claimTtlMs = slotMs(manifest.claimTtl, 30_000, `${describe()}: 'claimTtl'`);
@@ -168,6 +168,9 @@ export class TokenSourceResource implements ResourceInstance {
    * Compare-and-set alone would make the *write* safe but not the *call*: both
    * refreshes still reach the server, and a provider that rotates refresh tokens
    * treats the second presentation as replay and may revoke the whole grant.
+   *
+   * The outcome is the refresh's: a claim the store fails to release is logged, and
+   * the next refresh of the key through this source releases it.
    */
   async withRefreshClaim<T>(
     key: string,
@@ -189,7 +192,13 @@ export class TokenSourceResource implements ResourceInstance {
     try {
       return await refresh();
     } finally {
-      if (claim.version) await this.claims.release(claimKey, claim.version);
+      await this.claims.release(claimKey, claim.token!).catch((err: unknown) => {
+        this.log.warn(
+          "The refresh claim could not be released; it lapses by itself",
+          { "oauth.key": key },
+          { error: err },
+        );
+      });
     }
   }
 

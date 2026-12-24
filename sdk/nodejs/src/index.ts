@@ -1,4 +1,5 @@
 export * from "./bigint-json.js";
+export * from "./attempt-record.js";
 export * from "./cancellation.js";
 export * from "./cel-host-value.js";
 export * from "./cel-value-identity.js";

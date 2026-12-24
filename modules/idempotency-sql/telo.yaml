@@ -127,6 +127,7 @@ inputType:
       minLength: 1
       maxLength: 128
       pattern: "^[!-~]+$"
+      x-telo-idempotent-input: true
     fingerprint:
       description: >-
         Optional: what the work under this key is. Stored as a digest of its
@@ -172,4 +173,5 @@ schema:
       x-telo-provides-zone:
         idempotent: >-
           the key is committed with this body's writes, so running it again after
-          the commit finds the key and skips the body
+          the commit finds the key and skips the body; a rolled-back enclosing
+          transaction frees the key and the body runs again

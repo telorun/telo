@@ -127,6 +127,7 @@ import {
   bindContract,
   recordBoundInput,
   recordBoundOutput,
+  type BoundContract,
   type ContractValidatorFactory,
   resolveBoundContract,
 } from "./invocation-contract-binding.js";
@@ -161,6 +162,8 @@ import {
   metricViewProblems,
   moduleIdentityOfDocument,
   printKind,
+  canonicalKindName,
+  contractOfItsOwn,
   quoteKind,
   selfContainedSchema,
   type NativeEntry,
@@ -192,6 +195,7 @@ import {
   type CancellationSource,
   type VirtualClock,
   type EvaluationContext as IEvaluationContext,
+  type InvokeContext,
   type InvokeOptions,
   type ModuleContext as IModuleContext,
   type LoadOptions,
@@ -418,6 +422,7 @@ import {
   type InheritedLayer,
   type SelfForward,
 } from "./inherited-mapping.js";
+import { attemptSlotsOf, clearingReader, type AttemptedCall, type ConfigurationLevel } from "./attempt-dispatch.js";
 import {
   declaringContextOf,
   definitionScopeOf,
@@ -1556,6 +1561,7 @@ export class Kernel implements IKernel {
       const target = context.declaredManifestFor(name);
       if (target && reader.holder) this.recordReached(reader.holder, target);
     };
+    this.rootContext.bootLog = () => this.logging.kernelLogger();
     this.rootContext.explainFailure = (error, owner, resource) =>
       describeNativeLoadFailure(error, this.nativeFilesHandedTo(owner, resource));
 
@@ -5129,6 +5135,8 @@ export class Kernel implements IKernel {
     ctx: ResourceContext;
     resource: ResourceManifest;
     received: ResourceManifest;
+    /** What the kind received at each level of its chain, outermost first. */
+    levels: readonly ConfigurationLevel[];
   } | null> {
     const kind = resource.kind;
     const nested = mappedBy !== undefined;
@@ -5631,6 +5639,7 @@ export class Kernel implements IKernel {
     // The layers of the chain whose `inputs:` / `result:` translate the contract
     // the controller understands into this kind's, nearest the controller first.
     let mappingLayers: InheritedLayer[] = [];
+    let levels: readonly ConfigurationLevel[] = definition ? [{ definition, configuration: received }] : [];
     if (mapper) {
       // The mapping builds the configuration the ancestor's controller receives;
       // that pass creates the one instance, in this same owning context.
@@ -5643,6 +5652,7 @@ export class Kernel implements IKernel {
       if (!created) return null;
       ({ ctx, instance } = created);
       recordReceivedConfiguration(processedResource, created.received);
+      levels = [...levels, ...created.levels];
       mappingLayers = mapped.layers;
     } else {
       ctx = this.createResourceContext(
@@ -5779,13 +5789,14 @@ export class Kernel implements IKernel {
         processedResource,
         `${controlling.metadata.module}.${controlling.metadata.name}`,
         ctx,
+        levels,
       );
     }
     for (const layer of mappingLayers) {
       bindDispatchMapping(instance, layer.definition, layer.context, layer.self, layer.forward);
     }
     this.refuseUndeclaredPropertyNames(processedResource, ctx);
-    this.bindInvocationContract(instance, processedResource, resolvedKind, ctx);
+    this.bindInvocationContract(instance, processedResource, resolvedKind, ctx, levels);
 
     if (!nested) {
       // Record the instance's inverse accumulator here, at the single
@@ -5804,7 +5815,7 @@ export class Kernel implements IKernel {
     // how the kernel dispatches: a kind entered any other way takes no inputs.
     const runtimeRole = this.registry.effectiveKindOf(definition)?.role;
     if (!runtime.length || entryPointOf(runtimeRole) !== "invoke") {
-      return { instance, ctx, resource: processedResource, received };
+      return { instance, ctx, resource: processedResource, received, levels };
     }
 
     // Override invoke in-place so all lifecycle methods (init/invoke/teardown/snapshot)
@@ -5814,7 +5825,7 @@ export class Kernel implements IKernel {
     // chain — class-declared methods remain reachable.
     refuseMissingEntryPoint(instance, "invoke", runtimeRole!, resourceLabel, false);
     expandInvokedInputs(instance, evalContext, runtime);
-    return { instance, ctx, resource: processedResource, received };
+    return { instance, ctx, resource: processedResource, received, levels };
   }
 
   /** What resolving a module call reads from the kernel. */
@@ -6008,6 +6019,7 @@ export class Kernel implements IKernel {
     const factory = Object.assign((typeRef: unknown) => impl.createTypeValidator(typeRef as any), {
       schemaOf: (typeRef: unknown) => impl.resolveTypeSchema(typeRef),
       resolveRef: (ref: string) => impl.lookupSchema(ref) as Record<string, any> | undefined,
+      varies: (ref: string) => impl.shapeVaries(ref),
       withRules: (name: string | undefined, schema: Record<string, any>) =>
         impl.createTypeValidatorWithRules(name, schema),
       accepts: (schema: Record<string, any>, value: unknown) =>
@@ -6137,9 +6149,11 @@ export class Kernel implements IKernel {
     resource: ResourceManifest,
     resolvedKind: string,
     ctx: ResourceContext,
+    levels: readonly ConfigurationLevel[],
   ): void {
     const definition = this.controllers.getDefinition(resolvedKind);
     if (!definition) return;
+    const effective = this.registry.effectiveKindOf(definition);
 
     const impl = ctx as ResourceContextImpl;
     const resolveDef = this.scopedDefResolver();
@@ -6173,7 +6187,8 @@ export class Kernel implements IKernel {
       factory,
       projections,
     );
-    if (!input && !output) return;
+    const attempted = this.attemptedCallOf(resource, resolvedKind, impl, levels, input);
+    if (!input && !output && !attempted) return;
 
     // A projection is resolved when the resource is CREATED, so one that cannot
     // resolve fails creation rather than the first call — for the directions an
@@ -6201,8 +6216,58 @@ export class Kernel implements IKernel {
     bindContract(instance, {
       input,
       output,
+      ...(attempted ? { attempted } : {}),
       describeTarget: () => `${printKind(resolvedKind, this.kindNames, String(resource.kind))}/${resource.metadata?.name ?? "<unnamed>"}`,
     });
+  }
+
+  /** How a resource's calls are written into the attempt they run under, or
+   *  undefined for a kind whose calls are not. */
+  private attemptedCallOf(
+    resource: ResourceManifest,
+    resolvedKind: string,
+    ctx: ResourceContextImpl,
+    levels: readonly ConfigurationLevel[],
+    input: BoundContract | undefined,
+  ): AttemptedCall | undefined {
+    const definition = this.controllers.getDefinition(resolvedKind);
+    const effective = definition && this.registry.effectiveKindOf(definition);
+    if (!effective?.schema) return undefined;
+    const { retryableCodes: retryable } = effective;
+    const slots = attemptSlotsOf(effective.schema);
+    if (retryable.size === 0 && !slots.guard && !slots.atomic) return undefined;
+    const resolveDef = this.scopedDefResolver();
+    const { factory, projections } = this.contractScope(ctx);
+    // A contract the resource writes itself replaces the one its kind marks.
+    const own = contractOfItsOwn(resource);
+    const clears = clearingReader({
+      marks: () => (own ? [] : (input?.idempotentContract().inputs ?? [])),
+      levels,
+      resolveDef,
+      schemaOf: (each) => this.registry.effectiveKindOf(each)?.schema,
+      external: factory.resolveRef,
+    });
+    const keyless = (): boolean => {
+      const contract = own
+        ? resolveBoundContract("inputType", { ...resource, inputType: undefined } as ResourceManifest, definition, resolveDef, factory, projections)
+        : input;
+      const { inputs, whole } = contract?.idempotentContract() ?? { inputs: [], whole: true };
+      return whole && inputs.length === 0;
+    };
+    let always: boolean | undefined;
+    return {
+      kind: canonicalKindName(resolvedKind, (identity) => this.registry.moduleNameOf(identity)),
+      name: (resource.metadata?.name as string | undefined) ?? "<unnamed>",
+      ...(retryable.size > 0 ? { marked: { retryable, clears } } : {}),
+      ...(slots.guard
+        ? {
+            guard: {
+              holds: (inputs: unknown) => (always ??= keyless()) || clears(inputs),
+              recordedIn: (invokeCtx: InvokeContext) => ctx.guardRecordedIn(invokeCtx),
+            },
+          }
+        : {}),
+    };
   }
 
   /**

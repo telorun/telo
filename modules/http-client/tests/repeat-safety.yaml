@@ -1,0 +1,38 @@
+kind: Telo.Application
+metadata:
+  name: HttpClientRepeatSafetyTest
+  version: 1.0.0
+  description: >-
+    `telo check` accepts a retry of an `Http.Request` that is not safe to repeat
+    wherever it is written (a step, the request's own `retry` or `retries`, its
+    client), whatever sends it and wherever its method is, since the retry repeats
+    only a send that never left; it refuses `retryOn` on such a request, and a retry
+    repeating a whole sequence around it.
+imports: { Assert: ../../assert }
+targets:
+  - !ref refused
+  - !ref accepted
+---
+# One site per region, each with its own distinguishing words in the message.
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/repeat-safety/refused.yaml
+expect:
+  errors:
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "the resource's own `retry` (attempts: 3) repeats it after an attempt that may already have taken effect. `method: POST` does not clear it. `retryOn` is written, so the retry repeats more than a failure after which nothing took effect (`ERR_NETWORK_UNREACHABLE`)" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "the resource's own `retries` (attempts: 2)" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "the resource's own `retry` (attempts: computed)" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "the client's `retry` (attempts: 12)" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "the resource's own `retry` (attempts: 4)" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "the resource's own `retry` (attempts: 5)" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "the resource's own `retry` (attempts: 6) repeats it after an attempt that may already have taken effect. The resource bakes `method: POST`, which does not clear it" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "the resource's own `retry` (attempts: 7) repeats it after an attempt that may already have taken effect. The resource bakes `method: POST`, which does not clear it" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "the resource's own `retry` (attempts: 8) repeats it after an attempt that may already have taken effect. The resource bakes `method: POST`, which does not clear it" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "the resource's own `retry` (attempts: 9) repeats it after an attempt that may already have taken effect. The resource bakes `method: POST`, which does not clear it" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "the step's `retry` (attempts: 10) repeats the whole Telo.Sequence, and a failure after this call comes when it may already have taken effect. The resource bakes `method: POST`, which does not clear it" }
+    - { code: ZONE_ATTRIBUTE_VIOLATED, message: "the step's `retry` (attempts: 11) repeats the whole Telo.Sequence" }
+---
+kind: Assert.Manifest
+metadata: { name: accepted }
+source: ./__fixtures__/repeat-safety/accepted.yaml
+expect: { errors: [] }

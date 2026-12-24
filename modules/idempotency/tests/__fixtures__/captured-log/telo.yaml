@@ -1,0 +1,39 @@
+# What an application logged at `warn` and above, read back as data.
+kind: Telo.Library
+metadata:
+  name: CapturedLog
+  version: 1.0.0
+  description: Fixture log sink keeping its records in memory, and the operation that reads them.
+exports: { kinds: [Sink, Read] }
+---
+kind: Telo.Definition
+metadata: { name: Sink, description: "Keeps every record of severity `warn` and above." }
+extends: Telo.LogSink
+controllers: [pkg:telo/local/js?path=./captured-log.mjs#Sink]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Read, description: What was logged so far in order. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./captured-log.mjs#Read]
+outputType:
+  type: object
+  additionalProperties: false
+  required: [warnings]
+  properties:
+    warnings:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [eventName, message, attributes, error]
+        properties:
+          eventName: { type: [string, "null"] }
+          message: { type: string }
+          attributes: { type: object, additionalProperties: true }
+          error: { type: [string, "null"], description: What the attached failure is of. }
+schema:
+  type: object
+  additionalProperties: false
+  required: [sink]
+  properties: { sink: { x-telo-ref: { kind: Self.Sink, use: dependency } } }

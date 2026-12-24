@@ -84,6 +84,7 @@ export const ANNOTATION_KEYWORDS = [
   "x-telo-context-withheld",
   "x-telo-error-context",
   "x-telo-eval",
+  "x-telo-idempotent-input",
   "x-telo-inline",
   "x-telo-known-values",
   "x-telo-namespaces-from",

@@ -1,0 +1,119 @@
+# A receipt worker: a keyed charge, a guarded mail send and a keyed fan-out, under
+# a consumer that retries. Accepted: no send is repeated unsafely.
+kind: Telo.Application
+metadata: { name: Receipts }
+imports:
+  SQLite: ../../../../sqlite
+  Queue: ../../..
+  Http: ../../../../http-client
+  Mail: ../../../../mail
+  Idempotency: ../../../../idempotency
+  KvStore: ../../../../kv-store-sql
+variables:
+  dbFile: { env: DB_FILE, type: string, x-telo-type: Telo.HostPath, default: ./receipts.db }
+secrets: { smtpPassword: { env: SMTP_PASSWORD, type: string } }
+targets:
+  - !ref appSchema
+  - !ref receiptWorker
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "variables.dbFile"
+---
+kind: Queue.Table
+metadata: { name: queueMessages }
+table: queue_messages
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref queueMessages]
+---
+kind: Queue.Worker
+metadata: { name: receiptWorker }
+queue:
+  kind: Queue.Queue
+  connection: !ref db
+  schema: !ref appSchema
+  table: !ref queueMessages
+  name: receipts
+  retention: 24h
+  messageType:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      additionalProperties: false
+      required: [orderId, email]
+      properties: { orderId: { type: string }, email: { type: string } }
+timeout: 1m
+retry: { attempts: 3 }
+defer: !cel "result.inFlight ? duration('30s') : null"
+inputs:
+  orderId: !cel "message.orderId"
+  email: !cel "message.email"
+  messageId: !cel "delivery.messageId"
+invoke:
+  kind: Telo.Sequence
+  outputType:
+    kind: Telo.JsonSchema
+    schema: { type: object, required: [inFlight], properties: { inFlight: { type: boolean } } }
+  inputType:
+    kind: Telo.JsonSchema
+    schema:
+      type: object
+      required: [orderId, email, messageId]
+      properties:
+        orderId: { type: string }
+        email: { type: string }
+        messageId: { type: string }
+  steps:
+    - name: charge
+      invoke:
+        kind: Http.Request
+        client: { kind: Http.Client, baseUrl: "https://payments.example.com" }
+      inputs:
+        method: POST
+        url: /charges
+        idempotencyKey: !cel "inputs.messageId"
+      retry: { attempts: 3 }
+    - name: notify
+      invoke:
+        kind: Idempotency.Once
+        store: { kind: KvStore.Store, connection: !ref db }
+        claimTtl: 30s
+        ttl: 24h
+        invoke:
+          kind: Mail.Smtp
+          host: smtp.example.com
+          starttls: require
+          auth: { user: mailer, pass: !cel "secrets.smtpPassword" }
+          from: { name: Example, address: no-reply@example.com }
+      inputs:
+        key: !cel "inputs.messageId"
+        inputs:
+          to: { name: Customer, address: !cel "inputs.email" }
+          subject: Receipt
+          text: Thanks for your order.
+    - name: fanOut
+      invoke:
+        kind: Queue.EnqueueMany
+        queue:
+          kind: Queue.Queue
+          connection: !ref db
+          schema: !ref appSchema
+          table: !ref queueMessages
+          name: followUps
+          retention: 24h
+          messageType:
+            kind: Telo.JsonSchema
+            schema:
+              type: object
+              additionalProperties: false
+              required: [orderId]
+              properties: { orderId: { type: string } }
+      inputs:
+        messages:
+          - { id: !cel "inputs.messageId + '/archive'", message: { orderId: !cel "inputs.orderId" } }
+          - { id: !cel "inputs.messageId + '/review'", message: { orderId: !cel "inputs.orderId" } }
+  outputs:
+    inFlight: !cel "steps.notify.result.state == 'in-flight'"

@@ -25,7 +25,6 @@ maxRedirects: 0
 kind: HttpClient.Request
 metadata: { name: visit }
 client: !ref browser
-responseType: text
 ---
 kind: Telo.Sequence
 metadata: { name: signInFlow }

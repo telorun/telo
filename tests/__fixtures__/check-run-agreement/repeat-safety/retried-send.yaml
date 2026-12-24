@@ -1,0 +1,17 @@
+# A send under a step's retry: alone, in a guard a stable key opens, and in such a
+# guard inside a sequence repeated as a whole.
+kind: Telo.Application
+metadata: { name: RepeatRetriedSend, version: 1.0.0 }
+imports: { Kinds: ./kinds }
+targets:
+  - invoke: { kind: Kinds.Send }
+    retry: { attempts: 3, initialDelay: 1ms, jitter: none }
+  - invoke: { kind: Kinds.Once, invoke: { kind: Kinds.Send } }
+    inputs: { key: parcel-77 }
+    retry: { attempts: 3, initialDelay: 1ms, jitter: none }
+  - invoke:
+      kind: Telo.Sequence
+      steps:
+        - { name: send, invoke: { kind: Kinds.Once, invoke: { kind: Kinds.Send } }, inputs: { key: parcel-78 } }
+        - { name: record, invoke: { kind: Telo.Value, value: true } }
+    retry: { attempts: 3, initialDelay: 1ms, jitter: none }

@@ -1,0 +1,26 @@
+# A store that fails as many of its first writes as it is told, or loses its claims, over
+# one that works.
+kind: Telo.Library
+metadata:
+  name: FailingStore
+  version: 1.0.0
+  description: Fixture key/value store failing a scripted number of its writes, before or after they took effect.
+imports: { KvStore: ../../../../kv-store }
+exports: { kinds: [Store] }
+---
+kind: Telo.Definition
+metadata: { name: Store, description: "Fails as many writes as it is told with `ERR_STORE_DOWN` and hands every other call to another store." }
+extends: KvStore.Store
+controllers: [pkg:telo/local/js?path=./failing-store.mjs#Store]
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties:
+    store: { x-telo-ref: { kind: KvStore.Store, use: dependency } }
+    failures: { type: integer, minimum: 0, default: 0, description: How many claims fail before one succeeds. }
+    unreportedClaims: { type: integer, minimum: 0, default: 0, description: How many claims are stored and reported failed. }
+    failedReleases: { type: integer, minimum: 0, default: 0, description: How many releases fail with the key still held. }
+    unreportedReleases: { type: integer, minimum: 0, default: 0, description: How many releases free the key and are reported failed. }
+    failedSettlements: { type: integer, minimum: 0, default: 0, description: How many settlements fail with nothing recorded. }
+    losesClaims: { type: boolean, default: false, description: "Whether a claim has lapsed by the time its result is recorded." }

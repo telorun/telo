@@ -490,14 +490,7 @@ export class ResourceContextImpl implements ResourceContext {
    * bare name this module declares no shape for, answers only from the registry.
    */
   lookupSchema(name: string): object | undefined {
-    const module = this.metadata.module;
-    const id = parseCanonicalTypeSchemaId(name)
-      ? name
-      : parseTeloTypeRef(name)
-        ? this.writtenShapeId(name)
-        : !name.includes(".") && typeof module === "string"
-          ? canonicalTypeSchemaId(module, name)
-          : undefined;
+    const id = this.shapeIdOf(name);
     // A shape some configuration varies is this module instance's own: the
     // validator's copy under its id is whichever instance registered first.
     const own =
@@ -505,6 +498,24 @@ export class ResourceContextImpl implements ResourceContext {
         ? undefined
         : (this.analysisView.varyingShape(id) ?? this.validator.getSchema(id) ?? this.analysisView.shapeLookup(id));
     return own ?? this.validator.getSchema(name);
+  }
+
+  /** The canonical id of the shape `name` names in this resource's module. */
+  private shapeIdOf(name: string): string | undefined {
+    const module = this.metadata.module;
+    return parseCanonicalTypeSchemaId(name)
+      ? name
+      : parseTeloTypeRef(name)
+        ? this.writtenShapeId(name)
+        : !name.includes(".") && typeof module === "string"
+          ? canonicalTypeSchemaId(module, name)
+          : undefined;
+  }
+
+  /** Whether some configuration varies the named shape at `name`. */
+  shapeVaries(name: string): boolean {
+    const id = this.shapeIdOf(name);
+    return id !== undefined && this.analysisView.varyingShape(id) !== undefined;
   }
 
   /** The canonical id of a `telo://<Self|Alias>/<Type>` reference this
@@ -758,6 +769,12 @@ export class ResourceContextImpl implements ResourceContext {
     base?: InvokeContext,
   ): Promise<T> {
     return this.zoneContext().withZone(slot, fn, base);
+  }
+
+  /** The outermost open `atomic` zone this resource's requirement is met by, or
+   *  no answer for one requiring none. */
+  guardRecordedIn(ctx: InvokeContext): { readonly zone?: ZoneEntry } | undefined {
+    return this.zoneContext().guardRecordedIn(ctx);
   }
 
   requireZone(ctx?: InvokeContext): ZoneEntry;
@@ -1394,7 +1411,14 @@ export class ResourceContextImpl implements ResourceContext {
     if (!caller) {
       throw new RuntimeError("ERR_FATAL", "boot entries started before the resource's kind was resolved");
     }
-    await startBootEntries(this.owningContext as EvaluationContext, entries, caller, ctx, this.recordedHolder());
+    await startBootEntries(
+      this.owningContext as EvaluationContext,
+      entries,
+      caller,
+      ctx,
+      this.log,
+      this.recordedHolder(),
+    );
   }
 
   /** Report what this resource has observed. Configured state stays on

@@ -1,0 +1,8 @@
+# An unkeyed charge under a step's retry.
+kind: Telo.Application
+metadata: { name: RepeatRetried, version: 1.0.0 }
+imports: { Kinds: ./kinds }
+targets:
+  - invoke: { kind: Kinds.Charge }
+    inputs: { amount: 5 }
+    retry: { attempts: 3, initialDelay: 1ms, jitter: none }
