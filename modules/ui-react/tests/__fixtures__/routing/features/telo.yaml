@@ -1,0 +1,95 @@
+kind: Telo.Library
+metadata:
+  name: Features
+  version: 1.0.0
+  description: >-
+    Test fixture of invented features of several pages: an account area with a
+    menu of its own, a catalog of three pages linking each other, and a feature
+    holding a link to a page its router does not hold.
+imports: { Ui: ../../../../../ui }
+exports: { kinds: [Area, Catalog, Leaky] }
+---
+kind: Telo.Definition
+metadata:
+  name: Area
+  description: The account screens of a web application with a menu of their own; the members page is delivered to administrators only.
+extends: Ui.Router
+schema:
+  type: object
+  additionalProperties: false
+  required: [supportAddress]
+  properties: { supportAddress: { type: string, pattern: "^(https://|mailto:)" } }
+resources:
+  - kind: Ui.PageRouter
+    metadata: { name: router }
+    navigation:
+      items:
+        - { type: page, page: !ref profile }
+        - { type: page, page: !ref members, when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'admin'" }
+    pages:
+      - kind: Ui.Page
+        metadata: { name: profile }
+        path: /profile
+        title: Profile
+        children:
+          - { type: link, text: Members, to: { kind: Ui.Navigate, href: { path: !ref members } } }
+          - { type: link, text: Ask for help, to: { kind: Ui.Navigate, href: !cel "self.supportAddress" } }
+      - kind: Ui.Page
+        metadata: { name: members }
+        path: /members
+        title: Members
+        children: [{ type: text, text: Members, style: title }]
+invoke: !ref router
+---
+kind: Telo.Definition
+metadata:
+  name: Catalog
+  description: A list of items, a page adding one and a page showing one, each linking the others.
+extends: Ui.Router
+schema: { type: object, additionalProperties: false }
+resources:
+  - kind: Ui.PageRouter
+    metadata: { name: router }
+    pages:
+      - kind: Ui.Page
+        metadata: { name: list }
+        path: /
+        title: Items
+        children:
+          - { type: link, text: Add, to: { kind: Ui.Navigate, href: { path: !ref add } } }
+          - { type: link, text: Open, to: { kind: Ui.Navigate, href: { path: !ref item, pathParams: { item: first } } } }
+      - kind: Ui.Page
+        metadata: { name: add }
+        path: /new
+        title: Add
+        children: [{ type: link, text: Back, to: { kind: Ui.Navigate, href: { path: !ref list } } }]
+      - kind: Ui.Page
+        metadata: { name: item }
+        path: "/{item}"
+        title: Item
+        children: [{ type: link, text: Back, to: { kind: Ui.Navigate, href: { path: !ref list } } }]
+invoke: !ref router
+---
+kind: Telo.Definition
+metadata:
+  name: Leaky
+  description: A feature whose front page links a page its router does not hold and its own router.
+extends: Ui.Router
+schema: { type: object, additionalProperties: false }
+resources:
+  - kind: Ui.Page
+    metadata: { name: stray }
+    path: /stray
+    title: Stray
+    children: []
+  - kind: Ui.PageRouter
+    metadata: { name: router }
+    pages:
+      - kind: Ui.Page
+        metadata: { name: front }
+        path: /
+        title: Front
+        children:
+          - { type: link, text: Stray, to: { kind: Ui.Navigate, href: { path: !ref stray } } }
+          - { type: link, text: Front, to: { kind: Ui.Navigate, href: { path: !ref router } } }
+invoke: !ref router

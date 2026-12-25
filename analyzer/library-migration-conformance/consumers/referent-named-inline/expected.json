@@ -1,0 +1,48 @@
+{
+  "diagnostics": [
+    {
+      "code": "VIEWS_DATA_REPLACED",
+      "severity": 2,
+      "file": "referent-named-inline/telo.yaml",
+      "path": "children[0].ref",
+      "message": "A read is a query, and what is drawn over its answer belongs to the node that places it."
+    }
+  ],
+  "migrated": {
+    "referent-named-inline/telo.yaml": {
+      "1": {
+        "kind": "V.Page",
+        "metadata": {
+          "name": "home"
+        },
+        "path": "/",
+        "children": [
+          {
+            "type": "composite",
+            "ref": {
+              "kind": "V.View",
+              "metadata": {
+                "name": "me"
+              },
+              "content": {
+                "type": "query",
+                "query": {
+                  "kind": "V.Query",
+                  "url": {
+                    "path": "/api/me"
+                  }
+                },
+                "children": [
+                  {
+                    "type": "text",
+                    "text": "Me"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

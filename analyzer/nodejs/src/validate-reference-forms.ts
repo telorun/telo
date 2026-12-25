@@ -19,7 +19,7 @@ import {
   RESOLVED_REFERENCE_MARKER,
 } from "./resolved-reference.js";
 import { isKindDocument } from "./kind-declaration.js";
-import { CARVED_PLACE, carveOfStandIn } from "./region-part.js";
+import { isCarvedPlace } from "./carved-place.js";
 import { forEachStep, stepBodiesOf } from "./step-bodies.js";
 import { templateBodyEntries } from "./template-body.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
@@ -127,7 +127,7 @@ export function validateInstanceReferenceForms(
         // `!ref` and `!cel` sentinels are the supported shapes.
         if (isTaggedSentinel(value)) return;
         // A place another key judges stands here as a value no author writes.
-        if (value === CARVED_PLACE || carveOfStandIn(value) !== undefined) return;
+        if (isCarvedPlace(value)) return;
         if (isResolvedReference(value) && options.resolvedIn?.(e.source)) return;
 
         // A SCALAR at a slot whose own node unions a value branch is a value, and

@@ -12,7 +12,8 @@
  * collection to iterate and IS the diagnostic anchor: iterating what the pointer
  * names is what makes a reported path exist by construction. `reachable:`
  * iterates instead the declarations references of a kind name, found by a walk
- * through other resources (`reachable-walk.ts`), each anchored at its reference.
+ * through other resources (`reachable-walk.ts`), each anchored at its reference,
+ * and binds `walked`: whether the walk itself enters that declaration.
  *
  * Vocabulary borrowed from `Telo.JsonSchema.rules` — `condition` true when the
  * rule HOLDS, the subject bound as `this`, plus `code` and `message` — because
@@ -1033,18 +1034,23 @@ export function resourceRuleReads(rules: readonly ResourceRule[], moduleNames?: 
 
 /** Every name a resource rule's condition is evaluated with — the activation
  *  `evaluateResourceRules` builds: the resource, the subject, its key, and the
- *  co-referrers and co-declarations where the rule asks for them. */
+ *  co-referrers, the co-declarations and whether the walk enters the subject
+ *  where the rule asks for them. */
 export const RESOURCE_RULE_BINDINGS = ["self", "this", "key"] as const;
 
 /** The bindings one resource rule's condition reads from. */
 export function resourceRuleBindings(rule: {
+  readonly reachable?: unknown;
   readonly coReferrers?: unknown;
   readonly coDeclared?: unknown;
   readonly kinds?: unknown;
 }): readonly string[] {
-  if (rule.coReferrers === undefined && rule.coDeclared !== true && rule.kinds === undefined) return RESOURCE_RULE_BINDINGS;
+  if (rule.reachable === undefined && rule.coReferrers === undefined && rule.coDeclared !== true && rule.kinds === undefined) {
+    return RESOURCE_RULE_BINDINGS;
+  }
   return [
     ...RESOURCE_RULE_BINDINGS,
+    ...(rule.reachable === undefined ? [] : ["walked"]),
     ...(rule.coReferrers === undefined ? [] : ["coReferrers"]),
     ...(rule.coDeclared === true ? ["coDeclared"] : []),
     ...(rule.kinds === undefined ? [] : ["kinds"]),

@@ -113,8 +113,9 @@ import {
   type RuleShapeLookup,
 } from "./validate-resource-rules.js";
 import { isInlineDeclaration, isResolvedReference } from "./resolved-reference.js";
-import { markKindTest } from "./rule-kinds.js";
+import { carryKindTest, markKindTest } from "./rule-kinds.js";
 import {
+  carryDeclarationMarks,
   declarationIdentityOf,
   manifestDeclarationKey,
   markBoundDeclaration,
@@ -307,7 +308,8 @@ function isObject(value: unknown): value is Record<string, unknown> {
 const toPointer = (segments: readonly string[]): string =>
   segments.map((segment) => `/${segment.replace(/~/g, "~0").replace(/\//g, "~1")}`).join("");
 
-/** `value` with `replacement` at `segments`, copied along that path only. */
+/** `value` with `replacement` at `segments`, copied along that path only. A
+ *  declaration copied on the way is still the declaration it was. */
 function replaceAt(value: unknown, segments: readonly string[], replacement: unknown): unknown {
   if (segments.length === 0) return replacement;
   const [head, ...rest] = segments;
@@ -317,7 +319,10 @@ function replaceAt(value: unknown, segments: readonly string[], replacement: unk
     return copy;
   }
   const record = isObject(value) ? value : {};
-  return { ...record, [head!]: replaceAt(record[head!], rest, replacement) };
+  const copy = { ...record, [head!]: replaceAt(record[head!], rest, replacement) };
+  carryDeclarationMarks(record, copy);
+  carryKindTest(record, copy);
+  return copy;
 }
 
 /** The reference a value holds, in either shape, or `undefined`. Read only at a
@@ -619,17 +624,20 @@ export class PeerBinder {
    * location grammar `x-telo-value-schema-from` reads: a segment past a
    * reference slot continues inside the declaration it names, and `*` ranges
    * over every item of a list or value of a map. A pointer crossing no
-   * reference reads as {@link resolveReferences} reads it.
+   * reference reads as {@link resolveReferences} reads it. Past one, a field
+   * holding no reference in the kind reached binds as written for a rule that
+   * asks that kind (`kinds:`); for any other rule it fails the binding.
    */
   resolveAlong(
     manifest: ResourceManifest,
     kind: string,
     view: Record<string, unknown>,
     pointer: string,
+    asksKind = false,
   ): { readonly ok: true; readonly view: Record<string, unknown> } | { readonly ok: false; readonly failure: PeerBindingFailure } {
     const segments = pointerSegments(pointer);
     if (!segments) return { ok: false, failure: { reason: "unknown-shape", at: pointer } };
-    return this.along(manifest, kind, view, segments);
+    return this.along(manifest, kind, view, segments, asksKind);
   }
 
   private along(
@@ -637,6 +645,8 @@ export class PeerBinder {
     kind: string,
     view: Record<string, unknown>,
     segments: readonly string[],
+    asksKind: boolean,
+    crossed = false,
   ): { readonly ok: true; readonly view: Record<string, unknown> } | { readonly ok: false; readonly failure: PeerBindingFailure } {
     for (let k = 1; k <= segments.length; k++) {
       if (segments[k - 1] === "*") {
@@ -645,7 +655,7 @@ export class PeerBinder {
         if (!container || typeof container !== "object") return { ok: true, view };
         let current = view;
         for (const key of Object.keys(container as object)) {
-          const each = this.along(holder, kind, current, [...head, key, ...segments.slice(k)]);
+          const each = this.along(holder, kind, current, [...head, key, ...segments.slice(k)], asksKind, crossed);
           if (!each.ok) return each;
           current = each.view;
         }
@@ -656,9 +666,15 @@ export class PeerBinder {
       const resolved = this.resolveReferences(holder, kind, toPointer(prefix));
       if (!resolved.ok) return resolved;
       if (resolved.value === undefined || resolved.value === null) return { ok: true, view };
-      const continued = this.continueInto(resolved.value, segments.slice(k));
+      const continued = this.continueInto(resolved.value, segments.slice(k), asksKind);
       if (!continued.ok) return continued;
       return { ok: true, view: replaceAt(view, prefix, continued.value) as Record<string, unknown> };
+    }
+    // A rule asking what kind it reached reads a field holding no reference there as that kind's own data.
+    if (crossed && asksKind && this.env.refSlotsOf(kind)) {
+      const sites = this.env.refSitesOf(holder, kind);
+      const path = pointerToPath(toPointer(segments));
+      if (sites && ![...sites.keys()].some((site) => concretePathBelow(site, path) !== undefined)) return { ok: true, view };
     }
     const resolved = this.resolveReferences(holder, kind, toPointer(segments));
     if (!resolved.ok) return resolved;
@@ -670,6 +686,7 @@ export class PeerBinder {
   private continueInto(
     value: unknown,
     rest: readonly string[],
+    asksKind: boolean,
   ): { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly failure: PeerBindingFailure } {
     if (rest.length === 0) return { ok: true, value };
     const [head, ...tail] = rest;
@@ -677,7 +694,7 @@ export class PeerBinder {
       if (Array.isArray(value)) {
         const out: unknown[] = [];
         for (const item of value) {
-          const each = this.continueInto(item, tail);
+          const each = this.continueInto(item, tail, asksKind);
           if (!each.ok) return each;
           out.push(each.value);
         }
@@ -686,7 +703,7 @@ export class PeerBinder {
       if (!isObject(value)) return { ok: true, value };
       const out: Record<string, unknown> = {};
       for (const [key, item] of Object.entries(value)) {
-        const each = this.continueInto(item, tail);
+        const each = this.continueInto(item, tail, asksKind);
         if (!each.ok) return each;
         out[key] = each.value;
       }
@@ -695,12 +712,12 @@ export class PeerBinder {
     if (!isObject(value)) return { ok: true, value };
     if (typeof value.kind === "string" && value.kind.length > 0) {
       const declaration = value as unknown as ResourceManifest;
-      const along = this.along(declaration, value.kind, value, rest);
+      const along = this.along(declaration, value.kind, value, rest, asksKind, true);
       return along.ok ? { ok: true, value: along.view } : along;
     }
     const child = value[head!];
     if (child === undefined) return { ok: true, value };
-    const each = this.continueInto(child, tail);
+    const each = this.continueInto(child, tail, asksKind);
     return each.ok ? { ok: true, value: { ...value, [head!]: each.value } } : each;
   }
 

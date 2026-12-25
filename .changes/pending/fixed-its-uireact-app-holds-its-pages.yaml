@@ -1,0 +1,3 @@
+units:
+  blueprints/monitoring: Fixed
+body: Its `UiReact.App` holds its pages in a `Ui.PageRouter`, as `UiReact.App` now requires.

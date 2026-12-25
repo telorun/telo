@@ -1,0 +1,23 @@
+# A `metadata.name` written on a declaration a slot holds: each fixture refers to
+# such names, reads them and asserts what it ran itself.
+kind: Telo.Application
+metadata: { name: InlineNamesTest, version: 1.0.0 }
+imports: { Test: ../modules/test }
+targets: [!ref named, !ref chosenLong, !ref chosenShort]
+---
+kind: Test.Suite
+metadata: { name: named }
+include: [__fixtures__/inline-names/telo.yaml, __fixtures__/inline-names/scoped.yaml]
+exclude: []
+---
+kind: Test.Suite
+metadata: { name: chosenLong }
+include: [__fixtures__/inline-names/chosen.yaml]
+exclude: []
+env: { LONG_HANDBOOK: "true" }
+---
+kind: Test.Suite
+metadata: { name: chosenShort }
+include: [__fixtures__/inline-names/chosen.yaml]
+exclude: []
+env: { LONG_HANDBOOK: "false" }

@@ -35,7 +35,7 @@ steps:
   - name: layout
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/admin/_telo/ui/layout?id=' + steps.app.result.body.layout"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/admin/_telo/ui/layout?id=' + steps.app.result.body.pages[0].layouts[0]"
   - name: glyph
     invoke: { kind: HttpClient.Request }
     inputs:

@@ -1,0 +1,21 @@
+# A page of a router and a page of the router it mounts, at one address.
+kind: Telo.Library
+metadata:
+  name: UiReactMountedDuplicate
+  version: 1.0.0
+  description: >-
+    Test fixture exporting an application whose router and the router it mounts
+    hold two pages at one address.
+imports: { UiReact: ../../../../../, Ui: ../../../../../../ui }
+exports: { resources: [mounted] }
+---
+kind: UiReact.App
+metadata: { name: mounted }
+title: Mounted
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  pages: [{ kind: Ui.Page, path: /x/new, title: New, children: [] }]
+  mounts:
+    - path: /x
+      router: { kind: Ui.PageRouter, pages: [{ kind: Ui.Page, path: /new, title: New again, children: [] }] }

@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use crate::kind_spelling::printed_kind_in;
 use crate::placement::{ExtractionPlace, FindingPlace, OriginIndex, WrittenInside};
-use crate::types::DiagnosticResource;
+use crate::types::{kind_of, DiagnosticResource};
 
 /// One segment of a place: a key or an index.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,7 +40,7 @@ fn read_origin(manifest: &Value) -> Option<Origin<'_>> {
 /// The index over the top-level declarations of one world.
 pub struct SyntheticOrigins<'a> {
     roots: &'a [Value],
-    named: HashMap<&'a str, usize>,
+    named: HashMap<&'a str, Vec<usize>>,
 }
 
 impl<'a> SyntheticOrigins<'a> {
@@ -48,14 +48,32 @@ impl<'a> SyntheticOrigins<'a> {
         let mut named = HashMap::new();
         for (index, manifest) in roots.iter().enumerate() {
             if let Some(name) = manifest.get("metadata").and_then(|metadata| metadata.get("name")).and_then(Value::as_str) {
-                named.insert(name, index);
+                named.entry(name).or_insert_with(Vec::new).push(index);
             }
         }
         SyntheticOrigins { roots, named }
     }
 
-    fn named(&self, name: &str) -> Option<&'a Value> {
-        self.named.get(name).map(|index| &self.roots[*index])
+    fn named(&self, name: &str) -> Vec<&'a Value> {
+        self.named.get(name).into_iter().flatten().map(|index| &self.roots[*index]).collect()
+    }
+
+    /// The declaration a finding is about. Two of one name collide, and only a document's
+    /// finding names a file.
+    fn about(&self, resource: &DiagnosticResource, file: Option<&str>) -> Option<&'a Value> {
+        let named = self.named(&resource.name);
+        if named.len() < 2 {
+            return named.first().copied();
+        }
+        let source_of = |m: &'a Value| m.get("metadata").and_then(|metadata| metadata.get("source")).and_then(Value::as_str);
+        let same_kind: Vec<&Value> = named.iter().copied().filter(|m| kind_of(m) == Some(resource.kind.as_str())).collect();
+        same_kind.iter().rfind(|m| source_of(m) == file).or(same_kind.last()).or(named.last()).copied()
+    }
+
+    /// The declaration of `kind` named `name` an extraction was written in.
+    fn holder(&self, kind: &str, name: &str) -> Option<&'a Value> {
+        let named = self.named(name);
+        named.iter().rfind(|m| kind_of(m) == Some(kind)).or(named.last()).copied()
     }
 }
 
@@ -63,7 +81,7 @@ impl OriginIndex for SyntheticOrigins<'_> {
     fn extraction_place(&self, at: &FindingPlace) -> Option<ExtractionPlace> {
         let resource = at.resource?;
         let path = at.path.unwrap_or_default();
-        let mut current = self.named(&resource.name);
+        let mut current = self.about(resource, at.file_path);
         let mut origin = current.and_then(read_origin);
         let mut accumulated = path.to_string();
         let mut root = resource.clone();
@@ -73,7 +91,7 @@ impl OriginIndex for SyntheticOrigins<'_> {
                 if accumulated.is_empty() { hop.path_from_parent.to_string() } else { format!("{}.{accumulated}", hop.path_from_parent) };
             root = DiagnosticResource { kind: hop.parent_kind.to_string(), name: hop.parent_name.to_string() };
             rerouted = true;
-            current = self.named(hop.parent_name);
+            current = self.holder(hop.parent_kind, hop.parent_name);
             origin = current.and_then(read_origin);
         }
         let unfolded = match current {

@@ -41,7 +41,7 @@ Follow this strictly:
 - never implement logic that swallows errors
 - telo manifests MUST be type safe
 - in telo manifests, CEL is ALWAYS behind a tag — `!cel` for a computed value, `!interpolate` for text with `${{ }}` holes
-- in telo manifests, declare a resource INLINE at its use site when it is used exactly once (`invoke: { kind: Some.Kind, ...config }`, no `metadata.name`). A top-level named document only when something names it: referenced more than once, listed in `targets:`, or exported. Exception: a router (`Http.Api`) mounted on a server stays named, so it is independently testable.
+- in telo manifests, declare a resource INLINE at its use site when it is held once (`invoke: { kind: Some.Kind, ...config }`), with a `metadata.name` only when something else names or exports it. A top-level document only when several places hold it or `targets:` lists it. Exception: a router (`Http.Api`) mounted on a server stays named, so it is independently testable.
 - in telo manifests, write short leaves in YAML flow style (`enum: [as, break, const]`, `not: { enum: [...] }`); block style only where a value holds a `!cel` / `!interpolate` / `!include-*` worth reading alone. Quote scalars YAML would read as another type (`"true"`, `"null"`). Whenever you edit a manifest, run `telo format` on it without asking.
 - never use `cat` nor `sed` to read files — read them directly
 - to learn which modules, kinds or instances exist, ask the Telo hub first (`telo_hub` MCP: `search_resources`, `find_implementations`, `find_instances`, `get_module_manifest`). `modules/` is only the in-repo standard library; read it when the task is that module's source or the checkout is ahead of what is published.

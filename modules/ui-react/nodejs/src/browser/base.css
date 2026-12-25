@@ -10,6 +10,9 @@
   [data-size="lg"]:not([data-telo-part="surface"], [data-telo-part="aside"], [data-telo-part="cards-layout"], [data-surface]) { --ui-react-control-height: var(--telo-control-height-lg); }
   [data-size="xl"]:not([data-telo-part="surface"], [data-telo-part="aside"], [data-telo-part="cards-layout"], [data-surface]) { --ui-react-control-height: var(--telo-control-height-xl); }
   [data-telo-part="app"] { display: flex; flex-direction: column; min-height: 100vh; }
+  /* A nested layout is drawn whole where the layout around it draws the page:
+     a frame of its own taking the room that layout leaves. */
+  [data-telo-part="layout"] { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; }
   /* The header and the footer span the application; their content is one row
      inside: a navbar takes the room it has, and below the breakpoint the row
      wraps. A navbar's navigation fills its slot, which is one column wide. */
@@ -41,22 +44,37 @@
   /* A layout's aside is a column beside the page, between the header and the
      footer, at its side; the header and the footer span every column. A tab
      bar stays at the bottom edge while the page scrolls. */
-  [data-telo-part="app"][data-side] {
+  [data-telo-part="app"][data-side],
+  [data-telo-part="layout"][data-side] {
     display: grid; grid-template-columns: [side-start] auto [side-end main-start] minmax(0, 1fr) [main-end]; grid-template-rows: auto 1fr auto;
   }
-  [data-telo-part="app"][data-side="end"] { grid-template-columns: [main-start] minmax(0, 1fr) [main-end side-start] auto [side-end]; }
+  [data-telo-part="app"][data-side="end"],
+  [data-telo-part="layout"][data-side="end"] { grid-template-columns: [main-start] minmax(0, 1fr) [main-end side-start] auto [side-end]; }
   [data-telo-part="app"] > [data-telo-part="header"],
-  [data-telo-part="app"] > [data-telo-part="footer"] { grid-column: 1 / -1; }
-  [data-telo-part="app"][data-side] > [data-telo-part="header"] { grid-row: 1; }
-  [data-telo-part="app"][data-side] > [data-telo-part="main"] { grid-row: 2; grid-column: main; }
-  [data-telo-part="app"][data-side] > [data-telo-part="footer"] { grid-row: 3; }
-  [data-telo-part="app"][data-side] > [data-telo-region="aside"] > div > div > [data-telo-part="aside"] { grid-row: 2; grid-column: side; max-width: 100%; width: var(--telo-width-md); }
-  [data-telo-part="app"][data-side] > [data-telo-region="aside"] > div > div > [data-telo-part="aside"][data-size="sm"] { width: var(--telo-width-sm); }
-  [data-telo-part="app"][data-side] > [data-telo-region="aside"] > div > div > [data-telo-part="aside"][data-size="lg"] { width: var(--telo-width-lg); }
-  [data-telo-part="app"][data-side] > [data-telo-region="aside"] > div > div > [data-telo-part="aside"][data-state="rail"] { width: auto; }
+  [data-telo-part="app"] > [data-telo-part="footer"],
+  [data-telo-part="layout"] > [data-telo-part="header"],
+  [data-telo-part="layout"] > [data-telo-part="footer"] { grid-column: 1 / -1; }
+  [data-telo-part="app"][data-side] > [data-telo-part="header"],
+  [data-telo-part="layout"][data-side] > [data-telo-part="header"] { grid-row: 1; }
+  [data-telo-part="app"][data-side] > [data-telo-part="main"],
+  [data-telo-part="app"][data-side] > [data-telo-part="layout"],
+  [data-telo-part="layout"][data-side] > [data-telo-part="main"],
+  [data-telo-part="layout"][data-side] > [data-telo-part="layout"] { grid-row: 2; grid-column: main; }
+  [data-telo-part="app"][data-side] > [data-telo-part="footer"],
+  [data-telo-part="layout"][data-side] > [data-telo-part="footer"] { grid-row: 3; }
+  [data-telo-part="app"][data-side] > [data-telo-region="aside"] > div > div > [data-telo-part="aside"],
+  [data-telo-part="layout"][data-side] > [data-telo-region="aside"] > div > div > [data-telo-part="aside"] { grid-row: 2; grid-column: side; max-width: 100%; width: var(--telo-width-md); }
+  [data-telo-part="app"][data-side] > [data-telo-region="aside"] > div > div > [data-telo-part="aside"][data-size="sm"],
+  [data-telo-part="layout"][data-side] > [data-telo-region="aside"] > div > div > [data-telo-part="aside"][data-size="sm"] { width: var(--telo-width-sm); }
+  [data-telo-part="app"][data-side] > [data-telo-region="aside"] > div > div > [data-telo-part="aside"][data-size="lg"],
+  [data-telo-part="layout"][data-side] > [data-telo-region="aside"] > div > div > [data-telo-part="aside"][data-size="lg"] { width: var(--telo-width-lg); }
+  [data-telo-part="app"][data-side] > [data-telo-region="aside"] > div > div > [data-telo-part="aside"][data-state="rail"],
+  [data-telo-part="layout"][data-side] > [data-telo-region="aside"] > div > div > [data-telo-part="aside"][data-state="rail"] { width: auto; }
   [data-telo-part="nav-column"] { display: flex; flex-direction: column; min-width: 0; }
-  [data-telo-part="tab-bar"] { position: sticky; bottom: 0; }
-  [data-telo-part="app"][data-side] > [data-telo-part="tab-bar"] { grid-column: 1 / -1; }
+  /* Tab bars of nested layouts stack: each stands above the bars of the layouts around it. */
+  [data-telo-part="tab-bar"] { position: sticky; bottom: var(--ui-react-pinned-below, 0px); }
+  [data-telo-part="app"][data-side] > [data-telo-part="tab-bar"],
+  [data-telo-part="layout"][data-side] > [data-telo-part="tab-bar"] { grid-column: 1 / -1; }
   /* An icon's glyph is its file as a mask over the colour of the text around
      it, so whatever colours the text colours the glyph. */
   [data-telo-part="link"][data-button] { display: inline-flex; align-items: center; justify-content: center; }
@@ -372,7 +390,8 @@
      answer, a header of its own or a surface sized by its content, which grow
      with what they hold. */
   [data-telo-part="app"][data-fill="true"] { height: 100dvh; min-height: 0; }
-  [data-telo-part="app"][data-fill="true"][data-side] { grid-template-rows: auto minmax(0, 1fr) auto; }
+  [data-telo-part="app"][data-fill="true"][data-side],
+  [data-telo-part="layout"][data-fill="true"][data-side] { grid-template-rows: auto minmax(0, 1fr) auto; }
   [data-telo-part="main"][data-fill="true"] { min-height: 0; }
   [data-telo-part="page"][data-fill="true"] { height: 100%; overflow-y: auto; }
   [data-fill="true"] { flex-grow: 1; flex-shrink: 1; flex-basis: 0; }

@@ -19,7 +19,7 @@ It serves on port 8080 (set `PORT` to change it).
 
 ## How it works
 
-Each page is a `Ui.Page` with a path and a list of children. `UiReact.App` collects the pages, a theme and a layout whose header holds a `Ui.Navbar` with one item per page. An `Http.Server` mounts that app at `/`, and the browser fetches the page documents from it and draws them. A `Telo.OpenUrl` boot target opens the address once the server is up. The app knows nothing about windows, so [hello-desktop](../hello-desktop/README.md) wraps it in a desktop shell unchanged.
+Each page is a `Ui.Page` with a path and a list of children. `UiReact.App` takes a router holding the pages, with a layout whose header holds a `Ui.Navbar` with one item per page, and a theme. An `Http.Server` mounts that app at `/`, and the browser fetches the page documents from it and draws them. A `Telo.OpenUrl` boot target opens the address once the server is up. The app knows nothing about windows, so [hello-desktop](../hello-desktop/README.md) wraps it in a desktop shell unchanged.
 
 ## Change it
 

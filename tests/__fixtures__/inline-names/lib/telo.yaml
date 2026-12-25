@@ -1,0 +1,9 @@
+kind: Telo.Library
+metadata: { name: Handbook, version: 1.0.0, description: Fixture library exporting a section it declares inside another. }
+imports: { Acme: ../acme }
+exports: { resources: [preface] }
+---
+kind: Acme.Section
+metadata: { name: site }
+title: site
+first: { kind: Acme.Section, metadata: { name: preface }, title: library preface }

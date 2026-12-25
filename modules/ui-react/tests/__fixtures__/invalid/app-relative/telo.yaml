@@ -8,19 +8,23 @@ kind: UiReact.App
 metadata: { name: offsitePath }
 title: Off-site path
 theme: !ref UiReact.defaultTheme
-pages:
-  - kind: Ui.Page
-    path: //reports
-    title: Reports
-    children: []
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: //reports
+      title: Reports
+      children: []
 ---
 kind: UiReact.App
 metadata: { name: offsiteLink }
 title: Off-site link
 theme: !ref UiReact.defaultTheme
-pages:
-  - kind: Ui.Page
-    path: /
-    title: Home
-    children:
-      - { type: link, text: Elsewhere, to: { kind: Ui.Navigate, href: //evil.example/x } }
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /
+      title: Home
+      children:
+        - { type: link, text: Elsewhere, to: { kind: Ui.Navigate, href: //evil.example/x } }

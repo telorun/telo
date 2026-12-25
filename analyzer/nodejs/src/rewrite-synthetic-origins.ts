@@ -39,22 +39,35 @@ export function readOrigin(manifest: unknown): XTeloOrigin | undefined {
  *  through an array index the author never wrote (`with[3]`). That prefix is
  *  unfolded the same way, into the position the declaration was written at. */
 export function syntheticOrigins(manifests: readonly ResourceManifest[]): OriginIndex {
-  let byName: Map<string, ResourceManifest> | undefined;
-  const named = (): Map<string, ResourceManifest> => {
-    if (byName) return byName;
-    byName = new Map();
-    for (const m of manifests) {
-      const name = m.metadata?.name;
-      if (typeof name === "string") byName.set(name, m);
+  let byName: Map<string, ResourceManifest[]> | undefined;
+  const named = (name: string): readonly ResourceManifest[] => {
+    if (!byName) {
+      byName = new Map();
+      for (const m of manifests) {
+        const each = m.metadata?.name;
+        if (typeof each !== "string") continue;
+        const list = byName.get(each);
+        if (list) list.push(m);
+        else byName.set(each, [m]);
+      }
     }
-    return byName;
+    return byName.get(name) ?? [];
+  };
+  /** The declaration a finding is about. Two of one name collide, and only a
+   *  document's finding names a file. */
+  const about = (resource: { kind?: string; name?: string }, filePath: string | undefined): ResourceManifest | undefined => {
+    const list = named(resource.name!);
+    if (list.length < 2) return list[0];
+    const sourceOf = (m: ResourceManifest) => (m.metadata as { source?: unknown } | undefined)?.source;
+    const sameKind = list.filter((m) => m.kind === resource.kind);
+    return sameKind.filter((m) => sourceOf(m) === filePath).at(-1) ?? sameKind.at(-1) ?? list.at(-1);
   };
   return {
     extractionPlace(d) {
       const data = d.data as { resource?: { kind?: string; name?: string }; path?: string; filePath?: string } | undefined;
       if (!data?.resource?.name) return undefined;
 
-      let current = named().get(data.resource.name);
+      let current = about(data.resource, data.filePath);
       let origin = readOrigin(current);
       const path = typeof data.path === "string" ? data.path : "";
       let accumPath = path;
@@ -63,7 +76,7 @@ export function syntheticOrigins(manifests: readonly ResourceManifest[]): Origin
       while (origin) {
         accumPath = joinConcretePath(origin.pathFromParent, accumPath);
         root = { kind: origin.parentKind, name: origin.parentName };
-        current = named().get(origin.parentName);
+        current = named(origin.parentName).filter((m) => m.kind === root.kind).at(-1) ?? named(origin.parentName).at(-1);
         origin = readOrigin(current);
       }
 

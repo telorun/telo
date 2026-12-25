@@ -37,7 +37,7 @@ steps:
           query: {}
           form: null
           reloadOn: [focus, unauthorized]
-        - id: HoursReport/web_pages_0/children/1/query
+        - id: HoursReport/web_router_pages_0/children/1/query
           schema:
             type: object
             required: [totalHours, items]

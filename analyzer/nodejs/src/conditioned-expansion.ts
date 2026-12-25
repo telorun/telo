@@ -36,14 +36,17 @@ import { carryAuthoredSchemaRef } from "./authored-schema-refs.js";
 import { inheritSchemaPlace } from "./schema-provenance.js";
 import { branchKeys, branchValue, declaresNoResource, STAND_IN, type Decisions } from "./choice-reading.js";
 import { withBranchStamps } from "./chosen-scoped-import.js";
-import { declaredMetadata, isChoice, relocatePath, STAND_IN_MARK, STAND_IN_SOURCE } from "./choice-expansion.js";
+import { declaredMetadata, isChoice, relocatePath, STAND_IN_MARK, STAND_IN_SOURCE, type ChoiceExpansion, type Relocation } from "./choice-expansion.js";
 import type { Assignment } from "./configuration-dimensions.js";
 import { isModuleKind } from "./module-kinds.js";
-import { FALSE, TRUE, type Condition, type ConditionSpace } from "./presence-condition.js";
+import { ConditionSpace, FALSE, TRUE, type Condition } from "./presence-condition.js";
+import { labelledByHolder } from "./quoted-place.js";
 import type { ViewBinding } from "./view-binding.js";
+import { setOwnProperty } from "./own-property.js";
 import { isKindDocumentOrImport } from "./system-kinds.js";
 import { isKindDocument } from "./kind-declaration.js";
 import type { TemplateBodyReading } from "./template-definition-check.js";
+import { pathText } from "./template-expansion.js";
 import type { AnalysisDiagnostic } from "./types.js";
 
 type Keys = readonly (string | number)[];
@@ -116,6 +119,13 @@ export function heldNode(value: unknown, holding: Holding, at: Keys, moved: bool
       ...(exact ? { exact: true as const } : {}),
     },
   ]);
+}
+
+/** Where the list item standing at `place`, a declaration drawn into the list
+ *  out of another place, is written; nothing for one written in the list. */
+export function drawnIntoList(item: unknown, place: Keys): Keys | undefined {
+  const at = isAlternatives(item) ? item.options.find((option) => option.present && option.moved)?.at : undefined;
+  return at && !place.every((key, i) => String(key) === String(at[i])) ? at : undefined;
 }
 
 /** One branch of a choice in place. */
@@ -194,6 +204,30 @@ export interface PlaceMapping {
 export interface PlaceMap {
   readonly mappings: readonly PlaceMapping[];
   readonly resource?: { readonly kind: string; readonly name: string };
+  /** For a declaration drawn out of another: the one it is written in, which
+   *  labels each finding about it. */
+  readonly drawnFrom?: DrawnFrom;
+}
+
+/** The declaration another is written in, and its kind as its file spells it. */
+export interface DrawnFrom {
+  readonly kind: string;
+  readonly name: string;
+  readonly label: string;
+}
+
+/** `d`, moved by `places` to where it is written. */
+export function movedBy(d: AnalysisDiagnostic, places: PlaceMap, path: string | undefined): AnalysisDiagnostic {
+  const was = (d.data as { resource?: { kind?: string; name?: string } }).resource!;
+  const moved: AnalysisDiagnostic = {
+    ...d,
+    data: {
+      ...(d.data as Record<string, unknown>),
+      ...(places.resource ? { resource: places.resource } : {}),
+      ...(path !== undefined ? { path } : {}),
+    },
+  };
+  return places.drawnFrom ? labelledByHolder(moved, was, places.drawnFrom) : moved;
 }
 
 /** A value of the union in one configuration: whether it is there, what it
@@ -410,15 +444,7 @@ export function relocatorOf(
       if (!data?.resource) return d;
       const places = byIdentity.get(JSON.stringify([data.resource.kind, data.resource.name, data.filePath]));
       if (!places) return d;
-      const path = typeof data.path === "string" ? relocatePath(data.path, places.mappings) : data.path;
-      return {
-        ...d,
-        data: {
-          ...(d.data as Record<string, unknown>),
-          ...(places.resource ? { resource: places.resource } : {}),
-          ...(path !== undefined ? { path } : {}),
-        },
-      };
+      return movedBy(d, places, typeof data.path === "string" ? relocatePath(data.path, places.mappings) : undefined);
     });
   };
 }
@@ -441,6 +467,20 @@ export interface ConditionedExpansion {
   hold(container: object, written?: Keys): void;
   /** Registers a copy of a container as the container it copies is held. */
   holdCopy(copy: object, original: object): void;
+  /** Holds `manifest` as what `declaration` declares, in its place — written
+   *  behind a tag as `root` says, or as `declaration` is. */
+  replace(
+    declaration: ConditionedDeclaration,
+    manifest: ResourceManifest,
+    root?: { readonly mapping: PlaceMapping; readonly resource?: { readonly kind: string; readonly name: string } },
+  ): void;
+  /** Adds a declaration drawn out of the one it is written in, reported as
+   *  `resource`, the declaration holding it. */
+  declareDrawnOut(
+    declaration: ConditionedDeclaration,
+    resource: { readonly kind: string; readonly name: string },
+    drawnFrom: DrawnFrom,
+  ): void;
   /** Where a declaration of the union is written in its holder, and the
    *  identity it is reported under when a tag declares it whole. */
   placeOf(declaration: ResourceManifest): { readonly at: Keys; readonly resource?: { readonly kind: string; readonly name: string } };
@@ -494,7 +534,11 @@ export function expandUnion(
   const views: ConditionedView[] = [];
   const bodies = new Map<ResourceManifest, TemplateBodyReading>();
   /** A whole document's declaration: what moves its root, and its identity. */
-  const roots = new WeakMap<object, { mapping: PlaceMapping; resource?: { kind: string; name: string } }>();
+  const roots = new WeakMap<object, { readonly mapping: PlaceMapping } & Pick<PlaceMap, "resource" | "drawnFrom">>();
+  const identityOf = (root: Pick<PlaceMap, "resource" | "drawnFrom"> | undefined) => ({
+    ...(root?.resource ? { resource: root.resource } : {}),
+    ...(root?.drawnFrom ? { drawnFrom: root.drawnFrom } : {}),
+  });
   const deadBranches = new Map<ExpansionSentinel, Map<string, UnreachableOption>>();
   for (const entry of unreachable) {
     let byBranch = deadBranches.get(entry.site.sentinel);
@@ -767,7 +811,9 @@ export function expandUnion(
         const r = walk(item, selection, [...to, items.length], mappings);
         taken = space.and(taken, r.taken);
         if (!r.present) return;
-        if (own && items.length !== i) mappings.push({ from: [...to, items.length], to: [...own, i] });
+        if (own && items.length !== i && !drawnIntoList(item, [...own, i])) {
+          mappings.push({ from: [...to, items.length], to: [...own, i] });
+        }
         items.push(r.value);
       });
       return { present: true, value: inheritSchemaPlace(items, value), taken };
@@ -787,7 +833,7 @@ export function expandUnion(
     const root = value && typeof value === "object" ? roots.get(value) : undefined;
     if (root) mappings.push(root.mapping);
     const r = walk(value, selection, [], mappings);
-    return { ...r, places: { mappings, ...(root?.resource ? { resource: root.resource } : {}) } };
+    return { ...r, places: { mappings, ...identityOf(root) } };
   };
   const project = (value: unknown, assignment: Assignment, forcing?: Forcing): Projected =>
     projectWith(value, atWitness(assignment, forcing));
@@ -827,7 +873,7 @@ export function expandUnion(
     for (;;) {
       while (isAlternatives(at)) {
         const option = at.options.find(select);
-        if (!option?.present) return { mappings, ...(root?.resource ? { resource: root.resource } : {}) };
+        if (!option?.present) return { mappings, ...identityOf(root) };
         if (option.moved && recording) {
           const mapping = movedMapping(option, to);
           if (keep(mapping)) mappings.push(mapping);
@@ -849,7 +895,7 @@ export function expandUnion(
         const i = step.index!;
         const projected = at.slice(0, i).filter((item) => presentBy(item, select)).length;
         if (!presentBy(at[i], select)) break;
-        if (own && projected !== i && recording) {
+        if (own && projected !== i && recording && !drawnIntoList(at[i], [...own, i])) {
           const mapping = { from: [...to, projected], to: [...own, i] };
           if (keep(mapping)) reindexed = mapping;
         }
@@ -860,7 +906,7 @@ export function expandUnion(
       to = [...to, step.key];
       at = (at as Record<string, unknown>)[step.key as string];
     }
-    return { mappings, ...(root?.resource ? { resource: root.resource } : {}) };
+    return { mappings, ...identityOf(root) };
   };
 
   const placesAlong = (value: unknown, keys: Keys, decide: ChoiceDecider): PlaceMap => {
@@ -934,6 +980,19 @@ export function expandUnion(
     else if (unwritten.has(original)) unwritten.add(copy);
   };
 
+  const replace: ConditionedExpansion["replace"] = (declaration, manifest, root) => {
+    const at = declarations.indexOf(declaration);
+    if (at < 0) throw new Error("internal: a declaration the union does not hold is replaced.");
+    declarations[at] = { ...declaration, manifest, ...(root ? { at: root.mapping.to } : {}) };
+    const placed = root ?? roots.get(declaration.manifest);
+    if (placed) roots.set(manifest, placed);
+  };
+
+  const declareDrawnOut: ConditionedExpansion["declareDrawnOut"] = (declaration, resource, drawnFrom) => {
+    declarations.push(declaration);
+    roots.set(declaration.manifest, { mapping: { from: [], to: declaration.at }, resource, drawnFrom });
+  };
+
   const placeOf = (declaration: ResourceManifest) => {
     const root = roots.get(declaration);
     if (root) return { at: root.mapping.to, ...(root.resource ? { resource: root.resource } : {}) };
@@ -954,6 +1013,8 @@ export function expandUnion(
     },
     hold,
     holdCopy,
+    replace,
+    declareDrawnOut,
     placeOf,
     elements,
     at,
@@ -963,6 +1024,69 @@ export function expandUnion(
     placesToward,
     carve,
   };
+}
+
+/**
+ * `expansion`, one configuration's, as a union holding nothing else: no choice
+ * is left to decide, and each place is where its author wrote it — what a step
+ * over the union reads to give, of one configuration, what it gives of all.
+ */
+export function unionOfExpansion(expansion: ChoiceExpansion): ConditionedExpansion {
+  const union = expandUnion(expansion.manifests, new ConditionSpace([]), new Map());
+  for (const declaration of [...union.declarations]) {
+    const relocation = expansion.placesOf(declaration.holder);
+    if (relocation) placeAsWritten(union, declaration, relocation);
+  }
+  return union;
+}
+
+/** Holds `declaration` of `union`, moved by `relocation`, as the written
+ *  document's branch taken: a moved value behind the option it is written at,
+ *  and each list as long as written up to its last item, what a choice leaves
+ *  out standing empty. */
+function placeAsWritten(union: ConditionedExpansion, declaration: ConditionedDeclaration, { mappings, resource }: Relocation): void {
+  const moves = new Map<string, PlaceMapping[]>();
+  const above = new Set<string>();
+  for (const mapping of mappings) {
+    const at = pathText(mapping.from);
+    moves.set(at, [...(moves.get(at) ?? []), mapping]);
+    for (let n = 0; n < mapping.from.length; n++) above.add(pathText(mapping.from.slice(0, n)));
+  }
+  const held = (at: Keys, moved: boolean, value?: { readonly value: unknown }, metadataAt?: Keys) =>
+    new Alternatives([
+      { condition: TRUE, taken: TRUE, path: [], present: value !== undefined, ...value, at, moved, ...(metadataAt ? { metadataAt } : {}) },
+    ]);
+  /** `value` of the expansion's place `from`, written at `written`. */
+  const contentOf = (value: unknown, from: Keys, written: Keys): unknown => {
+    if (!above.has(pathText(from))) return value;
+    let copy: unknown[] | Record<string, unknown>;
+    if (Array.isArray(value)) {
+      const items: unknown[] = (copy = []);
+      value.forEach((item, i) => {
+        const at = [...from, i];
+        const own = moves.get(pathText(at)) ?? [];
+        const index = own.length > 0 ? (own[0]!.to[written.length] as number) : i;
+        while (items.length < index) items.push(held([...written, items.length], false));
+        // An item standing at another index than it is written at moves last.
+        items.push(movedTo(index === i ? own[0] : own.length > 1 ? own[0] : undefined, item, at, [...written, index]));
+      });
+    } else {
+      const record: Record<string, unknown> = (copy = {});
+      for (const [key, field] of Object.entries(value as Record<string, unknown>)) {
+        const at = [...from, key];
+        setOwnProperty(record, key, movedTo(moves.get(pathText(at))?.[0], field, at, [...written, key]));
+      }
+    }
+    union.hold(copy, written);
+    carryAuthoredSchemaRef(value as object, copy);
+    return inheritSchemaPlace(copy, value as object);
+  };
+  const movedTo = (move: PlaceMapping | undefined, value: unknown, from: Keys, written: Keys): unknown =>
+    move ? held(move.to, true, { value: contentOf(value, from, move.to) }, move.metadataAt) : contentOf(value, from, written);
+
+  const root = moves.get(pathText([]))?.[0];
+  const manifest = contentOf(declaration.manifest, [], root?.to ?? []) as ResourceManifest;
+  union.replace(declaration, manifest, root && { mapping: root, ...(resource ? { resource } : {}) });
 }
 
 /** What a view is known by beside its consumer: the body entries from its

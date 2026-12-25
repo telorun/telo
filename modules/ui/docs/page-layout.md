@@ -47,23 +47,25 @@ footer:
 A layout with nothing written draws a page bare: one component, no header,
 aside or footer.
 
-## Assigned by the application
+## Assigned by a router
 
-An application names the layout every page is drawn in, and a `pages` entry
-may name another for one page: `Ui.PageRoute`, `{ page, layout }`, both
-references the application invokes and whose assets and header reads it reads
-(`use: [call, dependency]`).
+A [router](router.md) names the layout drawn around everything in it, and an
+inner router's layout is drawn whole where the outer one draws the page: the
+outer header, the outer aside beside the inner frame, the outer footer, the
+inner frame repeating that order, and only the innermost holding the `main`
+landmark. A page with other chrome stands in another router; a page with none
+stands in a router that names no layout, mounted at `/` beside the others:
 
 ```yaml
-pages:
-  - !ref home
-  - { page: !ref signIn, layout: { kind: Ui.PageLayout } }
+kind: Ui.PageRouter
+pages: [!ref signIn]                  # bare
+mounts:
+  - path: /
+    router: { kind: Ui.PageRouter, layout: !ref chrome, pages: [!ref home] }
 ```
 
-| `Ui.PageRoute` key | | |
-| --- | --- | --- |
-| `page` | required | the [`Ui.Page`](page.md) routed to |
-| `layout` | required | the layout it is drawn in; `{ kind: Ui.PageLayout }` draws it bare |
+The application invokes each layout it reaches per request, so a layout's
+regions follow the request.
 
 ## The regions
 

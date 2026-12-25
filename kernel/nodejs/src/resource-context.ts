@@ -63,6 +63,7 @@ import type {
 } from "@telorun/sdk";
 import { EffectScope } from "./effect-scope.js";
 import { declarationOfInstance, outermostDeclarationOf } from "./instance-declaration.js";
+import { requireDeclarationHandle } from "./declaration-handle.js";
 import { authoredDeclarationOf, declarationScopeOf } from "./declaration-scope.js";
 import type { DispatchCaller, DispatchingContext } from "./failure-location.js";
 import { startBootEntries } from "./boot-entries.js";
@@ -1002,6 +1003,10 @@ export class ResourceContextImpl implements ResourceContext {
     const found = this.declaredManifest(name, alias, holder);
     if (found && this.holder) this.kernel.recordDeclarationRead(this.holder, found);
     return found;
+  }
+
+  declarationHandle(target: object): string {
+    return requireDeclarationHandle(target);
   }
 
   /** Kernel-internal: {@link resolveDeclaredManifest} for a read of the kernel's

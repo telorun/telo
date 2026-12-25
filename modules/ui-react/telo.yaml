@@ -12,7 +12,7 @@ metadata:
     and drop and inline editing, validated forms, filter bars, swappable themes
     and custom React components. Mounted on an HTTP server, it turns page
     descriptions into an admin panel with no frontend build.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.129.0" }
     reason: "The App reads the application's translations (`ctx.translations`) and the keyed texts its kind names (`x-telo-text-keys`); 0.128.0 has neither and cannot load the `ui` beneath it."
@@ -113,12 +113,12 @@ kind: Telo.Definition
 metadata:
   name: App
   description: >-
-    A web application assembled from pages, each at its own path and drawn in
-    a shared layout with a header, navigation, aside and footer, or in a layout
-    of its own, or bare. Serves the page shell, the page descriptions, the
-    layouts, scripts, stylesheets and fonts under one mount, and can vary what
-    a page or the chrome shows per request — by a header such as a role or a
-    tenant.
+    A web application served from one router of pages: mounted sets of pages,
+    each page at its own address and drawn in the nested layouts of the routers
+    holding it, with a header, navigation, aside and footer, or bare. Serves
+    the page shell, the page descriptions, the layouts, scripts, stylesheets
+    and fonts under one mount, and can vary what a page or the chrome shows per
+    request — by a header such as a role or a tenant.
 extends: Telo.Mount
 controllers: [pkg:telo/local/js?path=./nodejs/ui-react.mjs&local_path=./nodejs/src/index.ts#AppController]
 schema:
@@ -126,7 +126,7 @@ schema:
   # The renderer's own texts are drawn from the first set named here.
   x-telo-text-keys: [Ui.Translations]
   additionalProperties: false
-  required: [title, theme, pages]
+  required: [title, theme, router]
   properties:
     title:
       title: Title
@@ -201,52 +201,37 @@ schema:
         widths, frames and page width. Omitted, every member takes its
         documented default.
       $ref: "telo://Ui/Defaults"
-    layout:
-      title: Layout
+    router:
+      title: Router
       description: >-
-        The chrome every page is drawn in unless its `pages` entry names
-        another: a header, an aside and a footer around the page. Omitted,
-        pages are drawn with no chrome.
-      x-telo-ref: { kind: Ui.PageLayout, use: [call, dependency] }
-    pages:
-      title: Pages
-      description: >-
-        The pages the application routes to, each served at its own path:
-        written in place, named by reference (a library's included), or a
-        `Ui.PageRoute` drawing the page in a layout of its own. No two may
-        route the same addresses.
-      type: array
-      minItems: 1
-      items:
-        anyOf:
-          - { x-telo-ref: { kind: Ui.Page, use: [call, dependency] } }
-          - { $ref: "telo:Ui/PageRoute" }
+        The pages the application serves: a page router, or a library's feature
+        of several pages. Every page it holds or mounts, to any depth, is
+        served at its address joined with the prefixes of the mounts above it,
+        and a link by reference leads only to a page it holds.
+      x-telo-ref: { kind: Ui.Router, use: [call, dependency] }
     notFound:
       title: Not found
       description: >-
-        Nodes drawn, inside the application's layout, for a path no page
-        serves. Omitted, a heading and a sentence naming the address are drawn.
-      $ref: "telo://Ui/Node#/$defs/Region"
+        The page drawn, with its layouts, for an address no page serves; it also
+        answers at its own address. Omitted, a heading and a sentence naming
+        the address are drawn in the layout of the application's own router.
+      x-telo-ref: { kind: Ui.Page, use: schema }
   x-telo-resource-rules:
-    # A variable's name decides no route: `{id}` and `{key}` match the same segments.
-    - resolve: [/pages]
-      in: /pages
-      condition: !cel >-
-        self.pages.exists_one(p, regexReplace(has(p.page) ? p.page.path : p.path, '[{][^/]*[}]', '{}') ==
-        regexReplace(has(this.page) ? this.page.path : this.path, '[{][^/]*[}]', '{}'))
-      code: UI_PAGE_PATH_DUPLICATE
-      message: >-
-        declares a path another page already has, or one differing from it only
-        in the names of its variables, so both route the same addresses. Give
-        each page a path of its own.
-    # Every page reference the application draws, in any layout, pane or composite.
-    - resolve: [/pages]
-      reachable: { kind: Ui.Page, use: schema, through: [dependency, call] }
-      condition: !cel "self.pages.exists(p, p == this || (has(p.page) && p.page == this))"
+    # Pages stand in routers mounted to any depth, which no pointer from the
+    # application reaches, so the walk through the router decides.
+    - reachable: { kind: Ui.Page, use: schema, through: [dependency, call] }
+      condition: !cel "walked"
       code: UI_PAGE_UNROUTED
       message: >-
-        names a page the application does not list in its pages, so it leads
-        nowhere. Add the page to pages, or remove the reference.
+        names a page no router of the application holds, so it leads nowhere.
+        Add the page to a router the application reaches, or remove the
+        reference.
+    - reachable: { kind: Ui.Router, use: schema, through: [dependency, call] }
+      condition: !cel "walked"
+      code: UI_ROUTER_UNMOUNTED
+      message: >-
+        names a router the application does not mount. Mount it, or remove the
+        reference.
 ---
 # The look of every part the renderer draws and, optionally, the controls it
 # draws with; the brand stays a separate `Ui.DesignTokens` set. Layering:

@@ -17,9 +17,11 @@ mounts:
       kind: UiReact.App
       title: Invoices
       theme: !ref UiReact.defaultTheme
-      pages:
-        - kind: Ui.Page
-          path: /
-          title: Invoices
-          children:
-            - { type: text, text: Unpaid invoices }
+      router:
+        kind: Ui.PageRouter
+        pages:
+          - kind: Ui.Page
+            path: /
+            title: Invoices
+            children:
+              - { type: text, text: Unpaid invoices }

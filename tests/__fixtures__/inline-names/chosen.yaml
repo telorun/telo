@@ -1,0 +1,47 @@
+kind: Telo.Application
+metadata: { name: ChosenInlineNames, version: 1.0.0 }
+imports: { Acme: ./acme, Assert: ../../../modules/assert }
+variables: { long: { env: LONG_HANDBOOK, type: boolean, default: true } }
+targets: [!ref verify]
+---
+kind: Acme.Section
+metadata: { name: index }
+title: index
+sections: [!ref preface, !ref colophon, !ref scopedByChoice]
+---
+kind: Acme.Section
+metadata: { name: site }
+title: site
+first: { kind: Acme.Section, metadata: { name: preface }, title: preface }
+sections:
+  - !if
+    if: !cel "variables.long"
+    then: { kind: Acme.Section, title: long }
+  - !if
+    if: !cel "variables.long"
+    then: { kind: Acme.Section, metadata: { name: colophon }, title: long colophon }
+    else: { kind: Acme.Section, metadata: { name: colophon }, title: short colophon }
+---
+kind: Acme.Section
+metadata: { name: scopedByChoice }
+title: module
+---
+kind: Telo.Sequence
+metadata: { name: verify }
+with:
+  - { kind: Acme.Outline, metadata: { name: outline }, section: !ref index }
+  - { kind: Acme.Outline, metadata: { name: within }, section: !ref appendix }
+  - kind: Acme.Section
+    metadata: { name: holder }
+    title: !if { if: !cel "variables.long", then: long, else: short }
+    first: { kind: Acme.Section, metadata: { name: appendix }, title: appendix }
+steps:
+  - name: index
+    invoke: !ref outline
+  - name: appendix
+    invoke: !ref within
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { index: !cel "steps.index.result.titles", appendix: !cel "steps.appendix.result.titles", read: !cel "resources.preface.title + resources.appendix.title" }
+      expected: { index: [index, preface, !cel "variables.long ? 'long colophon' : 'short colophon'", module], appendix: [appendix], read: prefaceappendix }

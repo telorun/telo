@@ -1,5 +1,6 @@
-# An application drawing its pages in layouts: one shared by two entries, a
-# page drawn bare, and two pages with a layout of their own each. The layout's
+# An application drawing its pages in the layouts of the routers holding them:
+# one declaration drawn by two routers, a page drawn bare, a layout of nothing,
+# and two pages each inside a layout of its own within the shared one. The layout's
 # navbar entry for staff is delivered by a request header, and the page
 # holding a pane varies by the whole request.
 kind: Telo.Application
@@ -61,33 +62,52 @@ header:
 footer:
   - { type: text, text: Acme Corporation, style: muted }
 ---
+kind: Ui.Page
+metadata: { name: missing }
+path: /missing
+title: Missing
+children:
+  - { type: text, text: Nothing here, style: title }
+  - { type: link, text: Back to the start, to: { kind: Ui.Navigate, href: { path: !ref home } } }
+---
+kind: Ui.Page
+metadata: { name: bare }
+path: /bare
+title: Bare
+children: []
+---
 kind: UiReact.App
 metadata: { name: admin }
 title: Layouts
 theme: !ref UiReact.defaultTheme
-layout: !ref chrome
-pages:
-  - !ref home
-  - { page: !ref reports, layout: !ref chrome }
-  - { page: !ref signIn, layout: { kind: Ui.PageLayout } }
-  - page: !ref first
-    layout:
-      kind: Ui.PageLayout
-      footer: [{ type: text, text: One }]
-  - page: !ref second
-    layout:
-      kind: Ui.PageLayout
-      footer: [{ type: text, text: One }]
-notFound:
-  - { type: text, text: Nothing here, style: title }
-  - { type: link, text: Back to the start, to: { kind: Ui.Navigate, href: { path: !ref home } } }
+notFound: !ref missing
+router:
+  kind: Ui.PageRouter
+  pages: [!ref signIn]
+  mounts:
+    - path: /
+      router:
+        kind: Ui.PageRouter
+        layout: !ref chrome
+        pages: [!ref home, !ref reports]
+        mounts:
+          - path: /
+            router: { kind: Ui.PageRouter, layout: { kind: Ui.PageLayout, footer: [{ type: text, text: One }] }, pages: [!ref first] }
+          - path: /
+            router: { kind: Ui.PageRouter, layout: { kind: Ui.PageLayout, footer: [{ type: text, text: One }] }, pages: [!ref second] }
+    - path: /
+      router: { kind: Ui.PageRouter, layout: !ref chrome, pages: [!ref missing] }
+    - path: /
+      router: { kind: Ui.PageRouter, layout: { kind: Ui.PageLayout }, pages: [!ref bare] }
 ---
-# Names no layout and no entry is a route: nothing carries a layout id.
+# Names no layout: nothing carries a layout id.
 kind: UiReact.App
 metadata: { name: plain }
 title: Plain
 theme: !ref UiReact.defaultTheme
-pages: [!ref signIn]
+router:
+  kind: Ui.PageRouter
+  pages: [!ref signIn]
 ---
 kind: Http.Server
 metadata: { name: server }

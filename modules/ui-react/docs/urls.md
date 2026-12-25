@@ -8,7 +8,7 @@ Everything is under the mount path. With the application mounted at `/admin`,
 | any address a page opens, and any other path not under `_telo` | the shell; status 404 when no page [opens](app.md#routing) the address | `no-cache` |
 | `_telo/ui/app` | the application document | `private, no-cache`, `ETag` |
 | `_telo/ui/layout?id=<layout id>` | the [layout document](#the-layout-document) of that layout for this request; the 404 problem when no layout has the id | `private, no-cache`, `ETag`, `Vary: *` |
-| `_telo/ui/page?path=<address path>` | the document of the page the address opens; the 404 problem with the not-found `children` when none does | `private, no-cache`, `ETag` |
+| `_telo/ui/page?path=<address path>` | the document of the page the address opens; the 404 problem with the `layouts` and not-found `children` when none does | `private, no-cache`, `ETag` |
 | `_telo/ui/page/locations?path=<address path>` | [where each expression](#locations) of that page document is written; the not-found `children`'s for an address no page opens | `private, no-store` |
 | `_telo/ui/layout/locations?id=<layout id>` | where each expression of that layout document is written; the 404 problem when no layout has the id | `private, no-store` |
 | `_telo/ui/events` | server-sent events | — |
@@ -285,17 +285,16 @@ entries share onto a single address, so the page holds one React and one host.
 
 ```json
 {
-  "specVersion": 1,
+  "specVersion": 2,
   "bundle": "<renderer digest>",
   "digest": "<digest of this document>",
   "title": "Todo Admin",
   "lang": "en",
   "timeZone": "Europe/Warsaw",
   "pages": [
-    { "path": "/", "title": "Todos", "layout": "6d1e0b4a91c2" },
-    { "path": "/sign-in", "title": "Sign in" }
+    { "path": "/", "title": "Todos", "layouts": ["6d1e0b4a91c2"] },
+    { "path": "/sign-in", "title": "Sign in", "layouts": [] }
   ],
-  "layout": "6d1e0b4a91c2",
   "stylesheets": [ "/admin/_telo/ui/assets/…/renderer.css", "…" ],
   "controls": {
     "stylesheets": { "Select": "/admin/_telo/ui/assets/…/select.css", "…": "…" },
@@ -324,13 +323,13 @@ breakpoint, always present: below that viewport width every surface's
 `compact` replacement applies. A surface open when the viewport crosses the
 breakpoint is swapped in place: what was entered stays.
 `pages` lists every page the application serves, in order — what a move
-within it may reach — and `pages[].layout` the id of the layout it is drawn in,
-absent only when no layout is named (the application names none and the entry
-is not a route; a `{ kind: Ui.PageLayout }` route has an id, its document holding
-empty regions); `layout` is the id of the application's own, absent when it declares none. An id is a digest of the application field that first
-names the layout declaration, so every replica says the same and two entries
-naming one declaration share it. The document carries neither a navigation nor a
-header: those travel in the layout document.
+within it may reach — each at its full address (the page's path joined with the
+prefixes of the mounts above it) and with `layouts`, the ids of the layouts
+drawing it, outermost first, `[]` for a page in routers naming none. An id is a
+digest of the place of the first router drawing the layout, so every replica
+says the same and two routers naming one declaration share it. The document
+carries neither a navigation nor a header: those travel in the layout document.
+It holds no link's declaration; every link by reference is an address.
 
 ## The layout document
 
@@ -344,7 +343,7 @@ Vary: *
 
 ```json
 {
-  "specVersion": 1,
+  "specVersion": 2,
   "bundle": "<renderer digest>",
   "digest": "<digest of this document>",
   "id": "6d1e0b4a91c2",
@@ -373,7 +372,7 @@ reconnects ([Layouts](app.md#how-the-renderer-gets-a-layout)).
 
 ```json
 {
-  "specVersion": 1,
+  "specVersion": 2,
   "bundle": "<renderer digest>",
   "digest": "<digest of this document>",
   "path": "/",
@@ -384,7 +383,7 @@ reconnects ([Layouts](app.md#how-the-renderer-gets-a-layout)).
 }
 ```
 
-`path` is the page's declared path, its variables as written (`/plans/{id}`),
+`path` is the page's full address, its variables as written (`/plans/{id}`),
 whichever address opened it; the renderer reads the variables from the address.
 `title` is absent for a page that declares none — in this document and in the
 application document's `pages` — and names the browser tab and the page's navigation entries; no heading is drawn for it. `children` are `Ui.SpecNode`s, produced for this request: no `when` is left in
@@ -393,7 +392,7 @@ query parameters, `{}` when it declares none; the renderer reads each from the
 address as the page's `query` root. `width` is how wide the page's content is
 drawn, `contained` or `full` — the page's own, else the application's
 `defaults.elements.page.width`, else `full` ([page width](app.md#page-width)). The document
-names no layout: the application document does.
+names no layout: the application document does, as `pages[].layouts`.
 
 It varies by the headers its own expressions read, and by the whole request,
 `Vary: *`, when the page places a [pane](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/),
@@ -402,20 +401,26 @@ since a pane is handed the request.
 ### The not-found problem
 
 An address no page opens answers `404`, `application/problem+json`, with the
-nodes the renderer draws, in the default layout:
+layouts and nodes the renderer draws:
 
 ```json
 {
   "type": "about:blank",
   "title": "Not Found",
   "status": 404,
+  "query": {},
+  "width": "full",
+  "layouts": ["6d1e0b4a91c2"],
   "children": [ { "type": "text", "text": "Nothing here", "style": "title" } ]
 }
 ```
 
-`children` are `notFound`'s nodes produced for this request (`private,
-no-cache`, varying by the headers they read) — or, with none written, a heading
-and a sentence naming the address in the request's language.
+With a [`notFound` page](app.md#not-found) named, `query`, `width`, `layouts` and
+`children` are that page's, produced for this request (`private, no-cache`,
+varying by the headers they read); the same page answers `200` at its own
+address. With none, `layouts` is those of the application's own router, there
+is no `query` or `width`, and `children` is a heading and a sentence naming the
+address in the request's language.
 
 ## Digests
 

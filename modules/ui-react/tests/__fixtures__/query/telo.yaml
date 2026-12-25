@@ -27,29 +27,31 @@ kind: UiReact.App
 metadata: { name: app }
 title: Account
 theme: !ref UiReact.defaultTheme
-pages:
-  - kind: Ui.Page
-    path: /
-    title: Account
-    query: { signin: { type: string, enum: [denied, expired] } }
-    children:
-      - type: text
-        text: Your sign-in was refused.
-        visible: !cel "query.signin == 'denied'"
-      - type: text
-        text: Staff
-        when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'staff'"
-      - type: query
-        query: !ref account
-        loading: []
-        failure: []
-        content: [{ type: value, value: !cel "data.email", visible: !cel "data.authorized" }]
-      - type: query
-        query: !ref account
-        content:
-          - type: text
-            text: Sign in first.
-            visible: !cel "!data.authorized"
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /
+      title: Account
+      query: { signin: { type: string, enum: [denied, expired] } }
+      children:
+        - type: text
+          text: Your sign-in was refused.
+          visible: !cel "query.signin == 'denied'"
+        - type: text
+          text: Staff
+          when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'staff'"
+        - type: query
+          query: !ref account
+          loading: []
+          failure: []
+          content: [{ type: value, value: !cel "data.email", visible: !cel "data.authorized" }]
+        - type: query
+          query: !ref account
+          content:
+            - type: text
+              text: Sign in first.
+              visible: !cel "!data.authorized"
 ---
 kind: Http.Api
 metadata: { name: authApi }

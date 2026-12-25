@@ -150,29 +150,33 @@ kind: UiReact.App
 metadata: { name: textApp }
 title: Assistant
 theme: !ref UiReact.defaultTheme
-pages:
-  - kind: Ui.Page
-    path: /
-    title: Assistant
-    children:
-      - type: composite
-        ref:
-          kind: Ui.Chat
-          source: { kind: Ui.ConversationSource, conversation: !ref textChat, basePath: /api/text }
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /
+      title: Assistant
+      children:
+        - type: composite
+          ref:
+            kind: Ui.Chat
+            source: { kind: Ui.ConversationSource, conversation: !ref textChat, basePath: /api/text }
 ---
 kind: UiReact.App
 metadata: { name: mediaApp }
 title: Assistant
 theme: !ref UiReact.defaultTheme
-pages:
-  - kind: Ui.Page
-    path: /
-    title: Assistant
-    children:
-      - type: composite
-        ref:
-          kind: Ui.Chat
-          source: { kind: Ui.ConversationSource, conversation: !ref mediaChat, basePath: /api/media }
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /
+      title: Assistant
+      children:
+        - type: composite
+          ref:
+            kind: Ui.Chat
+            source: { kind: Ui.ConversationSource, conversation: !ref mediaChat, basePath: /api/media }
 ---
 kind: Telo.Sequence
 metadata: { name: test }

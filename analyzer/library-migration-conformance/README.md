@@ -66,6 +66,7 @@ A directory whose name starts with `__` is no row.
 - `consumers/supplied-wrong-kind` — an import supplying a resource of another kind to a retyped input is `RESOURCE_INPUT_KIND_MISMATCH` against the replacement kind.
 - `consumers/referent-legacy-key` — a `!ref me` at a key the current schema does not type, read by no rule, keeps the hand-over from firing: `me` takes the fallback (the key's own `SCHEMA_VIOLATION` stays).
 - `consumers/referent-named-shape-slot` — a `!ref me` at a slot declared inside a named shape, reached through a `with:` member and read by a rule, lets the hand-over fire.
+- `consumers/referent-named-inline` — a `!ref me` from another page to the `V.Data` named `me` where a composite holds it is read by no rule there, so the hand-over does not fire: `me` takes the fallback where it is written and both composites are left as written.
 - `consumers/referent-unreferenced` — a named removed-kind declaration nothing references takes the fallback: it becomes a `V.View` holding the query beneath it.
 - `consumers/referent-unreferenced-no-fallback` — without a fallback the unreferenced declaration is left as written and `MIGRATION_FAILED`: nothing references it, so no node would take over what its hand-over rule drops.
 - `consumers/kind-only-retype-misfit` — a retyped kind-only entry is kept when the new kind does not fit a body slot of the library; the library's own findings, `REFERENCE_KIND_MISMATCH` at the body line, reach the consumer's `telo check` through the dependency verdict.

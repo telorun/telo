@@ -36,6 +36,7 @@ import { entryLabel } from "./declaration-label.js";
 import type { FormPlace } from "./validate-reference-forms.js";
 import type { AnalysisDiagnostic } from "./types.js";
 import type { ViewBinding } from "./view-binding.js";
+import { isAtWrittenPlace, withoutWrittenMark } from "./declared-place.js";
 import { kindScopeOf, printWrittenKind, printedKindOf } from "./kind-spelling.js";
 
 type Segment = string | number;
@@ -162,6 +163,15 @@ export class Placement {
   /** Each of `found` in written coordinates, carrying its provenance — `read`
    *  deciding each choice the world's coordinates hold. */
   place(found: AnalysisDiagnostic[], read?: ChoiceDecider): AnalysisDiagnostic[] {
+    const written = found.filter(isAtWrittenPlace);
+    if (written.length > 0) {
+      return [
+        ...this.place(found.filter((d) => !isAtWrittenPlace(d)), read),
+        ...written.map(
+          (d) => ({ ...withoutWrittenMark(d), [PROVENANCE]: { file: (d.data as { filePath?: unknown }).filePath } }) as AnalysisDiagnostic,
+        ),
+      ];
+    }
     const { world } = this;
     let tracked: Tracked[] = found.map((diagnostic) => ({ diagnostic, provenance: {} }));
     if (world.views) tracked = throughViews(world.views, tracked, read);

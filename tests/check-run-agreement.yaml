@@ -86,6 +86,7 @@ targets:
   - !ref templateEntrySchemaAtRuntime
   - !ref templateDuplicateEntry
   - !ref templateDuplicateEntryAtRuntime
+  - !ref templateDuplicateInlineName
   - !ref templateBodyRefKind
   - !ref templateBodyRefKindAtRuntime
   - !ref bodyOutputToInternal
@@ -1313,6 +1314,15 @@ source: ./__fixtures__/check-run-agreement/template-duplicate-entry/telo.yaml
 expect:
   errors:
     - { code: DUPLICATE_RESOURCE_NAME, message: "Telo.Definition/Job: two 'resources:' entries are named 'body'. Every entry of a template body is created in one scope, by name — rename one of them." }
+  runFails: "ERR_DUPLICATE_RESOURCE"
+---
+# A name written on a declaration an entry's slot holds is one of the body's names.
+kind: Assert.Manifest
+metadata: { name: templateDuplicateInlineName }
+source: ./__fixtures__/inline-names/duplicate.yaml
+expect:
+  errors:
+    - { code: DUPLICATE_RESOURCE_NAME, message: "Telo.Definition/Book: two 'resources:' entries are named 'opening'." }
   runFails: "ERR_DUPLICATE_RESOURCE"
 ---
 # A reference slot inside a template body's entry is held to the slot's kind, as

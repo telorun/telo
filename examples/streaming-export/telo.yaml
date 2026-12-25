@@ -227,60 +227,62 @@ mounts:
       kind: UiReact.App
       title: Streaming export
       theme: !ref UiReact.defaultTheme
-      pages:
-        - kind: Ui.Page
-          path: /
-          title: Accounts
-          width: contained
-          children:
-            - { type: text, text: Import, style: title }
-            - type: composite
-              ref:
-                kind: Ui.Form
-                model: !ref ImportRequest
-                fields:
-                  - { kind: Ui.FileField, property: files, display: dropzone, mediaTypes: [text/csv], maxBytes: 1048576 }
-                onSubmit:
-                  mutation:
-                    kind: Ui.Mutation
-                    inputModel: !ref ImportRequest
-                    outputModel:
-                      kind: Telo.JsonSchema
-                      schema: { type: object, required: [imported], properties: { imported: { type: integer } } }
-                    url: /api/import
-                    invalidates: [/api/accounts]
-                  inputs: { files: !cel "values.files" }
-                  label: Import
-                afterSubmit: again
-            - { type: text, text: Rows, style: title }
-            - type: query
-              query:
-                kind: Ui.Query
-                model:
-                  kind: Telo.JsonSchema
-                  schema:
-                    type: object
-                    required: [accounts]
-                    properties:
-                      accounts:
-                        type: array
-                        items:
-                          type: object
-                          required: [name, plan]
-                          properties: { name: { type: string, title: Name }, plan: { type: string, title: Plan } }
-                reloadOn: [focus]
-                reloadEvery: 5s
-                url: /api/accounts
-              content:
-                - type: list
-                  rows: !cel "data.accounts"
-                  columns:
-                    - header: Name
-                      value: !cel "row.name"
-                    - header: Plan
-                      value: !cel "row.plan"
-            - { type: text, text: Export, style: title }
-            - { type: link, text: Download the rows as NDJSON, to: { kind: Ui.Navigate, href: /api/export } }
+      router:
+        kind: Ui.PageRouter
+        pages:
+          - kind: Ui.Page
+            path: /
+            title: Accounts
+            width: contained
+            children:
+              - { type: text, text: Import, style: title }
+              - type: composite
+                ref:
+                  kind: Ui.Form
+                  model: !ref ImportRequest
+                  fields:
+                    - { kind: Ui.FileField, property: files, display: dropzone, mediaTypes: [text/csv], maxBytes: 1048576 }
+                  onSubmit:
+                    mutation:
+                      kind: Ui.Mutation
+                      inputModel: !ref ImportRequest
+                      outputModel:
+                        kind: Telo.JsonSchema
+                        schema: { type: object, required: [imported], properties: { imported: { type: integer } } }
+                      url: /api/import
+                      invalidates: [/api/accounts]
+                    inputs: { files: !cel "values.files" }
+                    label: Import
+                  afterSubmit: again
+              - { type: text, text: Rows, style: title }
+              - type: query
+                query:
+                  kind: Ui.Query
+                  model:
+                    kind: Telo.JsonSchema
+                    schema:
+                      type: object
+                      required: [accounts]
+                      properties:
+                        accounts:
+                          type: array
+                          items:
+                            type: object
+                            required: [name, plan]
+                            properties: { name: { type: string, title: Name }, plan: { type: string, title: Plan } }
+                  reloadOn: [focus]
+                  reloadEvery: 5s
+                  url: /api/accounts
+                content:
+                  - type: list
+                    rows: !cel "data.accounts"
+                    columns:
+                      - header: Name
+                        value: !cel "row.name"
+                      - header: Plan
+                        value: !cel "row.plan"
+              - { type: text, text: Export, style: title }
+              - { type: link, text: Download the rows as NDJSON, to: { kind: Ui.Navigate, href: /api/export } }
 ---
 kind: Http.Api
 metadata: { name: routes }

@@ -49,6 +49,7 @@ import { schemaPattern } from "@telorun/sdk";
 import { expansionTagLabel, isTaggedSentinel } from "@telorun/templating";
 import { assignmentKey, type Assignment } from "./configuration-dimensions.js";
 import {
+  drawnIntoList,
   holdingOf,
   isAlternatives,
   meet,
@@ -140,6 +141,11 @@ export interface OwnSiteSchemas {
  *  region's root is written. */
 export function ownSiteId(kind: unknown, name: unknown, filePath: unknown, written: Keys): string {
   return JSON.stringify([kind, name, filePath, written]);
+}
+
+/** `base`, the id of a site another one holds too, as the `place`-th of them. */
+export function siteIdAt(base: string, place: number): string {
+  return place === 0 ? base : JSON.stringify([...(JSON.parse(base) as unknown[]), place]);
 }
 
 const MEMBER_LOCAL = new Set([
@@ -539,7 +545,7 @@ export function ownSitesOf(
     if (Array.isArray(value)) {
       const items = itemInForce(inForce, schemas);
       value.forEach((item, i) =>
-        visit(item, items, [...unionKeys, i], [...written, i], options, condition, site, below, undefined, unions, validatedAt, drawn),
+        visit(item, items, [...unionKeys, i], drawnIntoList(item, [...written, i]) ?? [...written, i], options, condition, site, below, undefined, unions, validatedAt, drawn),
       );
       return;
     }
@@ -621,14 +627,15 @@ export function carvedWhere(site: Pick<OwnSite, "carved" | "carvedWhen">, holds:
 
 /** The site of `sites` whose region holds the written place `keys` where
  *  `holds` says the conditions hold: the deepest whose root is on its way and
- *  that exists there. */
+ *  that exists there — of two written at one place, a declaration a choice
+ *  between scopes places in each, the one that exists. */
 export function ownSiteHolding(sites: readonly OwnSite[], keys: Keys, holds: (condition: Condition) => boolean): OwnSite | undefined {
   let best: OwnSite | undefined;
   for (const site of sites) {
     if (site.written.length > keys.length) continue;
     if (site.drawn !== undefined && !holds(site.drawn)) continue;
     if (!site.written.every((key, i) => String(key) === String(keys[i]))) continue;
-    if (!best || site.written.length > best.written.length) best = site;
+    if (!best || site.written.length > best.written.length || (site.written.length === best.written.length && !holds(best.condition))) best = site;
   }
   return best;
 }

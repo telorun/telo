@@ -3,12 +3,12 @@ metadata:
   name: UiReactPageLayoutsTest
   version: 1.0.0
   description: |
-    An application assigns each page its layout: the application's own or one
-    a `pages` entry names. A layout declaration writing nothing is a layout
-    like any other: it has an id and its document holds empty regions and no
-    aside. Only an application naming no layout, with no route, carries none.
-    The application document names each page's layout by id and carries
-    neither a navigation nor a header; one declaration has one id however many entries name it, and two
+    An application draws each page in the layouts of the routers holding it,
+    outermost first. A layout declaration writing nothing is a layout like any
+    other: it has an id and its document holds empty regions and no aside. A
+    page in routers naming no layout lists none. The application document
+    names each page's layouts by id and carries neither a navigation nor a
+    header; one declaration has one id however many routers name it, and two
     declarations have two, the same on every replica. The layout travels on its
     own at `_telo/ui/layout`, evaluated for each request: it answers `no-cache`,
     varies by the whole request, is revalidated by its digest, and a navbar
@@ -44,33 +44,33 @@ steps:
   - name: layout
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/admin/_telo/ui/layout?id=' + steps.app.result.body.layout"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/admin/_telo/ui/layout?id=' + steps.app.result.body.pages[1].layouts[0]"
   - name: replicaLayout
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !cel "'http://127.0.0.1:' + string(resources.replica.status.ports.http) + '/admin/_telo/ui/layout?id=' + steps.replicaApp.result.body.layout"
+      url: !cel "'http://127.0.0.1:' + string(resources.replica.status.ports.http) + '/admin/_telo/ui/layout?id=' + steps.replicaApp.result.body.pages[1].layouts[0]"
   - name: staffLayout
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/admin/_telo/ui/layout?id=' + steps.app.result.body.layout"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/admin/_telo/ui/layout?id=' + steps.app.result.body.pages[1].layouts[0]"
       headers: { x-role: staff }
   - name: revalidated
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/admin/_telo/ui/layout?id=' + steps.app.result.body.layout"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/admin/_telo/ui/layout?id=' + steps.app.result.body.pages[1].layouts[0]"
       headers:
         if-none-match: !cel "steps.layout.result.headers['etag']"
   - name: revalidatedForAnother
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/admin/_telo/ui/layout?id=' + steps.app.result.body.layout"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/admin/_telo/ui/layout?id=' + steps.app.result.body.pages[1].layouts[0]"
       headers:
         x-role: staff
         if-none-match: !cel "steps.layout.result.headers['etag']"
   - name: emptyLayout
     invoke: { kind: HttpClient.Request }
     inputs:
-      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/admin/_telo/ui/layout?id=' + steps.app.result.body.pages[2].layout"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/admin/_telo/ui/layout?id=' + steps.app.result.body.pages[6].layouts[0]"
   - name: plainApp
     invoke: { kind: HttpClient.Request }
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/plain/_telo/ui/app" }
@@ -83,6 +83,9 @@ steps:
   - name: reports
     invoke: { kind: HttpClient.Request }
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/_telo/ui/page?path=/reports" }
+  - name: missing
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/_telo/ui/page?path=/missing" }
   - name: nowhere
     invoke: { kind: HttpClient.Request }
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/_telo/ui/page?path=/nowhere" }
@@ -92,17 +95,18 @@ steps:
       actual:
         app:
           keys: !cel "sort(steps.app.result.body.map(k, k))"
-          named: !cel "steps.app.result.body.pages.map(p, 'layout' in p)"
-          sharedIsDefault: !cel "steps.app.result.body.pages[0].layout == steps.app.result.body.layout && steps.app.result.body.pages[1].layout == steps.app.result.body.layout"
-          inlineAreTwo: !cel "steps.app.result.body.pages[3].layout != steps.app.result.body.pages[4].layout"
-          sameOnReplica: !cel "steps.app.result.body.pages.map(p, 'layout' in p ? p.layout : '') == steps.replicaApp.result.body.pages.map(p, 'layout' in p ? p.layout : '')"
+          depths: !cel "steps.app.result.body.pages.map(p, size(p.layouts))"
+          sharedByTwoRouters: !cel "steps.app.result.body.pages[1].layouts[0] == steps.app.result.body.pages[2].layouts[0] && steps.app.result.body.pages[5].layouts[0] == steps.app.result.body.pages[1].layouts[0]"
+          outerKeptAround: !cel "steps.app.result.body.pages[3].layouts[0] == steps.app.result.body.pages[1].layouts[0] && steps.app.result.body.pages[4].layouts[0] == steps.app.result.body.pages[1].layouts[0]"
+          innerAreTwo: !cel "steps.app.result.body.pages[3].layouts[1] != steps.app.result.body.pages[4].layouts[1]"
+          sameOnReplica: !cel "steps.app.result.body.pages.map(p, p.layouts) == steps.replicaApp.result.body.pages.map(p, p.layouts)"
         layout:
           status: !cel "steps.layout.result.status"
           cache: !cel "steps.layout.result.headers['cache-control']"
           vary: !cel "steps.layout.result.headers['vary']"
           etagIsDigest: !cel "steps.layout.result.headers['etag'] == '\"' + steps.layout.result.body.digest + '\"'"
           keys: !cel "sort(steps.layout.result.body.map(k, k))"
-          id: !cel "steps.layout.result.body.id == steps.app.result.body.layout"
+          id: !cel "steps.layout.result.body.id == steps.app.result.body.pages[1].layouts[0]"
           width: !cel "steps.layout.result.body.width"
           entries: !cel "steps.layout.result.body.header[0].navigation.items.map(i, i.key)"
           footer: !cel "steps.layout.result.body.footer.map(n, n.text.message)"
@@ -114,7 +118,7 @@ steps:
         emptyLayout: !cel "{'width': steps.emptyLayout.result.body.width, 'header': steps.emptyLayout.result.body.header, 'footer': steps.emptyLayout.result.body.footer, 'aside': 'aside' in steps.emptyLayout.result.body}"
         plain:
           keys: !cel "sort(steps.plainApp.result.body.map(k, k))"
-          named: !cel "steps.plainApp.result.body.pages.map(p, 'layout' in p)"
+          layouts: !cel "steps.plainApp.result.body.pages.map(p, p.layouts)"
         unknownLayout:
           status: !cel "steps.unknownLayout.result.status"
           body: !cel "steps.unknownLayout.result.body"
@@ -126,12 +130,16 @@ steps:
           status: !cel "steps.nowhere.result.status"
           vary: !cel "'vary' in steps.nowhere.result.headers"
           children: !cel "steps.nowhere.result.body.children.map(n, n.type)"
+          layouts: !cel "steps.nowhere.result.body.layouts == [steps.app.result.body.pages[1].layouts[0]]"
+          bodyKeys: !cel "sort(steps.nowhere.result.body.map(k, k))"
+        notFoundAtOwnAddress: !cel "steps.missing.result.status"
       expected:
         app:
-          keys: [bundle, buttonSize, compactBelow, controls, digest, fallbackSurface, layout, pages, specVersion, stylesheets, texts, timeZone, title, toaster]
-          named: [true, true, true, true, true]
-          sharedIsDefault: true
-          inlineAreTwo: true
+          keys: [bundle, buttonSize, compactBelow, controls, digest, fallbackSurface, pages, specVersion, stylesheets, texts, timeZone, title, toaster]
+          depths: [0, 1, 1, 2, 2, 1, 1]
+          sharedByTwoRouters: true
+          outerKeptAround: true
+          innerAreTwo: true
           sameOnReplica: true
         layout:
           status: 200
@@ -149,7 +157,7 @@ steps:
         emptyLayout: { width: full, header: [], footer: [], aside: false }
         plain:
           keys: [bundle, buttonSize, compactBelow, controls, digest, fallbackSurface, pages, specVersion, stylesheets, texts, timeZone, title, toaster]
-          named: [false]
+          layouts: [[]]
         revalidated: 304
         revalidatedForAnother: 200
         unknownLayout: { status: 404, body: { type: about:blank, title: Not Found, status: 404 } }
@@ -157,4 +165,5 @@ steps:
           homeKeys: [bundle, children, digest, path, query, specVersion, title, width]
           homeVaries: false
           reportsVary: "*"
-        nowhere: { status: 404, vary: false, children: [text, link] }
+        nowhere: { status: 404, vary: false, children: [text, link], layouts: true, bodyKeys: [children, layouts, query, status, title, type, width] }
+        notFoundAtOwnAddress: 200

@@ -1,0 +1,24 @@
+# One router mounted at two places: its page stands at both.
+kind: Telo.Library
+metadata:
+  name: UiReactRoutedTwice
+  version: 1.0.0
+  description: >-
+    Test fixture exporting an application that mounts one router under two
+    prefixes.
+imports: { UiReact: ../../../../../, Ui: ../../../../../../ui }
+exports: { resources: [twice] }
+---
+kind: Ui.PageRouter
+metadata: { name: sites }
+pages: [{ kind: Ui.Page, path: /, title: Sites, children: [] }]
+---
+kind: UiReact.App
+metadata: { name: twice }
+title: Twice
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  mounts:
+    - { path: /sites, router: !ref sites }
+    - { path: /crawl, router: !ref sites }

@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata:
+  name: NamedInlineDuplicate
+  version: 1.0.0
+  description: |
+    An imported library naming two of its resources alike, one of them inline:
+    its own check reports it, and the application importing it does not start.
+imports: { Greetings: ./greetings }
+targets: [{ invoke: !ref Greetings.hello, inputs: { output: never } }]

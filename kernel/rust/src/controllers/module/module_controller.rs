@@ -183,8 +183,13 @@ pub fn load_module(
     }
 
     read_reference_forms(&context, &mut documents, role)?;
-    resolve_declared_kinds(&context, &documents)?;
     let reach = ModuleReach::of(&context, references);
+    // A shape is read where it is written: this kernel creates none as a resource.
+    for (holder, declaration) in reach.named_inline_declarations(&documents[1..]).into_iter().filter(|(_, each)| kind_of(each) != Some(JSON_SCHEMA)) {
+        declared_in.push(declared_in[holder + 1]);
+        documents.push(declaration);
+    }
+    resolve_declared_kinds(&context, &documents)?;
     let unread = resolve_module_references(&context, &reach, &mut documents);
     reject_leftover_references(&context, &documents, &unread)?;
 
@@ -226,7 +231,7 @@ pub fn load_module(
         let name = resource_name(document, declared_in)?;
         let definition = resolve_resource_kind(&context, &kind, name)?;
         let instance = create_resource(definition, document, name, &context.source, &env.controllers, &reach)?;
-        context.resources.set_resource(instance);
+        context.resources.set_resource(instance)?;
     }
 
     for name in &context.exported_resources {

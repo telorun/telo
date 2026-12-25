@@ -309,8 +309,8 @@ The managing application shares the database and the crawler's `name`. The
 site table belongs to the crawler application, the only one targeting
 `CrawlPostgres.stack`, so boot it first: until it has created the table, the
 managing application's calls fail with `ERR_CRAWL_STORE_UNAVAILABLE`
-(`reason: tableMissing`). It mounts `CrawlUi.Api` over the remote crawler and places the crawl screens on
-pages; the API sits behind sign-in and a policy, so each write is attributed to
+(`reason: tableMissing`). It mounts `CrawlUi.Api` over the remote crawler and serves the crawl screens as
+one router; the API sits behind sign-in and a policy, so each write is attributed to
 the signed-in user:
 
 ```yaml
@@ -383,47 +383,16 @@ mounts:
     authentication:
       verifiers: [{ verifier: !ref basic, from: { kind: HttpServer.FromBasic } }]
 ---
+kind: CrawlUi.SiteManager
+metadata: { name: sites }
+api: !ref crawlApi
+basePath: /api/crawl
+---
 kind: UiReact.App
 metadata: { name: app }
 title: Sites
 theme: !ref UiReact.defaultTheme
-pages: [!ref sitesPage, !ref newSitePage, !ref sitePage]
----
-kind: Ui.Page
-metadata: { name: sitesPage }
-path: /
-title: Sites
-children:
-  - type: composite
-    ref:
-      kind: CrawlUi.SiteList
-      api: !ref crawlApi
-      basePath: /api/crawl
-      create:
-        label: New site
-        to: { kind: Ui.OpenPage, page: !ref newSitePage, surface: { kind: Ui.Drawer, side: end } }
-      press:
-        label: Open the site
-        to: { kind: Ui.Navigate, href: { path: !ref sitePage, pathParams: { site: !cel "row.name" } } }
----
-kind: Ui.Page
-metadata: { name: newSitePage }
-path: /new-site
-title: New site
-children:
-  - type: composite
-    ref: { kind: CrawlUi.SiteCreate, api: !ref crawlApi, basePath: /api/crawl }
----
-kind: Ui.Page
-metadata: { name: sitePage }
-path: /sites/{site}
-title: Site
-children:
-  - type: composite
-    ref:
-      kind: CrawlUi.SiteDetail
-      api: !ref crawlApi
-      basePath: /api/crawl
+router: !ref sites
 ```
 
 Each build of the crawler publishes a **catalog** into the store, the keys it
@@ -584,7 +553,16 @@ translation catalogs; the admin screens do it for you.
 
 ## The admin screens
 
-Each screen is a composite you place on a page of its own. `CrawlUi.SiteList` is
+`CrawlUi.SiteManager` is every screen as one router: the list at `/`, the form
+at `/-/new` and a site at `/{site}`, linked to each other wherever it is mounted.
+Give it as the application's `router`, or mount it under a prefix of a router
+of your own (`mounts: [{ path: /sites, router: !ref sites }]`) and link to it
+from a navbar with `{ type: link, text: Sites, to: { kind: Ui.Navigate, href: {
+path: !ref sites } } }`. Two of them in one application each link only to their
+own pages.
+
+Each screen is also a composite you place on a page of your own, to lay the
+pages out yourself. `CrawlUi.SiteList` is
 the sites with their enabled state, review, current and last run and failed
 pages. `CrawlUi.SiteCreate` is a short form adding a site, opened in a drawer:
 its name, start addresses and schedule. `CrawlUi.SiteDetail` is one site a tab

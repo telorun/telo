@@ -91,11 +91,11 @@ steps:
               - type: link
                 fill: false
                 text: { text: Sign in, context: null, lang: en, computed: false }
-                to: { type: navigate, href: { path: { value: /sign-in }, pathParams: {}, queryParams: {} } }
+                to: { type: navigate, href: { path: { declaration: !cel "steps.anonymous.result.header[0].end[0].to.href.path.declaration", name: Ui.Page/signIn, of: page }, pathParams: {}, queryParams: {} } }
                 button: null
             navigation:
               items:
-                - { type: page, key: home, path: /, text: { text: Home, context: null, lang: und, computed: false } }
+                - { type: page, key: home, declaration: !cel "steps.anonymous.result.header[0].navigation.items[0].declaration", name: Ui.Page/home, text: { text: Home, context: null, lang: und, computed: false } }
             placement:
               type: header
               compact:
@@ -126,7 +126,7 @@ steps:
                   key: account
                   text: { text: Account, context: null, lang: en, computed: false }
                   items:
-                    - { type: page, key: account/switch-account, path: /sign-in, text: { text: Switch account, context: null, lang: en, computed: false } }
+                    - { type: page, key: account/switch-account, declaration: !cel "steps.anonymous.result.aside.content.navigation.items[1].items[0].declaration", name: Ui.Page/signIn, text: { text: Switch account, context: null, lang: en, computed: false } }
         footer:
           - { type: text, fill: false, style: muted, text: { text: Acme Corporation, context: null, lang: en, computed: false } }
   - name: staff

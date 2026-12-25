@@ -1,0 +1,15 @@
+# A router written in code whose answer breaks the contract: page with plain text.
+kind: Telo.Application
+metadata: { name: UiReactFaultyRouterApp, version: 1.0.0 }
+imports: { Ui: ../../../../../ui, UiReact: ../../../../, CodeRouter: ../../code-router }
+---
+kind: CodeRouter.Faulty
+metadata: { name: faulty }
+fault: page-with-plain-text
+pages: [{ kind: Ui.Page, path: /, title: Home, children: [] }]
+---
+kind: UiReact.App
+metadata: { name: broken }
+title: Broken
+theme: !ref UiReact.defaultTheme
+router: !ref faulty

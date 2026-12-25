@@ -1,0 +1,15 @@
+# Two pages at one address beside a mounted feature whose `pages` is a number.
+kind: Telo.Application
+metadata: { name: UiReactFeaturePagesDuplicateApp, version: 1.0.0 }
+imports: { Ui: ../../../../../ui, UiReact: ../../../../, Features: ../../feature-pages/features }
+---
+kind: UiReact.App
+metadata: { name: twice }
+title: Twice
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  pages:
+    - { kind: Ui.Page, path: /plans, title: Plans, children: [] }
+    - { kind: Ui.Page, path: /plans, title: Plans again, children: [] }
+  mounts: [{ path: /book, router: { kind: Features.Book, pages: 12 } }]

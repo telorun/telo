@@ -1,6 +1,6 @@
 # The site manager application of the crawl guide: a remote crawler over a
 # shared PostgreSQL store, its admin API behind Basic sign-in and a policy, and
-# the admin screens on a page.
+# the admin screens as one site manager.
 kind: Telo.Application
 metadata: { name: SiteManager, version: 1.0.0 }
 imports:
@@ -71,44 +71,13 @@ mounts:
     authentication:
       verifiers: [{ verifier: !ref basic, from: { kind: HttpServer.FromBasic } }]
 ---
+kind: CrawlUi.SiteManager
+metadata: { name: sites }
+api: !ref crawlApi
+basePath: /api/crawl
+---
 kind: UiReact.App
 metadata: { name: app }
 title: Sites
 theme: !ref UiReact.defaultTheme
-pages: [!ref sitesPage, !ref newSitePage, !ref sitePage]
----
-kind: Ui.Page
-metadata: { name: sitesPage }
-path: /
-title: Sites
-children:
-  - type: composite
-    ref:
-      kind: CrawlUi.SiteList
-      api: !ref crawlApi
-      basePath: /api/crawl
-      create:
-        label: New site
-        to: { kind: Ui.OpenPage, page: !ref newSitePage, surface: { kind: Ui.Drawer, side: end } }
-      press:
-        label: Open the site
-        to: { kind: Ui.Navigate, href: { path: !ref sitePage, pathParams: { site: !cel "row.name" } } }
----
-kind: Ui.Page
-metadata: { name: newSitePage }
-path: /new-site
-title: New site
-children:
-  - type: composite
-    ref: { kind: CrawlUi.SiteCreate, api: !ref crawlApi, basePath: /api/crawl }
----
-kind: Ui.Page
-metadata: { name: sitePage }
-path: /sites/{site}
-title: Site
-children:
-  - type: composite
-    ref:
-      kind: CrawlUi.SiteDetail
-      api: !ref crawlApi
-      basePath: /api/crawl
+router: !ref sites

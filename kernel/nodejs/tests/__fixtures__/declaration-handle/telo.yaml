@@ -1,0 +1,54 @@
+kind: Telo.Application
+metadata: { name: Handles }
+imports: { Acme: ./acme, First: ./lib, Second: ./lib }
+---
+kind: Acme.Reader
+metadata: { name: early }
+link: !ref later
+---
+kind: Acme.Page
+metadata: { name: later }
+note: a
+---
+kind: Acme.Reader
+metadata: { name: both }
+link: !ref later
+peer: !ref later
+---
+kind: Acme.Reader
+metadata: { name: inline }
+link: { kind: Acme.Page, metadata: { name: written } }
+peer: !ref written
+---
+kind: Acme.Child
+metadata: { name: kid }
+---
+kind: Acme.Reader
+metadata: { name: child }
+link: !ref kid
+peer: !ref kid
+---
+kind: Acme.Reader
+metadata: { name: first }
+link: !ref First.shelved
+peer: !ref First.shelved
+---
+kind: Acme.Reader
+metadata: { name: second }
+link: !ref Second.shelved
+peer: !ref Second.shelved
+---
+kind: Acme.Pair
+metadata: { name: pairA }
+---
+kind: Acme.Pair
+metadata: { name: pairB }
+---
+kind: Telo.Sequence
+metadata: { name: scoped }
+with:
+  - { kind: Acme.Page, metadata: { name: inRun } }
+  - { kind: Acme.Reader, metadata: { name: reader }, link: !ref inRun, peer: !ref inRun }
+steps:
+  - { name: read, invoke: !ref reader }
+outputs: { declared: !cel "steps.read.result.declared", live: !cel "steps.read.result.live" }

@@ -1,0 +1,45 @@
+# Kinds reading the handle of a declaration, for `declaration-handle.test.ts`.
+kind: Telo.Library
+metadata: { name: AcmeHandles }
+exports: { kinds: [Page, Child, Reader, Pair] }
+---
+kind: Telo.Definition
+metadata: { name: Page }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Page]
+schema: { type: object, additionalProperties: false, properties: { note: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Child }
+extends: Self.Page
+schema: { type: object, additionalProperties: false, properties: {} }
+base: { note: child }
+---
+# `link` is read as a declaration and `peer` held as an instance; `invoke`
+# answers the handle of each.
+kind: Telo.Definition
+metadata: { name: Reader }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./controllers.mjs#Reader]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    link: { x-telo-ref: { kind: Self.Page, use: schema } }
+    peer: { x-telo-ref: { kind: Self.Page, use: dependency } }
+outputType:
+  type: object
+  properties:
+    early: { type: string }
+    declared: { type: string }
+    live: { type: string }
+    refused: { type: string }
+---
+kind: Telo.Definition
+metadata: { name: Pair }
+extends: Telo.Operation
+schema: { type: object, additionalProperties: false, properties: {} }
+resources:
+  - { kind: Self.Page, metadata: { name: inner } }
+  - { kind: Self.Reader, metadata: { name: reader }, link: !ref inner, peer: !ref inner }
+invoke: !ref reader

@@ -1,5 +1,5 @@
-# Three malformed `reachable:` rules: beside `in:`, a use and a through outside
-# the reference vocabulary, and a kind that resolves to nothing.
+# Four malformed rules: `reachable:` beside `in:`, a use and a through outside the
+# reference vocabulary, a kind that resolves to nothing, and `walked` with no walk.
 kind: Telo.Library
 metadata: { name: Portal }
 imports: { Reach: ../kinds }
@@ -27,3 +27,6 @@ schema:
       condition: !cel "true"
       code: BAD_KIND
       message: names a page.
+    - condition: !cel "walked"
+      code: NO_WALK
+      message: holds a page.

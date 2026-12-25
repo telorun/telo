@@ -70,13 +70,17 @@ turns what it produces into a web application.
   longest allowed range, week numbers, and pins and a default each viewer
   chooses. Over a `date-time` property the filter asks for whole days from
   midnight in the viewer's zone, half-open across a daylight-saving change.
-- **Chrome is a layout an application chooses.** A page draws its own nodes;
-  the header, the fold-out sidebar and the footer around it are a page layout
-  the application assigns, per page or bare, evaluated per request so a menu
+- **Pages are held by routers.** A page router lists its pages, mounts other
+  routers under a prefix and draws one layout around everything in it, so a
+  library's feature of several pages is one mount, and a link by reference
+  follows a page to wherever it is mounted.
+- **Chrome is a layout a router draws.** A page draws its own nodes; the
+  header, the fold-out sidebar and the footer around it are the layouts of the
+  routers holding it, nested outermost first, evaluated per request so a menu
   follows a sign-in or a role. Each piece of chrome is a pane — a navigation
   bar, a navigation column, or a pane kind of another module.
 - **Navigation names pages, never paths.** A navigation pane's tree holds
-  pages, links and nested groups, each with an optional icon — a menu bar with
+  pages, links, nested groups and the menus of other routers, each with an optional icon — a menu bar with
   dropdowns, a column folding to a rail of icons in a sidebar, a menu button
   with a drawer or a bottom tab bar on a phone — and a page an entry names
   with no title, or with a variable in its path, is refused by `telo check`.
@@ -148,6 +152,7 @@ turns what it produces into a web application.
 | --- | --- |
 | [`Ui.Page`](docs/page.md) | One page of an application: its address — variables included — its title and its nodes, delivered per request. |
 | [`Ui.PageLayout`](docs/page-layout.md) | The chrome around a page: a header, a fold-out aside and a footer, delivered per request. |
+| [`Ui.Router`](docs/router.md) / [`Ui.PageRouter`](docs/router.md#uipagerouter) | The pages an application serves: the abstract any holder of pages extends, and the kind that lists pages, mounts other routers under a prefix, draws a layout and offers a menu. |
 | [`Ui.Navbar`](docs/navigation.md#uinavbar) | A navigation bar: a title and a navigation tree drawn by its placement, with nodes before and after it. |
 | [`Ui.NavigationColumn`](docs/navigation.md#uinavigationcolumn) | A navigation tree as a column, folding to a rail of glyphs in an aside, its open groups kept between visits. |
 | [`Ui.Pane`, `Ui.NavigationPane`](docs/pane.md) | The contracts every piece of chrome, and every one drawing a navigation tree, answers through. |
@@ -206,8 +211,9 @@ panes drawing one and the defaults `ui` fills are in [Navigation](docs/navigatio
 the pane contract — where a pane is resolved, its `assets` reading, the
 `request` it reads — in [Panes](docs/pane.md); the fold-out column a split view
 and a layout share, `Ui.Aside`, in [Ui.SplitView](docs/split-view.md#the-aside);
-an application's `pages` entry drawing one page in another layout,
-`Ui.PageRoute`, in [Ui.PageLayout](docs/page-layout.md).
+the routers holding an application's pages and mounting one another,
+`Ui.Router` and `Ui.PageRouter`, in [Router](docs/router.md), and the layout a
+router draws around its pages in [Ui.PageLayout](docs/page-layout.md).
 Which fields are texts, a text over data (`Ui.BoundText`), `ui`'s own texts and their translations, and what a renderer translates are in [Texts and translation](docs/texts.md).
 The node vocabulary and the style list are in [Nodes](docs/nodes.md); where a
 press goes, the roots a destination reads, and a pressed region or record —

@@ -179,7 +179,11 @@ Each hop resolves as the first does, in the scope of the declaration holding the
 reference: a hop out of a declaration another module wrote reads that module's
 own names and imports, so it reaches a declaration the module keeps to itself
 as well as one it exports. A hop that cannot be resolved skips the rule as
-above. `telo check`
+above. A field past a slot that holds no reference in the kind reached skips the
+rule too, since a kind extending the slot's may use the name for something else. A
+rule declaring [`kinds:`](#asking-what-kind-a-declaration-is-kinds-and-satisfies)
+reads such a field as written instead, and its condition asks what kind it is
+before using it. `telo check`
 follows a pointer past a slot into every kind the slot may hold, and refuses one
 that names nothing in any of them (`RESOURCE_RULE_INVALID`).
 
@@ -367,6 +371,62 @@ rule `RESOURCE_RULE_SKIPPED` for that resource, rather than judging part of what
 it reaches. A rule whose walk reaches nothing on any resource of its kind is
 `RESOURCE_RULE_UNEXERCISED`. `resolve:` and `coReferrers:` still bind `self`
 beside it.
+
+`walked` binds beside `this`, true where the walk itself enters `this`: some
+declaration on the way holds it at a slot whose use is in `through`. It is false
+where every reference to it on the way only names it — one held and named is
+`true` at both references, whichever the walk meets first. It turns "is this one
+listed" into "is this one placed anywhere beneath me", for a structure that
+nests. A site refusing a cross-reference to a section it does not hold:
+
+```yaml
+kind: Telo.Definition
+metadata: { name: Section, description: One part of a printed site. }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/acme.mjs&local_path=./nodejs/src/index.ts#SectionController]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    sections: { type: array, items: { x-telo-ref: { kind: Self.Section, use: dependency } } }
+    seeAlso: { x-telo-ref: { kind: Self.Section, use: schema } }
+---
+kind: Telo.Definition
+metadata: { name: Site, description: A printed site of nested sections. }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/acme.mjs&local_path=./nodejs/src/index.ts#SiteController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [root]
+  properties:
+    root: { x-telo-ref: { kind: Self.Section, use: dependency } }
+  x-telo-resource-rules:
+    - reachable: { kind: Self.Section, use: schema, through: [dependency] }
+      condition: !cel "walked"
+      code: ACME_SECTION_UNPLACED
+      message: names a section the site does not hold. Place it, or remove the reference.
+```
+
+`appendix` below is a section of no site, so the rule reports the reference to
+it, and naming `cover` passes, since the site holds it:
+
+```yaml
+kind: Acme.Section
+metadata: { name: appendix }
+---
+kind: Acme.Site
+metadata: { name: handbook }
+root:
+  kind: Acme.Section
+  metadata: { name: cover }
+  sections:
+    - { kind: Acme.Section, seeAlso: !ref cover }
+    - { kind: Acme.Section, seeAlso: !ref appendix }
+```
+
+`walked` is a name of a `reachable:` rule alone; any other rule reading it is
+refused as one reading any unknown name.
 
 ### Polarity
 

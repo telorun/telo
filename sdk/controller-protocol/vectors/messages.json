@@ -1167,6 +1167,21 @@
     },
     {
       "message": "Ref.Declaration",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "target": "h2"
+      }
+    },
+    {
+      "message": "Ref.Declaration",
+      "part": "response",
+      "body": {
+        "declaration": "d1"
+      }
+    },
+    {
+      "message": "Ref.Declaration",
       "part": "response",
       "body": {
         "manifest": {
@@ -3097,6 +3112,37 @@
         }
       },
       "pointer": "/standIns/~1handler"
+    },
+    {
+      "name": "a declaration request naming both a name and a target",
+      "message": "Ref.Declaration",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "name": "db",
+        "target": "h2"
+      },
+      "pointer": ""
+    },
+    {
+      "name": "a declaration request naming neither a name nor a target",
+      "message": "Ref.Declaration",
+      "part": "request",
+      "body": {
+        "instance": "h1"
+      },
+      "pointer": ""
+    },
+    {
+      "name": "a declaration request for a target carrying a holder",
+      "message": "Ref.Declaration",
+      "part": "request",
+      "body": {
+        "instance": "h1",
+        "target": "h2",
+        "holder": "d1"
+      },
+      "pointer": ""
     },
     {
       "name": "a release naming no declaration",

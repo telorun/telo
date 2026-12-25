@@ -38,10 +38,13 @@ pub struct EvaluationContext {
 }
 
 impl EvaluationContext {
-    pub fn set_resource(&self, instance: Rc<ResourceInstance>) {
-        self.resources
-            .borrow_mut()
-            .insert(instance.name.clone(), instance);
+    pub fn set_resource(&self, instance: Rc<ResourceInstance>) -> Result<(), KernelError> {
+        let mut resources = self.resources.borrow_mut();
+        if resources.contains_key(&instance.name) {
+            return Err(KernelError::new("ERR_DUPLICATE_RESOURCE", format!("Resource '{}' is already registered", instance.name)));
+        }
+        resources.insert(instance.name.clone(), instance);
+        Ok(())
     }
 
     pub fn get_resource(&self, name: &str) -> Option<Rc<ResourceInstance>> {

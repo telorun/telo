@@ -13,7 +13,7 @@ const HOME = {
   invoke: async () => ({ path: "/", title: text("Home"), query: {}, children: [] }),
   headerReads: () => new Set<string>(),
 };
-const RESOURCE = { kind: "UiReact.App", metadata: { name: "admin" }, title: text("Engine"), theme: THEME, pages: [HOME] };
+const RESOURCE = { kind: "UiReact.App", metadata: { name: "admin" }, title: text("Engine"), theme: THEME, router: { invoke: async () => ({ pages: [HOME], mounts: [], assets: [] }) } };
 
 /** As much of a resource context as the application's start uses; the engine is installed at `root`, whatever its abi. */
 function context(root: string, abi: string) {
@@ -44,6 +44,7 @@ function context(root: string, abi: string) {
       }),
     createTypeValidator: () => ({ validate() {}, isValid: () => true }),
     resolveRef: (value: unknown) => value,
+    declarationHandle: () => "handle",
     lookupSchema: () => ({}),
     resolveTimeZone: () => "UTC",
     translations: {

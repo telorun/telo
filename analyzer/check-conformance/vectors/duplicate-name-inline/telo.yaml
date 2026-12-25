@@ -1,0 +1,24 @@
+kind: Telo.Application
+metadata: { name: DuplicateNameInlineApp }
+---
+kind: Telo.Definition
+metadata: { name: Section }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-section?local_path=./rust#section"]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    title: { type: string }
+    first: { x-telo-ref: { kind: Self.Section, use: dependency } }
+    sections: { type: array, items: { x-telo-ref: { kind: Self.Section, use: dependency } } }
+---
+kind: Self.Section
+metadata: { name: site }
+first: { kind: Self.Section, metadata: { name: preface }, title: preface }
+sections:
+  - { kind: Self.Section, metadata: { name: closing }, first: !ref preface }
+  - { kind: Self.Section, first: { kind: Self.Section, metadata: { name: closing } } }
+---
+kind: Self.Section
+metadata: { name: preface }

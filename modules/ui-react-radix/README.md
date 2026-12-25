@@ -49,12 +49,14 @@ metadata: { name: console }
 title: Reports
 theme: !ref Radix.theme
 tokens: { kind: Ui.DesignTokens, color.accent: "#1d4ed8" }
-pages:
-  - kind: Ui.Page
-    path: /
-    title: Reports
-    children:
-      - { type: text, text: Monthly reports, style: heading }
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /
+      title: Reports
+      children:
+        - { type: text, text: Monthly reports, style: heading }
 ---
 kind: Http.Server
 metadata: { name: server }

@@ -481,50 +481,6 @@ routes:
             body: !cel "result.text"
     catches: *notFound
 ---
-kind: Ui.Page
-metadata: { name: reportsPage }
-path: /
-width: contained
-title: Reports
-children:
-  - { type: text, text: "Build a report", style: title }
-  - { type: text, text: "Queries the orders, draws the charts and stores the page and its CSV.", style: muted }
-  - type: button
-    action:
-      mutation:
-        kind: Ui.Mutation
-        inputModel: &nothing
-          kind: Telo.JsonSchema
-          schema: { type: object, additionalProperties: false, properties: {} }
-        outputModel: !ref ReportList
-        url: /api/reports
-      inputs: {}
-      label: Build report
-      result:
-        type: list
-        heading: Reports
-        rows: !cel "result.reports"
-        columns: &reportColumns
-          - value: !cel "row.builtAt"
-          - value: !cel "row.total"
-          - value: !cel "row.html"
-          - value: !cel "row.csv"
-  - { type: text, text: "Built so far", style: heading }
-  - type: button
-    action:
-      mutation:
-        kind: Ui.Mutation
-        inputModel: *nothing
-        outputModel: !ref ReportList
-        url: /api/reports/recent
-      inputs: {}
-      label: Show reports
-      result:
-        type: list
-        rows: !cel "result.reports"
-        columns: *reportColumns
-  - { type: link, text: "Open the latest report", to: { kind: Ui.Navigate, href: /api/reports/latest } }
----
 # The whole frontend: two buttons with nothing to fill in, and the table of
 # reports each draws from what its route answers. A link out of that table
 # opens the stored page itself.
@@ -532,17 +488,62 @@ kind: UiReact.App
 metadata: { name: ui }
 title: !cel "variables.title"
 theme: !ref UiReact.defaultTheme
-pages: [!ref reportsPage]
-layout:
-  kind: Ui.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Ui.Navbar
-        title: Reports
-        navigation:
-          items:
-            - { type: page, page: !ref reportsPage }
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      - type: pane
+        ref:
+          kind: Ui.Navbar
+          title: Reports
+          navigation:
+            items:
+              - { type: page, page: !ref reportsPage }
+  pages:
+    - kind: Ui.Page
+      metadata: { name: reportsPage }
+      path: /
+      width: contained
+      title: Reports
+      children:
+        - { type: text, text: "Build a report", style: title }
+        - { type: text, text: "Queries the orders, draws the charts and stores the page and its CSV.", style: muted }
+        - type: button
+          action:
+            mutation:
+              kind: Ui.Mutation
+              inputModel: &nothing
+                kind: Telo.JsonSchema
+                schema: { type: object, additionalProperties: false, properties: {} }
+              outputModel: !ref ReportList
+              url: /api/reports
+            inputs: {}
+            label: Build report
+            result:
+              type: list
+              heading: Reports
+              rows: !cel "result.reports"
+              columns: &reportColumns
+                - value: !cel "row.builtAt"
+                - value: !cel "row.total"
+                - value: !cel "row.html"
+                - value: !cel "row.csv"
+        - { type: text, text: "Built so far", style: heading }
+        - type: button
+          action:
+            mutation:
+              kind: Ui.Mutation
+              inputModel: *nothing
+              outputModel: !ref ReportList
+              url: /api/reports/recent
+            inputs: {}
+            label: Show reports
+            result:
+              type: list
+              rows: !cel "result.reports"
+              columns: *reportColumns
+        - { type: link, text: "Open the latest report", to: { kind: Ui.Navigate, href: /api/reports/latest } }
 ---
 kind: Http.Server
 metadata: { name: server }

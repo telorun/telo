@@ -127,99 +127,101 @@ mounts:
       title: Projects
       theme: !ref UiReact.defaultTheme
       toaster: { side: top, align: center }
-      pages:
-        - !ref projectPage
-        - kind: Ui.Page
-          path: /projects
-          title: Projects
-          children:
-            - type: composite
-              ref:
-                kind: Ui.Listing
-                source: !ref projectsSource
-                model: !ref Project
-                filters: { archived: false }
-                create: { to: { kind: Ui.Navigate, href: /projects/new } }
-                edit:
-                  to:
-                    kind: Ui.OpenPage
-                    page: !ref projectPage
-                    pathParams: { id: !cel "row.id" }
-                    surface: { kind: Ui.Drawer }
-                delete:
-                  onSuccess:
-                    - kind: Ui.Toast
-                      text: { text: "{$name} deleted.", values: { name: !cel "row.name" } }
-                  onFailure:
-                    - kind: Ui.Toast
-                      text: { text: "Could not delete {$name}: {$message}", values: { name: !cel "row.name", message: !cel "error.message" } }
-                rowActions:
-                  - mutation: !ref archiveProject
-                    inputs: { id: !cel "row.id" }
-                    label: Archive
+      router:
+        kind: Ui.PageRouter
+        pages:
+          - !ref projectPage
+          - kind: Ui.Page
+            path: /projects
+            title: Projects
+            children:
+              - type: composite
+                ref:
+                  kind: Ui.Listing
+                  source: !ref projectsSource
+                  model: !ref Project
+                  filters: { archived: false }
+                  create: { to: { kind: Ui.Navigate, href: /projects/new } }
+                  edit:
+                    to:
+                      kind: Ui.OpenPage
+                      page: !ref projectPage
+                      pathParams: { id: !cel "row.id" }
+                      surface: { kind: Ui.Drawer }
+                  delete:
                     onSuccess:
                       - kind: Ui.Toast
-                        text: { text: "{$name} archived.", values: { name: !cel "result.name" } }
-                        link:
-                          label: View
-                          to: { kind: Ui.OpenPage, page: !ref projectPage, pathParams: { id: !cel "result.id" } }
-                        call:
-                          label: Undo
-                          mutation: !ref restoreProject
-                          inputs: { id: !cel "result.id" }
-                          onSuccess: [{ kind: Ui.Toast, text: Restored. }]
+                        text: { text: "{$name} deleted.", values: { name: !cel "row.name" } }
                     onFailure:
                       - kind: Ui.Toast
-                        tone: warning
-                        text: { text: "Could not archive the project: {$message}", values: { message: !cel "error.message" } }
-                        call:
-                          label: Retry
-                          mutation: !ref archiveProject
-                          inputs: { id: !cel "input.id" }
-                          # Retry's own result, shadowing the archive's.
-                          onSuccess:
-                            - kind: Ui.Toast
-                              text: { text: "{$name} archived.", values: { name: !cel "result.name" } }
-        - kind: Ui.Page
-          path: /projects/archived
-          title: Archived
-          children:
-            - type: composite
-              ref:
-                kind: Ui.Listing
-                source: !ref projectsSource
-                model: !ref Project
-                filters: { archived: true }
-                rowActions:
-                  - mutation: !ref restoreProject
-                    inputs: { id: !cel "row.id" }
-                    label: Restore
-                    onSuccess:
-                      - kind: Ui.Toast
-                        text: { text: "{$name} restored.", values: { name: !cel "row.name" } }
-        - kind: Ui.Page
-          path: /projects/new
-          title: New project
-          children:
-            - type: composite
-              ref:
-                kind: Ui.Form
-                model: !ref ProjectName
-                # Declared rather than the default write, so that `result` is the created project.
-                onSubmit:
-                  label: Create
-                  mutation:
-                    kind: Ui.Mutation
-                    inputModel: !ref ProjectName
-                    outputModel: !ref Project
-                    url: /api/projects
-                    invalidates: [/api/projects]
-                  inputs: { name: !cel "values.name" }
-                onSuccess:
-                  - { kind: Ui.Navigate, href: { path: "/projects/{id}", pathParams: { id: !cel "result.id" } } }
-                  - kind: Ui.Toast
-                    tone: info
-                    text: { text: "{$name} created.", values: { name: !cel "result.name" } }
-                onFailure:
-                  - kind: Ui.Toast
-                    text: { text: "Could not create {$name}: {$message}", values: { name: !cel "values.name", message: !cel "error.message" } }
+                        text: { text: "Could not delete {$name}: {$message}", values: { name: !cel "row.name", message: !cel "error.message" } }
+                  rowActions:
+                    - mutation: !ref archiveProject
+                      inputs: { id: !cel "row.id" }
+                      label: Archive
+                      onSuccess:
+                        - kind: Ui.Toast
+                          text: { text: "{$name} archived.", values: { name: !cel "result.name" } }
+                          link:
+                            label: View
+                            to: { kind: Ui.OpenPage, page: !ref projectPage, pathParams: { id: !cel "result.id" } }
+                          call:
+                            label: Undo
+                            mutation: !ref restoreProject
+                            inputs: { id: !cel "result.id" }
+                            onSuccess: [{ kind: Ui.Toast, text: Restored. }]
+                      onFailure:
+                        - kind: Ui.Toast
+                          tone: warning
+                          text: { text: "Could not archive the project: {$message}", values: { message: !cel "error.message" } }
+                          call:
+                            label: Retry
+                            mutation: !ref archiveProject
+                            inputs: { id: !cel "input.id" }
+                            # Retry's own result, shadowing the archive's.
+                            onSuccess:
+                              - kind: Ui.Toast
+                                text: { text: "{$name} archived.", values: { name: !cel "result.name" } }
+          - kind: Ui.Page
+            path: /projects/archived
+            title: Archived
+            children:
+              - type: composite
+                ref:
+                  kind: Ui.Listing
+                  source: !ref projectsSource
+                  model: !ref Project
+                  filters: { archived: true }
+                  rowActions:
+                    - mutation: !ref restoreProject
+                      inputs: { id: !cel "row.id" }
+                      label: Restore
+                      onSuccess:
+                        - kind: Ui.Toast
+                          text: { text: "{$name} restored.", values: { name: !cel "row.name" } }
+          - kind: Ui.Page
+            path: /projects/new
+            title: New project
+            children:
+              - type: composite
+                ref:
+                  kind: Ui.Form
+                  model: !ref ProjectName
+                  # Declared rather than the default write, so that `result` is the created project.
+                  onSubmit:
+                    label: Create
+                    mutation:
+                      kind: Ui.Mutation
+                      inputModel: !ref ProjectName
+                      outputModel: !ref Project
+                      url: /api/projects
+                      invalidates: [/api/projects]
+                    inputs: { name: !cel "values.name" }
+                  onSuccess:
+                    - { kind: Ui.Navigate, href: { path: "/projects/{id}", pathParams: { id: !cel "result.id" } } }
+                    - kind: Ui.Toast
+                      tone: info
+                      text: { text: "{$name} created.", values: { name: !cel "result.name" } }
+                  onFailure:
+                    - kind: Ui.Toast
+                      text: { text: "Could not create {$name}: {$message}", values: { name: !cel "values.name", message: !cel "error.message" } }

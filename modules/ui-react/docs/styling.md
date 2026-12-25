@@ -90,6 +90,7 @@ a `link`, a `row-edit` or a control in a pressed card.
 | `listing-toolbar` | — | `order` | the toolbar stays above a panel |
 | `surface` | — | `order` | a panel sits on its side |
 | `app` | — | `display`, `grid-template-columns` | a layout's aside sits beside the page |
+| `layout` | — | `display`, `flex`, `grid-template-columns` | a nested layout takes the room the layout around it leaves, its aside beside its page |
 | `tab-bar` | — | `position`, `bottom` | a tab bar stays at the bottom edge |
 | `glyph` | — | `background-color`, `mask-image` | a glyph is its file's shape in the colour of the text around it |
 | `page` | — | `max-width`, `margin-inline` | a contained page is no wider than the width.page token, centred |
@@ -106,6 +107,7 @@ a `link`, a `row-edit` or a control in a pressed card.
 | `timeline-track` | — | `display`, `grid-template-columns` | a bar spans the columns of the periods it lasts |
 | — | `data-fill="true"` | `flex-basis`, `flex-grow`, `flex-shrink`, `height`, `min-height`, `overflow-y` | a filling node takes the room its container leaves, the last of a chain scrolling inside itself and the page scrolling below their minimum |
 | `app` | `data-fill="true"` | `grid-template-rows`, `height`, `min-height` | a filling page holds the application to the viewport's height |
+| `layout` | `data-fill="true"` | `grid-template-rows` | a filling page leaves the room under a nested layout's header to its page |
 | `box` | `data-fill="true"` | `display`, `flex-direction` | a filling box passes the room on to what it holds |
 | `query` | `data-fill="true"` | `display`, `flex-direction` | a filling query node passes the room on to what it draws |
 | `columns` | `data-fill="true"` | `align-items` | filling columns are each as tall as the row |
@@ -255,9 +257,29 @@ The shell is a [layout](app.md#layouts) around the page: its `header`, `aside`
 and `footer` landmarks stand around `main`, which holds the page. A page drawn
 with no layout is `main` alone.
 
+A page may be drawn in several layouts, outermost first, and an inner layout is
+drawn whole where the outer one draws the page: the outer `header`, the outer
+`aside` beside the inner frame and the outer `footer`, the inner frame being a
+`layout` part holding the same regions in the same order. Only the innermost
+frame holds `main`, so a page has one `main` landmark however deep it is
+nested. Each frame is a flex column or, beside its aside, a grid, and takes the
+room its parent leaves, so a filling page still reaches the bottom of the
+innermost frame. A layout's `width` insets its own `header` and `footer`, a
+page's `width` its own `page`; neither inherits from the other. Below the
+breakpoint each frame's aside is a surface of its own, opened by its own toggle
+in its layout's header, or above its content when it has none, and the tab bars
+of the frames stack, the outermost along the very bottom. Moving to a page
+keeps every frame the two pages share, from the outermost in, mounted with its
+state: a folded aside, open navigation groups and an aside's scroll stay. A
+header stays at the top edge under the headers of the frames around it:
+`--ui-react-pinned` and `--ui-react-frame-top` on a frame say how far down its
+header and its aside begin, and `--ui-react-pinned-below` how far up its tab
+bar stands. A theme may read them.
+
 | Part | Is |
 | --- | --- |
-| `app` | the whole application; `data-side` is the side of its layout's aside while that stands beside `main` |
+| `app` | the whole application, the outermost layout's frame; `data-side` is the side of its layout's aside while that stands beside what it draws inside it |
+| `layout` | the frame of a nested layout, drawn where the layout around it draws the page, holding its own `header`, `aside` and `footer` around the next frame or `main`; `data-side`, `data-compact` and `data-fill` as on `app` |
 | `header` | the `<header>` landmark holding the layout's `header` nodes, its only child `header-content`; spans every column of `app` above the aside and `main`; `data-width` is the layout's width; drawn only when the layout has header nodes |
 | `header-content` | the header's row: the layout's header nodes, each in its place, and — below the breakpoint — the compact aside's rail at the edge on the aside's side; inset against the application's width, the same open, folded or compact, so it lines up with a contained page drawn with no aside beside it, under the header's `data-width="contained"` |
 | `navbar` | a `navbar` node: one row of `navbar-start`, the title, `nav` taking the room left, `navbar-end`, and `nav-menu` first (or last, for a drawer opening from the end edge) when the navigation is behind a menu button — one row while the application is not compact, wrapping when it is |
@@ -267,11 +289,11 @@ with no layout is `main` alone.
 | `nav-menu` | the menu button opening a navigation placed behind it: the whole tree, in a column, in the surface it opens; `aria-expanded="true"` while that is open |
 | `navbar-end` | the navbar's own `end` nodes after the navigation; drawn only when there are any |
 | `nav-column` | a `navigation-column` node: the [`Navigation` control](controls-abi.md#navigation) in a column whose groups open in place, or — in a folded `aside` — in a rail; anywhere else a plain column |
-| `main` | the area between the header and the footer, beside the layout's [aside](#aside) |
+| `main` | the area between the header and the footer, beside the layout's [aside](#aside); drawn only in the innermost frame |
 | `page` | the current page |
 | `footer` | the `<footer>` landmark holding the layout's `footer` nodes, its only child `footer-content`; spans every column of `app` below the aside and `main`; `data-width` is the layout's width; drawn only when the layout has footer nodes |
 | `footer-content` | the footer's row: the layout's footer nodes, inset against the application's width, so it lines up with a contained page drawn with no aside beside it, under the footer's `data-width="contained"` |
-| `tab-bar` | the bar along the bottom edge holding a navbar's navigation placed as a tab bar: the `Navigation` control in a row, its top-level entries as tabs and More last when there are more than it shows; a group's tab and More open their entries in a surface, in a column; drawn last in `app`, whichever region holds the navbar |
+| `tab-bar` | the bar along the bottom edge holding a navbar's navigation placed as a tab bar: the `Navigation` control in a row, its top-level entries as tabs and More last when there are more than it shows; a group's tab and More open their entries in a surface, in a column; drawn last in its layout's frame (`app` or `layout`), whichever region holds the navbar; the bars of nested frames stack, the outermost frame's lowest |
 
 `header-content` and `footer-content` are a break in this contract: a region's
 nodes are children of the content, not of the landmark, so a rule written
@@ -1058,9 +1080,9 @@ listed.
 | `data-state="…"` | `idle`, `loading`, `error`, `empty`, `submitting` | `page`, `query`, `listing`, `form`, `filters`, `component`, `row-action`, `button`, `markdown`, `chat` |
 | `data-invalid="…"` | `true`, while what it holds is refused; the control inside carries its own | `field`, `picker`, `range-control`, `row-field` |
 | `data-dirty="…"` | `true`, while it holds input that is not saved | `form` |
-| `data-compact="…"` | `true`, while the viewport is below the application's `compactBelow` | `app` |
+| `data-compact="…"` | `true`, while the viewport is below the application's `compactBelow` | `app`, `layout` |
 | `data-surface="…"` | `dialog`, `drawer`, `popover`, `inline`, `panel`, `confirmation` | `surface` |
-| `data-side="…"` | `start`, `end`, `top`, `bottom`: the edge a drawer or a panel sits at, the side of its control a popover opens on; `start` or `end` for the side of its content a filter bar's controls sit at, under `data-placement="aside"` only; `start` or `end` for the side of the page a layout's aside sits at, on `app` while it stands beside `main`; `start` or `end` for the side of its content a split view's aside sits at, and the side an aside is drawn at; `top` or `bottom` for the edge the toaster sits at | `app`, `surface`, `filters`, `aside`, `split`, `toaster` |
+| `data-side="…"` | `start`, `end`, `top`, `bottom`: the edge a drawer or a panel sits at, the side of its control a popover opens on; `start` or `end` for the side of its content a filter bar's controls sit at, under `data-placement="aside"` only; `start` or `end` for the side of the page a layout's aside sits at, on `app` or `layout` while it stands beside what the frame draws inside it; `start` or `end` for the side of its content a split view's aside sits at, and the side an aside is drawn at; `top` or `bottom` for the edge the toaster sits at | `app`, `layout`, `surface`, `filters`, `aside`, `split`, `toaster` |
 | `data-placement="…"` | `above`, `aside`, `collapsible`, `overlay`: where the bar's controls sit now — its compact placement's below the application's `compactBelow` | `filters` |
 | `data-active="…"` | `true`, while one of its filters holds a value | `filter`, `filter-chip` |
 | `data-pending="…"` | `true`, while what was entered in a control is not yet applied: typed text not committed, a pause under `apply: typing`, a control changed before Apply under `apply: button`; an inline field's write sent and not yet answered | `filters`, `row-field` |
@@ -1070,13 +1092,13 @@ listed.
 | `data-embedded="…"` | `true`, on a part that draws a frame of its own (an outer border, radius and background) while it is the direct content of a flush split view's aside or content — a listing's layout counting as its listing — so it draws none, the split's frame being the one panel | `chat`, `list-layout`, `table-frame`, `tree-layout`, `calendar-grid` |
 | `data-button="…"` | `text`, `icon`: a `link` node drawn as a button, by its text or by a glyph, absent on a link drawn inline; how a `command` or a `button` is drawn | `link`, `command`, `button` |
 | `data-command="…"` | `chat.exportTranscript`, `chat.copyTranscript`, `chat.stop`, `chat.newConversation`: the command a `command` part runs, so a look can choose its glyph | `command` |
-| `data-fill="…"` | `true`, while the part [fills](#filling) the room it is in | `app`, `main`, `page`, `box`, `stack`, `columns`, `text`, `badge`, `link`, `image`, `svg`, `value`, `time`, `list`, `bar`, `command`, `button`, `query`, `listing`, `form`, `filters`, `component`, `chat`, `split`, `aside`, `split-content`, `markdown`, `navigation`, `tabs`, `tab-panel` |
+| `data-fill="…"` | `true`, while the part [fills](#filling) the room it is in | `app`, `layout`, `main`, `page`, `box`, `stack`, `columns`, `text`, `badge`, `link`, `image`, `svg`, `value`, `time`, `list`, `bar`, `command`, `button`, `query`, `listing`, `form`, `filters`, `component`, `chat`, `split`, `aside`, `split-content`, `markdown`, `navigation`, `tabs`, `tab-panel` |
 | `data-record="…"` | `true`: a link drawn from a record's own content — a layout's content, a column's or value's `to` — and never from a relation's label, a call's answer or a form; absent otherwise | `link` |
 | `data-selected="…"` | `true`, while a link or press the record draws leads to where the viewer is — moving to the current location, with the same address and query, or opening the page open in a surface now — and never by a relation's label; absent otherwise | `table-row`, `list-item`, `card`, `board-card`, `calendar-event`, `timeline-bar`, `tree-item` |
 | `data-align="…"` | `start`, `center`, `end` — a popover's, along its side; a table column's alignment; where along its edge the toaster sits | `surface`, `markdown-table-header-cell`, `markdown-table-cell`, `toaster` |
 | `data-modal="…"` | `true`, `false` — a dialog's, a drawer's or a confirmation's | `surface` |
 | `data-sorted="…"` | `asc`, `desc` | `table-header-cell`, `listing-sort-option` |
-| `data-width="…"` | `contained`, `full`: on `page`, how wide the page's content is drawn, as its page document says — the page's own `width`, else the application's `defaults.elements.page.width` — the last page's while the next loads, absent on a path no page declares; on `header` and `footer`, how wide its content is drawn — the layout's `width`, else the application's `defaults.elements.page.width` — the same on every page | `header`, `footer`, `page` |
+| `data-width="…"` | `contained`, `full`: on `page`, how wide the page's content is drawn, as its page document says — the page's own `width`, else the application's `defaults.elements.page.width` — the last page's while the next loads, an undeclared path's is the width its 404 answer carries; on `header` and `footer`, how wide its content is drawn — the layout's `width`, else the application's `defaults.elements.page.width` — the same on every page | `header`, `footer`, `page` |
 | `data-actions="…"` | `inside`, `outside`: where the composer's buttons sit | `chat-composer` |
 | `data-role="…"` | `user`, `assistant`: who wrote a message | `chat-message` |
 | `data-status="…"` | `running`, `done`, `failed` — a tool call's; `pending`, `approved`, `rejected` — an approval's; `uploading`, `failed` — an attached file's | `chat-tool`, `chat-approval`, `chat-attachment-item` |

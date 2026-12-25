@@ -32,12 +32,6 @@ imports:
   UiReact: oci://ghcr.io/telorun/ui-react
   UiLucide: oci://ghcr.io/telorun/ui-lucide
 ---
-kind: Ui.Page
-metadata: { name: home }
-path: /
-title: Home
-children: []
----
 kind: UiLucide.Icon
 metadata:
   name: homeIcon
@@ -48,16 +42,23 @@ metadata:
   name: admin
 title: Admin
 theme: !ref UiReact.defaultTheme
-pages: [!ref home]
-layout:
-  kind: Ui.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Ui.Navbar
-        navigation:
-          items:
-            - { type: page, page: !ref home, icon: !ref homeIcon }
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      - type: pane
+        ref:
+          kind: Ui.Navbar
+          navigation:
+            items:
+              - { type: page, page: !ref home, icon: !ref homeIcon }
+  pages:
+    - kind: Ui.Page
+      metadata: { name: home }
+      path: /
+      title: Home
+      children: []
 ```
 
 ## Documentation

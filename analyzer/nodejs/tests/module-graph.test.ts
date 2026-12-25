@@ -824,6 +824,24 @@ handlers:
     expect(main(graph).rows[0]!.dispatch!.acceptsInline).toBe(true);
   });
 
+  it("draws a reference and a read of a name written on one as edges to its node", async () => {
+    const graph = await graphOf(`---
+kind: Acme.Holder
+metadata: { name: holder }
+handler: { kind: Acme.Job, metadata: { name: nested } }
+---
+kind: Acme.Holder
+metadata: { name: main }
+label: !cel "resources.nested.title"
+handler: !ref nested
+`);
+    const nested = graph.nodes.find((n) => n.name === "nested")!;
+    expect(nested.ownership).toBe("inline");
+    expect(graph.edgesTo(nested.id).map((e) => [e.from, e.path])).toEqual(
+      expect.arrayContaining([[main(graph).id, "handler"], [main(graph).id, "label"]]),
+    );
+  });
+
   it("marks a declaration whose kind resolves to nothing rather than dropping it", async () => {
     const graph = await graphOf(`---
 kind: Telo.Sequence

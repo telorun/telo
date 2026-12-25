@@ -572,11 +572,40 @@ resources:
         value: !cel "item.body"        # the ITERATION's element
 ```
 
-An entry is checked as that resource would be: against its kind's schema, with every `!ref` — including a step's `invoke:` — naming a sibling entry or a resource of the declaring module, and no two entries under one name. A resource used once inside an entry can be declared inline where it is used (a route's `handler: { kind: Telo.Sequence, … }`); it is created with the rest of the body, and its CEL is typed by its own kind.
+An entry is checked as that resource would be: against its kind's schema, with every `!ref` — including a step's `invoke:` — naming a sibling entry or a resource of the declaring module, and no two entries under one name. A resource one entry holds can be declared inline where it is held (a route's `handler: { kind: Telo.Sequence, … }`); it is created with the rest of the body, and its CEL is typed by its own kind. Given a `metadata.name`, it is a name of the body as an entry's is — a sibling's `!ref` and `resources.<name>` reach it, and it may share no name with an entry.
 
 A body is not limited to one dispatch. `inputs` inside a nested body types from **that entry's own `inputType:`**, never the enclosing definition's — the template reaches its body through a mapping free to rename or narrow, so typing against the outer contract would accept names the body never receives.
 
 Which nodes survive the template's `init()` is decided by the nested kind too: a field it marks `x-telo-eval: runtime`, or one under a CEL-bearing region, is left compiled for its own controller to evaluate. Everything else is resolved once against `self`.
+
+## A feature of several pages — a router template
+
+A feature with more than one screen (a list, a form that adds, one item's detail) is a templated kind that `extends: Ui.Router` and `invoke:`s one named `Ui.PageRouter` among its `resources:`. The router writes its pages in place, each with a `metadata.name` where another page or a menu links it, and links them by `!ref`, its front page included, never by the router's name or a literal `href`. An application mounts the instance under a prefix, and every link inside follows the prefix; two instances of the kind in one application each link only to their own pages, because every instance has declarations of its own.
+
+```yaml
+kind: Telo.Definition
+metadata: { name: Area }
+extends: Ui.Router
+schema: { type: object, additionalProperties: false, properties: {} }
+resources:
+  - kind: Ui.PageRouter
+    metadata: { name: router }
+    pages:
+      - kind: Ui.Page
+        metadata: { name: list }
+        path: /
+        title: Items
+        children:
+          - { type: link, text: New item, to: { kind: Ui.Navigate, href: { path: !ref form } } }
+      - kind: Ui.Page
+        metadata: { name: form }
+        path: /new
+        title: New item
+        children: []
+invoke: !ref router
+```
+
+A library linking its own pages by a literal address breaks under a prefix, and no check finds it. A page the library exports by name while holding it only inside the kind's body is reported unrouted when an application links it: export a `Ui.PageRouter` instance, or keep the page to itself.
 
 ## CEL scopes inside a template
 

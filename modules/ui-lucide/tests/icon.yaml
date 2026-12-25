@@ -36,7 +36,7 @@ steps:
     invoke: { kind: HttpClient.Request }
     inputs:
       url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/admin/_telo/ui/layout"
-      query: { id: !cel "steps.app.result.body.layout" }
+      query: { id: !cel "steps.app.result.body.pages[0].layouts[0]" }
   - name: glyph
     invoke: { kind: HttpClient.Request }
     inputs:

@@ -36,6 +36,7 @@ import { declaringScopeOf, isScopeMemberDeclaration, scopeMemberOf } from "./sco
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { declaredInputFindings } from "./validate-import-inputs.js";
 import { printedKindOf, quoteKind } from "./kind-spelling.js";
+import { isGeneratedDeclaration } from "./generated-name.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -125,8 +126,7 @@ export function validateApplicationInputs(
     if (typeof source !== "string") return;
     const record = file ? records[file]?.[source] : undefined;
     if (!record) return;
-    const extracted = (node.metadata as { xTeloOrigin?: unknown } | undefined)?.xTeloOrigin !== undefined;
-    const label = extracted ? `the inline ${printedKindOf(node)}` : `${printedKindOf(node)}/${String(node.metadata?.name)}`;
+    const label = isGeneratedDeclaration(node) ? `the inline ${printedKindOf(node)}` : `${printedKindOf(node)}/${String(node.metadata?.name)}`;
     const at = (path: string) => (joinConcretePath(prefix, path));
     const report = (code: string, message: string, path: string, fix?: unknown, quotedPlace?: unknown) =>
       out.push({
@@ -273,8 +273,7 @@ export function applicationNeedRefFindings(input: {
   const { resource, module, need, key, path, reference: value, target, scope } = input;
   const out: { code: string; message: string; path: string }[] = [];
   const report = (code: string, message: string) => out.push({ code, message, path });
-  const extracted = (resource.metadata as { xTeloOrigin?: unknown } | undefined)?.xTeloOrigin !== undefined;
-  const label = extracted ? `the inline ${printedKindOf(resource)}` : `${printedKindOf(resource)}/${String(resource.metadata?.name)}`;
+  const label = isGeneratedDeclaration(resource) ? `the inline ${printedKindOf(resource)}` : `${printedKindOf(resource)}/${String(resource.metadata?.name)}`;
   const declarer = `the application at '${input.source}'`;
   const shape = need.shape ?? (need.type?.startsWith("Telo.") ? scope.needType(need.type) : undefined);
   const written = value.alias ? `${value.alias}.${value.name}` : value.name;

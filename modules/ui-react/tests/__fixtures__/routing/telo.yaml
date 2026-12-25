@@ -1,0 +1,134 @@
+# A back office made of routers: a bare sign-in page, one chrome over the rest,
+# three features of several pages (two of them one kind) and an account area
+# with a menu of its own. A second application mounts the same catalog
+# elsewhere.
+kind: Telo.Application
+metadata: { name: UiReactRoutingApp, version: 1.0.0 }
+imports:
+  Http: ../../../../http-server
+  Ui: ../../../../ui
+  UiReact: ../../../
+  Features: ./features
+  CodeRouter: ../code-router
+ports: { http: { env: PORT, default: 0, protocol: http } }
+targets:
+  - !ref server
+---
+kind: Features.Catalog
+metadata: { name: shop }
+---
+kind: Features.Catalog
+metadata: { name: outlet }
+---
+kind: Features.Area
+metadata: { name: account }
+supportAddress: mailto:help@acme.example
+---
+kind: Features.Leaky
+metadata: { name: leaky }
+---
+# A menu entered by a header, which names its own router as well, and a
+# router whose entry fails to evaluate unless a header is sent: nothing draws it.
+kind: Ui.PageRouter
+metadata: { name: staff }
+navigation:
+  items:
+    - { type: page, page: !ref secret, when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'staff'" }
+    - { type: menu, text: Itself, router: !ref staff }
+pages: [{ kind: Ui.Page, metadata: { name: secret }, path: /secret, title: Secret, children: [] }]
+---
+kind: Ui.PageRouter
+metadata: { name: strict }
+navigation:
+  items: [{ type: page, page: !ref strictHome, when: !cel "request.headers['x-must'] == 'yes'" }]
+pages: [{ kind: Ui.Page, metadata: { name: strictHome }, path: /, title: Strict, children: [] }]
+---
+kind: CodeRouter.Counted
+metadata: { name: counted }
+pages: [{ kind: Ui.Page, path: /, title: Counted, children: [] }]
+---
+kind: CodeRouter.Handwritten
+metadata: { name: handwritten }
+pages: [{ kind: Ui.Page, path: /, title: Handwritten, children: [] }]
+---
+kind: UiReact.App
+metadata: { name: office }
+title: Office
+theme: !ref UiReact.defaultTheme
+notFound: !ref missing
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /sign-in
+      title: Sign in
+      children: [{ type: text, text: Sign in, style: title }]
+  mounts:
+    - path: /
+      router:
+        kind: Ui.PageRouter
+        layout:
+          kind: Ui.PageLayout
+          header:
+            - type: pane
+              ref:
+                kind: Ui.Navbar
+                title: Office
+                navigation:
+                  items:
+                    - { type: page, page: !ref home }
+                    - { type: link, text: Shop, to: { kind: Ui.Navigate, href: { path: !ref shop } } }
+                    - { type: menu, text: Account, router: !ref account }
+                    - { type: menu, text: Account again, router: !ref account }
+                    - { type: menu, text: Outlet, router: !ref outlet }
+                    - { type: menu, text: Staff, router: !ref staff }
+                    - { type: menu, text: Counted, router: !ref counted }
+                    - { type: menu, text: Counted again, router: !ref counted }
+                    - { type: menu, text: Counted thrice, router: !ref counted }
+                    - { type: link, text: Account home, to: { kind: Ui.Navigate, href: { path: !ref account } } }
+                    - { type: link, text: Stray, to: { kind: Ui.Navigate, href: { path: !ref leaky } } }
+        pages:
+          - kind: Ui.Page
+            metadata: { name: home }
+            path: /
+            title: Home
+            children:
+              - { type: text, text: Welcome, style: title }
+              - { type: link, text: Account home, to: { kind: Ui.Navigate, href: { path: !ref account } } }
+          - kind: Ui.Page
+            metadata: { name: missing }
+            path: /not-found
+            title: Not found
+            children: [{ type: text, text: Nothing here, style: title }]
+          - kind: Ui.Page
+            path: /unlinked
+            title: Unlinked
+            children: []
+        mounts:
+          - { path: /shop, router: !ref shop }
+          - path: /admin
+            router:
+              kind: Ui.PageRouter
+              layout: { kind: Ui.PageLayout, footer: [{ type: text, text: Admin }] }
+              mounts: [{ path: /outlet, router: !ref outlet }]
+          - { path: /account, router: !ref account }
+          - { path: /leaky, router: !ref leaky }
+          - { path: /staff, router: !ref staff }
+          - { path: /strict, router: !ref strict }
+          - { path: /counted, router: !ref counted }
+          - { path: /handwritten, router: !ref handwritten }
+---
+kind: UiReact.App
+metadata: { name: movedShop }
+title: Moved
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  mounts: [{ path: /stores/shop, router: !ref shop }]
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - { path: /office, mount: !ref office }
+  - { path: /moved, mount: !ref movedShop }

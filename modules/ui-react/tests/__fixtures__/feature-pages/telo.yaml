@@ -1,0 +1,15 @@
+# A feature's `pages` are its own: this one serves them under /docs, so its page stands at /a/docs beside the page at /a.
+kind: Telo.Application
+metadata: { name: UiReactFeaturePagesApp, version: 1.0.0 }
+imports: { Ui: ../../../../ui, UiReact: ../../../, Features: ./features }
+---
+kind: UiReact.App
+metadata: { name: site }
+title: Site
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  pages: [{ kind: Ui.Page, path: /a, title: A, children: [] }]
+  mounts:
+    - path: /a
+      router: { kind: Features.Area, pages: [{ kind: Ui.Page, path: /, title: Docs, children: [] }] }

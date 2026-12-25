@@ -4,21 +4,15 @@ import { mergeAssets, type AssetFile, type SpecNode } from "./composite.js";
 import { RequestNodes } from "./delivered-nodes.js";
 import { filledNode } from "./fill-marking.js";
 import {
-  deliveredNavigation,
   headerNavigation,
   isNavigationPlacement,
+  navigationFor,
   preparedNavigation,
   type NavigationConfig,
   type NavigationPlacementSpec,
   type PreparedNavigation,
 } from "./navigation.js";
 import type { AssetsReading, PaneAnswer, PaneInputs, PaneRequest } from "./pane.js";
-
-/** The entries `navigation` delivers for `request`, null where the pane is
- *  resolved once, at creation. */
-function navigationFor(prepared: PreparedNavigation, request: PaneRequest | null, ctx: ResourceContext) {
-  return { items: deliveredNavigation(ctx.expandValue(prepared.items, { request })) };
-}
 
 type NavbarResource = RuntimeResource & {
   title?: TextRecord | null;
@@ -41,6 +35,7 @@ class Navbar implements ResourceInstance {
     private readonly ctx: ResourceContext,
     private readonly assets: AssetFile[],
     private readonly size: string | null,
+    private readonly owner: string,
   ) {}
 
   async invoke({ request }: PaneInputs, context?: InvokeContext): Promise<PaneAnswer> {
@@ -50,7 +45,7 @@ class Navbar implements ResourceInstance {
       ...(this.title === undefined ? {} : { title: this.title }),
       start: await this.start.deliver(asked, context),
       end: await this.end.deliver(asked, context),
-      navigation: navigationFor(this.navigation, asked, this.ctx),
+      navigation: await navigationFor(this.navigation, asked, this.ctx, this.owner, context),
       placement: this.placement,
       size: this.size,
       fill: false,
@@ -82,6 +77,7 @@ export const NavbarController = {
       ctx,
       mergeAssets(navigation.assets, start.assets, end.assets),
       resource.size ?? null,
+      owner,
     );
   },
 };
@@ -99,12 +95,13 @@ class NavigationColumn implements ResourceInstance {
     private readonly state: KeptState,
     private readonly ctx: ResourceContext,
     private readonly size: string | null,
+    private readonly owner: string,
   ) {}
 
-  async invoke({ request }: PaneInputs): Promise<PaneAnswer> {
+  async invoke({ request }: PaneInputs, context?: InvokeContext): Promise<PaneAnswer> {
     const node: SpecNode = {
       type: "navigation-column",
-      navigation: navigationFor(this.navigation, request ?? null, this.ctx),
+      navigation: await navigationFor(this.navigation, request ?? null, this.ctx, this.owner, context),
       state: this.state,
       size: this.size,
       fill: false,
@@ -125,6 +122,7 @@ export const NavigationColumnController = {
       await keptState(resource.state, ctx, () => `'state.store' of ${owner}`),
       ctx,
       resource.size ?? null,
+      owner,
     );
   },
 };

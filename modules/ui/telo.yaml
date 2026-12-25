@@ -23,6 +23,10 @@ restrictions:
       neither type nor deliver them.
   - requires: { telo: ">=0.141.0" }
     reason: a page path naming a variable twice is refused only by a telo that checks the path-template format
+  - requires: { telo: ">=unreleased" }
+    reason: >-
+      A link by reference carries the handle of the declaration it names, which
+      earlier runtimes do not answer.
   - versions: ">=0.17.0 <=0.17.0"
     requires: { telo: "<0.142.0" }
     reason: >-
@@ -125,8 +129,8 @@ migrations:
       - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: medium } } }, set: { size: md } }
       - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: large } } }, set: { size: lg } }
 exports:
-  kinds: [Translations, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionEndpoint, CollectionSource, ConversationSource, Chat, SplitView, Listing, ListingLayout, TableLayout, TableColumn, ValueColumn, ComponentColumn, FieldColumn, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions, TimeSeriesChart, ParsedTextField, ObjectField, RepeaterField, KeyValueField, FileField]
-  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, FilterAnswer, OptionSourceSpec, Relation, ListingLayoutSpec, ListingLayoutAnswer, controlFits, fileCardinality, neverKept, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, InlineEdit, ColumnEntry, TableColumnAnswer, Node, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterBar, FilterDisplay, FilterPlacementSpec, StateStoreSpec, DateRangeEntry, DateRangePresetsSpec, Navigation, NavigationItem, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Size, Defaults, Aside, PageRoute]
+  kinds: [Translations, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Router, PageRouter, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionEndpoint, CollectionSource, ConversationSource, Chat, SplitView, Listing, ListingLayout, TableLayout, TableColumn, ValueColumn, ComponentColumn, FieldColumn, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions, TimeSeriesChart, ParsedTextField, ObjectField, RepeaterField, KeyValueField, FileField]
+  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, FilterAnswer, OptionSourceSpec, Relation, ListingLayoutSpec, ListingLayoutAnswer, controlFits, fileCardinality, neverKept, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, InlineEdit, ColumnEntry, TableColumnAnswer, Node, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterBar, FilterDisplay, FilterPlacementSpec, StateStoreSpec, DateRangeEntry, DateRangePresetsSpec, Navigation, NavigationItem, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Size, Defaults, Aside]
   # The entry point a renderer's controller bundle resolves `@telorun/ui` to:
   # how a built browser entry becomes the files a page loads, so a renderer
   # addresses its own entries exactly as a placed component's are addressed.
@@ -293,7 +297,7 @@ schema:
                 items: { required: [type], properties: { type: { const: string } } }
 ---
 # Where a link leads; it binds no root, the place it is written does. A chain reads a whole address
-# from data and is never expanded; a page reference is read as the page's `path`.
+# from data and is never expanded; a page or router reference is delivered as the address the application serves it at.
 kind: Telo.JsonSchema
 metadata: { name: Address }
 schema:
@@ -310,13 +314,15 @@ schema:
           title: Path
           description: >-
             The address: a path template whose `{name}` segments `pathParams`
-            fills, an expression over data holding a whole address, or the page it leads to.
+            fills, an expression over data holding a whole address, the page it
+            leads to, or a router, meaning its page at `/`.
           not: { type: string, pattern: "(^|/)[*]{1,2}([/?#]|$)" }
           x-telo-eval: { mode: delegated, environment: Self.Renderer }
           anyOf:
             - type: string
               anyOf: [{ $ref: "telo:Ui/AppRelativeReference" }, { pattern: "^(https://|http://|mailto:)" }]
             - { x-telo-ref: { kind: Self.Page, use: schema } }
+            - { x-telo-ref: { kind: Self.Router, use: schema } }
         pathParams:
           title: Path parameters
           description: >-
@@ -2282,13 +2288,17 @@ schema:
         fill: { type: boolean }
     # An address or a request target as the renderer receives it, every member
     # present: `path` a template (`value`) or data (a chain) holding a whole
-    # address; the other two by name, each value a binding.
+    # address; the other two by name, each value a binding. A link by reference
+    # is held as the declaration it names until the application delivers it.
     Address:
       type: object
       additionalProperties: false
       required: [path, pathParams, queryParams]
       properties:
-        path: { $ref: "#/$defs/Binding" }
+        path:
+          anyOf:
+            - { $ref: "#/$defs/Binding" }
+            - { $ref: "#/$defs/DeclarationLink" }
         pathParams: { type: object, additionalProperties: { $ref: "#/$defs/Binding" } }
         queryParams: { type: object, additionalProperties: { $ref: "#/$defs/Binding" } }
     # A text as the renderer receives it from `ui`: the record a controller
@@ -2754,6 +2764,16 @@ schema:
           additionalProperties: false
           required: [list]
           properties: { list: { type: array, items: { $ref: "#/$defs/Binding" } } }
+    # What a link by reference carries until the application replaces it with the
+    # address it serves the page or router at; `name` is what a refusal names.
+    DeclarationLink:
+      type: object
+      additionalProperties: false
+      required: [declaration]
+      properties:
+        declaration: { type: string, minLength: 1 }
+        name: { type: string }
+        of: { enum: [page, router] }
     # A place a renderer reads: a path from a named root.
     PathValue:
       type: object
@@ -2844,7 +2864,8 @@ schema:
       required: [items]
       properties: { items: { type: array, items: { $ref: "#/$defs/NavigationEntry" } } }
     # One entry, keyed by the slug of the source text it was written with under
-    # its group's key; a page by its path, its glyph's file when it has one.
+    # its group's key; a page by its path, its glyph's file when it has one. A
+    # page named by reference is held as its declaration until delivery.
     NavigationEntry:
       type: object
       oneOf:
@@ -2854,6 +2875,15 @@ schema:
             type: { const: page }
             key: { type: string }
             path: { type: string }
+            text: { $ref: "#/$defs/Text" }
+            icon: { $ref: "#/$defs/AssetRef" }
+        - additionalProperties: false
+          required: [type, key, declaration, text]
+          properties:
+            type: { const: page }
+            key: { type: string }
+            declaration: { type: string, minLength: 1 }
+            name: { type: string }
             text: { $ref: "#/$defs/Text" }
             icon: { $ref: "#/$defs/AssetRef" }
         - additionalProperties: false
@@ -3363,7 +3393,8 @@ schema:
       items: { $ref: "telo:Ui/NavigationItem" }
 ---
 # One entry of a navigation tree, tagged on `type`: a page the application
-# serves, a link to any destination, or a group of entries nested to any depth.
+# serves, a link to any destination, a group of entries nested to any depth, or
+# the menu of another router.
 kind: Telo.JsonSchema
 metadata: { name: NavigationItem }
 schema:
@@ -3375,7 +3406,7 @@ schema:
         type: { const: page }
         page:
           title: Page
-          description: The page the entry leads to, one the application lists in its pages.
+          description: The page the entry leads to, one a router of the application holds.
           x-telo-ref: { kind: Self.Page, use: schema }
         text:
           title: Text
@@ -3426,6 +3457,27 @@ schema:
         when:
           title: When
           description: Whether the group is delivered, per request.
+          type: boolean
+          default: true
+    - additionalProperties: false
+      required: [type, text, router]
+      properties:
+        type: { const: menu }
+        text:
+          title: Text
+          description: What the entry's button says. It only opens the menu.
+          $ref: "telo://manifest#/$defs/Text"
+          x-telo-text-values: {}
+        router:
+          title: Router
+          description: >-
+            The router whose `navigation` the menu draws. It needs no page of
+            its own at `/`.
+          x-telo-ref: { kind: Self.Router, use: schema }
+        icon: { $ref: "#/$defs/Icon" }
+        when:
+          title: When
+          description: Whether the menu is delivered, per request.
           type: boolean
           default: true
   $defs:
@@ -4684,7 +4736,7 @@ schema:
   properties:
     page:
       title: Page
-      description: The page opened, one the application lists in its pages.
+      description: The page opened, one a router of the application holds.
       x-telo-ref: { kind: Self.Page, use: schema }
     pathParams:
       title: Path parameters
@@ -4720,8 +4772,7 @@ metadata:
     One screen of a web application at its own address: a tree of layout,
     text, data grids, forms, custom components and chrome such as navigation
     bars, whose parts can be shown per request by a header such as a role or a
-    tenant. Listed by an application to route to it and named in its
-    navigation menus.
+    tenant. Held by a router to serve it and named in navigation menus.
 extends: Telo.Component
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#PageController]
 inputType:
@@ -4764,7 +4815,7 @@ schema:
     path:
       title: Path
       description: >-
-        The page's address under the application's mount: `/` followed by
+        The page's address relative to the router holding it: `/` followed by
         anything but `/` or `\`, holding no control character, and not under
         `/_telo`. A segment written exactly `{name}` is a variable matching one
         non-empty segment, read as `params.<name>`; a brace anywhere else, or a
@@ -4943,6 +4994,14 @@ schema:
         names a page with a variable in its path, which a navigation entry
         cannot fill. Reach the page with a link whose pathParams fill it, or
         remove the entry.
+    - resolve: ["/navigation/items(/*/items)*/*/router"]
+      in: /navigation/items(/*/items)*
+      kinds: { pageRouter: Self.PageRouter }
+      condition: !cel "this.type != 'menu' || !satisfies(this.router, kinds.pageRouter) || has(this.router.navigation)"
+      code: UI_ROUTER_NAVIGATION_MISSING
+      message: >-
+        names a router that offers no navigation, so the menu is empty. Give
+        the router a navigation, or link to one of its pages.
 ---
 kind: Telo.Definition
 metadata:
@@ -5134,25 +5193,233 @@ schema:
         names a compact surface that declares a compact surface of its own.
         Only one level applies: remove `compact` from it.
 ---
-# One `pages` entry of an application drawing its page in a layout other than
-# the application's; `layout: { kind: Ui.PageLayout }` draws it bare.
-kind: Telo.JsonSchema
-metadata: { name: PageRoute }
+# Anything holding pages an application can serve or another router can mount.
+# Called once at start with no request, and again with the request by a menu
+# entry naming it.
+kind: Telo.Abstract
+metadata:
+  name: Router
+  description: >-
+    A set of web pages an application serves or another set mounts under a
+    prefix, such as a whole feature of a library with its own screens, menu and
+    chrome. Answers the pages it holds, the sets it mounts, the layout drawn
+    around them and, for a request, the navigation entries it offers.
+extends: Telo.Component
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      request:
+        title: Request
+        description: The request a menu is drawn for; absent where the application asks for the pages at start.
+        type: object
+        additionalProperties: false
+        required: [headers]
+        properties:
+          headers: { type: object, additionalProperties: { type: string } }
+          ip: { type: string }
+          lang: { type: string, description: The language negotiated for the request. }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [pages, mounts, assets]
+    properties:
+      pages:
+        type: array
+        items: { x-telo-ref: { kind: Self.Page, use: [call, dependency] } }
+      mounts:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [path, router]
+          properties:
+            path:
+              $ref: "telo://Self/AppRelativeReference"
+              pattern: "^(/|(/[^/{}]+)+)$"
+              not: { pattern: "^/_telo(/|$)" }
+            router: { x-telo-ref: { kind: Self.Router, use: [call, dependency] } }
+      layout: { x-telo-ref: { kind: Self.PageLayout, use: [call, dependency] } }
+      # The entries delivered for the request; absent for a call carrying none or a router offering no menu.
+      navigation:
+        type: object
+        additionalProperties: false
+        required: [items]
+        properties: { items: { type: array, items: { $ref: "#/$defs/Offer" } } }
+      assets:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [digest, name, file, mediaType]
+          properties:
+            digest: { type: string, pattern: "^[0-9a-f]{64}$" }
+            name: { type: string }
+            file: { x-telo-type: Telo.HostPath }
+            mediaType: { type: string }
+    $defs:
+      # An entry as a router offers it: a delivered entry, or a menu naming the router it draws.
+      Offer:
+        anyOf:
+          - type: object
+            additionalProperties: false
+            required: [type, key, path, text]
+            properties:
+              type: { const: page }
+              key: { type: string }
+              path: { type: string }
+              text: { $ref: "telo:Ui/SpecNode#/$defs/Text" }
+              icon: { $ref: "telo:Ui/SpecNode#/$defs/AssetRef" }
+          - type: object
+            additionalProperties: false
+            required: [type, key, declaration, text]
+            properties:
+              type: { const: page }
+              key: { type: string }
+              declaration: { type: string, minLength: 1 }
+              name: { type: string }
+              text: { $ref: "telo:Ui/SpecNode#/$defs/Text" }
+              icon: { $ref: "telo:Ui/SpecNode#/$defs/AssetRef" }
+          - type: object
+            additionalProperties: false
+            required: [type, key, to, text]
+            properties:
+              type: { const: link }
+              key: { type: string }
+              to: { $ref: "telo:Ui/DestinationSpec" }
+              text: { $ref: "telo:Ui/SpecNode#/$defs/Text" }
+              icon: { $ref: "telo:Ui/SpecNode#/$defs/AssetRef" }
+          - type: object
+            additionalProperties: false
+            required: [type, key, text, items]
+            properties:
+              type: { const: group }
+              key: { type: string }
+              text: { $ref: "telo:Ui/SpecNode#/$defs/Text" }
+              items: { type: array, items: { $ref: "#/$defs/Offer" } }
+              icon: { $ref: "telo:Ui/SpecNode#/$defs/AssetRef" }
+          - type: object
+            additionalProperties: false
+            required: [type, key, text, router]
+            properties:
+              type: { const: menu }
+              key: { type: string }
+              text: { $ref: "telo:Ui/SpecNode#/$defs/Text" }
+              router: { x-telo-ref: { kind: Self.Router, use: [call, dependency] } }
+              icon: { $ref: "telo:Ui/SpecNode#/$defs/AssetRef" }
+---
+kind: Telo.Definition
+metadata:
+  name: PageRouter
+  description: >-
+    The pages of a web application or one of its features, each at its own
+    address relative to the router, with other routers mounted under a prefix,
+    one layout drawn around everything in it and a menu other navigation can
+    open. Pages are listed here, not discovered from files.
+extends: Self.Router
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#PageRouterController]
 schema:
-  title: Page route
-  description: A page an application routes to, drawn in a layout of its own instead of the application's.
   type: object
   additionalProperties: false
-  required: [page, layout]
+  anyOf: [{ required: [pages] }, { required: [mounts] }]
   properties:
-    page:
-      title: Page
-      description: The page routed to.
-      x-telo-ref: { kind: Self.Page, use: [call, dependency] }
+    pages:
+      title: Pages
+      description: >-
+        The pages, written in place or named by reference, each served at its
+        own `path` under this router's prefix.
+      type: array
+      minItems: 1
+      items: { x-telo-ref: { kind: Self.Page, use: [call, dependency] } }
+    mounts:
+      title: Mounts
+      description: >-
+        Other routers placed under a prefix, which every address of theirs
+        takes. A router mounted at `/` adds nothing to its pages' addresses.
+      type: array
+      minItems: 1
+      items:
+        type: object
+        additionalProperties: false
+        required: [path, router]
+        properties:
+          path:
+            title: Path
+            description: >-
+              The literal prefix: `/` or segments with no braces and no
+              trailing slash, not under `/_telo`.
+            $ref: "telo://Self/AppRelativeReference"
+            pattern: "^(/|(/[^/{}]+)+)$"
+            not: { pattern: "^/_telo(/|$)" }
+          router:
+            title: Router
+            description: The router mounted.
+            x-telo-ref: { kind: Self.Router, use: [call, dependency] }
     layout:
       title: Layout
-      description: The layout the page is drawn in. One with nothing written draws the page with no chrome.
+      description: >-
+        The chrome drawn around everything in this router, inside the layouts
+        of the routers mounting it. Omitted, nothing is drawn around its pages.
       x-telo-ref: { kind: Self.PageLayout, use: [call, dependency] }
+    navigation:
+      title: Navigation
+      description: >-
+        The menu a `type: menu` entry naming this router draws. Each entry's
+        `when:` reads `request`, never null.
+      $ref: "telo://Self/Navigation"
+      x-telo-context:
+        type: object
+        properties:
+          request:
+            x-telo-context-eval: runtime
+            type: object
+            properties:
+              headers: { type: object, additionalProperties: { type: string } }
+              ip: { type: string }
+              lang: { type: string, description: The language negotiated for the request. }
+              timeZone: { type: string, format: time-zone, description: The time zone resolved for the request. }
+  x-telo-resource-rules:
+    # A variable's name decides no route: `{id}` and `{key}` match the same segments.
+    # Another router kind's `pages` is a field of its own, which says nothing of where its pages stand.
+    - resolve: [/pages, /mounts/*/router/pages]
+      kinds: { pageRouter: Self.PageRouter }
+      condition: !cel >-
+        cel.bind(own, !has(self.pages) ? [] : self.pages.filter(p, has(p.path)).map(p, regexReplace(p.path == '/' ? '' : p.path, '[{][^/]*[}]', '{}')),
+        cel.bind(mounted, !has(self.mounts) ? [] : flatten(self.mounts.map(m, !satisfies(m.router, kinds.pageRouter) || !has(m.router.pages) || type(m.router.pages) != list ? [] : m.router.pages.filter(p, has(p.path)).map(p,
+        regexReplace((m.path == '/' ? '' : m.path) + (p.path == '/' ? '' : p.path), '[{][^/]*[}]', '{}')))),
+        size(distinct(own + mounted)) == size(own + mounted)))
+      code: UI_PAGE_PATH_DUPLICATE
+      message: >-
+        holds two pages at one address, or at addresses differing only in the
+        names of their variables, the pages of the routers it mounts included.
+        Give each page an address of its own.
+    - resolve: ["/navigation/items(/*/items)*/*/router"]
+      in: /navigation/items(/*/items)*
+      kinds: { pageRouter: Self.PageRouter }
+      condition: !cel "this.type != 'menu' || !satisfies(this.router, kinds.pageRouter) || has(this.router.navigation)"
+      code: UI_ROUTER_NAVIGATION_MISSING
+      message: >-
+        names a router that offers no navigation, so the menu is empty. Give
+        the router a navigation, or link to one of its pages.
+    - resolve: ["/navigation/items(/*/items)*/*/page"]
+      in: /navigation/items(/*/items)*
+      condition: !cel "this.type != 'page' || has(this.text) || !has(this.page.path) || has(this.page.title)"
+      code: UI_NAVIGATION_PAGE_UNTITLED
+      message: >-
+        names a page with no title and gives no text of its own, so it has no
+        label. Write the entry's text, or give the page a title.
+    - resolve: ["/navigation/items(/*/items)*/*/page"]
+      in: /navigation/items(/*/items)*
+      condition: !cel "this.type != 'page' || !has(this.page.path) || !this.page.path.contains('{')"
+      code: UI_NAVIGATION_PAGE_HAS_PARAMETERS
+      message: >-
+        names a page with a variable in its path, which a navigation entry
+        cannot fill. Reach the page with a link whose pathParams fill it, or
+        remove the entry.
 ---
 # What a renderer receives of one query, every member present: `id` the
 # declaration's identity, so every node drawing it shares one read; `method`

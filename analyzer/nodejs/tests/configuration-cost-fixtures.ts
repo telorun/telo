@@ -2714,6 +2714,124 @@ export function drawnOutOrder(): string {
 }
 
 /**
+ * Declarations named inline that join the scope beside a member a choice may
+ * leave out: one a member holds, whose title a choice gives, and one a choice
+ * puts in the region, refused where its title is no text.
+ */
+export function scopedInlineNames(): string {
+  return [
+    "kind: Telo.Application",
+    "metadata: { name: ScopedNames }",
+    "variables:",
+    ...flags(2),
+    "targets:",
+    "  - !ref holder",
+    "---",
+    "kind: Telo.Definition",
+    "metadata: { name: Box }",
+    "extends: Telo.Task",
+    "controllers: ['pkg:telo/local/js?path=./box.mjs#Box']",
+    "schema:",
+    "  type: object",
+    "  properties:",
+    "    title: { type: string }",
+    "    held: { x-telo-ref: { kind: Self.Box, use: dependency } }",
+    "---",
+    "kind: Telo.Sequence",
+    "metadata: { name: holder }",
+    "with:",
+    "  - kind: Self.Box",
+    "    metadata: { name: kept }",
+    "    held:",
+    "      kind: Self.Box",
+    "      metadata: { name: deep }",
+    `      title: !if { if: !cel "variables.flag2", then: long, else: short }`,
+    "  - !if",
+    "    metadata: { name: optional }",
+    `    if: !cel "variables.flag1"`,
+    "    then: { kind: Self.Box }",
+    "targets:",
+    "  - !if",
+    `    if: !cel "variables.flag2"`,
+    "    then:",
+    "      kind: Self.Box",
+    "      metadata: { name: started }",
+    "      title: 3",
+    "  - !ref kept",
+    "steps:",
+    "  - { name: idle, value: 0 }",
+  ].join("\n");
+}
+
+/**
+ * References to scope members, in every place a scope stands: a sequence of its
+ * own and one a step holds unnamed, its `with:` written, chosen, or left out by
+ * a choice. Each region holds a `!ref` to a member, a declaration named there
+ * and one unnamed reading a member. A sequence of its own is refused too: a
+ * member whose kind a flag gives where it is a crate, one left out, a title
+ * that is no text, and a name nothing declares.
+ */
+export function scopedReferences(): string {
+  const member = (kind: string) => `{ kind: Self.${kind}, metadata: { name: kept } }`;
+  const scopes = (other: string) => ({
+    written: `[${member("Box")}]`,
+    chosen: `!if { if: !cel "variables.flag1", then: [${member("Box")}, { kind: Self.Box, metadata: { name: more } }], else: [${member(other)}] }`,
+    dropped: `!if { if: !cel "variables.flag2", then: [${member("Box")}] }`,
+  });
+  const body = (scope: string, named: string, indent: string, refused: readonly string[] = []) =>
+    [
+      `with: ${scope}`,
+      "targets:",
+      "  - !ref kept",
+      `  - { kind: Self.Box, metadata: { name: ${named} }, held: !ref kept }`,
+      `  - { kind: Self.Box, held: !ref ${named} }`,
+      ...refused,
+      "steps:",
+      "  - { name: idle, value: 0 }",
+    ].map((line) => `${indent}${line}`);
+  return [
+    "kind: Telo.Application",
+    "metadata: { name: ScopedReferences }",
+    "variables:",
+    ...flags(2),
+    "targets:",
+    "  - !ref holder",
+    "---",
+    "kind: Telo.Definition",
+    "metadata: { name: Box }",
+    "extends: Telo.Task",
+    "controllers: ['pkg:telo/local/js?path=./box.mjs#Box']",
+    "schema:",
+    "  type: object",
+    "  properties:",
+    "    title: { type: string }",
+    "    held: { x-telo-ref: { kind: Self.Box, use: dependency } }",
+    "---",
+    "kind: Telo.Definition",
+    "metadata: { name: Crate }",
+    "extends: Telo.Task",
+    "controllers: ['pkg:telo/local/js?path=./box.mjs#Crate']",
+    "schema: { type: object }",
+    ...Object.entries(scopes("Crate")).flatMap(([name, scope]) => [
+      "---",
+      "kind: Telo.Sequence",
+      `metadata: { name: ${name} }`,
+      ...body(scope, "started", "", ["  - { kind: Self.Box, metadata: { name: lost }, held: !ref missing, title: 3 }"]),
+    ]),
+    "---",
+    "kind: Telo.Sequence",
+    "metadata: { name: holder }",
+    "steps:",
+    ...Object.entries(scopes("Box")).flatMap(([name, scope]) => [
+      `  - name: ${name}Step`,
+      "    invoke:",
+      "      kind: Telo.Sequence",
+      ...body(scope, "begun", "      "),
+    ]),
+  ].join("\n");
+}
+
+/**
  * A step a flag declares, then a step whose `invoke:` is an inline sequence —
  * with or without a leading step — holding the places a relation reader
  * declares: a call input against its type, the same under an inner flag, and

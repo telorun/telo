@@ -47,6 +47,9 @@ export type CompletionCtx =
        *  use `refKind` (from the sibling `kind:` line) to filter the in-doc
        *  resource list to matching candidates. */
       type: "ref-name";
+      docIndex: number;
+      /** The cursor, in document offsets: which nested declarations are in scope. */
+      offset: number;
       docKind: string;
       /** YAML path to the parent slot (e.g. `["connection"]`). The schema
        *  at this path declares the `x-telo-ref` constraint. */
@@ -457,6 +460,18 @@ export function detectContext(
     const parentPath = resolved.path.slice(0, -1);
     const prefix = resolved.prefix ?? "";
 
+    if (tag?.text === "!ref" && docKind) {
+      return {
+        type: "ref-name",
+        docIndex: resolved.docIndex,
+        offset: resolved.offset,
+        docKind: resolved.resourceKind ?? docKind,
+        yamlPath: resolved.path.slice(resolved.resourceDepth ?? 0),
+        prefix,
+        replaceRange,
+      };
+    }
+
     if (key === "kind") {
       const container = resolved.container ? { container: resolved.container } : {};
       if (parentPath.length === 0) return { type: "kind", replaceRange, ...container };
@@ -470,6 +485,8 @@ export function detectContext(
     if (key === "name" && docKind) {
       return {
         type: "ref-name",
+        docIndex: resolved.docIndex,
+        offset: resolved.offset,
         docKind,
         yamlPath: parentPath,
         refKind: resolved.siblingKind,

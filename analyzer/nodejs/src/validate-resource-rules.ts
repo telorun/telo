@@ -755,8 +755,9 @@ function coDeclaredBinding(
  * cel-js, which is what lets a rule correlate an element against the whole
  * (`c in self.columns`) with no path language — `coReferrers`, with
  * `coReferrers:`, the other resources the rule judges sharing `self`'s target,
- * and `coDeclared`, with `coDeclared: true`, the other resources of `self`'s
- * module the rule judges.
+ * `coDeclared`, with `coDeclared: true`, the other resources of `self`'s
+ * module the rule judges, and `walked`, with `reachable:`, whether the walk
+ * enters the declaration `this` is.
  */
 export function evaluateResourceRules(
   manifest: ResourceManifest,
@@ -793,7 +794,7 @@ export function evaluateResourceRules(
   const findings: ResourceRuleFinding[] = [];
 
   for (const rule of rules) {
-    const bound = resolvedRuleView(manifest, rule.resolve, binder, kind);
+    const bound = resolvedRuleView(manifest, rule.resolve, binder, kind, rule.kinds !== undefined);
     if (!bound.ok) {
       findings.push({ kind: "unbound", rule, failure: bound.failure });
       continue;
@@ -818,7 +819,7 @@ export function evaluateResourceRules(
       bindings.coDeclared = co.value;
     }
     if (rule.kinds) bindings.kinds = rule.kinds;
-    let subjects: (RuleSubject & { reached?: ReachedAt })[] | undefined;
+    let subjects: (RuleSubject & { reached?: ReachedAt; walked?: boolean })[] | undefined;
     if (rule.reachable !== undefined) {
       // Every reference of the kind the walk reaches, `this` the declaration it names.
       const walk = binder
@@ -836,6 +837,7 @@ export function evaluateResourceRules(
       subjects = walk.references.map((reference) => ({
         path: reference.anchor.path,
         value: reference.value,
+        walked: reference.walked,
         reached: { anchor: reference.anchor, ...(reference.reach ? { reach: reference.reach } : {}) },
       }));
     } else {
@@ -901,6 +903,7 @@ export function evaluateResourceRules(
       const scope = {
         ...activation,
         ...bindings,
+        ...(subject.walked === undefined ? {} : { walked: subject.walked }),
         ...(functions ? { [MODULE_CALL_DISPATCH_KEY]: functions } : {}),
       };
       let held: unknown;
@@ -963,6 +966,8 @@ export function resolvedRuleView(
   resolve: readonly string[] | undefined,
   binder: PeerBinder | undefined,
   kind: string,
+  /** Whether the rule asks what kind it reached (`kinds:`). */
+  asksKind: boolean,
 ): { ok: true; self: Record<string, unknown> } | { ok: false; failure: PeerBindingFailure } {
   let self = (binder?.view(manifest) ?? manifest) as unknown as Record<string, unknown>;
   const written = self;
@@ -970,7 +975,7 @@ export function resolvedRuleView(
     if (!binder) return { ok: false, failure: { reason: "unknown-shape", at: pointer } };
     // A pointer may continue past a reference into what it names, a hop at a
     // time, and range over a collection with `*`.
-    const resolved = binder.resolveAlong(manifest, kind, self, pointer);
+    const resolved = binder.resolveAlong(manifest, kind, self, pointer, asksKind);
     if (!resolved.ok) return resolved;
     self = resolved.view;
   }

@@ -2,7 +2,8 @@ import type { Binding } from "./row-binding.js";
 
 /** An address or request target as a renderer receives it, every member present. */
 export interface AddressSpec {
-  path: Binding;
+  /** A link by reference holds its declaration until the application delivers the document; a renderer receives a binding. */
+  path: Binding | { declaration: string; name?: string; of?: "page" | "router" };
   pathParams: Record<string, Binding>;
   queryParams: Record<string, Binding>;
 }
@@ -108,6 +109,7 @@ function readMember(read: (binding: Binding) => unknown, binding: Binding, param
 export function expandAddress(address: AddressSpec, read: (binding: Binding) => unknown): string {
   const path = address.path;
   let text: string;
+  if ("declaration" in path) throw new AddressUnresolvedError("path", "the address names a declaration the application has not delivered");
   if ("value" in path) {
     if (typeof path.value !== "string") throw new AddressUnresolvedError("path", "the path is not text");
     const params: Record<string, unknown> = {};

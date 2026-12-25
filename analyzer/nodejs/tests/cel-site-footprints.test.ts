@@ -626,10 +626,15 @@ describe("the per-site model's boundary", () => {
       // The passes over a module's whole population of declarations: import aliases
       // a kind's contexts shadow, and export entries naming nothing.
       "module-population-findings.ts",
+      // Named inline declarations drawn into the union, each held where its
+      // slot is reached.
+      "named-inline-declarations.ts",
       // The one reader of named shapes: classes, reach and stand-ins.
       "named-shape-reader.ts",
       // The need table over every configuration: a pass carrying conditions.
       "need-table-findings.ts",
+      // What is written beneath a declaration, under the options on the way.
+      "nested-declarations.ts",
       // Status reads nothing starts, over every configuration: a pass carrying
       // conditions.
       "observed-state-never-run-findings.ts",

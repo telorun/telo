@@ -12,8 +12,8 @@ import { openedLocation, OpenedPageSurface, useOpenedPage, type SearchedDocument
 import { MutationRunner, MutationRunnerContext } from "./mutation-call.js";
 import { FileDrops, FileDropsContext } from "./file-drops.js";
 import { FormRecords, FormRecordsContext } from "./form-records.js";
-import { fetchDocument, fetchNotFound, type PageDocument } from "./page-documents.js";
-import { LayoutFrame, type LayoutDocument } from "./layout.js";
+import { fetchDocument, fetchNotFound, type NotFoundAnswer, type PageDocument } from "./page-documents.js";
+import { LayoutFrames, type LayoutDocument } from "./layout.js";
 import { documentAt, pageLocationsUrl } from "./document-locations.js";
 import { queryRoot } from "./query-root.js";
 import { documentRoots } from "./scope.js";
@@ -34,11 +34,9 @@ interface AppDocument {
   lang?: string;
   /** The time zone the server resolved for the request: the one every time is drawn in unless it names its own. */
   timeZone: string;
-  /** Every page the application serves, by its declared path: what a move within it may reach,
-   *  and the id of the layout it is drawn in (none: drawn bare). */
-  pages: { path: string; title?: TranslatedText; layout?: string }[];
-  /** The id of the default layout, which an unknown path is drawn in. */
-  layout?: string;
+  /** Every page the application serves, by its full address: what a move within it may reach,
+   *  and the ids of the layouts it is drawn in, outermost first (none: drawn bare). */
+  pages: { path: string; title?: TranslatedText; layouts: string[] }[];
   /** The keyed texts in the request's language, and the set the renderer's own are drawn from. */
   texts: Texts;
   stylesheets: string[];
@@ -141,15 +139,18 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
   // worse than the shell's spinner, which shows while the root is empty.
   const [styled, setStyled] = useState(false);
   const held = useRef<{ app?: AppDocument; page?: PageDocument; layouts: Map<string, LayoutDocument> }>({ layouts: new Map() });
+  const drawnLayouts = useRef<string[]>([]);
   const [layouts, setLayouts] = useState<ReadonlyMap<string, LayoutDocument>>(new Map());
   // What an undeclared path was answered with; `children` is absent when the server sent none.
-  const [missing, setMissing] = useState<{ path: string; children?: SpecNode[] }>();
+  const [missing, setMissing] = useState<{ path: string } & NotFoundAnswer>();
   const path = host.location.path;
   // The page the address opens, and the variables it fills.
   const matched = useMemo(() => (app ? matchPage(app.pages.map((candidate) => candidate.path), path) : undefined), [app, path]);
   const declared = matched && app?.pages.find((candidate) => candidate.path === matched.path);
-  // A page names its layout; an undeclared path is drawn in the default one.
-  const layoutId = app === undefined ? undefined : declared ? declared.layout : app.layout;
+  const absent = !declared && missing?.path === path ? missing : undefined;
+  // A page names its layouts; an undeclared path is drawn in the ones the 404 answer names.
+  const layoutIds = app === undefined ? undefined : declared ? declared.layouts : absent?.layouts;
+  const layoutKey = layoutIds?.join("\u0000");
 
   const accept = <T extends { bundle: string }>(document: T): T | undefined => {
     if (document.bundle === bundle) return document;
@@ -242,9 +243,9 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
     let current = true;
     if (!declared) {
       fetchNotFound(host, `${prefix}/_telo/ui/page?path=${encodeURIComponent(path)}`).then(
-        (children) => {
+        (answer) => {
           if (!current) return;
-          setMissing({ path, children });
+          setMissing({ path, ...answer });
           setFailure(undefined);
         },
         (error) => current && setFailure(errorSpec(error, "ERR_UI_REQUEST_FAILED")),
@@ -270,26 +271,28 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
     };
   }, [prefix, app !== undefined, declared?.path, declared ? undefined : path, refreshes]);
 
-  // The layout is revalidated with each page document, and whenever the stream reconnects:
-  // a 304 keeps it, a new digest redraws it in place.
+  // Every layout of the page is revalidated with each page document, and whenever the stream
+  // reconnects: a 304 keeps it, a new digest redraws that layout alone in place.
   useEffect(() => {
-    if (layoutId === undefined) return;
+    if (layoutIds === undefined) return;
     let current = true;
-    const holding = held.current.layouts.get(layoutId);
-    fetchDocument(host, `${prefix}/_telo/ui/layout?id=${encodeURIComponent(layoutId)}`, holding).then(
-      (fetched) => {
-        const accepted = accept(fetched);
-        if (!current || !accepted) return;
-        if (accepted === holding) return;
-        held.current.layouts.set(layoutId, accepted);
-        setLayouts(new Map(held.current.layouts));
-      },
-      (error) => current && setFailure(errorSpec(error, "ERR_UI_REQUEST_FAILED")),
-    );
+    for (const id of layoutIds) {
+      const holding = held.current.layouts.get(id);
+      fetchDocument(host, `${prefix}/_telo/ui/layout?id=${encodeURIComponent(id)}`, holding).then(
+        (fetched) => {
+          const accepted = accept(fetched);
+          if (!current || !accepted) return;
+          if (accepted === holding) return;
+          held.current.layouts.set(id, accepted);
+          setLayouts(new Map(held.current.layouts));
+        },
+        (error) => current && setFailure(errorSpec(error, "ERR_UI_REQUEST_FAILED")),
+      );
+    }
     return () => {
       current = false;
     };
-  }, [prefix, layoutId, declared?.path, declared ? undefined : path, refreshes]);
+  }, [prefix, layoutKey, declared?.path, declared ? undefined : path, refreshes]);
 
   const sets = JSON.stringify(app?.controls.sets ?? null);
   useEffect(() => {
@@ -326,8 +329,8 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
   // One document per held page document: its failures are logged once, against the locations of what was served.
   const pageDocument = useMemo(() => documentAt(host, pageLocationsUrl(prefix, path)), [shown ?? missing, prefix, path]);
   const pageRoots = useMemo(
-    () => documentRoots(pageDocument, { query: queryRoot(shown?.query, host.location.search), params: matched?.params ?? {} }),
-    [shown?.query, host.location.search, paramsKey, pageDocument],
+    () => documentRoots(pageDocument, { query: queryRoot((shown ?? absent)?.query, host.location.search), params: matched?.params ?? {} }),
+    [(shown ?? absent)?.query, host.location.search, paramsKey, pageDocument],
   );
   // Another value of a variable is another record: the page is drawn afresh.
   const drawing = `${declared?.path ?? ""}\u0000${paramsKey}`;
@@ -335,13 +338,17 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
   const runner = useMemo(() => new MutationRunner(store.order), [path, store]);
   // The page's forms: the settled record each holds, which a query or listing naming it reads.
   const forms = useMemo(() => new FormRecords(), [drawing]);
-  const layout = layoutId === undefined ? undefined : layouts.get(layoutId);
-  const arranged = layoutId === undefined || layout !== undefined;
-  const absent = !declared && missing?.path === path ? missing : undefined;
+  // A page is drawn once all its layouts are in, so no chrome flashes in from the outside.
+  const arranged = layoutIds !== undefined && layoutIds.every((id) => layouts.has(id));
+  // While they load, what the last page drew stays as far as the new one shares it: those layouts stay mounted, none is drawn from the outside.
+  // An undeclared path awaiting its 404 answer keeps what is drawn.
+  const ids = layoutIds ?? drawnLayouts.current;
+  if (arranged) drawnLayouts.current = ids;
+  const framed = arranged || layoutIds === undefined ? ids : ids.slice(0, sharedPrefix(ids, drawnLayouts.current));
+  const frames = useMemo(() => framed.flatMap((id) => layouts.get(id) ?? []), [framed.join("\u0000"), layouts]);
   const state = failure ? "error" : !app ? "loading" : !declared ? (absent ? "empty" : "loading") : shown ? "idle" : "loading";
-  // The last page delivered keeps its width while the next one loads; a path no
-  // page declares has none, whichever page came before it.
-  const width = declared ? (shown ?? held.current.page)?.width : undefined;
+  // The last page delivered keeps its width while the next one loads; an undeclared path takes the 404 answer's.
+  const width = declared ? (shown ?? held.current.page)?.width : absent?.width;
   // A page fills while one of its own nodes does.
   const fill = !failure && shown?.children.some((child: SpecNode) => child.fill === true) ? "true" : undefined;
   // What a page key's surface is looked for in, once the route's documents are in: the page's nodes, then its layout's regions.
@@ -353,9 +360,9 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
         ? undefined
         : [
             { nodes: routeNodes, roots: pageRoots },
-            ...(layout === undefined ? [] : [layout.header, layout.aside, layout.footer].map((nodes) => ({ nodes, roots: layoutRoots }))),
+            ...frames.flatMap((layout) => [layout.header, layout.aside, layout.footer].map((nodes) => ({ nodes, roots: layoutRoots }))),
           ],
-    [routeNodes, layout, pageRoots, layoutRoots],
+    [routeNodes, frames, pageRoots, layoutRoots],
   );
   const untitled = app === undefined ? "" : formatText(app.texts, app.title, {});
   const pages = useOpenedPage({ store, location: host.location, documents, untitled, texts: app?.texts ?? NO_TEXTS });
@@ -373,7 +380,7 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
       <RendererContext.Provider value={base}>
       <ViewerContext.Provider value={viewer}>
       <PageHostContext.Provider value={pages.outside}>
-        <LayoutFrame key={layoutId ?? ""} layout={layout} compact={compact} fill={fill} onClick={followAnchor}>
+        <LayoutFrames layouts={frames} compact={compact} fill={fill} onClick={followAnchor}>
           <main data-telo-part="main" data-fill={fill}>
             <div data-telo-part="page" data-state={state} data-width={width} data-fill={fill}>
               {failure ? (
@@ -410,7 +417,7 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
               )}
             </div>
           </main>
-        </LayoutFrame>
+        </LayoutFrames>
         {pages.opened && app && (
           <OpenedPageSurface opened={pages.opened} fallback={app.fallbackSurface} pages={app.pages} inside={pages.inside} accept={accept} refreshes={refreshes} onClose={pages.close} closeOf={pages.closeOf} />
         )}
@@ -433,6 +440,13 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
     </TextsContext.Provider>
     </FileDropsContext.Provider>
   );
+}
+
+/** How many layouts two lists share from the outermost in. */
+function sharedPrefix(a: readonly string[], b: readonly string[]): number {
+  let length = 0;
+  while (length < a.length && a[length] === b[length]) length++;
+  return length;
 }
 
 function useEnvironment(

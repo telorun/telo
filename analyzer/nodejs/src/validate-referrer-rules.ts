@@ -649,12 +649,12 @@ export function evaluateReferrerRuleAt(
     context.peerBinder?.view(declaration) ?? declaration;
   // `self` with the declarations its own `resolveSelf:` slots name.
   const selfView = rule.resolveSelf
-    ? resolvedRuleView(manifest, rule.resolveSelf, context.peerBinder, manifest.kind)
+    ? resolvedRuleView(manifest, rule.resolveSelf, context.peerBinder, manifest.kind, rule.kinds !== undefined)
     : ({ ok: true, self: view(manifest) as unknown as Record<string, unknown> } as const);
   // The declarations the referrer's `resolve:` slots name, in place of the
   // references — through the binder every rule family shares.
   const referrerView = rule.resolve
-    ? resolvedRuleView(referrer.manifest, rule.resolve, context.peerBinder, referrer.kind)
+    ? resolvedRuleView(referrer.manifest, rule.resolve, context.peerBinder, referrer.kind, rule.kinds !== undefined)
     : { ok: true as const, self: view(referrer.manifest) as unknown as Record<string, unknown> };
   if (!referrerView.ok) return [{ kind: "unbound", rule, referrer, failure: referrerView.failure }];
   if (!selfView.ok) return [{ kind: "unbound", rule, referrer, failure: selfView.failure }];

@@ -1437,10 +1437,13 @@ export function buildModuleGraph(
   // needs is built once rather than re-scanned per edge.
   const rowsByOwner = rowsByOwnerOf(rowIdByPath);
 
+  /** A reference reaches a declaration written inline at a site by the name its
+   *  author wrote on it alone. */
+  const isNameable = (node: GraphNode): boolean => !writtenInline.has(node.id) || node.name !== "";
+
   const byQualifiedName = new Map<string, string>();
   for (const node of nodes) {
-    // A declaration written inline at a site has no name a reference reaches.
-    if (!node.module || writtenInline.has(node.id)) continue;
+    if (!node.module || !isNameable(node)) continue;
     for (const alias of deps.aliasesForModule(node.module)) {
       const key = `${alias}.${node.name}`;
       if (!byQualifiedName.has(key)) byQualifiedName.set(key, node.id);
@@ -1531,14 +1534,33 @@ export function buildModuleGraph(
     addresses.set(id, address);
     return address;
   };
-  const declaringSite = (node: GraphNode): ScopeSite | undefined =>
-    node.ownership === "scoped" && node.owner !== undefined
-      ? { holder: addressOfNode(node.owner), field: node.ownerSite ?? "" }
+  /** One written inline is declared where the box holding it is. */
+  const declaringBox = (node: GraphNode): GraphNode => {
+    const written = writtenInline.get(node.id);
+    return written ? byId.get(written.box)! : node;
+  };
+  const declaringSite = (node: GraphNode): ScopeSite | undefined => {
+    const box = declaringBox(node);
+    return box.ownership === "scoped" && box.owner !== undefined
+      ? { holder: addressOfNode(box.owner), field: box.ownerSite ?? "" }
       : undefined;
+  };
   const names = new ScopedNameResolver(
-    nodes.filter((node) => !node.root && !writtenInline.has(node.id)),
+    nodes.filter((node) => !node.root && isNameable(node)),
     { nameOf: (node) => node.name, moduleOf: (node) => node.module, scopeOf: declaringSite },
   );
+  /** Each scope member's node, by its scope — the box declaring it, then the
+   *  field — and its name. */
+  const membersByScope = new Map<string, Map<string, string>>();
+  const scopeKey = (owner: string, field: string): string => `${owner}\0${field}`;
+  for (const node of nodes) {
+    const box = declaringBox(node);
+    if (box.ownership !== "scoped" || box.owner === undefined || box.ownerSite === undefined) continue;
+    const key = scopeKey(box.owner, box.ownerSite);
+    const members = membersByScope.get(key) ?? new Map<string, string>();
+    if (!members.has(node.name)) members.set(node.name, node.id);
+    membersByScope.set(key, members);
+  }
   const scopesOf = (id: string): { field: string; regions: readonly (readonly string[])[] }[] =>
     [...(scopeRegionsByOwner.get(id) ?? [])].map(([field, regions]) => ({ field, regions }));
   const keysOf = (path: string): string[] => path.split(/[.[\]]/).filter((key) => key !== "");
@@ -1564,11 +1586,15 @@ export function buildModuleGraph(
     let holder = scopes.length > 0 ? holders.get(manifest) : undefined;
     if (scopes.length > 0 && !holder) holders.set(manifest, (holder = deps.celScopeHolder(manifest)));
     const scope = holder ? celScopeAt(holder, scopes, path) : undefined;
-    const member = scope
-      ? scopedByOwner.get(from.id)?.get(scope.field)?.find((id) => byId.get(id)?.name === name)
-      : undefined;
+    const member = scope ? membersByScope.get(scopeKey(from.id, scope.field))?.get(name) : undefined;
     return member ?? names.resolve(name, from.module)?.id;
   };
+  // The call graph holds no node for a declaration written inline at a site.
+  for (const edge of edges) {
+    if (edge.to !== undefined || edge.call !== undefined) continue;
+    const to = resolveName(edge.toName, byId.get(edge.from), edge.path) ?? byQualifiedName.get(edge.toName);
+    if (to && writtenInline.has(to)) edge.to = to;
+  }
   const memberManifests = new Set<unknown>(
     nodes.filter((node) => node.ownership === "scoped").map((node) => manifestById.get(node.id)),
   );

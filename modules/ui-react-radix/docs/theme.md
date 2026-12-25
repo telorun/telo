@@ -14,7 +14,7 @@ imports:
 kind: UiReact.App
 metadata: { name: console }
 theme: !ref Radix.theme
-# …
+router: # …
 ```
 
 ## The theme

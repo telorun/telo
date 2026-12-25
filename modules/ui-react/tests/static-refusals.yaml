@@ -6,40 +6,52 @@ metadata:
     What an application is refused for before it serves anything, by `telo
     check` where it is declared and by the application itself where a consumer's
     check cannot see: a page whose list of nodes is computed, and two pages at
-    one path or at paths differing only in the names of their variables. An
-    application whose pages hold per-request expressions is
-    checked for duplicate paths all the same — the rule is not skipped. A page
-    path and a link address written `//…` are refused as written: a browser
-    reads either as another host. A condition the browser draws cannot read
-    the request, and a node's delivery cannot read the query; a not-found node
-    has no query to read at all. A theme two of
-    whose `controls` entries implement one control is refused where it is
-    declared and by the theme itself — two different sets, two equal
-    declarations through two imports, and one shared set through two aliases
-    alike — and so is a control set replacing some of the eleven layer controls
-    but not all of them, as the ten of the fourth generation are, and a set
-    written against the previous controls generation. A
-    page reference reachable from the application — in a navbar, a link, a
-    navigation column in the aside, another module's pane or a library's
-    navbar — naming a page `pages` does not list is refused where it is
-    written, whatever alias `ui` is imported under: an entry module's own
-    reference fails the load's analysis (`telo run` exits 1), and no check at
-    run time repeats it, so only a dependency's reference reaches a running
-    application, where its link opens the not-found page.
+    one address or at addresses differing only in the names of their variables,
+    in one router and in the page routers it mounts directly, while another
+    router kind's own `pages` is neither read as pages nor hides a duplicate
+    beside it. Two pages that no
+    router sees together, mounted at different depths, and one router mounted
+    at two places stop the start instead. An application whose pages hold
+    per-request expressions is checked for duplicate addresses all the same —
+    the rule is not skipped. A page path and a link address written `//…` are
+    refused as written: a browser reads either as another host. A condition the
+    browser draws cannot read the request. A theme two of whose `controls`
+    entries implement one control is refused where it is declared and by the
+    theme itself — two different sets, two equal declarations through two
+    imports, and one shared set through two aliases alike — and so is a control
+    set replacing some of the eleven layer controls but not all of them, as the
+    ten of the fourth generation are, and a set written against the previous
+    controls generation. A page reference reachable from the application — in
+    a navbar, a link, a navigation column in the aside, another module's pane
+    or a library's navbar — naming a page no router of the application holds is
+    refused where it is written, whatever alias `ui` is imported under: an
+    entry module's own reference fails the load's analysis (`telo run` exits
+    1), and no check at run time repeats it, so only a dependency's reference
+    reaches a running application, where its link is answered at delivery.
 imports: { Probe: ./__fixtures__/probe, Run: ../../run, Assert: ../../assert }
 targets:
   - !ref computedChildren
   - !ref computedChildrenAtRuntime
   - !ref duplicatePath
   - !ref duplicatePathAtRuntime
-  - !ref duplicateRoute
-  - !ref duplicateRouteAtRuntime
+  - !ref duplicateApart
+  - !ref routedTwice
+  - !ref mountedDuplicate
+  - !ref mountedDuplicateAtRuntime
+  - !ref routerLinks
+  - !ref abstractRouter
+  - !ref malformedRouter
+  - !ref basedPageDuplicate
+  - !ref featurePages
+  - !ref featurePagesDuplicate
+  - !ref faultyRouterPlainText
+  - !ref faultyRouterMenuWithoutRouter
+  - !ref faultyRouterMountPath
   - !ref variableNamesPath
   - !ref variableNamesPathAtRuntime
   - !ref offsiteReferences
   - !ref ruleRuns
   - !ref pageRoots
-  - !ref notFoundRoots
   - !ref themeControlDuplicate
   - !ref themeControlDuplicateAtRuntime
   - !ref themeControlEqual
@@ -76,34 +88,111 @@ source: ./__fixtures__/invalid/duplicate-path/lib/telo.yaml
 expect:
   errors:
     - code: RESOURCE_RULE_VIOLATED
-      message: "UiReact.App/twice at 'pages[0]': declares a path another page already has"
-    - code: RESOURCE_RULE_VIOLATED
-      message: "UiReact.App/twice at 'pages[1]': declares a path another page already has"
+      message: "UiReact.App/twice: holds two pages at one address"
 ---
 kind: Assert.Manifest
 metadata: { name: duplicatePathAtRuntime }
 source: ./__fixtures__/invalid/duplicate-path/telo.yaml
 expect:
-  errors: [{ code: RESOURCE_RULE_VIOLATED, message: "UiReact.App/twice at 'pages[0]': declares a path another page already has, or one differing from it only in the names of its variables, so both route the same addresses. Give each page a path of its own." }, { code: RESOURCE_RULE_VIOLATED, message: "UiReact.App/twice at 'pages[1]': declares a path another page already has, or one differing from it only in the names of its variables, so both route the same addresses. Give each page a path of its own." }]
-  runFails: "UiReact.App 'twice': 'pages[1]' declares a path another page already has ('/reports')"
+  errors: [{ code: RESOURCE_RULE_VIOLATED, message: "UiReact.App/twice: holds two pages at one address, or at addresses differing only in the names of their variables, the pages of the routers it mounts included. Give each page an address of its own." }]
+  runFails: "UiReact.App 'twice': two pages answer '/reports'. Give each page an address of its own."
 ---
-# A page and a `Ui.PageRoute` routing one path are two pages at it.
+# Two mounts apart: no router sees both, so only the start finds them.
 kind: Assert.Manifest
-metadata: { name: duplicateRoute }
-source: ./__fixtures__/invalid/duplicate-route/lib/telo.yaml
+metadata: { name: duplicateApart }
+source: ./__fixtures__/invalid/duplicate-apart/telo.yaml
+expect:
+  errors: []
+  runFails: "UiReact.App 'apart': two pages answer '/x/new'. Give each page an address of its own."
+---
+# One router mounted twice puts its page at two places.
+kind: Assert.Manifest
+metadata: { name: routedTwice }
+source: ./__fixtures__/invalid/routed-twice/telo.yaml
+expect:
+  errors: []
+  runFails: "UiReact.App 'twice': the page at '/sites' also stands at '/crawl'. A page has one address: mount the router once, or declare the feature a second time. [ERR_UI_PAGE_ROUTED_TWICE]"
+---
+# A router and the router it mounts directly are judged together.
+kind: Assert.Manifest
+metadata: { name: mountedDuplicate }
+source: ./__fixtures__/invalid/mounted-duplicate/lib/telo.yaml
 expect:
   errors:
     - code: RESOURCE_RULE_VIOLATED
-      message: "UiReact.App/twice at 'pages[0]': declares a path another page already has"
-    - code: RESOURCE_RULE_VIOLATED
-      message: "UiReact.App/twice at 'pages[1]': declares a path another page already has"
+      message: "UiReact.App/mounted: holds two pages at one address"
 ---
 kind: Assert.Manifest
-metadata: { name: duplicateRouteAtRuntime }
-source: ./__fixtures__/invalid/duplicate-route/telo.yaml
+metadata: { name: mountedDuplicateAtRuntime }
+source: ./__fixtures__/invalid/mounted-duplicate/telo.yaml
 expect:
-  errors: [{ code: RESOURCE_RULE_VIOLATED, message: "UiReact.App/twice at 'pages[0]': declares a path another page already has, or one differing from it only in the names of its variables, so both route the same addresses. Give each page a path of its own." }, { code: RESOURCE_RULE_VIOLATED, message: "UiReact.App/twice at 'pages[1]': declares a path another page already has, or one differing from it only in the names of its variables, so both route the same addresses. Give each page a path of its own." }]
-  runFails: "UiReact.App 'twice': 'pages[1]' declares a path another page already has ('/reports')"
+  errors: [{ code: RESOURCE_RULE_VIOLATED, message: "UiReact.App/mounted: holds two pages at one address" }]
+  runFails: "UiReact.App 'mounted': two pages answer '/x/new'"
+---
+# A link naming a router nothing mounts, and a menu naming a page router with no navigation.
+kind: Assert.Manifest
+metadata: { name: routerLinks }
+source: ./__fixtures__/invalid/router-links/lib/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "UiReact.App/unmounted: names a router the application does not mount. Mount it, or remove the reference."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "names a router that offers no navigation, so the menu is empty. Give the router a navigation, or link to one of its pages."
+---
+kind: Assert.Manifest
+metadata: { name: abstractRouter }
+source: ./__fixtures__/invalid/abstract-router/telo.yaml
+expect:
+  errors:
+    - code: ABSTRACT_KIND_INSTANTIATED
+      message: "Kind 'Ui.Router' is abstract and cannot be instantiated directly; instantiate a concrete implementation: Ui.PageRouter."
+---
+# An answer breaking the contract is refused at the call the application makes at start.
+kind: Assert.Manifest
+metadata: { name: malformedRouter }
+source: ./__fixtures__/invalid/malformed-router/telo.yaml
+expect: { errors: [], runFails: ERR_OUTPUT_INVALID }
+---
+# A page kind writing its path through `base:` holds none of its own, and does not hide a real duplicate beside it.
+kind: Assert.Manifest
+metadata: { name: basedPageDuplicate }
+source: ./__fixtures__/invalid/based-page-duplicate/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "UiReact.App/twice: holds two pages at one address"
+---
+# A feature's own `pages`, served under a prefix the check cannot see, is not read as the pages of a page router.
+kind: Assert.Manifest
+metadata: { name: featurePages }
+source: ./__fixtures__/feature-pages/telo.yaml
+expect: { errors: [], runs: true }
+---
+# A feature whose `pages` is a number does not hide a real duplicate beside it.
+kind: Assert.Manifest
+metadata: { name: featurePagesDuplicate }
+source: ./__fixtures__/invalid/feature-pages-duplicate/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "UiReact.App/twice: holds two pages at one address"
+---
+# An entry that is no offer, and a mount path building wrong addresses, are refused at the router's own call.
+kind: Assert.Manifest
+metadata: { name: faultyRouterPlainText }
+source: ./__fixtures__/invalid/faulty-router-page-with-plain-text/telo.yaml
+expect: { errors: [], runFails: ERR_OUTPUT_INVALID }
+---
+kind: Assert.Manifest
+metadata: { name: faultyRouterMenuWithoutRouter }
+source: ./__fixtures__/invalid/faulty-router-menu-without-router/telo.yaml
+expect: { errors: [], runFails: ERR_OUTPUT_INVALID }
+---
+kind: Assert.Manifest
+metadata: { name: faultyRouterMountPath }
+source: ./__fixtures__/invalid/faulty-router-mount-path-trailing-slash/telo.yaml
+expect: { errors: [], runFails: ERR_OUTPUT_INVALID }
 ---
 # A literal segment beside a variable routes apart; two variables named apart do not.
 kind: Assert.Manifest
@@ -112,16 +201,14 @@ source: ./__fixtures__/invalid/variable-names-path/lib/telo.yaml
 expect:
   errors:
     - code: RESOURCE_RULE_VIOLATED
-      message: "UiReact.App/renamed at 'pages[1]': declares a path another page already has, or one differing from it only in the names of its variables"
-    - code: RESOURCE_RULE_VIOLATED
-      message: "UiReact.App/renamed at 'pages[2]': declares a path another page already has, or one differing from it only in the names of its variables"
+      message: "UiReact.App/renamed: holds two pages at one address, or at addresses differing only in the names of their variables"
 ---
 kind: Assert.Manifest
 metadata: { name: variableNamesPathAtRuntime }
 source: ./__fixtures__/invalid/variable-names-path/telo.yaml
 expect:
-  errors: [{ code: RESOURCE_RULE_VIOLATED, message: "UiReact.App/renamed at 'pages[1]': declares a path another page already has, or one differing from it only in the names of its variables, so both route the same addresses. Give each page a path of its own." }, { code: RESOURCE_RULE_VIOLATED, message: "UiReact.App/renamed at 'pages[2]': declares a path another page already has, or one differing from it only in the names of its variables, so both route the same addresses. Give each page a path of its own." }]
-  runFails: "UiReact.App 'renamed': 'pages[2]' (/plans/{key}) routes the same addresses as /plans/{id} ('pages[1]')"
+  errors: [{ code: RESOURCE_RULE_VIOLATED, message: "UiReact.App/renamed: holds two pages at one address, or at addresses differing only in the names of their variables, the pages of the routers it mounts included. Give each page an address of its own." }]
+  runFails: "UiReact.App 'renamed': two pages answer '/plans/{id}' and '/plans/{key}', which differ only in the names of their variables. Give each page an address of its own."
 ---
 kind: Assert.Manifest
 metadata: { name: offsiteReferences }
@@ -129,11 +216,11 @@ source: ./__fixtures__/invalid/app-relative/telo.yaml
 expect:
   errors:
     - code: SCHEMA_VIOLATION
-      message: "UiReact.App/offsitePath: /pages/0/path must match pattern"
+      message: "UiReact.App/offsitePath: /router/pages/0/path must match pattern"
     - code: SCHEMA_VIOLATION
-      message: "UiReact.App/offsiteLink: /pages/0/children/0/to/href must match pattern \"^/("
+      message: "UiReact.App/offsiteLink: /router/pages/0/children/0/to/href must match pattern \"^/("
     - code: SCHEMA_VIOLATION
-      message: "UiReact.App/offsiteLink: /pages/0/children/0/to/href must match pattern \"^(https://|http://|mailto:)\""
+      message: "UiReact.App/offsiteLink: /router/pages/0/children/0/to/href must match pattern \"^(https://|http://|mailto:)\""
 ---
 kind: Telo.Sequence
 metadata: { name: ruleRuns }
@@ -155,14 +242,6 @@ expect:
       message: "UiReact.App/mixed: !cel: 'request' is not available here: the expression is evaluated by 'Ui.Renderer'"
     - code: CEL_UNKNOWN_IDENTIFIER
       message: "UiReact.App/mixed: !cel: unknown identifier 'query'"
----
-kind: Assert.Manifest
-metadata: { name: notFoundRoots }
-source: ./__fixtures__/invalid/notfound-roots/telo.yaml
-expect:
-  errors:
-    - code: CEL_UNKNOWN_IDENTIFIER
-      message: "UiReact.App/headed: !cel: 'query' is not available here: a layout region is drawn on pages with different path variables and query parameters, so it reads none."
 ---
 kind: Assert.Manifest
 metadata: { name: themeControlDuplicate }
@@ -269,15 +348,15 @@ source: ./__fixtures__/invalid/unrouted-page/lib/telo.yaml
 expect:
   errors:
     - code: RESOURCE_RULE_VIOLATED
-      message: "UiReact.App/draft: names a page the application does not list in its pages, so it leads nowhere"
+      message: "UiReact.App/draft: names a page no router of the application holds, so it leads nowhere"
     - code: RESOURCE_RULE_VIOLATED
-      message: "UiReact.App/draft: names a page the application does not list in its pages, so it leads nowhere"
+      message: "UiReact.App/draft: names a page no router of the application holds, so it leads nowhere"
     - code: RESOURCE_RULE_VIOLATED
-      message: "UiReact.App/draft: names a page the application does not list in its pages, so it leads nowhere"
+      message: "UiReact.App/draft: names a page no router of the application holds, so it leads nowhere"
     - code: RESOURCE_RULE_VIOLATED
-      message: "UiReact.App/draft: names a page the application does not list in its pages, so it leads nowhere"
+      message: "UiReact.App/draft: names a page no router of the application holds, so it leads nowhere"
     - code: RESOURCE_RULE_VIOLATED
-      message: "UiReact.App/draft: names a page the application does not list in its pages, so it leads nowhere"
+      message: "UiReact.App/draft: names a page no router of the application holds, so it leads nowhere"
     - code: RESOURCE_RULE_VIOLATED
       message: "(the Ui.Page UiReactUnroutedDocs.guide, reached through Docs.nav)"
 ---
@@ -302,9 +381,9 @@ source: ./__fixtures__/invalid/unrouted-page-alias/telo.yaml
 expect:
   errors:
     - code: RESOURCE_RULE_VIOLATED
-      message: "UiReact.App/aliased: names a page the application does not list in its pages, so it leads nowhere"
+      message: "UiReact.App/aliased: names a page no router of the application holds, so it leads nowhere"
     - code: RESOURCE_RULE_VIOLATED
-      message: "Kit.Navbar (Ui.Navbar)/aliased_layout_header_0_ref at 'layout.header[0].ref.navigation.items[1]': names a page with no title"
+      message: "Kit.Navbar (Ui.Navbar)/aliased_router_layout_header_0_ref at 'router.layout.header[0].ref.navigation.items[1]': names a page with no title"
 ---
 # The navbar's and the column's unlisted page, and the untitled one.
 kind: Telo.Sequence

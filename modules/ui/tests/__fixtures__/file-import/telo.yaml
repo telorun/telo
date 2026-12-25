@@ -152,64 +152,66 @@ mounts:
       kind: UiReact.App
       title: Account import
       theme: !ref UiReact.defaultTheme
-      pages:
-        - kind: Ui.Page
-          path: /
-          title: Accounts
-          width: contained
-          children:
-            - { type: text, text: Import, style: title }
-            - type: composite
-              ref:
-                kind: Ui.Form
-                model: !ref ImportRequest
-                fields:
-                  - { kind: Ui.FileField, property: files, display: dropzone, mediaTypes: [text/csv], maxBytes: 1048576 }
-                  - plan
-                onSubmit:
+      router:
+        kind: Ui.PageRouter
+        pages:
+          - kind: Ui.Page
+            path: /
+            title: Accounts
+            width: contained
+            children:
+              - { type: text, text: Import, style: title }
+              - type: composite
+                ref:
+                  kind: Ui.Form
+                  model: !ref ImportRequest
+                  fields:
+                    - { kind: Ui.FileField, property: files, display: dropzone, mediaTypes: [text/csv], maxBytes: 1048576 }
+                    - plan
+                  onSubmit:
+                    mutation: !ref importMutation
+                    inputs: { files: !cel "values.files", plan: !cel "values.plan" }
+                    label: Import
+                  afterSubmit: again
+              - type: button
+                action:
                   mutation: !ref importMutation
-                  inputs: { files: !cel "values.files", plan: !cel "values.plan" }
-                  label: Import
-                afterSubmit: again
-            - type: button
-              action:
-                mutation: !ref importMutation
-                inputs: { files: !cel "[prompt.file]", plan: free }
-                label: Import one file on the free plan
-                prompt:
-                  kind: Ui.Prompt
+                  inputs: { files: !cel "[prompt.file]", plan: free }
+                  label: Import one file on the free plan
+                  prompt:
+                    kind: Ui.Prompt
+                    model:
+                      kind: Telo.JsonSchema
+                      schema:
+                        type: object
+                        required: [file]
+                        properties: { file: { title: CSV file, x-telo-type: { name: Telo.Stream, of: Telo.Bytes } } }
+                    fields:
+                      - { kind: Ui.FileField, property: file, mediaTypes: [text/csv], maxBytes: 1048576 }
+              - { type: text, text: Rows, style: title }
+              - type: query
+                query:
+                  kind: Ui.Query
                   model:
                     kind: Telo.JsonSchema
                     schema:
                       type: object
-                      required: [file]
-                      properties: { file: { title: CSV file, x-telo-type: { name: Telo.Stream, of: Telo.Bytes } } }
-                  fields:
-                    - { kind: Ui.FileField, property: file, mediaTypes: [text/csv], maxBytes: 1048576 }
-            - { type: text, text: Rows, style: title }
-            - type: query
-              query:
-                kind: Ui.Query
-                model:
-                  kind: Telo.JsonSchema
-                  schema:
-                    type: object
-                    required: [accounts]
-                    properties:
-                      accounts:
-                        type: array
-                        items:
-                          type: object
-                          required: [name, plan]
-                          properties: { name: { type: string, title: Name }, plan: { type: string, title: Plan } }
-                reloadOn: [focus]
-                url: /api/accounts
-              content:
-                - type: list
-                  rows: !cel "data.accounts"
-                  columns:
-                    - { header: Name, value: !cel "row.name" }
-                    - { header: Plan, value: !cel "row.plan" }
+                      required: [accounts]
+                      properties:
+                        accounts:
+                          type: array
+                          items:
+                            type: object
+                            required: [name, plan]
+                            properties: { name: { type: string, title: Name }, plan: { type: string, title: Plan } }
+                  reloadOn: [focus]
+                  url: /api/accounts
+                content:
+                  - type: list
+                    rows: !cel "data.accounts"
+                    columns:
+                      - { header: Name, value: !cel "row.name" }
+                      - { header: Plan, value: !cel "row.plan" }
 ---
 kind: Http.Api
 metadata: { name: routes }

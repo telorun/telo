@@ -1,0 +1,4 @@
+units:
+  analyzer: Fixed
+body: "`telo check` no longer refuses a `!ref` to a `with:` member in the `targets:` of
+  an inline sequence when the application holds an `!if` or `!switch`."

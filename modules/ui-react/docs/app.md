@@ -1,6 +1,6 @@
 # UiReact.App
 
-An application of pages. A `Telo.Mount`: list it under an `Http.Server`'s
+An application served from one router of pages. A `Telo.Mount`: list it under an `Http.Server`'s
 `mounts`.
 
 | Field | | |
@@ -12,36 +12,55 @@ An application of pages. A `Telo.Mount`: list it under an `Http.Server`'s
 | `compactBelow` | `40rem` | the viewport width below which every surface's `compact` replacement applies: a CSS length in `px`, `rem` or `em` |
 | `defaults` | | the values every element leaving a presentation member out takes: a control `size` at the top, one entry per element under `elements`, the page `width` among them — see [Defaults](#defaults) and [`Ui.Defaults`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) |
 | `toaster` | `{ side: bottom, align: end }` | where the application's one [toaster](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) sits: `side` `top` or `bottom` of the viewport and `align` `start`, `center` or `end` along it; below the breakpoint it spans the width at its edge |
-| `layout` | | the [`Ui.PageLayout`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) every page is drawn in, unless its `pages` entry names another — see [Layouts](#layouts); omitted, pages are drawn with no chrome |
-| `pages` | required, at least one | each entry a [`Ui.Page`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/), written in place or `!ref`, or a `Ui.PageRoute` `{ page, layout }` |
-| `notFound` | | nodes drawn, inside the layout, for a path no page serves — see [Not found](#not-found) |
+| `router` | required | the [`Ui.Router`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) holding the pages: a `Ui.PageRouter`, written in place or `!ref`, or a library's feature kind — see [Pages](#pages) |
+| `notFound` | | a [`Ui.Page`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) standing in one of the routers, drawn with its layouts for an address no page serves — see [Not found](#not-found) |
 
 ## Pages
 
+The application serves exactly the pages a router it reaches holds, at the
+router's address joined with the prefixes of the mounts above it. A link never
+publishes a page.
+
 ```yaml
-pages:
-  - kind: Ui.Page
-    path: /
-    title: Todos
-    children:
-      - { type: text, text: Open work, style: heading }
-      - { type: composite, ref: !ref todos }
-  - !ref reports
-  - !ref Billing.invoices      # a page a library exports
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      metadata: { name: todosPage }   # a name lets a link say !ref todosPage
+      path: /
+      title: Todos
+      children:
+        - { type: text, text: Open work, style: heading }
+        - { type: composite, ref: !ref todos }
+    - !ref reports
+  mounts:
+    - { path: /billing, router: !ref Billing.invoices }   # a library's feature
 ```
 
-- Each entry is a [`Ui.Page`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/): its `path`, optional `title`,
-  `query` and `children`; the `title` names the document and the page's
-  navigation entries and draws no heading — a page that wants one writes a
-  `text` node with `style: title`. The application invokes it for every
-  request to its path; the page's composites are resolved once, when the page
-  is created.
-- Two pages at one path are refused, and so are two whose paths differ only
-  in the names of their [variables](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/)
-  (`/plans/{id}`, `/plans/{key}`), since both route the same addresses:
-  `RESOURCE_RULE_VIOLATED` with `data.rule: UI_PAGE_PATH_DUPLICATE` at
-  `telo check`, `ERR_UI_PAGE_PATH_DUPLICATE` at creation. The rule reads the
-  page of each entry, whether it is written alone or in a `Ui.PageRoute`.
+- Each page is a [`Ui.Page`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/): its `path`
+  relative to the router holding it, optional `title`, `query` and `children`;
+  the `title` names the document and the page's navigation entries and draws no
+  heading — a page that wants one writes a `text` node with `style: title`. The
+  application invokes it for every request to its address; the page's
+  composites are resolved once, when the page is created.
+- At start the application calls each router once with no request, descends its
+  `mounts` and builds one table of addresses. Two pages answering the same
+  requests — one address, or addresses differing only in the names of their
+  [variables](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) (`/plans/{id}`, `/plans/{key}`) —
+  stop the start with `ERR_UI_PAGE_PATH_DUPLICATE`, naming both, and one page at
+  two places, a router mounted twice included, with `ERR_UI_PAGE_ROUTED_TWICE`.
+  `telo check` finds the first inside one router and the routers it mounts
+  directly: `UI_PAGE_PATH_DUPLICATE`.
+- A link by reference (`!ref todosPage`) carries only the page's declaration; the
+  application replaces it with the address it serves the page at when it
+  delivers the document, so one page served by two applications is linked at
+  each one's address and no served document holds a declaration. A link whose
+  page no router holds is `UI_PAGE_UNROUTED` and one naming a router the
+  application does not mount `UI_ROUTER_UNMOUNTED`, both found by `telo check`
+  in the application's own modules; inside a feature kind a dead link is found
+  when the document is delivered: it becomes the error node (a menu entry is left
+  out) and `ERR_UI_PAGE_UNROUTED` is logged. The limits of routers are in
+  `ui`'s [router guide](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/).
 - A page's `query` declares the query parameters its own nodes read; the page
   document carries it, `{}` when none is declared. A parameter whose value its
   declaration refuses reads as absent — a `format: date` one given `oops`
@@ -57,8 +76,9 @@ within the application:
   address, percent-decoded, and the page's nodes read it as `params.<name>`
   wherever they read `query`. A literal segment matches only itself.
 - Where several pages match, the one with a literal segment first where the
-  others have a variable opens: with `/plans/new` and `/plans/{id}` listed,
-  `/plans/new` opens the first and `/plans/7` the second.
+  others have a variable opens: with `/plans/new` and `/plans/{id}` served,
+  `/plans/new` opens the first and `/plans/7` the second, across the whole
+  application whatever routers hold them.
 - An address no page matches — a malformed percent-encoded segment included —
   opens the not-found page.
 - A move to another value of a page's variables draws the page afresh, since
@@ -72,13 +92,15 @@ within the application:
 defaults:
   elements:
     page: { width: contained }   # pages keep the look's measure unless one says otherwise
-pages:
-  - !ref article
-  - kind: Ui.Page
-    path: /dashboard
-    title: Dashboard
-    width: full                  # this one fills the room beside the navigation
-    children: [ … ]
+router:
+  kind: Ui.PageRouter
+  pages:
+    - !ref article
+    - kind: Ui.Page
+      path: /dashboard
+      title: Dashboard
+      width: full                # this one fills the room beside the navigation
+      children: [ … ]
 ```
 
 - A `contained` page's content is drawn no wider than the look's page measure,
@@ -90,7 +112,7 @@ pages:
   writes `width: contained`, or an application of such pages sets it in `defaults`.
   The default is filled by `ui`'s page, which the application invokes with its
   `defaults`, and the page document carries the result as `width` — so one page
-  listed by two applications can be drawn at two widths.
+  served by two applications can be drawn at two widths.
 - The `page` part carries it as `data-width`, and the renderer's own layer
   applies the measure (see [the styling contract](styling.md#tokens)): a theme
   sets the measure through `width.page`, never by a `max-width` on `page`.
@@ -137,42 +159,52 @@ defaults:
 ## Layouts
 
 The chrome around a page is a [`Ui.PageLayout`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/): a
-`header`, an `aside` and a `footer` around the page's own nodes. The
-application assigns them — a page never names its layout, so a library's page
-is drawn in whatever layout the application listing it chooses:
+`header`, an `aside` and a `footer` around the page's own nodes. A router
+names the layout drawn around everything in it, and a page never names its
+own, so a library's page is drawn in whatever layouts the routers holding it
+choose. An inner router's layout is drawn whole where the outer one draws the
+page:
 
 ```yaml
-layout:                          # every page, unless its entry names another
-  kind: Ui.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Ui.Navbar
-        title: Acme
-        navigation:
-          items:
-            - { type: page, page: !ref home }
-            - { type: page, page: !ref reports, when: !cel "'x-role' in request.headers" }
-  footer:
-    - { type: text, text: Acme Corporation, style: muted }
-pages:
-  - !ref home
-  - !ref reports
-  - { page: !ref signIn, layout: { kind: Ui.PageLayout } }   # an empty layout: no chrome
-  - { page: !ref print, layout: !ref printChrome }
+router:
+  kind: Ui.PageRouter
+  pages: [!ref signIn]                       # bare: no router above it names a layout
+  mounts:
+    - path: /                                # adds nothing to the addresses
+      router:
+        kind: Ui.PageRouter
+        layout:
+          kind: Ui.PageLayout
+          header:
+            - type: pane
+              ref:
+                kind: Ui.Navbar
+                title: Acme
+                navigation:
+                  items:
+                    - { type: page, page: !ref home }
+                    - { type: page, page: !ref reports, when: !cel "'x-role' in request.headers" }
+          footer:
+            - { type: text, text: Acme Corporation, style: muted }
+        pages: [!ref home, !ref reports]
+        mounts:
+          - { path: /print, router: { kind: Ui.PageRouter, layout: !ref printChrome, pages: [!ref print] } }
 ```
 
-- A `pages` entry that is a page is drawn in the application's `layout`; a
-  `Ui.PageRoute` (`{ page, layout }`, both required) draws its page in the
-  layout it names, and `layout: { kind: Ui.PageLayout }` is an empty layout: a
-  layout like any other, with an id, that writes no header, aside or footer, so
-  the page is drawn with no chrome and no heading. With no `layout` at all and
-  no route, no page names a layout and every page is drawn with no chrome.
+- A page is drawn in the layouts of every router on the way to it, outermost
+  first; a page in routers naming none is drawn with no chrome and no heading.
+  `layout: { kind: Ui.PageLayout }` is an empty layout: a layout like any other,
+  with an id, that writes no header, aside or footer.
+- Regions: the outer header, the outer aside beside the inner frame, the outer
+  footer; the inner frame repeats that order, and only the innermost holds the
+  `main` landmark. A layout's `width` insets its own header and footer and a
+  page's applies to the page; neither inherits from the other.
 - The App is the only caller of a layout. Navigation is explicit: a
   [`Ui.Navbar`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) or
   `Ui.NavigationColumn` takes its `navigation` tree, and nothing is derived from
-  `pages`. Their rules — an entry naming a page with no title or with a
-  variable in its path — are the navigation pane's own.
+  the routers; a `type: menu` entry draws another router's menu. Their rules —
+  an entry naming a page with no title or with a variable in its path — are the
+  navigation pane's own.
 - A layout and every pane it holds are evaluated for each request, so a navbar
   follows a sign-in, a session expiry or a role header at the next navigation.
 - The width of a layout's header and footer is its `width`, else the
@@ -186,7 +218,7 @@ pages:
 
 A layout travels on its own, as the [layout document](urls.md#the-layout-document),
 named by an id the [application document](urls.md#the-application-document)
-gives each page (`pages[].layout`) and the default (`layout`).
+gives each page: `pages[].layouts`, outermost first.
 
 - The renderer fetches a layout document the first time it needs an id, and
   revalidates it with `If-None-Match` in parallel with each page document it
@@ -194,43 +226,84 @@ gives each page (`pages[].layout`) and the default (`layout`).
   place; a new `digest` redraws it, so between two pages with the same id
   the header, the aside and the footer stay mounted — a menu does not flash and
   a folded aside stays folded.
-- The id is a digest of the `UiReact.App` field that first names the layout
-  declaration (`/layout`, `/pages/3/layout`), so every replica answers the same
-  id, two entries naming one declaration share one, and two inline layouts have
-  two. A layout with nothing written has an id like any other, and its document
+- The id is a digest of the place of the first router drawing the layout, so
+  every replica answers the same id, two routers naming one declaration share
+  one, and two inline layouts have two. A layout with nothing written has an id like any other, and its document
   holds empty regions and no `aside`.
 - A `304` is decided by the digest of the document produced for that very
   request, so it never crosses users with different headers.
 
-### What a layout and `notFound` read
+### What a layout reads
 
-A layout's regions and `notFound` read `request` (`headers`, `ip`, `lang`, `timeZone`) at run time and withhold `params` and `query` (`x-telo-context-withheld`), because one layout is drawn on pages with different variables: a composite placed there reading `params.id` is `CEL_UNKNOWN_IDENTIFIER`, naming the layout and why. A `query` node
+A layout's regions read `request` (`headers`, `ip`, `lang`, `timeZone`) at run time and withhold `params` and `query` (`x-telo-context-withheld`), because one layout is drawn on pages with different variables: a composite placed there reading `params.id` is `CEL_UNKNOWN_IDENTIFIER`, naming the layout and why. A `query` node
 there still reads the `query` its [`Ui.Query`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) declares itself. A composite and a pane
 inside it are resolved once, when the application starts; a pane placed in a
 region or a page's `children` is invoked for every request. The structure of
 the tree and its references are literal, as for a page.
 
-### Page references are checked
-
-Every reference to a page reachable from the application — a navigation entry,
-an address or a `Ui.OpenPage` at any `to`, in a layout, a pane, a
-composite or a page — must name a page `pages` lists, or
-`telo check` reports `RESOURCE_RULE_VIOLATED` with `data.rule: UI_PAGE_UNROUTED`
-at that reference; one written in a library the application imports is
-reported at the slot of the application's own modules where it entered that
-library. A library's page listed through its alias is never reported. An unlisted
-page named by the entry module's own files is an error the load refuses, so
-`telo run` exits 1 with the same diagnostic; no check at run time repeats it,
-so only a dependency's unlisted page reaches a running application, where its
-link opens the not-found page.
-
 ### Not found
 
-An address no page serves answers the [not-found document](urls.md#the-page-document)
-with `children`: `notFound`'s nodes produced for the request, drawn by the
-renderer inside the application's default layout, so a missing page keeps its
-navigation. Omitted, `children` is a heading and a sentence naming the address,
-in the language of the request.
+`notFound` names a [`Ui.Page`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) standing in one of the
+routers. An address no page serves answers the
+[not-found document](urls.md#the-not-found-problem) with the page's `query`,
+`width`, `layouts` and `children`, status `404`, so a missing page keeps its
+navigation; the page also answers `200` at its own address, as any page does,
+and its nodes read no path variable, since an unknown address fills none.
+Omitted, `children` is a heading and a sentence naming the address, in the
+language of the request, drawn in the layouts of the application's own router.
+
+## Upgrading an application
+
+`UiReact.App` no longer takes `pages` or `layout`, `Ui.PageRoute` is removed and
+`notFound` names a page; there is no migration. Move `pages` and `layout` under
+`router: { kind: Ui.PageRouter }`, put a page with chrome of its own in a second
+router mounted at `/`, and make a custom `notFound` a page. Before:
+
+```yaml
+kind: UiReact.App
+metadata: { name: app }
+title: Acme
+theme: !ref UiReact.defaultTheme
+layout:
+  kind: Ui.PageLayout
+  header: [{ type: pane, ref: { kind: Ui.Navbar, title: Acme, navigation: { items: [{ type: page, page: !ref home }] } } }]
+pages:
+  - { page: !ref signIn, layout: { kind: Ui.PageLayout } }
+  - !ref home
+notFound:
+  - { type: text, text: Nothing here, style: title }
+```
+
+After:
+
+```yaml
+kind: UiReact.App
+metadata: { name: app }
+title: Acme
+theme: !ref UiReact.defaultTheme
+notFound: !ref missing
+router:
+  kind: Ui.PageRouter                        # no layout: pages here are bare
+  pages: [!ref signIn]
+  mounts:
+    - path: /                                # adds nothing to the addresses
+      router:
+        kind: Ui.PageRouter
+        layout:
+          kind: Ui.PageLayout
+          header: [{ type: pane, ref: { kind: Ui.Navbar, title: Acme, navigation: { items: [{ type: page, page: !ref home }] } } }]
+        pages:
+          - !ref home
+          - kind: Ui.Page
+            metadata: { name: missing }
+            path: /not-found
+            title: Not found
+            children: [{ type: text, text: Nothing here, style: title }]
+```
+
+A library's feature of several pages — a kind extending `Ui.Router` — is one
+`mounts` entry, with a link or a menu entry beside it if wanted, instead of a
+page in the application for each of its screens.
 
 ### Icons
 
@@ -360,7 +433,7 @@ failed request, the failure is logged without a place and says so.
 
 ## What is evaluated per request
 
-Inside `children`, a layout's regions and `notFound`, each node's `when:` and its leaf values — `text`,
+Inside a page's `children` and a layout's regions, each node's `when:` and its leaf values — `text`,
 `src`, `alt`, `markup`, `style` — may be expressions, evaluated for every
 request against the request — and never against `query` or any other root the
 browser holds (`CEL_UNKNOWN_IDENTIFIER`). A destination's address is not
@@ -1123,7 +1196,7 @@ roots the list is drawn under.
 - **Address.** A surface declared with `address` keeps what is open in the
   page's query, under [the open key](urls.md#the-open-key).
 - **Opened pages.** A destination opening a page draws that page — the
-  document a move to its address fetches, so a page no application lists
+  document a move to its address fetches, so a page no router of the application holds
   draws the not-found page — in the dialog or drawer it names, titled by the
   page's title, else by the text or label of what opened it. The shell holds
   one opened page: opening another replaces it and takes its history entry, a

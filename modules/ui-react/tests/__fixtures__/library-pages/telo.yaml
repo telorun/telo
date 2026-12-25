@@ -21,24 +21,26 @@ kind: UiReact.App
 metadata: { name: admin }
 title: Library pages
 theme: !ref UiReact.defaultTheme
-pages:
-  - !ref home
-  - !ref Lib.reports
-layout:
-  kind: Ui.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Ui.Navbar
-        navigation:
-          items:
-            - type: page
-              page: !ref home
-            - type: group
-              text: Shipped
-              items:
-                - type: page
-                  page: !ref Lib.reports
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      - type: pane
+        ref:
+          kind: Ui.Navbar
+          navigation:
+            items:
+              - type: page
+                page: !ref home
+              - type: group
+                text: Shipped
+                items:
+                  - type: page
+                    page: !ref Lib.reports
+  pages:
+    - !ref home
+    - !ref Lib.reports
 ---
 kind: Http.Server
 metadata: { name: server }

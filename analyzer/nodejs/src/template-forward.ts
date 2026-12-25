@@ -1,9 +1,8 @@
 import { appendConcreteKey } from "@telorun/sdk";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
-import { collectScopeMembers, declareInScopeOf } from "./scope-members.js";
+import { declareInScopeOf } from "./scope-members.js";
 import { CEL_ENGINE, isRefSentinel, isTaggedSentinel } from "@telorun/templating";
 import { moduleScopedDefResolver, type AliasResolver } from "./alias-resolver.js";
-import type { Assignment } from "./configuration-dimensions.js";
 import {
   Alternatives,
   EVERYWHERE,
@@ -16,13 +15,11 @@ import {
   type BodyDispatch,
   type ConditionedDeclaration,
   type ConditionedExpansion,
-  type Forcing,
   type Holding,
   type PlaceMap,
   type PlaceMapping,
   NoWrittenPlace,
   type ViewBody,
-  type DeadBranchWorld,
 } from "./conditioned-expansion.js";
 import { declarationOf, resolveReferenceOutcome, type NameResolution } from "./reference-resolution.js";
 import type { DeclarationRequests } from "./declaration-requests.js";
@@ -39,6 +36,8 @@ import { isModuleKind } from "./module-kinds.js";
 import { isKindDocumentOrImport } from "./system-kinds.js";
 import { namedShapeReading } from "./named-shape-reading.js";
 import { referenceValueOf } from "./peer-binding.js";
+import { withNamedInlineEntries, type HeldBodyEntry } from "./named-inline-declarations.js";
+import { recordsBeneath, type NestedCandidate } from "./nested-declarations.js";
 import { cloneForMutation, normalizeInlineResources } from "./normalize-inline-resources.js";
 import { ConditionSpace, FALSE, TRUE } from "./presence-condition.js";
 import { isInjectedDeclaration } from "./resource-input.js";
@@ -460,95 +459,10 @@ export function buildTemplateForwardViews(
   return views;
 }
 
-/** A declaration an analysis of one expansion analyses beneath one of `declarations`:
- *  an inline one at any depth, extracted, or a scope member — where it is
- *  written in that declaration, and the name the run gives it. */
-export interface NestedDeclaration {
-  /** The index of the declaration holding it. */
-  readonly top: number;
-  /** Its keys in that declaration, as given. */
-  readonly keys: readonly Segment[];
-  readonly name: string;
-  /** The scope the run declares it in: where its names resolve first. */
-  readonly scope: ScopeSite | undefined;
-  /** How the run comes to analyse it: drawn out by inline normalization, its
-   *  place left holding a reference, or a scope member left in place. */
-  readonly via: "extraction" | "scope";
-}
-
-/**
- * Every declaration an analysis of one expansion analyses beneath `declarations` (one
- * configuration's, as expanded): what inline normalization extracts, at any
- * depth, and every scope member — each unfolded, innermost first, through its
- * extraction origin and its scope membership to where it is written in the
- * declaration holding it. The runs' own enumeration, read so a lifted reading
- * of the same declarations can be held to it.
- */
-export function nestedDeclarationsOf(
-  declarations: readonly ResourceManifest[],
-  registry: DefinitionRegistry,
-  aliases: AliasResolver,
-  aliasesByModule: Map<string, AliasResolver>,
-): NestedDeclaration[] {
-  const normalized = normalizeInlineResources([...declarations], registry, aliases, aliasesByModule);
-  const members = collectScopeMembers(normalized, (d) => registry.referenceSites(d, aliases, aliasesByModule)).analysed;
-  const memberOf = new Map(members.map((member) => [member.declaration, member] as const));
-  const all = [...normalized, ...members.map((member) => member.declaration)];
-  const named = new Map<string, ResourceManifest>();
-  const identity = (kind: unknown, name: unknown, module: unknown) => JSON.stringify([kind, name, module ?? null]);
-  for (const m of all) named.set(identity(m.kind, m.metadata?.name, moduleOf(m)), m);
-  const landings = new Map<ResourceManifest, { top: number; keys: readonly Segment[] } | undefined>();
-  const landing = (m: ResourceManifest): { top: number; keys: readonly Segment[] } | undefined => {
-    if (landings.has(m)) return landings.get(m);
-    landings.set(m, undefined);
-    let found: { top: number; keys: readonly Segment[] } | undefined;
-    const top = normalized.indexOf(m);
-    const origin = (m.metadata as { xTeloOrigin?: { parentKind: string; parentName: string; pathFromParent: string; keysFromParent?: Segment[] } } | undefined)
-      ?.xTeloOrigin;
-    const member = memberOf.get(m);
-    if (top >= 0 && top < declarations.length && !origin) {
-      found = { top, keys: [] };
-    } else if (origin) {
-      const parent = named.get(identity(origin.parentKind, origin.parentName, moduleOf(m)));
-      const at = parent && landing(parent);
-      if (at) found = { top: at.top, keys: [...at.keys, ...(origin.keysFromParent ?? parseKeys(origin.pathFromParent))] };
-    } else if (member) {
-      const at = landing(member.holder);
-      if (at) found = { top: at.top, keys: [...at.keys, ...member.scope.keys, member.scope.declarations.indexOf(m)] };
-    }
-    landings.set(m, found);
-    return found;
-  };
-  const out: NestedDeclaration[] = [];
-  for (const m of all) {
-    const at = landing(m);
-    if (!at || at.keys.length === 0 || typeof m.metadata?.name !== "string") continue;
-    out.push({ ...at, name: m.metadata.name, scope: declaringScopeOf(m), via: memberOf.has(m) ? "scope" : "extraction" });
-  }
-  return out;
-}
-
-/** A value of the union written beneath one of its declarations that a
- *  an analysis of one expansion may analyse as a consumer of its own. */
-export interface NestedCandidate {
-  readonly declaration: ConditionedDeclaration;
-  readonly value: Record<string, unknown>;
-  /** Where it is written in the declaration's holder. */
-  readonly written: readonly Segment[];
-  /** Its union keys in the declaration, choices transparent. */
-  readonly unionKeys: readonly Segment[];
-  readonly holding: Holding;
-  /** For one only a branch no configuration takes holds: the innermost such
-   *  option on the way — a configuration reaching its choice, and the choices
-   *  forced to take it there. */
-  readonly dead?: { readonly baseline: Assignment; readonly forcing: Forcing; readonly world: DeadBranchWorld };
-}
-
 /**
  * Every object written beneath a declaration of the union, at any depth and in
  * every option, whose kind runs a template body of the entry's own modules —
- * each where it is written in the declaration's holder, under the declaration's
- * holding AND the options on the way to it. Which of them a run analyses as a
+ * each as {@link recordsBeneath} finds it. Which of them a run analyses as a
  * declaration is the run's to say; this only finds where to ask.
  */
 export function nestedCandidatesOf(
@@ -567,38 +481,7 @@ export function nestedCandidatesOf(
       const definition = definitionInScope<ResourceDefinition>(registry, kind, m.metadata, aliases, scopes.aliasesByModule);
       return definition?.kind === "Telo.Definition" && templateRunnerOf(definition, resolveDef) !== undefined;
     };
-    const visit = (
-      value: unknown,
-      written: readonly Segment[],
-      unionKeys: readonly Segment[],
-      holding: Holding,
-      dead: NestedCandidate["dead"],
-      root: boolean,
-    ): void => {
-      if (isAlternatives(value)) {
-        for (const option of value.options) {
-          if (!option.present) continue;
-          const deadHere =
-            option.unreachable && option.baseline && option.forcing ? { baseline: option.baseline, forcing: option.forcing, world: option.world! } : dead;
-          visit(option.value, option.at, unionKeys, meet(space, holding, holdingOf(option)), deadHere, root);
-        }
-        return;
-      }
-      if (!isPlainContainer(value)) return;
-      if (Array.isArray(value)) {
-        value.forEach((item, i) => visit(item, [...written, i], [...unionKeys, i], holding, dead, false));
-        return;
-      }
-      const record = value as Record<string, unknown>;
-      if (!root && typeof record.kind === "string" && runsTemplate(record.kind)) {
-        out.push({ declaration, value: record, written, unionKeys, holding, ...(dead ? { dead } : {}) });
-      }
-      for (const [key, field] of Object.entries(record)) {
-        if (root && (key === "kind" || key === "metadata")) continue;
-        visit(field, [...written, key], [...unionKeys, key], holding, dead, false);
-      }
-    };
-    visit(m, declaration.at, [], { condition: declaration.condition, path: declaration.path }, undefined, true);
+    out.push(...recordsBeneath(space, declaration, (record) => typeof record.kind === "string" && runsTemplate(record.kind)));
   }
   return out;
 }
@@ -788,6 +671,8 @@ export interface ForwardCrossing {
 export interface ConsumerBody {
   readonly definition: ResourceManifest;
   readonly refused: boolean;
+  /** Where each item a repeat emitted stands in it. */
+  readonly emitted: readonly (readonly Segment[])[];
 }
 
 /** What the one view builder reads: the declarations whose forwards are
@@ -886,7 +771,7 @@ export function buildForwardViews(input: ForwardViewInput): BuiltViews {
     if (!runner) continue;
     const expanded = holder.isView ? undefined : input.bodyOf?.(holder.manifest);
     const body = expanded?.definition ?? hoistedTemplateBody(runner as unknown as ResourceManifest);
-    const entries = forwardedEntries(holder, runner, input, body);
+    const entries = forwardedEntries(holder, runner, input, body, expanded?.emitted ?? []);
     if (entries.length === 0) continue;
     const dispatches = bodyDispatches(body as unknown as Record<string, unknown>, space);
     runners.set(holder.manifest, runner);
@@ -1008,11 +893,11 @@ export function templateRunnerOf(
 
 /** Every `resources:` entry of `body`, each where the body declares it: an
  *  entry a lifted choice decides is one per option. */
-function bodyEntriesOf(body: ResourceManifest, space: ConditionSpace): { manifest: ResourceManifest; index: number; holding: Holding }[] {
+export function bodyEntriesOf(body: Readonly<Record<string, unknown>>, space: ConditionSpace): HeldBodyEntry[] {
   if (body.kind !== "Telo.Definition") return [];
-  const resources = (body as Record<string, unknown>).resources;
+  const resources = body.resources;
   if (!Array.isArray(resources)) return [];
-  const out: { manifest: ResourceManifest; index: number; holding: Holding }[] = [];
+  const out: HeldBodyEntry[] = [];
   const visit = (value: unknown, index: number, holding: Holding) => {
     if (isAlternatives(value)) {
       for (const option of value.options) {
@@ -1034,6 +919,8 @@ function forwardedEntries(
   input: ForwardViewInput,
   /** The runner's body as this consumer expands it. */
   body: ResourceManifest,
+  /** Where each item a repeat of the body emitted stands in it. */
+  emitted: ConsumerBody["emitted"],
 ): BuiltEntry[] {
   const { registry, aliases, scopes, union } = input;
   const definition = holder.definition;
@@ -1047,7 +934,11 @@ function forwardedEntries(
   const out: BuiltEntry[] = [];
   // Each entry's schema ids are minted where the body is written, never where
   // the consumer stands.
-  const entries = bodyEntriesOf(body, union.space).map((entry) => ({
+  const entries = withNamedInlineEntries(union.space, bodyEntriesOf(body, union.space), definingModule, {
+    defs: registry,
+    aliases,
+    aliasesByModule: scopes.aliasesByModule,
+  }, emitted).map((entry) => ({
     ...entry,
     manifest: withCanonicalBodySchemaIds(entry.manifest, definingModule, bodyScope),
   }));

@@ -11,7 +11,7 @@ const RUN = path.resolve(here, "../../../modules/run");
 const TARGET = "SequenceSeqSteps0First";
 
 /** One sequence whose only step dispatches an inline target. */
-function appYaml(value: number): string {
+function appYaml(value: number, name?: string): string {
   return `kind: Telo.Application
 metadata:
   name: InlineStepReconcile
@@ -25,7 +25,7 @@ metadata:
 steps:
   - name: first
     invoke:
-      kind: Telo.Value
+      kind: Telo.Value${name ? `\n      metadata: { name: ${name} }` : ""}
       value: ${value}
 `;
 }
@@ -35,11 +35,11 @@ afterEach(async () => {
   for (const dir of dirs.splice(0)) await fs.rm(dir, { recursive: true, force: true });
 });
 
-async function bootApp(value: number): Promise<{ kernel: Kernel; appPath: string }> {
+async function bootApp(value: number, name?: string): Promise<{ kernel: Kernel; appPath: string }> {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "telo-inline-step-")));
   dirs.push(dir);
   const appPath = path.join(dir, "telo.yaml");
-  await fs.writeFile(appPath, appYaml(value));
+  await fs.writeFile(appPath, appYaml(value, name));
   const kernel = new Kernel({ sources: [new LocalFileSource()], env: {} });
   await kernel.load(appPath);
   await kernel.boot();
@@ -61,6 +61,14 @@ describe("an inline step target is a declaration of its own", () => {
     expect(outcome.reinitialized).toEqual(["Telo.Value/seq.steps[0].invoke"]);
     const root = (kernel as unknown as { rootContext: any }).rootContext;
     expect(root.resourceInstances.get(TARGET)?.resource.value).toBe(2);
+    await kernel.teardown();
+  });
+
+  it("is named in the outcome by the name its author wrote", async () => {
+    const { kernel, appPath } = await bootApp(1, "answer");
+    await fs.writeFile(appPath, appYaml(2, "answer"));
+
+    expect((await kernel.reconcile()).reinitialized).toEqual(["Telo.Value/answer"]);
     await kernel.teardown();
   });
 

@@ -3,7 +3,7 @@
 Site navigation is a [pane](pane.md): a piece of chrome holding a tree of
 entries, placed in a [page layout](page-layout.md)'s region, a page's
 children or a composite. The tree is separate from routing: the application
-lists its [pages](page.md), and the tree names them by reference — never by
+serves its [pages](page.md) from [routers](router.md), and the tree names them by reference — never by
 path — so a path changes in one place, the editor offers a page picker, and a
 library's pages are put in the tree like the application's own. Nothing is
 derived from the routes: a navigation pane draws exactly the tree it holds.
@@ -56,12 +56,13 @@ Tagged by `type`:
 | `page` | `page`, `text?`, `icon?`, `when?` | a page, with no [variable](page.md#path-variables) in its path; `text` defaults to the page's title, and is required for a page with none |
 | `link` | `text`, `to`, `icon?`, `when?` | a [destination](presses.md): a `Ui.Navigate` to any [address](nodes.md#addresses), or a `Ui.OpenPage` opening a page over the current one; a navigation binds no root, so each value it reads is fixed |
 | `group` | `text`, `items`, `icon?`, `when?` | entries nested to any depth |
+| `menu` | `text`, `router`, `icon?`, `when?` | the `navigation` of another [router](router.md#menus), drawn as a group; its label only opens the menu, and the router needs no page at `/` |
 
 `page` names its page and never holds it (a `use: schema` reference): the
 pane reads the page's path and title off its declaration, so a page may place
 a navigation naming itself, and two pages may name each other. The
-application checks that every page named anywhere it reaches is one of its
-`pages`; see `ui-react`'s application.
+application checks that every page named anywhere it reaches is held by one of
+its routers; see `ui-react`'s application.
 
 `icon` is a [`Ui.Icon`](icons.md), declared in place or named by `!ref` —
 `Ui.FileIcon`, or an icon set's kind such as `UiLucide.Icon`. It is drawn

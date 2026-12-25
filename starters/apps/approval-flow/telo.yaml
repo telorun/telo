@@ -553,92 +553,81 @@ metadata: { name: requestsSource }
 collection: !ref purchaseRequests
 basePath: /api/requests
 ---
-# The form that submits another request, opened over the list.
-kind: Ui.Page
-metadata: { name: newRequestPage }
-path: /requests/new
-width: contained
-title: New request
-children:
-  - type: composite
-    ref:
-      kind: Ui.Form
-      model: !ref NewRequest
-      record: { source: !ref requestsSource }
-      afterSubmit: again
----
-kind: Ui.Page
-metadata: { name: requestsPage }
-path: /
-title: Requests
-children:
-  - { type: text, text: "Waiting for review", style: title }
-  - { type: text, text: "A request under the limit is approved by the rule and never waits here.", style: muted }
-  - type: composite
-    ref:
-      kind: Ui.Listing
-      source: !ref requestsSource
-      model: !ref PurchaseRequest
-      filters: { status: pending }
-      layout:
-        kind: Ui.TableLayout
-        columns:
-          - requester
-          - item
-          - amountCents
-          - costCenter
-          - submittedAt
-      create:
-        to: { kind: Ui.OpenPage, page: !ref newRequestPage }
-      rowActions:
-        - mutation:
-            kind: Ui.Mutation
-            inputModel: !ref Decision
-            url: /api/approve
-          inputs:
-            id: !cel "row.id"
-          label: Approve
-        - mutation:
-            kind: Ui.Mutation
-            inputModel: !ref Decision
-            url: /api/reject
-          inputs:
-            id: !cel "row.id"
-          label: Reject
-          confirm: Reject this request?
-  - { type: text, text: "Every request", style: heading }
-  - type: composite
-    ref:
-      kind: Ui.Listing
-      source: !ref requestsSource
-      model: !ref PurchaseRequest
-      layout:
-        kind: Ui.TableLayout
-        columns:
-          - item
-          - requester
-          - amountCents
-          - status
-          - decidedBy
-          - note
----
 # The whole frontend: the requests waiting, each with its two decisions and a
 # form to submit another, and under it the ledger.
 kind: UiReact.App
 metadata: { name: ui }
 title: Purchase requests
 theme: !ref UiReact.defaultTheme
-pages: [!ref requestsPage, !ref newRequestPage]
-layout:
-  kind: Ui.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Ui.Navbar
-        title: Purchase requests
-        navigation:
-          items:
-            - { type: page, page: !ref requestsPage }
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      - type: pane
+        ref:
+          kind: Ui.Navbar
+          title: Purchase requests
+          navigation:
+            items:
+              - { type: page, page: !ref requestsPage }
+  pages:
+    - kind: Ui.Page
+      metadata: { name: requestsPage }
+      path: /
+      title: Requests
+      children:
+        - { type: text, text: "Waiting for review", style: title }
+        - { type: text, text: "A request under the limit is approved by the rule and never waits here.", style: muted }
+        - type: composite
+          ref:
+            kind: Ui.Listing
+            source: !ref requestsSource
+            model: !ref PurchaseRequest
+            filters: { status: pending }
+            layout:
+              kind: Ui.TableLayout
+              columns: [requester, item, amountCents, costCenter, submittedAt]
+            create:
+              to: { kind: Ui.OpenPage, page: !ref newRequestPage }
+            rowActions:
+              - mutation:
+                  kind: Ui.Mutation
+                  inputModel: !ref Decision
+                  url: /api/approve
+                inputs:
+                  id: !cel "row.id"
+                label: Approve
+              - mutation:
+                  kind: Ui.Mutation
+                  inputModel: !ref Decision
+                  url: /api/reject
+                inputs:
+                  id: !cel "row.id"
+                label: Reject
+                confirm: Reject this request?
+        - { type: text, text: "Every request", style: heading }
+        - type: composite
+          ref:
+            kind: Ui.Listing
+            source: !ref requestsSource
+            model: !ref PurchaseRequest
+            layout:
+              kind: Ui.TableLayout
+              columns: [item, requester, amountCents, status, decidedBy, note]
+    # The form that submits another request, opened over the list.
+    - kind: Ui.Page
+      metadata: { name: newRequestPage }
+      path: /requests/new
+      width: contained
+      title: New request
+      children:
+        - type: composite
+          ref:
+            kind: Ui.Form
+            model: !ref NewRequest
+            record: { source: !ref requestsSource }
+            afterSubmit: again
 ---
 kind: Http.Server
 metadata: { name: server }

@@ -1,0 +1,1972 @@
+---
+status: draft
+priority: medium
+depends-on: [2026-11-05-ui-grid-node.md, 2026-12-24-ui-router.md]
+packages:
+  [
+    kernel,
+    sdk,
+    analyzer,
+    modules/visualization,
+    modules/i18n,
+    modules/semantic-layer,
+    modules/semantic-layer-sql,
+    modules/semantic-layer-metrics,
+    modules/dashboard,
+    modules/dashboard-sql,
+    modules/dashboard-sqlite,
+    modules/dashboard-postgres,
+    modules/dashboard-ui,
+    modules/dashboard-pdf,
+    modules/ui,
+    modules/ui-react,
+    modules/ui-react-radix,
+    modules/ui-react-conformance,
+    modules/svg-chart,
+    modules/sql,
+    modules/sqlite,
+    modules/postgres,
+    modules/metrics-ui,
+    blueprints,
+    examples,
+    starters,
+    apps/hub,
+    docs,
+  ]
+refinement: ready
+---
+
+# Dashboards
+
+## Problem
+
+An application cannot offer a dashboard. Four parts are missing:
+
+- **Charts.** `Ui.TimeSeriesChart` is the only interactive chart and draws lines and areas over time. `svg-chart` draws bars, lines, areas, scatters, pies and donuts, but only as a static picture and in a second syntax. Neither can put a target line on a bar chart or draw a heatmap, a map or a treemap.
+- **Totals.** Nothing declares "revenue by month and region". `DataModel.Collection` describes lists of records. An author writes SQL, a route, a model and a query for each chart, and "revenue" is defined again in each.
+- **Shared state.** A `Ui.Filters` bar filters listings of one collection. A period or region chosen once cannot drive every chart, and pressing a bar cannot filter the others.
+- **Dashboards users build.** An application's users cannot compose and save one, although the controller protocol already names a dashboard as a document an application may store.
+
+Example: a sales application wants revenue by month with a target line, revenue by region, a KPI against last year and the latest orders, all following one period, with a press on a region filtering the rest. Today that is a custom React component, four hand-written SQL routes and hand-written state. Its users cannot change any of it, and emailing it as a PDF means drawing it all again in `svg-chart`.
+
+## Constraints
+
+None.
+
+## Surface
+
+A new kind stands for its keys and an operation for its inputs, each shown under Examples; only keys an existing kind gains are listed.
+
+**Added**
+
+*`visualization`*
+
+- `Visualization.Chart` — abstract: anything drawn from rows.
+- `Visualization.Plot` — a chart with shared axes: `marks`, `scales`, `coordinates`, `facet`, `legend`, `selections`.
+- `Visualization.Treemap`, `Sunburst`, `Sankey`, `Network`, `Funnel`, `Gauge`, `Stat`, `Table`, `PivotTable` — charts no mark over one row can draw.
+- `Visualization.Mark` — abstract; `BarMark`, `LineMark`, `AreaMark`, `PointMark`, `RuleMark`, `RectangleMark`, `SectorMark`, `TextMark`, `ShapeMark`, `BoxPlotMark`, `CandlestickMark`.
+- `Visualization.Scale` — abstract; `LinearScale`, `LogarithmicScale`, `TimeScale`, `BandScale`, `PointScale`, `OrdinalScale`, `SequentialScale`, `DivergingScale`, `ThresholdScale`.
+- `Visualization.Coordinates` — abstract; `PolarCoordinates`, `GeographicCoordinates`. Left out, a plot is Cartesian.
+- `Visualization.Selection` — abstract; `PointSelection`, `IntervalSelection`.
+- `Visualization.MarkExport`, `Visualization.ChartExport` — publish a drawing function a library ships.
+- `Visualization.CustomMark`, `Visualization.CustomChart` — draw with a published function.
+- `Visualization.GeographicShapes` — GeoJSON shapes and the property that identifies one, drawn by `ShapeMark`.
+- `visualization_scene-1` — the ABI family of such a function's browser entry.
+- `Visualization.Renderer` — the `Telo.CelEnvironment` chart expressions are evaluated in.
+- `modules/visualization/conformance/` — vectors from a chart and rows to the scene drawn.
+- `VISUALIZATION_SCALE_MISMATCH` — an overlay on a chart with no shared scales.
+- `ERR_VISUALIZATION_SCALE_MISMATCH` — a scale that cannot place a value a channel yields, shown in place of the chart.
+- `ERR_VISUALIZATION_SHAPES_INVALID` — shapes that are no GeoJSON, or lack the identifying property.
+
+*`semantic-layer` and its backends*
+
+- `SemanticLayer.Dataset` — abstract: `model`, `timeDimension`, `dimensions`, `measures`, `restriction`, `limits`, `cache`.
+- `SemanticLayer.Measure` — abstract; `AggregateMeasure`, `RatioMeasure`, `CumulativeMeasure`.
+- `SemanticLayer.Query` — an operation answering measures grouped by dimensions: configured with `dataset`, `dimensions`, `measures`, `grains`, `filters`, `sort`, `limit`, `comparison`; called with `principal`, `filters`, `timeZone`, `weekStart`.
+- `SemanticLayer.Evaluate` — an operation answering one measure at an instant as `{ samples }`: `dataset`, `measure`, `dimensions`, `window`, `filters`, `principal`.
+- `SemanticLayer.RowsDataset` — a dataset over the rows of any operation.
+- `SemanticLayerSql.Dataset` — a dataset over a table or a written `SELECT`.
+- `SemanticLayerMetrics.Dataset` — a dataset over a `Metrics.Source`.
+- `SemanticLayerMetrics.ExpressionMeasure` — a measure computed by a metrics expression.
+- `SEMANTIC_LAYER_FIELD_UNKNOWN` — a name the dataset does not declare, in a dashboard filter, an overlay's query or a measure, or a `sort` by a field the query does not select. Elsewhere such a name is the existing `VALUE_UNKNOWN`.
+- `SEMANTIC_LAYER_GRAIN_INVALID` — a grain on an unselected or non-time dimension.
+- `SEMANTIC_LAYER_COMPARISON_INVALID` — a comparison over a dimension that is no time.
+- `SEMANTIC_LAYER_MEASURE_NOT_NULLABLE` — a measure other than a count whose `model` property does not admit null.
+- `ERR_SEMANTIC_LAYER_LIMIT_EXCEEDED`, `ERR_SEMANTIC_LAYER_TIMEOUT` — a query past the dataset's `limits`.
+
+*`dashboard` and its backends*
+
+- `Dashboards.Dashboard` — a dashboard: `name`, `title`, `tags`, `parameters`, `controls`, `filters`, `cells`, `reloadEvery`, `timeZone`, `weekStart`.
+- `Dashboards.Panel` — abstract, with `name`, `title`, `description`; `ChartPanel` (`query`, `chart`, `overlays`, `unfilteredBy`, `to`), `TextPanel`, `CompositePanel`, `SectionPanel`, `TabsPanel`, `RepeatPanel`.
+- `Dashboards.Control` — abstract; `DateRangeControl`, `ChoiceControl`, `TextControl`, `NumberControl`, `ToggleControl`.
+- `Dashboards.Catalog` — `dashboards`, `datasets`, `composites`, `marks`, `charts`, `shapes`, `store?`, `policy?`.
+- `Dashboards.Store` — abstract; `DashboardSql.Store`, `DashboardSqlite.Store`, `DashboardPostgres.Store`, with `DashboardTable` and `VersionTable` in each engine module.
+- `Dashboards.SaveDashboard`, `RemoveDashboard`, `ListDashboards`, `GetDashboard`, `ListVersions`, `RestoreVersion` — operations on a catalog.
+- `Dashboards.RenderDashboard` — an operation answering a dashboard laid out as SVG, rows and text.
+- `dashboards.view`, `dashboards.edit`, `dashboards.use` — the actions a catalog's `policy` decides.
+- `DASHBOARD_PARAMETER_UNKNOWN` — a control, filter or selection or `unfilteredBy` naming an undeclared parameter.
+- `DASHBOARD_PARAMETER_TYPE_MISMATCH` — a control or filter whose field does not fit its parameter.
+- `ERR_DASHBOARD_PARAMETER_TYPE_MISMATCH` — a selection yielding a value its parameter does not take, shown on the panel pressed.
+- `DASHBOARD_WEEK_START_MISMATCH` — a period control whose presets start the week on another day than the dashboard.
+- `DASHBOARD_NAME_DUPLICATE`, `DASHBOARD_PANEL_NAME_DUPLICATE` — two dashboards of a catalog, or two panels of a dashboard, with one name.
+- `DASHBOARD_UNKNOWN` — a `DashboardUi.View` naming a dashboard its catalog, which has no store, does not hold.
+- `ERR_DASHBOARD_INVALID` — a refused save, its `data.issues` the diagnostics by pointer.
+- `ERR_DASHBOARD_VERSION_CONFLICT` — a save, removal or restore over a version other than the one read, or a new dashboard whose name is taken.
+- `ERR_DASHBOARD_FORBIDDEN` — an action the policy denies, or a save by an anonymous caller where no policy is declared.
+- `ERR_DASHBOARD_READ_ONLY` — a save, removal or restore over a declared dashboard, which is copied instead.
+- `ERR_DASHBOARD_NOT_FOUND` — no dashboard, version, panel or control of that name.
+
+*`dashboard-ui` and `dashboard-pdf`*
+
+- `DashboardUi.Api` — an HTTP mount over a catalog, serving the routes under Wire.
+- `region=North` — on the page address, each parameter under its own name.
+- `/dashboards/…`, `/preview`, `/kinds` — the routes below the mount, with the query keys, headers and JSON members shown under On the wire.
+- `DashboardUi.View` — a composite drawing one dashboard.
+- `DashboardUi.Editor` — a composite building and saving one.
+- `DashboardUi.DashboardPages` — a router: the list, a page per dashboard and the editor.
+- `DashboardPdf.Render` — an operation answering a dashboard as PDF bytes.
+
+*Existing modules and the kernel*
+
+- `Ui.Chart` — a composite: `model`, `rows`, `chart`, `overlays`.
+- `chart`, `fragment` — `Ui.SpecNode` types: a chart, and a reference to nodes read from `url`, a same-origin address.
+- `color.chart-1` … `color.chart-8` — `Ui.DesignTokens`: the categorical palette.
+- `SvgChart.Render` — an operation drawing any `Visualization.Chart` as SVG: `rows`, `chart`, `overlays`, `inputType`, `title`, `description`, `width`, `height`, `palette`, `locale`, `font`.
+- `I18n.NumberFormat` — a shape: `unit`, `decimals`, `compact`, `suffix`.
+- `timeBucket` — a member of the SQL engines' `Schema` contract: a time column looked up in given bucket boundaries.
+- `ctx.resolveDeclarationKinds(kind)` and `Declaration.Kinds` — the kinds a stored document of `kind` may hold inline, with their schemas.
+
+*CEL bindings of the new kinds, none of them built-in roots*
+
+- `row` — in a chart: one row of the nearest query or `rows`.
+- `previous` — beside `row`: the same row in the compared period, or null.
+- `parameters` — in a dashboard: the parameter values.
+- `repeat.<dimension>` — in a `RepeatPanel`: the value the panel is drawn for.
+- `principal` — in a dataset's `restriction`: the caller, or null.
+
+**Changed**
+
+- `MetricsUi.Explorer` — draws with `Ui.Chart`; its behaviour is unchanged.
+
+**Removed**
+
+- `Ui.TimeSeriesChart` and the `time-series-chart` spec node — written as `Ui.Chart` with a `Plot`.
+- `SvgChart.Chart`, `Cartesian`, `Pie`, `Donut`, `Bar`, `Line`, `Area`, `Scatter` — written as `SvgChart.Render` with a `Plot`.
+
+## Vocabulary
+
+None. Existing annotations type every binding: `row` by `x-telo-synthesized-schema` on the query, read down to the marks by `x-telo-context-from-referrer`; an overlay's `row` the same way from its own entry; `previous` by the same schema with `x-telo-context-nullable-when`; `parameters` by `x-telo-context-from`, each nullable since a viewer can clear one; `repeat` by a synthesized `pick`; `principal` by `Auth.Principal`. Names of fields are completed and checked by `x-telo-known-values`. Rules read written data only, never the type an expression yields.
+
+## Impact
+
+- **Performance:** a declared dashboard creates one trivial instance per panel, mark, scale and control at boot, an estimated 100–200 for 20 panels, and a saved one none; a page sends one bounded read per visible panel and one more per repeat and for titles that follow a parameter, each with one indexed store read for a saved dashboard and one more statement where a period is open; a changed parameter re-reads only the panels that depend on it.
+- **Complexity:** ten new modules; one layout engine of our own with its scene vectors, drawn by two renderers; a visual editor; a store of versioned documents with two engines and a permission check in each operation; time buckets in two SQL engines; the viewer's texts in every language `ui` ships.
+
+## Solution
+
+### Charts: `visualization`
+
+**A plot is layered marks over shared scales.** `Plot.marks` is a list, drawn in order. Each mark maps a row to channels (`x`, `y`, `color`, `size`, `label`, …) with `!cel` over the typed `row`. A combo chart, a target line, an error band, a heatmap (`RectangleMark` with a `SequentialScale`), a histogram, a pie (`SectorMark` in `PolarCoordinates`) and a choropleth (`ShapeMark` in `GeographicCoordinates`) are combinations, not kinds. A chart is a kind of its own only where no mark over one row can draw it: a gauge needs declared bounds, a funnel the step between consecutive rows, a sunburst or treemap a hierarchy, a sankey or network its links. A network's force layout is a fixed algorithm: start positions from the order of the rows, a set number of steps, no random source and only operations every platform rounds alike, so the page and the PDF show one picture.
+
+- **Scales** default from the type of each channel. An author writes one only to pin a domain, pick a scale kind, set ticks or place an axis on the other side.
+- **Direction.** Bars and boxes grow from the categorical or time channel; between two numbers, from `x`.
+- **Bars on a time axis** start at their row's instant and are as wide as the smallest distance between two instants of their own rows, up to a fixed maximum. The axis stays a time scale, so an overlay at 14 March falls inside March's bar.
+- **`facet`** repeats the plot per value of its `row` or `column` channel: small multiples with shared scales.
+- **`stack`** on a bar or area mark is `zero` (the default where the mark has a `color` channel), `normalize`, or `none`, which sets bars side by side.
+- **Columns** of a `Table`, and the `rows`, `columns` and `values` of a `PivotTable`, are channels as a mark's are, so a misspelt one is refused rather than drawn empty.
+- **Overlays** draw rows of another source over the same scales: deploys, incidents, a forecast. The holder of the chart takes them, `overlays: [{ query, marks }]` on a `ChartPanel` and `overlays: [{ rows, marks }]` on `Ui.Chart` and `SvgChart.Render`, so `row` is always the row of the nearest entry and is typed by it. An overlay never widens the domain: what falls outside is not drawn. Its failure is its panel's failure.
+- **Maps.** `GeographicShapes` holds GeoJSON shipped with the module and names the property identifying a shape. `ShapeMark` takes `shapes` and a `key` channel. Shapes are served once, as a cached asset. A file that does not fit is found when the app starts, not by `telo check`, which reads no embedded file. A row matching no shape stays in the table alternative. Tiled street maps are out: they load from a third party inside what is otherwise a pure picture, and a custom component in a `CompositePanel` draws them.
+- **`format`** is an `I18n.NumberFormat`: `unit` is `percent`, `bytes`, `duration` or a currency code such as `EUR`, beside `decimals`, `compact` (1.2M) and a `suffix` text. `percent` takes a ratio, 1 being 100 %, and `duration` seconds. A measure declares it once; a scale, or a single value such as a `Stat`'s or a table column's, may write its own, and the nearest wins whole. Tooltip, legend and table alternative follow the scale of their channel. Marks of different measure formats on one axis leave the axis plain. Numbers are written in the viewer's language, the formatter compiled once per axis. An axis title defaults to the `title` of the property its channel reads.
+
+**One engine, one scene.** The layout engine, built on the d3 packages `svg-chart` already uses, turns a chart, its rows, a size, a locale and a theme into a scene: a closed set of paths, rectangles, texts and groups, each with its datum and accessible name. It first answers the texts it needs measured and lays out from the widths it is given: `ui-react` measures in the font it draws with, and again once that font has loaded; `SvgChart.Render` and the PDF use `Font.Measure`, which falls back to the average widths `font` already has. `ui-react` draws the scene as SVG and moves dense marks to a canvas by itself; `svg-chart` serializes it. No renderer decides layout, and the vectors in `modules/visualization/conformance/` pin the scene for given widths, coordinates rounded. A renderer in another language matches those vectors and owes nothing about how a browser measures. The engine and the CEL backend the browser runs compile no code, so charts draw under a CSP without `unsafe-eval`.
+
+**Every interactive chart** has a tooltip, a legend that hides series, keyboard reading of each datum, a live readout and a table alternative. Colour is never the only carrier: a threshold also carries its label.
+
+**Third-party drawing.** A library exports a `MarkExport` or `ChartExport` naming one of its browser entries, the function and the `props` it takes. `CustomMark` and `CustomChart` name that instance. The function is pure, with no DOM and no externals: it takes rows, scales and props and answers scene primitives. The browser loads the entry as an asset, and the static renderer imports the same built file in Node. A scale that cannot place a drawn value fails its chart with `ERR_VISUALIZATION_SCALE_MISMATCH`, naming the channel, the value and the scale. A library may give it a friendlier name with a kind extending `CustomMark` through `base:`, usable in manifests; saved dashboards use `CustomMark` with a catalog key.
+
+**Outside dashboards.** `Ui.Chart` draws any chart over `data` of a `Ui.Query`, so one chart on one page needs no dataset. It names the `model` of one row, as `Ui.Listing` does, because rows reshaped in CEL have no member types of their own; each of its overlays does the same. There a selection writes the page's query parameters of the names it gives, as a time chart's zoom does today. `SvgChart.Render` takes the same chart with size, locale, palette and font; its `inputType` is required and `rows` is a `!path` into it, so `row` is typed there too. The removed kinds have no migration: a series list or a d3 format has no literal rewrite, and a migration may write only kinds its own library exports. The release notes and docs show each before and after.
+
+### Data: `semantic-layer`
+
+**A dataset declares fields once.**
+
+- `model` is a `Telo.Type` giving every field's type, title and format, as `DataModel.Collection`'s does.
+- `dimensions` and `measures` are maps keyed by property of `model`. Each says in `field` what the source calls it — a column or an `!sql` expression, a metric label, a property of the rows — and may leave it out where the names agree. A dimension may name the `parent` it is drilled down from. A measure is a kind.
+- `timeDimension` names the dimension that is the dataset's own time, which `Evaluate` reads at an instant.
+- `restriction` is CEL over the caller's `principal` answering the filters every query carries. It is applied on the server, and nothing a dashboard says can widen it.
+- `limits` bounds rows, time buckets, dimensions, measures and duration. Each has a default, so an unbounded query cannot be written.
+- `cache` names a `Cache.Store` and a TTL. The key holds the dataset, the query, everything a call brings but its `principal` — filters, `timeZone`, `weekStart` — and the result of `restriction`, so neither rows nor day boundaries cross callers.
+
+A dataset is a provider with a method contract, as `Metrics.Source` is, and every read goes through the one entry of `semantic-layer` that applies `restriction`, `limits` and `cache`.
+
+**A query** is `{ dataset, dimensions, measures, grains, filters, sort, limit, comparison }`: what is asked, the same in a panel, an overlay and `SemanticLayer.Query`. Who asks, and in which calendar, comes with each call: `principal`, required and nullable, `timeZone` (`UTC` unless given), `weekStart` (`monday`) and further `filters`, which narrow the written ones and never replace them. A dashboard passes its own filters and calendar this way, so its panels cannot disagree on where a day or week starts.
+
+- `dimensions` and `measures` are lists of names, and `row` is the `model` narrowed to them, in a panel and in the operation's answer.
+- `grains` maps a selected time dimension to `minute`, `hour`, `day`, `week`, `month`, `quarter`, `year` or `auto`, which picks the finest grain giving at most 300 buckets, or the dataset's own limit where that is lower. Whoever wants more writes the grain.
+- `comparison: { dimension, offset: { unit, count } }` binds a second root, `previous`, of the shape of `row` and nullable. The compared period is the range that the filters reaching the query put on that dimension, the dashboard's and its own, both ends moved back by the offset; where an end is open, `previous` is null on every row. `restriction` applies to both periods. Without a grain the two periods are compared whole. With one, buckets pair by their start moved back, a day past a shorter month's end becoming its last; where two starts land on one instant the first keeps it. A key only in the compared period gives a row with the current bucket's start, null measures and counts of 0; `sort` and `limit` act on current values.
+- Bucket boundaries are computed once, by `semantic-layer`, in the call's `timeZone` and from its `weekStart`, and each backend looks an instant up in them. SQLite and PostgreSQL therefore agree across a daylight-saving change. An open end is the data's own minimum or maximum under the same filters.
+
+A name the dataset does not declare is refused where it is written. A panel's own query completes names in editors; a dashboard filter and an overlay's query, whose dataset is named inside a list entry, are checked but not completed in YAML, and chosen from a list in the dashboard editor. A name refused there raises no second finding where `row` is read.
+
+**Backends.** SQL reads `from`, a declared table or an `!sql` SELECT. Metrics reads a `Metrics.Source`, its measures being expressions. `RowsDataset` groups the rows of any operation in memory, and refuses the query when it reads past `limits.rows`.
+
+### Dashboards: `dashboard`
+
+**A dashboard is data.** `Dashboards.Dashboard` does nothing and holds everything below at slots that are only read, so the document in a manifest and the one a user saves have one grammar.
+
+- **`parameters`** are typed as an Application's `variables` are, with an optional `default`, and read as `parameters.<name>` in titles, texts, panel queries and links. Each reads nullable, since a viewer can clear it. Their values live in the page address under their own names, so a link can set them and a page's own query may share one on purpose. An absent value is the default, an empty one is cleared, and one of the wrong type is dropped.
+- **`controls`** is an ordered list of what a viewer changes parameters with. A `DateRangeControl` writes two parameters and takes `Ui.DateRangePresets`; a chosen preset is kept by name in the address and in API input (`from=thisYear&to=thisYear`), so a saved link never freezes at yesterday. Names are resolved before anything reads `parameters`, which always holds instants: `from` the period's start, `to` the instant after its end. A name starts with a letter and an instant with a digit, and an unknown name is dropped. The dashboard's `weekStart` and its presets' must agree. A `ChoiceControl` lists the values of a dimension, narrowed by the filters on other parameters.
+- **`filters`** bind a parameter to a dataset: `{ dataset, dimension, operator, parameter }`. Each reaches every query on that dataset, an overlay's as much as a panel's, and is dropped while the parameter holds nothing. A panel leaves filters out, for its overlays too, with `unfilteredBy: [<parameter>]`.
+- **`cells`** are the grid's cells, each `{ columns, compactColumns, panel }`.
+
+**Interaction is one mechanism.** A chart's `selections` write parameters: a `PointSelection` the pressed value, an `IntervalSelection` the two ends of a brushed range. Everything reading the parameter follows, so cross-filtering, brushing and time zoom are the same thing. The selected value is highlighted in the chart that wrote it. A chart that should keep all its bars while filtering the others says `unfilteredBy: [region]`, which the editor writes when it adds a point selection; a brushed time chart leaves it out and zooms. The same key makes an all-time KPI beside filtered charts. A selection yielding a value its parameter does not take is `ERR_DASHBOARD_PARAMETER_TYPE_MISMATCH` on that panel, never a press that does nothing. Pressing the selected value again clears it. The hovered position on a time axis is shown on every panel sharing that dimension.
+
+**Panels** take a `name`, `title` and `description`.
+
+- `ChartPanel` holds a `query`, a `chart`, `overlays`, and `to`, a `Ui` destination over the pressed `row` that opens a page, or an address as `Ui.Navigate` accepts one.
+- `TextPanel` holds Markdown, drawn as `ui`'s `markdown` node draws it, never raw HTML.
+- `CompositePanel` places any `Ui.Composite`, such as a listing. Dashboard filters do not reach it; a composite that should follow a parameter reads it from the page's `query`.
+- `SectionPanel` groups cells under a foldable title, and `TabsPanel` under tabs. Content that is folded or not chosen is not read.
+- `RepeatPanel` draws its panel once per value of a dimension, up to a `limit`, filtered to that value and reading it as `repeat.<dimension>`. Repeats nest: every enclosing one filters the queries on its dataset, and `repeat.<dimension>` is the nearest repeat's. Values come in ascending order; past `limit` the panel says that only the first ones are shown, and with none it shows its empty state.
+
+**States.** Each panel reads on its own and shows its own loading, empty, failed and stale state; a failed refresh keeps the last rows and says when they are from. A changed parameter cancels the reads it supersedes, and a late answer never replaces a newer one. A panel outside the viewport is read when it nears it. Every chart panel offers its rows as a table, CSV, the picture as SVG, and full screen.
+
+### Serving: `dashboard-ui`
+
+`Dashboards.Catalog` is the wiring: the declared dashboards, and what a saved one may name. `DashboardUi.Api` mounts it. `DashboardUi.View` takes `{ catalog, basePath, dashboard }`, where `dashboard` is a dashboard's `name`, fixed or read from `params`.
+
+The view places a `fragment` node. The API answers `{ children }`, as a page document holds its nodes: the grid, a form for the controls, a query and a chart per panel. `ui` therefore learns nothing about dashboards, a second renderer draws them once it draws `chart` and `fragment`, and a dashboard saved a moment ago is drawn without a restart. A repeat is a nested `fragment` over its own `view` route, whose answer holds the panel's nodes once per value with `repeat` already written in, so the browser knows no such root. It carries only the parameters filtering its dataset, so it is read again only for them, and a value that remains keeps its rows.
+
+**The server alone resolves `parameters`.** The page address holds them as typed or chosen, without defaults and with a preset by its name, so an expression over `parameters` reaches the browser reading the answer of the nearest query instead: `data.parameters.<name>`. A panel's `rows` answers the resolved parameters its chart and `to` read beside the rows. A title or text reading one sits under a query of its own over `…/parameters`, one read however many texts there are; a fixed text needs none. Each read sends only what it depends on — for `rows`, what its filters, query, overlays, chart and `to` read — so a changed parameter re-reads exactly the panels that follow it, and `view` never.
+
+**The `chart` node has one form,** in a panel and in `Ui.Chart`: its `rows` are plain rows, a comparison's stand beside them as `previous`, a list of the same length and order with null where a row has no counterpart, and `row` is their schema, so an integer reaches an expression as one; an overlay carries its own three. An overlay's `query` may have a `comparison`; `previous` in its marks is always its own, null without one. `SemanticLayer.Query` answers `rows` and `previous` the same way.
+
+The view publishes the assets of every composite, mark and chart its catalog lists or its declared dashboards use.
+
+A panel's read names the dashboard, the panel and the parameter values, never a query. Only the editor's preview carries one, and it needs `dashboards.edit` and `dashboards.use` on each dataset it names. A draft is stored nowhere, so its preview is answered whole, with the rows and parameters written into the nodes, repeats expanded, the first 20 choices of a control without search, and a failing panel's error in its place. Each edit or control change asks again, and the newest answer wins.
+
+**Wire.** Below the mount:
+
+| Route | |
+| --- | --- |
+| `GET /dashboards`, `POST /dashboards` | the dashboards the caller may view, by `limit` and `cursor`; a new one |
+| `GET`, `PUT`, `DELETE /dashboards/{dashboard}` | the document; save; remove |
+| `GET /dashboards/{dashboard}/view` | its nodes, for the `fragment` |
+| `GET /dashboards/{dashboard}/parameters` | the resolved parameters that titles and texts read |
+| `GET /dashboards/{dashboard}/panels/{panel}/view` | a repeat's panel as nodes, once per value |
+| `GET /dashboards/{dashboard}/panels/{panel}/rows` | a panel's rows, with its overlays' and the resolved parameters it reads beside them |
+| `GET /dashboards/{dashboard}/controls/{parameter}/choices` | what a choice control offers, by `search`, `limit`, `cursor` |
+| `GET /dashboards/{dashboard}/versions`, `…/versions/{version}` | history, by `limit` and `cursor`; one version's document |
+| `POST /dashboards/{dashboard}/versions/{version}/restore` | a new version equal to an old one |
+| `POST /preview` | a document and parameters, answered as nodes that already hold their rows |
+| `GET /kinds` | the editor's palette: the kinds a document may hold, and the catalog's entries the caller may use, a dataset with its dimensions and measures |
+
+A read takes each parameter as `parameters.<name>`, left out for its default and empty when cleared, beside `version` and `repeat`, so no parameter name meets a route's own; any other key is a 400 `ERR_INPUT_INVALID`, as on every route. A dashboard with no `timeZone` of its own is read in the viewer's, which `Http.Server` already resolves for each request. `repeat` is a JSON object from the name of each enclosing repeat to its value, and a read lacking one, or naming another, is the same 400 rather than a total over every value. `/view` writes a saved dashboard's `version` into every read it hands out, so a page left open stays whole after someone saves, until it is reloaded. A declared dashboard has none: each replica answers from its own declaration, one it lacks a panel of is a 404 on that panel, and a chart reading a field its rows lack shows the panel's failed state; permission is judged on the current owner and tags each time. `PUT`, `DELETE` and restore require `If-Match`; over a declared dashboard they are refused before it is read. Failures are problem documents: 403 `ERR_DASHBOARD_FORBIDDEN` or `ERR_DASHBOARD_READ_ONLY`, 404 `ERR_DASHBOARD_NOT_FOUND`, `ERR_DASHBOARD_VERSION_CONFLICT` as 409 for a new dashboard and 412 against `If-Match`, 413 `ERR_SEMANTIC_LAYER_LIMIT_EXCEEDED`, 422 `ERR_DASHBOARD_INVALID`, 504 `ERR_SEMANTIC_LAYER_TIMEOUT`.
+
+### Dashboards users save
+
+- **Save.** `SaveDashboard` prepares the document through `ctx.prepareDeclaration`. A dataset, composite, set of shapes, `MarkExport` or `ChartExport` is written as its catalog key, and the catalog fills the slot by `references`. A document holds only kinds of `visualization` and `dashboard`, whose slots of this sort `dashboard` lists; anything but a key at one is refused, so `dashboards.use` is asked for everything a document reaches. Another module's marks and charts reach it as exported instances. A refused document answers `ERR_DASHBOARD_INVALID` with the diagnostics `telo check` would give, at the same pointers. Each replica keeps the 64 most recently used versions of a catalog prepared; a version never changes, so nothing is invalidated.
+- **No inline composite in a saved document.** It could carry a mutation or an address, and one user's dashboard would then act with another viewer's session. The existing rule for call slots already refuses it.
+- **Versions.** Each save adds a version naming its actor. A save states the `expectedVersion` it read, or none to create; one equal to what is stored changes nothing and answers `changed: false`; a restore is a new version. The store follows the conventions of `alert-rules`: all versions are kept, and the stored `actor` is derived from the caller. `name` is fixed once saved: a document naming another is refused at `/name`, and renaming is copying and removing. Removing a dashboard removes its versions. A saved dashboard that no longer fits its catalog, for instance after a measure is renamed, still opens in the editor with its diagnostics; its view names the failing panel and draws the rest.
+- **Copy, import and export.** A declared dashboard is read-only and copied to be edited. Export gives the document as YAML, which can be pasted into a manifest with catalog keys replaced by `!ref`.
+- **Editor.** Drag and resize on the grid, a palette of panels, charts, marks and controls, a form per kind, and a live preview. The palette and forms come from `ctx.resolveDeclarationKinds` and the catalog, a third-party mark's form from its `props`, so neither is listed twice. Every chart kind and common combination is offered as a starting template. A composite panel shows as a titled placeholder.
+
+**Permissions** are one optional `policy` on the catalog, an `Auth.Policy` asked `dashboards.view`, `dashboards.edit` and `dashboards.use`. The resource is the dashboard's name, owner, tags and whether it is declared, or for `use` the catalog key. Without a policy, whoever the mount admits may view and use, a signed-in caller may save, and only its owner may edit a saved dashboard; an anonymous caller may not save. An application without sign-in that wants saving says so with a policy that allows it.
+
+- The operations enforce it, so a second transport cannot forget to.
+- The server sets the owner from the caller; a declared dashboard has none.
+- An edit is judged against the stored and the new version, so changing tags gains no rights.
+- Rows are always read as the viewer, never as the author.
+
+### Reports and alerts
+
+- **`Dashboards.RenderDashboard`** takes `{ dashboard, parameters, principal, timeZone }` and answers the laid-out panels as SVG, rows or text. A composite panel is answered as not drawable, never left out silently.
+- **`DashboardPdf.Render`** turns that into a PDF with page size, header, footer, and page breaks between grid rows. Both ask the policy as any caller does, with the `principal` they are given. A nightly emailed report is a schedule, this operation and `Mail`.
+- **`SemanticLayer.Evaluate`** takes `{ dataset, measure, dimensions, window, filters }` and answers `{ samples }` for the window ending at the instant it is called with, which is what an alert rule's `source` takes. All but the instant is configuration, `principal` included: it reads as nobody unless one is written, and as an input a saved rule could name anyone. So "revenue below target" is an alert over the same measure the chart draws.
+
+### Order of work
+
+Four seams carry the rest and are proven first, each with what exists today:
+
+1. `row` typed from a synthesized schema through panel, plot and mark, in a manifest and in a prepared document, with the boot cost of a 20-panel dashboard measured.
+2. Node importing a built browser entry, in the single-file executable too.
+3. A `fragment`'s bindings, assets and refusals when its nodes arrive after the page.
+4. `PdfMake.Document` content laid out from computed panels.
+
+Then: the scene and its vectors; `Plot` and both renderers, with the old kinds removed; the semantic layer; dashboards and their API; the store and editor; the remaining charts, maps and reports.
+
+### Bookkeeping
+
+- Docs and README of every module touched, and a guide `docs/guides/dashboards.md`.
+- Every new kind but the operations, the composites and the router extends `Telo.Provider` and shares one empty controller, held at `use: schema` slots, so a saved document may hold it inline; every shape has an `examples:` entry.
+- `i18n` gains the number writer behind `NumberFormat`, one set of vectors for every runtime.
+- The hub guide `build-ui`, the authoring primer, `modules/CLAUDE.md` (whose line calling interactive charts a separate vocabulary goes), the root `CLAUDE.md`, and the kernel and SDK guides.
+- The controller protocol spec and inventory gain `Declaration.Kinds`. The Rust kernel serves no prepared declarations, hosts no browser entries and imports none, so it draws no `CustomMark`, and it has no layout engine for `SvgChart.Render` and `DashboardPdf.Render`; each is recorded as parity debt.
+- Translations of every new viewer text in the languages `ui` ships.
+- `examples/sales-dashboard`, listed in `examples/examples.json`, with a declared and a saved dashboard; the `report-generator` starter and `metrics-ui` move to the new charts; the monitoring blueprint gains a dashboard.
+- Ledger entries: "Charts", "Dashboards", "Dashboards your users build", "Scheduled PDF reports".
+- `LICENSE` and a `release.units` entry per new module, fragments per unit, measured floors.
+
+## Verify
+
+**Charts**
+
+- One `Plot` with a bar and a rule mark gives the same scene through `Ui.Chart` and `SvgChart.Render` for equal size and text widths; both renderers pass every vector, a `Network`'s positions and time bars over uneven months included.
+- `Ui.Chart` and a panel draw one scene from equal rows, and `row.visits + 1` over an integer measure evaluates in the browser.
+- A misspelled `row` member in a channel is `CEL_UNKNOWN_FIELD`; a `LogarithmicScale` over a string draws `ERR_VISUALIZATION_SCALE_MISMATCH` in place of the chart.
+- A measure in `EUR` reads the same on the stat, the axis, the tooltip and the table, in English and Polish.
+- A mark exported by a third module draws in a manifest dashboard, a saved one and a PDF, with no change to `visualization` or `dashboard`.
+- Charts draw under a CSP without `unsafe-eval`; every datum is reached and announced from the keyboard.
+- A map with a row matching no shape draws the rest and lists that row in the table.
+- An overlay's `row` is typed by its own query: a member of the panel's query read there is `CEL_UNKNOWN_FIELD`.
+- `metrics-ui` and `report-generator` draw what they drew before; no manifest here names a removed kind.
+- In VS Code and studio, `row.` completes exactly the selected dimensions and measures, and a `Plot`'s form offers every mark and scale kind.
+
+**Data**
+
+- One query gives equal rows on SQLite, PostgreSQL and `RowsDataset`, including a day bucket across a daylight-saving change, a week grain compared a year back, daily February against January with no spike on the 28th, daily March against February with nothing to compare on the 29th to 31st, an open range, and a comparison with a key in only one period.
+- Two principals with different restrictions never read each other's rows, and viewers in Warsaw and Tokyo each get their own days, with the cache on.
+- `auto` over a year answers weeks, not 365 days, and months where the dataset's own bucket limit is 50.
+- A query past `limits` is refused and its statement cancelled.
+- Filters written in a `SemanticLayer.Query` and filters it is called with both narrow; `timeZone` written in a panel's `query` is `SCHEMA_VIOLATION`.
+
+**Dashboards**
+
+- Pressing a region re-reads every panel on that dataset but the one leaving `region` out, which highlights it; reloading the address gives the same picture.
+- `from=thisYear` reads as an instant in a title, a filter and a query, and selects the new year after midnight on 1 January in the dashboard's time zone, or in the viewer's where it has none.
+- With `weekStart: sunday`, "This week" covers exactly the last weekly bar.
+- Brushing `revenueByMonth` narrows its bars and last year's line alike; with `unfilteredBy: [region]` both keep every region.
+- A brushed chart follows the period control, and the control shows the brushed range.
+- Of two quick parameter changes, only the second's rows are drawn, whichever answers last.
+- A repeat over regions holding one over queues draws each pair's own rows, and a read leaving one of the two out is `ERR_INPUT_INVALID`.
+- Filtering the operations dashboard to one queue leaves one repeated panel without reading the dashboard's `view` again; a seventh queue shows the note.
+- Changing `threshold` in the operations dashboard moves the line in every repetition and re-reads only their rows; changing `queue` rewrites the dashboard's title.
+- One panel's failing query leaves the others drawn; a panel below the fold sends nothing until scrolled near.
+- A control, filter or selection naming an unknown parameter is `DASHBOARD_PARAMETER_UNKNOWN` in `telo check`, and refuses a save with the same code at the same pointer.
+
+**Saved dashboards**
+
+- A document saved in the editor, exported and pasted into a manifest draws the same scenes.
+- A saved document with an inline composite is refused; the same composite by catalog key is drawn.
+- A panel read carrying a query is `ERR_INPUT_INVALID`; a draft with a repeat, a title reading a parameter, a choice control and a panel that fails previews with one request, the failure in that panel's place; a preview without `dashboards.edit` is a 403.
+- Without a policy, an anonymous save is a 403 and a signed-in one is stored under its owner.
+- A viewer without access to a dataset sees the panel refused, although its author could read it; an edit that adds a tag granting the editor rights is refused.
+- Two saves over one version: the second is `ERR_DASHBOARD_VERSION_CONFLICT`.
+- A `MarkExport` added to the catalog appears in the editor's palette with a form of its `props`; an inline dataset in a saved document is refused.
+- A page opened at version 3 keeps drawing after version 4 is saved, and stops when its viewer loses access.
+- A deploy that edits only a declared dashboard's title fails no open panel.
+- A dashboard named `kinds` saves and opens.
+- After 1,000 dashboards are opened, a replica holds 64 prepared.
+- In an editor, `measures: [ ]` offers the dataset's measures.
+
+**Reports**
+
+- The example's nightly report produces a PDF whose charts match the page's scenes, with no grid row split across pages.
+- An alert rule over `SemanticLayer.Evaluate` fires when the measure crosses its threshold.
+
+## Decisions
+
+- **A layered grammar, not one kind per chart type.** Adding a target line must add a mark, not change the kind. Presets such as `BarChart` are left out: they would be a second spelling that must be rewritten at the first addition. The editor's templates and the docs give the shortcuts.
+- **Not a Vega-Lite or ECharts specification in the manifest.** Neither can be checked against the row type, and both would fix the engine for good.
+- **Our own engine, not ECharts behind the grammar.** Typed channels and one scene for page, SVG and PDF would stop at its API, and third-party marks would be written to it for good. The cost is that we build treemaps, sankeys and maps ourselves.
+- **`visualization` belongs to neither `ui` nor `svg-chart`.** `Ui.Chart` uses the grammar, so in `ui`, `svg-chart` would depend on the page vocabulary to draw one picture; in `svg-chart`, the grammar would carry an output format's name. `dashboard` does import `ui`, for composites, presets and destinations, and `ui` holds no renderer.
+- **The old charts are removed, not kept beside the new, and not migrated.** Three syntaxes for one chart is the present problem, and re-exporting `Plot` from `ui` and `svg-chart` for a rewrite would give it two more names for good.
+- **A semantic layer, not SQL per chart.** A shared filter cannot reach hand-written SQL, and users could otherwise build charts only by writing it. Not an extension of `DataModel.Collection`, which describes a list of records.
+- **`dimensions` is a list of names, with `grains` beside it.** That lets the existing schema synthesis type `row` with no new annotation.
+- **The calendar is an input, not a member of a query.** Written per panel, two panels could cut one week differently. `inputs` in written filters would need an author's `inputType` in place of the operation's own.
+- **`repeat` is keyed by panel name, not by dimension**, since two datasets may share a dimension name.
+- **A repeat is a fragment, not a node repeating children over rows.** That node, and a `repeat` root in the browser, would be new to `ui`; listing the values in the dashboard's own `view` would re-read everything on each filter change.
+- **`parameters` is resolved on the server, not read by the browser from the page's `query`**, which holds plain texts with no defaults and presets by name. Moving a target line therefore re-reads its panel.
+- **`auto` has a fixed budget, not the drawn width.** A query's address cannot read a width without a new root in `ui`, and a budget taken from the cell would change the grain on a layout edit.
+- **A preview is one whole answer.** Reads of a draft would each carry the document and need a route per kind of read, and a hidden stored draft needs cleaning up. The slowest panel delays the preview.
+- **`previous` is a root, not extra columns.** Suffixed columns would invent names no `model` declares.
+- **`parameters`, not `variables`**, which already means what a host supplies; not "filters", which is untrue of a grain chooser.
+- **Selections write parameters, not links between charts.** Links grow with the square of the panels, and automatic cross-filtering cannot be seen or switched off.
+- **`unfilteredBy` is written on the panel, not inferred from its selections.** Inferred, a brushed chart would ignore the period control for good, and no other panel could opt out. Judging by where the value came from changes on reload, and separate brush parameters would duplicate every filter.
+- **Overlays belong to what holds the chart, not to a mark.** A query on a mark would make `visualization` depend on `semantic-layer`, and a query named by a string could not type `row`.
+- **An open period compares with nothing.** It has no honest answer, so `previous` is null rather than refused or guessed. Buckets pair by start, not by position, which would set a Monday beside a Sunday.
+- **One place computes time buckets.** Each engine cutting its own would differ, SQLite knowing no time zones.
+- **Widths are given to the engine, not known by it.** One built-in width table would make page and PDF equal and labels collide with every other font.
+- **A dataset is a provider, not an operation.** As an operation it could be called past its restriction and limits.
+- **A scale's and a selection's types are judged when drawn and pressed.** A rule reads no inferred type, and a new rule function for it would be built-in vocabulary every author carries for two checks.
+- **`Ui.Chart` names its row's `model`.** Rows reshaped in CEL are maps of mixed values, so a misspelt member would draw an empty chart.
+- **A number format is a shape, not a list of names.** A list has no currency, decimals or compact form, and a currency branch would add a key only it takes.
+- **Presets are names outside and instants inside.** A range as one parameter would have every filter take it apart.
+- **`weekStart` is written, not fixed at Monday.** Weekly totals would be wrong wherever the week starts on Sunday or Saturday.
+- **Shapes are shipped, not carried in rows,** which would send every polygon again on each read.
+- **An anonymous caller never saves without a policy.** One shared anonymous owner would let every visitor rewrite every dashboard.
+- **One read per panel, not one batched request.** Batching ties every panel's state and failure to the slowest and needs a dashboard protocol in `ui`.
+- **`fragment` and `chart` nodes, not a `dashboard` node.** `ui` would otherwise know a concept that sits above it.
+- **The wiring is a catalog, not keys of the mount.** Rendering a report needs the same wiring with no HTTP server.
+- **Third-party marks are exported instances, not kinds with fixed entry names.** The browser-export check reads the module declaring the resource, so an application using a library's mark kind would be checked against its own entries.
+- **The kernel answers the editor's kinds; the catalog does not list them.** Copied schemas would drift from the kinds.
+- **A store of its own, with `alert-rules`' conventions.** Only a version table could be shared: a rule group's row also holds its due time, lease and rule state, written in one transaction.
+- **A declared dashboard has no version.** A digest would break every open page at each deploy.
+- **An open page of a saved dashboard is answered from its own version.** Answering from the newest would fail panels in mid-view, and refusing would need a re-read protocol in `ui`.
+- **Enforcement in the operations, one policy, three actions.** A sharing list per dashboard would be a second permission system beside `authz`.
+- **`Evaluate` beside `Query`, for alerts.** `SemanticLayer.Query` answers several measures and has no instant; bending it to an alert source would break its contract.
+- **`dashboard-ui` and `dashboard-pdf` are modules of their own**, so a report worker imports no HTTP server and a web application no PDF library.
+
+## Examples
+
+### A sales application
+
+One declared dashboard, which its users may copy or build beside. Campaigns and last year's total are drawn over the revenue chart, and the latest orders follow the same filters as everything else. Nobody signs in, so a policy says that everyone may save.
+
+```yaml
+kind: Telo.Application
+metadata: { name: Sales, version: 1.0.0 }
+lang: en
+imports:
+  Http: ../../modules/http-server
+  SQLite: ../../modules/sqlite
+  Authz: ../../modules/authz
+  SemanticLayer: ../../modules/semantic-layer
+  SemanticLayerSql: ../../modules/semantic-layer-sql
+  Visualization: ../../modules/visualization
+  Dashboards: ../../modules/dashboard
+  DashboardSqlite: ../../modules/dashboard-sqlite
+  DashboardUi: ../../modules/dashboard-ui
+  Ui: ../../modules/ui
+  UiReact: ../../modules/ui-react
+targets: [!ref migrate, !ref server]
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
+variables:
+  dbFile:
+    env: DB_FILE
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: file }
+    default: sales.db
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "variables.dbFile"
+---
+kind: SQLite.Table
+metadata: { name: ordersTable }
+table: orders
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  ordered_at: { type: text, nullable: false }
+  region: { type: text, nullable: false }
+  amount: { type: real, nullable: false }
+---
+kind: SQLite.Table
+metadata: { name: campaignsTable }
+table: campaigns
+columns:
+  name: { type: text, primaryKey: true }
+  starts_at: { type: text, nullable: false }
+---
+kind: DashboardSqlite.DashboardTable
+metadata: { name: dashboardsTable }
+---
+kind: DashboardSqlite.VersionTable
+metadata: { name: versionsTable }
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref ordersTable, !ref campaignsTable, !ref dashboardsTable, !ref versionsTable]
+---
+kind: SemanticLayerSql.Dataset
+metadata: { name: sales }
+connection: !ref db
+from: !ref ordersTable
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [orderId, orderedAt, region, orders, revenue, averageOrder, revenueToDate]
+    additionalProperties: false
+    properties:
+      orderId: { type: integer, title: Order }
+      orderedAt: { type: string, title: Ordered, format: date-time }
+      region: { type: string, title: Region }
+      orders: { type: integer, title: Orders }
+      revenue: { type: [number, "null"], title: Revenue }
+      averageOrder: { type: [number, "null"], title: Average order }
+      revenueToDate: { type: [number, "null"], title: Revenue to date }
+timeDimension: orderedAt
+dimensions:
+  orderId: { field: id }
+  orderedAt: { field: ordered_at }
+  region: {}
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount, format: { unit: EUR, decimals: 0 } }
+  averageOrder: { kind: SemanticLayer.RatioMeasure, numerator: revenue, denominator: orders }
+  revenueToDate: { kind: SemanticLayer.CumulativeMeasure, measure: revenue, over: orderedAt }
+limits: { rows: 5000, duration: 10s }
+---
+kind: SemanticLayerSql.Dataset
+metadata: { name: campaigns }
+connection: !ref db
+from: !ref campaignsTable
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [name, startsAt]
+    additionalProperties: false
+    properties:
+      name: { type: string, title: Campaign }
+      startsAt: { type: string, title: Starts, format: date-time }
+dimensions:
+  name: {}
+  startsAt: { field: starts_at }
+measures: {}
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+datasets: { sales: !ref sales, campaigns: !ref campaigns }
+store:
+  kind: DashboardSqlite.Store
+  connection: !ref db
+  dashboards: !ref dashboardsTable
+  versions: !ref versionsTable
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "true" }] }
+dashboards:
+  - kind: Dashboards.Dashboard
+    name: sales-overview
+    title: Sales overview
+    parameters:
+      from: { type: string, format: date-time }
+      to: { type: string, format: date-time }
+      region: { type: string }
+    controls:
+      - kind: Dashboards.DateRangeControl
+        from: from
+        to: to
+        default: thisYear
+        presets:
+          kind: Ui.DateRangePresets
+          items:
+            - { name: thisMonth, label: This month, from: { period: month }, to: { period: month } }
+            - { name: thisYear, label: This year, from: { period: year }, to: { period: year } }
+      - { kind: Dashboards.ChoiceControl, parameter: region, dataset: !ref sales, dimension: region }
+    filters:
+      - { dataset: !ref sales, dimension: orderedAt, operator: gte, parameter: from }
+      - { dataset: !ref sales, dimension: orderedAt, operator: lt, parameter: to }
+      - { dataset: !ref sales, dimension: region, operator: eq, parameter: region }
+    cells:
+      - columns: 3
+        compactColumns: 6
+        panel:
+          kind: Dashboards.ChartPanel
+          name: revenue
+          title: Revenue
+          query:
+            dataset: !ref sales
+            measures: [revenue]
+            comparison: { dimension: orderedAt, offset: { unit: year, count: 1 } }
+          chart:
+            kind: Visualization.Stat
+            value: !cel "row.revenue"
+            comparedTo: !cel "previous != null ? previous.revenue : null"
+      - columns: 3
+        compactColumns: 6
+        panel:
+          kind: Dashboards.ChartPanel
+          name: allTimeRevenue
+          title: Revenue, all time
+          unfilteredBy: [from, to]
+          query: { dataset: !ref sales, measures: [revenue] }
+          chart: { kind: Visualization.Stat, value: !cel "row.revenue" }
+      - columns: 6
+        panel:
+          kind: Dashboards.ChartPanel
+          name: revenueByRegion
+          title: Revenue by region
+          unfilteredBy: [region]
+          query: { dataset: !ref sales, dimensions: [region], measures: [revenue] }
+          chart:
+            kind: Visualization.Plot
+            marks:
+              - { kind: Visualization.BarMark, x: !cel "row.revenue", y: !cel "row.region" }
+            selections:
+              - { kind: Visualization.PointSelection, value: !cel "row.region", parameter: region }
+      - columns: 12
+        panel:
+          kind: Dashboards.ChartPanel
+          name: revenueByMonth
+          title: Revenue by month
+          query:
+            dataset: !ref sales
+            dimensions: [orderedAt, region]
+            grains: { orderedAt: month }
+            measures: [revenue]
+          chart:
+            kind: Visualization.Plot
+            marks:
+              - { kind: Visualization.BarMark, x: !cel "row.orderedAt", y: !cel "row.revenue", color: !cel "row.region" }
+              - { kind: Visualization.RuleMark, y: 100000, label: Target }
+            selections:
+              - { kind: Visualization.IntervalSelection, channel: x, from: from, to: to }
+          overlays:
+            - query: { dataset: !ref campaigns, dimensions: [name, startsAt] }
+              marks:
+                - { kind: Visualization.RuleMark, x: !cel "row.startsAt", label: !cel "row.name" }
+            # Last year's total over this year's regions.
+            - query:
+                dataset: !ref sales
+                dimensions: [orderedAt]
+                grains: { orderedAt: month }
+                measures: [revenue]
+                comparison: { dimension: orderedAt, offset: { unit: year, count: 1 } }
+              marks:
+                - { kind: Visualization.LineMark, x: !cel "row.orderedAt", y: !cel "previous != null ? previous.revenue : null" }
+      - columns: 12
+        panel:
+          kind: Dashboards.ChartPanel
+          name: latestOrders
+          title: Latest orders
+          query:
+            dataset: !ref sales
+            dimensions: [orderId, orderedAt, region]
+            measures: [revenue]
+            sort: [{ property: orderedAt, direction: descending }]
+            limit: 10
+          chart:
+            kind: Visualization.Table
+            columns: [!cel "row.orderId", !cel "row.orderedAt", !cel "row.region", { value: !cel "row.revenue", format: { unit: EUR, decimals: 2 } }]
+---
+kind: UiReact.App
+metadata: { name: ui }
+title: Sales
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  mounts:
+    - { path: /, router: { kind: DashboardUi.DashboardPages, catalog: !ref catalog, basePath: /api/analytics } }
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - path: /api/analytics
+    mount: { kind: DashboardUi.Api, catalog: !ref catalog }
+    authentication: { anonymous: allow }
+  - { path: /, mount: !ref ui, authentication: { anonymous: allow } }
+```
+
+Pressing "North" in Revenue by region writes `region=North` to the address. Every other panel on `sales` is read again; Revenue by region keeps all its bars and highlights North. Brushing March to May in Revenue by month narrows that chart and every panel but the all-time one, and the period control shows the brushed range.
+
+**Saved.** What a user saves for one region. The dataset is written as its catalog key; everything else is as in a manifest. On PostgreSQL the application imports `dashboard-postgres` in place of `dashboard-sqlite`, whose `Store`, `DashboardTable` and `VersionTable` are written alike.
+
+```yaml
+kind: Dashboards.Dashboard
+name: north
+title: North
+tags: [regional]
+cells:
+  - columns: 12
+    panel:
+      kind: Dashboards.ChartPanel
+      name: revenueToDate
+      title: Revenue to date
+      query:
+        dataset: sales
+        dimensions: [orderedAt]
+        grains: { orderedAt: week }
+        measures: [revenueToDate]
+        filters: [{ dimension: region, operator: eq, value: North }]
+      chart:
+        kind: Visualization.Plot
+        marks: [{ kind: Visualization.LineMark, x: !cel "row.orderedAt", y: !cel "row.revenueToDate" }]
+```
+
+### Signing in, metrics, alerts and a nightly PDF
+
+An operations team's application. Everyone signed in may look, only Ada edits, and costs of other teams are hidden from everyone else. The queue panel repeats per queue. A rule watches the measure the chart draws, and the dashboard is mailed every morning.
+
+```yaml
+kind: Telo.Application
+metadata: { name: Operations, version: 1.0.0 }
+lang: en
+imports:
+  Monitoring:
+    source: ../../blueprints/monitoring
+    resources: { connection: !ref db, mail: !ref mail }
+    variables: { port: !cel "ports.monitoring", recipient: !cel "variables.recipient" }
+  Metrics: ../../modules/metrics-sqlite
+  AlertRules: ../../modules/alert-rules-sqlite
+  SQLite: ../../modules/sqlite
+  Mail: ../../modules/mail
+  Schedule: ../../modules/scheduler
+  AuthBasic: ../../modules/auth-basic
+  Identity: ../../modules/identity
+  Crypto: ../../modules/crypto
+  Authz: ../../modules/authz
+  Http: ../../modules/http-server
+  SemanticLayer: ../../modules/semantic-layer
+  SemanticLayerMetrics: ../../modules/semantic-layer-metrics
+  Visualization: ../../modules/visualization
+  Dashboards: ../../modules/dashboard
+  DashboardSqlite: ../../modules/dashboard-sqlite
+  DashboardUi: ../../modules/dashboard-ui
+  DashboardPdf: ../../modules/dashboard-pdf
+  MetricsUi: ../../modules/metrics-ui
+  Ui: ../../modules/ui
+  UiReact: ../../modules/ui-react
+targets: [!ref Monitoring.stack, !ref migrate, !ref server, !ref morningReport]
+ports:
+  http: { env: PORT, protocol: http, default: 8080 }
+  monitoring: { env: MONITORING_PORT, protocol: http, default: 8081 }
+variables:
+  recipient: { env: RECIPIENT, type: string, default: oncall@example.com }
+  dbFile:
+    env: DB_FILE
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: file }
+    default: operations.db
+secrets:
+  adaHash: { env: ADA_PASSWORD_HASH, type: string }
+  bobHash: { env: BOB_PASSWORD_HASH, type: string }
+metrics:
+  sinks: [{ kind: Metrics.StoreSink, store: !ref Monitoring.metricsStore, interval: 15s }]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "variables.dbFile"
+---
+kind: Mail.Capture
+metadata: { name: mail }
+---
+kind: DashboardSqlite.DashboardTable
+metadata: { name: dashboardsTable }
+---
+kind: DashboardSqlite.VersionTable
+metadata: { name: versionsTable }
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref dashboardsTable, !ref versionsTable]
+---
+kind: Metrics.ObservableGauge
+metadata: { name: queueDepth }
+name: operations.queue.depth
+unit: "{message}"
+description: Messages waiting, by queue.
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [queue]
+    properties: { queue: { type: string } }
+observe:
+  kind: Telo.Sequence
+  steps: []
+  outputs:
+    measurements:
+      - { attributes: { queue: orders }, value: 12 }
+      - { attributes: { queue: refunds }, value: 3 }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: queues }
+source: !ref Monitoring.metricsStore
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [time, queue, depth]
+    additionalProperties: false
+    properties:
+      time: { type: string, title: Time, format: date-time }
+      queue: { type: string, title: Queue }
+      depth: { type: [number, "null"], title: Waiting }
+timeDimension: time
+dimensions: { time: {}, queue: {} }
+measures:
+  depth: { kind: SemanticLayerMetrics.ExpressionMeasure, expr: { metric: !ref queueDepth } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: costs }
+source:
+  kind: Telo.Sequence
+  steps: []
+  outputs:
+    rows:
+      - { team: shared, monthly: 1200 }
+      - { team: payments, monthly: 5400 }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [team, cost]
+    additionalProperties: false
+    properties:
+      team: { type: string, title: Team }
+      cost: { type: [number, "null"], title: Monthly cost }
+dimensions: { team: {} }
+measures:
+  cost: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: monthly }
+restriction: !cel >-
+  principal != null && principal.subject == 'ada' ? [] : [{'dimension': 'team', 'operator': 'eq', 'value': 'shared'}]
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+datasets: { queues: !ref queues, costs: !ref costs }
+composites: { metricsExplorer: !ref metricsExplorer }
+store:
+  kind: DashboardSqlite.Store
+  connection: !ref db
+  dashboards: !ref dashboardsTable
+  versions: !ref versionsTable
+policy:
+  kind: Authz.CelPolicy
+  rules:
+    - { when: !cel "principal != null && principal.subject == 'ada'" }
+    # The mounts below admit nobody unsigned, so a null caller is the morning report.
+    - { when: !cel "action != 'dashboards.edit'" }
+dashboards:
+  - kind: Dashboards.Dashboard
+    name: operations
+    title: { text: "Operations, {$queue}", values: { queue: !cel "parameters.queue != null ? parameters.queue : 'all queues'" } }
+    timeZone: Europe/Warsaw
+    weekStart: monday
+    reloadEvery: 30s
+    parameters:
+      queue: { type: string }
+      threshold: { type: integer, default: 25 }
+      detailed: { type: boolean, default: false }
+    controls:
+      - { kind: Dashboards.TextControl, parameter: queue }
+      - { kind: Dashboards.NumberControl, parameter: threshold }
+      - { kind: Dashboards.ToggleControl, parameter: detailed }
+    filters:
+      - { dataset: !ref queues, dimension: queue, operator: contains, parameter: queue }
+    cells:
+      - columns: 12
+        panel:
+          kind: Dashboards.SectionPanel
+          name: perQueue
+          title: Queues
+          cells:
+            - columns: 6
+              panel:
+                kind: Dashboards.RepeatPanel
+                name: eachQueue
+                dataset: !ref queues
+                dimension: queue
+                limit: 6
+                panel:
+                  kind: Dashboards.ChartPanel
+                  name: depth
+                  title: { text: "{$queue}", values: { queue: !cel "repeat.queue" } }
+                  query:
+                    dataset: !ref queues
+                    dimensions: [time]
+                    grains: { time: auto }
+                    measures: [depth]
+                  chart:
+                    kind: Visualization.Plot
+                    marks:
+                      - { kind: Visualization.AreaMark, x: !cel "row.time", y: !cel "row.depth" }
+                      - { kind: Visualization.RuleMark, y: !cel "parameters.threshold", label: Alert }
+      - columns: 12
+        panel:
+          kind: Dashboards.TabsPanel
+          name: more
+          tabs:
+            - title: Costs
+              cells:
+                - columns: 8
+                  panel:
+                    kind: Dashboards.ChartPanel
+                    name: costs
+                    title: Monthly cost by team
+                    query: { dataset: !ref costs, dimensions: [team], measures: [cost] }
+                    chart:
+                      kind: Visualization.Plot
+                      coordinates: { kind: Visualization.PolarCoordinates, innerRadius: 0.6 }
+                      marks: [{ kind: Visualization.SectorMark, angle: !cel "row.cost", color: !cel "row.team" }]
+                - columns: 4
+                  panel: { kind: Dashboards.TextPanel, name: note, title: About, text: "Costs come from **last month's** invoice." }
+            - title: Metrics
+              cells:
+                - columns: 12
+                  panel: { kind: Dashboards.CompositePanel, name: explorer, title: Metrics, composite: !ref metricsExplorer }
+---
+kind: MetricsUi.Explorer
+metadata: { name: metricsExplorer }
+basePath: /api/metrics
+---
+kind: AlertRules.RuleGroup
+metadata: { name: queueRules }
+store: !ref Monitoring.ruleStore
+name: queues
+interval: 1m
+rules:
+  - kind: AlertRules.AlertingRule
+    name: QueueBacklog
+    source: { kind: SemanticLayer.Evaluate, dataset: !ref queues, measure: depth, dimensions: [queue], window: 5m, principal: null }
+    condition: !cel "type(sample.value) == double && sample.value > 25.0"
+    annotations: { summary: "Queue {$queue} holds {$value} messages" }
+---
+kind: Schedule.Cron
+metadata: { name: morningReport }
+cron: "0 7 * * *"
+timezone: Europe/Warsaw
+invoke:
+  kind: Telo.Sequence
+  steps:
+    - name: report
+      invoke: { kind: DashboardPdf.Render, catalog: !ref catalog, pageSize: A4, pageOrientation: landscape }
+      inputs: { dashboard: operations, parameters: { threshold: 25 }, principal: null, timeZone: Europe/Warsaw }
+    - name: send
+      invoke: !ref mail
+      inputs:
+        from: reports@example.com
+        to: !cel "variables.recipient"
+        subject: Operations this morning
+        text: The dashboard is attached.
+        attachments: [{ filename: operations.pdf, content: !cel "steps.report.result.bytes" }]
+---
+kind: AuthBasic.Verifier
+metadata: { name: staff }
+realm: Operations
+passwords:
+  kind: Identity.PasswordVerifier
+  hasher: { kind: Crypto.PasswordHash, algorithm: bcrypt }
+  lookups:
+    - kind: Identity.DeclaredUsers
+      users:
+        ada: { passwordHash: !cel "secrets.adaHash" }
+        bob: { passwordHash: !cel "secrets.bobHash" }
+---
+kind: UiReact.App
+metadata: { name: ui }
+title: Operations
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /
+      title: Operations
+      children:
+        - type: composite
+          ref: { kind: DashboardUi.View, catalog: !ref catalog, basePath: /api/analytics, dashboard: operations }
+    - kind: Ui.Page
+      path: /edit/{dashboard}
+      title: Edit
+      children:
+        - type: composite
+          ref: { kind: DashboardUi.Editor, catalog: !ref catalog, basePath: /api/analytics, dashboard: !cel "params.dashboard" }
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - path: /api/analytics
+    mount: { kind: DashboardUi.Api, catalog: !ref catalog }
+    authentication: { verifiers: [{ verifier: !ref staff, from: { kind: Http.FromAuthorization, schemes: [Basic] } }] }
+  - path: /api/metrics
+    mount: { kind: MetricsUi.Api, source: !ref Monitoring.metricsStore }
+    authentication: { verifiers: [{ verifier: !ref staff, from: { kind: Http.FromAuthorization, schemes: [Basic] } }] }
+  - path: /
+    mount: !ref ui
+    authentication: { verifiers: [{ verifier: !ref staff, from: { kind: Http.FromAuthorization, schemes: [Basic] } }] }
+```
+
+### A third-party mark, a map and small multiples, without a dashboard
+
+The library ships a mark and a whole chart:
+
+```yaml
+kind: Telo.Library
+metadata: { name: AcmeMarks, version: 1.0.0 }
+imports: { Visualization: ../../modules/visualization }
+exports:
+  resources: [lollipop, calendar]
+  browser:
+    - specifier: "@acme/marks"
+      path: ./browser/marks.js
+      source: ./browser/src/marks.ts
+      abi: visualization_scene-1
+      exports: [lollipop, calendar]
+---
+kind: Visualization.MarkExport
+metadata: { name: lollipop }
+entry: "@acme/marks"
+export: lollipop
+props:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { radius: { type: number, default: 4 } }
+---
+kind: Visualization.ChartExport
+metadata: { name: calendar }
+entry: "@acme/marks"
+export: calendar
+props: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, properties: {} } }
+```
+
+An application draws it, a map and small multiples as SVG files:
+
+```yaml
+kind: Telo.Application
+metadata: { name: Pictures, version: 1.0.0 }
+lang: en
+imports:
+  AcmeMarks: ../acme-marks
+  Visualization: ../../modules/visualization
+  SvgChart: ../../modules/svg-chart
+  Fs: ../../modules/fs
+variables:
+  outputDir:
+    env: OUTPUT_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: pictures
+targets:
+  - name: scores
+    invoke:
+      kind: SvgChart.Render
+      title: Scores
+      width: 480
+      height: 260
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [rows]
+          additionalProperties: false
+          properties:
+            rows:
+              type: array
+              items:
+                type: object
+                required: [team, year, score]
+                additionalProperties: false
+                properties: { team: { type: string }, year: { type: string }, score: { type: number } }
+      rows: !path "inputs.rows"
+      chart:
+        kind: Visualization.Plot
+        facet: { column: !cel "row.year" }
+        scales: { y: { kind: Visualization.LinearScale, domain: { min: 0, max: 100 } } }
+        marks:
+          - kind: Visualization.CustomMark
+            mark: !ref AcmeMarks.lollipop
+            channels: { x: !cel "row.team", y: !cel "row.score" }
+            props: { radius: 6 }
+    inputs:
+      rows:
+        - { team: Red, year: "2025", score: 61 }
+        - { team: Red, year: "2026", score: 74 }
+        - { team: Blue, year: "2025", score: 58 }
+        - { team: Blue, year: "2026", score: 80 }
+  - name: map
+    invoke:
+      kind: SvgChart.Render
+      title: Sales by country
+      width: 640
+      height: 480
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [rows]
+          additionalProperties: false
+          properties:
+            rows:
+              type: array
+              items:
+                type: object
+                required: [country, sales]
+                additionalProperties: false
+                properties: { country: { type: string }, sales: { type: number } }
+      rows: !path "inputs.rows"
+      chart:
+        kind: Visualization.Plot
+        coordinates: { kind: Visualization.GeographicCoordinates, projection: mercator }
+        scales:
+          color:
+            kind: Visualization.ThresholdScale
+            thresholds: [{ from: 0, color: "#cfe8f3", label: Low }, { from: 500, color: "#1696d2", label: High }]
+        marks:
+          - kind: Visualization.ShapeMark
+            shapes: { kind: Visualization.GeographicShapes, data: !include-text ./countries.geojson, key: iso }
+            key: !cel "row.country"
+            color: !cel "row.sales"
+    inputs: { rows: [{ country: PL, sales: 640 }, { country: DE, sales: 310 }] }
+  - name: saveScores
+    invoke: { kind: Fs.FileWrite }
+    inputs: { path: !cel "variables.outputDir.joinPath('scores.svg')", createParents: true, content: !cel "steps.scores.result.svg" }
+  - name: saveMap
+    invoke: { kind: Fs.FileWrite }
+    inputs: { path: !cel "variables.outputDir.joinPath('map.svg')", createParents: true, content: !cel "steps.map.result.svg" }
+```
+
+`countries.geojson`, shipped beside the manifest:
+
+```json
+{ "type": "FeatureCollection", "features": [
+  { "type": "Feature", "properties": { "iso": "PL" }, "geometry": { "type": "Polygon", "coordinates": [[[14.1, 53.9], [23.5, 54.3], [24.1, 50.5], [22.6, 49.1], [15.0, 51.1], [14.1, 53.9]]] } },
+  { "type": "Feature", "properties": { "iso": "DE" }, "geometry": { "type": "Polygon", "coordinates": [[[6.0, 51.8], [8.6, 54.9], [14.1, 53.9], [15.0, 51.1], [13.0, 47.7], [7.6, 47.6], [6.0, 51.8]]] } }
+] }
+```
+
+In a dashboard application the same mark is offered to users with `marks: { lollipop: !ref AcmeMarks.lollipop }` on the catalog; a saved document then writes `mark: lollipop`.
+
+### The other charts
+
+A dashboard over rows any operation answers, with no store, so nothing can be saved. It draws every chart and mark the examples above leave out, in the brand's colours.
+
+```yaml
+kind: Telo.Application
+metadata: { name: Journeys, version: 1.0.0 }
+lang: en
+imports:
+  AcmeMarks: ../acme-marks
+  Http: ../../modules/http-server
+  SemanticLayer: ../../modules/semantic-layer
+  Visualization: ../../modules/visualization
+  Dashboards: ../../modules/dashboard
+  DashboardUi: ../../modules/dashboard-ui
+  Ui: ../../modules/ui
+  UiReact: ../../modules/ui-react
+targets: [!ref server]
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: visits }
+source:
+  kind: Telo.Sequence
+  steps: []
+  outputs:
+    rows:
+      - { origin: Search, landing: Pricing, day: "2026-12-01", count: 420, target: 400 }
+      - { origin: Search, landing: Docs, day: "2026-12-02", count: 310, target: 330 }
+      - { origin: Email, landing: Pricing, day: "2026-12-02", count: 150, target: 120 }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [origin, landing, day, visits, target]
+    additionalProperties: false
+    properties:
+      origin: { type: string, title: Origin }
+      landing: { type: string, title: Landing page }
+      day: { type: string, title: Day, format: date }
+      visits: { type: [integer, "null"], title: Visits }
+      target: { type: [integer, "null"], title: Target }
+dimensions: { origin: {}, landing: { parent: origin }, day: {} }
+measures:
+  visits: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: count }
+  target: { kind: SemanticLayer.AggregateMeasure, aggregate: sum }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: prices }
+source:
+  kind: Telo.Sequence
+  steps: []
+  outputs:
+    rows:
+      - { day: "2026-12-01", open: 10, high: 14, low: 9, close: 12 }
+      - { day: "2026-12-02", open: 12, high: 13, low: 8, close: 9 }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [day, open, high, low, close]
+    additionalProperties: false
+    properties:
+      day: { type: string, title: Day, format: date }
+      open: { type: [number, "null"], title: Open }
+      high: { type: [number, "null"], title: High }
+      low: { type: [number, "null"], title: Low }
+      close: { type: [number, "null"], title: Close }
+dimensions: { day: {} }
+measures:
+  open: { kind: SemanticLayer.AggregateMeasure, aggregate: sum }
+  high: { kind: SemanticLayer.AggregateMeasure, aggregate: max }
+  low: { kind: SemanticLayer.AggregateMeasure, aggregate: min }
+  close: { kind: SemanticLayer.AggregateMeasure, aggregate: sum }
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+dashboards:
+  - kind: Dashboards.Dashboard
+    name: journeys
+    title: Journeys
+    cells:
+      - columns: 4
+        panel:
+          kind: Dashboards.ChartPanel
+          name: goal
+          title: Visits against the goal
+          query: { dataset: !ref visits, measures: [visits] }
+          chart:
+            kind: Visualization.Gauge
+            value: !cel "row.visits"
+            min: 0
+            max: 1000
+            thresholds: [{ from: 0, color: "#c92a2a", label: Behind }, { from: 800, color: "#2b8a3e", label: On track }]
+      - columns: 4
+        panel:
+          kind: Dashboards.ChartPanel
+          name: funnel
+          title: By landing page
+          query: { dataset: !ref visits, dimensions: [landing], measures: [visits], sort: [{ property: visits, direction: descending }] }
+          chart: { kind: Visualization.Funnel, category: !cel "row.landing", value: !cel "row.visits" }
+      - columns: 4
+        panel:
+          kind: Dashboards.ChartPanel
+          name: treemap
+          title: Share
+          query: { dataset: !ref visits, dimensions: [origin, landing], measures: [visits] }
+          chart: { kind: Visualization.Treemap, levels: [!cel "row.origin", !cel "row.landing"], value: !cel "row.visits" }
+      - columns: 4
+        panel:
+          kind: Dashboards.ChartPanel
+          name: sunburst
+          title: Share, as rings
+          query: { dataset: !ref visits, dimensions: [origin, landing], measures: [visits] }
+          chart: { kind: Visualization.Sunburst, levels: [!cel "row.origin", !cel "row.landing"], value: !cel "row.visits" }
+      - columns: 4
+        panel:
+          kind: Dashboards.ChartPanel
+          name: flow
+          title: From origin to page
+          query: { dataset: !ref visits, dimensions: [origin, landing], measures: [visits] }
+          chart: { kind: Visualization.Sankey, source: !cel "row.origin", target: !cel "row.landing", value: !cel "row.visits" }
+      - columns: 4
+        panel:
+          kind: Dashboards.ChartPanel
+          name: network
+          title: Links
+          query: { dataset: !ref visits, dimensions: [origin, landing], measures: [visits] }
+          chart: { kind: Visualization.Network, source: !cel "row.origin", target: !cel "row.landing", value: !cel "row.visits" }
+      - columns: 6
+        panel:
+          kind: Dashboards.ChartPanel
+          name: pivot
+          title: Origin by day
+          query: { dataset: !ref visits, dimensions: [origin, day], measures: [visits] }
+          chart: { kind: Visualization.PivotTable, rows: [!cel "row.origin"], columns: [!cel "row.day"], values: [!cel "row.visits"] }
+      - columns: 6
+        panel:
+          kind: Dashboards.ChartPanel
+          name: heatmap
+          title: Above and below target
+          query: { dataset: !ref visits, dimensions: [origin, day], measures: [visits, target] }
+          chart:
+            kind: Visualization.Plot
+            scales:
+              x: { kind: Visualization.BandScale, padding: 0.1 }
+              color: { kind: Visualization.DivergingScale, domain: { min: -100, midpoint: 0, max: 100 } }
+            marks:
+              - { kind: Visualization.RectangleMark, x: !cel "row.day", y: !cel "row.origin", color: !cel "row.visits != null && row.target != null ? row.visits - row.target : null" }
+              - { kind: Visualization.TextMark, x: !cel "row.day", y: !cel "row.origin", label: !cel "row.visits" }
+      - columns: 12
+        panel:
+          kind: Dashboards.ChartPanel
+          name: density
+          title: Visits
+          query: { dataset: !ref visits, dimensions: [landing, day], measures: [visits] }
+          chart:
+            kind: Visualization.Plot
+            scales: { color: { kind: Visualization.SequentialScale, domain: { min: 0 } } }
+            marks: [{ kind: Visualization.RectangleMark, x: !cel "row.day", y: !cel "row.landing", color: !cel "row.visits" }]
+      - columns: 4
+        panel:
+          kind: Dashboards.ChartPanel
+          name: spread
+          title: Spread
+          query: { dataset: !ref visits, dimensions: [origin, day], measures: [visits] }
+          chart:
+            kind: Visualization.Plot
+            scales:
+              x: { kind: Visualization.LogarithmicScale, base: 10 }
+              y: { kind: Visualization.PointScale }
+              color: { kind: Visualization.OrdinalScale, colors: { Search: "#0b7285", Email: "#e67700" } }
+            marks: [{ kind: Visualization.BoxPlotMark, x: !cel "row.visits", y: !cel "row.origin", color: !cel "row.origin" }]
+      - columns: 4
+        panel:
+          kind: Dashboards.ChartPanel
+          name: prices
+          title: Price
+          query: { dataset: !ref prices, dimensions: [day], measures: [open, high, low, close] }
+          chart:
+            kind: Visualization.Plot
+            scales: { x: { kind: Visualization.TimeScale, ticks: 7 } }
+            marks: [{ kind: Visualization.CandlestickMark, x: !cel "row.day", open: !cel "row.open", high: !cel "row.high", low: !cel "row.low", close: !cel "row.close" }]
+      - columns: 4
+        panel:
+          kind: Dashboards.ChartPanel
+          name: calendar
+          title: Calendar
+          query: { dataset: !ref visits, dimensions: [day], measures: [visits] }
+          chart: { kind: Visualization.CustomChart, chart: !ref AcmeMarks.calendar, channels: { day: !cel "row.day", value: !cel "row.visits" }, props: {} }
+---
+kind: UiReact.App
+metadata: { name: ui }
+title: Journeys
+theme: !ref UiReact.defaultTheme
+tokens: { kind: Ui.DesignTokens, color.chart-1: "#0b7285", color.chart-2: "#e67700" }
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /
+      title: Journeys
+      children:
+        - type: composite
+          ref: { kind: DashboardUi.View, catalog: !ref catalog, basePath: /api/analytics, dashboard: journeys }
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - path: /api/analytics
+    mount: { kind: DashboardUi.Api, catalog: !ref catalog }
+    authentication: { anonymous: allow }
+  - { path: /, mount: !ref ui, authentication: { anonymous: allow } }
+```
+
+### Dashboards without a page
+
+A one-shot job that saves a dashboard for a team, lists what there is, undoes the change and reads the numbers itself:
+
+```yaml
+kind: Telo.Application
+metadata: { name: DashboardJob, version: 1.0.0 }
+lang: en
+imports:
+  SQLite: ../../modules/sqlite
+  Authz: ../../modules/authz
+  SemanticLayer: ../../modules/semantic-layer
+  Dashboards: ../../modules/dashboard
+  DashboardSqlite: ../../modules/dashboard-sqlite
+variables:
+  dbFile:
+    env: DB_FILE
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: file }
+    default: job.db
+targets:
+  - !ref migrate
+  - name: saved
+    invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }
+    inputs:
+      dashboard: team
+      principal: null
+      document: |
+        kind: Dashboards.Dashboard
+        name: team
+        title: Team
+        cells:
+          - columns: 12
+            panel:
+              kind: Dashboards.TextPanel
+              name: welcome
+              title: Welcome
+              text: Add your charts here.
+  - name: listed
+    invoke: { kind: Dashboards.ListDashboards, catalog: !ref catalog }
+    inputs: { principal: null, limit: 50 }
+  - name: read
+    invoke: { kind: Dashboards.GetDashboard, catalog: !ref catalog }
+    inputs: { dashboard: team, principal: null }
+  - name: history
+    invoke: { kind: Dashboards.ListVersions, catalog: !ref catalog }
+    inputs: { dashboard: team, principal: null, limit: 50 }
+  - name: restored
+    invoke: { kind: Dashboards.RestoreVersion, catalog: !ref catalog }
+    inputs: { dashboard: team, version: 1, expectedVersion: !cel "steps.saved.result.version", principal: null }
+  - name: drawn
+    invoke: { kind: Dashboards.RenderDashboard, catalog: !ref catalog }
+    inputs: { dashboard: team, parameters: {}, principal: null, timeZone: UTC }
+  - name: numbers
+    invoke: { kind: SemanticLayer.Query, dataset: !ref scores, dimensions: [team], measures: [score] }
+    inputs: { principal: null, timeZone: UTC, filters: [{ dimension: team, operator: eq, value: Red }] }
+  - name: removed
+    invoke: { kind: Dashboards.RemoveDashboard, catalog: !ref catalog }
+    inputs: { dashboard: team, expectedVersion: !cel "steps.restored.result.version", principal: null }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "variables.dbFile"
+---
+kind: DashboardSqlite.DashboardTable
+metadata: { name: dashboardsTable }
+---
+kind: DashboardSqlite.VersionTable
+metadata: { name: versionsTable }
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref dashboardsTable, !ref versionsTable]
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: scores }
+source:
+  kind: Telo.Sequence
+  steps: []
+  outputs: { rows: [{ team: Red, points: 3 }, { team: Red, points: 4 }, { team: Blue, points: 5 }] }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [team, score]
+    additionalProperties: false
+    properties: { team: { type: string, title: Team }, score: { type: [integer, "null"], title: Score } }
+dimensions: { team: {} }
+measures:
+  score: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: points }
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+datasets: { scores: !ref scores }
+store:
+  kind: DashboardSqlite.Store
+  connection: !ref db
+  dashboards: !ref dashboardsTable
+  versions: !ref versionsTable
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "true" }] }
+```
+
+### Charts that change
+
+**Before**, a page draws series with `Ui.TimeSeriesChart`:
+
+```yaml
+kind: Telo.Library
+metadata: { name: CpuUi, version: 1.0.0 }
+imports: { Ui: ../../modules/ui }
+exports: { resources: [cpuView] }
+---
+kind: Ui.View
+metadata: { name: cpuView }
+content:
+  type: query
+  query:
+    kind: Ui.Query
+    model:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [series]
+        additionalProperties: false
+        properties:
+          series:
+            type: array
+            items:
+              type: object
+              required: [labels, points]
+              additionalProperties: false
+              properties:
+                labels: { type: object, required: [host], properties: { host: { type: string } } }
+                points:
+                  type: array
+                  items:
+                    type: object
+                    required: [time, value]
+                    properties: { time: { type: string, format: date-time }, value: { type: number } }
+    query: { from: { type: string, format: date-time }, to: { type: string, format: date-time } }
+    url: { path: /api/cpu, queryParams: { from: !cel "query.from", to: !cel "query.to" } }
+  content:
+    - type: composite
+      ref:
+        kind: Ui.TimeSeriesChart
+        series: !cel "data.series"
+        label: !cel "series.labels.host"
+        mode: area
+        stacked: true
+        format: percent
+        zoom: { from: from, to: to }
+```
+
+**After**, the view's chart is a plot, and the rest of the file is as it was:
+
+```yaml
+kind: Telo.Library
+metadata: { name: CpuUi, version: 1.0.0 }
+imports: { Ui: ../../modules/ui, Visualization: ../../modules/visualization }
+exports: { resources: [cpuView] }
+---
+kind: Ui.View
+metadata: { name: cpuView }
+content:
+  type: query
+  query:
+    kind: Ui.Query
+    model:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [series]
+        additionalProperties: false
+        properties:
+          series:
+            type: array
+            items:
+              type: object
+              required: [labels, points]
+              additionalProperties: false
+              properties:
+                labels: { type: object, required: [host], properties: { host: { type: string } } }
+                points:
+                  type: array
+                  items:
+                    type: object
+                    required: [time, value]
+                    properties: { time: { type: string, format: date-time }, value: { type: number } }
+    query: { from: { type: string, format: date-time }, to: { type: string, format: date-time } }
+    url: { path: /api/cpu, queryParams: { from: !cel "query.from", to: !cel "query.to" } }
+  content:
+    - type: composite
+      ref:
+        kind: Ui.Chart
+        model:
+          kind: Telo.JsonSchema
+          schema:
+            type: object
+            required: [host, time, value]
+            additionalProperties: false
+            properties: { host: { type: string }, time: { type: string, format: date-time }, value: { type: number } }
+        rows: !cel "flatten(data.series.map(s, s.points.map(p, {'host': s.labels.host, 'time': p.time, 'value': p.value})))"
+        chart:
+          kind: Visualization.Plot
+          scales: { y: { kind: Visualization.LinearScale, format: { unit: percent } } }
+          marks:
+            - { kind: Visualization.AreaMark, x: !cel "row.time", y: !cel "row.value", color: !cel "row.host" }
+          selections:
+            - { kind: Visualization.IntervalSelection, channel: x, from: from, to: to }
+        # New here: each host's latest point, drawn over the areas.
+        overlays:
+          - model:
+              kind: Telo.JsonSchema
+              schema:
+                type: object
+                required: [time, value]
+                additionalProperties: false
+                properties: { time: { type: string, format: date-time }, value: { type: number } }
+            rows: !cel "data.series.filter(s, size(s.points) > 0).map(s, {'time': s.points[size(s.points) - 1].time, 'value': s.points[size(s.points) - 1].value})"
+            marks: [{ kind: Visualization.PointMark, x: !cel "row.time", y: !cel "row.value" }]
+```
+
+**Before**, a donut as SVG:
+
+```yaml
+kind: Telo.Library
+metadata: { name: RegionReport, version: 1.0.0 }
+imports: { SvgChart: ../../modules/svg-chart }
+exports: { resources: [revenueByRegion] }
+---
+kind: SvgChart.Donut
+metadata: { name: revenueByRegion }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [rows]
+    additionalProperties: false
+    properties:
+      rows:
+        type: array
+        items:
+          type: object
+          required: [region, revenue]
+          properties: { region: { type: string }, revenue: { type: number } }
+rows: !cel "inputs.rows"
+category: !cel "row.region"
+value: !cel "row.revenue"
+title: Revenue by region
+innerRadius: 0.62
+width: 480
+height: 260
+```
+
+**After:**
+
+```yaml
+kind: Telo.Library
+metadata: { name: RegionReport, version: 1.0.0 }
+imports: { SvgChart: ../../modules/svg-chart, Visualization: ../../modules/visualization }
+exports: { resources: [revenueByRegion] }
+---
+kind: SvgChart.Render
+metadata: { name: revenueByRegion }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [rows]
+    additionalProperties: false
+    properties:
+      rows:
+        type: array
+        items:
+          type: object
+          required: [region, revenue]
+          properties: { region: { type: string }, revenue: { type: number } }
+rows: !path "inputs.rows"
+title: Revenue by region
+width: 480
+height: 260
+chart:
+  kind: Visualization.Plot
+  coordinates: { kind: Visualization.PolarCoordinates, innerRadius: 0.62 }
+  marks: [{ kind: Visualization.SectorMark, angle: !cel "row.revenue", color: !cel "row.region" }]
+```
+
+### Refused before the app runs
+
+The sales application with one mistake at a time. A rule's code is reported as `RESOURCE_RULE_VIOLATED` with the code in `data.rule`.
+
+| Written | Refused as |
+| --- | --- |
+| `measures: [revenu]` in the panel `revenue` | `VALUE_UNKNOWN`, no rule |
+| `dimension: regoin` in the dashboard's `filters` | `SEMANTIC_LAYER_FIELD_UNKNOWN` |
+| `grains: { region: month }` in `revenueByMonth` | `SEMANTIC_LAYER_GRAIN_INVALID` |
+| `dimension: region` in the comparison of `revenue` | `SEMANTIC_LAYER_COMPARISON_INVALID` |
+| `revenue: { type: number }` in the model of `sales` | `SEMANTIC_LAYER_MEASURE_NOT_NULLABLE` |
+| an overlay of `revenueByMonth` moved to `latestOrders`, a `Table` | `VISUALIZATION_SCALE_MISMATCH` |
+| `parameter: regoin` in the point selection | `DASHBOARD_PARAMETER_UNKNOWN` |
+| `parameter: from` in the choice control over `region` | `DASHBOARD_PARAMETER_TYPE_MISMATCH` |
+| `weekStart: sunday` on the dashboard, its presets left at Monday | `DASHBOARD_WEEK_START_MISMATCH` |
+| two panels named `revenue` | `DASHBOARD_PANEL_NAME_DUPLICATE` |
+| two dashboards named `sales-overview` | `DASHBOARD_NAME_DUPLICATE` |
+| `dashboard: journey` in the view of the Journeys application | `DASHBOARD_UNKNOWN` |
+| `timeZone: UTC` in a panel's `query` | `SCHEMA_VIOLATION`, no rule |
+| `y: !cel "row.revenu"` in a mark | `CEL_UNKNOWN_FIELD`, no rule |
+| `countries.geojson` holding a feature with no `iso` | `ERR_VISUALIZATION_SHAPES_INVALID`, when the app starts |
+
+```shell
+$ telo check ./sales/telo.yaml
+telo.yaml:145:24  error  `revenu` is not a measure of `sales`. It has orders, revenue, averageOrder and revenueToDate.  VALUE_UNKNOWN
+```
+
+A manifest still naming a removed kind:
+
+```shell
+$ telo check ./region-report/telo.yaml
+telo.yaml:6:7  error  No Telo.Definition found for kind "SvgChart.Donut".  UNDEFINED_KIND
+```
+
+### Refused while it runs
+
+A point selection writing a number into the string parameter `region` leaves the address alone and shows on its panel: "This chart selects a number, and `region` takes text." (`ERR_DASHBOARD_PARAMETER_TYPE_MISMATCH`). A logarithmic scale over a revenue of 0 shows in place of the chart: "The value 0 of `y` has no place on a logarithmic scale." (`ERR_VISUALIZATION_SCALE_MISMATCH`).
+
+### On the wire
+
+A panel's rows, for the year chosen by name:
+
+```http
+GET /api/analytics/dashboards/sales-overview/panels/revenue/rows?parameters.from=thisYear&parameters.to=thisYear HTTP/1.1
+Accept: application/json
+Cookie: telo-time-zone=Europe%2FWarsaw
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"parameters":{},"rows":[{"revenue":812400.5}],"previous":[{"revenue":640100}],"overlays":[]}
+```
+
+Saving over version 3, first with a mistake, then after someone else saved version 4:
+
+```http
+PUT /api/analytics/dashboards/north HTTP/1.1
+If-Match: "3"
+Content-Type: application/json
+
+{"document":"kind: Dashboards.Dashboard\nname: north\ntitle: North\ncells:\n  - columns: 12\n    panel:\n      kind: Dashboards.ChartPanel\n      name: orders\n      title: Orders\n      query: { dataset: sales, measures: [order] }\n      chart: { kind: Visualization.Stat, value: !cel \"row.order\" }\n"}
+
+HTTP/1.1 422 Unprocessable Content
+Content-Type: application/problem+json
+
+{"type":"about:blank","title":"Unprocessable Content","status":422,"code":"ERR_DASHBOARD_INVALID","detail":"The dashboard north is not valid.","data":{"issues":[{"pointer":"/cells/0/panel/query/measures/0","code":"VALUE_UNKNOWN","message":"`order` is not a measure of `sales`. It has orders, revenue, averageOrder and revenueToDate."}]}}
+```
+
+```http
+PUT /api/analytics/dashboards/north HTTP/1.1
+If-Match: "3"
+Content-Type: application/json
+
+{"document":"kind: Dashboards.Dashboard\nname: north\ntitle: North\ncells:\n  - columns: 12\n    panel:\n      kind: Dashboards.ChartPanel\n      name: orders\n      title: Orders\n      query: { dataset: sales, measures: [orders] }\n      chart: { kind: Visualization.Stat, value: !cel \"row.orders\" }\n"}
+
+HTTP/1.1 412 Precondition Failed
+Content-Type: application/problem+json
+
+{"type":"about:blank","title":"Precondition Failed","status":412,"code":"ERR_DASHBOARD_VERSION_CONFLICT","detail":"The dashboard north is at version 4, not 3.","data":{"dashboard":"north","expected":3,"current":4}}
+```
+
+Bob, who may look but not edit, deleting it in the operations application:
+
+```http
+DELETE /api/analytics/dashboards/north HTTP/1.1
+Authorization: Basic Ym9iOnMzY3JldA==
+If-Match: "4"
+
+HTTP/1.1 403 Forbidden
+Content-Type: application/problem+json
+
+{"type":"about:blank","title":"Forbidden","status":403,"code":"ERR_DASHBOARD_FORBIDDEN","detail":"You may not edit the dashboard north."}
+```
+
+What the page holds for the view, and what the browser reads from it, the dashboard as nodes:
+
+```json
+{"type":"fragment","url":{"path":{"value":"/api/analytics/dashboards/north/view"},"pathParams":{},"queryParams":{}},"fill":false}
+```
+
+```http
+GET /api/analytics/dashboards/north/view HTTP/1.1
+Accept: application/json
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+ETag: "4"
+
+{"children":[{"type":"text","fill":false,"text":{"text":"North","context":null,"lang":"und","computed":false},"style":"heading"},{"type":"grid","fill":false,"cells":[{"columns":12,"compactColumns":12,"content":{"type":"stack","fill":false,"press":null,"children":[{"type":"text","fill":false,"text":{"text":"Orders","context":null,"lang":"und","computed":false},"style":"subheading"},{"type":"query","fill":false,"query":{"id":"Sales/catalog/north/orders","form":null,"schema":{"type":"object","required":["parameters","rows","overlays"],"properties":{"parameters":{"type":"object","properties":{}},"rows":{"type":"array"},"overlays":{"type":"array"}}},"method":"GET","url":{"path":{"value":"/api/analytics/dashboards/north/panels/orders/rows"},"pathParams":{},"queryParams":{"version":{"value":"4"}}},"input":null,"query":{},"reloadOn":[]},"content":[{"type":"chart","fill":false,"chart":{"kind":"Visualization.Stat","value":{"expression":"row.orders","chain":{"root":"row","path":["orders"]}}},"row":{"type":"object","required":["orders"],"additionalProperties":false,"properties":{"orders":{"type":"integer","title":"Orders"}}},"rows":{"expression":"data.rows","chain":{"root":"data","path":["rows"]}},"overlays":[]}],"loading":[{"type":"text","fill":false,"text":{"set":"Ui.Translations","key":"loading"},"style":"muted"}],"failure":[{"type":"stack","fill":false,"press":null,"style":"danger","children":[{"type":"value","fill":false,"value":{"expression":"error.code","chain":{"root":"error","path":["code"]}},"present":{"type":"string"},"labels":[],"style":"strong"},{"type":"value","fill":false,"value":{"expression":"error.message","chain":{"root":"error","path":["message"]}},"present":{"type":"string"},"labels":[]}]}]}]}}]}]}
+```
+
+The chart nodes of two panels of the sales dashboard, `revenue` with its compared period and `revenueByMonth` with its overlays, and the rows the second reads:
+
+```json
+{"type":"chart","fill":false,"chart":{"kind":"Visualization.Stat","value":{"expression":"row.revenue","chain":{"root":"row","path":["revenue"]}},"comparedTo":{"expression":"previous != null ? previous.revenue : null"}},"row":{"type":"object","required":["revenue"],"additionalProperties":false,"properties":{"revenue":{"type":["number","null"],"title":"Revenue"}}},"rows":{"expression":"data.rows","chain":{"root":"data","path":["rows"]}},"previous":{"expression":"data.previous","chain":{"root":"data","path":["previous"]}},"overlays":[]}
+```
+
+```json
+{"type":"chart","fill":false,"chart":{"kind":"Visualization.Plot","marks":[{"kind":"Visualization.BarMark","x":{"expression":"row.orderedAt","chain":{"root":"row","path":["orderedAt"]}},"y":{"expression":"row.revenue","chain":{"root":"row","path":["revenue"]}},"color":{"expression":"row.region","chain":{"root":"row","path":["region"]}}},{"kind":"Visualization.RuleMark","y":{"value":100000},"label":{"text":"Target","context":null,"lang":"und","computed":false}}],"selections":[{"kind":"Visualization.IntervalSelection","channel":"x","from":"from","to":"to"}]},"row":{"type":"object","required":["orderedAt","region","revenue"],"additionalProperties":false,"properties":{"orderedAt":{"type":"string","title":"Ordered","format":"date-time"},"region":{"type":"string","title":"Region"},"revenue":{"type":["number","null"],"title":"Revenue"}}},"rows":{"expression":"data.rows","chain":{"root":"data","path":["rows"]}},"overlays":[{"row":{"type":"object","required":["name","startsAt"],"additionalProperties":false,"properties":{"name":{"type":"string","title":"Campaign"},"startsAt":{"type":"string","title":"Starts","format":"date-time"}}},"rows":{"expression":"data.overlays[0].rows"},"marks":[{"kind":"Visualization.RuleMark","x":{"expression":"row.startsAt","chain":{"root":"row","path":["startsAt"]}},"label":{"expression":"row.name","chain":{"root":"row","path":["name"]}}}]},{"row":{"type":"object","required":["orderedAt","revenue"],"additionalProperties":false,"properties":{"orderedAt":{"type":"string","title":"Ordered","format":"date-time"},"revenue":{"type":["number","null"],"title":"Revenue"}}},"rows":{"expression":"data.overlays[1].rows"},"previous":{"expression":"data.overlays[1].previous"},"marks":[{"kind":"Visualization.LineMark","x":{"expression":"row.orderedAt","chain":{"root":"row","path":["orderedAt"]}},"y":{"expression":"previous != null ? previous.revenue : null"}}]}]}
+```
+
+```http
+GET /api/analytics/dashboards/sales-overview/panels/revenueByMonth/rows?parameters.from=2026-01-01T00%3A00%3A00Z&parameters.to=2026-02-01T00%3A00%3A00Z HTTP/1.1
+Cookie: telo-time-zone=UTC
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"parameters":{},"rows":[{"orderedAt":"2026-01-01T00:00:00Z","region":"North","revenue":81200},{"orderedAt":"2026-01-01T00:00:00Z","region":"South","revenue":40310.5}],"overlays":[{"rows":[{"name":"Winter sale","startsAt":"2026-01-12T08:00:00Z"}]},{"rows":[{"orderedAt":"2026-01-01T00:00:00Z","revenue":121510.5}],"previous":[{"orderedAt":"2025-01-01T00:00:00Z","revenue":98020}]}]}
+```
+
+A choice control's values, a dashboard's history, and a version brought back:
+
+```http
+GET /api/analytics/dashboards/sales-overview/controls/region/choices?search=no&limit=20 HTTP/1.1
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"choices":[{"value":"North"},{"value":"Northwest"}],"next":null}
+```
+
+```http
+GET /api/analytics/dashboards/north/versions?limit=2 HTTP/1.1
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"versions":[{"version":4,"savedAt":"2026-12-24T09:12:00Z","actor":{"kind":"user","id":"ada"}},{"version":3,"savedAt":"2026-12-23T16:40:00Z","actor":{"kind":"user","id":"ada"}}],"next":"Mw"}
+```
+
+```http
+POST /api/analytics/dashboards/north/versions/3/restore HTTP/1.1
+If-Match: "4"
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+ETag: "5"
+
+{"dashboard":"north","version":5,"changed":true}
+```
+
+The editor's palette and its live preview:
+
+```http
+GET /api/analytics/kinds HTTP/1.1
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"kinds":[{"kind":"Visualization.RuleMark","extends":["Visualization.Mark"],"description":"A straight line at a value.","schema":{"type":"object","properties":{"x":{"title":"X"},"y":{"title":"Y"},"label":{"title":"Label"}}}}],"datasets":[{"key":"campaigns","dimensions":["name","startsAt"],"measures":[]},{"key":"sales","dimensions":["orderId","orderedAt","region"],"measures":["orders","revenue","averageOrder","revenueToDate"]}],"composites":[],"marks":[],"charts":[],"shapes":[]}
+```
+
+```http
+POST /api/analytics/preview HTTP/1.1
+Content-Type: application/json
+
+{"document":"kind: Dashboards.Dashboard\nname: draft\ntitle: Draft\ncells:\n  - columns: 12\n    panel:\n      kind: Dashboards.ChartPanel\n      name: orders\n      title: Orders\n      query: { dataset: sales, measures: [orders] }\n      chart: { kind: Visualization.Stat, value: !cel \"row.orders\" }\n","parameters":{}}
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"children":[{"type":"text","fill":false,"text":{"text":"Draft","context":null,"lang":"und","computed":false},"style":"heading"},{"type":"grid","fill":false,"cells":[{"columns":12,"compactColumns":12,"content":{"type":"stack","fill":false,"press":null,"children":[{"type":"text","fill":false,"text":{"text":"Orders","context":null,"lang":"und","computed":false},"style":"subheading"},{"type":"chart","fill":false,"chart":{"kind":"Visualization.Stat","value":{"expression":"row.orders","chain":{"root":"row","path":["orders"]}}},"row":{"type":"object","required":["orders"],"additionalProperties":false,"properties":{"orders":{"type":"integer","title":"Orders"}}},"rows":{"value":[{"orders":5132}]},"overlays":[]}]}}]}]}
+```
+
+A question too large, one too slow, and a dashboard that is not there:
+
+```http
+GET /api/analytics/dashboards/sales-overview/panels/revenueByMonth/rows HTTP/1.1
+
+HTTP/1.1 413 Content Too Large
+Content-Type: application/problem+json
+
+{"type":"about:blank","title":"Content Too Large","status":413,"code":"ERR_SEMANTIC_LAYER_LIMIT_EXCEEDED","detail":"The dataset sales answers at most 5000 rows, and this query has more."}
+```
+
+```http
+GET /api/analytics/dashboards/sales-overview/panels/allTimeRevenue/rows HTTP/1.1
+
+HTTP/1.1 504 Gateway Timeout
+Content-Type: application/problem+json
+
+{"type":"about:blank","title":"Gateway Timeout","status":504,"code":"ERR_SEMANTIC_LAYER_TIMEOUT","detail":"The dataset sales did not answer within 10s."}
+```
+
+```http
+GET /api/analytics/dashboards/west HTTP/1.1
+
+HTTP/1.1 404 Not Found
+Content-Type: application/problem+json
+
+{"type":"about:blank","title":"Not Found","status":404,"code":"ERR_DASHBOARD_NOT_FOUND","detail":"There is no dashboard west."}
+```
+
+Creating a dashboard, a second one of that name, saving it again unchanged, reading it and an old version of it, listing and removing:
+
+```http
+POST /api/analytics/dashboards HTTP/1.1
+Content-Type: application/json
+
+{"document":"kind: Dashboards.Dashboard\nname: south\ntitle: South\ncells:\n  - columns: 12\n    panel: { kind: Dashboards.TextPanel, name: note, title: Note, text: Soon. }\n"}
+
+HTTP/1.1 201 Created
+Content-Type: application/json
+Location: /api/analytics/dashboards/south
+ETag: "1"
+
+{"dashboard":"south","version":1,"changed":true}
+```
+
+```http
+POST /api/analytics/dashboards HTTP/1.1
+Content-Type: application/json
+
+{"document":"kind: Dashboards.Dashboard\nname: south\ntitle: Another south\ncells:\n  - columns: 12\n    panel: { kind: Dashboards.TextPanel, name: note, title: Note, text: Mine. }\n"}
+
+HTTP/1.1 409 Conflict
+Content-Type: application/problem+json
+
+{"type":"about:blank","title":"Conflict","status":409,"code":"ERR_DASHBOARD_VERSION_CONFLICT","detail":"There is a dashboard south already.","data":{"dashboard":"south","expected":null,"current":1}}
+```
+
+```http
+PUT /api/analytics/dashboards/south HTTP/1.1
+If-Match: "1"
+Content-Type: application/json
+
+{"document":"kind: Dashboards.Dashboard\nname: south\ntitle: South\ncells:\n  - columns: 12\n    panel: { kind: Dashboards.TextPanel, name: note, title: Note, text: Soon. }\n"}
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+ETag: "1"
+
+{"dashboard":"south","version":1,"changed":false}
+```
+
+```http
+GET /api/analytics/dashboards/south HTTP/1.1
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+ETag: "1"
+
+{"dashboard":"south","version":1,"declared":false,"owner":null,"tags":[],"document":"kind: Dashboards.Dashboard\nname: south\ntitle: South\ncells:\n  - columns: 12\n    panel: { kind: Dashboards.TextPanel, name: note, title: Note, text: Soon. }\n","issues":[]}
+```
+
+```http
+GET /api/analytics/dashboards/south/versions/1 HTTP/1.1
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"dashboard":"south","version":1,"savedAt":"2026-12-25T08:00:00Z","actor":null,"document":"kind: Dashboards.Dashboard\nname: south\ntitle: South\ncells:\n  - columns: 12\n    panel: { kind: Dashboards.TextPanel, name: note, title: Note, text: Soon. }\n"}
+```
+
+```http
+GET /api/analytics/dashboards?limit=20 HTTP/1.1
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"dashboards":[{"dashboard":"sales-overview","title":"Sales overview","version":null,"declared":true,"owner":null,"tags":[]},{"dashboard":"south","title":"South","version":1,"declared":false,"owner":null,"tags":[]}],"next":null}
+```
+
+```http
+DELETE /api/analytics/dashboards/south HTTP/1.1
+If-Match: "1"
+
+HTTP/1.1 204 No Content
+```
+
+Saving over a declared dashboard:
+
+```http
+PUT /api/analytics/dashboards/sales-overview HTTP/1.1
+Content-Type: application/json
+
+{"document":"kind: Dashboards.Dashboard\nname: sales-overview\ntitle: Mine\ncells:\n  - columns: 12\n    panel: { kind: Dashboards.TextPanel, name: note, title: Note, text: Mine. }\n"}
+
+HTTP/1.1 403 Forbidden
+Content-Type: application/problem+json
+
+{"type":"about:blank","title":"Forbidden","status":403,"code":"ERR_DASHBOARD_READ_ONLY","detail":"The dashboard sales-overview is declared by the application. Copy it to change it."}
+```
+
+A repeated panel in the operations application, narrowed to the queues whose name holds `ord`, the rows of its one repetition once the threshold is moved to 30, and what the dashboard's title reads:
+
+```http
+GET /api/analytics/dashboards/operations/panels/eachQueue/view?parameters.queue=ord HTTP/1.1
+Authorization: Basic Ym9iOnMzY3JldA==
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"children":[{"type":"stack","fill":false,"press":null,"children":[{"type":"text","fill":false,"text":{"text":"orders","context":null,"lang":"und","computed":false},"style":"subheading"},{"type":"query","fill":false,"query":{"id":"Operations/catalog/operations/depth","form":null,"schema":{"type":"object","required":["parameters","rows","overlays"],"properties":{"parameters":{"type":"object","required":["threshold"],"properties":{"threshold":{"type":["integer","null"]}}},"rows":{"type":"array"},"overlays":{"type":"array"}}},"method":"GET","url":{"path":{"value":"/api/analytics/dashboards/operations/panels/depth/rows"},"pathParams":{},"queryParams":{"parameters.queue":{"expression":"query.queue","chain":{"root":"query","path":["queue"]}},"parameters.threshold":{"expression":"query.threshold","chain":{"root":"query","path":["threshold"]}},"repeat":{"value":"{\"eachQueue\":\"orders\"}"}}},"input":null,"query":{"queue":{"type":"string"},"threshold":{"type":"string"}},"reloadOn":[],"reloadEvery":30000},"content":[{"type":"chart","fill":false,"chart":{"kind":"Visualization.Plot","marks":[{"kind":"Visualization.AreaMark","x":{"expression":"row.time","chain":{"root":"row","path":["time"]}},"y":{"expression":"row.depth","chain":{"root":"row","path":["depth"]}}},{"kind":"Visualization.RuleMark","y":{"expression":"data.parameters.threshold","chain":{"root":"data","path":["parameters","threshold"]}},"label":{"text":"Alert","context":null,"lang":"und","computed":false}}]},"row":{"type":"object","required":["time","depth"],"additionalProperties":false,"properties":{"time":{"type":"string","title":"Time","format":"date-time"},"depth":{"type":["number","null"],"title":"Waiting"}}},"rows":{"expression":"data.rows","chain":{"root":"data","path":["rows"]}},"overlays":[]}],"loading":[{"type":"text","fill":false,"text":{"set":"Ui.Translations","key":"loading"},"style":"muted"}],"failure":[{"type":"stack","fill":false,"press":null,"style":"danger","children":[{"type":"value","fill":false,"value":{"expression":"error.code","chain":{"root":"error","path":["code"]}},"present":{"type":"string"},"labels":[],"style":"strong"},{"type":"value","fill":false,"value":{"expression":"error.message","chain":{"root":"error","path":["message"]}},"present":{"type":"string"},"labels":[]}]}]}]}]}
+```
+
+```http
+GET /api/analytics/dashboards/operations/panels/depth/rows?parameters.queue=ord&parameters.threshold=30&repeat=%7B%22eachQueue%22%3A%22orders%22%7D HTTP/1.1
+Authorization: Basic Ym9iOnMzY3JldA==
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"parameters":{"threshold":30},"rows":[{"time":"2026-12-25T07:00:00Z","depth":12},{"time":"2026-12-25T07:01:00Z","depth":14}],"overlays":[]}
+```
+
+```http
+GET /api/analytics/dashboards/operations/parameters?parameters.queue=ord HTTP/1.1
+Authorization: Basic Ym9iOnMzY3JldA==
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"parameters":{"queue":"ord"}}
+```
+
+A read of a repeated panel naming a repeat that is not there, and not the one that is:
+
+```http
+GET /api/analytics/dashboards/operations/panels/depth/rows?repeat=%7B%22eachTeam%22%3A%22orders%22%7D HTTP/1.1
+Authorization: Basic Ym9iOnMzY3JldA==
+
+HTTP/1.1 400 Bad Request
+Content-Type: application/problem+json
+
+{"type":"about:blank","title":"Bad Request","status":400,"detail":"The request is not valid.","code":"ERR_INPUT_INVALID","data":{"issues":[{"pointer":"/query/repeat/eachQueue","keyword":"required","params":{"missingProperty":"eachQueue"}},{"pointer":"/query/repeat","keyword":"additionalProperties","params":{"additionalProperty":"eachTeam"}}]}}
+```

@@ -33,7 +33,7 @@ use crate::definition_registry::DefinitionRegistry;
 use crate::kind_declaration::Synthesized;
 use crate::named_shape_reader::Unread;
 use crate::types::{kind_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
-use crate::normalize_inline_resources::{normalize_inline_resources, value_at, Location, NormalizeScope};
+use crate::normalize_inline_resources::{normalize_inline_resources, value_at, DeclaredPlace, Location, NormalizeScope};
 use crate::reference_resolution::list_resolution;
 use crate::resolve_ref_sentinels::{resolve_ref_sentinels, ScopeSiteSource, UnreadReference};
 use crate::scope_members::{collect_scope_members, HeldScopes, ScopeMember, ScopeMembers, NO_SCOPE_MEMBERS};
@@ -89,6 +89,8 @@ pub struct AnalyzedSet {
     pub unread_holders: Vec<UnreadHolder>,
     /// Every `!ref` Phase 2.5 left unread, its sentinel in place; `resource` indexes `roots`.
     pub unread_references: Vec<UnreadReference>,
+    /// Every declaration written inside another.
+    pub declared_places: Vec<DeclaredPlace>,
     /// Built on the first question about a declaration's place.
     places: OnceCell<Places>,
 }
@@ -126,6 +128,12 @@ impl AnalyzedSet {
             }
             Places { declarations, skipped, unread_references }
         })
+    }
+
+    /// Where the declaration the set holds at `at` was written: in a document of the set, at its
+    /// place there.
+    pub fn written_place_of(&self, at: &Location) -> Location {
+        self.declared_places.iter().find(|place| place.at == *at).map_or_else(|| at.clone(), |place| place.written.clone())
     }
 
     /// Each module declaring a skipped holder, with the reason whose owner lifts last.
@@ -240,14 +248,14 @@ pub fn assemble_analyzed_set(manifests: Vec<Value>, scope: &NormalizeScope) -> A
     let mut unread_holders = Vec::new();
     // Phase 2: inline declarations extracted into first-class ones, each stamped with its
     // holder's module.
-    let mut roots = normalize_inline_resources(manifests, scope, &mut unread_holders);
+    let (mut roots, declared_places) = normalize_inline_resources(manifests, scope, &mut unread_holders);
     // Phase 2.5: every sentinel resolved where it is written, the extractions' included.
     let mut resolution = list_resolution(&roots, &[], &NO_SCOPE_MEMBERS);
     let sites: &dyn ScopeSiteSource = scope.reach;
     let unread_references =
         resolve_ref_sentinels(&mut roots, Some(scope.aliases), Some(scope.aliases_by_module), &mut resolution, Some(sites), &NO_SCOPE_MEMBERS);
     let collected = collect_scope_members(&mut roots, scope.reach, &mut unread_holders);
-    AnalyzedSet { roots, written, members: collected.members, held_scopes: collected.held, unread_holders, unread_references, places: OnceCell::new() }
+    AnalyzedSet { roots, written, members: collected.members, held_scopes: collected.held, unread_holders, unread_references, declared_places, places: OnceCell::new() }
 }
 
 /// Where in the build order the slice lifting `why` stands: of several reasons, the latest owns

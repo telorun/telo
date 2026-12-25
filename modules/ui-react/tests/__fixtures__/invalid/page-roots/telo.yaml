@@ -14,15 +14,17 @@ kind: UiReact.App
 metadata: { name: mixed }
 title: Mixed
 theme: !ref UiReact.defaultTheme
-pages:
-  - kind: Ui.Page
-    path: /
-    title: Home
-    query: { tab: { type: string } }
-    children:
-      - type: text
-        text: Local
-        visible: !cel "request.ip == '127.0.0.1'"
-      - type: text
-        text: Tabbed
-        when: !cel "query.tab == 'one'"
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /
+      title: Home
+      query: { tab: { type: string } }
+      children:
+        - type: text
+          text: Local
+          visible: !cel "request.ip == '127.0.0.1'"
+        - type: text
+          text: Tabbed
+          when: !cel "query.tab == 'one'"

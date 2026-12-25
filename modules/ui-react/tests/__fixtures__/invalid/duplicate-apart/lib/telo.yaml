@@ -1,0 +1,27 @@
+# Two pages at one address that no router sees whole: each mount is checked
+# against its own router's pages, and these stand two mounts apart.
+kind: Telo.Library
+metadata:
+  name: UiReactDuplicateApart
+  version: 1.0.0
+  description: >-
+    Test fixture exporting an application whose two pages reach one address
+    through routers mounted at different depths.
+imports: { UiReact: ../../../../../, Ui: ../../../../../../ui }
+exports: { resources: [apart] }
+---
+kind: UiReact.App
+metadata: { name: apart }
+title: Apart
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  mounts:
+    - path: /x
+      router: { kind: Ui.PageRouter, pages: [{ kind: Ui.Page, path: /new, title: New, children: [] }] }
+    - path: /
+      router:
+        kind: Ui.PageRouter
+        mounts:
+          - path: /x
+            router: { kind: Ui.PageRouter, pages: [{ kind: Ui.Page, path: /new, title: New again, children: [] }] }

@@ -65,6 +65,13 @@ describe("resource rules — reachable", () => {
     ]);
   }, 120_000);
 
+  it("binds `walked`: whether the walk enters the declaration, not only names it", async () => {
+    // The site holds `closing` and `cover`, each named by a link as well — the
+    // first before the walk enters it, the second after; it only names
+    // `appendix`. The shelf's rule wants nothing held: its walk enters nothing.
+    expect(ruleFindings(await analysis("walked.yaml"))).toEqual(["RESOURCE_RULE_VIOLATED handbook root.sections[0].seeAlso"]);
+  }, 120_000);
+
   it("refuses a malformed declaration at the kind", async () => {
     const diagnostics = (await analysis("invalid/telo.yaml")).filter((d) => d.code === "RESOURCE_RULE_INVALID");
     expect(diagnostics.map((d) => [(d.data as { path?: string }).path, d.message.split(".")[0]]).sort()).toEqual([
@@ -73,6 +80,13 @@ describe("resource rules — reachable", () => {
       ["schema.x-telo-resource-rules[1].reachable.use", "rule BAD_USE: 'use' must be one of schema, dependency, call, detached, trigger"],
       ["schema.x-telo-resource-rules[2].reachable.kind", "x-telo-resource-rules 'reachable"],
       ["schema.x-telo-resource-rules[2].reachable.through[1]", "rule BAD_KIND: 'through' must name uses among schema, dependency, call, detached, trigger"],
+    ]);
+  }, 120_000);
+
+  it("binds no `walked` in a rule that walks nothing", async () => {
+    const unknown = (await analysis("invalid/telo.yaml")).filter((d) => d.code === "CEL_UNKNOWN_IDENTIFIER");
+    expect(unknown.map((d) => [(d.data as { path?: string }).path, d.message])).toEqual([
+      ["schema.x-telo-resource-rules[3].condition", "Rule condition: unknown identifier 'walked' — nothing by that name is in scope here."],
     ]);
   }, 120_000);
 });

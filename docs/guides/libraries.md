@@ -120,7 +120,9 @@ becomes a published module; only the importer's `source:` does.
 "Here is a configured thing; use it." The consumer references it as
 `!ref <Alias>.<name>` and reads its published values as
 `!cel "resources.<Alias>.<name>.<field>"`. Entries are plain name strings — the
-`!ref` tag is not used in the export list itself.
+`!ref` tag is not used in the export list itself. An entry names a declaration
+of the library wherever it is written: a document, or one a slot holds inline
+under a `metadata.name`.
 
 This is the tool for hiding wiring. A library that imports `sql` **and**
 `sqlite`, configures a connection, and exports just that instance leaves its

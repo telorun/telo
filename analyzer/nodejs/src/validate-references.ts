@@ -52,6 +52,7 @@ import { callableSlotVerdict, type CallableSlotContext } from "./callable-slot.j
 import { moduleCallNamesByModule } from "./module-call-names.js";
 import { ModuleFunctionIndex, plainCallables, type FunctionReader } from "./module-function-index.js";
 import { withQuotedPath } from "./quoted-place.js";
+import { atWrittenPlace, declaredPlaceOf, reportedAtDeclaredPlace } from "./declared-place.js";
 import { isGeneratedDeclaration } from "./generated-name.js";
 import { moduleIdentityOfDocument } from "./module-identity.js";
 
@@ -146,8 +147,7 @@ function duplicateNameDiagnostics(
     // entry module and an `include:` partial). Keyed on (kind, name, source,
     // sourceLine), so two textually-distinct docs in one file keep separate
     // fingerprints and still trip the diagnostic.
-    const meta = r.metadata as unknown as { source?: string; sourceLine?: number };
-    const fingerprint = `${r.kind} ${name} ${meta.source} ${meta.sourceLine}`;
+    const fingerprint = writtenFingerprint(r, name);
     if (seen.has(fingerprint)) continue;
     seen.add(fingerprint);
     let names = byScope.get(scope);
@@ -171,6 +171,15 @@ function duplicateNameDiagnostics(
   return diagnostics;
 }
 
+/** What tells two declarations of one name apart from one document read twice. */
+export function writtenFingerprint(m: ResourceManifest, name: string): string {
+  const meta = m.metadata as unknown as { source?: string; sourceLine?: number };
+  const inside = declaredPlaceOf(m);
+  return inside
+    ? `${m.kind} ${name} ${inside.source} ${inside.sourceLine} ${inside.path}`
+    : `${m.kind} ${name} ${meta.source} ${meta.sourceLine}`;
+}
+
 /** `DUPLICATE_RESOURCE_NAME` for `dup` colliding with `first`, declared earlier
  *  in one namespace. */
 export function duplicateNameDiagnostic(
@@ -184,17 +193,18 @@ export function duplicateNameDiagnostic(
   if (dup.kind === "Telo.Import" && first.kind === "Telo.Import") return undefined;
   const dupMeta = dup.metadata as { source?: string; sourceLine?: number } | undefined;
   const dupScope = scopeMemberOf(dup);
+  const inside = declaredPlaceOf(dup);
   // The precomputed range matters because editor hosts resolve positions
   // via a `${file}::${kind}::${name}` lookup, which collides on duplicates.
   // A scope member is anchored by its path inside its holder instead.
   const range =
-    !dupScope && typeof dupMeta?.sourceLine === "number"
+    !dupScope && !inside && typeof dupMeta?.sourceLine === "number"
       ? {
           start: { line: dupMeta.sourceLine, character: 0 },
           end: { line: dupMeta.sourceLine, character: Number.MAX_SAFE_INTEGER },
         }
       : undefined;
-  return {
+  const found: AnalysisDiagnostic = {
     severity: DiagnosticSeverity.Error,
     code: "DUPLICATE_RESOURCE_NAME",
     source: SOURCE,
@@ -211,6 +221,9 @@ export function duplicateNameDiagnostic(
     ...(range ? { range } : {}),
     data: { resource: { kind: dup.kind, name }, filePath: dupMeta?.source, path: "metadata.name" },
   };
+  if (inside) return reportedAtDeclaredPlace(found, inside, "metadata.name");
+  // A document is where it says it is, which the name it shares cannot tell.
+  return dupScope ? found : atWrittenPlace(found);
 }
 
 /**

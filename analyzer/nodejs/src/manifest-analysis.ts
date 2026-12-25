@@ -40,9 +40,11 @@ import { callSiteContext } from "./validate-step-inputs.js";
 import { buildCallGraph, referrerSlotsOf, type CallGraph } from "./call-graph.js";
 import type { NamedShapeLookup } from "./schema-reference.js";
 import { coReferrerStandIns } from "./co-referrer-stand-ins.js";
+import { isNamedInline } from "./generated-name.js";
 import { normalizeInlineResources } from "./normalize-inline-resources.js";
 import { listResolution } from "./reference-resolution.js";
 import { resolveRefSentinels } from "./resolve-ref-sentinels.js";
+import { scopeFieldsOf } from "./scope-fields.js";
 import { findManifest } from "./find-manifest.js";
 import { DeclarationCrossing } from "./declaration-crossing.js";
 import {
@@ -146,6 +148,7 @@ export class ManifestAnalysis {
   private choiceReadingMemo: ChoiceReading | undefined;
   private crossingMemo: DeclarationCrossing | undefined;
   private resolvedSetMemo: ResourceManifest[] | undefined;
+  private declaredSetMemo: ResourceManifest[] | undefined;
   private requestTypesMemo: ReturnType<typeof listRequests> | undefined;
   private declarationsMemo: Map<string, ResourceManifest> | undefined;
 
@@ -173,12 +176,12 @@ export class ManifestAnalysis {
    *  them. */
   get celScope(): CelScopeQuery {
     return (this.celScopeQuery ??= new CelScopeQuery(
-      listRequests(this.manifests, {
+      listRequests(this.declaredSet, {
         referrersOf: (m) => referrerSlotsOf(this.callGraph, m),
         derivedShapes: this.ctx.defs.derivedShapeLookup,
       }),
       { ...this.ctx, caughtDataAt: (m, path) => this.catchLadder.caughtDataAt(m, path) },
-      moduleCallNamesByModule(this.manifests),
+      moduleCallNamesByModule(this.declaredSet),
     ));
   }
 
@@ -196,6 +199,12 @@ export class ManifestAnalysis {
     const normalized = normalizeInlineResources(this.manifests, defs, aliases, aliasesByModule);
     resolveRefSentinels(normalized, aliases, aliasesByModule, listResolution(normalized), defs);
     return (this.resolvedSetMemo = normalized);
+  }
+
+  /** The declarations as written, then those one of them holds under a name of
+   *  their own: what a name of the module may mean. */
+  private get declaredSet(): ResourceManifest[] {
+    return (this.declaredSetMemo ??= [...this.manifests, ...this.resolvedSet.filter(isNamedInline)]);
   }
 
   /** The resolved set's requests, built on first use beside `resolvedSet`. */
@@ -455,6 +464,13 @@ export class ManifestAnalysis {
     return levelFor(manifest, resolveDef, manifest.metadata?.module as string | undefined);
   }
 
+  /** The fields a declaration of `kind`, as a file of `module` spells it — the
+   *  entry's own when omitted — declares a scope at. */
+  scopeFieldsOf(kind: string, module?: string): readonly string[] {
+    const { defs, aliases, aliasesByModule } = this.ctx;
+    return scopeFieldsOf(defs, { kind, metadata: module === undefined ? undefined : { module } }, aliases, aliasesByModule);
+  }
+
   /** The manifest a `(kind, name)` pair addresses. */
   resourceFor(kind: string | undefined, name: string | undefined): ResourceManifest | undefined {
     return findManifest(this.manifests, kind, name);
@@ -599,7 +615,7 @@ export class ManifestAnalysis {
    */
   private resolveRef(ref: ManifestRef): ResourceManifest | undefined {
     if (!ref.name) return undefined;
-    const names = manifestNames(this.manifests);
+    const names = manifestNames(this.declaredSet);
     const lookup = referenceLookup({ name: ref.name, ...(ref.bound ? { bound: ref.bound } : {}) }, undefined, () => undefined);
     if (lookup?.by === "bound") return answerLookup(lookup, names);
     const targetModule = ref.alias ? this.ctx.aliases.moduleForAlias?.(ref.alias) : undefined;

@@ -54,6 +54,7 @@ function context(faults: Faults = {}) {
     },
     createTypeValidator: () => ({ validate() {}, isValid: () => true }),
     resolveRef: (value: unknown) => value,
+    declarationHandle: () => "handle",
     log: { error: (message: string, attributes: Record<string, unknown>) => void logged.push({ message, attributes }) },
   };
 }
@@ -65,7 +66,7 @@ const HOME = {
   invoke: async () => ({ path: "/", title: text("Home"), query: {}, children: [] }),
   headerReads: () => new Set<string>(),
 };
-const RESOURCE = { kind: "UiReact.App", metadata: { name: "admin" }, title: text("Events"), theme: THEME, pages: [HOME] };
+const RESOURCE = { kind: "UiReact.App", metadata: { name: "admin" }, title: text("Events"), theme: THEME, router: { invoke: async () => ({ pages: [HOME], mounts: [], assets: [] }) } };
 
 /** The application listening under `/admin`, and how to open a stream on it. */
 async function listening(ctx: ReturnType<typeof context>) {

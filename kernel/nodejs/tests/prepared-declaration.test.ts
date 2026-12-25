@@ -86,10 +86,11 @@ describe("what `telo check` finds at the same declaration written in the manifes
         "name: itemized",
         "items:",
         "  - kind: Acme.Item",
+        "    metadata: { name: firstItem }",
         "    name: a",
         '    condition: !cel "sample.valu > 1"',
         '    nested: { kind: Acme.Item, name: deep, summary: !cel "sample" }',
-        "  - { kind: Acme.Item, name: a }",
+        "  - { kind: Acme.Item, metadata: { name: secondItem }, name: a }",
       ].join("\n"),
     };
     for (const [name, text] of Object.entries(documents)) {
@@ -266,6 +267,13 @@ describe("an inline declaration a stored document holds", () => {
       "RESOURCE_RULE_VIOLATED /items/0",
       "RESOURCE_RULE_VIOLATED /items/1",
     ]);
+  });
+
+  it("declares no name: one another inline declaration, the document or the module's own resource holds is no collision", async () => {
+    const named = (item: string, name: string) => `  - { kind: Acme.Item, name: ${item}, metadata: { name: ${name} } }\n`;
+    const items = ["shared", "shared", "unnamable", "appSource"].map((name, i) => named(`item${i}`, name)).join("");
+    const options = { references: { "/board": "/board", "/items/0/target": "/source" } };
+    expect((await prepare("app", group("unnamable", items), options)).diagnostics).toEqual([]);
   });
 
   it("leaves the holder's co-referrer rule judging the holder", async () => {

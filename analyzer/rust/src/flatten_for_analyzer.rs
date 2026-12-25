@@ -17,7 +17,9 @@
 //! and the flattened set is a copy of each, so every copy owns its nodes — choices included, which
 //! is what Node's `withOwnChoices` gives each instance — and a node's place is positional, so
 //! nothing records one (`inheritSchemaPlace`, `carryAuthoredSchemaRef`). A scoped `Telo.Import` is
-//! stamped in every copy of its holder (`scoped_import_stamps`).
+//! stamped in every copy of its holder (`scoped_import_stamps`). A library's exported instance
+//! written inline at a slot under a name of its own (Node's `namedInlineDocuments`) is owed: this
+//! analysis says nothing of a consumer's reference to one.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 

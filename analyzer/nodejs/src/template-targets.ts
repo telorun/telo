@@ -3,6 +3,7 @@ import { isExpansionSentinel, isRefSentinel } from "@telorun/templating";
 import { isResolvedReference } from "./resolved-reference.js";
 import { kindScopeOf, printWrittenKind } from "./kind-spelling.js";
 import { acceptsRole, dispatchTargetsOf, quotedKindList } from "./role-roster.js";
+import { isGeneratedDeclaration } from "./generated-name.js";
 
 /**
  * A templated `Telo.Definition`'s `targets:` — the entries its instance STARTS,
@@ -125,11 +126,9 @@ export function templateTargetProblems(
   const kindOfEntry = new Map<string, string>();
   let anyDynamic = false;
   for (const entry of entries) {
-    const metadata = (entry as { metadata?: { name?: unknown; xTeloOrigin?: unknown } } | undefined)
-      ?.metadata;
-    // An entry extraction produced from an inline declaration is not one the
-    // author can name.
-    if (metadata?.xTeloOrigin) continue;
+    const metadata = (entry as { metadata?: { name?: unknown } } | undefined)?.metadata;
+    // An entry extraction named itself is not one the author can name.
+    if (metadata && isGeneratedDeclaration(entry as { metadata?: unknown })) continue;
     // A choice or a family names its declaration on its tag: read on the
     // written definition, that name is an entry the expansion declares.
     const name = metadata?.name;

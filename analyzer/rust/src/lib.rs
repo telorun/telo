@@ -284,6 +284,7 @@ pub mod validate_native_paths;
 pub mod validate_kind_implementation;
 pub mod validate_ref_slots;
 pub mod validate_reference_forms;
+pub mod validate_references;
 pub mod validate_referrer_rules;
 pub mod validate_requires;
 pub mod validate_resource_rules;

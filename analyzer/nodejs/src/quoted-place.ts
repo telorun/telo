@@ -217,6 +217,21 @@ export function reportedAtHolder(
   return { ...labelled, message: renderedText(next), data: { ...(labelled.data as Record<string, unknown>), quotedPlace: next } };
 }
 
+/** Marks a finding a relocation labelled by the declaration holding its own,
+ *  until {@link relocatedRendering} has rendered it. */
+const LABELLED_BY_HOLDER: unique symbol = Symbol("telo.analyzer.labelledByHolder");
+
+/** `d`, moved by a relocation out of the declaration `from` into the one
+ *  holding it, labelled by that one: {@link relocatedRendering} writes its
+ *  quoted places in full from there, as {@link reportedAtHolder} does. */
+export function labelledByHolder(
+  d: AnalysisDiagnostic,
+  from: { readonly kind?: string; readonly name?: string },
+  to: { readonly kind: string; readonly name: string; readonly label: string },
+): AnalysisDiagnostic {
+  return { ...relabelled(d, from, to, to.label), [LABELLED_BY_HOLDER]: true } as AnalysisDiagnostic;
+}
+
 /**
  * `diagnostics` after a move that RE-ROOTS a declaration — a scope member or a
  * forward view reported where its holder writes it: each quoted place keeps its
@@ -257,7 +272,14 @@ export function relocatedRendering(
   diagnostics: AnalysisDiagnostic[],
   relocate: (diagnostics: AnalysisDiagnostic[]) => AnalysisDiagnostic[],
 ): AnalysisDiagnostic[] {
-  const moved = relocate(diagnostics);
+  const held = new Set<number>();
+  const moved = relocate(diagnostics).map((d, i) => {
+    if (!(LABELLED_BY_HOLDER in d)) return d;
+    held.add(i);
+    const out = { ...d } as AnalysisDiagnostic & { [LABELLED_BY_HOLDER]?: true };
+    delete out[LABELLED_BY_HOLDER];
+    return out;
+  });
   const quoted = diagnostics.flatMap((d, i) => (quotedPlacesOf(d) ? [i] : []));
   if (quoted.length === 0) return moved;
   if (moved.length !== diagnostics.length) throw new Error("internal: a relocation added or dropped a diagnostic.");
@@ -276,7 +298,8 @@ export function relocatedRendering(
   let at = 0;
   for (const i of quoted) {
     const path = pathOf(moved[i]!);
-    const quotes = quotedPlacesOf(diagnostics[i]!)!;
+    // As the relocation labels them, one for each quote asked about.
+    const quotes = quotedPlacesOf(moved[i]!)!;
     const places = quotes.map((q) => {
       const place = pathOf(relocated[at]!);
       const root = pathOf(relocated[at + 1]!);
@@ -285,7 +308,12 @@ export function relocatedRendering(
     });
     if (path === undefined || places.some((p) => p.place === undefined || p.root === undefined)) continue;
     if (path === quotes[0]!.path && places.every((p) => p.place === p.q.place)) continue;
-    const next = places.map((p) => ({ ...p.q, place: p.place!, from: parseKeys(p.root!).length, path }));
+    const next = places.map((p) => ({
+      ...p.q,
+      place: p.place!,
+      from: held.has(i) && p.q.from === 0 ? 0 : parseKeys(p.root!).length,
+      path,
+    }));
     out[i] = {
       ...moved[i]!,
       message: renderedText(next),

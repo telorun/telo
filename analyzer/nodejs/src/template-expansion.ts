@@ -58,6 +58,7 @@ import {
 } from "./conditioned-expansion.js";
 import type { Assignment } from "./configuration-dimensions.js";
 import type { ConditionSpace } from "./presence-condition.js";
+import { writtenInlineName } from "./generated-name.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { isResolvedReference, resolvedReference, type ResolvedReference } from "./resolved-reference.js";
 import type { ExpansionPosition } from "./expansion-sites.js";
@@ -944,9 +945,10 @@ export function assembleTemplateBody(raw: RawTemplateBody): TemplateBodyExpansio
 
 /**
  * An inline declaration an expanded `targets:` holds becomes a `resources:`
- * entry of its own, under its generated identity, and its item the reference to
- * it — so it is created, checked and started as every entry is. Returns the two
- * fields it rewrote, or undefined when there is nothing to hoist.
+ * entry of its own, under the name its author wrote — else, and always for an
+ * emitted item, its generated identity — and its item the reference to it, so it
+ * is created, checked and started as every entry is. Returns the two fields it
+ * rewrote, or undefined when there is nothing to hoist.
  */
 function hoistInlineTargets(
   body: Record<string, unknown>,
@@ -971,7 +973,8 @@ function hoistInlineTargets(
     if (!isInlineDeclaration(item)) return item;
     const written = parseKeys(relocateTemplatePath(`targets[${i}]`, mappings));
     const instance = instanceAt(`targets[${i}]`);
-    const name = emittedIdentity(written, instance);
+    const given = instance.length === 0 ? writtenInlineName(item as Record<string, unknown>) : undefined;
+    const name = given ?? emittedIdentity(written, instance);
     const at = resources.length;
     const fields: Record<string, unknown> = { ...(item as Record<string, unknown>) };
     delete fields.metadata;
@@ -985,6 +988,7 @@ function hoistInlineTargets(
             parentName,
             pathFromParent: pathText(written),
             keysFromParent: written,
+            ...(given !== undefined ? { named: true as const } : {}),
           },
         },
       }),

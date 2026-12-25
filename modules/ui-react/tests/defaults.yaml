@@ -40,13 +40,13 @@ steps:
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/plain/_telo/ui/app" }
   - name: plainLayout
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/plain/_telo/ui/layout?id=' + steps.plainApp.result.body.layout" }
+    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/plain/_telo/ui/layout?id=' + steps.plainApp.result.body.pages[0].layouts[0]" }
   - name: emptyLayout
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/empty/_telo/ui/layout?id=' + steps.plainApp.result.body.layout" }
+    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/empty/_telo/ui/layout?id=' + steps.plainApp.result.body.pages[0].layouts[0]" }
   - name: elementsLayout
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/elements/_telo/ui/layout?id=' + steps.plainApp.result.body.layout" }
+    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/elements/_telo/ui/layout?id=' + steps.plainApp.result.body.pages[0].layouts[0]" }
   - name: plainNarrow
     invoke: { kind: HttpClient.Request }
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/plain/_telo/ui/page?path=/narrow" }
@@ -76,7 +76,7 @@ steps:
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/folding/_telo/ui/app" }
   - name: foldingLayout
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/folding/_telo/ui/layout?id=' + steps.plainApp.result.body.layout" }
+    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/folding/_telo/ui/layout?id=' + steps.plainApp.result.body.pages[0].layouts[0]" }
   - name: foldingPage
     invoke: { kind: HttpClient.Request }
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/folding/_telo/ui/page?path=/" }

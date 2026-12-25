@@ -1,0 +1,63 @@
+# A page at the address the site manager's form takes.
+kind: Telo.Application
+metadata: { name: NewBesidePage, version: 1.0.0 }
+lang: en
+imports:
+  Crawl: ../../../../crawl
+  Stack:
+    source: ../../../../crawl/tests/__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  CrawlUi: ../../../
+  HttpServer: ../../../../http-server
+  Ui: ../../../../ui
+  UiReact: ../../../../ui-react
+variables:
+  stateRoot:
+    env: CRAWL_UI_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: PORT, default: 0, protocol: http } }
+targets: [!ref Stack.stack, !ref server]
+---
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-ui-beside-' + uuidv4())"
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+timeout: 10s
+retry: { attempts: 0 }
+---
+kind: CrawlUi.Api
+metadata: { name: crawlApi }
+crawler: !ref crawler
+---
+kind: CrawlUi.SiteManager
+metadata: { name: sites }
+api: !ref crawlApi
+basePath: /api/crawl
+---
+kind: UiReact.App
+metadata: { name: app }
+title: Sites
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  pages:
+    - { kind: Ui.Page, path: /sites/-/new, title: Mine, children: [] }
+  mounts:
+    - { path: /sites, router: !ref sites }
+---
+kind: HttpServer.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - { path: /api/crawl, mount: !ref crawlApi }
+  - { path: /, mount: !ref app }

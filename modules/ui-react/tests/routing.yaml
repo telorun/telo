@@ -1,0 +1,188 @@
+kind: Telo.Application
+metadata:
+  name: UiReactRoutingTest
+  version: 1.0.0
+  description: |
+    An application serves exactly the pages its routers hold, each at its own
+    path joined with the prefixes of the mounts above it, and a link by
+    reference follows the page to wherever the application serves it. A page
+    nothing links is served; a page two routers deep is served at both
+    prefixes joined, inside both layouts, and a feature written as a kind
+    and declared twice links only to its own pages. The router a feature
+    mounts at another prefix, in a second application, moves every link with
+    no other edit. A link to a router with no page at `/`, or to a page the
+    application does not hold, becomes an error node in a page and is left out
+    of a navigation. A menu entry naming a router draws that router's own
+    navigation as a group whose entries keep their keys whichever entry is
+    withheld, calls the router once for the document however many entries name
+    it, and leaves out a router that offers no navigation, a menu with nothing
+    delivered and a router's own menu within itself. An unknown address
+    answers 404 with the layouts of the page `notFound` names, which also
+    answers at its own address. No served document holds a declaration.
+imports: { App: ../../app, HttpClient: ../../http-client, Assert: ../../assert }
+targets:
+  - !ref test
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: fixture }
+    source: ./__fixtures__/routing/telo.yaml
+    ports: { http: 0 }
+targets:
+  - !ref fixture
+steps:
+  - name: app
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/office/_telo/ui/app" }
+  - name: chrome
+    invoke: { kind: HttpClient.Request }
+    inputs:
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/office/_telo/ui/layout?id=' + steps.app.result.body.pages[1].layouts[0]"
+  - name: chromeStaff
+    invoke: { kind: HttpClient.Request }
+    inputs:
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/office/_telo/ui/layout?id=' + steps.app.result.body.pages[1].layouts[0]"
+      headers: { x-role: staff }
+  - name: chromeAdmin
+    invoke: { kind: HttpClient.Request }
+    inputs:
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/office/_telo/ui/layout?id=' + steps.app.result.body.pages[1].layouts[0]"
+      headers: { x-role: admin }
+  - name: chromeAgain
+    invoke: { kind: HttpClient.Request }
+    inputs:
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/office/_telo/ui/layout?id=' + steps.app.result.body.pages[1].layouts[0]"
+  - name: shopList
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/office/_telo/ui/page?path=/shop" }
+  - name: outletList
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/office/_telo/ui/page?path=/admin/outlet" }
+  - name: outletNew
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/office/_telo/ui/page?path=/admin/outlet/new" }
+  - name: outletItem
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/office/_telo/ui/page?path=/admin/outlet/anything" }
+  - name: profile
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/office/_telo/ui/page?path=/account/profile" }
+  - name: leaky
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/office/_telo/ui/page?path=/leaky" }
+  - name: home
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/office/_telo/ui/page?path=/" }
+  - name: unlinked
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/office/_telo/ui/page?path=/unlinked" }
+  - name: missing
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/office/_telo/ui/page?path=/not-found" }
+  - name: nowhere
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/office/_telo/ui/page?path=/nowhere" }
+  - name: accountRoot
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/office/_telo/ui/page?path=/account" }
+  - name: signIn
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/office/_telo/ui/page?path=/sign-in" }
+  - name: movedApp
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/moved/_telo/ui/app" }
+  - name: movedList
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/moved/_telo/ui/page?path=/stores/shop" }
+  - name: movedOldAddress
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/moved/_telo/ui/page?path=/shop" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        served:
+          paths: !cel "steps.app.result.body.pages.map(p, p.path)"
+          unlinked: !cel "steps.unlinked.result.status"
+          bare: !cel "steps.app.result.body.pages[0].layouts"
+          chromeDepths: !cel "steps.app.result.body.pages.map(p, size(p.layouts))"
+          deepBothLayouts: !cel "steps.app.result.body.pages.filter(p, p.path == '/admin/outlet/new')[0].layouts[0] == steps.app.result.body.pages[1].layouts[0] && steps.app.result.body.pages.filter(p, p.path == '/admin/outlet/new')[0].layouts[1] != steps.app.result.body.pages[1].layouts[0]"
+          deepPage: !cel "[steps.outletNew.result.status, steps.outletNew.result.body.path]"
+          noRouterAtAccount: !cel "steps.accountRoot.result.status"
+        links:
+          shop: !cel "steps.shopList.result.body.children.map(c, c.to.href.path.value)"
+          outlet: !cel "steps.outletList.result.body.children.map(c, c.to.href.path.value)"
+          outletBack: !cel "steps.outletNew.result.body.children.map(c, c.to.href.path.value)"
+          movedShop: !cel "steps.movedList.result.body.children.map(c, c.to.href.path.value)"
+          movedAppPaths: !cel "steps.movedApp.result.body.pages.map(p, p.path)"
+          movedOldAddress: !cel "steps.movedOldAddress.result.status"
+          account: !cel "steps.profile.result.body.children.map(c, c.to.href.path.value)"
+          shopItemParams: !cel "steps.shopList.result.body.children[1].to.href.pathParams"
+        dead:
+          inFeature: !cel "steps.leaky.result.body.children.map(c, [c.type, c.code, c.message])"
+          routerWithoutFrontPage: !cel "steps.home.result.body.children.filter(c, c.type == 'error').map(c, [c.code, c.message])"
+        handles: !cel "[steps.app, steps.chrome, steps.chromeStaff, steps.chromeAdmin, steps.shopList, steps.outletNew, steps.profile, steps.leaky, steps.movedApp, steps.movedList].map(s, json(s.result.body).contains('declaration'))"
+        menus:
+          anonymous: !cel "steps.chrome.result.body.header[0].navigation.items.map(i, i.key)"
+          staff: !cel "steps.chromeStaff.result.body.header[0].navigation.items.map(i, i.key)"
+          accountForAnyone: !cel "steps.chrome.result.body.header[0].navigation.items[2].items.map(i, i.key)"
+          accountForAdmin: !cel "steps.chromeAdmin.result.body.header[0].navigation.items[2].items.map(i, i.key)"
+          accountForStaff: !cel "steps.chromeStaff.result.body.header[0].navigation.items[2].items.map(i, i.key)"
+          staffMenu: !cel "steps.chromeStaff.result.body.header[0].navigation.items.filter(i, i.key == 'staff')[0].items.map(i, i.key)"
+          pageEntry: !cel "[steps.chrome.result.body.header[0].navigation.items[0].path, steps.chrome.result.body.header[0].navigation.items[2].items[0].path]"
+          calledOnceFirst: !cel "steps.chrome.result.body.header[0].navigation.items.filter(i, i.key.startsWith('counted')).map(i, i.items[0].text.message[0])"
+          calledAgainNextDocument: !cel "steps.chromeAgain.result.body.header[0].navigation.items.filter(i, i.key.startsWith('counted')).map(i, i.items[0].text.message[0])"
+          countedKeys: !cel "steps.chrome.result.body.header[0].navigation.items.filter(i, i.key.startsWith('counted')).map(i, i.items[0].key)"
+        notFound:
+          status: !cel "steps.nowhere.result.status"
+          layoutsAreTheChrome: !cel "steps.nowhere.result.body.layouts == [steps.app.result.body.pages[1].layouts[0]]"
+          children: !cel "steps.nowhere.result.body.children.map(c, c.type)"
+          keys: !cel "sort(steps.nowhere.result.body.map(k, k))"
+          atItsOwnAddress: !cel "steps.missing.result.status"
+      expected:
+        served:
+          paths: [/sign-in, /, /not-found, /unlinked, /shop, /shop/new, "/shop/{item}", /admin/outlet, /admin/outlet/new, "/admin/outlet/{item}", /account/profile, /account/members, /leaky, /staff/secret, /strict, /counted, /handwritten]
+          unlinked: 200
+          bare: []
+          chromeDepths: [0, 1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1]
+          deepBothLayouts: true
+          deepPage: [200, /admin/outlet/new]
+          noRouterAtAccount: 404
+        links:
+          shop: [/shop/new, "/shop/{item}"]
+          outlet: [/admin/outlet/new, "/admin/outlet/{item}"]
+          outletBack: [/admin/outlet]
+          movedShop: [/stores/shop/new, "/stores/shop/{item}"]
+          movedAppPaths: [/stores/shop, /stores/shop/new, "/stores/shop/{item}"]
+          movedOldAddress: 404
+          account: [/account/members, "mailto:help@acme.example"]
+          shopItemParams: { item: { value: first } }
+        dead:
+          inFeature:
+            - [error, ERR_UI_PAGE_UNROUTED, "the link 'Stray' names Ui.Page/stray, which no router of the application holds."]
+            - - error
+              - ERR_UI_PAGE_UNROUTED
+              - "the link 'Front' names Ui.PageRouter/router, which is neither the application's router nor mounted beneath it. Mount it, or, inside a feature kind whose 'invoke:' names it, link its page at '/' by that page's own name."
+          routerWithoutFrontPage:
+            - - ERR_UI_PAGE_UNROUTED
+              - "the link 'Account home' names Features.Area/account, which is mounted at '/account' and has no page at '/'."
+        handles: [false, false, false, false, false, false, false, false, false, false]
+        menus:
+          anonymous: [home, shop, account, account-again, counted, counted-again, counted-thrice, stray]
+          staff: [home, shop, account, account-again, staff, counted, counted-again, counted-thrice, stray]
+          accountForAnyone: [account/profile]
+          accountForAdmin: [account/profile, account/members]
+          accountForStaff: [account/profile]
+          staffMenu: [staff/secret]
+          pageEntry: [/, /account/profile]
+          calledOnceFirst: [Asked 1, Asked 1, Asked 1]
+          calledAgainNextDocument: [Asked 4, Asked 4, Asked 4]
+          countedKeys: [counted/calls, counted-again/calls, counted-thrice/calls]
+        notFound:
+          status: 404
+          layoutsAreTheChrome: true
+          children: [text]
+          keys: [children, layouts, query, status, title, type, width]
+          atItsOwnAddress: 200

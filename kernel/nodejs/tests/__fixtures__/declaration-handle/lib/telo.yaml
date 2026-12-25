@@ -1,0 +1,7 @@
+kind: Telo.Library
+metadata: { name: Shelf }
+imports: { Acme: ../acme }
+exports: { resources: [shelved] }
+---
+kind: Acme.Page
+metadata: { name: shelved }

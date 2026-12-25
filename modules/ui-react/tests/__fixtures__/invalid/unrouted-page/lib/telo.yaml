@@ -62,27 +62,29 @@ kind: UiReact.App
 metadata: { name: draft }
 title: Draft
 theme: !ref UiReact.defaultTheme
-pages: [!ref home, !ref Docs.listed]
-layout:
-  kind: Ui.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Ui.Navbar
-        title: Draft
-        navigation:
-          items:
-            - { type: page, page: !ref second }
-    - { type: pane, ref: !ref Docs.nav }
-  aside:
-    label: Shortcuts
-    content:
-      type: pane
-      ref:
-        kind: Ui.NavigationColumn
-        navigation:
-          items:
-            - { type: page, page: !ref fourth }
-  footer:
-    - { type: link, text: Fifth, to: { kind: Ui.Navigate, href: { path: !ref fifth } } }
-    - { type: link, text: Sixth, to: { kind: Ui.OpenPage, page: !ref sixth } }
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      - type: pane
+        ref:
+          kind: Ui.Navbar
+          title: Draft
+          navigation:
+            items:
+              - { type: page, page: !ref second }
+      - { type: pane, ref: !ref Docs.nav }
+    aside:
+      label: Shortcuts
+      content:
+        type: pane
+        ref:
+          kind: Ui.NavigationColumn
+          navigation:
+            items:
+              - { type: page, page: !ref fourth }
+    footer:
+      - { type: link, text: Fifth, to: { kind: Ui.Navigate, href: { path: !ref fifth } } }
+      - { type: link, text: Sixth, to: { kind: Ui.OpenPage, page: !ref sixth } }
+  pages: [!ref home, !ref Docs.listed]

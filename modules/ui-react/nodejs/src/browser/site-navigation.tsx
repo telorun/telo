@@ -18,7 +18,7 @@ import {
 } from "./navigation-state.js";
 import { ErrorNode, Nodes, type SpecNode } from "./nodes.js";
 import { openValue } from "./open-address.js";
-import { assetUrl, BottomSlotContext, RendererContext, type RendererEnvironment } from "./renderer-context.js";
+import { assetUrl, BottomSlotContext, RendererContext, TabBarReportContext, type RendererEnvironment } from "./renderer-context.js";
 import { Surface, type SurfaceSpec } from "./surface.js";
 import { useSay, useText, type WireText } from "./texts.js";
 
@@ -343,21 +343,21 @@ export function NavigationColumnNode({ node }: { node: NavigationColumnNodeSpec 
   );
 }
 
-/** The tab bar's height as `--ui-react-tab-bar-height` on the document, so what sits at the bottom edge outside the page — the toaster — stays above it. */
+/** Tells the frame holding the bar its height, so the bars of nested layouts stack and what sits at the bottom edge outside the page — the toaster — stays above them. */
 function useTabBarHeight(bar: RefObject<HTMLDivElement | null>, drawn: boolean) {
+  const report = useContext(TabBarReportContext);
   useEffect(() => {
     const element = bar.current;
     if (!drawn || !element) return;
-    const style = document.documentElement.style;
-    const measure = () => style.setProperty("--ui-react-tab-bar-height", `${element.offsetHeight}px`);
+    const measure = () => report(element, element.offsetHeight);
     measure();
     const watch = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
     watch?.observe(element);
     return () => {
       watch?.disconnect();
-      style.removeProperty("--ui-react-tab-bar-height");
+      report(element, undefined);
     };
-  }, [drawn]);
+  }, [drawn, report]);
 }
 
 /**

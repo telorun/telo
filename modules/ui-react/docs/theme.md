@@ -17,6 +17,7 @@ title: Reports
 theme: !ref UiReact.defaultTheme
 tokens: { kind: Ui.DesignTokens, color.accent: "#1d4ed8", radius.md: 6px }
 stylesheets: [!module-path ./console.css]
+router: # …
 ```
 
 A `Telo.Provider`, closed:

@@ -1,0 +1,55 @@
+kind: Telo.Application
+metadata:
+  name: CrawlUiSiteManager
+  version: 1.0.0
+  description: >-
+    Two site managers mounted at /a and /b in one application each serve their
+    own three addresses and link only to their own pages, and a page standing
+    where a manager's form does stops the start.
+imports: { App: ../../app, HttpClient: ../../http-client, Assert: ../../assert }
+targets: [!ref twoManagers, !ref newBesidePage]
+---
+kind: Telo.Sequence
+metadata: { name: twoManagers }
+with:
+  - kind: App.Instance
+    metadata: { name: fixture }
+    source: ./__fixtures__/two-managers/telo.yaml
+    ports: { http: 0 }
+targets:
+  - !ref fixture
+steps:
+  - name: app
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/app" }
+  - name: firstList
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/page?path=/a" }
+  - name: secondList
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/page?path=/b" }
+  - name: newPage
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/page?path=/a/new" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        pages: !cel "steps.app.result.body.pages.map(p, p.path)"
+        newPage: { status: !cel "steps.newPage.result.status", title: !cel "steps.newPage.result.body.title" }
+        first:
+          own: !cel "json(steps.firstList.result.body).contains('/a/-/new') && json(steps.firstList.result.body).contains('/a/{site}')"
+          other: !cel "json(steps.firstList.result.body).contains('/b/')"
+        second:
+          own: !cel "json(steps.secondList.result.body).contains('/b/-/new') && json(steps.secondList.result.body).contains('/b/{site}')"
+          other: !cel "json(steps.secondList.result.body).contains('/a/')"
+      expected:
+        pages: [/a, /a/-/new, "/a/{site}", /b, /b/-/new, "/b/{site}"]
+        newPage: { status: 200, title: { lang: en, message: [Site] } }
+        first: { own: true, other: false }
+        second: { own: true, other: false }
+---
+kind: Assert.Manifest
+metadata: { name: newBesidePage }
+source: ./__fixtures__/new-beside-page/telo.yaml
+expect: { runFails: ERR_UI_PAGE_PATH_DUPLICATE }

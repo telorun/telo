@@ -1,0 +1,28 @@
+kind: Telo.Library
+metadata: { name: Press, version: 1.0.0 }
+exports: { kinds: [Section, Shelf], resources: [colophon] }
+---
+kind: Telo.Definition
+metadata: { name: Section }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./press.mjs#Section]
+outputType: { kind: Telo.JsonSchema, schema: { type: object } }
+schema:
+  type: object
+  properties:
+    title: { type: string }
+    first: { x-telo-ref: { kind: Self.Section, use: dependency } }
+---
+kind: Telo.Definition
+metadata: { name: Shelf }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./press.mjs#Shelf]
+schema:
+  type: object
+  properties:
+    with: { type: array, x-telo-scope: [/show], items: { type: object } }
+    show: { x-telo-ref: { kind: Self.Section, use: dependency } }
+---
+kind: Self.Section
+metadata: { name: book }
+first: { kind: Self.Section, metadata: { name: colophon }, title: colophon }

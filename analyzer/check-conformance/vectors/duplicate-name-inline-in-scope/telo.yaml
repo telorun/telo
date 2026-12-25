@@ -1,0 +1,22 @@
+kind: Telo.Application
+metadata: { name: DuplicateNameInlineInScopeApp }
+---
+kind: Telo.Definition
+metadata: { name: Greeting }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-greeting?local_path=./rust#greeting"]
+schema:
+  type: object
+  additionalProperties: false
+  properties: { next: { x-telo-ref: { kind: Self.Greeting, use: call } } }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+with:
+  - { kind: Self.Greeting, metadata: { name: hello } }
+  - { kind: Self.Greeting, metadata: { name: polite }, next: { kind: Self.Greeting, metadata: { name: hello } } }
+steps: []
+---
+# A name the scope holds is free outside it.
+kind: Self.Greeting
+metadata: { name: hello }

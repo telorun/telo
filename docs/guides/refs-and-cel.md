@@ -72,8 +72,31 @@ handler:
     greeting: !cel "who"
 ```
 
-Use a `!ref` when the resource is shared or worth naming; inline when it exists
-only for this one slot.
+Declare a resource inline when one slot holds it, and in a document of its own
+when several do.
+
+An inline declaration may write a `metadata.name`. It is then a declaration of
+the module like any other: `!ref`, `resources.<name>` and `exports.resources`
+name it from any document, and it stays where it is held:
+
+```yaml
+kind: Acme.Book
+metadata: { name: handbook }
+cover:
+  kind: Acme.Page
+  metadata: { name: cover }
+  title: Handbook
+---
+kind: Acme.Link
+metadata: { name: toCover }
+page: !ref cover
+```
+
+One written beneath a member of a `with:` scope is a name of that scope, and one
+in a template body a name of that body, so two instances of one template never
+collide. Two declarations of one name in one of these are
+`DUPLICATE_RESOURCE_NAME`. Beneath an item a `!for-each` emits, the repeat names
+what it emits and a written name declares nothing.
 
 `bindings:` is how a temporary value gets a name. `who` is computed once and
 read twice, so the expression it stands for is written once — that is the

@@ -1,0 +1,46 @@
+# A site holds sections and links to them; a link to one it does not hold is refused.
+kind: Telo.Library
+metadata: { name: Acme, version: 1.0.0, description: Printed sites made of nested sections that refer to each other. }
+exports: { kinds: [Section, Site, Shelf] }
+---
+kind: Telo.Definition
+metadata: { name: Section, description: One part of a printed site. }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./acme.mjs#Section]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    sections: { type: array, items: { x-telo-ref: { kind: Self.Section, use: dependency } } }
+    seeAlso: { x-telo-ref: { kind: Self.Section, use: schema } }
+---
+kind: Telo.Definition
+metadata: { name: Site, description: A printed site of nested sections. }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./acme.mjs#Site]
+schema:
+  type: object
+  additionalProperties: false
+  required: [root]
+  properties: { root: { x-telo-ref: { kind: Self.Section, use: dependency } } }
+  x-telo-resource-rules:
+    - reachable: { kind: Self.Section, use: schema, through: [dependency] }
+      condition: !cel "walked"
+      code: ACME_SECTION_UNPLACED
+      message: names a section the site does not hold.
+---
+# A shelf enters nothing: whatever it names is only named.
+kind: Telo.Definition
+metadata: { name: Shelf, description: A list of sections kept elsewhere. }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./acme.mjs#Shelf]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    lists: { type: array, items: { x-telo-ref: { kind: Self.Section, use: schema } } }
+  x-telo-resource-rules:
+    - reachable: { kind: Self.Section, use: schema, through: [dependency] }
+      condition: !cel "!walked"
+      code: ACME_SHELF_HOLDS
+      message: holds a section.

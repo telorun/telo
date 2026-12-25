@@ -1,0 +1,20 @@
+# A router written in code whose answer breaks the contract: mount path trailing slash.
+kind: Telo.Application
+metadata: { name: UiReactFaultyRouterApp, version: 1.0.0 }
+imports: { Ui: ../../../../../ui, UiReact: ../../../../, CodeRouter: ../../code-router }
+---
+kind: CodeRouter.Handwritten
+metadata: { name: sites }
+pages: [{ kind: Ui.Page, path: /list, title: List, children: [] }]
+---
+kind: CodeRouter.Faulty
+metadata: { name: faulty }
+fault: mount-path-trailing-slash
+router: !ref sites
+pages: [{ kind: Ui.Page, path: /, title: Home, children: [] }]
+---
+kind: UiReact.App
+metadata: { name: broken }
+title: Broken
+theme: !ref UiReact.defaultTheme
+router: !ref faulty

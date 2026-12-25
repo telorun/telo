@@ -1,0 +1,6 @@
+units:
+  modules/alerting-ui: Added
+  modules/metrics-ui: Added
+  modules/ui-react-conformance: Added
+body: "Works with `ui` pages held by routers; break: `requires.telo` is raised to the
+  first telo release after 0.149.0."

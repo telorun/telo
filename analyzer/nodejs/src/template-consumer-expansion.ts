@@ -76,6 +76,7 @@ import {
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import type { BindingOutcome, ViewBinding } from "./view-binding.js";
 import { printedKindOf, printedModuleName } from "./kind-spelling.js";
+import type { ConsumerBody } from "./template-forward.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -111,6 +112,17 @@ export interface ConsumerExpansion {
   readonly refused: boolean;
   /** The place a consumer wrote the element an instance stands in. */
   readonly locate: (instance: LoopInstance) => Location | undefined;
+}
+
+/** A consumer's expanded body, as the view builder reads it. */
+export function consumerBody(expansion: ConsumerExpansion | undefined): ConsumerBody | undefined {
+  return (
+    expansion && {
+      definition: expansion.expansion.definition,
+      refused: expansion.refused,
+      emitted: expansion.expansion.emitted.map((each) => each.at),
+    }
+  );
 }
 
 /** What a reference names, as a seam answers it. */

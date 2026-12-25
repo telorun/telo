@@ -2,8 +2,7 @@
 
 A `Telo.Library` is Telo's unit of reuse: an importable manifest with its own
 scope, its own input contract (`variables`, `secrets`, `resources`) and a
-list of what importers may see (`exports`). A library inside another
-module's directory is private to it and ships in its artifact.
+list of what importers may see (`exports`). A library inside another module's directory is private and ships in its artifact.
 
 The exact schema of every kind and each module's `imports:` line (version and
 integrity pin) come from the [hub](https://hub.telo.run) (`get_kinds`);
@@ -18,17 +17,15 @@ controller in a module of its own.
   environment (`env:` / `arg:` on its `variables`, `secrets`, `ports`), owns
   `targets:`, and is **never imported**.
 - A **`Telo.Library`** is loaded only by an importer. It has no `targets:`,
-  reads no environment (an `env:` key in a library is
-  `LIBRARY_ENV_KEY_REJECTED`) and is given every value by whoever imports it.
+  reads no environment (`env:` in a library is `LIBRARY_ENV_KEY_REJECTED`) and is given every value by its importer.
 
 Keep behaviour in libraries and the application thin wiring.
 
-A **starter** is a manifest copied once into a workspace, then the user's;
-a **blueprint** a whole-application library, updated by bumping the import;
-a **template** only a definition's body (below).
+A **starter** is a manifest copied once, then the user's; a **blueprint** a
+whole-application library, updated by bumping the import; a **template** only
+a definition's body (below).
 
-`include:` splits a long file into partials: one scope, no contract. A
-library is for what should be reusable, configurable or opaque.
+`include:` splits a long file into partials: one scope, no contract.
 
 ## What to export
 
@@ -46,24 +43,29 @@ library is for what should be reusable, configurable or opaque.
 | Exactly one may exist | the instance, and not the kind |
 
 **One import instead of two.** A library that configures a backend and
-exports the instance leaves its importer one import and no backend choice. A
+exports the instance leaves its importer one import, no backend choice. A
 **backend** marks the import of each contract it implements (a module
-declaring an abstract one of its kinds `extends`) `reexport: true`:
-`imports: { Sql: { source: ../sql, reexport: true } }`. Every load then
+whose kind `extends` an abstract) `reexport: true`:
+`imports: { Sql: { source: ../sql, reexport: true } }`. Each load
 re-exports the contract's selection, the concrete kinds that operate on,
 vary or zone-join a kind you declare (`Sql.Query`) and the shapes they name;
-nothing is hand-listed. A name an own kind or another marked import already
-exports is `EXPORT_KIND_DUPLICATE` at that import. A shared half
+nothing is hand-listed. A name an own kind or another marked import
+exports is `EXPORT_KIND_DUPLICATE` there. A shared half
 (`<name>-sql`) marks nothing.
 
 **A stack of services** whose resources importers reference (a store, a
 server's address): export them and one `Telo.Target` naming the services in
 order, booted as `targets: [!ref <Alias>.stack]`. When the importer's config
-shapes the composition and it needs nothing back, export a kind whose body
+shapes the composition and needs nothing back, export a kind whose body
 `targets:` its entries.
 
-**Singletons.** Inside the library, your own kinds, exported or not, are `Self.<Kind>`. Declare the one
-instance as `kind: Self.<Kind>`, export the instance and withhold the kind:
+**A feature of several pages** is a kind `extends: Ui.Router` whose body
+`invoke:`s a `Ui.PageRouter` holding them; an importer mounts it in one
+`mounts` entry. Link its own pages by `!ref` (its front page included, never by
+the router's name), never a literal `href`, which takes no mount prefix.
+
+**Singletons.** Inside the library, your own kinds, exported or not, are `Self.<Kind>`. Declare the
+instance as `kind: Self.<Kind>`, export the instance, withhold the kind:
 importers can use it but cannot construct another.
 
 ```yaml
@@ -71,12 +73,9 @@ kind: Telo.Library
 metadata:
   name: Greetings
   version: 1.0.0
-  description: Greets a person by name in a configurable language.
+  description: Greets a person by name.
 variables:
-  greeting:
-    type: string
-    default: Hello
-    description: The word a greeting starts with.
+  greeting: { type: string, default: Hello }
 exports:
   resources: [greeter]
 ---
@@ -92,8 +91,8 @@ value:
   message: !cel "variables.greeting + ', ' + inputs.name + '!'"
 ```
 
-Both lists also take `<Alias>.<name>` to re-export what an import of yours
-owns, keeping the owner's identity through every hop. A name is exported
+Both lists also take `<Alias>.<name>` to re-export what an import of yours owns,
+keeping its identity. A name is exported
 once per list (`EXPORT_KIND_DUPLICATE` / `EXPORT_RESOURCE_DUPLICATE`).
 Without `exports` nothing is gated: always write one.
 
@@ -557,19 +556,19 @@ proves the translations complete.
   kinds, import aliases, `Telo.JsonSchema` shapes. `camelCase` for values —
   resource instances, steps, `variables` / `secrets` / `resources` keys.
   A name matches `^[A-Za-z_][A-Za-z0-9_]*$` and is no CEL keyword: no hyphen,
-  no dot. The `env:` an application binds is `SCREAMING_SNAKE_CASE`;
+  no dot. An application's `env:` is `SCREAMING_SNAKE_CASE`;
   directories and published repository names are `kebab-case`.
 - **`metadata.description` is search text** on the library and on every kind:
   one paragraph of 40–60 words leading with what it does, in a searcher's
   words. No kind or role names, no backend names
-  in a generic library, no comparison with siblings, no history. A kind's description states its operation, inputs,
-  outputs and what a failure means.
+  in a generic library, no comparison with siblings, no history. A kind's description states its operation, inputs, outputs
+  and failure.
 - **`metadata.categories`**: display labels, never repeated in the
   description. Reuse one: `AI`, `Compute`, `Configuration`, `Coordination`, `Data`,
   `Observability`, `Performance`, `Reliability`, `Scheduling`, `Storage`,
   `Streaming`, `Testing`, `Transport`, `Visualization`.
 - **`metadata.license`** names the license of the library's own files (an
-  SPDX identifier) and the license file ships beside `telo.yaml`.
+  SPDX identifier), its file beside `telo.yaml`.
 
 ## Keeping consumers working
 
@@ -585,8 +584,7 @@ one breaks dependents.
 `requires: { telo: ">=<release>" }` is the oldest Telo that reads your syntax,
 so an older runtime reports one `MODULE_REQUIRES_NEWER_RUNTIME` instead of a
 schema error in your file. It is a floor only; an upper bound, `^`, `~`, a
-bare version, `||` and wildcards are `REQUIRES_INVALID`. In a Telo workspace
-`telo release floor` measures it.
+bare version, `||` and wildcards are `REQUIRES_INVALID`. `telo release floor` measures it.
 
 What measurement cannot see goes in `restrictions:`, each entry with a
 `reason`: a runtime feature, a Node bound, a ceiling found after publishing.
@@ -595,11 +593,7 @@ covers it.
 
 ## Inline or named
 
-Declare a resource **inline at its use site** when it is used once
-(`invoke: { kind: Sql.Query, connection: !ref db }`), unnamed. Give it its own top-level document only when something
-must name it: it is referenced more than once, listed in `targets:`, or
-exported. A router mounted on a server stays named, testable alone. For a kind declaring no `name` field, `{ kind, name }` is the
-removed reference form (`INVALID_REFERENCE_FORM`) — write `!ref <name>`.
+Declare a resource **inline at its use site** when it is held once (`invoke: { kind: Sql.Query, connection: !ref db }`), with a `metadata.name` only when something else names or exports it. Give it its own top-level document when several places hold it or it is listed in `targets:`. A router mounted on a server stays named, testable alone. For a kind declaring no `name` field, `{ kind, name }` is the removed reference form (`INVALID_REFERENCE_FORM`) — write `!ref <name>`.
 
 ## Testing a library
 

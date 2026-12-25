@@ -1,0 +1,14 @@
+# A router written in code that answers less than the contract asks.
+kind: Telo.Application
+metadata: { name: UiReactMalformedRouterApp, version: 1.0.0 }
+imports: { Ui: ../../../../../ui, UiReact: ../../../../, CodeRouter: ../../code-router }
+---
+kind: CodeRouter.Malformed
+metadata: { name: malformed }
+pages: [{ kind: Ui.Page, path: /, title: Home, children: [] }]
+---
+kind: UiReact.App
+metadata: { name: broken }
+title: Broken
+theme: !ref UiReact.defaultTheme
+router: !ref malformed

@@ -30,6 +30,7 @@ import {
   type DiagnosticFix,
 } from "./types.js";
 import { printedKindOf } from "./kind-spelling.js";
+import { isGeneratedDeclaration } from "./generated-name.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -128,11 +129,11 @@ export function validateTemplateBody(
       });
 
     const entries = Array.isArray(bodies) ? bodies : [];
-    // Entries extraction produced from an inline declaration: the slot it came
-    // from now names it as `{ kind, name }`, which the author never wrote.
+    // Entries extraction named: the slot each came from now names it as
+    // `{ kind, name }`, which the author never wrote.
     const extracted = new Set(
       entries
-        .filter((entry) => (entry as { metadata?: { xTeloOrigin?: unknown } })?.metadata?.xTeloOrigin)
+        .filter((entry) => !!entry && typeof entry === "object" && isGeneratedDeclaration(entry as { metadata?: unknown }))
         .map((entry) => (entry as { metadata: { name: string } }).metadata.name),
     );
     const siblings: string[] = [];
@@ -269,8 +270,8 @@ export function validateTemplateBody(
 /** How a message names the body entry `entry`, written at `prefix`: an
  *  extracted one by its kind, its name being generated. */
 export function templateEntryLabel(entry: ResourceManifest, prefix: string): string {
-  const metadata = entry.metadata as { name?: unknown; xTeloOrigin?: unknown } | undefined;
-  return typeof metadata?.name === "string" && metadata.xTeloOrigin
+  const metadata = entry.metadata as { name?: unknown } | undefined;
+  return typeof metadata?.name === "string" && isGeneratedDeclaration(entry)
     ? `the inline ${printedKindOf(entry)}`
     : `the ${printedKindOf(entry)} entry '${(metadata?.name as string | undefined) ?? prefix}'`;
 }

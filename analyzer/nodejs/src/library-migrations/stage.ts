@@ -25,6 +25,7 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { canonicalTypeSchemaId, parseCanonicalTypeSchemaId, parseTeloTypeRef } from "@telorun/sdk";
 import { expansionBody, expansionTagOf, isExpansionSentinel } from "@telorun/templating";
 import type { DefinitionRegistry } from "../definition-registry.js";
+import { writtenInlineName } from "../generated-name.js";
 import { isKindDocument } from "../kind-declaration.js";
 import { exportOwner, filesOf, importTarget, kindDocumentIn, moduleNameOf } from "../loaded-kind-scope.js";
 import { moduleIdentityOf } from "../module-identity.js";
@@ -865,10 +866,15 @@ class ModulePass {
     const ref = refSentinelTarget(written);
     if (ref) {
       const own = ref.alias === undefined || ref.alias === "Self" || ref.alias === moduleNameOf(this.mod);
-      const resolved =
-        own && ref.indexes.length === 0
-          ? this.stage.referenceAt(file.source, document, [...path, ...at], written as object)?.target
-          : undefined;
+      const reference =
+        own && ref.indexes.length === 0 ? this.stage.referenceAt(file.source, document, [...path, ...at], written as object) : undefined;
+      const resolved = reference?.target;
+      if (reference?.inline) {
+        const { inline } = reference;
+        return {
+          unreadable: `reads \`${ref.source}\`, the declaration written at ${locate(inline.file, inline.document, inline.path)}; a migration reads a declaration written inside another only where it is written`,
+        };
+      }
       if (resolved && !resolved.topLevel) {
         return {
           unreadable: `reads \`${ref.source}\`, which names a member of a scope or a template body, not a declaration of the module`,
@@ -1080,13 +1086,17 @@ function locate(file: LoadedFile, document: number, path: ValuePath): string {
  * or none, resolved as analysis resolves it (scope first, innermost out, a
  * template body's entries first), so a `!ref` a `with:` member or body entry of
  * the same name shadows is none — and each `exports.resources` entry naming it.
- * A CEL read of `resources.<name>` is none.
+ * A CEL read of `resources.<name>` is none. With `inline`, the positions naming
+ * the declaration written there.
  */
-function referenceMembers(stage: ModuleStage, mod: LoadedModule, name: string): MemberPosition[] {
+function referenceMembers(stage: ModuleStage, mod: LoadedModule, name: string, inline?: MigrationTreePointer): MemberPosition[] {
   const out: MemberPosition[] = [];
+  const names = (ref: ResolvedModuleReference): boolean =>
+    inline
+      ? !!ref.inline && positionKey(ref.inline.file.source, ref.inline.document, ref.inline.path) === positionKey(inline.file, inline.document, inline.path)
+      : !!ref.target?.topLevel && ref.target.name === name;
   for (const ref of stage.references()) {
-    const target = ref.target;
-    if (!target || !target.topLevel || target.name !== name) continue;
+    if (!names(ref)) continue;
     out.push({
       key: positionKey(ref.file.source, ref.document, ref.path),
       label: locate(ref.file, ref.document, ref.path),
@@ -1110,6 +1120,21 @@ function referenceMembers(stage: ModuleStage, mod: LoadedModule, name: string): 
   return out;
 }
 
+/** Every position a hand-over of `attempt` is taken over at: the references
+ *  naming its referent and, for one written inside another, its own place. */
+function handOverMembers(stage: ModuleStage, mod: LoadedModule, file: LoadedFile, attempt: HandOverAttempt): MemberPosition[] {
+  const { at, key } = attempt;
+  const doc = file.manifests[at.document];
+  if (at.path.length === 0) {
+    const name = doc?.metadata?.name;
+    if (typeof name === "string") return referenceMembers(stage, mod, name);
+  }
+  const own = { key, label: locate(file, at.document, at.path), at };
+  const written = valueAt(doc, at.path);
+  const name = at.path.length > 0 && isMigrationMap(written) ? writtenInlineName(written) : undefined;
+  return name === undefined ? [own] : [own, ...referenceMembers(stage, mod, name, at)];
+}
+
 /** The hand-overs of `pass` that do not hold as a group, each with why. */
 function judgeHandOvers(stage: ModuleStage, pass: ModulePass, mod: LoadedModule): Map<string, string> {
   const out = new Map<string, string>();
@@ -1125,10 +1150,7 @@ function judgeHandOvers(stage: ModuleStage, pass: ModulePass, mod: LoadedModule)
       out.set(attempt.key, `the hand-over of ${label} cannot fire, since its rewrite could not be kept${cause ? ` (${cause})` : ""}`);
       continue;
     }
-    const members =
-      typeof name === "string"
-        ? referenceMembers(stage, mod, name)
-        : [{ key: attempt.key, label: locate(file, attempt.at.document, attempt.at.path), at: attempt.at }];
+    const members = handOverMembers(stage, mod, file, attempt);
     if (members.length === 0) {
       out.set(
         attempt.key,
@@ -1159,8 +1181,7 @@ function heldHandOvers(stage: ModuleStage, pass: ModulePass, mod: LoadedModule):
     const file = fileOf(attempt.at.file);
     const doc = file.manifests[attempt.at.document];
     const name = attempt.at.path.length === 0 ? doc?.metadata?.name : undefined;
-    const members =
-      typeof name === "string" ? referenceMembers(stage, mod, name).map((m) => m.at) : [attempt.at];
+    const members = handOverMembers(stage, mod, file, attempt).map((m) => m.at);
     out.push({
       modulePath: mod.owner.source,
       migration: attempt.migration.code,

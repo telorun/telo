@@ -36,7 +36,7 @@ opened page's own address, an unmodified click opening it in place.
 | --- | --- |
 | `href` | required: an [address](nodes.md#addresses) — a literal, a page reference, or a path template with its `pathParams` and `queryParams` |
 
-An app-relative address of a page the application lists is a move within the
+An app-relative address of a page the application serves is a move within the
 application, any other address an ordinary load; an address that does not
 resolve goes nowhere.
 
@@ -44,14 +44,14 @@ resolve goes nowhere.
 
 | Field | |
 | --- | --- |
-| `page` | required: the [`Ui.Page`](page.md) opened, by `!ref` — one the application lists in its pages |
+| `page` | required: the [`Ui.Page`](page.md) opened, by `!ref` — one a router of the application holds |
 | `pathParams` | the value of each `{name}` of the page's `path`, as an [address's](nodes.md#addresses) |
 | `queryParams` | the parameters appended to the page's address, as an address's |
 | `surface` | where it opens: any [`Ui.Surface`](surfaces.md#the-abstracts) — a `Ui.Dialog`, `Ui.Drawer`, `Ui.Popover`, `Ui.InlineSurface`, `Ui.Panel` or a kind of your own extending it. Omitted, the surface it is pressed in, else a dialog |
 
 The page is named, never held: two pages may open each other. Its variables
 are checked against its own `path` — a missing one is `PATH_PARAMETER_UNBOUND`,
-one it lacks `PATH_PARAMETER_UNUSED` — and a page the application does not list
+one it lacks `PATH_PARAMETER_UNUSED` — and a page no router of the application holds
 is `UI_PAGE_UNROUTED`, as a link to it would be. How a page opens in a surface
 — one opened page at a time, an omitted `surface` keeping the one it is pressed
 in — is in [surfaces](surfaces.md#a-page-opened-in-a-surface).

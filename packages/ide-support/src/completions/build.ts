@@ -11,6 +11,7 @@ import type { ReplaceRange } from "./detect-context.js";
 import { callInputsAt } from "./call-inputs.js";
 import { celCompletions } from "./cel-completions.js";
 import { docIdentity } from "../doc-identity.js";
+import { resolvesAt, writtenDeclarations } from "../written-declarations.js";
 import { detectContext, lookupRefSlot, navigateSchema } from "./detect-context.js";
 import { familyIndexCompletions } from "./family-index.js";
 import { importSourceCompletions } from "./import-source.js";
@@ -26,16 +27,22 @@ interface ResourceRecord {
   name: string;
 }
 
-/** Read the top-level `kind` and `metadata.name` scalar of each document from
- *  the AST. Consumed only for ref-name completion ranking, so a doc missing
- *  either is simply skipped; the analyzer remains the source of truth. */
-function extractInFileResources(docs: AstDocument[]): ResourceRecord[] {
-  const out: ResourceRecord[] = [];
-  for (const doc of docs) {
-    const identity = docIdentity(doc);
-    if (identity.kind && identity.name) out.push({ kind: identity.kind, name: identity.name });
-  }
-  return out;
+/** The declarations of the file a reference at the cursor may name: its
+ *  documents, and those written inside one where their names resolve there. A
+ *  declaration missing its `kind` or its name is skipped; the analyzer remains
+ *  the source of truth. */
+function extractInFileResources(
+  docs: AstDocument[],
+  at: { docIndex: number; offset: number },
+  analysis: ManifestAnalysis | undefined,
+): ResourceRecord[] {
+  return docs.flatMap((doc, i) =>
+    writtenDeclarations(doc, (kind) => analysis?.scopeFieldsOf(kind) ?? []).flatMap((declaration) =>
+      declaration.kind && declaration.name && resolvesAt(declaration, i === at.docIndex ? at.offset : -1)
+        ? [{ kind: declaration.kind, name: declaration.name }]
+        : [],
+    ),
+  );
 }
 
 /** Returns the resource records whose kind satisfies the slot. When the
@@ -47,13 +54,14 @@ function extractInFileResources(docs: AstDocument[]): ResourceRecord[] {
  *  doesn't recognize the kind yet. */
 function refNameCompletions(
   docs: AstDocument[],
+  at: { docIndex: number; offset: number },
   refKind: string | undefined,
   slot: RefSlot | undefined,
   registry: AnalysisRegistry | undefined,
   analysis: ManifestAnalysis | undefined,
   replaceRange: ReplaceRange,
 ): CompletionResult[] {
-  const resources = extractInFileResources(docs);
+  const resources = extractInFileResources(docs, at, analysis);
   const refConstraints = slot?.kinds ?? [];
   let acceptable: Set<string> | undefined;
 
@@ -311,7 +319,7 @@ export async function buildCompletions(
             registry.resolveSchemaFrom(from, ctx.docKind),
           )
         : undefined;
-    return refNameCompletions(astDocs, ctx.refKind, slot, registry, analysis, ctx.replaceRange);
+    return refNameCompletions(astDocs, ctx, ctx.refKind, slot, registry, analysis, ctx.replaceRange);
   }
   if (ctx.type === "field-value") {
     if (ctx.field === "import-source") {

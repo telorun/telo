@@ -20,7 +20,12 @@ import { loadFile, ROOT } from "./configuration-corpus.js";
 const cel = (source: string) => makeTaggedSentinel("cel", source);
 
 // Acme.Gauge and Acme.Counter are instruments; Acme.Histogram extends Acme.Counter.
-const PARENT: Record<string, string> = { "Acme.Histogram": "Acme.Counter" };
+// Acme.Board and Acme.Clock are panels.
+const PARENT: Record<string, string> = {
+  "Acme.Histogram": "Acme.Counter",
+  "Acme.Board": "Acme.Panel",
+  "Acme.Clock": "Acme.Panel",
+};
 const satisfiesKind = (kinds: readonly string[], kind: string): boolean => {
   for (let at: string | undefined = kind; at; at = PARENT[at]) if (kinds.includes(at)) return true;
   return false;
@@ -33,9 +38,9 @@ const declarations = new Map(
   ),
 );
 
-function binderOver(schemas: Record<string, Record<string, any>>): PeerBinder {
+function binderOver(schemas: Record<string, Record<string, any>>, known: Map<string, ResourceManifest> = declarations): PeerBinder {
   return new PeerBinder({
-    declarationOf: (reference) => declarations.get(reference.name),
+    declarationOf: (reference) => known.get(reference.name),
     refSlotsOf: (kind) => schemas[kind] && declaredReach(schemas[kind]).references.map((r) => r.path),
     refSitesOf: (manifest, kind) =>
       schemas[kind] &&
@@ -109,6 +114,121 @@ describe("resource rules — kinds and satisfies", () => {
     expect(issues.map((i) => [i.code, i.path])).toEqual([
       ["RESOURCE_RULE_INVALID", "schema.x-telo-resource-rules[0].kinds.distribution"],
     ]);
+  });
+});
+
+describe("satisfies reads its declaration by identity", () => {
+  // The declaration holds an expression, so reading it whole would be a dynamic read.
+  const dynamic = new Map(
+    [
+      { kind: "Acme.Counter", metadata: { name: "hits" }, unit: cel("'ms'") },
+      { kind: "Acme.Gauge", metadata: { name: "depth" }, unit: cel("'ms'") },
+    ].map((d) => [d.metadata.name, d as unknown as ResourceManifest]),
+  );
+  const schema = {
+    type: "object",
+    properties: { metric: instrumentSlot, component: { type: "string" } },
+    "x-telo-resource-rules": [
+      {
+        resolve: ["/metric"],
+        kinds: { distribution: "Acme.Counter" },
+        condition: cel("satisfies(self.metric, kinds.distribution) && size(self.component) > 0"),
+        code: "COMPONENT_INVALID",
+        message: "a component needs a distribution",
+      },
+    ],
+  };
+  const binder = binderOver({ "Acme.Selector": schema }, dynamic);
+  const selector = (metric: string, component?: unknown) =>
+    ({
+      kind: "Acme.Selector",
+      metadata: { name: "sel" },
+      metric: resolvedReference(dynamic.get(metric)!.kind, metric),
+      ...(component !== undefined ? { component } : {}),
+    }) as unknown as ResourceManifest;
+
+  it("judges the rule for a declaration holding an expression, and fails outside the list", () => {
+    expect(evaluateResourceRules(selector("hits", "bucket"), schema, undefined, undefined, binder).map((f) => f.kind)).toEqual([]);
+    expect(evaluateResourceRules(selector("depth", "bucket"), schema, undefined, undefined, binder).map((f) => f.kind)).toEqual(["violation"]);
+  });
+
+  it("still skips when a value the condition compares is dynamic", () => {
+    expect(evaluateResourceRules(selector("hits", cel("'bucket'")), schema, undefined, undefined, binder).map((f) => f.kind)).toEqual([
+      "skipped",
+    ]);
+  });
+});
+
+describe("a pointer continuing into a declaration of a kind the slot leaves open", () => {
+  // A board holds widgets and mounts panels; each panel kind gives `widgets` a meaning of its own.
+  const widgetSlot = { "x-telo-ref": { kind: "Acme.Widget", use: "dependency" } };
+  const board = (condition: string, asksKind: boolean) => ({
+    type: "object",
+    properties: {
+      widgets: { type: "array", items: widgetSlot },
+      mounts: { type: "array", items: { "x-telo-ref": { kind: "Acme.Panel", use: "dependency" } } },
+    },
+    "x-telo-resource-rules": [
+      {
+        resolve: ["/mounts/*/widgets"],
+        ...(asksKind ? { kinds: { board: "Acme.Board" } } : {}),
+        condition: cel(condition),
+        code: "WIDGET_UNSIZED",
+        message: "mounts a board holding a widget of no size",
+      },
+    ],
+  });
+  const UNSIZED = "self.mounts.all(m, !satisfies(m, kinds.board) || m.widgets.all(w, w.size > 0))";
+  const judge = (condition: string, clockWidgets: Record<string, any>, ...panels: Record<string, unknown>[]) =>
+    judgeBy(board(condition, true), clockWidgets, ...panels);
+  const judgeBy = (schema: ReturnType<typeof board>, clockWidgets: Record<string, any>, ...panels: Record<string, unknown>[]) => {
+    const known = new Map(
+      [{ kind: "Acme.Widget", metadata: { name: "blank" }, size: 0 }, ...panels].map((d) => [
+        (d.metadata as { name: string }).name,
+        d as unknown as ResourceManifest,
+      ]),
+    );
+    const binder = binderOver(
+      { "Acme.Board": schema, "Acme.Clock": { type: "object", properties: { widgets: clockWidgets } } },
+      known,
+    );
+    const main = {
+      kind: "Acme.Board",
+      metadata: { name: "main" },
+      mounts: panels.map((p) => resolvedReference(p.kind as string, (p.metadata as { name: string }).name)),
+    } as unknown as ResourceManifest;
+    return evaluateResourceRules(main, schema, undefined, undefined, binder).map((f) => f.kind);
+  };
+  const blank = [resolvedReference("Acme.Widget", "blank")];
+  const nested = { kind: "Acme.Board", metadata: { name: "nested" }, widgets: blank };
+
+  it("asks the kind of a declaration it went through, whatever else that declaration holds", () => {
+    const clock = { kind: "Acme.Clock", metadata: { name: "clock" }, title: cel("'noon'"), widgets: blank };
+    const widgets = { type: "array", items: widgetSlot };
+    expect(judge(UNSIZED, widgets, clock)).toEqual([]);
+    expect(judge(UNSIZED, widgets, clock, nested)).toEqual(["violation"]);
+  });
+
+  it("binds a field holding no reference there as written, so the rule judges the rest", () => {
+    const clock = { kind: "Acme.Clock", metadata: { name: "clock" }, widgets: 3 };
+    expect(judge(UNSIZED, { type: "integer" }, clock)).toEqual([]);
+    expect(judge(UNSIZED, { type: "integer" }, clock, nested)).toEqual(["violation"]);
+  });
+
+  it("fails the binding there for a rule that asks no kind", () => {
+    const clock = { kind: "Acme.Clock", metadata: { name: "clock" }, widgets: [] };
+    const sized = board("self.mounts.all(m, size(m.widgets) > 0)", false);
+    expect(judgeBy(sized, { type: "array", items: { type: "string" } }, clock)).toEqual(["unbound"]);
+  });
+
+  it("fails the binding at an object holding a reference further in", () => {
+    const clock = { kind: "Acme.Clock", metadata: { name: "clock" }, widgets: { first: blank[0] } };
+    expect(judge(UNSIZED, { type: "object", properties: { first: widgetSlot } }, clock)).toEqual(["unbound"]);
+  });
+
+  it("reads a declaration it went through whole with everything it holds", () => {
+    const clock = { kind: "Acme.Clock", metadata: { name: "clock" }, title: cel("'noon'"), widgets: blank };
+    expect(judge("size(self.mounts[0]) > 0", { type: "array", items: widgetSlot }, clock)).toEqual(["skipped"]);
   });
 });
 

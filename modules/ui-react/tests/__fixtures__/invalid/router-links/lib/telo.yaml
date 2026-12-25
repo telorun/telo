@@ -1,0 +1,47 @@
+# A link naming a router the application does not mount, and a menu naming a
+# page router that writes no navigation.
+kind: Telo.Library
+metadata:
+  name: UiReactRouterLinks
+  version: 1.0.0
+  description: >-
+    Test fixture exporting two applications: one linking a router it does not
+    mount and one drawing the menu of a page router that offers none.
+imports: { UiReact: ../../../../../, Ui: ../../../../../../ui }
+exports: { resources: [unmounted, noMenu] }
+---
+kind: Ui.PageRouter
+metadata: { name: elsewhere }
+pages: [{ kind: Ui.Page, path: /, title: Elsewhere, children: [] }]
+---
+kind: UiReact.App
+metadata: { name: unmounted }
+title: Unmounted
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /
+      title: Home
+      children: [{ type: link, text: Elsewhere, to: { kind: Ui.Navigate, href: { path: !ref elsewhere } } }]
+---
+kind: Ui.PageRouter
+metadata: { name: plain }
+pages: [{ kind: Ui.Page, path: /, title: Plain, children: [] }]
+---
+kind: UiReact.App
+metadata: { name: noMenu }
+title: No menu
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      - type: pane
+        ref:
+          kind: Ui.Navbar
+          title: No menu
+          navigation: { items: [{ type: menu, text: Plain, router: !ref plain }] }
+  mounts: [{ path: /plain, router: !ref plain }]

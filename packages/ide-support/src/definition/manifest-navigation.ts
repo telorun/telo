@@ -1,5 +1,16 @@
-import { modulesRead, type LoadedFile, type LoadedGraph, type LoadedModule, type Range } from "@telorun/analyzer";
+import {
+  buildLineOffsets,
+  moduleIdentitiesOf,
+  modulesRead,
+  offsetToPosition,
+  type LoadedFile,
+  type LoadedGraph,
+  type LoadedModule,
+  type ManifestAnalysis,
+  type Range,
+} from "@telorun/analyzer";
 import type { DefinitionResult } from "../types.js";
+import { declarationOf, writtenFiles, type WrittenFile } from "../written-declarations.js";
 
 /** The shape every navigation lookup reads off a `LoadedFile.manifests` entry.
  *  Narrower than `ResourceManifest` on purpose — navigation only ever asks what
@@ -68,9 +79,38 @@ export function locateManifest(
   return undefined;
 }
 
-/** The resource instance named `name` in a module scope. */
-export function locateResource(files: LoadedFile[], name: string): DefinitionResult | undefined {
-  return locateManifest(files, (m) => m.metadata?.name === name);
+/** Where a name is read: its file as the editor holds it, and the offset in it. */
+export interface ReadingSite {
+  file: WrittenFile;
+  offset: number;
+}
+
+/** The declaration of `mod` that `name` means — a document, or one written
+ *  inside another — read at `from`, else as the whole module resolves it. */
+export function locateResource(
+  graph: LoadedGraph,
+  mod: LoadedModule,
+  name: string,
+  analysis: ManifestAnalysis | undefined,
+  from?: ReadingSite,
+): DefinitionResult | undefined {
+  const module = moduleIdentitiesOf(graph).identityOf(mod.owner.source);
+  const found = declarationOf(
+    writtenFiles(mod, from?.file),
+    name,
+    (kind) => analysis?.scopeFieldsOf(kind, module) ?? [],
+    from && { source: from.file.source, offset: from.offset },
+  );
+  if (!found) return undefined;
+  const { file, declaration } = found;
+  const lineOffsets = buildLineOffsets(file.text);
+  return {
+    uri: file.source,
+    range: {
+      start: offsetToPosition(declaration.nameRange[0], lineOffsets),
+      end: offsetToPosition(declaration.nameRange[1], lineOffsets),
+    },
+  };
 }
 
 /** The `Telo.Definition` / `Telo.Abstract` doc registering kind suffix `name`.

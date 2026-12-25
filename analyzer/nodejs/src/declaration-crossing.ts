@@ -28,6 +28,7 @@ import {
 } from "./scoped-name-resolver.js";
 import { readTemplateConsumers } from "./template-consumers.js";
 import { holdsTemplateConstructs } from "./template-definition-check.js";
+import { consumerBody } from "./template-consumer-expansion.js";
 import { buildTemplateForwardViews, formatPath, referenceBoundTo, type TemplateForwardViews } from "./template-forward.js";
 import { printedKindOf } from "./kind-spelling.js";
 import { moduleIdentityOfDocument } from "./module-identity.js";
@@ -349,10 +350,7 @@ export class DeclarationCrossing {
       defs,
       aliases,
       { aliasesByModule, rootModules },
-      (consumer) => {
-        const expansion = consumers?.expansions.get(consumer);
-        return expansion && { definition: expansion.expansion.definition, refused: expansion.refused };
-      },
+      (consumer) => consumerBody(consumers?.expansions.get(consumer)),
       consumers?.bindingOf,
       shapes,
     );

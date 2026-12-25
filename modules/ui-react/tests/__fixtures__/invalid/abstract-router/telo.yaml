@@ -1,0 +1,18 @@
+# The abstract written where its concrete kind belongs.
+kind: Telo.Library
+metadata:
+  name: UiReactAbstractRouter
+  version: 1.0.0
+  description: >-
+    Test fixture exporting an application whose router is written as the
+    abstract.
+imports: { UiReact: ../../../../, Ui: ../../../../../ui }
+exports: { resources: [abstract] }
+---
+kind: UiReact.App
+metadata: { name: abstract }
+title: Abstract
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.Router
+  pages: [{ kind: Ui.Page, path: /, title: Home, children: [] }]

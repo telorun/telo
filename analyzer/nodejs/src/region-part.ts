@@ -60,27 +60,6 @@ export interface UnionPlace {
   readonly enclosing: ReadonlyMap<number, Record<string, unknown>>;
 }
 
-/**
- * What a CARVED place holds in a region: a place another site or instance
- * judges, beneath a region a key reads. It carries no content and no presence
- * — it stands at the place's union position whatever the witness takes there —
- * so what the key needs of the place enters only as a declared read.
- */
-export const CARVED_PLACE = "$site";
-
-/** A carved place's stand-in where a union above it is decided in parts: the
- *  carve it is, by its union path — a value no author writes. */
-const CARVE_STAND_IN = "\u0000carved-site:";
-
-export function carveStandIn(unionKeys: readonly (string | number)[]): string {
-  return `${CARVE_STAND_IN}${JSON.stringify(unionKeys)}`;
-}
-
-/** The union path text of the carve `value` stands in for, or `undefined`. */
-export function carveOfStandIn(value: unknown): string | undefined {
-  return typeof value === "string" && value.startsWith(CARVE_STAND_IN) ? value.slice(CARVE_STAND_IN.length) : undefined;
-}
-
 export { shallowMember } from "./shallow-member.js";
 
 /** The option of a choice the witness takes there. */
@@ -491,7 +470,9 @@ export function positionsOf(manifests: readonly ResourceManifest[]): Map<Resourc
       if (out.has(m)) continue;
       const origin = (m.metadata as { xTeloOrigin?: { parentKind?: string; parentName?: string; pathFromParent?: string; keysFromParent?: Keys } })
         ?.xTeloOrigin;
-      if (origin) {
+      // A member the union drew into its holder's scope names no parent: it
+      // stands where the scope holds it.
+      if (origin?.parentName !== undefined) {
         const parent = manifests.find((p) => out.has(p) && p.metadata?.name === origin.parentName && p.kind === origin.parentKind);
         if (!parent) continue;
         out.set(m, [...out.get(parent)!, ...(origin.keysFromParent ?? parseKeys(origin.pathFromParent ?? ""))]);

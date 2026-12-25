@@ -1,0 +1,8 @@
+kind: Telo.Application
+metadata: { name: DuplicateInlineName, version: 1.0.0 }
+imports: { Library: ./duplicate }
+targets: [!ref verify]
+---
+kind: Telo.Sequence
+metadata: { name: verify }
+steps: [{ name: one, invoke: { kind: Library.Book } }]

@@ -451,7 +451,7 @@ listing offers on its records; a `menu`'s button only opens its links.
 
   | Member | |
   | --- | --- |
-  | `path` | a literal app-relative path, or starting with `https://`, `http://` or `mailto:`, with `{name}` for a whole segment — after the host, for an absolute address; a path into data holding a whole address (`!cel "row.url"`), used as it is; or a `!ref` to a `Ui.Page`, which is that page's `path` |
+  | `path` | a literal app-relative path, or starting with `https://`, `http://` or `mailto:`, with `{name}` for a whole segment — after the host, for an absolute address; a path into data holding a whole address (`!cel "row.url"`), used as it is; or a `!ref` to a `Ui.Page`, which is the address the application serves it at, or to a [`Ui.Router`](router.md), which is its page at `/` |
   | `pathParams` | the value of each `{name}`: a path into a root in scope, or a fixed value, a string or an integer; a path whose value may be null is accepted, and null leaves the address unresolved |
   | `queryParams` | the parameters appended, in the order written: a path into a root in scope, or a fixed value — a string, an integer, a number, a boolean, or a list of them, which repeats its key; the value may be null, and null is left out |
 
@@ -498,9 +498,11 @@ listing offers on its records; a `menu`'s button only opens its links.
   literal path may hold them.
 - What a renderer receives is `{ path, pathParams, queryParams }` with every
   member present, each a binding: a literal string is
-  `{ path: { value }, pathParams: {}, queryParams: {} }`, a page reference
-  `{ value: <that page's path> }`. `@telorun/ui` exports `addressSpec` to build
-  one and `expandAddress` to resolve one.
+  `{ path: { value }, pathParams: {}, queryParams: {} }`, a page or router
+  reference `{ declaration, name, of }`, which the application replaces with
+  `{ value: <the address it serves it at> }` when it delivers the document, so a
+  served document holds none. `@telorun/ui` exports `addressSpec` to build one,
+  `addressedLinks` to replace the references and `expandAddress` to resolve one.
 - `image.src` is an app-relative path or starts with `https://` or `http://`.
   `alt` is required and may be empty for a decorative image.
 - An app-relative path is `/` followed by anything other than `/` or `\`,

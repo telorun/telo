@@ -289,392 +289,6 @@ query: { signin: { type: string, enum: [denied, expired] } }
 url: { path: /api/auth }
 reloadOn: [focus, unauthorized]
 ---
-kind: Ui.Page
-metadata: { name: reportsPage }
-path: /
-width: contained
-title: Reports
-children:
-  - { type: text, text: Monthly reports, style: title }
-  # The sign-in gate: everything below waits for the check, and any 401
-  # inside it reads it again, which swaps the form for the banner while the
-  # form keeps what was entered.
-  - type: query
-    query: !ref session
-    content:
-      - type: stack
-        children:
-          - type: text
-            style: warning
-            text: Google sign-in was cancelled.
-            visible: !cel "has(query.signin) && query.signin == 'denied'"
-          - type: text
-            style: warning
-            text: Your sign-in expired before it completed. Connect again.
-            visible: !cel "has(data.failure) && data.failure == 'expired'"
-          - type: stack
-            visible: !cel "!data.authorized"
-            children:
-              - type: text
-                text: Connect your Google account to read timesheets.
-                style: subheading
-              - type: button
-                action:
-                  mutation:
-                    kind: Ui.Mutation
-                    inputModel: !ref NoInput
-                    outputModel: !ref ConsentLink
-                    url: /api/auth/connect
-                  inputs: {}
-                  label: Connect Google
-                  onSuccess:
-                    - kind: Ui.Navigate
-                      href:
-                        path: !cel "result.url"
-          - type: stack
-            visible: !cel "data.authorized"
-            children:
-              - type: query
-                query:
-                  kind: Ui.Query
-                  model: !ref Account
-                  url: { path: /api/auth/user }
-                content:
-                  - type: columns
-                    children:
-                      - type: value
-                        value: !cel "data.email"
-                        style: muted
-                      - type: button
-                        action:
-                          mutation:
-                            kind: Ui.Mutation
-                            inputModel: !ref NoInput
-                            url: /api/auth/signout
-                            invalidates: [/api/auth]
-                          inputs: {}
-                          label: Sign out
-              - type: composite
-                ref:
-                  kind: Ui.Form
-                  model: !ref ReportRequest
-                  groups:
-                    - name: source
-                      label: Source
-                      description: The timesheet the hours are read from.
-                    - name: period
-                      label: Period
-                      visible: !cel "has(values.spreadsheetId) && size(values.spreadsheetId) > 0"
-                    - name: content
-                      label: Content
-                      visible: !cel "has(values.spreadsheetId) && size(values.spreadsheetId) > 0"
-                    - name: output
-                      label: Output
-                      visible: !cel "has(values.spreadsheetId) && size(values.spreadsheetId) > 0"
-                  fields:
-                    - kind: Ui.PickerField
-                      property: spreadsheetId
-                      group: source
-                      surface: { kind: Ui.Popover, side: bottom }
-                      options:
-                        kind: Ui.CollectionOptions
-                        model: !ref DriveFile
-                        value: !path "row.id"
-                        label: !cel "row.name"
-                        hint: !cel "row.owner"
-                        to:
-                          kind: Ui.Navigate
-                          href:
-                            path: !cel "row.url"
-                        endpoint: !ref driveEndpoint
-                        filters: { kind: spreadsheet }
-                        search: { property: name, operator: contains }
-                    - kind: Ui.PickerField
-                      property: folder
-                      group: source
-                      options:
-                        kind: Ui.CollectionOptions
-                        model: !ref DriveFile
-                        value: !path "row.id"
-                        label: !cel "row.name"
-                        to:
-                          kind: Ui.Navigate
-                          href:
-                            path: !cel "row.url"
-                        endpoint: !ref driveEndpoint
-                        filters: { kind: folder }
-                        search: { property: name, operator: contains }
-                    - kind: Ui.DateRangeField
-                      property: period
-                      group: period
-                      presets:
-                        kind: Ui.DateRangePresets
-                        weekStart: monday
-                        default: lastMonth
-                        items:
-                          - { name: thisMonth, label: This month, from: { period: month }, to: { period: month } }
-                          - { name: lastMonth, label: Last month, from: { period: month, offset: -1 }, to: { period: month, offset: -1 } }
-                          - { name: lastWeek, label: Last week, from: { period: week, offset: -1 }, to: { period: week, offset: -1 } }
-                          - { name: thisQuarter, label: This quarter, from: { period: quarter }, to: { period: quarter } }
-                      warnLongerThan: { unit: month, count: 1 }
-                    # Changing the sheet reads its projects again, and keeps
-                    # only the chosen ones the new sheet still has.
-                    - kind: Ui.ChoiceField
-                      property: projects
-                      group: content
-                      control: options
-                      options:
-                        kind: Ui.CollectionOptions
-                        model: !ref Project
-                        value: !path "row.id"
-                        label: !cel "row.name"
-                        hint: !cel "row.email"
-                        endpoint: !ref projectEndpoint
-                        filters:
-                          spreadsheetId: !cel "values.spreadsheetId"
-                    - { kind: Ui.InputField, property: columns, group: content }
-                    - kind: Ui.InputField
-                      property: hoursFormat
-                      group: output
-                      control: options
-                    - kind: Ui.InputField
-                      property: merge
-                      group: output
-                      control: toggle
-                    - kind: Ui.InputField
-                      property: chart
-                      group: output
-                      control: toggle
-                  # The chosen sheet and folder are remembered in the browser,
-                  # and labelled again from the Drive when the page opens.
-                  state: { key: report, store: { kind: Ui.LocalStore }, fields: [spreadsheetId, folder] }
-                  clearAnswerOn: [spreadsheetId, period, projects, columns]
-                  onSubmit:
-                    mutation:
-                      kind: Ui.Mutation
-                      inputModel: !ref ReportRequest
-                      outputModel: !ref ReportAnswer
-                      url: /api/generate
-                    inputs:
-                      spreadsheetId: !cel "values.spreadsheetId"
-                      folder: !cel "values.folder"
-                      period: !cel "values.period"
-                      projects: !cel "values.projects"
-                      columns: !cel "values.columns"
-                      hoursFormat: !cel "values.hoursFormat"
-                      merge: !cel "values.merge"
-                      chart: !cel "values.chart"
-                    label: Generate
-                    enabled:
-                      condition: !cel "size(values.columns) > 0"
-                      message: Choose at least one column.
-                    result:
-                      type: stack
-                      children:
-                        - type: text
-                          style: heading
-                          text:
-                            text:
-                              plural: count
-                              cases:
-                                one: "{$count} project with logged time, {$period}"
-                                other: "{$count} projects with logged time, {$period}"
-                            values:
-                              count: !cel "result.projectsInPeriod"
-                              period: !cel "result.period"
-                          visible: !cel "result.projectsInPeriod >= 1"
-                        - type: text
-                          style: muted
-                          text:
-                            text:
-                              plural: count
-                              cases:
-                                one: "{$count} chosen project has no time in the period and was skipped."
-                                other: "{$count} chosen projects have no time in the period and were skipped."
-                            values:
-                              count: !cel "result.skipped"
-                          visible: !cel "result.skipped >= 1"
-                        # Two empty states: nothing logged at all, or files
-                        # expected and none produced.
-                        - type: text
-                          text: No project has logged time in this period.
-                          visible: !cel "result.projectsInPeriod == 0"
-                        - type: text
-                          text: Time was logged, but no file was produced.
-                          visible: !cel "size(result.files) == 0 && result.projectsInPeriod >= 1"
-                        - type: box
-                          style: danger
-                          visible: !cel "size(result.unpriced) > 0"
-                          children:
-                            - type: list
-                              heading: Hours without a rate
-                              rows: !cel "result.unpriced"
-                              columns:
-                                - value: !cel "row.person"
-                                - value: !cel "row.hours"
-                        - type: box
-                          style: danger
-                          visible: !cel "size(result.unassigned) > 0"
-                          children:
-                            - type: list
-                              heading: Hours on no project
-                              rows: !cel "result.unassigned"
-                              columns:
-                                - value: !cel "row.task"
-                                - value: !cel "row.hours"
-                        - type: box
-                          style: danger
-                          visible: !cel "size(result.noCurrency) > 0"
-                          children:
-                            - type: list
-                              heading: Projects with no currency
-                              rows: !cel "result.noCurrency"
-                              columns:
-                                - value: !cel "row.project"
-                        - type: value
-                          value: !cel "result.combined"
-                          text: Download all as one file
-                          visible: !cel "has(result.combined)"
-                        - type: value
-                          value: !cel "result.chart"
-                          text: Download the chart
-                          visible: !cel "has(result.chart)"
-                        - type: list
-                          heading: Files
-                          rows: !cel "result.files"
-                          visible: !cel "size(result.files) > 0"
-                          columns:
-                            - value: !cel "row.project"
-                            - value: !cel "row.email"
-                            - value: !cel "row.hours"
-                            - value: !cel "row.amount"
-                              visible: !cel "result.kind == 'billing'"
-                            - value: !cel "row.currency"
-                              visible: !cel "result.kind == 'billing'"
-                            - value: !cel "row.pdf"
-                          rowActions:
-                            # A draft needs the project's address; its link is
-                            # drawn in place of the button.
-                            - mutation:
-                                kind: Ui.Mutation
-                                inputModel: !ref DraftRequest
-                                outputModel: !ref DraftAnswer
-                                url: /api/draft
-                              inputs:
-                                email: !cel "row.email"
-                                pdf: !cel "row.pdf"
-                                project: !cel "row.project"
-                              label: Draft e-mail
-                              result:
-                                type: value
-                                value: !cel "result.url"
-                                text: Open the draft
-                              enabled:
-                                condition: !cel "row.email != null && size(row.email) > 0"
-                                message: The project has no billing e-mail.
-                            # An upload reads the folder chosen now, at the
-                            # press, and the period the report was made for;
-                            # presses on several rows go one at a time.
-                            - mutation:
-                                kind: Ui.Mutation
-                                inputModel: !ref UploadRequest
-                                outputModel: !ref UploadAnswer
-                                url: /api/upload
-                              inputs:
-                                pdf: !cel "row.pdf"
-                                folder: !cel "values.folder"
-                                from: !cel "input.period.from"
-                                to: !cel "input.period.to"
-                              label: Upload
-                              result:
-                                type: value
-                                value: !cel "result.link"
-                                text:
-                                  text: Uploaded to {$target}
-                                  values:
-                                    target: !cel "result.target"
-                              enabled:
-                                condition: !cel "has(values.folder) && size(values.folder) > 0"
-                                message: Choose an upload folder first.
-                        - type: value
-                          value: !cel "result.projectsLink"
-                          text: See the sheet's projects
-                    failure:
-                      type: stack
-                      style: danger
-                      children:
-                        - type: text
-                          style: strong
-                          text:
-                            text: HTTP {$status} · {$code}
-                            values:
-                              status: !cel "error.status"
-                              code: !cel "error.code"
-                          visible: !cel "has(error.status)"
-                        - type: text
-                          style: strong
-                          text:
-                            text: No answer · {$code}
-                            values:
-                              code: !cel "error.code"
-                          visible: !cel "!has(error.status)"
-                        - type: value
-                          value: !cel "error.message"
-    loading:
-      - { type: text, text: Checking your sign-in…, style: muted }
----
-kind: Ui.Page
-metadata: { name: projectsPage }
-path: /projects
-title: Projects
-children:
-  - { type: text, text: Projects of a timesheet, style: title }
-  - type: query
-    query: !ref session
-    content:
-      - type: stack
-        children:
-          - type: text
-            text: Sign in on the Reports page first.
-            visible: !cel "!data.authorized"
-          - type: composite
-            visible: !cel "data.authorized"
-            ref:
-              kind: Ui.Listing
-              source: !ref projectSource
-              model: !ref Project
-              # The sheet is the page address's `sheet`, which the report
-              # links to; with none, the listing reads nothing.
-              query: { sheet: { type: string, minLength: 1 } }
-              filters:
-                spreadsheetId: !cel "query.sheet"
-              layout:
-                kind: Ui.TableLayout
-                columns:
-                  - name
-                  - email
-              rowActions:
-                - mutation:
-                    kind: Ui.Mutation
-                    inputModel: !ref RemindRequest
-                    outputModel: !ref RemindAnswer
-                    url: /api/projects/remind
-                  inputs:
-                    projectId: !cel "row.id"
-                    email: !cel "row.email"
-                    sheet: !cel "query.sheet"
-                  label: Remind
-                  result:
-                    type: text
-                    text:
-                      text: Reminder sent to {$address}
-                      values:
-                        address: !cel "result.sentTo"
-                  confirm: Remind the client to log this month's time?
-                  enabled:
-                    condition: !cel "row.email != null && size(row.email) > 0"
-                    message: The project has no billing e-mail.
----
 kind: UiReact.App
 metadata: { name: console }
 title: Reports
@@ -692,18 +306,400 @@ tokens:
 # part names.
 stylesheets:
   - !module-path ./console.css
-pages: [!ref reportsPage, !ref projectsPage]
-layout:
-  kind: Ui.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Ui.Navbar
-        title: Reports
-        navigation:
-          items:
-            - { type: page, page: !ref reportsPage }
-            - { type: page, page: !ref projectsPage }
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      - type: pane
+        ref:
+          kind: Ui.Navbar
+          title: Reports
+          navigation:
+            items:
+              - { type: page, page: !ref reportsPage }
+              - { type: page, page: !ref projectsPage }
+  pages:
+    - kind: Ui.Page
+      metadata: { name: reportsPage }
+      path: /
+      width: contained
+      title: Reports
+      children:
+        - { type: text, text: Monthly reports, style: title }
+        # The sign-in gate: everything below waits for the check, and any 401
+        # inside it reads it again, which swaps the form for the banner while the
+        # form keeps what was entered.
+        - type: query
+          query: !ref session
+          content:
+            - type: stack
+              children:
+                - type: text
+                  style: warning
+                  text: Google sign-in was cancelled.
+                  visible: !cel "has(query.signin) && query.signin == 'denied'"
+                - type: text
+                  style: warning
+                  text: Your sign-in expired before it completed. Connect again.
+                  visible: !cel "has(data.failure) && data.failure == 'expired'"
+                - type: stack
+                  visible: !cel "!data.authorized"
+                  children:
+                    - type: text
+                      text: Connect your Google account to read timesheets.
+                      style: subheading
+                    - type: button
+                      action:
+                        mutation:
+                          kind: Ui.Mutation
+                          inputModel: !ref NoInput
+                          outputModel: !ref ConsentLink
+                          url: /api/auth/connect
+                        inputs: {}
+                        label: Connect Google
+                        onSuccess:
+                          - kind: Ui.Navigate
+                            href:
+                              path: !cel "result.url"
+                - type: stack
+                  visible: !cel "data.authorized"
+                  children:
+                    - type: query
+                      query:
+                        kind: Ui.Query
+                        model: !ref Account
+                        url: { path: /api/auth/user }
+                      content:
+                        - type: columns
+                          children:
+                            - type: value
+                              value: !cel "data.email"
+                              style: muted
+                            - type: button
+                              action:
+                                mutation:
+                                  kind: Ui.Mutation
+                                  inputModel: !ref NoInput
+                                  url: /api/auth/signout
+                                  invalidates: [/api/auth]
+                                inputs: {}
+                                label: Sign out
+                    - type: composite
+                      ref:
+                        kind: Ui.Form
+                        model: !ref ReportRequest
+                        groups:
+                          - name: source
+                            label: Source
+                            description: The timesheet the hours are read from.
+                          - name: period
+                            label: Period
+                            visible: !cel "has(values.spreadsheetId) && size(values.spreadsheetId) > 0"
+                          - name: content
+                            label: Content
+                            visible: !cel "has(values.spreadsheetId) && size(values.spreadsheetId) > 0"
+                          - name: output
+                            label: Output
+                            visible: !cel "has(values.spreadsheetId) && size(values.spreadsheetId) > 0"
+                        fields:
+                          - kind: Ui.PickerField
+                            property: spreadsheetId
+                            group: source
+                            surface: { kind: Ui.Popover, side: bottom }
+                            options:
+                              kind: Ui.CollectionOptions
+                              model: !ref DriveFile
+                              value: !path "row.id"
+                              label: !cel "row.name"
+                              hint: !cel "row.owner"
+                              to:
+                                kind: Ui.Navigate
+                                href:
+                                  path: !cel "row.url"
+                              endpoint: !ref driveEndpoint
+                              filters: { kind: spreadsheet }
+                              search: { property: name, operator: contains }
+                          - kind: Ui.PickerField
+                            property: folder
+                            group: source
+                            options:
+                              kind: Ui.CollectionOptions
+                              model: !ref DriveFile
+                              value: !path "row.id"
+                              label: !cel "row.name"
+                              to:
+                                kind: Ui.Navigate
+                                href:
+                                  path: !cel "row.url"
+                              endpoint: !ref driveEndpoint
+                              filters: { kind: folder }
+                              search: { property: name, operator: contains }
+                          - kind: Ui.DateRangeField
+                            property: period
+                            group: period
+                            presets:
+                              kind: Ui.DateRangePresets
+                              weekStart: monday
+                              default: lastMonth
+                              items:
+                                - { name: thisMonth, label: This month, from: { period: month }, to: { period: month } }
+                                - { name: lastMonth, label: Last month, from: { period: month, offset: -1 }, to: { period: month, offset: -1 } }
+                                - { name: lastWeek, label: Last week, from: { period: week, offset: -1 }, to: { period: week, offset: -1 } }
+                                - { name: thisQuarter, label: This quarter, from: { period: quarter }, to: { period: quarter } }
+                            warnLongerThan: { unit: month, count: 1 }
+                          # Changing the sheet reads its projects again, and keeps
+                          # only the chosen ones the new sheet still has.
+                          - kind: Ui.ChoiceField
+                            property: projects
+                            group: content
+                            control: options
+                            options:
+                              kind: Ui.CollectionOptions
+                              model: !ref Project
+                              value: !path "row.id"
+                              label: !cel "row.name"
+                              hint: !cel "row.email"
+                              endpoint: !ref projectEndpoint
+                              filters:
+                                spreadsheetId: !cel "values.spreadsheetId"
+                          - { kind: Ui.InputField, property: columns, group: content }
+                          - kind: Ui.InputField
+                            property: hoursFormat
+                            group: output
+                            control: options
+                          - kind: Ui.InputField
+                            property: merge
+                            group: output
+                            control: toggle
+                          - kind: Ui.InputField
+                            property: chart
+                            group: output
+                            control: toggle
+                        # The chosen sheet and folder are remembered in the browser,
+                        # and labelled again from the Drive when the page opens.
+                        state: { key: report, store: { kind: Ui.LocalStore }, fields: [spreadsheetId, folder] }
+                        clearAnswerOn: [spreadsheetId, period, projects, columns]
+                        onSubmit:
+                          mutation:
+                            kind: Ui.Mutation
+                            inputModel: !ref ReportRequest
+                            outputModel: !ref ReportAnswer
+                            url: /api/generate
+                          inputs:
+                            spreadsheetId: !cel "values.spreadsheetId"
+                            folder: !cel "values.folder"
+                            period: !cel "values.period"
+                            projects: !cel "values.projects"
+                            columns: !cel "values.columns"
+                            hoursFormat: !cel "values.hoursFormat"
+                            merge: !cel "values.merge"
+                            chart: !cel "values.chart"
+                          label: Generate
+                          enabled:
+                            condition: !cel "size(values.columns) > 0"
+                            message: Choose at least one column.
+                          result:
+                            type: stack
+                            children:
+                              - type: text
+                                style: heading
+                                text:
+                                  text:
+                                    plural: count
+                                    cases:
+                                      one: "{$count} project with logged time, {$period}"
+                                      other: "{$count} projects with logged time, {$period}"
+                                  values:
+                                    count: !cel "result.projectsInPeriod"
+                                    period: !cel "result.period"
+                                visible: !cel "result.projectsInPeriod >= 1"
+                              - type: text
+                                style: muted
+                                text:
+                                  text:
+                                    plural: count
+                                    cases:
+                                      one: "{$count} chosen project has no time in the period and was skipped."
+                                      other: "{$count} chosen projects have no time in the period and were skipped."
+                                  values:
+                                    count: !cel "result.skipped"
+                                visible: !cel "result.skipped >= 1"
+                              # Two empty states: nothing logged at all, or files
+                              # expected and none produced.
+                              - type: text
+                                text: No project has logged time in this period.
+                                visible: !cel "result.projectsInPeriod == 0"
+                              - type: text
+                                text: Time was logged, but no file was produced.
+                                visible: !cel "size(result.files) == 0 && result.projectsInPeriod >= 1"
+                              - type: box
+                                style: danger
+                                visible: !cel "size(result.unpriced) > 0"
+                                children:
+                                  - type: list
+                                    heading: Hours without a rate
+                                    rows: !cel "result.unpriced"
+                                    columns:
+                                      - value: !cel "row.person"
+                                      - value: !cel "row.hours"
+                              - type: box
+                                style: danger
+                                visible: !cel "size(result.unassigned) > 0"
+                                children:
+                                  - type: list
+                                    heading: Hours on no project
+                                    rows: !cel "result.unassigned"
+                                    columns:
+                                      - value: !cel "row.task"
+                                      - value: !cel "row.hours"
+                              - type: box
+                                style: danger
+                                visible: !cel "size(result.noCurrency) > 0"
+                                children:
+                                  - type: list
+                                    heading: Projects with no currency
+                                    rows: !cel "result.noCurrency"
+                                    columns:
+                                      - value: !cel "row.project"
+                              - type: value
+                                value: !cel "result.combined"
+                                text: Download all as one file
+                                visible: !cel "has(result.combined)"
+                              - type: value
+                                value: !cel "result.chart"
+                                text: Download the chart
+                                visible: !cel "has(result.chart)"
+                              - type: list
+                                heading: Files
+                                rows: !cel "result.files"
+                                visible: !cel "size(result.files) > 0"
+                                columns:
+                                  - value: !cel "row.project"
+                                  - value: !cel "row.email"
+                                  - value: !cel "row.hours"
+                                  - value: !cel "row.amount"
+                                    visible: !cel "result.kind == 'billing'"
+                                  - value: !cel "row.currency"
+                                    visible: !cel "result.kind == 'billing'"
+                                  - value: !cel "row.pdf"
+                                rowActions:
+                                  # A draft needs the project's address; its link is
+                                  # drawn in place of the button.
+                                  - mutation:
+                                      kind: Ui.Mutation
+                                      inputModel: !ref DraftRequest
+                                      outputModel: !ref DraftAnswer
+                                      url: /api/draft
+                                    inputs:
+                                      email: !cel "row.email"
+                                      pdf: !cel "row.pdf"
+                                      project: !cel "row.project"
+                                    label: Draft e-mail
+                                    result:
+                                      type: value
+                                      value: !cel "result.url"
+                                      text: Open the draft
+                                    enabled:
+                                      condition: !cel "row.email != null && size(row.email) > 0"
+                                      message: The project has no billing e-mail.
+                                  # An upload reads the folder chosen now, at the
+                                  # press, and the period the report was made for;
+                                  # presses on several rows go one at a time.
+                                  - mutation:
+                                      kind: Ui.Mutation
+                                      inputModel: !ref UploadRequest
+                                      outputModel: !ref UploadAnswer
+                                      url: /api/upload
+                                    inputs:
+                                      pdf: !cel "row.pdf"
+                                      folder: !cel "values.folder"
+                                      from: !cel "input.period.from"
+                                      to: !cel "input.period.to"
+                                    label: Upload
+                                    result:
+                                      type: value
+                                      value: !cel "result.link"
+                                      text:
+                                        text: Uploaded to {$target}
+                                        values:
+                                          target: !cel "result.target"
+                                    enabled:
+                                      condition: !cel "has(values.folder) && size(values.folder) > 0"
+                                      message: Choose an upload folder first.
+                              - type: value
+                                value: !cel "result.projectsLink"
+                                text: See the sheet's projects
+                          failure:
+                            type: stack
+                            style: danger
+                            children:
+                              - type: text
+                                style: strong
+                                text:
+                                  text: HTTP {$status} · {$code}
+                                  values:
+                                    status: !cel "error.status"
+                                    code: !cel "error.code"
+                                visible: !cel "has(error.status)"
+                              - type: text
+                                style: strong
+                                text:
+                                  text: No answer · {$code}
+                                  values:
+                                    code: !cel "error.code"
+                                visible: !cel "!has(error.status)"
+                              - type: value
+                                value: !cel "error.message"
+          loading:
+            - { type: text, text: Checking your sign-in…, style: muted }
+    - kind: Ui.Page
+      metadata: { name: projectsPage }
+      path: /projects
+      title: Projects
+      children:
+        - { type: text, text: Projects of a timesheet, style: title }
+        - type: query
+          query: !ref session
+          content:
+            - type: stack
+              children:
+                - type: text
+                  text: Sign in on the Reports page first.
+                  visible: !cel "!data.authorized"
+                - type: composite
+                  visible: !cel "data.authorized"
+                  ref:
+                    kind: Ui.Listing
+                    source: !ref projectSource
+                    model: !ref Project
+                    # The sheet is the page address's `sheet`, which the report
+                    # links to; with none, the listing reads nothing.
+                    query: { sheet: { type: string, minLength: 1 } }
+                    filters:
+                      spreadsheetId: !cel "query.sheet"
+                    layout: { kind: Ui.TableLayout, columns: [name, email] }
+                    rowActions:
+                      - mutation:
+                          kind: Ui.Mutation
+                          inputModel: !ref RemindRequest
+                          outputModel: !ref RemindAnswer
+                          url: /api/projects/remind
+                        inputs:
+                          projectId: !cel "row.id"
+                          email: !cel "row.email"
+                          sheet: !cel "query.sheet"
+                        label: Remind
+                        result:
+                          type: text
+                          text:
+                            text: Reminder sent to {$address}
+                            values:
+                              address: !cel "result.sentTo"
+                        confirm: Remind the client to log this month's time?
+                        enabled:
+                          condition: !cel "row.email != null && size(row.email) > 0"
+                          message: The project has no billing e-mail.
 ---
 kind: Http.Server
 metadata: { name: server }

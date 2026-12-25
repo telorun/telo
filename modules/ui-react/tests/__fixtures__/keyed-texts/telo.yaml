@@ -40,24 +40,26 @@ mounts:
       kind: UiReact.App
       title: Invoices
       theme: !ref UiReact.defaultTheme
-      pages:
-        - kind: Ui.Page
-          path: /
-          title: Invoices
-          children:
-            - { type: text, text: Save }
-            - type: composite
-              ref:
-                kind: Ui.Form
-                model: !ref Invoice
-                record:
-                  source:
-                    kind: Ui.CollectionSource
-                    collection:
-                      kind: DataModel.Collection
-                      model: !ref Invoice
-                      key: number
-                      schemas:
-                        create: !ref Invoice
-                      query: { filters: [], sort: [] }
-                    basePath: /api/invoices
+      router:
+        kind: Ui.PageRouter
+        pages:
+          - kind: Ui.Page
+            path: /
+            title: Invoices
+            children:
+              - { type: text, text: Save }
+              - type: composite
+                ref:
+                  kind: Ui.Form
+                  model: !ref Invoice
+                  record:
+                    source:
+                      kind: Ui.CollectionSource
+                      collection:
+                        kind: DataModel.Collection
+                        model: !ref Invoice
+                        key: number
+                        schemas:
+                          create: !ref Invoice
+                        query: { filters: [], sort: [] }
+                      basePath: /api/invoices

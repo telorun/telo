@@ -121,96 +121,98 @@ mounts:
       kind: UiReact.App
       title: Exclusive worker
       theme: !ref UiReact.defaultTheme
-      pages:
-        - kind: Ui.Page
-          path: /
-          title: Control room
-          width: contained
-          children:
-            - { type: text, text: Periodic work, style: title }
-            - { type: text, text: "Every copy of the app asks for one lease on every tick. The copy that gets it does the run; the others are told who holds it and skip. Start a second copy on another port to see it.", style: muted }
-            - type: button
-              action:
-                mutation:
-                  kind: Ui.Mutation
-                  inputModel:
-                    kind: Telo.JsonSchema
-                    schema: { type: object, additionalProperties: false, properties: {} }
-                  outputModel:
+      router:
+        kind: Ui.PageRouter
+        pages:
+          - kind: Ui.Page
+            path: /
+            title: Control room
+            width: contained
+            children:
+              - { type: text, text: Periodic work, style: title }
+              - { type: text, text: "Every copy of the app asks for one lease on every tick. The copy that gets it does the run; the others are told who holds it and skip. Start a second copy on another port to see it.", style: muted }
+              - type: button
+                action:
+                  mutation:
+                    kind: Ui.Mutation
+                    inputModel:
+                      kind: Telo.JsonSchema
+                      schema: { type: object, additionalProperties: false, properties: {} }
+                    outputModel:
+                      kind: Telo.JsonSchema
+                      schema:
+                        type: object
+                        required: [acquired, holder]
+                        properties: { acquired: { type: boolean }, holder: { type: string } }
+                    url: /api/tick
+                    invalidates: [/api/board]
+                  inputs: {}
+                  label: Run now on this copy
+                  result:
+                    type: text
+                    text: { text: "Acquired: {$acquired}. Holder: {$holder}.", values: { acquired: !cel "string(result.acquired)", holder: !cel "result.holder" } }
+              - type: query
+                query:
+                  kind: Ui.Query
+                  model:
                     kind: Telo.JsonSchema
                     schema:
                       type: object
-                      required: [acquired, holder]
-                      properties: { acquired: { type: boolean }, holder: { type: string } }
-                  url: /api/tick
-                  invalidates: [/api/board]
-                inputs: {}
-                label: Run now on this copy
-                result:
-                  type: text
-                  text: { text: "Acquired: {$acquired}. Holder: {$holder}.", values: { acquired: !cel "string(result.acquired)", holder: !cel "result.holder" } }
-            - type: query
-              query:
-                kind: Ui.Query
-                model:
-                  kind: Telo.JsonSchema
-                  schema:
-                    type: object
-                    required: [me, holder, total, overlaps, perCopy, runs]
-                    properties:
-                      me: { type: string }
-                      holder: { type: string }
-                      total: { type: integer }
-                      overlaps: { type: integer }
-                      perCopy:
-                        type: array
-                        items:
-                          type: object
-                          required: [copy, runs]
-                          properties: { copy: { type: string, title: Copy }, runs: { type: integer, title: Runs } }
-                      runs:
-                        type: array
-                        items:
-                          type: object
-                          required: [id, workedBy, startedAt, finishedAt, status]
-                          properties:
-                            id: { type: integer, title: Run }
-                            workedBy: { type: string, title: Worked by }
-                            startedAt: { type: string, title: Started }
-                            finishedAt: { type: string, title: Finished }
-                            status: { type: string, title: Status }
-                reloadOn: [focus]
-                reloadEvery: 5s
-                url: /api/board
-              content:
-                - type: columns
-                  children:
-                    - { type: text, text: { text: "This copy: {$me}", values: { me: !cel "data.me" } }, style: strong }
-                    - { type: text, text: { text: "Lease holder: {$holder}", values: { holder: !cel "data.holder == '' ? 'nobody' : data.holder" } }, style: strong }
-                    - { type: text, text: { text: "Runs: {$n}", values: { n: !cel "data.total" } }, style: strong }
-                    - { type: text, text: { text: "Overlapping runs: {$n}", values: { n: !cel "data.overlaps" } }, style: strong }
-                - { type: text, text: Runs per copy, style: title }
-                - type: list
-                  rows: !cel "data.perCopy"
-                  columns:
-                    - header: Copy
-                      value: !cel "row.copy"
-                    - header: Runs
-                      value: !cel "string(row.runs)"
-                - { type: text, text: Last runs, style: title }
-                - type: list
-                  rows: !cel "data.runs"
-                  columns:
-                    - header: Run
-                      value: !cel "string(row.id)"
-                    - header: Worked by
-                      value: !cel "row.workedBy"
-                    - header: Started
-                      value: !cel "row.startedAt"
-                    - header: Finished
-                      value: !cel "row.finishedAt"
-                    - header: Status
-                      value: !cel "row.status"
+                      required: [me, holder, total, overlaps, perCopy, runs]
+                      properties:
+                        me: { type: string }
+                        holder: { type: string }
+                        total: { type: integer }
+                        overlaps: { type: integer }
+                        perCopy:
+                          type: array
+                          items:
+                            type: object
+                            required: [copy, runs]
+                            properties: { copy: { type: string, title: Copy }, runs: { type: integer, title: Runs } }
+                        runs:
+                          type: array
+                          items:
+                            type: object
+                            required: [id, workedBy, startedAt, finishedAt, status]
+                            properties:
+                              id: { type: integer, title: Run }
+                              workedBy: { type: string, title: Worked by }
+                              startedAt: { type: string, title: Started }
+                              finishedAt: { type: string, title: Finished }
+                              status: { type: string, title: Status }
+                  reloadOn: [focus]
+                  reloadEvery: 5s
+                  url: /api/board
+                content:
+                  - type: columns
+                    children:
+                      - { type: text, text: { text: "This copy: {$me}", values: { me: !cel "data.me" } }, style: strong }
+                      - { type: text, text: { text: "Lease holder: {$holder}", values: { holder: !cel "data.holder == '' ? 'nobody' : data.holder" } }, style: strong }
+                      - { type: text, text: { text: "Runs: {$n}", values: { n: !cel "data.total" } }, style: strong }
+                      - { type: text, text: { text: "Overlapping runs: {$n}", values: { n: !cel "data.overlaps" } }, style: strong }
+                  - { type: text, text: Runs per copy, style: title }
+                  - type: list
+                    rows: !cel "data.perCopy"
+                    columns:
+                      - header: Copy
+                        value: !cel "row.copy"
+                      - header: Runs
+                        value: !cel "string(row.runs)"
+                  - { type: text, text: Last runs, style: title }
+                  - type: list
+                    rows: !cel "data.runs"
+                    columns:
+                      - header: Run
+                        value: !cel "string(row.id)"
+                      - header: Worked by
+                        value: !cel "row.workedBy"
+                      - header: Started
+                        value: !cel "row.startedAt"
+                      - header: Finished
+                        value: !cel "row.finishedAt"
+                      - header: Status
+                        value: !cel "row.status"
 ---
 kind: Http.Api
 metadata: { name: routes }

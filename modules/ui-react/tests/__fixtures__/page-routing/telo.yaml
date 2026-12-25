@@ -11,10 +11,12 @@ kind: UiReact.App
 metadata: { name: plans }
 title: Plans
 theme: !ref UiReact.defaultTheme
-pages:
-  - { kind: Ui.Page, path: /, title: Inbox, children: [] }
-  - { kind: Ui.Page, path: /plans/new, title: New plan, children: [] }
-  - { kind: Ui.Page, path: "/plans/{id}", title: Plan, children: [] }
+router:
+  kind: Ui.PageRouter
+  pages:
+    - { kind: Ui.Page, path: /, title: Inbox, children: [] }
+    - { kind: Ui.Page, path: /plans/new, title: New plan, children: [] }
+    - { kind: Ui.Page, path: "/plans/{id}", title: Plan, children: [] }
 ---
 kind: Http.Server
 metadata: { name: server }

@@ -91,6 +91,12 @@ export function markKindTest<T extends object>(value: T, test: (kinds: readonly 
   return value;
 }
 
+/** Gives `copy` the kind test of the declaration it was copied from, if any. */
+export function carryKindTest(from: object, copy: object): void {
+  const test = kindTests.get(from);
+  if (test) kindTests.set(copy, test);
+}
+
 /** The kind test of a bound declaration, or `undefined` for any other value. */
 export function kindTestOf(value: unknown): ((kinds: readonly string[]) => boolean | undefined) | undefined {
   return value && typeof value === "object" ? kindTests.get(value as object) : undefined;

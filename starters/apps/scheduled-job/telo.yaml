@@ -314,67 +314,68 @@ routes:
           application/json:
             body: !cel "result"
 ---
-kind: Ui.Page
-metadata: { name: jobPage }
-path: /
-width: contained
-title: Job
-children:
-  - { type: text, text: "Run the job", style: title }
-  - { type: text, text: "Fires the same run the schedule fires. One run at a time: a second one is refused while the first is going.", style: muted }
-  - type: button
-    action:
-      mutation:
-        kind: Ui.Mutation
-        inputModel: &nothing
-          kind: Telo.JsonSchema
-          schema: { type: object, additionalProperties: false, properties: {} }
-        outputModel: !ref RunHistory
-        url: /api/run
-      inputs: {}
-      label: Run now
-      result:
-        type: list
-        heading: Runs
-        rows: !cel "result.runs"
-        columns: &runColumns
-          - value: !cel "row.id"
-          - value: !cel "row.startedAt"
-          - value: !cel "row.finishedAt"
-          - value: !cel "row.outcome"
-          - value: !cel "row.detail"
-  - { type: text, text: "History", style: heading }
-  - type: button
-    action:
-      mutation:
-        kind: Ui.Mutation
-        inputModel: *nothing
-        outputModel: !ref RunHistory
-        url: /api/runs/recent
-      inputs: {}
-      label: Show history
-      result:
-        type: list
-        rows: !cel "result.runs"
-        columns: *runColumns
----
 # The whole frontend: two buttons, each a form with nothing to fill in, and the
 # table each draws from what its route answers.
 kind: UiReact.App
 metadata: { name: ui }
 title: Scheduled job
 theme: !ref UiReact.defaultTheme
-pages: [!ref jobPage]
-layout:
-  kind: Ui.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Ui.Navbar
-        title: Scheduled job
-        navigation:
-          items:
-            - { type: page, page: !ref jobPage }
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      - type: pane
+        ref:
+          kind: Ui.Navbar
+          title: Scheduled job
+          navigation:
+            items:
+              - { type: page, page: !ref jobPage }
+  pages:
+    - kind: Ui.Page
+      metadata: { name: jobPage }
+      path: /
+      width: contained
+      title: Job
+      children:
+        - { type: text, text: "Run the job", style: title }
+        - { type: text, text: "Fires the same run the schedule fires. One run at a time: a second one is refused while the first is going.", style: muted }
+        - type: button
+          action:
+            mutation:
+              kind: Ui.Mutation
+              inputModel: &nothing
+                kind: Telo.JsonSchema
+                schema: { type: object, additionalProperties: false, properties: {} }
+              outputModel: !ref RunHistory
+              url: /api/run
+            inputs: {}
+            label: Run now
+            result:
+              type: list
+              heading: Runs
+              rows: !cel "result.runs"
+              columns: &runColumns
+                - value: !cel "row.id"
+                - value: !cel "row.startedAt"
+                - value: !cel "row.finishedAt"
+                - value: !cel "row.outcome"
+                - value: !cel "row.detail"
+        - { type: text, text: "History", style: heading }
+        - type: button
+          action:
+            mutation:
+              kind: Ui.Mutation
+              inputModel: *nothing
+              outputModel: !ref RunHistory
+              url: /api/runs/recent
+            inputs: {}
+            label: Show history
+            result:
+              type: list
+              rows: !cel "result.runs"
+              columns: *runColumns
 ---
 kind: Http.Server
 metadata: { name: server }

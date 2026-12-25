@@ -48,7 +48,7 @@ steps:
     invoke: { kind: HttpClient.Request, client: !ref browser, url: /_telo/ui/app }
   - name: layout
     invoke: { kind: HttpClient.Request, client: !ref browser, url: /_telo/ui/layout }
-    inputs: { query: { id: !cel "steps.application.result.body.layout" } }
+    inputs: { query: { id: !cel "steps.application.result.body.pages[0].layouts[0]" } }
   - name: inbox
     invoke: { kind: HttpClient.Request, client: !ref browser, url: "/_telo/ui/page?path=/reviews" }
   - name: review

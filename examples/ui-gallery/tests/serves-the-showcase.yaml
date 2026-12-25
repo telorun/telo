@@ -96,37 +96,37 @@ steps:
     invoke: { kind: HttpClient.Request, client: !ref browser, url: /sidebar/_telo/ui/app }
   - name: appLayout
     invoke: { kind: HttpClient.Request, client: !ref browser, url: /_telo/ui/layout }
-    inputs: { query: { id: !cel "steps.app.result.body.layout" } }
+    inputs: { query: { id: !cel "steps.app.result.body.pages[0].layouts[0]" } }
   - name: polishAppLayout
     invoke: { kind: HttpClient.Request, client: !ref browser, url: /_telo/ui/layout }
-    inputs: { query: { id: !cel "steps.polishApp.result.body.layout" }, headers: { accept-language: "pl-PL, en;q=0.5" } }
+    inputs: { query: { id: !cel "steps.polishApp.result.body.pages[0].layouts[0]" }, headers: { accept-language: "pl-PL, en;q=0.5" } }
   - name: acmeAppLayout
     invoke: { kind: HttpClient.Request, client: !ref browser, url: /_telo/ui/layout }
-    inputs: { query: { id: !cel "steps.acmeApp.result.body.layout" }, headers: { cookie: "theme=dark; showcase-brand=acme" } }
+    inputs: { query: { id: !cel "steps.acmeApp.result.body.pages[0].layouts[0]" }, headers: { cookie: "theme=dark; showcase-brand=acme" } }
   - name: cookiePolishAppLayout
     invoke: { kind: HttpClient.Request, client: !ref browser, url: /_telo/ui/layout }
-    inputs: { query: { id: !cel "steps.cookiePolishApp.result.body.layout" }, headers: { accept-language: en, cookie: "theme=dark; showcase-lang=pl" } }
+    inputs: { query: { id: !cel "steps.cookiePolishApp.result.body.pages[0].layouts[0]" }, headers: { accept-language: en, cookie: "theme=dark; showcase-lang=pl" } }
   - name: cookieEnglishAppLayout
     invoke: { kind: HttpClient.Request, client: !ref browser, url: /_telo/ui/layout }
-    inputs: { query: { id: !cel "steps.cookieEnglishApp.result.body.layout" }, headers: { accept-language: pl, cookie: showcase-lang=en } }
+    inputs: { query: { id: !cel "steps.cookieEnglishApp.result.body.pages[0].layouts[0]" }, headers: { accept-language: pl, cookie: showcase-lang=en } }
   - name: weightedAppLayout
     invoke: { kind: HttpClient.Request, client: !ref browser, url: /_telo/ui/layout }
-    inputs: { query: { id: !cel "steps.weightedApp.result.body.layout" }, headers: { accept-language: "de;q=0.1, pl" } }
+    inputs: { query: { id: !cel "steps.weightedApp.result.body.pages[0].layouts[0]" }, headers: { accept-language: "de;q=0.1, pl" } }
   - name: unservedCookieAppLayout
     invoke: { kind: HttpClient.Request, client: !ref browser, url: /_telo/ui/layout }
-    inputs: { query: { id: !cel "steps.unservedCookieApp.result.body.layout" }, headers: { accept-language: pl, cookie: showcase-lang=xx } }
+    inputs: { query: { id: !cel "steps.unservedCookieApp.result.body.pages[0].layouts[0]" }, headers: { accept-language: pl, cookie: showcase-lang=xx } }
   - name: radixAppLayout
     invoke: { kind: HttpClient.Request, client: !ref browser, url: /radix/_telo/ui/layout }
-    inputs: { query: { id: !cel "steps.radixApp.result.body.layout" } }
+    inputs: { query: { id: !cel "steps.radixApp.result.body.pages[0].layouts[0]" } }
   - name: radixPolishAppLayout
     invoke: { kind: HttpClient.Request, client: !ref browser, url: /radix/_telo/ui/layout }
-    inputs: { query: { id: !cel "steps.radixPolishApp.result.body.layout" }, headers: { cookie: showcase-lang=pl } }
+    inputs: { query: { id: !cel "steps.radixPolishApp.result.body.pages[0].layouts[0]" }, headers: { cookie: showcase-lang=pl } }
   - name: brandAppLayout
     invoke: { kind: HttpClient.Request, client: !ref browser, url: /brand/_telo/ui/layout }
-    inputs: { query: { id: !cel "steps.brandApp.result.body.layout" } }
+    inputs: { query: { id: !cel "steps.brandApp.result.body.pages[0].layouts[0]" } }
   - name: sidebarAppLayout
     invoke: { kind: HttpClient.Request, client: !ref browser, url: /sidebar/_telo/ui/layout }
-    inputs: { query: { id: !cel "steps.sidebarApp.result.body.layout" } }
+    inputs: { query: { id: !cel "steps.sidebarApp.result.body.pages[0].layouts[0]" } }
   - name: brandThemeTokens
     invoke: { kind: HttpClient.Request, client: !ref browser, responseType: text }
     inputs:

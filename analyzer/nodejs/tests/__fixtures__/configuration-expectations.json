@@ -7019,6 +7019,7 @@
       ]
     }
   ],
+  "tests/__fixtures__/inline-names/chosen.yaml": [],
   "tests/__fixtures__/listen-address/library-choice.yaml": [],
   "tests/__fixtures__/listen-address/loopback-choice.yaml": [
     {

@@ -1,0 +1,60 @@
+kind: Telo.Library
+metadata:
+  name: CodeRouter
+  version: 1.0.0
+  description: >-
+    Test fixture holding routers written in code: one answering the router
+    contract, one answering a menu it counts the calls of, and one answering
+    less than the contract asks, and one answering a member the contract refuses.
+imports: { Ui: ../../../../ui }
+exports: { kinds: [Handwritten, Counted, Malformed, Faulty] }
+---
+kind: Telo.Definition
+metadata:
+  name: Handwritten
+  description: A router answering the pages it was given, at the prefix of no mount.
+extends: Ui.Router
+controllers: [pkg:telo/local/js?path=./code-router.mjs#Handwritten]
+schema:
+  type: object
+  additionalProperties: false
+  required: [pages]
+  properties:
+    pages: { type: array, items: { x-telo-ref: { kind: Ui.Page, use: [call, dependency] } } }
+---
+kind: Telo.Definition
+metadata:
+  name: Counted
+  description: A router offering one menu entry whose text counts the calls it was asked for a request.
+extends: Ui.Router
+controllers: [pkg:telo/local/js?path=./code-router.mjs#Counted]
+schema:
+  type: object
+  additionalProperties: false
+  required: [pages]
+  properties:
+    pages: { type: array, items: { x-telo-ref: { kind: Ui.Page, use: [call, dependency] } } }
+---
+kind: Telo.Definition
+metadata: { name: Malformed, description: A router answering its pages and nothing else. }
+extends: Ui.Router
+controllers: [pkg:telo/local/js?path=./code-router.mjs#Malformed]
+schema:
+  type: object
+  additionalProperties: false
+  required: [pages]
+  properties:
+    pages: { type: array, items: { x-telo-ref: { kind: Ui.Page, use: [call, dependency] } } }
+---
+kind: Telo.Definition
+metadata: { name: Faulty, description: A router answering its pages and one member the contract refuses, chosen by its fault. }
+extends: Ui.Router
+controllers: [pkg:telo/local/js?path=./code-router.mjs#Faulty]
+schema:
+  type: object
+  additionalProperties: false
+  required: [pages, fault]
+  properties:
+    pages: { type: array, items: { x-telo-ref: { kind: Ui.Page, use: [call, dependency] } } }
+    router: { x-telo-ref: { kind: Ui.Router, use: [call, dependency] } }
+    fault: { enum: [page-with-plain-text, menu-without-router, mount-path-trailing-slash] }
