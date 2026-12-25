@@ -37,7 +37,7 @@ import { isModuleKind } from "./module-kinds.js";
 import type { ModuleDocuments } from "./module-documents.js";
 import { FALSE, TRUE, type Condition } from "./presence-condition.js";
 import type { ImportReach } from "./reaching-import.js";
-import { reachedLibraryDocuments } from "./requires-gate.js";
+import { loadedLibraryModuleDocuments } from "./requires-gate.js";
 import { libraryBlockDiagnostics } from "./validate-library-blocks.js";
 import { libraryMigrationDiagnostics } from "./validate-library-migrations.js";
 import { validateLibraryScopedKindDocuments, type KindDocumentKind } from "./validate-scoped-kind-documents.js";
@@ -304,10 +304,7 @@ export function moduleDocumentFindings(inputs: ModuleDocumentInputs): PassTable 
       },
     });
   }
-  const libraries = reachedLibraryDocuments(
-    union.declarations.map((d) => d.manifest),
-    inputs.moduleDocuments,
-  );
+  const libraries = loadedLibraryModuleDocuments(inputs.moduleDocuments);
   if (libraries.length > 0) {
     reportDocumentStage("libraryRequires");
     for (const diagnostic of validateRequires(libraries, requires)) found.push({ held: TRUE, render: () => [diagnostic] });

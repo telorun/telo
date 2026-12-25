@@ -1,0 +1,25 @@
+kind: Telo.Application
+metadata: { name: ScopedImport }
+imports: { Jobs: ./jobs }
+variables:
+  nightly: { env: NIGHTLY, type: boolean, default: false }
+---
+kind: Telo.Sequence
+metadata: { name: rotate }
+with:
+  - { kind: Telo.Import, metadata: { name: Inner }, source: ./inner }
+  - kind: Telo.Sequence
+    metadata: { name: nested }
+    with:
+      - { kind: Telo.Import, metadata: { name: Deep }, source: ./shared }
+    steps: [{ name: ask, value: 1 }]
+steps: [{ name: ask, invoke: !ref Inner.greet }]
+---
+kind: Telo.Sequence
+metadata: { name: chosen }
+with: !if
+  if: !cel "variables.nightly"
+  then:
+    - { kind: Telo.Import, metadata: { name: Night }, source: ./inner }
+  else: []
+steps: [{ name: ask, value: 1 }]

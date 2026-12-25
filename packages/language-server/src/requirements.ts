@@ -21,14 +21,12 @@ const UNRELEASED_EDGE = "999999.0.0";
  * own covering `restrictions:` entries), read through the analyzer's single
  * reader, so a range the gate would refuse as malformed is not handed to a host
  * as a constraint either. The owner's own `telo` ceiling is not enforced by the
- * gate and so not reported; a published dependency's is. A module the
- * version reconciliation repointed away from is not in the closure.
+ * gate and so not reported; a published dependency's is.
  */
 export function requirementsOf(owner: string, graph: LoadedGraph): RequirementsParams {
   const module = [...graph.modules.values()].find((m) => m.owner.source === owner) ?? graph.entry;
   const ranges: RequirementsRange[] = [];
-  for (const [source, loaded] of graph.modules) {
-    if (graph.overrides.has(source)) continue;
+  for (const loaded of graph.modules.values()) {
     const doc = loaded.owner.manifests.find((m) => m && isModuleKind(m.kind));
     if (!doc) continue;
     const constraints = loadRange(readModuleRequirements(doc as unknown as Record<string, unknown>), {

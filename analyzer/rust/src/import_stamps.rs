@@ -1,10 +1,9 @@
 //! What flatten writes onto each `Telo.Import` about the library it reaches. A PARTIAL twin of
 //! `../../nodejs/src/import-stamps.ts`: Node writes each stamp onto the import's `metadata`;
 //! here the stamps registration reads are held beside the written document ([`ImportStamps`]),
-//! filled by `flatten_for_analyzer` and `export_entries`. The declared resources, resolved source,
-//! shared lifecycle, required resources and required needs stamps are not written — no pass
-//! here reads them — and `stamped_need_parameters_paths` reads a `metadata.requiredNeeds` an
-//! import carries, which this flatten never writes, so it finds none and can only under-report.
+//! filled by `flatten_for_analyzer` and `export_entries`. The other stamps are written onto the
+//! flattened copies alone (`ExportTables::write_stamps`); `stamped_need_parameters_paths` reads the
+//! `metadata.requiredNeeds` among them.
 
 use indexmap::IndexMap;
 use serde_json::Value;

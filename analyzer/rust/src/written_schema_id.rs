@@ -5,21 +5,21 @@
 //! declares, so it answers alike in every configuration:
 //!
 //!  1. the writer's own name means the writer;
-//!  2. else the targets of the writer's own `imports:` entries carrying `<Name>` — one is the
-//!     answer, two or more are ambiguous;
+//!  2. else the targets of the writer's own `imports:` entries and scoped imports carrying
+//!     `<Name>` — one is the answer, two or more are ambiguous;
 //!  3. else the modules of the graph carrying `<Name>` — one is the answer, two or more are
 //!     ambiguous.
 //!
 //! A minted id is an identity and is never read here. In a graph whose names are unique every
 //! answer is the name itself.
 //!
-//! Mirrors `../../nodejs/src/written-schema-id.ts`. This loader walks no scoped import, so step 2
-//! reads the `imports:` edges alone; a registration here reads one graph, so [`WrittenModules`]
-//! holds the graphs it is given in order without Node's per-graph memo.
+//! Mirrors `../../nodejs/src/written-schema-id.ts`. A registration here reads one graph, so
+//! [`WrittenModules`] holds the graphs it is given in order without Node's per-graph memo.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use crate::loaded_kind_scope::LoadedKindScope;
 use crate::loaded_types::LoadedGraph;
 use crate::module_identity::declared_module_name;
 
@@ -27,7 +27,8 @@ use crate::module_identity::declared_module_name;
 pub trait WrittenModuleGraph {
     /// The name module identity `identity` carries, when the graph holds it.
     fn name_of(&self, identity: &str) -> Option<&str>;
-    /// The distinct identities the `imports:` entries of the module `writer` reach.
+    /// The distinct identities the `imports:` entries and scoped imports of the module `writer`
+    /// reach.
     fn import_targets_of(&self, writer: &str) -> Vec<&str>;
     /// Every identity of the graph carrying `name`, in claim order.
     fn modules_named(&self, name: &str) -> Vec<&str>;
@@ -108,7 +109,8 @@ impl WrittenModuleGraph for StandaloneWrittenModule<'_> {
     }
 }
 
-/// The rule's reading of a loaded graph, and the identity each module source is keyed by.
+/// The rule's reading of a loaded graph, and the key it names each module by: its identity, or its
+/// source where the graph carries no identity record.
 #[derive(Debug, Default)]
 pub struct LoadedWrittenModules {
     keys: HashMap<String, String>,
@@ -119,7 +121,7 @@ pub struct LoadedWrittenModules {
 }
 
 impl LoadedWrittenModules {
-    /// The identity the module at `source` is keyed by.
+    /// What the module at `source` is keyed by.
     pub fn key_of(&self, source: &str) -> Option<&str> {
         self.keys.get(source).map(String::as_str)
     }
@@ -143,20 +145,17 @@ impl WrittenModuleGraph for LoadedWrittenModules {
     }
 }
 
-/// What the rule reads of a loaded graph, over its module identities and the import edges version
-/// reconciliation repointed.
-pub fn loaded_written_modules(graph: &LoadedGraph) -> LoadedWrittenModules {
-    let identities = &graph.module_identities;
+/// What the rule reads of a loaded graph, over its module identities and its import edges.
+pub fn loaded_written_modules<'g>(graph: impl Into<LoadedKindScope<'g>>) -> LoadedWrittenModules {
+    let graph = graph.into();
     let mut read = LoadedWrittenModules::default();
     for source in graph.modules.keys() {
-        if let Some(identity) = identities.identity_of(source) {
-            read.keys.insert(source.clone(), identity.to_string());
+        let key = graph.module_identities.map_or(Some(source.as_str()), |identities| identities.identity_of(source));
+        if let Some(key) = key {
+            read.keys.insert(source.clone(), key.to_string());
         }
     }
-    for (source, module) in &graph.modules {
-        if graph.overrides.contains_key(source) {
-            continue;
-        }
+    for (source, module) in graph.modules {
         let (Some(key), Some(name)) = (read.key_of(source).map(str::to_string), declared_module_name(module)) else { continue };
         if read.names.contains_key(&key) {
             continue;
@@ -167,7 +166,9 @@ pub fn loaded_written_modules(graph: &LoadedGraph) -> LoadedWrittenModules {
         let mut seen: HashSet<String> = HashSet::new();
         let mut targets = Vec::new();
         for file in module.files() {
-            for edge in graph.import_edges.get(&file.source).into_iter().flat_map(|edges| edges.values()) {
+            let imports = graph.import_edges.get(&file.source).into_iter().flat_map(|edges| edges.values());
+            let scoped = graph.scoped_import_edges.and_then(|edges| edges.get(&file.source));
+            for edge in imports.chain(scoped.into_iter().flatten().map(|scoped| &scoped.edge)) {
                 if let Some(target) = read.key_of(&edge.target_source) {
                     if seen.insert(target.to_string()) {
                         targets.push(target.to_string());
@@ -178,9 +179,11 @@ pub fn loaded_written_modules(graph: &LoadedGraph) -> LoadedWrittenModules {
         read.imports.insert(key, targets);
     }
     // Claim order: the record lists identities as they were claimed.
-    let order: HashMap<&str, usize> = identities.entries().enumerate().map(|(index, (identity, _))| (identity, index)).collect();
-    for list in read.by_name.values_mut() {
-        list.sort_by_key(|identity| order.get(identity.as_str()).copied().unwrap_or(0));
+    if let Some(identities) = graph.module_identities {
+        let order: HashMap<&str, usize> = identities.entries().enumerate().map(|(index, (identity, _))| (identity, index)).collect();
+        for list in read.by_name.values_mut() {
+            list.sort_by_key(|identity| order.get(identity.as_str()).copied().unwrap_or(0));
+        }
     }
     read
 }

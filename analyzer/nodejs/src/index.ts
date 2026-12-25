@@ -71,6 +71,7 @@ export type {
     LoadedGraph,
     LoadedModule,
     ParseError,
+    UnloadedModules,
 } from "./loaded-types.js";
 export {
     exportDuplicateCode,
@@ -1458,8 +1459,9 @@ export {
   parseModuleVersion,
 } from "./module-version-order.js";
 export type { ParsedModuleVersion } from "./module-version-order.js";
+export { modulesRead } from "./modules-read.js";
 export { reconcileModuleVersions } from "./reconcile-module-versions.js";
-export type { VersionReconciliation } from "./reconcile-module-versions.js";
+export type { ReadModules, VersionReconciliation } from "./reconcile-module-versions.js";
 export { inputValueSchema, residualEntrySchema, residualEntrySchemaMap } from "./residual-schema.js";
 export {
   ARG_NEGATION_PREFIX,

@@ -1,6 +1,7 @@
 import {
   Loader,
   flattenForAnalyzer,
+  modulesRead,
   type LoadedGraph,
   type PlatformTarget,
 } from "@telorun/analyzer";
@@ -225,7 +226,7 @@ async function stageLocalModules(options: {
   const entryDir = resolveEntryDir(entryPath) ?? path.dirname(entryPath);
 
   const records: AppModuleRecord[] = [];
-  for (const module of closure.graph.modules.values()) {
+  for (const module of modulesRead(closure.graph).values()) {
     if (localPathOf(module.owner.source)) continue;
     records.push({
       source: module.owner.requestedUrl ?? module.owner.source,

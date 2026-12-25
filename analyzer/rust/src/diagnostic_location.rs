@@ -7,6 +7,7 @@ use telo_templating::expansion_tag_of;
 use telorun_sdk_core::manifest_path::{concrete_path_of, parse_concrete_path};
 
 use crate::loaded_types::LoadedGraph;
+use crate::modules_read::files_read;
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, Position, PositionIndex, Range};
 
 /// What a diagnostic's owning file exposes for locating it.
@@ -32,7 +33,7 @@ pub fn find_positions<'g>(graph: &'g LoadedGraph, data: Option<&DiagnosticData>)
         }
     }
     let file = data.file_path.as_deref()?;
-    let found = graph.files().find(|candidate| candidate.source == file)?;
+    let found = files_read(graph).find(|candidate| candidate.source == file)?;
     let position = found.positions.first();
     Some(DiagnosticPositions {
         file: found.source.clone(),
@@ -47,7 +48,7 @@ fn find_by_resource<'g>(
     name: &str,
     in_file: Option<&str>,
 ) -> Option<DiagnosticPositions<'g>> {
-    for file in graph.files() {
+    for file in files_read(graph) {
         if in_file.is_some_and(|wanted| wanted != file.source) {
             continue;
         }

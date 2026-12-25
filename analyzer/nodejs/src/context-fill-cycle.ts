@@ -27,6 +27,7 @@ import type { NamedShapeLookup } from "./eval-paths.js";
 import { contextChainAt, extractContextsFromSchema } from "./validate-cel-context.js";
 import { resolveScopeValues } from "./value-schema-slot.js";
 import { READS_IDENTITY, type ReadReporter } from "./read-place.js";
+import { stronglyConnected } from "./strongly-connected.js";
 
 export const ITEM_FILLS = "x-telo-context-item-fills";
 
@@ -260,39 +261,6 @@ function isForeign(m: ResourceManifest, owner: ResourceManifest): boolean {
   const module = (m.metadata as { module?: string } | undefined)?.module;
   const own = (owner.metadata as { module?: string } | undefined)?.module;
   return module !== own;
-}
-
-/** Tarjan's algorithm: the component index of each node. */
-function stronglyConnected(adjacency: readonly number[][]): number[] {
-  const index: number[] = adjacency.map(() => -1);
-  const low: number[] = adjacency.map(() => 0);
-  const onStack: boolean[] = adjacency.map(() => false);
-  const component: number[] = adjacency.map(() => -1);
-  const stack: number[] = [];
-  let next = 0;
-  let count = 0;
-  const visit = (v: number): void => {
-    index[v] = low[v] = next++;
-    stack.push(v);
-    onStack[v] = true;
-    for (const w of adjacency[v]!) {
-      if (index[w] === -1) {
-        visit(w);
-        low[v] = Math.min(low[v]!, low[w]!);
-      } else if (onStack[w]) low[v] = Math.min(low[v]!, index[w]!);
-    }
-    if (low[v] === index[v]) {
-      let w: number;
-      do {
-        w = stack.pop()!;
-        onStack[w] = false;
-        component[w] = count;
-      } while (w !== v);
-      count++;
-    }
-  };
-  for (let v = 0; v < adjacency.length; v++) if (index[v] === -1) visit(v);
-  return component;
 }
 
 /** What `x-telo-context-item-fills` reads: every item of the list the region is

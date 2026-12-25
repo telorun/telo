@@ -7,10 +7,11 @@
 //! a file source as its URL path relative to the directory of the entry's, any other source as its
 //! canonical URL ([`portable_module_source`]), so the suffix is the same on every machine.
 //!
-//! The bare name goes to the first claimant: the entry module, then every other module the
-//! repointed edges reach in code-unit order of canonical source, then any module a host reads
-//! after the load ([`ModuleIdentities::claim`]). A module's name, which every printed surface
-//! shows, is read from the record ([`ModuleIdentities::name_of`]), never by stripping the suffix.
+//! The bare name goes to the first claimant: the entry module, then every other loaded module in
+//! code-unit order of canonical source, then any module a host reads after the load
+//! ([`ModuleIdentities::claim`]). A module read and not loaded claims none. A module's name, which
+//! every printed surface shows, is read from the record ([`ModuleIdentities::name_of`]), never by
+//! stripping the suffix.
 //!
 //! Mirrors `../../nodejs/src/module-identity.ts`. The digest is computed in place here, so
 //! Node's split of a claim into `claim` and `claimWith` (an asynchronous digest supplied
@@ -18,16 +19,15 @@
 //! record with [`assign_module_identities`] where Node's `moduleIdentitiesOf` assigns one on first
 //! read. A record read through another graph's reconciliation (`through`) and the claims of a
 //! graph loaded after the load (`claimModuleIdentities`) have no twin: the Rust kernel reads no
-//! library after the load. This loader walks no scoped import, so only the `imports:` edges
-//! decide what is reached. A document's identity reader (`moduleIdentityOfDocument`) is
+//! library after the load. A document's identity reader (`moduleIdentityOfDocument`) is
 //! `StampedDocument::module_identity`, since the stamps are held beside the documents here.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use indexmap::IndexMap;
 use sha2::{Digest, Sha256};
 
-use crate::loaded_types::{ImportEdge, LoadedGraph, LoadedModule};
+use crate::loaded_types::{LoadedGraph, LoadedModule};
 use crate::sources::source_failure::location_of;
 use crate::system_kinds::is_module_document;
 use crate::types::{kind_of, name_of};
@@ -133,7 +133,6 @@ pub fn declared_module_name(module: &LoadedModule) -> Option<&str> {
 pub struct ModuleIdentityGraph<'a> {
     pub root_source: &'a str,
     pub modules: &'a IndexMap<String, LoadedModule>,
-    pub import_edges: &'a IndexMap<String, IndexMap<String, ImportEdge>>,
     pub overrides: &'a IndexMap<String, String>,
 }
 
@@ -142,7 +141,6 @@ impl<'a> ModuleIdentityGraph<'a> {
         ModuleIdentityGraph {
             root_source: &graph.root_source,
             modules: &graph.modules,
-            import_edges: &graph.import_edges,
             overrides: &graph.overrides,
         }
     }
@@ -153,35 +151,18 @@ fn by_code_unit(a: &&str, b: &&str) -> std::cmp::Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
 
-/// Every module `graph` holds, in claim order: the entry, every module the repointed edges reach
-/// by code-unit order of source, then the rest — a reconciled loser never among them.
+/// Every module `graph` holds, in claim order: the entry, then the rest by code-unit order of
+/// source — a replaced version never among them.
 fn claimants<'a>(graph: &ModuleIdentityGraph<'a>) -> Vec<&'a str> {
-    let mut reached: HashSet<&'a str> = HashSet::new();
-    let mut stack: Vec<&'a str> = vec![graph.root_source];
-    while let Some(source) = stack.pop() {
-        let Some((key, module)) = graph.modules.get_key_value(source) else { continue };
-        if !reached.insert(key.as_str()) {
-            continue;
-        }
-        for file in module.files() {
-            for edge in graph.import_edges.get(&file.source).into_iter().flat_map(IndexMap::values) {
-                let target = graph.overrides.get(&edge.target_source).unwrap_or(&edge.target_source);
-                stack.push(target.as_str());
-            }
-        }
-    }
     let mut rest: Vec<&'a str> = graph
         .modules
         .keys()
         .map(String::as_str)
-        .filter(|source| !reached.contains(source) && !graph.overrides.contains_key(*source))
+        .filter(|source| *source != graph.root_source && !graph.overrides.contains_key(*source))
         .collect();
     rest.sort_by(by_code_unit);
-    reached.remove(graph.root_source);
-    let mut reached: Vec<&'a str> = reached.into_iter().collect();
-    reached.sort_by(by_code_unit);
     let entry = graph.modules.get_key_value(graph.root_source).map(|(key, _)| key.as_str());
-    entry.into_iter().chain(reached).chain(rest).collect()
+    entry.into_iter().chain(rest).collect()
 }
 
 /// The loader's assignment: every module of a freshly loaded graph claims, in claim order.

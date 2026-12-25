@@ -1,9 +1,8 @@
 //! What a `Telo.Import` declared as a scope member names. A PARTIAL twin of
 //! `../../nodejs/src/scoped-import-identity.ts`: where one is declared and the `UNDEFINED_KIND`
-//! sentence for a kind spelled through one. The readers of the flattening's stamps on a scoped
-//! import (its holders, reach, place and anchor) and the members beneath a set of manifests are
-//! owed to 3b-7c: this loader walks no scoped import, so flatten stamps none, and Phase 2.5
-//! leaves a name resolving to one unread (`ReferenceUnread::ScopedImport`).
+//! sentence for a kind spelled through one. The members beneath a set of manifests and resolving a
+//! `!ref` through one are owed to 3b-7c: until then Phase 2.5 leaves a name resolving to one unread
+//! (`ReferenceUnread::ScopedImport`).
 
 /// Where a scoped `Telo.Import` is declared: the holder whose scope holds it and that scope's
 /// field.

@@ -9,11 +9,11 @@
 //! kernel's `origin_digests`.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 use telo_analyzer::sources::oci_ref::{is_oci_ref, parse_oci_ref};
-use telo_analyzer::{HostEntryKind, LoadError, LoadedGraph, ManifestSource, ReadManifest};
+use telo_analyzer::{modules_read, HostEntryKind, LoadError, LoadedGraph, ManifestSource, ReadManifest};
 use telo_kernel::manifest_sources::local_manifest_cache_source::LocalManifestCacheSource;
 use telo_kernel::manifest_sources::origin_digests::origin_key;
 
@@ -130,29 +130,33 @@ pub fn revalidate_mutable_oci_refs(
             .map_or(&empty, |(_, record)| record)
     };
 
-    // A module's canonical source loses the pin, so pinning is read off the refs as
-    // authored: one pinned edge is enough, edges sharing a canonical source resolved the
-    // same tag and its bytes were verified against that pin.
-    let pinned_sources: Vec<&str> = graph
-        .import_edges
-        .values()
-        .flat_map(|edges| edges.values())
+    // A module's canonical source loses the pin, so pinning is read off the refs as authored,
+    // by the tag each names: an import of a replaced version leads to the version loaded
+    // instead, whose tag its pin says nothing about. One pinned ref is enough, since every ref
+    // naming a tag resolved the same bytes and they were verified against that pin.
+    let imports = graph.import_edges.values().chain(graph.unloaded.import_edges.values()).flat_map(|edges| edges.values());
+    let scoped = graph.scoped_import_edges.values().chain(graph.unloaded.scoped_import_edges.values()).flatten();
+    let pinned_tags: HashSet<String> = imports
+        .chain(scoped.map(|scoped| &scoped.edge))
         .filter(|edge| is_pinned_oci_ref(&edge.target_ref))
-        .map(|edge| edge.target_source.as_str())
-        .collect();
+        .map(|edge| origin_key(&edge.target_ref).map_err(|err| err.message))
+        .collect::<Result<_, _>>()?;
 
     let cache_file_to_request: HashMap<&str, &str> =
         served.iter().map(|(url, file)| (file.as_str(), url.as_str())).collect();
 
-    // Restricted to modules this graph actually reached, in the order it reached them.
+    // Restricted to modules this graph's load read.
     let mut targets: Vec<(String, Target)> = Vec::new();
-    for source in graph.modules.keys() {
+    for (source, _) in modules_read(graph) {
         let request = cache_file_to_request.get(source.as_str()).copied();
         let reference = request.unwrap_or(source);
-        if !is_oci_tag_ref(reference) || is_pinned_oci_ref(reference) || pinned_sources.contains(&source.as_str()) {
+        if !is_oci_tag_ref(reference) {
             continue;
         }
         let key = origin_key(reference).map_err(|err| err.message)?;
+        if is_pinned_oci_ref(reference) || pinned_tags.contains(&key) {
+            continue;
+        }
         // The same tag reached twice can differ only in whether a copy sat on disk; the
         // cache-served one is what a staleness verdict has to act on.
         if targets.iter().any(|(k, t)| *k == key && t.cache_file.is_some()) {
@@ -198,7 +202,7 @@ pub fn revalidate_mutable_oci_refs(
 mod tests {
     use super::*;
     use indexmap::IndexMap;
-    use telo_analyzer::{LoadedFile, LoadedModule};
+    use telo_analyzer::{ImportEdge, LoadedFile, LoadedModule};
 
     fn file(source: &str) -> LoadedFile {
         let mut loaded = telo_analyzer::parse_loaded_file(source, source, "kind: Telo.Library\nmetadata: { name: A }\n");
@@ -216,6 +220,8 @@ mod tests {
             modules,
             requested: HashMap::new(),
             import_edges: Default::default(),
+            scoped_import_edges: Default::default(),
+            unloaded: Default::default(),
             overrides: Default::default(),
             module_identities: Default::default(),
             parse_diagnostics: Vec::new(),
@@ -258,6 +264,28 @@ mod tests {
         let mut verified = HashMap::from([(key.to_string(), "sha256:new".to_string())]);
         revalidate_mutable_oci_refs(&graph, &served, &origins("sha256:new"), &mut verified, &mut ask).unwrap();
         assert_eq!(asked.borrow().len(), 2);
+    }
+
+    /// The entry pins the version loaded nowhere and imports the one loaded instead unpinned:
+    /// its edges both lead to the loaded one, whose tag is asked all the same.
+    #[test]
+    fn a_pin_counts_only_for_the_tag_its_own_ref_names() {
+        let (older, newer) = ("oci://ghcr.io/x/lib@1.0.0", "oci://ghcr.io/x/lib@1.1.0");
+        let mut graph = graph_of(&["/app/telo.yaml", newer]);
+        let edge = |reference: String| ImportEdge { target_source: newer.into(), target_ref: reference, target_module: "A".into() };
+        let edges = IndexMap::from([
+            ("Old".to_string(), edge(format!("{older}#sha256-abc"))),
+            ("New".to_string(), edge(newer.to_string())),
+        ]);
+        graph.import_edges.insert("/app/telo.yaml".to_string(), edges);
+        graph.unloaded.modules.insert(older.to_string(), LoadedModule { owner: file(older), partials: Vec::new() });
+        let mut asked = Vec::new();
+        let mut ask = |reference: &str| {
+            asked.push(reference.to_string());
+            Ok(Some("sha256:new".to_string()))
+        };
+        revalidate_mutable_oci_refs(&graph, &HashMap::new(), &HashMap::new(), &mut HashMap::new(), &mut ask).unwrap();
+        assert_eq!(asked, [newer]);
     }
 
     #[test]

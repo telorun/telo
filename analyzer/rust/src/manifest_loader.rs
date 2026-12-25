@@ -1,29 +1,29 @@
 //! Reads manifests through the registered sources and walks an entry's module graph.
 //! Mirrors `../../nodejs/src/manifest-loader.ts`.
 //!
-//! The walk is Node's `loadGraph` over every module's `imports:` (desugared to `Telo.Import`
-//! documents) and authored module-level `Telo.Import` documents, each module read with the
-//! partials its `include:` list names, then version reconciliation. A `Telo.Import` declared
-//! as a scope member and a child application are not walked: the Rust hosts read neither. A
-//! host reads and resolves through an [`ImportTargetPort`], so the kernel's own transports are
+//! The walk is Node's `loadGraph` (`module_graph_read`): every module's `imports:` (desugared to
+//! `Telo.Import` documents) and authored module-level `Telo.Import` documents, each module read
+//! with the partials its `include:` list names, and the imports declared as scope members, with
+//! the version of each module chosen. A child application is not walked: the Rust hosts read none.
+//! A host reads and resolves through an [`ImportTargetPort`], so the kernel's own transports are
 //! the walk's: a source failure is that import's failure and the walk goes on, and a construct
 //! this build cannot read ([`LoadError::Unsupported`]) is a host refusal on the file naming it.
 //! The Node loader's caches and its editor entry points (`loadGraphForFile`, `forget`) serve
 //! hosts this build does not have.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 
 use indexmap::IndexMap;
 use serde_json::Value;
 
 use crate::builtin_vocabulary::{builtin_vocabulary_import_message, BUILTIN_VOCABULARY_KIND, BUILTIN_VOCABULARY_NOT_A_MODULE};
-use crate::inline_imports::{desugar_loaded_file, IMPORT};
-use crate::loader_expansion_refusals::is_refused_import;
+use crate::inline_imports::desugar_loaded_file;
 use crate::loaded_types::{
-    GraphLoadError, ImportEdge, ImportFailureReason, LoadedFile, LoadedGraph, LoadedModule, ParseError, ParseErrorOrigin,
+    GraphLoadError, ImportFailureReason, LoadedFile, LoadedGraph, LoadedModule, ParseError, ParseErrorOrigin, UnloadedModules,
 };
 use crate::metadata_stamp_refusals::metadata_stamp_diagnostics;
 use crate::module_file_existence::collect_local_module_file_diagnostics;
+use crate::module_graph_read::{file_at, read_module_graph, ModuleGraphRead};
 use crate::module_identity::{assign_module_identities, ModuleIdentities, ModuleIdentityGraph};
 use crate::boot_entry_refusals::boot_entry_refusals;
 use crate::module_declaration_refusals::{
@@ -31,7 +31,6 @@ use crate::module_declaration_refusals::{
     partial_glob_unsupported_error, partial_kind_errors, partial_not_found_error,
 };
 use crate::parse_loaded_file::parse_loaded_file;
-use crate::reconcile_module_versions::reconcile_module_versions;
 use crate::reserved_kind_prefix::{is_reserved_kind_prefix, reserved_import_alias_message, reserved_library_name_message};
 use crate::sources::module_reference::is_malformed_schemed_reference;
 use crate::sources::source_failure::location_of;
@@ -331,19 +330,17 @@ pub fn import_target_identity(
 }
 
 /// One import declaration, as the per-import load step reads it.
-struct ImportRequest {
+pub struct ImportRequest {
     /// The file declaring the import.
-    from_source: String,
-    /// The `Telo.Import` document's index in that file.
-    document_index: usize,
-    source: String,
-    alias: String,
-    /// Line of the declaring `Telo.Import` document.
-    source_line: usize,
+    pub from_source: String,
+    pub source: String,
+    pub alias: String,
+    /// Line of the declaring `Telo.Import` document, or of a scope member's top-level holder.
+    pub source_line: Option<usize>,
 }
 
 /// What one import came to.
-enum ImportTargetLoad {
+pub enum ImportTargetLoad {
     Loaded { canonical: String, name: String },
     Failed(GraphLoadError),
     /// A construct this build cannot read, refused on the importing file.
@@ -356,190 +353,123 @@ enum ImportTargetLoad {
 pub fn load_graph<P: ImportTargetPort>(port: &P, entry_url: &str) -> Result<LoadedGraph, LoadError> {
     let entry = port.load(entry_url)?;
     let root_source = entry.owner.source.clone();
-    let builtin_vocabulary = is_builtin_vocabulary_root(&entry.owner);
+    let mut requested =
+        HashMap::from([(entry_url.to_string(), root_source.clone()), (root_source.clone(), root_source.clone())]);
+    // The built-in vocabulary is read, never run or checked as a module: nothing it holds is walked.
+    let builtin_vocabulary = is_builtin_vocabulary_root(&entry.owner).then(|| builtin_vocabulary_entry_refusal(&entry.owner));
+    let read = if builtin_vocabulary.is_some() {
+        ModuleGraphRead {
+            modules: IndexMap::from([(root_source.clone(), entry)]),
+            import_edges: IndexMap::new(),
+            scoped_import_edges: IndexMap::new(),
+            unloaded: UnloadedModules::default(),
+            overrides: IndexMap::new(),
+            version_diagnostics: Vec::new(),
+            errors: Vec::new(),
+            reported: vec![root_source.clone()],
+        }
+    } else {
+        read_module_graph(entry, |request, modules| load_import_target(port, request, modules, &mut requested))
+    };
     let mut graph = LoadedGraph {
-        root_source: root_source.clone(),
-        modules: IndexMap::new(),
-        requested: [(entry_url.to_string(), root_source.clone()), (root_source.clone(), root_source.clone())].into(),
-        import_edges: IndexMap::new(),
-        overrides: IndexMap::new(),
+        root_source,
+        modules: read.modules,
+        requested,
+        import_edges: read.import_edges,
+        scoped_import_edges: read.scoped_import_edges,
+        unloaded: read.unloaded,
+        overrides: read.overrides,
         module_identities: ModuleIdentities::default(),
         parse_diagnostics: Vec::new(),
-        version_diagnostics: Vec::new(),
+        version_diagnostics: read.version_diagnostics,
         migration_diagnostics: Vec::new(),
         module_file_diagnostics: Vec::new(),
         metadata_diagnostics: Vec::new(),
-        errors: Vec::new(),
+        errors: read.errors,
     };
-    graph.modules.insert(root_source.clone(), entry);
-    // The built-in vocabulary is read, never run or checked as a module: nothing it holds is walked.
-    if builtin_vocabulary {
-        graph.module_identities = assign_module_identities(&ModuleIdentityGraph::of(&graph));
-        graph.parse_diagnostics = collect_parse_diagnostics(graph.files());
-        graph.parse_diagnostics.push(builtin_vocabulary_entry_refusal(&graph.modules[&root_source].owner));
+    graph.module_identities = assign_module_identities(&ModuleIdentityGraph::of(&graph));
+    let reported = read.reported.iter().filter_map(|source| graph.modules.get(source).or_else(|| graph.unloaded.modules.get(source)));
+    graph.parse_diagnostics = collect_parse_diagnostics(reported.flat_map(LoadedModule::files));
+    if let Some(refusal) = builtin_vocabulary {
+        graph.parse_diagnostics.push(refusal);
         return Ok(graph);
     }
-    walk_imports(port, &mut graph);
-    let reconciliation = reconcile_module_versions(&graph.modules, &mut graph.import_edges);
-    graph.overrides = reconciliation.overrides;
-    graph.version_diagnostics = reconciliation.diagnostics;
-    // Identity comes after reconciliation, over the modules the repointed edges reach; every
-    // edge then names its target by it.
-    graph.module_identities = assign_module_identities(&ModuleIdentityGraph::of(&graph));
-    for edge in graph.import_edges.values_mut().flat_map(IndexMap::values_mut) {
+    // Every edge names its target by the identity assigned to it.
+    let scoped = graph.scoped_import_edges.values_mut().flatten().map(|scoped| &mut scoped.edge);
+    for edge in graph.import_edges.values_mut().flat_map(IndexMap::values_mut).chain(scoped) {
         edge.target_module = graph
             .module_identities
             .identity_of(&edge.target_source)
             .unwrap_or_else(|| panic!("No module identity was assigned to import target '{}'.", edge.target_source))
             .to_string();
     }
-    graph.parse_diagnostics = collect_parse_diagnostics(graph.files());
     // Rewrite always, report locally: every file was migrated, and only the entry's own report.
     graph.migration_diagnostics =
-        graph.modules[&root_source].files().flat_map(|file| file.migrations.diagnostics.iter().cloned()).collect();
+        graph.entry().files().flat_map(|file| file.migrations.diagnostics.iter().cloned()).collect();
     graph.module_file_diagnostics = collect_local_module_file_diagnostics(&mut graph, &|url| port.source_for(url))?;
     graph.metadata_diagnostics = metadata_stamp_diagnostics(&graph);
     Ok(graph)
 }
 
-fn walk_imports<P: ImportTargetPort>(port: &P, graph: &mut LoadedGraph) {
-    let mut queue = VecDeque::from([graph.root_source.clone()]);
-    let mut visited = HashSet::from([graph.root_source.clone()]);
-    let mut refusals: Vec<(String, ParseError)> = Vec::new();
-    while let Some(module_source) = queue.pop_front() {
-        let files: Vec<String> = graph.modules[&module_source].files().map(|file| file.source.clone()).collect();
-        for file_source in files {
-            let mut aliases = graph.import_edges.get(&file_source).cloned().unwrap_or_default();
-            for request in import_requests(file_of(graph, &file_source)) {
-                match load_import_target(port, graph, &request) {
-                    ImportTargetLoad::Failed(failure) => graph.errors.push(failure),
-                    ImportTargetLoad::Refused(message) => {
-                        let range = file_of(graph, &file_source)
-                            .positions
-                            .get(request.document_index)
-                            .and_then(|position| position.position_index.get("source"))
-                            .copied();
-                        refusals.push((
-                            file_source.clone(),
-                            ParseError {
-                                document_index: request.document_index,
-                                origin: ParseErrorOrigin::HostRefusal(message),
-                                range,
-                            },
-                        ));
-                    }
-                    ImportTargetLoad::Loaded { canonical, name } => {
-                        aliases.insert(
-                            request.alias.clone(),
-                            ImportEdge { target_source: canonical.clone(), target_ref: request.source.clone(), target_module: name },
-                        );
-                        if visited.insert(canonical.clone()) {
-                            queue.push_back(canonical);
-                        }
-                    }
-                }
-            }
-            if !aliases.is_empty() {
-                graph.import_edges.insert(file_source, aliases);
-            }
-        }
-    }
-    for (file_source, refusal) in refusals {
-        if let Some(file) = graph.modules.values_mut().flat_map(|module| std::iter::once(&mut module.owner).chain(module.partials.iter_mut())).find(|file| file.source == file_source) {
-            file.parse_errors.push(refusal);
-        }
-    }
-}
-
-/// The file of `graph` at `source`: an owner or a partial.
-fn file_of<'g>(graph: &'g LoadedGraph, source: &str) -> &'g LoadedFile {
-    graph.files().find(|file| file.source == source).expect("a file of the graph")
-}
-
-/// Every `Telo.Import` document of `file` — desugared or authored — that names a source
-/// and an alias. A source that is no string is no import this loader reads.
-fn import_requests(file: &LoadedFile) -> Vec<ImportRequest> {
-    let mut out = Vec::new();
-    for (index, manifest) in file.manifests.iter().enumerate() {
-        let Some(manifest) = manifest.as_ref().filter(|m| kind_of(m) == Some(IMPORT)) else { continue };
-        // Refused by the parse at one of its own fields: read no further.
-        if is_refused_import(manifest) {
-            continue;
-        }
-        let Some(source) = manifest.get("source").and_then(Value::as_str).filter(|s| !s.is_empty()) else { continue };
-        let Some(alias) = manifest
-            .get("metadata")
-            .and_then(|metadata| metadata.get("name"))
-            .and_then(Value::as_str)
-            .filter(|alias| !alias.is_empty())
-        else {
-            continue;
-        };
-        out.push(ImportRequest {
-            from_source: file.source.clone(),
-            document_index: index,
-            source: source.to_string(),
-            alias: alias.to_string(),
-            source_line: file.positions.get(index).map_or(0, |position| position.source_line),
-        });
-    }
-    out
-}
-
 /// The per-import load step: the reserved-alias check, resolution, the load and the
-/// target's identity, each failure returned as the graph load error it is.
-fn load_import_target<P: ImportTargetPort>(port: &P, graph: &mut LoadedGraph, request: &ImportRequest) -> ImportTargetLoad {
-    let failure = |url: &str, reason: ImportFailureReason, message: String, source_failure| {
+/// target's identity, each failure returned as the graph load error it is. The target is kept in
+/// `modules` by its canonical source, and each location it was requested by in `requested`.
+fn load_import_target<P: ImportTargetPort>(
+    port: &P,
+    request: &ImportRequest,
+    modules: &mut IndexMap<String, LoadedModule>,
+    requested: &mut HashMap<String, String>,
+) -> ImportTargetLoad {
+    let failure = |url: &str, reason: ImportFailureReason, message: String, source_failure, refused_target: Option<&str>| {
         ImportTargetLoad::Failed(GraphLoadError {
             url: url.to_string(),
-            source: request.source.clone(),
+            source: Some(request.source.clone()),
             from_source: request.from_source.clone(),
-            alias: request.alias.clone(),
-            source_line: Some(request.source_line),
+            alias: Some(request.alias.clone()),
+            source_line: request.source_line,
             reason,
             source_failure,
+            scope: None,
+            refused_target: refused_target.map(str::to_string),
             message,
         })
     };
     let unobtained = |url: &str, err: LoadError| match err {
         LoadError::Unsupported(message) => ImportTargetLoad::Refused(message),
-        LoadError::Source(source) => failure(url, ImportFailureReason::Unresolved, source.sentence(), Some(source.kind)),
-        other => failure(url, ImportFailureReason::Unresolved, other.to_string(), None),
+        LoadError::Source(source) => failure(url, ImportFailureReason::Unresolved, source.sentence(), Some(source.kind), None),
+        other => failure(url, ImportFailureReason::Unresolved, other.to_string(), None, None),
     };
     // Refused before the target is fetched: the alias alone decides it.
     if is_reserved_kind_prefix(&request.alias) {
-        return failure(
-            &request.source,
-            ImportFailureReason::ReservedPrefix,
-            reserved_import_alias_message(&request.alias),
-            None,
-        );
+        let message = reserved_import_alias_message(&request.alias);
+        return failure(&request.source, ImportFailureReason::ReservedPrefix, message, None, None);
     }
     // Refused before any source is asked, a host refusal included: a reference its
     // scheme's grammar refuses names no module.
     if is_malformed_schemed_reference(&request.source) {
         let message = LoadError::UnsupportedSource(request.source.clone()).to_string();
-        return failure(&request.source, ImportFailureReason::Unresolved, message, None);
+        return failure(&request.source, ImportFailureReason::Unresolved, message, None, None);
     }
-    let url = match port.resolve(file_of(graph, &request.from_source), &request.alias, &request.source) {
+    let from = file_at(modules, &request.from_source).expect("the file declaring the import was read");
+    let url = match port.resolve(from, &request.alias, &request.source) {
         Ok(url) => url,
         Err(err) => return unobtained(&request.source, err),
     };
-    let canonical = match graph.requested.get(&url) {
+    let canonical = match requested.get(&url) {
         Some(known) => known.clone(),
         None => match port.load(&url) {
             Err(err) => return unobtained(&url, err),
             Ok(target) => {
                 let canonical = target.owner.source.clone();
-                graph.requested.insert(url, canonical.clone());
-                graph.requested.insert(canonical.clone(), canonical.clone());
-                graph.modules.entry(canonical.clone()).or_insert(target);
+                requested.insert(url, canonical.clone());
+                requested.insert(canonical.clone(), canonical.clone());
+                modules.entry(canonical.clone()).or_insert(target);
                 canonical
             }
         },
     };
-    match import_target_identity(&graph.modules[&canonical], &request.source) {
-        Err((reason, message)) => failure(&canonical, reason, message, None),
+    match import_target_identity(&modules[&canonical], &request.source) {
+        Err((reason, message)) => failure(&canonical, reason, message, None, Some(&canonical)),
         Ok(name) => ImportTargetLoad::Loaded { canonical, name },
     }
 }
@@ -556,37 +486,15 @@ pub fn resolve_source(base_source: &str, spec: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
-
     use super::*;
-    use crate::types::ReadManifest;
-
-    /// Files in memory, read by path; a source that cannot list files.
-    struct Files(HashMap<&'static str, &'static str>);
-
-    impl ManifestSource for Files {
-        fn supports(&self, path: &str) -> bool {
-            path.starts_with('/')
-        }
-
-        fn read(&self, path: &str) -> Result<ReadManifest, LoadError> {
-            let file = if path.ends_with(".yaml") { path.to_string() } else { format!("{path}/telo.yaml") };
-            let text = self.0.get(file.as_str()).ok_or_else(|| LoadError::Failed(format!("no file {file}")))?;
-            Ok(ReadManifest { text: text.to_string(), source: file })
-        }
-    }
-
-    fn graph(files: &[(&'static str, &'static str)]) -> LoadedGraph {
-        load_graph(&ManifestLoader::new(vec![Box::new(Files(files.iter().copied().collect()))]), "/app/telo.yaml")
-            .expect("the entry loads")
-    }
+    use crate::in_memory_manifest_source::{in_memory_loader, load_in_memory};
 
     #[test]
     fn refuses_a_glob_its_source_cannot_expand_at_the_include_entry() {
-        let graph = graph(&[(
+        let graph = load_in_memory([(
             "/app/telo.yaml",
             "kind: Telo.Application\nmetadata: { name: App }\ninclude: [./named.yaml, \"./parts/*.yaml\"]\n",
-        ), ("/app/named.yaml", "kind: Self.Thing\nmetadata: { name: named }\n")]);
+        ), ("/app/named.yaml", "kind: Self.Thing\nmetadata: { name: named }\n")], "/app/telo.yaml");
         let [refusal] = graph.parse_diagnostics.as_slice() else { panic!("{:?}", graph.parse_diagnostics) };
         assert_eq!(refusal.code.as_deref(), Some("PARTIAL_GLOB_UNSUPPORTED"));
         assert_eq!(
@@ -616,12 +524,10 @@ mod tests {
 
     #[test]
     fn holds_back_an_import_it_cannot_read_and_walks_the_rest() {
-        let files: HashMap<&str, &str> = [
+        let port = RefusingPort(in_memory_loader([
             ("/app/telo.yaml", "kind: Telo.Application\nmetadata: { name: App }\nimports: { Web: \"https://x.test/lib\", Lib: ../lib, Gone: ../gone }\n"),
             ("/lib/telo.yaml", "kind: Telo.Library\nmetadata: { name: Lib }\n"),
-        ]
-        .into();
-        let port = RefusingPort(ManifestLoader::new(vec![Box::new(Files(files))]));
+        ]));
         let graph = load_graph(&port, "/app/telo.yaml").expect("the entry loads");
         let refusals: Vec<String> =
             graph.entry().owner.parse_errors.iter().filter(|e| e.is_host_refusal()).map(ParseError::message).collect();
@@ -629,30 +535,125 @@ mod tests {
         assert!(graph.parse_diagnostics.is_empty(), "{:?}", graph.parse_diagnostics);
         assert_eq!(graph.import_edges["/app/telo.yaml"].keys().collect::<Vec<_>>(), ["Lib"]);
         let [gone] = graph.errors.as_slice() else { panic!("{:?}", graph.errors) };
-        assert_eq!((gone.alias.as_str(), gone.message.as_str()), ("Gone", "no file /gone/telo.yaml"));
+        assert_eq!((gone.alias.as_deref(), gone.message.as_str()), (Some("Gone"), "nothing exists at file:///gone/telo.yaml."));
+    }
+
+    /// `with` of a sequence named `job`, beside the libraries `Lib` and `Telo` and an application.
+    fn scoped(with: &str) -> LoadedGraph {
+        let app = format!("kind: Telo.Application\nmetadata: {{ name: App }}\n---\nkind: Telo.Sequence\nmetadata: {{ name: job }}\nsteps: []\nwith: {with}\n");
+        let port = RefusingPort(in_memory_loader([
+            ("/app/telo.yaml", app.as_str()),
+            ("/lib/telo.yaml", "kind: Telo.Library\nmetadata: { name: Lib }\n"),
+            ("/telo/telo.yaml", "kind: Telo.Library\nmetadata: { name: Telo }\n"),
+            ("/other/telo.yaml", "kind: Telo.Application\nmetadata: { name: Other }\n"),
+        ]));
+        load_graph(&port, "/app/telo.yaml").expect("the entry loads")
+    }
+
+    fn import(alias: &str, source: &str) -> String {
+        format!("{{ kind: Telo.Import, metadata: {{ name: {alias} }}, source: '{source}' }}")
+    }
+
+    /// Where each scoped import of `graph` that fails is reported, and what as.
+    fn scoped_failures(graph: &LoadedGraph) -> Vec<(String, String)> {
+        let found = crate::import_resolution_diagnostics::import_resolution_diagnostics(graph);
+        let place = |d: AnalysisDiagnostic| {
+            let data = d.data.expect("data");
+            assert_eq!(data.resource.map(|holder| (holder.kind, holder.name)), Some(("Telo.Sequence".to_string(), "job".to_string())));
+            (d.code.expect("a code"), data.path.expect("a path"))
+        };
+        found.into_iter().map(place).collect()
+    }
+
+    #[test]
+    fn reports_each_scoped_import_s_failure_at_its_member() {
+        let members = [
+            import("Gone", "../gone"),
+            import("Bad", "oci://host"),
+            import("App", "../other"),
+            import("Self", "../lib"),
+            import("Named", "../telo"),
+            "{ kind: Telo.Import, metadata: { name: Chosen }, source: !if { if: true, then: ../lib, else: ../other } }".to_string(),
+        ];
+        let failures = scoped_failures(&scoped(&format!("[{}]", members.join(", "))));
+        let failures: Vec<(&str, &str)> = failures.iter().map(|(code, path)| (code.as_str(), path.as_str())).collect();
+        assert_eq!(
+            failures,
+            [
+                ("IMPORT_UNRESOLVED", "with[0]"),
+                ("INVALID_IMPORT_SOURCE", "with[1]"),
+                ("INVALID_IMPORT_TARGET", "with[2]"),
+                ("KIND_PREFIX_RESERVED", "with[3]"),
+                ("KIND_PREFIX_RESERVED", "with[4]"),
+                ("BRANCH_POSITION_INVALID", "with[5].source"),
+            ]
+        );
+    }
+
+    #[test]
+    fn follows_a_scoped_import_in_every_option_a_choice_writes() {
+        let chosen = format!("!if {{ if: true, then: [{}], else: [{}] }}", import("Lib", "../lib"), import("Gone", "../gone"));
+        let graph = scoped(&chosen);
+        assert_eq!(scoped_failures(&graph), [("IMPORT_UNRESOLVED".to_string(), "with.else[0]".to_string())]);
+        let [followed] = graph.scoped_import_edges["/app/telo.yaml"].as_slice() else { panic!("one edge") };
+        assert_eq!((followed.alias.as_str(), followed.edge.target_source.as_str()), ("Lib", "/lib/telo.yaml"));
+        assert_eq!(followed.options.iter().map(|option| option.branch.as_str()).collect::<Vec<_>>(), ["then"]);
+    }
+
+    /// Which fields of a holder are scopes is its kind's to say: the inherited ones too, but for a
+    /// child that maps itself onto its parent, whose fields are its own.
+    #[test]
+    fn reads_the_scopes_a_holder_s_kind_declares_or_inherits() {
+        let field = |name: &str| format!("properties: {{ {name}: {{ type: array, x-telo-scope: /run }} }}");
+        let library = format!(
+            "kind: Telo.Library\nmetadata: {{ name: Pools }}\n---\nkind: Telo.Definition\nmetadata: {{ name: Pool }}\nextends: Telo.Provider\nschema: {{ type: object, {} }}\n---\nkind: Telo.Definition\nmetadata: {{ name: Wider }}\nextends: Self.Pool\nschema: {{ type: object, {} }}\n---\nkind: Telo.Definition\nmetadata: {{ name: Mapped }}\nextends: Self.Pool\nbase: {{}}\nschema: {{ type: object, properties: {{ members: {{ type: array }} }} }}\n",
+            field("members"),
+            field("extras")
+        );
+        let holder = |kind: &str, fields: &str| format!("---\nkind: Pools.{kind}\nmetadata: {{ name: {} }}\n{fields}", kind.to_lowercase());
+        let of = |field: &str, alias: &str| format!("{field}: [{}]\n", import(alias, "../lib"));
+        let app = format!(
+            "kind: Telo.Application\nmetadata: {{ name: App }}\nimports: {{ Pools: ../pools }}\n{}{}",
+            holder("Wider", &format!("{}{}{}", of("plain", "A"), of("extras", "B"), of("members", "C"))),
+            holder("Mapped", &of("members", "D"))
+        );
+        let graph = load_in_memory(
+            [("/app/telo.yaml", app.as_str()), ("/pools/telo.yaml", library.as_str()), ("/lib/telo.yaml", "kind: Telo.Library\nmetadata: { name: Lib }\n")],
+            "/app/telo.yaml",
+        );
+        let followed: Vec<&str> = graph.scoped_import_edges["/app/telo.yaml"].iter().map(|scoped| scoped.alias.as_str()).collect();
+        assert_eq!(followed, ["B", "C"]);
+    }
+
+    #[test]
+    fn holds_back_a_scoped_import_it_cannot_read_at_its_source() {
+        let graph = scoped(&format!("[{}]", import("Web", "https://x.test/lib")));
+        let [refusal] = graph.entry().owner.parse_errors.as_slice() else { panic!("{:?}", graph.entry().owner.parse_errors) };
+        assert_eq!((refusal.is_host_refusal(), refusal.message()), (true, "import 'Web' needs a transport this build lacks".to_string()));
+        let range = refusal.range.expect("at the source");
+        assert_eq!((range.start.line, range.start.character), (6, 61));
+        assert!(graph.errors.is_empty(), "{:?}", graph.errors);
     }
 
     #[test]
     fn refuses_a_source_its_scheme_grammar_refuses_before_the_port_is_asked() {
-        let files: HashMap<&str, &str> = [(
+        let port = RefusingPort(in_memory_loader([(
             "/app/telo.yaml",
             "kind: Telo.Application\nmetadata: { name: App }\nimports: { Http: \"http://[bad/x\", Oci: oci://host, Web: \"https://[bad/x\" }\n",
-        )]
-        .into();
-        let port = RefusingPort(ManifestLoader::new(vec![Box::new(Files(files))]));
+        )]));
         let graph = load_graph(&port, "/app/telo.yaml").expect("the entry loads");
         assert!(graph.entry().owner.parse_errors.is_empty(), "{:?}", graph.entry().owner.parse_errors);
-        let failures: Vec<(&str, &str, &str)> = graph
+        let failures: Vec<(Option<&str>, &str, &str)> = graph
             .errors
             .iter()
-            .map(|e| (e.alias.as_str(), crate::import_resolution_diagnostics::import_failure_code(e), e.message.as_str()))
+            .map(|e| (e.alias.as_deref(), crate::import_resolution_diagnostics::import_failure_code(e), e.message.as_str()))
             .collect();
         assert_eq!(
             failures,
             [
-                ("Http", "INVALID_IMPORT_SOURCE", "No source found for: http://[bad/x"),
-                ("Oci", "INVALID_IMPORT_SOURCE", "No source found for: oci://host"),
-                ("Web", "INVALID_IMPORT_SOURCE", "No source found for: https://[bad/x"),
+                (Some("Http"), "INVALID_IMPORT_SOURCE", "No source found for: http://[bad/x"),
+                (Some("Oci"), "INVALID_IMPORT_SOURCE", "No source found for: oci://host"),
+                (Some("Web"), "INVALID_IMPORT_SOURCE", "No source found for: https://[bad/x"),
             ]
         );
     }

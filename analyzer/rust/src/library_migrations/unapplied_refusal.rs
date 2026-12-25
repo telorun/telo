@@ -2,7 +2,7 @@
 //! analyzer applies library migrations (`../../../nodejs/src/library-migrations/stage.ts`),
 //! and this file is what the Rust build does instead until it twins that stage.
 //!
-//! Ignoring a migration changes what a manifest means, so the `imports:` entry first
+//! Ignoring a migration changes what a manifest means, so the entry's import first
 //! reaching a library whose module document declares `migrations:` is refused wherever a
 //! map in a file whose closure reaches the library could be a candidate of one of its
 //! rules. The test is position-free and reads the library's module document alone, never
@@ -16,7 +16,7 @@
 //! entries and the `targets:` items of a kind document; the `resources:` and `needs:`
 //! entries of a module document, which a retyping rewrites.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 use telorun_sdk_core::manifest_path::{append_concrete_key, concrete_path_of, parse_concrete_path};
@@ -26,7 +26,8 @@ use super::declaration::{read_library_migrations, root_kind_written, LibraryMigr
 use super::r#match::migration_match_holds;
 use crate::loaded_types::{LoadedFile, LoadedGraph};
 use crate::module_identity::module_identity_of;
-use crate::reaching_import::import_reach;
+use crate::module_origin::reached_module_sources;
+use crate::reaching_import::{import_reach, ReachingImport};
 use crate::system_kinds::{is_module_document, DEFINITION};
 use crate::types::{kind_of, Position};
 
@@ -36,9 +37,9 @@ const KIND_DOCUMENTS: &[&str] = &[DEFINITION, "Telo.Abstract", "Telo.NeedType"];
 /// One refused library: the import reaching it, the migration and the node it may apply at.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnappliedLibraryMigration {
-    /// The file holding the `imports:` entry: the entry module's.
+    /// The file holding the import: the entry module's.
     pub import_file: String,
-    /// `imports.<alias>`.
+    /// `imports.<alias>`, or a scope member's place after its holder (`Acme.Job/nightly, with[0]`).
     pub import_path: String,
     /// The library's `metadata.name`.
     pub library: String,
@@ -99,7 +100,7 @@ pub fn unapplied_library_migrations(graph: &LoadedGraph) -> Vec<UnappliedLibrary
     let mut out = Vec::new();
     for (library_source, migrations) in &libraries {
         let Some(identity) = module_identity_of(graph, library_source) else { continue };
-        let Some(via) = reach.of(identity) else { continue };
+        let Some(via) = reach.of(identity).cloned().or_else(|| scoped_reach(graph, library_source)) else { continue };
         let library_doc = graph.modules[*library_source].owner.module_document();
         let exported_kinds: HashSet<&str> = library_doc
             .and_then(|doc| doc.get("exports"))
@@ -121,7 +122,7 @@ pub fn unapplied_library_migrations(graph: &LoadedGraph) -> Vec<UnappliedLibrary
             .modules
             .keys()
             .map(String::as_str)
-            .filter(|source| source != library_source && reached_from(graph, source).contains(library_source))
+            .filter(|source| source != library_source && reached_module_sources(graph, source).contains(*library_source))
             .collect();
         for source in &reaching {
             scanned.entry(source).or_insert_with(|| scan_file(&graph.modules[*source].owner));
@@ -147,7 +148,10 @@ pub fn unapplied_library_migrations(graph: &LoadedGraph) -> Vec<UnappliedLibrary
         let library_file = &graph.modules[*library_source].owner;
         out.push(UnappliedLibraryMigration {
             import_file: via.file_path.clone(),
-            import_path: via.path.clone(),
+            import_path: match &via.resource {
+                Some(holder) => format!("{}/{}, {}", holder.kind, holder.name, via.path),
+                None => via.path.clone(),
+            },
             library: graph.module_identities.name_of(identity).to_string(),
             library_source: library_file.requested_url.clone(),
             migration: migration.code.clone(),
@@ -158,24 +162,15 @@ pub fn unapplied_library_migrations(graph: &LoadedGraph) -> Vec<UnappliedLibrary
     out
 }
 
-/// Every module the module at `source` reaches through its imports, transitively.
-fn reached_from<'g>(graph: &'g LoadedGraph, source: &str) -> HashSet<&'g str> {
-    let mut seen: HashSet<&str> = HashSet::new();
-    let mut queue: VecDeque<&str> = graph
-        .import_edges
-        .get(source)
-        .into_iter()
-        .flat_map(|edges| edges.values().map(|edge| edge.target_source.as_str()))
-        .collect();
-    while let Some(next) = queue.pop_front() {
-        if !seen.insert(next) {
-            continue;
-        }
-        if let Some(edges) = graph.import_edges.get(next) {
-            queue.extend(edges.values().map(|edge| edge.target_source.as_str()));
-        }
-    }
-    seen
+/// The entry's import through which the library at `library_source` is first reached where only a
+/// scoped import of another library leads to it, which [`import_reach`] does not follow.
+fn scoped_reach(graph: &LoadedGraph, library_source: &str) -> Option<ReachingImport> {
+    let imports = graph.import_edges.get(&graph.root_source).into_iter().flatten();
+    let imports = imports.map(|(alias, edge)| (ReachingImport::entry(&graph.root_source, alias), edge));
+    let scoped = graph.entry().files().filter_map(|file| Some((file, graph.scoped_import_edges.get(&file.source)?)));
+    let scoped = scoped.flat_map(|(file, edges)| edges.iter().map(|scoped| (ReachingImport::scoped(&file.source, scoped), &scoped.edge)));
+    let reaches = |target: &str| reached_module_sources(graph, target).contains(library_source);
+    imports.chain(scoped).find(|(_, edge)| reaches(&edge.target_source)).map(|(via, _)| via)
 }
 
 /// The maps of `file` a rule might rewrite, depth first in written order.

@@ -106,6 +106,8 @@ fn partials() {
             modules,
             requested: HashMap::new(),
             import_edges: Default::default(),
+            scoped_import_edges: Default::default(),
+            unloaded: Default::default(),
             overrides: Default::default(),
             module_identities: Default::default(),
             parse_diagnostics: Vec::new(),

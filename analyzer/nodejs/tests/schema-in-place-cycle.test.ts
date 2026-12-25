@@ -452,11 +452,11 @@ metadata: { name: long }
 label: 5
 `);
   };
-  // Where the validator's compile gives up is the engine's own bound.
-  const answers = [
-    [["SCHEMA_VIOLATION", "label", "Self.Long (App.Long)/long: /label must be string"]],
-    [["SCHEMA_COMPILE_ERROR", "schema", `Telo.Definition/Long: definition schema failed to compile: ${TOO_DEEP}`]],
-  ];
+  // Where a compile gives up is the engine's own bound, and it moves as the engine warms up: the
+  // declaration's compile may fail where the later one judging the value succeeds.
+  const judged = ["SCHEMA_VIOLATION", "label", "Self.Long (App.Long)/long: /label must be string"];
+  const refused = ["SCHEMA_COMPILE_ERROR", "schema", `Telo.Definition/Long: definition schema failed to compile: ${TOO_DEEP}`];
+  const answers = [[judged], [refused], [refused, judged]];
   expect(answers).toContainEqual(await check(long((to) => `{ $ref: "${to}" }`)));
   expect(answers).toContainEqual(await check(long((to) => `{ allOf: [{ $ref: "${to}" }] }`)));
 });

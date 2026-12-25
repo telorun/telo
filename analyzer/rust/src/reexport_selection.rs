@@ -43,7 +43,7 @@ use crate::contract_shapes::KIND_SHAPE_FIELDS;
 use telorun_sdk_core::{parse_canonical_type_schema_id, parse_telo_type_ref};
 use crate::export_entries::parse_export_entry;
 use crate::kind_declaration::{ABSTRACT_KIND, DEFINITION_KIND};
-use crate::loaded_kind_scope::{export_owner, import_target, kind_document_in, module_name_of};
+use crate::loaded_kind_scope::{export_owner, import_target, kind_document_in, module_name_of, LoadedKindScope};
 use crate::loaded_types::{LoadedGraph, LoadedModule};
 use crate::manifest_navigation::resolve_schema_pointer;
 use crate::ref_sentinel_target::ref_sentinel_target;
@@ -109,7 +109,8 @@ pub fn marked_imports(library_document: Option<&Value>) -> Vec<&str> {
 }
 
 /// What `library`, a module of `graph`, re-exports through its marked imports.
-pub fn library_reexports(graph: &LoadedGraph, library: &LoadedModule) -> LibraryReexports {
+pub fn library_reexports<'g>(graph: impl Into<LoadedKindScope<'g>>, library: &LoadedModule) -> LibraryReexports {
+    let graph = graph.into();
     let Some(library) = graph.modules.get(&library.owner.source) else { return LibraryReexports::default() };
     ReexportReader::new(graph).of(library).as_ref().clone()
 }
@@ -117,7 +118,7 @@ pub fn library_reexports(graph: &LoadedGraph, library: &LoadedModule) -> Library
 /// Every library of `graph` that marks an import, by its canonical source, with what it
 /// re-exports.
 pub fn graph_reexports(graph: &LoadedGraph) -> IndexMap<String, LibraryReexports> {
-    let mut reader = ReexportReader::new(graph);
+    let mut reader = ReexportReader::new(graph.into());
     let mut out = IndexMap::new();
     for (source, module) in &graph.modules {
         if !marked_imports(module.owner.module_document()).is_empty() {
@@ -291,8 +292,9 @@ fn shape_schema_of<'g>(shape: &Shape<'g>) -> Option<&'g Value> {
         .find_map(|document| document.get("schema").filter(|schema| schema.is_object()))
 }
 
-struct ReexportReader<'g> {
-    graph: &'g LoadedGraph,
+/// What every library of one graph re-exports, each read once.
+pub struct ReexportReader<'g> {
+    graph: LoadedKindScope<'g>,
     memo: HashMap<&'g str, Rc<LibraryReexports>>,
     pending: HashSet<&'g str>,
     chains: HashMap<String, Rc<Vec<KindNode<'g>>>>,
@@ -303,7 +305,7 @@ struct ReexportReader<'g> {
 }
 
 impl<'g> ReexportReader<'g> {
-    fn new(graph: &'g LoadedGraph) -> Self {
+    pub fn new(graph: LoadedKindScope<'g>) -> Self {
         Self {
             graph,
             memo: HashMap::new(),
@@ -315,7 +317,7 @@ impl<'g> ReexportReader<'g> {
         }
     }
 
-    fn of(&mut self, library: &'g LoadedModule) -> Rc<LibraryReexports> {
+    pub fn of(&mut self, library: &'g LoadedModule) -> Rc<LibraryReexports> {
         let source = library.owner.source.as_str();
         if let Some(known) = self.memo.get(source) {
             return known.clone();

@@ -16,23 +16,9 @@ import {
   moduleSourceDigest,
   portableModuleSource,
 } from "../src/module-identity.js";
-import type { AnalysisDiagnostic, ManifestSource } from "../src/types.js";
+import type { AnalysisDiagnostic } from "../src/types.js";
 import type { ResourceManifest } from "@telorun/sdk";
-
-function inMemorySource(files: Record<string, string>): ManifestSource {
-  return {
-    supports: () => true,
-    async read(url: string) {
-      const text = files[url];
-      if (text === undefined) throw new Error(`File not found: ${url}`);
-      return { text, source: url };
-    },
-    resolveRelative(base: string, relative: string): string {
-      const resolved = new URL(relative, `file://${base}`).pathname;
-      return /\.[^/]+$/.test(resolved) ? resolved : `${resolved}/telo.yaml`;
-    },
-  };
-}
+import { inMemorySource } from "./in-memory-manifest-source.js";
 
 function load(files: Record<string, string>, entry = "/app/telo.yaml") {
   return new Loader([inMemorySource(files)]).loadGraph(entry, { desugarImports: true });

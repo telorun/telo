@@ -64,40 +64,20 @@ export function filesOfUnreadableModules(
   return files;
 }
 
-/**
- * The module documents the requires gate judges besides the analysed set's
- * own: the `Telo.Library` doc of every imported library the load reaches. The
- * flat analysis list forwards a library's declarations and drops its module doc,
- * so those are read from `moduleDocuments` — each kept only when the entry's
- * import edges reach it (`reached`; a version reconciliation replaced the rest).
- * A producer that did not read the edges leaves it absent, and the library is
- * then kept when one of its files contributed to the analysed set.
- */
-export function reachedLibraryDocuments(
-  manifests: readonly ResourceManifest[],
-  moduleDocuments: readonly ModuleDocuments[] | undefined,
-): ResourceManifest[] {
-  if (!moduleDocuments || moduleDocuments.length === 0) return [];
-  const reached = new Set<string>();
-  for (const m of manifests) {
-    const source = (m.metadata as { source?: unknown } | undefined)?.source;
-    if (typeof source === "string") reached.add(source);
-  }
-  return moduleDocuments.flatMap((docs) =>
-    (docs.reached ??
-    docs.manifests.some((m) => reached.has((m.metadata as { source?: string } | undefined)?.source ?? "")))
-      ? docs.manifests.filter((m) => isModuleKind(m.kind))
-      : [],
-  );
+/** The module documents the requires gate judges besides the analysed set's own:
+ *  that of every library handed over as loaded, which the flat analysis list drops
+ *  while forwarding the library's declarations. */
+export function loadedLibraryModuleDocuments(moduleDocuments: readonly ModuleDocuments[] | undefined): ResourceManifest[] {
+  return (moduleDocuments ?? []).flatMap((docs) => docs.manifests.filter((m) => isModuleKind(m.kind)));
 }
 
 /** The module documents the requires gate judges: the analysed set's own plus
- *  {@link reachedLibraryDocuments}. */
+ *  {@link loadedLibraryModuleDocuments}. */
 export function requiresGateInput(
   manifests: readonly ResourceManifest[],
   moduleDocuments: readonly ModuleDocuments[] | undefined,
 ): ResourceManifest[] {
-  return [...manifests, ...reachedLibraryDocuments(manifests, moduleDocuments)];
+  return [...manifests, ...loadedLibraryModuleDocuments(moduleDocuments)];
 }
 
 /**

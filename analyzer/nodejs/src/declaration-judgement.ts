@@ -342,7 +342,7 @@ function libraryPeers(
   names: ReadonlySet<string>,
   coDeclared: boolean,
 ): ResourceManifest[] {
-  const documents = load.moduleDocuments.find((d) => d.module === module && d.reached !== false);
+  const documents = load.moduleDocuments.find((d) => d.module === module);
   if (!documents) return [];
   const out: ResourceManifest[] = [];
   const callNames = moduleCallNamesByModule(documents.manifests);
@@ -424,7 +424,7 @@ function boundInternals(load: JudgedLoad, population: Population, binding: Libra
 /** The library's own declaration `binding` names, stamped as a forwarded
  *  internal of the instance it names. */
 function libraryInternal(load: JudgedLoad, binding: LibraryBinding): ResourceManifest | undefined {
-  const documents = load.moduleDocuments.find((d) => d.module === binding.module && d.reached !== false);
+  const documents = load.moduleDocuments.find((d) => d.module === binding.module);
   if (!documents) return undefined;
   const declaration = documents.manifests.find(
     (m) => m.metadata?.name === binding.name && isModuleInstanceDeclaration(m),

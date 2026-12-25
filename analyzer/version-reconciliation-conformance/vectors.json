@@ -1,0 +1,1918 @@
+{
+  "cases": [
+    {
+      "id": "direct-pair",
+      "about": "One file imports both versions under two aliases.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.1.0",
+          "  Old: oci://r.test/acme@1.0.0",
+          "---",
+          "kind: Acme.Gadget",
+          "metadata: { name: gadget }",
+          "---",
+          "kind: Old.Gadget",
+          "metadata: { name: other }"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "exports: { kinds: [Thing, Gadget] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Gadget }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "exports: { kinds: [Thing] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@1.1.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      }
+    },
+    {
+      "id": "library-behind",
+      "about": "The entry imports the newer version beside a library importing the older; the newer exports a kind the older lacks.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.1.0",
+          "  Mid: oci://r.test/mid@1.0.0",
+          "---",
+          "kind: Acme.Gadget",
+          "metadata: { name: gadget }",
+          "---",
+          "kind: Mid.Part",
+          "metadata: { name: part }"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "exports: { kinds: [Thing, Gadget] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Gadget }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/mid@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Mid, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "exports: { kinds: [Part] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Part }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "exports: { kinds: [Thing] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@1.1.0",
+        "oci://r.test/mid@1.0.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      }
+    },
+    {
+      "id": "diamond",
+      "about": "Two libraries import one module at two versions; the one importing the older supplies the kind of the newer.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Left: oci://r.test/left@1.0.0",
+          "  Right: oci://r.test/right@1.0.0",
+          "---",
+          "kind: Left.Part",
+          "metadata: { name: left }",
+          "---",
+          "kind: Right.Part",
+          "metadata: { name: right }"
+        ],
+        "oci://r.test/left@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Left, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "exports: { kinds: [Part] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Part }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }",
+          "---",
+          "kind: Acme.Thing",
+          "metadata: { name: thing }",
+          "label: left"
+        ],
+        "oci://r.test/right@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Right, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.1.0",
+          "exports: { kinds: [Part] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Part }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }",
+          "---",
+          "kind: Acme.Gadget",
+          "metadata: { name: gadget }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "exports: { kinds: [Thing] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "exports: { kinds: [Thing, Gadget] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Gadget }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/left@1.0.0",
+        "oci://r.test/right@1.0.0",
+        "oci://r.test/acme@1.1.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      }
+    },
+    {
+      "id": "transitive-minor",
+      "about": "Only the replaced version imports the newer version of a third module, so the older one is loaded.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.1.0",
+          "  Mid: oci://r.test/mid@1.0.0",
+          "---",
+          "kind: Acme.Gadget",
+          "metadata: { name: gadget }"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "imports:",
+          "  Deep: oci://r.test/deep@1.0.0",
+          "exports: { kinds: [Thing, Gadget] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Gadget }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }",
+          "---",
+          "kind: Deep.Base",
+          "metadata: { name: base }"
+        ],
+        "oci://r.test/mid@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Mid, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "exports: { kinds: [Part] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Part }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "imports:",
+          "  Deep: oci://r.test/deep@1.1.0",
+          "exports: { kinds: [Thing] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }"
+        ],
+        "oci://r.test/deep@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Deep, version: 1.0.0 }",
+          "exports: { kinds: [Base] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Base }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/deep@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Deep, version: 1.1.0 }",
+          "exports: { kinds: [Extra] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Extra }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@1.1.0",
+        "oci://r.test/mid@1.0.0",
+        "oci://r.test/deep@1.0.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      }
+    },
+    {
+      "id": "transitive-major",
+      "about": "Only the replaced version imports another major of a third module, so no majors conflict.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.1.0",
+          "  Mid: oci://r.test/mid@1.0.0",
+          "---",
+          "kind: Acme.Gadget",
+          "metadata: { name: gadget }"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "imports:",
+          "  Deep: oci://r.test/deep@1.0.0",
+          "exports: { kinds: [Thing, Gadget] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Gadget }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }",
+          "---",
+          "kind: Deep.Base",
+          "metadata: { name: base }"
+        ],
+        "oci://r.test/mid@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Mid, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "exports: { kinds: [Part] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Part }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "imports:",
+          "  Deep: oci://r.test/deep@2.0.0",
+          "exports: { kinds: [Thing] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }"
+        ],
+        "oci://r.test/deep@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Deep, version: 1.0.0 }",
+          "exports: { kinds: [Base] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Base }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/deep@2.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Deep, version: 2.0.0 }",
+          "exports: { kinds: [Extra] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Extra }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@1.1.0",
+        "oci://r.test/mid@1.0.0",
+        "oci://r.test/deep@1.0.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      }
+    },
+    {
+      "id": "transitive-raise",
+      "about": "The version that replaces another imports a newer version of a third module, which replaces the entry's own.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Deep: oci://r.test/deep@1.0.0",
+          "  Mid: oci://r.test/mid@1.0.0",
+          "  Acme: oci://r.test/acme@1.1.0",
+          "---",
+          "kind: Deep.Extra",
+          "metadata: { name: extra }"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "imports:",
+          "  Deep: oci://r.test/deep@1.1.0",
+          "exports: { kinds: [Thing, Gadget] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Gadget }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/mid@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Mid, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "exports: { kinds: [Part] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Part }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "imports:",
+          "  Deep: oci://r.test/deep@1.0.0",
+          "exports: { kinds: [Thing] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }"
+        ],
+        "oci://r.test/deep@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Deep, version: 1.0.0 }",
+          "exports: { kinds: [Base] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Base }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/deep@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Deep, version: 1.1.0 }",
+          "exports: { kinds: [Base, Extra] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Base }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Extra }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/deep@1.1.0",
+        "oci://r.test/mid@1.0.0",
+        "oci://r.test/acme@1.1.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0",
+        "oci://r.test/deep@1.0.0": "oci://r.test/deep@1.1.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0",
+        "oci://r.test/deep@1.0.0": "oci://r.test/deep@1.1.0"
+      }
+    },
+    {
+      "id": "cycle-replacing-its-own-requester",
+      "about": "The older version asks, through another module, for the newer one, which asks for nothing.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "---",
+          "kind: Acme.Gadget",
+          "metadata: { name: gadget }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "imports:",
+          "  Deep: oci://r.test/deep@1.0.0",
+          "exports: { kinds: [Thing] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }"
+        ],
+        "oci://r.test/deep@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Deep, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.1.0",
+          "exports: { kinds: [Base] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Base }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "exports: { kinds: [Thing, Gadget] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Gadget }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@1.1.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      }
+    },
+    {
+      "id": "cycle-loaded",
+      "about": "Two modules import each other at crossed versions, and every version requested inside the cycle counts.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "---",
+          "kind: Acme.Gadget",
+          "metadata: { name: gadget }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "imports:",
+          "  Deep: oci://r.test/deep@1.1.0",
+          "exports: { kinds: [Thing] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "imports:",
+          "  Deep: oci://r.test/deep@1.0.0",
+          "exports: { kinds: [Thing, Gadget] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Gadget }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/deep@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Deep, version: 1.1.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.1.0",
+          "exports: { kinds: [Base] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Base }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/deep@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Deep, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "exports: { kinds: [Base] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Base }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@1.1.0",
+        "oci://r.test/deep@1.1.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0",
+        "oci://r.test/deep@1.0.0": "oci://r.test/deep@1.1.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0",
+        "oci://r.test/deep@1.0.0": "oci://r.test/deep@1.1.0"
+      }
+    },
+    {
+      "id": "cycle-entry-beside-a-higher-version",
+      "about": "The entry, a library reached again by a versioned ref inside a cycle, stands beside a higher version of itself and is not replaced by it.",
+      "entry": "oci://r.test/acme@1.0.0",
+      "files": {
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "imports:",
+          "  Deep: oci://r.test/deep@1.0.0",
+          "exports: { kinds: [Thing] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/deep@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Deep, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "  Newer: oci://r.test/acme@1.1.0",
+          "exports: { kinds: [Base] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Base }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "exports: { kinds: [Thing] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ]
+      },
+      "loaded": [
+        "oci://r.test/acme@1.0.0",
+        "oci://r.test/deep@1.0.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.1.0": "oci://r.test/acme@1.0.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.1.0": "oci://r.test/acme@1.0.0"
+      }
+    },
+    {
+      "id": "scoped-loser",
+      "about": "An import written in a scope names the older version.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.1.0",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: scope }",
+          "with:",
+          "  - { kind: Telo.Import, metadata: { name: Inner }, source: oci://r.test/acme@1.0.0 }",
+          "steps:",
+          "  - { name: call, invoke: !ref Inner.wave }"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "exports: { resources: [greet, wave] }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: greet }",
+          "steps:",
+          "  - { name: say, value: greet }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: wave }",
+          "steps:",
+          "  - { name: say, value: wave }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "exports: { resources: [greet] }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: greet }",
+          "steps:",
+          "  - { name: say, value: greet }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@1.1.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      }
+    },
+    {
+      "id": "scoped-winner",
+      "about": "An import written in a scope names the newer version, which replaces the one under `imports:`.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: scope }",
+          "with:",
+          "  - { kind: Telo.Import, metadata: { name: Inner }, source: oci://r.test/acme@1.1.0 }",
+          "steps:",
+          "  - { name: call, invoke: !ref Acme.wave }"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "exports: { resources: [greet, wave] }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: greet }",
+          "steps:",
+          "  - { name: say, value: greet }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: wave }",
+          "steps:",
+          "  - { name: say, value: wave }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "exports: { resources: [greet] }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: greet }",
+          "steps:",
+          "  - { name: say, value: greet }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@1.1.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      }
+    },
+    {
+      "id": "scoped-behind-choice",
+      "about": "Each option of a choice writes a scoped import of its own version.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Mid: oci://r.test/mid@1.0.0",
+          "variables: { flag: { env: FLAG, type: boolean, default: false } }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: scope }",
+          "with:",
+          "  - !if",
+          "    metadata: { name: Inner }",
+          "    if: !cel \"variables.flag\"",
+          "    then: { kind: Telo.Import, source: oci://r.test/acme@1.0.0 }",
+          "    else: { kind: Telo.Import, source: oci://r.test/acme@1.1.0 }",
+          "steps:",
+          "  - { name: call, invoke: !ref Inner.wave }"
+        ],
+        "oci://r.test/mid@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Mid, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "exports: { kinds: [Part] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Part }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "exports: { resources: [greet, wave] }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: greet }",
+          "steps:",
+          "  - { name: say, value: greet }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: wave }",
+          "steps:",
+          "  - { name: say, value: wave }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "exports: { resources: [greet] }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: greet }",
+          "steps:",
+          "  - { name: say, value: greet }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/mid@1.0.0",
+        "oci://r.test/acme@1.1.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      }
+    },
+    {
+      "id": "scoped-raise",
+      "about": "A library only a scoped import reaches imports the newer version.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: scope }",
+          "with:",
+          "  - { kind: Telo.Import, metadata: { name: Inner }, source: oci://r.test/inner@1.0.0 }",
+          "steps:",
+          "  - { name: call, invoke: !ref Acme.wave }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "exports: { resources: [greet] }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: greet }",
+          "steps:",
+          "  - { name: say, value: greet }"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "exports: { resources: [greet, wave] }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: greet }",
+          "steps:",
+          "  - { name: say, value: greet }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: wave }",
+          "steps:",
+          "  - { name: say, value: wave }"
+        ],
+        "oci://r.test/inner@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Inner, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.1.0"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@1.1.0",
+        "oci://r.test/inner@1.0.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      }
+    },
+    {
+      "id": "scoped-in-a-scope-of-the-loaded-kind",
+      "about": "A field is a scope only in the version of its kind a scoped import raises the application to, so the import written in it is found only then.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: scope }",
+          "with:",
+          "  - { kind: Telo.Import, metadata: { name: Inner }, source: oci://r.test/acme@1.1.0 }",
+          "steps:",
+          "  - { name: call, invoke: !ref Inner.greet }",
+          "---",
+          "kind: Acme.Holder",
+          "metadata: { name: holder }",
+          "children:",
+          "  - { kind: Telo.Import, metadata: { name: Held }, source: oci://r.test/deep@1.0.0 }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "exports: { kinds: [Holder], resources: [greet] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Holder }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { steps: { type: array }, members: { type: array, x-telo-scope: /steps } } }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: greet }",
+          "steps:",
+          "  - { name: say, value: greet }"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "exports: { kinds: [Holder], resources: [greet] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Holder }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { steps: { type: array }, children: { type: array, x-telo-scope: /steps } } }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: greet }",
+          "steps:",
+          "  - { name: say, value: greet }"
+        ],
+        "oci://r.test/deep@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Deep, version: 1.0.0 }",
+          "exports: { kinds: [Base] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Base }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@1.1.0",
+        "oci://r.test/deep@1.0.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      }
+    },
+    {
+      "id": "scoped-in-a-scope-the-loaded-kind-drops",
+      "about": "A field stops being a scope in the version a scoped import raises the application to: the import written in it is loaded no more, and the version it asked for stays asked for.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "  Deep: oci://r.test/deep@1.0.0",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: scope }",
+          "with:",
+          "  - { kind: Telo.Import, metadata: { name: Inner }, source: oci://r.test/acme@1.1.0 }",
+          "steps:",
+          "  - { name: call, invoke: !ref Inner.greet }",
+          "---",
+          "kind: Acme.Holder",
+          "metadata: { name: holder }",
+          "children:",
+          "  - { kind: Telo.Import, metadata: { name: Held }, source: oci://r.test/deep@1.1.0 }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "exports: { kinds: [Holder], resources: [greet] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Holder }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { steps: { type: array }, children: { type: array, x-telo-scope: /steps } } }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: greet }",
+          "steps:",
+          "  - { name: say, value: greet }"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "exports: { kinds: [Holder], resources: [greet] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Holder }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { steps: { type: array }, members: { type: array, x-telo-scope: /steps } } }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: greet }",
+          "steps:",
+          "  - { name: say, value: greet }"
+        ],
+        "oci://r.test/deep@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Deep, version: 1.0.0 }",
+          "exports: { kinds: [Base] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Base }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/deep@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Deep, version: 1.1.0 }",
+          "exports: { kinds: [Base] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Base }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@1.1.0",
+        "oci://r.test/deep@1.1.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0",
+        "oci://r.test/deep@1.0.0": "oci://r.test/deep@1.1.0"
+      },
+      "versionFindings": []
+    },
+    {
+      "id": "major-conflict",
+      "about": "Two majors under `imports:`.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@2.0.0",
+          "  Mid: oci://r.test/mid@1.0.0"
+        ],
+        "oci://r.test/acme@2.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 2.0.0 }",
+          "exports: { resources: [greet] }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: greet }",
+          "steps:",
+          "  - { name: say, value: greet }"
+        ],
+        "oci://r.test/mid@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Mid, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "exports: { kinds: [Part] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Part }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "exports: { resources: [greet] }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: greet }",
+          "steps:",
+          "  - { name: say, value: greet }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@2.0.0",
+        "oci://r.test/mid@1.0.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@2.0.0"
+      },
+      "versionFindings": [
+        {
+          "severity": 1,
+          "code": "MODULE_VERSION_CONFLICT",
+          "source": "telo-analyzer",
+          "message": "Module 'oci://r.test/acme' is imported at incompatible major versions: 1.0.0 here and 2.0.0 elsewhere in the same graph. Major versions can carry breaking changes and cannot be reconciled automatically — align every importer on one major.",
+          "data": {
+            "filePath": "oci://r.test/mid@1.0.0",
+            "path": "imports.Acme"
+          }
+        }
+      ]
+    },
+    {
+      "id": "scoped-major-conflict",
+      "about": "Two majors, the older named by an import written in a scope.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@2.0.0",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: scope }",
+          "with:",
+          "  - { kind: Telo.Import, metadata: { name: Inner }, source: oci://r.test/acme@1.0.0 }",
+          "steps:",
+          "  - { name: call, invoke: !ref Inner.greet }"
+        ],
+        "oci://r.test/acme@2.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 2.0.0 }",
+          "exports: { resources: [greet] }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: greet }",
+          "steps:",
+          "  - { name: say, value: greet }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "exports: { resources: [greet] }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: greet }",
+          "steps:",
+          "  - { name: say, value: greet }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@2.0.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@2.0.0"
+      },
+      "versionFindings": [
+        {
+          "severity": 1,
+          "code": "MODULE_VERSION_CONFLICT",
+          "source": "telo-analyzer",
+          "message": "Module 'oci://r.test/acme' is imported at incompatible major versions: 1.0.0 here and 2.0.0 elsewhere in the same graph. Major versions can carry breaking changes and cannot be reconciled automatically — align every importer on one major.",
+          "data": {
+            "filePath": "/app/telo.yaml",
+            "resource": {
+              "kind": "Telo.Sequence",
+              "name": "scope"
+            },
+            "path": "with[0]"
+          }
+        }
+      ]
+    },
+    {
+      "id": "unreadable-version",
+      "about": "A version that is no semantic version is never chosen over one that is.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "  Mid: oci://r.test/mid@1.0.0"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "exports: { resources: [greet] }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: greet }",
+          "steps:",
+          "  - { name: say, value: greet }"
+        ],
+        "oci://r.test/mid@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Mid, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@next",
+          "exports: { kinds: [Part] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Part }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/acme@next": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: next }",
+          "exports: { resources: [greet] }",
+          "---",
+          "kind: Telo.Sequence",
+          "metadata: { name: greet }",
+          "steps:",
+          "  - { name: say, value: greet }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@1.0.0",
+        "oci://r.test/mid@1.0.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@next": "oci://r.test/acme@1.0.0"
+      },
+      "versionFindings": [
+        {
+          "severity": 1,
+          "code": "MODULE_VERSION_CONFLICT",
+          "source": "telo-analyzer",
+          "message": "Module 'oci://r.test/acme' is imported at incompatible major versions: next here and 1.0.0 elsewhere in the same graph. Major versions can carry breaking changes and cannot be reconciled automatically — align every importer on one major.",
+          "data": {
+            "filePath": "oci://r.test/mid@1.0.0",
+            "path": "imports.Acme"
+          }
+        }
+      ]
+    },
+    {
+      "id": "replaced-unparseable",
+      "about": "A document of the replaced version is not YAML.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.1.0",
+          "  Mid: oci://r.test/mid@1.0.0",
+          "---",
+          "kind: Acme.Gadget",
+          "metadata: { name: gadget }"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "exports: { kinds: [Thing, Gadget] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Gadget }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/mid@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Mid, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "exports: { kinds: [Part] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Part }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "exports: { kinds: [Thing] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }",
+          "---",
+          "kind: Self.Thing",
+          "metadata: { name: broken"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@1.1.0",
+        "oci://r.test/mid@1.0.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      }
+    },
+    {
+      "id": "replaced-import-unfetchable",
+      "about": "The replaced version imports a module no source has.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.1.0",
+          "  Mid: oci://r.test/mid@1.0.0",
+          "---",
+          "kind: Acme.Gadget",
+          "metadata: { name: gadget }"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "exports: { kinds: [Thing, Gadget] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Gadget }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/mid@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Mid, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "exports: { kinds: [Part] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Part }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "imports:",
+          "  Gone: oci://r.test/gone@1.0.0",
+          "exports: { kinds: [Thing] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@1.1.0",
+        "oci://r.test/mid@1.0.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      }
+    },
+    {
+      "id": "replaced-import-shares-name",
+      "about": "Only the replaced version imports a module carrying a loaded module's name and requiring a runtime no release provides, while the entry, importing neither, writes the name.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.1.0",
+          "  Mid: oci://r.test/mid@1.0.0",
+          "  Other: oci://r.test/other@1.0.0",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Part }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { size: { $ref: \"telo:Helper/Size\" } } }",
+          "---",
+          "kind: Self.Part",
+          "metadata: { name: part }",
+          "size: huge"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "exports: { kinds: [Thing, Gadget] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Gadget }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/mid@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Mid, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "exports: { kinds: [Part] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Part }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/other@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Other, version: 1.0.0 }",
+          "imports:",
+          "  Helper: oci://r.test/helper@1.0.0"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "imports:",
+          "  Helper: oci://r.test/attic/helper@1.0.0",
+          "exports: { kinds: [Thing] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }"
+        ],
+        "oci://r.test/helper@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Helper, version: 1.0.0 }",
+          "exports: { resources: [Size] }",
+          "---",
+          "kind: Telo.JsonSchema",
+          "metadata: { name: Size }",
+          "schema: { type: string, enum: [small, large] }"
+        ],
+        "oci://r.test/attic/helper@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Helper, version: 1.0.0 }",
+          "requires: { telo: \">=999.0.0\" }",
+          "exports: { resources: [Size] }",
+          "---",
+          "kind: Telo.JsonSchema",
+          "metadata: { name: Size }",
+          "schema: { type: string, enum: [small, large] }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@1.1.0",
+        "oci://r.test/mid@1.0.0",
+        "oci://r.test/other@1.0.0",
+        "oci://r.test/helper@1.0.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      }
+    },
+    {
+      "id": "removed-shape",
+      "about": "A library names a shape only the replaced version declares.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.1.0",
+          "  Mid: oci://r.test/mid@1.0.0",
+          "---",
+          "kind: Mid.Part",
+          "metadata: { name: part }",
+          "size: huge"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "exports: { kinds: [Thing, Gadget] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Gadget }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/mid@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Mid, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "exports: { kinds: [Part] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Part }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { size: { $ref: \"telo://Acme/Size\" } } }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "exports: { kinds: [Thing], resources: [Size] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }",
+          "---",
+          "kind: Telo.JsonSchema",
+          "metadata: { name: Size }",
+          "schema: { type: string, enum: [small, large] }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@1.1.0",
+        "oci://r.test/mid@1.0.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      }
+    },
+    {
+      "id": "removed-kind-export",
+      "about": "A library declares a resource of a kind only the replaced version exports.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.1.0",
+          "  Mid: oci://r.test/mid@1.0.0",
+          "---",
+          "kind: Acme.Thing",
+          "metadata: { name: thing }"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "exports: { kinds: [Thing] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Gadget }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/mid@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Mid, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "exports: { kinds: [Part] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Part }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }",
+          "---",
+          "kind: Acme.Gadget",
+          "metadata: { name: gadget }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "exports: { kinds: [Thing, Gadget] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Gadget }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@1.1.0",
+        "oci://r.test/mid@1.0.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      }
+    },
+    {
+      "id": "removed-resource-input",
+      "about": "A library supplies a resource input only the replaced version declares.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.1.0",
+          "  Mid: oci://r.test/mid@1.0.0",
+          "---",
+          "kind: Acme.Gadget",
+          "metadata: { name: gadget }"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "exports: { kinds: [Thing, Gadget] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Gadget }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/mid@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Mid, version: 1.0.0 }",
+          "imports:",
+          "  Acme: { source: oci://r.test/acme@1.0.0, resources: { store: !ref store } }",
+          "---",
+          "kind: Acme.Thing",
+          "metadata: { name: store }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "resources: { store: { kind: Self.Thing } }",
+          "exports: { kinds: [Thing] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@1.1.0",
+        "oci://r.test/mid@1.0.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      }
+    },
+    {
+      "id": "older-migration",
+      "about": "Only the replaced version migrates a key the newer one no longer declares.",
+      "entry": "/app/telo.yaml",
+      "files": {
+        "/app/telo.yaml": [
+          "kind: Telo.Application",
+          "metadata: { name: App, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.0.0",
+          "  Mid: oci://r.test/mid@1.0.0",
+          "---",
+          "kind: Acme.Thing",
+          "metadata: { name: thing }",
+          "text: hello"
+        ],
+        "oci://r.test/mid@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Mid, version: 1.0.0 }",
+          "imports:",
+          "  Acme: oci://r.test/acme@1.1.0",
+          "exports: { kinds: [Part] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Part }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/acme@1.1.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.1.0 }",
+          "exports: { kinds: [Thing, Gadget] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Gadget }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false }"
+        ],
+        "oci://r.test/acme@1.0.0": [
+          "kind: Telo.Library",
+          "metadata: { name: Acme, version: 1.0.0 }",
+          "migrations:",
+          "  ACME_TEXT_RENAMED:",
+          "    reason: The text a thing shows is its label.",
+          "    rules:",
+          "      - rewrite: Self.Thing",
+          "        match: { type: object, required: [text] }",
+          "        move: { /text: /label }",
+          "exports: { kinds: [Thing] }",
+          "---",
+          "kind: Telo.Definition",
+          "metadata: { name: Thing }",
+          "extends: Telo.Operation",
+          "controllers: [pkg:npm/acme@1.0.0]",
+          "schema: { type: object, additionalProperties: false, properties: { label: { type: string } } }"
+        ]
+      },
+      "loaded": [
+        "/app/telo.yaml",
+        "oci://r.test/acme@1.1.0",
+        "oci://r.test/mid@1.0.0"
+      ],
+      "overrides": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      },
+      "versionFindings": [],
+      "rewrite": {
+        "oci://r.test/acme@1.0.0": "oci://r.test/acme@1.1.0"
+      }
+    }
+  ]
+}

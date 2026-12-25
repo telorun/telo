@@ -8,15 +8,11 @@ import {
 import type {
   ApplicationSourceLoad,
   GraphLoadError,
-  ImportEdge,
   LoadedFile,
   LoadedGraph,
   LoadedModule,
   ParseError,
-  ScopedImportEdge,
 } from "./loaded-types.js";
-import { scopedImportsOf, scopedMemberPath } from "./scoped-imports.js";
-import { isRefusedImport } from "./loader-expansion-refusals.js";
 import {
   BUILTIN_VOCABULARY_NOT_A_MODULE,
   builtinVocabularyImportMessage,
@@ -49,7 +45,7 @@ import {
 } from "./parse-loaded-file.js";
 import type { YamlParseCache } from "./yaml-parse-cache.js";
 import { isLocalPathSource } from "./sources/local-path-ref.js";
-import { reconcileModuleVersions } from "./reconcile-module-versions.js";
+import { readModuleGraph } from "./module-graph-read.js";
 import { assignModuleIdentities } from "./module-identity.js";
 import {
   isReservedKindPrefix,
@@ -68,7 +64,7 @@ import {
 /** Project every file's YAML `parseErrors` into fatal Error diagnostics. Each
  *  carries `data.filePath` so `findPositions` routes it to the failing file. */
 function collectParseDiagnostics(
-  modules: Map<string, LoadedModule>,
+  modules: ReadonlyMap<string, LoadedModule>,
 ): AnalysisDiagnostic[] {
   const diagnostics: AnalysisDiagnostic[] = [];
   for (const mod of modules.values()) {
@@ -222,7 +218,11 @@ export type ImportTargetLoad =
       module: LoadedModule;
       identity: { name: string; namespace: string | null };
     }
-  | { failure: GraphLoadError };
+  | {
+      failure: GraphLoadError;
+      /** The module obtained, for a target refused once it was read. */
+      refused?: LoadedModule;
+    };
 
 /**
  * The per-import load step: the reserved-alias check, resolution, the load and
@@ -292,7 +292,7 @@ export async function loadImportTarget(
   // know the difference between the two ways an import can fail.
   const identity = importTargetIdentity(module, source);
   if ("unusable" in identity) {
-    return failure(module.owner.source, new Error(identity.unusable), identity.reason);
+    return { ...failure(module.owner.source, new Error(identity.unusable), identity.reason), refused: module };
   }
   return { resolvedUrl, module, identity };
 }
@@ -613,7 +613,8 @@ export class Loader {
   }
 
   /** Load a module and every transitively-imported library. Returns the full
-   *  LoadedGraph: `entry`, `modules` keyed by canonical source, and
+   *  LoadedGraph: `entry`, `modules` keyed by canonical source — the version of
+   *  each module the entry loads, whatever else was read in `unloaded` — and
    *  `importEdges` mapping each importing file's PascalCase aliases to their
    *  target's canonical source. */
   async loadGraph(entryUrl: string, options?: LoadOptions): Promise<LoadedGraph> {
@@ -630,13 +631,11 @@ export class Loader {
     const entry = await this.loadModule(entryUrl, options);
     const rootSource = entry.owner.source;
 
-    const modules = new Map<string, LoadedModule>();
-    modules.set(rootSource, entry);
-
     // The built-in vocabulary is read, never run or checked as a module: the
     // whole file is refused with one diagnostic, and nothing it holds is walked.
     const refusal = builtinVocabularyEntryRefusal(entry.owner);
     if (refusal) {
+      const modules = new Map([[rootSource, entry]]);
       return {
         rootSource,
         entry,
@@ -653,153 +652,23 @@ export class Loader {
         applicationSources: new Map(),
       };
     }
-    const importEdges = new Map<string, Map<string, ImportEdge>>();
-    const scopedImportEdges = new Map<string, ScopedImportEdge[]>();
-    const errors: GraphLoadError[] = [];
 
-    const queue: LoadedModule[] = [entry];
-    const visited = new Set<string>([rootSource]);
-    const loadTarget = async (url: string): Promise<LoadedModule> => {
-      const known = modules.get(url);
-      if (known) return known;
-      const target = await this.loadModule(url, options);
-      const canonical = target.owner.source;
-      if (!modules.has(canonical)) modules.set(canonical, target);
-      return modules.get(canonical)!;
-    };
-    const port = {
-      resolve: (from: string, source: string) => this.resolveImportUrl(from, source),
-      load: loadTarget,
-    };
-    const scanned = new Set<string>();
-
-    // Every module's `imports:` first, so a holder's kind resolves through its
-    // module's whole import closure; then the scoped imports of every module
-    // reached, whose targets are walked in turn, until nothing new is reached.
-    for (;;) {
-      while (queue.length > 0) {
-        const mod = queue.shift()!;
-
-        for (const file of [mod.owner, ...mod.partials]) {
-          const aliases = importEdges.get(file.source) ?? new Map<string, ImportEdge>();
-
-          for (let i = 0; i < file.manifests.length; i++) {
-            const m = file.manifests[i];
-            if (!m || m.kind !== "Telo.Import") continue;
-            // Refused by the parse (`loader-expansion-refusals.ts`): read no further.
-            if (isRefusedImport(m as unknown as Record<string, unknown>)) continue;
-            const importSource = (m as { source?: string }).source;
-            if (!importSource) continue;
-            const alias = m.metadata?.name as string | undefined;
-            if (!alias) continue;
-            // Source line of this Telo.Import doc — read from the LoadedFile's
-            // position table since `parseLoadedFile` doesn't stamp `sourceLine`
-            // onto manifest metadata. Used to pin import-resolution diagnostics
-            // to the line where the import was declared.
-            const sourceLine = file.positions[i]?.sourceLine ?? 0;
-
-            // The target is keyed by its canonical `source` — the modules-map key
-            // — so a module several imports reach is loaded once. A failure is
-            // recorded against this import, with no edge, and the rest of the
-            // graph still loads.
-            const loaded = await loadImportTarget(
-              { fromSource: file.source, source: importSource, alias, sourceLine },
-              port,
-            );
-            if ("failure" in loaded) {
-              errors.push(loaded.failure);
-              continue;
-            }
-            const { module: targetModule, identity } = loaded;
-            const targetCanonical = targetModule.owner.source;
-
-            // The identity is stamped on the edge — flattenForAnalyzer reads it
-            // from there, never re-deriving it from manifest.metadata.
-            aliases.set(alias, {
-              targetSource: targetCanonical,
-              targetRef: importSource,
-              targetModule: identity.name,
-              targetNamespace: identity.namespace,
-            });
-
-            if (!visited.has(targetCanonical)) {
-              visited.add(targetCanonical);
-              queue.push(targetModule);
-            }
-          }
-
-          if (aliases.size > 0) importEdges.set(file.source, aliases);
-        }
-      }
-
-      for (const source of [...visited]) {
-        if (scanned.has(source)) continue;
-        scanned.add(source);
-        const mod = modules.get(source);
-        if (!mod) continue;
-        for (const file of [mod.owner, ...mod.partials]) {
-          for (const site of scopedImportsOf({ modules, importEdges }, mod, file.manifests)) {
-            const sourceLine = file.positions[site.document]?.sourceLine;
-            const holder = { kind: site.holderKind, name: site.holders[0]!.name };
-            if (site.refusals.length > 0) {
-              for (const refusal of site.refusals) {
-                errors.push({
-                  url: file.source,
-                  fromSource: file.source,
-                  ...(site.alias !== undefined ? { alias: site.alias } : {}),
-                  ...(sourceLine !== undefined ? { sourceLine } : {}),
-                  reason: refusal.code === "BRANCH_POSITION_INVALID" ? "branch-position" : "repeat-outside-template",
-                  scope: { holder, path: `${scopedMemberPath(site.place)}.${refusal.place}` },
-                  error: new Error(refusal.message),
-                });
-              }
-              continue;
-            }
-            const importSource = (site.member as { source?: unknown }).source;
-            if (typeof importSource !== "string" || importSource === "" || site.alias === undefined) continue;
-            const loaded = await loadImportTarget(
-              { fromSource: file.source, source: importSource, alias: site.alias, sourceLine },
-              port,
-            );
-            if ("failure" in loaded) {
-              errors.push({
-                ...loaded.failure,
-                scope: { holder, path: scopedMemberPath(site.place) },
-              });
-              continue;
-            }
-            const targetCanonical = loaded.module.owner.source;
-            const edges = scopedImportEdges.get(file.source) ?? [];
-            edges.push({
-              targetSource: targetCanonical,
-              targetRef: importSource,
-              targetModule: loaded.identity.name,
-              targetNamespace: loaded.identity.namespace,
-              alias: site.alias,
-              holders: site.holders,
-              holderKind: site.holderKind,
-              member: site.member as unknown as Record<string, unknown>,
-              place: site.place,
-              options: site.options,
-            });
-            scopedImportEdges.set(file.source, edges);
-            if (!visited.has(targetCanonical)) {
-              visited.add(targetCanonical);
-              queue.push(loaded.module);
-            }
-          }
-        }
-      }
-      if (queue.length === 0) break;
-    }
-
-    // Collapse multiple versions of the same module identity onto one version
-    // before any consumer walks the edges: repoints losing `importEdges` in
-    // place and yields the runtime override map + hoist/conflict diagnostics.
-    const { overrides, diagnostics } = reconcileModuleVersions(modules, importEdges);
-    // Identity comes after reconciliation, over the modules the repointed edges
-    // reach; every edge then names its target by it.
-    const moduleIdentities = await assignModuleIdentities({ rootSource, modules, importEdges, scopedImportEdges, overrides });
+    const readTarget = (request: ImportRequest, read: Map<string, LoadedModule>) =>
+      loadImportTarget(request, {
+        resolve: (from, source) => this.resolveImportUrl(from, source),
+        load: async (url) => {
+          const known = read.get(url);
+          if (known) return known;
+          const target = await this.loadModule(url, options);
+          const loaded = read.get(target.owner.source) ?? target;
+          read.set(target.owner.source, loaded);
+          return loaded;
+        },
+      });
+    const { modules, importEdges, scopedImportEdges, unloaded, overrides, versionDiagnostics, errors, reported } =
+      await readModuleGraph(entry, readTarget);
+    // Every edge names its target by the identity assigned to it.
+    const moduleIdentities = await assignModuleIdentities({ rootSource, modules, overrides });
     for (const edges of [...importEdges.values(), ...scopedImportEdges.values()]) {
       for (const edge of edges.values()) {
         const identity = moduleIdentities.identityOf(edge.targetSource);
@@ -814,11 +683,12 @@ export class Loader {
       modules,
       importEdges,
       scopedImportEdges,
+      unloaded,
       overrides,
       moduleIdentities,
       migrate: options?.migrate === true,
       migrationDiagnostics: collectMigrationDiagnostics(entry),
-      versionDiagnostics: diagnostics,
+      versionDiagnostics,
       moduleFileDiagnostics: await collectLocalModuleFileDiagnostics(
         entry,
         modules,
@@ -826,7 +696,7 @@ export class Loader {
         (url) => this.sources.find((s) => s.supports(url)),
       ),
       metadataDiagnostics: metadataStampDiagnostics({ entry, modules, importEdges, scopedImportEdges }),
-      parseDiagnostics: collectParseDiagnostics(modules),
+      parseDiagnostics: collectParseDiagnostics(reported),
       errors,
       applicationSources: followApplications
         ? await this.loadApplicationSources([entry], { modules, importEdges }, options)

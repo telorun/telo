@@ -1,0 +1,10 @@
+kind: Telo.Library
+metadata: { name: Jobs }
+exports: { resources: [archive] }
+---
+# An exported instance crosses into the consumer with its scoped import stamped.
+kind: Telo.Sequence
+metadata: { name: archive }
+with:
+  - { kind: Telo.Import, metadata: { name: Common }, source: ../shared }
+steps: [{ name: ask, invoke: !ref Common.greet }]

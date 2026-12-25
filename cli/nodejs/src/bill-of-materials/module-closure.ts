@@ -160,6 +160,13 @@ export function localModuleRef(entryDir: string, manifestPath: string): string {
   return spelled.replace(/%/g, "%25").replace(/#/g, "%23");
 }
 
+/** The written ref when it names the version reached; an import repointed to a
+ *  winner carries the winner's own requested ref. */
+function writtenFor(written: string | undefined, module: LoadedModule): string {
+  const own = module.owner.requestedUrl;
+  return written !== undefined && splitIntegrity(written).base === splitIntegrity(own).base ? written : own;
+}
+
 async function pinOf(written: string | undefined, file: LoadedFile): Promise<string> {
   const pin = written ? splitIntegrity(written).integrity : undefined;
   return pin ?? `sha256-${await sha256Base64Url(new TextEncoder().encode(file.text))}`;
@@ -297,7 +304,7 @@ export async function buildApplicationClosure(options: {
     const manifestPath = local ? localPathOf(module.owner.source) : null;
     const ref = manifestPath
       ? localModuleRef(entryDir, manifestPath)
-      : await pinOf(reach.written ?? module.owner.requestedUrl, module.owner);
+      : await pinOf(writtenFor(reach.written, module), module.owner);
     const known = modules.get(ref);
     if (known) {
       if (reach.importer && !reach.importer.dependsOn.includes(ref)) reach.importer.dependsOn.push(ref);

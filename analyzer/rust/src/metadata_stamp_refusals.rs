@@ -1,40 +1,39 @@
 //! The refusal of every loader stamp an author wrote, over the loaded graph. Mirrors
-//! `metadataStampDiagnostics` in `../../nodejs/src/metadata-stamp-refusals.ts` for the
-//! top-level documents of each module's files; a nested declaration's stamp and a scoped
-//! `Telo.Import`'s have no twin: Node judges the first over every option, which is owed to
-//! 3e-19 with the choices, and this loader walks no scoped import (3b-7c).
+//! `metadataStampDiagnostics` in `../../nodejs/src/metadata-stamp-refusals.ts`: the top-level
+//! documents of each module's files and the imports they declare as scope members. Any other
+//! nested declaration's stamp has no twin: Node judges it over every option, which is owed to
+//! 3e-19 with the choices.
 
 use std::collections::{HashSet, VecDeque};
 
-use crate::loaded_types::{LoadedFile, LoadedGraph, LoadedModule};
+use crate::loaded_types::{ImportEdge, LoadedFile, LoadedGraph, LoadedModule};
 use crate::module_identity::declared_module_name;
 use crate::metadata_stamps::{metadata_stamp_message, written_metadata_stamps, METADATA_RESERVED_FIELD};
 use crate::reaching_import::{import_anchored_diagnostic, ReachingImport};
+use crate::scoped_imports::scoped_member_path;
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource, WrittenAt};
 
 /// Every stamp written in a module the entry runs: the entry's own where it is written, a
 /// dependency's at the entry's import that first reaches it — the entry's `imports:` in
-/// declaration order, each followed breadth-first through every library it reaches.
+/// declaration order, then the imports its declarations hold as scope members, each followed
+/// breadth-first through every library it reaches.
 pub fn metadata_stamp_diagnostics(graph: &LoadedGraph) -> Vec<AnalysisDiagnostic> {
     let entry = graph.entry();
-    let mut out: Vec<AnalysisDiagnostic> = entry.files().flat_map(written_stamps).collect();
+    let mut out: Vec<AnalysisDiagnostic> = entry.files().flat_map(|file| written_stamps(graph, file)).collect();
 
     let mut reached: HashSet<&str> = HashSet::from([graph.root_source.as_str()]);
     for file in entry.files() {
-        let Some(entry_imports) = graph.import_edges.get(&file.source) else { continue };
-        for (alias, edge) in entry_imports {
-            let via = ReachingImport {
-                alias: alias.clone(),
-                file_path: file.source.clone(),
-                path: format!("imports.{alias}"),
-            };
+        let imports = graph.import_edges.get(&file.source).into_iter().flatten();
+        let imports = imports.map(|(alias, edge)| (ReachingImport::entry(&file.source, alias), edge));
+        let scoped = graph.scoped_import_edges.get(&file.source).into_iter().flatten();
+        for (via, edge) in imports.chain(scoped.map(|scoped| (ReachingImport::scoped(&file.source, scoped), &scoped.edge))) {
             let mut queue = VecDeque::from([edge]);
             while let Some(next) = queue.pop_front() {
                 if !reached.insert(next.target_source.as_str()) {
                     continue;
                 }
                 let Some(module) = graph.modules.get(&next.target_source) else { continue };
-                for stamp in module.files().flat_map(written_stamps) {
+                for stamp in module.files().flat_map(|file| written_stamps(graph, file)) {
                     let written = stamp.data.as_ref().map(WrittenAt::of);
                     out.push(import_anchored_diagnostic(
                         METADATA_RESERVED_FIELD,
@@ -51,36 +50,41 @@ pub fn metadata_stamp_diagnostics(graph: &LoadedGraph) -> Vec<AnalysisDiagnostic
     out
 }
 
-/// Every stamp `file` writes on a top-level document, refused where it is written.
-fn written_stamps(file: &LoadedFile) -> Vec<AnalysisDiagnostic> {
+/// Every stamp `file` writes, refused where it is written: on each import it declares as a scope
+/// member, then on each document.
+fn written_stamps(graph: &LoadedGraph, file: &LoadedFile) -> Vec<AnalysisDiagnostic> {
+    let refusal = |document: usize, resource: DiagnosticResource, path: String, message: String| {
+        let range = file.positions.get(document).and_then(|position| position.position_index.get(&path)).copied();
+        let data =
+            DiagnosticData { resource: Some(resource), file_path: Some(file.source.clone()), path: Some(path), ..Default::default() };
+        AnalysisDiagnostic { range, ..AnalysisDiagnostic::error(METADATA_RESERVED_FIELD, message, data) }
+    };
     let mut out = Vec::new();
+    for scoped in graph.scoped_import_edges.get(&file.source).into_iter().flatten() {
+        let Some(member) = scoped.member_in(file) else { continue };
+        for field in written_metadata_stamps(member) {
+            let path = format!("{}.metadata.{field}", scoped_member_path(&scoped.place));
+            out.push(refusal(scoped.document, scoped.holder(), path, metadata_stamp_message(member, field)));
+        }
+    }
     for (index, manifest) in file.manifests.iter().enumerate() {
         let Some(manifest) = manifest else { continue };
         for field in written_metadata_stamps(manifest) {
-            let path = format!("metadata.{field}");
-            let range = file.positions.get(index).and_then(|position| position.position_index.get(&path)).copied();
-            let mut diagnostic = AnalysisDiagnostic::error(
-                METADATA_RESERVED_FIELD,
-                metadata_stamp_message(manifest, field),
-                DiagnosticData {
-                    resource: Some(DiagnosticResource {
-                        kind: kind_of(manifest).unwrap_or("undefined").to_string(),
-                        name: name_of(manifest).unwrap_or_default().to_string(),
-                    }),
-                    file_path: Some(file.source.clone()),
-                    path: Some(path),
-                    ..Default::default()
-                },
-            );
-            diagnostic.range = range;
-            out.push(diagnostic);
+            let resource = DiagnosticResource {
+                kind: kind_of(manifest).unwrap_or("undefined").to_string(),
+                name: name_of(manifest).unwrap_or_default().to_string(),
+            };
+            out.push(refusal(index, resource, format!("metadata.{field}"), metadata_stamp_message(manifest, field)));
         }
     }
     out
 }
 
-fn edges_of<'g>(graph: &'g LoadedGraph, module: &LoadedModule) -> Vec<&'g crate::loaded_types::ImportEdge> {
-    module.files().filter_map(|file| graph.import_edges.get(&file.source)).flat_map(|aliases| aliases.values()).collect()
+fn edges_of<'g>(graph: &'g LoadedGraph, module: &'g LoadedModule) -> impl Iterator<Item = &'g ImportEdge> {
+    module.files().flat_map(|file| {
+        let imports = graph.import_edges.get(&file.source).into_iter().flat_map(|aliases| aliases.values());
+        imports.chain(graph.scoped_import_edges.get(&file.source).into_iter().flatten().map(|scoped| &scoped.edge))
+    })
 }
 
 #[cfg(test)]
@@ -134,6 +138,21 @@ mod tests {
         assert_eq!(data.path.as_deref(), Some("metadata.module"));
         let range = found[0].range.expect("range");
         assert_eq!((range.start.line, range.start.character), (4, 35));
+    }
+
+    #[test]
+    fn refuses_a_scoped_import_s_stamp_at_the_member_and_a_dependency_s_reached_through_it() {
+        let found = stamps(&[
+            (
+                "/app/telo.yaml",
+                "kind: Telo.Application\nmetadata: { name: App }\n---\nkind: Telo.Sequence\nmetadata: { name: job }\nsteps: []\nwith: [{ kind: Telo.Import, metadata: { name: Lib, resolvedModule: Elsewhere }, source: ../lib }]\n",
+            ),
+            ("/lib/telo.yaml", STAMPED_LIBRARY),
+        ]);
+        let holder = Some(DiagnosticResource { kind: "Telo.Sequence".into(), name: "job".into() });
+        let places: Vec<_> = found.iter().filter_map(|d| d.data.as_ref()).map(|data| (data.resource.clone(), data.path.as_deref())).collect();
+        assert_eq!(places, [(holder.clone(), Some("with[0].metadata.resolvedModule")), (holder, Some("with[0]"))]);
+        assert_eq!(found[1].message, format!("Imported library 'StampLib', reached through import 'Lib': {STAMP}"));
     }
 
     #[test]

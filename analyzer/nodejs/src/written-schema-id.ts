@@ -95,22 +95,20 @@ export function standaloneWrittenModule(identity: string, name: string): Written
 
 const graphs = new WeakMap<object, LoadedWrittenModules>();
 
-/** What the rule reads of a loaded graph, over its module identities and the
- *  import edges version reconciliation repointed. */
+/** What the rule reads of a loaded graph, over its module identities and its
+ *  import edges. */
 export function loadedWrittenModules(graph: WrittenModuleSource): LoadedWrittenModules {
   const known = graphs.get(graph.modules);
   if (known) return known;
   const identities =
     graph.moduleIdentities ?? (graph.rootSource !== undefined ? moduleIdentitiesOf(graph as ModuleIdentityGraph) : undefined);
-  const overrides = graph.overrides ?? new Map<string, string>();
   const keyOf = (source: string): string | undefined =>
-    identities ? identities.identityOf(source) : graph.modules.has(source) ? (overrides.get(source) ?? source) : undefined;
+    identities ? identities.identityOf(source) : graph.modules.has(source) ? source : undefined;
   const names = new Map<string, string>();
   const sources = new Map<string, string>();
   const byName = new Map<string, string[]>();
   const imports = new Map<string, string[]>();
   for (const [source, mod] of graph.modules) {
-    if (overrides.has(source)) continue;
     const key = keyOf(source);
     const name = declaredModuleName(mod);
     if (key === undefined || name === undefined || names.has(key)) continue;

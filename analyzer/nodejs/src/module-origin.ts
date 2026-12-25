@@ -20,10 +20,8 @@ import { isOciRef } from "./sources/oci-ref.js";
 export type ModuleOrigin = "editable" | "artifact";
 
 /**
- * The origin of every module the entry reaches, keyed by the module's owner
- * source — the entry included, as `editable`. The walk follows the graph's
- * import edges, which version reconciliation repointed at their winner, so a
- * replaced version is absent.
+ * The origin of every loaded module, keyed by the module's owner source — the
+ * entry included, as `editable`.
  */
 export function moduleOrigins(graph: LoadedGraph): Map<string, ModuleOrigin> {
   const origins = new Map<string, ModuleOrigin>([[graph.rootSource, "editable"]]);
@@ -38,23 +36,54 @@ export function moduleOrigins(graph: LoadedGraph): Map<string, ModuleOrigin> {
       editable.push(edge.targetSource);
     }
   }
-  for (const source of reachedModuleSources(graph, graph.rootSource)) {
+  for (const source of graph.modules.keys()) {
     if (!origins.has(source)) origins.set(source, "artifact");
   }
   return origins;
 }
 
-/** The owner source of every module reached from `from` through import edges,
- *  `from` included. */
-export function reachedModuleSources(graph: LoadedGraph, from: string): Set<string> {
+/** The modules of a graph and the edges between them. */
+export type ModuleEdges = Pick<LoadedGraph, "modules" | "importEdges" | "scopedImportEdges">;
+
+/**
+ * The one walk over a graph's import edges, in the order a load follows them:
+ * every module's `imports:` first, then the scoped imports of every module
+ * reached, whose targets are walked in turn. Each step names a module and which
+ * of its edges are followed next; every module reached, `from` included, has one
+ * step of each.
+ */
+export function* moduleWalk(graph: ModuleEdges, from: string): Generator<{ source: string; edges: "imports" | "scoped" }> {
   const reached = new Set<string>([from]);
-  const queue = [from];
-  for (let source = queue.shift(); source !== undefined; source = queue.shift()) {
-    for (const edge of edgesFrom(graph, source)) {
-      if (reached.has(edge.targetSource) || !graph.modules.has(edge.targetSource)) continue;
-      reached.add(edge.targetSource);
-      queue.push(edge.targetSource);
+  let pending = [from];
+  const follow = (edges: Iterable<{ targetSource: string }>): void => {
+    for (const { targetSource } of edges) {
+      if (reached.has(targetSource) || !graph.modules.has(targetSource)) continue;
+      reached.add(targetSource);
+      pending.push(targetSource);
+    }
+  };
+  const filesOf = (source: string): string[] => {
+    const mod = graph.modules.get(source);
+    return mod ? [mod.owner, ...mod.partials].map((file) => file.source) : [];
+  };
+  while (pending.length > 0) {
+    for (const source of pending) {
+      yield { source, edges: "imports" };
+      for (const file of filesOf(source)) follow(graph.importEdges.get(file)?.values() ?? []);
+    }
+    const imported = pending;
+    pending = [];
+    for (const source of imported) {
+      yield { source, edges: "scoped" };
+      for (const file of filesOf(source)) follow(graph.scopedImportEdges?.get(file) ?? []);
     }
   }
+}
+
+/** The owner source of every module reached from `from`, itself included, in the
+ *  order a load reaches them. */
+export function reachedModuleSources(graph: ModuleEdges, from: string): Set<string> {
+  const reached = new Set<string>();
+  for (const { source } of moduleWalk(graph, from)) reached.add(source);
   return reached;
 }

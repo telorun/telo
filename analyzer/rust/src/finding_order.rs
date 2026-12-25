@@ -26,8 +26,8 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 
 use crate::diagnostic_location::{find_positions, resolve_range};
+use crate::flatten_for_analyzer::flattened_library_sources;
 use crate::loaded_types::{LoadedFile, LoadedGraph};
-use crate::module_origin::reached_module_sources;
 use crate::system_kinds::is_module_document;
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, ResourceManifest};
 
@@ -108,8 +108,7 @@ impl<'g> FindingOrder<'g> {
         for file in graph.entry().files().filter(|file| file.documents().next().is_some()) {
             rank(file);
         }
-        for source in reached_module_sources(graph, &graph.root_source).iter().skip(1) {
-            let module = &graph.modules[source.as_str()];
+        for module in flattened_library_sources(graph).into_iter().filter_map(|source| graph.modules.get(source)) {
             let exported = exported_names(module.owner.module_document());
             for file in module.files().filter(|file| forwards_a_document(file, &exported)) {
                 rank(file);

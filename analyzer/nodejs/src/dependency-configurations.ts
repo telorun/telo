@@ -22,13 +22,11 @@ import type { AnalysisDiagnostic } from "./types.js";
 /** One import of a library, as the declaring file holds it. */
 type ImportDocument = Record<string, unknown>;
 
-/** Every import reaching the library at `librarySource`, from every module the
- *  entry reaches: its `imports:` entries and its scope members. */
-export function importsOfLibrary(graph: LoadedGraph, reached: Iterable<string>, librarySource: string): ImportDocument[] {
+/** Every import reaching the library at `librarySource`, from every module
+ *  `graph` loads: its `imports:` entries and its scope members. */
+export function importsOfLibrary(graph: LoadedGraph, librarySource: string): ImportDocument[] {
   const out: ImportDocument[] = [];
-  for (const source of reached) {
-    const mod = graph.modules.get(source);
-    if (!mod) continue;
+  for (const [source, mod] of graph.modules) {
     for (const edge of edgesFrom(graph, source)) {
       if (edge.targetSource !== librarySource) continue;
       if ("member" in edge) {

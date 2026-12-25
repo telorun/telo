@@ -21,7 +21,7 @@ use sha2::{Digest, Sha256};
 use telo_analyzer::sources::integrity::{split_integrity, verify_integrity};
 use telo_analyzer::sources::oci_ref::{is_digest_spelled_tag, parse_oci_ref};
 use telo_analyzer::sources::source_failure::{file_source_failure, file_url};
-use telo_analyzer::{LoadError, LoadedGraph, ManifestSource, ReadManifest, DEFAULT_MANIFEST_FILENAME};
+use telo_analyzer::{modules_read, LoadError, LoadedGraph, ManifestSource, ReadManifest, DEFAULT_MANIFEST_FILENAME};
 
 use crate::cache_entries::publish_cache_file;
 use crate::cache_path_segment::encode_cache_path_segment;
@@ -337,7 +337,7 @@ pub fn write_manifest_cache(
     let mut written = Vec::new();
     let mut seen = HashSet::new();
     let mut index = BTreeMap::new();
-    for module in graph.modules.values() {
+    for (_, module) in modules_read(graph) {
         let owner = &module.owner;
         let by_bytes = cache_coords(&owner.source).is_some_and(|coords| coords.version.is_none());
         let owner_skipped = owner.source == graph.root_source && !is_oci_entry(&owner.source);

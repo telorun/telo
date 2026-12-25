@@ -5,8 +5,8 @@
 //! and [`module_manifest_values`] writes them onto a copy of each, the kind-only stand-ins of the
 //! module document's `resources:` and `needs:` entries after them, which flatten reads. Node's
 //! copies carry `metadata.sourceLine` too; here a document's position stays in the loaded file.
-//! Of `ModuleDocuments` / `collectModuleDocuments`, [`loaded_libraries`] is each library with
-//! `reached` read already; the exported names are read by nothing here yet.
+//! Of `ModuleDocuments` / `collectModuleDocuments`, [`loaded_libraries`] is each library with its
+//! documents; the exported names are read by nothing here yet.
 
 use serde_json::{Map, Value};
 
@@ -16,7 +16,6 @@ use crate::resource_input::injected_declarations;
 use crate::loaded_types::{LoadedFile, LoadedGraph, LoadedModule};
 use crate::loader_expansion_refusals::is_refused_import;
 use crate::module_identity::module_identity_of;
-use crate::module_origin::reached_module_sources;
 use crate::system_kinds::is_module_document;
 use crate::types::{kind_of, name_of};
 
@@ -33,26 +32,14 @@ impl<'g> LoadedLibrary<'g> {
     }
 }
 
-/// Every library the entry's import edges reach, in the order loaded. Never one version
-/// reconciliation replaced: its identity is the winner's, whose documents the application runs.
+/// Every library the graph loads, in the order loaded.
 pub fn loaded_libraries(graph: &LoadedGraph) -> Vec<LoadedLibrary<'_>> {
-    libraries(graph, true)
-}
-
-fn libraries(graph: &LoadedGraph, loaded: bool) -> Vec<LoadedLibrary<'_>> {
-    let reached = reached_module_sources(graph, &graph.root_source);
     graph
         .modules
         .iter()
-        .filter(|(source, _)| **source != graph.root_source && reached.contains(source.as_str()) == loaded)
+        .filter(|(source, _)| **source != graph.root_source)
         .filter_map(|(source, module)| Some(LoadedLibrary { identity: module_identity_of(graph, source)?, module }))
         .collect()
-}
-
-/// Every library of the graph the application does not load, under the identity it shares with the
-/// one it does: a version reconciliation replaced, and what only such a version reaches.
-pub fn replaced_libraries(graph: &LoadedGraph) -> Vec<LoadedLibrary<'_>> {
-    libraries(graph, false)
 }
 
 /// A document of a module, with the stamps flatten gives it.

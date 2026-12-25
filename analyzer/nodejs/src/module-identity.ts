@@ -2,9 +2,8 @@
  * A loaded module's identity: what every table keyed by a module holds it
  * under, carried by `metadata.module`, an import's `metadata.resolvedModule` and
  * an import edge's `targetModule`. It comes from the canonical source of the
- * module's main file — the key the load graph holds it under once version
- * reconciliation repointed the import edges — and is spelled as the module's
- * `metadata.name` when no other module holds that name, else
+ * module's main file — the key the load graph holds it under — and is spelled
+ * as the module's `metadata.name` when no other module holds that name, else
  * `<name>-<first 12 lowercase hex of SHA-256 of the portable spelling of the
  * canonical source>`: a `file:` source as its URL path relative to the
  * directory of the entry's canonical source, segment by segment on the URL
@@ -16,14 +15,16 @@
  * every machine.
  *
  * The bare name goes to the first claimant: the entry module, then every other
- * module the repointed edges reach in code-unit order of canonical source, then
- * any module a host reads after the load ({@link ModuleIdentities.claim}). A
- * module's name, which every printed surface shows, is read from the record
- * ({@link ModuleIdentities.nameOf}), never by stripping the suffix.
+ * module the application loads in code-unit order of canonical source, then any
+ * module a host reads after the load ({@link ModuleIdentities.claim}); a module
+ * read and not loaded claims none, a replaced version answering as the one
+ * loaded instead. A module's name, which every printed surface shows, is read
+ * from the record ({@link ModuleIdentities.nameOf}), never by stripping the
+ * suffix.
  *
  * Browser-safe.
  */
-import type { ImportEdge, LoadedGraph, LoadedModule, ScopedImportEdge } from "./loaded-types.js";
+import type { LoadedGraph, LoadedModule } from "./loaded-types.js";
 import { isModuleKind } from "./module-kinds.js";
 
 /**
@@ -169,7 +170,7 @@ export class ModuleIdentities {
 }
 
 /** What identity assignment reads of a graph. */
-export type ModuleIdentityGraph = Pick<LoadedGraph, "rootSource" | "modules" | "importEdges" | "scopedImportEdges" | "overrides">;
+export type ModuleIdentityGraph = Pick<LoadedGraph, "rootSource" | "modules" | "overrides">;
 
 /** A module's written `metadata.name`, when its main file declares one. */
 export function declaredModuleName(mod: LoadedModule): string | undefined {
@@ -178,28 +179,11 @@ export function declaredModuleName(mod: LoadedModule): string | undefined {
   return typeof name === "string" && name !== "" ? name : undefined;
 }
 
-/** Every module `graph` holds, in claim order: the entry, every module the
- *  repointed edges reach by code-unit order of source, then the rest — a
- *  reconciled loser never among them. */
-function claimants(graph: ModuleIdentityGraph, overrides: ReadonlyMap<string, string>): string[] {
-  const reached = new Set<string>();
-  const walk = (source: string): void => {
-    const mod = graph.modules.get(source);
-    if (!mod || reached.has(source)) return;
-    reached.add(source);
-    for (const file of [mod.owner, ...mod.partials]) {
-      const edges: ImportEdge[] = [
-        ...(graph.importEdges.get(file.source)?.values() ?? []),
-        ...((graph.scopedImportEdges?.get(file.source) ?? []) as ScopedImportEdge[]),
-      ];
-      for (const edge of edges) walk(overrides.get(edge.targetSource) ?? edge.targetSource);
-    }
-  };
-  walk(graph.rootSource);
-  const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-  const rest = [...graph.modules.keys()].filter((s) => !reached.has(s) && !overrides.has(s));
-  reached.delete(graph.rootSource);
-  return [graph.rootSource, ...[...reached].sort(byCodeUnit), ...rest.sort(byCodeUnit)];
+/** Every module `graph` holds, in claim order: the entry, then the rest by
+ *  code-unit order of source. */
+function claimants(graph: ModuleIdentityGraph): string[] {
+  const rest = [...graph.modules.keys()].filter((source) => source !== graph.rootSource);
+  return [graph.rootSource, ...rest.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))];
 }
 
 /** Every name two modules of `graph` declare. */
@@ -220,7 +204,7 @@ function assign(graph: ModuleIdentityGraph, digestOf: (source: string) => string
   // A graph built by hand may carry no reconciliation.
   const overrides = graph.overrides ?? new Map<string, string>();
   const identities = new ModuleIdentities(graph.rootSource, overrides);
-  for (const source of claimants(graph, overrides)) {
+  for (const source of claimants(graph)) {
     const name = declaredModuleName(graph.modules.get(source)!);
     if (name !== undefined) identities.claimWith(source, name, digestOf(source));
   }
@@ -230,7 +214,7 @@ function assign(graph: ModuleIdentityGraph, digestOf: (source: string) => string
 /** The loader's assignment: every module of a freshly loaded graph claims, in
  *  claim order, each source sharing a name with another digested first. */
 export async function assignModuleIdentities(graph: ModuleIdentityGraph): Promise<ModuleIdentities> {
-  const order = claimants(graph, graph.overrides ?? new Map<string, string>());
+  const order = claimants(graph);
   const shared = sharedNames(graph, order);
   const digests = new Map<string, string>();
   for (const source of order) {
@@ -251,7 +235,7 @@ export async function assignModuleIdentities(graph: ModuleIdentityGraph): Promis
 export async function claimModuleIdentities(graph: LoadedGraph, into: ModuleIdentities): Promise<void> {
   const overrides = graph.overrides ?? new Map<string, string>();
   const record = into.through(overrides);
-  for (const source of claimants(graph, overrides)) {
+  for (const source of claimants(graph)) {
     const name = declaredModuleName(graph.modules.get(source)!);
     if (name !== undefined) await record.claim(source, name);
   }

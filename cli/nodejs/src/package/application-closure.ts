@@ -1,4 +1,11 @@
-import { moduleOrigins, type LoadedGraph, type LoadedModule, type Loader } from "@telorun/analyzer";
+import {
+  ModuleIdentities,
+  claimModuleIdentities,
+  moduleOrigins,
+  type LoadedGraph,
+  type LoadedModule,
+  type Loader,
+} from "@telorun/analyzer";
 import { isRemoteEntry } from "@telorun/kernel";
 import { fileURLToPath } from "node:url";
 
@@ -10,7 +17,8 @@ export function localPathOf(source: string | undefined): string | null {
 }
 
 export interface ApplicationClosure {
-  /** The entry's graph with every child application's modules merged in. */
+  /** Every application's graph as one: what any of them loads, and as `unloaded`
+   *  what was read and none does. */
   readonly graph: LoadedGraph;
   /** The entry's own graph. */
   readonly entry: LoadedGraph;
@@ -74,13 +82,6 @@ export async function loadChildApplications(
   label: string,
 ): Promise<ApplicationClosure> {
   refuseLoadErrors(entryGraph, label);
-  const merged: LoadedGraph = {
-    ...entryGraph,
-    modules: new Map(entryGraph.modules),
-    importEdges: new Map(entryGraph.importEdges),
-    scopedImportEdges: new Map(entryGraph.scopedImportEdges ?? []),
-    overrides: new Map(entryGraph.overrides),
-  };
   const seen = new Set<string>([entryGraph.rootSource]);
   const children: LoadedGraph[] = [];
   const queue: LoadedGraph[] = [entryGraph];
@@ -102,14 +103,56 @@ export async function loadChildApplications(
         refuseLoadErrors(child, `the child application '${source}'`);
         children.push(child);
         queue.push(child);
-        for (const [key, module] of child.modules) if (!merged.modules.has(key)) merged.modules.set(key, module);
-        for (const [key, edges] of child.importEdges) if (!merged.importEdges.has(key)) merged.importEdges.set(key, edges);
-        for (const [key, edges] of child.scopedImportEdges ?? []) {
-          if (!merged.scopedImportEdges!.has(key)) merged.scopedImportEdges!.set(key, edges);
-        }
-        for (const [key, target] of child.overrides) if (!merged.overrides.has(key)) merged.overrides.set(key, target);
       }
     }
   }
-  return { graph: merged, entry: entryGraph, children };
+  return { graph: await unionOf(entryGraph, children), entry: entryGraph, children };
+}
+
+/**
+ * The applications' graphs as one. A version one application replaced and another
+ * loads is loaded, so it is neither unloaded nor overridden here; and since two
+ * versions of one module may then stand side by side, the union names its modules
+ * itself instead of reading the entry's record.
+ */
+async function unionOf(entry: LoadedGraph, children: readonly LoadedGraph[]): Promise<LoadedGraph> {
+  const applications = [entry, ...children];
+  const modules = firstOfEach(applications.map((graph) => graph.modules));
+  const loadedFiles = new Set([...modules.values()].flatMap(({ owner, partials }) => [owner, ...partials].map((file) => file.source)));
+  const unloaded = applications.flatMap((graph) => graph.unloaded ?? []);
+  const isUnloaded = (source: string): boolean => !modules.has(source);
+  const isUnloadedFile = (file: string): boolean => !loadedFiles.has(file);
+  const union: LoadedGraph = {
+    ...entry,
+    modules,
+    importEdges: copiedEdges(firstOfEach(applications.map((graph) => graph.importEdges))),
+    scopedImportEdges: copiedScopedEdges(firstOfEach(applications.map((graph) => graph.scopedImportEdges ?? new Map()))),
+    unloaded: {
+      modules: firstOfEach(unloaded.map((each) => each.modules), isUnloaded),
+      importEdges: firstOfEach(unloaded.map((each) => each.importEdges), isUnloadedFile),
+      scopedImportEdges: firstOfEach(unloaded.map((each) => each.scopedImportEdges), isUnloadedFile),
+    },
+    overrides: firstOfEach(applications.map((graph) => graph.overrides), isUnloaded),
+  };
+  await claimModuleIdentities(union, new ModuleIdentities(union.rootSource));
+  return union;
+}
+
+/** Every entry of `maps` whose key is kept, the first map holding a key answering for it. */
+function firstOfEach<V>(maps: Iterable<ReadonlyMap<string, V>>, keep: (key: string) => boolean = () => true): Map<string, V> {
+  const first = new Map<string, V>();
+  for (const map of maps) for (const [key, value] of map) if (keep(key) && !first.has(key)) first.set(key, value);
+  return first;
+}
+
+type ImportEdges = LoadedGraph["importEdges"];
+type ScopedImportEdges = NonNullable<LoadedGraph["scopedImportEdges"]>;
+
+/** Claiming identities stamps each edge, which its own application's graph keeps as it is. */
+function copiedEdges(byFile: ImportEdges): ImportEdges {
+  return new Map([...byFile].map(([file, edges]) => [file, new Map([...edges].map(([alias, edge]) => [alias, { ...edge }]))]));
+}
+
+function copiedScopedEdges(byFile: ScopedImportEdges): ScopedImportEdges {
+  return new Map([...byFile].map(([file, edges]) => [file, edges.map((edge) => ({ ...edge }))]));
 }

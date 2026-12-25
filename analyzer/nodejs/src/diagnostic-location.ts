@@ -1,5 +1,6 @@
 import { expansionTagLabel } from "@telorun/templating";
 import type { LoadedGraph } from "./loaded-types.js";
+import { modulesRead } from "./modules-read.js";
 import { concretePathOf, parseConcretePath } from "@telorun/sdk";
 import type { FilePositions } from "./position-metadata.js";
 import type { AnalysisDiagnostic, PositionIndex, Range } from "./types.js";
@@ -52,7 +53,7 @@ function findByResource(
   name: string,
   inFile?: string,
 ): DiagnosticPositions | undefined {
-  for (const mod of graph.modules.values()) {
+  for (const mod of modulesRead(graph).values()) {
     for (const file of [mod.owner, ...mod.partials]) {
       if (inFile !== undefined && file.source !== inFile) continue;
       for (let i = 0; i < file.manifests.length; i++) {
@@ -74,7 +75,7 @@ function findByResource(
 }
 
 function findByFile(graph: LoadedGraph, filePath: string): DiagnosticPositions | undefined {
-  for (const mod of graph.modules.values()) {
+  for (const mod of modulesRead(graph).values()) {
     for (const file of [mod.owner, ...mod.partials]) {
       if (file.source === filePath) {
         const pos = file.positions[0];
@@ -89,11 +90,11 @@ function findByFile(graph: LoadedGraph, filePath: string): DiagnosticPositions |
   return undefined;
 }
 
-/** Every loaded file's documents and position tables, in the loader's walk. */
+/** The documents and position tables of every file read, the loaded ones first. */
 export function collectFilePositions(graph: LoadedGraph): FilePositions[] {
   const out: FilePositions[] = [];
   const seen = new Set<string>();
-  for (const mod of graph.modules.values()) {
+  for (const mod of modulesRead(graph).values()) {
     for (const file of [mod.owner, ...mod.partials]) {
       if (seen.has(file.source)) continue;
       seen.add(file.source);

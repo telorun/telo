@@ -1,6 +1,11 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { afterAll, expect, it } from "vitest";
 import { FIXTURES, HarnessHost, canonical } from "./harness.js";
+
+const root = mkdtempSync(join(tmpdir(), "telo-engine-requirements-"));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 // A host routes an owner's documents to one engine and picks that engine's
 // version from these intervals, comparing plain versions only — so the owner,
@@ -78,4 +83,32 @@ it("reports a dependency's load range narrowed by its own restriction, and gates
   await host.published(owner);
   const codes = [...host.diagnostics().values()].flat().map((d) => d.code);
   expect(codes).toContain("MODULE_REQUIRES_OLDER_RUNTIME");
+});
+
+it("reports no range of a module only a replaced version imports", async () => {
+  const registry = "oci://registry.example.test/acme";
+  const library = (name: string, version: string, rest = "") =>
+    `kind: Telo.Library\nmetadata: { name: ${name}, version: ${version} }\n${rest}`;
+  const host = new HarnessHost({
+    remote: {
+      [`${registry}/base@1.1.0`]: library("Base", "1.1.0", 'requires: { telo: ">=0.2.0" }\n'),
+      [`${registry}/base@1.0.0`]: library("Base", "1.0.0", `imports: { Helper: "${registry}/helper@1.0.0" }\n`),
+      [`${registry}/helper@1.0.0`]: library("Helper", "1.0.0", 'requires: { telo: ">=999.0.0" }\n'),
+    },
+  });
+  await host.start();
+  const owner = join(root, "telo.yaml");
+  writeFileSync(
+    owner,
+    `kind: Telo.Application\nmetadata: { name: App, version: 1.0.0 }\nimports:\n  Base: ${registry}/base@1.1.0\n  Older: ${registry}/base@1.0.0\n`,
+  );
+  host.open(owner);
+  await host.until(
+    () => host.notifications.some((n) => n.method === "telo/requirements"),
+    "telo/requirements",
+  );
+  const params = host.notifications.find((n) => n.method === "telo/requirements")!.params;
+  expect(params.ranges.map((range: { text: string }) => range.text)).toEqual([">=0.2.0"]);
+  await host.published(owner);
+  expect(host.diagnostics().get(owner)).toEqual([]);
 });

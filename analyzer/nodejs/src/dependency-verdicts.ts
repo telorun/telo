@@ -137,8 +137,7 @@ export interface DependencyAnalysis {
 }
 
 /**
- * Judge every library `graph` loads — one per module the entry reaches through
- * its reconciled import edges, the entry itself excluded — and report each
+ * Judge every library `graph` loads, the entry itself excluded, and report each
  * verdict by the library's origin.
  */
 export async function analyzeDependencies(
@@ -146,8 +145,7 @@ export async function analyzeDependencies(
   options: DependencyAnalysisOptions = {},
 ): Promise<DependencyAnalysis> {
   const origins = moduleOrigins(graph);
-  const reached = [...reachedModuleSources(graph, graph.rootSource)];
-  const libraries = reached.filter((source) => source !== graph.rootSource && libraryDocumentOf(graph, source));
+  const libraries = [...graph.modules.keys()].filter((source) => source !== graph.rootSource && libraryDocumentOf(graph, source));
   if (libraries.length === 0) return { diagnostics: [], verdicts: [] };
 
   const entryManifests = options.entryManifests ?? flattenForAnalyzer(graph);
@@ -173,7 +171,7 @@ export async function analyzeDependencies(
     // The reach is keyed by identity; the verdict, kept across graphs, names the library.
     const reachedThrough = reach.of(moduleIdentitiesOf(graph).identityOf(source) ?? verdict.module);
     const libraryDoc = libraryDocumentOf(graph, source);
-    const imports = importsOfLibrary(graph, reached, source);
+    const imports = importsOfLibrary(graph, source);
     const diagnostics: AnalysisDiagnostic[] = [];
     for (const d of verdict.diagnostics) {
       if (!reachableByImports(d, libraryDoc, imports)) continue;

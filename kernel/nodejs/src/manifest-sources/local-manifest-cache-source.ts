@@ -2,6 +2,7 @@ import {
   DEFAULT_MANIFEST_FILENAME,
   fileSourceFailure,
   manifestCacheKey,
+  modulesRead,
   splitIntegrity,
   verifyIntegrity,
   type LoadedGraph,
@@ -324,8 +325,9 @@ export function moduleHomeForCanonical(
 }
 
 /**
- * Persist every manifest file reachable from `graph` (owners + partials) to
- * the manifest cache, except a local entry manifest itself and any file:// or
+ * Persist every manifest file the load of `graph` read (owners + partials) to
+ * the manifest cache — the versions it did not load included, or an offline
+ * load could not choose the same ones — except a local entry manifest itself and any file:// or
  * memory:// sources (already on disk or transient). An `oci://` entry is kept.
  *
  * Every copy is a content entry, published whole by rename and never changed
@@ -350,7 +352,7 @@ export async function writeManifestCache(
   const transports = defaultTransportRegistry();
   const index = new Map<string, string>();
 
-  for (const [, module] of graph.modules) {
+  for (const [, module] of modulesRead(graph)) {
     const owner = module.owner;
     const ownerCoords = transports.cacheCoords(owner.source);
     const byBytes = ownerCoords !== null && ownerCoords.version === undefined;

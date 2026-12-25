@@ -11,7 +11,6 @@ import type { ModuleDocuments } from "./module-documents.js";
 import { instancesOf, moduleInstanceTreeOfSet } from "./module-instance-tree.js";
 import { isModuleKind } from "./module-kinds.js";
 import { normalizeInlineResources } from "./normalize-inline-resources.js";
-import { importReach } from "./reaching-import.js";
 import type { CoReferrerCall } from "./ref-slot.js";
 import { pointerToPath } from "./resource-rule.js";
 import { importPathOf } from "./scoped-name-resolver.js";
@@ -218,7 +217,7 @@ export function coReferrerStandIns(
   scope: StandInScope,
 ): ResourceManifest[] {
   if (libraries.length === 0) return [];
-  const { tree, rootModules } = moduleInstanceTreeOfSet(set);
+  const { tree } = moduleInstanceTreeOfSet(set);
   const instancePaths = new Map<string, (readonly string[])[]>();
   for (const instance of instancesOf(tree)) {
     if (instance.importer === undefined) continue;
@@ -235,12 +234,11 @@ export function coReferrerStandIns(
     const paths = present.get(key) ?? present.set(key, new Set()).get(key)!;
     paths.add(importPathOf(m)?.join("/") ?? "");
   }
-  const loads = importReach(set, rootModules);
   const seen = new Set<string>();
   const out: ResourceManifest[] = [];
   for (const docs of libraries) {
     const paths = instancePaths.get(docs.module);
-    if (!paths || seen.has(docs.module) || !loads.loads(docs)) continue;
+    if (!paths || seen.has(docs.module)) continue;
     seen.add(docs.module);
     const { forwarded } = libraryCoReferrerReading(docs, scope);
     if (forwarded.length === 0) continue;

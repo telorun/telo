@@ -6,7 +6,7 @@
 //! What this build cannot read is held back here as in the entry assembly: a finding of a
 //! library in a file one of the entry's host refusals holds back is dropped with the rest.
 
-use crate::analyzer::analyze;
+use crate::analyzer::{analysis, Analysis};
 use crate::dependency_verdicts::{
     analyze_dependencies, without_covered_artifact_warnings, without_covered_dependency_findings, DependencyAnalysis,
     DependencyAnalysisOptions,
@@ -33,14 +33,15 @@ pub struct GraphAnalysis<'g> {
 /// Analyze `graph` as `telo check` does: the entry, then every library it loads by that
 /// library's own verdict.
 pub fn analyze_loaded_graph<'g>(graph: &'g LoadedGraph, options: &DependencyAnalysisOptions) -> GraphAnalysis<'g> {
-    let analysis = analyze(graph);
+    let Analysis { diagnostics: analysis, held_re_reports, .. } = analysis(graph);
     let dependencies = analyze_dependencies(graph, options);
     let assembled = assemble_entry_diagnostics(graph, analysis);
     let entry = without_covered_dependency_findings(&assembled.diagnostics, &dependencies);
+    let coverers: Vec<AnalysisDiagnostic> = entry.iter().chain(&held_re_reports).cloned().collect();
     let libraries = without_held_files(
         graph,
         &assembled.host_refusals,
-        without_covered_artifact_warnings(&dependencies, &entry),
+        without_covered_artifact_warnings(&dependencies, &coverers),
     );
     let diagnostics = union_diagnostics(&[&entry, &libraries]);
     let errors = diagnostics.iter().filter(|d| d.severity == Some(DiagnosticSeverity::Error)).cloned().collect();

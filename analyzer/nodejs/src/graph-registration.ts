@@ -85,7 +85,7 @@ function stampListenPortInputs(
   if (!registry._context().definitions) return;
   const documents = new Map<string, readonly ResourceManifest[]>();
   for (const library of moduleDocuments) {
-    if (library.reached !== false && !documents.has(library.module)) documents.set(library.module, library.manifests);
+    if (!documents.has(library.module)) documents.set(library.module, library.manifests);
   }
   const scopedTargets = new Map<object, string>();
   for (const edges of graph.scopedImportEdges?.values() ?? []) {

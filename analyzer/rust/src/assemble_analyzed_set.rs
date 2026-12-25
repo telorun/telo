@@ -257,8 +257,6 @@ fn lifted_at(why: &HolderUnread) -> u8 {
         HolderUnread::ValueBranch(why) | HolderUnread::Reach(ReachUnread::SynthesizedKind(why)) => synthesized_lifted_at(*why),
         HolderUnread::Reach(ReachUnread::Shape(Unread::KeyedTranslations)) => 3,
         HolderUnread::Reach(ReachUnread::Shape(Unread::EntryExpansion | Unread::LibraryExpansion)) => 4,
-        // Owned by no later slice.
-        HolderUnread::Reach(ReachUnread::Shape(Unread::ReplacedVersion)) => 6,
         HolderUnread::Reach(ReachUnread::Shape(Unread::HolderReach(why))) => lifted_at(why),
     }
 }

@@ -27,8 +27,7 @@ export interface LibraryBrowserExportsInput {
  * library's own `exports.browser` — and reported at the entry's `imports:` entry
  * through which the library is first reached: the kernel refuses the consumer's
  * run all the same, and the library's file is not a line the consumer can
- * change. Only the version of a library the application loads is judged, and
- * each finding is reported once however many imports reach it.
+ * change. Each finding is reported once however many imports reach it.
  *
  * Browser-safe.
  */
@@ -36,7 +35,7 @@ export function validateLibraryBrowserExports(input: LibraryBrowserExportsInput)
   const out: AnalysisDiagnostic[] = [];
   const reported = new Set<string>();
   for (const library of input.libraries) {
-    if (input.rootModules.has(library.module) || !input.reach.loads(library)) continue;
+    if (input.rootModules.has(library.module)) continue;
     const via = input.reach.of(library.module);
     if (!via) continue;
     const owner = library.manifests.find((m) => isModuleKind(m.kind));
