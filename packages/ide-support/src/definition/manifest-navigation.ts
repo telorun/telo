@@ -1,4 +1,4 @@
-import type { LoadedFile, LoadedGraph, LoadedModule, Range } from "@telorun/analyzer";
+import { modulesRead, type LoadedFile, type LoadedGraph, type LoadedModule, type Range } from "@telorun/analyzer";
 import type { DefinitionResult } from "../types.js";
 
 /** The shape every navigation lookup reads off a `LoadedFile.manifests` entry.
@@ -14,7 +14,7 @@ const KIND_DOC_KINDS = new Set(["Telo.Definition", "Telo.Abstract"]);
 
 /** The module whose owner or partials includes `filePath`. */
 export function moduleForFile(graph: LoadedGraph, filePath: string): LoadedModule | undefined {
-  for (const mod of graph.modules.values()) {
+  for (const mod of modulesRead(graph).values()) {
     if (mod.owner.source === filePath) return mod;
     if (mod.partials.some((p) => p.source === filePath)) return mod;
   }

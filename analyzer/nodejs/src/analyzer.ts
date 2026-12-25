@@ -438,7 +438,7 @@ import { validateRequires } from "./validate-requires.js";
 import {
   filesOfUnreadableModules,
   gateRefusals,
-  reachedLibraryDocuments,
+  loadedLibraryModuleDocuments,
   requiresGateInput,
   unreadableModuleRefusals,
 } from "./requires-gate.js";
@@ -1586,18 +1586,16 @@ function reachedDefinitionsOf(
     scope.aliases!,
     scope.aliasesByModule ?? new Map(),
     entryModules,
-    loadedLibraryDeclarations(declarations, entryModules, libraries),
+    loadedLibraryDeclarations(entryModules, libraries),
   );
 }
 
 /** The declarations of every library the entry loads. */
 function loadedLibraryDeclarations(
-  declarations: readonly ResourceManifest[],
   entryModules: ReadonlySet<string>,
   libraries: AnalysisOptions["moduleDocuments"],
 ): ResourceManifest[] {
-  const via = importReach(declarations, entryModules);
-  return (libraries ?? []).filter((d) => !entryModules.has(d.module) && via.loads(d)).flatMap((d) => d.manifests);
+  return (libraries ?? []).filter((d) => !entryModules.has(d.module)).flatMap((d) => d.manifests);
 }
 
 /**
@@ -9372,7 +9370,6 @@ export class StaticAnalyzer {
     const expandLibraries = (entries: readonly HeldEntryImport[]): LibraryExpansion[] => {
       const documentsOf = libraries ?? [];
       if (!documentsOf.some((d) => d.manifests.some(holdsTemplateConstructs))) return [];
-      const via = importReach(manifests, rootModules);
       const instances = reachedInstances(manifests, rootModules, entries);
       type Supplied = readonly { readonly declaration: ResourceManifest; readonly holding: Holding }[];
       const supplied = new Map<string, Supplied>();
@@ -9400,7 +9397,7 @@ export class StaticAnalyzer {
       );
       const out: LibraryExpansion[] = [];
       for (const documents of documentsOf) {
-        if (rootModules.has(documents.module) || !via.loads(documents)) continue;
+        if (rootModules.has(documents.module)) continue;
         for (const instance of instances) {
           if (instance.module !== documents.module) continue;
           const instanceManifests = documents.manifests.map(
@@ -12621,7 +12618,6 @@ export class StaticAnalyzer {
       !options?.skipValidation &&
       libraryDocuments.some((d) => d.manifests.some(holdsTemplateConstructs))
     ) {
-      const via = importReach(manifests as ResourceManifest[], rootModules);
       // A resource input names what its importer supplied: read when that is a
       // declaration of the analysed modules, which this configuration decides,
       // as is every name such a declaration holds.
@@ -12645,7 +12641,7 @@ export class StaticAnalyzer {
       // entry's import reaching it.
       const instances = reachedInstances(manifests as ResourceManifest[], rootModules, entryImports(manifests as ResourceManifest[], rootModules));
       for (const documents of libraryDocuments) {
-        if (rootModules.has(documents.module) || !via.loads(documents)) continue;
+        if (rootModules.has(documents.module)) continue;
         for (const instance of instances) {
           if (instance.module !== documents.module) continue;
           // Loaded through the first of its entry imports this configuration holds.
@@ -13025,7 +13021,7 @@ export class StaticAnalyzer {
         reportDocumentStage("libraryInputCycles");
         pushIn(
           "moduleDocuments",
-          ...moduleInputCycleDiagnostics(reachedLibraryDocuments(allManifests as unknown as ResourceManifest[], options?.moduleDocuments), rootModules, reach, true),
+          ...moduleInputCycleDiagnostics(loadedLibraryModuleDocuments(options?.moduleDocuments), rootModules, reach, true),
         );
       }
     }
@@ -13582,7 +13578,7 @@ export class StaticAnalyzer {
         aliases,
         aliasesByModule,
         rootModules,
-        loadedLibraryDeclarations(allManifests as ResourceManifest[], rootModules, options?.moduleDocuments),
+        loadedLibraryDeclarations(rootModules, options?.moduleDocuments),
       ));
     /** A relational group judged per instance: each instance of `m` judged
      *  here, or — in a run whose sites are keyed — by its site's key, once,

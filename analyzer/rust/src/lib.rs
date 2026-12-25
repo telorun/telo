@@ -4,10 +4,11 @@
 //! reading a manifest file, parsing its documents (through `telo-templating`'s YAML
 //! composer, with each document's position index beside the tree), applying the manifest
 //! migrations of `analyzer/migrations/` to them, walking an entry's module graph — inline
-//! imports desugared, `include:` partials read, versions reconciled, each module given its
-//! identity — its name unless another module of the graph holds it (`module_identity`) — which
-//! every table keys by while every message prints the name, each import's failure
-//! and each file's module-declaration and partial refusal coded as Node codes them —
+//! imports desugared, `include:` partials read, scoped imports followed (`scoped_imports`), the
+//! version of each module it loads chosen and what else was read kept apart (`module_graph_read`),
+//! each module given its identity — its name unless another module of the graph holds it
+//! (`module_identity`) — which every table keys by while every message prints the name, each
+//! import's failure and each file's module-declaration and partial refusal coded as Node codes them —
 //! rewriting `!ref` sentinels, and reading what a schema node says of the value at it (the
 //! host-path slot readers and the walk pairing each text leaf with its node). Its static
 //! analysis is Node's `AnalysisDiagnostic` for the deprecations the migrations report and
@@ -55,6 +56,13 @@
 //! inline integrity — lives here for the same reason it lives in the Node
 //! analyzer: every reader of a published module must agree on it.
 
+// The in-memory source of this crate's own tests is the runners' under `tests/`.
+#[cfg(test)]
+extern crate self as telo_analyzer;
+#[cfg(test)]
+#[path = "../tests/in_memory_manifest_source/mod.rs"]
+mod in_memory_manifest_source;
+
 pub mod ajv_core;
 pub mod ajv_equal;
 pub mod ajv_formats;
@@ -77,6 +85,8 @@ pub mod scope_declarations;
 pub mod scope_members;
 pub mod template_body;
 pub mod scoped_name_resolver;
+pub mod scoped_imports;
+pub mod scoped_import_stamps;
 pub mod scoped_import_identity;
 pub mod scoped_import_index;
 pub mod analysis_families;
@@ -167,12 +177,14 @@ pub mod module_declaration_refusals;
 pub mod module_documents;
 pub mod module_file_claims;
 pub mod module_file_existence;
+pub mod module_graph_read;
 pub mod module_identity;
 pub mod module_library;
 pub mod module_named_files;
 pub mod module_origin;
 pub mod module_relative_path;
 pub mod module_version_order;
+pub mod modules_read;
 pub mod named_shape_extends;
 pub mod named_shape_reader;
 pub mod native_entries;
@@ -245,6 +257,7 @@ pub mod source_entries;
 pub mod sources;
 pub mod stand_in_findings;
 pub mod step_slot;
+pub mod strongly_connected;
 pub mod system_kinds;
 pub mod telo_format;
 pub mod telo_version;
@@ -314,10 +327,11 @@ pub use load_refusal::{load_refusal, LoadRefusal, LoadRefusalHost, UNSUPPORTED_M
 pub use load_refusal_code::runtime_code_of;
 pub use library_migrations::{unapplied_library_migrations, UnappliedLibraryMigration};
 pub use loaded_types::{
-    GraphLoadError, ImportEdge, ImportFailureReason, LoadedFile, LoadedGraph, LoadedModule, ParseError,
-    ParseErrorOrigin,
+    GraphLoadError, ImportEdge, ImportFailureReason, ImportFailureScope, LoadedFile, LoadedGraph, LoadedModule, ParseError,
+    ParseErrorOrigin, ScopeHolderStep, ScopedImportEdge, ScopedImportOption, UnloadedModules,
 };
 pub use module_identity::{module_source_digest, ModuleIdentities};
+pub use modules_read::{files_read, modules_read};
 pub use module_origin::{module_origins, reached_module_sources, ModuleOrigin};
 pub use manifest_loader::{
     import_target_identity, is_local_path_source, load_graph, resolve_source, ImportTargetPort, ManifestLoader,

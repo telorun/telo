@@ -14,7 +14,7 @@ use std::collections::HashSet;
 use crate::diagnostic_location::find_positions;
 use crate::graph_diagnostics::assemble_graph_diagnostics;
 use crate::library_migrations::{unapplied_library_migrations, UnappliedLibraryMigration};
-use crate::loaded_types::{LoadedFile, LoadedGraph, ParseError};
+use crate::loaded_types::{LoadedFile, LoadedGraph, LoadedModule, ParseError};
 use crate::types::AnalysisDiagnostic;
 
 /// A construct of the graph this build cannot read.
@@ -54,11 +54,12 @@ impl HostRefusal<'_> {
     }
 }
 
-/// Every construct of `graph` this build cannot read: each file's, in file order, then each
-/// unapplied library migration.
+/// Every construct of `graph` this build cannot read: that of each file reported on — the loaded
+/// ones, then a refused import target's — in file order, then each unapplied library migration.
 pub fn host_refusals(graph: &LoadedGraph) -> Vec<HostRefusal<'_>> {
     let mut refusals: Vec<HostRefusal<'_>> = graph
         .files()
+        .chain(graph.refused_targets().flat_map(LoadedModule::files))
         .flat_map(|file| {
             file.parse_errors
                 .iter()

@@ -34,3 +34,21 @@ it("publishes a library's finding once when library and consumer are both open",
   expect(found.get(join(lib, "telo.yaml"))!.map((d) => d.code)).toEqual(["SCHEMA_VIOLATION"]);
   expect(found.get(join(root, "telo.yaml"))).toEqual([]);
 });
+
+// The target is read and never loaded, yet an edit of it decides the import.
+it("judges an application again when the target its import was refused for is edited", async () => {
+  const app = join(root, "refused", "telo.yaml");
+  const target = join(root, "refused", "target", "telo.yaml");
+  mkdirSync(join(root, "refused", "target"), { recursive: true });
+  writeFileSync(app, "kind: Telo.Application\nmetadata: { name: App, version: 1.0.0 }\nimports: { Target: ./target }\n");
+  writeFileSync(target, "kind: Telo.Application\nmetadata: { name: Target, version: 1.0.0 }\n");
+  const host = new HarnessHost();
+  await host.start();
+  host.open(app);
+  await host.published(app);
+  expect(host.diagnostics().get(app)!.map((d) => d.code)).toEqual(["INVALID_IMPORT_TARGET"]);
+
+  host.open(target, "kind: Telo.Library\nmetadata: { name: Target, version: 1.0.0 }\n");
+  await host.published(app, 2);
+  expect(host.diagnostics().get(app)).toEqual([]);
+});

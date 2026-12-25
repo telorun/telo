@@ -272,7 +272,7 @@ export function dependencyNestedStampDiagnostics(input: {
 }): AnalysisDiagnostic[] {
   const out: AnalysisDiagnostic[] = [];
   for (const library of input.libraries) {
-    if (input.rootModules.has(library.module) || !input.reach.loads(library)) continue;
+    if (input.rootModules.has(library.module)) continue;
     const via = input.reach.of(library.module);
     if (!via) continue;
     for (const place of input.judged(library.manifests)) {

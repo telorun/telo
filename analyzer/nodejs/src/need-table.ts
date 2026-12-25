@@ -10,7 +10,6 @@ import { isKindDocument } from "./kind-declaration.js";
 import type { LoadedGraph } from "./loaded-types.js";
 import { runtimeCodeOf } from "./load-refusal-code.js";
 import {
-  edgesFrom,
   flattenLoadedModule,
   scopedImportMembers,
   scopeHoldersOf,
@@ -2429,10 +2428,7 @@ export interface NeedGraphReading {
   readonly expanded?: readonly ResourceManifest[];
 }
 
-/** The need graph of a whole loaded application — every module it runs: the
- *  modules the import edges reach from the root. A version reconciliation lost
- *  stays loaded, as does every module only it imports, but no edge reaches
- *  them and the application never runs them, so they have no unit. */
+/** The need graph of a whole loaded application: one unit per module it loads. */
 export function needGraphFromLoadedGraph(
   graph: LoadedGraph,
   scope: NeedGraphScope,
@@ -2440,21 +2436,9 @@ export function needGraphFromLoadedGraph(
 ): NeedGraph {
   stampScopedImportIdentity(graph);
   const modules = new Map<string, NeedGraphModule>();
-  const reached = new Set<string>([graph.rootSource]);
-  const queue = [graph.rootSource];
-  while (queue.length > 0) {
-    const mod = graph.modules.get(queue.shift()!);
-    if (!mod) continue;
-    for (const edge of edgesFrom(graph, mod.owner.source)) {
-      if (reached.has(edge.targetSource)) continue;
-      reached.add(edge.targetSource);
-      queue.push(edge.targetSource);
-    }
-  }
   const expanded = reading.expanded;
   const identities = moduleIdentitiesOf(graph);
   for (const [source, mod] of graph.modules) {
-    if (!reached.has(source)) continue;
     const written = flattenLoadedModule(mod, identities.identityOf(source));
     const rootModule = source === graph.rootSource ? identities.identityOf(source) : undefined;
     const documents =

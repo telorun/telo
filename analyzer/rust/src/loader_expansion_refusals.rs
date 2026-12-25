@@ -8,8 +8,8 @@
 //! top level. `!if` /
 //! `!switch` there are `BRANCH_POSITION_INVALID`, `!for-each` and a `...` splice
 //! `REPEAT_OUTSIDE_TEMPLATE`. A tag on a scalar or a sequence is refused while the
-//! document is converted (`telo_templating::yaml_to_json`). A scope member's
-//! import is the Node loader's scoped-import walk, which this loader has no twin of.
+//! document is converted (`telo_templating::yaml_to_json`). A scope member's import is
+//! refused by the loader's scoped-import walk (`scoped_imports`).
 
 use serde_json::Value;
 use telo_templating::{expansion_tag_of, SPLICE_KEY};
@@ -27,7 +27,7 @@ pub struct LoaderRefusal {
 
 const MODULE_KINDS: &[&str] = &["Telo.Application", "Telo.Library"];
 const IMPORT: &str = "Telo.Import";
-const IMPORT_FIELDS: [&str; 4] = ["kind", "metadata", "source", "integrity"];
+pub const IMPORT_FIELDS: [&str; 4] = ["kind", "metadata", "source", "integrity"];
 
 /// Every loader refusal of one document.
 pub fn loader_expansion_refusals(manifest: &ResourceManifest) -> Vec<LoaderRefusal> {
@@ -95,6 +95,7 @@ pub fn loader_expansion_refusals(manifest: &ResourceManifest) -> Vec<LoaderRefus
 /// One expansion construct at an import's own field, or a splice at its top level: its
 /// code, its place inside the import (`...`, `source`, `integrity`, `kind`, `metadata`,
 /// `metadata.name`, `metadata....`) and the sentence.
+#[derive(Debug, Clone)]
 pub struct ImportFieldRefusal {
     pub code: &'static str,
     pub place: String,

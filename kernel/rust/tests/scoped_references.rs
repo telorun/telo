@@ -71,3 +71,15 @@ fn refuses_a_name_a_scoped_import_exports() {
         "`Self.Holder (ScopedImportReference.Holder)/holder`: field `then` holds `!ref Inner.greeter`, which this kernel cannot resolve: it names a `Telo.Import` declared as a scope member, whose exports this kernel does not resolve"
     );
 }
+
+/// A scoped `Telo.Import` whose source is missing refuses the load at the member, as `telo check` reports it.
+#[test]
+fn refuses_a_scoped_import_whose_source_is_missing() {
+    let err = Kernel::new().load(&fixture("scoped-import-missing")).expect_err("load must fail");
+    assert_eq!(err.code, "ERR_IMPORT_UNRESOLVED", "{err}");
+    let [finding] = err.diagnostics.as_slice() else { panic!("one finding: {err}") };
+    assert_eq!(finding.code.as_deref(), Some("IMPORT_UNRESOLVED"));
+    let data = finding.data.as_ref().expect("located finding");
+    assert_eq!(data.path.as_deref(), Some("with[0]"));
+    assert_eq!(data.resource.as_ref().map(|resource| resource.name.as_str()), Some("holder"));
+}

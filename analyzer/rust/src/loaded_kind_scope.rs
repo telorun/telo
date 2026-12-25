@@ -11,13 +11,37 @@
 use std::collections::HashSet;
 use std::rc::Rc;
 
+use indexmap::IndexMap;
 use serde_json::Value;
 
 use crate::export_entries::parse_export_entry;
 use crate::kind_declaration::is_kind_document;
-use crate::loaded_types::{LoadedGraph, LoadedModule};
+use crate::loaded_types::{ImportEdge, LoadedGraph, LoadedModule, ScopedImportEdge};
+use crate::module_identity::ModuleIdentities;
 use crate::reexport_selection::{marked_imports, LibraryReexports};
 use crate::types::name_of;
+
+/// What resolving a kind reads of a graph, before or after the graph is one.
+#[derive(Clone, Copy)]
+pub struct LoadedKindScope<'g> {
+    pub modules: &'g IndexMap<String, LoadedModule>,
+    pub import_edges: &'g IndexMap<String, IndexMap<String, ImportEdge>>,
+    /// Absent while the load is still reading them.
+    pub scoped_import_edges: Option<&'g IndexMap<String, Vec<ScopedImportEdge>>>,
+    /// Absent before the load assigned them.
+    pub module_identities: Option<&'g ModuleIdentities>,
+}
+
+impl<'g> From<&'g LoadedGraph> for LoadedKindScope<'g> {
+    fn from(graph: &'g LoadedGraph) -> Self {
+        LoadedKindScope {
+            modules: &graph.modules,
+            import_edges: &graph.import_edges,
+            scoped_import_edges: Some(&graph.scoped_import_edges),
+            module_identities: Some(&graph.module_identities),
+        }
+    }
+}
 
 /// Answers what a library's `reexport: true` imports bring into its export tables.
 pub type ReexportsOf<'f, 'g> = dyn FnMut(&'g LoadedModule) -> Rc<LibraryReexports> + 'f;
@@ -36,7 +60,7 @@ pub fn module_name_of(module: &LoadedModule) -> Option<&str> {
 }
 
 /// The import aliased `alias` in one of `module`'s files, as the graph resolved it.
-pub fn import_target<'g>(graph: &'g LoadedGraph, module: &LoadedModule, alias: &str) -> Option<&'g LoadedModule> {
+pub fn import_target<'g>(graph: LoadedKindScope<'g>, module: &LoadedModule, alias: &str) -> Option<&'g LoadedModule> {
     for file in module.files() {
         if let Some(edge) = graph.import_edges.get(&file.source).and_then(|edges| edges.get(alias)) {
             return graph.modules.get(&edge.target_source);
@@ -64,7 +88,7 @@ fn exported_entries<'g>(module: &'g LoadedModule, list: &str) -> Vec<&'g str> {
 /// (`<Alias>.<name>`, written or computed) — the module that entry leads to, followed through
 /// every hop.
 pub fn export_owner<'g>(
-    graph: &'g LoadedGraph,
+    graph: LoadedKindScope<'g>,
     module: &LoadedModule,
     alias: &str,
     name: &str,
@@ -105,7 +129,7 @@ pub struct KindDocumentIn<'g> {
 
 /// The kind document `kind`, written in `module`, names — with the module declaring it.
 pub fn kind_document_in<'g>(
-    graph: &'g LoadedGraph,
+    graph: LoadedKindScope<'g>,
     module: &'g LoadedModule,
     kind: &str,
     reexports_of: &mut ReexportsOf<'_, 'g>,
@@ -114,7 +138,7 @@ pub fn kind_document_in<'g>(
 }
 
 fn kind_document_in_seen<'g>(
-    graph: &'g LoadedGraph,
+    graph: LoadedKindScope<'g>,
     module: &'g LoadedModule,
     kind: &str,
     seen: &mut HashSet<String>,

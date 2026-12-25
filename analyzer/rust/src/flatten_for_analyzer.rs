@@ -16,10 +16,8 @@
 //! registry read and the analysis see one document; here the plane borrows the graph's documents
 //! and the flattened set is a copy of each, so every copy owns its nodes — choices included, which
 //! is what Node's `withOwnChoices` gives each instance — and a node's place is positional, so
-//! nothing records one (`inheritSchemaPlace`, `carryAuthoredSchemaRef`). The scoped-import
-//! identity stamps (`stampScopedImportIdentity`) are owed to 3b-7c, with the loader's scoped-import
-//! edges: this loader walks no `Telo.Import` declared as a scope member (`loaded_types`), so the
-//! walk over a module's edges reads its `imports:` alone.
+//! nothing records one (`inheritSchemaPlace`, `carryAuthoredSchemaRef`). A scoped `Telo.Import` is
+//! stamped in every copy of its holder (`scoped_import_stamps`).
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -40,7 +38,7 @@ use crate::host_path_slot::host_path_inputs;
 use crate::import_stamps::ImportStamps;
 use crate::inline_imports::IMPORT;
 use crate::kind_declaration::{is_kind_document, ABSTRACT_KIND, DEFINITION_KIND};
-use crate::loaded_types::{ImportEdge, LoadedGraph};
+use crate::loaded_types::{ImportEdge, LoadedGraph, LoadedModule, ScopeHolderStep};
 use crate::module_call_names::{module_call_names_of_file, SELF_ALIAS};
 use crate::module_documents::{collect_module_manifests, module_manifest_values, StampedDocument};
 use crate::module_globals::read_module_globals;
@@ -48,6 +46,7 @@ use crate::need_type::read_needs;
 use crate::re_export_forwarding::{forward_re_export_manifests, re_export_specs_from_exports, ReExportSpec};
 use crate::ref_sentinel_target::ref_sentinel_target;
 use crate::reexport_selection::{graph_reexports, reexport_entry_texts};
+use crate::scoped_import_stamps::stamp_scoped_imports_in;
 use crate::resource_input::{is_shared_lifecycle, read_resource_inputs};
 use crate::system_kinds::{is_module_document, LIBRARY};
 use crate::template_body::template_body_entries;
@@ -74,9 +73,38 @@ fn is_declaration_plane_document(manifest: &Value) -> bool {
     is_module_kind(manifest) || declares_kind_or_import(manifest)
 }
 
-/// Every import edge of the module at `source`, with its alias.
-pub fn edges_from<'g>(graph: &'g LoadedGraph, source: &str) -> Vec<(&'g str, &'g ImportEdge)> {
-    graph.import_edges.get(source).into_iter().flatten().map(|(alias, edge)| (alias.as_str(), edge)).collect()
+/// An import edge as the walks over a graph read it.
+pub struct ModuleEdge<'g> {
+    pub alias: &'g str,
+    pub edge: &'g ImportEdge,
+    /// The holders a scope member's import sits under; none for an `imports:` entry.
+    pub holders: &'g [ScopeHolderStep],
+}
+
+/// Every import edge of the module at `source`: its `imports:` entries, then the `Telo.Import`
+/// documents its files declare as scope members.
+pub fn edges_from<'g>(graph: &'g LoadedGraph, source: &str) -> Vec<ModuleEdge<'g>> {
+    let imports = graph.import_edges.get(source).into_iter().flatten().map(|(alias, edge)| ModuleEdge { alias, edge, holders: &[] });
+    let files = graph.modules.get(source).into_iter().flat_map(LoadedModule::files);
+    let scoped = files.filter_map(|file| graph.scoped_import_edges.get(&file.source)).flatten();
+    imports.chain(scoped.map(|scoped| ModuleEdge { alias: &scoped.alias, edge: &scoped.edge, holders: &scoped.holders })).collect()
+}
+
+/// The library sources the flattened set holds, in the order it holds them: breadth-first over
+/// [`edges_from`] from the entry, which is left out.
+pub fn flattened_library_sources(graph: &LoadedGraph) -> Vec<&str> {
+    let mut seen: HashSet<&str> = HashSet::from([graph.root_source.as_str()]);
+    let mut queue: VecDeque<&str> = VecDeque::from([graph.root_source.as_str()]);
+    let mut out = Vec::new();
+    while let Some(from) = queue.pop_front() {
+        for ModuleEdge { edge, .. } in edges_from(graph, from) {
+            if seen.insert(&edge.target_source) {
+                queue.push_back(&edge.target_source);
+                out.push(edge.target_source.as_str());
+            }
+        }
+    }
+    out
 }
 
 /// The declaration plane of `graph`: the entry module's own documents, then each library's kind
@@ -87,21 +115,13 @@ pub fn declaration_plane_of(graph: &LoadedGraph) -> DeclarationPlane<'_> {
         .into_iter()
         .filter(|document| is_declaration_plane_document(document.manifest))
         .collect();
-    let mut seen: HashSet<&str> = HashSet::from([graph.root_source.as_str()]);
-    let mut queue: VecDeque<&str> = VecDeque::from([graph.root_source.as_str()]);
-    while let Some(from) = queue.pop_front() {
-        for (_, edge) in edges_from(graph, from) {
-            if !seen.insert(edge.target_source.as_str()) {
-                continue;
-            }
-            queue.push_back(&edge.target_source);
-            let Some(target) = graph.modules.get(&edge.target_source) else { continue };
-            manifests.extend(
-                collect_module_manifests(target, identities.identity_of(&edge.target_source))
-                    .into_iter()
-                    .filter(|document| declares_kind_or_import(document.manifest)),
-            );
-        }
+    for source in flattened_library_sources(graph) {
+        let Some(target) = graph.modules.get(source) else { continue };
+        manifests.extend(
+            collect_module_manifests(target, identities.identity_of(source))
+                .into_iter()
+                .filter(|document| declares_kind_or_import(document.manifest)),
+        );
     }
     let tables = ExportTables::of(graph);
     for document in manifests.iter_mut() {
@@ -763,41 +783,32 @@ pub fn flatten_for_analyzer(graph: &LoadedGraph) -> Vec<Value> {
     let mut selections = Selections { graph, by_source: HashMap::new() };
     let imported = imported_shapes(graph, &paths, &root_manifests, &mut selections);
     let instances = |source: &str| paths.get(source).map_or(0, Vec::len);
-    let mut seen: HashSet<&str> = HashSet::from([graph.root_source.as_str()]);
-    let mut queue: VecDeque<&str> = VecDeque::from([graph.root_source.as_str()]);
-    while let Some(from) = queue.pop_front() {
-        for (_, edge) in edges_from(graph, from) {
-            let target = edge.target_source.as_str();
-            if !seen.insert(target) {
-                continue;
+    for target in flattened_library_sources(graph) {
+        let Some(selection) = selections.of(target) else { continue };
+        let reached: &[Vec<String>] = paths.get(target).map_or(&[], Vec::as_slice);
+        let imported_at = |path: &[String]| imported.get(&instance_key(target, path)).map_or(&[][..], Vec::as_slice);
+        // A library imported more than once is one module instance per import, and a library
+        // importing one says which instance its references reach by its own path.
+        let stamped_paths = instances(target) > 1 || edges_from(graph, target).iter().any(|child| instances(&child.edge.target_source) > 1);
+        if !stamped_paths {
+            result.extend(selection.selected.iter().cloned());
+            for path in reached {
+                result.extend(imported_at(path).iter().cloned());
             }
-            queue.push_back(target);
-            let Some(selection) = selections.of(target) else { continue };
-            let reached: &[Vec<String>] = paths.get(target).map_or(&[], Vec::as_slice);
-            let imported_at = |path: &[String]| imported.get(&instance_key(target, path)).map_or(&[][..], Vec::as_slice);
-            // A library imported more than once is one module instance per import, and a library
-            // importing one says which instance its references reach by its own path.
-            let stamped_paths = instances(target) > 1 || edges_from(graph, target).iter().any(|(_, child)| instances(&child.target_source) > 1);
-            if !stamped_paths {
-                result.extend(selection.selected.iter().cloned());
-                for path in reached {
-                    result.extend(imported_at(path).iter().cloned());
-                }
+            continue;
+        }
+        for m in &selection.selected {
+            if !is_forwarded_declaration(m) {
+                result.push(m.clone());
                 continue;
-            }
-            for m in &selection.selected {
-                if !is_forwarded_declaration(m) {
-                    result.push(m.clone());
-                    continue;
-                }
-                for path in reached {
-                    result.push(stamped(m, &[("importPath", path_value(path))]));
-                }
             }
             for path in reached {
-                for m in imported_at(path) {
-                    result.push(stamped(m, &[("importPath", path_value(path))]));
-                }
+                result.push(stamped(m, &[("importPath", path_value(path))]));
+            }
+        }
+        for path in reached {
+            for m in imported_at(path) {
+                result.push(stamped(m, &[("importPath", path_value(path))]));
             }
         }
     }
@@ -809,25 +820,29 @@ pub fn flatten_for_analyzer(graph: &LoadedGraph) -> Vec<Value> {
         }
         let (Some(owner), Some(alias)) = (m.pointer("/metadata/source").and_then(Value::as_str), name_of(m)) else { continue };
         let Some(edge) = graph.import_edges.get(owner).and_then(|edges| edges.get(alias)) else { continue };
-        let namespace = target_namespace(graph, edge).map_or(Value::Null, Value::String);
         if let Some(metadata) = metadata_mut(m) {
-            metadata.insert("resolvedModule".into(), Value::String(edge.target_module.clone()));
-            metadata.insert("resolvedNamespace".into(), namespace);
+            write_identity(graph, edge, metadata);
         }
     }
     result
+}
+
+/// The identity an import through `edge` resolved to, into its `metadata`.
+pub fn write_identity(graph: &LoadedGraph, edge: &ImportEdge, metadata: &mut Map<String, Value>) {
+    metadata.insert("resolvedModule".into(), Value::String(edge.target_module.clone()));
+    metadata.insert("resolvedNamespace".into(), target_namespace(graph, edge).map_or(Value::Null, Value::String));
 }
 
 fn path_value(path: &[String]) -> Value {
     Value::Array(path.iter().cloned().map(Value::String).collect())
 }
 
-/// Every import path from the root reaching each library — the aliases from the root down. A
-/// `lifecycle: shared` library is one instance, named by the library's name whatever reaches it,
-/// and the libraries beneath it are reached under its name.
+/// Every import path from the root reaching each library — the aliases from the root down, a scope
+/// member's beneath its holders' names. A `lifecycle: shared` library is one instance, named by the
+/// library's name whatever reaches it, and the libraries beneath it are reached under its name.
 fn import_paths_of(graph: &LoadedGraph) -> IndexMap<String, Vec<Vec<String>>> {
     fn walk(graph: &LoadedGraph, source: &str, path: &[String], stack: &mut Vec<String>, out: &mut IndexMap<String, Vec<Vec<String>>>) {
-        for (alias, edge) in edges_from(graph, source) {
+        for ModuleEdge { alias, edge, holders } in edges_from(graph, source) {
             let target = edge.target_source.as_str();
             if stack.iter().any(|on| on == target) {
                 continue;
@@ -842,6 +857,7 @@ fn import_paths_of(graph: &LoadedGraph) -> IndexMap<String, Vec<Vec<String>>> {
                 reached
             } else {
                 let mut reached = path.to_vec();
+                reached.extend(holders.iter().map(|holder| holder.name.clone()));
                 reached.push(alias.to_string());
                 out.entry(target.to_string()).or_default().push(reached.clone());
                 reached
@@ -1002,6 +1018,7 @@ fn forward_re_exports(graph: &LoadedGraph, paths: &IndexMap<String, Vec<Vec<Stri
             tables.write_stamps(graph, edge, metadata);
         }
     }
+    stamp_scoped_imports_in(graph, result, &|edge, metadata| tables.write_stamps(graph, edge, metadata));
 }
 
 #[cfg(test)]
@@ -1052,7 +1069,7 @@ mod tests {
     /// fixture and `metadata.sourceLine` — a position, which this loader keeps in the file — left out.
     #[test]
     fn flattens_each_fixture_as_node_does() {
-        for case in ["reexport", "multi-instance", "template-body"] {
+        for case in ["reexport", "multi-instance", "template-body", "scoped-import"] {
             let dir = fixtures().join(case);
             let loader = ManifestLoader::new(vec![Box::new(Disk)]);
             let graph = load_graph(&loader, &dir.join("telo.yaml").display().to_string()).expect("graph loads");

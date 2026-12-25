@@ -1,0 +1,7 @@
+kind: Telo.Library
+metadata: { name: Inner, namespace: acme }
+exports: { kinds: [], resources: [greet] }
+---
+kind: Telo.Sequence
+metadata: { name: greet }
+steps: [{ name: say, value: hello }]

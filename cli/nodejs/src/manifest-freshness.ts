@@ -1,4 +1,4 @@
-import { isOciRef, parseOciRef, type LoadedGraph, type ManifestSource } from "@telorun/analyzer";
+import { isOciRef, modulesRead, parseOciRef, type LoadedGraph, type ManifestSource } from "@telorun/analyzer";
 import { originKey, type LocalManifestCacheSource } from "@telorun/kernel";
 import { defaultTransportRegistry } from "@telorun/kernel/transports";
 import * as path from "path";
@@ -169,13 +169,16 @@ export async function revalidateMutableOciRefs(
   };
 
   // A module's canonical source loses the `#sha256-` pin, so pinning has to be
-  // read off the refs as authored. Collect every authored ref that reached each
-  // canonical source; one pinned edge is enough, since edges sharing a canonical
-  // source resolved the same tag and its bytes were verified against that pin.
-  const pinnedSources = new Set<string>();
-  for (const [, edges] of graph.importEdges) {
-    for (const [, edge] of edges) {
-      if (isPinnedOciRef(edge.targetRef)) pinnedSources.add(edge.targetSource);
+  // read off the refs as authored, by the tag each names: an import of a replaced
+  // version leads to the version loaded instead, whose tag its pin says nothing
+  // about. One pinned ref is enough, since every ref naming a tag resolved the
+  // same bytes and they were verified against that pin.
+  const pinnedTags = new Set<string>();
+  for (const { importEdges, scopedImportEdges } of [graph, ...(graph.unloaded ? [graph.unloaded] : [])]) {
+    for (const edges of [...importEdges.values(), ...(scopedImportEdges?.values() ?? [])]) {
+      for (const { targetRef } of edges.values()) {
+        if (isPinnedOciRef(targetRef)) pinnedTags.add(originKey(targetRef));
+      }
     }
   }
 
@@ -187,14 +190,14 @@ export async function revalidateMutableOciRefs(
   }
 
   const targets = new Map<string, { ref: string; cacheFile?: string }>();
-  // Restricted to modules this graph actually reached — a shared loader carries
+  // Restricted to modules this graph's load read — a shared loader carries
   // entries from previously-checked paths too.
-  for (const source of graph.modules.keys()) {
+  for (const source of modulesRead(graph).keys()) {
     const request = cacheFileToRequest.get(source);
     const ref = request ?? source;
     if (!isOciTagRef(ref)) continue;
-    if (isPinnedOciRef(ref) || pinnedSources.has(source)) continue;
     const key = originKey(ref);
+    if (isPinnedOciRef(ref) || pinnedTags.has(key)) continue;
     // The same tag reached twice can only differ in whether a copy sat on disk;
     // the cache-served one is what a staleness verdict has to act on.
     if (targets.get(key)?.cacheFile) continue;

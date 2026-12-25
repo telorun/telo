@@ -1,46 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { ImportEdge, LoadedFile, LoadedModule } from "../src/loaded-types.js";
+import { reconcileModuleVersions, replacedImportFinding } from "../src/reconcile-module-versions.js";
 import { flattenForAnalyzer } from "../src/flatten-for-analyzer.js";
 import { Loader } from "../src/manifest-loader.js";
 import { StaticAnalyzer } from "../src/analyzer.js";
 import { needGraphFromLoadedGraph, resolveNeedTable } from "../src/need-table.js";
-import type { ManifestSource } from "../src/types.js";
-
-/** In-memory ManifestSource backed by a flat path → text map (mirrors
- *  load-graph-error-sourceline.test.ts). Resolves relative paths and appends
- *  `/telo.yaml` to extensionless targets, like a real directory import. */
-function inMemorySource(files: Record<string, string>): ManifestSource {
-  return {
-    supports() {
-      return true;
-    },
-    async read(url: string) {
-      const text = files[url];
-      if (text === undefined) throw new Error(`File not found: ${url}`);
-      return { text, source: url };
-    },
-    resolveRelative(base: string, relative: string): string {
-      if (relative.startsWith("/")) return relative;
-      const baseDir = base.slice(0, base.lastIndexOf("/") + 1);
-      const parts = (baseDir + relative).split("/");
-      const out: string[] = [];
-      for (const p of parts) {
-        if (p === "" && out.length === 0) {
-          out.push("");
-          continue;
-        }
-        if (p === "" || p === ".") continue;
-        if (p === "..") {
-          if (out.length > 1) out.pop();
-          continue;
-        }
-        out.push(p);
-      }
-      let resolved = out.join("/");
-      if (!/\.[^/]+$/.test(resolved)) resolved += "/telo.yaml";
-      return resolved;
-    },
-  };
-}
+import { inMemorySource } from "./in-memory-manifest-source.js";
 
 function lib(name: string, version: string, imports?: Record<string, string>) {
   const lines = [
@@ -206,7 +171,67 @@ describe("reconcileModuleVersions via loadGraph", () => {
     );
 
     expect(graph.overrides.has("oci://ghcr.io/telorun/shared@0.1.0")).toBe(true);
-    expect(graph.modules.has("oci://ghcr.io/telorun/helper@1.0.0")).toBe(true);
+    expect(graph.unloaded!.modules.has("oci://ghcr.io/telorun/helper@1.0.0")).toBe(true);
     expect(table.problems).toEqual([]);
+  });
+
+  it("keeps what it read and does not load apart, its edges as written", async () => {
+    const refused = "/ws/refused/telo.yaml";
+    const files: Record<string, string> = {
+      "/ws/telo.yaml": app({ Shared: "oci://r.test/shared@0.2.0", Sub: "oci://r.test/sub@1.0.0", Refused: "./refused" }),
+      "oci://r.test/shared@0.2.0": lib("Shared", "0.2.0"),
+      "oci://r.test/sub@1.0.0": lib("Sub", "1.0.0", { Old: "oci://r.test/shared@0.1.0" }),
+      "oci://r.test/shared@0.1.0": lib("Shared", "0.1.0", { Next: "oci://r.test/sub@0.9.0" }),
+      "oci://r.test/sub@0.9.0": lib("Sub", "0.9.0", { Old: "oci://r.test/shared@0.1.0" }),
+      [refused]: "kind: Telo.Application\nmetadata: { name: Refused }\n",
+    };
+
+    const { modules, importEdges, unloaded } = await loaderFor(files).loadGraph("/ws/telo.yaml", { desugarImports: true });
+    const targets = (edges: typeof importEdges) =>
+      [...edges].flatMap(([file, byAlias]) => [...byAlias].map(([alias, edge]) => [file, alias, edge.targetSource]));
+
+    expect([...modules.keys()]).toEqual(["/ws/telo.yaml", "oci://r.test/shared@0.2.0", "oci://r.test/sub@1.0.0"]);
+    expect(targets(importEdges)).toEqual([
+      ["/ws/telo.yaml", "Shared", "oci://r.test/shared@0.2.0"],
+      ["/ws/telo.yaml", "Sub", "oci://r.test/sub@1.0.0"],
+      ["oci://r.test/sub@1.0.0", "Old", "oci://r.test/shared@0.2.0"],
+    ]);
+    expect([...unloaded!.modules.keys()].sort()).toEqual([refused, "oci://r.test/shared@0.1.0", "oci://r.test/sub@0.9.0"]);
+    expect(targets(unloaded!.importEdges)).toEqual([
+      ["oci://r.test/shared@0.1.0", "Next", "oci://r.test/sub@0.9.0"],
+      ["oci://r.test/sub@0.9.0", "Old", "oci://r.test/shared@0.1.0"],
+    ]);
+  });
+
+  it("takes the lower spelling of a source reached under two, whichever import is written first", () => {
+    const module = (source: string, kind: string, version: string): LoadedModule => ({
+      owner: { source, text: "", manifests: [{ kind, metadata: { name: "Acme", version } }] } as unknown as LoadedFile,
+      partials: [],
+    });
+    const edge = (targetSource: string, targetRef: string): ImportEdge => ({
+      targetSource,
+      targetRef,
+      targetModule: "Acme",
+      targetNamespace: null,
+    });
+    for (const [first, second] of [["b", "a"], ["a", "b"]]) {
+      const imports = new Map([
+        ["One", edge("oci://r.test/acme@1.0.0", `oci://r.test/${first}@1.0.0`)],
+        ["Two", edge("oci://r.test/acme@1.0.0", `oci://r.test/${second}@1.0.0`)],
+        ["Newer", edge("oci://r.test/acme@2.0.0", "oci://r.test/a@2.0.0")],
+      ]);
+      const read = {
+        rootSource: "/ws/telo.yaml",
+        modules: new Map([
+          ["/ws/telo.yaml", module("/ws/telo.yaml", "Telo.Application", "1.0.0")],
+          ["oci://r.test/acme@1.0.0", module("oci://r.test/acme@1.0.0", "Telo.Library", "1.0.0")],
+          ["oci://r.test/acme@2.0.0", module("oci://r.test/acme@2.0.0", "Telo.Library", "2.0.0")],
+        ]),
+        importEdges: new Map([["/ws/telo.yaml", imports]]),
+        scopedImportEdges: new Map(),
+      };
+      const finding = replacedImportFinding(reconcileModuleVersions(read), "/ws/telo.yaml", imports.get("One")!, "One");
+      expect(finding?.message).toMatch(/^Module 'oci:\/\/r\.test\/a' is imported/);
+    }
   });
 });

@@ -7,14 +7,14 @@
  * step-body annotation, which is why it goes through the scope query rather
  * than through the graph navigation the other CEL roots use.
  */
-import type { AstDocument, CelScopeQuery, LoadedFile, LoadedGraph } from "@telorun/analyzer";
+import { modulesRead, type AstDocument, type CelScopeQuery, type LoadedFile, type LoadedGraph } from "@telorun/analyzer";
 import type { DefinitionResult } from "../types.js";
 import { docIdentity } from "../doc-identity.js";
 
 /** The loaded file for `filePath`, whose position index maps a manifest path to
  *  a source range. */
 function loadedFile(graph: LoadedGraph, filePath: string): LoadedFile | undefined {
-  for (const mod of graph.modules.values()) {
+  for (const mod of modulesRead(graph).values()) {
     if (mod.owner.source === filePath) return mod.owner;
     const partial = mod.partials.find((p) => p.source === filePath);
     if (partial) return partial;

@@ -9,16 +9,16 @@
  * manifest identity plus a path; locating that path in the loaded files is what
  * this adds.
  */
-import type { AstDocument, CelScopeQuery, LoadedFile, LoadedGraph } from "@telorun/analyzer";
+import { modulesRead, type AstDocument, type CelScopeQuery, type LoadedFile, type LoadedGraph } from "@telorun/analyzer";
 import type { DefinitionResult } from "../types.js";
 import { docIdentity } from "../doc-identity.js";
 
-/** Every file of every module in the graph — a binding's declaration may sit in
+/** Every file the load read, the loaded modules' first — a binding's declaration may sit in
  *  another module (an invoked handler's `outputType`), so the search is not
  *  confined to the current file. */
 function allFiles(graph: LoadedGraph): LoadedFile[] {
   const out: LoadedFile[] = [];
-  for (const mod of graph.modules.values()) out.push(mod.owner, ...mod.partials);
+  for (const mod of modulesRead(graph).values()) out.push(mod.owner, ...mod.partials);
   return out;
 }
 

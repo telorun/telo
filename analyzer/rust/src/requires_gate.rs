@@ -30,7 +30,6 @@ use std::rc::Rc;
 use crate::module_identity::module_identity_of;
 use crate::finishing_pipeline::file_cover_key;
 use crate::loaded_types::LoadedGraph;
-use crate::module_origin::reached_module_sources;
 use crate::placement::{CarriedCover, PlacedDiagnostic};
 use crate::system_kinds::is_module_document;
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticSeverity};
@@ -90,17 +89,14 @@ fn files_of_modules<'n>(
     files
 }
 
-/// The module documents the gate judges besides the analysed set's own: the module document of
-/// every imported library the entry's import edges reach, read off the graph.
-pub fn reached_library_documents(graph: &LoadedGraph) -> Vec<SourcedDocument<'_>> {
-    let reached = reached_module_sources(graph, &graph.root_source);
+/// The module documents the gate judges besides the analysed set's own: that of every library
+/// the graph loads.
+pub fn loaded_library_module_documents(graph: &LoadedGraph) -> Vec<SourcedDocument<'_>> {
     graph
         .modules
         .iter()
         .filter(|(source, module)| {
-            **source != graph.root_source
-                && reached.contains(source.as_str())
-                && module.owner.module_document().and_then(name_of).is_some()
+            **source != graph.root_source && module.owner.module_document().and_then(name_of).is_some()
         })
         .flat_map(|(source, module)| {
             // A module document carries its identity only where that is not its name.
@@ -117,10 +113,10 @@ pub fn reached_library_documents(graph: &LoadedGraph) -> Vec<SourcedDocument<'_>
 }
 
 /// The module documents the gate judges: the analysed set's own plus
-/// [`reached_library_documents`].
+/// [`loaded_library_module_documents`].
 pub fn requires_gate_input<'g>(manifests: &[SourcedDocument<'g>], graph: &'g LoadedGraph) -> Vec<SourcedDocument<'g>> {
     let mut input = manifests.to_vec();
-    input.extend(reached_library_documents(graph));
+    input.extend(loaded_library_module_documents(graph));
     input
 }
 

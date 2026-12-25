@@ -7,7 +7,7 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { LoadedGraph, LoadedModule, Loader } from "@telorun/analyzer";
+import { modulesRead, type LoadedGraph, type LoadedModule, type Loader } from "@telorun/analyzer";
 import { PackageURL } from "packageurl-js";
 import { lastBuildInputs } from "./controller-loaders/source-bundle-builder.js";
 
@@ -39,8 +39,10 @@ export async function readApplicationFiles(source: string, loader: Loader): Prom
     }
     if (seen.has(graph.rootSource)) return;
     seen.add(graph.rootSource);
-    for (const module of graph.modules.values()) {
+    for (const module of modulesRead(graph).values()) {
       for (const file of [module.owner, ...module.partials]) texts.set(file.source, file.text);
+    }
+    for (const module of graph.modules.values()) {
       for (const entry of controllerSourcesOf(module)) if (await isOnDisk(entry)) controllers.add(entry);
     }
     for (const { url: missing, error } of graph.errors) texts.set(missing, `unreadable: ${error.message}`);

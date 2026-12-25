@@ -3,6 +3,7 @@ import {
   Loader,
   analyzeLoadedGraph,
   findPositions,
+  modulesRead,
   type AstDocument,
   type LoadOptions,
   type LoadedGraph,
@@ -141,7 +142,7 @@ export class WorkspaceSession {
     const owner = this.documentOwner.get(source);
     const state = owner === undefined ? undefined : this.owners.get(owner);
     const loaded = state
-      ? [...state.graph.modules.values()]
+      ? [...modulesRead(state.graph).values()]
           .flatMap((m) => [m.owner, ...m.partials])
           .find((file) => file.source === source)
       : undefined;
@@ -341,7 +342,7 @@ export class WorkspaceSession {
     }
 
     const closure = new Set<string>();
-    for (const [source, module] of graph.modules) {
+    for (const [source, module] of modulesRead(graph)) {
       closure.add(source);
       for (const file of [module.owner, ...module.partials]) closure.add(file.source);
     }

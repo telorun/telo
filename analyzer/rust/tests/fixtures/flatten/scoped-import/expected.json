@@ -1,0 +1,320 @@
+[
+  {
+    "imports": {
+      "Jobs": "./jobs"
+    },
+    "kind": "Telo.Application",
+    "metadata": {
+      "name": "ScopedImport",
+      "source": "telo.yaml"
+    },
+    "variables": {
+      "nightly": {
+        "default": false,
+        "env": "NIGHTLY",
+        "type": "boolean"
+      }
+    }
+  },
+  {
+    "kind": "Telo.Sequence",
+    "metadata": {
+      "module": "ScopedImport",
+      "name": "rotate",
+      "source": "telo.yaml"
+    },
+    "steps": [
+      {
+        "invoke": {
+          "__tagged": true,
+          "engine": "ref",
+          "parsed": {
+            "alias": "Inner",
+            "indexes": [],
+            "name": "greet"
+          },
+          "source": "Inner.greet"
+        },
+        "name": "ask"
+      }
+    ],
+    "with": [
+      {
+        "kind": "Telo.Import",
+        "metadata": {
+          "declaredResources": [
+            "greet"
+          ],
+          "exportedKinds": [],
+          "name": "Inner",
+          "resolvedModule": "Inner",
+          "resolvedNamespace": "acme",
+          "resolvedSource": "inner/telo.yaml",
+          "scopeAnchor": {
+            "filePath": "telo.yaml",
+            "path": "with[0]",
+            "resource": {
+              "kind": "Telo.Sequence",
+              "name": "rotate"
+            }
+          },
+          "scopeField": "with",
+          "scopeHolders": [
+            "rotate"
+          ],
+          "scopePath": "with[0]"
+        },
+        "source": "./inner"
+      },
+      {
+        "kind": "Telo.Sequence",
+        "metadata": {
+          "name": "nested"
+        },
+        "steps": [
+          {
+            "name": "ask",
+            "value": 1
+          }
+        ],
+        "with": [
+          {
+            "kind": "Telo.Import",
+            "metadata": {
+              "declaredResources": [
+                "greet"
+              ],
+              "exportedKinds": [],
+              "name": "Deep",
+              "resolvedModule": "Shared",
+              "resolvedNamespace": "acme",
+              "resolvedSource": "shared/telo.yaml",
+              "scopeAnchor": {
+                "filePath": "telo.yaml",
+                "path": "with[1].with[0]",
+                "resource": {
+                  "kind": "Telo.Sequence",
+                  "name": "rotate"
+                }
+              },
+              "scopeField": "with",
+              "scopeHolders": [
+                "rotate",
+                "nested"
+              ],
+              "scopePath": "with[1].with[0]",
+              "sharedLibrary": true
+            },
+            "source": "./shared"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "kind": "Telo.Sequence",
+    "metadata": {
+      "module": "ScopedImport",
+      "name": "chosen",
+      "source": "telo.yaml"
+    },
+    "steps": [
+      {
+        "name": "ask",
+        "value": 1
+      }
+    ],
+    "with": {
+      "__expand": "if",
+      "else": [],
+      "if": {
+        "__tagged": true,
+        "engine": "cel",
+        "source": "variables.nightly"
+      },
+      "then": [
+        {
+          "kind": "Telo.Import",
+          "metadata": {
+            "declaredResources": [
+              "greet"
+            ],
+            "exportedKinds": [],
+            "name": "Night",
+            "resolvedModule": "Inner",
+            "resolvedNamespace": "acme",
+            "resolvedSource": "inner/telo.yaml",
+            "scopeAnchor": {
+              "filePath": "telo.yaml",
+              "path": "with.then[0]",
+              "resource": {
+                "kind": "Telo.Sequence",
+                "name": "chosen"
+              }
+            },
+            "scopeField": "with",
+            "scopeHolders": [
+              "chosen"
+            ],
+            "scopePath": "with.then[0]"
+          },
+          "source": "./inner"
+        }
+      ]
+    }
+  },
+  {
+    "kind": "Telo.Import",
+    "metadata": {
+      "declaredResources": [
+        "archive"
+      ],
+      "module": "ScopedImport",
+      "name": "Jobs",
+      "resolvedModule": "Jobs",
+      "resolvedNamespace": null,
+      "resolvedSource": "jobs/telo.yaml",
+      "source": "telo.yaml"
+    },
+    "source": "./jobs"
+  },
+  {
+    "kind": "Telo.Sequence",
+    "metadata": {
+      "forwardedExport": true,
+      "module": "Jobs",
+      "moduleGlobals": {
+        "module": {
+          "name": "Jobs",
+          "source": "jobs/telo.yaml"
+        }
+      },
+      "name": "archive",
+      "source": "jobs/telo.yaml"
+    },
+    "steps": [
+      {
+        "invoke": {
+          "__tagged": true,
+          "engine": "ref",
+          "parsed": {
+            "alias": "Common",
+            "indexes": [],
+            "name": "greet"
+          },
+          "source": "Common.greet"
+        },
+        "name": "ask"
+      }
+    ],
+    "with": [
+      {
+        "kind": "Telo.Import",
+        "metadata": {
+          "declaredResources": [
+            "greet"
+          ],
+          "exportedKinds": [],
+          "name": "Common",
+          "resolvedModule": "Shared",
+          "resolvedNamespace": "acme",
+          "resolvedSource": "shared/telo.yaml",
+          "scopeAnchor": {
+            "filePath": "jobs/telo.yaml",
+            "path": "with[0]",
+            "resource": {
+              "kind": "Telo.Sequence",
+              "name": "archive"
+            }
+          },
+          "scopeField": "with",
+          "scopeHolders": [
+            "archive"
+          ],
+          "scopePath": "with[0]",
+          "sharedLibrary": true
+        },
+        "source": "../shared"
+      }
+    ]
+  },
+  {
+    "kind": "Telo.Sequence",
+    "metadata": {
+      "forwardedExport": true,
+      "importPath": [
+        "rotate",
+        "Inner"
+      ],
+      "module": "Inner",
+      "moduleGlobals": {
+        "module": {
+          "name": "Inner",
+          "namespace": "acme",
+          "source": "inner/telo.yaml"
+        }
+      },
+      "name": "greet",
+      "source": "inner/telo.yaml"
+    },
+    "steps": [
+      {
+        "name": "say",
+        "value": "hello"
+      }
+    ]
+  },
+  {
+    "kind": "Telo.Sequence",
+    "metadata": {
+      "forwardedExport": true,
+      "importPath": [
+        "chosen",
+        "Night"
+      ],
+      "module": "Inner",
+      "moduleGlobals": {
+        "module": {
+          "name": "Inner",
+          "namespace": "acme",
+          "source": "inner/telo.yaml"
+        }
+      },
+      "name": "greet",
+      "source": "inner/telo.yaml"
+    },
+    "steps": [
+      {
+        "name": "say",
+        "value": "hello"
+      }
+    ]
+  },
+  {
+    "kind": "Telo.Sequence",
+    "metadata": {
+      "forwardedExport": true,
+      "module": "Shared",
+      "moduleGlobals": {
+        "module": {
+          "name": "Shared",
+          "namespace": "acme",
+          "source": "shared/telo.yaml"
+        },
+        "variables": {
+          "tone": {
+            "type": "string"
+          }
+        }
+      },
+      "name": "greet",
+      "source": "shared/telo.yaml"
+    },
+    "steps": [
+      {
+        "name": "say",
+        "value": "hello"
+      }
+    ]
+  }
+]

@@ -1,4 +1,4 @@
-import { nestedModuleOrigin, parseOciRef, type LoadedGraph } from "@telorun/analyzer";
+import { modulesRead, nestedModuleOrigin, parseOciRef, type LoadedGraph } from "@telorun/analyzer";
 import { originKey, writeOriginDigests } from "../manifest-freshness.js";
 
 /**
@@ -14,8 +14,12 @@ export async function writeNestedOriginDigests(
   manifestsDir: string,
 ): Promise<number> {
   const digests = new Map<string, string>();
-  for (const module of graph.modules.values()) {
-    const origin = nestedModuleOrigin(graph, module.owner.source);
+  const read = {
+    modules: new Map(modulesRead(graph)),
+    importEdges: new Map([...graph.importEdges, ...(graph.unloaded?.importEdges ?? [])]),
+  };
+  for (const module of read.modules.values()) {
+    const origin = nestedModuleOrigin(read, module.owner.source);
     if (!origin) continue;
     // The record holds mutable tags only; a digest reference is its own identity.
     if (parseOciRef(origin.parent).reference.startsWith("sha256:")) continue;

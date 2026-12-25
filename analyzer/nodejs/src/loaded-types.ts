@@ -135,32 +135,43 @@ export interface ScopedImportEdge extends ImportEdge {
   options: readonly ScopedImportOption[];
 }
 
+/** What a load read and the application does not load: the versions of a module
+ *  it loads another version of, what only they import, and the target of an
+ *  import the loader refused. Every edge is as written. */
+export interface UnloadedModules {
+  modules: Map<string, LoadedModule>;
+  importEdges: Map<string, Map<string, ImportEdge>>;
+  scopedImportEdges: Map<string, ScopedImportEdge[]>;
+}
+
 /** An entry plus every transitively-imported library. Returned by
- *  `Loader.loadGraph`. */
+ *  `Loader.loadGraph`. `modules` and the edges hold exactly what the application
+ *  loads; `unloaded` holds the rest of what was read. */
 export interface LoadedGraph {
   /** Canonical entry source — equals `entry.owner.source`. */
   rootSource: string;
   entry: LoadedModule;
-  /** Map keyed by `LoadedFile.source` (canonical resolved URL). Includes
-   *  entry, partials, and every transitively reachable Telo.Import target +
-   *  its partials. */
+  /** Every module the application loads — the entry and what it reaches over
+   *  the edges below, in the order a load reaches it — keyed by canonical
+   *  resolved URL. What a reader of files needs beside it is `modulesRead`. */
   modules: Map<string, LoadedModule>;
   /** Per-Telo.Import resolution. Keyed by the resolved URL of the file the
    *  Telo.Import was declared in, then by the import's PascalCase alias.
-   *  Version reconciliation repoints losing edges at their winner here, so a
-   *  consumer walking these edges (`flattenForAnalyzer`) sees one version per
-   *  module identity. */
+   *  An import naming a version reconciliation replaced points at the version
+   *  loaded instead. */
   importEdges: Map<string, Map<string, ImportEdge>>;
   /** Every `Telo.Import` declared as a scope member, by the file declaring it,
    *  in document order. Kept apart from `importEdges`: such an import gives its
    *  scope instance names and no module alias. */
   scopedImportEdges?: Map<string, ScopedImportEdge[]>;
-  /** Version-reconciliation redirects: a losing module's canonical source URL →
-   *  the winning version's canonical source URL. The runtime consults this when
-   *  it independently re-resolves an import (the analyzer already sees repointed
-   *  `importEdges`). Empty when no module identity appeared at two sources. */
+  /** What was read and is not loaded; absent for a graph built by hand, whose
+   *  every module is loaded. */
+  unloaded?: UnloadedModules;
+  /** Version-reconciliation redirects: a replaced version's canonical source URL
+   *  → that of the version loaded instead, for a host that re-resolves an import
+   *  itself. Holds only versions that competed. */
   overrides: Map<string, string>;
-  /** Every module's identity and the name it carries, assigned after version
+  /** Every loaded module's identity and the name it carries, assigned after version
    *  reconciliation; read through `moduleIdentitiesOf`, which assigns one for a
    *  graph built without it. */
   moduleIdentities?: ModuleIdentities;
@@ -171,8 +182,8 @@ export interface LoadedGraph {
    *  Empty unless the load opted into `migrate`. */
   migrationDiagnostics: AnalysisDiagnostic[];
   /** Diagnostics produced while reconciling module versions — one per import
-   *  edge redirected to a different version (warning for a same-major hoist,
-   *  error for a major mismatch). Surfaced alongside `analyze()` diagnostics by
+   *  of a loaded file redirected to a different version (warning for one version
+   *  with two contents, error for a major mismatch). Surfaced alongside `analyze()` diagnostics by
    *  every consumer (CLI, editor, VS Code). */
   versionDiagnostics: AnalysisDiagnostic[];
   /** One diagnostic per tagged file claim that names nothing (`!include-text` /
@@ -188,16 +199,17 @@ export interface LoadedGraph {
    *  document's `metadata`, in the entry (where written) and every module it
    *  reaches (at the entry's import first reaching it). Fatal at load. */
   metadataDiagnostics: AnalysisDiagnostic[];
-  /** YAML parse failures aggregated from every file's `parseErrors`. A file
-   *  that fails to parse yields a mangled `toJSON()` projection, so these are
-   *  fatal Error diagnostics — surfaced alongside `analyze()` output by every
-   *  consumer (CLI, editor, VS Code) and treated as fatal by the kernel.
+  /** YAML parse failures aggregated from the `parseErrors` of every loaded file
+   *  and of the target a loaded file's import was refused for. A file that fails
+   *  to parse yields a mangled `toJSON()` projection, so these are fatal Error
+   *  diagnostics — surfaced alongside `analyze()` output by every consumer
+   *  (CLI, editor, VS Code) and treated as fatal by the kernel.
    *  Also the refusal of an entry the loader cannot read as a module at all —
    *  a `Telo.Builtins` archive (`UNDEFINED_KIND`) — which is fatal for the same
    *  reason and holds back the same cascade. */
   parseDiagnostics: AnalysisDiagnostic[];
-  /** Surface-level errors that did not abort the graph load (e.g. an import
-   *  whose target failed to fetch). */
+  /** Errors that did not abort the graph load, each an import a loaded file
+   *  writes (e.g. one whose target failed to fetch). */
   errors: GraphLoadError[];
   /** Every child application a resource of the ENTRY's own files names at an
    *  `x-telo-application-source` field, keyed by the declaring file and then by

@@ -3,19 +3,29 @@
 //! core migrations — published with an earlier telo's spellings, so a version published for
 //! this telo may load. The repair is `telo upgrade` on the entry's file when only the entry
 //! writes an import leaving its editable modules for that module, `telo upgrade -r` when any
-//! path-reached library beneath it does.
+//! path-reached library beneath it does. Only `imports:` edges count: the command rewrites and
+//! follows no scoped import.
 
 use std::collections::{BTreeSet, HashMap};
 
 use indexmap::{IndexMap, IndexSet};
 
 use crate::loaded_types::LoadedGraph;
-use crate::module_origin::{module_origins, reached_module_sources, ModuleOrigin};
+use crate::module_origin::{module_origins, ModuleOrigin};
 
 /// Each such file's clause, keyed by file source.
 pub fn upgrade_clauses_of(graph: &LoadedGraph) -> HashMap<String, String> {
     let origins = module_origins(graph);
-    let reached = reached_module_sources(graph, &graph.root_source);
+    let imported = |source: &str| {
+        let edges = graph.import_edges.get(source).into_iter().flat_map(IndexMap::values);
+        edges.map(|edge| &edge.target_source).filter(|target| graph.modules.contains_key(*target))
+    };
+    let mut reached: IndexSet<&String> = IndexSet::from([&graph.root_source]);
+    let mut next = 0;
+    while let Some(source) = reached.get_index(next).copied() {
+        reached.extend(imported(source));
+        next += 1;
+    }
     // Each artifact module's editable importers: every editable module writing an import that
     // reaches it through artifact modules alone, on any chain.
     let mut left_from: IndexMap<String, IndexSet<String>> = IndexMap::new();
@@ -23,14 +33,13 @@ pub fn upgrade_clauses_of(graph: &LoadedGraph) -> HashMap<String, String> {
     while changed {
         changed = false;
         for source in &reached {
-            let from: Vec<String> = if origins.get(source) == Some(&ModuleOrigin::Editable) {
-                vec![source.clone()]
+            let from: Vec<String> = if origins.get(*source) == Some(&ModuleOrigin::Editable) {
+                vec![source.to_string()]
             } else {
-                left_from.get(source).map(|importers| importers.iter().cloned().collect()).unwrap_or_default()
+                left_from.get(*source).map(|importers| importers.iter().cloned().collect()).unwrap_or_default()
             };
-            for edge in graph.import_edges.get(source).into_iter().flat_map(|edges| edges.values()) {
-                let target = &edge.target_source;
-                if !graph.modules.contains_key(target) || origins.get(target) != Some(&ModuleOrigin::Artifact) {
+            for target in imported(source) {
+                if origins.get(target) != Some(&ModuleOrigin::Artifact) {
                     continue;
                 }
                 let into = left_from.entry(target.clone()).or_default();
@@ -161,7 +170,7 @@ mod tests {
             module_names: HashMap::new(),
             upgrade_clauses: upgrade_clauses_of(&graph),
         };
-        let via = ReachingImport { alias: "Jobs".into(), file_path: "/app/telo.yaml".into(), path: "imports.Jobs".into() };
+        let via = ReachingImport::entry("/app/telo.yaml", "Jobs");
         let written = WrittenAt { file_path: Some(LEGACY.into()), ..Default::default() };
         let (contextual, written) = with_kind_scopes(scopes, || {
             (

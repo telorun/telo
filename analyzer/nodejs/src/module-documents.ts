@@ -42,9 +42,6 @@ export interface ModuleDocuments {
   /** The `<Alias>.<name>` instances its `reexport: true` imports bring, read as
    *  a written re-exporting `exports.resources` entry is. Absent: none. */
   reexportedResources?: readonly string[];
-  /** Whether the entry's import edges reach this library, version reconciliation
-   *  applied. Absent when the producer did not read the graph's edges. */
-  reached?: boolean;
 }
 
 // `flatten-for-analyzer.ts` re-exports `collectModuleDocuments`. `collectModuleManifests` is shared with the flatten, so it lives here.
@@ -53,12 +50,11 @@ export interface ModuleDocuments {
  *  per-library export derivation (`AnalysisOptions.moduleDocuments`) — the
  *  flattened list deliberately drops library internals, and the zone
  *  projection needs the internal dispatch chain to derive an export's open
- *  requirements. EVERY imported library is included, whatever it exports: each
+ *  requirements. EVERY library the graph loads is included, whatever it exports: each
  *  consumer selects what it reads (the zone stage, the libraries exporting
  *  instances; the need graph, every library's declarations and imports). */
 export function collectModuleDocuments(graph: LoadedGraph): ModuleDocuments[] {
   stampScopedImportIdentity(graph);
-  const reached = reachedModuleSources(graph);
   const out: ModuleDocuments[] = [];
   const reexports = graphReexports(graph);
   const identities = moduleIdentitiesOf(graph);
@@ -83,46 +79,20 @@ export function collectModuleDocuments(graph: LoadedGraph): ModuleDocuments[] {
       manifests: collectModuleManifests(mod, moduleName),
       exportedNames,
       ...(reexportedResources.length > 0 ? { reexportedResources } : {}),
-      reached: reached.has(mod.owner.source),
     });
   }
   return out;
 }
 
-/** The library document of `module` as the application loads it: never the one of a
- *  version reconciliation replaced, whose identity is the winner's. Twin of Rust's
- *  `loaded_libraries`. */
+/** The library document of `module` among the libraries an application loads. Twin
+ *  of Rust's `loaded_libraries`. */
 export function loadedLibraryDocument(
   moduleDocuments: readonly ModuleDocuments[],
   module: string,
 ): ResourceManifest | undefined {
   return moduleDocuments
-    .find((library) => library.module === module && library.reached !== false)
+    .find((library) => library.module === module)
     ?.manifests.find((doc) => doc.kind === "Telo.Library");
-}
-
-/** The owner source of every module the entry reaches through import edges —
- *  edges reconciliation repointed at their winner, so a replaced version is not
- *  among them. */
-function reachedModuleSources(graph: LoadedGraph): Set<string> {
-  const reached = new Set<string>();
-  const visit = (mod: LoadedModule): void => {
-    if (reached.has(mod.owner.source)) return;
-    reached.add(mod.owner.source);
-    for (const file of [mod.owner, ...mod.partials]) {
-      const edges = [
-        ...(graph.importEdges.get(file.source)?.values() ?? []),
-        ...(graph.scopedImportEdges?.get(file.source) ?? []),
-      ];
-      for (const edge of edges) {
-        const target = graph.modules.get(edge.targetSource);
-        if (target) visit(target);
-      }
-    }
-  };
-  visit(graph.entry);
-  reached.delete(graph.entry.owner.source);
-  return reached;
 }
 
 /**

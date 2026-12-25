@@ -1,0 +1,23 @@
+units:
+  analyzer: Fixed
+body: >-
+  An application reaching two versions of a library is checked as if every reference
+  named the version it loads, and a scoped `Telo.Import` takes part in version choice.
+
+
+  - A false `KIND_NOT_EXPORTED`, `SCHEMA_TYPE_REF_AMBIGUOUS` or
+  `MODULE_VERSION_CONFLICT` caused by a replaced version is gone; a version only a
+  replaced version asks for no longer selects or conflicts.
+
+  - A scoped `Telo.Import` can win, lose and be repointed, and `MODULE_VERSION_CONFLICT`
+  is reported at the member: two majors with one scoped are now refused.
+
+  - A replaced version's unparsable file or unfetchable import no longer refuses the
+  application.
+
+  - `LoadedGraph.modules`, `importEdges` and `scopedImportEdges` hold only what the
+  application loads; the rest is in `unloaded`, read through `modulesRead`.
+
+  - The Rust analyzer reports `IMPORT_UNRESOLVED`, `INVALID_IMPORT_SOURCE`,
+  `INVALID_IMPORT_TARGET` and `KIND_PREFIX_RESERVED` of a scoped `Telo.Import` at the
+  member.

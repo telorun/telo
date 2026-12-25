@@ -24,10 +24,7 @@
 //!       skipped whole (`HolderReach`, `AnalyzedSet::holder_reach`): the holder's inline
 //!       declarations and scope members, which Node extracts and collects, may declare it — that
 //!       module's ids only, an id the reader holds still Present; lifted by the reach reason's
-//!       owner;
-//!   (e) a library shape only a version reconciliation replaced declares, and every shape whose
-//!       fold reads one: Node resolves a reference to it and validates no value against it, though
-//!       the kernel holds no such shape — those ids only.
+//!       owner.
 //!
 //! A shape's classes are read only through [`NamedShapeReader::answer`], so an id not read never
 //! answers an empty list, and a walk crossing one records it as not read (`kind_shape_walk`).
@@ -71,8 +68,6 @@ pub enum Unread {
     KeyedTranslations,
     /// The id's fold reads a library shape writing a choice or a repeat (3e-19).
     LibraryExpansion,
-    /// The id's fold reads a library shape only a version reconciliation replaced declares.
-    ReplacedVersion,
     /// The id's module declares a holder the analyzed set skipped whole, so a declaration
     /// beneath it may declare the id (the reason's owner).
     HolderReach(Box<HolderUnread>),
@@ -111,7 +106,7 @@ pub struct NamedShapeReader<'r, 'g, 'd> {
 impl<'r, 'g, 'd> NamedShapeReader<'r, 'g, 'd> {
     /// The reader of `declarations` — the analysis's own — and `libraries`' shapes.
     pub fn new(defs: &'r DefinitionRegistry<'d>, declarations: Vec<NamedShapeDeclarationAt<'g>>, library_shapes: LibraryNamedShapes) -> Self {
-        let LibraryNamedShapes { shapes: libraries, expansion_ids: written_expansions, choice_identity_modules, replaced_ids } = library_shapes;
+        let LibraryNamedShapes { shapes: libraries, expansion_ids: written_expansions, choice_identity_modules } = library_shapes;
         let mut by_id: IndexMap<String, Vec<NamedShapeDeclarationAt<'g>>> = IndexMap::new();
         for declaration in declarations {
             let id = canonical_type_schema_id(&declaration.configured.module, &declaration.configured.name);
@@ -122,10 +117,7 @@ impl<'r, 'g, 'd> NamedShapeReader<'r, 'g, 'd> {
         let unread_id = |id: &String| {
             let expansion = written_expansions.contains(id)
                 || parse_canonical_type_schema_id(id).is_some_and(|(module, _)| choice_identity_modules.contains(module));
-            if expansion {
-                return Some(Unread::LibraryExpansion);
-            }
-            replaced_ids.contains(id).then_some(Unread::ReplacedVersion)
+            expansion.then_some(Unread::LibraryExpansion)
         };
         let mut reader = NamedShapeReader {
             unread: None,

@@ -2,7 +2,6 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { expansionTagLabel } from "@telorun/templating";
 import { scopedImportMembers } from "./flatten-for-analyzer.js";
 import { instancesOf, moduleInstanceTree, ROOT_INSTANCE, type ModuleInstance } from "./module-instance-tree.js";
-import type { ModuleDocuments } from "./module-documents.js";
 import { writtenAt, type WrittenAt } from "./diagnostic-identity.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { printedModuleName, upgradeClauseAt } from "./kind-spelling.js";
@@ -32,17 +31,12 @@ export interface ImportReach {
   /** The aliases leading from the entry to `module` along the import edges
    *  that first reach it (the instance path of an isolated library). */
   pathOf(module: string): readonly string[] | undefined;
-  /** Whether these are the documents the application loads under their module
-   *  name: an import reaches them by source, never a version reconciliation
-   *  replaced. An import carrying no resolved source accepts any. */
-  loads(documents: Pick<ModuleDocuments, "module" | "sourceId">): boolean;
 }
 
 interface ImportEdge {
   manifest: ResourceManifest;
   alias: string;
   target: string;
-  source?: string;
 }
 
 /**
@@ -54,10 +48,8 @@ export function importReach(
   manifests: readonly ResourceManifest[],
   rootModules: ReadonlySet<string>,
 ): ImportReach {
-  const edges = topLevelImportEdges(manifests);
-  const byOwner = edgesByOwner(edges);
+  const byOwner = edgesByOwner(topLevelImportEdges(manifests));
   const entries = entryImports(manifests, rootModules);
-  for (const { manifest, holders } of entries) if (holders.length > 0) edges.push(importEdgeOf(manifest)!);
 
   const first = new Map<string, ReachingImport>();
   const paths = new Map<string, string[]>();
@@ -77,20 +69,9 @@ export function importReach(
     }
   }
 
-  const sources = new Map<string, Set<string | undefined>>();
-  for (const edge of edges) {
-    const set = sources.get(edge.target);
-    if (set) set.add(edge.source);
-    else sources.set(edge.target, new Set([edge.source]));
-  }
-
   return {
     of: (module) => first.get(module),
     pathOf: (module) => paths.get(module),
-    loads: ({ module, sourceId }) => {
-      const reaching = sources.get(module);
-      return !!reaching && (reaching.has(sourceId) || reaching.has(undefined));
-    },
   };
 }
 
@@ -213,9 +194,9 @@ export function reachedInstances<E extends EntryImport>(
 /** A `Telo.Import` stamped with the module it reaches, as an edge. */
 function importEdgeOf(m: ResourceManifest): ImportEdge | undefined {
   if (m.kind !== "Telo.Import") return undefined;
-  const meta = m.metadata as { name?: unknown; resolvedModule?: string; resolvedSource?: string };
+  const meta = m.metadata as { name?: unknown; resolvedModule?: string };
   if (typeof meta?.name !== "string" || !meta.resolvedModule) return undefined;
-  return { manifest: m, alias: meta.name, target: meta.resolvedModule, ...(meta.resolvedSource ? { source: meta.resolvedSource } : {}) };
+  return { manifest: m, alias: meta.name, target: meta.resolvedModule };
 }
 
 const ownerOf = (m: ResourceManifest) => (m.metadata as { module?: string } | undefined)?.module;

@@ -119,30 +119,29 @@ describe("an imported library's resources", () => {
       kind: "Telo.Import",
       metadata: { name: alias, module: owner, source: `file:///${owner}/telo.yaml`, resolvedModule: target, resolvedSource: source },
     }) as unknown as ResourceManifest;
-  const libraryAt = (sourceId: string, specifier: string) => ({
+  const library = {
     module: "Lib",
-    sourceId,
+    sourceId: "file:///lib/telo.yaml",
     exportedNames: [],
     manifests: [
       {
         kind: "Telo.Library",
         metadata: { name: "Lib", module: "Lib" },
-        exports: { browser: [{ specifier, path: "./own.js", exports: ["Own"] }] },
+        exports: { browser: [{ specifier: "@lib/own", path: "./own.js", exports: ["Own"] }] },
       },
       { kind: "Kinds.Widget", metadata: { name: "widget", module: "Lib" }, entry: "@lib/own", export: "Missing" },
     ] as unknown as ResourceManifest[],
-  });
+  };
 
   it("are judged against the library's own entries, once, at the entry's import first reaching it", () => {
     const manifests = [
       { kind: "Telo.Application", metadata: { name: "App" } } as unknown as ResourceManifest,
       importDoc("App", "First", "Wrap", "file:///wrap/telo.yaml"),
-      importDoc("App", "Second", "Lib", "file:///lib-2/telo.yaml"),
-      importDoc("Wrap", "Inner", "Lib", "file:///lib-2/telo.yaml"),
+      importDoc("App", "Second", "Lib", "file:///lib/telo.yaml"),
+      importDoc("Wrap", "Inner", "Lib", "file:///lib/telo.yaml"),
     ];
     const diagnostics = validateLibraryBrowserExports({
-      // Lib 1 is a version reconciliation replaced: it declares no '@lib/own'.
-      libraries: [libraryAt("file:///lib-1/telo.yaml", "@lib/other"), libraryAt("file:///lib-2/telo.yaml", "@lib/own")],
+      libraries: [library],
       rootModules: new Set(["App"]),
       reach: importReach(manifests, new Set(["App"])),
       declarationsOf: (library) => library.manifests,

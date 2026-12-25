@@ -29,9 +29,8 @@ use crate::validate_resource_rules::{Place, RuleShapeLookup};
 
 /// The named shapes of a loaded graph, by the module declaring them.
 pub struct NamedShapes<'g> {
-    /// Each module identity read once, with the name it carries; an identity two loaded modules
-    /// answer to (a version reconciliation lost) is ambiguous and reads nothing.
-    modules: HashMap<&'g str, Option<(&'g str, &'g LoadedModule)>>,
+    /// Each loaded module by its identity, with the name it carries.
+    modules: HashMap<&'g str, (&'g str, &'g LoadedModule)>,
 }
 
 impl<'g> NamedShapes<'g> {
@@ -45,21 +44,17 @@ impl<'g> NamedShapes<'g> {
 
     /// The named shapes `modules` declare, each with its identity and name.
     pub fn of_modules(loaded: impl IntoIterator<Item = (&'g str, &'g str, &'g LoadedModule)>) -> Self {
-        let mut modules: HashMap<&'g str, Option<(&'g str, &'g LoadedModule)>> = HashMap::new();
-        for (identity, name, module) in loaded {
-            modules.entry(identity).and_modify(|seen| *seen = None).or_insert(Some((name, module)));
-        }
-        NamedShapes { modules }
+        NamedShapes { modules: loaded.into_iter().map(|(identity, name, module)| (identity, (name, module))).collect() }
     }
 
     /// The name module `module` writes for itself.
     fn name_of(&self, module: &str) -> Option<&'g str> {
-        self.modules.get(module).copied().flatten().map(|(name, _)| name)
+        self.modules.get(module).map(|(name, _)| *name)
     }
 
     /// The schema the shape `name` declared in `module` is.
     pub fn shape(&self, module: &str, name: &str) -> Option<&'g Value> {
-        let (_, loaded) = (*self.modules.get(module)?)?;
+        let (_, loaded) = self.modules.get(module)?;
         let mut found = loaded
             .files()
             .flat_map(|file| file.documents())

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { analyzeLoadedGraph } from "../src/graph-analysis.js";
 import { Loader } from "../src/manifest-loader.js";
-import type { ManifestSource } from "../src/types.js";
+import { inMemorySource } from "./in-memory-manifest-source.js";
 
 const OLDER = "oci://registry.test/acme@1.0.0";
 const NEWER = "oci://registry.test/acme@1.1.0";
@@ -44,12 +44,7 @@ async function undefinedKinds(imports: string, document: string, older: string |
     [OLDER]: library("1.0.0", older),
     [NEWER]: library("1.1.0", newer),
   };
-  const source: ManifestSource = {
-    supports: () => true,
-    read: async (url) => ({ text: files[url]!, source: url }),
-    resolveRelative: (_base, relative) => relative,
-  };
-  const graph = await new Loader([source]).loadGraph("/app/telo.yaml", { desugarImports: true });
+  const graph = await new Loader([inMemorySource(files)]).loadGraph("/app/telo.yaml", { desugarImports: true });
   const { diagnostics } = await analyzeLoadedGraph(graph);
   return diagnostics.filter((d) => d.code === "UNDEFINED_KIND").map((d) => d.message);
 }

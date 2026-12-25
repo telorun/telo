@@ -2,7 +2,7 @@
  * The pure half of reconciliation: which modules a second load of the same entry
  * read differently, and how an outcome names a resource.
  */
-import type { LoadedGraph, LoadedModule } from "@telorun/analyzer";
+import { modulesRead, type LoadedGraph, type LoadedModule } from "@telorun/analyzer";
 import type { ResourceManifest } from "@telorun/sdk";
 
 /** What one {@link reconcile} pass did, or why it could not narrow. */
@@ -49,7 +49,7 @@ export function graphFileSources(graph: LoadedGraph): string[] {
       else for (const source of graphFileSources(load.graph)) sources.add(source);
     }
   }
-  for (const module of graph.modules.values()) {
+  for (const module of modulesRead(graph).values()) {
     sources.add(module.owner.source);
     for (const partial of module.partials) sources.add(partial.source);
   }

@@ -272,4 +272,16 @@ describe("the gate reaches a library the entry imports", () => {
       .map((d) => d.code);
     expect(codes).toContain("MODULE_REQUIRES_NEWER_RUNTIME");
   });
+
+  it("judges every library handed over with no import reaching it", () => {
+    const manifests = [
+      { kind: "Telo.Library", metadata: { name: "Lib", version: "1.0.0" }, requires: { telo: ">=999.0.0" } },
+    ] as unknown as ResourceManifest[];
+    const codes = new StaticAnalyzer()
+      .analyze(withSyntheticPositions([{ kind: "Telo.Application", metadata: { name: "App" } } as ResourceManifest]), {
+        moduleDocuments: [{ module: "Lib", sourceId: "/app/lib/telo.yaml", manifests, exportedNames: [] }],
+      })
+      .map((d) => d.code);
+    expect(codes).toContain("MODULE_REQUIRES_NEWER_RUNTIME");
+  });
 });

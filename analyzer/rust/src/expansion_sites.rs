@@ -57,12 +57,19 @@ fn is_at_or_under(path: &str, prefix: &str) -> bool {
     path.strip_prefix(prefix).is_some_and(|rest| prefix.is_empty() || rest.is_empty() || rest.starts_with(['.', '[']))
 }
 
-/// `placed` without every finding standing at or beneath an expansion construct of the document of
-/// `documents` it is about — a module document's own entries, which name no resource, included.
-pub fn outside_expansions(placed: Vec<PlacedDiagnostic>, documents: &[SourcedDocument]) -> Vec<PlacedDiagnostic> {
+/// `placed` parted into the findings standing outside every expansion construct of the document of
+/// `documents` they are about — a module document's own entries, which name no resource, included —
+/// and those at or beneath one.
+pub fn outside_expansions(
+    placed: Vec<PlacedDiagnostic>,
+    documents: &[SourcedDocument],
+) -> (Vec<PlacedDiagnostic>, Vec<PlacedDiagnostic>) {
     let mut covered: HashMap<String, Vec<String>> = HashMap::new();
     for document in documents {
-        // A choice of whole documents declares none a finding here names.
+        // A choice of whole documents is named by its tag, and holds everything found in it.
+        if let (None, Some(tag)) = (kind_of(document.manifest), expansion_tag_of(document.manifest)) {
+            covered.entry(cover_key(Some(&format!("!{tag}")), name_of(document.manifest), Some(document.source))).or_default().push(String::new());
+        }
         let Some(kind) = kind_of(document.manifest) else { continue };
         let paths = covered_paths(document.manifest);
         if paths.is_empty() {
@@ -74,18 +81,17 @@ pub fn outside_expansions(placed: Vec<PlacedDiagnostic>, documents: &[SourcedDoc
         covered.entry(cover_key(Some(kind), name_of(document.manifest), Some(document.source))).or_default().extend(paths);
     }
     if covered.is_empty() {
-        return placed;
+        return (placed, Vec::new());
     }
     placed
         .into_iter()
-        .filter(|finding| {
+        .partition(|finding| {
             let Some(data) = finding.diagnostic.data.as_ref() else { return true };
             let resource = data.resource.as_ref();
             let key = cover_key(resource.map(|r| r.kind.as_str()), resource.map(|r| r.name.as_str()), data.file_path.as_deref());
             let Some((path, prefixes)) = data.path.as_deref().zip(covered.get(&key)) else { return true };
             !prefixes.iter().any(|prefix| is_at_or_under(path, prefix))
         })
-        .collect()
 }
 
 #[cfg(test)]

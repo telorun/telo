@@ -262,6 +262,18 @@ Where a module is published is a property of the **ref**, not of the library: a 
 
 **Discovery.** Modules are discovered through the **hub** ([`hub.telo.run`](https://hub.telo.run)) — a federated index over every registered module across transports (OCI and direct manifest URLs). `telo search "<query>"` and the hub's MCP tools (`search_resources`, `get_module_manifest` — see [Coding Agents](/build/coding-agents)) resolve intent to the exact kind and its owning ref. Discovery is independent of where a module is hosted: the hub stores only metadata and cached manifests, and `telo install` / `telo run` resolve the actual artifact against the module's own origin (see §7).
 
+### 6.3 One version of each module
+
+An application loads one version of each module, however many its imports name. Two references name the same module when they differ only in the version: `oci://ghcr.io/acme/user-service@1.0.0` and `oci://ghcr.io/acme/user-service@1.2.0`. A module reached by a path is a module of its own.
+
+- **The highest version asked for is loaded**, and every import naming another version of that module reaches it. An import written in a scope (a `Telo.Import` in a sequence's `with:`) asks for its version as an `imports:` entry does.
+- **Only the files the application loads ask.** When `1.2.0` replaces `1.0.0`, what `1.0.0` itself imports is not loaded and does not raise the version of anything else. The exception is modules that import each other: there, every version named inside the cycle counts.
+- **The application itself is never replaced.**
+- **The order of the imports changes nothing.**
+- **Different major versions are an error**, `MODULE_VERSION_CONFLICT`, at the import naming the version that is not loaded: align every importer on one major. So is a version that is not a semantic version, beside any other.
+
+An application is checked and run exactly as if every reference to a replaced version named the one that is loaded. A replaced version is still read, to know what it asks for, so `telo install` caches it too; nothing written in its files is reported.
+
 ### Import Declaration
 
 ```yaml

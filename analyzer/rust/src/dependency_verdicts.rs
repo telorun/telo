@@ -136,13 +136,13 @@ pub struct DependencyAnalysis {
 /// consumer's own analysis judges; the library alone holds none.
 const RULE_EXERCISE_CODES: &[&str] = &["RESOURCE_RULE_UNEXERCISED", "REFERRER_RULE_UNEXERCISED"];
 
-/// Judge every library `graph` loads — one per module the entry reaches through its reconciled
-/// import edges, the entry itself excluded — and report each verdict by the library's origin.
+/// Judge every library `graph` loads, the entry itself excluded, and report each verdict by the
+/// library's origin.
 pub fn analyze_dependencies(graph: &LoadedGraph, options: &DependencyAnalysisOptions) -> DependencyAnalysis {
     let origins = module_origins(graph);
-    let reached = reached_module_sources(graph, &graph.root_source);
-    let libraries: Vec<&String> = reached
-        .iter()
+    let libraries: Vec<&String> = graph
+        .modules
+        .keys()
         .filter(|source| **source != graph.root_source && library_document_of(graph, source).is_some())
         .collect();
     if libraries.is_empty() {
@@ -278,7 +278,8 @@ fn without_unconfirmed(mut findings: Vec<AnalysisDiagnostic>, partial_files: &Ha
     findings
 }
 
-fn is_re_report(d: &AnalysisDiagnostic) -> bool {
+/// Whether `d` is a defect of another module, reported at the import reaching it.
+pub fn is_re_report(d: &AnalysisDiagnostic) -> bool {
     d.data.as_ref().is_some_and(|data| data.written_at.is_some())
 }
 
@@ -337,6 +338,11 @@ pub fn dependency_verdict_key(graph: &LoadedGraph, library_source: &str) -> Stri
             }
             for (alias, edge) in graph.import_edges.get(&file.source).into_iter().flatten() {
                 edges.push(json!([file.source, alias, edge.target_source]));
+            }
+            for scoped in graph.scoped_import_edges.get(&file.source).into_iter().flatten() {
+                let holders = scoped.holders.iter().map(|holder| holder.name.as_str());
+                let place: Vec<&str> = holders.chain([scoped.alias.as_str()]).collect();
+                edges.push(json!([file.source, place.join("/"), scoped.edge.target_source]));
             }
         }
     }
@@ -418,6 +424,13 @@ pub fn library_graph(graph: &LoadedGraph, library_source: &str) -> LoadedGraph {
             .filter(|(file, _)| files.contains(file.as_str()))
             .map(|(file, edges)| (file.clone(), edges.clone()))
             .collect(),
+        scoped_import_edges: graph
+            .scoped_import_edges
+            .iter()
+            .filter(|(file, _)| files.contains(file.as_str()))
+            .map(|(file, edges)| (file.clone(), edges.clone()))
+            .collect(),
+        unloaded: Default::default(),
         overrides: graph.overrides.clone(),
         // The identities of the application's load: each module of the closure is keyed as the
         // application's analysis keys it, and printed by its name.
@@ -537,6 +550,23 @@ mod tests {
             places(&analysis.diagnostics),
             [("EXTENDS_NOT_DECLARABLE".to_string(), error, "/app/telo.yaml".to_string(), "imports.Lib".to_string())]
         );
+    }
+
+    /// What the entry holds back beneath a choice still covers the artifact's own warning of it.
+    #[test]
+    fn anchors_an_artifact_defect_at_the_scope_member_reaching_it_and_nothing_beneath_a_choice() {
+        let member = format!("[{{ kind: Telo.Import, metadata: {{ name: Lib }}, source: '{PUBLISHED}' }}]");
+        let reported = |with: &str| {
+            let app = format!("kind: Telo.Application\nmetadata: {{ name: App }}\n---\nkind: Telo.Sequence\nmetadata: {{ name: job }}\nwith: {with}\nsteps: []\n");
+            let graph = graph(&[("/app/telo.yaml", &app), (PUBLISHED, BAD_ROLE)]);
+            let found = crate::graph_analysis::analyze_loaded_graph(&graph, &options(None, None)).diagnostics;
+            let resources: Vec<_> = found.iter().filter_map(|d| d.data.as_ref()?.resource.clone()).map(|r| (r.kind, r.name)).collect();
+            (places(&found), resources)
+        };
+        let at_member =
+            ("EXTENDS_NOT_DECLARABLE".to_string(), Some(DiagnosticSeverity::Error), "/app/telo.yaml".to_string(), "with[0]".to_string());
+        assert_eq!(reported(&member), (vec![at_member], vec![("Telo.Sequence".to_string(), "job".to_string())]));
+        assert_eq!(reported(&format!("!if {{ if: true, then: {member}, else: [] }}")), (Vec::new(), Vec::new()));
     }
 
     #[test]
@@ -675,6 +705,17 @@ mod tests {
             };
             Some(Ok(head.map(|bytes| bytes[..bytes.len().min(length)].to_vec())))
         }
+    }
+
+    #[test]
+    fn keys_a_closure_by_each_scoped_import_beneath_its_holders() {
+        let lib = "kind: Telo.Library\nmetadata: { name: Lib }\n---\nkind: Telo.Sequence\nmetadata: { name: job }\nsteps: []\nwith: [{ kind: Telo.Import, metadata: { name: Inner }, source: ../inner }]\n";
+        let inner = "kind: Telo.Library\nmetadata: { name: Inner }\n";
+        let graph = graph(&[("/app/telo.yaml", &app("./lib")), ("/app/lib/telo.yaml", lib), ("/app/inner/telo.yaml", inner)]);
+        let files = json!([["/app/inner/telo.yaml", inner], ["/app/lib/telo.yaml", lib]]);
+        let edges = json!([["/app/lib/telo.yaml", "job/Inner", "/app/inner/telo.yaml"]]);
+        let text = json!([3, TELO_RUNNING_SURFACE.as_str(), [], files, edges, [], []]).to_string();
+        assert_eq!(dependency_verdict_key(&graph, "/app/lib/telo.yaml"), sha256_base64url(text.as_bytes()));
     }
 
     /// The stamp list is the text Node's `dependencyVerdictKey` hashes for the same closure,

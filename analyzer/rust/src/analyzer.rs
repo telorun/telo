@@ -65,6 +65,7 @@ use crate::annotation_declarations::annotation_declaration_findings;
 use crate::known_values::value_unknown_findings;
 use crate::validate_step_inputs::task_argument_findings;
 use crate::validate_template_body::body_target_findings;
+use crate::dependency_verdicts::is_re_report;
 use crate::entry_ownership::is_entry_owned;
 use crate::expansion_sites::outside_expansions;
 use crate::document_findings::{input_shape_lookup, kind_document_findings, KindDocumentScope};
@@ -130,12 +131,15 @@ use crate::validate_native_entries::validate_native_entries;
 use crate::validate_requires::{judge_requires, SourcedDocument, UndecidedModule, ValidateRequiresOptions};
 use crate::validate_source_entries::validate_source_entries;
 
-/// What an analysis of a graph found: its diagnostics, and each module the requires gate left
-/// undecided with the errors the cover over its files held.
+/// What an analysis of a graph found: its diagnostics, each module the requires gate left
+/// undecided with the errors the cover over its files held, and each re-report of a dependency's
+/// defect standing beneath a choice, which is held back until choices are read (3e-19) and still
+/// covers the dependency's own verdict of it.
 #[derive(Debug, Clone, Default)]
 pub struct Analysis {
     pub diagnostics: Vec<AnalysisDiagnostic>,
     pub undecided: Vec<UndecidedHold>,
+    pub held_re_reports: Vec<AnalysisDiagnostic>,
 }
 
 /// Every diagnostic the analysis makes of `graph`, before any host's presentation.
@@ -250,7 +254,8 @@ fn registered_analysis(
         origins: origins.as_ref().map(|origins| origins as &dyn OriginIndex),
         refusals: Some(&refusals),
     });
-    let (placed, undecided) = hold_undecided(outside_expansions(placement.place(diagnostics), documents), documents, undecided);
+    let (outside, held) = outside_expansions(placement.place(diagnostics), documents);
+    let (placed, undecided) = hold_undecided(outside, documents, undecided);
     let order = FindingOrder::new(graph);
     Analysis {
         diagnostics: order.sort(finish_findings(placed)),
@@ -258,6 +263,7 @@ fn registered_analysis(
             .into_iter()
             .map(|hold| UndecidedHold { hidden_errors: order.sort(hold.hidden_errors), ..hold })
             .collect(),
+        held_re_reports: held.into_iter().map(|finding| finding.diagnostic).filter(is_re_report).collect(),
     }
 }
 
@@ -730,12 +736,11 @@ fn named_shape_registrations<'a>(graph: &LoadedGraph, registration: &DefinitionR
         })
         .collect();
     // A library shape whose declaration writes a choice or a repeat, and every shape of a library
-    // whose shape identity a choice writes, is read once per configuration of its importer (3e-19),
-    // and one only a replaced version declares is held by no kernel: registered by nothing here.
-    let LibraryNamedShapes { shapes: libraries, expansion_ids, choice_identity_modules, replaced_ids } = libraries;
+    // whose shape identity a choice writes, is read once per configuration of its importer (3e-19).
+    let LibraryNamedShapes { shapes: libraries, expansion_ids, choice_identity_modules } = libraries;
     let read = |library: &NamedShapeDeclaration| {
         let id = canonical_type_schema_id(&library.module, &library.name);
-        !expansion_ids.contains(&id) && !replaced_ids.contains(&id) && !choice_identity_modules.contains(&library.module)
+        !expansion_ids.contains(&id) && !choice_identity_modules.contains(&library.module)
     };
     for library in libraries.into_iter().filter(read) {
         let schema = folded.get(&library.module, &library.name).unwrap_or(library.schema);
@@ -1943,7 +1948,7 @@ mod tests {
     }
 
     /// A value is held to a named shape as the version reconciliation keeps declares it; a shape
-    /// only the replaced version declares is not read.
+    /// only the replaced version declares is no shape, as when every import names the loaded one.
     #[test]
     fn holds_a_value_to_the_shape_of_the_version_reconciliation_keeps() {
         let shapes = |amount: &str, more: &str| format!("---\nkind: Telo.JsonSchema\nmetadata: {{ name: Amount }}\nschema: {{ type: {amount} }}\n{more}");
@@ -1951,8 +1956,13 @@ mod tests {
         let gone = "---\nkind: Telo.JsonSchema\nmetadata: { name: Gone }\nschema: { type: string }\n";
         let files = |shape: &str| with_two_versions(&holder(shape), &shapes("string", gone), &shapes("integer", ""));
         assert_eq!(messages(&files("Amount"), "SCHEMA_VIOLATION"), ["Self.Holder (App.Holder)/text: /a must be integer"]);
+        let gone = files("Gone");
+        let rewritten = gone.clone().map(|(path, text)| (path, if path == "/app/telo.yaml" { Box::leak(text.replace("acme@1.0.0", "acme@1.1.0").into_boxed_str()) } else { text }));
+        assert_ne!(rewritten, gone);
+        assert_eq!(messages(&gone, "SCHEMA_COMPILE_ERROR").len(), 1);
         for code in ["SCHEMA_VIOLATION", "SCHEMA_COMPILE_ERROR"] {
-            assert_eq!(messages(&files("Gone"), code), Vec::<String>::new());
+            assert_eq!(messages(&gone, code), messages(&rewritten, code));
         }
+        assert_eq!(messages(&gone, "SCHEMA_VIOLATION"), Vec::<String>::new());
     }
 }

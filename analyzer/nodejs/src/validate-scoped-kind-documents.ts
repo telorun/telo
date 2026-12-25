@@ -172,7 +172,7 @@ export function validateLibraryScopedKindDocuments(
     !!m.kind && !isDeclarationDocument(m) && typeof m.metadata?.name === "string";
 
   for (const library of libraries) {
-    if (rootModules.has(library.module) || !reach.loads(library)) continue;
+    if (rootModules.has(library.module)) continue;
     const via = reach.of(library.module);
     if (!via) continue;
     for (const root of library.manifests) {
