@@ -675,6 +675,10 @@ jobs:
         with:
           scope: ${{ github.job }}
 
+      # Bun runs the CLI from source, but a test that starts one of its own runs the built one.
+      - name: Build the CLI
+        run: pnpm --filter "@telorun/cli..." run build
+
       - name: Run tests (bun)
         if: needs.select.outputs.platform_mode != 'none'
         shell: bash
@@ -1428,12 +1432,18 @@ jobs:
           paths: ${{ steps.staged.outputs.paths }}
 
   windows-manifest:
-    name: "Windows: manifest tests (Node)"
+    name: "Windows: manifest tests (Node, shard ${{ matrix.shard }})"
     runs-on: windows-latest
-    # Each test costs about ten seconds here; the whole suite outgrew 60 minutes.
     timeout-minutes: 90
     needs: select
     if: needs.select.outputs.platform_mode != 'none' || needs.select.outputs.platform_suites == 'true'
+
+    # The Linux job's shards: one Windows runner did not always finish the whole suite within 90
+    # minutes. The manifest checks run on the first shard.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.select.outputs.node_shards != '[]' && needs.select.outputs.node_shards || '["1/1"]') }}
 
     env:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
@@ -1489,7 +1499,7 @@ jobs:
         id: staged
         uses: $/.github/actions/restore-staged-files
         with:
-          scope: ${{ github.job }}
+          scope: ${{ github.job }}-${{ strategy.job-index }}
 
       # A manifest test runs the CLI, which is all that reads built output: the
       # kernel builds every module controller from source at load.
@@ -1502,19 +1512,19 @@ jobs:
       # is expanded before the CLI sees it: neither cmd.exe nor pwsh expands one
       # for a native command, and `telo check` takes literal positionals.
       - name: Check module manifests
-        if: needs.select.outputs.platform_suites == 'true'
+        if: needs.select.outputs.platform_suites == 'true' && startsWith(matrix.shard, '1/')
         shell: bash
         run: pnpm run check modules/*/telo.yaml
 
       - name: Check example manifests
-        if: needs.select.outputs.platform_suites == 'true'
+        if: needs.select.outputs.platform_suites == 'true' && startsWith(matrix.shard, '1/')
         shell: bash
         run: >-
           pnpm run check examples/*/telo.yaml examples/*/*/telo.yaml
           examples/schema-evolution/v1.yaml
 
       - name: Check starter and blueprint manifests
-        if: needs.select.outputs.platform_suites == 'true'
+        if: needs.select.outputs.platform_suites == 'true' && startsWith(matrix.shard, '1/')
         shell: bash
         run: pnpm run check starters/apps/*/telo.yaml starters/libs/*/telo.yaml blueprints/*/telo.yaml
 
@@ -1547,9 +1557,10 @@ jobs:
         shell: bash
         env:
           SUITE_ARGS: ${{ needs.select.outputs.args }}
+          SHARD: ${{ matrix.shard }}
         run: |
           args=(); while IFS= read -r a; do args+=("$a"); done < <(jq -r '.[]' <<<"$SUITE_ARGS" | tr -d '\r')
-          args+=(--isolation process --concurrency 6)
+          args+=(--isolation process --concurrency 6 --shard "$SHARD")
           node ./cli/nodejs/bin/telo.mjs ./test-suite-windows.yaml "${args[@]}"
 
       - name: Save staged module files
@@ -1760,17 +1771,18 @@ jobs:
           args+=(--isolation process --concurrency 6 --shard "$SHARD")
           pnpm run test:node "${args[@]}"
 
+      # In a process each as well: together they outgrow the 2 GB heap Node gets on this runner.
       - name: Run the example test suites (Node)
         if: needs.select.outputs.platform_suites == 'true' && startsWith(matrix.shard, '1/')
-        run: pnpm run telo:node ./examples/test-suite.yaml
+        run: pnpm run telo:node ./examples/test-suite.yaml --isolation process
 
       - name: Run the starter test suites (Node)
         if: needs.select.outputs.platform_suites == 'true' && startsWith(matrix.shard, '1/')
-        run: pnpm run telo:node ./starters/test-suite.yaml
+        run: pnpm run telo:node ./starters/test-suite.yaml --isolation process
 
       - name: Run the blueprint test suites (Node)
         if: needs.select.outputs.platform_suites == 'true' && startsWith(matrix.shard, '1/')
-        run: pnpm run telo:node ./blueprints/test-suite.yaml
+        run: pnpm run telo:node ./blueprints/test-suite.yaml --isolation process
 
       - name: Save staged module files
         if: always() && steps.staged.outputs.key != '' && steps.staged.outputs.cache-hit != 'true'

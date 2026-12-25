@@ -144,26 +144,43 @@ function patternSource(pattern: string, capture = false): string {
   return source;
 }
 
+/** Where a pattern's literal text ends and its first pattern step begins. */
+function literalEnd(pattern: string): number {
+  const mask = masked(pattern);
+  const at = mask.search(PATTERN_FORM);
+  return mask[at] === "*" && at > 0 ? at - 1 : at;
+}
+
 const coverRegexes = new Map<string, RegExp>();
 const exactRegexes = new Map<string, RegExp>();
+const captureRegexes = new Map<string, RegExp>();
 
-function coverRegex(pattern: string): RegExp {
-  let regex = coverRegexes.get(pattern);
-  if (!regex) {
-    regex = new RegExp(`^${patternSource(pattern)}(?=$|[.[])`);
-    coverRegexes.set(pattern, regex);
-  }
-  return regex;
+/**
+ * A pattern path's match against `target`. The literal text before its first
+ * pattern step is compared as text, so the many patterns that differ only in the
+ * concrete place they start from share one compiled expression: one each fills
+ * V8's code space, which arm64 caps, on a large application.
+ */
+function matchPattern(
+  pattern: string,
+  target: string,
+  regexes: Map<string, RegExp>,
+  compile: (tail: string) => RegExp,
+): { literal: number; match: RegExpExecArray } | undefined {
+  const literal = literalEnd(pattern);
+  if (!target.startsWith(pattern.slice(0, literal))) return undefined;
+  const tail = pattern.slice(literal);
+  let regex = regexes.get(tail);
+  if (!regex) regexes.set(tail, (regex = compile(tail)));
+  const match = regex.exec(target.slice(literal));
+  return match ? { literal, match } : undefined;
 }
 
-function exactRegex(pattern: string): RegExp {
-  let regex = exactRegexes.get(pattern);
-  if (!regex) {
-    regex = new RegExp(`^${patternSource(pattern)}$`);
-    exactRegexes.set(pattern, regex);
-  }
-  return regex;
-}
+const coversPattern = (pattern: string, target: string): boolean =>
+  matchPattern(pattern, target, coverRegexes, (tail) => new RegExp(`^${patternSource(tail)}(?=$|[.[])`)) !== undefined;
+
+const isPatternPlace = (pattern: string, target: string): boolean =>
+  matchPattern(pattern, target, exactRegexes, (tail) => new RegExp(`^${patternSource(tail)}$`)) !== undefined;
 
 /**
  * The single containment rule for `x-telo-eval` paths, shared by every matcher so
@@ -178,7 +195,7 @@ function exactRegex(pattern: string): RegExp {
  */
 export function evalPathCovers(evalPath: string, target: string): boolean {
   if (evalPath === "**") return true;
-  if (isEvalPathPattern(evalPath)) return coverRegex(evalPath).test(target);
+  if (isEvalPathPattern(evalPath)) return coversPattern(evalPath, target);
   return (
     target === evalPath || target.startsWith(`${evalPath}.`) || target.startsWith(`${evalPath}[`)
   );
@@ -203,11 +220,10 @@ export function concreteEvalPaths(
     if (!keys) throw new Error(`eval path '${evalPath}' is not a concrete path`);
     return [keys];
   }
-  const exact = exactRegex(evalPath);
   const prefix = evalPath.slice(0, masked(evalPath).search(PATTERN_FORM));
   const out: ConcretePathKey[][] = [];
   const walk = (node: unknown, text: string, segments: ConcretePathKey[]): void => {
-    if (text !== "" && exact.test(text)) {
+    if (text !== "" && isPatternPlace(evalPath, text)) {
       out.push(segments);
       return;
     }
@@ -230,7 +246,7 @@ export function concreteEvalPaths(
 /** True when `target` is exactly a place `evalPath` names, not one beneath it. */
 export function evalPathIs(evalPath: string, target: string): boolean {
   if (evalPath === "**") return false;
-  return isEvalPathPattern(evalPath) ? exactRegex(evalPath).test(target) : target === evalPath;
+  return isEvalPathPattern(evalPath) ? isPatternPlace(evalPath, target) : target === evalPath;
 }
 
 /** True when any `x-telo-eval` path in the set covers `exprPath` (see
@@ -1091,8 +1107,6 @@ export interface ScopeMatch {
 
 const ROOT_MATCH: ScopeMatch = Object.freeze({ prefix: "", itemEnd: 0 });
 
-const captureRegexes = new Map<string, RegExp>();
-
 export function scopeMatchOf(exprPath: string, scope: string): ScopeMatch | undefined {
   // The schema root's scope covers every site, its item the resource itself.
   if (scope === "$") return ROOT_MATCH;
@@ -1101,18 +1115,19 @@ export function scopeMatchOf(exprPath: string, scope: string): ScopeMatch | unde
   if (!isEvalPathPattern(stripped)) {
     return evalPathCovers(stripped, exprPath) ? { prefix: stripped, itemEnd: 0 } : undefined;
   }
-  let regex = captureRegexes.get(stripped);
-  if (!regex) {
-    regex = new RegExp(`^${patternSource(stripped, true)}(?=$|[.[])`, "d");
-    captureRegexes.set(stripped, regex);
-  }
-  const match = regex.exec(exprPath);
-  if (!match) return undefined;
+  const found = matchPattern(
+    stripped,
+    exprPath,
+    captureRegexes,
+    (tail) => new RegExp(`^${patternSource(tail, true)}(?=$|[.[])`, "d"),
+  );
+  if (!found) return undefined;
+  const { literal, match } = found;
   let itemEnd = 0;
   for (const span of match.indices?.slice(1) ?? []) {
-    if (span && span[1] > itemEnd) itemEnd = span[1];
+    if (span && literal + span[1] > itemEnd) itemEnd = literal + span[1];
   }
-  return { prefix: match[0], itemEnd };
+  return { prefix: exprPath.slice(0, literal + match[0].length), itemEnd };
 }
 
 /** Every place a schema says its values are evaluated: the `x-telo-eval` paths,

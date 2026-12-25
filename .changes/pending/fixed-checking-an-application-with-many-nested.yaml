@@ -1,0 +1,4 @@
+units:
+  analyzer: Fixed
+body: "Checking an application with many nested UI pages no longer runs out of memory on
+  arm64 (Apple silicon): the analyzer holds a fifth of the compiled expressions it did."
