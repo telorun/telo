@@ -94,6 +94,8 @@ export interface Page {
   children: SpecNode[];
   /** The id of the layout the page is drawn in; the default layout when not given, none for `false`. */
   layout?: string | false;
+  /** The ids of the layouts the page is drawn in, outermost first; wins over `layout`. */
+  layouts?: string[];
 }
 
 /** A layout document's members, as a server fills them. */
@@ -218,6 +220,13 @@ export async function render(options: {
   layouts?: Record<string, LayoutParts> | false;
   /** The nodes the 404 answer carries; the server's built-in ones when not given. */
   notFound?: unknown[];
+  /** The ids of the layouts the 404 answer names; the default layout's when not given. */
+  notFoundLayouts?: string[];
+  /** The query parameters and width the 404 answer carries. */
+  notFoundQuery?: Record<string, unknown>;
+  notFoundWidth?: "contained" | "full";
+  /** The 404 answer is sent once this settles. */
+  notFoundHold?: Promise<void>;
   /** The Application's own zone, which the application document delivers when no cookie names a known zone. */
   timeZone?: string;
   /** The zone the application chooses itself, which wins over the cookie. */
@@ -246,7 +255,8 @@ export async function render(options: {
   const layouts: Record<string, LayoutParts> =
     options.layouts === false ? {} : options.layouts ?? { main: { width: options.header?.width ?? "contained", header: [defaultNavbar()], footer: [] } };
   const layoutVersions: Record<string, number> = {};
-  const layoutOf = (page: Page): string | undefined => (page.layout === false ? undefined : (page.layout ?? (options.layouts === false ? undefined : Object.keys(layouts)[0])));
+  const defaultLayouts = options.layouts === false ? [] : [Object.keys(layouts)[0]];
+  const layoutsOf = (page: Page): string[] => page.layouts ?? (page.layout === false ? [] : page.layout === undefined ? defaultLayouts : [page.layout]);
   const versions: Record<string, number> = {};
   const collections = Object.fromEntries(
     Object.entries(options.collections ?? {}).map(([basePath, rows]) => [basePath, createCollection(rows, options.required ?? [], { etags: options.etags !== false })]),
@@ -279,7 +289,7 @@ export async function render(options: {
       const digest = `app-${bundle}-${zone ?? ""}`;
       if (new Headers(init?.headers).get("if-none-match") === `"${digest}"`) return new Response(null, { status: 304 });
       return json({
-        specVersion: 1,
+        specVersion: 2,
         bundle,
         digest,
         ...(zone === undefined ? {} : { timeZone: zone }),
@@ -288,9 +298,8 @@ export async function render(options: {
         pages: Object.entries(pages).map(([path, page]) => ({
           path,
           ...(page.title === undefined ? {} : { title: wireText(page.title) }),
-          ...(layoutOf(page) === undefined ? {} : { layout: layoutOf(page) }),
+          layouts: layoutsOf(page),
         })),
-        ...(options.layouts === false ? {} : { layout: Object.keys(layouts)[0] }),
         texts: uiTexts(options.messages),
         stylesheets: [`${prefix}/_telo/ui/assets/aa/base.css`],
         controls: options.controls ?? { stylesheets: {}, sets: [] },
@@ -306,7 +315,7 @@ export async function render(options: {
       const digest = `${id}#${layoutVersions[id] ?? 0}`;
       if (new Headers(init?.headers).get("if-none-match") === `"${digest}"`) return new Response(null, { status: 304 });
       return json({
-        specVersion: 1,
+        specVersion: 2,
         bundle,
         digest,
         id,
@@ -320,16 +329,17 @@ export async function render(options: {
       // Looked up as the server does: the page the address opens, by its declared path.
       const matched = matchPage(Object.keys(pages), url.searchParams.get("path") as string);
       if (!matched) {
+        await options.notFoundHold;
         const children = options.notFound ?? [
           { type: "text", style: "title", text: wireText("Not found") },
           { type: "text", text: wireText(`Nothing is served at ${url.searchParams.get("path")}.`) },
         ];
-        return json({ type: "about:blank", title: "Not Found", status: 404, children: wire(children) }, 404);
+        return json({ type: "about:blank", title: "Not Found", status: 404, layouts: options.notFoundLayouts ?? defaultLayouts, query: options.notFoundQuery, width: options.notFoundWidth, children: wire(children) }, 404);
       }
       const path = matched.path;
       const digest = `${path}#${versions[path] ?? 0}`;
       if (new Headers(init?.headers).get("if-none-match") === `"${digest}"`) return new Response(null, { status: 304 });
-      return json({ specVersion: 1, bundle, digest, path, ...(pages[path].title === undefined ? {} : { title: wireText(pages[path].title as string) }), lang: options.lang ?? "en", query: pages[path].query ?? {}, width: pages[path].width ?? "contained", children: wire(pages[path].children) });
+      return json({ specVersion: 2, bundle, digest, path, ...(pages[path].title === undefined ? {} : { title: wireText(pages[path].title as string) }), lang: options.lang ?? "en", query: pages[path].query ?? {}, width: pages[path].width ?? "contained", children: wire(pages[path].children) });
     }
     const base = Object.keys(collections).find((candidate) => url.pathname === prefix + candidate || url.pathname.startsWith(`${prefix}${candidate}/`));
     if (base) {

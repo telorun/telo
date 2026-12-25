@@ -1,6 +1,7 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import { kindScopeOf, printWrittenKind } from "./kind-spelling.js";
 import { isRefSentinel } from "@telorun/templating";
+import { isCarvedPlace } from "./carved-place.js";
 import { celEvalModeAt, type CelEvalSites } from "./eval-paths.js";
 import type { ReachSite } from "./reach-sites.js";
 import { pointerSegments } from "./resource-rule.js";
@@ -27,6 +28,9 @@ export interface DeclaredScope {
   keys: readonly (string | number)[];
   /** The declaration array itself — what a scope run registers and tears down. */
   declarations: unknown[];
+  /** Set where the array is a place another key judges: which names it
+   *  declares is read off the union, and nothing is placed in it here. */
+  carved?: true;
   /** Every region its names resolve in (`steps`, `targets`), as keys from the
    *  resource root. */
   regions: readonly (readonly string[])[];
@@ -43,7 +47,8 @@ export type ScopeMember = ResourceManifest & { metadata: { name: string } };
 export function declaredScopes(sites: readonly ReachSite[]): DeclaredScope[] {
   const out: DeclaredScope[] = [];
   for (const site of sites) {
-    if (site.scopes.length === 0 || !Array.isArray(site.data)) continue;
+    const carved = isCarvedPlace(site.data);
+    if (site.scopes.length === 0 || !(carved || Array.isArray(site.data))) continue;
     const regions = new Map<string, readonly string[]>();
     let openedByDispatch = false;
     for (const { scope } of site.scopes) {
@@ -57,7 +62,8 @@ export function declaredScopes(sites: readonly ReachSite[]): DeclaredScope[] {
     out.push({
       path: site.path,
       keys: site.keys,
-      declarations: site.data,
+      declarations: carved ? [] : (site.data as unknown[]),
+      ...(carved ? { carved } : {}),
       regions: [...regions.values()],
       openedByDispatch,
     });

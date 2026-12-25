@@ -13,10 +13,11 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { basename } from "node:path";
 import {
+  addressedLinks,
+  type LinkTarget,
   fallbackSurface,
   isPage,
-  isPageLayout,
-  pageRouteKey,
+  isRouter,
   RequestNodes,
   resolvedDocument,
   resolvedSize,
@@ -25,19 +26,19 @@ import {
   type ExpressionLocation,
   type AsideSpec,
   type PageInstance,
-  type PageLayoutInstance,
-  type PageReading,
+  type RouterInstance,
   type ApplicationDefaults,
 } from "@telorun/ui";
 import abi from "./contract/abi.json" with { type: "json" };
 import layoutsContract from "./contract/layouts.json" with { type: "json" };
-import { AssetStore, entryAssets, sha256Hex, type AssetRef } from "./asset-store.js";
+import { AssetStore, entryAssets, type AssetRef } from "./asset-store.js";
 import { CONTROL_MECHANICS, mechanicsFileName } from "./browser/controls/mechanics.js";
 import { matchPage } from "./browser/page-route.js";
 import { HostedNodes, type SpecNode } from "./component-abi.js";
 import { holdsCurrent, servedDocument, SPEC_VERSION } from "./documents.js";
 import { EventStreams } from "./event-streams.js";
 import { headerReads, unionReads, varyHeader, type HeaderReads } from "./header-reads.js";
+import { RouteTable, type RoutedPage } from "./route-table.js";
 import { shellHtml } from "./shell.js";
 import type { ProvidedTheme } from "./theme-controller.js";
 import { tokensStylesheet, type ProvidedTokens } from "./tokens-stylesheet.js";
@@ -63,35 +64,13 @@ export type AppResource = RuntimeResource & {
   compactBelow?: string;
   /** What every element leaving a presentation member out takes; the documented defaults where omitted. */
   defaults?: ApplicationDefaults | null;
-  /** The layout every page is drawn in, unless its entry names another. */
-  layout?: unknown;
   /** Where toasts sit; bottom and end where not written. */
   toaster?: { side?: "top" | "bottom"; align?: "start" | "center" | "end" } | null;
-  /** Each a `Ui.Page`, or a `Ui.PageRoute`. */
-  pages: unknown[];
-  /** Nodes drawn for a path no page serves. */
-  notFound?: unknown[] | null;
+  /** The `Ui.Router` holding the pages the application serves. */
+  router: unknown;
+  /** The page drawn for an address no page serves, one a router holds. */
+  notFound?: unknown;
 };
-
-/** A listed page, with what it publishes and the layout it is drawn in. */
-interface ListedPage {
-  instance: PageInstance;
-  reading: PageReading;
-  /** Absent for a page drawn bare. */
-  layout?: string;
-}
-
-/** A `pages` entry naming its own layout. */
-interface PageRouteConfig {
-  page: unknown;
-  layout: unknown;
-}
-
-const isRoute = (entry: unknown): entry is PageRouteConfig =>
-  entry !== null && typeof entry === "object" && "page" in entry && "layout" in entry && !("kind" in entry);
-
-/** How many hex digits of a field's digest name its layout. */
-const LAYOUT_ID_LENGTH = 12;
 
 interface Providing<T> {
   provide(): Promise<T>;
@@ -160,8 +139,8 @@ interface Started {
   vary: { app: HeaderReads; pages: HeaderReads[]; notFound: HeaderReads };
   /** By negotiated tag. */
   languages: Map<string, InLanguage>;
-  /** The nodes drawn for a path no page serves, prepared once. */
-  notFound: RequestNodes;
+  /** The page drawn for an address no page serves, with the layouts it stands in; none where the built-in answer is drawn. */
+  notFound?: RoutedPage;
   /** Components this renderer cannot host, replaced as they are delivered. */
   hosted: HostedNodes;
   /** The stylesheet of each of the application's token sets, by instance. */
@@ -186,61 +165,15 @@ function mountPrefix(prefix: string): string {
 export class UiReactApp {
   private readonly owner: string;
   private readonly streams: EventStreams;
-  private readonly pages: ListedPage[];
-  /** The layouts drawing a page, by id. */
-  private readonly layouts = new Map<string, PageLayoutInstance>();
-  /** What each layout declaration was given as its id: one declaration, one id. */
-  private readonly layoutIds = new Map<PageLayoutInstance, string>();
-  private readonly defaultLayout: string | undefined;
 
   constructor(
     private readonly resource: AppResource,
     private readonly ctx: ResourceContext,
+    /** Every page the application serves, found by asking each router once. */
+    private readonly routes: RouteTable,
   ) {
     this.owner = `UiReact.App '${resource.metadata.name}'`;
     this.streams = new EventStreams(this.owner, ctx);
-    this.defaultLayout = resource.layout == null ? undefined : this.layoutOf(resource.layout, "/layout");
-    this.pages = resource.pages.map((entry, index) => {
-      const where = `'pages[${index}]' of ${this.owner}`;
-      const route = isRoute(entry) ? entry : undefined;
-      const instance = ctx.resolveRef(route ? route.page : entry, isPage, () => (route ? `'pages[${index}].page' of ${this.owner}` : where), "Ui.Page");
-      const layout = route ? this.layoutOf(route.layout, `/pages/${index}/layout`) : this.defaultLayout;
-      return { instance, reading: instance.snapshot(), ...(layout === undefined ? {} : { layout }) };
-    });
-    const seen = new Map<string, { path: string; index: number }>();
-    for (const [index, { reading }] of this.pages.entries()) {
-      const key = pageRouteKey(reading.path);
-      const other = seen.get(key);
-      if (other && other.path === reading.path) {
-        throw new RuntimeError(
-          "ERR_UI_PAGE_PATH_DUPLICATE",
-          `${this.owner}: 'pages[${index}]' declares a path another page already has ('${reading.path}'). Give each page a path of its own.`,
-        );
-      }
-      if (other) {
-        throw new RuntimeError(
-          "ERR_UI_PAGE_PATH_DUPLICATE",
-          `${this.owner}: 'pages[${index}]' (${reading.path}) routes the same addresses as ${other.path} ('pages[${other.index}]'): the two paths differ only in the names of their variables. Give each page a path of its own.`,
-        );
-      }
-      seen.set(key, { path: reading.path, index });
-    }
-  }
-
-  /**
-   * The id of the layout `value` names: a digest of the field that first names
-   * its declaration, so every replica reads the same one and two entries naming
-   * one declaration share it. A layout writing nothing is a layout like any
-   * other: it has an id and draws no chrome.
-   */
-  private layoutOf(value: unknown, field: string): string {
-    const instance = this.ctx.resolveRef(value, isPageLayout, () => `'${field}' of ${this.owner}`, "Ui.PageLayout");
-    const known = this.layoutIds.get(instance);
-    if (known !== undefined) return known;
-    const id = sha256Hex(field).slice(0, LAYOUT_ID_LENGTH);
-    this.layoutIds.set(instance, id);
-    this.layouts.set(id, instance);
-    return id;
   }
 
   /** Mount contract. Everything lives in one encapsulated scope under the
@@ -305,14 +238,11 @@ export class UiReactApp {
     const { module: engineModule, assets: engineAssets } = entryAssets(engine);
     for (const asset of engineAssets) await store.hold(asset);
     modules[CEL] = engineModule;
-    for (const { reading } of this.pages) {
-      for (const asset of reading.assets) await store.hold(asset);
-    }
-    for (const layout of this.layouts.values()) {
+    for (const asset of this.routes.assets) await store.hold(asset);
+    for (const layout of this.routes.layouts.values()) {
       for (const asset of layout.snapshot().assets) await store.hold(asset);
     }
-    const notFound = await RequestNodes.prepare(this.resource.notFound ?? [], {}, this.ctx, `${this.owner} notFound`);
-    for (const asset of notFound.assets) await store.hold(asset);
+    const notFound = this.notFoundPage();
     const hosted = new HostedNodes(
       { abis: hostAbi === undefined ? [] : [hostAbi], layoutAbis: [layoutsContract.generation], specifiers: SUPPLIED },
       (error) =>
@@ -383,8 +313,8 @@ export class UiReactApp {
       app: unionReads(
         headerReads(this.tokenEntries().map((entry) => entry.when)),
       ),
-      pages: this.pages.map(({ instance }) => unionReads(instance.headerReads())),
-      notFound: unionReads(notFound.headerReads),
+      pages: this.routes.pages.map(({ instance }) => unionReads(instance.headerReads())),
+      notFound: unionReads(...(notFound === undefined ? [] : [notFound.instance.headerReads()])),
     };
     return {
       mount,
@@ -394,7 +324,7 @@ export class UiReactApp {
       importMap,
       vary,
       languages: new Map(),
-      notFound,
+      ...(notFound === undefined ? {} : { notFound }),
       hosted,
       tokens,
       leading,
@@ -463,7 +393,7 @@ export class UiReactApp {
     const made: InLanguage = {
       translator,
       title,
-      pageTitles: this.pages.map(({ reading }) => (reading.title === undefined ? undefined : translate(reading.title))),
+      pageTitles: this.routes.pages.map(({ reading }) => (reading.title === undefined ? undefined : translate(reading.title))),
       texts: this.keyedTexts(tag, parsed),
       shell: shellHtml({
         title: formatMessage(title.message, title.lang, {}),
@@ -547,12 +477,11 @@ export class UiReactApp {
         title: language.title,
         ...(tag === "und" ? {} : { lang: tag }),
         timeZone: this.timeZoneOf(request, requestScope),
-        pages: this.pages.map(({ layout }, index) => ({
-          path: this.pages[index]!.reading.path,
+        pages: this.routes.pages.map(({ address, layouts }, index) => ({
+          path: address,
           ...titled(language.pageTitles[index]),
-          ...(layout === undefined ? {} : { layout }),
+          layouts,
         })),
-        ...(this.defaultLayout === undefined ? {} : { layout: this.defaultLayout }),
         texts: language.texts,
         stylesheets: [...started.leading, ...tokens, ...started.trailing],
         controls: started.controls,
@@ -567,7 +496,7 @@ export class UiReactApp {
   /** The chrome of one layout for this request. It holds the answers of the panes it handed the request to, so it varies by all of it. */
   private async produceLayout(started: Started, requestScope: RequestScope<FastifyRequest> | undefined, request: FastifyRequest): Promise<Produced | undefined> {
     const id = (request.query as Record<string, unknown>).id;
-    const layout = typeof id === "string" ? this.layouts.get(id) : undefined;
+    const layout = typeof id === "string" ? this.routes.layouts.get(id) : undefined;
     if (!layout) return undefined;
     const scope = { request: this.requestOf(request, requestScope) };
     const delivered = await layout.invoke(
@@ -582,9 +511,9 @@ export class UiReactApp {
         bundle: started.bundle,
         id,
         width: delivered.width,
-        header: this.shown(started, delivered.header, language),
-        ...(delivered.aside === undefined ? {} : { aside: this.shownAside(started, this.resolved(delivered.aside, "/$defs/Aside"), language) }),
-        footer: this.shown(started, delivered.footer, language),
+        header: this.shown(started, this.linked(delivered.header), language),
+        ...(delivered.aside === undefined ? {} : { aside: this.shownAside(started, this.resolved(this.linked(delivered.aside), "/$defs/Aside"), language) }),
+        footer: this.shown(started, this.linked(delivered.footer), language),
       },
     };
   }
@@ -628,7 +557,7 @@ export class UiReactApp {
   private async producePage(started: Started, requestScope: RequestScope<FastifyRequest> | undefined, request: FastifyRequest): Promise<Produced | undefined> {
     const path = (request.query as Record<string, unknown>).path;
     const index = typeof path === "string" ? this.pageAt(path) : -1;
-    const page = this.pages[index];
+    const page = this.routes.pages[index];
     if (!page) return undefined;
     const scope = { request: this.requestOf(request, requestScope) };
     const delivered = await page.instance.invoke(
@@ -642,12 +571,12 @@ export class UiReactApp {
       document: {
         specVersion: SPEC_VERSION,
         bundle: started.bundle,
-        path: delivered.path,
+        path: page.address,
         ...titled(language.pageTitles[index]),
         ...(tag === "und" ? {} : { lang: tag }),
         query: delivered.query,
         width: delivered.width,
-        children: this.shown(started, delivered.children, language),
+        children: this.shown(started, this.linked(delivered.children), language),
       },
     };
   }
@@ -666,27 +595,48 @@ export class UiReactApp {
     return this.sendLocations(reply, started.vary.notFound, separateLocations(children).locations);
   }
 
-  /** The nodes drawn for an address no page serves, for this request. */
-  private async produceNotFound(started: Started, requestScope: RequestScope<FastifyRequest> | undefined, request: FastifyRequest): Promise<{ children: SpecNode[] }> {
+  /** What an address no page serves is answered with, for this request: the `notFound` page's query, width and nodes, or the built-in heading and sentence. */
+  private async produceNotFound(
+    started: Started,
+    requestScope: RequestScope<FastifyRequest> | undefined,
+    request: FastifyRequest,
+  ): Promise<{ children: SpecNode[]; layouts: string[]; query?: Record<string, unknown>; width?: unknown }> {
     const language = this.inLanguage(started, this.languageOf(request, requestScope));
-    const path = (request.query as Record<string, unknown>).path;
+    const page = started.notFound;
+    if (page === undefined) {
+      const path = (request.query as Record<string, unknown>).path;
+      return { children: this.builtInNotFound(language, typeof path === "string" ? path : ""), layouts: this.routes.rootLayouts };
+    }
+    const delivered = await page.instance.invoke(
+      { request: this.requestOf(request, requestScope) as { headers: Record<string, string>; ip?: string }, defaults: this.resource.defaults },
+      requestScope?.forRequest(request).context,
+    );
     return {
-      children:
-        this.resource.notFound == null
-          ? this.builtInNotFound(language, typeof path === "string" ? path : "")
-          : this.shown(started, await started.notFound.deliver(this.requestOf(request, requestScope) as never, requestScope?.forRequest(request).context), language),
+      children: this.shown(started, this.linked(delivered.children), language),
+      layouts: page.layouts,
+      query: delivered.query,
+      width: delivered.width,
     };
   }
 
-  /** The 404 problem of an address no page serves, with the nodes drawn for it. */
+  /** The 404 problem of an address no page serves, with the layouts and nodes drawn for it. */
   private async servePageNotFound(started: Started, requestScope: RequestScope<FastifyRequest> | undefined, request: FastifyRequest, reply: FastifyReply) {
-    const { children } = await this.produceNotFound(started, requestScope, request);
+    const { children, layouts, query, width } = await this.produceNotFound(started, requestScope, request);
     this.addVary(reply, started.vary.notFound);
     return this.stampClock(reply)
       .code(404)
       .header("cache-control", "private, no-cache")
       .type("application/problem+json; charset=utf-8")
-      .send(JSON.stringify({ type: "about:blank", title: "Not Found", status: 404, children: separateLocations(children).spec }));
+      .send(
+        JSON.stringify({
+          type: "about:blank",
+          title: "Not Found",
+          status: 404,
+          ...(query === undefined ? {} : { query, width }),
+          layouts,
+          children: separateLocations(children).spec,
+        }),
+      );
   }
 
   /** The heading and the sentence drawn where the application writes none, in the request's language. */
@@ -702,10 +652,51 @@ export class UiReactApp {
   /** The index of the page an address opens, matched by segments; -1 for none. */
   private pageAt(address: string): number {
     const matched = matchPage(
-      this.pages.map(({ reading }) => reading.path),
+      this.routes.pages.map(({ address: own }) => own),
       address,
     );
-    return matched === undefined ? -1 : this.pages.findIndex(({ reading }) => reading.path === matched.path);
+    return matched === undefined ? -1 : this.routes.pages.findIndex(({ address: own }) => own === matched.path);
+  }
+
+  /** The page `notFound` names, which a router holds. */
+  private notFoundPage(): RoutedPage | undefined {
+    if (this.resource.notFound == null) return undefined;
+    const instance = this.ctx.resolveRef(this.resource.notFound, isPage, () => `'notFound' of ${this.owner}`, "Ui.Page");
+    const page = this.routes.routed(instance);
+    if (page === undefined) {
+      throw new RuntimeError(
+        "ERR_UI_PAGE_UNROUTED",
+        `${this.owner}: 'notFound' names a page no router of the application holds. Add the page to a router the application reaches.`,
+      );
+    }
+    return page;
+  }
+
+  /** A document with each link by reference replaced by the address this application serves it at; one with none is logged and left out or drawn as an error. */
+  private linked<T>(document: T): T {
+    return addressedLinks(
+      document,
+      (handle, name, of) => this.addressOf(handle, name, of),
+      (message) => this.ctx.log.error("A link has no address in the application", { code: "ERR_UI_PAGE_UNROUTED", message: `${this.owner}: ${message}` }),
+    );
+  }
+
+  private addressOf(handle: string, name: string | undefined, of: "page" | "router"): LinkTarget {
+    const placed = this.routes.placed(handle);
+    const named = name ?? "the declaration";
+    if (placed === undefined) {
+      return {
+        dead:
+          of === "page"
+            ? `names ${named}, which no router of the application holds.`
+            : `names ${named}, which is neither the application's router nor mounted beneath it. Mount it, or, inside a feature kind whose 'invoke:' names it, link its page at '/' by that page's own name.`,
+      };
+    }
+    if ("page" in placed) return { address: placed.page };
+    if (placed.router.front === undefined) {
+      return { dead: `names ${named}, which is mounted at '${placed.router.mount}' and has no page at '/'.` };
+    }
+    return { address: placed.router.front };
   }
 
   /** Nodes as a request is sent them: every component this renderer cannot
@@ -750,5 +741,7 @@ export class UiReactApp {
 }
 
 export async function create(resource: AppResource, ctx: ResourceContext): Promise<UiReactApp> {
-  return new UiReactApp(resource, ctx);
+  const owner = `UiReact.App '${resource.metadata.name}'`;
+  const router = ctx.resolveRef(resource.router, isRouter, () => `'router' of ${owner}`, "Ui.Router");
+  return new UiReactApp(resource, ctx, await RouteTable.build(router, ctx, owner));
 }

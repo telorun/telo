@@ -1,7 +1,7 @@
 # UI React
 
 Serves a [`Ui`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) interface as a web application. `UiReact.App`
-is a mount: put it on an `Http.Server` and the pages it declares become a
+is a mount: put it on an `Http.Server` and the pages its router holds become a
 working application — navigation, listings, forms, filters, buttons that
 run an operation and draw its answer, swappable themes — drawn in the browser
 by a React renderer this module ships prebuilt.
@@ -15,14 +15,19 @@ by a React renderer this module ships prebuilt.
 - **Pages keyed by ID.** A page path's `{name}` segment is a
   [variable](docs/app.md#routing) its nodes read as `params`, so `/plans/{id}`
   reads one plan; another ID draws the page afresh.
-- **Chrome you arrange.** The application's [layout](docs/app.md#layouts) is a
-  header, an aside and a footer around every page — a navbar with a menu bar
+- **Pages grouped in routers.** The application serves one [router](docs/app.md#pages)
+  of pages; a router mounts other routers under a prefix, so a library's feature
+  of several pages is one mount, and a link by reference follows a page to
+  wherever it is mounted.
+- **Chrome you arrange.** The [layouts](docs/app.md#layouts) of the routers
+  holding a page, nested outermost first, are a
+  header, an aside and a footer around it — a navbar with a menu bar
   of dropdowns and submenus, a navigation column folding to a rail of icons
   that remembers its open groups, below the breakpoint a menu button opening a
   drawer or a bottom tab bar — written as data, naming pages by reference so a
-  library's pages join it unchanged. One page can take a layout of its own or
+  library's pages join it unchanged. A page in a router of its own can take a layout of its own or
   none, and every page a link, navigation entry or address names is checked to
-  be one the application lists, before it runs. An entry's [icon](docs/app.md#icons) is drawn in the colour of
+  be one a router of the application holds, before it runs. An entry's [icon](docs/app.md#icons) is drawn in the colour of
   its text, so a theme colours it as it colours text.
 - **Data on page load, shared, drawn by condition.** A `query` node draws a
   [`Ui.Query`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) when it is
@@ -151,7 +156,7 @@ by a React renderer this module ships prebuilt.
 
 | Kind | Purpose |
 | --- | --- |
-| [`UiReact.App`](docs/app.md) | An application of pages, mounted on an HTTP server. |
+| [`UiReact.App`](docs/app.md) | An application served from one router of pages, mounted on an HTTP server. |
 | [`UiReact.Theme`](docs/theme.md) | A look: stylesheets, token defaults and, optionally, control sets drawn in place of the built-ins. |
 | [`UiReact.Controls`](docs/theme.md#control-sets) | A set of controls a module ships, written against the [controls contract](docs/controls-abi.md). |
 
@@ -225,24 +230,26 @@ metadata: { name: admin }
 title: Todo Admin
 theme: !ref UiReact.defaultTheme
 tokens: { kind: Ui.DesignTokens, color.accent: "#1d4ed8" }
-layout:
-  kind: Ui.PageLayout
-  header:
-    - { type: bar, start: [{ type: text, text: Todo Admin, style: title }] }
-pages:
-  - !ref newTodo
-  - kind: Ui.Page
-    path: /
-    title: Todos
-    children:
-      - type: composite
-        ref:
-          kind: Ui.Listing
-          source: !ref todos
-          model: !ref Todo
-          create:
-            to: { kind: Ui.OpenPage, page: !ref newTodo }
-          delete: true
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      - { type: bar, start: [{ type: text, text: Todo Admin, style: title }] }
+  pages:
+    - !ref newTodo
+    - kind: Ui.Page
+      path: /
+      title: Todos
+      children:
+        - type: composite
+          ref:
+            kind: Ui.Listing
+            source: !ref todos
+            model: !ref Todo
+            create:
+              to: { kind: Ui.OpenPage, page: !ref newTodo }
+            delete: true
 ---
 kind: Http.Server
 metadata: { name: server }

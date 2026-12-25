@@ -143,243 +143,239 @@ compactBelow: 48rem
 defaults: { elements: { page: { width: contained } } }
 # The pages as a tree: the screens built from nodes in one group, the ones
 # entering data in a group inside it.
-pages:
-  - !ref rootOverview
-  - !ref rootConditions
-  - !ref dataScreen
-  - !ref tablesScreen
-  - !ref layoutsScreen
-  - !ref filtersScreen
-  - !ref formsScreen
-  - !ref actionsScreen
-  - !ref componentsScreen
-  - !ref crudScreen
-  - !ref recordsScreen
-  - !ref postRecord
-  - !ref newTaskPage
-  - !ref createTaskPage
-  - !ref taskPage
-  - !ref taskQuickPage
-  - !ref newPostPage
-  - !ref postEditPage
-  - !ref newEmployeePage
-  - !ref employeePage
-  - !ref searchScreen
-  - !ref searchBesideScreen
-  - !ref searchReleasesScreen
-  - !ref inbox
-  - !ref review
-  - !ref compare
-  - !ref worker
-  - !ref rootThemes
-  - !ref sizesScreen
-layout:
-  kind: Ui.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Ui.Navbar
-        title: UI showcase
-        start:
-          - { type: composite, ref: !ref logo }
-        end:
-          - type: menu
-            text: Language
-            items:
-              - type: link
-                text: English
-                to: { kind: Ui.Navigate, href: "/api/lang?set=en" }
-                style: !cel "request.lang == 'en' ? ['strong'] : []"
-              - type: link
-                text: Deutsch
-                to: { kind: Ui.Navigate, href: "/api/lang?set=de" }
-                style: !cel "request.lang == 'de' ? ['strong'] : []"
-              - type: link
-                text: Español
-                to: { kind: Ui.Navigate, href: "/api/lang?set=es" }
-                style: !cel "request.lang == 'es' ? ['strong'] : []"
-              - type: link
-                text: Français
-                to: { kind: Ui.Navigate, href: "/api/lang?set=fr" }
-                style: !cel "request.lang == 'fr' ? ['strong'] : []"
-              - type: link
-                text: Italiano
-                to: { kind: Ui.Navigate, href: "/api/lang?set=it" }
-                style: !cel "request.lang == 'it' ? ['strong'] : []"
-              - type: link
-                text: Nederlands
-                to: { kind: Ui.Navigate, href: "/api/lang?set=nl" }
-                style: !cel "request.lang == 'nl' ? ['strong'] : []"
-              - type: link
-                text: Polski
-                to: { kind: Ui.Navigate, href: "/api/lang?set=pl" }
-                style: !cel "request.lang == 'pl' ? ['strong'] : []"
-              - type: link
-                text: Português
-                to: { kind: Ui.Navigate, href: "/api/lang?set=pt" }
-                style: !cel "request.lang == 'pt' ? ['strong'] : []"
-              - type: link
-                text: Türkçe
-                to: { kind: Ui.Navigate, href: "/api/lang?set=tr" }
-                style: !cel "request.lang == 'tr' ? ['strong'] : []"
-              - type: link
-                text: Русский
-                to: { kind: Ui.Navigate, href: "/api/lang?set=ru" }
-                style: !cel "request.lang == 'ru' ? ['strong'] : []"
-              - type: link
-                text: Українська
-                to: { kind: Ui.Navigate, href: "/api/lang?set=uk" }
-                style: !cel "request.lang == 'uk' ? ['strong'] : []"
-              - type: link
-                text: हिन्दी
-                to: { kind: Ui.Navigate, href: "/api/lang?set=hi" }
-                style: !cel "request.lang == 'hi' ? ['strong'] : []"
-              - type: link
-                text: 日本語
-                to: { kind: Ui.Navigate, href: "/api/lang?set=ja" }
-                style: !cel "request.lang == 'ja' ? ['strong'] : []"
-              - type: link
-                text: 한국어
-                to: { kind: Ui.Navigate, href: "/api/lang?set=ko" }
-                style: !cel "request.lang == 'ko' ? ['strong'] : []"
-              - type: link
-                text: 中文
-                to: { kind: Ui.Navigate, href: "/api/lang?set=zh" }
-                style: !cel "request.lang == 'zh' ? ['strong'] : []"
-          - type: menu
-            text: Theme
-            items:
-              - { type: link, text: Default, to: { kind: Ui.Navigate, href: / }, style: strong }
-              - { type: link, text: Radix, to: { kind: Ui.Navigate, href: "/api/mount?to=radix" } }
-              - { type: link, text: Brand, to: { kind: Ui.Navigate, href: "/api/mount?to=brand" } }
-              - { type: link, text: Sidebar, to: { kind: Ui.Navigate, href: "/api/mount?to=sidebar" } }
-              - type: link
-                text: Use the Acme brand
-                to: { kind: Ui.Navigate, href: "/api/brand?set=acme" }
-                when: !cel "!('cookie' in request.headers && Self.cookie(request.headers['cookie'], 'showcase-brand') == 'acme')"
-              - type: link
-                text: "Use the theme's own values"
-                to: { kind: Ui.Navigate, href: "/api/brand?set=none" }
-                when: !cel "'cookie' in request.headers && Self.cookie(request.headers['cookie'], 'showcase-brand') == 'acme'"
-        navigation:
-          items:
-            - { type: page, page: !ref rootOverview, icon: !ref overviewIcon }
-            - type: group
-              text: Building blocks
-              icon: !ref buildingBlocksIcon
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      - type: pane
+        ref:
+          kind: Ui.Navbar
+          title: UI showcase
+          start:
+            - { type: composite, ref: !ref logo }
+          end:
+            - type: menu
+              text: Language
               items:
-                - { type: page, page: !ref rootConditions, icon: !ref conditionsIcon }
-                - { type: page, page: !ref dataScreen, icon: !ref dataIcon }
-                - { type: page, page: !ref tablesScreen, icon: !ref tablesIcon }
-                - { type: page, page: !ref layoutsScreen, icon: !ref layoutsIcon }
-                - { type: page, page: !ref filtersScreen, icon: !ref filtersIcon }
-                - type: group
-                  text: Input
-                  icon: !ref inputIcon
-                  items:
-                    - { type: page, page: !ref formsScreen, icon: !ref formsIcon }
-                    - { type: page, page: !ref actionsScreen, icon: !ref actionsIcon }
-            - { type: page, page: !ref componentsScreen, icon: !ref componentsIcon }
-            - { type: page, page: !ref crudScreen, icon: !ref crudIcon }
-            - { type: page, page: !ref recordsScreen, icon: !ref recordsIcon }
-            - type: group
-              text: Search
-              icon: !ref searchIcon
+                - type: link
+                  text: English
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=en" }
+                  style: !cel "request.lang == 'en' ? ['strong'] : []"
+                - type: link
+                  text: Deutsch
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=de" }
+                  style: !cel "request.lang == 'de' ? ['strong'] : []"
+                - type: link
+                  text: Español
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=es" }
+                  style: !cel "request.lang == 'es' ? ['strong'] : []"
+                - type: link
+                  text: Français
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=fr" }
+                  style: !cel "request.lang == 'fr' ? ['strong'] : []"
+                - type: link
+                  text: Italiano
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=it" }
+                  style: !cel "request.lang == 'it' ? ['strong'] : []"
+                - type: link
+                  text: Nederlands
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=nl" }
+                  style: !cel "request.lang == 'nl' ? ['strong'] : []"
+                - type: link
+                  text: Polski
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=pl" }
+                  style: !cel "request.lang == 'pl' ? ['strong'] : []"
+                - type: link
+                  text: Português
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=pt" }
+                  style: !cel "request.lang == 'pt' ? ['strong'] : []"
+                - type: link
+                  text: Türkçe
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=tr" }
+                  style: !cel "request.lang == 'tr' ? ['strong'] : []"
+                - type: link
+                  text: Русский
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=ru" }
+                  style: !cel "request.lang == 'ru' ? ['strong'] : []"
+                - type: link
+                  text: Українська
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=uk" }
+                  style: !cel "request.lang == 'uk' ? ['strong'] : []"
+                - type: link
+                  text: हिन्दी
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=hi" }
+                  style: !cel "request.lang == 'hi' ? ['strong'] : []"
+                - type: link
+                  text: 日本語
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=ja" }
+                  style: !cel "request.lang == 'ja' ? ['strong'] : []"
+                - type: link
+                  text: 한국어
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=ko" }
+                  style: !cel "request.lang == 'ko' ? ['strong'] : []"
+                - type: link
+                  text: 中文
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=zh" }
+                  style: !cel "request.lang == 'zh' ? ['strong'] : []"
+            - type: menu
+              text: Theme
               items:
-                - { type: page, page: !ref searchScreen, icon: !ref searchPostsIcon }
-                - { type: page, page: !ref searchBesideScreen, icon: !ref searchBesideIcon }
-                - { type: page, page: !ref searchReleasesScreen, icon: !ref searchReleasesIcon }
-            - { type: page, page: !ref inbox, icon: !ref reviewsIcon }
-            - { type: page, page: !ref rootThemes, icon: !ref themesIcon }
-            - { type: page, page: !ref sizesScreen, icon: !ref sizesIcon }
----
-# The overview at the root: the view every application places, and nodes of
-# this application's own evaluated per request.
-kind: Ui.Page
-metadata: { name: rootOverview }
-path: /
-title: Overview
-children:
-  - { type: text, text: Overview, style: title }
-  - { type: composite, ref: !ref overviewPage }
-  - type: stack
-    children:
-      - { type: text, text: Per request, style: heading }
-      - type: text
-        style: muted
-        text: These nodes are the page's own, so their when and their text are evaluated for every request.
-      - type: text
-        style: accent
-        text: Your browser asked for Polish.
-        when: !cel "request.lang == 'pl'"
-      - type: text
-        text: Your browser did not ask for Polish.
-        when: !cel "request.lang != 'pl'"
-      - type: badge
-        style: accent
-        text: The Acme brand is on.
-        when: !cel "'cookie' in request.headers && Self.cookie(request.headers['cookie'], 'showcase-brand') == 'acme'"
-      - type: text
-        style: muted
-        text: A text an expression computes is shown as computed, never translated.
-      - type: text
-        text: !cel "'user-agent' in request.headers ? 'User-Agent: ' + request.headers['user-agent'] : 'No User-Agent header was sent.'"
----
-# The conditions at the root, with a node of the page's own reading its query.
-kind: Ui.Page
-metadata: { name: rootConditions }
-path: /conditions
-title: Conditions
-query: { mode: { type: string, enum: [compact, detailed] } }
-children:
-  - { type: text, text: Conditions, style: title }
-  - { type: composite, ref: !ref conditionsPage }
-  - type: stack
-    children:
-      - { type: text, text: A page's own query, style: heading }
-      - type: text
-        style: muted
-        text: This page declares mode as well, and its own nodes read it.
-      - type: text
-        style: success
-        text: The page reads mode as detailed.
-        visible: !cel "has(query.mode) && query.mode == 'detailed'"
-      - type: value
-        value: !cel "query.mode"
----
-# The themes at the root, with links to the other two mounts and the brand switch.
-kind: Ui.Page
-metadata: { name: rootThemes }
-path: /themes
-title: Themes
-children:
-  - { type: text, text: Themes, style: title }
-  - { type: composite, ref: !ref themesPage }
-  - type: stack
-    children:
-      - { type: text, text: Switch the mount or the brand, style: heading }
-      - type: text
-        style: muted
-        text: >-
-          These links are this application's own: a link resolves under the mount it is drawn in, so only the
-          application at the root reaches the other two. Each is an ordinary load of another application.
-      - type: columns
-        children:
-          - { type: link, text: Open the Radix mount, to: { kind: Ui.Navigate, href: /radix/themes } }
-          - { type: link, text: Open the brand mount, to: { kind: Ui.Navigate, href: /brand/themes } }
-      - type: text
-        style: muted
-        text: >-
-          This application's brand is chosen for every request. The switch sets or clears a cookie and comes
-          back here, and while the cookie is there the Acme token set is used instead of the theme's own.
-      - type: columns
-        children:
-          - { type: link, text: Use the Acme brand, to: { kind: Ui.Navigate, href: "/api/brand?set=acme" } }
-          - { type: link, text: "Use the theme's own values", to: { kind: Ui.Navigate, href: "/api/brand?set=none" } }
-      - type: badge
-        style: accent
-        text: The Acme brand is on.
-        when: !cel "'cookie' in request.headers && Self.cookie(request.headers['cookie'], 'showcase-brand') == 'acme'"
+                - { type: link, text: Default, to: { kind: Ui.Navigate, href: / }, style: strong }
+                - { type: link, text: Radix, to: { kind: Ui.Navigate, href: "/api/mount?to=radix" } }
+                - { type: link, text: Brand, to: { kind: Ui.Navigate, href: "/api/mount?to=brand" } }
+                - { type: link, text: Sidebar, to: { kind: Ui.Navigate, href: "/api/mount?to=sidebar" } }
+                - type: link
+                  text: Use the Acme brand
+                  to: { kind: Ui.Navigate, href: "/api/brand?set=acme" }
+                  when: !cel "!('cookie' in request.headers && Self.cookie(request.headers['cookie'], 'showcase-brand') == 'acme')"
+                - type: link
+                  text: "Use the theme's own values"
+                  to: { kind: Ui.Navigate, href: "/api/brand?set=none" }
+                  when: !cel "'cookie' in request.headers && Self.cookie(request.headers['cookie'], 'showcase-brand') == 'acme'"
+          navigation:
+            items:
+              - { type: page, page: !ref rootOverview, icon: !ref overviewIcon }
+              - type: group
+                text: Building blocks
+                icon: !ref buildingBlocksIcon
+                items:
+                  - { type: page, page: !ref rootConditions, icon: !ref conditionsIcon }
+                  - { type: page, page: !ref dataScreen, icon: !ref dataIcon }
+                  - { type: page, page: !ref tablesScreen, icon: !ref tablesIcon }
+                  - { type: page, page: !ref layoutsScreen, icon: !ref layoutsIcon }
+                  - { type: page, page: !ref filtersScreen, icon: !ref filtersIcon }
+                  - type: group
+                    text: Input
+                    icon: !ref inputIcon
+                    items:
+                      - { type: page, page: !ref formsScreen, icon: !ref formsIcon }
+                      - { type: page, page: !ref actionsScreen, icon: !ref actionsIcon }
+              - { type: page, page: !ref componentsScreen, icon: !ref componentsIcon }
+              - { type: page, page: !ref crudScreen, icon: !ref crudIcon }
+              - { type: page, page: !ref recordsScreen, icon: !ref recordsIcon }
+              - type: group
+                text: Search
+                icon: !ref searchIcon
+                items:
+                  - { type: page, page: !ref searchScreen, icon: !ref searchPostsIcon }
+                  - { type: page, page: !ref searchBesideScreen, icon: !ref searchBesideIcon }
+                  - { type: page, page: !ref searchReleasesScreen, icon: !ref searchReleasesIcon }
+              - { type: page, page: !ref inbox, icon: !ref reviewsIcon }
+              - { type: page, page: !ref rootThemes, icon: !ref themesIcon }
+              - { type: page, page: !ref sizesScreen, icon: !ref sizesIcon }
+  pages:
+    # The overview at the root: the view every application places, and nodes of
+    # this application's own evaluated per request.
+    - kind: Ui.Page
+      metadata: { name: rootOverview }
+      path: /
+      title: Overview
+      children:
+        - { type: text, text: Overview, style: title }
+        - { type: composite, ref: !ref overviewPage }
+        - type: stack
+          children:
+            - { type: text, text: Per request, style: heading }
+            - type: text
+              style: muted
+              text: These nodes are the page's own, so their when and their text are evaluated for every request.
+            - type: text
+              style: accent
+              text: Your browser asked for Polish.
+              when: !cel "request.lang == 'pl'"
+            - type: text
+              text: Your browser did not ask for Polish.
+              when: !cel "request.lang != 'pl'"
+            - type: badge
+              style: accent
+              text: The Acme brand is on.
+              when: !cel "'cookie' in request.headers && Self.cookie(request.headers['cookie'], 'showcase-brand') == 'acme'"
+            - type: text
+              style: muted
+              text: A text an expression computes is shown as computed, never translated.
+            - type: text
+              text: !cel "'user-agent' in request.headers ? 'User-Agent: ' + request.headers['user-agent'] : 'No User-Agent header was sent.'"
+    # The conditions at the root, with a node of the page's own reading its query.
+    - kind: Ui.Page
+      metadata: { name: rootConditions }
+      path: /conditions
+      title: Conditions
+      query: { mode: { type: string, enum: [compact, detailed] } }
+      children:
+        - { type: text, text: Conditions, style: title }
+        - { type: composite, ref: !ref conditionsPage }
+        - type: stack
+          children:
+            - { type: text, text: A page's own query, style: heading }
+            - type: text
+              style: muted
+              text: This page declares mode as well, and its own nodes read it.
+            - type: text
+              style: success
+              text: The page reads mode as detailed.
+              visible: !cel "has(query.mode) && query.mode == 'detailed'"
+            - type: value
+              value: !cel "query.mode"
+    - !ref dataScreen
+    - !ref tablesScreen
+    - !ref layoutsScreen
+    - !ref filtersScreen
+    - !ref formsScreen
+    - !ref actionsScreen
+    - !ref componentsScreen
+    - !ref crudScreen
+    - !ref recordsScreen
+    - !ref postRecord
+    - !ref newTaskPage
+    - !ref createTaskPage
+    - !ref taskPage
+    - !ref taskQuickPage
+    - !ref newPostPage
+    - !ref postEditPage
+    - !ref newEmployeePage
+    - !ref employeePage
+    - !ref searchScreen
+    - !ref searchBesideScreen
+    - !ref searchReleasesScreen
+    - !ref inbox
+    - !ref review
+    - !ref compare
+    - !ref worker
+    # The themes at the root, with links to the other two mounts and the brand switch.
+    - kind: Ui.Page
+      metadata: { name: rootThemes }
+      path: /themes
+      title: Themes
+      children:
+        - { type: text, text: Themes, style: title }
+        - { type: composite, ref: !ref themesPage }
+        - type: stack
+          children:
+            - { type: text, text: Switch the mount or the brand, style: heading }
+            - type: text
+              style: muted
+              text: >-
+                These links are this application's own: a link resolves under the mount it is drawn in, so only the
+                application at the root reaches the other two. Each is an ordinary load of another application.
+            - type: columns
+              children:
+                - { type: link, text: Open the Radix mount, to: { kind: Ui.Navigate, href: /radix/themes } }
+                - { type: link, text: Open the brand mount, to: { kind: Ui.Navigate, href: /brand/themes } }
+            - type: text
+              style: muted
+              text: >-
+                This application's brand is chosen for every request. The switch sets or clears a cookie and comes
+                back here, and while the cookie is there the Acme token set is used instead of the theme's own.
+            - type: columns
+              children:
+                - { type: link, text: Use the Acme brand, to: { kind: Ui.Navigate, href: "/api/brand?set=acme" } }
+                - { type: link, text: "Use the theme's own values", to: { kind: Ui.Navigate, href: "/api/brand?set=none" } }
+            - type: badge
+              style: accent
+              text: The Acme brand is on.
+              when: !cel "'cookie' in request.headers && Self.cookie(request.headers['cookie'], 'showcase-brand') == 'acme'"
+    - !ref sizesScreen
 ---
 # The same pages under the Radix theme: its stylesheet and its thirteen controls.
 kind: UiReact.App
@@ -388,147 +384,149 @@ title: UI showcase — Radix
 theme: !ref Radix.theme
 compactBelow: 48rem
 defaults: { elements: { page: { width: contained } } }
-pages:
-  - !ref overviewScreen
-  - !ref conditionsScreen
-  - !ref dataScreen
-  - !ref tablesScreen
-  - !ref layoutsScreen
-  - !ref filtersScreen
-  - !ref formsScreen
-  - !ref actionsScreen
-  - !ref componentsScreen
-  - !ref crudScreen
-  - !ref recordsScreen
-  - !ref postRecord
-  - !ref newTaskPage
-  - !ref createTaskPage
-  - !ref taskPage
-  - !ref taskQuickPage
-  - !ref newPostPage
-  - !ref postEditPage
-  - !ref newEmployeePage
-  - !ref employeePage
-  - !ref searchScreen
-  - !ref searchBesideScreen
-  - !ref searchReleasesScreen
-  - !ref inbox
-  - !ref review
-  - !ref compare
-  - !ref worker
-  - !ref themesScreen
-  - !ref sizesScreen
-layout:
-  kind: Ui.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Ui.Navbar
-        title: UI showcase — Radix
-        start:
-          - { type: composite, ref: !ref logo }
-        end:
-          - type: menu
-            text: Language
-            items:
-              - type: link
-                text: English
-                to: { kind: Ui.Navigate, href: "/api/lang?set=en" }
-                style: !cel "request.lang == 'en' ? ['strong'] : []"
-              - type: link
-                text: Deutsch
-                to: { kind: Ui.Navigate, href: "/api/lang?set=de" }
-                style: !cel "request.lang == 'de' ? ['strong'] : []"
-              - type: link
-                text: Español
-                to: { kind: Ui.Navigate, href: "/api/lang?set=es" }
-                style: !cel "request.lang == 'es' ? ['strong'] : []"
-              - type: link
-                text: Français
-                to: { kind: Ui.Navigate, href: "/api/lang?set=fr" }
-                style: !cel "request.lang == 'fr' ? ['strong'] : []"
-              - type: link
-                text: Italiano
-                to: { kind: Ui.Navigate, href: "/api/lang?set=it" }
-                style: !cel "request.lang == 'it' ? ['strong'] : []"
-              - type: link
-                text: Nederlands
-                to: { kind: Ui.Navigate, href: "/api/lang?set=nl" }
-                style: !cel "request.lang == 'nl' ? ['strong'] : []"
-              - type: link
-                text: Polski
-                to: { kind: Ui.Navigate, href: "/api/lang?set=pl" }
-                style: !cel "request.lang == 'pl' ? ['strong'] : []"
-              - type: link
-                text: Português
-                to: { kind: Ui.Navigate, href: "/api/lang?set=pt" }
-                style: !cel "request.lang == 'pt' ? ['strong'] : []"
-              - type: link
-                text: Türkçe
-                to: { kind: Ui.Navigate, href: "/api/lang?set=tr" }
-                style: !cel "request.lang == 'tr' ? ['strong'] : []"
-              - type: link
-                text: Русский
-                to: { kind: Ui.Navigate, href: "/api/lang?set=ru" }
-                style: !cel "request.lang == 'ru' ? ['strong'] : []"
-              - type: link
-                text: Українська
-                to: { kind: Ui.Navigate, href: "/api/lang?set=uk" }
-                style: !cel "request.lang == 'uk' ? ['strong'] : []"
-              - type: link
-                text: हिन्दी
-                to: { kind: Ui.Navigate, href: "/api/lang?set=hi" }
-                style: !cel "request.lang == 'hi' ? ['strong'] : []"
-              - type: link
-                text: 日本語
-                to: { kind: Ui.Navigate, href: "/api/lang?set=ja" }
-                style: !cel "request.lang == 'ja' ? ['strong'] : []"
-              - type: link
-                text: 한국어
-                to: { kind: Ui.Navigate, href: "/api/lang?set=ko" }
-                style: !cel "request.lang == 'ko' ? ['strong'] : []"
-              - type: link
-                text: 中文
-                to: { kind: Ui.Navigate, href: "/api/lang?set=zh" }
-                style: !cel "request.lang == 'zh' ? ['strong'] : []"
-          - type: menu
-            text: Theme
-            items:
-              - { type: link, text: Default, to: { kind: Ui.Navigate, href: "/api/mount?to=root" } }
-              - { type: link, text: Radix, to: { kind: Ui.Navigate, href: / }, style: strong }
-              - { type: link, text: Brand, to: { kind: Ui.Navigate, href: "/api/mount?to=brand" } }
-              - { type: link, text: Sidebar, to: { kind: Ui.Navigate, href: "/api/mount?to=sidebar" } }
-        navigation:
-          items:
-            - { type: page, page: !ref overviewScreen, icon: !ref overviewIcon }
-            - type: group
-              text: Building blocks
-              icon: !ref buildingBlocksIcon
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      - type: pane
+        ref:
+          kind: Ui.Navbar
+          title: UI showcase — Radix
+          start:
+            - { type: composite, ref: !ref logo }
+          end:
+            - type: menu
+              text: Language
               items:
-                - { type: page, page: !ref conditionsScreen, icon: !ref conditionsIcon }
-                - { type: page, page: !ref dataScreen, icon: !ref dataIcon }
-                - { type: page, page: !ref tablesScreen, icon: !ref tablesIcon }
-                - { type: page, page: !ref layoutsScreen, icon: !ref layoutsIcon }
-                - { type: page, page: !ref filtersScreen, icon: !ref filtersIcon }
-                - type: group
-                  text: Input
-                  icon: !ref inputIcon
-                  items:
-                    - { type: page, page: !ref formsScreen, icon: !ref formsIcon }
-                    - { type: page, page: !ref actionsScreen, icon: !ref actionsIcon }
-            - { type: page, page: !ref componentsScreen, icon: !ref componentsIcon }
-            - { type: page, page: !ref crudScreen, icon: !ref crudIcon }
-            - { type: page, page: !ref recordsScreen, icon: !ref recordsIcon }
-            - type: group
-              text: Search
-              icon: !ref searchIcon
+                - type: link
+                  text: English
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=en" }
+                  style: !cel "request.lang == 'en' ? ['strong'] : []"
+                - type: link
+                  text: Deutsch
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=de" }
+                  style: !cel "request.lang == 'de' ? ['strong'] : []"
+                - type: link
+                  text: Español
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=es" }
+                  style: !cel "request.lang == 'es' ? ['strong'] : []"
+                - type: link
+                  text: Français
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=fr" }
+                  style: !cel "request.lang == 'fr' ? ['strong'] : []"
+                - type: link
+                  text: Italiano
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=it" }
+                  style: !cel "request.lang == 'it' ? ['strong'] : []"
+                - type: link
+                  text: Nederlands
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=nl" }
+                  style: !cel "request.lang == 'nl' ? ['strong'] : []"
+                - type: link
+                  text: Polski
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=pl" }
+                  style: !cel "request.lang == 'pl' ? ['strong'] : []"
+                - type: link
+                  text: Português
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=pt" }
+                  style: !cel "request.lang == 'pt' ? ['strong'] : []"
+                - type: link
+                  text: Türkçe
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=tr" }
+                  style: !cel "request.lang == 'tr' ? ['strong'] : []"
+                - type: link
+                  text: Русский
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=ru" }
+                  style: !cel "request.lang == 'ru' ? ['strong'] : []"
+                - type: link
+                  text: Українська
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=uk" }
+                  style: !cel "request.lang == 'uk' ? ['strong'] : []"
+                - type: link
+                  text: हिन्दी
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=hi" }
+                  style: !cel "request.lang == 'hi' ? ['strong'] : []"
+                - type: link
+                  text: 日本語
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=ja" }
+                  style: !cel "request.lang == 'ja' ? ['strong'] : []"
+                - type: link
+                  text: 한국어
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=ko" }
+                  style: !cel "request.lang == 'ko' ? ['strong'] : []"
+                - type: link
+                  text: 中文
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=zh" }
+                  style: !cel "request.lang == 'zh' ? ['strong'] : []"
+            - type: menu
+              text: Theme
               items:
-                - { type: page, page: !ref searchScreen, icon: !ref searchPostsIcon }
-                - { type: page, page: !ref searchBesideScreen, icon: !ref searchBesideIcon }
-                - { type: page, page: !ref searchReleasesScreen, icon: !ref searchReleasesIcon }
-            - { type: page, page: !ref inbox, icon: !ref reviewsIcon }
-            - { type: page, page: !ref themesScreen, icon: !ref themesIcon }
-            - { type: page, page: !ref sizesScreen, icon: !ref sizesIcon }
+                - { type: link, text: Default, to: { kind: Ui.Navigate, href: "/api/mount?to=root" } }
+                - { type: link, text: Radix, to: { kind: Ui.Navigate, href: / }, style: strong }
+                - { type: link, text: Brand, to: { kind: Ui.Navigate, href: "/api/mount?to=brand" } }
+                - { type: link, text: Sidebar, to: { kind: Ui.Navigate, href: "/api/mount?to=sidebar" } }
+          navigation:
+            items:
+              - { type: page, page: !ref overviewScreen, icon: !ref overviewIcon }
+              - type: group
+                text: Building blocks
+                icon: !ref buildingBlocksIcon
+                items:
+                  - { type: page, page: !ref conditionsScreen, icon: !ref conditionsIcon }
+                  - { type: page, page: !ref dataScreen, icon: !ref dataIcon }
+                  - { type: page, page: !ref tablesScreen, icon: !ref tablesIcon }
+                  - { type: page, page: !ref layoutsScreen, icon: !ref layoutsIcon }
+                  - { type: page, page: !ref filtersScreen, icon: !ref filtersIcon }
+                  - type: group
+                    text: Input
+                    icon: !ref inputIcon
+                    items:
+                      - { type: page, page: !ref formsScreen, icon: !ref formsIcon }
+                      - { type: page, page: !ref actionsScreen, icon: !ref actionsIcon }
+              - { type: page, page: !ref componentsScreen, icon: !ref componentsIcon }
+              - { type: page, page: !ref crudScreen, icon: !ref crudIcon }
+              - { type: page, page: !ref recordsScreen, icon: !ref recordsIcon }
+              - type: group
+                text: Search
+                icon: !ref searchIcon
+                items:
+                  - { type: page, page: !ref searchScreen, icon: !ref searchPostsIcon }
+                  - { type: page, page: !ref searchBesideScreen, icon: !ref searchBesideIcon }
+                  - { type: page, page: !ref searchReleasesScreen, icon: !ref searchReleasesIcon }
+              - { type: page, page: !ref inbox, icon: !ref reviewsIcon }
+              - { type: page, page: !ref themesScreen, icon: !ref themesIcon }
+              - { type: page, page: !ref sizesScreen, icon: !ref sizesIcon }
+  pages:
+    - !ref overviewScreen
+    - !ref conditionsScreen
+    - !ref dataScreen
+    - !ref tablesScreen
+    - !ref layoutsScreen
+    - !ref filtersScreen
+    - !ref formsScreen
+    - !ref actionsScreen
+    - !ref componentsScreen
+    - !ref crudScreen
+    - !ref recordsScreen
+    - !ref postRecord
+    - !ref newTaskPage
+    - !ref createTaskPage
+    - !ref taskPage
+    - !ref taskQuickPage
+    - !ref newPostPage
+    - !ref postEditPage
+    - !ref newEmployeePage
+    - !ref employeePage
+    - !ref searchScreen
+    - !ref searchBesideScreen
+    - !ref searchReleasesScreen
+    - !ref inbox
+    - !ref review
+    - !ref compare
+    - !ref worker
+    - !ref themesScreen
+    - !ref sizesScreen
 ---
 # The same pages under the example's own theme (`brand/`): Radix's controls
 # under a stylesheet of its own, and one brand token set shipping the Inter
@@ -543,147 +541,149 @@ tokens:
   font.heading: !ref inter
 compactBelow: 48rem
 defaults: { elements: { page: { width: contained } } }
-pages:
-  - !ref overviewScreen
-  - !ref conditionsScreen
-  - !ref dataScreen
-  - !ref tablesScreen
-  - !ref layoutsScreen
-  - !ref filtersScreen
-  - !ref formsScreen
-  - !ref actionsScreen
-  - !ref componentsScreen
-  - !ref crudScreen
-  - !ref recordsScreen
-  - !ref postRecord
-  - !ref newTaskPage
-  - !ref createTaskPage
-  - !ref taskPage
-  - !ref taskQuickPage
-  - !ref newPostPage
-  - !ref postEditPage
-  - !ref newEmployeePage
-  - !ref employeePage
-  - !ref searchScreen
-  - !ref searchBesideScreen
-  - !ref searchReleasesScreen
-  - !ref inbox
-  - !ref review
-  - !ref compare
-  - !ref worker
-  - !ref themesScreen
-  - !ref sizesScreen
-layout:
-  kind: Ui.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Ui.Navbar
-        title: UI showcase — brand
-        start:
-          - { type: composite, ref: !ref logo }
-        end:
-          - type: menu
-            text: Language
-            items:
-              - type: link
-                text: English
-                to: { kind: Ui.Navigate, href: "/api/lang?set=en" }
-                style: !cel "request.lang == 'en' ? ['strong'] : []"
-              - type: link
-                text: Deutsch
-                to: { kind: Ui.Navigate, href: "/api/lang?set=de" }
-                style: !cel "request.lang == 'de' ? ['strong'] : []"
-              - type: link
-                text: Español
-                to: { kind: Ui.Navigate, href: "/api/lang?set=es" }
-                style: !cel "request.lang == 'es' ? ['strong'] : []"
-              - type: link
-                text: Français
-                to: { kind: Ui.Navigate, href: "/api/lang?set=fr" }
-                style: !cel "request.lang == 'fr' ? ['strong'] : []"
-              - type: link
-                text: Italiano
-                to: { kind: Ui.Navigate, href: "/api/lang?set=it" }
-                style: !cel "request.lang == 'it' ? ['strong'] : []"
-              - type: link
-                text: Nederlands
-                to: { kind: Ui.Navigate, href: "/api/lang?set=nl" }
-                style: !cel "request.lang == 'nl' ? ['strong'] : []"
-              - type: link
-                text: Polski
-                to: { kind: Ui.Navigate, href: "/api/lang?set=pl" }
-                style: !cel "request.lang == 'pl' ? ['strong'] : []"
-              - type: link
-                text: Português
-                to: { kind: Ui.Navigate, href: "/api/lang?set=pt" }
-                style: !cel "request.lang == 'pt' ? ['strong'] : []"
-              - type: link
-                text: Türkçe
-                to: { kind: Ui.Navigate, href: "/api/lang?set=tr" }
-                style: !cel "request.lang == 'tr' ? ['strong'] : []"
-              - type: link
-                text: Русский
-                to: { kind: Ui.Navigate, href: "/api/lang?set=ru" }
-                style: !cel "request.lang == 'ru' ? ['strong'] : []"
-              - type: link
-                text: Українська
-                to: { kind: Ui.Navigate, href: "/api/lang?set=uk" }
-                style: !cel "request.lang == 'uk' ? ['strong'] : []"
-              - type: link
-                text: हिन्दी
-                to: { kind: Ui.Navigate, href: "/api/lang?set=hi" }
-                style: !cel "request.lang == 'hi' ? ['strong'] : []"
-              - type: link
-                text: 日本語
-                to: { kind: Ui.Navigate, href: "/api/lang?set=ja" }
-                style: !cel "request.lang == 'ja' ? ['strong'] : []"
-              - type: link
-                text: 한국어
-                to: { kind: Ui.Navigate, href: "/api/lang?set=ko" }
-                style: !cel "request.lang == 'ko' ? ['strong'] : []"
-              - type: link
-                text: 中文
-                to: { kind: Ui.Navigate, href: "/api/lang?set=zh" }
-                style: !cel "request.lang == 'zh' ? ['strong'] : []"
-          - type: menu
-            text: Theme
-            items:
-              - { type: link, text: Default, to: { kind: Ui.Navigate, href: "/api/mount?to=root" } }
-              - { type: link, text: Radix, to: { kind: Ui.Navigate, href: "/api/mount?to=radix" } }
-              - { type: link, text: Brand, to: { kind: Ui.Navigate, href: / }, style: strong }
-              - { type: link, text: Sidebar, to: { kind: Ui.Navigate, href: "/api/mount?to=sidebar" } }
-        navigation:
-          items:
-            - { type: page, page: !ref overviewScreen, icon: !ref overviewIcon }
-            - type: group
-              text: Building blocks
-              icon: !ref buildingBlocksIcon
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      - type: pane
+        ref:
+          kind: Ui.Navbar
+          title: UI showcase — brand
+          start:
+            - { type: composite, ref: !ref logo }
+          end:
+            - type: menu
+              text: Language
               items:
-                - { type: page, page: !ref conditionsScreen, icon: !ref conditionsIcon }
-                - { type: page, page: !ref dataScreen, icon: !ref dataIcon }
-                - { type: page, page: !ref tablesScreen, icon: !ref tablesIcon }
-                - { type: page, page: !ref layoutsScreen, icon: !ref layoutsIcon }
-                - { type: page, page: !ref filtersScreen, icon: !ref filtersIcon }
-                - type: group
-                  text: Input
-                  icon: !ref inputIcon
-                  items:
-                    - { type: page, page: !ref formsScreen, icon: !ref formsIcon }
-                    - { type: page, page: !ref actionsScreen, icon: !ref actionsIcon }
-            - { type: page, page: !ref componentsScreen, icon: !ref componentsIcon }
-            - { type: page, page: !ref crudScreen, icon: !ref crudIcon }
-            - { type: page, page: !ref recordsScreen, icon: !ref recordsIcon }
-            - type: group
-              text: Search
-              icon: !ref searchIcon
+                - type: link
+                  text: English
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=en" }
+                  style: !cel "request.lang == 'en' ? ['strong'] : []"
+                - type: link
+                  text: Deutsch
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=de" }
+                  style: !cel "request.lang == 'de' ? ['strong'] : []"
+                - type: link
+                  text: Español
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=es" }
+                  style: !cel "request.lang == 'es' ? ['strong'] : []"
+                - type: link
+                  text: Français
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=fr" }
+                  style: !cel "request.lang == 'fr' ? ['strong'] : []"
+                - type: link
+                  text: Italiano
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=it" }
+                  style: !cel "request.lang == 'it' ? ['strong'] : []"
+                - type: link
+                  text: Nederlands
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=nl" }
+                  style: !cel "request.lang == 'nl' ? ['strong'] : []"
+                - type: link
+                  text: Polski
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=pl" }
+                  style: !cel "request.lang == 'pl' ? ['strong'] : []"
+                - type: link
+                  text: Português
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=pt" }
+                  style: !cel "request.lang == 'pt' ? ['strong'] : []"
+                - type: link
+                  text: Türkçe
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=tr" }
+                  style: !cel "request.lang == 'tr' ? ['strong'] : []"
+                - type: link
+                  text: Русский
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=ru" }
+                  style: !cel "request.lang == 'ru' ? ['strong'] : []"
+                - type: link
+                  text: Українська
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=uk" }
+                  style: !cel "request.lang == 'uk' ? ['strong'] : []"
+                - type: link
+                  text: हिन्दी
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=hi" }
+                  style: !cel "request.lang == 'hi' ? ['strong'] : []"
+                - type: link
+                  text: 日本語
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=ja" }
+                  style: !cel "request.lang == 'ja' ? ['strong'] : []"
+                - type: link
+                  text: 한국어
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=ko" }
+                  style: !cel "request.lang == 'ko' ? ['strong'] : []"
+                - type: link
+                  text: 中文
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=zh" }
+                  style: !cel "request.lang == 'zh' ? ['strong'] : []"
+            - type: menu
+              text: Theme
               items:
-                - { type: page, page: !ref searchScreen, icon: !ref searchPostsIcon }
-                - { type: page, page: !ref searchBesideScreen, icon: !ref searchBesideIcon }
-                - { type: page, page: !ref searchReleasesScreen, icon: !ref searchReleasesIcon }
-            - { type: page, page: !ref inbox, icon: !ref reviewsIcon }
-            - { type: page, page: !ref themesScreen, icon: !ref themesIcon }
-            - { type: page, page: !ref sizesScreen, icon: !ref sizesIcon }
+                - { type: link, text: Default, to: { kind: Ui.Navigate, href: "/api/mount?to=root" } }
+                - { type: link, text: Radix, to: { kind: Ui.Navigate, href: "/api/mount?to=radix" } }
+                - { type: link, text: Brand, to: { kind: Ui.Navigate, href: / }, style: strong }
+                - { type: link, text: Sidebar, to: { kind: Ui.Navigate, href: "/api/mount?to=sidebar" } }
+          navigation:
+            items:
+              - { type: page, page: !ref overviewScreen, icon: !ref overviewIcon }
+              - type: group
+                text: Building blocks
+                icon: !ref buildingBlocksIcon
+                items:
+                  - { type: page, page: !ref conditionsScreen, icon: !ref conditionsIcon }
+                  - { type: page, page: !ref dataScreen, icon: !ref dataIcon }
+                  - { type: page, page: !ref tablesScreen, icon: !ref tablesIcon }
+                  - { type: page, page: !ref layoutsScreen, icon: !ref layoutsIcon }
+                  - { type: page, page: !ref filtersScreen, icon: !ref filtersIcon }
+                  - type: group
+                    text: Input
+                    icon: !ref inputIcon
+                    items:
+                      - { type: page, page: !ref formsScreen, icon: !ref formsIcon }
+                      - { type: page, page: !ref actionsScreen, icon: !ref actionsIcon }
+              - { type: page, page: !ref componentsScreen, icon: !ref componentsIcon }
+              - { type: page, page: !ref crudScreen, icon: !ref crudIcon }
+              - { type: page, page: !ref recordsScreen, icon: !ref recordsIcon }
+              - type: group
+                text: Search
+                icon: !ref searchIcon
+                items:
+                  - { type: page, page: !ref searchScreen, icon: !ref searchPostsIcon }
+                  - { type: page, page: !ref searchBesideScreen, icon: !ref searchBesideIcon }
+                  - { type: page, page: !ref searchReleasesScreen, icon: !ref searchReleasesIcon }
+              - { type: page, page: !ref inbox, icon: !ref reviewsIcon }
+              - { type: page, page: !ref themesScreen, icon: !ref themesIcon }
+              - { type: page, page: !ref sizesScreen, icon: !ref sizesIcon }
+  pages:
+    - !ref overviewScreen
+    - !ref conditionsScreen
+    - !ref dataScreen
+    - !ref tablesScreen
+    - !ref layoutsScreen
+    - !ref filtersScreen
+    - !ref formsScreen
+    - !ref actionsScreen
+    - !ref componentsScreen
+    - !ref crudScreen
+    - !ref recordsScreen
+    - !ref postRecord
+    - !ref newTaskPage
+    - !ref createTaskPage
+    - !ref taskPage
+    - !ref taskQuickPage
+    - !ref newPostPage
+    - !ref postEditPage
+    - !ref newEmployeePage
+    - !ref employeePage
+    - !ref searchScreen
+    - !ref searchBesideScreen
+    - !ref searchReleasesScreen
+    - !ref inbox
+    - !ref review
+    - !ref compare
+    - !ref worker
+    - !ref themesScreen
+    - !ref sizesScreen
 ---
 # The built-in look with its navigation in a sidebar that collapses to a rail
 # (kept in local storage) beside a full-width page; below the breakpoint, a
@@ -696,156 +696,158 @@ stylesheets:
   - !module-path ./showcase.css
 compactBelow: 48rem
 defaults: { elements: { page: { width: full } } }
-pages:
-  - !ref overviewScreen
-  - !ref conditionsScreen
-  - !ref dataScreen
-  - !ref tablesScreen
-  - !ref layoutsScreen
-  - !ref filtersScreen
-  - !ref formsScreen
-  - !ref actionsScreen
-  - !ref componentsScreen
-  - !ref crudScreen
-  - !ref recordsScreen
-  - !ref postRecord
-  - !ref newTaskPage
-  - !ref createTaskPage
-  - !ref taskPage
-  - !ref taskQuickPage
-  - !ref newPostPage
-  - !ref postEditPage
-  - !ref newEmployeePage
-  - !ref employeePage
-  - !ref searchScreen
-  - !ref searchBesideScreen
-  - !ref searchReleasesScreen
-  - !ref inbox
-  - !ref review
-  - !ref compare
-  - !ref worker
-  - !ref themesScreen
-  - !ref sizesScreen
-layout:
-  kind: Ui.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Ui.Navbar
-        title: UI showcase — sidebar
-        start:
-          - { type: composite, ref: !ref logo }
-        end:
-          - type: menu
-            text: Language
-            items:
-              - type: link
-                text: English
-                to: { kind: Ui.Navigate, href: "/api/lang?set=en" }
-                style: !cel "request.lang == 'en' ? ['strong'] : []"
-              - type: link
-                text: Deutsch
-                to: { kind: Ui.Navigate, href: "/api/lang?set=de" }
-                style: !cel "request.lang == 'de' ? ['strong'] : []"
-              - type: link
-                text: Español
-                to: { kind: Ui.Navigate, href: "/api/lang?set=es" }
-                style: !cel "request.lang == 'es' ? ['strong'] : []"
-              - type: link
-                text: Français
-                to: { kind: Ui.Navigate, href: "/api/lang?set=fr" }
-                style: !cel "request.lang == 'fr' ? ['strong'] : []"
-              - type: link
-                text: Italiano
-                to: { kind: Ui.Navigate, href: "/api/lang?set=it" }
-                style: !cel "request.lang == 'it' ? ['strong'] : []"
-              - type: link
-                text: Nederlands
-                to: { kind: Ui.Navigate, href: "/api/lang?set=nl" }
-                style: !cel "request.lang == 'nl' ? ['strong'] : []"
-              - type: link
-                text: Polski
-                to: { kind: Ui.Navigate, href: "/api/lang?set=pl" }
-                style: !cel "request.lang == 'pl' ? ['strong'] : []"
-              - type: link
-                text: Português
-                to: { kind: Ui.Navigate, href: "/api/lang?set=pt" }
-                style: !cel "request.lang == 'pt' ? ['strong'] : []"
-              - type: link
-                text: Türkçe
-                to: { kind: Ui.Navigate, href: "/api/lang?set=tr" }
-                style: !cel "request.lang == 'tr' ? ['strong'] : []"
-              - type: link
-                text: Русский
-                to: { kind: Ui.Navigate, href: "/api/lang?set=ru" }
-                style: !cel "request.lang == 'ru' ? ['strong'] : []"
-              - type: link
-                text: Українська
-                to: { kind: Ui.Navigate, href: "/api/lang?set=uk" }
-                style: !cel "request.lang == 'uk' ? ['strong'] : []"
-              - type: link
-                text: हिन्दी
-                to: { kind: Ui.Navigate, href: "/api/lang?set=hi" }
-                style: !cel "request.lang == 'hi' ? ['strong'] : []"
-              - type: link
-                text: 日本語
-                to: { kind: Ui.Navigate, href: "/api/lang?set=ja" }
-                style: !cel "request.lang == 'ja' ? ['strong'] : []"
-              - type: link
-                text: 한국어
-                to: { kind: Ui.Navigate, href: "/api/lang?set=ko" }
-                style: !cel "request.lang == 'ko' ? ['strong'] : []"
-              - type: link
-                text: 中文
-                to: { kind: Ui.Navigate, href: "/api/lang?set=zh" }
-                style: !cel "request.lang == 'zh' ? ['strong'] : []"
-          - type: menu
-            text: Theme
-            items:
-              - { type: link, text: Default, to: { kind: Ui.Navigate, href: "/api/mount?to=root" } }
-              - { type: link, text: Radix, to: { kind: Ui.Navigate, href: "/api/mount?to=radix" } }
-              - { type: link, text: Brand, to: { kind: Ui.Navigate, href: "/api/mount?to=brand" } }
-              - { type: link, text: Sidebar, to: { kind: Ui.Navigate, href: / }, style: strong }
-        navigation: { items: [] }
-  aside:
-    label: Navigation
-    collapse: { state: { key: navigation, store: { kind: Ui.LocalStore } } }
-    content:
-      type: pane
-      ref:
-        kind: Ui.NavigationColumn
-        state: { key: navigation, store: { kind: Ui.LocalStore } }
-        navigation:
-          items:
-            - { type: page, page: !ref overviewScreen, icon: !ref overviewIcon }
-            - type: group
-              text: Building blocks
-              icon: !ref buildingBlocksIcon
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      - type: pane
+        ref:
+          kind: Ui.Navbar
+          title: UI showcase — sidebar
+          start:
+            - { type: composite, ref: !ref logo }
+          end:
+            - type: menu
+              text: Language
               items:
-                - { type: page, page: !ref conditionsScreen, icon: !ref conditionsIcon }
-                - { type: page, page: !ref dataScreen, icon: !ref dataIcon }
-                - { type: page, page: !ref tablesScreen, icon: !ref tablesIcon }
-                - { type: page, page: !ref layoutsScreen, icon: !ref layoutsIcon }
-                - { type: page, page: !ref filtersScreen, icon: !ref filtersIcon }
-                - type: group
-                  text: Input
-                  icon: !ref inputIcon
-                  items:
-                    - { type: page, page: !ref formsScreen, icon: !ref formsIcon }
-                    - { type: page, page: !ref actionsScreen, icon: !ref actionsIcon }
-            - { type: page, page: !ref componentsScreen, icon: !ref componentsIcon }
-            - { type: page, page: !ref crudScreen, icon: !ref crudIcon }
-            - { type: page, page: !ref recordsScreen, icon: !ref recordsIcon }
-            - type: group
-              text: Search
-              icon: !ref searchIcon
+                - type: link
+                  text: English
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=en" }
+                  style: !cel "request.lang == 'en' ? ['strong'] : []"
+                - type: link
+                  text: Deutsch
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=de" }
+                  style: !cel "request.lang == 'de' ? ['strong'] : []"
+                - type: link
+                  text: Español
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=es" }
+                  style: !cel "request.lang == 'es' ? ['strong'] : []"
+                - type: link
+                  text: Français
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=fr" }
+                  style: !cel "request.lang == 'fr' ? ['strong'] : []"
+                - type: link
+                  text: Italiano
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=it" }
+                  style: !cel "request.lang == 'it' ? ['strong'] : []"
+                - type: link
+                  text: Nederlands
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=nl" }
+                  style: !cel "request.lang == 'nl' ? ['strong'] : []"
+                - type: link
+                  text: Polski
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=pl" }
+                  style: !cel "request.lang == 'pl' ? ['strong'] : []"
+                - type: link
+                  text: Português
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=pt" }
+                  style: !cel "request.lang == 'pt' ? ['strong'] : []"
+                - type: link
+                  text: Türkçe
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=tr" }
+                  style: !cel "request.lang == 'tr' ? ['strong'] : []"
+                - type: link
+                  text: Русский
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=ru" }
+                  style: !cel "request.lang == 'ru' ? ['strong'] : []"
+                - type: link
+                  text: Українська
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=uk" }
+                  style: !cel "request.lang == 'uk' ? ['strong'] : []"
+                - type: link
+                  text: हिन्दी
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=hi" }
+                  style: !cel "request.lang == 'hi' ? ['strong'] : []"
+                - type: link
+                  text: 日本語
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=ja" }
+                  style: !cel "request.lang == 'ja' ? ['strong'] : []"
+                - type: link
+                  text: 한국어
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=ko" }
+                  style: !cel "request.lang == 'ko' ? ['strong'] : []"
+                - type: link
+                  text: 中文
+                  to: { kind: Ui.Navigate, href: "/api/lang?set=zh" }
+                  style: !cel "request.lang == 'zh' ? ['strong'] : []"
+            - type: menu
+              text: Theme
               items:
-                - { type: page, page: !ref searchScreen, icon: !ref searchPostsIcon }
-                - { type: page, page: !ref searchBesideScreen, icon: !ref searchBesideIcon }
-                - { type: page, page: !ref searchReleasesScreen, icon: !ref searchReleasesIcon }
-            - { type: page, page: !ref inbox, icon: !ref reviewsIcon }
-            - { type: page, page: !ref themesScreen, icon: !ref themesIcon }
-            - { type: page, page: !ref sizesScreen, icon: !ref sizesIcon }
+                - { type: link, text: Default, to: { kind: Ui.Navigate, href: "/api/mount?to=root" } }
+                - { type: link, text: Radix, to: { kind: Ui.Navigate, href: "/api/mount?to=radix" } }
+                - { type: link, text: Brand, to: { kind: Ui.Navigate, href: "/api/mount?to=brand" } }
+                - { type: link, text: Sidebar, to: { kind: Ui.Navigate, href: / }, style: strong }
+          navigation: { items: [] }
+    aside:
+      label: Navigation
+      collapse: { state: { key: navigation, store: { kind: Ui.LocalStore } } }
+      content:
+        type: pane
+        ref:
+          kind: Ui.NavigationColumn
+          state: { key: navigation, store: { kind: Ui.LocalStore } }
+          navigation:
+            items:
+              - { type: page, page: !ref overviewScreen, icon: !ref overviewIcon }
+              - type: group
+                text: Building blocks
+                icon: !ref buildingBlocksIcon
+                items:
+                  - { type: page, page: !ref conditionsScreen, icon: !ref conditionsIcon }
+                  - { type: page, page: !ref dataScreen, icon: !ref dataIcon }
+                  - { type: page, page: !ref tablesScreen, icon: !ref tablesIcon }
+                  - { type: page, page: !ref layoutsScreen, icon: !ref layoutsIcon }
+                  - { type: page, page: !ref filtersScreen, icon: !ref filtersIcon }
+                  - type: group
+                    text: Input
+                    icon: !ref inputIcon
+                    items:
+                      - { type: page, page: !ref formsScreen, icon: !ref formsIcon }
+                      - { type: page, page: !ref actionsScreen, icon: !ref actionsIcon }
+              - { type: page, page: !ref componentsScreen, icon: !ref componentsIcon }
+              - { type: page, page: !ref crudScreen, icon: !ref crudIcon }
+              - { type: page, page: !ref recordsScreen, icon: !ref recordsIcon }
+              - type: group
+                text: Search
+                icon: !ref searchIcon
+                items:
+                  - { type: page, page: !ref searchScreen, icon: !ref searchPostsIcon }
+                  - { type: page, page: !ref searchBesideScreen, icon: !ref searchBesideIcon }
+                  - { type: page, page: !ref searchReleasesScreen, icon: !ref searchReleasesIcon }
+              - { type: page, page: !ref inbox, icon: !ref reviewsIcon }
+              - { type: page, page: !ref themesScreen, icon: !ref themesIcon }
+              - { type: page, page: !ref sizesScreen, icon: !ref sizesIcon }
+  pages:
+    - !ref overviewScreen
+    - !ref conditionsScreen
+    - !ref dataScreen
+    - !ref tablesScreen
+    - !ref layoutsScreen
+    - !ref filtersScreen
+    - !ref formsScreen
+    - !ref actionsScreen
+    - !ref componentsScreen
+    - !ref crudScreen
+    - !ref recordsScreen
+    - !ref postRecord
+    - !ref newTaskPage
+    - !ref createTaskPage
+    - !ref taskPage
+    - !ref taskQuickPage
+    - !ref newPostPage
+    - !ref postEditPage
+    - !ref newEmployeePage
+    - !ref employeePage
+    - !ref searchScreen
+    - !ref searchBesideScreen
+    - !ref searchReleasesScreen
+    - !ref inbox
+    - !ref review
+    - !ref compare
+    - !ref worker
+    - !ref themesScreen
+    - !ref sizesScreen
 ---
 # The navigation's icons, shared by the four applications: Lucide's glyphs, and
 # the showcase's own mark drawn from a file of the example's. A glyph takes the

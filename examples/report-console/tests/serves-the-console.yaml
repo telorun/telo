@@ -73,8 +73,8 @@ steps:
         lang: en
         title: { lang: en, message: [ Reports ] }
         pages:
-          - { path: /, title: { lang: en, message: [ Reports ] }, layout: "9b0ae41872b4" }
-          - { path: /projects, title: { lang: en, message: [ Projects ] }, layout: "9b0ae41872b4" }
+          - { path: /, title: { lang: en, message: [ Reports ] }, layouts: ["e392ef7b8376"] }
+          - { path: /projects, title: { lang: en, message: [ Projects ] }, layouts: ["e392ef7b8376"] }
         stylesheet: true
         vary: "Accept-Language, Cookie"
 

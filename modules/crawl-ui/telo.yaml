@@ -6,15 +6,16 @@ metadata:
   license: MIT
   categories: [Data, Observability]
   description: >-
-    Screens for managing a website crawl: the list of crawled sites with their
-    last run, a short form adding a site, and each site's editable settings,
+    Screens for managing a website crawl, served as one set of pages: the list
+    of crawled sites with their last run, a short form adding a site, and each
+    site's editable settings,
     runs, failures, revisions, linked files and previews, with buttons to start,
     enable, disable and delete, from an application that holds none of the
     crawler's secrets.
 requires: { telo: ">=unreleased" }
 lang: en
 imports: { Crawl: ../crawl, Ui: ../ui, Http: ../http-server, DataModel: ../data-model, Html: ../html, I18n: ../i18n }
-exports: { kinds: [Api, SiteList, SiteCreate, SiteDetail], resources: [SitePatchEntry] }
+exports: { kinds: [Api, SiteList, SiteCreate, SiteDetail, SiteManager], resources: [SitePatchEntry] }
 ---
 kind: Telo.JsonSchema
 metadata: { name: ShownFailure, description: "Why pages of a crawl run failed, its message written out as text." }
@@ -1933,3 +1934,63 @@ resources:
                       rows: !cel "data.verification"
                       columns: *sampleColumns
 invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: SiteManager
+  description: >-
+    Every screen managing a website crawl, as one set of pages to serve or mount
+    under a prefix: the list of sites with its create button and a press on a
+    site, the form adding one, and each site's detail, linked to each other
+    wherever the set is mounted.
+extends: Ui.Router
+schema:
+  type: object
+  additionalProperties: false
+  required: [api, basePath]
+  examples:
+    - { api: !ref crawlApi, basePath: /api/crawl }
+  properties:
+    api:
+      title: API
+      description: The crawl manager API the screens read and write.
+      x-telo-ref: { kind: Self.Api, use: schema }
+    basePath:
+      title: Base path
+      description: The app-relative path `api` is mounted at.
+      type: string
+resources:
+  - kind: Ui.PageRouter
+    metadata: { name: router }
+    pages:
+      - kind: Ui.Page
+        metadata: { name: sitesPage }
+        path: /
+        title: Crawled sites
+        children:
+          - type: composite
+            ref:
+              kind: Self.SiteList
+              api: !cel "self.api"
+              basePath: !cel "self.basePath"
+              create:
+                label: New site
+                to: { kind: Ui.OpenPage, page: !ref newSitePage, surface: { kind: Ui.Drawer, side: end } }
+              press:
+                label: Open the site
+                to: { kind: Ui.Navigate, href: { path: !ref sitePage, pathParams: { site: !cel "row.name" } } }
+      - kind: Ui.Page
+        metadata: { name: newSitePage }
+        path: /-/new
+        title: New site
+        children:
+          - type: composite
+            ref: { kind: Self.SiteCreate, api: !cel "self.api", basePath: !cel "self.basePath" }
+      - kind: Ui.Page
+        metadata: { name: sitePage }
+        path: /{site}
+        title: Site
+        children:
+          - type: composite
+            ref: { kind: Self.SiteDetail, api: !cel "self.api", basePath: !cel "self.basePath" }
+invoke: !ref router

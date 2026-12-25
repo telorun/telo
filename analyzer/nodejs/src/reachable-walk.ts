@@ -3,7 +3,7 @@
  * resource, through every slot — and every step `invoke:` target, of use
  * `call` — whose use is in `through`, to every reference of `kind` at a slot
  * of use `use`. Each reference found binds, as `this`, the declaration it
- * names, compared by identity.
+ * names, compared by identity, and as `walked` whether the walk enters it.
  *
  * The traversal is data: the analyzer learns which slots to cross and which to
  * judge from the rule, never from a kind name.
@@ -68,6 +68,9 @@ export interface ReachAnchor {
 export interface ReachedReference {
   /** `this`: the declaration the reference names, bound by identity. */
   readonly value: Record<string, unknown>;
+  /** `walked`: whether the walk entered that declaration through a slot of
+   *  `through`, wherever on the walk — it is held, not only named. */
+  readonly walked: boolean;
   readonly anchor: ReachAnchor;
   /** Set for a reference a dependency wrote: the declaration reached, as
    *  `<Module>.<name>`, and the reference the walk entered the dependency
@@ -123,7 +126,8 @@ export function walkReachable(
   env: ReachWalkEnv,
 ): ReachableResult {
   const root = env.view(manifest);
-  const references: ReachedReference[] = [];
+  const references: Omit<ReachedReference, "walked">[] = [];
+  const held = new Set<object>();
   const visited = new Set<object>([root]);
   const queue: Visit[] = [{ declaration: root as unknown as Record<string, unknown>, writer: root, prefix: "" }];
   // Whether a slot may hold the rule's kind at all, before anything is resolved.
@@ -198,6 +202,7 @@ export function walkReachable(
             : {}),
         });
       }
+      if (walked) held.add(target);
       if (walked && !visited.has(target)) {
         visited.add(target);
         const next =
@@ -206,7 +211,7 @@ export function walkReachable(
       }
     }
   }
-  return { ok: true, references };
+  return { ok: true, references: references.map((each) => ({ ...each, walked: held.has(each.value) })) };
 
   function isOfKind(target: Record<string, unknown>, writer: ResourceManifest, slotKinds: readonly string[]): boolean {
     const declared = env.canonicalKind(target, writer);

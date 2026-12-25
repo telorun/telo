@@ -1,0 +1,4 @@
+units:
+  modules/ui-lucide: Fixed
+body: The documented application example holds its page in a `Ui.PageRouter`, as
+  `UiReact.App` now requires.

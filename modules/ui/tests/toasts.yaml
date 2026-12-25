@@ -209,7 +209,7 @@ steps:
         link:
           to:
             type: openPage
-            href: { path: { value: "/projects/{id}" }, pathParams: { id: { expression: result.id, chain: { root: result, path: [id] } } }, queryParams: {} }
+            href: { path: { declaration: !cel "steps.projects.result.node.rowActions[0].onSuccess[0].link.to.href.path.declaration", name: Ui.Page/projectPage, of: page }, pathParams: { id: { expression: result.id, chain: { root: result, path: [id] } } }, queryParams: {} }
             surface: { type: dialog, size: null, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
             keepsSurface: true
           label: { text: View, context: null, lang: en, computed: false }

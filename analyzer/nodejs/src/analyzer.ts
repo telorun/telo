@@ -265,6 +265,9 @@ import {
 } from "./resolve-schema-type-refs.js";
 import { configuredNamedShapes, libraryNamedShapes, namedShapesAmong, shapeSchemaWithCanonicalKinds, viewShapeLookup } from "./configured-named-shapes.js";
 import { foldedNamedShapes } from "./named-shape-extends.js";
+import { isGeneratedDeclaration } from "./generated-name.js";
+import { nestedDeclarationsOf, type NestedCandidate } from "./nested-declarations.js";
+import { drawOutNamedInlines, namedInlineScopeOf, withNamedInlinesDrawnOut } from "./named-inline-declarations.js";
 import { syntheticOrigins } from "./rewrite-synthetic-origins.js";
 import {
   isScopeMemberDeclaration,
@@ -564,7 +567,6 @@ import {
   manifestNames,
   resolveReference,
   scopeReadAt,
-  scopeSiteAt,
   scopeSiteAtPath,
   ScopedNameResolver,
   type ReferenceName,
@@ -576,11 +578,8 @@ import {
   formatPath,
   nestedCandidatesOf,
   nestedConsumerManifest,
-  nestedDeclarationsOf,
-  type NestedCandidate,
   placedViews,
   type BuiltView,
-  type ConsumerBody,
   selfForwardPath,
   templateForwardsOf,
   type TemplateForwardViews,
@@ -590,6 +589,7 @@ import { LoadReads, sameSchema } from "./load-reads.js";
 import { isRecordingReads, readingFor, ReadRecorder, recordingReads, recordRead, recordUnread } from "./read-ledger.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { declareInScope, declaringScopeOf, scopeMemberOf, scopedImportsHeldBy } from "./scope-members.js";
+import { scopeFieldsOf } from "./scope-fields.js";
 import { TEMPLATE_FORWARD_DEFINITION_FIELDS, templateForwardComparison } from "./validate-template-forward.js";
 import { validateUnusedDeclarations } from "./validate-unused-declarations.js";
 import { validateModuleCallNames } from "./validate-module-call-names.js";
@@ -755,9 +755,9 @@ import {
   type TemplateDefinitions,
 } from "./template-definition-check.js";
 import { emittedInlineName, parseKeys, pathText, TEMPLATE_BODY_FIELDS } from "./template-expansion.js";
-import { readTemplateConsumers, type ConsumerExpansion, type TemplateConsumers } from "./template-consumers.js";
+import { readTemplateConsumers, type TemplateConsumers } from "./template-consumers.js";
 import { consumerExpansionPass, type HeldEntryImport, type HeldRefusal, type LibraryExpansion, type NestedConsumer } from "./consumer-expansion-findings.js";
-import { reportLabel } from "./template-consumer-expansion.js";
+import { consumerBody, reportLabel } from "./template-consumer-expansion.js";
 import { selfForwardMarker } from "./template-consumer-expansion.js";
 import {
   ABSENT,
@@ -825,6 +825,7 @@ import {
 } from "./cel-site-solve.js";
 import { carvedWhere, nestedPlacesOf, ownSiteHolding, type OwnSite } from "./own-check-sites.js";
 import { shownEmpty } from "./shallow-member.js";
+import { carveOfStandIn, carveStandIn } from "./carved-place.js";
 import type { CarveSummary, UnionPlaces, UnionPlan } from "./schema-findings-judge.js";
 import type { UnionOutcome } from "./union-outcome.js";
 import { relocatedRendering, rerootedQuotes, withQuotedPath, type WrittenPlace } from "./quoted-place.js";
@@ -834,8 +835,6 @@ import {
   shallowMember,
   placeByUnionKeys,
   placeByProjectedKeys,
-  carveStandIn,
-  carveOfStandIn,
   positionsOf,
   regionSkeleton,
   valueAtKeys,
@@ -1308,11 +1307,6 @@ function writtenOrder(declaration: ResourceManifest, a: readonly (string | numbe
     at = at && typeof at === "object" && !isAlternatives(at) ? (at as Record<string | number, unknown>)[x] : undefined;
   }
   return a.length - b.length;
-}
-
-/** A consumer's expanded body, as the view builder reads it. */
-function consumerBody(expansion: ConsumerExpansion | undefined): ConsumerBody | undefined {
-  return expansion && { definition: expansion.expansion.definition, refused: expansion.refused };
 }
 
 /** What every key's environment reads, built once per analysis: the
@@ -2839,32 +2833,6 @@ function nestedStampFindings(
   return inFamily("expansion", out);
 }
 
-const scopeFieldsByDefinition = new WeakMap<object, readonly string[]>();
-
-/** The top-level fields a declaration of `holder`'s kind declares a scope at
- *  (`x-telo-scope`), its kind read in the module that declared it. */
-function scopeFieldsOf(
-  defs: DefinitionRegistry,
-  holder: { readonly kind: unknown; readonly metadata: unknown },
-  aliases: AliasResolver,
-  aliasesByModule: Map<string, AliasResolver>,
-): readonly string[] {
-  if (typeof holder.kind !== "string") return [];
-  const definition = definitionInScope(defs, holder.kind, holder.metadata as Record<string, unknown> | undefined, aliases, aliasesByModule);
-  if (!definition) return [];
-  let known = scopeFieldsByDefinition.get(definition as unknown as object);
-  if (!known) {
-    const schema = defs.effectiveSchemaOf(definition) as Record<string, any> | undefined;
-    const properties = (schema?.properties ?? {}) as Record<string, unknown>;
-    known = Object.keys(properties).filter((field) => {
-      const node = properties[field];
-      return !!node && typeof node === "object" && "x-telo-scope" in node;
-    });
-    scopeFieldsByDefinition.set(definition as unknown as object, known);
-  }
-  return known;
-}
-
 /** A `named` target reading each declaration the references at `at` name as
  *  its identity alone — a named shape whole. */
 function identityTarget(at: readonly (string | number)[]): RelationTarget {
@@ -3389,15 +3357,14 @@ function bodySiblingsOf(list: unknown, module: string | undefined): BodySiblings
   const extracted = new Set<string>();
   let dynamic = false;
   items.forEach((item, i) => {
-    const metadata = (item as { metadata?: { name?: unknown; xTeloOrigin?: unknown } } | null)?.metadata;
-    const name = metadata?.name;
+    const name = (item as { metadata?: { name?: unknown } } | null)?.metadata?.name;
     if (typeof name !== "string") {
       if (name !== undefined) dynamic = true;
       return;
     }
     names.push(name);
     if (!index.has(name) && typeof (item as { kind?: unknown }).kind === "string") index.set(name, i);
-    if (metadata!.xTeloOrigin) extracted.add(name);
+    if (isGeneratedDeclaration(item as { metadata?: unknown })) extracted.add(name);
   });
   return { names, dynamic, entries: bodyEntryDeclarations({ resources: items }, module), index, extracted };
 }
@@ -5165,7 +5132,7 @@ function liftedBodyInstances(setup: KeySetup, group: string, declaration: Condit
   // What a body subject reads beside its region: the body as written and the
   // loops its places stand in.
   if (setup.templates && !bodyFactsOf.has(definition)) {
-    const written = writtenBodyEntryNames(setup.templates.readingOf(declaration.manifest));
+    const written = writtenBodyEntryNames(setup.templates.readingOf(declaration.manifest), setup);
     bodyFactsOf.set(definition, {
       written,
       bindingsAt: (path) => Object.keys(loopBindingsAtPath(variant, definition as { resources?: unknown }, path) ?? {}),
@@ -7857,13 +7824,7 @@ export class StaticAnalyzer {
               return shapeInstanceOf(id, within, ctx.aliases!, ctx.aliasesByModule ?? new Map());
             },
             isNamedShape,
-            scopeAt: (declaration, projected, keys) => {
-              const address = addressOf(declaration.manifest);
-              if (!address) return undefined;
-              const ctx = scopeRegistry._context();
-              const sites = scopeDefs.referenceSites(projected as ResourceManifest, ctx.aliases, ctx.aliasesByModule);
-              return scopeSiteAt(address, declaredScopes(sites), keys);
-            },
+            scopeAt: (declaration, unionKeys, witness) => keySetup!.parts.scopeSiteAt(declaration, unionKeys, witness),
             moduleForAlias: (alias, within) =>
               moduleAliasScope(within.metadata, scopeRegistry._context().aliases!, scopeRegistry._context().aliasesByModule ?? new Map())
                 .moduleForAlias(alias),
@@ -8434,7 +8395,7 @@ export class StaticAnalyzer {
                 reads: reached.has,
                 isOwn: isOwnDefinition,
                 bodyUnits,
-                writtenEntries: (definition) => writtenBodyEntryNames(templates!.readingOf(definition)),
+                writtenEntries: (definition) => writtenBodyEntryNames(templates!.readingOf(definition), { defs, aliases, aliasesByModule }),
                 keep: (d) => !holdsRepresentativeKey(d),
               })),
               needTable: inAnalysisStage("pass:needTable", () => needTableFindings({
@@ -8532,6 +8493,7 @@ export class StaticAnalyzer {
                   nestedOf: (declaration) =>
                     nestedPlacesOf(union!, declaration, (projected, witness) => parts.nestedAt(projected, witness)),
                   deadBranches: choices.unreachable,
+                  order: this.order,
                 })),
               ),
             };
@@ -9009,8 +8971,8 @@ export class StaticAnalyzer {
    * The configurations `manifests` can start in, as the analysis reads them:
    * the dimensions of the whole space and the union of every configuration's
    * expansion over it with each element's presence condition — the one
-   * `analyze` reads, whatever `within` keeps — beside the one configuration's
-   * expansion it projects to.
+   * `analyze` reads, whatever `within` keeps — beside one configuration's
+   * expansion, as it is written and as the union projects to it.
    */
   configurationsOf(
     manifests: ResourceManifest[],
@@ -9024,13 +8986,15 @@ export class StaticAnalyzer {
     /** The branches no configuration takes, each with a configuration reaching
      *  its choice. */
     readonly unreachable: readonly UnreachableBranch[];
-    expansionAt(assignment: Assignment): ResourceManifest[];
+    /** What the union projects to at `assignment` with `forcing`'s choices
+     *  taking the branch it names: {@link expansionOf}, each declaration named
+     *  inline drawn out of the one it is written in. */
+    expansionAt(assignment: Assignment, forcing?: Decisions): Omit<ChoiceExpansion, "placesOf">;
     /** The expansion of `assignment` with `forcing`'s choices taking the branch
      *  it names, and how its positions move back to where they are written. */
     expansionOf(assignment: Assignment, forcing?: Decisions): ChoiceExpansion;
-    /** The forward views the one view builder makes over `assignment`'s own
-     *  expansion — with `forcing`'s choices taking the branch it names — each
-     *  projected there: its content and its place map. */
+    /** The forward views the one view builder makes over {@link expansionAt},
+     *  each projected there: its content and its place map. */
     viewsAt(assignment: Assignment, forcing?: Decisions): readonly { readonly view: ConditionedView; readonly projected: Projected }[];
   } {
     assertManifestPositions(manifests);
@@ -9049,27 +9013,24 @@ export class StaticAnalyzer {
     const { union } = this.configurationUnion(manifests, choices, refused, scopeRegistry, space, templates, options?.moduleDocuments);
     // The set the union expands, co-referrer stand-ins included.
     manifests = withCoReferrerStandIns(manifests, scopeRegistry, options?.moduleDocuments);
+    const expansionOf = (assignment: Assignment, forcing?: Decisions): ChoiceExpansion => {
+      const decisions = new Map(choices.decide(assignment));
+      for (const [sentinel, branch] of forcing ?? []) decisions.set(sentinel, branch);
+      return expandChoices(manifests, decisions, skip, true);
+    };
+    const expansionAt = (assignment: Assignment, forcing?: Decisions) =>
+      withNamedInlinesDrawnOut(expansionOf(assignment, forcing), namedInlineScopeOf(scopeRegistry));
     return {
       dimensions: choices.dimensions,
       templates,
       union,
       unreachable: choices.unreachable,
-      expansionAt: (assignment) => expandChoices(manifests, choices.decide(assignment), skip, true).manifests,
-      expansionOf: (assignment, forcing) => {
-        const decisions = new Map(choices.decide(assignment));
-        for (const [sentinel, branch] of forcing ?? []) decisions.set(sentinel, branch);
-        return expandChoices(manifests, decisions, skip, true);
-      },
+      expansionAt,
+      expansionOf,
       viewsAt: (assignment, forcing) => {
         // The same builder over the configuration's own expansion: a union of
         // no choice, every value it decides read in this configuration.
-        const decisions = new Map(choices.decide(assignment));
-        for (const [sentinel, branch] of forcing ?? []) decisions.set(sentinel, branch);
-        const one = expandUnion(
-          expandChoices(manifests, decisions, skip, true).manifests,
-          new ConditionSpace([]),
-          new Map(),
-        );
+        const one = expandUnion(expansionAt(assignment, forcing).manifests, new ConditionSpace([]), new Map());
         this.holdForwardViews(
           one,
           scopeRegistry,
@@ -9107,6 +9068,7 @@ export class StaticAnalyzer {
       true,
       choices.unreachable,
     );
+    drawOutNamedInlines(union, namedInlineScopeOf(registry));
     for (const definition of templates?.definitions ?? []) union.addBody(templates!.readingOf(definition));
     const nested = this.liftedNestedConsumers(union, registry);
     const held = this.holdForwardViews(
@@ -9672,6 +9634,7 @@ export class StaticAnalyzer {
       (sentinel) => refused.has(sentinel),
       true,
     );
+    drawOutNamedInlines(may, namedInlineScopeOf(registry));
     const nested = this.liftedNestedConsumers(may, registry, true);
     const readers = this.liftedConsumerReaders(may, registry, () => undefined, nested.map((n) => n.declaration), libraries);
     const reads = templated ? [...readers.expandLifted().reads] : [];
@@ -10329,7 +10292,7 @@ export class StaticAnalyzer {
         : undefined;
     const mayHold = (definition: ResourceManifest): ReadonlyMap<string, string | undefined> | undefined => {
       if (!bodyHolder || templateKeyOf(definition) !== templateKeyOf(bodyHolder) || inputsRead.whole.has("resources")) return undefined;
-      const may = new Map<string, string | undefined>(mayBodyEntries(setup.templates!.readingOf(bodyHolder)));
+      const may = new Map<string, string | undefined>(mayBodyEntries(setup.templates!.readingOf(bodyHolder), setup));
       for (const read of inputsRead.entries) if (read.startsWith("resources.") && may.has(read.slice(10))) may.set(read.slice(10), undefined);
       return may;
     };
@@ -14049,10 +14012,10 @@ export class StaticAnalyzer {
     // listed name that exists nowhere fails in the consumer's file.
     if (!judging) {
       reportConditionedPass("exports");
-      // Only what the union holds as declarations of its own: not what a run
-      // draws out of them (extraction, scope members) nor a forward view.
+      // Only what the union holds as declarations of its own: not what extraction
+      // named, a scope member nor a forward view.
       pushIn("exports", ...validateExports(
-        allManifests.filter((m) => !analysisOnlyDocs.has(m) && !isScopeMemberDeclaration(m) && !(m.metadata as { xTeloOrigin?: unknown } | undefined)?.xTeloOrigin),
+        allManifests.filter((m) => !analysisOnlyDocs.has(m) && !isScopeMemberDeclaration(m) && !isGeneratedDeclaration(m)),
         defs,
         aliases,
         rootModules,

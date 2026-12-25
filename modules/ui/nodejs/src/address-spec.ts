@@ -32,47 +32,72 @@ export function referenceOf(value: unknown): Reference | undefined {
   return identity ? { name: identity.name } : undefined;
 }
 
-/** A page as its declaration says: its path, and its title as written. */
+/** A page as its declaration says: its path relative to its router, its title as written, and its handle. */
 export interface DeclaredPage {
   path: string;
   title?: unknown;
+  /** Equal for every reference to the same declaration, and for the live page created from it. */
+  handle: string;
+  /** What a refusal names: `Kind/name`. */
+  name: string;
 }
 
-/**
- * The page a reference names, read from its declaration: a page is named,
- * never held, so a page may place a link to itself and two pages may name
- * each other.
- */
-export function declaredPage(value: unknown, ctx: ResourceContext, where: string): DeclaredPage {
+/** What a link by reference is held as until the application delivers the document. */
+export interface DeclarationLink {
+  declaration: string;
+  name?: string;
+  /** Whether it names a page or a router, which a refusal says. */
+  of?: "page" | "router";
+}
+
+interface DeclaredTarget {
+  manifest: { path?: unknown; title?: unknown; kind?: unknown; metadata?: { name?: unknown } };
+  handle: string;
+  name: string;
+}
+
+/** The declaration a reference names, with its handle: a target is named, never held, so a page may place a link to itself and two pages may name each other. */
+function declaredTarget(value: unknown, ctx: ResourceContext, where: string): DeclaredTarget {
   const reference = referenceOf(value);
   const lookup = ctx.resolveDeclaredManifest?.bind(ctx);
-  if (!lookup) {
+  const handleOf = ctx.declarationHandle?.bind(ctx);
+  if (!lookup || !handleOf) {
     throw new RuntimeError(
       "ERR_CONTROLLER_HOST_INCOMPATIBLE",
-      `${where}: this host cannot read declarations, which resolving a page reference to its path needs.`,
+      `${where}: this host cannot read declarations, which resolving a page or router reference needs.`,
     );
   }
-  const page = reference && (lookup(reference.name, reference.alias) as { path?: unknown; title?: unknown } | undefined);
-  if (typeof page?.path !== "string") {
-    throw new RuntimeError(
-      "ERR_REF_UNRESOLVED",
-      `${where}: '${reference?.name ?? "the value"}' names no page with a 'path'. Point it at a Ui.Page.`,
-    );
+  const manifest = reference && (lookup(reference.name, reference.alias) as DeclaredTarget["manifest"] | undefined);
+  if (!manifest) {
+    throw new RuntimeError("ERR_REF_UNRESOLVED", `${where}: '${reference?.name ?? "the value"}' names no declaration. Point it at a Ui.Page or a Ui.Router.`);
   }
-  return { path: page.path, ...(page.title == null ? {} : { title: page.title }) };
+  const written = typeof manifest.metadata?.name === "string" ? manifest.metadata.name : reference.name;
+  return { manifest, handle: handleOf(manifest), name: `${String(manifest.kind ?? "")}/${written}` };
+}
+
+/** The page a reference names, read from its declaration. */
+export function declaredPage(value: unknown, ctx: ResourceContext, where: string): DeclaredPage {
+  const { manifest, handle, name } = declaredTarget(value, ctx, where);
+  if (typeof manifest.path !== "string") {
+    throw new RuntimeError("ERR_REF_UNRESOLVED", `${where}: '${name}' is no page: it has no 'path'. Point it at a Ui.Page.`);
+  }
+  return { path: manifest.path, ...(manifest.title == null ? {} : { title: manifest.title }), handle, name };
 }
 
 /**
  * An address or request target as a renderer receives it, every member present:
- * a literal string a literal path, a page reference that page's own path, a
- * chain data, and the parameter maps empty when omitted.
+ * a literal string a literal path, a page or router reference the declaration
+ * the application replaces with the address it serves it at, a chain data, and
+ * the parameter maps empty when omitted.
  */
 export function addressSpec(address: AddressConfig, ctx: ResourceContext, where: string): AddressSpec {
   if (typeof address === "string") return { path: { value: address }, pathParams: {}, queryParams: {} };
   const reference = referenceOf(address.path) ? address.path : (address.path as { value?: unknown } | null)?.value;
-  let path: Binding;
-  if (referenceOf(reference)) path = { value: declaredPage(reference, ctx, where).path };
-  else if (isBinding(address.path)) path = address.path;
+  let path: Binding | DeclarationLink;
+  if (referenceOf(reference)) {
+    const { manifest, handle, name } = declaredTarget(reference, ctx, where);
+    path = { declaration: handle, name, of: typeof manifest.path === "string" ? "page" : "router" };
+  } else if (isBinding(address.path)) path = address.path;
   else path = { value: address.path };
-  return { path, pathParams: { ...(address.pathParams ?? {}) }, queryParams: { ...(address.queryParams ?? {}) } };
+  return { path, pathParams: { ...(address.pathParams ?? {}) }, queryParams: { ...(address.queryParams ?? {}) } } as AddressSpec;
 }

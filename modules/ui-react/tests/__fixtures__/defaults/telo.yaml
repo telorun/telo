@@ -168,48 +168,61 @@ kind: UiReact.App
 metadata: { name: plain }
 title: Plain
 theme: !ref UiReact.defaultTheme
-layout: !ref chrome
-pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
+router:
+  kind: Ui.PageRouter
+  layout: !ref chrome
+  pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
 ---
 kind: UiReact.App
 metadata: { name: emptyDefaults }
 title: Plain
 theme: !ref UiReact.defaultTheme
-layout: !ref chrome
+router:
+  kind: Ui.PageRouter
+  layout: !ref chrome
+  pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
 defaults: {}
-pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
 ---
 kind: UiReact.App
 metadata: { name: emptyElements }
 title: Plain
 theme: !ref UiReact.defaultTheme
-layout: !ref chrome
+router:
+  kind: Ui.PageRouter
+  layout: !ref chrome
+  pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
 defaults: { elements: {} }
-pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
 ---
 kind: UiReact.App
 metadata: { name: small }
 title: Small
 theme: !ref UiReact.defaultTheme
-layout: !ref chrome
+router:
+  kind: Ui.PageRouter
+  layout: !ref chrome
+  pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
 defaults: { size: sm, elements: { button: { size: xs } } }
-pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
 ---
 # Only the top-level step: it is no width, so every surface, aside and card layout stays at `md`.
 kind: UiReact.App
 metadata: { name: sized }
 title: Sized
 theme: !ref UiReact.defaultTheme
-layout: !ref chrome
+router:
+  kind: Ui.PageRouter
+  layout: !ref chrome
+  pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
 defaults: { size: xl }
-pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
 ---
 # Every entry set to a value other than its documented default.
 kind: UiReact.App
 metadata: { name: custom }
 title: Custom
 theme: !ref UiReact.defaultTheme
-layout: !ref chrome
+router:
+  kind: Ui.PageRouter
+  layout: !ref chrome
+  pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
 defaults:
   size: xl
   elements:
@@ -234,25 +247,28 @@ defaults:
     filters: { size: sm }
     chat: { size: lg }
     navigationPane: { size: xs }
-pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
 ---
 # An aside with no `compact` folds into a drawer from its own side, sized by the drawer entry.
 kind: UiReact.App
 metadata: { name: folding }
 title: Folding
 theme: !ref UiReact.defaultTheme
-layout: !ref chrome
+router:
+  kind: Ui.PageRouter
+  layout: !ref chrome
+  pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
 defaults: { elements: { aside: { side: end }, drawer: { side: start, size: lg }, dialog: { size: lg } } }
-pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
 ---
 # Written as before `defaults` existed: migrated when loaded.
 kind: UiReact.App
 metadata: { name: legacy }
 title: Legacy
 theme: !ref UiReact.defaultTheme
-layout: !ref chrome
+router:
+  kind: Ui.PageRouter
+  layout: !ref chrome
+  pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
 pageWidth: contained
-pages: [!ref board, !ref counted, !ref narrow, !ref detail, !ref extras]
 ---
 kind: Http.Server
 metadata: { name: server }

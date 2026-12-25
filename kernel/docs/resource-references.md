@@ -352,11 +352,13 @@ invoke:
     function main({ a, b }) { return { sum: a + b } }
 ```
 
-Inline resources are detected during the normalization phase (Phase 2) by the presence of keys beyond `kind`/`name`/`metadata`. They are extracted into first-class manifests with deterministic names and replaced in-place with a `{kind, name}` reference before Phase 3 runs. By the time Phase 3 begins, all inline resources are registered and indistinguishable from named resources.
+Inline resources are detected during the normalization phase (Phase 2) by the presence of keys beyond `kind`/`name`/`metadata`. They are extracted into first-class manifests — under the `metadata.name` they write, else a deterministic one — and replaced in-place with a `{kind, name}` reference before Phase 3 runs. By the time Phase 3 begins, all inline resources are registered and indistinguishable from named resources.
 
 ### Naming scheme
 
-Inline resource names are derived from the parent resource name and the field path, joined by underscores. Array items use the item's `name` field when available, otherwise the index:
+An inline resource that writes a `metadata.name` keeps it. It is a declaration of the set it lands in — the module, the template body holding it, or the scope array of the member holding it — so a `!ref`, `resources.<name>` and `exports.resources` name it there, and a second declaration of the name in that set is `DUPLICATE_RESOURCE_NAME` (`ERR_DUPLICATE_RESOURCE` at boot). What an item of a `!for-each` holds keeps the identity the repeat gives it, whatever it writes.
+
+An inline resource that writes none is named after the parent resource name and the field path, joined by underscores. Array items use the item's `name` field when available, otherwise the index:
 
 ```text
 {parentName}_{pathSegment}[_{itemName|index}]_{fieldName}
@@ -643,8 +645,8 @@ After all manifests are loaded and all definitions registered, the kernel normal
 
 Two kinds of slot hold an inline declaration (a value with a `kind` and no `name`), and each is extracted as a new manifest that inherits `metadata.module` from its parent and replaces the inline value with `{kind, name}`:
 
-- **A reference site** of the resource's reach. The name is built from the parent resource name and the site's path (underscores as separators; array items use the item's `name` field or index). It is stamped `xTeloOrigin.keysFromParent`, the site's keys and indices, from which the kernel builds the declaration pointer of its identity (`brand#/font.body`).
-- **A step's dispatch target**, found through the kind's step-body slot at any nesting depth (`walkStepArray`), never through the reach — the reach stops at a step body, since a step target resolves at dispatch rather than by Phase-5 substitution. The name is `inlineStepTargetName` (`@telorun/sdk`): the owner kind — the kind whose controller runs the body — the owner's name, the step's path and the step's name, which is the name the step engine has always registered it under and so its durable identity. It is stamped `xTeloOrigin.stepTarget`, and carries no declaration pointer.
+- **A reference site** of the resource's reach. The name is its written `metadata.name` (`xTeloOrigin.named`), else built from the parent resource name and the site's path (underscores as separators; array items use the item's `name` field or index). It is stamped `xTeloOrigin.keysFromParent`, the site's keys and indices, from which the kernel builds the declaration pointer of its identity (`brand#/font.body`).
+- **A step's dispatch target**, found through the kind's step-body slot at any nesting depth (`walkStepArray`), never through the reach — the reach stops at a step body, since a step target resolves at dispatch rather than by Phase-5 substitution. The name is its written `metadata.name`, else `inlineStepTargetName` (`@telorun/sdk`): the owner kind — the kind whose controller runs the body — the owner's name, the step's path and the step's name, which is the name the step engine has always registered it under and so its durable identity. It is stamped `xTeloOrigin.stepTarget`, and carries no declaration pointer.
 
 Where an extraction is created: a reference slot lying in a region of a scope its owner declares (a sequence's `targets:`) resolves against that scope, so the extraction joins the scope's declaration array and is created per scope run. Everything else — step targets included — is created where its owner is: the global set, or the scope array holding a scope member; never in a scope the owner itself declares, which would make every step target of a sequence with a `with:` block a scoped resource and move its identity. A declaration written inside a scope's region but created outside it records the scope as `xTeloOrigin.outsideScopes`, and a reference from it to a name the scope declares is reported as `SCOPED_NAME_OUT_OF_REACH`; a `resources.<name>` read of such a name in its CEL is `CEL_UNKNOWN_FIELD`, since the scope's `resources` never holds its members there, and the message says the same.
 

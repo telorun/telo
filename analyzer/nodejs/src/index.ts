@@ -775,6 +775,7 @@ export {
 } from "./template-expansion.js";
 export { holdsTemplateConstructs } from "./template-definition-check.js";
 export { bootEntryStepName, normalizeInlineResources } from "./normalize-inline-resources.js";
+export { isGeneratedDeclaration } from "./generated-name.js";
 export {
   bodyEntryStamps,
   METADATA_RESERVED_FIELD,

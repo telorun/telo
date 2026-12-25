@@ -279,13 +279,15 @@ kind: UiReact.App
 metadata: { name: Frontend }
 title: Todos
 theme: !ref UiReact.defaultTheme
-pages:
-  - kind: Ui.Page
-    path: /
-    title: Todos
-    children:
-      - type: composite
-        ref: { kind: CrudUi.Admin, source: !ref TodosSource }
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /
+      title: Todos
+      children:
+        - type: composite
+          ref: { kind: CrudUi.Admin, source: !ref TodosSource }
 ---
 kind: Http.Server
 metadata: { name: Server }

@@ -1,0 +1,15 @@
+kind: Telo.Library
+metadata:
+  name: UiReactBasedPage
+  version: 1.0.0
+  description: >-
+    Test fixture exporting a page kind that writes its own path through
+    `base:`, so the pages an application declares of it hold none of their own.
+imports: { Ui: ../../../../ui }
+exports: { kinds: [Reports] }
+---
+kind: Telo.Definition
+metadata: { name: Reports, description: The reports screen, always served at one address. }
+extends: Ui.Page
+schema: { type: object, additionalProperties: false }
+base: { path: /reports, title: Reports, children: [] }

@@ -79,7 +79,7 @@ fn find_by_resource<'g>(
 const ZERO_RANGE: Range = Range { start: Position { line: 0, character: 0 }, end: Position { line: 0, character: 0 } };
 
 /// JavaScript's `Number.MAX_SAFE_INTEGER`: the end of a whole-line span.
-const LINE_END: usize = 9_007_199_254_740_991;
+pub const LINE_END: usize = 9_007_199_254_740_991;
 
 /// The range a diagnostic is shown at: its own range; the position of its `data.path`; for
 /// a path not in the file, the nearest parent's key (else its value); the whole line its

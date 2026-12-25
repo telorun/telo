@@ -11,7 +11,10 @@
  * Browser-safe.
  */
 import { Placement } from "./placement.js";
-import type { ResourceManifest } from "@telorun/sdk";
+import { joinConcretePath, type ResourceManifest } from "@telorun/sdk";
+import { relocatePath } from "./choice-expansion.js";
+import { declaredPlaceOf } from "./declared-place.js";
+import type { FindingOrder, Place } from "./finding-order.js";
 import type { AliasResolver } from "./alias-resolver.js";
 import { reportKeyCost } from "./cel-site-judgements.js";
 import { isAlternatives, takenAt, type ConditionedDeclaration, type ConditionedExpansion, World } from "./conditioned-expansion.js";
@@ -61,6 +64,8 @@ export interface ScopeMemberInputs {
   validateKindDocument(member: ResourceManifest, kind: KindDocumentKind): SchemaValidationOutcome;
   /** The branches no configuration takes, each read once. */
   readonly deadBranches: readonly DeadBranchRun[];
+  /** The order the analysis reports in. */
+  readonly order: FindingOrder;
 }
 
 /** One finding held where `condition` does, at its place in a run's order. */
@@ -197,7 +202,8 @@ export function scopeMemberFindings(inputs: ScopeMemberInputs): {
     });
     for (const scope of byScope.values()) {
       for (const [name, list] of scope.members) {
-        const [first, ...rest] = list;
+        // The earliest as written is the one the others collide with.
+        const [first, ...rest] = list.length < 2 ? list : inputs.order.sortBy(list, (a, b) => inputs.order.comparePlaces(writtenPlace(region, a.member), writtenPlace(region, b.member)));
         for (const dup of rest) {
           const found = duplicateNameDiagnostic(dup.member.declaration, first!.member.declaration, name);
           if (found) duplicates.push({ diagnostic: relocated(found), holder: holderOf(region, first!.member), index: scope.first });
@@ -314,6 +320,18 @@ export function scopeMemberFindings(inputs: ScopeMemberInputs): {
     ),
   });
   return { duplicates: tableOf("duplicates", duplicates), sinks: tableOf("sinks", sinks), kindDocuments: tableOf("kindDocuments", kindDocuments) };
+}
+
+/** Where `member` of `region` is written in the declaration holding its scope. */
+function writtenPlace(region: RegionPart, member: ScopeMember): Place {
+  const inside = declaredPlaceOf(member.declaration);
+  if (!inside) return {};
+  return {
+    ...inside.resource,
+    ...(inside.source !== undefined ? { filePath: inside.source } : {}),
+    ...(inside.sourceLine !== undefined ? { sourceLine: inside.sourceLine } : {}),
+    path: relocatePath(joinConcretePath(inside.path, "metadata.name"), region.projection.places.mappings),
+  };
 }
 
 /** Where a member's findings stand among a run's: after every holder before

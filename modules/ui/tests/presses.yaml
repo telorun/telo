@@ -91,7 +91,7 @@ steps:
       expected:
         - to:
             type: openPage
-            href: { path: { value: "/posts/{id}" }, pathParams: { id: { value: hello } }, queryParams: {} }
+            href: { path: { declaration: !cel "steps.page.result.children[0].press.to.href.path.declaration", name: Ui.Page/postPage, of: page }, pathParams: { id: { value: hello } }, queryParams: {} }
             surface: { type: dialog, size: null, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
             keepsSurface: true
           label: { text: Read Hello, context: null, lang: und, computed: false }
@@ -105,7 +105,7 @@ steps:
       expected:
         - to: { type: navigate, href: { path: { value: /docs }, pathParams: {}, queryParams: {} } }
           label: { text: Docs, context: null, lang: und, computed: false }
-        - to: { type: navigate, href: { path: { value: "/posts/{id}" }, pathParams: { id: { value: hello } }, queryParams: {} } }
+        - to: { type: navigate, href: { path: { declaration: !cel "steps.regions.result.node.children[0].press.to.href.path.declaration", name: Ui.Page/postPage, of: page }, pathParams: { id: { value: hello } }, queryParams: {} } }
           label: { text: Hello, context: null, lang: und, computed: false }
         - null
   - name: pressedPosts
@@ -119,7 +119,7 @@ steps:
       expected:
         - to:
             type: openPage
-            href: { path: { value: "/posts/{id}" }, pathParams: { id: { expression: row.id, chain: { root: row, path: [id] } } }, queryParams: {} }
+            href: { path: { declaration: !cel "steps.pressedPosts.result.node.press.to.href.path.declaration", name: Ui.Page/postPage, of: page }, pathParams: { id: { expression: row.id, chain: { root: row, path: [id] } } }, queryParams: {} }
             surface:
               type: drawer
               side: null

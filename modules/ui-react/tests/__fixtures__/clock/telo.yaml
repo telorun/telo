@@ -34,12 +34,14 @@ mounts:
       kind: UiReact.App
       title: Clock
       theme: !ref UiReact.defaultTheme
-      layout:
-        kind: Ui.PageLayout
-        footer: [{ type: text, text: Footer, visible: !cel "locale.lang != 'xx'" }]
-      pages:
-        - kind: Ui.Page
-          path: /
-          title: Clock
-          children:
-            - { type: value, value: !cel "dateIn(clock.now, locale.timeZone)" }
+      router:
+        kind: Ui.PageRouter
+        layout:
+          kind: Ui.PageLayout
+          footer: [{ type: text, text: Footer, visible: !cel "locale.lang != 'xx'" }]
+        pages:
+          - kind: Ui.Page
+            path: /
+            title: Clock
+            children:
+              - { type: value, value: !cel "dateIn(clock.now, locale.timeZone)" }

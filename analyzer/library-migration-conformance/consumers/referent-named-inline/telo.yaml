@@ -1,0 +1,16 @@
+kind: Telo.Application
+metadata: { name: NamedInline }
+lang: en
+imports: { V: ../__fixtures__/views }
+targets: []
+---
+kind: V.Page
+metadata: { name: home }
+path: /
+children:
+  - { type: composite, ref: { kind: V.Data, metadata: { name: me }, source: { path: /api/me }, content: { type: text, text: Me } } }
+---
+kind: V.Page
+metadata: { name: about }
+path: /about
+children: [{ type: composite, ref: !ref me }]

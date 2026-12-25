@@ -32,9 +32,11 @@ kind: UiReact.App
 metadata: { name: app }
 title: Closed
 theme: !ref UiReact.defaultTheme
-pages:
-  - !ref home
-layout: { kind: Ui.PageLayout, footer: [{ type: text, text: Footer }] }
+router:
+  kind: Ui.PageRouter
+  layout: { kind: Ui.PageLayout, footer: [{ type: text, text: Footer }] }
+  pages:
+    - !ref home
 ---
 kind: Http.Server
 metadata: { name: server }

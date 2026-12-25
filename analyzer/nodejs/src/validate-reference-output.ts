@@ -39,6 +39,7 @@ import { isResolvedReference } from "./resolved-reference.js";
 import { outputToComparison } from "./output-to-slot.js";
 import { enclosingKeys, placeAt } from "./read-place.js";
 import { printedKindOf } from "./kind-spelling.js";
+import { isGeneratedDeclaration } from "./generated-name.js";
 
 /**
  * What a target returns, resolved exactly as `steps.<name>.result` is typed:
@@ -104,8 +105,8 @@ export interface ReferenceOutputIssue {
 /** How a target is named in a message: its declared name, or its kind alone
  *  when inline extraction generated the name. */
 export function targetLabel(target: Record<string, any>): string {
-  const metadata = target.metadata as { name?: string; xTeloOrigin?: unknown } | undefined;
-  if (metadata?.xTeloOrigin !== undefined || typeof metadata?.name !== "string") {
+  const metadata = target.metadata as { name?: string } | undefined;
+  if (isGeneratedDeclaration(target) || typeof metadata?.name !== "string") {
     return `the inline ${printedKindOf(target)}`;
   }
   return `${printedKindOf(target)} '${metadata.name}'`;

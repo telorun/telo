@@ -147,100 +147,102 @@ mounts:
       kind: UiReact.App
       title: Nightly report
       theme: !ref UiReact.defaultTheme
-      pages:
-        - kind: Ui.Page
-          path: /
-          title: Reports
-          width: contained
-          children:
-            - { type: text, text: Reports, style: title }
-            - { type: text, text: "A report is built at boot, on the REPORT_CRON schedule (03:00 daily), and whenever you press the button. Each one rolls the orders up by region.", style: muted }
-            - type: button
-              action:
-                mutation:
-                  kind: Ui.Mutation
-                  inputModel:
-                    kind: Telo.JsonSchema
-                    schema: { type: object, additionalProperties: false, properties: {} }
-                  outputModel:
+      router:
+        kind: Ui.PageRouter
+        pages:
+          - kind: Ui.Page
+            path: /
+            title: Reports
+            width: contained
+            children:
+              - { type: text, text: Reports, style: title }
+              - { type: text, text: "A report is built at boot, on the REPORT_CRON schedule (03:00 daily), and whenever you press the button. Each one rolls the orders up by region.", style: muted }
+              - type: button
+                action:
+                  mutation:
+                    kind: Ui.Mutation
+                    inputModel:
+                      kind: Telo.JsonSchema
+                      schema: { type: object, additionalProperties: false, properties: {} }
+                    outputModel:
+                      kind: Telo.JsonSchema
+                      schema:
+                        type: object
+                        required: [regions, bytes]
+                        properties: { regions: { type: integer }, bytes: { type: integer } }
+                    url: /api/reports
+                    invalidates: [/api/reports]
+                  inputs: {}
+                  label: Run now
+                  result:
+                    type: text
+                    text: { text: "Built a report of {$regions} regions ({$bytes} bytes).", values: { regions: !cel "result.regions", bytes: !cel "result.bytes" } }
+              - type: query
+                query:
+                  kind: Ui.Query
+                  model:
                     kind: Telo.JsonSchema
                     schema:
                       type: object
-                      required: [regions, bytes]
-                      properties: { regions: { type: integer }, bytes: { type: integer } }
+                      required: [count, latestAt, latestRows, reports]
+                      properties:
+                        count: { type: integer }
+                        latestAt: { type: string }
+                        latestRows:
+                          type: array
+                          items:
+                            type: object
+                            required: [region, orders, paidCents, refundedCents]
+                            properties:
+                              region: { type: string, title: Region }
+                              orders: { type: integer, title: Orders }
+                              paidCents: { type: integer, title: Paid (cents) }
+                              refundedCents: { type: integer, title: Refunded (cents) }
+                        reports:
+                          type: array
+                          items:
+                            type: object
+                            required: [id, generatedAt, trigger, regions, bytes]
+                            properties:
+                              id: { type: integer, title: Report }
+                              generatedAt: { type: string, title: Generated }
+                              trigger: { type: string, title: Triggered by }
+                              regions: { type: integer, title: Regions }
+                              bytes: { type: integer, title: Bytes }
+                  reloadOn: [focus]
+                  reloadEvery: 5s
                   url: /api/reports
-                  invalidates: [/api/reports]
-                inputs: {}
-                label: Run now
-                result:
-                  type: text
-                  text: { text: "Built a report of {$regions} regions ({$bytes} bytes).", values: { regions: !cel "result.regions", bytes: !cel "result.bytes" } }
-            - type: query
-              query:
-                kind: Ui.Query
-                model:
-                  kind: Telo.JsonSchema
-                  schema:
-                    type: object
-                    required: [count, latestAt, latestRows, reports]
-                    properties:
-                      count: { type: integer }
-                      latestAt: { type: string }
-                      latestRows:
-                        type: array
-                        items:
-                          type: object
-                          required: [region, orders, paidCents, refundedCents]
-                          properties:
-                            region: { type: string, title: Region }
-                            orders: { type: integer, title: Orders }
-                            paidCents: { type: integer, title: Paid (cents) }
-                            refundedCents: { type: integer, title: Refunded (cents) }
-                      reports:
-                        type: array
-                        items:
-                          type: object
-                          required: [id, generatedAt, trigger, regions, bytes]
-                          properties:
-                            id: { type: integer, title: Report }
-                            generatedAt: { type: string, title: Generated }
-                            trigger: { type: string, title: Triggered by }
-                            regions: { type: integer, title: Regions }
-                            bytes: { type: integer, title: Bytes }
-                reloadOn: [focus]
-                reloadEvery: 5s
-                url: /api/reports
-              content:
-                - type: columns
-                  children:
-                    - { type: text, text: { text: "Reports: {$n}", values: { n: !cel "data.count" } }, style: strong }
-                    - { type: text, text: { text: "Latest: {$at}", values: { at: !cel "data.latestAt" } }, style: strong }
-                - { type: text, text: Latest report, style: title }
-                - type: list
-                  rows: !cel "data.latestRows"
-                  columns:
-                    - header: Region
-                      value: !cel "row.region"
-                    - header: Orders
-                      value: !cel "string(row.orders)"
-                    - header: Paid (cents)
-                      value: !cel "string(row.paidCents)"
-                    - header: Refunded (cents)
-                      value: !cel "string(row.refundedCents)"
-                - { type: text, text: Generated reports, style: title }
-                - type: list
-                  rows: !cel "data.reports"
-                  columns:
-                    - header: Report
-                      value: !cel "string(row.id)"
-                    - header: Generated
-                      value: !cel "row.generatedAt"
-                    - header: Triggered by
-                      value: !cel "row.trigger"
-                    - header: Regions
-                      value: !cel "string(row.regions)"
-                    - header: Bytes
-                      value: !cel "string(row.bytes)"
+                content:
+                  - type: columns
+                    children:
+                      - { type: text, text: { text: "Reports: {$n}", values: { n: !cel "data.count" } }, style: strong }
+                      - { type: text, text: { text: "Latest: {$at}", values: { at: !cel "data.latestAt" } }, style: strong }
+                  - { type: text, text: Latest report, style: title }
+                  - type: list
+                    rows: !cel "data.latestRows"
+                    columns:
+                      - header: Region
+                        value: !cel "row.region"
+                      - header: Orders
+                        value: !cel "string(row.orders)"
+                      - header: Paid (cents)
+                        value: !cel "string(row.paidCents)"
+                      - header: Refunded (cents)
+                        value: !cel "string(row.refundedCents)"
+                  - { type: text, text: Generated reports, style: title }
+                  - type: list
+                    rows: !cel "data.reports"
+                    columns:
+                      - header: Report
+                        value: !cel "string(row.id)"
+                      - header: Generated
+                        value: !cel "row.generatedAt"
+                      - header: Triggered by
+                        value: !cel "row.trigger"
+                      - header: Regions
+                        value: !cel "string(row.regions)"
+                      - header: Bytes
+                        value: !cel "string(row.bytes)"
 ---
 kind: Http.Api
 metadata: { name: routes }

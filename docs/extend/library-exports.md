@@ -19,6 +19,8 @@ exports:
 
 An application then imports `acme-store` alone and writes `AcmeStore.Query` beside `AcmeStore.Connection`. `AcmeStore.Query` is the contract's `Query`: it takes any engine's connection, and the contract's controller runs.
 
+A feature library for a screen is the other shape: it imports `ui` without `reexport` and exports one kind that `extends: Ui.Router` when the feature has more than one page, so its importer mounts it with one `mounts` entry and links it by `!ref` (see [templated definitions](/extend/templated-definitions#a-feature-of-several-pages--a-router-template)).
+
 ## What a marked import brings
 
 A *contract* of a library is any module declaring an abstract on the `extends` chain of one of the library's concrete kinds. The library's *selection* starts with its own concrete kinds and grows until nothing more joins. A contract's concrete kind joins when:

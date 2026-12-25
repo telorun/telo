@@ -1,0 +1,32 @@
+kind: Telo.Application
+metadata: { name: Site }
+imports: { Press: ./press }
+---
+kind: Press.Section
+metadata: { name: index }
+title: !cel "resources.preface.title"
+first: !ref preface
+---
+kind: Press.Section
+metadata: { name: cover }
+first: { kind: Press.Section, metadata: { name: preface }, title: preface }
+---
+kind: Press.Shelf
+metadata: { name: shelf }
+with:
+  - { kind: Press.Section, metadata: { name: preface }, title: scoped }
+show: !ref preface
+---
+kind: Press.Section
+metadata: { name: back }
+first: !ref Press.colophon
+---
+kind: Telo.Definition
+metadata: { name: Pamphlet }
+extends: Telo.Provider
+schema: { type: object }
+resources:
+  - kind: Press.Section
+    metadata: { name: whole }
+    first: { kind: Press.Section, metadata: { name: opening } }
+provide: !ref opening

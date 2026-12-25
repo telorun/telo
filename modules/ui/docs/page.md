@@ -1,11 +1,11 @@
 # Ui.Page
 
 One page of an application: its address, its optional title and its nodes. A
-`Telo.Component`: a renderer's application lists it, routes the page's path to
-it, and invokes it once per request with the request; the page answers with
+`Telo.Component`: a [router](router.md) holds it, and the application serves it at
+its address and invokes it once per request with the request; the page answers with
 its nodes as delivered for that request. A page draws its own nodes and
 nothing else: the chrome around it — a header, a sidebar, a footer — is the
-[page layout](page-layout.md) the application draws it in.
+[page layout](page-layout.md) the routers holding it draw it in.
 
 ```yaml
 kind: Ui.Page
@@ -79,9 +79,12 @@ children:
   both listed, `/plans/new` opens the first and `/plans/7` the second. Two
   pages whose paths differ only in the names of their variables
   (`/plans/{id}`, `/plans/{key}`) route the same addresses, and an application
-  listing both is refused as for two pages at one path.
+  holding both is refused as for two pages at one address.
 - An address that matches a page only through a malformed percent-encoded
   segment answers the application's not-found page.
+- The `path` is relative to the [router](router.md) holding the page: the
+  application serves it at the prefixes of the mounts above it joined with it,
+  and the page document's `path` is that full address.
 - A navigation entry cannot name a page with a variable, since it has nothing
   to fill it with (see [navigation](navigation.md)); a page with a variable is
   reached by a `link` whose [destination](presses.md) names it with `!ref`
@@ -165,7 +168,7 @@ The page fills its own `width`: the one it declares, else the `defaults` it
 is invoked with — the application's `elements.page.width`, see
 [the application's defaults](defaults.md) — else `full`. It always answers
 one, so a renderer draws what the document says and holds no default of its
-own; one page listed by two applications is drawn at each one's width.
+own; one page served by two applications is drawn at each one's width.
 
 That chain — the value written where it applies, else the application's
 `elements.page.width`, else `full` — is read in one place: `@telorun/ui` exports it
@@ -173,21 +176,27 @@ as `resolvedPageWidth`, which a renderer uses for any other `Ui.PageWidth` it
 resolves (a [layout's](page-layout.md) width, say), so no renderer restates the
 default.
 
-## Listing a page
+## Holding a page
 
-An application lists its pages in order, written in place or named by
-reference — a library's included:
+A page is served because a [router](router.md) holds it, written in place or
+named by reference — a library's included. A `metadata.name` on a page written
+in place lets a link or a menu say `!ref home`:
 
 ```yaml
+kind: Ui.PageRouter
 pages:
   - !ref home
   - !ref Reports.monthly
   - kind: Ui.Page
+    metadata: { name: help }
     path: /help
     title: Help
     children:
       - { type: text, text: Ask in the team channel. }
 ```
+
+A page nothing links is served all the same; a link to a page no router holds
+is `UI_PAGE_UNROUTED`.
 
 What draws a page's address in a menu is a [navigation pane](navigation.md),
 which names pages by reference and never by path.

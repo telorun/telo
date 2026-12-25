@@ -49,13 +49,15 @@ kind: UiReact.App
 metadata: { name: admin }
 title: Tasks
 theme: !ref UiReact.defaultTheme
-pages:
-  - kind: Ui.Page
-    path: /
-    title: Tasks
-    children:
-      - type: composite
-        ref: { kind: CrudUi.Admin, source: !ref tasksSource }
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /
+      title: Tasks
+      children:
+        - type: composite
+          ref: { kind: CrudUi.Admin, source: !ref tasksSource }
 ---
 kind: Http.Server
 metadata: { name: server }
@@ -250,7 +252,7 @@ edit:
   to: { kind: Ui.OpenPage, page: !ref taskPage, pathParams: { id: !cel "row.id" } }
 ```
 
-The application lists both pages in its `pages`. `create` is over `values`, the
+The application's router holds both pages, in its `pages` or by reference. `create` is over `values`, the
 property values a layout's create gesture proposes — a board column's create
 proposes that column's value — typed as the list shape with every member
 optional, `{}` from the listing's own button; `edit` is over `row`, one record

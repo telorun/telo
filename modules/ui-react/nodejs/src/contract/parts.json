@@ -2,7 +2,7 @@
   "parts": {
     "shell": [
       "app", "header", "header-content", "navbar", "navbar-start", "navbar-title", "nav", "nav-menu", "navbar-end", "nav-column",
-      "main", "page", "footer", "footer-content", "tab-bar"
+      "layout", "main", "page", "footer", "footer-content", "tab-bar"
     ],
     "structure": [
       "box", "stack", "columns", "column", "text", "badge", "link", "image", "svg", "value", "time", "list",
@@ -115,9 +115,9 @@
     },
     "data-invalid": { "values": ["true"], "on": ["field", "picker", "range-control", "row-field"] },
     "data-dirty": { "values": ["true"], "on": ["form"] },
-    "data-compact": { "values": ["true"], "on": ["app"] },
+    "data-compact": { "values": ["true"], "on": ["app", "layout"] },
     "data-surface": { "values": ["dialog", "drawer", "popover", "inline", "panel", "page", "confirmation"], "on": ["surface"] },
-    "data-side": { "values": ["start", "end", "top", "bottom"], "on": ["app", "surface", "filters", "aside", "split", "toaster"] },
+    "data-side": { "values": ["start", "end", "top", "bottom"], "on": ["app", "layout", "surface", "filters", "aside", "split", "toaster"] },
     "data-placement": { "values": ["above", "aside", "collapsible", "overlay"], "on": ["filters"] },
     "data-active": { "values": ["true"], "on": ["filter", "filter-chip"] },
     "data-pending": { "values": ["true"], "on": ["filters", "row-field"] },
@@ -143,7 +143,7 @@
     "data-fill": {
       "values": ["true"],
       "on": [
-        "app", "main", "page", "box", "stack", "columns", "text", "badge", "link", "image", "svg", "value", "time", "list", "bar",
+        "app", "layout", "main", "page", "box", "stack", "columns", "text", "badge", "link", "image", "svg", "value", "time", "list", "bar",
         "command", "button", "query", "listing", "form", "filters", "component", "chat", "split", "aside", "split-content",
         "markdown", "navigation", "tabs", "tab-panel"
       ]
@@ -198,6 +198,7 @@
     { "part": "listing-toolbar", "properties": ["order"], "because": "the toolbar stays above a panel" },
     { "part": "surface", "properties": ["order"], "because": "a panel sits on its side" },
     { "part": "app", "properties": ["display", "grid-template-columns"], "because": "a layout's aside sits beside the page" },
+    { "part": "layout", "properties": ["display", "flex", "grid-template-columns"], "because": "a nested layout takes the room the layout around it leaves, its aside beside its page" },
     { "part": "tab-bar", "properties": ["position", "bottom"], "because": "a tab bar stays at the bottom edge" },
     { "part": "glyph", "properties": ["background-color", "mask-image"], "because": "a glyph is its file's shape in the colour of the text around it" },
     { "part": "page", "properties": ["max-width", "margin-inline"], "because": "a contained page is no wider than the width.page token, centred" },
@@ -218,6 +219,7 @@
       "because": "a filling node takes the room its container leaves, the last of a chain scrolling inside itself and the page scrolling below their minimum"
     },
     { "part": "app", "state": { "attribute": "data-fill", "value": "true" }, "properties": ["grid-template-rows", "height", "min-height"], "because": "a filling page holds the application to the viewport's height" },
+    { "part": "layout", "state": { "attribute": "data-fill", "value": "true" }, "properties": ["grid-template-rows"], "because": "a filling page leaves the room under a nested layout's header to its page" },
     { "part": "box", "state": { "attribute": "data-fill", "value": "true" }, "properties": ["display", "flex-direction"], "because": "a filling box passes the room on to what it holds" },
     { "part": "query", "state": { "attribute": "data-fill", "value": "true" }, "properties": ["display", "flex-direction"], "because": "a filling query node passes the room on to what it draws" },
     { "part": "columns", "state": { "attribute": "data-fill", "value": "true" }, "properties": ["align-items"], "because": "filling columns are each as tall as the row" },

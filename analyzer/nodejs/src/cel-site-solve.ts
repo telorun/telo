@@ -122,7 +122,7 @@ import { isModuleKind } from "./module-kinds.js";
 import { isModuleInstanceDeclaration } from "./declaration-requests.js";
 import { isOptionalResourceInput } from "./resource-input.js";
 import { observedStateRead } from "./validate-observed-state.js";
-import { carvedWhere, isExtractedWhere, ownSitesOf, type OwnSite, type OwnSiteSchemas } from "./own-check-sites.js";
+import { carvedWhere, isExtractedWhere, ownSitesOf, siteIdAt, type OwnSite, type OwnSiteSchemas } from "./own-check-sites.js";
 import type { CarveSummary } from "./schema-findings-judge.js";
 import {
   carveDecisionText,
@@ -139,7 +139,8 @@ import { splitByReads } from "./world-reader.js";
 import type { UnionOutcome } from "./union-outcome.js";
 import { valueDerivedSlot } from "./value-derived-contract.js";
 import { callableInstanceFields } from "./callable-signature.js";
-import { CARVED_PLACE, placeByProjectedKeys, placeByUnionKeys, regionSkeleton, scopePlacesOf } from "./region-part.js";
+import { CARVED_PLACE } from "./carved-place.js";
+import { placeByProjectedKeys, placeByUnionKeys, regionSkeleton, scopePlacesOf } from "./region-part.js";
 import { isAtOrAbove, relationSiteId, type RelationReads, type RelationTarget } from "./relation-sites.js";
 import { referredIdentity } from "./referred-identity.js";
 import { viewsCarrying } from "./forward-view-referrers.js";
@@ -463,13 +464,12 @@ export interface CelSiteSolveInput {
     within: ResourceManifest,
     direction: "inputType" | "outputType",
   ) => unknown;
-  /** The scope a name written at expanded `keys` of `declaration`, projected
-   *  as `projected`, reads in — a `with:` region's, or the module's
-   *  (undefined). */
+  /** The scope a name written at `unionKeys` of `declaration` reads in at
+   *  `witness` — a `with:` region's, or the module's (undefined). */
   readonly scopeAt: (
     declaration: ConditionedDeclaration,
-    projected: Record<string, unknown>,
-    keys: readonly (string | number)[],
+    unionKeys: readonly (string | number)[],
+    witness: World,
   ) => ScopeSite | undefined;
   /** Whether a declaration of `kind`, read in the module `within` was written
    *  in, may report observed state — a kind with a `status:` or a need type,
@@ -2502,14 +2502,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     const targetModule = alias === undefined || alias === "Self" ? undefined : input.moduleForAlias(alias, holder);
     // A bare name reads the step's own scope first: a `with:` member it names
     // is the target there.
-    const within =
-      alias === undefined
-        ? input.scopeAt(
-            declaration,
-            project(declaration.manifest, wit).value as Record<string, unknown>,
-            expandedKeysOf(declaration.manifest, refKeys, wit),
-          )
-        : undefined;
+    const within = alias === undefined ? input.scopeAt(declaration, refKeys, wit) : undefined;
     const outcome =
       alias === undefined || alias === "Self"
         ? nameIndex.locateAt("local", name, fromModule, within, wit)
@@ -5907,6 +5900,13 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
     );
     if (cutStarted !== undefined) reportKeyCost({ kind: "own-cut", milliseconds: performance.now() - cutStarted });
   }
+  // A site written where another is holds an id of its own.
+  const ownIds = new Map<string, number>();
+  for (const site of [...ownSiteLists.values()].flat() as { id: string }[]) {
+    const place = ownIds.get(site.id) ?? 0;
+    ownIds.set(site.id, place + 1);
+    site.id = siteIdAt(site.id, place);
+  }
   // Where nothing varies the empty key judges each declaration whole that no
   // branch no configuration takes, and no lifted body, cuts.
   const emptyOwn =
@@ -5990,18 +5990,18 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
   // enumerated once. An instance exists exactly where its anchor's written
   // place exists; a site is keyed by its anchor's content and what it reads.
   const relationSites = new Map<string, RelationSite>();
-  /** The written declarations holding each site id, in census order: a site is
-   *  its written declaration's, so two documents declaring one name (whole-
-   *  document choices) each hold sites of their own, the later ones' ids
-   *  ending in their place here. */
-  const siteHolders = new Map<string, object[]>();
-  const siteIdAt = (base: string, place: number): string => (place === 0 ? base : JSON.stringify([...(JSON.parse(base) as unknown[]), place]));
-  const censusSiteId = (declaration: ConditionedDeclaration, base: string): string => {
-    const written = declaration.holder;
+  /** The places holding each site id, in census order: a site is its place's in
+   *  the union, so two documents declaring one name (whole-document choices)
+   *  each hold sites of their own, as each scope a choice places one written
+   *  declaration in does — the later ones' ids ending in their place here. */
+  const siteHolders = new Map<string, { declaration: ConditionedDeclaration; at: string }[]>();
+  const censusSiteId = (declaration: ConditionedDeclaration, base: string, unionKeys: Keys): string => {
+    const at = textOf(unionKeys);
     const holders = siteHolders.get(base) ?? [];
-    if (!holders.includes(written)) holders.push(written);
+    let place = holders.findIndex((holder) => holder.declaration === declaration && holder.at === at);
+    if (place < 0) place = holders.push({ declaration, at }) - 1;
     siteHolders.set(base, holders);
-    return siteIdAt(base, holders.indexOf(written));
+    return siteIdAt(base, place);
   };
   /** A site found again by the census is the one its written declaration
    *  already holds: no two declarations share a site. */
@@ -6053,6 +6053,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
           const id = censusSiteId(
             declaration,
             relationSiteId(group, identity.kind, identity.name, identity.source, pathText([...declaration.at, ...written])),
+            written,
           );
           if (knownSite(id, declaration)) continue;
           relationSites.set(id, {
@@ -6169,6 +6170,7 @@ export function solveCelSites(input: CelSiteSolveInput): CelSiteSolution {
                   identity.source,
                   viewSites.has(declaration) ? viewAnchorText(place) : pathText(place.written),
                 ),
+                place.unionKeys,
               );
               const condition = space.and(place.path, sideAt(anchor));
               if (knownSite(id, declaration)) {

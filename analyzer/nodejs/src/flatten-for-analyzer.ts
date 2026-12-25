@@ -14,7 +14,7 @@ import { templateBodyEntries } from "./template-body.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { moduleCallSites } from "./cel-access-chains.js";
 import { moduleCallNamesOfFile, SELF_ALIAS } from "./module-call-names.js";
-import { expansionTagOf, isExpansionSentinel, isTaggedSentinel } from "@telorun/templating";
+import { expansionTagOf, isExpansionSentinel, isTaggedSentinel, makeTaggedSentinel, REF_ENGINE } from "@telorun/templating";
 import {
   scopedImportAnchorOf,
   scopedImportMembers,
@@ -43,6 +43,7 @@ import {
 } from "./import-stamps.js";
 import { stampScopedImportIdentity } from "./scoped-import-stamps.js";
 import { graphReexports, reexportEntryTexts } from "./reexport-selection.js";
+import type { NamedInlineDocument } from "./named-inline-documents.js";
 import { moduleIdentitiesOf, moduleIdentityOfDocument } from "./module-identity.js";
 import { loadedWrittenModules, standaloneWrittenModule, writtenModuleIdentity, writtenModuleOf } from "./written-schema-id.js";
 
@@ -481,6 +482,9 @@ function withModuleGlobals(
   };
 }
 
+/** The named inline declarations of a library's documents. */
+export type NamedInlinesOf = (manifests: readonly ResourceManifest[]) => readonly NamedInlineDocument[];
+
 /** Produce the flat manifest list `analyze()` consumes today.
  *
  *  Combines the entry module's manifests with `Telo.Definition`,
@@ -500,10 +504,12 @@ function withModuleGlobals(
  *    analyzer's alias resolver and `validate-extends` fall back to
  *    path-derived identity and produce spurious diagnostics.
  *
+ *  With `named`, a library's named inline declarations cross as its documents do.
+ *
  *  Position metadata (`positionIndex`) is NOT stamped on manifests —
  *  callers look it up via `findPositions(graph, ...)` on the LoadedGraph. */
-export function flattenForAnalyzer(graph: LoadedGraph, plane?: DeclarationPlane): ResourceManifest[] {
-  const result = flattenGraph(graph);
+export function flattenForAnalyzer(graph: LoadedGraph, plane?: DeclarationPlane, named?: NamedInlinesOf): ResourceManifest[] {
+  const result = flattenGraph(graph, named);
   if (!plane) return result;
   // The documents of the plane are the ones its registration registered: the
   // flattened set holds those objects, so what a registry read returns and what
@@ -561,7 +567,7 @@ export function declarationPlaneOf(graph: LoadedGraph): DeclarationPlane {
   return { manifests: flattenGraph(graph).filter(isDeclarationPlaneDocument) };
 }
 
-function flattenGraph(graph: LoadedGraph): ResourceManifest[] {
+function flattenGraph(graph: LoadedGraph, named?: NamedInlinesOf): ResourceManifest[] {
   const result: ResourceManifest[] = [];
 
   const identities = moduleIdentitiesOf(graph);
@@ -573,7 +579,7 @@ function flattenGraph(graph: LoadedGraph): ResourceManifest[] {
   const selectionOf = (source: string): LibrarySelection | undefined => {
     if (selections.has(source)) return selections.get(source);
     const mod = graph.modules.get(source);
-    const selection = mod ? librarySelection(collectModuleManifests(mod, identities.identityOf(source))) : undefined;
+    const selection = mod ? librarySelection(collectModuleManifests(mod, identities.identityOf(source)), named) : undefined;
     if (selection) selections.set(source, selection);
     return selection;
   };
@@ -625,7 +631,7 @@ function flattenGraph(graph: LoadedGraph): ResourceManifest[] {
   }
 
   stampScopedImportIdentity(graph);
-  forwardReExports(graph, result);
+  forwardReExports(graph, result, named);
 
   // Stamp resolved import identity on every Telo.Import in the result by
   // reading the edge's pre-resolved name/namespace — no re-derivation from
@@ -657,8 +663,16 @@ interface LibrarySelection {
   readonly selected: readonly ResourceManifest[];
 }
 
-function librarySelection(manifests: ResourceManifest[]): LibrarySelection {
-  return { manifests, selected: selectModuleManifestsForAnalysis(manifests, false) };
+function librarySelection(written: ResourceManifest[], named: NamedInlinesOf | undefined): LibrarySelection {
+  const inlines = named?.(written) ?? [];
+  if (inlines.length === 0) return { manifests: written, selected: selectModuleManifestsForAnalysis(written, false) };
+  const manifests = [...written, ...inlines.map((inline) => inline.document)];
+  const selected = selectModuleManifestsForAnalysis(manifests, false);
+  // One selected with the declaration it is written in is one declaration: its
+  // holder refers to it.
+  const crossing = new Set(selected.filter(isForwardedInstance).map((m) => m.metadata?.name));
+  const drawn = new Map(inlines.flatMap((inline) => (crossing.has(inline.name) ? [[inline.inline, inline.name] as const] : [])));
+  return { manifests, selected: selected.map((m) => (isForwardedInstance(m) ? withReferencesTo(m, drawn) : m)) };
 }
 
 /** A module instance's key: its module's source and its import path. */
@@ -817,6 +831,26 @@ function withOwnChoices(manifest: ResourceManifest): ResourceManifest {
   return visit(manifest) as ResourceManifest;
 }
 
+/** `manifest` with a reference in place of each declaration `drawn` maps to its name. */
+function withReferencesTo(manifest: ResourceManifest, drawn: ReadonlyMap<object, string>): ResourceManifest {
+  const visit = (node: unknown): unknown => {
+    if (!node || typeof node !== "object" || isTaggedSentinel(node) || isCompiledValue(node)) return node;
+    const name = drawn.get(node);
+    if (name !== undefined) return makeTaggedSentinel(REF_ENGINE, name);
+    let changed = false;
+    const read = (child: unknown): unknown => {
+      const next = visit(child);
+      if (next !== child) changed = true;
+      return next;
+    };
+    const copy = Array.isArray(node) ? node.map(read) : Object.fromEntries(Object.entries(node).map(([key, child]) => [key, read(child)]));
+    if (!changed) return node;
+    carryAuthoredSchemaRef(node, copy);
+    return inheritSchemaPlace(copy, node);
+  };
+  return visit(manifest) as ResourceManifest;
+}
+
 /** An exported instance, an internal one it calls, or a named shape — a module
  *  instance's own document, as opposed to the module's kinds and imports. A
  *  shape is one: its choices read the instance's inputs. */
@@ -858,7 +892,7 @@ function importPathsOf(graph: LoadedGraph): Map<string, string[][]> {
 }
 
 /** CLI/kernel adapter: collect re-export specs + alias map from a LoadedGraph. */
-function forwardReExports(graph: LoadedGraph, result: ResourceManifest[]): void {
+function forwardReExports(graph: LoadedGraph, result: ResourceManifest[], named?: NamedInlinesOf): void {
   const ownerSourceOf = new Map<string, string>();
   const specs: ReExportSpec[] = [];
   const kindModules: Array<{ module: string; exportsKinds: string[] | undefined; reexportedKinds: string[] }> = [];
@@ -915,9 +949,10 @@ function forwardReExports(graph: LoadedGraph, result: ResourceManifest[]): void 
     const hostPaths = hostPathInputsOf(libDoc as unknown as Record<string, unknown>);
     if (Object.keys(hostPaths).length > 0) hostPathInputs.set(moduleName, hostPaths);
     if (readLibraryLifecycle(libDoc) === "shared") sharedModules.add(moduleName);
+    const documents = collectModuleManifests(mod, moduleName);
     declaredResources.set(
       moduleName,
-      collectModuleManifests(mod, moduleName)
+      [...documents, ...(named?.(documents) ?? []).map((inline) => inline.document)]
         .filter((m) => !isModuleKind(m.kind))
         .map((m) => m.metadata?.name)
         .filter((name): name is string => typeof name === "string"),

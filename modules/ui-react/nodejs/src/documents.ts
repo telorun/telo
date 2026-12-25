@@ -2,7 +2,7 @@ import { toPlainJson } from "@telorun/sdk";
 import { sha256Hex } from "./asset-store.js";
 
 /** The version of the document shapes a renderer reads. */
-export const SPEC_VERSION = 1;
+export const SPEC_VERSION = 2;
 
 /** JSON with every object's keys in order, so equal documents are equal text. */
 export function canonicalJson(value: unknown): string {

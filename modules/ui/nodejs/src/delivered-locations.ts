@@ -13,7 +13,7 @@ export interface SeparatedLocations<T> {
   locations: ExpressionLocation[];
 }
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> => {
+export const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   if (value === null || typeof value !== "object") return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
@@ -40,7 +40,7 @@ const isExpressionLeaf = (value: Record<string, unknown>): boolean =>
   typeof value.expression === "string" && Object.keys(value).every((key) => LEAF_KEYS.has(key));
 
 /** A delivered literal leaf, `{ value }`: the data inside it is the author's, never walked. */
-const isLiteralLeaf = (value: Record<string, unknown>): boolean => {
+export const isLiteralLeaf = (value: Record<string, unknown>): boolean => {
   const keys = Object.keys(value);
   return keys.length === 1 && keys[0] === "value";
 };

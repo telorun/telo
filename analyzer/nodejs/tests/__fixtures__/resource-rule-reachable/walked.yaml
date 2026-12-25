@@ -1,0 +1,19 @@
+kind: Telo.Application
+metadata: { name: Handbook, version: 1.0.0 }
+imports: { Acme: ./sections }
+---
+{ kind: Acme.Section, metadata: { name: appendix } }
+---
+kind: Acme.Site
+metadata: { name: handbook }
+root:
+  kind: Acme.Section
+  metadata: { name: cover }
+  sections:
+    # Named only.
+    - { kind: Acme.Section, seeAlso: !ref appendix }
+    # Named before the walk enters it, and the one the walk starts at.
+    - { kind: Acme.Section, seeAlso: !ref closing }
+    - { kind: Acme.Section, metadata: { name: closing }, seeAlso: !ref cover }
+---
+{ kind: Acme.Shelf, metadata: { name: shelf }, lists: [!ref appendix, !ref closing] }

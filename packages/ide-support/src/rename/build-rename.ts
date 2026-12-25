@@ -17,6 +17,7 @@ import {
 import { chainAt } from "../cel-chain.js";
 import { resolveNodeAtPosition, scalarString } from "../completions/resolve-node.js";
 import { moduleDoc, moduleForFile, moduleFiles } from "../definition/manifest-navigation.js";
+import { writtenDeclarations, writtenFiles } from "../written-declarations.js";
 import { moduleCallSites } from "../cel/module-calls.js";
 import { forEachLoops, loopBinding, readRefScalar } from "../repeats/for-each.js";
 import {
@@ -66,7 +67,7 @@ import type {
  * box that silently ships one would be the worst available framing.
  *
  * **Ambiguity is refused rather than guessed.** A name declared twice in reach
- * (a `with:`-scoped resource shadowing a module-level one, two steps in one
+ * (one in a `with:` scope or a template body shadowing a module-level one, two steps in one
  * resource sharing a spelling) has references that resolve to different
  * declarations, and no edit set is right for both.
  */
@@ -153,12 +154,15 @@ type SymbolOrRefusal = RenameSymbol | { reason: string };
 function nameLevelOf(symbol: RenameSymbol, mod: LoadedModule, analysis: ManifestAnalysis | undefined): NameLevel {
   if (symbol.kind !== "resource" || !analysis) return "value";
   const sources = new Set(moduleFiles(mod).map((file) => file.source));
-  const declaration = analysis.manifests.find(
-    (m) =>
-      m.metadata?.name === symbol.name &&
-      sources.has((m.metadata as { source?: string } | undefined)?.source ?? ""),
-  );
-  return declaration ? analysis.nameLevel(declaration) : "value";
+  const own = analysis.manifests.filter((m) => sources.has((m.metadata as { source?: string } | undefined)?.source ?? ""));
+  const declaration = own.find((m) => m.metadata?.name === symbol.name);
+  if (declaration) return analysis.nameLevel(declaration);
+  // One written inside another is judged by the kind it writes.
+  const nested = writtenFiles(mod)
+    .flatMap((file) => file.docs.flatMap((doc) => writtenDeclarations(doc)))
+    .find((written) => written.name === symbol.name && written.kind !== undefined);
+  const module = (own[0]?.metadata as { module?: string } | undefined)?.module;
+  return nested ? analysis.nameLevel({ kind: nested.kind!, metadata: { name: nested.name, module } }) : "value";
 }
 
 /** The receivers a module call names a function of THIS module through: `Self`
@@ -172,6 +176,9 @@ const DECLARATION_BLOCKS = new Set(["variables", "secrets", "ports"]);
 const MODULE_DOC_KINDS = new Set(["Telo.Application", "Telo.Library"]);
 const KIND_DOC_KINDS = new Set(["Telo.Definition", "Telo.Abstract"]);
 const SELF_PREFIX = "Self.";
+const IMPORT_ALIAS_REFUSAL =
+  "Renaming an import alias is not supported yet — the alias is the prefix of every " +
+  "`kind:`, `extends:` and `x-telo-ref` value that resolves through it.";
 
 /** Dispatch on what the cursor sits IN rather than on the field it is under —
  *  the posture `buildDefinition` takes, so the two features agree about what a
@@ -269,12 +276,17 @@ function symbolAt(
     }
     if (docKind === "Telo.Import") {
       return {
-        reason:
-          "Renaming an import alias is not supported yet — the alias is the prefix of every " +
-          "`kind:`, `extends:` and `x-telo-ref` value that resolves through it.",
+        reason: IMPORT_ALIAS_REFUSAL,
       };
     }
     return { kind: "resource", name, range: toRange(scalar.range) };
+  }
+
+  // The `metadata.name` of a declaration written inside another.
+  if (path[path.length - 1] === "name" && path[path.length - 2] === "metadata") {
+    const nested = writtenDeclarations(astDocs[resolved.docIndex]!).find((d) => d.nameRange[0] === scalar.range[0]);
+    if (nested?.kind === "Telo.Import") return { reason: IMPORT_ALIAS_REFUSAL };
+    return nested && { kind: "resource", name, range: toRange(scalar.range) };
   }
 
   // A step's `name:` — the last path segment, with no enclosing `metadata`.
@@ -372,9 +384,9 @@ function refuse(
     const declarations = countResourceDeclarations(mod, symbol.name, currentFilePath, text, astDocs);
     if (declarations > 1) {
       return (
-        `'${symbol.name}' is declared ${declarations} times in this module — a scoped ('with:') ` +
-        `declaration shadows a module-level one, so references resolve to different resources ` +
-        `depending on where they sit. Disambiguate them first.`
+        `'${symbol.name}' is declared ${declarations} times in this module — one in a 'with:' ` +
+        `scope or a template body shadows a module-level one, so references resolve to different ` +
+        `resources depending on where they sit. Disambiguate them first.`
       );
     }
     if (declarations === 0) {

@@ -26,6 +26,7 @@ import { isReservedKindPrefix, reservedModuleNameMessage } from "./reserved-kind
 import { isInjectedDeclaration } from "./resource-input.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { printedKindOf } from "./kind-spelling.js";
+import { isGeneratedDeclaration } from "./generated-name.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -94,7 +95,7 @@ export function declarationNameFindings(
 /** Whether the pass may report a name `manifest` writes or a step of it. */
 export function writesJudgedNames(manifest: ResourceManifest, rootModules: ReadonlySet<string>): boolean {
   const metadata = manifest.metadata as Record<string, unknown> | undefined;
-  if (!manifest.kind || typeof metadata?.name !== "string" || metadata.xTeloOrigin) return false;
+  if (!manifest.kind || typeof metadata?.name !== "string" || isGeneratedDeclaration(manifest)) return false;
   const ownModule = metadata.module as string | undefined;
   return !ownModule || rootModules.has(ownModule);
 }
@@ -114,7 +115,7 @@ function manifestNameFindings(
   // A name synthesized by inline extraction (`TestAdd_steps_0_invoke`) is
   // derived from the author's own names, not written — reporting its shape
   // would blame them for a spelling this pass's own pipeline chose.
-  if (metadata?.xTeloOrigin) return out;
+  if (isGeneratedDeclaration(manifest)) return out;
   // A declaration a choice makes is named by the tag, judged once with it.
   if (metadata?.xTeloChoice) return out;
 
@@ -214,7 +215,7 @@ function namedStepFindings(
   const out: AnalysisDiagnostic[] = [];
   if (!node.name) return out;
   const ownerMeta = owner.manifest.metadata as Record<string, unknown> | undefined;
-  if (ownerMeta?.xTeloOrigin) return out;
+  if (isGeneratedDeclaration(owner.manifest)) return out;
   const ownModule = ownerMeta?.module as string | undefined;
   if (ownModule && !rootModules.has(ownModule)) return out;
 

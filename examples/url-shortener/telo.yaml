@@ -149,46 +149,47 @@ schema:
   required: [code, shortUrl]
   properties: { code: { type: string }, shortUrl: { type: string, title: Short URL } }
 ---
-kind: Ui.Page
-metadata: { name: shorten }
-path: /
-width: contained
-title: Shorten a URL
-children:
-  - { type: text, text: Shorten a URL, style: title }
-  - type: composite
-    ref:
-      kind: Ui.Form
-      model: !ref ShortenRequest
-      onSubmit:
-        mutation:
-          kind: Ui.Mutation
-          inputModel: !ref ShortenRequest
-          outputModel: !ref ShortenAnswer
-          url: /api/shorten
-        inputs: { url: !cel "values.url" }
-        label: Shorten
-        result:
-          type: stack
-          children:
-            - { type: text, text: Your short URL, style: muted }
-            - { type: value, value: !cel "result.shortUrl", style: strong }
----
 kind: UiReact.App
 metadata: { name: app }
 title: URL Shortener
 theme: !ref UiReact.defaultTheme
-pages: [!ref shorten]
-layout:
-  kind: Ui.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Ui.Navbar
-        title: URL Shortener
-        navigation:
-          items:
-            - { type: page, page: !ref shorten }
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      - type: pane
+        ref:
+          kind: Ui.Navbar
+          title: URL Shortener
+          navigation:
+            items:
+              - { type: page, page: !ref shorten }
+  pages:
+    - kind: Ui.Page
+      metadata: { name: shorten }
+      path: /
+      width: contained
+      title: Shorten a URL
+      children:
+        - { type: text, text: Shorten a URL, style: title }
+        - type: composite
+          ref:
+            kind: Ui.Form
+            model: !ref ShortenRequest
+            onSubmit:
+              mutation:
+                kind: Ui.Mutation
+                inputModel: !ref ShortenRequest
+                outputModel: !ref ShortenAnswer
+                url: /api/shorten
+              inputs: { url: !cel "values.url" }
+              label: Shorten
+              result:
+                type: stack
+                children:
+                  - { type: text, text: Your short URL, style: muted }
+                  - { type: value, value: !cel "result.shortUrl", style: strong }
 ---
 kind: Telo.OpenUrl
 metadata: { name: openApp }

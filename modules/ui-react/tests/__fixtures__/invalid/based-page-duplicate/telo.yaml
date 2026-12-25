@@ -1,0 +1,15 @@
+# A page kind with a path of its own beside two plain pages at one address.
+kind: Telo.Application
+metadata: { name: UiReactBasedPageDuplicateApp, version: 1.0.0 }
+imports: { Ui: ../../../../../ui, UiReact: ../../../../, Kinds: ../../based-page }
+---
+kind: UiReact.App
+metadata: { name: twice }
+title: Twice
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  pages:
+    - { kind: Kinds.Reports }
+    - { kind: Ui.Page, path: /plans, title: Plans, children: [] }
+    - { kind: Ui.Page, path: /plans, title: Plans again, children: [] }

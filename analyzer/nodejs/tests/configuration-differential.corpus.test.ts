@@ -6,7 +6,7 @@ import { observeAnalysisReadings, StaticAnalyzer } from "../src/analyzer.js";
 import { observeKeyCosts } from "../src/cel-site-judgements.js";
 import { agreesWith, assignmentKey, type Assignment, type Dimension } from "../src/configuration-dimensions.js";
 import { pathOf } from "../src/choice-reading.js";
-import { relocatePath, type ChoiceExpansion } from "../src/choice-expansion.js";
+import { relocatePath } from "../src/choice-expansion.js";
 import {
   isAlternatives,
   takenAt,
@@ -65,6 +65,8 @@ import {
   shiftedConsumerName,
   drawnOutOrder,
   nestedInlinePlaces,
+  scopedInlineNames,
+  scopedReferences,
   SWEPT_CHOICES,
 } from "./configuration-cost-fixtures.js";
 import { fileCorpus, loadFile, ROOT } from "./configuration-corpus.js";
@@ -74,7 +76,8 @@ import { configurationsWithin, describeConfigurations } from "./configuration-en
  * The oracle every step of the move to one analysis over every configuration
  * is held to. For each fixture and each configuration c:
  *  - the union of every configuration's expansion, kept where each element's
- *    condition holds at c, is c's own expansion;
+ *    condition holds at c, is c's own expansion, the declarations named inline
+ *    drawn out of each;
  *  - the union's forward views holding at c, projected there, are the views
  *    the one view builder makes over c's own expansion — by consumer, content
  *    and where each place of each is reported;
@@ -94,6 +97,7 @@ import { configurationsWithin, describeConfigurations } from "./configuration-en
  */
 
 type Loaded = Awaited<ReturnType<typeof loadFile>>;
+type DrawnExpansion = ReturnType<ReturnType<StaticAnalyzer["configurationsOf"]>["expansionAt"]>;
 
 observeFamilies();
 
@@ -234,7 +238,7 @@ function liftedConsumer(union: ConditionedExpansion, view: ConditionedView) {
 }
 
 /** A view of a configuration's own expansion's consumer, as {@link liftedConsumer}. */
-function runConsumer(expansion: ChoiceExpansion, view: ConditionedView) {
+function runConsumer(expansion: DrawnExpansion, view: ConditionedView) {
   const consumer = view.consumer;
   const meta = consumer.manifest.metadata as { name?: unknown; source?: unknown } | undefined;
   return {
@@ -246,12 +250,12 @@ function runConsumer(expansion: ChoiceExpansion, view: ConditionedView) {
 
 async function projects(loaded: Loaded): Promise<void> {
   const options = { moduleDocuments: loaded.moduleDocuments, applicationSources: loaded.applicationSources };
-  const { dimensions, union, unreachable, expansionAt, expansionOf, viewsAt } =
+  const { dimensions, union, unreachable, expansionAt, viewsAt } =
     new StaticAnalyzer().configurationsOf(loaded.manifests, options);
   for (const c of configurationsWithin(dimensions)) {
-    expect(union.at(c), assignmentKey(c)).toEqual(expansionAt(c));
+    const expansion = expansionAt(c);
+    expect(union.at(c), assignmentKey(c)).toEqual(expansion.manifests);
     // Every projected declaration's place map is the expansion's relocation.
-    const expansion = expansionOf(c);
     // The expansion keys a relocation by kind, name and file, so a name declared
     // twice there (a duplicate) is compared nowhere.
     const projections = union.declarations
@@ -287,11 +291,9 @@ async function projects(loaded: Loaded): Promise<void> {
   // and so does an option inside one, every option on the way forced.
   for (const entry of unreachable) {
     const forcing = entry.forcing;
-    expect(union.at(entry.baseline, forcing), `${entry.branch} at ${assignmentKey(entry.baseline)}`).toEqual(
-      expansionOf(entry.baseline, forcing).manifests,
-    );
+    const expansion = expansionAt(entry.baseline, forcing);
+    expect(union.at(entry.baseline, forcing), `${entry.branch} at ${assignmentKey(entry.baseline)}`).toEqual(expansion.manifests);
     // And so do its views.
-    const expansion = expansionOf(entry.baseline, forcing);
     const witness: World = World.key(entry.baseline, forcing as unknown as Forcing);
     const lifted = union.views
       .filter((view) => takenAt(union.space, view.condition, view.path, entry.baseline, forcing as unknown as Forcing))
@@ -323,7 +325,7 @@ function reportedIn(union: ConditionedExpansion, view: ConditionedView) {
 
 /** Where a place of `consumer`, in a configuration's own expansion, is
  *  written. */
-function writtenIn(expansion: ChoiceExpansion, consumer: { kind?: unknown; metadata?: unknown }) {
+function writtenIn(expansion: DrawnExpansion, consumer: { kind?: unknown; metadata?: unknown }) {
   const meta = consumer.metadata as { name?: unknown; source?: unknown } | undefined;
   return (path: string) => {
     const [moved] = expansion.relocate([
@@ -592,6 +594,10 @@ describe("each fixture projects as its configurations", () => {
     projects(await loadGenerated("shifted-consumer-name.yaml", shiftedConsumerName())), 120_000);
   it("generated drawn-out-order.yaml", async () =>
     projects(await loadGenerated("drawn-out-order.yaml", drawnOutOrder())), 120_000);
+  it("generated scoped-inline-names.yaml", async () =>
+    projects(await loadGenerated("scoped-inline-names.yaml", scopedInlineNames())), 120_000);
+  it("generated scoped-references.yaml", async () =>
+    projects(await loadGenerated("scoped-references.yaml", scopedReferences())), 120_000);
   for (const [lead, named] of [[false, false], [true, false], [false, true]] as const) {
     const name = `nested-inline-places${lead ? "-lead" : ""}${named ? "-named" : ""}.yaml`;
     it(`generated ${name}`, async () => projects(await loadGenerated(name, nestedInlinePlaces(lead, named))), 120_000);
@@ -675,6 +681,10 @@ describe("each configuration's findings equal its own analysis", () => {
     judge(await loadGenerated("shifted-consumer-name.yaml", shiftedConsumerName())), 120_000);
   it("generated drawn-out-order.yaml", async () =>
     judge(await loadGenerated("drawn-out-order.yaml", drawnOutOrder())), 120_000);
+  it("generated scoped-inline-names.yaml", async () =>
+    judge(await loadGenerated("scoped-inline-names.yaml", scopedInlineNames())), 120_000);
+  it("generated scoped-references.yaml", async () =>
+    judge(await loadGenerated("scoped-references.yaml", scopedReferences())), 120_000);
   for (const [lead, named] of [[false, false], [true, false], [false, true]] as const) {
     const name = `nested-inline-places${lead ? "-lead" : ""}${named ? "-named" : ""}.yaml`;
     it(`generated ${name}`, async () => judge(await loadGenerated(name, nestedInlinePlaces(lead, named))), 120_000);

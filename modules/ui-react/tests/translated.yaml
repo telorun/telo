@@ -56,15 +56,15 @@ steps:
   - name: polishLayout
     invoke: { kind: HttpClient.Request, headers: { accept-language: "pl-PL, en;q=0.5" } }
     inputs:
-      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/_telo/ui/layout?id=' + steps.polishApp.result.body.layout"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/_telo/ui/layout?id=' + steps.polishApp.result.body.pages[0].layouts[0]"
   - name: englishLayout
     invoke: { kind: HttpClient.Request, headers: { accept-language: en-GB } }
     inputs:
-      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/_telo/ui/layout?id=' + steps.englishApp.result.body.layout"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/_telo/ui/layout?id=' + steps.englishApp.result.body.pages[0].layouts[0]"
   - name: staffLayout
     invoke: { kind: HttpClient.Request, headers: { accept-language: en-GB, x-role: staff } }
     inputs:
-      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/_telo/ui/layout?id=' + steps.staffApp.result.body.layout"
+      url: !cel "'http://127.0.0.1:' + string(resources.fixture.status.ports.http) + '/_telo/ui/layout?id=' + steps.staffApp.result.body.pages[0].layouts[0]"
   - name: polishPage
     invoke: { kind: HttpClient.Request, headers: { accept-language: pl } }
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.fixture.status.ports.http }}/_telo/ui/page?path=/" }

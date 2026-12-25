@@ -80,6 +80,7 @@ import { scopeAddress, type ScopeAddress, type ScopeSite } from "./scope-address
 import { ScopedNameResolver } from "./scoped-name-resolver.js";
 import { declaringScopeOf, isScopeMemberDeclaration } from "./scope-members.js";
 import { kindScopeOf, printWrittenKind, printedKindOf } from "./kind-spelling.js";
+import { isGeneratedDeclaration } from "./generated-name.js";
 
 const SOURCE = "telo-analyzer";
 export const CALLABLE_DATA_CODE = "CALLABLE_REFERENCE_NOT_DATA";
@@ -453,9 +454,9 @@ export class CallableDataReader<T, U> {
     const raw = (definition as { resources?: unknown }).resources;
     const written = Array.isArray(raw) ? raw : [];
     const entries: BodyEntry[] = templateBodyEntries(definition).map(({ prefix, manifest, kind }) => {
-      const meta = (manifest.metadata ?? {}) as { name?: unknown; xTeloOrigin?: unknown };
+      const meta = (manifest.metadata ?? {}) as { name?: unknown };
       const name = typeof meta.name === "string" ? meta.name : undefined;
-      const extracted = meta.xTeloOrigin !== undefined;
+      const generated = isGeneratedDeclaration(manifest);
       return {
         view: {
           ...manifest,
@@ -463,8 +464,8 @@ export class CallableDataReader<T, U> {
         } as ResourceManifest,
         prefix,
         name,
-        display: extracted || name === undefined ? "<inline>" : name,
-        label: extracted
+        display: generated || name === undefined ? "<inline>" : name,
+        label: generated
           ? `the inline ${printWrittenKind(kind, kindScopeOf(definition))}`
           : `the ${printWrittenKind(kind, kindScopeOf(definition))} entry '${name ?? prefix}'`,
       };

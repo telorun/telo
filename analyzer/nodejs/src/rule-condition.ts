@@ -263,9 +263,12 @@ function comparedByRule(node: CelNode): CelNode {
  *  nothing — what the condition reads beyond the values it only compares. */
 function withoutComparedOperands(node: CelNode): CelNode {
   const rebuilt = mapChildren(node, withoutComparedOperands);
-  if (rebuilt.kind !== "binary" || !IDENTITY_OPERATORS.has(rebuilt.operator)) return rebuilt;
   const nothing = (operand: CelNode): CelNode =>
     isPlainChain(operand) ? { kind: "literal", literal: { type: "null" }, range: operand.range } : operand;
+  // `satisfies` reads its first argument, the declaration, only by identity.
+  if (rebuilt.kind === "call" && rebuilt.name === "satisfies")
+    return { ...rebuilt, args: rebuilt.args.map((arg, i) => (i === 0 ? nothing(arg) : arg)) };
+  if (rebuilt.kind !== "binary" || !IDENTITY_OPERATORS.has(rebuilt.operator)) return rebuilt;
   return { ...rebuilt, left: nothing(rebuilt.left), right: nothing(rebuilt.right) };
 }
 
@@ -279,9 +282,9 @@ export type CompiledRule =
        *  an `in` test read a map's keys, never its values. `chains` stays the
        *  whole-range reading the places a rule reads are worked out from. */
       reads: readonly (readonly string[])[];
-      /** The chains of `reads` read only as an operand of `==`, `!=` or `in`: a
-       *  bound declaration there is compared by identity, so what it holds is
-       *  not read. */
+      /** The chains of `reads` read only as an operand of `==`, `!=` or `in`, or
+       *  as the declaration `satisfies` asks about: a bound declaration there is
+       *  read by identity, so what it holds is not read. */
       identityReads: readonly (readonly string[])[];
       /** The module functions it calls, as written (`Self.fits`). */
       calls: readonly string[];

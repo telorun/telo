@@ -10,6 +10,7 @@ import { walkCel } from "../cel-chain.js";
 import { moduleCallSites } from "../cel/module-calls.js";
 import { scalarString } from "../completions/resolve-node.js";
 import { readRefScalar, type ForEachLoop } from "../repeats/for-each.js";
+import { writtenDeclarations } from "../written-declarations.js";
 
 /**
  * Every place a name is written, found over the read-only YAML AST plus the CEL
@@ -180,8 +181,8 @@ export function declarationSites(doc: AstDocument, block: string, name: string):
 }
 
 /**
- * Every map in a document that declares a resource named `name` — a `kind:`
- * beside a `metadata.name`.
+ * Every declaration of a resource named `name` a document writes, nested ones
+ * included.
  *
  * Used to detect a **shadowing scope declaration**: a resource declared inside
  * another's `x-telo-scope` array shadows a module-level name of the same
@@ -193,35 +194,9 @@ export function declarationSites(doc: AstDocument, block: string, name: string):
  * carrying it is annotated.
  */
 export function resourceDeclarations(doc: AstDocument, name: string): Array<[number, number]> {
-  const found: Array<[number, number]> = [];
-  const visit = (node: AstNode): void => {
-    if (node.kind === "map") {
-      let hasKind = false;
-      let nameNode: AstScalar | undefined;
-      for (const pair of node.entries) {
-        const key = scalarString(pair.key);
-        if (key === "kind") hasKind = true;
-        if (key === "metadata" && pair.value?.kind === "map") {
-          for (const inner of pair.value.entries) {
-            if (scalarString(inner.key) === "name" && inner.value?.kind === "scalar") {
-              nameNode = inner.value;
-            }
-          }
-        }
-      }
-      // A declaration-position `!if` / `!switch` / `!for-each` names the
-      // resource once, on its tag; its branches write no name.
-      const tagged = node.tag === "!if" || node.tag === "!switch" || node.tag === "!for-each";
-      if ((hasKind || tagged) && nameNode && scalarString(nameNode) === name) found.push(nameNode.range);
-      for (const pair of node.entries) if (pair.value) visit(pair.value);
-      return;
-    }
-    if (node.kind === "seq") {
-      for (const item of node.items) visit(item);
-    }
-  };
-  if (doc.root) visit(doc.root);
-  return found;
+  return writtenDeclarations(doc)
+    .filter((declaration) => declaration.name === name)
+    .map((declaration) => declaration.nameRange);
 }
 
 /** Every step in a document declaring `name:` — the span of the name scalar.

@@ -104,8 +104,9 @@ written into a native controller's PURL as `abi=telo-<n>`.
   claim answering who holds the socket, with its datagram form (§9.4),
   `Watch.GenerationChanged` (§9.6), `Runtime.PortsResolved`, `Runtime.Exited`'s `failure`, `Runtime.Run`'s
   `context`, the `isolation` of `Runtime.Run` and `Runtime.Check`,
-  `Runtime.PrepareReconcile`, `Runtime.ApplyReconcile` and
-  `Runtime.DiscardReconcile`, and `Manifest.Read` (§9.2), its zone entry keyed by a `keys` list where `10`'s had one `key`
+  `Runtime.PrepareReconcile`, `Runtime.ApplyReconcile`,
+  `Runtime.DiscardReconcile`, `Ref.Declaration`'s `target` (§7.1) and
+  `Manifest.Read` (§9.2), its zone entry keyed by a `keys` list where `10`'s had one `key`
   (§6.4), with the same value encoding:
   `durable-execution.md` §6's typed frame, whose timestamp payload is RFC 3339
   with a trimmed nanosecond fraction. No carrier speaks it yet, so it grows
@@ -214,6 +215,9 @@ is `sdk/controller-protocol/vectors/carrier-equivalence.json` (§11).
   in process included; at any other slot it is live where both ends of the
   reference are bound in one realm, and a proxy otherwise. A proxy crossing a
   realm exposes exactly the target's identity and its role's entry points (§7.1).
+- **Polyglot debt:** the protocol has no form for an instance inside an
+  invocation's answer, so a controller answering references from another language
+  waits for one.
 - **Errors** cross as structured codes (§10). **Suspension and cancellation are
   distinct signals**, not errors: `ERR_DURABLE_SUSPENDED` and
   `ERR_INVOKE_CANCELLED` are re-raised by anything that catches, on both ends.
@@ -243,6 +247,7 @@ other side sends, or by the lifetime of something already handled:
 | instrument | kernel | the session |
 | registration | kernel | `Meter.Unregister` |
 | prepared declaration | kernel | `Declaration.Release`, or the teardown of the instance that prepared it |
+| declaration | kernel | the session |
 | observable callback | controller | the registration that carries it |
 
 A handle a peer does not recognise is a protocol violation, terminal for the
@@ -1107,6 +1112,8 @@ and its own imports' aliases, whichever module asks. A `holder` that names no
 answer is `ERR_REF_UNRESOLVED`. `holder` and `declaration` are additive members
 within `telo-11`.
 
+A `declaration` handle names the declaration, not the answer: every answer about one declaration carries the same handle for the session, whether or not its resource has been created, and two declarations never share one — the entries of two template instances, two isolated imports or two scope runs are different declarations. A request naming a live instance as `target` instead of a `name` is answered the handle of the declaration that instance was created from — an inheriting resource's own, never the configuration its parent was built from — and no `manifest`. An instance created from no declaration is `ERR_REF_UNRESOLVED`. `target` is an additive member within `telo-11`. A request carries exactly one of `name` and `target`; `alias` and `holder` only beside `name`.
+
 A reference site whose every slot is `use: schema` — in every case of a case
 map — is a **declaration read**: a runtime MUST NOT substitute an instance there
 and MUST NOT defer the holder on its target. The holder receives the resolved
@@ -1407,7 +1414,10 @@ self-relative JSON Pointer into the asking instance's own declaration.
   (`/rules/0/source`), and judged with the document as one written in a
   module file is — each finding at its written pointer, and the document's
   rules over what it holds judging them together. It is never an instance:
-  nothing is created or initialized.
+  nothing is created or initialized, and nothing is registered under its
+  `metadata.name`. The name therefore declares nothing: it is held to no naming
+  rule, and two inline declarations may share one, or one a declaration of the
+  module holds, with no `DUPLICATE_RESOURCE_NAME`.
 - **Its expressions read only what its kind declares.** In CEL, the bindings of
   the kind's own regions and `clock`; `variables`, `secrets`, `resources`,
   `ports`, `module` and `self` are `CEL_UNKNOWN_IDENTIFIER`, a module call
@@ -1892,7 +1902,7 @@ codes cross unchanged and are not listed here.
 | `ERR_MESSAGE_PLACEHOLDER_UNBOUND` | a text's values lack a name the text reads | `Value.Expand` |
 | `ERR_MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED` | a text's value is neither a string nor a number, or a selector's is not a number | `Value.Expand` |
 | `ERR_MODULE_FILES_UNAVAILABLE` | a module file could not be staged or is unpinned | `Module.File`, `Module.ControllerFile` |
-| `ERR_REF_UNRESOLVED` | a pointer names no reference slot of the asking instance's kind, one whose target is not a need's fulfilment, or one declaring no `callsCoReferrers`, or reaches no declaration; a `holder` names no earlier answer | `Need.Resolve`, `Need.Verify`, `Ref.CoReferrers`, `Ref.Contract`, `Ref.Declaration` |
+| `ERR_REF_UNRESOLVED` | a pointer names no reference slot of the asking instance's kind, one whose target is not a need's fulfilment, or one declaring no `callsCoReferrers`, or reaches no declaration; a `holder` names no earlier answer; a `target` created from no declaration | `Need.Resolve`, `Need.Verify`, `Ref.CoReferrers`, `Ref.Contract`, `Ref.Declaration` |
 | `ERR_NEED_UNMET` | an observation does not satisfy the outermost need; `data` holds `need`, `type`, `source`, `required` and `actual` | `Need.Verify`, and the entry point whose controller reported it: `Controller.Init`, `Controller.Run`, `Controller.Invoke` |
 | `ERR_NEED_OBSERVATION_INVALID` | an observation at a slot that does not observe, one missing or extra member, or a version that is not semver; or an observing slot left unreported when the entry point its deadline names returns | `Need.Verify`, and that entry point: `Controller.Init`, `Controller.Run`, `Controller.Invoke` |
 | `ERR_LOCAL_REF_PENDING` / `ERR_CROSS_MODULE_REF_PENDING` | a listed translations catalog has not been created yet, or co-referrers are asked for before the application has initialized — a deferral the kernel's initialization retries, raised out of the entry point that asked | `Translations.Lookup`, `Ref.CoReferrers`, and that entry point: `Controller.Init` |

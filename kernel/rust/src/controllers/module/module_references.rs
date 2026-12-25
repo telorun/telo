@@ -19,6 +19,7 @@ use telo_analyzer::definition_reference_reach::{DefinitionReferenceReach, ReachU
 use telo_analyzer::definition_registration::DefinitionRegistration;
 use telo_analyzer::module_alias_scope::declaring_module_scope;
 use telo_analyzer::named_shape_reader::NamedShapeReader;
+use telo_analyzer::normalize_inline_resources::{normalize_inline_resources, value_at, written_inline_name, NormalizeScope};
 use telo_analyzer::own_value_positions::{known_value_positions, own_value_positions};
 use telo_analyzer::reference_resolution::list_resolution;
 use telo_analyzer::resolve_ref_sentinels::{resolve_ref_sentinels, UnreadReference};
@@ -62,6 +63,28 @@ impl<'w, 'g> ModuleReach<'w, 'g> {
         let aliases = declaring_module_scope(Some(&identity), &registration.aliases, &registration.aliases_by_module, &registration.root_modules);
         let reach = DefinitionReferenceReach::new(&registration.registry, aliases, &registration.aliases_by_module, world.shapes);
         Self { world, aliases, reach }
+    }
+
+    /// Every declaration `resources`, the module's own, hold inline at a reference slot under a
+    /// name their author wrote, at any depth, each with the index of the resource it is written
+    /// in: a resource of the module like any other, read as it is written there. Its holder keeps
+    /// it whole, since no controller here is handed a reference to dereference.
+    pub fn named_inline_declarations(&self, resources: &[Value]) -> Vec<(usize, Value)> {
+        let registration = self.world.registration;
+        let scope = NormalizeScope {
+            defs: &registration.registry,
+            aliases: self.aliases,
+            aliases_by_module: &registration.aliases_by_module,
+            reach: &self.reach,
+        };
+        // A holder whose reach is not read declares nothing here, as it resolves nothing.
+        let (_, places) = normalize_inline_resources(resources.to_vec(), &scope, &mut Vec::new());
+        places
+            .into_iter()
+            .filter(|place| place.at.keys.is_empty())
+            .filter_map(|place| Some((place.written.root, value_at(resources, &place.written)?.clone())))
+            .filter(|(_, declaration)| written_inline_name(declaration).is_some())
+            .collect()
     }
 
     /// The values of `resource`, a declaration of the module, validated on their own.

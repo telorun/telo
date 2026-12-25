@@ -36,8 +36,17 @@ export async function fetchDocument<T extends { digest: string }>(host: Host, ur
   return (await response.json()) as T;
 }
 
-/** The not-found nodes the server answers an undeclared path with: none when it sends none. */
-export async function fetchNotFound(host: Host, url: string): Promise<SpecNode[] | undefined> {
+/** What the server answers an address no page opens with: the layouts to draw it in, and its nodes (none when it sends none). */
+export interface NotFoundAnswer {
+  layouts: string[];
+  children?: SpecNode[];
+  /** The query parameters its nodes read, by name. */
+  query?: Record<string, JsonSchema>;
+  /** How wide its content is drawn. */
+  width?: "contained" | "full";
+}
+
+export async function fetchNotFound(host: Host, url: string): Promise<NotFoundAnswer> {
   const response = await host.fetch(url, { headers: { accept: "application/json" } }).catch((error) => {
     throw networkError(error);
   });
@@ -45,6 +54,6 @@ export async function fetchNotFound(host: Host, url: string): Promise<SpecNode[]
     if (!response.ok) throw await responseError(response);
     throw errorSpec(new Error(`The server answered a page for '${new URL(url, window.location.href).searchParams.get("path")}', which the application does not declare.`), "ERR_UI_REQUEST_FAILED");
   }
-  const body = (await response.json().catch(() => undefined)) as { children?: SpecNode[] } | undefined;
-  return body?.children;
+  const body = (await response.json().catch(() => undefined)) as { layouts?: string[]; children?: SpecNode[]; query?: Record<string, JsonSchema>; width?: "contained" | "full" } | undefined;
+  return { layouts: body?.layouts ?? [], children: body?.children, query: body?.query, width: body?.width };
 }

@@ -5,6 +5,8 @@ import { registerDefinitions, type DefinitionRegistration } from "./definition-r
 import { collectModuleDocuments, declarationPlaneOf, flattenForAnalyzer } from "./flatten-for-analyzer.js";
 import { runLibraryMigrationStage, takeLibraryMigrationCopies } from "./library-migrations/stage.js";
 import type { LoadedGraph } from "./loaded-types.js";
+import { namedInlineScopeOf } from "./named-inline-declarations.js";
+import { namedInlineDocuments } from "./named-inline-documents.js";
 import { moduleIdentitiesOf } from "./module-identity.js";
 import type { ModuleDocuments } from "./module-documents.js";
 import { bindReaderOf } from "./bind-endpoints.js";
@@ -54,7 +56,8 @@ export function registerLoadedGraph(graph: LoadedGraph, registry: AnalysisRegist
   }
   // Before flatten, which carries what the tags are stamped with.
   const nativePathFindings = nativePathDiagnostics(graph.entry);
-  const manifests = flattenForAnalyzer(graph, plane);
+  const inlines = registry._context().definitions ? namedInlineScopeOf(registry) : undefined;
+  const manifests = flattenForAnalyzer(graph, plane, inlines && ((documents) => namedInlineDocuments(documents, inlines)));
   stampEntryReexports(graph, manifests);
   stampListenPortInputs(graph, registry, registration.rootModules, manifests, moduleDocuments);
   return {

@@ -100,7 +100,7 @@ steps:
               navigation:
                 items:
                   - { type: link, key: status, to: { type: navigate, href: { path: { value: "https://status.acme.test" }, pathParams: {}, queryParams: {} } }, text: { text: Status, context: null, lang: en, computed: false } }
-                  - { type: page, key: reading-reports, path: /reports, text: { text: Reading reports, context: null, lang: en, computed: false } }
+                  - { type: page, key: reading-reports, declaration: !cel "steps.second.result.children[3].children[1].navigation.items[1].declaration", name: Ui.Page/reports, text: { text: Reading reports, context: null, lang: en, computed: false } }
 ---
 kind: Assert.Manifest
 metadata: { name: refused }

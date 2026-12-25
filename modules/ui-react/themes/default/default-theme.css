@@ -116,8 +116,8 @@ body { margin: 0; background: var(--telo-color-background); color: var(--telo-co
 [data-telo-part="glyph"] { width: calc(var(--ui-react-h) * 0.5); height: calc(var(--ui-react-h) * 0.5); }
 
 /* Shell */
-[data-telo-part="app"] { background: var(--telo-color-background); color: var(--telo-color-text); }
-[data-telo-part="header"] { background: var(--telo-color-surface); border-bottom: 1px solid var(--telo-color-border); position: sticky; top: 0; z-index: 10; }
+:is([data-telo-part="app"], [data-telo-part="layout"]) { background: var(--telo-color-background); color: var(--telo-color-text); }
+[data-telo-part="header"] { background: var(--telo-color-surface); border-bottom: 1px solid var(--telo-color-border); position: sticky; top: var(--ui-react-pinned, 0px); z-index: 10; }
 [data-telo-part="header-content"] { min-height: var(--ui-react-header-h); gap: var(--telo-space-md); }
 [data-telo-part="navbar"] { gap: var(--telo-space-md); min-height: var(--ui-react-header-h); }
 [data-telo-part="navbar-title"] { font-family: var(--telo-font-heading); font-size: var(--ui-react-text); font-weight: 600; }
@@ -137,13 +137,12 @@ body { margin: 0; background: var(--telo-color-background); color: var(--telo-co
 [data-telo-part="nav-menu"] { width: var(--ui-react-h); padding: 0; color: var(--telo-color-muted); }
 [data-telo-part="nav-menu"]:hover, [data-telo-part="nav-menu"][aria-expanded="true"] { background: var(--ui-react-derived-fill); color: var(--telo-color-text); }
 [data-telo-part="main"] { padding-block: var(--telo-space-xl); }
-/* A layout's aside: a column under the sticky header that stays while the
+/* A layout's aside: a column under the sticky headers above it that stays while the
    page scrolls, its toggle at its top; folded, a rail of squares, whose
    navigation column draws a rail of glyphs. A tab bar: a row along the bottom
    edge, its tabs spread across it. */
-[data-telo-part="app"][data-side] [data-telo-part="aside"]:not([data-telo-part="split"] *) { position: sticky; top: var(--ui-react-header-h); align-self: start; height: calc(100vh - var(--ui-react-header-h)); box-sizing: border-box; overflow-y: auto; padding-top: 0; background: var(--telo-color-surface); border-inline-end: 1px solid var(--telo-color-border); }
-[data-telo-part="app"][data-side="end"] [data-telo-part="aside"]:not([data-telo-part="split"] *) { border-inline-end: none; border-inline-start: 1px solid var(--telo-color-border); }
-[data-telo-part="app"][data-side]:not(:has(> [data-telo-part="header"])) [data-telo-part="aside"]:not([data-telo-part="split"] *) { top: 0; height: 100vh; }
+:is([data-telo-part="app"], [data-telo-part="layout"])[data-side] > [data-telo-region="aside"] [data-telo-part="aside"]:not([data-telo-part="split"] *) { position: sticky; top: var(--ui-react-frame-top, var(--ui-react-header-h)); align-self: start; height: calc(100vh - var(--ui-react-frame-top, var(--ui-react-header-h))); box-sizing: border-box; overflow-y: auto; padding-top: 0; background: var(--telo-color-surface); border-inline-end: 1px solid var(--telo-color-border); }
+:is([data-telo-part="app"], [data-telo-part="layout"])[data-side="end"] > [data-telo-region="aside"] [data-telo-part="aside"]:not([data-telo-part="split"] *) { border-inline-end: none; border-inline-start: 1px solid var(--telo-color-border); }
 [data-telo-part="aside"][data-state="rail"] { align-items: center; }
 [data-telo-part="nav-column"] { gap: var(--telo-space-xs); }
 [data-telo-part="tab-bar"] { z-index: 10; padding: var(--telo-space-xs) var(--telo-space-sm); background: var(--telo-color-surface); border-top: 1px solid var(--telo-color-border); }

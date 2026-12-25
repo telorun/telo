@@ -6,6 +6,7 @@ import {
   resolveExportedKinds,
   type LoadedGraph,
   type LoadedModule,
+  type ManifestAnalysis,
 } from "@telorun/analyzer";
 import type { DefinitionResult } from "../types.js";
 import {
@@ -112,6 +113,7 @@ export function resolveExportedResource(
   graph: LoadedGraph,
   targetSource: string,
   name: string,
+  analysis: ManifestAnalysis | undefined,
   seen: Set<string> = new Set(),
 ): DefinitionResult | undefined {
   if (seen.has(targetSource)) return undefined;
@@ -129,8 +131,8 @@ export function resolveExportedResource(
 
   // `Self.<name>` names the declaring module's own instance, exactly as a bare
   // name does — `ModuleContext.buildExportTable` treats the two alike.
-  if (!entry.alias || entry.alias === "Self") return locateResource(moduleFiles(target), name);
+  if (!entry.alias || entry.alias === "Self") return locateResource(graph, target, name, analysis);
 
   const edge = graph.importEdges.get(target.owner.source)?.get(entry.alias);
-  return edge ? resolveExportedResource(graph, edge.targetSource, name, seen) : undefined;
+  return edge ? resolveExportedResource(graph, edge.targetSource, name, analysis, seen) : undefined;
 }

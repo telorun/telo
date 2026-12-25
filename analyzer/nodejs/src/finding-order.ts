@@ -21,6 +21,8 @@
  *
  * Browser-safe.
  */
+import { joinConcretePath } from "@telorun/sdk";
+import { declaredPlaceOf } from "./declared-place.js";
 import { resolveRange } from "./diagnostic-location.js";
 import type { DocumentPosition, FilePositions } from "./position-metadata.js";
 import type { AnalysisDiagnostic } from "./types.js";
@@ -223,6 +225,15 @@ export class FindingOrder {
 }
 
 function declarationPlace(m: { readonly kind?: unknown; readonly metadata?: unknown }): Place {
+  const inside = declaredPlaceOf(m);
+  if (inside) {
+    return {
+      ...inside.resource,
+      ...(inside.sourceLine !== undefined ? { sourceLine: inside.sourceLine } : {}),
+      ...(inside.source !== undefined ? { filePath: inside.source } : {}),
+      path: joinConcretePath(inside.path, "metadata.name"),
+    };
+  }
   const meta = m.metadata as { name?: unknown; source?: unknown; sourceLine?: unknown } | undefined;
   return {
     ...(typeof meta?.sourceLine === "number" ? { sourceLine: meta.sourceLine } : {}),

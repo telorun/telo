@@ -1,0 +1,44 @@
+kind: Telo.Library
+metadata:
+  name: PagedFeatures
+  version: 1.0.0
+  description: >-
+    Test fixture of two features each holding a field named `pages` of its own:
+    a list of pages it serves under a prefix, and a number of pages it writes.
+imports: { Ui: ../../../../../ui }
+exports: { kinds: [Area, Book] }
+---
+kind: Telo.Definition
+metadata: { name: Area, description: A front page and the given pages under /docs. }
+extends: Ui.Router
+schema:
+  type: object
+  additionalProperties: false
+  required: [pages]
+  properties:
+    pages: { type: array, items: { x-telo-ref: { kind: Ui.Page, use: [call, dependency] } } }
+resources:
+  - kind: Ui.PageRouter
+    metadata: { name: router }
+    mounts:
+      - path: /docs
+        router: { kind: Ui.PageRouter, pages: !cel "self.pages" }
+invoke: !ref router
+---
+kind: Telo.Definition
+metadata: { name: Book, description: One page naming how many pages the book has. }
+extends: Ui.Router
+schema:
+  type: object
+  additionalProperties: false
+  required: [pages]
+  properties: { pages: { type: integer } }
+resources:
+  - kind: Ui.PageRouter
+    metadata: { name: router }
+    pages:
+      - kind: Ui.Page
+        path: /
+        title: Book
+        children: [{ type: text, text: !cel "string(self.pages)" }]
+invoke: !ref router

@@ -302,7 +302,7 @@ describe.skipIf(process.platform === "win32")("telo run as the desktop host", ()
     const session = scratch();
     const run = telo(APP, {
       ...session.env,
-      DESKTOP_FIXTURE_PORT: String(await freePort()),
+      DESKTOP_FIXTURE_PORT: "0",
       TELO_NEED_DESKTOP_HOST__ENDPOINT: `unix://${path.join(session.dir, "nobody.sock")}`,
       TELO_NEED_DESKTOP_HOST__TOKEN: "env-token",
     });

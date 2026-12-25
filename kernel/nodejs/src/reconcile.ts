@@ -2,7 +2,7 @@
  * The pure half of reconciliation: which modules a second load of the same entry
  * read differently, and how an outcome names a resource.
  */
-import { modulesRead, type LoadedGraph, type LoadedModule } from "@telorun/analyzer";
+import { isGeneratedDeclaration, modulesRead, type LoadedGraph, type LoadedModule } from "@telorun/analyzer";
 import type { ResourceManifest } from "@telorun/sdk";
 
 /** What one {@link reconcile} pass did, or why it could not narrow. */
@@ -21,14 +21,14 @@ export interface ReconcileOutcome {
 
 /**
  * What `declared` holds under `name`, as an outcome names it: the kind as its
- * declaration writes it and the name, one written inline where it stands,
- * `<holder>.<field>`.
+ * declaration writes it and the name, one written inline without a name where
+ * it stands, `<holder>.<field>`.
  */
 export function resourceName(declared: ReadonlyMap<string, ResourceManifest>, name: string): [kind: string, place: string] {
   const placeOf = (each: string): string => {
-    const origin = (declared.get(each)?.metadata as { xTeloOrigin?: { parentName?: string; pathFromParent?: string } } | undefined)
-      ?.xTeloOrigin;
-    return origin?.parentName === undefined || origin.pathFromParent === undefined
+    const manifest = declared.get(each);
+    const origin = (manifest?.metadata as { xTeloOrigin?: { parentName?: string; pathFromParent?: string } } | undefined)?.xTeloOrigin;
+    return !manifest || !isGeneratedDeclaration(manifest) || origin?.parentName === undefined || origin.pathFromParent === undefined
       ? each
       : `${placeOf(origin.parentName)}.${origin.pathFromParent}`;
   };

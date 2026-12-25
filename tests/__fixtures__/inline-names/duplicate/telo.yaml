@@ -1,0 +1,17 @@
+kind: Telo.Library
+metadata: { name: Library, version: 1.0.0, description: Fixture library whose book declares one section name twice. }
+imports: { Acme: ../acme }
+exports: { kinds: [Book] }
+---
+kind: Telo.Definition
+metadata: { name: Book, description: A book whose opening section is declared twice. }
+extends: Telo.Operation
+schema: { type: object }
+resources:
+  - kind: Acme.Section
+    metadata: { name: whole }
+    title: whole
+    first: { kind: Acme.Section, metadata: { name: opening }, title: a }
+  - { kind: Acme.Section, metadata: { name: opening }, title: b }
+  - { kind: Acme.Outline, metadata: { name: outline }, section: !ref whole }
+invoke: !ref outline

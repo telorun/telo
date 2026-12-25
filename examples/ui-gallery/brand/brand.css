@@ -26,7 +26,7 @@ body {
 }
 
 /* ---- Shell: a warm band under the title in the accent colour ---- */
-[data-telo-part="app"] { background: var(--telo-color-background); }
+[data-telo-part="app"], [data-telo-part="layout"] { background: var(--telo-color-background); }
 [data-telo-part="header"] {
   padding-block: var(--telo-space-md);
   border-bottom: 3px double var(--telo-color-border);
@@ -72,9 +72,9 @@ body {
 [data-telo-part="main"] { padding-block: var(--telo-space-xl); }
 /* The layout's aside: a column ruled off from the page, staying while it scrolls; a
    tab bar: a band along the bottom edge under a double rule. */
-[data-telo-part="app"][data-side] [data-telo-part="aside"]:not([data-telo-part="split"] *) { position: sticky; top: 0; align-self: start; max-height: 100vh; box-sizing: border-box; overflow-y: auto; gap: var(--telo-space-sm); padding: var(--telo-space-lg) var(--telo-space-md); border-inline-end: 3px double var(--telo-color-border); }
-[data-telo-part="app"][data-side="end"] [data-telo-part="aside"]:not([data-telo-part="split"] *) { border-inline-end: 0; border-inline-start: 3px double var(--telo-color-border); }
-[data-telo-part="app"][data-side] [data-telo-part="aside"]:not([data-telo-part="split"] *)[data-state="rail"] { align-items: center; }
+:is([data-telo-part="app"], [data-telo-part="layout"])[data-side] > [data-telo-region="aside"] [data-telo-part="aside"]:not([data-telo-part="split"] *) { position: sticky; top: 0; align-self: start; max-height: 100vh; box-sizing: border-box; overflow-y: auto; gap: var(--telo-space-sm); padding: var(--telo-space-lg) var(--telo-space-md); border-inline-end: 3px double var(--telo-color-border); }
+:is([data-telo-part="app"], [data-telo-part="layout"])[data-side="end"] > [data-telo-region="aside"] [data-telo-part="aside"]:not([data-telo-part="split"] *) { border-inline-end: 0; border-inline-start: 3px double var(--telo-color-border); }
+:is([data-telo-part="app"], [data-telo-part="layout"])[data-side] > [data-telo-region="aside"] [data-telo-part="aside"]:not([data-telo-part="split"] *)[data-state="rail"] { align-items: center; }
 [data-telo-part="aside-toggle"] { align-self: flex-end; padding: var(--telo-space-xs); border: 0; background: transparent; color: var(--telo-color-muted); cursor: pointer; }
 [data-telo-part="aside-toggle"]:hover { color: var(--telo-color-accent); }
 [data-telo-part="tab-bar"] { z-index: 10; padding: var(--telo-space-xs) var(--telo-space-sm); border-top: 3px double var(--telo-color-border); background: var(--telo-color-surface); }

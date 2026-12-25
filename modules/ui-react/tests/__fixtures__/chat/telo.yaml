@@ -21,27 +21,29 @@ mounts:
       kind: UiReact.App
       title: Assistant
       theme: !ref UiReact.defaultTheme
-      pages:
-        - kind: Ui.Page
-          path: /
-          title: Assistant
-          children:
-            - type: composite
-              ref:
-                kind: Ui.Chat
-                source:
-                  kind: Ui.ConversationSource
-                  basePath: /api/chat
-                  conversation:
-                    kind: Fixture.Endpoint
-                    attachments:
-                      accepts: [{ type: image, mediaTypes: [image/png], maxBytes: 1048576 }]
-                      maxPerMessage: 2
-                    operations: [branch, cancel]
-                placeholder: Ask anything
-                starters: [Summarise this]
-                conversation: { parameter: conversation }
-                invalidates: [/api/chat/conversations]
-                buttons:
-                  regenerate: { kind: Ui.IconButton, label: shown, icon: { kind: Ui.FileIcon, file: !module-path ./glyph.svg } }
-                  send: { kind: Ui.IconButton }
+      router:
+        kind: Ui.PageRouter
+        pages:
+          - kind: Ui.Page
+            path: /
+            title: Assistant
+            children:
+              - type: composite
+                ref:
+                  kind: Ui.Chat
+                  source:
+                    kind: Ui.ConversationSource
+                    basePath: /api/chat
+                    conversation:
+                      kind: Fixture.Endpoint
+                      attachments:
+                        accepts: [{ type: image, mediaTypes: [image/png], maxBytes: 1048576 }]
+                        maxPerMessage: 2
+                      operations: [branch, cancel]
+                  placeholder: Ask anything
+                  starters: [Summarise this]
+                  conversation: { parameter: conversation }
+                  invalidates: [/api/chat/conversations]
+                  buttons:
+                    regenerate: { kind: Ui.IconButton, label: shown, icon: { kind: Ui.FileIcon, file: !module-path ./glyph.svg } }
+                    send: { kind: Ui.IconButton }

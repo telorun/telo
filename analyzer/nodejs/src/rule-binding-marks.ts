@@ -67,6 +67,14 @@ export function markDeclarationIdentity<T extends object>(value: T, identity: st
   return value;
 }
 
+/** Gives `copy` what is recorded of the declaration it was copied from, if any:
+ *  that it is a bound one, and which. */
+export function carryDeclarationMarks(from: object, copy: object): void {
+  if (boundDeclarations.has(from)) boundDeclarations.add(copy);
+  const identity = identities.get(from);
+  if (identity !== undefined) identities.set(copy, identity);
+}
+
 /** The identity key of a declaration `module` declares as `name`. */
 export function declarationKey(module: unknown, name: unknown): string {
   return JSON.stringify([typeof module === "string" ? module : "", String(name ?? "")]);

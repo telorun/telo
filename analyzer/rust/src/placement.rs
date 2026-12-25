@@ -116,6 +116,18 @@ impl<'a> Placement<'a> {
             })
             .collect()
     }
+
+    /// Each of `found`, already in written coordinates, carrying its provenance.
+    pub fn as_written(&self, found: Vec<AnalysisDiagnostic>) -> Vec<PlacedDiagnostic> {
+        found
+            .into_iter()
+            .map(|diagnostic| {
+                let file = diagnostic.data.as_ref().and_then(|data| data.file_path.clone());
+                let refuses = self.world.refusals.and_then(|refusals| refusals(&diagnostic, file.as_deref())).unwrap_or_default();
+                PlacedDiagnostic { diagnostic, provenance: Provenance { file, refuses } }
+            })
+            .collect()
+    }
 }
 
 fn place_of(diagnostic: &AnalysisDiagnostic) -> FindingPlace<'_> {

@@ -89,12 +89,22 @@ export { pagePathVariables, pageRouteKey } from "./page-path.js";
 // request; the runtime twins of the navigation rules are raised here.
 export {
   deliveredNavigation,
+  drawnNavigation,
+  isRouter,
+  navigationFor,
+  offeredNavigation,
   preparedNavigation,
+  type MenuOffer,
   type NavigationConfig,
   type NavigationEntrySpec,
+  type NavigationOffer,
   type NavigationPlacementSpec,
   type PreparedNavigation,
+  type RouterInstance,
 } from "./navigation.js";
+// What a router answers, and the one reader replacing a link's declaration with the address an application serves it at.
+export type { RouterAnswer } from "./page-router.js";
+export { addressedLinks, type LinkTarget } from "./link-handles.js";
 export { iconAsset, isIcon, type IconFile } from "./icon.js";
 // What counts as an icon file, read from its bytes: one reader for every place an icon is served.
 export { iconFormat, servedIconFormat, type IconFormat } from "./icon-format.js";
@@ -181,6 +191,7 @@ export { DESIGN_TOKENS, type DesignTokenName } from "./design-tokens-controller.
 export * as ViewController from "./view-controller.js";
 export * as PageController from "./page-controller.js";
 export * as PageLayoutController from "./page-layout.js";
+export * as PageRouterController from "./page-router.js";
 export { NavbarController, NavigationColumnController } from "./navigation-panes.js";
 export * as QueryController from "./query-controller.js";
 export * as CollectionEndpointController from "./collection-endpoint.js";

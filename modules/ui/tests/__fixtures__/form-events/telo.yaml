@@ -168,166 +168,168 @@ mounts:
       kind: UiReact.App
       title: Live forms
       theme: !ref UiReact.defaultTheme
-      pages:
-        - kind: Ui.Page
-          path: /preview
-          title: Preview
-          children:
-            - type: columns
-              children:
-                - { type: composite, ref: !ref previewForm }
-                # Read when the form first holds a valid record, and after every settled change.
-                - type: query
-                  query:
-                    kind: Ui.Query
-                    form: !ref previewForm
-                    model: !ref PreviewAnswer
-                    url: /api/preview
-                    input:
-                      model: !ref PreviewRequest
-                      body:
-                        period: !cel "form.period"
-                        columns: !cel "form.columns"
-                        showChart: !cel "form.showChart"
-                        team: !cel "form.team"
-                  content:
-                    - type: list
-                      rows: !cel "data.items"
-                      columns: [{ header: Name, value: !cel "row.name" }, { header: Hours, value: !cel "row.hours" }]
-                      rowActions:
-                        - mutation:
-                            kind: Ui.Mutation
-                            inputModel:
-                              kind: Telo.JsonSchema
-                              schema:
-                                type: object
-                                required: [name, columns, note]
-                                properties: { name: { type: string }, columns: { type: string, enum: [short, full] }, note: { type: string } }
-                            url: /api/generate
-                            invalidates: [/api/preview]
-                          inputs: { name: !cel "row.name", columns: !cel "form.columns", note: !cel "prompt.note" }
-                          label: Generate
-                          prompt:
-                            kind: Ui.Prompt
-                            model:
-                              kind: Telo.JsonSchema
-                              schema:
-                                type: object
-                                required: [note]
-                                properties: { note: { type: string, title: Note, minLength: 1 } }
-                          result: { type: text, text: Generated }
-                          failure: { type: text, text: Not generated — try again later. }
-            # Follows the team the form holds, as the query does; dragging a card moves the person.
-            - type: composite
-              ref:
-                kind: Ui.Listing
-                form: !ref previewForm
-                model: !ref Person
-                source: !ref peopleSource
-                filters: { team: !cel "form.team" }
-                layout:
-                  kind: Ui.BoardLayout
-                  groups: { property: status }
-                  move:
-                    mutation:
-                      kind: Ui.Mutation
-                      inputModel:
-                        kind: Telo.JsonSchema
-                        schema:
-                          type: object
-                          required: [id, status]
-                          properties: { id: { type: integer }, status: { type: string, enum: [active, away] } }
-                      method: PATCH
-                      url: { path: "/api/people/{id}", pathParams: { id: !cel "input.id" } }
-                    inputs: { id: !cel "row.id", status: !cel "to.status" }
-                    failure: { type: text, text: Not moved. }
-        - kind: Ui.Page
-          path: /people/new
-          title: New person
-          children:
-            - type: composite
-              ref:
-                kind: Ui.Form
-                model:
-                  kind: Telo.JsonSchema
-                  schema:
-                    type: object
-                    required: [name, team, status]
-                    properties:
-                      name: { type: string, title: Name }
-                      team: { type: string, enum: [north, south] }
-                      status: { type: string, enum: [active, away] }
-                record: { source: !ref peopleSource }
-                afterSubmit: keep
-                # The default write's answer is the stored person, typed from the collection's model.
-                onSuccess:
-                  - { kind: Ui.Navigate, href: { path: "/people/{id}", pathParams: { id: !cel "result.id" } } }
-        - kind: Ui.Page
-          path: /people/{id}
-          title: Person
-          children:
-            - type: query
-              query:
-                kind: Ui.Query
-                model: !ref Person
-                url: { path: "/api/people/{id}", pathParams: { id: !cel "params.id" } }
-              content: [{ type: value, value: !cel "data.name" }]
-        - kind: Ui.Page
-          path: /posts/new
-          title: New post
-          children:
-            - type: button
-              action:
-                mutation:
-                  kind: Ui.Mutation
-                  inputModel: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, properties: {} } }
-                  outputModel: { kind: Telo.JsonSchema, schema: { type: object, required: [id], properties: { id: { type: string } } } }
-                  url: /api/posts
-                inputs: {}
-                label: Start a draft
-                onSuccess:
-                  - { kind: Ui.Navigate, href: { path: "/posts/{id}", pathParams: { id: !cel "result.id" } } }
-        - kind: Ui.Page
-          path: /posts/{id}
-          title: Edit post
-          children:
-            - type: query
-              query:
-                kind: Ui.Query
-                model: !ref DraftModel
-                url: { path: "/api/posts/{id}", pathParams: { id: !cel "params.id" } }
-              content:
-                - type: composite
-                  ref:
-                    kind: Ui.Form
-                    model: !ref DraftModel
-                    initialValues: !cel "data"
-                    clearAnswerOn: [title]
-                    autosave:
+      router:
+        kind: Ui.PageRouter
+        pages:
+          - kind: Ui.Page
+            path: /preview
+            title: Preview
+            children:
+              - type: columns
+                children:
+                  - { type: composite, ref: !ref previewForm }
+                  # Read when the form first holds a valid record, and after every settled change.
+                  - type: query
+                    query:
+                      kind: Ui.Query
+                      form: !ref previewForm
+                      model: !ref PreviewAnswer
+                      url: /api/preview
+                      input:
+                        model: !ref PreviewRequest
+                        body:
+                          period: !cel "form.period"
+                          columns: !cel "form.columns"
+                          showChart: !cel "form.showChart"
+                          team: !cel "form.team"
+                    content:
+                      - type: list
+                        rows: !cel "data.items"
+                        columns: [{ header: Name, value: !cel "row.name" }, { header: Hours, value: !cel "row.hours" }]
+                        rowActions:
+                          - mutation:
+                              kind: Ui.Mutation
+                              inputModel:
+                                kind: Telo.JsonSchema
+                                schema:
+                                  type: object
+                                  required: [name, columns, note]
+                                  properties: { name: { type: string }, columns: { type: string, enum: [short, full] }, note: { type: string } }
+                              url: /api/generate
+                              invalidates: [/api/preview]
+                            inputs: { name: !cel "row.name", columns: !cel "form.columns", note: !cel "prompt.note" }
+                            label: Generate
+                            prompt:
+                              kind: Ui.Prompt
+                              model:
+                                kind: Telo.JsonSchema
+                                schema:
+                                  type: object
+                                  required: [note]
+                                  properties: { note: { type: string, title: Note, minLength: 1 } }
+                            result: { type: text, text: Generated }
+                            failure: { type: text, text: Not generated — try again later. }
+              # Follows the team the form holds, as the query does; dragging a card moves the person.
+              - type: composite
+                ref:
+                  kind: Ui.Listing
+                  form: !ref previewForm
+                  model: !ref Person
+                  source: !ref peopleSource
+                  filters: { team: !cel "form.team" }
+                  layout:
+                    kind: Ui.BoardLayout
+                    groups: { property: status }
+                    move:
                       mutation:
                         kind: Ui.Mutation
                         inputModel:
                           kind: Telo.JsonSchema
                           schema:
                             type: object
-                            required: [id]
-                            properties: { id: { type: string }, title: { type: string }, body: { type: string } }
-                        method: PUT
-                        url: { path: "/api/posts/{id}", pathParams: { id: !cel "input.id" } }
-                      inputs: { id: !cel "params.id", title: !cel "values.title", body: !cel "values.body" }
-                      debounce: 1s
-                    onSubmit:
-                      mutation:
-                        kind: Ui.Mutation
-                        inputModel:
-                          kind: Telo.JsonSchema
-                          schema:
-                            type: object
-                            required: [id, title, body]
-                            properties: { id: { type: string }, title: { type: string, minLength: 1 }, body: { type: string, minLength: 1 } }
-                        url: { path: "/api/posts/{id}/publish", pathParams: { id: !cel "input.id" } }
-                      inputs: { id: !cel "params.id", title: !cel "values.title", body: !cel "values.body" }
-                      label: Publish
-                      confirm: Publish this post?
-                    onSuccess:
-                      - { kind: Ui.Navigate, href: /posts/new }
+                            required: [id, status]
+                            properties: { id: { type: integer }, status: { type: string, enum: [active, away] } }
+                        method: PATCH
+                        url: { path: "/api/people/{id}", pathParams: { id: !cel "input.id" } }
+                      inputs: { id: !cel "row.id", status: !cel "to.status" }
+                      failure: { type: text, text: Not moved. }
+          - kind: Ui.Page
+            path: /people/new
+            title: New person
+            children:
+              - type: composite
+                ref:
+                  kind: Ui.Form
+                  model:
+                    kind: Telo.JsonSchema
+                    schema:
+                      type: object
+                      required: [name, team, status]
+                      properties:
+                        name: { type: string, title: Name }
+                        team: { type: string, enum: [north, south] }
+                        status: { type: string, enum: [active, away] }
+                  record: { source: !ref peopleSource }
+                  afterSubmit: keep
+                  # The default write's answer is the stored person, typed from the collection's model.
+                  onSuccess:
+                    - { kind: Ui.Navigate, href: { path: "/people/{id}", pathParams: { id: !cel "result.id" } } }
+          - kind: Ui.Page
+            path: /people/{id}
+            title: Person
+            children:
+              - type: query
+                query:
+                  kind: Ui.Query
+                  model: !ref Person
+                  url: { path: "/api/people/{id}", pathParams: { id: !cel "params.id" } }
+                content: [{ type: value, value: !cel "data.name" }]
+          - kind: Ui.Page
+            path: /posts/new
+            title: New post
+            children:
+              - type: button
+                action:
+                  mutation:
+                    kind: Ui.Mutation
+                    inputModel: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, properties: {} } }
+                    outputModel: { kind: Telo.JsonSchema, schema: { type: object, required: [id], properties: { id: { type: string } } } }
+                    url: /api/posts
+                  inputs: {}
+                  label: Start a draft
+                  onSuccess:
+                    - { kind: Ui.Navigate, href: { path: "/posts/{id}", pathParams: { id: !cel "result.id" } } }
+          - kind: Ui.Page
+            path: /posts/{id}
+            title: Edit post
+            children:
+              - type: query
+                query:
+                  kind: Ui.Query
+                  model: !ref DraftModel
+                  url: { path: "/api/posts/{id}", pathParams: { id: !cel "params.id" } }
+                content:
+                  - type: composite
+                    ref:
+                      kind: Ui.Form
+                      model: !ref DraftModel
+                      initialValues: !cel "data"
+                      clearAnswerOn: [title]
+                      autosave:
+                        mutation:
+                          kind: Ui.Mutation
+                          inputModel:
+                            kind: Telo.JsonSchema
+                            schema:
+                              type: object
+                              required: [id]
+                              properties: { id: { type: string }, title: { type: string }, body: { type: string } }
+                          method: PUT
+                          url: { path: "/api/posts/{id}", pathParams: { id: !cel "input.id" } }
+                        inputs: { id: !cel "params.id", title: !cel "values.title", body: !cel "values.body" }
+                        debounce: 1s
+                      onSubmit:
+                        mutation:
+                          kind: Ui.Mutation
+                          inputModel:
+                            kind: Telo.JsonSchema
+                            schema:
+                              type: object
+                              required: [id, title, body]
+                              properties: { id: { type: string }, title: { type: string, minLength: 1 }, body: { type: string, minLength: 1 } }
+                          url: { path: "/api/posts/{id}/publish", pathParams: { id: !cel "input.id" } }
+                        inputs: { id: !cel "params.id", title: !cel "values.title", body: !cel "values.body" }
+                        label: Publish
+                        confirm: Publish this post?
+                      onSuccess:
+                        - { kind: Ui.Navigate, href: /posts/new }

@@ -22,33 +22,35 @@ kind: UiReact.App
 metadata: { name: web }
 title: Hours
 theme: !ref UiReact.defaultTheme
-pages:
-  - kind: Ui.Page
-    path: /report
-    title: Report
-    children:
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
       - type: composite
         ref:
           kind: Ui.Data
           model: !ref Account
           source: /api/auth
           reloadOn: [focus, unauthorized]
-          content:
-            type: text
-            style: warning
-            text: Sign in to see the report.
-            visible: !cel "!data.authorized"
-layout:
-  kind: Ui.PageLayout
-  header:
-    - type: composite
-      ref:
-        kind: Ui.Data
-        model: !ref Account
-        source: /api/auth
-        reloadOn: [focus, unauthorized]
-        loading: { type: stack, children: [] }
-        content: { type: value, value: !cel "data.email", style: muted }
+          loading: { type: stack, children: [] }
+          content: { type: value, value: !cel "data.email", style: muted }
+  pages:
+    - kind: Ui.Page
+      path: /report
+      title: Report
+      children:
+        - type: composite
+          ref:
+            kind: Ui.Data
+            model: !ref Account
+            source: /api/auth
+            reloadOn: [focus, unauthorized]
+            content:
+              type: text
+              style: warning
+              text: Sign in to see the report.
+              visible: !cel "!data.authorized"
 ---
 kind: Http.Server
 metadata: { name: server }

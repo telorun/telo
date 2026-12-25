@@ -237,76 +237,78 @@ mounts:
       kind: UiReact.App
       title: Money transfer
       theme: !ref UiReact.defaultTheme
-      pages:
-        - kind: Ui.Page
-          path: /
-          title: Bank
-          width: contained
-          children:
-            - { type: text, text: Balances, style: title }
-            - type: query
-              query:
-                kind: Ui.Query
-                model:
-                  kind: Telo.JsonSchema
-                  schema:
-                    type: object
-                    required: [rows]
-                    properties:
-                      rows:
-                        type: array
-                        items:
+      router:
+        kind: Ui.PageRouter
+        pages:
+          - kind: Ui.Page
+            path: /
+            title: Bank
+            width: contained
+            children:
+              - { type: text, text: Balances, style: title }
+              - type: query
+                query:
+                  kind: Ui.Query
+                  model:
+                    kind: Telo.JsonSchema
+                    schema:
+                      type: object
+                      required: [rows]
+                      properties:
+                        rows:
+                          type: array
+                          items:
+                            type: object
+                            required: [id, owner, balanceCents]
+                            properties:
+                              id: { type: integer, title: Account }
+                              owner: { type: string, title: Owner }
+                              balanceCents: { type: integer, title: Balance in cents }
+                  reloadOn: [focus]
+                  reloadEvery: 5s
+                  url: /api/accounts
+                content:
+                  - type: list
+                    rows: !cel "data.rows"
+                    columns:
+                      - header: Account
+                        value: !cel "string(row.id)"
+                      - header: Owner
+                        value: !cel "row.owner"
+                      - header: Balance in cents
+                        value: !cel "string(row.balanceCents)"
+              - { type: text, text: Transfer, style: title }
+              - { type: text, text: "A transfer larger than the sender's balance is refused and no balance changes.", style: muted }
+              - type: composite
+                ref:
+                  kind: Ui.Form
+                  model: !ref Transfer
+                  fields:
+                    - { kind: Ui.ChoiceField, property: from, options: !ref accountChoices, control: select }
+                    - { kind: Ui.ChoiceField, property: to, options: !ref accountChoices, control: select }
+                    - amountCents
+                  onSubmit:
+                    mutation:
+                      kind: Ui.Mutation
+                      inputModel: !ref Transfer
+                      outputModel:
+                        kind: Telo.JsonSchema
+                        schema:
                           type: object
-                          required: [id, owner, balanceCents]
-                          properties:
-                            id: { type: integer, title: Account }
-                            owner: { type: string, title: Owner }
-                            balanceCents: { type: integer, title: Balance in cents }
-                reloadOn: [focus]
-                reloadEvery: 5s
-                url: /api/accounts
-              content:
-                - type: list
-                  rows: !cel "data.rows"
-                  columns:
-                    - header: Account
-                      value: !cel "string(row.id)"
-                    - header: Owner
-                      value: !cel "row.owner"
-                    - header: Balance in cents
-                      value: !cel "string(row.balanceCents)"
-            - { type: text, text: Transfer, style: title }
-            - { type: text, text: "A transfer larger than the sender's balance is refused and no balance changes.", style: muted }
-            - type: composite
-              ref:
-                kind: Ui.Form
-                model: !ref Transfer
-                fields:
-                  - { kind: Ui.ChoiceField, property: from, options: !ref accountChoices, control: select }
-                  - { kind: Ui.ChoiceField, property: to, options: !ref accountChoices, control: select }
-                  - amountCents
-                onSubmit:
-                  mutation:
-                    kind: Ui.Mutation
-                    inputModel: !ref Transfer
-                    outputModel:
-                      kind: Telo.JsonSchema
-                      schema:
-                        type: object
-                        required: [ok, movedCents]
-                        properties: { ok: { type: boolean }, movedCents: { type: integer } }
-                    url: /api/transfers
-                    invalidates: [/api/accounts]
-                  inputs: { from: !cel "values.from", to: !cel "values.to", amountCents: !cel "values.amountCents" }
-                  label: Transfer
-                  result:
-                    type: text
-                    text: { text: "Moved {$cents} cents.", values: { cents: !cel "result.movedCents" } }
-                    style: strong
-                  failure:
-                    type: text
-                    text: { text: "Refused: {$reason}", values: { reason: !cel "error.message" } }
-                    style: strong
+                          required: [ok, movedCents]
+                          properties: { ok: { type: boolean }, movedCents: { type: integer } }
+                      url: /api/transfers
+                      invalidates: [/api/accounts]
+                    inputs: { from: !cel "values.from", to: !cel "values.to", amountCents: !cel "values.amountCents" }
+                    label: Transfer
+                    result:
+                      type: text
+                      text: { text: "Moved {$cents} cents.", values: { cents: !cel "result.movedCents" } }
+                      style: strong
+                    failure:
+                      type: text
+                      text: { text: "Refused: {$reason}", values: { reason: !cel "error.message" } }
+                      style: strong
 ---
 kind: Telo.OpenUrl
 metadata: { name: openUi }

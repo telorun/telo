@@ -1,0 +1,30 @@
+kind: Telo.Application
+metadata: { name: ScopedInlineNames, version: 1.0.0 }
+imports: { Acme: ./acme, Assert: ../../../modules/assert }
+targets: [!ref verify]
+---
+# Shadowed by the scope's own declaration of the name.
+kind: Acme.Section
+metadata: { name: preface }
+title: module preface
+---
+kind: Telo.Sequence
+metadata: { name: verify }
+with:
+  - { kind: Acme.Section, metadata: { name: index }, title: index, first: !ref preface }
+  - kind: Acme.Section
+    metadata: { name: site }
+    title: site
+    first: { kind: Acme.Section, metadata: { name: preface }, title: scoped preface }
+  - { kind: Acme.Outline, metadata: { name: outline }, section: !ref index }
+  - { kind: Acme.Outline, metadata: { name: prefaceOutline }, section: !ref preface }
+steps:
+  - name: index
+    invoke: !ref outline
+  - name: preface
+    invoke: !ref prefaceOutline
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { index: !cel "steps.index.result.titles", preface: !cel "steps.preface.result.titles", read: !cel "resources.preface.title" }
+      expected: { index: [index, scoped preface], preface: [scoped preface], read: scoped preface }

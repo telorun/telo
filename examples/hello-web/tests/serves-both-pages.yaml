@@ -30,7 +30,7 @@ steps:
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/app" }
   - name: layout
     invoke: { kind: HttpClient.Request, method: GET }
-    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/layout", query: { id: !cel "steps.app.result.body.layout" } }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/layout", query: { id: !cel "steps.app.result.body.pages[0].layouts[0]" } }
   - name: home
     invoke: { kind: HttpClient.Request, method: GET }
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/_telo/ui/page", query: { path: / } }

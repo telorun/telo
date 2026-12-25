@@ -1,0 +1,58 @@
+# Printed sites made of nested sections: a kind whose slots hold declarations.
+kind: Telo.Library
+metadata:
+  name: Acme
+  version: 1.0.0
+  description: Fixture kinds for a printed site made of nested sections that refer to each other.
+exports: { kinds: [Section, Outline, Chapter] }
+---
+kind: Telo.Definition
+metadata: { name: Section, description: One part of a printed site, reporting the titles it reaches. }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./acme.mjs#Section]
+schema:
+  type: object
+  additionalProperties: false
+  required: [title]
+  properties:
+    title: { type: string }
+    first: { x-telo-ref: { kind: Self.Section, use: dependency } }
+    sections: { type: array, items: { x-telo-ref: { kind: Self.Section, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Outline, description: Answers the titles a section reaches. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./acme.mjs#Outline]
+schema:
+  type: object
+  additionalProperties: false
+  required: [section]
+  properties: { section: { x-telo-ref: { kind: Self.Section, use: dependency } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [titles], properties: { titles: { type: array, items: { type: string } } } }
+---
+# A templated kind holding a named declaration inside an entry, named again by
+# the entry it is written in and by a sibling written before it.
+kind: Telo.Definition
+metadata: { name: Chapter, description: A chapter whose opening and closing sections are the same one. }
+extends: Telo.Operation
+schema: { type: object, additionalProperties: false, required: [title], properties: { title: { type: string, x-telo-eval: compile } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [titles], properties: { titles: { type: array, items: { type: string } } } }
+resources:
+  - kind: Self.Section
+    metadata: { name: closing }
+    title: closing
+    first: !ref opening
+  - kind: Self.Section
+    metadata: { name: whole }
+    title: whole
+    first:
+      kind: Self.Section
+      metadata: { name: opening }
+      title: !cel "self.title"
+    sections: [!ref opening, !ref closing]
+  - { kind: Self.Outline, metadata: { name: outline }, section: !ref whole }
+invoke: !ref outline

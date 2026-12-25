@@ -1,9 +1,45 @@
 # The crawl manager screens
 
-Three composites, one screen each. `api` names the `CrawlUi.Api` they read and
-write, mounted at `basePath` ([mounting](mounting.md)). Your application puts
-each on a `Ui.Page` of its own and says which pages the buttons open; the new-site
-form opens in a drawer because the press that opens its page says so.
+## The site manager
+
+`CrawlUi.SiteManager` is every screen as one `Ui.Router`: the list of sites at
+`/` (titled Crawled sites, its create button opening `/-/new` in a drawer at the
+end side, a press on a site opening `/{site}`), the form at `/-/new` (two
+segments, so a site may be named `new`) and one site at `/{site}`. `api` names the `CrawlUi.Api` it reads and writes, mounted at
+`basePath` ([mounting](mounting.md)).
+
+```yaml
+kind: CrawlUi.SiteManager
+metadata: { name: sites }
+api: !ref crawlApi
+basePath: /api/crawl
+---
+kind: UiReact.App
+metadata: { name: app }
+title: Sites
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  pages:
+    - { kind: Ui.Page, path: /, title: Home, children: [] }
+  mounts:
+    - { path: /sites, router: !ref sites }
+```
+
+Mount it under any prefix, or give it as the application's `router`; the pages
+link to each other by reference, so every link follows the prefix. Reach it
+from your own pages with `{ path: !ref sites }`, which opens its list. It offers
+no `navigation`, so a navbar links it with a `link` entry rather than a `menu`.
+Two instances in one application each link only to their own pages, and a page
+of yours at one of its addresses (`/sites/-/new` above) stops the start with
+`ERR_UI_PAGE_PATH_DUPLICATE`.
+
+## The screens on their own
+
+`SiteList`, `SiteCreate` and `SiteDetail` stay exported, one composite each, for
+an application laying the pages out itself. Put each on a `Ui.Page` of a router
+and say which pages the buttons open; the new-site form opens in a drawer
+because the press that opens its page says so.
 
 ```yaml
 kind: CrawlUi.Api
@@ -47,10 +83,9 @@ children:
       basePath: /api/crawl
 ```
 
-List all three pages in the application's `pages`. `SiteDetail` reads the
+Hold all three pages in the application's router. `SiteDetail` reads the
 site's name from the `{site}` variable of its page's path, so a page without it
-is refused by `telo check`. Keep the new-site page outside
-`/sites/`, where it would hide a site of that name.
+is refused by `telo check`. Never put the new-site page one segment beside `{site}` (`/sites/new`), where it would hide a site of that name; `/new-site` above and `/sites/-/new` are both safe.
 
 Every screen, and every tab of a site, opens with a short note saying what it
 shows and what can be done there, so your pages need only add what is particular

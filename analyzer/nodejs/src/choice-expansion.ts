@@ -52,7 +52,7 @@ interface Mapping {
 }
 
 /** How one expanded document's diagnostics move back to what was written. */
-interface Relocation {
+export interface Relocation {
   readonly mappings: Mapping[];
   /** The identity a whole document behind a tag is reported under. */
   readonly resource?: { readonly kind: string; readonly name: string };
@@ -65,6 +65,9 @@ export interface ChoiceExpansion {
   /** How a diagnostic about `manifest` is moved, as text — equal exactly when
    *  the move is. */
   relocationOf(manifest: { readonly kind?: unknown; readonly metadata?: unknown }): string;
+  /** How the places of `manifest`, one of {@link manifests}, move; nothing for
+   *  one written as it is. */
+  placesOf(manifest: ResourceManifest): Relocation | undefined;
 }
 
 /**
@@ -82,6 +85,7 @@ export function expandChoices(
   mark = false,
 ): ChoiceExpansion {
   const relocations = new Map<string, Relocation>();
+  const places = new Map<ResourceManifest, Relocation>();
   const out: ResourceManifest[] = [];
 
   const expandTag = (
@@ -221,7 +225,9 @@ export function expandChoices(
     }
     if (mappings.length > 0) {
       const meta = doc.metadata as { name?: unknown; source?: unknown } | undefined;
-      relocations.set(keyOf(doc.kind, meta?.name, meta?.source), { mappings });
+      const relocation = { mappings };
+      relocations.set(keyOf(doc.kind, meta?.name, meta?.source), relocation);
+      places.set(expanded, relocation);
     }
     out.push(expanded);
   }
@@ -237,10 +243,12 @@ export function expandChoices(
     out.push(declared);
     const meta = declared.metadata as { name?: unknown; source?: unknown } | undefined;
     const label = expansionTagLabel(document)!;
-    relocations.set(keyOf(declared.kind, meta?.name, meta?.source), {
+    const relocation = {
       mappings,
       ...(typeof meta?.name === "string" ? { resource: { kind: label, name: meta.name } } : {}),
-    });
+    };
+    relocations.set(keyOf(declared.kind, meta?.name, meta?.source), relocation);
+    places.set(declared, relocation);
   }
 
   const relocate = (diagnostics: readonly AnalysisDiagnostic[]): AnalysisDiagnostic[] => {
@@ -269,7 +277,7 @@ export function expandChoices(
     return JSON.stringify(relocations.get(keyOf(manifest.kind, meta?.name, meta?.source)) ?? null);
   };
 
-  return { manifests: out, relocate, relocationOf };
+  return { manifests: out, relocate, relocationOf, placesOf: (manifest) => places.get(manifest) };
 }
 
 export const STAND_IN_MARK = "xTeloStandIn";

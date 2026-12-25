@@ -526,6 +526,18 @@ export interface ResourceContext extends ControllerContext {
    * a controller whose checks need it refuses to start without it.
    */
   resolveDeclaredManifest?(name: string, alias?: string, holder?: ResourceManifest): ResourceManifest | undefined;
+  /**
+   * An opaque text identifying a DECLARATION: `target` is a declaration
+   * {@link resolveDeclaredManifest} returned, or a live resource instance (the
+   * answer is then the declaration it was created from — an inheriting resource's
+   * own, never its parent's configuration). Two handles are equal exactly when
+   * the declaration is the same, before and after its resource is created; two
+   * template instances, isolated imports or scope runs hold different
+   * declarations. Compared for equality only, minted per process, never served or
+   * stored. A target created from no declaration, or no declaration at all, is
+   * `ERR_REF_UNRESOLVED`. Optional like {@link resolveDeclaredManifest}.
+   */
+  declarationHandle?(target: object): string;
   validateSchema(value: any, schema: any): void;
   /**
    * A value that arrived from outside Telo — a transport body, query or header

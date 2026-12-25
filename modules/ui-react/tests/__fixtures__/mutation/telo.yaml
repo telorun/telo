@@ -122,10 +122,7 @@ onSubmit:
 kind: Ui.Listing
 metadata: { name: todos }
 model: !ref Todo
-layout:
-  kind: Ui.TableLayout
-  columns:
-    - text
+layout: { kind: Ui.TableLayout, columns: [text] }
 rowActions:
   - mutation: !ref archive
     inputs:
@@ -147,24 +144,26 @@ kind: UiReact.App
 metadata: { name: admin }
 title: Reports
 theme: !ref UiReact.defaultTheme
-pages:
-  - kind: Ui.Page
-    path: /
-    title: Reports
-    query: { months: { type: array, items: { type: string } } }
-    children:
-      - { type: composite, ref: !ref reportForm }
-      - { type: composite, ref: !ref todos }
-      - type: list
-        heading: Months
-        rows: !cel "query.months"
-        columns:
-          - { header: Month, value: !cel "row" }
-        rowActions:
-          - mutation: !ref generate
-            inputs:
-              month: !cel "row"
-            label: Generate
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /
+      title: Reports
+      query: { months: { type: array, items: { type: string } } }
+      children:
+        - { type: composite, ref: !ref reportForm }
+        - { type: composite, ref: !ref todos }
+        - type: list
+          heading: Months
+          rows: !cel "query.months"
+          columns:
+            - { header: Month, value: !cel "row" }
+          rowActions:
+            - mutation: !ref generate
+              inputs:
+                month: !cel "row"
+              label: Generate
 ---
 kind: Http.Server
 metadata: { name: server }

@@ -44,21 +44,24 @@ import { resolveRefSentinels } from "./resolve-ref-sentinels.js";
 import { carryAuthoredSchemaRef, resolveSchemaTypeRefs } from "./resolve-schema-type-refs.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { isCarvedResult } from "./step-result-inference.js";
-import type { ScopeSite } from "./scope-address.js";
-import { collectScopeMembers, type ScopeMember } from "./scope-members.js";
-import { MANIFEST_READING, ScopedNameResolver } from "./scoped-name-resolver.js";
+import { scopeAddress, type ScopeAddress, type ScopeSite } from "./scope-address.js";
+import { collectScopeMembers, declarationAddress, scopesDeclaredBy, type ScopeMember } from "./scope-members.js";
+import { MANIFEST_READING, ScopedNameResolver, scopeSiteAt } from "./scoped-name-resolver.js";
 import type { DefinitionProjection, TemplateDefinitions } from "./template-definition-check.js";
 import { emittedInlineName, TEMPLATE_BODY_FIELDS } from "./template-expansion.js";
 import { isExpansionSentinel, isTaggedSentinel } from "@telorun/templating";
+import { CARVED_PLACE } from "./carved-place.js";
 import {
-  CARVED_PLACE,
+  manifestHolding,
   memberIdentity,
   optionAt,
+  placeByProjectedKeys,
   placeByUnionKeys,
   positionsOf,
   regionMappings,
   regionSkeleton,
   scopeMemberPlaces,
+  scopePlacesOf,
   valueAtKeys,
 } from "./region-part.js";
 import { isAtOrAbove } from "./relation-sites.js";
@@ -83,6 +86,9 @@ interface Lookup {
   /** The same at every witness. */
   readonly fixed: boolean;
 }
+
+/** A scope a name is read in, as the name index knows it. */
+type ScopeReading = (site: ScopeSite | undefined) => ScopeSite | undefined;
 
 /** One declaration of the union, normalized. */
 export interface DeclarationPart {
@@ -669,6 +675,12 @@ export class KeyParts {
     const identity = { kind: declaration.manifest.kind, metadata: declaration.manifest.metadata };
     const mappings = regionMappings(this.rootMappingsOf(declaration, witness), regions);
     const skeleton = regionSkeleton(identity, address ? regions.map((r) => ({ ...r, place: { ...r.place, enclosing: undefined } })) : regions);
+    // A scope on the way holding no member is empty, not a value beside the way.
+    for (const keys of places.flatMap((place) => scopePlacesOf(place, this.input.scopeFieldsOf))) {
+      const holder = valueAtKeys(skeleton, keys.slice(0, -1)) as Record<string | number, unknown> | undefined;
+      const field = keys[keys.length - 1]!;
+      if (holder && Array.isArray(holder[field]) && isShallowMember(holder[field])) holder[field] = [];
+    }
     const key = `${template ? this.projectionIdOf(template) : ""}\0${address ? "address" : ""}\0${stableJson([
       regions.map((r) => [r.place.at, r.place.written, r.content, address ? [] : [...r.place.enclosing]]),
       mappings,
@@ -685,7 +697,7 @@ export class KeyParts {
     const root = this.position.get(declaration)!;
     const nodes = address ? regions.reduce((n, r) => n + countNodes(r.content), countNodes(identity)) : countNodes(skeleton);
     const lookups: Lookup[] = [];
-    const normalized = this.normalizeOverClasses(witness, lookups, [skeleton], (owner, entry, keys) =>
+    const normalized = this.normalizeOverClasses(declaration, witness, lookups, [skeleton], (owner, entry, keys) =>
       template && definition && templateKeyOf(owner) === templateKeyOf(definition)
         ? emittedInlineName(template.expansion, ["resources", entry, ...keys])
         : undefined,
@@ -697,7 +709,7 @@ export class KeyParts {
     const manifests = [...list, ...members];
     // A kind document is read as written: its canonical form is the registry's.
     resolveSchemaTypeRefs(manifests.filter((m) => !isKindDocument(m)), aliases, aliasesByModule, defs);
-    const resource = this.rootResourceOf(declaration, witness);
+    const { resource, drawnFrom } = this.rootPlaces(declaration, witness);
     const part: RegionPart = {
       declaration,
       at: regions[0]?.place.at ?? [],
@@ -709,7 +721,7 @@ export class KeyParts {
         present: true,
         value: list[0],
         taken: TRUE,
-        places: { mappings, ...(resource ? { resource } : {}) },
+        places: { mappings, ...(resource ? { resource } : {}), ...(drawnFrom ? { drawnFrom } : {}) },
       },
       nodes,
       members: collected.analysed,
@@ -757,7 +769,7 @@ export class KeyParts {
    */
   nestedAt(projected: ResourceManifest, witness: World): { keys: readonly (string | number)[]; via: "extraction" | "scope"; condition: Condition }[] {
     const { space } = this.input.union;
-    const normalized = this.normalizeOverClasses(witness, [], [projected], () => undefined);
+    const normalized = this.normalizeOverClasses(undefined, witness, [], [projected], () => undefined);
     const memberOf = new Map(normalized.collected.analysed.map((member) => [member.declaration as object, member] as const));
     const manifests = [...normalized.list, ...memberOf.keys()] as ResourceManifest[];
     const held = new Map<object, Condition>();
@@ -814,17 +826,13 @@ export class KeyParts {
     return this.rootPlaces(declaration, witness).mappings.filter((m) => m.from.length === 0);
   }
 
-  private rootResourceOf(declaration: ConditionedDeclaration, witness: World): { kind: string; name: string } | undefined {
-    return this.rootPlaces(declaration, witness).resource;
-  }
-
   /** The place map of `declaration`'s root, the same at every witness holding
    *  it; read once. */
   private rootPlaces(declaration: ConditionedDeclaration, witness: World): PlaceMap {
     let known = this.roots.get(declaration);
     if (!known) {
       const places = this.input.union.project(declaration.manifest, witness.assignment, witness.forcing).places;
-      known = { mappings: places.mappings.filter((m) => m.from.length === 0), ...(places.resource ? { resource: places.resource } : {}) };
+      known = { ...places, mappings: places.mappings.filter((m) => m.from.length === 0) };
       this.roots.set(declaration, known);
     }
     return known;
@@ -854,7 +862,7 @@ export class KeyParts {
     const root = this.position.get(declaration)!;
     const written = template ? template.variant.expansion.definition : (projection.value as ResourceManifest);
     const lookups: Lookup[] = [];
-    const normalized = this.normalizeOverClasses(witness, lookups, [written], (definition, entry, keys) =>
+    const normalized = this.normalizeOverClasses(declaration, witness, lookups, [written], (definition, entry, keys) =>
       template && templateKeyOf(definition) === templateKeyOf(written) ? emittedInlineName(template.variant.expansion, ["resources", entry, ...keys]) : undefined,
     );
     const { list, collected } = normalized;
@@ -895,9 +903,11 @@ export class KeyParts {
    * reach read over the shapes' classes and never decided at `witness` —
    * its `!ref` stamps taken at `witness`, recording each lookup in
    * `lookups`, and its scope members collected, with the scope sites each
-   * holder was read over.
+   * holder was read over. `declaration` is what `written` is of, whose
+   * scopes a name is read in; a caller reading no stamp leaves it out.
    */
   private normalizeOverClasses(
+    declaration: ConditionedDeclaration | undefined,
     witness: World,
     lookups: Lookup[],
     written: ResourceManifest[],
@@ -906,12 +916,14 @@ export class KeyParts {
     const { varying, defs, aliases, aliasesByModule, union } = this.input;
     const sites = new Map<object, readonly ReachSite[]>();
     const read = (list: ResourceManifest[], cuts: readonly CutPoint<Condition>[], presence: ReadonlyMap<object, Condition>): ClassNormalized => {
-      resolveRefSentinels(list, aliases, aliasesByModule, this.recordingResolution(witness, lookups), defs);
       const collected = collectScopeMembers(list, (d) => {
         const found = defs.referenceSites(d, aliases, aliasesByModule);
         sites.set(d, found);
         return found;
       });
+      const members = collected.analysed.map((member) => member.declaration);
+      const scopeRead: ScopeReading = declaration ? this.scopesAsPlaced(declaration, [...list, ...members], witness) : (site) => site;
+      resolveRefSentinels(list, aliases, aliasesByModule, this.recordingResolution(witness, lookups, scopeRead), defs);
       return { list, collected, cuts, presence, sites };
     };
     if (!varying) return read(normalizeInlineResources(written, defs, aliases, aliasesByModule, emittedName), [], new Map());
@@ -1008,12 +1020,63 @@ export class KeyParts {
     return projected;
   }
 
+  /**
+   * The scope a name written at `unionKeys` of `declaration` is read in at
+   * `witness`, as the region there holds it: a declaration extraction drew out
+   * reads names in its own scopes and those it is created in, never in one it
+   * is only written in.
+   */
+  scopeSiteAt(declaration: ConditionedDeclaration, unionKeys: readonly (string | number)[], witness: World): ScopeSite | undefined {
+    const place = placeByUnionKeys(this.input.union, declaration, unionKeys, witness);
+    const scoped = !isKindDocument(declaration.manifest) && place.present && scopePlacesOf(place, this.input.scopeFieldsOf).length > 0;
+    if (!scoped) return declarationAddress(declaration.manifest)?.scope;
+    const { manifests } = this.regionsAt(declaration, [unionKeys], witness);
+    const holding = manifestHolding(positionsOf(manifests), place.at);
+    const address = holding && declarationAddress(holding.manifest);
+    if (!holding || !address) return undefined;
+    const written = scopeSiteAt(address, scopesDeclaredBy(holding.manifest), holding.keys);
+    return this.scopesAsPlaced(declaration, manifests, witness)(written);
+  }
+
+  /**
+   * How a scope of `manifests`, made of `declaration` at `witness`, is known to
+   * the name index. One a declaration extraction drew out and named declares is
+   * filed under the place that declaration is written at, since a generated
+   * name spells a projected place and two configurations may give it to two
+   * declarations; any other as it is addressed.
+   */
+  private scopesAsPlaced(declaration: ConditionedDeclaration, manifests: readonly ResourceManifest[], witness: World): ScopeReading {
+    const { union, names } = this.input;
+    const holders = manifests.filter(
+      (m) => scopesDeclaredBy(m).length > 0 && (m.metadata as { xTeloOrigin?: { parentName?: string } }).xTeloOrigin?.parentName !== undefined,
+    );
+    if (holders.length === 0) return (site) => site;
+    const positions = positionsOf(manifests);
+    const placed = new Map<string, readonly (string | number)[]>();
+    for (const holder of holders) {
+      const at = positions.get(holder);
+      const place = at && placeByProjectedKeys(union, declaration, at, witness);
+      if (place?.present) placed.set(declarationAddress(holder)!.key, place.unionKeys);
+    }
+    const siteOf = (site: ScopeSite): ScopeSite => ({ holder: addressAt(site.holder), field: site.field });
+    const addressAt = (address: ScopeAddress): ScopeAddress => {
+      const at = placed.get(address.key);
+      const within = address.scope ? siteOf(address.scope) : address.module;
+      if (!at) return scopeAddress(within, address.member);
+      const own = scopeAddress(within, `${address.member}@${JSON.stringify(at)}`);
+      names.declareInline(own, declaration, at);
+      return own;
+    };
+    return (site) => site && siteOf(site);
+  }
+
   /** The resolution `!ref` stamps are taken from at `witness`, recording each
    *  lookup and whether its outcome is the same at every witness. */
-  private recordingResolution(witness: World, lookups: Lookup[]): RefResolution {
+  private recordingResolution(witness: World, lookups: Lookup[], scopeRead: ScopeReading): RefResolution {
     const { names } = this.input;
     const population = (p: NamePopulation): NameResolution => ({
-      locate: (name, fromModule, within, accept) => {
+      locate: (name, fromModule, written, accept) => {
+        const within = scopeRead(written);
         const { outcome } = names.locateAt(p, name, fromModule, within, witness);
         lookups.push({ population: p, name, locate: { fromModule, within }, outcome, fixed: names.locateFixed(p, name, within) });
         return accept && outcome.status !== "unresolved" && !accept(outcome.declaration) ? UNRESOLVED : outcome;

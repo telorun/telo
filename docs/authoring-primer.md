@@ -1811,6 +1811,9 @@ declaration a reference of `kind` at a `use` slot names, walked from the
 resource through slots and step `invoke:` targets whose use is in `through`; a
 bound declaration is equal only to itself under `==` / `!=` / `in`, so
 `self.pages.exists(p, p == this)` compares which page, not what it holds.
+`walked` binds beside `this`: true where the walk itself enters it (something on
+the way holds it), false where it is only named — the condition for "names a
+section this site does not hold".
 `kinds: { distribution: [Self.Histogram] }` on a rule names kinds a condition
 asks about with `satisfies(<bound declaration>, kinds.distribution)` — true when
 the declaration a `resolve:` (or `reachable:`, `coReferrers:`) bound is of a
@@ -3306,7 +3309,10 @@ application's store) and place each screen on a `Ui.Page` of its own, with
 `{ api, basePath }`: `CrawlUi.SiteList` (`create` / `press` open pages),
 `CrawlUi.SiteCreate` (name, start addresses, schedule) and
 `CrawlUi.SiteDetail`, on a path holding `{site}`, whose Manage tab edits every
-setting. Open the new-site form with `surface: { kind: Ui.Drawer }`.
+setting. Open the new-site form with `surface: { kind: Ui.Drawer }`. Or take all
+three at once: `CrawlUi.SiteManager { api, basePath }` is a `Ui.Router`, its
+pages at `/`, `/-/new` and `/{site}` linked to each other, mounted under a prefix
+of the application's `router` (`mounts: [{ path: /sites, router: !ref sites }]`).
 
 SAVED SITES: the same site is also data, a `Crawl.SiteDefinition`, saved while
 the app runs. `Crawl.Crawler` then lists the keys a saved site may name —
@@ -5314,10 +5320,13 @@ must not depend on which release publishes it.
   nothing where the entry is absent; `telo check` checks the value there as
   the entry's field only when the referenced resource is declared in the same
   module as the resource using the kind, and leaves it unchecked otherwise.
-- Declare a resource INLINE when it is used EXACTLY ONCE, and give it its own
-  document only when something needs to name it: it is referenced more than
-  once, listed in `targets:`, or exported. A named single-use resource makes
-  the reader jump documents to follow one call. Prefer
+- Declare a resource INLINE when it is HELD ONCE, and give it its own
+  document when several places hold it or it is listed in `targets:`. An
+  inline declaration something else names (`!ref`, `resources.<name>`,
+  `exports.resources`) writes a `metadata.name` where it is held: the name
+  joins the module, the `with:` scope or the template body it lands in, and
+  two of one name there are `DUPLICATE_RESOURCE_NAME`. A named single-use
+  document makes the reader jump documents to follow one call. Prefer
   `invoke: { kind: Sql.Query, connection: !ref Db }` on the step over a
   separate `Sql.Query` document the step then `!ref`s. The exception is a
   router (`Http.Api`) mounted on a server — keep it a named document, because
@@ -5904,11 +5913,11 @@ Where to start:
     placeholders are whole segments (`/tasks/{id}`), filled from `pathParams`
     (`!cel` over `row`, `input`, `query`, … or literals, percent-encoded),
     `queryParams` the query (null and empty left out); a `Ui.Navigate`'s `path`
-    may be a `!ref` to a `Ui.Page`. An unbound placeholder or unused `pathParams`
+    may be a `!ref` to a `Ui.Page` or a `Ui.Router` (its page at `/`). An unbound placeholder or unused `pathParams`
     entry is refused by `telo check` (and by the kernel). Where a press GOES is
     a destination under `to`: `{ kind: Ui.Navigate, href: <address> }` moves to
     an address; `{ kind: Ui.OpenPage, page: !ref <page>, pathParams?,
-    queryParams?, surface? }` opens a listed page over the current one in
+    queryParams?, surface? }` opens a routed page over the current one in
     any `Ui.Surface` — `Ui.Dialog` (default), `Ui.Drawer`, `Ui.Popover` (anchored
     to what was pressed), `Ui.InlineSurface` (drawn after it) or `Ui.Panel`
     (beside the list); one page is open at a time, and a surface with
@@ -6159,15 +6168,21 @@ Where to start:
     can send (a client filter on a scoped property is a 400), and a
     member-form map (`scope`, a listing's `filters`) refuses a key the model
     does not declare.
-  - `ui-react` renders it: `UiReact.App` is a mount holding the pages — each
-    a `Ui.Page`, inline or `!ref`, or a `Ui.PageRoute` `{ page, layout }` — and
-    the chrome around them, a `layout:` (`Ui.PageLayout`: `width?`, `header?`,
-    `footer?`, `aside?`). A page draws only its own children (its `title` is the
-    document title and navigation text, never a heading: put `{ type: text,
-    style: title }`, the one `h1`, first); `layout: { kind: Ui.PageLayout }` on
-    a route is an empty layout (no chrome), and with no `layout:` nothing
-    surrounds the pages. A layout's regions read `request` and withhold
-    `params` / `query`. A `pane` node
+  - `ui-react` renders it: `UiReact.App` is a mount with one required `router:`,
+    a `Ui.Router` — written as `Ui.PageRouter`, the kind that holds `pages`
+    (each a `Ui.Page`, inline or `!ref`, at its own `path` relative to the
+    router), `mounts` (`{ path, router }` placing another router under a literal
+    prefix, to any depth; `/` adds nothing to its pages' addresses), `layout`
+    (the `Ui.PageLayout` drawn around everything in it: `width?`, `header?`,
+    `footer?`, `aside?`) and `navigation` (the menu a `type: menu` entry draws).
+    A router writes `pages`, `mounts` or both. Layouts nest: an inner router's
+    layout is drawn whole where the outer one draws the page. Pages sharing
+    chrome stand in one router; a page with other chrome, such as a bare sign-in
+    page, stands in a router of its own (a router with no `layout`, or one
+    mounted at `/` beside the chrome's). A page draws only its own children (its
+    `title` is the document title and navigation text, never a heading: put `{
+    type: text, style: title }`, the one `h1`, first). A layout's regions read
+    `request` and withhold `params` / `query`. A `pane` node
     `{ type: pane, ref }` places a `Ui.Pane` (a piece of chrome answering one
     node, invoked per request in a page or layout region and once inside a
     composite, whose regions withhold `request`, so what reads it goes in a
@@ -6177,10 +6192,22 @@ Where to start:
     `Ui.TabBarNavigation`) and `Ui.NavigationColumn` (`navigation`, `state?`, a
     column that folds to a rail of icons inside an aside). A `navigation` is
     `{ items }` — `{ type: page, page: !ref … }`, `{ type: link, text, to }`,
-    groups — naming pages by `!ref`, never by path, never derived. Every page a
-    navigation entry, an address or a `Ui.OpenPage` names must be listed in
-    `pages` (`UI_PAGE_UNROUTED`). `notFound:` is the nodes drawn for an unknown
-    path inside the layout. A page's content is `full` width unless the page's own
+    groups, and `{ type: menu, text, router: !ref … }`, which draws the
+    `navigation` of another router (a library's feature brings its own menu) —
+    naming pages and routers by `!ref`, never by path, never derived. A page is
+    served exactly when a router the application reaches holds it; a link never
+    publishes one. A link, a navigation entry or a `Ui.OpenPage` naming a page no
+    router holds is `UI_PAGE_UNROUTED`, one naming an unmounted router
+    `UI_ROUTER_UNMOUNTED`, and a menu naming a `Ui.PageRouter` with no
+    `navigation` `UI_ROUTER_NAVIGATION_MISSING`. A page something links to is
+    written in its router with a `metadata.name`, and `!ref <name>` at the link;
+    one nothing links to is written without a name. Link a feature's own pages
+    by `!ref`, its front page included, never by the router's name or a literal
+    `href`, which takes no mount prefix.
+    `notFound:` names a `Ui.Page` standing in one of the routers, drawn with its
+    layouts at any unknown address (status 404). A feature of several pages is a
+    kind `extends: Ui.Router` whose body `invoke:`s a named `Ui.PageRouter`.
+    `kind: Ui.Router` itself is `ABSTRACT_KIND_INSTANTIATED`. A page's content is `full` width unless the page's own
     `width: contained` (the look's centred measure, the `width.page` design
     token, inset by `space.page`) or the App's `defaults: { elements: { page: {
     width: contained } } }` says otherwise: write `contained` on a page of

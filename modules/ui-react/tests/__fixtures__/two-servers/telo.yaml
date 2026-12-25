@@ -13,12 +13,14 @@ kind: UiReact.App
 metadata: { name: admin }
 title: Two servers
 theme: !ref UiReact.defaultTheme
-pages:
-  - kind: Ui.Page
-    path: /
-    title: Home
-    children:
-      - { type: text, text: Served twice }
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /
+      title: Home
+      children:
+        - { type: text, text: Served twice }
 ---
 kind: Http.Server
 metadata: { name: first }

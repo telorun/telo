@@ -4,16 +4,18 @@ import {
   type CelSegment,
   type LoadedGraph,
   type LoadedModule,
+  type ManifestAnalysis,
 } from "@telorun/analyzer";
 import type { DefinitionResult } from "../types.js";
 import {
   locateImport,
   locateModuleDocKey,
   locateResource,
-  moduleFiles,
+  type ReadingSite,
 } from "./manifest-navigation.js";
 import { resolveExportedResource } from "./resolve-export-chain.js";
 import { chainAt, type ChainPart } from "../cel-chain.js";
+import type { WrittenFile } from "../written-declarations.js";
 
 /** Root CEL scopes whose members are declared as a block on the module doc, so
  *  `variables.port` navigates to `variables:` and then to its `port:` entry. */
@@ -28,17 +30,19 @@ function resolveResourceChain(
   currentModule: LoadedModule,
   parts: ChainPart[],
   index: number,
+  from: ReadingSite,
+  analysis: ManifestAnalysis | undefined,
 ): DefinitionResult | undefined {
   if (index === 0) return undefined;
   const first = parts[1].name;
 
-  const local = locateResource(moduleFiles(currentModule), first);
+  const local = locateResource(graph, currentModule, first, analysis, from);
   if (local) return index === 1 ? local : undefined;
 
   const edge = graph.importEdges.get(currentModule.owner.source)?.get(first);
   if (!edge) return undefined;
   if (index === 1) return locateImport(currentModule, first);
-  if (index === 2) return resolveExportedResource(graph, edge.targetSource, parts[2].name);
+  if (index === 2) return resolveExportedResource(graph, edge.targetSource, parts[2].name, analysis);
   return undefined;
 }
 
@@ -71,6 +75,8 @@ export function resolveCelTarget(
   currentModule: LoadedModule,
   segment: CelSegment,
   offset: number,
+  file: WrittenFile,
+  analysis?: ManifestAnalysis,
   resolvers?: CelTargetResolvers,
 ): DefinitionResult | undefined {
   let ast: CelNode;
@@ -91,7 +97,7 @@ export function resolveCelTarget(
     if (index === 1) return locateModuleDocKey(currentModule, `${root}.${parts[1].name}`);
     return undefined;
   }
-  if (root === "resources") return resolveResourceChain(graph, currentModule, parts, index);
+  if (root === "resources") return resolveResourceChain(graph, currentModule, parts, index, { file, offset }, analysis);
   // `steps.<name>` navigates to the step; `steps` itself and `.result` do not —
   // the first names no one step, the second is the contract's output, which is
   // declared by the invoked target rather than at the read site.

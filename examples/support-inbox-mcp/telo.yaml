@@ -239,62 +239,63 @@ kind: Telo.JsonSchema
 metadata: { name: Closed }
 schema: { type: object, required: [closed], properties: { closed: { type: boolean } } }
 ---
-kind: Ui.Page
-metadata: { name: inboxPage }
-path: /
-width: contained
-title: Inbox
-children:
-  - { type: text, text: Support tickets, style: title }
-  - type: query
-    query:
-      kind: Ui.Query
-      model: !ref Inbox
-      reloadOn: [focus]
-      url: /api/tickets/inbox
-    content:
-      - type: list
-        rows: !cel "data.tickets"
-        columns:
-          - header: "#"
-            value: !cel "row.id"
-          - header: Subject
-            value: !cel "row.subject"
-          - header: Details
-            value: !cel "row.body"
-          - header: Status
-            value: !cel "row.status"
-        rowActions:
-          - mutation:
-              kind: Ui.Mutation
-              inputModel: !ref TicketId
-              outputModel: !ref Closed
-              url: { path: "/api/tickets/{id}/close", pathParams: { id: !cel "input.id" } }
-              invalidates: [/api/tickets/inbox]
-            inputs:
-              id: !cel "row.id"
-            label: Close
-            result: { type: badge, style: success, text: Closed }
-            confirm: Close this ticket?
-            enabled:
-              condition: !cel "row.status == 'open'"
-              message: Already closed.
----
 kind: UiReact.App
 metadata: { name: ui }
 title: Support inbox
 theme: !ref UiReact.defaultTheme
-pages: [!ref inboxPage]
-layout:
-  kind: Ui.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Ui.Navbar
-        title: Support inbox
-        navigation:
-          items:
-            - { type: page, page: !ref inboxPage }
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      - type: pane
+        ref:
+          kind: Ui.Navbar
+          title: Support inbox
+          navigation:
+            items:
+              - { type: page, page: !ref inboxPage }
+  pages:
+    - kind: Ui.Page
+      metadata: { name: inboxPage }
+      path: /
+      width: contained
+      title: Inbox
+      children:
+        - { type: text, text: Support tickets, style: title }
+        - type: query
+          query:
+            kind: Ui.Query
+            model: !ref Inbox
+            reloadOn: [focus]
+            url: /api/tickets/inbox
+          content:
+            - type: list
+              rows: !cel "data.tickets"
+              columns:
+                - header: "#"
+                  value: !cel "row.id"
+                - header: Subject
+                  value: !cel "row.subject"
+                - header: Details
+                  value: !cel "row.body"
+                - header: Status
+                  value: !cel "row.status"
+              rowActions:
+                - mutation:
+                    kind: Ui.Mutation
+                    inputModel: !ref TicketId
+                    outputModel: !ref Closed
+                    url: { path: "/api/tickets/{id}/close", pathParams: { id: !cel "input.id" } }
+                    invalidates: [/api/tickets/inbox]
+                  inputs:
+                    id: !cel "row.id"
+                  label: Close
+                  result: { type: badge, style: success, text: Closed }
+                  confirm: Close this ticket?
+                  enabled:
+                    condition: !cel "row.status == 'open'"
+                    message: Already closed.
 ---
 kind: Telo.OpenUrl
 metadata: { name: openUi }

@@ -12,6 +12,7 @@ import {
   type DefResolver,
 } from "./extends-resolution.js";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
+import { isNamedInline, writtenInlineName } from "./generated-name.js";
 import { isJudgedDeclaration, JUDGED_DECLARATION_STAMP } from "./judged-declaration.js";
 import {
   stampLabel,
@@ -40,6 +41,9 @@ import {
   type DeclaredScope,
   type OutsideScope,
 } from "./scope-declarations.js";
+import { declareWrittenInside } from "./declared-place.js";
+import { scopeAddress, type ScopeSite } from "./scope-address.js";
+import { declarationAddress, declareInScope } from "./scope-members.js";
 import { moduleIdentityOfDocument } from "./module-identity.js";
 import { forEachStep, stepBodiesOf } from "./step-bodies.js";
 import { readStepSlot } from "./step-slot.js";
@@ -132,6 +136,9 @@ interface Declaration extends Provenance {
    *  `x-telo-scope` array holding it. What it declares inline joins the same set
    *  unless the slot lies in a region of a scope it declares itself. */
   home: unknown[] | undefined;
+  /** The scope that array is. Set with no array where a carved place stands
+   *  for it ({@link DeclaredScope.carved}). */
+  createdIn?: ScopeSite;
   /** Scopes it is lexically inside and not created in — see {@link OutsideScope}.
    *  Whatever it declares inline is created where it is, so inherits them. */
   outside: OutsideScope[];
@@ -144,6 +151,17 @@ interface Declaration extends Provenance {
   bodyOf?: BodyPlace;
   /** Where it holds, over classes — absent wherever its holder holds. */
   presence?: unknown;
+}
+
+/** The set a declaration is placed in: {@link Declaration.home} and
+ *  {@link Declaration.createdIn}. */
+type Placement = Pick<Declaration, "home" | "createdIn">;
+
+/** `scope`, declared by `holder`, as the set a declaration is placed in. */
+function placementIn(holder: Declaration, scope: DeclaredScope): Placement {
+  const { createdIn, manifest } = holder;
+  const address = createdIn ? scopeAddress(createdIn, manifest.metadata.name) : declarationAddress(manifest)!;
+  return { home: scope.carved ? undefined : scope.declarations, createdIn: { holder: address, field: scope.path } };
 }
 
 interface BodyPlace {
@@ -171,7 +189,7 @@ interface Origin {
   /** Set on a step's dispatch target, whose identity is its path-derived name
    *  alone — see `inlineStepTargetName`. */
   stepTarget?: true;
-  /** Set on a step's dispatch target whose name the author wrote; every other
+  /** Set on a declaration whose name the author wrote; every other
    *  extraction's name is generated, so no message lists it and no expression
    *  reads it. */
   named?: true;
@@ -406,20 +424,34 @@ function normalizeAll<C>(
     });
   }
 
+  /** The names each scope array declares, shared by every record of it: a
+   *  declaration drawn into it later joins the ones recorded already. */
+  const scopeNames = new WeakMap<readonly unknown[], string[]>();
+  const namesIn = (scope: DeclaredScope): string[] => {
+    let names = scopeNames.get(scope.declarations);
+    if (!names) scopeNames.set(scope.declarations, (names = scopeMembers(scope).map((member) => member.metadata.name)));
+    return names;
+  };
+
   const place = (
     manifest: ResourceManifest,
     written: WrittenPlace,
     labelling: Labelling,
-    into: unknown[] | undefined,
+    { home: into, createdIn }: Placement,
     module?: string,
     inBody?: true,
     held?: unknown,
     bodyOf?: BodyPlace,
   ) => {
-    if (into) into.push(manifest);
+    declareWrittenInside(manifest, written.root, written.path);
+    if (into) {
+      into.push(manifest);
+      if (isNamedInline(manifest)) scopeNames.get(into)?.push(manifest.metadata.name as string);
+    }
     else {
       result.push(manifest);
       roots?.set(manifest, written.root);
+      declareInScope(manifest, createdIn);
     }
     if (classes && held !== undefined && held !== classes.always) presence.set(manifest, held as C);
     queue.push({
@@ -427,6 +459,7 @@ function normalizeAll<C>(
       written,
       labelling,
       home: into,
+      ...(createdIn ? { createdIn } : {}),
       outside: outsideScopesOf(manifest),
       ...(inBody ? { inBody } : {}),
       ...(bodyOf ? { bodyOf } : {}),
@@ -437,7 +470,7 @@ function normalizeAll<C>(
 
   for (let i = 0; i < queue.length; i++) {
     const current = queue[i];
-    const { manifest: resource, home, outside } = current;
+    const { manifest: resource, outside } = current;
     // The registry reads a kind's alias table off `metadata.module`; a nested
     // declaration is looked up through a view carrying its holder's.
     const view =
@@ -466,17 +499,19 @@ function normalizeAll<C>(
     // queues itself, and must not be walked twice. A member is created inside
     // this resource's scope, which is itself created where this resource is.
     for (const scope of scopes) {
+      const placement = placementIn(current, scope);
       for (const member of scopeMembers(scope)) {
         const written = {
           root: current.written.root,
           path: joinPath(current.written.path, `${scope.path}[${scope.declarations.indexOf(member)}]`),
         };
         const labelling = { label: stampLabel(member), at: written.path };
-        if (member.kind !== "Telo.Import") {
+        declareWrittenInside(member, written.root, written.path);
+        if (member.kind !== "Telo.Import" && !isDrawnOutMember(member)) {
           const fields = judge(member, written, labelling);
           if (fields.length > 0) member.metadata = withoutStamps(member.metadata, fields) as NamedManifest["metadata"];
         }
-        queue.push({ manifest: member, written, labelling, home: scope.declarations, outside, ...inherit, ...(current.presence !== undefined ? { presence: current.presence } : {}) });
+        queue.push({ manifest: member, written, labelling, ...placement, outside, ...inherit, ...(current.presence !== undefined ? { presence: current.presence } : {}) });
       }
     }
     const outsideAt = (slotKeys: readonly (string | number)[], createdIn?: DeclaredScope): OutsideScope[] => [
@@ -487,7 +522,7 @@ function normalizeAll<C>(
           ownerKind: resource.kind,
           ownerName: parentName,
           field: scope.path,
-          names: scopeMembers(scope).map((member) => member.metadata.name),
+          names: namesIn(scope),
         }))
         .filter((scope) => scope.names.length > 0),
     ];
@@ -547,7 +582,7 @@ function normalizeAll<C>(
       );
       if (!manifest) continue;
       extractedAt.push(site.keys);
-      place(manifest, written, current.labelling, scope?.declarations ?? home, parentModule, current.inBody, undefined, bodyPlaceBeneath(current.bodyOf, site.keys));
+      place(manifest, written, current.labelling, scope ? placementIn(current, scope) : current, parentModule, current.inBody, undefined, bodyPlaceBeneath(current.bodyOf, site.keys));
     }
 
     // The root Application's `targets:` inline invoke steps are step targets too.
@@ -559,7 +594,7 @@ function normalizeAll<C>(
         ? { label: stampLabel(m), at: written.path }
         : current.labelling;
       judge(inline, written, labelling);
-      place(m, written, labelling, home, parentModule, current.inBody, current.presence);
+      place(m, written, labelling, current, parentModule, current.inBody, current.presence);
     });
   }
 
@@ -582,7 +617,7 @@ function normalizeAll<C>(
     ops: ClassCuts<C>,
     cutAt: { keys: readonly (string | number)[]; condition: C }[],
   ): void {
-    const { manifest: resource, home } = current;
+    const { manifest: resource } = current;
     // A site below one drawn out belongs to that declaration where it is.
     let under = ops.always;
     for (const at of cutAt) {
@@ -629,7 +664,7 @@ function normalizeAll<C>(
       else cuts.push({ holder: site.holder!, key: site.key!, condition, value: drawn.reference });
       drawnOut = drawnOut === undefined ? condition : ops.or(drawnOut, condition);
       const where = only ? held : ops.and(held, condition);
-      place(drawn.manifest, written, current.labelling, scope?.declarations ?? home, parentModule, current.inBody, where, bodyPlaceBeneath(current.bodyOf, site.keys));
+      place(drawn.manifest, written, current.labelling, scope ? placementIn(current, scope) : current, parentModule, current.inBody, where, bodyPlaceBeneath(current.bodyOf, site.keys));
     }
     if (drawnOut !== undefined) cutAt.push({ keys: site.keys, condition: only ? ops.always : drawnOut });
   }
@@ -641,6 +676,13 @@ function valueOutcomeAt(site: ReachSite, registry: DefinitionRegistry): ValueBra
   return site.data !== null && typeof site.data === "object" && !isTaggedSentinel(site.data)
     ? isValueAtSlot(site.data, site.refs, registry)
     : undefined;
+}
+
+/** Whether a scope list holds `member` because it was drawn out of a slot
+ *  beneath the scope's holder, its stamps the analysis's own. */
+function isDrawnOutMember(member: ResourceManifest): boolean {
+  const origin = (member.metadata as { xTeloOrigin?: Partial<Origin> } | undefined)?.xTeloOrigin;
+  return origin?.named === true && origin.parentName === undefined;
 }
 
 /** What one way of deciding a site's reference items writes there. */
@@ -755,11 +797,8 @@ function extractStepTargets(
       const stepName = typeof step.name === "string" ? step.name : unnamedStep?.(stepPath);
       if (stepName === undefined) return;
       const inline = target as Record<string, unknown>;
-      const declared = (inline.metadata as { name?: unknown } | undefined)?.name;
-      const name =
-        typeof declared === "string"
-          ? declared
-          : inlineStepTargetName(owner, [root, ...stepPathSegments(stepPath).slice(1)], stepName);
+      const declared = declaredInlineName(inline, inherit);
+      const name = declared ?? inlineStepTargetName(owner, [root, ...stepPathSegments(stepPath).slice(1)], stepName);
       step[body.invokeField] = resolvedReference(inline.kind as string, name);
       emit(
         buildManifest(
@@ -770,7 +809,7 @@ function extractStepTargets(
             parentName: resource.metadata.name,
             pathFromParent: `${stepPath}.${body.invokeField}`,
             stepTarget: true,
-            ...(typeof declared === "string" ? { named: true as const } : {}),
+            ...(declared !== undefined ? { named: true as const } : {}),
             ...(outsideScopes.length > 0 ? { outsideScopes } : {}),
           },
           inherit,
@@ -835,10 +874,17 @@ function stepPathSegments(path: string): string[] {
   return path.split(/[.[\]]/).filter((segment) => segment.length > 0);
 }
 
+/** The name an inline declaration declares: the one its author wrote, but for
+ *  one of a judged declaration, which registers nothing — it goes by its place
+ *  alone, so no two collide and none stands for a declaration of the module. */
+function declaredInlineName(inline: Record<string, unknown>, holder: Provenance): string | undefined {
+  return holder.judged ? undefined : writtenInlineName(inline);
+}
+
 /**
  * Extracts the inline declaration a reference site holds, replacing it in place
  * with a resolved reference to it. The name follows the site: each key, and each array
- * item's own `name` (its index when it has none).
+ * item's own `name` (its index when it has none) — in a judged declaration, its place.
  */
 function extractInlineAt(
   resource: ResourceManifest,
@@ -882,7 +928,9 @@ function inlineManifestAt(
       nameParts.push(key);
     }
   }
-  const name = givenName ?? sanitizeName([parentName, ...nameParts].join("_"));
+  const written = givenName === undefined ? declaredInlineName(inline, inherit) : undefined;
+  const generated = () => (inherit.judged ? joinConcretePath(parentName, site.path) : sanitizeName([parentName, ...nameParts].join("_")));
+  const name = givenName ?? written ?? generated();
   return {
     reference: resolvedReference(inline.kind, name),
     manifest: buildManifest(
@@ -893,6 +941,7 @@ function inlineManifestAt(
         parentName,
         pathFromParent: site.path,
         keysFromParent: [...site.keys],
+        ...(written !== undefined ? { named: true as const } : {}),
         ...(outsideScopes.length > 0 ? { outsideScopes } : {}),
       },
       inherit,

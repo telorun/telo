@@ -166,51 +166,50 @@ kind: AlertRulesUi.Api
 metadata: { name: rulesApi }
 ruler: !ref ruler
 ---
-kind: Ui.Page
-metadata: { name: metricsPage }
-path: /metrics
-title: Metrics
-query: { from: { type: string, format: date-time }, to: { type: string, format: date-time } }
-children:
-  - { type: composite, ref: { kind: MetricsUi.Explorer, basePath: /api/metrics } }
----
-kind: Ui.Page
-metadata: { name: alertsPage }
-path: /alerts
-title: Alerts
-children:
-  - { type: composite, ref: { kind: AlertingUi.Admin, basePath: /api/alerting } }
----
-kind: Ui.Page
-metadata: { name: rulesPage }
-path: /rules
-title: Rules
-children:
-  - type: composite
-    ref:
-      kind: AlertRulesUi.Admin
-      api: !ref rulesApi
-      basePath: /api/rules
-      sources:
-        metrics: { fields: [{ kind: MetricsUi.ExpressionField, property: expr, basePath: /api/metrics }] }
----
 kind: UiReact.App
 metadata: { name: ui }
 title: Monitoring
 theme: !ref UiReact.defaultTheme
-pages: [!ref alertsPage, !ref metricsPage, !ref rulesPage]
-layout:
-  kind: Ui.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Ui.Navbar
-        title: Monitoring
-        navigation:
-          items:
-            - { type: page, page: !ref alertsPage }
-            - { type: page, page: !ref metricsPage }
-            - { type: page, page: !ref rulesPage }
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      - type: pane
+        ref:
+          kind: Ui.Navbar
+          title: Monitoring
+          navigation:
+            items:
+              - { type: page, page: !ref alertsPage }
+              - { type: page, page: !ref metricsPage }
+              - { type: page, page: !ref rulesPage }
+  pages:
+    - kind: Ui.Page
+      metadata: { name: alertsPage }
+      path: /alerts
+      title: Alerts
+      children:
+        - { type: composite, ref: { kind: AlertingUi.Admin, basePath: /api/alerting } }
+    - kind: Ui.Page
+      metadata: { name: metricsPage }
+      path: /metrics
+      title: Metrics
+      query: { from: { type: string, format: date-time }, to: { type: string, format: date-time } }
+      children:
+        - { type: composite, ref: { kind: MetricsUi.Explorer, basePath: /api/metrics } }
+    - kind: Ui.Page
+      metadata: { name: rulesPage }
+      path: /rules
+      title: Rules
+      children:
+        - type: composite
+          ref:
+            kind: AlertRulesUi.Admin
+            api: !ref rulesApi
+            basePath: /api/rules
+            sources:
+              metrics: { fields: [{ kind: MetricsUi.ExpressionField, property: expr, basePath: /api/metrics }] }
 ---
 kind: Http.Server
 metadata: { name: server }

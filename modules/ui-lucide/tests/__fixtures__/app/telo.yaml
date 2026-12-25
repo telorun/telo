@@ -11,26 +11,27 @@ ports: { http: { env: PORT, default: 0, protocol: http } }
 targets:
   - !ref server
 ---
-kind: Ui.Page
-metadata: { name: home }
-path: /
-title: Home
-children: []
----
 kind: UiReact.App
 metadata: { name: admin }
 title: Icons
 theme: !ref UiReact.defaultTheme
-pages: [!ref home]
-layout:
-  kind: Ui.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Ui.Navbar
-        navigation:
-          items:
-            - { type: page, page: !ref home, icon: { kind: UiLucide.Icon, name: house } }
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      - type: pane
+        ref:
+          kind: Ui.Navbar
+          navigation:
+            items:
+              - { type: page, page: !ref home, icon: { kind: UiLucide.Icon, name: house } }
+  pages:
+    - kind: Ui.Page
+      metadata: { name: home }
+      path: /
+      title: Home
+      children: []
 ---
 kind: Http.Server
 metadata: { name: server }

@@ -63,7 +63,8 @@ name: itemized
 board: !ref appBoard
 items:
   - kind: Acme.Item
+    metadata: { name: firstItem }
     name: a
     condition: !cel "sample.valu > 1"
     nested: { kind: Acme.Item, name: deep, summary: !cel "sample" }
-  - { kind: Acme.Item, name: a }
+  - { kind: Acme.Item, metadata: { name: secondItem }, name: a }

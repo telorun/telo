@@ -59,13 +59,15 @@ kind: UiReact.App
 metadata: { name: app }
 title: Locations
 theme: !ref UiReact.defaultTheme
-layout:
-  kind: Ui.PageLayout
-  footer: [{ type: text, text: Footer, visible: !cel "locale.lang != 'xx'" }]
-pages:
-  - !ref home
-  - !ref partialPage
-  - !ref columnsPage
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    footer: [{ type: text, text: Footer, visible: !cel "locale.lang != 'xx'" }]
+  pages:
+    - !ref home
+    - !ref partialPage
+    - !ref columnsPage
 ---
 kind: Http.Server
 metadata: { name: server }

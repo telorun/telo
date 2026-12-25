@@ -21,21 +21,23 @@ kind: UiReact.App
 metadata: { name: admin }
 title: Navigation placements
 theme: !ref UiReact.defaultTheme
-pages:
-  - !ref home
-layout:
-  kind: Ui.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Ui.Navbar
-        title: Placements
-        navigation:
-          items:
-            - type: page
-              page: !ref home
-              icon: { kind: Ui.FileIcon, file: !module-path ./glyph.svg }
-        placement: { kind: Ui.HeaderNavigation, compact: { kind: Lib.ThreeTabs } }
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      - type: pane
+        ref:
+          kind: Ui.Navbar
+          title: Placements
+          navigation:
+            items:
+              - type: page
+                page: !ref home
+                icon: { kind: Ui.FileIcon, file: !module-path ./glyph.svg }
+          placement: { kind: Ui.HeaderNavigation, compact: { kind: Lib.ThreeTabs } }
+  pages:
+    - !ref home
 ---
 kind: Http.Server
 metadata: { name: server }

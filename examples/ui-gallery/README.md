@@ -385,7 +385,7 @@ The faces in `fonts/` are Inter 4.1 by Rasmus Andersson
 
 ## Change it
 
-- Add a page: a `Ui.View` and a `Ui.Page` in `pages/`, listed in `telo.yaml`; it appears under all four mounts.
+- Add a page: a `Ui.View` and a `Ui.Page` in `pages/`, listed in each application's router in `telo.yaml`; it appears under all four mounts.
 - Add a fifteenth language by writing another `Telo.TextTranslations` file in `translations/` and listing it.
 - Change a token in the `/brand` mount's token set and watch every part restyle.
 - Edit `showcase.css` and see the `/` and `/sidebar` mounts follow.

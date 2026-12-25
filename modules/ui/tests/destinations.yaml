@@ -69,17 +69,17 @@ steps:
         - type: navigate
           href: { path: { value: /docs }, pathParams: {}, queryParams: {} }
         - type: navigate
-          href: { path: { value: "/posts/{id}" }, pathParams: { id: { value: hello } }, queryParams: {} }
+          href: { path: { declaration: !cel "steps.links.result.node.children[1].to.href.path.declaration", name: Ui.Page/postPage, of: page }, pathParams: { id: { value: hello } }, queryParams: {} }
         - type: openPage
-          href: { path: { value: "/posts/{id}" }, pathParams: { id: { value: hello } }, queryParams: {} }
+          href: { path: { declaration: !cel "steps.links.result.node.children[2].to.href.path.declaration", name: Ui.Page/postPage, of: page }, pathParams: { id: { value: hello } }, queryParams: {} }
           surface: { type: dialog, size: null, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
           keepsSurface: true
         - type: openPage
-          href: { path: { value: "/posts/{id}" }, pathParams: { id: { value: hello } }, queryParams: {} }
+          href: { path: { declaration: !cel "steps.links.result.node.children[3].to.href.path.declaration", name: Ui.Page/postPage, of: page }, pathParams: { id: { value: hello } }, queryParams: {} }
           surface: { type: dialog, size: null, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
           keepsSurface: false
         - type: openPage
-          href: { path: { value: "/posts/{id}" }, pathParams: { id: { value: hello } }, queryParams: { from: { value: list } } }
+          href: { path: { declaration: !cel "steps.links.result.node.children[4].to.href.path.declaration", name: Ui.Page/postPage, of: page }, pathParams: { id: { value: hello } }, queryParams: { from: { value: list } } }
           surface:
             type: drawer
             side: null
@@ -96,6 +96,6 @@ steps:
       actual: !cel "steps.publish.result.node.onSuccess"
       expected:
         - type: openPage
-          href: { path: { value: "/posts/{id}" }, pathParams: { id: { expression: result.id, chain: { root: result, path: [id] } } }, queryParams: {} }
+          href: { path: { declaration: !cel "steps.publish.result.node.onSuccess[0].href.path.declaration", name: Ui.Page/postPage, of: page }, pathParams: { id: { expression: result.id, chain: { root: result, path: [id] } } }, queryParams: {} }
           surface: { type: dialog, size: null, modal: true, dismiss: { escape: true, outside: true, closeButton: true } }
           keepsSurface: true

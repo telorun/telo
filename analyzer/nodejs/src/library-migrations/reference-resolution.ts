@@ -12,6 +12,7 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { isExpansionSentinel } from "@telorun/templating";
 import type { DefinitionRegistry } from "../definition-registry.js";
 import type { NamedShapeLookup } from "../eval-paths.js";
+import { writtenInlineName } from "../generated-name.js";
 import { isKindDocument } from "../kind-declaration.js";
 import { filesOf, moduleNameOf } from "../loaded-kind-scope.js";
 import type { LoadedFile, LoadedModule } from "../loaded-types.js";
@@ -52,6 +53,15 @@ export interface ResolvedModuleReference {
   /** The name the `!ref` is written with. */
   readonly name: string;
   readonly target: ReferenceTarget | undefined;
+  /** The named inline declaration it means where no declaration of its own has the name. */
+  readonly inline?: InlineTarget;
+}
+
+/** A declaration its author named, written inside another of the module. */
+export interface InlineTarget {
+  readonly file: LoadedFile;
+  readonly document: number;
+  readonly path: readonly (string | number)[];
 }
 
 /** The synthetic scope a template body's entries are: every position of its
@@ -81,6 +91,7 @@ export function resolveModuleReferences(mod: LoadedModule, source: ReferenceReac
   const reading: DeclarationReading<ReferenceTarget> = { nameOf: (d) => d.name, moduleOf: () => moduleName };
   const names = new ScopedNameResolver(topLevel, reading);
   const out: ResolvedModuleReference[] = [];
+  const inlines = new Map<string, InlineTarget>();
 
   const scopesOf = (obj: Record<string, unknown>): readonly DeclaredScope[] => {
     if (isKindDocument(obj)) return [templateScope(obj as ResourceManifest)];
@@ -128,6 +139,8 @@ export function resolveModuleReferences(mod: LoadedModule, source: ReferenceReac
     const obj = value as Record<string, unknown>;
     if (typeof obj.kind === "string" && (holder || path.length === 0)) {
       const doc = path.length === 0;
+      const inlineName = doc ? undefined : writtenInlineName(obj);
+      if (inlineName !== undefined && !inlines.has(inlineName)) inlines.set(inlineName, { file, document, path });
       const name = (obj.metadata as { name?: unknown } | undefined)?.name;
       const address = doc
         ? scopeAddress(moduleName, typeof name === "string" ? name : `${file.source}#${document}`)
@@ -149,5 +162,8 @@ export function resolveModuleReferences(mod: LoadedModule, source: ReferenceReac
       walk(file, document, doc, [], undefined, []);
     });
   }
-  return out;
+  return out.map((reference) => {
+    const inline = reference.target ? undefined : inlines.get(reference.name);
+    return inline ? { ...reference, inline } : reference;
+  });
 }

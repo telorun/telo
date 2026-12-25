@@ -212,18 +212,165 @@ mounts:
       kind: UiReact.App
       title: Expense approvals
       theme: !ref UiReact.defaultTheme
-      pages: [!ref controlRoomPage, !ref newExpensePage]
-      layout:
-        kind: Ui.PageLayout
-        header:
-          - type: pane
-            ref:
-              kind: Ui.Navbar
-              title: Expense approvals
-              navigation:
-                items:
-                  - { type: page, page: !ref controlRoomPage }
-                  - { type: page, page: !ref newExpensePage }
+      router:
+        kind: Ui.PageRouter
+        layout:
+          kind: Ui.PageLayout
+          header:
+            - type: pane
+              ref:
+                kind: Ui.Navbar
+                title: Expense approvals
+                navigation:
+                  items:
+                    - { type: page, page: !ref controlRoomPage }
+                    - { type: page, page: !ref newExpensePage }
+        pages:
+        - kind: Ui.Page
+          metadata: { name: controlRoomPage }
+          path: /
+          title: Control room
+          width: contained
+          children:
+            - { type: text, text: Expense runs, style: title }
+            - { type: text, text: "A large expense parks on its approval and holds nothing while it waits. After a restart, 'from the record' counts the steps a run did not run again.", style: muted }
+            - type: query
+              query:
+                kind: Ui.Query
+                model:
+                  kind: Telo.JsonSchema
+                  schema:
+                    type: object
+                    required: [expenses]
+                    properties:
+                      expenses:
+                        type: array
+                        items:
+                          type: object
+                          required: [run, employee, amountCents, reason, status, token, steps, fromRecord]
+                          properties:
+                            run: { type: string }
+                            employee: { type: string, title: Employee }
+                            amountCents: { type: integer, title: Cents }
+                            reason: { type: string }
+                            status: { type: string, title: Status }
+                            token: { type: string }
+                            steps: { type: string, title: Steps }
+                            fromRecord: { type: integer, title: From the record }
+                reloadOn: [focus]
+                reloadEvery: 5s
+                url: /api/expenses
+              content:
+                - type: list
+                  rows: !cel "data.expenses"
+                  columns:
+                    - header: Expense
+                      value: !cel "row.employee + ': ' + row.reason"
+                    - header: Cents
+                      value: !cel "string(row.amountCents)"
+                    - header: Status
+                      value: !cel "row.status"
+                    - header: Steps
+                      value: !cel "row.steps"
+                    - header: From the record
+                      value: !cel "string(row.fromRecord)"
+                  rowActions:
+                    # Offered on a run's row only while it is parked on the wait.
+                    - mutation:
+                        kind: Ui.Mutation
+                        inputModel:
+                          kind: Telo.JsonSchema
+                          schema:
+                            type: object
+                            required: [token]
+                            additionalProperties: false
+                            properties:
+                              token: { type: string }
+                              approvedBy: { type: string, title: Approved by }
+                              note: { type: string, title: Note }
+                        outputModel:
+                          kind: Telo.JsonSchema
+                          schema: { type: object, required: [delivered], properties: { delivered: { type: boolean } } }
+                        url: /api/approvals
+                      inputs: { token: !cel "row.token", approvedBy: !cel "prompt.approvedBy", note: !cel "prompt.note" }
+                      label: Approve
+                      prompt:
+                        kind: Ui.Prompt
+                        model:
+                          kind: Telo.JsonSchema
+                          schema:
+                            type: object
+                            required: [approvedBy]
+                            properties:
+                              approvedBy: { type: string, title: Approved by }
+                              note: { type: string, title: Note }
+                      result:
+                        type: stack
+                        children:
+                          - { type: text, text: Approved. The run continues and pays., style: success, visible: !cel "result.delivered" }
+                          - { type: text, text: Nobody is waiting on this expense any more., style: warning, visible: !cel "!result.delivered" }
+                      enabled:
+                        condition: !cel "row.status == 'parked'"
+                        message: Waiting for the run to reach its approval step.
+            - { type: text, text: Payments made, style: title }
+            - type: query
+              query:
+                kind: Ui.Query
+                model:
+                  kind: Telo.JsonSchema
+                  schema:
+                    type: object
+                    required: [payments]
+                    properties:
+                      payments:
+                        type: array
+                        items:
+                          type: object
+                          required: [run, amountCents, paidAt]
+                          properties:
+                            run: { type: string, title: Expense }
+                            amountCents: { type: integer, title: Cents }
+                            paidAt: { type: string, title: Paid at }
+                reloadOn: [focus]
+                reloadEvery: 5s
+                url: /api/payments
+              content:
+                - type: list
+                  rows: !cel "data.payments"
+                  columns:
+                    - header: Expense
+                      value: !cel "row.run"
+                    - header: Cents
+                      value: !cel "string(row.amountCents)"
+                    - header: Paid at
+                      value: !cel "row.paidAt"
+        - kind: Ui.Page
+          metadata: { name: newExpensePage }
+          path: /new
+          title: New expense
+          width: contained
+          children:
+            - { type: text, text: Submit an expense, style: title }
+            - { type: text, text: "Under the threshold the rule approves it and it is paid at once; above it the run waits for a person.", style: muted }
+            - type: composite
+              ref:
+                kind: Ui.Form
+                model: !ref NewExpense
+                onSubmit:
+                  mutation:
+                    kind: Ui.Mutation
+                    inputModel: !ref NewExpense
+                    outputModel:
+                      kind: Telo.JsonSchema
+                      schema:
+                        type: object
+                        required: [runId, status, token]
+                        properties: { runId: { type: string }, status: { type: string }, token: { type: string } }
+                    url: /api/expenses
+                  inputs: { employee: !cel "values.employee", amountCents: !cel "values.amountCents", reason: !cel "values.reason" }
+                  label: Submit expense
+                onSuccess:
+                  - { kind: Ui.Navigate, href: { path: / } }
 ---
 kind: Http.Api
 metadata: { name: routes }
@@ -416,153 +563,6 @@ schema:
     employee: { type: string, title: Employee, minLength: 1 }
     amountCents: { type: integer, title: Amount (cents), minimum: 1 }
     reason: { type: string, title: Reason, minLength: 1 }
----
-kind: Ui.Page
-metadata: { name: controlRoomPage }
-path: /
-title: Control room
-width: contained
-children:
-  - { type: text, text: Expense runs, style: title }
-  - { type: text, text: "A large expense parks on its approval and holds nothing while it waits. After a restart, 'from the record' counts the steps a run did not run again.", style: muted }
-  - type: query
-    query:
-      kind: Ui.Query
-      model:
-        kind: Telo.JsonSchema
-        schema:
-          type: object
-          required: [expenses]
-          properties:
-            expenses:
-              type: array
-              items:
-                type: object
-                required: [run, employee, amountCents, reason, status, token, steps, fromRecord]
-                properties:
-                  run: { type: string }
-                  employee: { type: string, title: Employee }
-                  amountCents: { type: integer, title: Cents }
-                  reason: { type: string }
-                  status: { type: string, title: Status }
-                  token: { type: string }
-                  steps: { type: string, title: Steps }
-                  fromRecord: { type: integer, title: From the record }
-      reloadOn: [focus]
-      reloadEvery: 5s
-      url: /api/expenses
-    content:
-      - type: list
-        rows: !cel "data.expenses"
-        columns:
-          - header: Expense
-            value: !cel "row.employee + ': ' + row.reason"
-          - header: Cents
-            value: !cel "string(row.amountCents)"
-          - header: Status
-            value: !cel "row.status"
-          - header: Steps
-            value: !cel "row.steps"
-          - header: From the record
-            value: !cel "string(row.fromRecord)"
-        rowActions:
-          # Offered on a run's row only while it is parked on the wait.
-          - mutation:
-              kind: Ui.Mutation
-              inputModel:
-                kind: Telo.JsonSchema
-                schema:
-                  type: object
-                  required: [token]
-                  additionalProperties: false
-                  properties:
-                    token: { type: string }
-                    approvedBy: { type: string, title: Approved by }
-                    note: { type: string, title: Note }
-              outputModel:
-                kind: Telo.JsonSchema
-                schema: { type: object, required: [delivered], properties: { delivered: { type: boolean } } }
-              url: /api/approvals
-            inputs: { token: !cel "row.token", approvedBy: !cel "prompt.approvedBy", note: !cel "prompt.note" }
-            label: Approve
-            prompt:
-              kind: Ui.Prompt
-              model:
-                kind: Telo.JsonSchema
-                schema:
-                  type: object
-                  required: [approvedBy]
-                  properties:
-                    approvedBy: { type: string, title: Approved by }
-                    note: { type: string, title: Note }
-            result:
-              type: stack
-              children:
-                - { type: text, text: Approved. The run continues and pays., style: success, visible: !cel "result.delivered" }
-                - { type: text, text: Nobody is waiting on this expense any more., style: warning, visible: !cel "!result.delivered" }
-            enabled:
-              condition: !cel "row.status == 'parked'"
-              message: Waiting for the run to reach its approval step.
-  - { type: text, text: Payments made, style: title }
-  - type: query
-    query:
-      kind: Ui.Query
-      model:
-        kind: Telo.JsonSchema
-        schema:
-          type: object
-          required: [payments]
-          properties:
-            payments:
-              type: array
-              items:
-                type: object
-                required: [run, amountCents, paidAt]
-                properties:
-                  run: { type: string, title: Expense }
-                  amountCents: { type: integer, title: Cents }
-                  paidAt: { type: string, title: Paid at }
-      reloadOn: [focus]
-      reloadEvery: 5s
-      url: /api/payments
-    content:
-      - type: list
-        rows: !cel "data.payments"
-        columns:
-          - header: Expense
-            value: !cel "row.run"
-          - header: Cents
-            value: !cel "string(row.amountCents)"
-          - header: Paid at
-            value: !cel "row.paidAt"
----
-kind: Ui.Page
-metadata: { name: newExpensePage }
-path: /new
-title: New expense
-width: contained
-children:
-  - { type: text, text: Submit an expense, style: title }
-  - { type: text, text: "Under the threshold the rule approves it and it is paid at once; above it the run waits for a person.", style: muted }
-  - type: composite
-    ref:
-      kind: Ui.Form
-      model: !ref NewExpense
-      onSubmit:
-        mutation:
-          kind: Ui.Mutation
-          inputModel: !ref NewExpense
-          outputModel:
-            kind: Telo.JsonSchema
-            schema:
-              type: object
-              required: [runId, status, token]
-              properties: { runId: { type: string }, status: { type: string }, token: { type: string } }
-          url: /api/expenses
-        inputs: { employee: !cel "values.employee", amountCents: !cel "values.amountCents", reason: !cel "values.reason" }
-        label: Submit expense
-      onSuccess:
-        - { kind: Ui.Navigate, href: { path: / } }
 ---
 kind: Telo.OpenUrl
 metadata: { name: openUi }

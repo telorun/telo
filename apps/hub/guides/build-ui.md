@@ -15,8 +15,9 @@ Rules:
 Use `ui` when a person browses, filters, edits or runs an operation.
 
 The **application** imports `ui`, `ui-react` and `http-server`, mounts the
-renderer and owns the pages. A **library** for a domain's interface imports
-`ui` alone and exports composites (writing `invoke:`), never a renderer.
+renderer and owns the router. A **library** for a domain's interface imports
+`ui` alone and exports composites (writing `invoke:`) and, for a feature of
+several pages, a `Ui.Router` kind, never a renderer.
 
 ## The application
 
@@ -36,22 +37,23 @@ ports:
   http: { env: PORT, protocol: http, default: 8080 }
 targets: [!ref server]
 ---
-kind: Ui.Page
-metadata: { name: openWork }
-path: /
-title: Open work
-children:
-  - { type: text, text: Open work, style: title }
-  - { type: composite, ref: !ref taskTable }
----
 kind: UiReact.App
 metadata: { name: admin }
 title: Tasks
 theme: !ref UiReact.defaultTheme
-pages: [!ref openWork]
-layout:
-  kind: Ui.PageLayout
-  header: [{ type: pane, ref: { kind: Ui.Navbar, title: Tasks, navigation: { items: [{ type: page, page: !ref openWork }] } } }]
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header: [{ type: pane, ref: { kind: Ui.Navbar, title: Tasks, navigation: { items: [{ type: page, page: !ref openWork }] } } }]
+  pages:
+    - kind: Ui.Page
+      metadata: { name: openWork } # named: the navbar links it
+      path: /
+      title: Open work
+      children:
+        - { type: text, text: Open work, style: title }
+        - { type: composite, ref: !ref taskTable }
 ---
 kind: Http.Server
 metadata: { name: server }
@@ -62,21 +64,29 @@ mounts:
   - { path: /admin, mount: !ref admin }
 ```
 
-`UiReact.App` stays named; a one-use composite is inline.
+`UiReact.App` stays named; what is held once is inline.
 List a `Telo.OpenUrl` after the server in `targets:`, its `url` `!cel
 "resources.site != null ? resources.site.url : resources.server.status.localUrl"`,
 `site` an optional `Telo.PublicUrl` need (`parameters: { port: http }`).
 
-- `title` (the document title) and `theme` (`!ref UiReact.defaultTheme`, or
-  another) are required. `pages` (at least one) are `Ui.Page`s — `{ path,
-  title?, query?, width?, children }`, each path unique — inline, by `!ref`, or
-  `{ page, layout }`. A page's `title` draws no heading: put `{ type: text, text,
-  style: title }` (the one `h1`) first. A page named by an address, a navigation
-  entry or a `Ui.OpenPage` must be listed (`UI_PAGE_UNROUTED`).
-- `layout` is the `Ui.PageLayout` every page is drawn in (omitted: no chrome):
-  `{ width?, header?, aside?, footer? }`; a page's `{ page, layout: { kind:
-  Ui.PageLayout } }` has none. `notFound` is the nodes drawn for an unknown
-  path. Layout regions withhold `params`/`query`.
+- `title` (the document title), `theme` (`!ref UiReact.defaultTheme`, or
+  another) and `router` are required. A page is served exactly when a router
+  the app reaches holds it; a link never publishes one.
+- A `Ui.PageRouter` writes `pages`, `mounts` or both. `pages` are `Ui.Page`s
+  `{ path, title?, query?, width?, children }`, inline or by `!ref`, each path
+  relative to the router and unique. A page's `title` draws no heading: put `{
+  type: text, text, style: title }` (the one `h1`) first. A page something
+  links (navigation, address, `Ui.OpenPage`) gets a `metadata.name` and `!ref`;
+  one nothing links takes none. A link to a page no router holds is
+  `UI_PAGE_UNROUTED`.
+- `mounts: [{ path, router }]` place another router under a literal prefix, to
+  any depth; `/` adds nothing. `layout` is the `Ui.PageLayout` drawn around
+  everything in the router (omitted: no chrome): `{ width?, header?, aside?,
+  footer? }`, nested inside the layouts of the routers mounting it. Pages
+  sharing chrome stand in one router; a bare sign-in page sits in the root
+  router (no layout) beside a mount at `/` of the router with the chrome.
+  `notFound` names a page, drawn at any unknown path. Layout regions withhold
+  `params`/`query`.
 - A `pane` node `{ type: pane, ref }` places a `Ui.Pane` (chrome answering one
   node). `Ui.Navbar { title?, start?, end?, navigation, placement? }` is the
   header row (`placement`: `Ui.HeaderNavigation` default, `Ui.OverlayNavigation`,
@@ -87,8 +97,9 @@ List a `Telo.OpenUrl` after the server in `targets:`, its `url` `!cel
   navigation `page` entry cannot name such a page: reach it with a `to`.
 - `navigation: { items }` (required, never derived) names pages by `!ref`:
   `{ type: page, page, text? }`, `{ type: link, text, to }`,
-  `{ type: group, text, items }`, each with `when?` and `icon?` (`UiLucide.Icon`
-  or `Ui.FileIcon`).
+  `{ type: group, text, items }`, `{ type: menu, text, router }` (another
+  router's `navigation`), each with `when?` and `icon?` (`UiLucide.Icon` or
+  `Ui.FileIcon`).
 - Optional: `translations: { catalogs }` of `Telo.TextTranslations` serve texts
   in the negotiated `request.lang` (`Http.Server.preferredLanguages`); list `ui`'s `Ui.polishTranslations`, … to translate the
   renderer's English texts and a `Ui.Translations` (`messages:
@@ -141,11 +152,11 @@ under the mount; an `href` may also start `https://`, `http://` or `mailto:`.
 An `href` or request target is a string or `{ path, pathParams, queryParams }`:
 `path` a template whose `{name}` placeholders are whole segments
 (`/tasks/{id}`), filled from `pathParams`; an `href`'s `path` may be a `!ref` to
-a `Ui.Page`. `telo check` refuses an unbound or unused one.
+a `Ui.Page`, or a `Ui.Router` (its `/`). `telo check` refuses an unbound or unused one.
 
 **Where a press goes.** `to` holds a destination: `{ kind: Ui.Navigate, href }`
 moves to an address; `{ kind: Ui.OpenPage, page: !ref <page>, pathParams?,
-queryParams?, surface? }` opens a listed page over this one in any
+queryParams?, surface? }` opens a routed page over this one in any
 `Ui.Surface` (`Ui.Dialog` when omitted; `address: { name: post }` keeps it as
 `_telo.open.post`). `to` sits on `link`, menu items, `value`, `list` and table columns, relations,
 `Ui.CollectionOptions`, navigation `link` entries and `onSuccess`. A region —
@@ -161,8 +172,8 @@ values (`text`, `src`, `alt`, `markup`, `style`; never a `to`) may be `!cel` ove
 ## Shapes first
 
 Every listing, form, filter bar and action is drawn from a `Telo.JsonSchema`
-shape. Give routes and screen the same shapes: a rename is a `telo check` error. A property's `title` is its label and header;
-`type`, `format` and `enum` decide how it is entered.
+shape. Give routes and screen the same shapes: a rename is a `telo check` error.
+A property's `title` is its label; `type`, `format` and `enum` decide its entry.
 
 ```yaml
 kind: Telo.JsonSchema
@@ -281,16 +292,12 @@ content: { type: composite, ref: !ref taskList }
 (`from` the period's first day, `to` its last; omitted is open). A control holds
 an item by `name`.
 
-```yaml
-fields:
-  - { kind: Ui.DateRangeFilter, property: startedAt, presets: !ref periods, default: thisMonth, maximumLength: { unit: year, count: 1 }, weekNumbers: true }
-```
-
 `Ui.DateRangeFilter` sends `gte`/`lte` over a `date` and `gte`/`lt` over a
 `date-time`: the collection declares both pairs, and no plain `gte` / `lte` of
 that property joins it. A bar
 preset sets it with `{ property, value: thisMonth }`. A form's `Ui.DateRangeField`
-takes `presets`, `default`, `maximumLength`, `weekNumbers`.
+takes `presets`, `default`, `maximumLength: { unit, count }`, `weekNumbers`, as does
+`Ui.DateRangeFilter`.
 
 ## Forms and where they open — `Ui.Form` and surfaces
 
@@ -321,11 +328,11 @@ search: { property: name, operator: contains }
 `groups` keep fields together; `state: { key }` keeps values, shared by entries
 sharing the key.
 
-A record's screens are **pages**. The edit page reads the record in a `query`
-node and holds the form; `create` / `edit` open them:
+A record's screens are **pages** of the router. The edit page reads the record
+in a `query` node and holds the form; `create` / `edit` open them:
 
 ```yaml
-kind: Ui.Page
+kind: Ui.Page # in the router's pages
 metadata: { name: taskPage }
 path: /tasks/{id}
 children:
@@ -362,15 +369,7 @@ edit: { to: { kind: Ui.OpenPage, page: !ref taskPage, pathParams: { id: !cel "ro
 `Ui.Mutation` is a write and draws nothing: `inputModel`, `outputModel?`,
 `method` (`POST` default, `PUT`, `PATCH`, `DELETE`), `url` (an address over
 `input`), `invalidates?`. It is reached by URL only — no `!ref`
-to a handler. Give route and mutation the **same two `Telo.JsonSchema` shapes**:
-
-```yaml
-kind: Ui.Mutation
-metadata: { name: generate }
-inputModel: !ref ReportRequest
-outputModel: !ref ReportAnswer
-url: /api/reports
-```
+to a handler. Give route and mutation the **same two `Telo.JsonSchema` shapes** (`inputModel`, `outputModel`).
 
 The route answers the **mutation contract**: a 2xx with a JSON object valid
 against `outputModel` (read only when a `result` tree, effect or `invalidates`
@@ -409,8 +408,8 @@ rowActions:
 - `result:` is a node tree over `result` (typed from `outputModel`) and `input`,
   drawn where the call ran; `failure:` over `error` (`status`, `code`,
   `message`) and `input`, left out it shows code and message.
-- `onSuccess` lists effects (`Ui.Navigate`, `Ui.OpenPage`, `Ui.Toast`,
-  `Ui.Close`) over `result` and `input`; `onFailure` over `error` and `input`.
+- `onSuccess` lists effects (`Ui.Navigate`, `Ui.OpenPage`, `Ui.Toast`
+  `{ text, call? }` reporting an event, `Ui.Close`) over `result` and `input`; `onFailure` over `error` and `input`.
 
 ### Forms that write, and reads that follow them
 
@@ -432,17 +431,6 @@ input's top level.
 
 A `Ui.Query` or `Ui.Listing` with `form: !ref f` reads the form's settled valid
 record as `form` (`body: { period: !cel "form.period" }`).
-
-## Toasts
-
-A toast reports an event; a state stays drawn where it holds.
-
-```yaml
-onSuccess:
-  - kind: Ui.Toast
-    text: { text: "{$name} archived.", values: { name: !cel "result.name" } }
-    call: { label: Undo, mutation: !ref restoreProject, inputs: { id: !cel "result.id" } }
-```
 
 ## Reads and conditions — `Ui.Query`
 
@@ -503,16 +491,7 @@ it plus `placeholder`, `starters`, `show`, `composer`, `buttons` and `header` (n
   `queryParams: { conversation: !cel "row.id" }`, rename / archive as `PATCH`
   row actions; the chat is `content`, `fill: true`.
 
-### Ui.SplitView
-
-A composite placing `aside` by `content`; `aside` is the `Ui.Aside` a layout's:
-`side`, `size`, `label` (required), `collapse` (with `state`), `compact`,
-`frame`, `toggle`, `actions?`, `content`.
-
-### Ui.TimeSeriesChart
-
-Zoomable lines or areas over `series: [{ labels, points: [{ time, value }] }]`;
-`zoom: { from, to }` names the query parameters it writes.
+`Ui.SplitView` and `Ui.TimeSeriesChart` are composites: see `get_kinds`.
 
 ## An admin screen over one table — `crud` and `crud-ui`
 
@@ -614,7 +593,7 @@ Wrap the deployable application: a second `Telo.Application` runs it with `App.I
 Start the app with `App.Instance` in a `Telo.Sequence`'s `with:` and request its documents:
 
 - `<mount>/_telo/ui/app` is the application document;
-  `<mount>/_telo/ui/layout?id=<id>` a layout's `header`, `aside`, `footer`;
+  `<mount>/_telo/ui/layout?id=<id>` (an id from a page's `layouts`) a layout's `header`, `aside`, `footer`;
   `<mount>/_telo/ui/page?path=<page path>` one page's document, its `children`
   the resolved nodes (`listing`, `form`, `filters`, …, or `error` with a `code`).
 - Assert node types, a listing's layout and `rowActions`; call the routes as the

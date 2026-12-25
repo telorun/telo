@@ -39,24 +39,26 @@ kind: UiReact.App
 metadata: { name: aliased }
 title: Aliased
 theme: !ref UiReact.defaultTheme
-pages: [!ref home, !ref untitled]
-layout:
-  kind: Kit.PageLayout
-  header:
-    - type: pane
-      ref:
-        kind: Kit.Navbar
-        title: Aliased
-        navigation:
-          items:
-            - { type: page, page: !ref unlisted }
-            - { type: page, page: !ref untitled }
-  aside:
-    label: Shortcuts
-    content:
-      type: pane
-      ref:
-        kind: Kit.NavigationColumn
-        navigation:
-          items:
-            - { type: page, page: !ref hidden }
+router:
+  kind: Kit.PageRouter
+  layout:
+    kind: Kit.PageLayout
+    header:
+      - type: pane
+        ref:
+          kind: Kit.Navbar
+          title: Aliased
+          navigation:
+            items:
+              - { type: page, page: !ref unlisted }
+              - { type: page, page: !ref untitled }
+    aside:
+      label: Shortcuts
+      content:
+        type: pane
+        ref:
+          kind: Kit.NavigationColumn
+          navigation:
+            items:
+              - { type: page, page: !ref hidden }
+  pages: [!ref home, !ref untitled]

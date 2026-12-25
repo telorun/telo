@@ -23,8 +23,8 @@ steps:
   - { name: pageOtherHeaders, invoke: !ref get, inputs: { url: "/_telo/ui/page?path=/", headers: { x-role: admin, accept-language: en } } }
   - { name: page304, invoke: !ref get, inputs: { url: "/_telo/ui/page?path=/", headers: { if-none-match: !cel "steps.page.result.headers['etag']" } } }
   - { name: page404, invoke: !ref get, inputs: { url: "/_telo/ui/page?path=/nowhere" } }
-  - { name: layout, invoke: !ref get, inputs: { url: !cel "'/_telo/ui/layout?id=' + steps.app.result.body.layout" } }
-  - { name: layout304, invoke: !ref get, inputs: { url: !cel "'/_telo/ui/layout?id=' + steps.app.result.body.layout", headers: { if-none-match: !cel "steps.layout.result.headers['etag']" } } }
+  - { name: layout, invoke: !ref get, inputs: { url: !cel "'/_telo/ui/layout?id=' + steps.app.result.body.pages[0].layouts[0]" } }
+  - { name: layout304, invoke: !ref get, inputs: { url: !cel "'/_telo/ui/layout?id=' + steps.app.result.body.pages[0].layouts[0]", headers: { if-none-match: !cel "steps.layout.result.headers['etag']" } } }
   - { name: layout404, invoke: !ref get, inputs: { url: "/_telo/ui/layout?id=none" } }
   - { name: route, invoke: !ref get, inputs: { url: /api/zone } }
   - { name: routeCookie, invoke: !ref get, inputs: { url: /api/zone, headers: { cookie: telo-time-zone=Asia/Tokyo } } }

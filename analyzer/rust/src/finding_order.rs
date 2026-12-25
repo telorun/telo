@@ -128,6 +128,12 @@ impl<'g> FindingOrder<'g> {
         keyed.into_iter().map(|(_, d)| d).collect()
     }
 
+    /// Two files by where their findings stand; two no document set names rank together.
+    pub fn compare_files(&self, a: Option<&str>, b: Option<&str>) -> Ordering {
+        let rank = |file: Option<&str>| file.map_or(-1, |file| self.ranks.get(file).copied().unwrap_or(self.ranks.len() as i64));
+        rank(a).cmp(&rank(b))
+    }
+
     fn key_of(&self, d: &AnalysisDiagnostic) -> Key {
         let data = d.data.as_ref();
         let located = find_positions(self.graph, data);

@@ -30,7 +30,7 @@ import { FALSE, TRUE, type Condition, type ConditionSpace } from "./presence-con
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import type { FindingOrder } from "./finding-order.js";
-import { duplicateNameDiagnostic } from "./validate-references.js";
+import { duplicateNameDiagnostic, writtenFingerprint } from "./validate-references.js";
 import { sinkUnattachedDiagnostic } from "./validate-sink-attachment.js";
 import { observedStateRequiredDiagnostics } from "./validate-observed-state.js";
 import { validateUnusedDeclarations } from "./validate-unused-declarations.js";
@@ -271,8 +271,7 @@ export function duplicateNameFindings(
     const name = r.metadata.name as string;
     const module = isModuleKind(r.kind) ? (stampedModules.has(name) ? name : "") : (moduleOf(r) ?? "");
     if (module !== "" && moduleDocNames.size > 0 && !moduleDocNames.has(module)) continue;
-    const meta = r.metadata as unknown as { source?: string; sourceLine?: number };
-    const fingerprint = `${r.kind} ${name} ${meta.source} ${meta.sourceLine}`;
+    const fingerprint = writtenFingerprint(r, name);
     let names = byScope.get(module);
     if (!names) byScope.set(module, (names = new Map()));
     const list = names.get(name) ?? [];
@@ -290,10 +289,11 @@ export function duplicateNameFindings(
       if (list.length <= 1) continue;
       let before = FALSE as Condition;
       // The earliest as written is the one the others collide with.
-      order.sortBy(list, (a, b) => order.compareDeclarations(a.manifest, b.manifest)).forEach((first, i) => {
+      const written = order.sortBy(list, (a, b) => order.compareDeclarations(a.manifest, b.manifest));
+      written.forEach((first, i) => {
         const firstHolds = space.and(first.condition, space.not(before));
         before = space.or(before, first.condition);
-        for (const dup of list.slice(i + 1)) {
+        for (const dup of written.slice(i + 1)) {
           const condition = space.and(firstHolds, dup.condition);
           if (condition === FALSE) continue;
           const diagnostic = duplicateNameDiagnostic(dup.manifest, first.manifest, name);

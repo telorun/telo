@@ -13,7 +13,7 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import { relocatePath } from "./choice-expansion.js";
 import type { ConditionedCallGraph } from "./conditioned-call-graph.js";
-import type { ChoiceDecider, ConditionedDeclaration, ConditionedExpansion, ConditionedView } from "./conditioned-expansion.js";
+import { movedBy, type ChoiceDecider, type ConditionedDeclaration, type ConditionedExpansion, type ConditionedView } from "./conditioned-expansion.js";
 import { declarationKeyOf, Placement, type CarriedCover, type OriginIndex, type ScopeMemberIndex, type ViewPlacing, type WrittenInside } from "./placement.js";
 import { forwardPointOf, type ForwardedEntry } from "./template-forward.js";
 import { parseKeys } from "./template-expansion.js";
@@ -116,14 +116,7 @@ function unionPlacement(world: Omit<UnionWorld, "placement">, graph: Conditioned
       const path = typeof data.path === "string" ? data.path : undefined;
       const places = union.placesAlong(declaration.manifest, path === undefined ? [] : parseKeys(path), read);
       if (places.mappings.length === 0) return d;
-      return {
-        ...d,
-        data: {
-          ...(d.data as Record<string, unknown>),
-          ...(places.resource ? { resource: places.resource } : {}),
-          ...(path !== undefined ? { path: relocatePath(path, places.mappings) } : {}),
-        },
-      };
+      return movedBy(d, places, path === undefined ? undefined : relocatePath(path, places.mappings));
     });
   return new Placement({
     scopeMembers,

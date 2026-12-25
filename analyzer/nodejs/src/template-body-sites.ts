@@ -20,8 +20,10 @@ import { expansionBody, isExpansionSentinel, isRefSentinel, isTaggedSentinel, RE
 import { Alternatives, type ChoiceStep, type DeadBranchWorld, type Forcing, World } from "./conditioned-expansion.js";
 import type { Assignment } from "./configuration-dimensions.js";
 import { definitionDimensionKey, FALSE, TRUE, type Condition, type ConditionSpace } from "./presence-condition.js";
+import { isNamedDeclarationShape, withNamedInlineEntries, type NamedInlineScope } from "./named-inline-declarations.js";
 import { localRefName } from "./ref-sentinel-target.js";
 import type { TemplateBodyReading, TemplateDefinitions } from "./template-definition-check.js";
+import { bodyEntriesOf } from "./template-forward.js";
 import { parseKeys, pathText, relocateTemplatePath, TEMPLATE_BODY_FIELDS } from "./template-expansion.js";
 
 type Keys = readonly (string | number)[];
@@ -112,57 +114,56 @@ export function templateBodySites(
   return out;
 }
 
-const mayEntries = new WeakMap<TemplateBodyReading, ReadonlyMap<string, string>>();
+interface DeclaredEntry {
+  readonly name: string;
+  readonly kind: string | undefined;
+}
 
-/** Every entry a body may hold, by name, with the kind it is first written
- *  with, in written order: what a CEL `resources` record lists of the body as
- *  written. */
-export function mayBodyEntries(reading: TemplateBodyReading): ReadonlyMap<string, string> {
-  const known = mayEntries.get(reading);
+const declaredEntries = new WeakMap<TemplateBodyReading, readonly DeclaredEntry[]>();
+
+/** Every declaration of the lifted body `reading` that has a name, in written
+ *  order — every way of deciding it — a named inline one after the entries. */
+function declaredEntriesOf(reading: TemplateBodyReading, scope: NamedInlineScope): readonly DeclaredEntry[] {
+  const known = declaredEntries.get(reading);
   if (known) return known;
-  const out = new Map<string, string>();
-  mayEntries.set(reading, out);
+  const out: DeclaredEntry[] = [];
   const take = (value: unknown): void => {
     if (value instanceof Alternatives) {
       for (const option of value.options) if (option.present) take(option.value);
       return;
     }
     if (!value || typeof value !== "object" || Array.isArray(value)) return;
-    const entry = value as { kind?: unknown; metadata?: { name?: unknown } };
-    // A family's members are the family's, which its expansion declares.
-    const name = entry.metadata?.name;
-    if (typeof entry.kind === "string" && typeof name === "string" && !name.includes("[") && !out.has(name)) {
-      out.set(name, entry.kind);
-    }
+    const { kind, metadata } = value as { kind?: unknown; metadata?: { name?: unknown } };
+    if (typeof metadata?.name === "string") out.push({ name: metadata.name, kind: typeof kind === "string" ? kind : undefined });
   };
-  const resources = (reading.body.fields as Record<string, unknown>).resources;
-  if (Array.isArray(resources)) for (const item of resources) take(item);
+  const fields = reading.body.fields as Record<string, unknown>;
+  if (Array.isArray(fields.resources)) for (const item of fields.resources) take(item);
+  const entries = bodyEntriesOf({ ...fields, kind: reading.definition.kind }, reading.space);
+  const module = (reading.definition.metadata as { module?: string } | undefined)?.module;
+  const emitted = reading.body.emitted.map((each) => each.item.at);
+  for (const { manifest } of withNamedInlineEntries(reading.space, entries, module, scope, emitted).slice(entries.length)) take(manifest);
+  declaredEntries.set(reading, out);
+  return out;
+}
+
+/** Every entry a body may hold, by name, with the kind it is first written
+ *  with, in written order: what a CEL `resources` record lists of the body as
+ *  written. */
+export function mayBodyEntries(reading: TemplateBodyReading, scope: NamedInlineScope): ReadonlyMap<string, string> {
+  const out = new Map<string, string>();
+  for (const { name, kind } of declaredEntriesOf(reading, scope)) {
+    // A family's members are the family's, which its expansion declares.
+    if (kind !== undefined && !name.includes("[") && !out.has(name)) out.set(name, kind);
+  }
   return out;
 }
 
 /** The names every entry of the lifted body `reading` is declared under as
  *  written — every way of deciding it — in written order: what a message
  *  about the body lists. */
-export function writtenBodyEntryNames(reading: TemplateBodyReading): readonly string[] {
-  const known = writtenNames.get(reading);
-  if (known) return known;
-  const out = new Set<string>();
-  const take = (value: unknown): void => {
-    if (value instanceof Alternatives) {
-      for (const option of value.options) if (option.present) take(option.value);
-      return;
-    }
-    if (!value || typeof value !== "object" || Array.isArray(value)) return;
-    const name = (value as { metadata?: { name?: unknown } }).metadata?.name;
-    if (typeof name === "string") out.add(name);
-  };
-  const resources = (reading.body.fields as Record<string, unknown>).resources;
-  if (Array.isArray(resources)) for (const item of resources) take(item);
-  const names = [...out];
-  writtenNames.set(reading, names);
-  return names;
+export function writtenBodyEntryNames(reading: TemplateBodyReading, scope: NamedInlineScope): readonly string[] {
+  return [...new Set(declaredEntriesOf(reading, scope).map((entry) => entry.name))];
 }
-const writtenNames = new WeakMap<TemplateBodyReading, readonly string[]>();
 
 function sitesOf(
   definition: ResourceManifest,
@@ -497,14 +498,19 @@ function writtenPaths(definition: ResourceManifest): Map<object, Keys> {
   return out;
 }
 
-/** The names `value` declares as a body entry, under any option. */
-function namesDeclared(value: unknown, into: Set<string>): void {
+/** The names `value` may declare as body entries, under any option: its own,
+ *  and each a record written beneath it carries as an inline declaration. */
+function namesDeclared(value: unknown, into: Set<string>, top = true): void {
   if (value instanceof Alternatives) {
-    for (const option of value.options) if (option.present) namesDeclared(option.value, into);
+    for (const option of value.options) if (option.present) namesDeclared(option.value, into, top);
     return;
   }
-  const name = (value as { metadata?: { name?: unknown } } | null)?.metadata?.name;
-  if (typeof name === "string") into.add(name);
+  if (value === null || typeof value !== "object" || isTaggedSentinel(value)) return;
+  if (!Array.isArray(value) && (top || isNamedDeclarationShape(value as Record<string, unknown>))) {
+    const name = (value as { metadata?: { name?: unknown } }).metadata?.name;
+    if (typeof name === "string") into.add(name);
+  }
+  for (const field of Array.isArray(value) ? value : Object.values(value)) namesDeclared(field, into, false);
 }
 
 /** The local names every reference in `value` names, under any option: a

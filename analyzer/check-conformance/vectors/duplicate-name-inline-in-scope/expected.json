@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "DUPLICATE_RESOURCE_NAME",
+      "source": "telo-analyzer",
+      "message": "Self.Greeting (DuplicateNameInlineInScopeApp.Greeting)/hello: resource Self.Greeting (DuplicateNameInlineInScopeApp.Greeting)/hello collides with resource Self.Greeting (DuplicateNameInlineInScopeApp.Greeting)/hello declared earlier — the kernel registers both under 'hello' in the 'with' scope of Telo.Sequence/main, so opening that scope fails. Rename one of them.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "with[1].next.metadata.name"
+      },
+      "range": {
+        "start": {
+          "line": 16,
+          "character": 102
+        },
+        "end": {
+          "line": 16,
+          "character": 107
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [DUPLICATE_RESOURCE_NAME] Self.Greeting (DuplicateNameInlineInScopeApp.Greeting)/hello: resource Self.Greeting (DuplicateNameInlineInScopeApp.Greeting)/hello collides with resource Self.Greeting (DuplicateNameInlineInScopeApp.Greeting)/hello declared earlier — the kernel registers both under 'hello' in the 'with' scope of Telo.Sequence/main, so opening that scope fails. Rename one of them."
+}

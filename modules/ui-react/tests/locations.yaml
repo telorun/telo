@@ -49,7 +49,7 @@ steps:
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/_telo/ui/app" }
   - name: layout
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.first.status.ports.http) + '/_telo/ui/layout?id=' + steps.app.result.body.layout" }
+    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.first.status.ports.http) + '/_telo/ui/layout?id=' + steps.app.result.body.pages[0].layouts[0]" }
   - name: pageLocations
     invoke: { kind: HttpClient.Request }
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/_telo/ui/page/locations?path=/" }
@@ -67,10 +67,10 @@ steps:
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/_telo/ui/page/locations?path=/columns" }
   - name: layoutLocations
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.first.status.ports.http) + '/_telo/ui/layout/locations?id=' + steps.app.result.body.layout" }
+    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.first.status.ports.http) + '/_telo/ui/layout/locations?id=' + steps.app.result.body.pages[0].layouts[0]" }
   - name: movedLayoutLocations
     invoke: { kind: HttpClient.Request }
-    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.second.status.ports.http) + '/_telo/ui/layout/locations?id=' + steps.app.result.body.layout" }
+    inputs: { url: !cel "'http://127.0.0.1:' + string(resources.second.status.ports.http) + '/_telo/ui/layout/locations?id=' + steps.app.result.body.pages[0].layouts[0]" }
   - name: noPageLocations
     invoke: { kind: HttpClient.Request }
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.first.status.ports.http }}/_telo/ui/page/locations?path=/nowhere" }
@@ -167,10 +167,10 @@ steps:
             - { expression: "query.mode == \"partial\"", location: { module: UiReactLocationsApp, file: partial.yaml, line: 9, column: 19 } }
         layout:
           locations:
-            - { expression: "locale.lang != \"xx\"", location: { module: UiReactLocationsApp, file: telo.yaml, line: 61, column: 54 } }
+            - { expression: "locale.lang != \"xx\"", location: { module: UiReactLocationsApp, file: telo.yaml, line: 63, column: 56 } }
         movedLayout:
           locations:
-            - { expression: "locale.lang != \"xx\"", location: { module: UiReactLocationsApp, file: telo.yaml, line: 64, column: 54 } }
+            - { expression: "locale.lang != \"xx\"", location: { module: UiReactLocationsApp, file: telo.yaml, line: 66, column: 56 } }
         notFound: { status: 200, body: { locations: [] } }
         noLayout: { status: 404, body: { type: about:blank, title: Not Found, status: 404 } }
   # The mount refuses a caller before any route answers: the locations are refused as the document is.

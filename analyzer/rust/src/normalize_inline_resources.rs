@@ -1,7 +1,7 @@
 //! Phase 2 — inline resource normalization. A PARTIAL twin of
 //! `../../nodejs/src/normalize-inline-resources.ts`: every inline declaration at a reference slot
 //! of a concrete site, and every inline step dispatch target at any nesting depth of a step body,
-//! extracted under its deterministic name and replaced in place with a resolved reference to it;
+//! extracted under the name its author wrote, else its deterministic one, and replaced in place with a resolved reference to it;
 //! a legacy `{ kind, name }` marked as the reference it means; every member of an `x-telo-scope`
 //! array queued as a declaration of its own, its written stamps dropped. An extraction is placed
 //! where Node places it — in the scope array of a region its slot lies in, else where its owner
@@ -40,6 +40,11 @@ use telo_templating::tagged_sentinel_parts;
 
 /// The system kinds, excluded from inline extraction unless a slot opts in (`x-telo-inline`).
 const SYSTEM_KINDS: [&str; 4] = ["Telo.Definition", "Telo.Application", "Telo.Library", "Telo.Import"];
+
+/// The name the author wrote on the inline declaration `inline`, which it keeps.
+pub fn written_inline_name(inline: &Value) -> Option<&str> {
+    inline.get("metadata").and_then(|metadata| metadata.get("name")).and_then(Value::as_str).filter(|name| !name.is_empty())
+}
 
 /// The marks the choice expansion writes on a nested declaration it chooses.
 const CHOICE_MARKS: [&str; 2] = ["xTeloChoice", "xTeloStandIn"];
@@ -94,6 +99,15 @@ struct Queued {
     /// The scopes it is lexically inside and not created in.
     outside: Vec<Value>,
     provenance: Provenance,
+    /// Where its author wrote it.
+    written: Location,
+}
+
+/// A declaration written inside another: where the set holds it, and where its author wrote it.
+#[derive(Debug, Clone)]
+pub struct DeclaredPlace {
+    pub at: Location,
+    pub written: Location,
 }
 
 /// What an extraction inherits of the declaration holding it: whether it is a dependency's code,
@@ -142,8 +156,9 @@ struct StepTarget {
 
 /// Phase 2 over `roots`, the module's top-level declarations, each stamped with its module: what
 /// it extracts to the top level appended, each extraction rewritten in place; each declaration
-/// left whole for an unread reach recorded in `unread`.
-pub fn normalize_inline_resources(mut roots: Vec<Value>, scope: &NormalizeScope, unread: &mut Vec<UnreadHolder>) -> Vec<Value> {
+/// left whole for an unread reach recorded in `unread`; and each declaration written inside another.
+pub fn normalize_inline_resources(mut roots: Vec<Value>, scope: &NormalizeScope, unread: &mut Vec<UnreadHolder>) -> (Vec<Value>, Vec<DeclaredPlace>) {
+    let written_roots = roots.len();
     let mut queue: Vec<Queued> = roots
         .iter()
         .enumerate()
@@ -154,6 +169,7 @@ pub fn normalize_inline_resources(mut roots: Vec<Value>, scope: &NormalizeScope,
             module: module_of(manifest),
             outside: outside_scopes_of(manifest),
             provenance: provenance_of(manifest),
+            written: Location { root, keys: Vec::new() },
         })
         .collect();
     let mut i = 0;
@@ -164,6 +180,7 @@ pub fn normalize_inline_resources(mut roots: Vec<Value>, scope: &NormalizeScope,
             module: queue[i].module.clone(),
             outside: queue[i].outside.clone(),
             provenance: queue[i].provenance.clone(),
+            written: queue[i].written.clone(),
         };
         i += 1;
         let Some(resource) = value_at(&roots, &current.at).cloned() else { continue };
@@ -176,7 +193,12 @@ pub fn normalize_inline_resources(mut roots: Vec<Value>, scope: &NormalizeScope,
         };
         apply(&mut roots, &mut queue, &current, &resource, plan);
     }
-    roots
+    let places = queue
+        .into_iter()
+        .filter(|each| each.at.root >= written_roots || !each.at.keys.is_empty())
+        .map(|each| DeclaredPlace { at: each.at, written: each.written })
+        .collect();
+    (roots, places)
 }
 
 fn named_declaration(manifest: &Value) -> bool {
@@ -325,7 +347,7 @@ fn step_targets(
                 _ => None,
             };
             let Some(step_name) = step.get("name").and_then(Value::as_str).map(str::to_string).or(unnamed) else { continue };
-            let declared = target.get("metadata").and_then(|metadata| metadata.get("name")).and_then(Value::as_str);
+            let declared = written_inline_name(target);
             let name = match declared {
                 Some(declared) => declared.to_string(),
                 None => {
@@ -436,6 +458,7 @@ fn apply(roots: &mut Vec<Value>, queue: &mut Vec<Queued>, current: &Queued, reso
                 module: parent_module.clone(),
                 outside: current.outside.clone(),
                 provenance: current.provenance.clone(),
+                written: current.written.below(&declared.keys).below(&[PathSegment::Index(index)]),
             });
         }
     }
@@ -464,12 +487,19 @@ fn apply(roots: &mut Vec<Value>, queue: &mut Vec<Queued>, current: &Queued, reso
             Action::ExtractSite(index) => {
                 let site = &plan.sites[index];
                 let created_in = plan.scopes.iter().find(|declared| scope_encloses(declared, &site.keys));
-                let name = sanitize_name(&site_name(&parent_name, value_at(roots, &current.at), &site.keys));
+                let written = written_inline_name(&site.data);
+                let name = match written {
+                    Some(written) => written.to_string(),
+                    None => sanitize_name(&site_name(&parent_name, value_at(roots, &current.at), &site.keys)),
+                };
                 let mut origin = Map::new();
                 origin.insert("parentKind".into(), Value::String(kind.clone()));
                 origin.insert("parentName".into(), Value::String(parent_name.clone()));
                 origin.insert("pathFromParent".into(), Value::String(site.path.clone()));
                 origin.insert("keysFromParent".into(), Value::Array(site.keys.iter().map(key_value).collect()));
+                if written.is_some() {
+                    origin.insert("named".into(), Value::Bool(true));
+                }
                 let outside = outside_at(roots, &site.keys, created_in);
                 if !outside.is_empty() {
                     origin.insert("outsideScopes".into(), Value::Array(outside));
@@ -479,7 +509,7 @@ fn apply(roots: &mut Vec<Value>, queue: &mut Vec<Queued>, current: &Queued, reso
                     *value = resolved_reference(site.data["kind"].as_str().unwrap_or_default(), &name);
                 }
                 let into = created_in.map(|declared| current.at.below(&declared.keys)).or_else(|| current.home.clone());
-                place(roots, queue, manifest, into, parent_module.clone());
+                place(roots, queue, manifest, into, parent_module.clone(), current.written.below(&site.keys));
             }
             Action::ExtractStep(target) => {
                 let mut keys = target.step_path.clone();
@@ -503,7 +533,7 @@ fn apply(roots: &mut Vec<Value>, queue: &mut Vec<Queued>, current: &Queued, reso
                 if let Some(value) = value_at_mut(roots, &current.at.below(&keys)) {
                     *value = resolved_reference(target.inline["kind"].as_str().unwrap_or_default(), &target.name);
                 }
-                place(roots, queue, manifest, current.home.clone(), step_module);
+                place(roots, queue, manifest, current.home.clone(), step_module, current.written.below(&keys));
             }
         }
     }
@@ -569,8 +599,8 @@ fn build_manifest(inline: &Value, name: &str, origin: Map<String, Value>, module
     Value::Object(out)
 }
 
-/// An extraction placed in `into`, a scope array, else at the top level, and queued.
-fn place(roots: &mut Vec<Value>, queue: &mut Vec<Queued>, manifest: Value, into: Option<Location>, module: Option<String>) {
+/// An extraction written at `written`, placed in `into`, a scope array, else at the top level, and queued.
+fn place(roots: &mut Vec<Value>, queue: &mut Vec<Queued>, manifest: Value, into: Option<Location>, module: Option<String>, written: Location) {
     let outside = outside_scopes_of(&manifest);
     let module = module_of(&manifest).or(module);
     let provenance = provenance_of(&manifest);
@@ -584,5 +614,5 @@ fn place(roots: &mut Vec<Value>, queue: &mut Vec<Queued>, manifest: Value, into:
             Location { root: roots.len() - 1, keys: Vec::new() }
         }
     };
-    queue.push(Queued { at, home: into, module, outside, provenance });
+    queue.push(Queued { at, home: into, module, outside, provenance, written });
 }

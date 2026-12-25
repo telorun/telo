@@ -11,19 +11,20 @@ targets:
   - !ref server
   - { name: draw, invoke: !ref home, inputs: { request: { headers: {} } } }
 ---
-kind: Ui.Page
-metadata: { name: home }
-path: /
-title: Home
-children:
-  - { type: text, text: Welcome }
-  - { type: text, text: Staff only, when: !cel "'x-role' in request.headers" }
----
 kind: UiReact.App
 metadata: { name: site }
 title: Acme
 theme: !ref UiReact.defaultTheme
-pages: [!ref home]
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      metadata: { name: home }
+      path: /
+      title: Home
+      children:
+        - { type: text, text: Welcome }
+        - { type: text, text: Staff only, when: !cel "'x-role' in request.headers" }
 ---
 kind: Http.Server
 metadata: { name: server }

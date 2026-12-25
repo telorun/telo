@@ -75,37 +75,39 @@ kind: UiReact.App
 metadata: { name: app }
 title: Invoices
 theme: !ref UiReact.defaultTheme
-layout:
-  kind: Ui.PageLayout
-  header:
-    - { type: image, src: /logo.svg, alt: Invoices }
-    - { type: composite, ref: !ref helpLink }
-    - type: menu
-      text: Help
-      items:
-        - { type: link, text: Help, to: { kind: Ui.Navigate, href: /help }, style: strong }
-        - type: link
-          text: Staff
-          to: { kind: Ui.Navigate, href: /staff }
-          when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'staff'"
-    - type: badge
-      text: Staff
-      when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'staff'"
-pages:
-  - kind: Ui.Page
-    path: /
-    title: Invoices
-    children:
-      - { type: text, text: Unpaid invoices, style: heading }
-      - type: text
-        text:
-          text: { plural: n, cases: { one: "{$n} unpaid item", other: "{$n} unpaid items" } }
-          values: { n: 3 }
-      - { type: composite, ref: !ref invoiceForm }
-      - { type: badge, text: { text: Open, context: state } }
-      - type: box
-        press: { to: { kind: Ui.Navigate, href: /help }, label: Help }
-        children: [{ type: text, text: Unpaid invoices }]
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      - { type: image, src: /logo.svg, alt: Invoices }
+      - { type: composite, ref: !ref helpLink }
+      - type: menu
+        text: Help
+        items:
+          - { type: link, text: Help, to: { kind: Ui.Navigate, href: /help }, style: strong }
+          - type: link
+            text: Staff
+            to: { kind: Ui.Navigate, href: /staff }
+            when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'staff'"
+      - type: badge
+        text: Staff
+        when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'staff'"
+  pages:
+    - kind: Ui.Page
+      path: /
+      title: Invoices
+      children:
+        - { type: text, text: Unpaid invoices, style: heading }
+        - type: text
+          text:
+            text: { plural: n, cases: { one: "{$n} unpaid item", other: "{$n} unpaid items" } }
+            values: { n: 3 }
+        - { type: composite, ref: !ref invoiceForm }
+        - { type: badge, text: { text: Open, context: state } }
+        - type: box
+          press: { to: { kind: Ui.Navigate, href: /help }, label: Help }
+          children: [{ type: text, text: Unpaid invoices }]
 ---
 kind: Http.Server
 metadata: { name: server }

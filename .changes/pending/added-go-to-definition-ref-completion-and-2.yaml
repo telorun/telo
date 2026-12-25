@@ -1,0 +1,4 @@
+units:
+  packages/language-server: Added
+body: Go to definition, `!ref` completion and rename cover a `metadata.name` written on
+  an inline declaration.

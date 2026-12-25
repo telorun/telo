@@ -248,119 +248,121 @@ mounts:
       kind: UiReact.App
       title: Order webhook
       theme: !ref UiReact.defaultTheme
-      pages:
-        - kind: Ui.Page
-          path: /
-          title: Control room
-          width: contained
-          children:
-            - { type: text, text: Deliveries, style: title }
-            - { type: text, text: "Send a signed order as a provider would, replay it, or send one signed with the wrong key. Replaying is answered `replayed` and creates no second order.", style: muted }
-            - type: columns
-              children:
-                - type: button
-                  action:
-                    mutation:
-                      kind: Ui.Mutation
-                      inputModel: !ref NoInput
-                      outputModel: !ref Sent
-                      url: /api/send
-                      invalidates: [/api/board]
-                    inputs: {}
-                    label: Send a signed order
-                    result:
-                      type: text
-                      text: { text: "Reply {$status}: {$state}", values: { status: !cel "string(result.status)", state: !cel "result.state" } }
-                - type: button
-                  action:
-                    mutation:
-                      kind: Ui.Mutation
-                      inputModel: !ref NoInput
-                      outputModel: !ref Sent
-                      url: /api/forge
-                      invalidates: [/api/board]
-                    inputs: {}
-                    label: Send a forged order
-                    result:
-                      type: text
-                      text: { text: "Reply {$status}: {$state}", values: { status: !cel "string(result.status)", state: !cel "result.state" } }
-            - type: query
-              query:
-                kind: Ui.Query
-                model:
-                  kind: Telo.JsonSchema
-                  schema:
-                    type: object
-                    required: [counts, orders, sent]
-                    properties:
-                      counts:
-                        type: object
-                        required: [orders, pending, sent]
-                        properties: { orders: { type: integer }, pending: { type: integer }, sent: { type: integer } }
-                      orders:
-                        type: array
-                        items:
-                          type: object
-                          required: [orderId, amountCents, currency, fulfilment]
-                          properties:
-                            orderId: { type: string, title: Order }
-                            amountCents: { type: integer, title: Amount (cents) }
-                            currency: { type: string, title: Currency }
-                            fulfilment: { type: string, title: Fulfilment }
-                      sent:
-                        type: array
-                        items:
-                          type: object
-                          required: [id, orderId, status, state]
-                          properties:
-                            id: { type: integer, title: Sent }
-                            orderId: { type: string, title: Order }
-                            status: { type: integer, title: Reply }
-                            state: { type: string, title: State }
-                reloadOn: [focus]
-                reloadEvery: 5s
-                url: /api/board
-              content:
-                - type: columns
-                  children:
-                    - { type: text, text: { text: "Orders received: {$n}", values: { n: !cel "data.counts.orders" } }, style: strong }
-                    - { type: text, text: { text: "Awaiting fulfilment: {$n}", values: { n: !cel "data.counts.pending" } }, style: strong }
-                    - { type: text, text: { text: "Deliveries sent: {$n}", values: { n: !cel "data.counts.sent" } }, style: strong }
-                - { type: text, text: Orders received, style: title }
-                - type: list
-                  rows: !cel "data.orders"
-                  columns:
-                    - header: Order
-                      value: !cel "row.orderId"
-                    - header: Amount (cents)
-                      value: !cel "string(row.amountCents)"
-                    - header: Currency
-                      value: !cel "row.currency"
-                    - header: Fulfilment
-                      value: !cel "row.fulfilment"
-                  rowActions:
-                    - mutation:
+      router:
+        kind: Ui.PageRouter
+        pages:
+          - kind: Ui.Page
+            path: /
+            title: Control room
+            width: contained
+            children:
+              - { type: text, text: Deliveries, style: title }
+              - { type: text, text: "Send a signed order as a provider would, replay it, or send one signed with the wrong key. Replaying is answered `replayed` and creates no second order.", style: muted }
+              - type: columns
+                children:
+                  - type: button
+                    action:
+                      mutation:
                         kind: Ui.Mutation
-                        inputModel:
-                          kind: Telo.JsonSchema
-                          schema: { type: object, required: [orderId], additionalProperties: false, properties: { orderId: { type: string } } }
+                        inputModel: !ref NoInput
                         outputModel: !ref Sent
-                        url: /api/replay
+                        url: /api/send
                         invalidates: [/api/board]
-                      inputs: { orderId: !cel "row.orderId" }
-                      label: Replay
-                - { type: text, text: Deliveries sent, style: title }
-                - type: list
-                  rows: !cel "data.sent"
-                  columns:
-                    - header: Sent
-                      value: !cel "string(row.id)"
-                    - header: Order
-                      value: !cel "row.orderId"
-                    - header: Reply
-                      value: !cel "string(row.status)"
-                    - header: State
-                      value: !cel "row.state"
+                      inputs: {}
+                      label: Send a signed order
+                      result:
+                        type: text
+                        text: { text: "Reply {$status}: {$state}", values: { status: !cel "string(result.status)", state: !cel "result.state" } }
+                  - type: button
+                    action:
+                      mutation:
+                        kind: Ui.Mutation
+                        inputModel: !ref NoInput
+                        outputModel: !ref Sent
+                        url: /api/forge
+                        invalidates: [/api/board]
+                      inputs: {}
+                      label: Send a forged order
+                      result:
+                        type: text
+                        text: { text: "Reply {$status}: {$state}", values: { status: !cel "string(result.status)", state: !cel "result.state" } }
+              - type: query
+                query:
+                  kind: Ui.Query
+                  model:
+                    kind: Telo.JsonSchema
+                    schema:
+                      type: object
+                      required: [counts, orders, sent]
+                      properties:
+                        counts:
+                          type: object
+                          required: [orders, pending, sent]
+                          properties: { orders: { type: integer }, pending: { type: integer }, sent: { type: integer } }
+                        orders:
+                          type: array
+                          items:
+                            type: object
+                            required: [orderId, amountCents, currency, fulfilment]
+                            properties:
+                              orderId: { type: string, title: Order }
+                              amountCents: { type: integer, title: Amount (cents) }
+                              currency: { type: string, title: Currency }
+                              fulfilment: { type: string, title: Fulfilment }
+                        sent:
+                          type: array
+                          items:
+                            type: object
+                            required: [id, orderId, status, state]
+                            properties:
+                              id: { type: integer, title: Sent }
+                              orderId: { type: string, title: Order }
+                              status: { type: integer, title: Reply }
+                              state: { type: string, title: State }
+                  reloadOn: [focus]
+                  reloadEvery: 5s
+                  url: /api/board
+                content:
+                  - type: columns
+                    children:
+                      - { type: text, text: { text: "Orders received: {$n}", values: { n: !cel "data.counts.orders" } }, style: strong }
+                      - { type: text, text: { text: "Awaiting fulfilment: {$n}", values: { n: !cel "data.counts.pending" } }, style: strong }
+                      - { type: text, text: { text: "Deliveries sent: {$n}", values: { n: !cel "data.counts.sent" } }, style: strong }
+                  - { type: text, text: Orders received, style: title }
+                  - type: list
+                    rows: !cel "data.orders"
+                    columns:
+                      - header: Order
+                        value: !cel "row.orderId"
+                      - header: Amount (cents)
+                        value: !cel "string(row.amountCents)"
+                      - header: Currency
+                        value: !cel "row.currency"
+                      - header: Fulfilment
+                        value: !cel "row.fulfilment"
+                    rowActions:
+                      - mutation:
+                          kind: Ui.Mutation
+                          inputModel:
+                            kind: Telo.JsonSchema
+                            schema: { type: object, required: [orderId], additionalProperties: false, properties: { orderId: { type: string } } }
+                          outputModel: !ref Sent
+                          url: /api/replay
+                          invalidates: [/api/board]
+                        inputs: { orderId: !cel "row.orderId" }
+                        label: Replay
+                  - { type: text, text: Deliveries sent, style: title }
+                  - type: list
+                    rows: !cel "data.sent"
+                    columns:
+                      - header: Sent
+                        value: !cel "string(row.id)"
+                      - header: Order
+                        value: !cel "row.orderId"
+                      - header: Reply
+                        value: !cel "string(row.status)"
+                      - header: State
+                        value: !cel "row.state"
     authentication: { anonymous: allow }
 ---
 kind: Http.Api

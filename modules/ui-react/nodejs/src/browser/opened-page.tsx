@@ -19,6 +19,7 @@ import { documentRoots } from "./scope.js";
 import { Surface, type SurfaceSpec } from "./surface.js";
 import { formatText, TextsContext, useSay, type Texts, type TranslatedText, type WireText } from "./texts.js";
 import { errorSpec, type ErrorSpec } from "./ui-error.js";
+import type { JsonSchema } from "./validation.js";
 
 /** A page open in a surface over the application's page. */
 export interface OpenedPage {
@@ -240,7 +241,7 @@ const isPlaced = (surface: SurfaceSpec): boolean => surface.type === "popover" |
 const subjectOf = (opener: HTMLElement): HTMLElement | null => (opener.getAttribute("data-telo-part") === "press" ? opener.parentElement : opener);
 
 /** What an opened page's document came to. */
-type Drawing = { path: string; page: PageDocument } | { path: string; missing: SpecNode[] | undefined } | { path: string; failure: ErrorSpec };
+type Drawing = { path: string; page: PageDocument } | { path: string; missing: SpecNode[] | undefined; query?: Record<string, JsonSchema> } | { path: string; failure: ErrorSpec };
 
 /**
  * The opened page in its surface: its own page document — the one a move to
@@ -377,7 +378,7 @@ function OpenedPageContent({
     let current = true;
     const failed = (error: unknown) => current && setDrawing({ path, failure: errorSpec(error, "ERR_UI_REQUEST_FAILED") });
     if (declaredPath === undefined) {
-      fetchNotFound(page, url).then((missing) => current && setDrawing({ path, missing }), failed);
+      fetchNotFound(page, url).then((answer) => current && setDrawing({ path, missing: answer.children, query: answer.query }), failed);
     } else {
       fetchDocument(page, url, held.current).then((fetched) => {
         const accepted = accept(fetched);
@@ -395,7 +396,8 @@ function OpenedPageContent({
   const document = shown !== undefined && "page" in shown ? shown.page : undefined;
   const paramsKey = JSON.stringify(params);
   const locations = useMemo(() => documentAt(page, pageLocationsUrl(environment.prefix, path)), [document, shown, environment.prefix, path]);
-  const roots = useMemo(() => documentRoots(locations, { query: queryRoot(document?.query, page.location.search), params }), [document?.query, page.location.search, paramsKey, locations]);
+  const query = document?.query ?? (shown !== undefined && "missing" in shown ? shown.query : undefined);
+  const roots = useMemo(() => documentRoots(locations, { query: queryRoot(query, page.location.search), params }), [query, page.location.search, paramsKey, locations]);
   const follow = (event: MouseEvent) => {
     const to = anchorMove(event, environment.prefix, environment.pages);
     if (to !== undefined) opened.store.follow(to);

@@ -115,111 +115,113 @@ mounts:
       kind: UiReact.App
       title: Job queue
       theme: !ref UiReact.defaultTheme
-      pages:
-        - kind: Ui.Page
-          path: /
-          title: Control room
-          width: contained
-          children:
-            - { type: text, text: Add a job, style: title }
-            - { type: text, text: "A worker takes one job at a time. A job that fails is retried after 1s, 2s and 4s, then lands in failed.", style: muted }
-            - type: composite
-              ref:
-                kind: Ui.Form
-                model: !ref Job
-                onSubmit:
-                  mutation:
-                    kind: Ui.Mutation
-                    inputModel: !ref Job
-                    outputModel:
-                      kind: Telo.JsonSchema
-                      schema: { type: object, required: [id], properties: { id: { type: string } } }
-                    url: /api/jobs
-                    invalidates: [/api/jobs]
-                  inputs: { jobType: !cel "values.jobType", seconds: !cel "values.seconds", failFirst: !cel "values.failFirst" }
-                  label: Add job
-            - { type: text, text: Jobs, style: title }
-            - type: query
-              query:
-                kind: Ui.Query
-                model:
-                  kind: Telo.JsonSchema
-                  schema:
-                    type: object
-                    required: [counts, jobs]
-                    properties:
-                      counts:
-                        type: object
-                        required: [queued, running, done, failed]
-                        properties:
-                          queued: { type: integer }
-                          running: { type: integer }
-                          done: { type: integer }
-                          failed: { type: integer }
-                      jobs:
-                        type: array
-                        items:
+      router:
+        kind: Ui.PageRouter
+        pages:
+          - kind: Ui.Page
+            path: /
+            title: Control room
+            width: contained
+            children:
+              - { type: text, text: Add a job, style: title }
+              - { type: text, text: "A worker takes one job at a time. A job that fails is retried after 1s, 2s and 4s, then lands in failed.", style: muted }
+              - type: composite
+                ref:
+                  kind: Ui.Form
+                  model: !ref Job
+                  onSubmit:
+                    mutation:
+                      kind: Ui.Mutation
+                      inputModel: !ref Job
+                      outputModel:
+                        kind: Telo.JsonSchema
+                        schema: { type: object, required: [id], properties: { id: { type: string } } }
+                      url: /api/jobs
+                      invalidates: [/api/jobs]
+                    inputs: { jobType: !cel "values.jobType", seconds: !cel "values.seconds", failFirst: !cel "values.failFirst" }
+                    label: Add job
+              - { type: text, text: Jobs, style: title }
+              - type: query
+                query:
+                  kind: Ui.Query
+                  model:
+                    kind: Telo.JsonSchema
+                    schema:
+                      type: object
+                      required: [counts, jobs]
+                      properties:
+                        counts:
                           type: object
-                          required: [id, status, attempts, lastError]
+                          required: [queued, running, done, failed]
                           properties:
-                            id: { type: string, title: Job }
-                            status: { type: string, title: Status }
-                            attempts: { type: integer, title: Attempts }
-                            lastError: { type: string, title: Last error }
-                reloadOn: [focus]
-                reloadEvery: 5s
-                url: /api/jobs
-              content:
-                - type: columns
-                  children:
-                    - { type: text, text: { text: "Queued: {$n}", values: { n: !cel "data.counts.queued" } }, style: strong }
-                    - { type: text, text: { text: "Running: {$n}", values: { n: !cel "data.counts.running" } }, style: strong }
-                    - { type: text, text: { text: "Done: {$n}", values: { n: !cel "data.counts.done" } }, style: strong }
-                    - { type: text, text: { text: "Failed: {$n}", values: { n: !cel "data.counts.failed" } }, style: strong }
-                - type: list
-                  rows: !cel "data.jobs"
-                  columns:
-                    - header: Job
-                      value: !cel "row.id"
-                    - header: Status
-                      value: !cel "row.status"
-                    - header: Attempts
-                      value: !cel "string(row.attempts)"
-                    - header: Last error
-                      value: !cel "row.lastError"
-                  rowActions:
-                    - mutation:
-                        kind: Ui.Mutation
-                        inputModel: !ref JobRef
-                        outputModel:
-                          kind: Telo.JsonSchema
-                          schema:
+                            queued: { type: integer }
+                            running: { type: integer }
+                            done: { type: integer }
+                            failed: { type: integer }
+                        jobs:
+                          type: array
+                          items:
                             type: object
-                            required: [id, cancelled, state]
-                            properties: { id: { type: string }, cancelled: { type: boolean }, state: { type: string } }
-                        url: /api/jobs/cancel
-                        invalidates: [/api/jobs]
-                      inputs: { id: !cel "row.id" }
-                      label: Cancel
-                      enabled:
-                        condition: !cel "row.status == 'queued'"
-                        message: Only a queued job can be cancelled.
-                    - mutation:
-                        kind: Ui.Mutation
-                        inputModel: !ref JobRef
-                        outputModel:
-                          kind: Telo.JsonSchema
-                          schema:
-                            type: object
-                            required: [id, requeued, state]
-                            properties: { id: { type: string }, requeued: { type: boolean }, state: { type: string } }
-                        url: /api/jobs/requeue
-                        invalidates: [/api/jobs]
-                      inputs: { id: !cel "row.id" }
-                      label: Requeue
-                      enabled:
-                        condition: !cel "row.status == 'failed'"
-                        message: Only a failed job can be requeued.
+                            required: [id, status, attempts, lastError]
+                            properties:
+                              id: { type: string, title: Job }
+                              status: { type: string, title: Status }
+                              attempts: { type: integer, title: Attempts }
+                              lastError: { type: string, title: Last error }
+                  reloadOn: [focus]
+                  reloadEvery: 5s
+                  url: /api/jobs
+                content:
+                  - type: columns
+                    children:
+                      - { type: text, text: { text: "Queued: {$n}", values: { n: !cel "data.counts.queued" } }, style: strong }
+                      - { type: text, text: { text: "Running: {$n}", values: { n: !cel "data.counts.running" } }, style: strong }
+                      - { type: text, text: { text: "Done: {$n}", values: { n: !cel "data.counts.done" } }, style: strong }
+                      - { type: text, text: { text: "Failed: {$n}", values: { n: !cel "data.counts.failed" } }, style: strong }
+                  - type: list
+                    rows: !cel "data.jobs"
+                    columns:
+                      - header: Job
+                        value: !cel "row.id"
+                      - header: Status
+                        value: !cel "row.status"
+                      - header: Attempts
+                        value: !cel "string(row.attempts)"
+                      - header: Last error
+                        value: !cel "row.lastError"
+                    rowActions:
+                      - mutation:
+                          kind: Ui.Mutation
+                          inputModel: !ref JobRef
+                          outputModel:
+                            kind: Telo.JsonSchema
+                            schema:
+                              type: object
+                              required: [id, cancelled, state]
+                              properties: { id: { type: string }, cancelled: { type: boolean }, state: { type: string } }
+                          url: /api/jobs/cancel
+                          invalidates: [/api/jobs]
+                        inputs: { id: !cel "row.id" }
+                        label: Cancel
+                        enabled:
+                          condition: !cel "row.status == 'queued'"
+                          message: Only a queued job can be cancelled.
+                      - mutation:
+                          kind: Ui.Mutation
+                          inputModel: !ref JobRef
+                          outputModel:
+                            kind: Telo.JsonSchema
+                            schema:
+                              type: object
+                              required: [id, requeued, state]
+                              properties: { id: { type: string }, requeued: { type: boolean }, state: { type: string } }
+                          url: /api/jobs/requeue
+                          invalidates: [/api/jobs]
+                        inputs: { id: !cel "row.id" }
+                        label: Requeue
+                        enabled:
+                          condition: !cel "row.status == 'failed'"
+                          message: Only a failed job can be requeued.
 ---
 kind: Http.Api
 metadata: { name: routes }

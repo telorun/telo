@@ -148,7 +148,7 @@ documentation.
 A [`Ui.OpenPage`](presses.md#uiopenpage) opens a page of the application over
 the current one, in any surface. What is drawn is the page's own content, the
 one a navigation to its address shows, titled by the page's `title`, else by
-the text naming what opened it. A page no application lists draws the not-found
+the text naming what opened it. A page no router of the application holds draws the not-found
 page in the surface, as a link to it would.
 
 ```yaml

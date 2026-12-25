@@ -1,0 +1,16 @@
+kind: Telo.Application
+metadata:
+  name: NamedInline
+  version: 1.0.0
+  description: |
+    Declarations named where another holds them, at any depth: a target names
+    them as it names any resource of the module, and one its library exports.
+imports: { Greetings: ./greetings }
+targets:
+  - { invoke: !ref first, inputs: { output: first } }
+  - { invoke: !ref second, inputs: { output: second } }
+  - { invoke: !ref Greetings.hello, inputs: { output: exported } }
+---
+kind: Greetings.Greet
+metadata: { name: holder }
+next: { kind: Greetings.Greet, metadata: { name: first }, next: { kind: Greetings.Greet, metadata: { name: second } } }

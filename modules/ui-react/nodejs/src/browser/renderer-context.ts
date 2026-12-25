@@ -36,6 +36,17 @@ export const RootsContext = createContext<Readonly<Record<string, unknown>>>({})
 /** Where a tab bar is drawn: the bottom edge of the application, whatever region its navbar stands in. */
 export const BottomSlotContext = createContext<HTMLElement | null>(null);
 
+/** What the layouts around a frame pin at its edges, in pixels: the sticky headers above it and the tab bars below it. */
+export interface PinnedEdges {
+  top: number;
+  bottom: number;
+}
+
+export const PinnedEdgesContext = createContext<PinnedEdges>({ top: 0, bottom: 0 });
+
+/** How a tab bar tells the frame whose bottom slot it stands in how tall it is; `undefined` when it leaves. */
+export const TabBarReportContext = createContext<(bar: object, height: number | undefined) => void>(() => {});
+
 /** Whether what is drawn here is shown. Hidden content keeps its state and
  *  starts no request until it is shown. */
 export const VisibleContext = createContext(true);

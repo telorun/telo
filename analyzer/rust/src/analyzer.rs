@@ -122,6 +122,7 @@ use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, Diagnos
 use crate::untagged_interpolation::validate_untagged_interpolation;
 use crate::validate_host_path_defaults::validate_library_host_path_defaults;
 use crate::validate_identifier_names::validate_identifier_names;
+use crate::validate_references::duplicate_name_diagnostics;
 use crate::validate_reference_forms::validate_reference_forms;
 use crate::validate_include_placement::validate_include_placement;
 use crate::validate_input_defaults::{validate_input_defaults, InputDefaultsScope};
@@ -254,9 +255,12 @@ fn registered_analysis(
         origins: origins.as_ref().map(|origins| origins as &dyn OriginIndex),
         refusals: Some(&refusals),
     });
-    let (outside, held) = outside_expansions(placement.place(diagnostics), documents);
-    let (placed, undecided) = hold_undecided(outside, documents, undecided);
     let order = FindingOrder::new(graph);
+    let duplicates = analyzed.as_ref().map(|set| duplicate_name_diagnostics(set, graph, &registration.root_modules, &order)).unwrap_or_default();
+    let mut placed = placement.place(diagnostics);
+    placed.extend(placement.as_written(duplicates));
+    let (outside, held) = outside_expansions(placed, documents);
+    let (placed, undecided) = hold_undecided(outside, documents, undecided);
     Analysis {
         diagnostics: order.sort(finish_findings(placed)),
         undecided: undecided

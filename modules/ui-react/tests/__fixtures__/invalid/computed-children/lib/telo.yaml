@@ -15,8 +15,10 @@ kind: UiReact.App
 metadata: { name: computed }
 title: Computed
 theme: !ref UiReact.defaultTheme
-pages:
-  - kind: Ui.Page
-    path: /
-    title: Home
-    children: !cel "[]"
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /
+      title: Home
+      children: !cel "[]"

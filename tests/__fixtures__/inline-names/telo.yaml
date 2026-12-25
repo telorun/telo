@@ -1,0 +1,77 @@
+kind: Telo.Application
+metadata: { name: InlineNames, version: 1.0.0 }
+imports: { Acme: ./acme, Handbook: ./lib, Assert: ../../../modules/assert }
+targets: [!ref verify]
+---
+# Declared before the section holding what it names.
+kind: Acme.Section
+metadata: { name: index }
+title: index
+sections: [!ref preface, !ref colophon]
+---
+kind: Acme.Section
+metadata: { name: site }
+title: site
+first: { kind: Acme.Section, metadata: { name: preface }, title: preface }
+sections:
+  - !ref preface
+  - kind: Acme.Section
+    title: body
+    sections: [{ kind: Acme.Section, metadata: { name: colophon }, title: colophon }]
+---
+kind: Telo.Sequence
+metadata: { name: verify }
+steps:
+  - name: index
+    invoke: { kind: Acme.Outline, section: !ref index }
+  - name: site
+    invoke: { kind: Acme.Outline, section: !ref site }
+  - { name: one, invoke: { kind: Acme.Chapter, title: one } }
+  - { name: two, invoke: { kind: Acme.Chapter, title: two } }
+  - { name: series, invoke: { kind: Self.Series, parts: [a, b] } }
+  - name: exported
+    invoke: { kind: Acme.Outline, section: !ref Handbook.preface }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        index: !cel "steps.index.result.titles"
+        site: !cel "steps.site.result.titles"
+        preface: !cel "resources.preface.title"
+        one: !cel "steps.one.result.titles"
+        two: !cel "steps.two.result.titles"
+        series: !cel "steps.series.result.titles"
+        exported: !cel "steps.exported.result.titles"
+        exportedTitle: !cel "resources.Handbook.preface.title"
+      expected:
+        index: [index, preface, colophon]
+        site: [site, preface, preface, body, colophon]
+        preface: preface
+        one: [whole, one, one, closing, one]
+        two: [whole, two, two, closing, two]
+        series: [whole, a, to a, b, to b]
+        exported: [library preface]
+        exportedTitle: library preface
+---
+# One name written inside what a repeat emits for each element.
+kind: Telo.Definition
+metadata: { name: Series, description: Parts that each open with a section of one name. }
+extends: Telo.Operation
+schema: { type: object, additionalProperties: false, required: [parts], properties: { parts: { type: array, items: { type: string } } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [titles], properties: { titles: { type: array, items: { type: string } } } }
+resources:
+  - kind: Acme.Section
+    metadata: { name: whole }
+    title: whole
+    sections:
+      - !for-each
+        in: !cel "self.parts"
+        as: part
+        emit:
+          kind: Acme.Section
+          title: !cel "part.value"
+          first: { kind: Acme.Section, metadata: { name: opening }, title: !cel "'to ' + part.value" }
+  - { kind: Acme.Outline, metadata: { name: outline }, section: !ref whole }
+invoke: !ref outline
