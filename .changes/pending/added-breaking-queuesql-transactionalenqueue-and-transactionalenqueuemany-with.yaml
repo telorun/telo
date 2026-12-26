@@ -1,5 +1,0 @@
-units:
-  modules/queue-sql: Added
-body: "Breaking: `QueueSql.TransactionalEnqueue` and `TransactionalEnqueueMany` with no
-  stable `id` under a retry, a consumer handler or a durable run are refused; write an
-  `id` per message."

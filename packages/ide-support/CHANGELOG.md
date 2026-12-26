@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.150.0 - 2026-12-26
+### Added
+* Completion offers `!native-path` at host-path fields and completes the names of the module's `native:` entries.
+* Go to definition, `!ref` completion and rename cover a `metadata.name` written on an inline declaration.
+* Hovering a step's `retry:` or a retry policy tied to a slot lists the failures it repeats and the calls that are withheld.
+### Fixed
+* Go to definition follows the modules an application loads when it reaches two versions of a library.
+
 ## 0.149.0 - 2026-12-23
 ### Added
 * Breaking: `ManifestCacheSource` (an ordered list), `manifestCacheUrl` and `moduleManifestCacheUrl` require the cache base as an argument; pass it in place of the removed `MANIFEST_CACHE_BASE_URL`.

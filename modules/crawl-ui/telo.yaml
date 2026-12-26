@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: CrawlUi
-  version: 0.3.0
+  version: 0.4.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Data, Observability]
@@ -12,7 +12,7 @@ metadata:
     runs, failures, revisions, linked files and previews, with buttons to start,
     enable, disable and delete, from an application that holds none of the
     crawler's secrets.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.150.0" }
 lang: en
 imports: { Crawl: ../crawl, Ui: ../ui, Http: ../http-server, DataModel: ../data-model, Html: ../html, I18n: ../i18n }
 exports: { kinds: [Api, SiteList, SiteCreate, SiteDetail, SiteManager], resources: [SitePatchEntry] }

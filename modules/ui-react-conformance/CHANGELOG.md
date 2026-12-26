@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.0 - 2026-12-26
+### Added
+* Works with `ui` pages held by routers; break: `requires.telo` is raised to the first telo release after 0.149.0.
+
 ## 0.21.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

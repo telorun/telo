@@ -1,4 +1,0 @@
-units:
-  templating: Added
-body: "`!native-path <name>[/<path>]` is a tag yielding the `Telo.HostPath` of what a
-  `native:` entry ships."

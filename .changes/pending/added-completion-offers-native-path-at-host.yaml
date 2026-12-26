@@ -1,4 +1,0 @@
-units:
-  packages/ide-support: Added
-body: Completion offers `!native-path` at host-path fields and completes the names of
-  the module's `native:` entries.

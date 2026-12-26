@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.29.0 - 2026-12-26
+### Added
+* Breaking: `ERR_NETWORK_CONNECTION_LOST` is split out of `ERR_NETWORK_UNREACHABLE`, so a catch list naming only the latter misses a lost connection; an unkeyed POST is retried only after the latter.
+
+  - An unkeyed POST under a queue redelivery or a durable re-run is refused by `telo check`; pass `idempotencyKey` (sent as `Idempotency-Key`) or `idempotent: true`
+
+  - A module sending its own repeatable POST through the client passes `idempotent: true` to keep it retryable after any failure
+
+  - `Http.Request` takes `idempotencyKey`, the same on every re-send, and `idempotent`, which `retry` and `telo check` read alike
+
+  - `Http.Request` declares its request fields beside `inputs:`; a value of the wrong type there, such as a number in `query`, is refused
+
+  - `Http.Request` sends a list `body` as JSON
+
+  - `Http.Request` no longer requires `url` in `inputs:`; a request given none fails with `ERR_INPUT_INVALID`
+
+  - A failure left unrepeated with budget to spare is logged as `telo.retry.withheld`
+### Fixed
+* Request fields baked into an `Http.Request`, a deprecated `retries` beside a client's `retry` and a failed credential refresh now behave as documented.
+
+  - A `responseType` written on an `Http.Request` beside `inputs:` now chooses how the response is read, over `mode`
+
+  - A `bodyEncoding: base64` baked into an `Http.Request` now decodes the body of a call that writes none
+
+  - An `Http.Request`'s own `retries` now sets the count over its client's `retry`, `retries: 0` included, and keeps the client's delays and other settings
+
+  - A credential whose refresh cannot connect after the request was received fails the call with `ERR_NETWORK_CONNECTION_LOST`, not the retryable `ERR_NETWORK_UNREACHABLE`
+
 ## 0.28.0 - 2026-12-21
 ### Added
 * Http.Client reaches the network through a proxy or custom TLS, and its send owns the whole request.

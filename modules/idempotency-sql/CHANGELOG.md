@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0 - 2026-12-26
+### Added
+* `IdempotencySql.Once` clears a repeat only with a stable `key`, and `telo check` says a failed body or a rolled-back transaction frees the key.
+
 ## 0.8.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

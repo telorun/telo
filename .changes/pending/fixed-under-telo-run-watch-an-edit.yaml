@@ -1,4 +1,0 @@
-units:
-  modules/ai: Fixed
-body: Under `telo run --watch` an edit to a model this module reads through its `model`
-  field rebuilds what holds it.

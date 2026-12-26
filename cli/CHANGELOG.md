@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.150.0 - 2026-12-26
+### Added
+* Need offerings and claims from the command line, and `native:` directories in every command that stages, publishes, installs or packages a module.
+
+  - `telo deploy offerings create|list|update|delete` registers a provisioner and limits who may claim from it.
+  - `telo deploy needs set <app> <need> --offering <name>` chooses an offering; `needs list` shows it.
+  - `telo deploy claims list|delete` shows and deletes what was made for an environment.
+  - `telo run --share` never shares a `telo.run/provisioner+http` port and refuses an address need naming one.
+  - `telo publish`, `telo release stage --pin`, `telo install` and `telo package` handle `entry: directory`; publish refuses a missing one.
+  - `telo changed` selects a manifest when a file its `native:` entries name changes.
+* `telo deploy scale` takes `--scale-to-zero` and `--no-scale-to-zero`; `status` shows a stage at zero and why its scale fails, also under `-o json`, and `logs` says when it is at zero.
+* `telo run --watch` reloads only what a save changed and keeps servers, connections and pools running.
+  - Each save prints `[watch] reloaded <names>`, `[watch] nothing to reload` or `[watch] restarting: <reason>`, replacing `[watch] reloading...`.
+  - A save that does not load or build leaves the running application serving, printed as `[watch] keeping the running application; waiting for changes`.
+  - An edit to a child application, or to the child of a child, reloads that child alone.
+### Fixed
+* An application reaching two versions of a library no longer lists the loaded one twice in `telo sbom` and `telo audit`.
+
+  - `telo sbom` and `telo audit` list the version the application loads once, not again under the pin a replaced version's import wrote.
+  - `telo check` follows a moved tag of the loaded version whatever pin a replaced version's import carries.
+  - The Rust `telo check` reports a scoped `Telo.Import` that fails at the member.
+* `telo run --watch` no longer misses a file it was not yet watching when that file is saved while the application loads or its load fails.
+
 ## 0.149.0 - 2026-12-23
 ### Fixed
 * The published README describes all of Telo as MIT; the hosted platform's programs now live in telorun/platform.

@@ -1,5 +1,0 @@
-units:
-  modules/playwright-local: Fixed
-body: An operation whose click, key press or script sends the page to a refused origin
-  always fails with `ERR_PLAYWRIGHT_ORIGIN_REFUSED`, in every engine, instead of
-  sometimes succeeding.

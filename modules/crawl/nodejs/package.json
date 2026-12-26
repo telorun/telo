@@ -1,6 +1,6 @@
 {
   "name": "@telorun/crawl",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "license": "MIT",
   "private": true,
   "description": "Telo crawl module's controllers and the site store contract a backend imports through the module's exports.code specifier @telorun/crawl. Never published: both ship inside the module artifact as pkg:telo/local/js bundles.",

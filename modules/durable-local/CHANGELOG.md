@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0 - 2026-12-26
+### Added
+* Breaking: `Workflow.steps` counts as repeatable, so a mail send, an unkeyed POST or an id-less enqueue in a workflow step is refused unless it carries a key or sits in `Idempotency.Once`.
+### Fixed
+* Under `telo run --watch` an edit to a workflow this module reads through its `workflow` field rebuilds what holds it.
+
 ## 0.10.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

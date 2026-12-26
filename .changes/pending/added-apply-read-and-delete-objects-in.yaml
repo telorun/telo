@@ -1,5 +1,0 @@
-units:
-  modules/kubernetes: Added
-body: Apply, read and delete objects in a Kubernetes namespace with `Kubernetes.Apply`,
-  `Kubernetes.Get` and `Kubernetes.Delete`, under rights the host grants through
-  `Kubernetes.NamespaceAccess`.

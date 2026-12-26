@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0 - 2026-12-26
+### Added
+* Breaking: `QueueSql.TransactionalEnqueue` and `TransactionalEnqueueMany` with no stable `id` under a retry, a consumer handler or a durable run are refused; write an `id` per message.
+
 ## 0.9.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

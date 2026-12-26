@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.150.0 - 2026-12-26
+### Added
+* `ctx.declarationHandle(target)` answers an opaque handle for a declaration a lookup returned, or for the declaration a live instance was created from.
+* `ctx.onWatchGenerationChanged(listener)` tells a controller when a `telo run --watch` session has moved to a new generation; `ctx.watchGeneration` now names a watch cycle.
+* `ERR_NETWORK_CONNECTION_LOST` is split out of `ERR_NETWORK_UNREACHABLE`, so a catch list naming only the latter misses a lost connection; `openAttempt` gives a retry loop a record of each attempt.
+
+  - `ERR_NETWORK_UNREACHABLE` now means the request never left, `ERR_NETWORK_CONNECTION_LOST` that it may have been sent
+
+  - `openAttempt` and `InvokeContext.attempt` let a loop stop re-attempting once a call may have taken effect
+
+  - `throws.codes` entries accept `retryable: true`
+
+  - The zone attribute `repeated` joins the closed vocabulary, `replayed` requires it, and `idempotent` promises a no-op only after a completed execution
+* The built-in vocabulary has `entry: directory` on a `native:` entry, and a port `protocol` that names what it runs over, as `acme.example/sync+http`.
+
 ## 0.148.0 - 2026-12-21
 ### Added
 * Controllers can resolve a slot's contract and a ref can stand in for a target known only by kind.

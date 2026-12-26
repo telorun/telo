@@ -1,5 +1,0 @@
-units:
-  modules/run: Added
-body: A plain `retry:` around a mail or SMS send, or an unkeyed `Http.Request`,
-  re-attempts only the failures after which nothing was sent; the retry guide says
-  which.

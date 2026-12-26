@@ -1,4 +1,0 @@
-units:
-  templating: Fixed
-body: A resource handle placed in a manifest value is no longer walked as plain data
-  when expressions are compiled, so one held in a slot stays a reference.

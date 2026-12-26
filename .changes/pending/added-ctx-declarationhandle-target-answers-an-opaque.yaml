@@ -1,4 +1,0 @@
-units:
-  sdk: Added
-body: "`ctx.declarationHandle(target)` answers an opaque handle for a declaration a
-  lookup returned, or for the declaration a live instance was created from."

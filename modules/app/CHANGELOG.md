@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0 - 2026-12-26
+### Added
+* An edit to the application an `App.Instance` runs reloads that application under `telo run --watch` and leaves its parent running.
+
 ## 0.11.1 - 2026-12-23
 ### Fixed
 * Stopping an application or ending the scope holding an `App.Instance` now stops a child still starting, nested ones included, instead of waiting for its startup; the start fails `ERR_INVOKE_CANCELLED`

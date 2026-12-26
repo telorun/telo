@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.0 - 2026-12-26
+### Fixed
+* The documented application example holds its page in a `Ui.PageRouter`, as `UiReact.App` now requires.
+  - Headers and asides of nested layouts stick beneath each other.
+
 ## 0.21.0 - 2026-12-21
 ### Added
 * Requires the telo release its imported modules now require; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

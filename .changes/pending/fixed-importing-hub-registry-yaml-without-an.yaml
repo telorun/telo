@@ -1,5 +1,0 @@
-units:
-  apps/hub: Fixed
-body: Importing `hub-registry.yaml` without an `ingestRev` now defaults it to 15,
-  matching the hub's ingest pipeline, so failed versions are no longer re-armed under a
-  stale revision.

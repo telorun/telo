@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 - 2026-12-26
+### Added
+* Works with `ui` pages held by routers; break: `requires.telo` is raised to the first telo release after 0.149.0.
+
 ## 0.4.0 - 2026-12-21
 ### Added
 * Breaking: its drawn kinds are `Telo.Component`s, placed as before and refused as a step, boot target or route (REFERENCE_KIND_MISMATCH).

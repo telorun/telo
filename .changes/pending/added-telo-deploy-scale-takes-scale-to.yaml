@@ -1,5 +1,0 @@
-units:
-  cli: Added
-body: "`telo deploy scale` takes `--scale-to-zero` and `--no-scale-to-zero`; `status`
-  shows a stage at zero and why its scale fails, also under `-o json`, and `logs` says
-  when it is at zero."

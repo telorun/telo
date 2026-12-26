@@ -1,4 +1,0 @@
-units:
-  modules/ai: Added
-body: "`ERR_MODEL_UNREACHABLE` is documented as also covering a lost connection, as the
-  model endpoints now report it."
