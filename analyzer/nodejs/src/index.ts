@@ -1390,6 +1390,7 @@ export { isModuleKind, MODULE_KINDS } from "./module-kinds.js";
 export { isNeverInstantiated, resolvedPositions } from "./validate-include-placement.js";
 export { isAtOrBeneathPath } from "./need-type.js";
 export type { ModuleKind } from "./module-kinds.js";
+export { copyLoadedFile } from "./loaded-file-copy.js";
 export { parseLoadedFile } from "./parse-loaded-file.js";
 export type { ParseOptions } from "./parse-loaded-file.js";
 export { YAML_PARSE_CACHE_FORMAT } from "./yaml-parse-cache.js";

@@ -1,0 +1,19 @@
+units:
+  cli: Added
+body: >-
+  telo takes less memory on Node, and the controllers it publishes and packages hold no
+  comment and are ASCII.
+
+
+  - telo starts Node with --max-semi-space-size=4 (120-145 MB less resident memory) as
+  the npm command, image and standalone binary; NODE_OPTIONS=--max-semi-space-size=<MiB>
+  overrides the first two.
+
+
+  - `telo publish`, `telo package` and `telo deploy` ship the license notices of inlined
+  code as `<path>.LEGAL.txt` beside each built controller; a module declaring its own
+  file there is refused.
+
+
+  - The published JavaScript and the standalone binary's script hold no comment and are
+  ASCII, so Node keeps them at one byte per character.

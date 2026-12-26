@@ -102,6 +102,7 @@ export {
   type ControllerToPrepare,
   type PreparedController,
 } from "./controller-loaders/prepare-controllers.js";
+export { BUNDLE_NOTICES_SUFFIX } from "./controller-loaders/bundle-notices.js";
 export {
   buildControllerBundle,
   canBuildFromSource,

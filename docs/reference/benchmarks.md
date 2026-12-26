@@ -18,7 +18,7 @@ The [`benchmark` module](../../modules/benchmark/README.md) provides the tools (
 
 ## Comparison: Telo against Node
 
-One API, a lead-intake service, is specified in prose and implemented twice: as a Telo application, and in Node with Fastify and better-sqlite3, the libraries Telo runs on. `Benchmark.Comparison` starts each implementation itself and measures, for every workload (`ping` with no CEL, and `leads`, a mix of heavy writes with about 80 CEL expressions, reads and rejected requests):
+One API, a lead-intake service, is specified in prose and implemented twice: as a Telo application, and in Node with Fastify and better-sqlite3, the libraries Telo runs on. `Benchmark.Comparison` starts each implementation itself and measures, for every workload (`ping` with no CEL; `leads`, a mix of heavy writes with about 80 CEL expressions, reads and rejected requests; and `validatedResponse`, a read whose response is held to a declared schema before it is sent):
 
 - **Throughput** at a fixed concurrency.
 - **Latency (p50, p99) at a fixed rate**, the same for every subject.
@@ -40,10 +40,11 @@ Each feature of Telo's own (`!if` / `!switch` across independent dimensions, `!f
 After every nightly append, a script compares the newest run with the 10 runs before it on the same CPU model, because hosted runners vary in hardware and even the ratios move with it. A figure alerts when the newest run is worse than the median of those 10 by more than its threshold and worse than every one of them:
 
 - per comparison workload, the two headline ratios, with a 10% threshold;
+- the `telo` ÷ `node` ratio of the idle resident memory (once, as the median over the workloads both subjects ran, since idle is measured before any load) and, per workload, of the resident memory after the load, each with a 10% threshold; the peak is not alerted on;
 - per feature, the run time and the check time at the largest size every run in the window completed, with a 15% threshold;
 - per feature, the first failing size moving to a smaller one.
 
-Fewer than 10 earlier runs on that model means no alert. An alert opens a GitHub issue labelled `benchmark-regression`; while an issue for the same figure is open, a repeat comments on it instead. A regression does not fail any build: there are no time budgets until the history shows what the stable values are.
+Fewer than 10 earlier runs on that model means no alert, so a workload added to the comparison alerts nothing for its first 10 runs. An alert opens a GitHub issue labelled `benchmark-regression`; while an issue for the same figure is open, a repeat comments on it instead. A regression does not fail any build: there are no time budgets until the history shows what the stable values are.
 
 ## Latest results
 

@@ -53,4 +53,4 @@ The data is CLDR 48.2 for every locale, generated into `message-format/cldr/` fr
 - **Number data** goes through `parentLocales`, then the `nonlikelyScript` rule, then truncation.
 - **Plural rules** go through CLDR's plurals parent map.
 
-The data is used under the Unicode License V3. The package ships the licence as `LICENSE-CLDR`, and every build of the core carries it as a `/*! */` notice that survives bundling.
+The data is used under the Unicode License V3. The package ships the licence as `LICENSE-CLDR`, as a `/*! */` notice at the top of `src/cldr-data.ts`, and as `dist/cldr-data.js.LEGAL.txt` beside the built data. A bundler that reads `dist` carries none of it: ship that file with the bundle.

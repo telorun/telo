@@ -367,3 +367,20 @@ steps:
             lead: { email: seed@example.com, company: { name: Seed Co, employees: 12, country: US, industry: saas }, plan: starter }
             derived: { domain: example.com, personal: false, sizeBand: smb, planTier: 2, score: 25 }
         unknown: [404, { code: NOT_FOUND }]
+  - name: summary
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs:
+      url: !interpolate "${{ variables.baseUrl }}/leads/seed/summary"
+  - name: summaryUnknown
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs:
+      url: !interpolate "${{ variables.baseUrl }}/leads/no-such-lead/summary"
+  - name: verifySummary
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        summary: !cel "[steps.summary.result.status, steps.summary.result.body]"
+        unknown: !cel "[steps.summaryUnknown.result.status, steps.summaryUnknown.result.body]"
+      expected:
+        summary: [200, { id: seed, level: light, email: seed@example.com, plan: starter, score: 25 }]
+        unknown: [404, { code: NOT_FOUND }]

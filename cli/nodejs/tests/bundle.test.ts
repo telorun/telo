@@ -281,6 +281,65 @@ describe("ModulePayloadBuilder — browser entries", () => {
   });
 });
 
+describe("ModulePayloadBuilder — a code entry point", () => {
+  const manifest = [
+    "kind: Telo.Library",
+    "metadata:",
+    "  name: Greeter",
+    "  version: 1.0.0",
+    "exports:",
+    "  code:",
+    '    - { specifier: "@demo/greeter", format: js, path: ./nodejs/greeter.mjs, source: ./src/index.js }',
+    "---",
+    "kind: Telo.Definition",
+    "metadata: { name: Greet }",
+    "extends: Telo.Operation",
+    "controllers: [pkg:telo/local/js?path=./nodejs/greeter.mjs&local_path=./src/index.js#greet]",
+    "schema: { type: object }",
+    "",
+  ].join("\n");
+
+  const build = (directory = workdir) =>
+    new ModulePayloadBuilder({ cacheRoot: path.join(workdir, ".telo") }).payload(
+      path.join(directory, "telo.yaml"),
+      "oci://registry.example/test/greeter",
+    );
+
+  // A junction on Windows, which needs no privilege.
+  it("builds in a module directory reached through a link", async () => {
+    write("module/telo.yaml", manifest);
+    write("module/src/index.js", "export const greet = {};\n");
+    const link = path.join(workdir, "link");
+    fs.symlinkSync(path.join(workdir, "module"), link, "junction");
+
+    const { layers } = await build(link);
+    expect(layers[0]!.files.map((file) => file.name)).toEqual(["nodejs/greeter.mjs"]);
+  });
+
+  it("ships as ASCII code with no comment, its license notices beside it in its layer", async () => {
+    write("telo.yaml", manifest);
+    write("src/index.js", '/*! demo greeter © Demo */\n// why\nexport const greet = { create: () => "—" };\n');
+
+    const { layers } = await build();
+    expect(layers.map(({ role, files }) => [role, files.map((file) => file.name)])).toEqual([
+      ["library", ["nodejs/greeter.mjs", "nodejs/greeter.mjs.LEGAL.txt"]],
+      ["sbom", ["sbom.cdx.json"]],
+    ]);
+    const [code, notices] = layers[0]!.files.map((file) => Buffer.from((file as { content: Uint8Array }).content).toString("utf8"));
+    expect(code).toContain('create: () => "\\u2014"');
+    expect(code).not.toMatch(/\/\/|\/\*|[^\0-\x7f]/);
+    expect(notices).toBe("/*! demo greeter © Demo */\n");
+  });
+
+  it("refuses an author's file at the path its notices are written to", async () => {
+    write("telo.yaml", manifest.replace("exports:", 'files: ["nodejs/**"]\nexports:'));
+    write("src/index.js", "export const greet = {};\n");
+    write("nodejs/greeter.mjs.LEGAL.txt", "mine");
+
+    await expect(build()).rejects.toThrow(/'nodejs\/greeter\.mjs\.LEGAL\.txt' is a reserved name/);
+  });
+});
+
 describe("ModulePayloadBuilder — the module's license", () => {
   const manifest = ["kind: Telo.Library", "metadata:", "  name: licensed", "  version: 1.0.0", ""].join("\n");
 

@@ -66,8 +66,11 @@ export interface Partition {
  * what `readNativeEntries` read off the module doc.
  *
  * A **browser layer** per distinct selector of the module's `exports.browser:`
- * entries, holding each entry and the files built beside it. Those files exist
- * only once the entry is built, so the caller that builds hands them in as
+ * entries, holding each entry and the files built beside it.
+ *
+ * A file built beside an entry point — a browser entry's chunks, the license
+ * notices of a code entry point — ships wherever that entry does. It exists only
+ * once the entry is built, so the caller that builds hands them in as
  * `builtBeside`, keyed by the entry's path.
  *
  * Throws when a `native:` entry names a file the manifest also names as code or
@@ -104,7 +107,9 @@ export function partitionLayers(
    *  precondition — a consumer resolving this module's specifier must reach the
    *  file without loading this module's controllers — and a module whose
    *  controllers are selected out of its one bundle is exactly that case. */
-  const libraryFiles = new Set(libraries.map((claim) => claim.path));
+  const libraryFiles = new Set(
+    libraries.flatMap((claim) => [claim.path, ...(builtBeside.get(claim.path) ?? [])]),
+  );
 
   // A claimed file is part of the payload because the manifest names it, not
   // because `files:` restates it. `files:` keeps its role for everything the
@@ -141,8 +146,10 @@ export function partitionLayers(
       plan = { role: "library", selector: claim.selector, files: [] };
       bySelector.set(key, plan);
     }
-    unclaimed.delete(claim.path);
-    if (!plan.files.includes(claim.path)) plan.files.push(claim.path);
+    for (const file of [claim.path, ...(builtBeside.get(claim.path) ?? [])]) {
+      unclaimed.delete(file);
+      if (!plan.files.includes(file)) plan.files.push(file);
+    }
   }
 
   for (const claim of controllers) {
@@ -159,7 +166,7 @@ export function partitionLayers(
         unmatchedSiblings.push({ origin: claim.origin, pattern });
       }
     }
-    for (const file of [claim.path, ...siblings]) {
+    for (const file of [claim.path, ...(builtBeside.get(claim.path) ?? []), ...siblings]) {
       // A native file a sibling pattern also matches belongs to its platform's
       // native layer; copying it here would ship it to every host of this format.
       if (nativeFiles.has(file) || inNativeDirectory(file)) continue;

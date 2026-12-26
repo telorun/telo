@@ -23,9 +23,17 @@ export interface LoadedFile {
   requestedUrl: string;
   /** Raw text exactly as `read()` returned it. */
   text: string;
+  /** How many documents `text` holds. `manifests` and `positions` go on past them
+   *  with the imports desugared from the module document. */
+  documentCount: number;
   /** Per-document parsed `yaml` AST, in source order. The editor's mutable
    *  round-trip model reads this handle; structure-only consumers use the
-   *  read-only `astDocuments` instead so `yaml` stays an internal detail. */
+   *  read-only `astDocuments` instead so `yaml` stays an internal detail.
+   *
+   *  In a file a `Loader` read, this, `astDocuments` and each position's
+   *  `positionIndex` are read through its parse cell (`parse-cell.ts`): once the
+   *  loader released its parses, a read derives them from `text` again, so copy
+   *  such a file with `copyLoadedFile` and hold none of the three. */
   documents: Document[];
   /** Per-document read-only `AstNode` view (`yaml`-free), aligned to
    *  `documents`. The shared structural source of truth for IDE features. */

@@ -194,6 +194,8 @@ Available image variants:
 
 Every variant runs as the unprivileged `node` user (uid 1000) in `/workspace`, which it owns; copy files in with `--chown=node:node`.
 
+`telo` runs Node with `--max-semi-space-size=4` (about 120–145 MB less resident memory), except the npm command on Windows, which keeps Node's default; set `NODE_OPTIONS=--max-semi-space-size=<MiB>` to choose another size (not possible in a single-file executable, which bakes it in). See [Memory](/deploy/production#memory).
+
 Pin to an exact CLI version for reproducible builds; `latest`, `<major>`, and `<major>.<minor>` are rolling tags.
 
 The build stage materializes `.telo/cache/npm/` and `.telo/cache/manifests/` under the cache root; the production stage is a single `COPY` and does no network I/O at boot.

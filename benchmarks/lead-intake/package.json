@@ -9,6 +9,7 @@
     "build": "tsc -p node/tsconfig.json"
   },
   "dependencies": {
+    "ajv": "8.20.0",
     "better-sqlite3": "12.8.0",
     "fastify": "^5.12.1"
   },

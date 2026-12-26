@@ -4,6 +4,7 @@ import * as os from "os";
 import * as path from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TELO_FORMATS } from "@telorun/analyzer";
+import { NOOP_LOGGER } from "@telorun/sdk";
 import { formatVocabularyDigest, SchemaValidator, VALIDATOR_RUNTIME_TAG } from "../src/schema-validator.js";
 
 let workdir: string;
@@ -42,6 +43,53 @@ describe("SchemaValidator disk cache", () => {
     v2.setCacheDir(workdir);
     v2.addSchema("telo:Probe/Node", { type: "object", properties: { n: { type: "number" } } });
     expect(v2.compile(contract).isValid({ node: { n: 1 } })).toBe(true);
+  });
+
+  it("loads both of two schemas, the second referencing the first, from disk after the writer was discarded", async () => {
+    const shapes = { "telo:Probe/Node": { type: "object", properties: { n: { type: "string" } }, required: ["n"] } };
+    const first = { type: "object", properties: { node: { $ref: "telo:Probe/Node" } }, required: ["node"] };
+    const second = { type: "object", properties: { nodes: { type: "array", items: { $ref: "telo:Probe/Node" } } } };
+    const bad = [{ node: { n: 1 } }, {}, { nodes: [{ n: 1 }] }];
+    const refusals = (v: SchemaValidator) => [
+      ...bad.slice(0, 2).map((value) => v.compile(first).isValid(value)),
+      ...bad.slice(2).map((value) => v.compile(second).isValid(value)),
+    ];
+
+    const writing = new SchemaValidator();
+    writing.setCacheDir(workdir);
+    for (const [name, shape] of Object.entries(shapes)) writing.addSchema(name, shape);
+    writing.compile(first);
+    writing.settle();
+    writing.compile(second);
+    expect(refusals(writing)).toEqual([false, false, false]);
+    expect(await fs.readdir(workdir)).toHaveLength(2);
+
+    const errors: string[] = [];
+    const reading = new SchemaValidator();
+    reading.setLogger({ ...NOOP_LOGGER, error: (message: string) => void errors.push(message) });
+    reading.setCacheDir(workdir, { write: false });
+    for (const [name, shape] of Object.entries(shapes)) reading.addSchema(name, shape);
+    expect(refusals(reading)).toEqual([false, false, false]);
+    expect(errors).toEqual([]);
+  });
+
+  it("resolves a compiled schema by its own $id after the writer was discarded", () => {
+    const v = new SchemaValidator();
+    v.setCacheDir(workdir);
+    v.compile({ $id: "acme:base", type: "object", required: ["n"] });
+    v.settle();
+    expect(v.compile({ properties: { base: { $ref: "acme:base" } } }).isValid({ base: {} })).toBe(false);
+  });
+
+  it("resolves an $id nested in a registered shape or in a compiled schema, before and after the writer was discarded", () => {
+    const v = new SchemaValidator();
+    v.setCacheDir(workdir);
+    v.addSchema("telo:Probe/Person", { type: "object", properties: { home: { $id: "acme:home", type: "string" } } });
+    v.compile({ $id: "acme:root", type: "object", properties: { work: { $id: "acme:work", type: "string" } } });
+    const using = (id: string) => v.compile({ type: "object", properties: { at: { $ref: id } } });
+    expect(using("acme:home").isValid({ at: 1 })).toBe(false);
+    v.settle();
+    expect(using("acme:work").isValid({ at: 1 })).toBe(false);
   });
 
   it("writes a standalone .cjs file per compiled schema", async () => {

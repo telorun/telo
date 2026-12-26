@@ -55,6 +55,9 @@ RUN set -eu; \
       pnpm --filter=@telorun/cel exec tsc -p tsconfig.lib.json; \
       pnpm --filter=@telorun/analyzer exec tsc -p tsconfig.lib.json; \
       pnpm --filter=@telorun/kernel exec tsc; \
+      for dist in cel/nodejs/dist analyzer/nodejs/dist kernel/nodejs/dist; do \
+        node scripts/strip-shipped-javascript.mjs "$dist"; \
+      done; \
       node scripts/check-pack-identity.mjs cel; \
       node scripts/check-pack-identity.mjs analyzer; \
       node scripts/check-pack-identity.mjs kernel; \
@@ -124,8 +127,8 @@ RUN npm install -g npm@^11.21.3 && npm cache clean --force
 COPY --from=deploy /opt/telo/ /opt/telo/
 COPY cli/LICENSE /opt/telo/LICENSE
 COPY cli/nodejs/docker-entrypoint.sh /usr/local/bin/telo-entrypoint.sh
-RUN ln -s /opt/telo/bin/telo.mjs /usr/local/bin/telo \
- && chmod +x /usr/local/bin/telo-entrypoint.sh
+COPY --chmod=0755 cli/nodejs/docker-launcher.sh /usr/local/bin/telo
+RUN chmod +x /usr/local/bin/telo-entrypoint.sh
 ARG TELO_RUNTIME_ABI
 ARG TELO_RUNTIME_LIBC
 ARG TELO_DEPLOY_CONTRACTS
@@ -135,6 +138,9 @@ LABEL run.telo.runtime.kernel="node" \
       run.telo.deploy.contracts="${TELO_DEPLOY_CONTRACTS}"
 RUN --mount=type=bind,source=cli/nodejs/scripts/check-runtime-labels.mjs,target=/tmp/check-runtime-labels.mjs \
     node /tmp/check-runtime-labels.mjs "$TELO_RUNTIME_ABI" "$TELO_RUNTIME_LIBC" "$TELO_DEPLOY_CONTRACTS" /opt/telo
+# `telo` runs node with a 4 MiB young generation unless NODE_OPTIONS names one (docker-launcher.sh).
+RUN --mount=type=bind,source=cli/nodejs/scripts/check-young-generation.mjs,target=/tmp/check-young-generation.mjs \
+    node /tmp/check-young-generation.mjs telo
 # Created and chowned before USER so a volume mounted here inherits the owner.
 RUN mkdir -p /workspace && chown node:node /workspace
 WORKDIR /workspace
@@ -154,8 +160,8 @@ RUN npm install -g npm@^11.21.3 && npm cache clean --force
 COPY --from=deploy /opt/telo/ /opt/telo/
 COPY cli/LICENSE /opt/telo/LICENSE
 COPY cli/nodejs/docker-entrypoint.sh /usr/local/bin/telo-entrypoint.sh
-RUN ln -s /opt/telo/bin/telo.mjs /usr/local/bin/telo \
- && chmod +x /usr/local/bin/telo-entrypoint.sh
+COPY --chmod=0755 cli/nodejs/docker-launcher.sh /usr/local/bin/telo
+RUN chmod +x /usr/local/bin/telo-entrypoint.sh
 ARG TELO_RUNTIME_ABI
 ARG TELO_RUNTIME_LIBC
 ARG TELO_DEPLOY_CONTRACTS
@@ -165,6 +171,9 @@ LABEL run.telo.runtime.kernel="node" \
       run.telo.deploy.contracts="${TELO_DEPLOY_CONTRACTS}"
 RUN --mount=type=bind,source=cli/nodejs/scripts/check-runtime-labels.mjs,target=/tmp/check-runtime-labels.mjs \
     node /tmp/check-runtime-labels.mjs "$TELO_RUNTIME_ABI" "$TELO_RUNTIME_LIBC" "$TELO_DEPLOY_CONTRACTS" /opt/telo
+# `telo` runs node with a 4 MiB young generation unless NODE_OPTIONS names one (docker-launcher.sh).
+RUN --mount=type=bind,source=cli/nodejs/scripts/check-young-generation.mjs,target=/tmp/check-young-generation.mjs \
+    node /tmp/check-young-generation.mjs telo
 # Created and chowned before USER so a volume mounted here inherits the owner.
 RUN mkdir -p /workspace && chown node:node /workspace
 WORKDIR /workspace

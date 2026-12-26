@@ -84,6 +84,7 @@ function setup(price: string) {
     source: SRC,
     requestedUrl: SRC,
     text,
+    documentCount: astDocuments.length,
     documents: [],
     astDocuments,
     manifests: all as LoadedFile["manifests"],

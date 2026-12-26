@@ -1,3 +1,4 @@
+import { Ajv } from "ajv";
 import Database from "better-sqlite3";
 import Fastify, { type FastifyError } from "fastify";
 import { randomUUID } from "node:crypto";
@@ -40,6 +41,22 @@ const leadSchema = {
   },
 } as const;
 
+const summarySchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["id", "level", "email", "plan", "score"],
+  properties: {
+    id: { type: "string" },
+    level: { type: "string", enum: ["light", "medium", "heavy"] },
+    email: { type: "string" },
+    plan: { type: "string", enum: ["free", "trial", "starter", "growth", "enterprise"] },
+    score: { type: "integer" },
+  },
+} as const;
+
+// Fastify's response schema only serializes; the contract holds the body to the schema before it is sent.
+const validateSummary = new Ajv({ strict: true }).compile(summarySchema);
+
 const app = Fastify({ logger: false, ajv: { customOptions: { coerceTypes: false, removeAdditional: false } } });
 
 app.setErrorHandler((error: FastifyError, _request, reply) => {
@@ -78,6 +95,17 @@ app.get<{ Params: { id: string } }>("/leads/:id", (request, reply) => {
   const row = select.get(request.params.id) as { body: string } | undefined;
   if (!row) return reply.code(404).send({ code: "NOT_FOUND" });
   return JSON.parse(row.body);
+});
+
+app.get<{ Params: { id: string } }>("/leads/:id/summary", { schema: { response: { 200: summarySchema } } }, (request, reply) => {
+  const row = select.get(request.params.id) as { body: string } | undefined;
+  if (!row) return reply.code(404).send({ code: "NOT_FOUND" });
+  const stored = JSON.parse(row.body);
+  const summary = { id: stored.id, level: stored.level, email: stored.lead.email, plan: stored.lead.plan, score: stored.derived.score };
+  if (!validateSummary(summary)) {
+    return reply.code(500).send({ code: "ERR_INTERNAL", message: "the summary does not match its response schema" });
+  }
+  return summary;
 });
 
 await app.listen({ port, host: "127.0.0.1" });

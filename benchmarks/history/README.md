@@ -32,10 +32,12 @@ $ GITHUB_TOKEN=… node benchmarks/history/alert.mjs --history <directory holdin
 | --- | --- |
 | Per comparison workload: `telo` ÷ `node` of the median CPU time per request | 10% |
 | Per comparison workload: `telo` ÷ `node` of the median p99 at the fixed rate | 10% |
+| Once: `telo` ÷ `node` of the idle resident memory, as the median over the workloads both subjects ran | 10% |
+| Per comparison workload: `telo` ÷ `node` of the resident memory after the load | 10% |
 | Per feature: warm `telo run` time at the largest N every run in the window completed | 15% |
 | Per feature: warm `telo check` time at that N | 15% |
 | Per feature: `firstFailure` at a smaller N than in every run of the window | any |
 
-A feature whose limit rises, or that completes more sizes, alerts nothing. An alert opens an issue labelled `benchmark-regression` whose body ends with a hidden marker naming the figure (`comparison/<workload>/cpu-per-request`, `feature-cost/<feature>/limit`, …); while an open issue carries that marker, the next alert for the figure comments on it instead. `--dry-run` prints the alerts and calls nothing; `--subject` / `--baseline` name the two subjects of the ratio (`telo` / `node`). A malformed history line or a failed GitHub call stops the script with a message naming the line or the call. The tests (`tests/alert.test.mjs`) use an in-memory issue client and never reach GitHub.
+Idle memory is measured before the load, so it is one figure for the whole comparison: one regression opens one issue, not one per workload. The peak is not alerted on. A workload that is new to the history has no earlier runs, so it alerts nothing for its first 10 runs on a CPU model. A feature whose limit rises, or that completes more sizes, alerts nothing. An alert opens an issue labelled `benchmark-regression` whose body ends with a hidden marker naming the figure (`comparison/<workload>/cpu-per-request`, `comparison/rss-idle`, `comparison/<workload>/rss-after-load`, `feature-cost/<feature>/limit`, …); while an open issue carries that marker, the next alert for the figure comments on it instead. `--dry-run` prints the alerts and calls nothing; `--subject` / `--baseline` name the two subjects of the ratio (`telo` / `node`). A malformed history line or a failed GitHub call stops the script with a message naming the line or the call. The tests (`tests/alert.test.mjs`) use an in-memory issue client and never reach GitHub.
 
 The docs page [Benchmarks](../../docs/reference/benchmarks.md) reads the same two files from `https://raw.githubusercontent.com/telorun/telo/benchmark-results/` in the reader's browser.
