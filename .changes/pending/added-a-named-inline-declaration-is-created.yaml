@@ -1,9 +1,0 @@
-units:
-  kernel: Added
-body: >-
-  A named inline declaration is created under its own name, for `!ref` and
-  `resources.<name>`; break: two of one name are `ERR_DUPLICATE_RESOURCE`, so rename or
-  delete the inline name.
-
-  - `ctx.declarationHandle(target)` answers one handle for a declaration and for the
-  live instance created from it, and `Ref.Declaration` takes a `target` beside `name`

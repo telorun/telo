@@ -1,5 +1,0 @@
-units:
-  modules/alerting: Added
-body: "Breaking for a receiver invoked directly: `Alerting.Notification` has a required
-  `id`, the same on every attempt and equal to `ListNotifications`' id; pass
-  `idempotencyKey: !cel \"notification.id\"` where a target takes a key."

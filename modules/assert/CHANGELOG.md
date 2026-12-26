@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.1 - 2026-12-26
+### Fixed
+* An `Assert.Manifest` carrying a key its schema does not declare, such as a misplaced `expect` member, is now refused as `SCHEMA_VIOLATION` instead of being ignored.
+
 ## 0.26.0 - 2026-12-21
 ### Added
 * `Assert.Schema`, `Equals`, `Matches` and `Contains` are operations instead of tasks.

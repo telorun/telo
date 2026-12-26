@@ -1,4 +1,0 @@
-units:
-  packages/ide-support: Fixed
-body: Go to definition follows the modules an application loads when it reaches two
-  versions of a library.

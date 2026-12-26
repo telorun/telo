@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.0 - 2026-12-26
+### Added
+* Breaking: every `Environment` and `Limits` carries the scale-to-zero members, and `Scale.replicas` is optional.
+
+  - Where nothing scales to zero, answer `scaleToZero` and `scaledToZero` `false` on `Environment` and `scaleToZero: "unavailable"` on `Limits`.
+  - Answer `scaleErrorMessage` and `scaleErrorDetail` on `Environment`: the sentence and its detail while `scaleStatus` is `failing`, else null.
+  - Read `Scale.replicas` as optional (`Option<i64>` in Rust): a `Scale` names `replicas`, `scaleToZero` or both.
+  - List `scale.toZero` to let a deployer change the setting, and refuse a version no connection can start as `version_not_wakeable`.
+* Breaking: every `Environment` carries `needOfferings` and every `NeedValues` carries `offering`, for hosts that supply needs from offerings.
+
+  - Without the features, answer `needOfferings: []` and `offering: null`.
+  - Read `SetNeedValues.values` as optional: a request gives `values` or `offering`, and both or neither is 422 `validation_failed` at `/body`.
+  - `needOfferings` adds the `need-offerings` requests, and `needClaims` lists and deletes the claims made from them.
+  - New refusals `need_offering_exists`, `need_claim_exists` and `need_claim_attached`; new outcomes `need_claim_unavailable` and `claim_need_renamed`.
+  - A deployment's trigger may be `claims`, and `purge` also deletes need claims.
+
 ## 0.4.0 - 2026-12-13
 ### Added
 * A target states the capability machinePorts: whether a public address with no base domain is given a port of its machine. A machine says available, or unavailable behind the operator's own proxy; a Kubernetes cluster says unavailable, A cluster answers hosts only: give the target a base domain. Where it is unavailable the control plane gives no port of the machine and the address is unaddressed with that message, until the target has a base domain.

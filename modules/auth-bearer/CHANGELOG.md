@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0 - 2026-12-26
+### Added
+* Requires the next telo release, because the modules it imports now mark their retryable failures and repeated hazards.
+
 ## 0.8.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

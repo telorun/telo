@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Playwright
-  version: 0.2.0
+  version: 0.3.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Transport]
@@ -10,7 +10,7 @@ metadata:
     type, fill forms, upload files, take screenshots and accessibility snapshots, run
     JavaScript and read rendered pages. Fits web scraping, end-to-end checks, form
     automation and AI agents, against a browser in the same process or on a server.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.150.0" }
 imports: { RecordStream: ../record-stream }
 exports:
   kinds: [Host, OpenSession, CloseSession, Session, Navigate, NavigateBack, Click, Hover, Drag, Drop, TypeText, PressKey, FillForm, SelectOption, UploadFiles, HandleDialog, ResizeViewport, EmulateMedia, Evaluate, RunCode, WaitFor, ListTabs, OpenTab, CloseTab, SelectTab, GetContent, TakeSnapshot, FindElements, TakeScreenshot, ListConsoleMessages, ListNetworkRequests, GetNetworkRequest, RenderPage]

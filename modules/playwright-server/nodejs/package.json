@@ -1,6 +1,6 @@
 {
   "name": "@telorun/playwright-server-build",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "MIT",
   "private": true,
   "description": "Build-only package for the playwright-server module: type-checks its sources and runs the wire vectors against a served mount. Never published.",

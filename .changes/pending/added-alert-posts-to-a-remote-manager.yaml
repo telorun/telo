@@ -1,4 +1,0 @@
-units:
-  modules/alerting-http: Added
-body: "Alert posts to a remote manager state `idempotent: true`, so a `retry:` around
-  them repeats after any failure."

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.150.0 - 2026-12-26
+### Added
+* `!native-path <name>[/<path>]` is a tag yielding the `Telo.HostPath` of what a `native:` entry ships.
+### Fixed
+* A resource handle placed in a manifest value is no longer walked as plain data when expressions are compiled, so one held in a slot stays a reference.
+
 ## 0.149.0 - 2026-12-23
 ### Fixed
 * The published README describes all of Telo as MIT; the hosted platform's programs now live in telorun/platform.

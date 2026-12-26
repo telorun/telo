@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.42.0 - 2026-12-26
+### Added
+* `ERR_MODEL_UNREACHABLE` is documented as also covering a lost connection, as the model endpoints now report it.
+### Fixed
+* Under `telo run --watch` an edit to a model this module reads through its `model` field rebuilds what holds it.
+
 ## 0.40.0 - 2026-12-21
 ### Added
 * `Ai.Tools` refuses a task as a tool, and `Ai.ImageModel` is a `Telo.Operation`.

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.0 - 2026-12-26
+### Added
+* Breaking: a failure after a send that may have gone out dead-letters the message at once under its own code, and an `Enqueue` with no stable `id` under a repeat is refused; write an `id` per message.
+
+  - `Queue.Consumer` `retry` and `onDead` repeat only while nothing the handler sent may have gone out, and log `telo.retry.withheld` when they stop
+
+  - `telo check` refuses an unguarded send inside a sequence handler; a send in a guard with a stable key is accepted
+
+  - `Queue.Enqueue` and `Queue.EnqueueMany` with no stable `id` under a retry, a consumer handler or a durable run are refused
+
+  - Consumer handlers count as repeatable
+
 ## 0.8.0 - 2026-12-21
 ### Added
 * `Queue.Consumer` is a named shape instead of an abstract kind.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 - 2026-12-26
+### Fixed
+* An operation whose click, key press or script sends the page to a refused origin always fails with `ERR_PLAYWRIGHT_ORIGIN_REFUSED`, in every engine, instead of sometimes succeeding.
+
 ## 0.2.0 - 2026-12-23
 ### Added
 * New module `playwright-local`: run Chromium, Firefox or WebKit inside the application as a `PlaywrightLocal.Host`, with every `playwright` operation from one import.

@@ -1,5 +1,0 @@
-units:
-  modules/assert: Fixed
-body: An `Assert.Manifest` carrying a key its schema does not declare, such as a
-  misplaced `expect` member, is now refused as `SCHEMA_VIOLATION` instead of being
-  ignored.

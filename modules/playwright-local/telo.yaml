@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: PlaywrightLocal
-  version: 0.2.0
+  version: 0.3.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Transport]
@@ -10,7 +10,7 @@ metadata:
     Playwright on this machine, for scraping JavaScript pages, filling forms, screenshots
     and end-to-end checks. Downloads its browser on first use or takes an installed one,
     limits which sites pages reach, and replays sessions after a restart.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.150.0" }
 imports: { Playwright: { source: ../playwright, reexport: true }, RecordStream: ../record-stream }
 needs:
   browsers:

@@ -1,5 +1,0 @@
-units:
-  modules/idempotency: Fixed
-body: "`Idempotency.Once` raises the body's own error when the store cannot free the
-  key, and the next call through the same guard runs the body or replays an unrecorded
-  result, not `in-flight`."

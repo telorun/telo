@@ -1,4 +1,0 @@
-units:
-  modules/ui-react: Fixed
-body: Under `telo run --watch` an edit to a page or layout this module reads through its
-  `pages` or `layout` field rebuilds what holds it.

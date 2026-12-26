@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 - 2026-12-26
+### Added
+* Alert posts to a remote manager state `idempotent: true`, so a `retry:` around them repeats after any failure.
+
 ## 0.5.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.
