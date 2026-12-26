@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.0 - 2026-12-26
+### Added
+* `Idempotency.Once` clears a repeat only with a stable `key`; a completed guard lets a retry around it repeat, and it declares its body's errors, so a `catches:` may need them.
+
+  - `telo check` says a failed body frees the key and runs again
+### Fixed
+* `Idempotency.Once` raises the body's own error when the store cannot free the key, and the next call through the same guard runs the body or replays an unrecorded result, not `in-flight`.
+
 ## 0.15.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

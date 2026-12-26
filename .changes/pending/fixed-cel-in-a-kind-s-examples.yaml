@@ -1,5 +1,0 @@
-units:
-  analyzer: Fixed
-body: "CEL in a kind's `examples:` is checked for syntax only, in its own module: an
-  importer no longer gets `CEL_UNKNOWN_FIELD` there, and such a read no longer hides
-  `UNUSED_DECLARATION`."

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0 - 2026-12-26
+### Added
+* Breaking: a send through `MailResend.Transport` under a redelivery or re-run is refused without an `idempotencyKey` or `Idempotency.Once`; a plain `retry:` on it repeats only `ERR_MAIL_NOT_SENT`.
+
+  - `idempotencyKey` is sent as Resend's `Idempotency-Key`: a repeat within 24 hours does not send again, and `telo check` accepts the send
+
+  - A rate limit or an unreachable service throws `ERR_MAIL_NOT_SENT`; a timeout, a lost connection or a 5xx throws `ERR_MAIL_UNAVAILABLE`, outcome unknown
+  - A redirect from the service is not followed and throws `ERR_MAIL_UNAVAILABLE`
+
 ## 0.4.0 - 2026-12-13
 ### Added
 * Re-export the mail contract's shapes (Message, SendResult, Address, Recipients, Attachment) under this module's alias, so an application sending through Resend imports this module alone. The mailbox functions and the default sender are typed by the shared Address and Recipients shapes.

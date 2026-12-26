@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 - 2026-12-26
+### Added
+* Breaking: an SMS send under a redelivery or durable re-run is refused unless in `Idempotency.Once`; a plain `retry:` on it repeats only `ERR_SMS_NOT_SENT`, the new code for a send that sent nothing.
+
+  - `ERR_SMS_UNAVAILABLE` now means the outcome is unknown, so a `catches:` handling an unavailable service also names `ERR_SMS_NOT_SENT`
+
 ## 0.4.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

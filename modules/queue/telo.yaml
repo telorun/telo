@@ -3,7 +3,7 @@ metadata:
   # Named `Queues` so the kinds can be `Queue`, `Worker`, …; imported as `Queue`
   # by convention, which is how every doc spells them (`Queue.Queue`).
   name: Queues
-  version: 0.8.0
+  version: 0.9.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Reliability, Coordination]
@@ -13,7 +13,7 @@ metadata:
     delayed delivery and dead-lettering, so work survives crashes and restarts.
     Delivery is at-least-once; messages can be deduplicated, looked up,
     cancelled and requeued by id, and handled in order per group.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.150.0" }
 restrictions:
   - requires: { telo: ">=0.147.0" }
     reason: A worker's polls, waits and timeouts run on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.0 - 2026-12-26
+### Fixed
+* A token refresh returns the refreshed token when the store fails to release the refresh claim; the failure is logged.
+
 ## 0.15.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

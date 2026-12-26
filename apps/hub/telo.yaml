@@ -5,7 +5,7 @@
 kind: Telo.Application
 metadata:
   name: TeloHub
-  version: 0.40.0
+  version: 0.41.0
   license: MIT
   description: >-
     Federated discovery hub: tracks registered module refs across transports,
@@ -14,7 +14,7 @@ requires:
   # Floor measured by `telo release floor`: an older analyzer reads the hub libraries'
   # `Telo.Sequence` as UNDEFINED_KIND, refuses `needs:` on an Application and
   # `resources:` on an import, and cannot follow an exported `catches:` across libraries.
-  telo: ">=unreleased"
+  telo: ">=0.150.0"
 imports:
   Http: ../../modules/http-server
   Sql: ../../modules/sql

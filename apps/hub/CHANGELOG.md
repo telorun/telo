@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.41.0 - 2026-12-26
+### Added
+* The `guide_build_ui` and `guide_design_library` guides teach routers, menus, named inline pages and exporting a `Ui.Router` kind for a feature of several pages.
+* The library-design guide covers declaring a hazard, a mark and a repeated slot.
+* The library design guide says how a host supplies a need type of your own: from a provisioner application its admin registers as an offering.
+### Fixed
+* Importing `hub-registry.yaml` without an `ingestRev` now defaults it to 15, matching the hub's ingest pipeline, so failed versions are no longer re-armed under a stale revision.
+
 ## 0.40.0 - 2026-12-23
 ### Added
 * The hub announces its manifest caches at `GET /.well-known/telo-hub`, read from the new `MANIFEST_CACHES` variable and the chart value `manifestCaches`.

@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: PlaywrightServer
-  version: 0.2.0
+  version: 0.3.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Transport]
@@ -10,7 +10,7 @@ metadata:
     browser sessions, navigate, click, type, upload files, take screenshots and read
     rendered pages with one request each. Fits a shared browser farm for scraping,
     end-to-end checks and AI agents, behind the server's own authentication.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.150.0" }
 imports: { Playwright: ../playwright }
 exports: { kinds: [Api] }
 # The wire's vectors, for a client or a server written elsewhere.

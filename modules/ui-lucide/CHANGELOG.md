@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.0 - 2026-12-26
+### Fixed
+* The documented application example holds its page in a `Ui.PageRouter`, as `UiReact.App` now requires.
+
 ## 0.19.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

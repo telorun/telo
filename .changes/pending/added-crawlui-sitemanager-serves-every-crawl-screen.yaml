@@ -1,4 +1,0 @@
-units:
-  modules/crawl-ui: Added
-body: "`CrawlUi.SiteManager` serves every crawl screen as one router to mount: the list
-  at `/`, the form at `/-/new` and a site at `/{site}`, linked to each other."

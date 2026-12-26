@@ -1,4 +1,0 @@
-units:
-  packages/language-server: Added
-body: "`telo check` in the editor reports a retry around a send that may repeat,
-  `THROWS_RETRYABLE_INVALID` and `RETRY_FOR_INVALID`, as the CLI does."

@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: PlaywrightMcp
-  version: 0.2.0
+  version: 0.3.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [Transport, AI]
@@ -10,7 +10,7 @@ metadata:
     ready-made tools, named as in Playwright MCP, to open a browser session, navigate,
     click, type, fill forms, take screenshots and snapshots and read pages, served over
     HTTP or standard input and output.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.150.0" }
 imports: { Playwright: ../playwright, Mcp: ../mcp-server }
 resources:
   host: { kind: Playwright.Host, description: Where the browsers the tools drive run. }

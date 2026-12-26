@@ -1,5 +1,0 @@
-units:
-  modules/lease: Fixed
-body: "`Lease.Critical` returns the body's result, or raises its own error, when
-  releasing the lease fails; the failure is logged and the next call through the
-  resource acquires it."

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0 - 2026-12-26
+### Added
+* The README documents `Kernel.Reconciled`, the event a reload under `telo run --watch` emits with the resources it rebuilt and removed.
+
 ## 0.6.0 - 2026-12-07
 ### Added
 * Documents the kernel as a holder of a port's socket: suppliedBy gains the value kernel on a Kernel.PortsResolved entry.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.0 - 2026-12-26
+### Added
+* `ERR_MODEL_UNREACHABLE` also reports a lost connection (`ERR_NETWORK_CONNECTION_LOST`), and model calls state `idempotent: true`, so they stay retryable after any failure.
+
 ## 0.28.0 - 2026-12-21
 ### Added
 * `ImageModel` is a `Telo.Operation`, as its `Ai.ImageModel` contract now is.

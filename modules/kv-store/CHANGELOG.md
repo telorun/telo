@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 - 2026-12-26
+### Added
+* Breaking: `new KeyedClaim(store, now)` takes a clock, and `renew`, `settle` and `release` take the `token` that `claim` returns instead of `version`; keep one instance per resource.
+### Fixed
+* A `KeyedClaim` recognises its own write when the store's client sent it twice, so a claim it took is no longer answered `held`, nor a recorded result a lost claim.
+
 ## 0.6.0 - 2026-12-21
 ### Added
 * Its kinds state their role with `extends:` instead of `capability:`.

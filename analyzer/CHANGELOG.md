@@ -1,5 +1,66 @@
 # Changelog
 
+## 0.150.0 - 2026-12-26
+### Added
+* A manifest names what a `native:` entry ships with `!native-path`, a `native:` entry may be a whole directory, and a port protocol may name what it runs over.
+
+  - `!native-path <name>[/<path>]` is checked against the module that writes it: `NATIVE_NAME_UNDECLARED`, `NATIVE_PATH_INVALID`.
+  - `native:` takes `entry: directory`; its `sources:` entry is pinned by `sha256` alone, and `executable` on one is `SOURCE_ENTRY_INVALID`.
+  - `protocol: acme.example/sync+http` fits an endpoint serving `http`, and `acme.example/sync+https` one serving `https`.
+  - `PORT_LISTENER_UNDECLARED` warns only at the port a `Telo.DesktopHost` need names that no listen endpoint reads.
+* A `metadata.name` on an inline declaration is kept, so `!ref`, `resources.<name>` and `exports.resources` can name it; break: one that collides is `DUPLICATE_RESOURCE_NAME`, so rename or delete it.
+  - A `reachable:` rule reads `walked`: true where the walk itself enters the declaration found, false where it is only named
+  - A rule's `satisfies` no longer skips the rule when the named declaration holds an expression, and judges a declaration a longer `resolve:` pointer passes through
+  - In a rule declaring `kinds:`, a field past a slot in `resolve:` that holds no reference in the kind reached binds as written, instead of skipping the rule
+* Breaking: a call that may have taken effect, repeated by a retry, a queue redelivery or a durable re-run, is refused unless keyed, guarded or the retried call itself marking `retryable`.
+
+  - `repeated` zone attribute; `replayed` requires it (`ZONE_ATTRIBUTE_INCOMPLETE`); `ZONE_ATTRIBUTE_VIOLATED` reports a repeated unsafe call
+
+  - `x-telo-idempotent-input` marks the input that clears a `repeated` violation; `defaultAt` lists the fields a call leaving it out falls back to
+
+  - `throws.codes.<CODE>.retryable: true` marks a failure after which nothing took effect; a kind with no `repeated` hazard on its `extends` chain is refused (`THROWS_RETRYABLE_INVALID`)
+
+  - `x-telo-retry-for` takes `honorsRetryable` and may omit `slot`; `codes` without `slot`, or neither `slot` nor `honorsRetryable`, is `RETRY_FOR_INVALID`
+
+  - A retry around an unguarded send inside a sequence is refused; one around a send in a guard with a stable key, such as `Idempotency.Once`, is accepted
+
+  - `LIVE_VALUE_RETRIED` also reports a stream passed through a client that declares a retry
+
+  - `x-telo-violates-zone` is read as the union along `extends`
+
+  - `ZONE_*` checks follow the entries a template body's `targets:` start, and read a kind through its own import when the alias is spelled like another loaded module's name
+* Every built-in role document carries `acquiresAtInit`, printed by `telo builtins <Role>`.
+* Rust `telo check` holds resources to their kind's schema, as the Node analyzer does.
+
+  - `SCHEMA_VIOLATION`, `SCHEMA_NESTING_EXCEEDED` or a value type's own code such as `URL_INVALID` for a resource, an inline declaration and an `x-telo-scope` member.
+  - `BASE_MISSING_REQUIRED`, `BASE_UNKNOWN_FIELD` and `BASE_SCHEMA_MISMATCH` for a `base:` mapping its parent kind's schema refuses.
+  - `X_TELO_REF_UNRESOLVED`, `ZONE_PROVIDER_UNRESOLVED`, `RESOURCE_RULE_INVALID`, `REFERRER_RULE_INVALID`, `KIND_NOT_EXPORTED` or `UNDEFINED_KIND` for a kind an `x-telo-*` annotation cannot name.
+  - What is wrong with a kind document declared as an `x-telo-scope` member, such as `EXTENDS_UNKNOWN_TARGET`, and with a named shape's `x-telo-ref`.
+  - `UNDEFINED_KIND` for an inline declaration beside a `!cel` value.
+### Fixed
+* An application reaching two versions of a library is checked as if every reference named the version it loads, and a scoped `Telo.Import` takes part in version choice.
+
+  - A false `KIND_NOT_EXPORTED`, `SCHEMA_TYPE_REF_AMBIGUOUS` or `MODULE_VERSION_CONFLICT` caused by a replaced version is gone; a version only a replaced version asks for no longer selects or conflicts.
+  - A scoped `Telo.Import` can win, lose and be repointed, and `MODULE_VERSION_CONFLICT` is reported at the member: two majors with one scoped are now refused.
+  - A replaced version's unparsable file or unfetchable import no longer refuses the application.
+  - `LoadedGraph.modules`, `importEdges` and `scopedImportEdges` hold only what the application loads; the rest is in `unloaded`, read through `modulesRead`.
+  - The Rust analyzer reports `IMPORT_UNRESOLVED`, `INVALID_IMPORT_SOURCE`, `INVALID_IMPORT_TARGET` and `KIND_PREFIX_RESERVED` of a scoped `Telo.Import` at the member.
+* CEL in a kind's `examples:` is checked for syntax only, in its own module: an importer no longer gets `CEL_UNKNOWN_FIELD` there, and such a read no longer hides `UNUSED_DECLARATION`.
+* Checking an application with many nested UI pages no longer runs out of memory on arm64 (Apple silicon): the analyzer holds a fifth of the compiled expressions it did.
+* `LIVE_VALUE_RETRIED` is no longer reported for a target whose `retry: { attempts: 0 }` turns its deprecated `retries` off.
+* `telo check` no longer crashes or hangs on a schema that refers back to itself, reports each such schema once, and judges input defaults, durations and lists as a run does.
+
+  - The one finding is `SCHEMA_IN_PLACE_CYCLE` where the schema is declared, with no `SCHEMA_COMPILE_ERROR` beside it.
+  - A literal, an expression or a `default:` held to such a schema no longer ends the check; the rest of the manifest is still reported.
+  - A `default:` whose own member takes it again is `SCHEMA_NESTING_EXCEEDED` at the resource it would fill, or at the `variables:` / `secrets:` entry declaring it.
+  - A `variables:` / `secrets:` `default:` completed by the defaults beneath it is no longer `DEFAULT_INVALID` for the members they fill.
+  - A relative host path anywhere in a `default:` of a kind, a named shape or a library input is one `HOST_PATH_RELATIVE` where it is written, in Rust `telo check` too.
+  - `UNDEFINED_KIND` quotes why a kind was removed from the version of the library the application loads, not from an older one it replaced.
+  - A duration, instant, URL or bytes value has no members for a schema keyword to read, so `additionalProperties: false` no longer refuses one and a `oneOf` counts it as an object.
+  - `contains` refuses an empty list that follows a list holding a match.
+  - A list shorter than a list-form `items` is still held to the keywords beside it, such as `contains`, inside a `not` or an `if`.
+* `telo check` no longer refuses a `!ref` to a `with:` member in the `targets:` of an inline sequence when the application holds an `!if` or `!switch`.
+
 ## 0.149.0 - 2026-12-23
 ### Added
 * Breaking: `ManifestCacheSource` (an ordered list), `manifestCacheUrl` and `moduleManifestCacheUrl` require the cache base as an argument; pass it in place of the removed `MANIFEST_CACHE_BASE_URL`.

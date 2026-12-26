@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.150.0 - 2026-12-26
+### Added
+* Go to definition, `!ref` completion and rename cover a `metadata.name` written on an inline declaration.
+* `telo check` in the editor reports a retry around a send that may repeat, `THROWS_RETRYABLE_INVALID` and `RETRY_FOR_INVALID`, as the CLI does.
+### Fixed
+* The editor no longer takes a telo version range or a finding from a module only a replaced version of a library imports.
+
+  - `telo/requirements` reads the modules the application loads.
+  - A written `telo:<Name>/<Type>` stays unambiguous beside a replaced module of the same name.
+
 ## 0.148.0 - 2026-12-21
 ### Added
 * The engine speaks editor protocol generation 3, naming a kind's `role` instead of `capability`.

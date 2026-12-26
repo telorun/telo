@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.23.0 - 2026-12-26
+### Added
+* Pages are held by routers: `Ui.PageRouter` holds pages and mounts other routers, and a `type: menu` navigation entry draws another router's menu.
+  - `Ui.Router` is the abstract every slot names, and `Ui.PageRouter` holds `pages`, `mounts`, `layout` and `navigation`; an address's `path` may name a router, meaning its page at `/`
+  - `{ type: menu, text, router, icon?, when? }` draws the `navigation` of another router, and `UI_ROUTER_NAVIGATION_MISSING` refuses a router that offers none
+  - Break: `Ui.PageRoute` is gone; put a page with other chrome in a second `Ui.PageRouter`
+  - Break: a page's `path` is relative to the router holding it; a router mounted at `/` adds nothing, so write the prefix on the `mounts` entry
+### Fixed
+* Under `telo run --watch` an edit to a pane, page or layout this module reads through its `ref`, `page` or `layout` field rebuilds what holds it.
+
 ## 0.22.0 - 2026-12-21
 ### Added
 * A filter bar's `fields` takes `*` for every accepted filter no other entry covers, and its keys form the exported shape `Ui.FilterBar`.

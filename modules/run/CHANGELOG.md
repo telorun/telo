@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.0 - 2026-12-26
+### Added
+* A plain `retry:` around a mail or SMS send, or an unkeyed `Http.Request`, re-attempts only the failures after which nothing was sent; the retry guide says which.
+
 ## 0.37.0 - 2026-12-23
 ### Added
 * Breaking: Run.Sequence and Run.Value are removed; write kind: Telo.Sequence or kind: Telo.Value, which need no import, and drop the run import when nothing else uses it.
