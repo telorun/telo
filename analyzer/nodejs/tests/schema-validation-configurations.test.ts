@@ -39,7 +39,16 @@ describe("the schema validation configurations", () => {
     expect(run("primary", TWO_ERRORS, {}).errors).toHaveLength(1);
     expect(run("primary", DEFAULTED, {}).value).toEqual({ a: 1 });
     expect(run("primary", LIVE, {}).valid).toBe(true);
-    expect((createAjv("primary").opts.code as { source?: boolean }).source).toBe(true);
+    expect((createAjv("primary").opts.code as { source?: boolean }).source).toBeFalsy();
+  });
+
+  it("standalone is primary plus the generated source, and no other configuration keeps source", () => {
+    expect(run("standalone", TWO_ERRORS, {}).errors).toHaveLength(1);
+    expect(run("standalone", DEFAULTED, {}).value).toEqual({ a: 1 });
+    for (const name of ["analysis", "analysis-verbose", "analysis-defaults", "primary", "filling", "locating", "schema-validate"] as const) {
+      expect((createAjv(name).opts.code as { source?: boolean }).source).toBeFalsy();
+    }
+    expect((createAjv("standalone").opts.code as { source?: boolean }).source).toBe(true);
   });
 
   it("filling fills defaults and reports every error", () => {

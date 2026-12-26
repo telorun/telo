@@ -54,7 +54,9 @@ The page is rendered by [Scalar](https://github.com/scalar/scalar), and its
 browser bundle ships inside this module rather than being fetched from a CDN, so
 the page works offline. It is a 5 MB file in the module's `assets` layer, which
 an application that declares no `Http.Reference` never downloads. Each declared
-reference reads it once at startup, whether or not its mount is gated in.
+reference checks at startup, whether or not its mount is gated in, that the file is
+there — a missing one fails the start — and streams it from disk with its
+`Content-Length` on each request, holding none of it in memory.
 
 In a source checkout the bundle is not committed: the first reference to start
 fetches it from the npm release of `@scalar/api-reference`, verified

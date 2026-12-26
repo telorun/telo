@@ -102,6 +102,11 @@ jobs:
           CARRIED_BY: ${{ steps.gates.outputs.carried-by }}
         run: node ./cli/nodejs/bin/telo.mjs release check --base "$BASE" ${CARRIED_BY:+--carried-by "$CARRIED_BY"}
 
+      # What telo loads holds no comment and is ASCII, which V8 keeps at one byte per
+      # character. After the release plan, whose module builds it reads.
+      - name: Check the shipped JavaScript
+        run: pnpm run check:shipped-javascript
+
       # A release branch whose final is published takes patches only: a pull request
       # into it may plan no unit above `patch`.
       - name: Check the plan is patch-only
@@ -326,6 +331,7 @@ jobs:
       package_integration: ${{ steps.packages.outputs.package_integration }}
       suites: ${{ steps.packages.outputs.suites }}
       rust: ${{ steps.packages.outputs.rust }}
+      memory: ${{ steps.packages.outputs.memory }}
       # The full macOS / Windows / Bun / Docker-image jobs gate only on a
       # `release/*` branch; on main they read these as "nothing to run" and are
       # skipped. The same values as above otherwise.
@@ -540,6 +546,7 @@ jobs:
               echo "package_integration=$(jq -r '.packageIntegration' <<<"$1")"
               echo "suites=$(jq -r '.suites' <<<"$1")"
               echo "rust=$(jq -r '.rust' <<<"$1")"
+              echo "memory=$(jq -r '.memory' <<<"$1")"
               echo "core_mode=$(jq -r '.core.mode' <<<"$1")"
               echo "core_build_args=$(jq -c '.core.buildArgs' <<<"$1")"
               echo "core_test_args=$(jq -c '.core.testArgs' <<<"$1")"
@@ -553,7 +560,7 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           }
           full() {
-            emit "$(jq -cn --arg reason "$1" '{mode:"full",reason:$reason,packages:[],testArgs:[],buildArgs:[],packageIntegration:true,suites:true,rust:true,core:{mode:"full",buildArgs:["--filter","@telorun/analyzer...","--filter","@telorun/kernel...","--filter","@telorun/cli..."],testArgs:["--filter","@telorun/analyzer","--filter","@telorun/kernel","--filter","@telorun/cli"]}}')"
+            emit "$(jq -cn --arg reason "$1" '{mode:"full",reason:$reason,packages:[],testArgs:[],buildArgs:[],packageIntegration:true,suites:true,rust:true,memory:true,core:{mode:"full",buildArgs:["--filter","@telorun/analyzer...","--filter","@telorun/kernel...","--filter","@telorun/cli..."],testArgs:["--filter","@telorun/analyzer","--filter","@telorun/kernel","--filter","@telorun/cli"]}}')"
             exit 0
           }
           [ "$EVENT_NAME" = "pull_request" ] || full "Not a pull request"
@@ -1126,12 +1133,65 @@ jobs:
           key: ${{ steps.staged.outputs.key }}
           paths: ${{ steps.staged.outputs.paths }}
 
+  # Heap and allocation ceilings of the Node kernel (benchmarks/memory). It installs the exact
+  # Node version the ceilings were recorded on, so a runner's Node update never fails a pull request.
+  memory:
+    name: "Linux: memory checks"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: select
+    if: needs.select.outputs.memory == 'true'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Read the Node version the ceilings were recorded on
+        id: node
+        shell: bash
+        run: echo "version=$(jq -r '.node | ltrimstr("v")' benchmarks/memory/ceilings.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@eae0cfeb286e66ffb5155f1a79b90583a127a68b # v2.4.1
+        with:
+          version: 10.28.2
+
+      - name: Get pnpm store directory
+        id: pnpm-cache
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path)" >> $GITHUB_OUTPUT
+
+      - name: Setup pnpm cache
+        uses: actions/cache@6f8efc29b200d32929f49075959781ed54ec270c # v3.5.0
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build for Node.js
+        run: pnpm --filter "@telorun/cli..." run build
+
+      - name: Run the memory checks
+        run: pnpm run check:memory
+
   # The required status check of the main ruleset keeps this name, whatever the Node
   # tests split into: it fails unless every job it waits on succeeded or was skipped.
   node-required:
     name: "Linux: manifest tests (Node)"
     runs-on: ubuntu-latest
-    needs: [select, node, node-suites]
+    needs: [select, node, node-suites, memory]
     if: always()
 
     steps:
@@ -1141,10 +1201,11 @@ jobs:
           SELECT: ${{ needs.select.result }}
           NODE: ${{ needs.node.result }}
           SUITES: ${{ needs.node-suites.result }}
+          MEMORY: ${{ needs.memory.result }}
         run: |
           [ "$SELECT" = success ] || { echo "select: $SELECT"; exit 1; }
-          for result in "$NODE" "$SUITES"; do
-            case "$result" in success|skipped) ;; *) echo "node: $NODE, node-suites: $SUITES"; exit 1 ;; esac
+          for result in "$NODE" "$SUITES" "$MEMORY"; do
+            case "$result" in success|skipped) ;; *) echo "node: $NODE, node-suites: $SUITES, memory: $MEMORY"; exit 1 ;; esac
           done
 
   docker:

@@ -16,6 +16,7 @@ function loadedFile(source: string, text: string, manifests: unknown[]): LoadedF
     source,
     requestedUrl: source,
     text,
+    documentCount: astDocuments.length,
     documents: [],
     astDocuments,
     manifests: manifests as LoadedFile["manifests"],

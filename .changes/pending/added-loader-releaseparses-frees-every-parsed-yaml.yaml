@@ -1,0 +1,11 @@
+units:
+  analyzer: Added
+body: >-
+  `Loader.releaseParses()` frees every parsed YAML tree, and `createAjv` has an eighth
+  configuration, `standalone`; no other configuration keeps generated source.
+
+  - `LoadedFile` has a `documentCount`, and `copyLoadedFile` copies one without parsing
+  it.
+
+  - `createAjv('standalone')` is `primary` plus source, for writing the validator cache;
+  `primary`, `filling` and `locating` keep none.

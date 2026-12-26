@@ -7,18 +7,30 @@ import { githubClient, run } from "../alert.mjs";
 
 const spread = (median) => ({ median, min: median, max: median, cv: 0 });
 
-function comparisonRun(index, { teloCpu = 1, teloP99 = 10, model = "test cpu" } = {}) {
-  const result = (subject, cpu, p99) => ({
-    workload: "leads",
+const MB = 1e6;
+
+function comparisonRun(
+  index,
+  { teloCpu = 1, teloP99 = 10, model = "test cpu", teloIdle = 300, teloAfter = 700, teloPeak = 800, extra = [] } = {},
+) {
+  const result = (workload, subject, cpu, p99, rss) => ({
+    workload,
     subject,
     cpuPerRequestMs: spread(cpu),
     p99Ms: spread(p99),
+    rssBytes: rss && { idle: rss.idle * MB, peak: rss.peak * MB, after: rss.after * MB },
   });
+  const telo = { idle: teloIdle, peak: teloPeak, after: teloAfter };
+  const node = { idle: 90, peak: 120, after: 110 };
+  const both = (workload) => [
+    result(workload, "telo", teloCpu * (1 + (index % 3) / 100), teloP99, telo),
+    result(workload, "node", 0.5, 5, node),
+  ];
   return {
     commit: `c${index}`,
     teloVersion: "0.1.0",
     host: { model },
-    workloadResults: [result("telo", teloCpu * (1 + (index % 3) / 100), teloP99), result("node", 0.5, 5)],
+    workloadResults: [...both("leads"), ...extra.flatMap(both)],
   };
 }
 
@@ -155,4 +167,44 @@ test("a failed GitHub call fails with the status and the answer", async () => {
     fetchImpl: async () => ({ ok: false, status: 403, text: async () => "forbidden" }),
   });
   await assert.rejects(client.findOpen("x"), /GitHub GET .* failed \(403\): forbidden/);
+});
+
+test("a rise of idle memory opens one issue for every workload, not one per workload", async () => {
+  const run = (index, options) => comparisonRun(index, { extra: ["ping"], ...options });
+  const records = [...Array.from({ length: 10 }, (_, i) => run(i)), run(10, { teloIdle: 345 })];
+  const result = await check({ "comparison.jsonl": records });
+  assert.deepEqual(result.alerts.map((a) => a.key), ["comparison/rss-idle"]);
+});
+
+test("a rise of memory after the load opens one issue per workload", async () => {
+  const run = (index, options) => comparisonRun(index, { extra: ["ping"], ...options });
+  const records = [...Array.from({ length: 10 }, (_, i) => run(i)), run(10, { teloAfter: 800 })];
+  const result = await check({ "comparison.jsonl": records });
+  assert.deepEqual(result.alerts.map((a) => a.key), ["comparison/leads/rss-after-load", "comparison/ping/rss-after-load"]);
+});
+
+test("a rise of peak memory alone opens nothing", async () => {
+  const records = [...steady(10), comparisonRun(10, { teloPeak: 1200 })];
+  const result = await check({ "comparison.jsonl": records });
+  assert.equal(result.client.issues.length, 0);
+});
+
+test("a workload with no rate has no memory figures and opens nothing", async () => {
+  const unrated = (index) => {
+    const record = comparisonRun(index, { teloIdle: index === 10 ? 600 : 300 });
+    for (const result of record.workloadResults) result.rssBytes = null;
+    return record;
+  };
+  const result = await check({ "comparison.jsonl": Array.from({ length: 11 }, (_, i) => unrated(i)) });
+  assert.equal(result.client.issues.length, 0);
+});
+
+test("a workload new to the history alerts nothing until 10 earlier runs have it", async () => {
+  const records = [
+    ...steady(10),
+    ...Array.from({ length: 9 }, (_, i) => comparisonRun(10 + i, { extra: ["validatedResponse"] })),
+    comparisonRun(19, { extra: ["validatedResponse"], teloCpu: 2, teloAfter: 2000 }),
+  ];
+  const result = await check({ "comparison.jsonl": records });
+  assert.deepEqual(result.alerts.map((a) => a.key).filter((key) => key.includes("validatedResponse")), []);
 });

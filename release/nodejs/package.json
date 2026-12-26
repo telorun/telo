@@ -48,7 +48,7 @@
     "src/**"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.lib.json",
+    "build": "tsc -p tsconfig.lib.json && node ../../scripts/strip-shipped-javascript.mjs dist",
     "test": "vitest run",
     "test:watch": "vitest",
     "check:browser-safe": "node scripts/check-browser-safe.mjs",

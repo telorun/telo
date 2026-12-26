@@ -5,7 +5,7 @@
  * Moved out of `schema-compat.ts`, which keeps the schema-compatibility half; this
  * file is what a validator twin in another language reads as its counterpart.
  *
- * EVERY AJV INSTANCE IS ONE OF SEVEN NAMED CONFIGURATIONS, built here and nowhere
+ * EVERY AJV INSTANCE IS ONE OF EIGHT NAMED CONFIGURATIONS, built here and nowhere
  * else, so a schema means the same thing wherever it is validated. Each is
  * `strict: false` with JSON Schema's formats and Telo's, every Telo keyword, and the
  * schema pattern seam (`schemaPattern`, `@telorun/sdk`) as its pattern language, with
@@ -18,8 +18,9 @@
  *    it: the twin a union is judged on;
  *  - `analysis-defaults` — `analysis` filling defaults: a contract read the way the
  *    kernel binds one;
- *  - `primary` — the kernel's: the first error, defaults filled, source kept for the
- *    on-disk cache;
+ *  - `primary` — the kernel's: the first error, defaults filled; no source kept;
+ *  - `standalone` — `primary` plus the generated source, which AJV's standalone code is
+ *    written from: it exists only to write the on-disk cache, and is discarded;
  *  - `filling` — `primary` run to completion, so every default the first error
  *    stopped short of is filled;
  *  - `locating` — every error, each naming its schema node, no default filled;
@@ -70,6 +71,7 @@ export const SCHEMA_VALIDATION_CONFIGURATIONS = [
   "analysis-verbose",
   "analysis-defaults",
   "primary",
+  "standalone",
   "filling",
   "locating",
   "schema-validate",
@@ -84,7 +86,8 @@ interface ConfigurationOptions {
   readonly removeAdditional: boolean;
   /** Static analysis asserts a `live` value type as an instance. */
   readonly assertLive: boolean;
-  /** Keep the generated source, which a standalone validator is written from. */
+  /** Keep the generated source, which a standalone validator is written from: held
+   *  only by the configuration that writes the on-disk cache. */
   readonly source: boolean;
 }
 
@@ -92,9 +95,10 @@ const CONFIGURATIONS: Readonly<Record<SchemaValidationConfiguration, Configurati
   analysis: { allErrors: true, verbose: false, useDefaults: false, removeAdditional: false, assertLive: true, source: false },
   "analysis-verbose": { allErrors: true, verbose: true, useDefaults: false, removeAdditional: false, assertLive: true, source: false },
   "analysis-defaults": { allErrors: true, verbose: false, useDefaults: true, removeAdditional: false, assertLive: true, source: false },
-  primary: { allErrors: false, verbose: false, useDefaults: true, removeAdditional: false, assertLive: false, source: true },
-  filling: { allErrors: true, verbose: false, useDefaults: true, removeAdditional: false, assertLive: false, source: true },
-  locating: { allErrors: true, verbose: true, useDefaults: false, removeAdditional: false, assertLive: false, source: true },
+  primary: { allErrors: false, verbose: false, useDefaults: true, removeAdditional: false, assertLive: false, source: false },
+  standalone: { allErrors: false, verbose: false, useDefaults: true, removeAdditional: false, assertLive: false, source: true },
+  filling: { allErrors: true, verbose: false, useDefaults: true, removeAdditional: false, assertLive: false, source: false },
+  locating: { allErrors: true, verbose: true, useDefaults: false, removeAdditional: false, assertLive: false, source: false },
   "schema-validate": { allErrors: false, verbose: false, useDefaults: false, removeAdditional: true, assertLive: false, source: false },
 };
 

@@ -1,0 +1,24 @@
+units:
+  kernel: Fixed
+body: >-
+  A running application takes less memory: no parsed YAML, no generated validator source
+  and no comments are kept, and a response `schema` is compiled once per schema, not
+  once per request.
+
+
+  - A warm start of an application reaching a library with `migrations:` parses no YAML.
+
+  - `ctx.validateSchema` compiles each schema object once; a route with a response
+  `schema` serves about 40 times the requests per second.
+
+  - Compiled validators keep no generated source: a cold start writes the cache and
+  loads from the text it wrote.
+
+  - The published JavaScript holds no comment and is ASCII, so Node keeps it at one byte
+  per character; no source maps ship.
+
+  - `buildControllerBundle` with `portable: true` cuts comments, escapes characters
+  beyond ASCII and answers the license notices of the inlined code as `notices`.
+
+  - A module that exports code builds in a directory reached through a symbolic link,
+  instead of failing with `ERR_CONTROLLER_BUILD_FAILED`.

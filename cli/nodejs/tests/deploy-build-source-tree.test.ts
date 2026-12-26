@@ -45,7 +45,7 @@ beforeAll(async () => {
         dependencies: { repeatx: "2.0.0" },
         scripts: { postinstall: `node -e "require('fs').writeFileSync(${JSON.stringify(marker)}, 'ran')"` },
       }),
-      "index.js": 'const repeat = require("repeatx");\nmodule.exports = (text) => repeat(".", 3) + text;\n',
+      "index.js": '/*! padx license */\nconst repeat = require("repeatx");\nmodule.exports = (text) => repeat(".", 3) + text;\n',
     },
     repeatx: {
       "package.json": JSON.stringify({ name: "repeatx", version: "2.0.0", main: "lib/repeat.js" }),
@@ -249,10 +249,14 @@ describe("a source tree's packages", () => {
     for (const document of documents) expect(errorsOf(document)).toEqual([]);
     expect(new Set(documents.map((document) => document.archive!.digest)).size).toBe(1);
     const { readTarGz } = await import("@telorun/kernel");
-    const controller = (await readTarGz(fs.readFileSync(documents[0]!.archive!.file))).find((entry) => entry.name === "app/libs/greet/nodejs/greet.mjs");
-    const text = controller && "content" in controller ? Buffer.from(controller.content).toString() : "";
-    expect(text).toContain("// padx@1.0.0/index.js");
-    expect(text).toContain("// repeatx@2.0.0/lib/repeat.js");
+    const archived = await readTarGz(fs.readFileSync(documents[0]!.archive!.file));
+    const textOf = (name: string): string => {
+      const file = archived.find((entry) => entry.name === `app/libs/greet/nodejs/${name}`);
+      return file && "content" in file ? Buffer.from(file.content).toString() : "";
+    };
+    expect(textOf("greet.mjs")).toContain('"padx@1.0.0/index.js"(');
+    expect(textOf("greet.mjs")).toContain('"repeatx@2.0.0/lib/repeat.js"(');
+    expect(textOf("greet.mjs.LEGAL.txt")).toContain("/*! padx license */");
     // A fetched package is named by the lockfile that fixed it, never by where it was laid out.
     expect(documents[2]!.sources).toContain(path.join(dir, "fetched/package-lock.json"));
     expect(documents[2]!.sources.filter((source) => !source.startsWith(path.join(dir, "fetched")))).toEqual([]);

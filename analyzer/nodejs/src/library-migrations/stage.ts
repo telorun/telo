@@ -30,6 +30,7 @@ import { isKindDocument } from "../kind-declaration.js";
 import { exportOwner, filesOf, importTarget, kindDocumentIn, moduleNameOf } from "../loaded-kind-scope.js";
 import { moduleIdentityOf } from "../module-identity.js";
 import { loadedWrittenModules, writtenModuleIdentity, writtenModuleOf } from "../written-schema-id.js";
+import { copyLoadedFile } from "../loaded-file-copy.js";
 import type { LoadedFile, LoadedGraph, LoadedModule } from "../loaded-types.js";
 import { isModuleKind } from "../module-kinds.js";
 import { reachedModuleSources } from "../module-origin.js";
@@ -169,7 +170,7 @@ export function takeLibraryMigrationCopies(graph: LoadedGraph): PendingLibraryMi
   const originals = new Map<string, readonly unknown[]>();
   const copyFile = (file: LoadedFile): LoadedFile => {
     originals.set(file.source, file.manifests);
-    return { ...file, manifests: file.manifests.map((m) => cloneMigrationTree(m) as ResourceManifest | null) };
+    return copyLoadedFile(file, { manifests: file.manifests.map((m) => cloneMigrationTree(m) as ResourceManifest | null) });
   };
   for (const [source, mod] of [...graph.modules]) {
     const reached = reachedModuleSources(graph, source);
@@ -1105,7 +1106,7 @@ function referenceMembers(stage: ModuleStage, mod: LoadedModule, name: string, i
   }
   for (const file of filesOf(mod)) {
     file.manifests.forEach((doc, document) => {
-      if (!doc || document >= file.documents.length) return;
+      if (!doc || document >= file.documentCount) return;
       if (typeof doc.kind !== "string" || !isModuleKind(doc.kind)) return;
       const exported = (doc as { exports?: { resources?: unknown } }).exports?.resources;
       if (!Array.isArray(exported)) return;

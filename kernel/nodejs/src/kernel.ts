@@ -1423,6 +1423,7 @@ export class Kernel implements IKernel {
     try {
       await this.loadManifest(url, options);
     } catch (err) {
+      this.letGoOfLoading();
       this.listenerClaims?.startupFailed(err);
       this.assignedClaims.startupFailed(err);
       const refused = await this.loadEffects.unwindAll();
@@ -1431,6 +1432,16 @@ export class Kernel implements IKernel {
       }
       throw err;
     }
+  }
+
+  /** The one place that lets go of what only loading reads. Called wherever a
+   *  load settles: at the end of `boot()`, before any target runs; when `load()`
+   *  fails; and when a reconcile is done with its load, its failure located. What
+   *  is let go must be derived again for whoever still asks: the lines a failure
+   *  is written at, a library a scope imports late, the validator cache's writer. */
+  private letGoOfLoading(): void {
+    this.loader.releaseParses();
+    this.sharedSchemaValidator.settle();
   }
 
   /** The held sockets a child application this kernel starts claims from after
@@ -1677,6 +1688,9 @@ export class Kernel implements IKernel {
       }
     }
     this.reconcileGate = gate;
+    this.loader.holdParses();
+    const validator = this.sharedSchemaValidator;
+    validator.hold();
     const outcome = this.loads.replacing(() => this.reconcileLocked(entryUrl, previousGraph, produceOptions, gate));
     this.reconciling = outcome.then(
       () => undefined,
@@ -1687,6 +1701,9 @@ export class Kernel implements IKernel {
     } finally {
       this.reconciling = undefined;
       this.reconcileGate = undefined;
+      // An adopted load may hold a validator of its own.
+      validator.settle();
+      this.letGoOfLoading();
     }
   }
 
@@ -3500,6 +3517,8 @@ export class Kernel implements IKernel {
       this.listenerClaims?.startupFailed(err);
       this.assignedClaims.startupFailed(err);
       throw err;
+    } finally {
+      this.letGoOfLoading();
     }
   }
 

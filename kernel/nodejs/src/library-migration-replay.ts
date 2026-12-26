@@ -1,6 +1,7 @@
 import {
   applyLibraryMigrationRecord,
   cloneMigrationTree,
+  copyLoadedFile,
   migrationFailureRefusal,
   migrationRecordMismatches,
   type AnalysisDiagnostic,
@@ -40,7 +41,7 @@ export function withLibraryMigrations(
   const copies = new Map<string, LoadedFile>(
     files.map((file) => [
       file.source,
-      { ...file, manifests: file.manifests.map((m) => cloneMigrationTree(m) as LoadedFile["manifests"][number]) },
+      copyLoadedFile(file, { manifests: file.manifests.map((m) => cloneMigrationTree(m) as LoadedFile["manifests"][number]) }),
     ]),
   );
   applyLibraryMigrationRecord(record, (file) => copies.get(file)?.manifests as unknown[] | undefined);
