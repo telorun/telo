@@ -95,8 +95,13 @@ import {
  * - `locating` reports every error, each naming the schema node that raised it,
  *   and fills NO default: it also validates a union branch on its own, where a
  *   default the whole schema ignores would be applied and written.
+ * - `standalone` is `primary` plus generated source: the cache writer's, never
+ *   a validator anything runs on (the text it emits is loaded back).
+ *
+ * None of the others keeps generated source, which is the most of what a compiled
+ * validator weighs.
  */
-function createValidatorAjv(role: "primary" | "filling" | "locating"): SchemaAjv {
+function createValidatorAjv(role: "primary" | "standalone" | "filling" | "locating"): SchemaAjv {
   return createAjv(role);
 }
 
@@ -300,6 +305,34 @@ export class SchemaValidator {
     this.log = log;
   }
 
+  /** The `standalone` mirror the cache is written from: it adopts each schema a
+   *  compile references from the primary, as the failure path's mirrors do.
+   *  Held from the first write until {@link settle}; a derived validator, and any
+   *  write after the settle, gets one that lasts for that write alone. */
+  private writer: SchemaAjv | undefined;
+  private settled = false;
+
+  /** Keep one cache writer again, until {@link settle}. */
+  hold(): void {
+    this.origin?.hold();
+    this.settled = false;
+  }
+
+  /** Let go of the cache writer, and of its generated source, now the load that
+   *  filled the cache is settled; a later write makes its own. */
+  settle(): void {
+    if (this.origin) this.origin.settle();
+    this.settled = true;
+    this.writer = undefined;
+  }
+
+  private writerAjv(): SchemaAjv {
+    if (this.writer) return this.writer;
+    const writer = createValidatorAjv("standalone");
+    if (!this.base && !this.settled) this.writer = writer;
+    return writer;
+  }
+
   /** The primary instance, holding every shape registered so far. */
   private get ajv(): SchemaAjv {
     if (!this.instance) {
@@ -432,6 +465,7 @@ export class SchemaValidator {
   private replace(name: string, schema: object): void {
     this.rawSchemas.set(name, schema);
     this.instance = undefined;
+    this.writer = undefined;
     this.failurePath = undefined;
     this.compiledValidators = new WeakMap();
   }
@@ -524,13 +558,23 @@ export class SchemaValidator {
         return mirror.compile(schema) as ValidateFunction;
       } catch (error) {
         const missing = (error as { missingSchema?: unknown } | null)?.missingSchema;
-        const document =
-          typeof missing === "string" && !adopted.has(missing) ? this.primaryDocument(missing) : undefined;
-        if (!document) throw error;
+        const holder = typeof missing === "string" && !adopted.has(missing) ? this.primaryHolder(missing) : undefined;
+        if (!holder) throw error;
         adopted.add(missing as string);
-        mirror.addSchema(document, missing as string, undefined, false);
+        mirror.addSchema(holder.document, holder.name, undefined, false);
       }
     }
+  }
+
+  /** The document resolving `id` and the name it is held under: its own, or for an
+   *  `$id` nested in another document that document's. */
+  private primaryHolder(id: string): { name: string; document: object } | undefined {
+    const own = this.primaryDocument(id);
+    if (own) return { name: id, document: own };
+    const place = (this.ajv as unknown as { refs: Record<string, unknown> }).refs[id];
+    const name = typeof place === "string" ? place.split("#")[0]! : "";
+    const document = name && name !== id ? this.primaryDocument(name) : undefined;
+    return document && { name, document };
   }
 
   /** The document the primary instance resolves `id` to, read and never
@@ -823,45 +867,52 @@ export class SchemaValidator {
       // Header missing or mismatched: a truncated write or a tampered file. The
       // write step below overwrites it with a fresh hash header.
       if (body !== null) {
-        try {
-          const factory = new Function(
-            "require",
-            "module",
-            "exports",
-            `${body}\nreturn module.exports;`,
-          );
-          const mod: { exports: any } = { exports: {} };
-          const loaded = factory(cacheRequire, mod, mod.exports);
-          if (typeof loaded === "function") {
-            return loaded as ValidateFunction;
-          }
-          this.reportUnusableCache(
-            cachePath,
-            new Error(`cached validator exported ${typeof loaded}, not a function`),
-          );
-        } catch (err) {
-          this.reportUnusableCache(cachePath, err);
-        }
+        const loaded = this.loadStandalone(body, cachePath);
+        if (loaded) return loaded;
       }
     }
 
-    const validate = this.ajv.compile(schema) as ValidateFunction;
-    if (cacheDir && this.cacheWritable) {
-      try {
-        const body = standaloneCode(this.ajv, validate);
-        const integrity = createHash("sha256").update(body).digest("hex");
-        const payload = `// sha256:${integrity}\n${body}`;
-        fs.mkdirSync(cacheDir, { recursive: true });
-        publishCacheFileSync(path.join(cacheDir, `${hash}.cjs`), payload);
-      } catch (err) {
-        this.log.warn(
-          "validator cache write failed",
-          { "telo.validator.hash": hash },
-          { error: err },
-        );
-      }
+    if (!(cacheDir && this.cacheWritable)) return this.ajv.compile(schema) as ValidateFunction;
+
+    // Compiled on the writer, the text written, and the validator loaded from
+    // that text, as a hit loads it: cold and warm starts run the same validators
+    // and none of them keeps source.
+    const { $id } = schema as { $id?: unknown };
+    // A later schema may reference this one by its id, whichever writer compiles it.
+    if (typeof $id === "string") registerOnce(this.ajv, $id, schema);
+    const writer = this.writerAjv();
+    const compiled = this.compileOnMirror(writer, schema);
+    let body: string;
+    try {
+      body = standaloneCode(writer, compiled);
+    } catch (err) {
+      this.log.warn("validator cache write failed", { "telo.validator.hash": hash }, { error: err });
+      return compiled;
     }
-    return validate;
+    const cachePath = path.join(cacheDir, `${hash}.cjs`);
+    try {
+      const integrity = createHash("sha256").update(body).digest("hex");
+      fs.mkdirSync(cacheDir, { recursive: true });
+      publishCacheFileSync(cachePath, `// sha256:${integrity}\n${body}`);
+    } catch (err) {
+      this.log.warn("validator cache write failed", { "telo.validator.hash": hash }, { error: err });
+    }
+    return this.loadStandalone(body, cachePath) ?? compiled;
+  }
+
+  /** The validator a standalone text defines, or undefined once the cache is
+   *  reported unusable here. */
+  private loadStandalone(body: string, cachePath: string): ValidateFunction | undefined {
+    try {
+      const factory = new Function("require", "module", "exports", `${body}\nreturn module.exports;`);
+      const mod: { exports: any } = { exports: {} };
+      const loaded = factory(cacheRequire, mod, mod.exports);
+      if (typeof loaded === "function") return loaded as ValidateFunction;
+      this.reportUnusableCache(cachePath, new Error(`cached validator exported ${typeof loaded}, not a function`));
+    } catch (err) {
+      this.reportUnusableCache(cachePath, err);
+    }
+    return undefined;
   }
 
   /** Say once that the validator cache cannot be read here, and why.

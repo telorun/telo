@@ -59,9 +59,9 @@
     "src/**"
   ],
   "scripts": {
-    "build": "node ../../scripts/generate-telo-version.mjs && tsc",
+    "build": "node ../../scripts/generate-telo-version.mjs && tsc && node ../../scripts/strip-shipped-javascript.mjs dist",
     "dev": "tsc --watch",
-    "prepack": "node ../../scripts/pack-backup.mjs . --save src/telo-runtime-version.ts dist package.json && node ../../scripts/generate-telo-version.mjs --published && tsc && node ../../scripts/check-pack-identity.mjs kernel && cp ../LICENSE . && cp ../README.md . && node ../../scripts/prepack-bake-overrides.mjs . && node ../../scripts/rewrite-pack-links.mjs . --readme-from ../README.md",
+    "prepack": "node ../../scripts/pack-backup.mjs . --save src/telo-runtime-version.ts dist package.json && node ../../scripts/generate-telo-version.mjs --published && tsc && node ../../scripts/strip-shipped-javascript.mjs dist && node ../../scripts/check-pack-identity.mjs kernel && cp ../LICENSE . && cp ../README.md . && node ../../scripts/prepack-bake-overrides.mjs . && node ../../scripts/rewrite-pack-links.mjs . --readme-from ../README.md",
     "postpack": "node ../../scripts/rewrite-pack-links.mjs . --restore && rm -f LICENSE && rm -f README.md && node ../../scripts/pack-backup.mjs . --restore",
     "test": "vitest run",
     "test:integration": "TELO_DOCKER_TESTS=1 vitest run --config vitest.integration.config.ts",
@@ -75,6 +75,7 @@
     "@telorun/oci-client": "workspace:*",
     "@telorun/secret-seed": "workspace:*",
     "@telorun/templating": "workspace:*",
+    "acorn": "8.19.0",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
     "packageurl-js": "^2.0.1",

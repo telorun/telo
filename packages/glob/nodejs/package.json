@@ -37,7 +37,7 @@
     "src/**"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.lib.json",
+    "build": "tsc -p tsconfig.lib.json && node ../../../scripts/strip-shipped-javascript.mjs dist",
     "test": "vitest run",
     "test:watch": "vitest",
     "prepack": "cp ../LICENSE . && cp ../../../README.md . && node ../../../scripts/rewrite-pack-links.mjs . --readme-from ../../../README.md",

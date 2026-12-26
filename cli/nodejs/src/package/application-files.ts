@@ -20,6 +20,7 @@ import {
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { assertSidecarNamesFree, buildBrowserClaims, type BuiltBrowserEntries } from "../bundle/browser-entries.js";
+import { assertNoticeNamesFree, noticesPathOf } from "../bundle/bundle-notices.js";
 import { assertRecordPathFree, type BundleProduct } from "../bundle/module-bill-of-materials.js";
 import { expandDirectoryClaims } from "../bundle/module-path-claims.js";
 import { MODULE_LICENSE_FILE, selectFiles } from "../bundle/select-files.js";
@@ -287,6 +288,7 @@ async function collectModule(
     ...owner.native.entries.map((entry) => entry.path),
   ];
   assertSidecarNamesFree(claims, declared);
+  assertNoticeNamesFree(claims, declared);
   assertRecordPathFree(declared);
   for (const claim of claims) {
     if (claim.role === "controller" || claim.role === "library" || claim.role === "browser") continue;
@@ -386,11 +388,14 @@ async function buildCode(options: {
       // No source to build from: the prebuilt file must be there — a controller
       // that is neither built nor buildable cannot travel.
       prebuilt.push({ path: claim.path, origin: claim.origin });
+      const notices = noticesPathOf(claim.path);
+      if (fs.existsSync(path.join(dir, notices))) prebuilt.push({ path: notices, origin: claim.origin });
       continue;
     }
     report(`building ${path.basename(dir)}/${claim.path}`);
     const bundle = await buildControllerBundle(source, buildCache, externals, { portable: true, ...(packages ? { packages } : {}) });
     built.set(claim.path, fs.readFileSync(bundle.path));
+    if (bundle.notices) built.set(noticesPathOf(claim.path), fs.readFileSync(bundle.notices));
     bundles.set(claim.path, { path: claim.path, contributors: bundle.contributors });
     inputs.push(...bundle.inputs);
   }

@@ -54,6 +54,10 @@ An invalid body is answered `400`, stores nothing and has the error shape below 
 
 `200` with the lead exactly as the `POST` answered it (or, for `seed`, as below); an unknown id is `404` with code `NOT_FOUND`.
 
+### `GET /leads/{id}/summary`
+
+`200` with the member subset `{ "id", "level", "email", "plan", "score" }` of the stored lead (`email` and `plan` from `lead`, `score` from `derived`), for example `{ "id": "seed", "level": "light", "email": "seed@example.com", "plan": "starter", "score": 25 }`. The body is held to a declared response schema before it is sent — an object with exactly those five members, `level` one of `light`, `medium`, `heavy`, `plan` one of the plans above, `score` an integer — and a body that fails it is answered `500` with code `ERR_INTERNAL`. An unknown id is `404` with code `NOT_FOUND`.
+
 ### The seed lead
 
 `GET /leads/seed` answers `200` with:
@@ -69,7 +73,7 @@ An invalid body is answered `400`, stores nothing and has the error shape below 
 
 ## Errors
 
-Every error answer is a JSON object with a string member `code`: `ERR_INPUT_INVALID` for `400` and `NOT_FOUND` for `404`. Other members (a message, problem-details members) are allowed and not compared.
+Every error answer is a JSON object with a string member `code`: `ERR_INPUT_INVALID` for `400`, `NOT_FOUND` for `404` and `ERR_INTERNAL` for `500`. Other members (a message, problem-details members) are allowed and not compared.
 
 ## Derived fields
 

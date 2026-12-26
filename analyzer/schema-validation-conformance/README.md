@@ -4,7 +4,7 @@ What a JSON Schema validation answers under each of Telo's named validator confi
 
 ## The configurations
 
-Every validator Telo runs is one of seven named configurations (`createAjv`, `@telorun/analyzer`). All are draft-07, `strict: false`, with JSON Schema's formats and Telo's, every Telo keyword, and RE2 as the pattern language:
+Every validator Telo runs is one of the seven named configurations below (`createAjv`, `@telorun/analyzer`). The Node analyzer has an eighth, `standalone`: `primary` that also keeps its generated source, which the Node kernel's validator cache is written from. No row names it, and a runtime without that cache needs none. All are draft-07, `strict: false`, with JSON Schema's formats and Telo's, every Telo keyword, and RE2 as the pattern language:
 
 | Configuration | Errors | Defaults | Undeclared members | A `live` value type |
 |---|---|---|---|---|

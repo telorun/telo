@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { selectCoreTests, selectPackageTests } from "../select-package-tests.mjs";
+import { selectCoreTests, selectMemoryChecks, selectPackageTests } from "../select-package-tests.mjs";
 
 const pkg = (name, dir, dependsOn = []) => ({ name, dir, scripts: {}, dependsOn });
 const packages = [
@@ -49,5 +49,23 @@ describe("package test selection", () => {
       assert.deepEqual([selected.packages, selected.rust], [["@telorun/release-signature"], true], file);
     }
     assert.equal(selectPackageTests(["packages/release-signature/nodejs/src/dsse.ts"], twinned).rust, false);
+  });
+});
+
+describe("memory check selection", () => {
+  const memory = (changed) => selectMemoryChecks(changed, selectCoreTests(changed, packages));
+
+  it("runs when the CLI is reached", () => {
+    assert.equal(memory(["kernel/nodejs/src/kernel.ts"]), true);
+  });
+
+  it("runs for a change to what the checks start or to the checks", () => {
+    for (const file of ["examples/hello-api/telo.yaml", "examples/todo-app/tests/a.yaml", "benchmarks/lead-intake/telo/telo.yaml", "benchmarks/memory/ceilings.json"]) {
+      assert.equal(memory([file]), true, file);
+    }
+  });
+
+  it("skips a change that reaches neither", () => {
+    assert.equal(memory(["apps/hub-web/src/app.tsx", "docs/guides/logging.md"]), false);
   });
 });

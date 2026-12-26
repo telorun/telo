@@ -19,6 +19,8 @@
 //                       alone — the macOS and Windows core jobs and the Linux analyzer corpus job. mode
 //                       is "full" (all three run) or "none"; every runtime change, shared
 //                       file or unowned file reaches them
+//   memory              whether the memory checks run: whenever `core` does (the CLI is
+//                       reached, or the run is full), or the diff touches what they start
 //
 // CONSERVATIVE BY CONSTRUCTION. A package's tests are selected only when every
 // changed file is either inside a package outside the runtime and the standard
@@ -49,6 +51,9 @@ const RUST = /(^|\/)rust\/|\.rs$|(^|\/)Cargo\.(toml|lock)$|^rust-toolchain/;
 /** What a component's Node package and its crate both read: the vectors, schema and embedded files above them. */
 const TWINNED =
   /^packages\/(application-archive|deploy-protocol|release-signature|secret-seed)\/(conformance\/|[^/]+-schema\.json$|release-[^/]+\.json$)/;
+
+/** What the memory checks start and the checks themselves. */
+const MEMORY = /^(examples\/(hello-api|todo-app)|benchmarks\/(memory|lead-intake))\//;
 
 /** The packages the macOS and Windows core job tests. */
 const CORE = ["@telorun/analyzer", "@telorun/kernel", "@telorun/cli"];
@@ -137,6 +142,10 @@ export function selectCoreTests(changed, packages) {
   return { mode: "full", buildArgs: filters(present, "..."), testArgs: filters(present) };
 }
 
+export function selectMemoryChecks(changed, core) {
+  return core.mode === "full" || changed.some((file) => MEMORY.test(file));
+}
+
 export function selectPackageTests(changed, packages) {
   const everything = (reason) => ({
     mode: "full",
@@ -199,6 +208,7 @@ if (resolve(process.argv[1] ?? "") === fileURLToPath(import.meta.url)) {
     .map((line) => line.trim())
     .filter(Boolean);
   const packages = workspacePackages();
-  const answer = { ...selectPackageTests(changed, packages), core: selectCoreTests(changed, packages) };
+  const core = selectCoreTests(changed, packages);
+  const answer = { ...selectPackageTests(changed, packages), core, memory: selectMemoryChecks(changed, core) };
   process.stdout.write(`${JSON.stringify(answer)}\n`);
 }

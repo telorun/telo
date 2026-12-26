@@ -69,6 +69,7 @@ import * as path from "node:path";
 import { parseAllDocuments } from "yaml";
 import { findModuleDoc, importSourceRefs } from "../commands/manifest-imports.js";
 import { assertSidecarNamesFree, buildBrowserClaims } from "./browser-entries.js";
+import { assertNoticeNamesFree, noticesPathOf } from "./bundle-notices.js";
 import { assertLayerEntries, isPinned, pinnedLayerBlob, type BuiltLayer } from "./built-layers.js";
 import { expandAndInlineIncludes, readAssetPatterns, readFilesPatterns } from "./manifest-text.js";
 import { PublishFailure } from "../publish-failure.js";
@@ -703,9 +704,6 @@ export class ModulePayloadBuilder {
     const nestedDirs = ownedNestedDirectories(build.scope, manifestDir).map((dir) =>
       path.relative(manifestDir, dir).split(path.sep).join("/") + "/",
     );
-    // Browser entries are built first: the files a build puts beside an entry
-    // — shared chunks, a stylesheet — are part of its layer, and only the build
-    // knows them.
     const selected = [
       ...new Set([
         ...selectFiles(manifestDir, readFilesPatterns(manifest), { links: true }).filter(
@@ -722,17 +720,11 @@ export class ModulePayloadBuilder {
       ...native.map((entry) => entry.path),
     ];
     assertSidecarNamesFree(claims, declared);
+    assertNoticeNamesFree(claims, declared);
     assertRecordPathFree(declared);
     const browser = await buildBrowserClaims(manifestDir, claims, this.options.cacheRoot);
     const built = new Map<string, Uint8Array>(browser.files);
     const buildInputs = new Set<string>(browser.inputs);
-    const partition = partitionLayers(
-      claims,
-      selected,
-      assetPatterns,
-      native,
-      browser.beside,
-    );
 
     // Every code entry point is BUILT, not read: `path=` names a gitignored
     // artifact that may not exist at all on a fresh clone, and reading a stale
@@ -747,6 +739,7 @@ export class ModulePayloadBuilder {
     // and told the author to run a build step this design removed.
     const externals = siblingLibrariesOf(siblings);
     const bundles: BundleProduct[] = [...browser.bundles];
+    const beside = new Map<string, readonly string[]>(browser.beside);
     for (const claim of claims) {
       if (claim.role !== "controller" && claim.role !== "library") continue;
       if (!claim.localPath) continue;
@@ -764,11 +757,19 @@ export class ModulePayloadBuilder {
         entry,
         this.options.cacheRoot,
         externals.filter((library) => library.format === claim.selector.format),
+        { portable: true },
       );
       built.set(claim.path, fs.readFileSync(bundle.path));
+      if (bundle.notices) {
+        built.set(noticesPathOf(claim.path), fs.readFileSync(bundle.notices));
+        beside.set(claim.path, [noticesPathOf(claim.path)]);
+      }
       bundles.push({ path: claim.path, contributors: bundle.contributors });
       for (const input of bundle.inputs) buildInputs.add(input);
     }
+
+    // Last, since only the builds know which files they put beside an entry.
+    const partition = partitionLayers(claims, selected, assetPatterns, native, beside);
 
     const billOfMaterials = await assembleModuleRecord({
       subject: recordSubjectOf(findModuleDoc(

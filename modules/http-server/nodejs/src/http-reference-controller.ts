@@ -2,7 +2,8 @@ import { renderApiReference } from "@scalar/client-side-rendering";
 import { normalize } from "@scalar/json-magic/helpers/normalize";
 import { type ResourceContext, type ResourceInstance, type RuntimeResource } from "@telorun/sdk";
 import { FastifyInstance, type FastifyRequest } from "fastify";
-import { readFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { stringify } from "yaml";
 import { normalizeMountPrefix } from "./mount-prefix.js";
@@ -63,7 +64,8 @@ function ignoresTrailingSlash(app: FastifyInstance): boolean {
 class HttpReference implements ResourceInstance {
   private readonly title?: string;
   private readonly theme?: string;
-  private bundle?: string;
+  /** Where the bundle is on disk; it is streamed per request, never held. */
+  private bundlePath?: string;
 
   constructor(
     resource: HttpReferenceResource,
@@ -75,7 +77,18 @@ class HttpReference implements ResourceInstance {
 
   async init() {
     const uri = await this.ctx.resolveControllerFile(BROWSER_BUNDLE);
-    this.bundle = await readFile(fileURLToPath(uri), "utf8");
+    const file = fileURLToPath(uri);
+    // A missing bundle fails here, not at the first request.
+    try {
+      if (!(await stat(file)).isFile()) throw new Error("not a file");
+    } catch (error) {
+      throw new Error(
+        `Http.Reference cannot serve the API reference page: its browser bundle '${BROWSER_BUNDLE}' ` +
+          `is unreadable at ${file} (${error instanceof Error ? error.message : String(error)}). ` +
+          `Reinstall the http-server module.`,
+      );
+    }
+    this.bundlePath = file;
   }
 
   register(app: FastifyInstance, prefix = ""): void {
@@ -88,9 +101,9 @@ class HttpReference implements ResourceInstance {
           `  openapi:\n    info:\n      title: My API\n      version: 1.0.0`,
       );
     }
-    const bundle = this.bundle;
+    const bundlePath = this.bundlePath;
     const title = this.title;
-    if (bundle === undefined) {
+    if (bundlePath === undefined) {
       throw new Error(`Http.Reference mounted at '${routePrefix}' was registered before init().`);
     }
     // A reference mounted at the root serves `/openapi.json` rather than
@@ -172,8 +185,14 @@ class HttpReference implements ResourceInstance {
       method: "GET",
       url: `${base}/${BUNDLE_ROUTE}`,
       schema: HIDDEN_FROM_DOCUMENT,
-      handler(_request, reply) {
-        return reply.header("Content-Type", "application/javascript; charset=utf-8").send(bundle);
+      // codeql[js/missing-rate-limiting] Serves one fixed file shipped with the module; the application limits requests with the mount's `guard:`.
+      async handler(_request, reply) {
+        const { size } = await stat(bundlePath);
+        // Fastify destroys the stream when the client goes away, closing the file.
+        return reply
+          .header("Content-Type", "application/javascript; charset=utf-8")
+          .header("Content-Length", size)
+          .send(createReadStream(bundlePath));
       },
     });
   }

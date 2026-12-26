@@ -4,6 +4,7 @@ import { siteEnvironment, type CelProgramSite } from "@telorun/templating";
 import { visit, type Document } from "yaml";
 import { buildCelEnvironment } from "./cel-environment.js";
 import type { LoadedFile, ParseError } from "./loaded-types.js";
+import type { ParseCell } from "./parse-cell.js";
 import { migrateManifests, NO_MIGRATIONS } from "./migrations/driver.js";
 import type { MigrationEntry } from "./migrations/types.js";
 import { documentKindRefusals } from "./document-kind-refusal.js";
@@ -193,15 +194,13 @@ export function parseYamlText(text: string): ParsedYaml {
   return { documents, astDocuments, positions, parseErrors, manifests };
 }
 
-const restoredParses = new WeakSet<ParsedYaml>();
-
 /** A parse restored from a {@link YamlParseCache}: the cached manifests and
  *  positions, and the `yaml` documents parsed from `text` only if something
  *  reads them. */
 export function restoredYaml(text: string, cached: CachedYamlParse): ParsedYaml {
   let full: ParsedYaml | undefined;
   const parse = () => (full ??= parseYamlText(text));
-  const restored: ParsedYaml = {
+  return {
     get documents() {
       return parse().documents;
     },
@@ -212,24 +211,22 @@ export function restoredYaml(text: string, cached: CachedYamlParse): ParsedYaml 
     parseErrors: [],
     manifests: cached.manifests,
   };
-  restoredParses.add(restored);
-  return restored;
 }
 
 /** Pure: text in, structured load result out. No I/O, no caches — a caller
- *  holding `parsed` for this exact `text` passes it to skip the YAML parse. */
+ *  holding the `cell` of this exact `text` passes it to skip the YAML parse, and
+ *  the file then reads its YAML tree and position tables through it. */
 export function parseLoadedFile(
   source: string,
   requestedUrl: string,
   text: string,
   options?: ParseOptions,
-  shared?: ParsedYaml,
+  cell?: ParseCell,
 ): LoadedFile {
-  const parsed = shared ?? parseYamlText(text);
-  const { positions } = parsed;
+  const parsed = cell?.read() ?? parseYamlText(text);
   const parseErrors = [...parsed.parseErrors];
   const manifests = (
-    shared ? structuredClone(parsed.manifests) : parsed.manifests
+    cell ? structuredClone(parsed.manifests) : parsed.manifests
   ) as Array<ResourceManifest | null>;
 
   // The migration phase, immediately after parse. It runs BEFORE precompile so
@@ -282,36 +279,18 @@ export function parseLoadedFile(
     }
   }
 
-  if (restoredParses.has(parsed)) {
-    // Read through, so a restored parse stays unparsed unless its documents
-    // are asked for.
-    return Object.defineProperties(
-      {
-        source,
-        requestedUrl,
-        text,
-        manifests,
-        positions,
-        parseErrors,
-        migrations,
-        ...(celProgramSites ? { celProgramSites } : {}),
-      },
-      {
-        documents: { get: () => parsed.documents, enumerable: true },
-        astDocuments: { get: () => parsed.astDocuments, enumerable: true },
-      },
-    ) as LoadedFile;
-  }
-  return {
+  const file = {
     source,
     requestedUrl,
     text,
-    documents: parsed.documents,
-    astDocuments: parsed.astDocuments,
+    documentCount: parsed.manifests.length,
     manifests,
-    positions,
+    positions: cell?.positions ?? parsed.positions,
     parseErrors,
     migrations,
     ...(celProgramSites ? { celProgramSites } : {}),
   };
+  return cell
+    ? cell.withDocuments(file)
+    : { ...file, documents: parsed.documents, astDocuments: parsed.astDocuments };
 }

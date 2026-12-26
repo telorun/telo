@@ -1,4 +1,5 @@
 import { isBuiltinVocabularyRoot } from "./builtin-vocabulary.js";
+import { copyLoadedFile } from "./loaded-file-copy.js";
 import type { LoadedFile, ParseError } from "./loaded-types.js";
 import { isModuleKind } from "./module-kinds.js";
 import type { Range } from "./types.js";
@@ -138,14 +139,5 @@ export function partialNotFoundError(
  *  file is shared by every graph and never written to. */
 export function withLoaderErrors(file: LoadedFile, errors: readonly ParseError[]): LoadedFile {
   if (errors.length === 0) return file;
-  // Copied by descriptor: a file restored from a parse cache reads its YAML
-  // documents through getters, and a spread would parse them.
-  const out = Object.defineProperties({}, Object.getOwnPropertyDescriptors(file)) as LoadedFile;
-  Object.defineProperty(out, "parseErrors", {
-    value: [...file.parseErrors, ...errors],
-    enumerable: true,
-    writable: true,
-    configurable: true,
-  });
-  return out;
+  return copyLoadedFile(file, { parseErrors: [...file.parseErrors, ...errors] });
 }
