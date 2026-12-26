@@ -158,7 +158,7 @@ export function resolveModuleReferences(mod: LoadedModule, source: ReferenceReac
 
   for (const file of filesOf(mod)) {
     file.manifests.forEach((doc, document) => {
-      if (!doc || document >= file.documents.length) return;
+      if (!doc || document >= file.documentCount) return;
       walk(file, document, doc, [], undefined, []);
     });
   }

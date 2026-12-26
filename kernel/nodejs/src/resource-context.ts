@@ -1,3 +1,4 @@
+import type { ValidateFunction } from "ajv";
 import {
   ERR_INPUT_INVALID,
   InvokeError,
@@ -162,6 +163,31 @@ import { isPlainMapping, referenceScopeOf, resolveInScope, type ReferenceScope, 
 const DETACHED_DRAIN_TIMEOUT_MS = 5000;
 
 const PUBLISHED_ARGS_SURFACE = Object.freeze({ _: Object.freeze([] as string[]) });
+
+/** What `ctx.validateSchema` compiled for a schema object: its own instance (a
+ *  schema's `$id` is registered once on it), held while the schema is. */
+const validateSchemaCompiles = new WeakMap<
+  object,
+  { ajv: ReturnType<typeof createAjv>; effective: any; validate: ValidateFunction }
+>();
+
+function compiledValidateSchema(schema: any) {
+  const known = validateSchemaCompiles.get(schema);
+  if (known) return known;
+  const ajv = createAjv("schema-validate");
+  const effective =
+    "type" in schema && typeof schema.type === "string"
+      ? schema
+      : {
+          type: "object",
+          properties: schema,
+          required: Object.keys(schema),
+          additionalProperties: false,
+        };
+  const compiled = { ajv, effective, validate: ajv.compile(effective) as ValidateFunction };
+  validateSchemaCompiles.set(schema, compiled);
+  return compiled;
+}
 
 export class ResourceContextImpl implements ResourceContext {
   readonly env: Record<string, string | undefined>;
@@ -626,17 +652,7 @@ export class ResourceContextImpl implements ResourceContext {
   }
 
   validateSchema(value: any, schema: any) {
-    const ajv = createAjv("schema-validate");
-    const effective =
-      "type" in schema && typeof schema.type === "string"
-        ? schema
-        : {
-            type: "object",
-            properties: schema,
-            required: Object.keys(schema),
-            additionalProperties: false,
-          };
-    const validate = ajv.compile(effective);
+    const { ajv, effective, validate } = compiledValidateSchema(schema);
     // A BigInt-normalized view: AJV reads `integer` as `typeof == "number"`, so a
     // CEL integer (int64) would be rejected at a slot it satisfies. This validator
     // runs without `useDefaults` and already checks a derived value, so there is

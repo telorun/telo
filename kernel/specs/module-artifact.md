@@ -217,6 +217,24 @@ The sibling list is a JSON object:
 A `browser` layer is **not** a code layer in the sense of §1.1: no kernel imports
 it, and it is never materialized by controller resolution.
 
+### 1.4 License notices of built code
+
+A publisher that builds a controller candidate's or an `exports.code:` entry's file
+from source SHOULD ship it without comments and in ASCII, which costs a runtime
+half the memory of a text holding one wider character. A publisher that cuts the
+comments MUST ship the license notices among them — those of the module's own code
+and of every package the build inlined — as a UTF-8 text file at `<path>.LEGAL.txt`,
+`<path>` being the file's own.
+
+- The file is in every layer that holds the file at `<path>`, and only there. It is
+  covered by the layer's `integrity` as any file is.
+- When the built code carries no notice there MUST be no such file. A runtime MUST
+  NOT require it, and reads nothing from it.
+- **The name is reserved.** `<path>.LEGAL.txt` beside an entry point a publisher
+  builds is the build's. A publisher MUST refuse a module in which an `!include-*`
+  or `!module-path` tag, a `files:` / `assets:` pattern, a `native:` entry or
+  another code entry puts an author's file at that path.
+
 ## 2. Selectors
 
 A **selector** is the tuple a code entry — a `controllers:` candidate or an

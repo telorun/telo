@@ -535,6 +535,13 @@ Two of the release system's invariants are enforced at publish:
   working copy is a gitignored build artifact; reading it would digest and ship
   bytes other than the source the manifest names. On this path a host without
   esbuild is a hard failure, not a fallthrough.
+- **The built code carries no comment and is ASCII.** Every comment is cut, its
+  line ends kept so a stack trace names the same lines, and every other character
+  is written as an escape. The text of a tagged template is left as written, since
+  its tag reads it raw. License notices — `/*! */`, `@license` and `@preserve`
+  comments of your code and of every package it inlines — ship as
+  `<path>.LEGAL.txt` beside the bundle, when there are any. The name is reserved: a
+  module that puts its own file there is refused.
 - **A workspace module's imports name where their targets publish.** A relative
   import of another workspace module is written as that module's assigned
   destination — `oci://ghcr.io/telorun/sql@<version>#<pin>` from

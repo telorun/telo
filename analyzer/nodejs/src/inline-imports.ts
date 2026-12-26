@@ -1,4 +1,5 @@
 import type { ResourceManifest } from "@telorun/sdk";
+import { copyLoadedFile } from "./loaded-file-copy.js";
 import type { LoadedFile } from "./loaded-types.js";
 import { foldIntegrity } from "./sources/integrity.js";
 import { importFieldRefusals } from "./loader-expansion-refusals.js";
@@ -109,19 +110,18 @@ export function desugarLoadedFile(file: LoadedFile): LoadedFile {
   const synthetic = inlineImportManifests(file.manifests[moduleIndex]!, file.positions[moduleIndex]);
   if (synthetic.length === 0) return file;
 
-  // Copied by descriptor: a file restored from a parse cache reads its YAML
-  // documents through getters, and a spread would parse them.
-  const out = Object.defineProperties({}, Object.getOwnPropertyDescriptors(file)) as LoadedFile;
-  out.manifests = [...file.manifests, ...synthetic.map((s) => s.manifest)];
-  out.positions = [...file.positions, ...synthetic.map((s) => s.position)];
-  return out;
+  return copyLoadedFile(file, {
+    manifests: [...file.manifests, ...synthetic.map((s) => s.manifest)],
+    positions: [...file.positions, ...synthetic.map((s) => s.position)],
+  });
 }
 
 /** Build a `DocumentPosition` for a synthetic import by re-rooting the module
  *  document's `imports.<Alias>` position subtree at the import manifest's own
  *  paths (`source`, `variables.*`, `metadata.name`, …). This makes a
  *  diagnostic on the synthetic's `source` land on the `imports:` entry's
- *  authoring line rather than a phantom document. */
+ *  authoring line rather than a phantom document. The table is computed from the
+ *  module document's when it is read, so this holds neither. */
 function synthPosition(
   modulePosition: DocumentPosition | undefined,
   alias: string,
@@ -130,6 +130,38 @@ function synthPosition(
   if (!modulePosition) return { sourceLine: 0, positionIndex: new Map() };
 
   const base = modulePosition.positionIndex;
+  const range = base.get(`@key:imports.${alias}`) ?? base.get(`imports.${alias}`);
+  return deferredImportPosition(modulePosition, range?.start.line ?? modulePosition.sourceLine, alias, scalar);
+}
+
+/** Apart from its caller, whose scope holds the module document's table. */
+function deferredImportPosition(
+  modulePosition: DocumentPosition,
+  sourceLine: number,
+  alias: string,
+  scalar: boolean,
+): DocumentPosition {
+  return {
+    sourceLine,
+    get positionIndex() {
+      return importPositionIndex(modulePosition.positionIndex, alias, scalar);
+    },
+  };
+}
+
+/** The tables computed from a module document's, for as long as it lasts. */
+const importIndexes = new WeakMap<PositionIndex, Map<string, PositionIndex>>();
+
+function importPositionIndex(base: PositionIndex, alias: string, scalar: boolean): PositionIndex {
+  let known = importIndexes.get(base);
+  if (!known) importIndexes.set(base, (known = new Map()));
+  const key = `${scalar ? "scalar" : "map"} ${alias}`;
+  let index = known.get(key);
+  if (!index) known.set(key, (index = buildImportPositionIndex(base, alias, scalar)));
+  return index;
+}
+
+function buildImportPositionIndex(base: PositionIndex, alias: string, scalar: boolean): PositionIndex {
   const index: PositionIndex = new Map();
 
   const keyRange = base.get(`@key:imports.${alias}`);
@@ -156,7 +188,5 @@ function synthPosition(
   }
 
   if (valueRange) index.set("", valueRange);
-
-  const sourceLine = (keyRange ?? valueRange)?.start.line ?? modulePosition.sourceLine;
-  return { sourceLine, positionIndex: index };
+  return index;
 }

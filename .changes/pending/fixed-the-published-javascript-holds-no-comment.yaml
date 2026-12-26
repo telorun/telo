@@ -1,0 +1,19 @@
+units:
+  analyzer: Fixed
+  cel: Fixed
+  packages/application-archive: Fixed
+  packages/deploy-protocol: Fixed
+  packages/editor-protocol: Fixed
+  packages/glob: Fixed
+  packages/ide-support: Fixed
+  packages/oci-client: Fixed
+  packages/osv: Fixed
+  packages/release-signature: Fixed
+  packages/runner-protocol: Fixed
+  packages/secret-seed: Fixed
+  packages/share-tunnel: Fixed
+  release: Fixed
+  sdk: Fixed
+  templating: Fixed
+body: The published JavaScript holds no comment and is ASCII, so Node keeps it in memory
+  at one byte per character; type declarations keep their documentation.

@@ -113,3 +113,36 @@ routes:
           application/json:
             body: !cel "parseJson(result.rows[0].body)"
       - { status: 404, content: { application/json: { body: { code: NOT_FOUND } } } }
+  - request:
+      path: /leads/{id}/summary
+      method: GET
+      schema:
+        params: { type: object, required: [id], properties: { id: { type: string } } }
+    handler: !ref readSummary
+    inputs:
+      id: !cel "request.params.id"
+    returns:
+      - status: 200
+        when: !cel "result.found"
+        content:
+          application/json:
+            body: !cel "result.summary"
+            schema: { type: object, additionalProperties: false, required: [id, level, email, plan, score], properties: { id: { type: string }, level: { type: string, enum: [light, medium, heavy] }, email: { type: string }, plan: { type: string, enum: [free, trial, starter, growth, enterprise] }, score: { type: integer } } }
+      - { status: 404, content: { application/json: { body: { code: NOT_FOUND } } } }
+---
+kind: Telo.Sequence
+metadata: { name: readSummary }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [id], properties: { id: { type: string } } }
+steps:
+  - name: row
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: SELECT body FROM leads WHERE id = ?
+      bindings: [!cel "inputs.id"]
+  - name: lead
+    value: !cel "size(steps.row.result.rows) > 0 ? parseJson(steps.row.result.rows[0].body) : null"
+outputs:
+  found: !cel "steps.lead.result != null"
+  summary: !cel "steps.lead.result == null ? null : {'id': steps.lead.result.id, 'level': steps.lead.result.level, 'email': steps.lead.result.lead.email, 'plan': steps.lead.result.lead.plan, 'score': steps.lead.result.derived.score}"

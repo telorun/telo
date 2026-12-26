@@ -32,7 +32,7 @@
  * nothing else: its runtime is the one `scripts/build-musl-runtime.mjs` compiles,
  * which names musl's libc alone, so the executable starts on a bare musl system.
  *
- * Three things the bundle cannot discover at runtime are decided here:
+ * What the bundle cannot discover at runtime is decided here:
  *
  *  - **Versions are baked** (`__TELO_BAKED_VERSIONS__`). They key the analysis
  *    and validator caches, and a binary has no `package.json` to read them
@@ -43,6 +43,9 @@
  *    output is CommonJS, where it does not exist; every remaining use in the
  *    kernel is an anchor for `createRequire`, which resolves nothing inside a
  *    binary and is expected not to.
+ *  - **The bundle holds no comment and is ASCII**, as every JavaScript file telo
+ *    ships (`shippedJavaScript`), and the license notices of what it inlines are
+ *    the embedded asset `LEGAL.txt`.
  *  - **esbuild stays out of the bundle's import graph as a package** but its
  *    JavaScript API is inlined, so a source build works with only the embedded
  *    executable unpacked beside it.
@@ -55,6 +58,8 @@ import { createRequire } from "node:module";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { BUNDLE_NOTICES_SUFFIX, joinNotices, noticesBeside } from "../../../kernel/nodejs/src/controller-loaders/bundle-notices.ts";
+import { legalCommentsOf, shippedJavaScript, shippedJavaScriptFaults } from "../../../kernel/nodejs/src/controller-loaders/shipped-javascript.ts";
 import { readZipEntry, zipEntryNames } from "../src/package/zip.ts";
 import { elfInjectionDamage, injectSeaBlob } from "../src/standalone/elf-sea-injection.ts";
 
@@ -247,16 +252,19 @@ const requireCjsResolution = {
   },
 };
 
+/** The script and, when what it inlines carries any, its license notices: both written under `stagingDir`. */
 async function bundle(stagingDir, versions, entry, name, metafile) {
   const esbuild = require("esbuild");
   const outfile = path.join(stagingDir, `${name}.cjs`);
   const result = await esbuild.build({
-    metafile: metafile !== undefined,
+    metafile: true,
     // Metafile paths are relative to this, so a reader needs no knowledge of the caller's cwd.
     absWorkingDir: REPO_ROOT,
     plugins: [requireCjsResolution],
     entryPoints: [entry],
     outfile,
+    write: false,
+    legalComments: "external",
     bundle: true,
     platform: "node",
     target: "node24",
@@ -283,7 +291,24 @@ async function bundle(stagingDir, versions, entry, name, metafile) {
     fs.mkdirSync(path.dirname(metafile), { recursive: true });
     fs.writeFileSync(metafile, JSON.stringify(result.metafile));
   }
-  return outfile;
+  const legal = `${outfile}${BUNDLE_NOTICES_SUFFIX}`;
+  const textOf = (file) => result.outputFiles.find((output) => output.path === file)?.text ?? "";
+  const built = textOf(outfile);
+  const code = shippedJavaScript(built, "commonjs");
+  const [fault] = shippedJavaScriptFaults(code, "commonjs");
+  if (fault) {
+    throw new Error(`the bundle holds a ${fault.fault} at ${fault.line}:${fault.column}, which the executable may not ship`);
+  }
+  fs.writeFileSync(outfile, code);
+  const inlined = Object.values(result.metafile.outputs).flatMap(({ inputs }) => Object.keys(inputs));
+  const notices = joinNotices([
+    textOf(legal),
+    ...legalCommentsOf(built, "commonjs"),
+    noticesBeside(inlined.map((input) => path.resolve(REPO_ROOT, input))).text,
+  ]);
+  if (notices === "") return { script: outfile };
+  fs.writeFileSync(legal, notices);
+  return { script: outfile, legal };
 }
 
 /** The fuse the Node runtime carries, flipped when a blob is injected. */
@@ -424,6 +449,16 @@ async function fetchPackage(name, version, dir) {
   return target;
 }
 
+const YOUNG_GENERATION_FLAG = "--max-semi-space-size=4";
+// The first Node whose SEA config reads `execArgv`; an older one ignores the key and the executable would run without it.
+const SEA_EXEC_ARGV_NODE = [24, 6];
+
+function assertSeaExecArgv(version, what) {
+  const [major, minor] = version.split(".").map(Number);
+  const older = major < SEA_EXEC_ARGV_NODE[0] || (major === SEA_EXEC_ARGV_NODE[0] && minor < SEA_EXEC_ARGV_NODE[1]);
+  if (older) throw new Error(`${what} is Node ${version}; a single-file executable bakes its young generation through the SEA config's execArgv, which Node ${SEA_EXEC_ARGV_NODE.join(".")} introduced.`);
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const spec = TARGETS[args.target];
@@ -438,13 +473,15 @@ async function main() {
   if (!fs.existsSync(args.entry)) throw new Error(`entry not found: ${args.entry}`);
   process.stderr.write(`building ${args.name} (telo ${versions["@telorun/cli"]}) for ${args.target}\n`);
 
-  const script = await bundle(stagingDir, versions, args.entry, args.name, args.metafile);
+  const { script, legal } = await bundle(stagingDir, versions, args.entry, args.name, args.metafile);
   if (args.bundleOnly) return;
   const esbuildBin = await esbuildExecutable(args.target, stagingDir);
   const entryAssets = await browserEntryAssets(stagingDir);
 
   const seaConfig = path.join(stagingDir, "sea-config.json");
   const blob = path.join(stagingDir, `${args.name}.blob`);
+  assertSeaExecArgv(process.versions.node, "the Node generating the blob");
+  assertSeaExecArgv(args.nodeVersion ?? NODE_RUNTIME_VERSION, "the Node the executable is built on");
   fs.writeFileSync(
     seaConfig,
     `${JSON.stringify(
@@ -452,7 +489,10 @@ async function main() {
         main: script,
         output: blob,
         disableExperimentalSEAWarning: true,
-        assets: { esbuild: esbuildBin, ...entryAssets, ...args.assets },
+        // Node's default young generation costs ~120-145 MB resident. The flag is the same one the npm bin and
+        // the image launcher apply; here it is baked in, so NODE_OPTIONS cannot override it.
+        execArgv: [YOUNG_GENERATION_FLAG],
+        assets: { esbuild: esbuildBin, ...(legal ? { "LEGAL.txt": legal } : {}), ...entryAssets, ...args.assets },
       },
       null,
       2,
@@ -484,7 +524,7 @@ async function main() {
 
   if (isMac) run("codesign", ["--sign", "-", output]);
 
-  if (!args.keepStaging) fs.rmSync(path.join(stagingDir, `${args.name}.cjs`), { force: true });
+  if (!args.keepStaging) for (const file of [script, `${script}${BUNDLE_NOTICES_SUFFIX}`]) fs.rmSync(file, { force: true });
 
   const size = fs.statSync(output).size;
   const digest = createHash("sha256").update(fs.readFileSync(output)).digest("hex");
@@ -492,6 +532,10 @@ async function main() {
     `${output}\n  ${(size / 1024 / 1024).toFixed(1)} MB\n  sha256:${digest}\n`,
   );
   fs.writeFileSync(`${output}.sha256`, `${digest}  ${path.basename(output)}\n`);
+  // An executable this machine can run proves the flag took effect; a cross-built one cannot be asked.
+  if (args.target === hostTarget()) {
+    execFileSync(process.execPath, [fileURLToPath(new URL("./check-young-generation.mjs", import.meta.url)), "--baked", output], { stdio: "inherit" });
+  }
 }
 
 /**

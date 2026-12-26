@@ -37,12 +37,8 @@ import { moduleCallNamesOfFile } from "./module-call-names.js";
 import { metadataStampDiagnostics } from "./metadata-stamp-refusals.js";
 import { collectLocalModuleFileDiagnostics } from "./module-file-existence.js";
 import { isModuleKind } from "./module-kinds.js";
-import {
-  parseLoadedFile,
-  parseYamlText,
-  restoredYaml,
-  type ParsedYaml,
-} from "./parse-loaded-file.js";
+import { ParseCell, ParseRetention } from "./parse-cell.js";
+import { parseLoadedFile } from "./parse-loaded-file.js";
 import type { YamlParseCache } from "./yaml-parse-cache.js";
 import { isLocalPathSource } from "./sources/local-path-ref.js";
 import { readModuleGraph } from "./module-graph-read.js";
@@ -357,7 +353,8 @@ export class Loader {
    *  load phase reads a module raw and an import reads it again compiled; the
    *  variants differ only in what runs AFTER the parse, and the parse is most
    *  of the cost. Checked against the text so a changed file parses again. */
-  private readonly parsedYaml = new Map<string, { text: string; parsed: ParsedYaml }>();
+  private readonly parseCells = new Map<string, ParseCell>();
+  private readonly parses = new ParseRetention();
 
   /** requestUrl → canonical `source`. Lets `loadFile` skip the source read
    *  when a URL it has already canonicalised is requested again — kernel
@@ -368,7 +365,6 @@ export class Loader {
   private readonly urlToSource = new Map<string, string>();
 
   protected sources: ManifestSource[];
-  private parseCache: YamlParseCache | undefined;
   private readonly celEnv: CelEnvironment;
   private readonly migrations?: readonly MigrationEntry[];
 
@@ -385,7 +381,21 @@ export class Loader {
   /** Restore YAML parses from `cache` instead of parsing, and record the ones
    *  it lacks. Applies to every file read after the call. */
   setParseCache(cache: YamlParseCache | undefined): void {
-    this.parseCache = cache;
+    this.parses.cache = cache;
+  }
+
+  /** Keep every YAML tree and position table read from now on, as a new Loader
+   *  does until {@link releaseParses}. */
+  holdParses(): void {
+    this.parses.hold();
+  }
+
+  /** Let go of every YAML tree and position table read so far, in every file
+   *  this Loader handed out: one read afterwards is derived from that file's own
+   *  text again, whatever the file on disk has become. For a host that has
+   *  finished loading and reads positions only to say where something failed. */
+  releaseParses(): void {
+    this.parses.release();
   }
 
   register(source: ManifestSource): this {
@@ -436,7 +446,7 @@ export class Loader {
     for (const [key, file] of this.fileCache) {
       if (file.source === source) this.fileCache.delete(key);
     }
-    this.parsedYaml.delete(source);
+    this.parseCells.delete(source);
   }
 
   // --- New API: returns LoadedFile / LoadedModule / LoadedGraph ----------
@@ -513,10 +523,10 @@ export class Loader {
     options?: LoadOptions,
     moduleNames?: ReadonlySet<string>,
   ): LoadedFile {
-    let yaml = this.parsedYaml.get(source);
-    if (yaml?.text !== text) {
-      yaml = { text, parsed: this.parseYaml(source, text) };
-      this.parsedYaml.set(source, yaml);
+    let cell = this.parseCells.get(source);
+    if (cell?.text !== text) {
+      cell = new ParseCell(source, text, this.parses);
+      this.parseCells.set(source, cell);
     }
     const loaded = parseLoadedFile(
       source,
@@ -529,22 +539,9 @@ export class Loader {
         migrations: this.migrations,
         moduleNames,
       },
-      yaml.parsed,
+      cell,
     );
     return options?.desugarImports ? desugarLoadedFile(loaded) : loaded;
-  }
-
-  private parseYaml(source: string, text: string): ParsedYaml {
-    const cached = this.parseCache?.read(source, text);
-    if (cached) return restoredYaml(text, cached);
-    const parsed = parseYamlText(text);
-    if (parsed.parseErrors.length === 0) {
-      this.parseCache?.write(source, text, {
-        manifests: parsed.manifests,
-        positions: parsed.positions,
-      });
-    }
-    return parsed;
   }
 
   /** Raw text of any already-cached variant for `source`, so a cache miss on

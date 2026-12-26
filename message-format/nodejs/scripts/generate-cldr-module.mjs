@@ -1,7 +1,8 @@
 /**
  * Writes `src/cldr-data.ts` from the tracked `message-format/cldr/` files: the three
  * data files as typed constants, under a `/*! *\/` Unicode License V3 notice that
- * TypeScript keeps and a bundler preserves as a legal comment. Run by `prepare` and
+ * TypeScript keeps, a bundler reading the source preserves as a legal comment, and the
+ * package's build moves to `dist/cldr-data.js.LEGAL.txt`. Run by `prepare` and
  * before every build, test and check, so the module is never older than the data.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";

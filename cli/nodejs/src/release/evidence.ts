@@ -29,7 +29,7 @@ import { computeFilesIntegrity, computeLayerIntegrity } from "@telorun/kernel";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { readPublishedDigests } from "../bundle/payload-drift.js";
-import { ModulePayloadBuilder, type ModulePayload } from "../bundle/module-payload.js";
+import { ModulePayloadBuilder, type AssignedDestinations, type ModulePayload } from "../bundle/module-payload.js";
 import { readImportGraph, resolveTargets, type RegistryRungs } from "./targets.js";
 import { discoverModules, type Workspace } from "./workspace.js";
 
@@ -83,6 +83,11 @@ async function recordedVersionFilesIn(root: string, files: readonly string[]): P
     .filter((relative) => !relative.split("/").includes("node_modules"));
 }
 
+/** The builder every release command digests a workspace module's payload with. */
+export function workspacePayloadBuilder(root: string, assigned: AssignedDestinations): ModulePayloadBuilder {
+  return new ModulePayloadBuilder({ cacheRoot: path.join(root, ".telo"), assigned });
+}
+
 /** The `telo` evidence half, its registry rungs read from the command's options. */
 export function teloEvidence(rungsOf: (argv: Readonly<Record<string, unknown>>) => RegistryRungs): EvidenceAdapter {
   return {
@@ -91,7 +96,7 @@ export function teloEvidence(rungsOf: (argv: Readonly<Record<string, unknown>>) 
       const workspace: Workspace = { ...released, modules: discoverModules(released.root, released.units) };
       const byKey = new Map(workspace.modules.map((module) => [module.key, module]));
       const { targets, assigned, diagnostics } = resolveTargets(workspace, ledger, rungsOf(argv));
-      const builder = new ModulePayloadBuilder({ cacheRoot: path.join(workspace.root, ".telo"), assigned });
+      const builder = workspacePayloadBuilder(workspace.root, assigned);
       const graph = await readImportGraph(workspace, targets, builder);
       const moduleOf = (key: ModuleKey) => {
         const module = byKey.get(key);

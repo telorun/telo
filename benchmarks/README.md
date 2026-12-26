@@ -1,16 +1,16 @@
 # Benchmarks
 
-Three families share one toolset (the [`benchmark`](../modules/benchmark) module), one result history and one docs page.
+Four families share one toolset (the [`benchmark`](../modules/benchmark) module), one result history and one docs page.
 
 ## Comparison: Telo vs native — [`lead-intake/`](./lead-intake)
 
 A lead-intake API with one prose contract ([`CONTRACT.md`](./lead-intake/CONTRACT.md)), contract tests that run against any implementation's URL, and two implementations of it: `telo/` (a Telo application) and `node/` (Fastify and better-sqlite3 — the libraries Telo runs on — compiled to JavaScript and started with `node`). [`comparison.yaml`](./lead-intake/comparison.yaml) is a `Benchmark.Comparison` that starts each implementation itself, alternating them round after round, and measures for each:
 
 - **Boot**, cold (the subject's `.telo` cache removed) and warm, from process start to the first successful `/ping`; for Telo also the duration of the startup span, through the `teloObserved` subject, which runs with `TRACE=true`.
-- **Throughput** at a fixed concurrency and **latency (p50, p99) at a fixed rate**, the same for every subject, on three endpoints: `/ping` (no CEL, the framework floor) and a mix of heavy writes (about 80 CEL expressions), reads from storage and rejected requests.
+- **Throughput** at a fixed concurrency and **latency (p50, p99) at a fixed rate**, the same for every subject, on three workloads: `ping` (no CEL, the framework floor), `leads` (a mix of heavy writes with about 80 CEL expressions, reads from storage and rejected requests) and `validatedResponse` (`GET /leads/seed/summary`, whose response is held to a declared schema before it is sent, in both implementations).
 - **CPU time per request** and **resident memory** idle, at peak and after the load, in the fixed-rate pass.
 
-The headline figures are two ratios per workload, `telo` ÷ `node` of the medians: CPU per request and p99 at the fixed rate. Neither depends on how hard the generator can push; the throughput ratio is shown beside them and never alerted. The three levels `/leads/light`, `/leads/medium` and `/leads/heavy` (about 5, 25 and 80 CEL expressions, each the previous one plus more rules) price the CEL expressions: the gap between two levels is the cost of the added ones.
+The headline figures are two ratios per workload, `telo` ÷ `node` of the medians: CPU per request and p99 at the fixed rate. Neither depends on how hard the generator can push; the resident memory is judged the same way, as the same ratio of the idle figure and of the figure after the load; the throughput ratio is shown beside them and never alerted. The three levels `/leads/light`, `/leads/medium` and `/leads/heavy` (about 5, 25 and 80 CEL expressions, each the previous one plus more rules) price the CEL expressions: the gap between two levels is the cost of the added ones.
 
 Every boot and load pass starts with an empty `STATE_DIR` holding only the lead `seed`, so no pass sees rows an earlier one wrote. The comparison runs on Linux only (it reads `/proc` and pins cores with `taskset`) and needs the `telo` command on `PATH`:
 
@@ -27,6 +27,10 @@ How the cost of Telo's own features grows with their size: `!if` / `!switch` acr
 ## Authoring: agents — [`authoring/`](./authoring)
 
 Whether a coding agent builds the same app faster, or with fewer tokens, in Telo than in plain Node. One general agent (Claude Code, run non-interactively in a fresh container on a pinned model) builds the lead-intake app from `CONTRACT.md` once in each, then makes three changes to the repo's own implementations (a field end to end, a validation rule, an endpoint); an attempt passes when the contract tests, plus the cases the change adds, pass against the app it left. Five attempts per side per task; one past 60 minutes or USD 20 counts as failed. Token spend (median per passing attempt, the Telo side's including the primer and hub context), cost, turns, time and success rate are reported per side, and the apps built are run through the comparison above. It runs on demand only (`.github/workflows/benchmarks-authoring.yml`), because every attempt spends tokens. How it works, the record it writes and how to run it: [`authoring/README.md`](./authoring/README.md).
+
+## Memory: Telo only — [`memory/`](./memory)
+
+Ceilings on the live heap of two example applications, the allocation per request of the lead-intake app and the warm-start parse count, checked on every change that can move them with `pnpm run check:memory`. Unlike the comparison it is a gate, not a history: [`memory/README.md`](./memory/README.md).
 
 ## History — [`history/`](./history)
 

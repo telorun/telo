@@ -162,6 +162,9 @@ importers:
 
   benchmarks/lead-intake:
     dependencies:
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
       better-sqlite3:
         specifier: 12.8.0
         version: 12.8.0
@@ -407,6 +410,9 @@ importers:
       '@telorun/templating':
         specifier: workspace:*
         version: link:../../templating/nodejs
+      acorn:
+        specifier: 8.19.0
+        version: 8.19.0
       ajv:
         specifier: 8.20.0
         version: 8.20.0

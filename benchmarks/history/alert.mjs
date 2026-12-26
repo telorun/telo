@@ -17,6 +17,8 @@ runs on that model means no alert.
 
   per workload  telo / node of the median CPU time per request    threshold 10%
   per workload  telo / node of the median p99 at the fixed rate   threshold 10%
+  once          telo / node of the median idle resident memory over the workloads both ran   threshold 10%
+  per workload  telo / node of the resident memory after the load                            threshold 10%
   per feature   run time at the largest N every run in the window completed   threshold 15%
   per feature   check time at that N                                          threshold 15%
   per feature   firstFailure at a smaller N than in every run of the window   any move
@@ -106,6 +108,39 @@ function ratioSeries(records, workload, metric, subject, baseline) {
   return series;
 }
 
+// rssBytes holds plain numbers, and is null for a workload with no rate.
+const rssOf = (record, workload, subject, field) => {
+  const result = (record.workloadResults ?? []).find((r) => r.workload === workload && r.subject === subject);
+  const value = result?.rssBytes?.[field];
+  return positive(value) ? value : null;
+};
+
+function rssAfterSeries(records, workload, subject, baseline) {
+  const series = [];
+  for (const record of records) {
+    const top = rssOf(record, workload, subject, "after");
+    const bottom = rssOf(record, workload, baseline, "after");
+    if (top !== null && bottom !== null) series.push(top / bottom);
+  }
+  return series;
+}
+
+// Idle is measured before the load, so it is one quantity for every workload: the median over the workloads both subjects ran.
+function rssIdleSeries(records, subject, baseline) {
+  const series = [];
+  for (const record of records) {
+    const workloads = [...new Set((record.workloadResults ?? []).map((r) => r.workload))];
+    const both = workloads.filter(
+      (w) => rssOf(record, w, subject, "idle") !== null && rssOf(record, w, baseline, "idle") !== null,
+    );
+    if (both.length === 0) continue;
+    series.push(
+      median(both.map((w) => rssOf(record, w, subject, "idle"))) / median(both.map((w) => rssOf(record, w, baseline, "idle"))),
+    );
+  }
+  return series;
+}
+
 const METRICS = [
   { metric: "cpuPerRequestMs", name: "cpu-per-request", title: "CPU time per request" },
   { metric: "p99Ms", name: "p99", title: "p99 latency at the fixed rate" },
@@ -117,7 +152,38 @@ export function comparisonAlerts(allRecords, { subject = "telo", baseline = "nod
   const newest = records[records.length - 1];
   const workloads = [...new Set((newest.workloadResults ?? []).map((r) => r.workload))];
   const alerts = [];
+  const rssAlert = (key, title, what, verdict) => ({
+    key,
+    title: `Benchmark regression: ${title}`,
+    detail:
+      `The ${subject} / ${baseline} ratio of ${what} is ` +
+      `${verdict.newest.toFixed(3)}, ${(verdict.change * 100).toFixed(1)}% above the median of the previous ${WINDOW} runs ` +
+      `${onModel(newest)} (${verdict.baseline.toFixed(3)}) and above every one of them (threshold ${RATIO_THRESHOLD * 100}%).`,
+    record: newest,
+  });
+  const idle = judgeRise(rssIdleSeries(records, subject, baseline), RATIO_THRESHOLD);
+  if (idle) {
+    alerts.push(
+      rssAlert(
+        "comparison/rss-idle",
+        `${subject}/${baseline} idle resident memory`,
+        "the median idle resident memory over the workloads both subjects ran",
+        idle,
+      ),
+    );
+  }
   for (const workload of workloads) {
+    const after = judgeRise(rssAfterSeries(records, workload, subject, baseline), RATIO_THRESHOLD);
+    if (after) {
+      alerts.push(
+        rssAlert(
+          `comparison/${workload}/rss-after-load`,
+          `${workload} ${subject}/${baseline} resident memory after the load`,
+          `the resident memory after the load on the \`${workload}\` workload`,
+          after,
+        ),
+      );
+    }
     for (const { metric, name, title } of METRICS) {
       const verdict = judgeRise(ratioSeries(records, workload, metric, subject, baseline), RATIO_THRESHOLD);
       if (!verdict) continue;

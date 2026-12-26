@@ -474,6 +474,32 @@ cache, registry and egress settings, the packaged-app switches — and which of
 them are hidden from controllers are in
 [Environment variables](/reference/environment-variables).
 
+## Memory
+
+Telo starts Node with `--max-semi-space-size=4`, which keeps the young
+generation small and saves roughly 120–145 MB of resident memory on an
+application with a large manifest graph, at no measurable cost to request
+latency. These apply it: the `telo` command from npm,
+the image's `telo`, the standalone binary and an executable `telo package`
+writes, and the child processes an application starts with `isolation: process`.
+
+Set `NODE_OPTIONS=--max-semi-space-size=<MiB>` to choose another size; a value
+you set always wins over the default, for the npm command and the image. Two
+distributions differ:
+
+- A single-file executable (the standalone `telo` and a packaged application)
+  has the flag baked in and cannot override it. Other Node options still work
+  there, for example `NODE_OPTIONS=--max-old-space-size=1024`.
+- The npm command on Windows keeps Node's default, because Node cannot restart
+  the process in place there. Start it as `node --max-semi-space-size=4
+  <path to telo.mjs>` to get the default.
+
+Telo never sets `--max-old-space-size`. Capping the heap is your decision: an
+application that needs more than the cap is killed with an out-of-memory
+error instead of growing, so set it only above what the application is
+measured to use, and give the container's memory limit more headroom than the
+cap.
+
 ## Bare CLI under a supervisor
 
 Docker is the recommended packaging, but a plain process works. The unit below

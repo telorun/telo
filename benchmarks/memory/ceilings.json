@@ -1,0 +1,8 @@
+{
+  "node": "v24.22.0",
+  "liveHeapBytes": {
+    "hello-api": 79165498,
+    "todo-app": 151725395
+  },
+  "allocationPerRequestBytes": 500000
+}

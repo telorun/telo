@@ -68,7 +68,15 @@ workloads:
         headers: { content-type: application/json }
         body: { email: not-an-email }
         expect: { status: 400 }
+  - name: validatedResponse
+    duration: 30s
+    warmup: 5s
+    concurrency: 64
+    rate: 1000
+    requests:
+      - { method: GET, url: http://127.0.0.1:8845/leads/seed/summary, expect: { status: 200 } }
 report:
   file: !cel "variables.reportFile"
   thresholds:
     - { workload: leads, subject: telo, errorRate: 0.001 }
+    - { workload: validatedResponse, subject: telo, errorRate: 0.001 }

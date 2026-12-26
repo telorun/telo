@@ -1,6 +1,6 @@
 import { DEFAULT_MANIFEST_FILENAME, type LibraryCandidate } from "@telorun/analyzer";
 import { RuntimeError, type Logger } from "@telorun/sdk";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
@@ -13,6 +13,7 @@ import { ControllerEnvMissingError } from "./napi-loader.js";
 import { REALM_COLLAPSE_NAMES } from "./realm.js";
 import { loadEsbuild } from "./esbuild-runtime.js";
 import { contributingInputs } from "./bundle-attribution.js";
+import { BUNDLE_NOTICES_SUFFIX, joinNotices, noticesBeside } from "./bundle-notices.js";
 import { PORTABLE_BUNDLE_OPTIONS, portableBundleText } from "./portable-bundle-text.js";
 import { packageSupplyPlugin, RESOLUTION_PROBE, type PackageSupply } from "./package-supply.js";
 import { holdBuild, replaceBuildIndex } from "./superseded-builds.js";
@@ -162,11 +163,25 @@ function pluginRuleDigest(): string {
  *  alone, the packages it imports living in a linked entry the loader publishes. */
 const BUILD_LAYOUT = 2;
 
+/** Moves when what a portable build writes changes, leaving the builds a run loads
+ *  current: from 2 it holds no comment, is ASCII, and has its notices beside it. */
+const PORTABLE_LAYOUT = 2;
+
+/** What a portable build adds to the options above. The notices of what it inlines go to
+ *  a file of their own, which esbuild only does for an output it can name. */
+const PORTABLE_CONTROLLER_OPTIONS = {
+  ...PORTABLE_BUNDLE_OPTIONS,
+  legalComments: "external",
+  outfile: "bundle.mjs",
+  // Nothing is written there, so an input of that name is not at risk.
+  allowOverwrite: true,
+} as const;
+
 function optionsFingerprint(externals: readonly string[], portable: boolean, supplied: boolean): string {
   return createHash("sha256")
     .update(JSON.stringify(CONTROLLER_BUNDLE_OPTIONS))
     .update(`layout ${BUILD_LAYOUT}`)
-    .update(portable ? "portable" : "")
+    .update(portable ? `portable ${PORTABLE_LAYOUT}` : "")
     .update(supplied ? "supplied" : "")
     // The plugin set decides what is inlined just as the externals list does,
     // so it is part of how the output was built — and derived from the rules
@@ -263,14 +278,16 @@ function indexPath(cacheDir: string, entryFile: string): string {
 
 /** What the bundle `text` built from `entryFile` is named: two entry points never
  *  share a module, whatever they hold. */
-function builtName(entryFile: string, text: string): string {
-  return createHash("sha256").update(entryFile).update("\0").update(text).digest("hex").slice(0, 32);
+function builtName(entryFile: string, text: string, notices: string): string {
+  const name = createHash("sha256").update(entryFile).update("\0").update(text);
+  return (notices === "" ? name : name.update("\0").update(notices)).digest("hex").slice(0, 32);
 }
 
 /**
- * Each build is its **own directory**, a content entry holding `bundle.mjs`
- * alone: the bundle loader imports it from a linked entry holding the packages it
- * imports (`linked-entries.ts`), so nothing is ever written into this one.
+ * Each build is its **own directory**, a content entry holding `bundle.mjs` — and,
+ * for a portable build of code carrying notices, `bundle.mjs.LEGAL.txt`: the bundle
+ * loader imports it from a linked entry holding the packages it imports
+ * (`linked-entries.ts`), so nothing is ever written into this one.
  */
 function bundleDir(cacheDir: string, key: string): string {
   return path.join(cacheDir, key);
@@ -369,15 +386,17 @@ export async function buildControllerFromSource(
  * bytes other than the source it claims to be built from, which is the one
  * outcome the whole release design exists to prevent.
  *
- * `portable` builds the same code with nothing of where it was built in its text;
- * `packages` supplies what the installed tree does not hold.
+ * `portable` builds the same code as it ships: nothing of where it was built in its
+ * text, no comment, ASCII alone, and the notices of what it inlines in the file
+ * `notices` names, when there are any. `packages` supplies what the installed tree
+ * does not hold.
  */
 export async function buildControllerBundle(
   entryFile: string,
   cacheRoot: string,
   libraries: readonly SiblingLibrary[] = [],
   options: { portable?: boolean; packages?: PackageSupply } = {},
-): Promise<{ path: string; inputs: string[]; contributors: string[] }> {
+): Promise<{ path: string; notices?: string; inputs: string[]; contributors: string[] }> {
   const bundle = await buildControllerFromSource(
     entryFile,
     cacheRoot,
@@ -395,7 +414,13 @@ export async function buildControllerBundle(
         `inlines cannot be read. Remove ${path.join(cacheRoot, CACHE_DIR)} and run again.`,
     );
   }
-  return { path: bundle, inputs: index.inputs, contributors: index.contributors };
+  const notices = `${bundle}${BUNDLE_NOTICES_SUFFIX}`;
+  return {
+    path: bundle,
+    ...((await pathExists(notices)) ? { notices } : {}),
+    inputs: index.inputs,
+    contributors: index.contributors,
+  };
 }
 
 /**
@@ -575,14 +600,15 @@ function assertNoUndeclaredSiblings(
   libraries: readonly SiblingLibrary[],
 ): void {
   const declared = new Set(libraries.map((library) => library.specifier));
-  const ownRoot = nearestModuleRoot(path.dirname(entryFile));
+  // esbuild names an input by its real path, whatever link the module was reached through.
+  const ownRoots = [entryFile, realpathSync(entryFile)].map((entry) => nearestModuleRoot(path.dirname(entry)));
   const offenders = new Map<string, { root: string; files: string[] }>();
 
   for (const input of inputs) {
     if (input.includes(`${path.sep}node_modules${path.sep}`)) continue;
-    if (ownRoot && isUnder(input, ownRoot)) continue;
+    if (ownRoots.some((own) => own && isUnder(input, own))) continue;
     const root = nearestModuleRoot(path.dirname(input));
-    if (!root || root === ownRoot) continue;
+    if (!root) continue;
     for (const candidate of libraryCandidatesOf(root)) {
       // A declared specifier is the other check's business — it reports the same
       // file with the instruction that fits (import it properly, not add it).
@@ -657,6 +683,34 @@ function libraryCandidatesOf(root: string): LibraryCandidate[] {
   return candidates;
 }
 
+/** The code of a bundle as it ships, and every notice of what it inlines: the file
+ *  esbuild wrote them to, those it left inside an expression, and `beside`, those
+ *  standing beside an inlined file. */
+async function portableBundle(
+  entryFile: string,
+  code: string,
+  legal: string,
+  inputs: readonly string[],
+  beside: string,
+): Promise<{ code: string; notices: string }> {
+  // Loaded here, so a run that builds nothing to ship never loads a parser.
+  const { legalCommentsOf, shippedJavaScript } = await import("./shipped-javascript.js");
+  try {
+    // The respelling reads comments, so it comes before the cut.
+    const spelled = portableBundleText(code, inputs, (input) => path.resolve(input));
+    return {
+      code: shippedJavaScript(spelled),
+      notices: joinNotices([legal, ...legalCommentsOf(spelled), beside]),
+    };
+  } catch (err) {
+    throw new RuntimeError(
+      "ERR_CONTROLLER_BUILD_FAILED",
+      `The bundle built from "${entryFile}" could not be read to cut its comments: ` +
+        (err instanceof Error ? err.message : String(err)),
+    );
+  }
+}
+
 async function build(
   entryFile: string,
   cacheDir: string,
@@ -693,7 +747,7 @@ async function build(
         ...(packages ? [packageSupplyPlugin(packages)] : []),
       ],
       entryPoints: [entryFile],
-      ...(portable ? PORTABLE_BUNDLE_OPTIONS : {}),
+      ...(portable ? PORTABLE_CONTROLLER_OPTIONS : {}),
       // The metafile's paths are resolved below against the working directory now; esbuild's own default is the one
       // the process had when it was loaded.
       absWorkingDir: process.cwd(),
@@ -709,7 +763,16 @@ async function build(
     );
   }
 
-  const output = built.outputFiles?.[0];
+  const legal = built.outputFiles.find((file) => file.path.endsWith(BUNDLE_NOTICES_SUFFIX));
+  const [output, ...others] = built.outputFiles.filter((file) => file !== legal);
+  // Named an output, esbuild writes a stylesheet beside it where it would have refused the import.
+  if (others.length > 0) {
+    throw new RuntimeError(
+      "ERR_CONTROLLER_BUILD_FAILED",
+      `Controller source "${entryFile}" builds more than code: ` +
+        `${others.map((file) => path.basename(file.path)).join(", ")}. A controller cannot import a stylesheet.`,
+    );
+  }
   if (!output) {
     throw new RuntimeError(
       "ERR_CONTROLLER_BUILD_FAILED",
@@ -722,16 +785,21 @@ async function build(
   const inputs = Object.keys(built.metafile.inputs).map((rel) => path.resolve(rel));
   const contributors = contributingInputs(built.metafile).map((rel) => path.resolve(rel));
   assertNoInlinedSiblings(entryFile, inputs, libraries);
-  const text = portable
-    ? portableBundleText(output.text, Object.keys(built.metafile.inputs), (input) => path.resolve(input))
-    : output.text;
-  const key = builtName(entryFile, text);
+  const beside = portable ? noticesBeside(contributors) : { files: [], text: "" };
+  const { code: text, notices } = portable
+    ? await portableBundle(entryFile, output.text, legal?.text ?? "", Object.keys(built.metafile.inputs), beside.text)
+    : { code: output.text, notices: "" };
+  inputs.push(...beside.files);
+  const key = builtName(entryFile, text, notices);
   // An input gone since the build leaves it current for nobody.
   const signature = (await signInputs(inputs, externals, portable, packages !== undefined)) ?? "";
   const dir = bundleDir(cacheDir, key);
   await fs.mkdir(cacheDir, { recursive: true });
   const publish = () =>
-    publishCacheDirectory(dir, (partial) => fs.writeFile(path.join(partial, "bundle.mjs"), text));
+    publishCacheDirectory(dir, async (partial) => {
+      await fs.writeFile(path.join(partial, "bundle.mjs"), text);
+      if (notices !== "") await fs.writeFile(path.join(partial, `bundle.mjs${BUNDLE_NOTICES_SUFFIX}`), notices);
+    });
   if (!(await pathExists(dir))) await publish();
   // An old copy reclaimed between the look and the mark is published again.
   if (!(await holdBuild(dir, log))) {
