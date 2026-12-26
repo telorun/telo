@@ -1,4 +1,0 @@
-units:
-  apps/hub: Added
-body: The `guide_build_ui` and `guide_design_library` guides teach routers, menus, named
-  inline pages and exporting a `Ui.Router` kind for a feature of several pages.

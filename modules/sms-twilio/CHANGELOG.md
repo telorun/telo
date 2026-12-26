@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 - 2026-12-26
+### Added
+* Breaking: a send through `SmsTwilio.Transport` under a redelivery or re-run is refused unless in `Idempotency.Once`; a plain `retry:` on it repeats only `ERR_SMS_NOT_SENT`.
+
+  - A rate limit or an unreachable service throws `ERR_SMS_NOT_SENT`; a timeout, a lost connection or a 5xx throws `ERR_SMS_UNAVAILABLE`, outcome unknown
+  - A redirect from the service is not followed and throws `ERR_SMS_UNAVAILABLE`
+
 ## 0.4.0 - 2026-12-13
 ### Added
 * Re-export the sms contract's shapes (Message, SendResult, PhoneNumber) under this module's alias, so an application sending through Twilio imports this module alone. The default sender is typed by the shared PhoneNumber shape.

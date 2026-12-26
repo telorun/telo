@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.150.0 - 2026-12-26
+### Added
+* A named inline declaration is created under its own name, for `!ref` and `resources.<name>`; break: two of one name are `ERR_DUPLICATE_RESOURCE`, so rename or delete the inline name.
+  - `ctx.declarationHandle(target)` answers one handle for a declaration and for the live instance created from it, and `Ref.Declaration` takes a `target` beside `name`
+* A plain `retry:` around a send that may have gone out re-attempts only after a failure its kind marks `retryable`, and logs `telo.retry.withheld` when it stops with budget left.
+
+  - A guard with a stable key that completed clears what ran inside it, so a retry around it repeats and replays the result
+
+  - A definition marking `retryable: true` without a `repeated` hazard fails to register with `ERR_THROWS_RETRYABLE_INVALID`
+
+  - The controller protocol defines `Attempt.Open` and `Attempt.Close` for a retry loop outside the process; no carrier speaks them yet
+* Breaking: the Rust kernel refuses a resource that does not match its kind's schema as `ERR_MANIFEST_VALIDATION_FAILED`, listing every finding, before it creates anything, as the Node kernel does.
+
+  - Match that code instead of `ERR_RESOURCE_SCHEMA_VALIDATION_FAILED`, or of a value type's code such as `ERR_URL_INVALID`, for a resource of the entry.
+* `Kernel.reconcile()` replaces only the resources an edit reaches, in the application, its local libraries, kinds, controller sources and child applications.
+  - `reconcile()` names what it rebuilt as `<Kind>/<name>` and asks for a restart only when the `Telo.Application` document changed or is affected.
+  - A service no `targets:` entry starts any more stops on reload.
+  - `Kernel.Reconciled` is emitted after every successful reload with `reinitialized` and `removed`.
+  - A holder whose `x-telo-ref` `use` only dispatches receives a handle; a read beyond dispatch still works and logs `telo.ref.use_undeclared` at `debug`.
+* `!native-path` resolves to what a `native:` entry ships for the running platform, whole directories included, and a program can bind a port supplied `0` itself.
+
+  - `!native-path <name>[/<path>]` answers an absolute path on both kernels; nothing there is `ERR_NATIVE_FILE_UNAVAILABLE`.
+  - `ctx.resolveNativeFile` answers a `native:` directory whole, staged again when it no longer matches its pin.
+  - A `ports:` entry supplied `0` that no listen endpoint reads gets a free number the kernel does not hold.
+  - `ERR_PORT_LISTENER_UNDECLARED` remains only for a socket the host or a parent application holds.
+### Fixed
+* A run holds every list to its whole schema, and the Rust kernel creates a resource whose slot values and `inputs:` maps each nest within 100 levels.
+
+  - `contains` refuses an empty list that follows a list holding a match, which the Node kernel accepted.
+  - A list shorter than a list-form `items` is still held to the keywords beside it, such as `contains`, on both kernels.
+  - The Rust kernel no longer refuses such a nested resource as `ERR_SCHEMA_NESTING_EXCEEDED`; where it cannot tell which values those are, it answers `ERR_UNSUPPORTED_MANIFEST_FEATURE`.
+  - The Rust kernel holds a host path a field declares through `allOf` to being absolute and to its `entry`, `mediaType` and `contains`.
+  - A variable or secret whose defaults fill themselves again without end is refused saying it nests too deeply, not `Maximum call stack size exceeded`.
+* An application reaching two versions of a library runs as if every reference named the version it loads, in both kernels.
+
+  - A replaced version's unparsable file or malformed owner fields no longer refuse the run.
+  - A scoped `Telo.Import` at an older version runs the newer one; two majors refuse the load at the member with `MODULE_VERSION_CONFLICT`.
+  - `telo run --watch` reloads when a file of a replaced version changes.
+  - The Rust kernel refuses a scoped `Telo.Import` whose source is missing at the member, as `telo check` reports it.
+
 ## 0.149.0 - 2026-12-23
 ### Added
 * The Rust kernel resolves `!ref` as the Node kernel does.

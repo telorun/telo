@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.0 - 2026-12-26
+### Added
+* `ERR_MODEL_UNREACHABLE` also reports a lost connection (`ERR_NETWORK_CONNECTION_LOST`), and model calls state `idempotent: true`, so they stay retryable after any failure.
+
 ## 0.17.0 - 2026-12-21
 ### Added
 * Anthropic models take an Http.Proxy and Http.Tls through their http-client.

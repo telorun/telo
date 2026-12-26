@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: CrawlAi
-  version: 0.3.0
+  version: 0.4.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [AI, Data]
@@ -10,7 +10,7 @@ metadata:
     site's page types, extraction fields and link rules from sample pages, checking
     the answer into a definition and listing what it got wrong, and judges which of
     a page's links are worth following from instructions, each link once.
-requires: { telo: ">=unreleased" }
+requires: { telo: ">=0.150.0" }
 imports: { Ai: ../ai, Crawl: ../crawl }
 exports: { kinds: [SiteProposer, LinkFilter] }
 ---

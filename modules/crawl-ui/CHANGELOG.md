@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 - 2026-12-26
+### Added
+* `CrawlUi.SiteManager` serves every crawl screen as one router to mount: the list at `/`, the form at `/-/new` and a site at `/{site}`, linked to each other.
+* Requires the next telo release, because the modules it imports now mark their retryable failures and repeated hazards.
+
 ## 0.3.0 - 2026-12-23
 ### Added
 * CrawlUi.Api serves the crawl over HTTP; CrawlUi.SiteList, SiteCreate and SiteDetail are its screens: a list, a short new-site form, and a site with a Manage tab and a two-box proposal form.

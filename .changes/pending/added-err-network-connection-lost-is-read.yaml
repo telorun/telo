@@ -1,5 +1,0 @@
-units:
-  modules/playwright-client: Added
-body: "`ERR_NETWORK_CONNECTION_LOST` is read as `ERR_PLAYWRIGHT_OUTCOME_UNKNOWN`, and a
-  call that leaves the page as it is states `idempotent: true`, so the client's retry
-  covers it."

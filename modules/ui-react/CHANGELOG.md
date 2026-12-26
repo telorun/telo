@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.27.0 - 2026-12-26
+### Added
+* `UiReact.App` takes one `router` instead of `pages` and `layout`, layouts nest, and the served documents are `specVersion` 2.
+  - Break: `pages` and `layout` are refused; write `router: { kind: Ui.PageRouter, layout, pages }` and put a page with chrome of its own in a second router
+  - Break: `notFound` names a `Ui.Page` standing in one of the routers instead of holding nodes; write the nodes as that page
+  - `UI_PAGE_UNROUTED` and `UI_ROUTER_UNMOUNTED` refuse a link to a page no router holds or a router not mounted; the start refuses `ERR_UI_PAGE_PATH_DUPLICATE` and `ERR_UI_PAGE_ROUTED_TWICE`
+  - `/_telo/ui/app`, `/layout` and `/page` are `specVersion` 2: a page's `path` is its full address and `pages[].layouts` lists layout ids, outermost first
+### Fixed
+* Under `telo run --watch` an edit to a page or layout this module reads through its `pages` or `layout` field rebuilds what holds it.
+
 ## 0.25.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

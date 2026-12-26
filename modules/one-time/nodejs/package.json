@@ -1,6 +1,6 @@
 {
   "name": "@telorun/one-time",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "license": "MIT",
   "private": true,
   "description": "Telo one-time module — single-use links and typed codes over KvStore.Store. Never published: the controllers ship inside the module artifact as a pkg:telo/local/js bundle.",

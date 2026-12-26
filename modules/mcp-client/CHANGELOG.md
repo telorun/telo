@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.1 - 2026-12-26
+### Fixed
+* An MCP client whose session provider a template forwards into the slot reports that provider's name in its snapshot, so reloads under `telo run --watch` keep it.
+
 ## 0.21.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 - 2026-12-26
+### Added
+* `Durable.Idempotent.steps` counts as repeatable: a mail send, an unkeyed POST or an id-less enqueue inside it is refused unless it carries a key or sits in a guard.
+
 ## 0.5.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

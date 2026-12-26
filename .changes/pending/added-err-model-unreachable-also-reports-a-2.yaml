@@ -1,5 +1,0 @@
-units:
-  modules/anthropic: Added
-body: "`ERR_MODEL_UNREACHABLE` also reports a lost connection
-  (`ERR_NETWORK_CONNECTION_LOST`), and model calls state `idempotent: true`, so they
-  stay retryable after any failure."

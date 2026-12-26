@@ -1,4 +1,0 @@
-units:
-  modules/http-server: Added
-body: Open pages reload over the same connection when `telo run --watch` changes a
-  handler; the server keeps its socket.

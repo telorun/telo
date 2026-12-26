@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 - 2026-12-26
+### Added
+* `ERR_NETWORK_CONNECTION_LOST` is read as `ERR_PLAYWRIGHT_OUTCOME_UNKNOWN`, and a call that leaves the page as it is states `idempotent: true`, so the client's retry covers it.
+
 ## 0.2.0 - 2026-12-23
 ### Added
 * New module `playwright-client`: drive a browser on another machine through a `PlaywrightClient.Host`, with every `playwright` operation from one import and no browser in the application.

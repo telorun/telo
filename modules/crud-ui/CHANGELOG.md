@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.0 - 2026-12-26
+### Fixed
+* The documented application example holds its page in a `Ui.PageRouter`, as `UiReact.App` now requires.
+
 ## 0.17.0 - 2026-12-21
 ### Added
 * Breaking: its drawn kinds are `Telo.Component`s, placed as before and refused as a step, boot target or route (REFERENCE_KIND_MISMATCH).

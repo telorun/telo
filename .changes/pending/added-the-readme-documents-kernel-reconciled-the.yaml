@@ -1,4 +1,0 @@
-units:
-  packages/debug-wire: Added
-body: The README documents `Kernel.Reconciled`, the event a reload under `telo run
-  --watch` emits with the resources it rebuilt and removed.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 - 2026-12-26
+### Fixed
+* A `robots.txt` fetch whose connection is lost is still `unreachable` now that `Http.Request` reports it as `ERR_NETWORK_CONNECTION_LOST`.
+
 ## 0.4.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

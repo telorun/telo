@@ -1,4 +1,0 @@
-units:
-  modules/durable: Added
-body: "`Durable.Idempotent.steps` counts as repeatable: a mail send, an unkeyed POST or
-  an id-less enqueue inside it is refused unless it carries a key or sits in a guard."

@@ -5,8 +5,8 @@ type: application
 # BOTH are the hub unit's version — `metadata.version` in `apps/hub/telo.yaml` —
 # written by `telo release apply` (the unit's `helm` anchor): the chart deploys
 # exactly one image, `telorun/hub`, tagged with that version.
-version: 0.40.0
-appVersion: "0.40.0"
+version: 0.41.0
+appVersion: "0.41.0"
 keywords:
   - telo
   - hub
@@ -17,6 +17,6 @@ dependencies:
   # The site's chart of the same commit, carried inside this one; its values are `web.*`.
   - name: hub-web
     alias: web
-    version: 0.5.0
+    version: 0.5.1
     repository: file://../../hub-web/chart
     condition: web.enabled

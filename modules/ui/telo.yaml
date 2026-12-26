@@ -1,7 +1,7 @@
 kind: Telo.Library
 metadata:
   name: Ui
-  version: 0.22.0
+  version: 0.23.0
   repository: https://github.com/telorun/telo
   license: MIT
   categories: [UI]
@@ -23,7 +23,7 @@ restrictions:
       neither type nor deliver them.
   - requires: { telo: ">=0.141.0" }
     reason: a page path naming a variable twice is refused only by a telo that checks the path-template format
-  - requires: { telo: ">=unreleased" }
+  - requires: { telo: ">=0.150.0" }
     reason: >-
       A link by reference carries the handle of the declaration it names, which
       earlier runtimes do not answer.

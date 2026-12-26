@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 - 2026-12-26
+### Added
+* Breaking for a receiver invoked directly: `Alerting.Notification` has a required `id`, the same on every attempt and equal to `ListNotifications`' id; pass `idempotencyKey: !cel "notification.id"` where a target takes a key.
+### Fixed
+* A notification is handed over at most 8 times, lapsed claims included, then fails with `ERR_DELIVERY_LEASE_EXPIRED` when the last claim lapsed.
+* An edited receiver target is reached by the running alerts under `telo run --watch`.
+
 ## 0.4.0 - 2026-12-21
 ### Added
 * Requires the telo release that reads a kind's role from `extends:`; an older runtime refuses it with MODULE_REQUIRES_NEWER_RUNTIME.

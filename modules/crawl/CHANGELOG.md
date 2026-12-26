@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 - 2026-12-26
+### Added
+* Breaking: `ERR_CRAWL_FETCH_FAILED` carries `code: ERR_NETWORK_CONNECTION_LOST` for a lost connection that used to read `ERR_NETWORK_UNREACHABLE`; a handler matching only the latter misses it.
+### Fixed
+* Under `telo run --watch` an edit to a previewer or site proposal this module reads through its `previewer` or `proposal` field rebuilds what holds it.
+
 ## 0.5.0 - 2026-12-23
 ### Added
 * A site's `render: { renderer, urls? }` loads matching pages with a renderer such as a browser.

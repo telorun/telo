@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.52.0 - 2026-12-26
+### Added
+* `listen.port` takes a port whose protocol runs over the one served: `acme.example/sync+http`, or `acme.example/sync+https` under `listen.tls`.
+* Open pages reload over the same connection when `telo run --watch` changes a handler; the server keeps its socket.
+
 ## 0.51.0 - 2026-12-21
 ### Added
 * `Http.Server` takes an operation as a content type parser and as the not-found handler.

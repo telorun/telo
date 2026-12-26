@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 - 2026-12-26
+### Added
+* Requires the next telo release, because the modules it imports now mark their retryable failures and repeated hazards.
+
 ## 0.5.0 - 2026-12-21
 ### Added
 * Breaking: its drawn kinds are `Telo.Component`s, placed as before and refused as a step, boot target or route (REFERENCE_KIND_MISMATCH).

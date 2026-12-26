@@ -1,3 +1,0 @@
-units:
-  modules/alerting: Fixed
-body: An edited receiver target is reached by the running alerts under `telo run --watch`.

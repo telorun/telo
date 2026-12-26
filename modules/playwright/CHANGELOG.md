@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 - 2026-12-26
+### Added
+* Breaking: a step written `replay: false` is retried by a plain `retry:` only after a failure proving nothing ran; `telo check` refuses it in a queue handler, a durable body or a retried sequence.
+
+  - `ERR_PLAYWRIGHT_BROWSER_UNAVAILABLE` joins the failures after which nothing ran, beside `SESSION_MISDIRECTED`, `SESSION_OVERLOADED`, `HOST_OVERLOADED`, `JOURNAL_UNAVAILABLE` and `HOST_UNREACHABLE`
+
+  - Drop `nonRetryable: [ERR_PLAYWRIGHT_OPERATION_FAILED, ERR_PLAYWRIGHT_OUTCOME_UNKNOWN]` from such a retry; it is no longer needed
+
 ## 0.2.0 - 2026-12-23
 ### Added
 * New module `playwright`: drive a real web browser through 31 operations over any browser host, in sessions that survive a restart of the host.

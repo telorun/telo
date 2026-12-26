@@ -1,4 +1,0 @@
-units:
-  analyzer: Fixed
-body: "`LIVE_VALUE_RETRIED` is no longer reported for a target whose `retry: { attempts:
-  0 }` turns its deprecated `retries` off."
