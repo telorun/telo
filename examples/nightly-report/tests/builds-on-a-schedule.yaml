@@ -6,10 +6,10 @@ metadata:
     Runs `examples/nightly-report` with a cron that fires every second and waits
     for a report triggered by the schedule to appear in the list.
 imports:
-  App: ../../../modules/app
-  HttpClient: ../../../modules/http-client
-  Timer: ../../../modules/timer
-  Assert: ../../../modules/assert
+  App: oci://ghcr.io/telorun/app@0.12.0#sha256-Vg8TwO8NGY42wwSD-B5QnftY_9s37gUmQft5jb7bNTs
+  HttpClient: oci://ghcr.io/telorun/http-client@0.29.0#sha256-sb2TXGAbciSvNlwjBPPacuj6FQcK8EgKdiu56n7agjA
+  Timer: oci://ghcr.io/telorun/timer@0.12.0#sha256-kxiNytY1JEHkKh5eT6inQ7FLvgZMdTiW3sGdEySR3Rk
+  Assert: oci://ghcr.io/telorun/assert@0.26.1#sha256-Poxm6ATRL3N5fQ3MWcYxJYRpwdvnTL8RyiYcX-QGOOo
 variables:
   stateRoot:
     env: NIGHTLY_REPORT_TEST_DIR

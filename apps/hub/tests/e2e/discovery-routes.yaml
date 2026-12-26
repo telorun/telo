@@ -12,9 +12,9 @@ metadata:
     hub registers itself on boot), /module/versions including its 404 path, and
     the /modules catalogue listing and its paging.
 imports:
-  Run: ../../../../modules/run
-  HttpClient: ../../../../modules/http-client
-  Assert: ../../../../modules/assert
+  Run: oci://ghcr.io/telorun/run@0.38.0#sha256-oVb2J7H-3ogoK321drmilB2IkWk_nIK8R-uMN3AgOvA
+  HttpClient: oci://ghcr.io/telorun/http-client@0.29.0#sha256-sb2TXGAbciSvNlwjBPPacuj6FQcK8EgKdiu56n7agjA
+  Assert: oci://ghcr.io/telorun/assert@0.26.1#sha256-Poxm6ATRL3N5fQ3MWcYxJYRpwdvnTL8RyiYcX-QGOOo
 targets:
   - !ref health
   - !ref searchResources_FindsSeededKind

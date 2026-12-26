@@ -20,12 +20,12 @@ metadata:
     honestly claim. `GET /register/status?ref=` is what says when the module is
     actually searchable.
 imports:
-  Run: ../../../../modules/run
-  McpClient: ../../../../modules/mcp-client
-  Yaml: ../../../../modules/yaml
-  Timer: ../../../../modules/timer
-  HttpClient: ../../../../modules/http-client
-  Assert: ../../../../modules/assert
+  Run: oci://ghcr.io/telorun/run@0.38.0#sha256-oVb2J7H-3ogoK321drmilB2IkWk_nIK8R-uMN3AgOvA
+  McpClient: oci://ghcr.io/telorun/mcp-client@0.21.1#sha256-Ih8ENUV0Qd8GAjfUaQ2l5JnDTxPzpiCuZEQe9skYJK8
+  Yaml: oci://ghcr.io/telorun/yaml@0.12.0#sha256-r6aNTKWJ5kzQae-SbuVi-Bnshp7QWBWcAUkkHKP4Jy4
+  Timer: oci://ghcr.io/telorun/timer@0.12.0#sha256-kxiNytY1JEHkKh5eT6inQ7FLvgZMdTiW3sGdEySR3Rk
+  HttpClient: oci://ghcr.io/telorun/http-client@0.29.0#sha256-sb2TXGAbciSvNlwjBPPacuj6FQcK8EgKdiu56n7agjA
+  Assert: oci://ghcr.io/telorun/assert@0.26.1#sha256-Poxm6ATRL3N5fQ3MWcYxJYRpwdvnTL8RyiYcX-QGOOo
 targets:
   - !ref register_ValidRefSucceeds
   - !ref register_StatusReachesReady

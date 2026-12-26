@@ -8,7 +8,7 @@ metadata:
     the rule's result onto a response. Exported as an instance, so the
     application mounts it on a port and an integration test mounts it on a
     throwaway server — the route is written once.
-imports: { Cart: ../cart, Http: ../../../modules/http-server }
+imports: { Cart: ../cart, Http: oci://ghcr.io/telorun/http-server@0.52.0#sha256-uIm9HE3f_jnxy52PupReuz3kc-TJwgQh8fJQTEIB3ew }
 exports: { resources: [cartApi] }
 ---
 kind: Http.Api

@@ -24,9 +24,9 @@ requires:
 imports:
   # Pinned rather than relative: a blueprint publishes outside `modules/`, so a
   # relative path would name a module nobody pushes.
-  Http: ../../modules/http-server
-  Ai: ../../modules/ai
-  SQLite: ../../modules/sqlite
+  Http: oci://ghcr.io/telorun/http-server@0.52.0#sha256-uIm9HE3f_jnxy52PupReuz3kc-TJwgQh8fJQTEIB3ew
+  Ai: oci://ghcr.io/telorun/ai@0.42.0#sha256-6oZjJEdeK2Ko-jKlAnnibMcDdmCoVpuXByf0vxkv8V0
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.1#sha256-Np5Gksw6BG0GZcmi_ngx7G-AikdPPMsLu_zuaj66tRI
 exports: { kinds: [App] }
 ---
 kind: Telo.Definition

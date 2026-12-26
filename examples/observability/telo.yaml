@@ -6,7 +6,7 @@ metadata:
   description: |
     See what an HTTP API does while it serves requests: every request writes structured log lines and a trace of spans that share one trace id, printed in the terminal. One route succeeds and one is declined, so you can read a healthy trace and a failed one. Point a variable at an OpenTelemetry collector to export the same traces there.
 requires: { telo: ">=0.133.0" }
-imports: { Http: ../../modules/http-server, Log: ../../modules/log, Otlp: ../../modules/otlp }
+imports: { Http: oci://ghcr.io/telorun/http-server@0.52.0#sha256-uIm9HE3f_jnxy52PupReuz3kc-TJwgQh8fJQTEIB3ew, Log: oci://ghcr.io/telorun/log@0.4.0#sha256-tip1I6T0AePVEmeGBBEAG8cHDfu_3etz1SD9jTIZ5Eg, Otlp: oci://ghcr.io/telorun/otlp@0.11.0#sha256-V2su2TW2DZs9fXMV0IvXtYD2O0Mz3iBOqu5fhQpXLcc }
 variables: { otlpEndpoint: { env: OTLP_ENDPOINT, type: string, default: "" } }
 # Logs go to stdout so a test can read them from the child; `auto` prints JSON when piped.
 logging:

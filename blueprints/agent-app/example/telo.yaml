@@ -23,8 +23,8 @@ imports:
   # Published, like the modules the blueprint itself imports: importing the
   # local copies of these beside the blueprint's published `ai` is refused with
   # DUPLICATE_IMPORT_ALIAS.
-  OpenAI: ../../../modules/openai
-  Http: ../../../modules/http-client
+  OpenAI: oci://ghcr.io/telorun/openai@0.30.0#sha256-cs_iuTGtgpIN42PE2d2oWhjQFh-FV0WdmIw04Otk-dc
+  Http: oci://ghcr.io/telorun/http-client@0.29.0#sha256-sb2TXGAbciSvNlwjBPPacuj6FQcK8EgKdiu56n7agjA
 targets:
   - !ref assistant
 ports: { http: { env: PORT, protocol: http, default: 8854 } }

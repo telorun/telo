@@ -8,7 +8,7 @@ metadata:
     without a provider or a key. A user message mentioning an order is answered
     with a call to the first tool offered instead.
 imports:
-  Ai: ../../../../modules/ai
+  Ai: oci://ghcr.io/telorun/ai@0.42.0#sha256-6oZjJEdeK2Ko-jKlAnnibMcDdmCoVpuXByf0vxkv8V0
 exports:
   kinds: [Model]
 ---

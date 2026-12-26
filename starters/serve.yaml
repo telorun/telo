@@ -17,7 +17,7 @@ metadata:
 requires:
   # A host-path variable declaring `entry:` needs 0.121.0.
   telo: ">=0.121.0"
-imports: { Http: ../modules/http-server }
+imports: { Http: oci://ghcr.io/telorun/http-server@0.52.0#sha256-uIm9HE3f_jnxy52PupReuz3kc-TJwgQh8fJQTEIB3ew }
 targets:
   - !ref server
 ports:

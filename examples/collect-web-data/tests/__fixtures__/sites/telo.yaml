@@ -8,7 +8,7 @@ metadata:
     Test fixture: a book catalogue, a quote list, a paged table of team
     statistics, a report with linked files and the robots.txt that refuses two
     of its pages.
-imports: { Http: ../../../../../modules/http-server }
+imports: { Http: oci://ghcr.io/telorun/http-server@0.52.0#sha256-uIm9HE3f_jnxy52PupReuz3kc-TJwgQh8fJQTEIB3ew }
 exports: { resources: [pages] }
 ---
 kind: Http.Api

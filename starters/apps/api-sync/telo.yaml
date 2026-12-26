@@ -33,16 +33,16 @@ metadata:
 requires: { telo: ">=0.128.0" }
 lang: en
 imports:
-  Http: ../../../modules/http-server
-  Ui: ../../../modules/ui
-  UiReact: ../../../modules/ui-react
-  HttpClient: ../../../modules/http-client
-  SQLite: ../../../modules/sqlite
-  CacheMemory: ../../../modules/cache-memory
-  RateLimit: ../../../modules/rate-limit
-  Schedule: ../../../modules/scheduler
-  Run: ../../../modules/run
-  Console: ../../../modules/console
+  Http: oci://ghcr.io/telorun/http-server@0.52.0#sha256-uIm9HE3f_jnxy52PupReuz3kc-TJwgQh8fJQTEIB3ew
+  Ui: oci://ghcr.io/telorun/ui@0.23.0#sha256-jgWjsXYh0bZczHT1oE-uMXV7oHEVsvx9K9OX8Tj5uMk
+  UiReact: oci://ghcr.io/telorun/ui-react@0.27.0#sha256-qA_ch7nlcUjeiX8G2Hogstxs2b1FXstL-zVllfEpqig
+  HttpClient: oci://ghcr.io/telorun/http-client@0.29.0#sha256-sb2TXGAbciSvNlwjBPPacuj6FQcK8EgKdiu56n7agjA
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.1#sha256-Np5Gksw6BG0GZcmi_ngx7G-AikdPPMsLu_zuaj66tRI
+  CacheMemory: oci://ghcr.io/telorun/cache-memory@0.14.0#sha256-FkniDOrbwNGV35X2y-WZ3bbXuYP4nVMIYhougkpIZwQ
+  RateLimit: oci://ghcr.io/telorun/rate-limit@0.16.0#sha256-Q7uFxjxhkflMf_NY12Gozwq7UiDc6IwJQe4NZtEkFmc
+  Schedule: oci://ghcr.io/telorun/scheduler@0.14.0#sha256-E2SHtsASYXc6JQ2zLeh5LdHPkIrEHv-ZnENwSn4XJAs
+  Run: oci://ghcr.io/telorun/run@0.38.0#sha256-oVb2J7H-3ogoK321drmilB2IkWk_nIK8R-uMN3AgOvA
+  Console: oci://ghcr.io/telorun/console@0.21.0#sha256-uR_St_fH2duPKBPoOrscAUjci6r_lNKA1WsKaN15ATw
 targets:
   - !ref migrate
   - name: firstSync

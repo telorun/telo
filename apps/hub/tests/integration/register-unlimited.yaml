@@ -17,17 +17,17 @@ metadata:
     own stack through DB_HOST, DB_PORT, DB_USER, DB_PASSWORD and DB_NAME, never a
     developer's database. Run only by the hub's own suite through that command.
 imports:
-  Postgres: ../../../../modules/postgres
+  Postgres: oci://ghcr.io/telorun/postgres@0.17.1#sha256-4ciwNgEm0sHD6wSbSR1F55UkSgrO8Vtr0YV7hJL9S8U
   S3: oci://ghcr.io/telorun/s3@0.8.0#sha256-utdJQwmumCl0orYETnVY1oA7ytOZuik8syMIRZ1t_8o
-  Shell: ../../../../modules/shell
-  Embedding: ../../../../modules/embedding
-  OpenAI: ../../../../modules/openai
-  HttpClient: ../../../../modules/http-client
-  VectorStore: ../../../../modules/vector-store
-  VectorStorePgvector: ../../../../modules/vector-store-pgvector
-  RateLimit: ../../../../modules/rate-limit
-  CacheMemory: ../../../../modules/cache-memory
-  Assert: ../../../../modules/assert
+  Shell: oci://ghcr.io/telorun/shell@0.15.0#sha256-Zf-iwIS18ECkrhNpUUyjnXMWLq4LxWm2KnExhNS1ojI
+  Embedding: oci://ghcr.io/telorun/embedding@0.13.0#sha256-UMnsg_ppEW586jbfBvoyafnXvxLBW09KnzhtwTohe8o
+  OpenAI: oci://ghcr.io/telorun/openai@0.30.0#sha256-cs_iuTGtgpIN42PE2d2oWhjQFh-FV0WdmIw04Otk-dc
+  HttpClient: oci://ghcr.io/telorun/http-client@0.29.0#sha256-sb2TXGAbciSvNlwjBPPacuj6FQcK8EgKdiu56n7agjA
+  VectorStore: oci://ghcr.io/telorun/vector-store@0.12.0#sha256-_uqYSStq94Rq7f1-To2dZkrXK0rXfwVE-AU-CEwYaWI
+  VectorStorePgvector: oci://ghcr.io/telorun/vector-store-pgvector@0.24.1#sha256-I1H0Ce0_avlnnflsK1cX7ha7wFpynHiFJZw_F-v89eU
+  RateLimit: oci://ghcr.io/telorun/rate-limit@0.16.0#sha256-Q7uFxjxhkflMf_NY12Gozwq7UiDc6IwJQe4NZtEkFmc
+  CacheMemory: oci://ghcr.io/telorun/cache-memory@0.14.0#sha256-FkniDOrbwNGV35X2y-WZ3bbXuYP4nVMIYhougkpIZwQ
+  Assert: oci://ghcr.io/telorun/assert@0.26.1#sha256-Poxm6ATRL3N5fQ3MWcYxJYRpwdvnTL8RyiYcX-QGOOo
   Schema:
     source: ../../hub-schema.yaml
     resources: { connection: !ref db }

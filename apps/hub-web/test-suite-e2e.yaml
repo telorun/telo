@@ -38,7 +38,7 @@ variables:
     description: How many tests run at once.
     default: 3
 imports:
-  Test: ../../modules/test
+  Test: oci://ghcr.io/telorun/test@0.17.2#sha256-_Kv7uTORxqibQU3gLYLVhz0G9pWy51jD9RgQO2xhwdM
 targets:
   - !ref runAll
 ---

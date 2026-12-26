@@ -11,8 +11,8 @@ metadata:
     characters, past which a client may cut them. Spoken as raw JSON-RPC, so
     the server's own answer is what is asserted.
 imports:
-  HttpClient: ../../../../modules/http-client
-  Assert: ../../../../modules/assert
+  HttpClient: oci://ghcr.io/telorun/http-client@0.29.0#sha256-sb2TXGAbciSvNlwjBPPacuj6FQcK8EgKdiu56n7agjA
+  Assert: oci://ghcr.io/telorun/assert@0.26.1#sha256-Poxm6ATRL3N5fQ3MWcYxJYRpwdvnTL8RyiYcX-QGOOo
 targets:
   - !ref initialize_InstructionsNameTheGuidesWithinTheBound
   - !ref toolsList_OffersTheThreeGuides

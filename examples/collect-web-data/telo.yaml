@@ -7,19 +7,19 @@ metadata:
     Scrape websites on a schedule and keep what they list: books from a catalogue, quotes with their authors, and tables of team statistics. A manager page adds and edits sites, starts and stops runs, shows run history, failures and linked files, and a records page searches everything collected.
 lang: en
 imports:
-  App: ../../modules/app
-  Crawl: ../../modules/crawl
+  App: oci://ghcr.io/telorun/app@0.12.0#sha256-Vg8TwO8NGY42wwSD-B5QnftY_9s37gUmQft5jb7bNTs
+  Crawl: oci://ghcr.io/telorun/crawl@0.6.0#sha256-mpJddBWLcJG36Y69nTREWBxdRwo8Jpa3dpecyiZQGKQ
   CrawlSqlite:
-    source: ../../modules/crawl-sqlite
+    source: oci://ghcr.io/telorun/crawl-sqlite@0.7.0#sha256-CYoLlHTZQZlcrmB-idA-dBqoLJ-A6HTJQz3gI5_M-Hg
     needs: { store: !ref state }
-  CrawlUi: ../../modules/crawl-ui
+  CrawlUi: oci://ghcr.io/telorun/crawl-ui@0.4.0#sha256-a_CJGISJP290EZL18psEQKxzVP6EKqP_qqfn8E5ek9U
   Records: ./records.yaml
-  SQLite: ../../modules/sqlite
-  Crud: ../../modules/crud
-  CrudUi: ../../modules/crud-ui
-  Http: ../../modules/http-server
-  Ui: ../../modules/ui
-  UiReact: ../../modules/ui-react
+  SQLite: oci://ghcr.io/telorun/sqlite@0.20.1#sha256-Np5Gksw6BG0GZcmi_ngx7G-AikdPPMsLu_zuaj66tRI
+  Crud: oci://ghcr.io/telorun/crud@0.46.0#sha256-utW_Q4ccwMhwU45Pq8oBu2bNgry5P-ywXrESb2FgZ7w
+  CrudUi: oci://ghcr.io/telorun/crud-ui@0.18.0#sha256-9XgDalvRaZpFc4Y3bVYv61p1cwzYsk_3E3ddiaz5cbs
+  Http: oci://ghcr.io/telorun/http-server@0.52.0#sha256-uIm9HE3f_jnxy52PupReuz3kc-TJwgQh8fJQTEIB3ew
+  Ui: oci://ghcr.io/telorun/ui@0.23.0#sha256-jgWjsXYh0bZczHT1oE-uMXV7oHEVsvx9K9OX8Tj5uMk
+  UiReact: oci://ghcr.io/telorun/ui-react@0.27.0#sha256-qA_ch7nlcUjeiX8G2Hogstxs2b1FXstL-zVllfEpqig
 targets:
   # Started first: it creates the tables the pages read.
   - !ref worker
