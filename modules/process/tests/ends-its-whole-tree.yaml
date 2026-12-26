@@ -80,7 +80,7 @@ steps:
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.owner.status.ports.server }}/" }
   - name: kill
     invoke: !ref shell
-    inputs: { args: [kill, "-9", !cel "string(steps.tree.result.body.parent)"] }
+    inputs: { args: [sh, "-c", 'kill -9 "$1"', sh, !cel "string(steps.tree.result.body.parent)"] }
   - { name: left, value: { stdout: "3" } }
   - name: untilNoneLeft
     while: !cel "steps.left.result.stdout != '0'"

@@ -1,9 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildEvalPaths,
   concreteEvalPaths,
   evalPathCovers,
   evalPathsCover,
+  scopeMatchOf,
 } from "../src/eval-paths.js";
 
 describe("evalPathCovers — shared x-telo-eval containment rule", () => {
@@ -144,5 +145,43 @@ describe("a mark beneath a compile container", () => {
         },
       }),
     ).toEqual({ compile: ["settings"], runtime: ["settings.text", "handler"] });
+  });
+});
+
+describe("scopeMatchOf — where a scope meets a concrete place", () => {
+  const tail = "(.children[*]|.tabs[*].children[*])*.when";
+
+  it("answers the place it matched and the end of its last index, whatever literal text precedes the pattern", () => {
+    const inside = "resources[21].content.children[0].tabs[3].children[12]";
+    expect(scopeMatchOf(`${inside}.when.left`, `$.resources[21].content${tail}`)).toEqual({
+      prefix: `${inside}.when`,
+      itemEnd: inside.length,
+    });
+    expect(scopeMatchOf("resources[21].content.when", `$.resources[21].content${tail}`)).toEqual({
+      prefix: "resources[21].content.when",
+      itemEnd: 0,
+    });
+    expect(scopeMatchOf('["a.b"].rows[2].x', '$["a.b"].rows[*]')).toEqual({ prefix: '["a.b"].rows[2]', itemEnd: 15 });
+    expect(scopeMatchOf("[4].x", "$[*]")).toEqual({ prefix: "[4]", itemEnd: 3 });
+    expect(scopeMatchOf("tokens.a.when", "$.tokens.*")).toEqual({ prefix: "tokens.a", itemEnd: 0 });
+  });
+
+  it("does not match another literal place, or one that only starts alike", () => {
+    expect(scopeMatchOf("resources[2].content.when", `$.resources[21].content${tail}`)).toBeUndefined();
+    expect(scopeMatchOf("resources[21].contents.when", `$.resources[21].content${tail}`)).toBeUndefined();
+    expect(scopeMatchOf("rows[2]x", "$.rows[*]")).toBeUndefined();
+  });
+
+  it("compiles one expression for the scopes that differ only in their literal text", () => {
+    const compiled = vi.spyOn(globalThis, "RegExp");
+    try {
+      const shared = "(.panes[*])*.shown";
+      for (let i = 0; i < 50; i++) {
+        expect(scopeMatchOf(`parts[${i}].panes[1].shown`, `$.parts[${i}]${shared}`)?.itemEnd).toBe(`parts[${i}].panes[1]`.length);
+      }
+      expect(compiled).toHaveBeenCalledTimes(1);
+    } finally {
+      compiled.mockRestore();
+    }
   });
 });
