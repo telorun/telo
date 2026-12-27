@@ -1,0 +1,140 @@
+# Elements handing what their consumer writes on inside a declaration of their
+# own, to another templated kind or to an entry holding a reference alone.
+kind: Telo.Library
+metadata: { name: Rests }
+imports: { Acme: ../../kinds, Decks: ../../forwarded/kinds, Calls: ../../called/kinds }
+exports: { kinds: [Inline, Named, Based, Twice, Around, Fenced, Drawn, Fixed, Omitted, Doubled] }
+---
+kind: Telo.Definition
+metadata: { name: Inline }
+extends: Acme.Element
+schema:
+  type: object
+  properties: { title: { type: string, x-telo-eval: { mode: delegated, environment: Acme.Painter } } }
+resources:
+  - kind: Acme.Stack
+    metadata: { name: top }
+    children: [{ kind: Decks.Slot, body: { kind: Acme.Label, text: !cel "self.title" } }]
+invoke: !ref top
+---
+kind: Telo.Definition
+metadata: { name: Named }
+extends: Acme.Element
+schema:
+  type: object
+  properties: { title: { type: string, x-telo-eval: { mode: delegated, environment: Acme.Painter } } }
+resources:
+  - { kind: Acme.Stack, metadata: { name: top }, children: [!ref slot] }
+  - kind: Decks.Slot
+    metadata: { name: slot }
+    body: { kind: Acme.Label, text: !cel "self.title" }
+invoke: !ref top
+---
+kind: Telo.Definition
+metadata: { name: Based }
+extends: Acme.Stack
+schema:
+  type: object
+  properties: { title: { type: string, x-telo-eval: { mode: delegated, environment: Acme.Painter } } }
+base:
+  children: [{ kind: Decks.Slot, body: { kind: Acme.Label, text: !cel "self.title" } }]
+---
+# Through the slots of two, one inside the other.
+kind: Telo.Definition
+metadata: { name: Twice }
+extends: Acme.Element
+schema:
+  type: object
+  properties: { title: { type: string, x-telo-eval: { mode: delegated, environment: Acme.Painter } } }
+resources:
+  - kind: Decks.Slot
+    metadata: { name: top }
+    body: { kind: Decks.Slot, body: { kind: Acme.Label, text: !cel "self.title" } }
+invoke: !ref top
+---
+# The kind leaving `request` out holds a reference and nothing else.
+kind: Telo.Definition
+metadata: { name: Around }
+extends: Calls.Piece
+schema:
+  type: object
+  properties:
+    child: { x-telo-ref: { kind: Calls.Piece, use: dependency } }
+    text: { type: string, x-telo-eval: runtime }
+resources:
+  - { kind: Calls.Row, metadata: { name: root }, children: [{ kind: Calls.Omitting, child: !ref held }] }
+  - { kind: Calls.Row, metadata: { name: held }, children: [!cel "self.child"] }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Fenced }
+extends: Acme.Element
+schema:
+  type: object
+  properties:
+    child: { x-telo-ref: { kind: Acme.Element, use: dependency } }
+    text: { type: string, x-telo-eval: { mode: delegated, environment: Acme.Painter } }
+resources:
+  - kind: Acme.Stack
+    metadata: { name: top }
+    children:
+      - { kind: Acme.Fence, child: { kind: Acme.Stack, children: [!cel "self.child"] } }
+      - { kind: Acme.Fence, child: { kind: Acme.Label, text: !cel "self.text" } }
+invoke: !ref top
+---
+kind: Telo.Definition
+metadata: { name: Drawn }
+extends: Acme.Element
+schema:
+  type: object
+  properties:
+    child: { x-telo-ref: { kind: Acme.Element, use: dependency } }
+    text: { type: string, x-telo-eval: { mode: delegated, environment: Acme.Painter } }
+resources:
+  - kind: Acme.Stack
+    metadata: { name: top }
+    children:
+      - { kind: Acme.Panel, drawn: !cel "self.child" }
+      - { kind: Acme.Panel, drawn: { kind: Acme.Label, text: !cel "self.text" } }
+invoke: !ref top
+---
+kind: Telo.Definition
+metadata: { name: Fixed }
+extends: Acme.Element
+schema:
+  type: object
+  properties: { text: { type: string, x-telo-eval: { mode: delegated, environment: Acme.Painter } } }
+resources:
+  - { kind: Acme.Stack, metadata: { name: top }, children: [{ kind: Acme.Label, caption: !cel "self.text" }] }
+invoke: !ref top
+---
+kind: Telo.Definition
+metadata: { name: Omitted }
+extends: Calls.Piece
+schema: { type: object, properties: { text: { type: string, x-telo-eval: runtime } } }
+resources:
+  - kind: Calls.Row
+    metadata: { name: root }
+    children: [{ kind: Calls.Omitting, child: { kind: Calls.Text, text: !cel "self.text" } }]
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Lined }
+extends: Calls.Row
+schema:
+  type: object
+  properties:
+    child: { x-telo-ref: { kind: Calls.Piece, use: dependency } }
+    text: { type: string, x-telo-eval: runtime }
+base: { children: [{ kind: Self.Around, text: !cel "self.text", child: !cel "self.child" }] }
+---
+# One field handed on at two places, of which one goes on to leave `request` out.
+kind: Telo.Definition
+metadata: { name: Doubled }
+extends: Calls.Piece
+schema: { type: object, properties: { text: { type: string, x-telo-eval: runtime } } }
+resources:
+  - kind: Calls.Row
+    metadata: { name: root }
+    children: [{ kind: Self.Lined, text: !cel "self.text", child: { kind: Calls.Text, text: !cel "self.text" } }]
+invoke: !ref root

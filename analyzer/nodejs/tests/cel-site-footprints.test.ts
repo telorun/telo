@@ -588,6 +588,8 @@ describe("the per-site model's boundary", () => {
       // Edges a selector written in CEL decides, over every configuration: a
       // pass carrying conditions.
       "dynamic-selector-findings.ts",
+      // The call a template hands its entry on by, as a class a key holds.
+      "entry-call.ts",
       // Eval-mode conflicts between a union's branches, held where reached.
       "eval-mode-branch-findings.ts",
       // A refused construct's consequences, as a cover holding where it does.

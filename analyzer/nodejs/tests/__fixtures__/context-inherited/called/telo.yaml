@@ -1,0 +1,43 @@
+# What a page's `request` reaches: every kind handed it, and none beneath one
+# that takes none, whose own fields read none either.
+kind: Telo.Application
+metadata: { name: Called }
+imports: { Calls: ./kinds }
+---
+kind: Calls.Page
+metadata: { name: accepted }
+children:
+  - { kind: Calls.Text, text: !cel "request.user" }
+  - { kind: Calls.Card, children: [{ kind: Calls.Text, text: !cel "request.user" }] }
+  - { kind: Calls.Listed, child: { kind: Calls.Text, text: !cel "request.user" } }
+  - { kind: Calls.Boxed, child: { kind: Calls.Text, text: !cel "request.user" } }
+  - { kind: Calls.Asking, child: { kind: Calls.Text, text: !cel "request.user" } }
+  # Only the input left out is withheld.
+  - { kind: Calls.Quiet, child: { kind: Calls.Text, text: !cel "tasks[0]" } }
+  - { kind: Calls.Omitting, child: { kind: Calls.Text, text: !cel "tasks[0]" } }
+---
+kind: Calls.Page
+metadata: { name: contract }
+children:
+  - { kind: Calls.Quiet, text: !cel "request.user" }
+  - { kind: Calls.Quiet, child: { kind: Calls.Text, text: !cel "request.user" } }
+  - { kind: Calls.Hushed, child: { kind: Calls.Row, children: [{ kind: Calls.Text, text: !cel "request.user" }] } }
+  - { kind: Calls.Reasoned, child: { kind: Calls.Text, text: !cel "request.user" } }
+  # Guarded or not: it is never there.
+  - { kind: Calls.Quiet, child: { kind: Calls.Text, text: !cel "request == null ? '' : request.user" } }
+---
+kind: Calls.Page
+metadata: { name: templated }
+children:
+  - { kind: Calls.Omitting, child: { kind: Calls.Text, text: !cel "request.user" } }
+  - { kind: Calls.Still, child: { kind: Calls.Text, text: !cel "request.user" } }
+  - { kind: Calls.Mapped, child: { kind: Calls.Text, text: !cel "request.user" } }
+  - { kind: Calls.Handing, child: { kind: Calls.Text, text: !cel "request.user" } }
+  - { kind: Calls.Narrowed, child: { kind: Calls.Text, text: !cel "request.user" } }
+---
+kind: Calls.Page
+metadata: { name: nested }
+children:
+  - { kind: Calls.Boxed, child: { kind: Calls.Text, text: !cel "requst.user" } }
+  - { kind: Calls.Nested, child: { kind: Calls.Text, text: !cel "request.user" } }
+  - { kind: Calls.Deep, child: { kind: Calls.Text, text: !cel "request.user" } }

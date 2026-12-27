@@ -18,7 +18,8 @@ use serde_json::Map;
 use telorun_sdk_core::merge_type_schemas;
 
 use crate::definition_registration::truthy;
-use crate::root_context_inheritance::with_joined_root_context;
+use crate::definition_ancestry::with_root_shape;
+use crate::root_context_inheritance::{with_inherited_undeclared_roots, with_joined_root_context};
 use crate::rule_inheritance::{join_inherited_rules, RULE_ANNOTATIONS};
 use crate::definition_registry::DefinitionRegistry;
 use crate::kind_declaration::Definition;
@@ -154,7 +155,8 @@ fn folding_parent<'r, 'd>(definition: &Definition<'d>, resolve: &DefResolver<'_,
 
 /// The author-facing schema of a definition, each definition's own schema read through
 /// `schema_of` (the copy the registry holds):
-/// - with `base:` → its own schema (the parent's fields are internal, set through `base:`);
+/// - with `base:` → its own schema (the parent's fields are internal, set through `base:`),
+///   beside what the parent says at its root of the roots nothing declares;
 /// - with `extends` and no `base:` → `merge(parent-effective, own)`, except the two rule
 ///   annotations, which join the parent's rules and the child's, the root `x-telo-context`, the
 ///   child's laid over the parent's, and `x-telo-text-keys`, the child's own or absent;
@@ -164,20 +166,32 @@ pub fn effective_author_schema<'r, 'd>(
     resolve: &DefResolver<'_, 'r, 'd>,
     schema_of: &dyn Fn(&Definition<'d>) -> Option<Value>,
 ) -> Value {
+    effective_author_schema_over(definition, resolve, schema_of, &|_| None)
+}
+
+/// [`effective_author_schema`], what a parent says of undeclared roots followed into the named
+/// shapes `shape_of` answers.
+pub fn effective_author_schema_over<'r, 'd>(
+    definition: &Definition<'d>,
+    resolve: &DefResolver<'_, 'r, 'd>,
+    schema_of: &dyn Fn(&Definition<'d>) -> Option<Value>,
+    shape_of: &dyn Fn(&str) -> Option<Value>,
+) -> Value {
     fn fold<'r, 'd>(
         definition: &Definition<'d>,
         resolve: &DefResolver<'_, 'r, 'd>,
         schema_of: &dyn Fn(&Definition<'d>) -> Option<Value>,
+        shape_of: &dyn Fn(&str) -> Option<Value>,
         seen: &mut HashSet<String>,
     ) -> Value {
         let own = schema_of(definition).filter(|schema| !schema.is_null()).unwrap_or_else(|| Value::Object(Map::new()));
         let parent = folding_parent(definition, resolve);
         let Some(parent) = parent.filter(|_| !seen.contains(&definition.key())) else { return own };
-        if truthy(definition.document().get("base")) {
-            return own;
-        }
         seen.insert(definition.key());
-        let parent_schema = fold(parent, resolve, schema_of, seen);
+        let parent_schema = fold(parent, resolve, schema_of, shape_of, seen);
+        if truthy(definition.document().get("base")) {
+            return with_inherited_undeclared_roots(own, &with_root_shape(parent_schema, shape_of), shape_of);
+        }
         let mut merged = with_joined_root_context(merge_type_schemas(&[&parent_schema, &own]), &[&parent_schema, &own]);
         for annotation in RULE_ANNOTATIONS {
             if let Some(joined) = join_inherited_rules(parent_schema.get(annotation), own.get(annotation)) {
@@ -194,7 +208,7 @@ pub fn effective_author_schema<'r, 'd>(
         }
         Value::Object(merged)
     }
-    fold(definition, resolve, schema_of, &mut HashSet::new())
+    fold(definition, resolve, schema_of, shape_of, &mut HashSet::new())
 }
 
 /// The parent's required fields a merge-form child leaves on its own author surface: inherited, and

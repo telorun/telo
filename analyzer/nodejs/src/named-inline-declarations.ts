@@ -9,8 +9,9 @@
  *
  * Which records are declarations at a slot is inline normalization's to say
  * (`normalize-inline-resources.ts`), asked of the declaration read along the
- * options on the way. One no name was written on stays where it is: nothing
- * reads it by name.
+ * options on the way. One no name was written on stays where it is, since
+ * nothing reads it by name — but in a template body, where one whose kind has a
+ * body or a mapping of its own is an entry going by its place.
  *
  * Browser-safe.
  */
@@ -39,10 +40,10 @@ import { printedKindOf } from "./kind-spelling.js";
 import { inheritSchemaPlace } from "./schema-provenance.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import { isKindDocument } from "./kind-declaration.js";
-import { writtenInlineName } from "./generated-name.js";
+import { isNamedInline, writtenInlineName } from "./generated-name.js";
 import { scopeFieldsOf } from "./scope-fields.js";
 import { FALSE, type ConditionSpace } from "./presence-condition.js";
-import { isResolvedReference } from "./resolved-reference.js";
+import { isResolvedReference, resolvedReference } from "./resolved-reference.js";
 import { nestedDeclarationsOf, recordsBeneath, type NestedCandidate, type NestedDeclaration } from "./nested-declarations.js";
 import { pathText } from "./template-expansion.js";
 import { isPlainContainer } from "./validate-callable-data.js";
@@ -69,6 +70,9 @@ interface NamedInline {
   readonly holding: Holding;
   readonly manifest: ResourceManifest;
   readonly scopeAt?: Keys;
+  /** For one drawn out under no name its author wrote: its place, which it
+   *  goes by. */
+  readonly place?: string;
 }
 
 /** Whether `record` may be a declaration its author named, by its shape alone. */
@@ -113,18 +117,24 @@ export interface HeldBodyEntry {
   /** The `resources:` item it is written in. */
   readonly index: number;
   readonly holding: Holding;
+  /** For one drawn out of an entry under no name its author wrote, where the
+   *  body writes it: the name it goes by. */
+  readonly place?: string;
 }
 
 /** `entries` of a body of `module`, then every declaration named where a slot of
  *  one holds it, drawn out of its entry: what the body declares by name. One
  *  beneath an item a repeat emitted — `emitted`, by its place in the body —
- *  goes by the name the repeat gives it, so it stays in its entry unnamed. */
+ *  goes by the name the repeat gives it, so it stays in its entry unnamed.
+ *  One `expands` takes is an entry whatever its name, which none can reference
+ *  it by. */
 export function withNamedInlineEntries(
   space: ConditionSpace,
   entries: readonly HeldBodyEntry[],
   module: string | undefined,
   scope: NamedInlineScope,
   emitted: readonly Keys[],
+  expands?: (record: Readonly<Record<string, unknown>>) => boolean,
 ): HeldBodyEntry[] {
   const out: HeldBodyEntry[] = [];
   const inline: HeldBodyEntry[] = [];
@@ -133,23 +143,40 @@ export function withNamedInlineEntries(
     // Read as a declaration of its own, whatever drew the entry itself out.
     const manifest = { ...entry.manifest, metadata: { ...entry.manifest.metadata, module, xTeloOrigin: undefined } } as unknown as ResourceManifest;
     const declaration: ConditionedDeclaration = { condition, path, manifest, holder: manifest, at: [] };
-    const named = typeof entry.manifest.metadata?.name === "string" ? namedInlinesOf(space, declaration, scope) : [];
+    const isEmitted = (each: NamedInline) => emitted.some((at) => isBeneath(at, ["resources", entry.index, ...each.candidate.unionKeys]));
+    const entryName = entry.manifest.metadata?.name;
+    const named = typeof entryName === "string" || expands ? namedInlinesOf(space, declaration, scope, expands).flatMap((each): NamedInline[] => {
+      const isNamed = isNamedDeclarationShape(each.candidate.value) && typeof entryName === "string";
+      if (!expands?.(each.candidate.value) || (isNamed && !isEmitted(each))) return isNamed ? [each] : [];
+      return each.scopeAt ? (isNamed ? [each] : []) : [{ ...each, place: placeBeneath(typeof entryName === "string" ? entryName : `resources[${entry.index}]`, each.candidate.unionKeys) }];
+    }) : [];
     if (named.length === 0) {
       out.push(entry);
       continue;
     }
-    const isEmitted = (each: NamedInline) => emitted.some((at) => isBeneath(at, ["resources", entry.index, ...each.candidate.unionKeys]));
-    const { holder, drawn } = drawnFrom(space, () => undefined, declaration, named, isEmitted);
+    const { holder, drawn } = drawnFrom(space, () => undefined, declaration, named, (each) => each.place === undefined && isEmitted(each));
     out.push({ ...entry, manifest: { ...holder, metadata: entry.manifest.metadata } as ResourceManifest });
-    for (const each of drawn) inline.push({ manifest: each.manifest, index: entry.index, holding: each.holding });
+    for (const each of drawn) inline.push({ manifest: each.manifest, index: entry.index, holding: each.holding, ...(each.place === undefined ? {} : { place: each.place }) });
   }
   return [...out, ...inline];
 }
 
-/** Every named declaration written at a slot of `declaration`, at any depth and
- *  in every option, each way of reaching it. */
-function namedInlinesOf(space: ConditionSpace, declaration: ConditionedDeclaration, scope: NamedInlineScope): NamedInline[] {
-  const candidates = recordsBeneath(space, declaration, isNamedDeclarationShape);
+/** The place `keys` of the entry `name`, as a message writes it. */
+const placeBeneath = (name: string, keys: Keys): string => {
+  const place = pathText(keys);
+  return place.startsWith("[") ? `${name}${place}` : `${name}.${place}`;
+};
+
+/** Every named declaration written at a slot of `declaration` — and every one
+ *  `taken` takes, named or not — at any depth and in every option, each way of
+ *  reaching it. */
+function namedInlinesOf(
+  space: ConditionSpace,
+  declaration: ConditionedDeclaration,
+  scope: NamedInlineScope,
+  taken?: (record: Readonly<Record<string, unknown>>) => boolean,
+): NamedInline[] {
+  const candidates = recordsBeneath(space, declaration, (record) => isNamedDeclarationShape(record) || (!isResolvedReference(record) && taken?.(record) === true));
   if (candidates.length === 0) return [];
   const { defs, aliases, aliasesByModule } = scope;
   const runs = new Map<string, readonly NestedDeclaration[]>();
@@ -179,7 +206,7 @@ function namedInlinesOf(space: ConditionSpace, declaration: ConditionedDeclarati
       const found = runAlong(holding.path).find(
         (each) =>
           pathText(each.keys) === at &&
-          (each.manifest.metadata as { xTeloOrigin?: { named?: true } }).xTeloOrigin?.named === true,
+          (isNamedInline(each.manifest) || (each.via === "extraction" && taken?.(candidate.value) === true)),
       );
       return found ? [{ candidate, holding, manifest: found.manifest, ...(found.scopeAt ? { scopeAt: found.scopeAt } : {}) }] : [];
     };
@@ -290,6 +317,7 @@ function withoutName(declaration: Record<string, unknown>): Record<string, unkno
 
 /** A named declaration drawn out into the set its holder is declared in. */
 interface DrawnOut {
+  readonly place?: string;
   readonly manifest: ResourceManifest;
   readonly holding: Holding;
   readonly written: Keys;
@@ -305,7 +333,15 @@ function drawnFrom(
   /** Of `named`, one left where it is without its name. */
   unnamed: (each: NamedInline) => boolean = () => false,
 ): { holder: ResourceManifest; drawn: DrawnOut[] } {
-  const drawn = new Map(named.map((each) => [pathText(each.candidate.written), each] as const));
+  // By the value and its place: a body's choice writes the options of one list
+  // at places of its own, which no written place tells apart.
+  const drawn = new Map<object, Map<string, NamedInline>>();
+  for (const each of named) {
+    const at = pathText(each.candidate.unionKeys);
+    const known = drawn.get(each.candidate.value);
+    if (known) known.set(at, each);
+    else drawn.set(each.candidate.value, new Map([[at, each]]));
+  }
   const joining = new Map<string, NamedInline[]>();
   for (const each of named) {
     if (!each.scopeAt || unnamed(each)) continue;
@@ -314,17 +350,16 @@ function drawnFrom(
   }
 
   /** Whether a place at or beneath this one changes. */
-  const touched = (written: Keys, unionKeys: Keys) =>
-    named.some((each) => isBeneath(written, each.candidate.written) || (each.scopeAt !== undefined && isBeneath(unionKeys, each.scopeAt)));
+  const touched = (unionKeys: Keys) =>
+    named.some((each) => isBeneath(unionKeys, each.candidate.unionKeys) || (each.scopeAt !== undefined && isBeneath(unionKeys, each.scopeAt)));
 
-  const contents = new Map<string, Record<string, unknown>>();
+  const contents = new Map<object, Record<string, unknown>>();
   /** What the declaration written at `each` holds, what is named beneath it drawn out. */
   const contentOf = (each: NamedInline): Record<string, unknown> => {
-    const key = pathText(each.candidate.written);
-    let content = contents.get(key);
+    let content = contents.get(each.candidate.value);
     if (!content) {
       content = container(each.candidate.value, each.candidate.written, each.candidate.unionKeys, each.candidate.holding) as Record<string, unknown>;
-      contents.set(key, content);
+      contents.set(each.candidate.value, content);
     }
     return content;
   };
@@ -337,6 +372,7 @@ function drawnFrom(
       ...contentOf(each),
       metadata: {
         ...metadata,
+        ...(each.place === undefined ? {} : { name: each.place }),
         ...(each.scopeAt ? {} : { source: holder.source, sourceLine: holder.sourceLine }),
         // Written in its holder and a declaration beside it: only what its
         // place withholds from it is kept.
@@ -349,16 +385,17 @@ function drawnFrom(
 
   const rewrite = (value: unknown, written: Keys, unionKeys: Keys, holding: Holding): unknown => {
     if (isAlternatives(value)) {
-      if (!value.options.some((option) => option.present && touched(option.at, unionKeys))) return value;
+      if (!touched(unionKeys)) return value;
       return new Alternatives(
         value.options.map((option) =>
           option.present ? { ...option, value: rewrite(option.value, option.at, unionKeys, meet(space, holding, holdingOf(option))) } : option,
         ),
       );
     }
-    if (!isPlainContainer(value) || !touched(written, unionKeys)) return value;
-    const each = Array.isArray(value) ? undefined : drawn.get(pathText(written));
+    if (!isPlainContainer(value) || !touched(unionKeys)) return value;
+    const each = Array.isArray(value) ? undefined : drawn.get(value)?.get(pathText(unionKeys));
     if (each && unnamed(each)) return withoutName(contentOf(each));
+    if (each?.place !== undefined) return resolvedReference(each.manifest.kind, each.place);
     if (each) return makeTaggedSentinel(REF_ENGINE, each.manifest.metadata!.name as string);
     return container(value, written, unionKeys, holding);
   };
@@ -393,7 +430,7 @@ function drawnFrom(
   return {
     holder: rewritten as unknown as ResourceManifest,
     drawn: named.flatMap((each) =>
-      each.scopeAt || unnamed(each) ? [] : [{ manifest: declared(each), holding: each.holding, written: each.candidate.written }],
+      each.scopeAt || unnamed(each) ? [] : [{ manifest: declared(each), holding: each.holding, written: each.candidate.written, ...(each.place === undefined ? {} : { place: each.place }) }],
     ),
   };
 }

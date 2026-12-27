@@ -508,8 +508,8 @@ router:
       title: Notes
       width: contained
       children:
-        - { type: text, text: Notes, style: title }
-        - type: query
+        - { kind: Ui.Text, text: Notes, style: title }
+        - kind: Ui.QueryView
           query:
             kind: Ui.Query
             model: !ref Whoami
@@ -517,51 +517,49 @@ router:
             reloadOn: [focus, unauthorized]
             url: /api/session
           content:
-            - type: stack
+            - kind: Ui.Stack
               children:
-                - type: stack
+                - kind: Ui.Stack
                   visible: !cel "size(data.user) > 0"
                   children:
-                    - { type: text, text: Signed in as, style: muted }
-                    - type: value
+                    - { kind: Ui.Text, text: Signed in as, style: muted }
+                    - kind: Ui.Value
                       value: !cel "data.user"
                       style: strong
-                    - type: composite
-                      ref:
-                        kind: Ui.Listing
-                        source: !ref notesSource
-                        model: !ref Note
-                        sort: { by: { property: updatedAt, direction: descending } }
-                        layout: { kind: Ui.TableLayout, columns: [text, updatedAt] }
-                        empty: { type: text, text: No notes yet., style: muted }
-                        create: { to: { kind: Ui.OpenPage, page: !ref newNotePage } }
-                        edit: { to: { kind: Ui.OpenPage, page: !ref notePage, pathParams: { id: !cel "row.id" } } }
-                        delete: true
-                - type: stack
+                    - kind: Ui.Listing
+                      source: !ref notesSource
+                      model: !ref Note
+                      sort: { by: { property: updatedAt, direction: descending } }
+                      layout: { kind: Ui.TableLayout, columns: [text, updatedAt] }
+                      empty: { kind: Ui.Text, text: No notes yet., style: muted }
+                      create: { to: { kind: Ui.OpenPage, page: !ref newNotePage } }
+                      edit: { to: { kind: Ui.OpenPage, page: !ref notePage, pathParams: { id: !cel "row.id" } } }
+                      delete: true
+                - kind: Ui.Stack
                   visible: !cel "size(data.user) == 0"
                   children:
-                    - { type: text, text: Sign in to see your notes., style: muted }
-                    - type: link
+                    - { kind: Ui.Text, text: Sign in to see your notes., style: muted }
+                    - kind: Ui.Link
                       text: Sign in
                       to: { kind: Ui.Navigate, href: /auth/login }
                       button: { kind: Ui.TextButton }
                       style: accent
           # A session the server no longer holds is refused, not read as nobody.
           failure:
-            - type: stack
+            - kind: Ui.Stack
               children:
-                - type: stack
+                - kind: Ui.Stack
                   visible: !cel "has(error.status) && error.status == 401"
                   children:
-                    - type: text
+                    - kind: Ui.Text
                       text: Your session has ended. Sign in again to see your notes.
                       style: muted
-                    - type: link
+                    - kind: Ui.Link
                       text: Sign in
                       to: { kind: Ui.Navigate, href: /auth/login }
                       button: { kind: Ui.TextButton }
                       style: accent
-                - type: value
+                - kind: Ui.Value
                   value: !cel "error.message"
                   visible: !cel "!has(error.status) || error.status != 401"
     # A note's two pages: the listing opens them in a dialog, and each is reached
@@ -572,30 +570,26 @@ router:
       width: contained
       title: New note
       children:
-        - type: composite
-          ref:
-            kind: Ui.Form
-            model: !ref NoteText
-            record: { source: !ref notesSource }
-            afterSubmit: again
+        - kind: Ui.Form
+          model: !ref NoteText
+          record: { source: !ref notesSource }
+          afterSubmit: again
     - kind: Ui.Page
       metadata: { name: notePage }
       path: /notes/{id}
       width: contained
       title: Note
       children:
-        - type: query
+        - kind: Ui.QueryView
           query:
             kind: Ui.Query
             model: !ref Note
             url: { path: "/api/notes/{id}", pathParams: { id: !cel "params.id" } }
           content:
-            - type: composite
-              ref:
-                kind: Ui.Form
-                model: !ref NoteText
-                record: { source: !ref notesSource, key: !cel "data.id" }
-                initialValues: !cel "data"
+            - kind: Ui.Form
+              model: !ref NoteText
+              record: { source: !ref notesSource, key: !cel "data.id" }
+              initialValues: !cel "data"
 ---
 kind: Telo.OpenUrl
 metadata: { name: openUi }

@@ -1,0 +1,81 @@
+# Pieces reading `request` guarded where nothing on the way to them binds it.
+kind: Telo.Library
+metadata: { name: Open }
+imports: { Calls: ../kinds }
+exports: { kinds: [Placing], resources: [shown] }
+---
+kind: Telo.Definition
+metadata: { name: Listing }
+extends: Calls.Row
+schema: { type: object, properties: { child: { x-telo-ref: { kind: Calls.Piece, use: dependency } } } }
+base: { children: [!cel "self.child"] }
+---
+# Its slot is a barrier.
+kind: Telo.Definition
+metadata: { name: Sealed }
+extends: Calls.Piece
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties:
+    child:
+      x-telo-ref: { kind: Calls.Piece, use: dependency }
+      x-telo-context: { type: object, additionalProperties: { x-telo-context-withheld: a sealed piece reads no root. } }
+---
+# Hands on what its own placement binds; the next, what a browser reads of it.
+kind: Telo.Definition
+metadata: { name: Frame }
+extends: Telo.Mount
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties:
+    child:
+      x-telo-ref: { kind: Calls.Piece, use: dependency }
+      x-telo-context:
+        type: object
+        additionalProperties: { x-telo-context-from-referrer: "*", x-telo-context-withheld: a frame hands on what it is placed beside. }
+---
+kind: Telo.Definition
+metadata: { name: Later }
+extends: Telo.Mount
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties:
+    child:
+      x-telo-ref: { kind: Calls.Piece, use: dependency }
+      x-telo-context:
+        type: object
+        additionalProperties:
+          x-telo-context-from-referrer: "*"
+          x-telo-context-eval: delegated
+          x-telo-context-withheld: a later piece reads only what a browser does.
+---
+kind: Telo.Definition
+metadata: { name: Placing }
+extends: Calls.Piece
+schema: { type: object }
+resources:
+  - kind: Calls.Row
+    metadata: { name: root }
+    children:
+      - { kind: Self.Listing, child: { kind: Calls.Text, text: !cel "request == null ? '' : request.user" } }
+      - { kind: Self.Listing, child: { kind: Self.Sealed, child: { kind: Calls.Text, text: !cel "request == null ? '' : request.user" } } }
+      - { kind: Self.Listing, child: { kind: Calls.Reasoned, child: { kind: Calls.Text, text: !cel "request == null ? '' : request.user" } } }
+      - { kind: Self.Listing, child: { kind: Calls.Quiet, child: { kind: Calls.Text, text: !cel "request == null ? '' : request.user" } } }
+      # Keeps its nullable type: an unguarded read is refused.
+      - { kind: Self.Listing, child: { kind: Calls.Text, text: !cel "request.user" } }
+invoke: !ref root
+---
+kind: Self.Listing
+metadata: { name: shown }
+child: { kind: Calls.Text, text: !cel "request == null ? '' : request.user" }
+---
+kind: Self.Frame
+metadata: { name: frame }
+child: { kind: Self.Listing, child: { kind: Calls.Text, text: !cel "request == null ? '' : request.user" } }
+---
+kind: Self.Later
+metadata: { name: later }
+child: { kind: Self.Listing, child: { kind: Calls.Text, text: !cel "request == null ? '' : request.user" } }

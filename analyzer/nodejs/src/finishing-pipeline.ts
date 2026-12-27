@@ -4,7 +4,8 @@
  * found only inside a branch no configuration takes, with that branch — and is
  * filtered, settled and merged once. Nothing else drops a finding.
  *
- * In order: the dead-branch place rule; the refusal covers — those given, and
+ * In order: the dead-branch place rule; what only its own module's check
+ * reports (`own-check-finding.ts`); the refusal covers — those given, and
  * those a finding's provenance says it is — each subtracting where its refusal
  * holds from what it covers; first-in-order rule settling, each world apart (a
  * run that judged its own verdicts has them decided before any cover); the
@@ -19,8 +20,10 @@ import type { Dimension } from "./configuration-dimensions.js";
 import { mergeConditionedDiagnostics, type ConditionedFinding } from "./configuration-merge.js";
 import type { FindingOrder } from "./finding-order.js";
 import { FALSE, TRUE, type Condition, type ConditionSpace } from "./presence-condition.js";
-import { provenanceOf, withoutProvenance, type BodyEntryPlace } from "./placement.js";
+import { isOwnCheckAlone, withoutReadingMarks } from "./own-check-finding.js";
+import { provenanceOf, withoutProvenance } from "./placement.js";
 import { RuleReports } from "./resource-rule-relation.js";
+import type { WrittenInBody } from "./template-forward.js";
 import type { AnalysisDiagnostic } from "./types.js";
 
 /** Where the findings of one branch no configuration takes may stand: inside
@@ -70,10 +73,10 @@ export function fileCoverKey(filePath: unknown): string {
   return JSON.stringify(["file", filePath ?? null]);
 }
 
-/** A template body's entry a finding was placed from, as covers index it;
- *  without `entry`, every entry of every body. */
-export function bodyEntryCoverKey(writtenBy?: BodyEntryPlace["writtenBy"], entry?: string): string {
-  return JSON.stringify(["body-entry", ...(writtenBy ? [writtenBy.name ?? null, writtenBy.source ?? null, entry ?? null] : [])]);
+/** A place a template body wrote, as covers index what was found there; without
+ *  one, every place of every body. */
+export function bodyEntryCoverKey(written?: Pick<WrittenInBody, "writtenBy" | "place">): string {
+  return JSON.stringify(["body-entry", ...(written ? [written.writtenBy.name ?? null, written.writtenBy.source ?? null, written.place] : [])]);
 }
 
 /**
@@ -213,7 +216,7 @@ export function finishFindings(findings: readonly PlacedFinding[], options: Fini
         : settle(raw.flatMap((each) => coveredIn(each) ?? []), () => options.settling(world), space);
     for (const each of withoutForwardedDuplicates(settled, space)) {
       if (each.condition === FALSE) continue;
-      merged.push({ diagnostic: withoutProvenance(each.diagnostic), condition: world === undefined ? each.condition : FALSE });
+      merged.push({ diagnostic: withoutReadingMarks(withoutProvenance(each.diagnostic)), condition: world === undefined ? each.condition : FALSE });
     }
   }
   if (counts) counts.merge += merged.length;
@@ -221,7 +224,8 @@ export function finishFindings(findings: readonly PlacedFinding[], options: Fini
   return mergeConditionedDiagnostics(merged, space, options.universe, options.dimensions);
 }
 
-/** Where `finding` holds that no refusal covering it does. */
+/** Where `finding` holds that no refusal covering it does: nowhere for one its
+ *  own module's check alone reports. */
 function uncovered(
   finding: PlacedFinding,
   condition: Condition,
@@ -230,13 +234,14 @@ function uncovered(
   space: ConditionSpace,
 ): Condition {
   if (counts) counts.cover++;
+  if (isOwnCheckAlone(finding.diagnostic)) return FALSE;
   const data = finding.diagnostic.data as { resource?: { kind?: unknown; name?: unknown }; filePath?: unknown } | undefined;
   const body = provenanceOf(finding.diagnostic)?.bodyEntry;
   const covers = [
     ...(byDeclaration.get(coverKey(data?.resource?.kind, data?.resource?.name, data?.filePath)) ?? []),
     ...(byDeclaration.get(fileCoverKey(data?.filePath)) ?? []),
     ...(body
-      ? [...(byDeclaration.get(bodyEntryCoverKey()) ?? []), ...(byDeclaration.get(bodyEntryCoverKey(body.writtenBy, body.entry)) ?? [])]
+      ? [...(byDeclaration.get(bodyEntryCoverKey()) ?? []), ...(byDeclaration.get(bodyEntryCoverKey(body.found)) ?? [])]
       : []),
   ];
   if (covers.length === 0) return condition;

@@ -320,7 +320,7 @@ navigation text alone, so no part holds it.
 | `image` | an `image` node |
 | `svg` | an `svg` node, drawn as an image |
 | `value` | a `value` node: one value of a data scope, presented as its schema says — a `format: uri` / `uri-reference` string as a `link` |
-| `time` | a `time` node, or the value of a time column: a `<time>` whose `datetime` is the machine-readable time, its text relative to now with the exact time as its `title`, or absolute; a value that is no date is a `span` holding its text |
+| `time` | a `Ui.Time`, in a list cell too: a `<time>` whose `datetime` is the machine-readable time, its text relative to now with the exact time as its `title`, or absolute; a value that is no date is a `span` holding its text |
 | `list` | a `list` node, or one list of a call's answer: its heading, then its grid |
 | `list-heading` | a list's heading, an `h3`; absent when the list declares none |
 | `list-empty` | the cell a list shows when its rows hold none |
@@ -1093,7 +1093,7 @@ listed.
 | `data-button="…"` | `text`, `icon`: a `link` node drawn as a button, by its text or by a glyph, absent on a link drawn inline; how a `command` or a `button` is drawn | `link`, `command`, `button` |
 | `data-command="…"` | `chat.exportTranscript`, `chat.copyTranscript`, `chat.stop`, `chat.newConversation`: the command a `command` part runs, so a look can choose its glyph | `command` |
 | `data-fill="…"` | `true`, while the part [fills](#filling) the room it is in | `app`, `layout`, `main`, `page`, `box`, `stack`, `columns`, `text`, `badge`, `link`, `image`, `svg`, `value`, `time`, `list`, `bar`, `command`, `button`, `query`, `listing`, `form`, `filters`, `component`, `chat`, `split`, `aside`, `split-content`, `markdown`, `navigation`, `tabs`, `tab-panel` |
-| `data-record="…"` | `true`: a link drawn from a record's own content — a layout's content, a column's or value's `to` — and never from a relation's label, a call's answer or a form; absent otherwise | `link` |
+| `data-record="…"` | `true`: a link drawn from a record's own content — a layout's content, a column's, value's or time's `to` — and never from a relation's label, a call's answer or a form, nor for a `link` node in a list's cell, which looks as it does anywhere; absent otherwise | `link` |
 | `data-selected="…"` | `true`, while a link or press the record draws leads to where the viewer is — moving to the current location, with the same address and query, or opening the page open in a surface now — and never by a relation's label; absent otherwise | `table-row`, `list-item`, `card`, `board-card`, `calendar-event`, `timeline-bar`, `tree-item` |
 | `data-align="…"` | `start`, `center`, `end` — a popover's, along its side; a table column's alignment; where along its edge the toaster sits | `surface`, `markdown-table-header-cell`, `markdown-table-cell`, `toaster` |
 | `data-modal="…"` | `true`, `false` — a dialog's, a drawer's or a confirmation's | `surface` |

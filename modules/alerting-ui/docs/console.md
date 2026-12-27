@@ -12,7 +12,7 @@ metadata: { name: alertsPage }
 path: /alerts
 title: Alerts
 children:
-  - { type: composite, ref: !ref alerts }
+  - !ref alerts
 ```
 
 What it draws, top to bottom:

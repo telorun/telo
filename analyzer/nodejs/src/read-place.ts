@@ -58,9 +58,9 @@ export type ReadPlace =
    *  declaration those name the places `reads` names — and, `transitive`, the
    *  same places in each declaration a reference at those places names, onward. */
   | { readonly kind: "reference"; readonly keys: ReadKeys; readonly transitive: boolean; readonly reads: ReferentReads }
-  /** Every declaration referencing this one: in each, the places `reads`
-   *  names. */
-  | { readonly kind: "referrers"; readonly reads: ReferrerReads };
+  /** Every declaration referencing this one — or, `at` its data path, the one
+   *  written inline there: in each, the places `reads` names. */
+  | { readonly kind: "referrers"; readonly at?: ReadKeys; readonly reads: ReferrerReads };
 
 /** One annotated node, as a reporter reads it. */
 export interface AnnotatedNode {

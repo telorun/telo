@@ -393,13 +393,11 @@ router:
   layout:
     kind: Ui.PageLayout
     header:
-      - type: pane
-        ref:
-          kind: Ui.Navbar
-          title: Worker
-          navigation:
-            items:
-              - { type: page, page: !ref queuePage }
+      - kind: Ui.Navbar
+        title: Worker
+        navigation:
+          items:
+            - { kind: Ui.NavigationPage, page: !ref queuePage }
   pages:
     - kind: Ui.Page
       metadata: { name: queuePage }
@@ -407,33 +405,31 @@ router:
       width: contained
       title: Queue
       children:
-        - { type: text, text: "Enqueue a job", style: title }
-        - { type: text, text: "A payload starting with fail is refused by the worker, tried again, and parked as failed.", style: muted }
-        - type: composite
-          ref:
-            kind: Ui.Form
-            model: !ref NewJob
-            onSubmit:
-              mutation:
-                kind: Ui.Mutation
-                inputModel: !ref NewJob
-                outputModel: !ref Queue
-                url: /api/jobs
-              inputs: { payload: !cel "values.payload" }
-              label: Enqueue
-              result:
-                type: list
-                heading: Queue
-                rows: !cel "result.jobs"
-                columns: &jobColumns
-                  - value: !cel "row.id"
-                  - value: !cel "row.payload"
-                  - value: !cel "row.status"
-                  - value: !cel "row.attempts"
-                  - value: !cel "row.workedBy"
-                  - value: !cel "row.lastError"
-        - { type: text, text: "Watch it drain", style: heading }
-        - type: button
+        - { kind: Ui.Text, text: "Enqueue a job", style: title }
+        - { kind: Ui.Text, text: "A payload starting with fail is refused by the worker, tried again, and parked as failed.", style: muted }
+        - kind: Ui.Form
+          model: !ref NewJob
+          onSubmit:
+            mutation:
+              kind: Ui.Mutation
+              inputModel: !ref NewJob
+              outputModel: !ref Queue
+              url: /api/jobs
+            inputs: { payload: !cel "values.payload" }
+            label: Enqueue
+            result:
+              kind: Ui.List
+              heading: Queue
+              rows: !cel "result.jobs"
+              columns: &jobColumns
+                - content: { kind: Ui.Value, value: !cel "row.id" }
+                - content: { kind: Ui.Value, value: !cel "row.payload" }
+                - content: { kind: Ui.Value, value: !cel "row.status" }
+                - content: { kind: Ui.Value, value: !cel "row.attempts" }
+                - content: { kind: Ui.Value, value: !cel "row.workedBy" }
+                - content: { kind: Ui.Value, value: !cel "row.lastError" }
+        - { kind: Ui.Text, text: "Watch it drain", style: heading }
+        - kind: Ui.Button
           action:
             mutation:
               kind: Ui.Mutation
@@ -445,7 +441,7 @@ router:
             inputs: {}
             label: Refresh
             result:
-              type: list
+              kind: Ui.List
               rows: !cel "result.jobs"
               columns: *jobColumns
 ---

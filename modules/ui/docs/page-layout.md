@@ -12,29 +12,25 @@ kind: Ui.PageLayout
 metadata: { name: chrome }
 width: contained
 header:
-  - type: pane
-    ref:
-      kind: Ui.Navbar
-      title: Acme
-      navigation:
-        items:
-          - { type: page, page: !ref home }
-          - { type: page, page: !ref reports, when: !cel "'x-role' in request.headers" }
-      end:
-        - { type: link, text: Sign in, to: { kind: Ui.Navigate, href: { path: !ref signIn } } }
+  - kind: Ui.Navbar
+    title: Acme
+    navigation:
+      items:
+        - { kind: Ui.NavigationPage, page: !ref home }
+        - { kind: Ui.NavigationPage, page: !ref reports, when: !cel "'x-role' in request.headers" }
+    end:
+      - { kind: Ui.Link, text: Sign in, to: { kind: Ui.Navigate, href: { path: !ref signIn } } }
 aside:
   label: Shortcuts
   collapse: { state: { key: shortcuts, store: { kind: Ui.LocalStore } } }
   content:
-    type: pane
-    ref:
-      kind: Ui.NavigationColumn
-      state: { key: shortcuts, store: { kind: Ui.LocalStore } }
-      navigation:
-        items:
-          - { type: link, text: Status, to: { kind: Ui.Navigate, href: "https://status.acme.test" } }
+    kind: Ui.NavigationColumn
+    state: { key: shortcuts, store: { kind: Ui.LocalStore } }
+    navigation:
+      items:
+        - { kind: Ui.NavigationLink, text: Status, to: { kind: Ui.Navigate, href: "https://status.acme.test" } }
 footer:
-  - { type: text, text: Acme Corporation, style: muted }
+  - { kind: Ui.Text, text: Acme Corporation, style: muted }
 ```
 
 | Field | | |
@@ -90,7 +86,7 @@ drawn on pages with different ones, so a region withholds `params` and `query`
 `'params' is not available here — Ui.PageLayout/layout withholds it: a layout
 region is drawn on pages with different path variables and query parameters,
 so it reads none.` The same view placed in a page at `/x/{id}` reads it. A
-A `query` node in a region still reads the `query` it declares itself.
+query view in a region still reads the `query` it declares itself.
 
 The region context is `Ui.Node`'s `$defs/Region` — a list of nodes reading
 `request` and withholding `params` and `query`, the reason written once in
@@ -160,5 +156,5 @@ aside — so a renderer reads none of its own.
 ## `assets`
 
 The layout's published reading is `{ assets }`: every file its regions can
-name — each composite's, each pane's reading, the aside toggle's glyph —
+name — each element's, each navigation entry's, the aside toggle's glyph —
 known when it is created, in `Ui.Composite`'s `assets` item shape.

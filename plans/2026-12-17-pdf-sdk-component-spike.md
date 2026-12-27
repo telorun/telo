@@ -51,7 +51,7 @@ None.
 - `Ui.ComponentColumn.cell` — forwards `row`, `query` and `params` to the component it holds, the roots every region drawing a record binds.
 - `Ui.TableLayout.columns` — every value a column holds (`Ui.ValueColumn.value` and `.to`, a column's `style.by`, `Ui.ComponentColumn.cell`) reads `query` beside `row` and `params`, as a record layout's content does.
 - `Ui.ComponentExport.props` — a property whose own schema is `$ref: telo://Ui/RequestTarget` is delivered to the component resolved wherever the export is placed (`Ui.Component.props`, `Ui.ComponentLayout.props` and its per-record props): the expanded, percent-encoded app-relative reference as a string, or nothing when it does not resolve; an address nested in another shape, a list or a union arrives as written (`component-export.md` says so).
-- `tabs` node — a tab's content, once chosen, stays mounted and hidden while another tab is chosen, keeping its state and starting no request, and reads again when chosen again, drawing its last answer meanwhile — a re-read that fails keeps the content drawn with the failure beside it, as a failed `reloadEvery` tick does; a tab never chosen is never drawn. Every part kept mounted out of sight (`visible` not holding) reads again the same way when shown.
+- `Ui.Tabs` — a tab's content, once chosen, stays mounted and hidden while another tab is chosen, keeping its state and starting no request, and reads again when chosen again, drawing its last answer meanwhile — a re-read that fails keeps the content drawn with the failure beside it, as a failed `reloadEvery` tick does; a tab never chosen is never drawn. Every part kept mounted out of sight (`visible` not holding) reads again the same way when shown.
 - `fill: true` on a node holding a component — the component gets a box stretched to the bottom of the page or surface body.
 - `BlobFs.Store` — extends `Blob.ConditionalStore`; the one-file-per-blob layout stays, the header gains `etag` at format version 2 (a version-1 file is read in place, its `etag` the SHA-256 of its content bytes as 64 lower-case hex digits in double quotes, the same on every replica and mount), every write to a key takes the shard lock `<root>/.locks/<h[0..2]>`, and its artifact carries the lock's native file per platform tuple in `native:` layers; a host outside the shipped set reads but fails a write with `ERR_NATIVE_FILE_UNAVAILABLE`, naming its tuple and the shipped ones.
 - `S3.Bucket` (connectors) — extends `Blob.ConditionalStore`: a conditional put sends S3's `If-Match`, a read answers the object's `ETag`; before an instance's first conditional put in a process it sends one put with an `If-Match` that cannot match to `<key>~conditional-write-probe-<uuid>`, and a service that accepts it fails that and every later conditional put on the instance, naming the resource and its `endpoint`.
@@ -126,40 +126,38 @@ mounts:
           title: Review contracts
           query: { doc: { type: string } }
           children:
-            - type: columns
+            - kind: Ui.Columns
               children:
-                - type: composite
-                  ref:
-                    kind: Ui.Form
-                    model:
-                      kind: Telo.JsonSchema
-                      schema:
-                        type: object
-                        required: [file]
-                        properties:
-                          file: { title: Contract, x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
-                    fields:
-                      - { kind: Ui.FileField, property: file, display: dropzone, mediaTypes: [application/pdf], maxBytes: 52428800 }
-                    onSubmit:
-                      mutation:
-                        kind: Ui.Mutation
-                        inputModel:
-                          kind: Telo.JsonSchema
-                          schema:
-                            type: object
-                            required: [file]
-                            properties:
-                              file: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
-                        outputModel:
-                          kind: Telo.JsonSchema
-                          schema: { type: object, required: [id], properties: { id: { type: string } } }
-                        url: /api/documents
-                      inputs: { file: !cel "values.file" }
-                    onSuccess:
-                      - { kind: Ui.Navigate, href: { path: /review, queryParams: { doc: !cel "result.id" } } }
-                - type: composite
+                - kind: Ui.Form
+                  model:
+                    kind: Telo.JsonSchema
+                    schema:
+                      type: object
+                      required: [file]
+                      properties:
+                        file: { title: Contract, x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
+                  fields:
+                    - { kind: Ui.FileField, property: file, display: dropzone, mediaTypes: [application/pdf], maxBytes: 52428800 }
+                  onSubmit:
+                    mutation:
+                      kind: Ui.Mutation
+                      inputModel:
+                        kind: Telo.JsonSchema
+                        schema:
+                          type: object
+                          required: [file]
+                          properties:
+                            file: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
+                      outputModel:
+                        kind: Telo.JsonSchema
+                        schema: { type: object, required: [id], properties: { id: { type: string } } }
+                      url: /api/documents
+                    inputs: { file: !cel "values.file" }
+                  onSuccess:
+                    - { kind: Ui.Navigate, href: { path: /review, queryParams: { doc: !cel "result.id" } } }
+                - kind: Ui.Placement
                   fill: true
-                  ref:
+                  element:
                     kind: Ui.Component
                     component: !ref SdkPdf.editor
                     props:
@@ -169,9 +167,9 @@ mounts:
           path: "/documents/{id}"
           title: Contract
           children:
-            - type: composite
+            - kind: Ui.Placement
               fill: true
-              ref:
+              element:
                 kind: Ui.Component
                 component: !ref SdkPdf.editor
                 props:
@@ -318,40 +316,38 @@ mounts:
           title: Review contracts
           query: { doc: { type: string } }
           children:
-            - type: columns
+            - kind: Ui.Columns
               children:
-                - type: composite
-                  ref:
-                    kind: Ui.Form
-                    model:
-                      kind: Telo.JsonSchema
-                      schema:
-                        type: object
-                        required: [file]
-                        properties:
-                          file: { title: Contract, x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
-                    fields:
-                      - { kind: Ui.FileField, property: file, display: dropzone, mediaTypes: [application/pdf], maxBytes: 52428800 }
-                    onSubmit:
-                      mutation:
-                        kind: Ui.Mutation
-                        inputModel:
-                          kind: Telo.JsonSchema
-                          schema:
-                            type: object
-                            required: [file]
-                            properties:
-                              file: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
-                        outputModel:
-                          kind: Telo.JsonSchema
-                          schema: { type: object, required: [id], properties: { id: { type: string } } }
-                        url: /api/documents
-                      inputs: { file: !cel "values.file" }
-                    onSuccess:
-                      - { kind: Ui.Navigate, href: { path: /review, queryParams: { doc: !cel "result.id" } } }
-                - type: composite
+                - kind: Ui.Form
+                  model:
+                    kind: Telo.JsonSchema
+                    schema:
+                      type: object
+                      required: [file]
+                      properties:
+                        file: { title: Contract, x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
+                  fields:
+                    - { kind: Ui.FileField, property: file, display: dropzone, mediaTypes: [application/pdf], maxBytes: 52428800 }
+                  onSubmit:
+                    mutation:
+                      kind: Ui.Mutation
+                      inputModel:
+                        kind: Telo.JsonSchema
+                        schema:
+                          type: object
+                          required: [file]
+                          properties:
+                            file: { x-telo-type: { name: Telo.Stream, of: Telo.Bytes } }
+                      outputModel:
+                        kind: Telo.JsonSchema
+                        schema: { type: object, required: [id], properties: { id: { type: string } } }
+                      url: /api/documents
+                    inputs: { file: !cel "values.file" }
+                  onSuccess:
+                    - { kind: Ui.Navigate, href: { path: /review, queryParams: { doc: !cel "result.id" } } }
+                - kind: Ui.Placement
                   fill: true
-                  ref:
+                  element:
                     kind: Ui.Component
                     component: !ref SdkPdf.editor
                     props:
@@ -361,9 +357,9 @@ mounts:
           path: "/documents/{id}"
           title: Contract
           children:
-            - type: composite
+            - kind: Ui.Placement
               fill: true
-              ref:
+              element:
                 kind: Ui.Component
                 component: !ref SdkPdf.editor
                 props:
@@ -650,121 +646,107 @@ mounts:
           title: Tasks
           query: { project: { type: string } }
           children:
-            - type: composite
-              ref:
-                kind: Ui.Form
-                model: !ref TaskDraft
-                fields: [title, projectCode]
-                onSubmit:
-                  mutation:
-                    kind: Ui.Mutation
-                    inputModel: !ref TaskDraft
-                    outputModel: !ref Task
-                    url: /api/tasks
-                  inputs: { title: !cel "values.title", projectCode: !cel "values.projectCode" }
-                  result:
-                    type: composite
-                    ref:
-                      kind: Ui.Component
-                      component: !ref Desk.priorityMeter
-                      props:
-                        priority: !cel "result.priority"
-                        status: !interpolate "${{ input.title }} added"
-                        project: !cel "values.projectCode"
-            - type: tabs
+            - kind: Ui.Form
+              model: !ref TaskDraft
+              fields: [title, projectCode]
+              onSubmit:
+                mutation:
+                  kind: Ui.Mutation
+                  inputModel: !ref TaskDraft
+                  outputModel: !ref Task
+                  url: /api/tasks
+                inputs: { title: !cel "values.title", projectCode: !cel "values.projectCode" }
+                result:
+                  kind: Ui.Component
+                  component: !ref Desk.priorityMeter
+                  props:
+                    priority: !cel "result.priority"
+                    status: !interpolate "${{ input.title }} added"
+                    project: !cel "values.projectCode"
+            - kind: Ui.Tabs
               tabs:
                 - text: Table
                   children:
-                    - type: composite
-                      ref:
-                        kind: Ui.Listing
-                        source: !ref tasksSource
-                        model: !ref Task
-                        edit:
-                          to:
-                            kind: Ui.Navigate
-                            href:
-                              path: "/tasks/{id}"
-                              pathParams: { id: !cel "row.id" }
-                              queryParams: { project: !cel "row.projectCode" }
-                        layout:
-                          kind: Ui.TableLayout
-                          columns:
-                            - kind: Ui.ValueColumn
-                              header: Task
-                              value: !cel "row.title"
-                              to:
-                                kind: Ui.Navigate
-                                href:
-                                  path: "/tasks/{id}"
-                                  pathParams: { id: !cel "row.id" }
-                                  queryParams: { project: !cel "has(query.project) ? query.project : null" }
-                            - kind: Ui.ComponentColumn
-                              header: Priority
-                              cell:
-                                kind: Ui.Component
-                                component: !ref Desk.priorityMeter
-                                props:
-                                  priority: !cel "row.priority"
-                                  status: !cel "row.status"
-                                  project: !cel "has(query.project) ? query.project : ''"
+                    - kind: Ui.Listing
+                      source: !ref tasksSource
+                      model: !ref Task
+                      edit:
+                        to:
+                          kind: Ui.Navigate
+                          href:
+                            path: "/tasks/{id}"
+                            pathParams: { id: !cel "row.id" }
+                            queryParams: { project: !cel "row.projectCode" }
+                      layout:
+                        kind: Ui.TableLayout
+                        columns:
+                          - kind: Ui.ValueColumn
+                            header: Task
+                            value: !cel "row.title"
+                            to:
+                              kind: Ui.Navigate
+                              href:
+                                path: "/tasks/{id}"
+                                pathParams: { id: !cel "row.id" }
+                                queryParams: { project: !cel "has(query.project) ? query.project : null" }
+                          - kind: Ui.ComponentColumn
+                            header: Priority
+                            cell:
+                              kind: Ui.Component
+                              component: !ref Desk.priorityMeter
+                              props:
+                                priority: !cel "row.priority"
+                                status: !cel "row.status"
+                                project: !cel "has(query.project) ? query.project : ''"
                 - text: Cards
                   children:
-                    - { type: composite, ref: !ref projectFilter }
-                    - type: query
+                    - !ref projectFilter
+                    - kind: Ui.QueryView
                       query:
                         kind: Ui.Query
                         form: !ref projectFilter
                         model: { kind: Telo.JsonSchema, schema: { type: object } }
                         url: { path: /api/tasks, queryParams: { projectCode: !cel "form.project" } }
                       content:
-                        - type: composite
-                          ref:
-                            kind: Ui.Component
-                            component: !ref Desk.priorityMeter
-                            props: { priority: 3, status: !interpolate "Showing ${{ form.project }}", project: !cel "form.project" }
-                    - type: composite
-                      ref:
-                        kind: Ui.Listing
-                        source: !ref tasksSource
-                        model: !ref Task
-                        layout:
-                          kind: Ui.ComponentLayout
-                          component: !ref Desk.taskCards
-                          props:
-                            list:
-                              path: /api/tasks
-                              queryParams: { projectCode: !cel "has(query.project) ? query.project : null" }
-                            detail: { path: "/api/tasks/{id}", pathParams: { id: !cel "row.id" } }
+                        - kind: Ui.Component
+                          component: !ref Desk.priorityMeter
+                          props: { priority: 3, status: !interpolate "Showing ${{ form.project }}", project: !cel "form.project" }
+                    - kind: Ui.Listing
+                      source: !ref tasksSource
+                      model: !ref Task
+                      layout:
+                        kind: Ui.ComponentLayout
+                        component: !ref Desk.taskCards
+                        props:
+                          list:
+                            path: /api/tasks
+                            queryParams: { projectCode: !cel "has(query.project) ? query.project : null" }
+                          detail: { path: "/api/tasks/{id}", pathParams: { id: !cel "row.id" } }
         - kind: Ui.Page
           path: "/tasks/{id}"
           title: Task
           query: { project: { type: string } }
           children:
-            - type: tabs
+            - kind: Ui.Tabs
               tabs:
                 - text: Note
                   children:
-                    - type: composite
-                      ref:
-                        kind: Ui.Component
-                        component: !ref Desk.taskDesk
-                        props:
-                          task: { path: "/api/tasks/{id}", pathParams: { id: !cel "params.id" } }
-                          project: !cel "has(query.project) ? query.project : ''"
+                    - kind: Ui.Component
+                      component: !ref Desk.taskDesk
+                      props:
+                        task: { path: "/api/tasks/{id}", pathParams: { id: !cel "params.id" } }
+                        project: !cel "has(query.project) ? query.project : ''"
                 - text: Priority
                   children:
-                    - type: query
+                    - kind: Ui.QueryView
                       query:
                         kind: Ui.Query
                         model: !ref Task
                         url: { path: "/api/tasks/{id}", pathParams: { id: !cel "params.id" } }
                       content:
-                        - type: composite
-                          ref:
-                            kind: Ui.Component
-                            component: !ref Desk.priorityMeter
-                            props: { priority: !cel "data.priority", status: !cel "data.status" }
+                        - kind: Ui.Component
+                          component: !ref Desk.priorityMeter
+                          props: { priority: !cel "data.priority", status: !cel "data.status" }
 ```
 
 The library `./desk` declares the three components; a prop declared `Ui.RequestTarget` arrives resolved, the card layout's `list` once and its `detail` per record:
@@ -979,122 +961,108 @@ mounts:
           title: Tasks
           query: { project: { type: string } }
           children:
-            - type: composite
-              ref:
-                kind: Ui.Form
-                model: !ref TaskDraft
-                fields: [title, projectCode]
-                onSubmit:
-                  mutation:
-                    kind: Ui.Mutation
-                    inputModel: !ref TaskDraft
-                    outputModel: !ref Task
-                    url: /api/tasks
-                  inputs: { title: !cel "values.title", projectCode: !cel "values.projectCode" }
-                  result:
-                    type: composite
-                    ref:
-                      kind: Ui.Component
-                      component: !ref Desk.priorityMeter
-                      props:
-                        priority: !cel "result.priority"
-                        status: !interpolate "${{ input.title }} added"
-                        project: !cel "values.projectCode"
-            - type: tabs
+            - kind: Ui.Form
+              model: !ref TaskDraft
+              fields: [title, projectCode]
+              onSubmit:
+                mutation:
+                  kind: Ui.Mutation
+                  inputModel: !ref TaskDraft
+                  outputModel: !ref Task
+                  url: /api/tasks
+                inputs: { title: !cel "values.title", projectCode: !cel "values.projectCode" }
+                result:
+                  kind: Ui.Component
+                  component: !ref Desk.priorityMeter
+                  props:
+                    priority: !cel "result.priority"
+                    status: !interpolate "${{ input.title }} added"
+                    project: !cel "values.projectCode"
+            - kind: Ui.Tabs
               tabs:
                 - text: Table
                   children:
-                    - type: composite
-                      ref:
-                        kind: Ui.Listing
-                        source: !ref tasksSource
-                        model: !ref Task
-                        edit:
-                          to:
-                            kind: Ui.Navigate
-                            href:
-                              path: "/tasks/{id}"
-                              pathParams: { id: !cel "row.id" }
-                              queryParams: { project: !cel "row.projectCode" }
-                        layout:
-                          kind: Ui.TableLayout
-                          columns:
-                            - kind: Ui.ValueColumn
-                              header: Task
-                              value: !cel "row.title"
-                              to:
-                                kind: Ui.Navigate
-                                href:
-                                  path: "/tasks/{id}"
-                                  pathParams: { id: !cel "row.id" }
-                                  queryParams: { project: !cel "has(query.project) ? query.project : null" }
-                            - kind: Ui.ComponentColumn
-                              header: Priority
-                              cell:
-                                kind: Ui.Component
-                                component: !ref Desk.priorityMeter
-                                model: !ref Task
-                                props:
-                                  priority: !cel "row.priority"
-                                  status: !cel "row.status"
-                                  project: !cel "has(query.project) ? query.project : ''"
+                    - kind: Ui.Listing
+                      source: !ref tasksSource
+                      model: !ref Task
+                      edit:
+                        to:
+                          kind: Ui.Navigate
+                          href:
+                            path: "/tasks/{id}"
+                            pathParams: { id: !cel "row.id" }
+                            queryParams: { project: !cel "row.projectCode" }
+                      layout:
+                        kind: Ui.TableLayout
+                        columns:
+                          - kind: Ui.ValueColumn
+                            header: Task
+                            value: !cel "row.title"
+                            to:
+                              kind: Ui.Navigate
+                              href:
+                                path: "/tasks/{id}"
+                                pathParams: { id: !cel "row.id" }
+                                queryParams: { project: !cel "has(query.project) ? query.project : null" }
+                          - kind: Ui.ComponentColumn
+                            header: Priority
+                            cell:
+                              kind: Ui.Component
+                              component: !ref Desk.priorityMeter
+                              model: !ref Task
+                              props:
+                                priority: !cel "row.priority"
+                                status: !cel "row.status"
+                                project: !cel "has(query.project) ? query.project : ''"
                 - text: Cards
                   children:
-                    - { type: composite, ref: !ref projectFilter }
-                    - type: query
+                    - !ref projectFilter
+                    - kind: Ui.QueryView
                       query:
                         kind: Ui.Query
                         form: !ref projectFilter
                         model: { kind: Telo.JsonSchema, schema: { type: object } }
                         url: { path: /api/tasks, queryParams: { projectCode: !cel "form.project" } }
                       content:
-                        - type: composite
-                          ref:
-                            kind: Ui.Component
-                            component: !ref Desk.priorityMeter
-                            props: { priority: 3, status: !interpolate "Showing ${{ form.project }}", project: !cel "form.project" }
-                    - type: composite
-                      ref:
-                        kind: Ui.Listing
-                        source: !ref tasksSource
-                        model: !ref Task
-                        layout:
-                          kind: Ui.ComponentLayout
-                          component: !ref Desk.taskCards
-                          props:
-                            list:
-                              path: /api/tasks
-                              queryParams: { projectCode: !cel "has(query.project) ? query.project : null" }
-                            detail: { path: "/api/tasks/{id}", pathParams: { id: !cel "row.id" } }
+                        - kind: Ui.Component
+                          component: !ref Desk.priorityMeter
+                          props: { priority: 3, status: !interpolate "Showing ${{ form.project }}", project: !cel "form.project" }
+                    - kind: Ui.Listing
+                      source: !ref tasksSource
+                      model: !ref Task
+                      layout:
+                        kind: Ui.ComponentLayout
+                        component: !ref Desk.taskCards
+                        props:
+                          list:
+                            path: /api/tasks
+                            queryParams: { projectCode: !cel "has(query.project) ? query.project : null" }
+                          detail: { path: "/api/tasks/{id}", pathParams: { id: !cel "row.id" } }
         - kind: Ui.Page
           path: "/tasks/{id}"
           title: Task
           query: { project: { type: string } }
           children:
-            - type: tabs
+            - kind: Ui.Tabs
               tabs:
                 - text: Note
                   children:
-                    - type: composite
-                      ref:
-                        kind: Ui.Component
-                        component: !ref Desk.taskDesk
-                        props:
-                          task: { path: "/api/tasks/{id}", pathParams: { id: !cel "params.id" } }
-                          project: !cel "has(query.project) ? query.project : ''"
+                    - kind: Ui.Component
+                      component: !ref Desk.taskDesk
+                      props:
+                        task: { path: "/api/tasks/{id}", pathParams: { id: !cel "params.id" } }
+                        project: !cel "has(query.project) ? query.project : ''"
                 - text: Priority
                   children:
-                    - type: query
+                    - kind: Ui.QueryView
                       query:
                         kind: Ui.Query
                         model: !ref Task
                         url: { path: "/api/tasks/{id}", pathParams: { id: !cel "params.id" } }
                       content:
-                        - type: composite
-                          ref:
-                            kind: Ui.Component
-                            component: !ref Desk.priorityMeter
-                            props: { priority: !cel "data.priority", status: !cel "data.status" }
+                        - kind: Ui.Component
+                          component: !ref Desk.priorityMeter
+                          props: { priority: !cel "data.priority", status: !cel "data.status" }
 ```
 
 ```console

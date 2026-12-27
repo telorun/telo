@@ -24,18 +24,20 @@
  *
  * Browser-safe.
  */
+import type { ResourceManifest } from "@telorun/sdk";
 import { writtenAt, type WrittenAt } from "./diagnostic-identity.js";
 import { relocatePath } from "./choice-expansion.js";
-import type { ChoiceDecider, PlaceMap, PlaceMapping, ViewBody } from "./conditioned-expansion.js";
+import type { ChoiceDecider, PlaceMap, PlaceMapping } from "./conditioned-expansion.js";
 import type { TemplateVariantOf } from "./key-parts.js";
 import { quotedPlacesOf, relocatedRendering, reportedAtHolder, rerootedQuotes, type QuotedPlace } from "./quoted-place.js";
 import { syntheticOrigins } from "./rewrite-synthetic-origins.js";
 import { isScopeMemberDeclaration } from "./scope-members.js";
-import { formatPath, forwardPointOf, type ForwardedEntry, type TemplateForwardViews } from "./template-forward.js";
+import { ownCheckAlone, readsThroughCalls } from "./own-check-finding.js";
+import { formatPath, forwardPointOf, type ForwardedEntry, type TemplateForwardViews, type WrittenInBody } from "./template-forward.js";
 import { entryLabel } from "./declaration-label.js";
+import { isGeneratedDeclaration, isNamedInline } from "./generated-name.js";
 import type { FormPlace } from "./validate-reference-forms.js";
 import type { AnalysisDiagnostic } from "./types.js";
-import type { ViewBinding } from "./view-binding.js";
 import { isAtWrittenPlace, withoutWrittenMark } from "./declared-place.js";
 import { kindScopeOf, printWrittenKind, printedKindOf } from "./kind-spelling.js";
 
@@ -47,15 +49,10 @@ export const PROVENANCE: unique symbol = Symbol("telo.analyzer.provenance");
 
 /** A place a view's body wrote, a finding at which is reported at the consumer. */
 export interface BodyEntryPlace {
-  /** The definition whose body holds the entry, as written. */
-  readonly writtenBy: ViewBody["writtenBy"];
-  readonly entry: string;
-  /** The finding's place in the entry. */
-  readonly path: string;
+  /** The body, and where in it, whose own check reports the same. */
+  readonly found: WrittenInBody;
   /** The consumer's expansion refused a choice or a repeat of the body. */
   readonly incomplete: boolean;
-  /** What the view's consumer gives the definition's own dimensions. */
-  readonly binding?: ViewBinding;
 }
 
 /** A refusal a finding carries: what it covers holds only where it does not. */
@@ -91,6 +88,20 @@ export function aboutDeclaration(d: AnalysisDiagnostic, key: string): AnalysisDi
 /** The key `d` names its declaration by, when it names one. */
 export function declarationKeyOf(d: AnalysisDiagnostic): string | undefined {
   return (d as { [ABOUT]?: string })[ABOUT];
+}
+
+/** The manifest a raw finding was found at, for an index telling apart two
+ *  declarations of one kind and name. Stripped by placement. */
+const FOUND_AT: unique symbol = Symbol("telo.analyzer.found-at");
+
+/** `d`, found at `manifest`. */
+export function foundAt(d: AnalysisDiagnostic, manifest: ResourceManifest): AnalysisDiagnostic {
+  return { ...d, [FOUND_AT]: manifest } as AnalysisDiagnostic;
+}
+
+/** The manifest `d` was found at, when it names one. */
+export function manifestFoundAt(d: AnalysisDiagnostic): ResourceManifest | undefined {
+  return (d as { [FOUND_AT]?: ResourceManifest })[FOUND_AT];
 }
 
 /** Where a declaration written inside another stands: the declaration of the
@@ -205,8 +216,9 @@ export class Placement {
     if (world.expansion) tracked = mapped(tracked, (list) => relocatedRendering(list, (each) => world.expansion!(each, read)));
     if (world.writtenViews) tracked = throughViews(world.writtenViews, tracked, read);
     return tracked.map(({ diagnostic, provenance }) => {
-      const out = { ...diagnostic, [PROVENANCE]: provenance } as AnalysisDiagnostic & { [ABOUT]?: string };
+      const out = { ...diagnostic, [PROVENANCE]: provenance } as AnalysisDiagnostic & { [ABOUT]?: string; [FOUND_AT]?: ResourceManifest };
       if (ABOUT in out) delete out[ABOUT];
+      if (FOUND_AT in out) delete out[FOUND_AT];
       return out;
     });
   }
@@ -324,19 +336,14 @@ function throughViews(views: ViewPlacing, tracked: Tracked[], read: ChoiceDecide
       continue;
     }
     if (entry.body.noPlace.has(path)) continue;
+    const { writer, incomplete } = entry.body;
+    const written = writer.at(path);
+    // What the definition writing it reports there itself.
+    const asWritten = written.byPlace || readsThroughCalls(d);
+    const finding = bodyFinding(d, entry);
     atBody.push({
-      diagnostic: bodyFinding(d, entry),
-      provenance: {
-        ...each.provenance,
-        moved: true,
-        bodyEntry: {
-          writtenBy: entry.body.writtenBy,
-          entry: entry.entryName,
-          path,
-          incomplete: entry.body.incomplete,
-          ...(entry.body.binding ? { binding: entry.body.binding } : {}),
-        },
-      },
+      diagnostic: written.dependency && asWritten ? ownCheckAlone(finding) : finding,
+      provenance: { ...each.provenance, moved: true, bodyEntry: { found: asWritten ? written : writer.here(path), incomplete } },
     });
   }
   const relocated = relocatedRendering(
@@ -430,6 +437,8 @@ function bodyFinding(d: AnalysisDiagnostic, entry: ForwardedEntry): AnalysisDiag
   const root = entry.root;
   const reported =
     (isScopeMemberDeclaration(root) ? undefined : entry.reportedAs) ?? { kind: root.kind, name: root.metadata?.name as string };
+  // An inline consumer is named by its holder in the end, so its kind is said here.
+  const isInline = isGeneratedDeclaration(root) || isNamedInline(root);
   const path = pathOf(d);
   const text = d.message.startsWith(`${viewLabel}: `) ? d.message.slice(viewLabel.length + 2) : d.message;
   // A quoted place names the view's own position, which is no place of the consumer's.
@@ -438,7 +447,7 @@ function bodyFinding(d: AnalysisDiagnostic, entry: ForwardedEntry): AnalysisDiag
   return {
     ...d,
     message:
-      `${printWrittenKind(reported.kind, kindScopeOf(root))}/${reported.name}: \`${entry.body.holderKind === reported.kind ? entry.body.holderKind : printWrittenKind(entry.body.holderKind, kindScopeOf(root))}\` body entry \`${entry.entryName}\`` +
+      `${printWrittenKind(reported.kind, kindScopeOf(root))}/${reported.name}: \`${entry.body.holderKind === reported.kind && !isInline ? entry.body.holderKind : printWrittenKind(entry.body.holderKind, kindScopeOf(root))}\` body entry \`${entry.entryName}\`` +
       `${path ? `, field \`${path}\`` : ""}: ${withoutViewNames(text.split(viewLabel).join(viewEntry), entry)}`,
     data: {
       ...data,

@@ -1,0 +1,43 @@
+kind: Telo.Library
+metadata: { name: Shelf }
+lang: en
+exports: { kinds: [Page, Element, Label, Box], resources: [Node] }
+migrations:
+  SHELF_PLACED_IS_BOX:
+    reason: A placed node holds its element in a box.
+    rules:
+      - rewrite: Self.Node
+        match: { type: object, required: [type, ref], properties: { kind: false, type: { const: placed } } }
+        remove: [/type]
+        move: { /ref: /element }
+        set: { kind: Self.Box }
+---
+kind: Telo.JsonSchema
+metadata: { name: Node }
+schema: { x-telo-ref: { kind: Self.Element, use: dependency } }
+---
+kind: Telo.Abstract
+metadata: { name: Element }
+extends: Telo.Operation
+---
+kind: Telo.Definition
+metadata: { name: Label }
+extends: Self.Element
+controllers: [pkg:npm/acme@1.0.0]
+schema: { type: object, additionalProperties: false, properties: { text: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Box }
+extends: Self.Element
+controllers: [pkg:npm/acme@1.0.0]
+schema: { type: object, additionalProperties: false, properties: { element: { $ref: "telo://Self/Node" } } }
+---
+kind: Telo.Definition
+metadata: { name: Page }
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    children: { type: array, items: { $ref: "telo://Self/Node" } }

@@ -56,7 +56,7 @@ router:
       path: /
       title: Reports
       children:
-        - { type: text, text: Monthly reports, style: heading }
+        - { kind: Ui.Text, text: Monthly reports, style: heading }
 ---
 kind: Http.Server
 metadata: { name: server }

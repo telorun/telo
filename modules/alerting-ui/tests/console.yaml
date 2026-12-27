@@ -25,7 +25,7 @@ metadata: { name: alertsPage }
 path: /alerts
 title: Alerts
 children:
-  - { type: composite, ref: !ref console }
+  - !ref console
 ---
 kind: Telo.Sequence
 metadata: { name: main }

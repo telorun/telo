@@ -79,4 +79,4 @@ metadata: { name: search }
 source: !ref tasksSource
 fields:
   - { property: text, operator: contains }
-content: { type: composite, ref: !ref admin }
+content: !ref admin

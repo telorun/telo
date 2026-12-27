@@ -515,15 +515,13 @@ router:
   layout:
     kind: Ui.PageLayout
     header:
-      - type: pane
-        ref:
-          kind: Ui.Navbar
-          title: Semantic search
-          navigation:
-            items:
-              - { type: page, page: !ref askPage }
-              - { type: page, page: !ref searchPage }
-              - { type: page, page: !ref documentsPage }
+      - kind: Ui.Navbar
+        title: Semantic search
+        navigation:
+          items:
+            - { kind: Ui.NavigationPage, page: !ref askPage }
+            - { kind: Ui.NavigationPage, page: !ref searchPage }
+            - { kind: Ui.NavigationPage, page: !ref documentsPage }
   pages:
     - kind: Ui.Page
       metadata: { name: askPage }
@@ -531,87 +529,81 @@ router:
       width: contained
       title: Ask
       children:
-        - { type: text, text: "Ask your documents", style: title }
-        - { type: text, text: "Answered only from the passages retrieved for the question.", style: muted }
-        - type: composite
-          ref:
-            kind: Ui.Form
-            model: !ref Question
-            onSubmit:
-              mutation:
-                kind: Ui.Mutation
-                inputModel: !ref Question
-                outputModel: !ref Answer
-                url: /api/ask
-              inputs: { q: !cel "values.q" }
-              label: Ask
-              result:
-                type: stack
-                children:
-                  - type: list
-                    rows: !cel "result.reply"
-                    columns:
-                      - value: !cel "row.answer"
-                  - type: list
-                    heading: Sources
-                    rows: !cel "result.sources"
-                    columns:
-                      - value: !cel "row.title"
-                      - value: !cel "row.score"
+        - { kind: Ui.Text, text: "Ask your documents", style: title }
+        - { kind: Ui.Text, text: "Answered only from the passages retrieved for the question.", style: muted }
+        - kind: Ui.Form
+          model: !ref Question
+          onSubmit:
+            mutation:
+              kind: Ui.Mutation
+              inputModel: !ref Question
+              outputModel: !ref Answer
+              url: /api/ask
+            inputs: { q: !cel "values.q" }
+            label: Ask
+            result:
+              kind: Ui.Stack
+              children:
+                - kind: Ui.List
+                  rows: !cel "result.reply"
+                  columns:
+                    - content: { kind: Ui.Value, value: !cel "row.answer" }
+                - kind: Ui.List
+                  heading: Sources
+                  rows: !cel "result.sources"
+                  columns:
+                    - content: { kind: Ui.Value, value: !cel "row.title" }
+                    - content: { kind: Ui.Value, value: !cel "row.score" }
     - kind: Ui.Page
       metadata: { name: searchPage }
       path: /search
       width: contained
       title: Search
       children:
-        - { type: text, text: "Search by meaning", style: title }
-        - { type: text, text: "The passages nearest to a query, with their scores — retrieval on its own.", style: muted }
-        - type: composite
-          ref:
-            kind: Ui.Form
-            model: !ref Question
-            onSubmit:
-              mutation:
-                kind: Ui.Mutation
-                inputModel: !ref Question
-                outputModel: !ref Matches
-                url: /api/search
-              inputs: { q: !cel "values.q" }
-              label: Search
-              result:
-                type: list
-                rows: !cel "result.matches"
-                columns:
-                  - value: !cel "row.title"
-                  - value: !cel "row.id"
-                  - value: !cel "row.score"
+        - { kind: Ui.Text, text: "Search by meaning", style: title }
+        - { kind: Ui.Text, text: "The passages nearest to a query, with their scores — retrieval on its own.", style: muted }
+        - kind: Ui.Form
+          model: !ref Question
+          onSubmit:
+            mutation:
+              kind: Ui.Mutation
+              inputModel: !ref Question
+              outputModel: !ref Matches
+              url: /api/search
+            inputs: { q: !cel "values.q" }
+            label: Search
+            result:
+              kind: Ui.List
+              rows: !cel "result.matches"
+              columns:
+                - content: { kind: Ui.Value, value: !cel "row.title" }
+                - content: { kind: Ui.Value, value: !cel "row.id" }
+                - content: { kind: Ui.Value, value: !cel "row.score" }
     - kind: Ui.Page
       metadata: { name: documentsPage }
       path: /documents
       width: contained
       title: Add a document
       children:
-        - { type: text, text: "Add a document", style: title }
-        - { type: text, text: "Indexed at once; adding one under a title already used replaces it.", style: muted }
-        - type: composite
-          ref:
-            kind: Ui.Form
-            model: !ref Document
-            # The form shows these two only; the id is left for the API to derive.
-            fields: [title, text]
-            onSubmit:
-              mutation:
-                kind: Ui.Mutation
-                inputModel: !ref Document
-                outputModel: !ref Indexed
-                url: /api/documents
-              inputs: { title: !cel "values.title", text: !cel "values.text" }
-              label: Index
-              result:
-                type: list
-                rows: !cel "result.indexed"
-                columns:
-                  - value: !cel "row.id"
+        - { kind: Ui.Text, text: "Add a document", style: title }
+        - { kind: Ui.Text, text: "Indexed at once; adding one under a title already used replaces it.", style: muted }
+        - kind: Ui.Form
+          model: !ref Document
+          # The form shows these two only; the id is left for the API to derive.
+          fields: [title, text]
+          onSubmit:
+            mutation:
+              kind: Ui.Mutation
+              inputModel: !ref Document
+              outputModel: !ref Indexed
+              url: /api/documents
+            inputs: { title: !cel "values.title", text: !cel "values.text" }
+            label: Index
+            result:
+              kind: Ui.List
+              rows: !cel "result.indexed"
+              columns:
+                - content: { kind: Ui.Value, value: !cel "row.id" }
 ---
 kind: Http.Server
 metadata: { name: server }

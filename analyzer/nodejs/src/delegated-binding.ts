@@ -30,8 +30,10 @@ import { isCompiledValue } from "@telorun/sdk";
 import { CEL_ENGINE, interpolateEngine, isTaggedSentinel, literalFragments, readInterpolationHoles } from "@telorun/templating";
 import type { AccessorTag } from "./accessor-binding.js";
 import { parseCelSource } from "./cel-environment.js";
-import { KERNEL_ROOTS, unsuppliedFunctionReason, type CelEnvironmentShape } from "./cel-environment-document.js";
-import { delegatedBindingNamesAt, delegatedFieldAt, type CelEvalSites, type DelegatedSite } from "./eval-paths.js";
+import { KERNEL_ROOTS } from "./kernel-roots.js";
+import { unsuppliedFunctionReason, type CelEnvironmentShape } from "./cel-environment-document.js";
+import { admitsRoot, type RootsInScope } from "./context-undeclared-roots.js";
+import { delegatedFieldAt, delegatedRootsAt, type CelEvalSites, type DelegatedSite } from "./eval-paths.js";
 import { setOwnProperty } from "./own-property.js";
 
 /** Where an expression was written, the same on every host: the module's own
@@ -61,8 +63,8 @@ export interface DelegatedField {
   /** The segments reaching `path` from the resource root. */
   readonly keys: (string | number)[];
   readonly value: unknown;
-  /** The names the field's regions put in scope there. */
-  readonly bindings: readonly string[];
+  /** The roots the field's regions put in scope there. */
+  readonly roots: RootsInScope;
 }
 
 /** Why an expression of a delegated field cannot be handed on, at its path. */
@@ -147,7 +149,7 @@ export function delegatedFields(resource: Record<string, unknown>, sites: CelEva
     if (path !== "") {
       const site = delegatedFieldAt(sites, path);
       if (site) {
-        if (node !== undefined) out.push({ site, path, keys, value: node, bindings: delegatedBindingNamesAt(sites, path) });
+        if (node !== undefined) out.push({ site, path, keys, value: node, roots: delegatedRootsAt(sites, path) });
         return;
       }
     }
@@ -195,7 +197,7 @@ export function delegatedProblems(
   for (const { path, tag, leaf } of expressionsIn(field, writing.resolvedEarlier ?? (() => false))) {
     const loops = writtenLoops(writing, leaf);
     const inScope = new Set(
-      [...Object.keys(environment.context), ...field.bindings, ...loops.map(([name]) => name)].filter((name) => !KERNEL_ROOTS.includes(name)),
+      [...Object.keys(environment.context), ...field.roots.names, ...loops.map(([name]) => name)].filter((name) => !KERNEL_ROOTS.includes(name)),
     );
     const at = `'${path}: !${tag.engine} "${tag.source}"'`;
     const report = (code: DelegatedProblem["code"], message: string): void => {
@@ -207,11 +209,12 @@ export function delegatedProblems(
       continue;
     }
     for (const root of rootReferences(tree)) {
-      if (root === "variables" || inScope.has(root)) continue;
+      if (root === "variables" || inScope.has(root) || admitsRoot(field.roots, root, "delegated")) continue;
       report(
         "CEL_UNKNOWN_IDENTIFIER",
         `reads '${root}', which is not in scope: the expression is delegated to '${environment.name}', which evaluates it ` +
-          `over ${[...inScope].sort().map((name) => `'${name}'`).join(", ") || "nothing"} and the module's variables.`,
+          `over ${[...inScope].sort().map((name) => `'${name}'`).join(", ") || "nothing"} and the module's variables` +
+          `${field.roots.inherits ? ", and every root bound where the resource is placed" : ""}.`,
       );
     }
     const substituted = writing.variables

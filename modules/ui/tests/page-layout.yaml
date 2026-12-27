@@ -16,55 +16,51 @@ kind: Ui.Page
 metadata: { name: home }
 path: /
 title: Home
-children: [{ type: text, text: Home, style: title }]
+children: [{ kind: Ui.Text, text: Home, style: title }]
 ---
 kind: Ui.Page
 metadata: { name: reports }
 path: /reports
 title: Reports
-children: [{ type: text, text: Reports, style: title }]
+children: [{ kind: Ui.Text, text: Reports, style: title }]
 ---
 kind: Ui.Page
 metadata: { name: signIn }
 path: /sign-in
 title: Sign in
-children: [{ type: text, text: Sign in, style: title }]
+children: [{ kind: Ui.Text, text: Sign in, style: title }]
 ---
 kind: Ui.PageLayout
 metadata: { name: layout }
 width: contained
 header:
-  - type: pane
-    ref:
-      kind: Ui.Navbar
-      title: Acme
-      navigation:
-        items:
-          - { type: page, page: !ref home }
-          - { type: page, page: !ref reports, when: !cel "'x-role' in request.headers" }
-      end:
-        - { type: link, text: Sign in, to: { kind: Ui.Navigate, href: { path: !ref signIn } } }
+  - kind: Ui.Navbar
+    title: Acme
+    navigation:
+      items:
+        - { kind: Ui.NavigationPage, page: !ref home }
+        - { kind: Ui.NavigationPage, page: !ref reports, when: !cel "'x-role' in request.headers" }
+    end:
+      - { kind: Ui.Link, text: Sign in, to: { kind: Ui.Navigate, href: { path: !ref signIn } } }
 aside:
   label: Shortcuts
   collapse: { state: { key: shortcuts, store: { kind: Ui.LocalStore } } }
   content:
-    type: pane
-    ref:
-      kind: Ui.NavigationColumn
-      state: { key: shortcuts, store: { kind: Ui.LocalStore } }
-      navigation:
-        items:
-          - type: link
-            text: Status
-            to: { kind: Ui.Navigate, href: "https://status.acme.test" }
-            icon: { kind: Ui.FileIcon, file: !module-path ./__fixtures__/chat-icons/mark.svg }
-          - type: group
-            text: Account
-            items:
-              - { type: page, page: !ref signIn, text: Switch account }
-              - { type: link, text: Staff handbook, to: { kind: Ui.Navigate, href: "https://handbook.acme.test" }, when: !cel "'x-role' in request.headers" }
+    kind: Ui.NavigationColumn
+    state: { key: shortcuts, store: { kind: Ui.LocalStore } }
+    navigation:
+      items:
+        - kind: Ui.NavigationLink
+          text: Status
+          to: { kind: Ui.Navigate, href: "https://status.acme.test" }
+          icon: { kind: Ui.FileIcon, file: !module-path ./__fixtures__/chat-icons/mark.svg }
+        - kind: Ui.NavigationGroup
+          text: Account
+          items:
+            - { kind: Ui.NavigationPage, page: !ref signIn, text: Switch account }
+            - { kind: Ui.NavigationLink, text: Staff handbook, to: { kind: Ui.Navigate, href: "https://handbook.acme.test" }, when: !cel "'x-role' in request.headers" }
 footer:
-  - { type: text, text: Acme Corporation, style: muted }
+  - { kind: Ui.Text, text: Acme Corporation, style: muted }
 ---
 kind: Ui.PageLayout
 metadata: { name: bare }

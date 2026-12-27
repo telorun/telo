@@ -168,10 +168,50 @@ export function schemaAt(from: Shape, path: string[], reader: ShapeReader, at: s
   return current;
 }
 
+/** Whether a schema declares `member` among its properties, itself, through what it references or in any branch of its `allOf`. */
+export function declaresMember(schema: JsonSchema, member: string, reader: ShapeReader, at: string): boolean {
+  const seen = new Set<object>();
+  const declares = (node: unknown, document: JsonSchema): boolean =>
+    shapeOf(node, document, reader, at).some(({ schema: layer, root }) => {
+      if (isNode(layer.properties) && Object.hasOwn(layer.properties, member)) return true;
+      if (!Array.isArray(layer.allOf) || seen.has(layer.allOf)) return false;
+      seen.add(layer.allOf);
+      return layer.allOf.some((branch: unknown) => declares(branch, root));
+    });
+  return declares(schema, schema);
+}
+
 /** The shape of a list's elements, or `undefined` where it declares none. */
 export function itemsOf(list: Shape, reader: ShapeReader, at: string): Shape | undefined {
   const items = keywordOf(list, "items");
   return items && isNode(items.value) ? shapeOf(items.value, items.root, reader, `${at}.items`) : undefined;
+}
+
+const DOCUMENT = "Document";
+
+/** `node` as a schema of its own: the document its local references lead into
+ *  travels with it under `$defs`, the references led there. A shape named by its
+ *  canonical identity stays named. */
+function standalone(node: JsonSchema, document: JsonSchema): JsonSchema {
+  if (localReferences(node).size === 0) return node;
+  const led = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(led);
+    if (!isNode(value)) return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([keyword, member]) => [
+        keyword,
+        keyword === "$ref" && typeof member === "string" && member.startsWith("#") ? `#/$defs/${DOCUMENT}${member.slice(1)}` : DATA_KEYWORDS.has(keyword) ? member : led(member),
+      ]),
+    );
+  };
+  const { $id, $schema, ...held } = document;
+  return { ...(led(node) as JsonSchema), $defs: { [DOCUMENT]: led(held) } };
+}
+
+/** The schema of a list's elements on its own ({@link standalone}), or `undefined` where it declares none. */
+export function standaloneItems(list: Shape): JsonSchema | undefined {
+  const items = keywordOf(list, "items");
+  return items && isNode(items.value) ? standalone(items.value, items.root) : undefined;
 }
 
 /** What a shape says about a value, which decides how it is shown, as the wire's `Presentation`: a
@@ -282,12 +322,14 @@ export function closeSchema(node: JsonSchema, document: JsonSchema, ctx: Resourc
 const DATA_KEYWORDS = new Set(["enum", "const", "default", "examples"]);
 const ROOT_ENTRY = "Root";
 
-/** The local references a closed schema's node holds: a `$defs` entry, or `#` for the root itself. */
+/** The local references a schema's node holds: into its document, or `#` for the root itself. */
 function localReferences(node: unknown, found: Set<string> = new Set()): Set<string> {
   if (Array.isArray(node)) node.forEach((member) => localReferences(member, found));
   else if (isNode(node)) {
     for (const [keyword, value] of Object.entries(node)) {
-      if (keyword === "$ref" && typeof value === "string") found.add(value);
+      if (keyword === "$ref" && typeof value === "string") {
+        if (value.startsWith("#")) found.add(value);
+      }
       else if (!DATA_KEYWORDS.has(keyword)) localReferences(value, found);
     }
   }

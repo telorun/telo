@@ -127,6 +127,8 @@ export function expandForConfiguration(
 export interface ImportChoices {
   /** The `variables:` / `secrets:` entries and needs the choices read. */
   readonly inputNames: DimensionInputNames;
+  /** Whether the documents hold a choice at all. */
+  readonly holdsChoices: boolean;
   /** The documents as `inputs` decide every choice — the import's settled
    *  dimension inputs and the needs it bound, each read from what the load
    *  already resolved, never from the environment again. */
@@ -146,6 +148,7 @@ export function importChoices(
   const { choices, declarations } = choicesOf(manifests, registry, related);
   return {
     inputNames: dimensionInputNames(choices.dimensions),
+    holdsChoices: choices.sites.length > 0,
     expand: (inputs) =>
       choices.sites.length === 0
         ? declarations

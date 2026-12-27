@@ -8,7 +8,13 @@ metadata:
     accepted, one that does not is refused.
 imports: { Assert: ../../assert }
 targets:
+  - !ref accepted
   - !ref refused
+---
+kind: Assert.Manifest
+metadata: { name: accepted }
+source: ./__fixtures__/page-variables/accepted.yaml
+expect: { errors: [] }
 ---
 kind: Assert.Manifest
 metadata: { name: refused }

@@ -31,7 +31,7 @@ kind: Ui.Filters
 metadata: { name: twice }
 source: !ref tasks
 fields: ["*", "*"]
-content: { type: text, text: Tasks }
+content: { kind: Ui.Text, text: Tasks }
 ---
 kind: Ui.Filters
 metadata: { name: claimed }
@@ -41,4 +41,4 @@ fields:
   - "*"
 presets:
   - { label: Overdue, values: [{ property: dueOn, operator: lte, value: "2026-10-31" }] }
-content: { type: text, text: Tasks }
+content: { kind: Ui.Text, text: Tasks }

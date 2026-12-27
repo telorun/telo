@@ -1,0 +1,125 @@
+# The body of a kind reading `request` guarded: null or given where the kind
+# takes it, and never there where it does not.
+kind: Telo.Library
+metadata: { name: Bodies }
+imports: { Calls: ../kinds }
+exports: { kinds: [Takes, Once, Leaves, Omits, Beneath, Beside, Mapping, Giving, Within, Handed, Typed], resources: [shown, placed] }
+---
+kind: Telo.Definition
+metadata: { name: Takes }
+extends: Calls.Piece
+schema: { type: object }
+resources:
+  - { kind: Calls.Text, metadata: { name: root }, text: !cel "request == null ? '' : request.user" }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Once }
+extends: Calls.Once
+schema: { type: object }
+resources:
+  - { kind: Calls.Text, metadata: { name: root }, text: !cel "request == null ? '' : request.user" }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Leaves }
+extends: Calls.Piece
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
+schema: { type: object }
+resources:
+  - { kind: Calls.Text, metadata: { name: root }, text: !cel "request == null ? '' : request.user" }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Omits }
+extends: Calls.Piece
+schema: { type: object }
+resources:
+  - { kind: Calls.Text, metadata: { name: root }, text: !cel "request == null ? '' : request.user" }
+invoke: !ref root
+inputs: { roots: !cel "inputs.roots" }
+---
+# Everything beneath it too, inline, by reference and through another's slot.
+kind: Telo.Definition
+metadata: { name: Beneath }
+extends: Calls.Once
+schema: { type: object }
+resources:
+  - kind: Calls.Row
+    metadata: { name: root }
+    children:
+      - { kind: Calls.Row, children: [{ kind: Calls.Text, text: !cel "request == null ? '' : request.user" }] }
+      - !ref aside
+      - { kind: Calls.Card, children: [{ kind: Calls.Text, text: !cel "request == null ? '' : request.user" }] }
+  - { kind: Calls.Text, metadata: { name: aside }, text: !cel "request == null ? '' : request.user" }
+invoke: !ref root
+---
+# An entry the call does not reach reads it as an element nothing places does.
+kind: Telo.Definition
+metadata: { name: Beside }
+extends: Calls.Once
+schema: { type: object }
+resources:
+  - { kind: Calls.Text, metadata: { name: root }, text: drawn }
+  - { kind: Calls.Text, metadata: { name: aside }, text: !cel "request == null ? '' : request.user" }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Mapping }
+extends: Calls.Row
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
+schema: { type: object }
+inputs: {}
+base: { children: [{ kind: Calls.Text, text: !cel "request == null ? '' : request.user" }] }
+---
+# Takes none, and hands its entry one of its own.
+kind: Telo.Definition
+metadata: { name: Giving }
+extends: Calls.Piece
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
+schema: { type: object }
+resources:
+  - { kind: Calls.Text, metadata: { name: root }, text: !cel "request == null ? '' : request.user" }
+invoke: !ref root
+inputs: { request: { user: guest } }
+---
+# Beneath a kind whose own body or mapping leaves it out, however deep.
+kind: Telo.Definition
+metadata: { name: Within }
+extends: Calls.Piece
+schema: { type: object }
+resources:
+  - kind: Calls.Row
+    metadata: { name: root }
+    children:
+      - { kind: Calls.Omitting, child: { kind: Calls.Text, text: !cel "request == null ? '' : request.user" } }
+      - { kind: Calls.Nested, child: { kind: Calls.Text, text: !cel "request == null ? '' : request.user" } }
+      - { kind: Calls.Mapped, child: !ref aside }
+      - { kind: Calls.Boxed, child: { kind: Calls.Text, text: !cel "request == null ? '' : request.user" } }
+      - { kind: Calls.Asking, child: { kind: Calls.Text, text: !cel "request == null ? '' : request.user" } }
+  - { kind: Calls.Text, metadata: { name: aside }, text: !cel "request == null ? '' : request.user" }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Handed }
+extends: Calls.Row
+schema: { type: object }
+base: { children: [{ kind: Calls.Deep, child: { kind: Calls.Text, text: !cel "request == null ? '' : request.user" } }] }
+---
+# Written under no name, it stopped no importer before it was read this way.
+kind: Telo.Definition
+metadata: { name: Typed }
+extends: Calls.Piece
+schema: { type: object }
+resources:
+  - { kind: Calls.Row, metadata: { name: root }, children: [{ kind: Calls.Titled, title: !cel "1 + 1" }] }
+invoke: !ref root
+---
+kind: Calls.Quiet
+metadata: { name: shown }
+child: { kind: Calls.Text, text: !cel "request == null ? '' : request.user" }
+---
+# Reads what the importer places it under.
+kind: Calls.Text
+metadata: { name: placed }
+text: !cel "request == null ? '' : request.user"

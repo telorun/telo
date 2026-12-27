@@ -1,0 +1,23 @@
+kind: Telo.Application
+metadata: { name: Given }
+lang: en
+imports: { R: ../__fixtures__/relay }
+targets: []
+---
+kind: R.Page
+metadata: { name: home }
+children:
+  # a text with a look
+  - { type: text, look: bold }
+  # a kind set at a nested place
+  - type: framed
+    caption: Hello
+  # a chain through a kind the library no longer declares
+  - { type: tag, caption: Hi }
+  - { kind: R.Tag, caption: Direct }
+  # nodes in a node, both of this sort
+  - type: stack
+    children:
+      - { type: text, look: bold }
+      - type: framed
+        caption: Inner

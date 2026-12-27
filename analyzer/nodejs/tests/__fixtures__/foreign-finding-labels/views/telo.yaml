@@ -1,0 +1,8 @@
+kind: Telo.Library
+metadata: { name: Views }
+exports: { resources: [shared] }
+imports: { Acme: ../kinds }
+---
+kind: Acme.Stack
+metadata: { name: shared }
+content: { kind: Acme.Value, value: !cel "data.nmae" }

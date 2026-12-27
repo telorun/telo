@@ -1,15 +1,16 @@
-import { pointerSegments, type DeclarationCrossing, type MappedReference } from "@telorun/analyzer";
+import { pointerSegments, renderPointer, type DeclarationCrossing, type MappedReference } from "@telorun/analyzer";
 import {
   RuntimeError,
   type EvaluationContext as IEvaluationContext,
   type PreparedDeclaration,
+  type ResourceDefinition,
   type ResourceManifest,
 } from "@telorun/sdk";
 import { declarationScopeOf } from "./declaration-scope.js";
 import { crossedDeclarationOf, crossReferences, type WrittenScope } from "./reference-crossing.js";
 import { EvaluationContext } from "./evaluation-context.js";
 import { outermostDeclarationOf } from "./instance-declaration.js";
-import { templateInstanceOf } from "./template-body-contexts.js";
+import { mappedConsumerOf, templateInstanceOf } from "./template-body-contexts.js";
 
 /**
  * `ctx.prepareDeclaration`'s runtime half: where the caller's declaration of
@@ -169,14 +170,28 @@ function memberRecord(outer: CallerRecord | undefined, field: string, name: stri
   };
 }
 
-/** The entry `name` of the body `outer`'s caller, a templated consumer, runs. */
-function bodyEntryRecord(outer: CallerRecord | undefined, crossing: DeclarationCrossing, name: string): CallerRecord | undefined {
+/** The entry `name` of the body `outer`'s caller, a templated consumer, runs —
+ *  or of what the `base:` of `mapper` writes inline for it. */
+function bodyEntryRecord(
+  outer: CallerRecord | undefined,
+  crossing: DeclarationCrossing,
+  name: string,
+  mapper: ResourceDefinition | undefined,
+): CallerRecord | undefined {
   if (!outer) return undefined;
   // A consumer held inside its record (a scope member) is a declaration of record itself.
   const held = outer.prefix.length > 0 ? valueAt(outer.start, outer.prefix) : outer.start;
   if (held === null || typeof held !== "object" || Array.isArray(held)) return undefined;
-  const start = crossing.bodyEntry(held as ResourceManifest, [name]);
-  return start && { start, prefix: [], in: (other) => bodyEntryRecord(outer.in(other), other, name) };
+  const start = crossing.bodyEntry(held as ResourceManifest, [name], mapper);
+  return start && { start, prefix: [], in: (other) => bodyEntryRecord(outer.in(other), other, name, mapper) };
+}
+
+/** The inline declaration `outer`'s caller holds at `keys`. */
+function drawnRecord(outer: CallerRecord | undefined, crossing: DeclarationCrossing, keys: readonly string[]): CallerRecord | undefined {
+  if (!outer) return undefined;
+  const answer = crossing.cross(outer.start, renderPointer([...outer.prefix, ...keys]));
+  if (answer.kind !== "reached") return undefined;
+  return { start: answer.declaration, prefix: [], in: (other) => drawnRecord(outer.in(other), other, keys) };
 }
 
 /** The declaration `reference` binds, a caller's own. */
@@ -206,22 +221,24 @@ export function callerRecord(
     if (!field || !holderContext || !holder) return undefined;
     return memberRecord(callerRecord(crossing, holderContext, holder, importPathOf), field, name);
   }
+  const mapped = mappedConsumerOf(context);
   const instance = templateInstanceOf(context);
-  if (instance) {
-    const consumer = outermostDeclarationOf(instance);
-    const consumerContext = consumer ? declarationScopeOf(consumer) : undefined;
+  if (mapped || instance) {
+    const consumer = mapped?.declaration ?? outermostDeclarationOf(instance);
+    const consumerContext = mapped?.context ?? (consumer ? declarationScopeOf(consumer) : undefined);
     if (!consumer || !(consumerContext instanceof EvaluationContext)) return undefined;
-    return bodyEntryRecord(callerRecord(crossing, consumerContext, consumer, importPathOf), crossing, name);
+    const entry = bodyEntryRecord(callerRecord(crossing, consumerContext, consumer, importPathOf), crossing, name, mapped?.mapper);
+    if (entry) return entry;
+    // One the expansion drew out of a construct is held by the entry it was written in.
+    const { parentName, keysFromParent } = (declaration.metadata?.xTeloOrigin ?? {}) as { parentName?: unknown; keysFromParent?: unknown };
+    const holder = typeof parentName === "string" ? context.resolveDeclaredManifest(parentName) : undefined;
+    if (!holder || !Array.isArray(keysFromParent)) return undefined;
+    return drawnRecord(callerRecord(crossing, context, holder, importPathOf), crossing, keysFromParent.map(String));
   }
   const module = (declaration.metadata as { module?: unknown }).module;
   if (typeof module !== "string") return undefined;
   const importPath = importPathOf(context);
   return boundRecord(crossing, { name, bound: { module, ...(importPath.length > 0 ? { importPath } : {}) } });
-}
-
-/** `pointer`, self-relative to the caller, as a pointer into its record. */
-export function recordPointer(record: CallerRecord, pointer: string): string {
-  return record.prefix.map((key) => `/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`).join("") + pointer;
 }
 
 /** Each mapped reference answered by the crossing from the caller's record. */
@@ -233,7 +250,7 @@ export function mappedReferences(
   mapping: readonly ReferenceMapping[],
 ): { at: readonly string[]; fill: MappedReference }[] {
   return mapping.map(({ at, pointer }) => {
-    const answer = crossing.cross(record.start, recordPointer(record, pointer));
+    const answer = crossing.crossReceived(record.start, record.prefix, pointer);
     if (answer.kind === "malformed") {
       throw new RuntimeError("ERR_INVALID_VALUE", `${label}: reference '${pointer}': ${answer.reason}.`);
     }

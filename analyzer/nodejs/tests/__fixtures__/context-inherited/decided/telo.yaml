@@ -1,0 +1,33 @@
+# What an application writes into bodies its own variable decides, read in each
+# option where that one places it.
+kind: Telo.Application
+metadata: { name: ContextInheritedDecided }
+imports: { Acme: ../kinds, Calls: ../called/kinds, Decided: { source: ./kinds, variables: { flag: !cel "variables.flag" } } }
+variables: { flag: { env: FLAG, type: boolean, default: true } }
+---
+kind: Acme.Page
+metadata: { name: accepted }
+content:
+  kind: Acme.Stack
+  children:
+    - { kind: Decided.Entries, text: !cel "tasks[0].id" }
+    - { kind: Decided.Outer, text: !cel "tasks[0].id" }
+    - { kind: Decided.Reached }
+    - { kind: Decided.Twice, child: { kind: Decided.Carded, child: { kind: Acme.Label, text: !cel "tasks[0].id" } } }
+---
+# Each refused where the option handing it on, or leaving out what binds it, is
+# taken, and where every one is.
+kind: Acme.Page
+metadata: { name: refused }
+content:
+  kind: Acme.Stack
+  children:
+    - { kind: Decided.Entries, text: !cel "tosks[0].id" }
+    - { kind: Decided.Outer, text: !cel "tosks[0].id" }
+    - { kind: Decided.Swapped, text: !cel "tasks[0].id" }
+    - { kind: Decided.Twice, child: { kind: Decided.Carded, child: { kind: Acme.Label, text: !cel "panel.name" } } }
+    - { kind: Decided.Spare, child: { kind: Acme.Label, text: !cel "tasks[0].id" } }
+---
+kind: Calls.Page
+metadata: { name: called }
+children: [{ kind: Decided.Resting, text: !cel "request.user" }]

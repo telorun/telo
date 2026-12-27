@@ -1,0 +1,85 @@
+kind: Telo.Library
+metadata: { name: MappedLibrary }
+exports: { kinds: [Card, Over, Framed, Handed, Holding, Named] }
+imports: { Parts: ../../chosen-inline/kinds }
+---
+kind: Parts.Leaf
+metadata: { name: shared }
+text: shared
+---
+# A mapping's inline declarations beside a reference and beneath one another.
+kind: Telo.Definition
+metadata: { name: Card }
+extends: Parts.Group
+schema:
+  type: object
+  additionalProperties: false
+  required: [title]
+  properties: { title: { type: string }, end: { type: string, default: "!" } }
+base:
+  parts:
+    - { kind: Parts.Leaf, text: !cel "self.title + self.end" }
+    - !ref shared
+    - { kind: Parts.Group, parts: [{ kind: Parts.Leaf, text: !cel "resources.shared.text" }] }
+---
+kind: Telo.Definition
+metadata: { name: Over }
+extends: Self.Card
+schema: { type: object, additionalProperties: false, required: [who], properties: { who: { type: string } } }
+base: { title: !cel "self.who + '?'", end: . }
+---
+kind: Telo.Definition
+metadata: { name: Frame }
+extends: Parts.Group
+schema:
+  type: object
+  additionalProperties: false
+  required: [first]
+  properties: { first: { x-telo-ref: { kind: Parts.Part, use: call } } }
+base:
+  parts:
+    - !cel "self.first"
+    - { kind: Parts.Group, parts: [!cel "self.first", { kind: Parts.Leaf, text: edge }] }
+---
+kind: Telo.Definition
+metadata: { name: Framed }
+extends: Self.Frame
+schema: { type: object, additionalProperties: false, required: [title], properties: { title: { type: string } } }
+base: { first: { kind: Parts.Leaf, text: !cel "self.title" } }
+---
+# A kind made of a body, handed what a mapping writes.
+kind: Telo.Definition
+metadata: { name: Bodied }
+extends: Parts.Part
+schema:
+  type: object
+  additionalProperties: false
+  required: [part]
+  properties: { part: { x-telo-ref: { kind: Parts.Part, use: call } } }
+resources:
+  - { kind: Parts.Group, metadata: { name: group }, parts: [!cel "self.part"] }
+invoke: !ref group
+---
+kind: Telo.Definition
+metadata: { name: Handed }
+extends: Self.Bodied
+schema: { type: object, additionalProperties: false, required: [title], properties: { title: { type: string } } }
+base: { part: { kind: Parts.Leaf, text: !cel "self.title" } }
+---
+# One declared of a kind whose own mapping writes more.
+kind: Telo.Definition
+metadata: { name: Holding }
+extends: Parts.Group
+schema: { type: object, additionalProperties: false, required: [title], properties: { title: { type: string } } }
+base: { parts: [{ kind: Self.Card, title: !cel "self.title" }] }
+---
+# One named, and read by the others by that name.
+kind: Telo.Definition
+metadata: { name: Named }
+extends: Parts.Group
+schema: { type: object, additionalProperties: false }
+base:
+  parts:
+    - { kind: Parts.Leaf, metadata: { name: word }, text: word }
+    - { kind: Parts.Group, parts: [!ref word] }
+    - { kind: Parts.Leaf, text: !cel "resources.word.text + 's'" }

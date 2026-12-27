@@ -87,7 +87,7 @@ navbar holds the mark and the two menus and an empty navigation.
 Every application draws the same header around its title and navigation
 (the layout's `Ui.Navbar`, its `start` and `end`), on one row while the window is wider than
 `compactBelow`: the example's mark before the title, and after the navigation
-two `menu` nodes. **Language** offers every language the showcase speaks,
+two `Ui.Menu`s. **Language** offers every language the showcase speaks,
 each named in its own language, each `/api/lang?set=<tag>` under the mount: it
 sets the cookie `showcase-lang` when the value is a well-formed language tag
 (or clears it for any other value) and goes back to the page it was pressed on —
@@ -126,11 +126,11 @@ builds it, with a **Copy** button. The text is not copied into the manifest: the
 snippet component reads the page file from `source/`, which the server serves
 from `pages/` under every mount, and cuts out the resource the file anchors
 exactly as it is written there. Each snippet is a whole resource declaration:
-a page file places the section as a `composite` node whose inline `ref:` holds
-the resource and carries the anchor (`ref: &name`, beginning at its `kind:`),
-and places a `Components.sourceSnippet` node naming the file and the anchor
-beside it. A section reading one query is a view holding that query node, since
-a view cannot read the `data` of a query placed around it.
+a page file writes the section in place, where the page draws it, with the
+anchor on it (`- &name`, the snippet beginning at its `kind:`), and places a
+`Components.sourceSnippet` naming the file and the anchor beside it. A section
+of several elements, or one drawing a query's answer, is a `Ui.View` holding
+them.
 
 ### Files
 
@@ -352,7 +352,7 @@ why it is not shown.
 | J94 | form rules | out of scope |
 | K96–K102 | every field kind and control, option sources | `/forms`, `/actions` |
 | K103 | a field kind of your own | not shown: it is an extension, and the design gives it no page |
-| L104–L113 | mutations run from forms and buttons: fields, groups, state; bare `button` nodes; `result` and `failure` trees; an answer the output model refuses; `navigate` to a page by a fixed address and by the answer, to a served file, to https, and nowhere for an invalid one; `invalidates`; `clearAnswerOn`; 400, 401, 403, 404, 409 and no answer; one shape for the route and the action | `/conditions`, `/data`, `/actions` |
+| L104–L113 | mutations run from forms and buttons: fields, groups, state; bare `Ui.Button`s; `result` and `failure` trees; an answer the output model refuses; `navigate` to a page by a fixed address and by the answer, to a served file, to https, and nowhere for an invalid one; `invalidates`; `clearAnswerOn`; 400, 401, 403, 404, 409 and no answer; one shape for the route and the action | `/conditions`, `/data`, `/actions` |
 | L114 | check codes | out of scope |
 | M115–M121 | row actions on a table and a list: a mutation by `!ref` and inline, inputs from the row, the table's `query` and fixed, `confirm`, a `Ui.Prompt` (`prompt.<x>` bound in `inputs`) and a plain confirmation, `enabled` per row, answers in place of the button | `/actions` |
 | M122 | check codes | out of scope |

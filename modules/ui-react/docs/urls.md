@@ -470,7 +470,7 @@ documents conditionally. Streams end when the server stops.
 ## Addresses
 
 Every address the page document carries — the `href` of a destination (the
-`to` of a `link` node, a menu item, a `value` node, a `list` or
+`to` of a `link` node, a menu item, a `value` or `time` node, a
 `Ui.TableLayout` column, a relation, an option source, a navigation `link`
 entry, a press and an `onSuccess` effect), a query's `url`, a mutation's
 `url` and `invalidates` — is `{ path, pathParams,

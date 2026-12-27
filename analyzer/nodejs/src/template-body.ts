@@ -55,13 +55,24 @@ export function templateBodyEntries(m: ResourceManifest): TemplateBodyEntry[] {
   if (!Array.isArray(bodies)) return [];
   const out: TemplateBodyEntry[] = [];
   for (let i = 0; i < bodies.length; i++) {
-    const body = bodies[i];
-    if (!body || typeof body !== "object" || Array.isArray(body)) continue;
-    const kind = (body as { kind?: unknown }).kind;
-    if (typeof kind !== "string") continue;
-    out.push({ index: i, prefix: `resources[${i}]`, manifest: body as ResourceManifest, kind });
+    const entry = bodyEntryAt(bodies, i);
+    if (entry) out.push(entry);
   }
   return out;
+}
+
+function bodyEntryAt(bodies: readonly unknown[], index: number): TemplateBodyEntry | undefined {
+  const body = bodies[index];
+  if (!body || typeof body !== "object" || Array.isArray(body)) return undefined;
+  const kind = (body as { kind?: unknown }).kind;
+  return typeof kind === "string" ? { index, prefix: `resources[${index}]`, manifest: body as ResourceManifest, kind } : undefined;
+}
+
+/** The body entry of `m` holding `path`, or undefined for a path outside every one. */
+export function templateBodyEntryHolding(m: ResourceManifest, path: string): TemplateBodyEntry | undefined {
+  const bodies = m.kind === "Telo.Definition" ? (m as Record<string, unknown>).resources : undefined;
+  const index = /^resources\[(\d+)\](?:$|[.[])/.exec(path)?.[1];
+  return Array.isArray(bodies) && index !== undefined ? bodyEntryAt(bodies, Number(index)) : undefined;
 }
 
 /** The template bodies a manifest declares — empty for anything that is not a
@@ -104,29 +115,32 @@ function siblingNamed(value: unknown): string | undefined {
 }
 
 /**
- * Every reference slot of `m`'s body entries that names the entry called
- * `name` — the body's referrers of one of its own entries, as the template's
+ * Every reference slot of `m`'s body entries, by the name of the sibling entry
+ * it names — the body's referrers of each of its own entries, as the template's
  * child context resolves them, sibling first. Each comes with the body holding
- * it and the slot's path within that entry.
+ * it and the slot's path within that entry; an entry naming itself is no
+ * referrer of its own.
  */
 export function bodyReferrersOf(
   m: ResourceManifest,
-  name: string,
   registry: DefinitionRegistry,
   aliases: AliasResolver | undefined,
   scopes: ModuleScopes | undefined,
-): Array<{ body: TemplateBody; path: string }> {
+): ReadonlyMap<string, readonly { readonly body: TemplateBody; readonly path: string }[]> {
   const module = (m.metadata as { module?: string } | undefined)?.module;
-  const out: Array<{ body: TemplateBody; path: string }> = [];
+  const out = new Map<string, { body: TemplateBody; path: string }[]>();
   for (const body of templateBodies(m, registry, aliases, scopes)) {
-    if (body.manifest.metadata?.name === name) continue;
     // Read in the defining module, where the body's kinds are written.
     const view = {
       ...body.manifest,
       metadata: { ...(body.manifest.metadata ?? {}), module },
     } as ResourceManifest;
     for (const site of registry.referenceSites(view, aliases, scopes?.aliasesByModule, body.manifest)) {
-      if (site.refs.length > 0 && siblingNamed(site.data) === name) out.push({ body, path: site.path });
+      const name = site.refs.length > 0 ? siblingNamed(site.data) : undefined;
+      if (name === undefined || name === body.manifest.metadata?.name) continue;
+      const held = out.get(name);
+      if (held) held.push({ body, path: site.path });
+      else out.set(name, [{ body, path: site.path }]);
     }
   }
   return out;
@@ -155,13 +169,6 @@ export function dispatchTargetOf(
   return undefined;
 }
 
-/** True when a CEL path lies at or inside a body's own subtree. */
-export function pathInBody(path: string, prefix: string): boolean {
-  return (
-    path === prefix || path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}[`)
-  );
-}
-
 /** The part of `path` below the body at `prefix`, which holds it. */
 export function pathBelowBody(path: string, prefix: string): string {
   if (path === prefix) return "";
@@ -178,6 +185,8 @@ export function scopeBelowBody(scope: string, scopePrefix: string): string | und
   return below === undefined ? undefined : scopeOfEvalPath(below);
 }
 
+const bodiesByPrefix = new WeakMap<readonly { prefix: string }[], ReadonlyMap<string, { prefix: string }>>();
+
 /** The body a CEL path belongs to, or undefined for a path in the definition's
  *  own fields. Generic over what the caller keyed to each body — the resolver
  *  carries a step context and an error map, the visitor carries the schema. */
@@ -185,7 +194,11 @@ export function bodyForPath<T extends { prefix: string }>(
   bodies: readonly T[],
   path: string,
 ): T | undefined {
-  return bodies.find((b) => pathInBody(path, b.prefix));
+  // An entry's prefix ends at its index (`resources[0]`): no scan of them all.
+  const end = path.indexOf("]");
+  let byPrefix = bodiesByPrefix.get(bodies);
+  if (!byPrefix) bodiesByPrefix.set(bodies, (byPrefix = new Map(bodies.map((body) => [body.prefix, body]))));
+  return byPrefix.get(path.slice(0, end + 1)) as T | undefined;
 }
 
 /** `self` is in scope throughout a template body — it is how the body reaches

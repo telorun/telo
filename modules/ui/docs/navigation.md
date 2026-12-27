@@ -12,29 +12,27 @@ derived from the routes: a navigation pane draws exactly the tree it holds.
 kind: Ui.PageLayout
 metadata: { name: chrome }
 header:
-  - type: pane
-    ref:
-      kind: Ui.Navbar
-      title: Acme
-      navigation:
-        items:
-          - { type: page, page: !ref home, icon: !ref homeIcon }
-          - type: group
-            text: Reports
-            items:
-              - { type: page, page: !ref monthly }
-              - { type: page, page: !ref Audit.log, text: Audit trail }
-          - type: link
-            text: Status
-            to: { kind: Ui.Navigate, href: https://status.example.com }
-            when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'staff'"
-      placement: { kind: Ui.HeaderNavigation }
-      end:
-        - { type: link, text: Sign in, to: { kind: Ui.Navigate, href: { path: !ref signIn } } }
+  - kind: Ui.Navbar
+    title: Acme
+    navigation:
+      items:
+        - { kind: Ui.NavigationPage, page: !ref home, icon: !ref homeIcon }
+        - kind: Ui.NavigationGroup
+          text: Reports
+          items:
+            - { kind: Ui.NavigationPage, page: !ref monthly }
+            - { kind: Ui.NavigationPage, page: !ref Audit.log, text: Audit trail }
+        - kind: Ui.NavigationLink
+          text: Status
+          to: { kind: Ui.Navigate, href: https://status.example.com }
+          when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'staff'"
+    placement: { kind: Ui.HeaderNavigation }
+    end:
+      - { kind: Ui.Link, text: Sign in, to: { kind: Ui.Navigate, href: { path: !ref signIn } } }
 ```
 
 A header with only a title and links needs no navigation pane: it is a
-[`bar` node](nodes.md).
+[`Ui.Bar`](nodes.md#bars).
 
 ## `Ui.Navigation`
 
@@ -44,21 +42,28 @@ The tree, `{ items }`:
 | --- | --- | --- |
 | `items` | required | the entries, in order — `Ui.NavigationItem` each |
 
-It declares no CEL context of its own: the pane holding it binds what an
-entry's `when` reads. A navigation pane binds `request`.
+It declares no CEL context of its own: the holder of the tree binds what an
+entry's `when` reads. A navigation pane or a router binds `request`.
 
-### Entries — `Ui.NavigationItem`
+### Entries — `Ui.NavigationEntry`
 
-Tagged by `type`:
+An entry is a kind under the abstract `Ui.NavigationEntry`, written in place
+or named by `!ref`, wherever the tree takes a `Ui.NavigationItem`. Entries are
+not [elements](elements.md): they answer data that a header, a column or a tab
+bar draws, never a node.
 
-| `type` | Keys | |
+| Kind | Keys | |
 | --- | --- | --- |
-| `page` | `page`, `text?`, `icon?`, `when?` | a page, with no [variable](page.md#path-variables) in its path; `text` defaults to the page's title, and is required for a page with none |
-| `link` | `text`, `to`, `icon?`, `when?` | a [destination](presses.md): a `Ui.Navigate` to any [address](nodes.md#addresses), or a `Ui.OpenPage` opening a page over the current one; a navigation binds no root, so each value it reads is fixed |
-| `group` | `text`, `items`, `icon?`, `when?` | entries nested to any depth |
-| `menu` | `text`, `router`, `icon?`, `when?` | the `navigation` of another [router](router.md#menus), drawn as a group; its label only opens the menu, and the router needs no page at `/` |
+| `Ui.NavigationPage` | `page`, `text?`, `icon?`, `when?` | a page, with no [variable](page.md#path-variables) in its path; `text` defaults to the page's title, and is required for a page with none |
+| `Ui.NavigationLink` | `text`, `to`, `icon?`, `when?` | a [destination](presses.md): a `Ui.Navigate` to any [address](nodes.md#addresses), or a `Ui.OpenPage` opening a page over the current one; a navigation binds no root, so each value it reads is fixed |
+| `Ui.NavigationGroup` | `text`, `items`, `icon?`, `when?` | entries nested to any depth |
+| `Ui.NavigationMenu` | `text`, `router`, `icon?`, `when?` | the `navigation` of another [router](router.md#menus), drawn as a group; its label only opens the menu, and the router needs no page at `/` |
 
-`page` names its page and never holds it (a `use: schema` reference): the
+An entry reads the roots bound where it is placed, as an element does: a name
+an expression of an entry reads that nothing there binds is read from the
+holder of the tree, so a group's entries read what the group reads.
+
+`Ui.NavigationPage` names its page and never holds it (a `use: schema` reference): the
 pane reads the page's path and title off its declaration, so a page may place
 a navigation naming itself, and two pages may name each other. The
 application checks that every page named anywhere it reaches is held by one of
@@ -68,14 +73,14 @@ its routers; see `ui-react`'s application.
 `Ui.FileIcon`, or an icon set's kind such as `UiLucide.Icon`. It is drawn
 before the entry's text, as a tab's glyph in a tab bar, and alone where the
 entry is drawn as a glyph — a navigation column's rail — in the colour of the
-entry's text. The pane publishes its file in its `assets` reading.
+entry's text. Its file is in the `assets` of the pane's every answer.
 
-A `link` entry is current, and drawn so (`aria-current="page"`), when its
+A `Ui.NavigationLink` is current, and drawn so (`aria-current="page"`), when its
 destination's address leads to where the viewer is under the [rule for
 links](nodes.md#the-current-location): the same path and the same query, the
-renderer's `_telo*` parameters set aside. An entry holding a `Ui.OpenPage` is
+renderer's `_telo*` parameters set aside. An entry whose destination is a `Ui.OpenPage` is
 drawn as a link to the page's address like any other; pressing it opens the
-page over the current one instead of moving to it. A `page` entry is current by its path
+page over the current one instead of moving to it. A `Ui.NavigationPage` is current by its path
 alone, whatever the query.
 
 `when` is evaluated over `request` (`request.headers`, `request.ip`) each
@@ -96,22 +101,23 @@ spelled out in [`ui-react`'s URLs](https://hub.telo.run/module/oci/ghcr.io/telor
 ## Navigation panes
 
 `Ui.NavigationPane` is the abstract every navigation pane extends: a
-[`Ui.Pane`](pane.md) holding a required `navigation`. It carries the two
-rules a tree is held to, so `Ui.Navbar`, `Ui.NavigationColumn` and a
-navigation pane of another module extending it in merge form are all checked
-with no rule of their own:
+[`Ui.Pane`](pane.md) holding a required `navigation`. `Ui.Navbar`,
+`Ui.NavigationColumn` and a navigation pane of another module extending it
+hold the tree the same way, and the two rules a tree is held to belong to the
+entries:
 
 - **A page an entry names has a title, or the entry has a text.** Otherwise
   the entry has no label: `RESOURCE_RULE_VIOLATED` with `data.rule:
-  UI_NAVIGATION_PAGE_UNTITLED` at `telo check`, anchored at that entry however
+  UI_NAVIGATION_PAGE_UNTITLED` at `telo check`, reported at that entry however
   deep, and `ERR_UI_NAVIGATION_PAGE_UNTITLED` when the pane is created.
 - **A page an entry names has no variable in its path.** An entry has nothing
   to fill `/plans/{id}` with: `UI_NAVIGATION_PAGE_HAS_PARAMETERS` at `telo
   check`, `ERR_UI_NAVIGATION_PAGE_HAS_PARAMETERS` when the pane is created.
-  Reach the page with a `link` whose `pathParams` fill it.
+  Reach the page with a `Ui.NavigationLink` whose `pathParams` fill it.
 
-A navigation pane extending it with `base:` has an author schema of its own,
-inherits no rule, and restates them.
+Both are rules of `Ui.NavigationPage`, so every holder of a tree is checked
+with no rule of its own, a navigation pane extending `Ui.NavigationPane` with
+`base:` included.
 
 ### `Ui.Navbar`
 
@@ -215,12 +221,46 @@ glyph's file, as every file a node names — when the entry names one.
 | `tab-bar` | `visible`, `surface` — a `Ui.OverlaySpec` |
 
 A navigation pane of another module draws its tree the way `ui`'s own do:
-`preparedNavigation(navigation, ctx, owner)` once, when it is created —
-every default filled, each page entry read off its page's declaration, the
+`preparedNavigation(navigation, ctx, owner)` once, when it is initialized —
+every entry prepared, each page entry read off its page's declaration, the
 two navigation rules' runtime twins raised, and each glyph's file in the
-answer's `assets` — and `deliveredNavigation(ctx.expandValue(items, {
-request }))` each time it is invoked. Both are exported by
+answer's `assets` — and `navigationFor(prepared, request, ctx, owner,
+context)` each time it is invoked, which answers the `{ items }` a renderer
+receives. Both are exported by
 [`@telorun/ui`](composite.md#for-a-renderers-controller-telorunui). A page
 entry read off a declaration carries the page's title as a record of no
 particular language (`lang: und`): a title takes no values, so it reads the
 same in any, and a translation of it is found by its words.
+
+## An entry of another module
+
+An entry kind is a `Telo.Definition` extending `Ui.NavigationEntry`, so a
+module can add one and every holder of a tree accepts it with no change to
+`ui`. It implements `invoke`, called with `{ request? }` and answering `{
+entry?, assets?, delivery?, reason? }`: `entry` an entry as a renderer receives
+it without its `key`, which the holder gives from the source texts of the
+entries beside it, or nothing to be left out. The holder calls it once with no
+`request` while it is prepared, and `delivery` says what comes next, as it does
+for [an element](elements.md#when-it-is-called-delivery): `static`, and it is not
+called again; `dynamic`, or nothing, and it is called again for each request;
+`deferred`, and that answer is its files alone, refused at start in a tree
+resolved once (`ERR_UI_DELIVERY_DEFERRED`). An entry answering `deferred` to a
+call made for a request is left out and logged under the same code, with its
+`reason`. Every answer lists in `assets` every file any entry it can answer
+names, whatever the request: those of the first call are the ones served, and a
+request's answer naming another is `ERR_OUTPUT_INVALID`. A template answers what
+the entry of its body does.
+
+A kind that holds entries of its own, or reads the request, may also implement
+`prepareEntry({ where })`, called once per placement in place of `invoke`. It answers the entry's
+source `text`, a `deliver({ request }, context?)` giving the entry for one
+delivery, whether the entry may differ on another delivery, the request headers
+it reads and its files. The holder uses `prepareEntry` where there is one and
+adapts `invoke` elsewhere, naming no kind. `prepareEntries(value, slot, ctx)`
+prepares the entries of a slot of yours the same way `prepareElements` does
+for elements; `slot` is `{ at, where }`.
+
+Each entry evaluates its own fields in its own module, and one that is the
+same on every delivery is answered from preparation, once. An entry answering
+only for a request is keyed among the entries delivered, since its text is not
+known beforehand.

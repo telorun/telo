@@ -1,7 +1,7 @@
 ---
-status: draft
+status: done
 priority: medium
-depends-on: [2026-12-24-ui-router.md]
+depends-on: []
 packages:
   [
     analyzer,
@@ -80,27 +80,36 @@ None.
 - `Ui.NavigationEntry` — abstract: one entry of a navigation tree.
 - `Ui.NavigationPage`, `Ui.NavigationLink`, `Ui.NavigationGroup`, `Ui.NavigationMenu` — one kind per entry type.
 - `Ui.NavigationEntryAnswer` — shape: what a navigation entry answers.
-- `Ui.PaneInputs` — shape: `request`, `roots`.
+- `delivery` — `static`, `dynamic` or `deferred`, in the answer of an element and of a navigation entry: whether the answer may differ on another delivery.
+- `reason` — text beside it: why a `deferred` answer cannot be drawn yet.
 
 *Code exports of `@telorun/ui`*
 
-- `prepareElements` — prepares and delivers the elements of a slot.
+- `prepareElements`, `PreparedElements` — prepares and delivers the elements of a slot; what it answers.
+- `ElementInstance`, `ElementInputs`, `ElementRequest`, `ElementAnswer`, `Delivery`, `ElementPlacement`, `PreparedElement` — types of what an element's controller implements.
 - `prepareElement` — optional method of an element's instance.
+- `prepareEntries`, `PreparedEntries` — prepares and delivers the navigation entries of a slot; what it answers.
+- `EntryInstance`, `EntryPlacement`, `PreparedEntry`, `EntryAnswer` — types of what a navigation entry's controller implements.
 - `prepareEntry` — optional method of a navigation entry's instance.
+- The controller of each kind above, by which its definition names it.
 
 *Diagnostics*
 
+- `ERR_UI_DELIVERY_DEFERRED` — runtime: an element or entry that cannot be drawn yet stands in a tree resolved once, or answers so for a request.
 - `UI_NODE_IS_KIND` — migration warning: nodes, list columns, menu items and aside actions.
 - `UI_NAVIGATION_ITEM_IS_KIND` — migration warning: navigation entries.
 
 **Changed**
 
 - `x-telo-context-from-referrer` — takes `"*"`, on the `additionalProperties` of an `x-telo-context`.
-- `x-telo-context` — its `additionalProperties` may hold `x-telo-context-withheld`.
+- `x-telo-context-from-referrer` — stops, named and `"*"`, at a holder whose contract, or whose `inputs:`, drops the input of that name: `CEL_UNKNOWN_IDENTIFIER` at the read.
+- `x-telo-context` — its `additionalProperties` may hold `x-telo-context-withheld`, and is inherited through `base:`.
 - `migrations.<CODE>.rules[].move` — a destination may be `""`, the whole node.
+- `TEMPLATE_TARGET_MISMATCH` — also covers a template's `invoke:` / `provide:` with no `result:`, and the inputs handed on with no `inputs:`.
 - `Ui.Node` — a reference slot on `Ui.Element`, no longer a union on `type:`.
 - `Ui.NavigationItem` — a reference slot on `Ui.NavigationEntry`, no longer a union on `type:`.
-- `Ui.Composite`, `Ui.Pane` — extend `Ui.Element`; their input gains `roots`.
+- `Ui.Composite`, `Ui.Pane` — extend `Ui.Element` and inherit its input, `{ request?, roots? }`.
+- `Ui.Pane` — answers `assets`.
 - `Ui.Effect`, `Ui.Destination`, `Ui.Toast` — read every root in scope where they are written.
 - `Ui.Aside.actions` — a list of `Ui.AsideAction`.
 - `Ui.SpecNode`, `list` branch — a column is `{ header, content, visible?, style? }`.
@@ -108,7 +117,13 @@ None.
 **Removed**
 
 - `type:` on every authored node, list column, menu item, aside action and navigation entry; `composite` and `pane` with it.
-- `RequestNodes` — export of `@telorun/ui`, replaced by `prepareElements`.
+- `RequestNodes`, `EvaluatedNode`, `AuthoredNode` — exports of `@telorun/ui`, replaced by `prepareElements` over the elements a slot holds.
+- `RootShapes` — export of `@telorun/ui`, replaced by `ElementPlacement`'s `roots`.
+- `deliveredMenu`, `placed`, `presented`, `withDestinations`, `placedMutationCall` — exports of `@telorun/ui`; the built-in elements do this, and `prepareElements` delivers them.
+- `deliveredNavigation` — export of `@telorun/ui`, replaced by `preparedNavigation` and `navigationFor`.
+- `paneAssets`, `PaneAnswer` — exports of `@telorun/ui`, replaced by the `assets` of an answer and `ElementAnswer`.
+- `PaneInputs`, `PaneRequest` — types of `@telorun/ui`, replaced by `ElementInputs` and `ElementRequest`.
+- The `assets` reading of an element and a navigation entry — the files are in the `assets` of the answer.
 
 ## Vocabulary
 
@@ -186,7 +201,8 @@ x-telo-context:
 - **Eval modes hold.** The scope is read at the site's own mode. `x-telo-context-eval` beside `"*"` limits which modes inherit.
 - **A misspelled root is always an error.** `x-telo-context-withheld` is mandatory beside `"*"`; without it, or with `"*"` anywhere else, the definition is `CONTEXT_FROM_REFERRER_INVALID`.
 - **Each placement is judged separately.** A finding only some placements cause names them. A free root of a resource nothing references is refused, so a library exports a kind where it wants a parameterised node, not an instance.
-- **It passes through** every kind that carries `"*"`, inline and `!ref` alike, and stops at one that does not. An entry of a template body inherits from its sibling entries, never from the consumer.
+- **It passes through** every kind that carries `"*"`, inline and `!ref` alike, and stops at one that does not. An entry of a template body inherits from its sibling entries, never from the consumer. The entry `invoke:` names is also refused what its kind withholds.
+- **A kind with `base:` inherits this too:** what a parent says of undeclared roots passes through `base:`, its named bindings do not. A named binding beneath such a kind keeps its own type where nothing further out binds or withholds the root.
 - **A barrier.** `x-telo-context-withheld` alone in the same position refuses every other name. A slot whose tree is drawn over its own roots only, such as a form's answer, declares it.
 - **At creation** the kernel accepts a delegated or accessor root under `"*"` that is no kernel root, so what `telo check` accepts also boots.
 
@@ -196,14 +212,18 @@ x-telo-context:
 
 | Abstract | Called with | Answers | Resolved |
 | --- | --- | --- | --- |
-| `Ui.Element` | `roots?` | `node?`, `assets?` | as its input contract says |
-| `Ui.Composite` | `roots?` | `node?`, `assets` | once |
-| `Ui.Pane` | `request?`, `roots?` | `node?`; `assets` as a published reading | per request |
+| `Ui.Element` | `request?`, `roots?` | `node?`, `assets?`, `delivery?`, `reason?` | as its answer says |
+| `Ui.Composite` | `request?`, `roots?` | `node?`, `assets?`, `delivery?`, `reason?` | as its answer says; `static` when left out |
+| `Ui.Pane` | `request?`, `roots?` | `node?`, `assets?`, `delivery?`, `reason?` | as its answer says |
+
+`assets` is every file any node it can answer names, whatever the request.An element called through `invoke` alone is called once with no request while its holder prepares it. That answer's files are the ones served, and its `delivery` says the rest. `static`: the answer stands, and the element is not called again. `dynamic`, or absent: it is called again for each request; the first answer is drawn where the tree is resolved once. `deferred`: it cannot be drawn yet, for the `reason` given; it is called for each request, and is `ERR_UI_DELIVERY_DEFERRED` at start in a tree resolved once.
+
+`ui`'s own elements answer `static` when every expression reads only what never changes, and `deferred` when any other expression fails on that first call. A failing expression over what never changes fails the holder at start.
 
 - `roots` maps each root bound at the placement to its JSON Schema.
 - `invoke` is the whole contract. A templated kind or one in another language writes nothing more.
 - An instance may also implement `prepareElement`, called once per placement. It answers what delivers the node for a set of bindings, the files and request headers it needs, whether it depends on the request at all, and the title of the value it draws.
-- `prepareElements` is what a holder calls. It uses `prepareElement` where there is one and adapts `invoke` elsewhere: called once when the element's contract takes no `request`, per request when it does, and passed only the members the contract declares. It names no kind.
+- `prepareElements` is what a holder calls. It uses `prepareElement` where there is one and adapts `invoke` elsewhere: called by the rule above and passed only the members the contract declares. It names no kind.
 - Each element evaluates its own fields in its own module's context, never the holder's.
 - A request is one walk over the prepared tree. Subtrees that do not read the request are answered from preparation, and each delivered node is validated once.
 - Each navigation entry implements `invoke` and may implement `prepareEntry`, on the same terms.
@@ -217,7 +237,9 @@ Every old spelling is rewritten at load, published modules included, and written
 - A list column moves `value`, `to`, `relative` and `timeZone` under `content`, as `Ui.Time` for `type: time` and `Ui.Value` otherwise.
 - A navigation entry takes its kind.
 
-A `move:` to `""` replaces the matched node by the moved value as written, comments and tags kept. It is the only change besides `remove:` its rule may make (`SCHEMA_VIOLATION` at the library otherwise), and a member neither removed nor moved is `MIGRATION_FAILED`, so nothing is dropped silently. The value is then migrated as one written there, its own library's migrations included. The existing `UI_DATA_REPLACED` rule on nodes gains `kind: false`, so it stays disjoint from the new shape and an old `Ui.Data` page passes through both.
+A `move:` to `""` replaces the matched node by the moved value as written, comments and tags kept. It is the only change besides `remove:` its rule may make (`SCHEMA_VIOLATION` at the library otherwise), and a member neither removed nor moved is `MIGRATION_FAILED`, so nothing is dropped silently. The value is then migrated as one written there, its own library's migrations included. The existing `UI_DATA_REPLACED` rule on nodes gains `kind: false`, so it stays disjoint from the new shape and an old `Ui.Data` page passes through both. An inline `Ui.Data` under a `composite` becomes one `Ui.QueryView` carrying the node's placement keys; any other becomes a `Ui.View` holding one.
+
+Inside a node with no `kind:` at a reference slot, an own kind's inline declaration is migrated first, so a rule reading it with `before` finds it.
 
 The ids of inline queries, mutations and forms change, because they are built from the path. Nothing a browser stores is keyed by them.
 
@@ -247,6 +269,9 @@ The ids of inline queries, mutations and forms change, because they are built fr
 - `request` inside a composite is refused with the composite's reason, and a root outside a form's answer is refused in it.
 - A library's element reading its own `variables` draws its module's value.
 - Each refusal and each accepted case agrees between `telo check` and boot in `tests/check-run-agreement.yaml`.
+- `{ kind: Acme.Price, amount: !cel "data.total" }`, a `base:` kind in a holder binding `data`, is accepted and boots where `amount` is delegated; with no `x-telo-eval` it is refused, saying `amount` is evaluated once, when the resource is created.
+- A `base:` card over `Ui.Stack` declaring no scope draws an element reading `data` inside a `Ui.QueryView`.
+- `base:` over `base:` inherits the scope; a barrier or `additionalProperties: false` of the kind's own stops it.
 - Completion inside a node offers the roots of its placements; hover names the kind binding one.
 
 **Elements**
@@ -276,8 +301,8 @@ The ids of inline queries, mutations and forms change, because they are built fr
 - **`"*"` is declared by the kind that reads, not by the slot.** Only the kind knows whether its controller can carry any root, and a rule on the slot would make naming an inline node change what it reads.
 - **No single conventional root such as `item`.** Two nested containers would hide each other's.
 - **`Ui.Node` and `Ui.NavigationItem` keep their names.** A removed shape cannot be a migration's target, so published modules would stop loading.
-- **`Ui.Composite` and `Ui.Pane` stay.** No migration can rewrite a kind another library names in `extends:`, and "once" and "per request" are different contracts.
-- **`request` is declared by the kinds that take it, not by `Ui.Element`.** Every composite's closed input would otherwise break the contract it extends.
+- **`Ui.Composite` and `Ui.Pane` stay.** No migration can rewrite a kind another library names in `extends:`, and a composite withholds `request` and defaults to `static`; an element does neither.
+- **`Ui.Element` takes an optional `request`, composites included.** Whether content reads it is the page author's choice, made after the library is published; a composite accepts it and withholds the root.
 - **Placement keys are not on the abstract.** Another module's element would accept `style` and ignore it, with nothing to report.
 - **`Ui.Placement`, not a `Ui.Box`.** A box around an element neither restyles nor fills it, so migrated pages would look different.
 - **`invoke` alone is enough, `prepareElement` is the fast path.** With `invoke` only, a tree would be validated again at every level of every request.

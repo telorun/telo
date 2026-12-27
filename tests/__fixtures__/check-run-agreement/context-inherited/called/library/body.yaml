@@ -1,0 +1,19 @@
+# Draws a library's kinds that read a request they are never told of.
+kind: Telo.Application
+metadata: { name: BodyLibraryApp, version: 1.0.0 }
+imports: { Calls: ../kinds, Library: ./body, Assert: ../../../../../../modules/assert }
+targets: [!ref main]
+---
+kind: Calls.Prepare
+metadata: { name: page }
+piece:
+  kind: Calls.Row
+  children: [{ kind: Library.Silent }, { kind: Library.Untold }]
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - { name: page, invoke: !ref page }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.page.result.words", expected: [nobody, nobody] }

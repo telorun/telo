@@ -1,0 +1,47 @@
+# `"*"` without a reason, off the `additionalProperties` of a context, and
+# beside another typing; the last two regions are legal.
+kind: Telo.Library
+metadata: { name: InheritedInvalid }
+exports: { kinds: [Bad] }
+---
+kind: Telo.Definition
+metadata: { name: Bad }
+extends: Telo.Component
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  x-telo-context: { type: object, additionalProperties: { x-telo-context-from-referrer: "*" } }
+  properties:
+    bound:
+      type: object
+      x-telo-context:
+        type: object
+        properties:
+          row: { x-telo-context-from-referrer: "*", x-telo-context-withheld: named by nothing. }
+          task:
+            type: object
+            additionalProperties: { x-telo-context-from-referrer: "*", x-telo-context-withheld: beneath a binding. }
+    plain:
+      type: object
+      additionalProperties: { x-telo-context-from-referrer: "*", x-telo-context-withheld: no context. }
+    named:
+      type: object
+      x-telo-context:
+        type: object
+        additionalProperties: { x-telo-context-from-referrer: row, x-telo-context-withheld: one root alone. }
+    twice:
+      type: object
+      x-telo-context:
+        type: object
+        additionalProperties: { x-telo-context-from-referrer: "*", x-telo-context-from-root: bound, x-telo-context-withheld: typed twice. }
+    legal:
+      type: object
+      x-telo-context:
+        type: object
+        additionalProperties:
+          x-telo-context-from-referrer: "*"
+          x-telo-context-eval: accessor
+          x-telo-context-withheld: reads the roots bound where it is placed.
+    barrier:
+      type: object
+      x-telo-context: { type: object, additionalProperties: { x-telo-context-withheld: reads its own roots alone. } }

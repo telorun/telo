@@ -69,11 +69,60 @@ import { resolveScopedName, type ScopedNameResolver } from "./scoped-name-resolv
 import { referredIdentityOf } from "./referred-identity.js";
 import { pathText } from "./template-expansion.js";
 
-/** A request a key's door cannot answer: a read no class of the key covers. */
+/**
+ * A request a key's door cannot answer: a read no class of the key covers.
+ * `missing` names the declarations the answer is read from, where they can be
+ * named: held whole beside the key they answer it, and what the key judges
+ * holds only where each is as it is at the witness ({@link holdingBeyond}).
+ */
 export class DoorRefusal extends Error {
-  constructor(site: string, request: string) {
+  constructor(
+    site: string,
+    request: string,
+    readonly missing: readonly ConditionedDeclaration[] = [],
+  ) {
     super(`internal: the environment of CEL site ${site} was asked ${request}, which no class of its key covers.`);
     this.name = "DoorRefusal";
+  }
+}
+
+/**
+ * `judge` over `coverage`, a door's refusal answered by holding what it names
+ * whole and judging again: what a key's classes do not foresee narrows where
+ * its verdict holds, never what it finds. `beyond` is what was held so. A
+ * refusal naming nothing further is thrown.
+ */
+export function holdingBeyond<T>(
+  coverage: KeyCoverage,
+  /** Every declaration sharing a name with one of `missing`: a name is held
+   *  with all it may resolve to. */
+  named: (name: string) => readonly ConditionedDeclaration[],
+  isView: (declaration: ConditionedDeclaration) => boolean,
+  judge: (coverage: KeyCoverage, beyond: ReadonlySet<ConditionedDeclaration>) => T,
+): { readonly result: T; readonly beyond: readonly ConditionedDeclaration[] } {
+  const beyond = new Set<ConditionedDeclaration>();
+  let held = coverage;
+  for (;;) {
+    try {
+      return { result: judge(held, beyond), beyond: [...beyond] };
+    } catch (error) {
+      if (!(error instanceof DoorRefusal)) throw error;
+      const before = beyond.size;
+      for (const declaration of error.missing) {
+        const name = declaration.manifest.metadata?.name;
+        for (const each of isView(declaration) || typeof name !== "string" ? [declaration] : named(name)) beyond.add(each);
+        beyond.add(declaration);
+      }
+      if (beyond.size === before) throw error;
+      const names = new Set(coverage.names);
+      const parts = new Map(coverage.parts);
+      for (const declaration of beyond) {
+        const name = declaration.manifest.metadata?.name;
+        if (isView(declaration) || typeof name !== "string") parts.set(declaration, [[]]);
+        else names.add(name);
+      }
+      held = { ...coverage, names, parts };
+    }
   }
 }
 
@@ -156,18 +205,31 @@ export interface DoorScope {
   readonly coverage: KeyCoverage;
   /** What the door holds fixed at the witness. */
   readonly care: DoorCare;
-  /** The site's own declaration. */
+  /** The site's own declaration, where the key holds it whole. */
   readonly own?: ConditionedDeclaration;
+  /** The site's own declaration, where the key holds it as the region the
+   *  site is judged on: what a reference naming it reads is held there. */
+  readonly region?: ConditionedDeclaration;
+  /** The forward views whose sites the environment judges together, each held
+   *  whole: what a reference naming one reads is held there. */
+  readonly together?: ReadonlySet<ConditionedDeclaration>;
 }
 
-/** Whether every declaration the door holds stands for a configuration the key
- *  holds in, beside the site's own: each declaration of the union the door
- *  does not hold whole is invariant or out of view — one it holds only as the
- *  regions a reference reads is not. */
-function coversEverything(scope: DoorScope): boolean {
-  return scope.union.declarations.every((d) => {
+const namesOfSets = new WeakMap<ReadonlySet<ConditionedDeclaration>, ReadonlySet<unknown>>();
+function namesOf(declarations: ReadonlySet<ConditionedDeclaration>): ReadonlySet<unknown> {
+  let known = namesOfSets.get(declarations);
+  if (!known) namesOfSets.set(declarations, (known = new Set([...declarations].map((d) => d.manifest.metadata?.name))));
+  return known;
+}
+
+/** The declarations keeping the door from standing for every configuration the
+ *  key holds in, beside the site's own: each declaration of the union it does
+ *  not hold whole that is neither invariant nor out of view — one it holds only
+ *  as the regions a reference reads included. */
+function uncovered(scope: DoorScope): ConditionedDeclaration[] {
+  return scope.union.declarations.filter((d) => {
     const name = d.manifest.metadata?.name;
-    return (
+    return !(
       d.unreachable ||
       d === scope.own ||
       scope.care.invariant.has(d) ||
@@ -184,6 +246,7 @@ function coversName(scope: DoorScope, name: unknown): boolean {
   if (!coverage.outcomes.has(name)) return false;
   // A declaration a reference resolves to, held as the regions read in it —
   // or, where the reference resolves to nothing, none of the name is there.
+  if (scope.region?.manifest.metadata?.name === name || (scope.together && namesOf(scope.together).has(name))) return true;
   if ([...coverage.parts.keys()].some((d) => d.manifest.metadata?.name === name)) return true;
   const { space } = scope.union;
   const { assignment, forcing } = scope.witness;
@@ -219,7 +282,7 @@ export function holdsContentOf(scope: DoorScope, name: string): boolean {
 }
 
 function guardName(scope: DoorScope, name: string, request: string): void {
-  if (!answersName(scope, name)) throw new DoorRefusal(scope.site, `${request} '${name}'`);
+  if (!answersName(scope, name)) throw new DoorRefusal(scope.site, `${request} '${name}'`, scope.names.declarationsNamed(name));
 }
 
 /** What one key's environment holds: its own declarations, normalized, over
@@ -289,9 +352,22 @@ export interface DoorForwards {
   parentOf(m: ResourceManifest): ResourceManifest | undefined;
   /** The body entry `m` is a forward view of, for a view the key holds. */
   entryOf(m: ResourceManifest): ForwardEntry | undefined;
+  /** The slot a consumer writes `m` in, for one drawn out of a forward view
+   *  that holds what the consumer wrote. Refused, as every answer below is,
+   *  where the key does not hold the declaration answering. */
+  consumerSlotOf(m: ResourceManifest): ReferringSlot | undefined;
   /** The forward views carrying the reference at `path` of `referrer`
-   *  forward, each where it holds it; undefined where one is not held. */
-  viewsOf(referrer: ResourceManifest, path: string): readonly ReferringSlot[] | undefined;
+   *  forward, each as the innermost declaration of it holding it. */
+  viewsOf(referrer: ResourceManifest, path: string): readonly ReferringSlot[];
+  /** Whether `m` is a consumer's own declaration a forward view of the key
+   *  holds with the value it forwards: what it references, the consumer's
+   *  document says. */
+  isConsumersOwn(m: ResourceManifest): boolean;
+  /** The views a body or a mapping aims a reference to `m` in, `m` itself one. */
+  viewsAimedAt(m: ResourceManifest): readonly ReferringSlot[];
+  /** Where the declaration a forward view was built from writes what `m`
+   *  holds at `path` (`DeclarationRequests.forwardedFrom`). */
+  forwardedFrom(m: ResourceManifest, path: string): ReferringSlot | undefined;
 }
 
 /** The slot of the declaration `m` is written in holding it, for one drawn
@@ -317,6 +393,12 @@ interface ReferrerIndex {
   readonly byName: ReadonlyMap<string, readonly IndexedEntry[]>;
   readonly byId: ReadonlyMap<string, readonly ResourceManifest[]>;
   readonly position: ReadonlyMap<ResourceManifest, number>;
+}
+
+interface OwnIndex {
+  readonly position: ReadonlyMap<ResourceManifest, number>;
+  readonly byId: ReadonlyMap<string, readonly ResourceManifest[]>;
+  readonly byName: ReadonlyMap<string, readonly IndexedEntry[]>;
 }
 
 interface IndexedEntry {
@@ -383,35 +465,49 @@ export function doorReferrers(
     referrerIndexes.set(shared, index);
     return index;
   };
+  /** The key's own declarations, by position, by node id and by the names
+   *  their places name: read once per key. */
+  const ownIndexes = new WeakMap<readonly ResourceManifest[], OwnIndex>();
+  const ownIndexOf = (list: readonly ResourceManifest[]): OwnIndex => {
+    const known = ownIndexes.get(list);
+    if (known) return known;
+    const position = new Map<ResourceManifest, number>();
+    const byId = new Map<string, ResourceManifest[]>();
+    const byName = new Map<string, IndexedEntry[]>();
+    list.forEach((declaration, i) => {
+      position.set(declaration, i);
+      if (!isGraphDeclaration(declaration)) return;
+      const id = nodeIdFor(declaration);
+      const same = byId.get(id);
+      if (same) same.push(declaration);
+      else byId.set(id, [declaration]);
+      for (const [name, entries] of entriesOf(referencesOf(declaration))) {
+        const list = byName.get(name) ?? [];
+        for (const entry of entries) list.push({ declaration, entry });
+        byName.set(name, list);
+      }
+    });
+    const index = { position, byId, byName };
+    ownIndexes.set(list, index);
+    return index;
+  };
   return (layers, names, m) => {
     const name = m.metadata?.name;
     if (typeof name !== "string") return [];
     const index = indexOf(layers.shared);
-    const own = new Map<ResourceManifest, number>();
-    layers.own.forEach((d, i) => own.set(d, i));
+    const { position: own, byId: ownById, byName: ownByName } = ownIndexOf(layers.own);
     const held = (d: ResourceManifest) => !own.has(d) && !layers.hidden.has(d);
     const candidates: Array<{ declaration: ResourceManifest; entry: ReferrerEntry; tie: number }> = [];
     for (const { declaration, entry } of index.byName.get(name) ?? []) {
       if (held(declaration)) candidates.push({ declaration, entry, tie: layers.own.length + index.position.get(declaration)! });
     }
-    layers.own.forEach((declaration, i) => {
-      if (!isGraphDeclaration(declaration)) return;
-      for (const entry of entriesOf(referencesOf(declaration)).get(name) ?? []) candidates.push({ declaration, entry, tie: i });
-    });
+    for (const { declaration, entry } of ownByName.get(name) ?? []) candidates.push({ declaration, entry, tie: own.get(declaration)! });
     if (candidates.length === 0) return [];
     // Both layers in analysis order, the key's own first among equals.
     candidates.sort((a, b) => analysisOrder(a.declaration, b.declaration) || a.tie - b.tie || a.entry.seq - b.entry.seq);
 
     // A declaration sharing its node id with one read before it reads as the
     // call graph reads it: after the earlier ones, their node standing for it.
-    const ownById = new Map<string, ResourceManifest[]>();
-    for (const d of layers.own) {
-      if (!isGraphDeclaration(d)) continue;
-      const id = nodeIdFor(d);
-      const same = ownById.get(id);
-      if (same) same.push(d);
-      else ownById.set(id, [d]);
-    }
     const tieOf = (d: ResourceManifest) => own.get(d) ?? layers.own.length + index.position.get(d)!;
     const earlierOf = (declaration: ResourceManifest): ResourceManifest[] => {
       const id = nodeIdFor(declaration);
@@ -534,30 +630,38 @@ export function doorRequests(
     published: () => layers.own,
     callables: () => layers.own,
     catchScope: () => {
-      if (!coversEverything(scope)) throw new DoorRefusal(scope.site, "for every declaration a catch ladder reads");
+      const missing = uncovered(scope);
+      if (missing.length > 0) throw new DoorRefusal(scope.site, "for every declaration a catch ladder reads", missing);
       return whole();
     },
     referrersOf: (m) => {
       // A declaration written inline is covered as its place in its top-level holder.
       const identity = referredIdentityOf(m, (child) => forwards?.parentOf(child as ResourceManifest));
-      if (!(identity !== undefined && scope.coverage.referrers.has(identity)) && !coversEverything(scope)) {
-        throw new DoorRefusal(scope.site, `for the declarations referencing '${String(m.metadata?.name)}'`);
+      if (!(identity !== undefined && scope.coverage.referrers.has(identity))) {
+        const missing = uncovered(scope);
+        if (missing.length > 0) throw new DoorRefusal(scope.site, `for the declarations referencing '${String(m.metadata?.name)}'`, missing);
       }
-      const found = [...referrers(layers, names, m)];
-      if (!forwards) return found;
+      const referring = referrers(layers, names, m);
+      if (!forwards) return referring;
+      const found = referring.filter((each) => !forwards.isConsumersOwn(each.manifest));
       const same = (a: ReferringSlot, b: ReferringSlot) => a.manifest === b.manifest && a.path === b.path;
       const written = writtenInOf(m, forwards);
       if (written && !found.some((each) => same(each, written))) found.unshift(written);
+      const consumer = forwards.consumerSlotOf(m);
+      if (consumer && !found.some((each) => same(each, consumer))) found.unshift(consumer);
+      for (const view of forwards.viewsAimedAt(m)) if (!found.some((each) => same(each, view))) found.push(view);
       // Each referrer's forward views carrying the reference, and theirs.
       for (let i = 0; i < found.length; i++) {
-        const views = forwards.viewsOf(found[i]!.manifest, found[i]!.path);
-        if (!views) throw new DoorRefusal(scope.site, `for the forward views referencing '${String(m.metadata?.name)}'`);
-        for (const view of views) if (!found.some((each) => same(each, view))) found.push(view);
+        for (const view of forwards.viewsOf(found[i]!.manifest, found[i]!.path)) if (!found.some((each) => same(each, view))) found.push(view);
       }
       return found;
     },
     ...(forwards
-      ? { writtenIn: (m: ResourceManifest) => writtenInOf(m, forwards), forwardEntryOf: (m: ResourceManifest) => forwards.entryOf(m) }
+      ? {
+          writtenIn: (m: ResourceManifest) => writtenInOf(m, forwards),
+          forwardEntryOf: (m: ResourceManifest) => forwards.entryOf(m),
+          forwardedFrom: (m: ResourceManifest, path: string) => forwards.forwardedFrom(m, path),
+        }
       : {}),
     declaredInModule: (module) => {
       for (const d of scope.union.declarations) {

@@ -1,0 +1,17 @@
+# A key no spelling of an entry ever took is refused, never dropped.
+kind: Telo.Application
+metadata: { name: UnknownKey }
+imports: { Ui: ../../../../../ }
+---
+kind: Ui.Page
+metadata: { name: home }
+path: /
+title: Home
+children: []
+---
+kind: Ui.PageRouter
+metadata: { name: router }
+pages: [!ref home]
+navigation:
+  items:
+    - { type: page, page: !ref home, colour: red }

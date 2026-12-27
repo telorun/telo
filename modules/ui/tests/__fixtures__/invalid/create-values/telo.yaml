@@ -13,7 +13,7 @@ path: /tasks/new
 title: New task
 children:
   # CEL_UNKNOWN_IDENTIFIER — `values` is bound by a `create` press alone.
-  - { type: link, text: Elsewhere, to: { kind: Ui.Navigate, href: { path: /tasks/new, queryParams: { status: !cel "values.status" } } } }
+  - { kind: Ui.Link, text: Elsewhere, to: { kind: Ui.Navigate, href: { path: /tasks/new, queryParams: { status: !cel "values.status" } } } }
 ---
 kind: Ui.Listing
 metadata: { name: tasks }

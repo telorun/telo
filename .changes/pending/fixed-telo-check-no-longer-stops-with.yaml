@@ -1,0 +1,62 @@
+units:
+  analyzer: Fixed
+body: >-
+  `telo check` no longer stops with an `internal:` error on six shapes of manifest,
+  judges what a `base:` writes inline, and shows no generated name.
+
+
+  - Two imported libraries exporting a resource of one name, each holding an inline
+  declaration with CEL, are each judged as their own.
+
+  - A resource that refers to itself, or to another whose value an `!if` or `!switch`
+  inside it chooses, is judged in every configuration.
+
+  - An inline declaration written into a templated kind is judged where a loaded library
+  writes an `!if` in any template body.
+
+  - A kind declared beside an `!if` or `!switch`, whose `resources:` nest inline
+  declarations reading `self`, is judged.
+
+  - A kind or resource with no `metadata.name` beside an `!if` or `!switch` is reported
+  as `MISSING_KIND_OR_NAME`.
+
+  - An `!if` nested in a branch its own condition shuts out is judged, in a template
+  body too.
+
+  - A declaration written inline in a kind's `base:` is judged there: its fields, its
+  CEL, its references and whether the slot takes its kind.
+
+  - What a `base:` hands to a slot of its parent is judged against what that slot binds,
+  so a member it lacks is `CEL_UNKNOWN_FIELD`.
+
+  - A finding inside an inline declaration, or inside another library's exported
+  instance, names the resource and place its author wrote.
+
+  - A library migration reaches every node of a library that re-exports the migrated
+  kinds with `reexport: true`, and every node in a `base:`.
+
+  - In an application holding an `!if` or `!switch`, a reference one template body hands
+  to another kind's body is no longer `UNRESOLVED_REFERENCE`.
+
+  - In an application holding an `!if` or `!switch`, an expression one template body
+  hands to another is typed where that body reads it.
+
+  - In an application holding an `!if` or `!switch`, a templated kind written inline at
+  a slot of a shared shape is judged as elsewhere.
+
+  - A templated or `base:` kind written inline without a name in a template body is
+  judged as a named one: what is written into it is read where its own body places it.
+
+  - An expression a template body moves on inside an inline declaration is typed where
+  its consumer wrote it, no longer refused as one that may be null.
+
+  - A node a library migration gives a kind is read by that kind's own migrations too,
+  so a second `telo migrate` finds nothing more.
+
+  - An `!if` or `!switch` decided by a variable, in a list or slot of a template body,
+  is judged per branch: no `internal:` error, no valid page refused, no error left to
+  the run.
+
+  - With an `!if` or `!switch` anywhere, `telo check` of a screen of up to about 2,000
+  nodes takes time in proportion to them, and of templated kinds nested 20 deep seconds,
+  not minutes.

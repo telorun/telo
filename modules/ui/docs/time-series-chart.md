@@ -3,30 +3,28 @@
 An interactive chart of time series over a range: lines or filled areas, stacked
 or not. The viewer drags across it to zoom, clicks a legend entry to hide or show
 a series, and reads every shown series' value at one instant with the pointer or
-the arrow keys. It is a [composite](composite.md), so it is placed with
-`{ type: composite, ref: … }`, and it names no source of data: it draws the
+the arrow keys. It is a [composite](composite.md), placed like any
+[element](elements.md), and it names no source of data: it draws the
 series a [query](query.md) answers, whatever served them.
 
 ```yaml
-- type: query
+- kind: Ui.QueryView
   query: !ref cpu
   content:
-    - type: composite
-      ref:
-        kind: Ui.TimeSeriesChart
-        series: !cel "data.series"
-        label: !cel "series.labels.host"
-        from: !cel "query.from"
-        to: !cel "query.to"
-        mode: area
-        format: percent
-        zoom: { from: from, to: to }
+    - kind: Ui.TimeSeriesChart
+      series: !cel "data.series"
+      label: !cel "series.labels.host"
+      from: !cel "query.from"
+      to: !cel "query.to"
+      mode: area
+      format: percent
+      zoom: { from: from, to: to }
 ```
 
 ## The series
 
 `series` is a [delegated](conditions.md) value over the roots where the chart is
-placed — `data` inside a query node, `query`, `params` — yielding a list. Each
+placed — `data` inside a query view, `query`, `params` — yielding a list. Each
 entry is a series: `labels` (a map of strings) and `points`, each point a `time`
 (a `date-time` string) and a `value`.
 

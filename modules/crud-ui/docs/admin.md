@@ -56,8 +56,7 @@ router:
       path: /
       title: Tasks
       children:
-        - type: composite
-          ref: { kind: CrudUi.Admin, source: !ref tasksSource }
+        - { kind: CrudUi.Admin, source: !ref tasksSource }
 ---
 kind: Http.Server
 metadata: { name: server }
@@ -149,7 +148,7 @@ layout:
 compact:
   kind: Ui.CardLayout
   size: sm
-  content: { type: value, value: !cel "row.text" }
+  content: { kind: Ui.Value, value: !cel "row.text" }
 ```
 
 - `filters` is handed to the bar key by key, as written: `fields`, `search`,
@@ -214,31 +213,27 @@ path: /tasks/new
 title: New task
 query: { text: { type: string } }
 children:
-  - type: composite
-    ref:
-      kind: Ui.Form
-      model: !ref Task
-      record: { source: !ref tasksSource }
-      initialValues: !cel "query"
-      afterSubmit: again
+  - kind: Ui.Form
+    model: !ref Task
+    record: { source: !ref tasksSource }
+    initialValues: !cel "query"
+    afterSubmit: again
 ---
 kind: Ui.Page
 metadata: { name: taskPage }
 path: /tasks/{id}
 title: Task
 children:
-  - type: query
+  - kind: Ui.QueryView
     query:
       kind: Ui.Query
       model: !ref TaskRecord
       url: { path: "/api/tasks/{id}", pathParams: { id: !cel "params.id" } }
     content:
-      - type: composite
-        ref:
-          kind: Ui.Form
-          model: !ref Task
-          record: { source: !ref tasksSource, key: !cel "data.id" }
-          initialValues: !cel "data"
+      - kind: Ui.Form
+        model: !ref Task
+        record: { source: !ref tasksSource, key: !cel "data.id" }
+        initialValues: !cel "data"
 ---
 kind: CrudUi.Admin
 metadata: { name: taskScreen }
@@ -292,7 +287,7 @@ name; include the text the record shows.
   `query.search` lists, when it declares one. A column sorts where `query.sort` lists its property.
   So the screen offers exactly the queries the API accepts.
 - Create, from your create page's form, sends `POST <basePath>`.
-- Edit, from your edit page's form, which a `query` node filled from
+- Edit, from your edit page's form, which a `Ui.QueryView` filled from
   `GET <basePath>/<id>`, sends `PATCH <basePath>/<id>`: the merge patch of the
   properties the person changed, an emptied field as `null`. A column of
   `update` the form does not show is left as it is. The `ETag` the read carried goes back as
@@ -337,7 +332,7 @@ layout:
 compact:
   kind: Ui.CardLayout
   size: sm
-  content: { type: value, value: !cel "row.text" }
+  content: { kind: Ui.Value, value: !cel "row.text" }
 ---
 kind: Ui.Filters
 metadata: { name: taskFilters }
@@ -345,10 +340,10 @@ source: !ref tasksSource
 policy:
   placement: { kind: Ui.AbovePlacement, show: chosen, summary: chips }
   state: { key: tasks, address: true, store: { kind: Ui.LocalStore } }
-content: { type: composite, ref: !ref taskListing }
+content: !ref taskListing
 ```
 
-placed as `{ type: composite, ref: !ref taskFilters }`. The source is handed to both as written; the listing holds `create` and `edit` as written; the bar holds what `filters`
+placed as `!ref taskFilters`. The source is handed to both as written; the listing holds `create` and `edit` as written; the bar holds what `filters`
 writes; both hold `size` when it is written; the listing holds `paging`, `layout`, `compact` and `press` when they
 are written. The pages are yours either way. The two produce the same page, node for node — every member is on the
 wire either way, a default where nothing was written. The listing's `model` is
@@ -363,7 +358,7 @@ something `CrudUi.Admin` has no field for — a row style, a page size, fixed
 filters, row actions, an empty state — replace it with the listing above and
 edit that. Import `ui` under an alias
 (`Ui`) to write the kinds, and change the page's node from the `CrudUi.Admin` to
-`{ type: composite, ref: !ref taskFilters }`. Nothing else moves: the routes,
+`!ref taskFilters`. Nothing else moves: the routes,
 the collection, the source and the renderer are the same.
 
 ## Renaming a property

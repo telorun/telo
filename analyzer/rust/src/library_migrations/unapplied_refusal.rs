@@ -182,7 +182,7 @@ fn scan_file(file: &LoadedFile) -> Vec<ScannedMap<'_>> {
         let containers: &[&str] = match kind {
             Some(kind) if is_module_document(kind) => &["resources", "needs"],
             Some("Telo.Import") => &[],
-            Some(kind) if KIND_DOCUMENTS.contains(&kind) => &["resources", "targets"],
+            Some(kind) if KIND_DOCUMENTS.contains(&kind) => &["resources", "targets", "base"],
             _ => {
                 collect_maps(file, document, manifest, String::new(), &mut out);
                 continue;

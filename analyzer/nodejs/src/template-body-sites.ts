@@ -9,20 +9,22 @@
  * What a site's key reads of the body beyond the definition as written is read
  * off the same reading, unit by unit — a top-level `resources:` item, or one
  * other body field: its own unit, every unit it names (a `resources.<name>`
- * read, a `!ref` in its own unit), and — beside a site outside `resources:` —
- * the dispatch fields and what they name. Each unit is its content as the
+ * read, a `!ref` in its own unit), beside a site outside `resources:` the
+ * dispatch fields and what they name, and — for a site reading a root what
+ * holds it gives — every unit on the way to it: the ones naming its own, theirs
+ * in turn, the dispatch fields and `inputs:`. Each unit is its content as the
  * key's witness decides it, holding wherever every option taken in it is.
  *
  * Browser-safe.
  */
 import type { ResourceManifest } from "@telorun/sdk";
 import { expansionBody, isExpansionSentinel, isRefSentinel, isTaggedSentinel, REF_ENGINE } from "@telorun/templating";
-import { Alternatives, type ChoiceStep, type DeadBranchWorld, type Forcing, World } from "./conditioned-expansion.js";
+import { Alternatives, type ChoiceStep, type DeadBranchWorld, type Forcing, World, worldText } from "./conditioned-expansion.js";
 import type { Assignment } from "./configuration-dimensions.js";
 import { definitionDimensionKey, FALSE, TRUE, type Condition, type ConditionSpace } from "./presence-condition.js";
 import { isNamedDeclarationShape, withNamedInlineEntries, type NamedInlineScope } from "./named-inline-declarations.js";
 import { localRefName } from "./ref-sentinel-target.js";
-import type { TemplateBodyReading, TemplateDefinitions } from "./template-definition-check.js";
+import { shutOutWorld, type TemplateBodyReading, type TemplateDefinitions } from "./template-definition-check.js";
 import { bodyEntriesOf } from "./template-forward.js";
 import { parseKeys, pathText, relocateTemplatePath, TEMPLATE_BODY_FIELDS } from "./template-expansion.js";
 
@@ -58,12 +60,16 @@ export interface TemplateBodySite {
   /** Where some way of deciding the body holds it — FALSE for a dead one. */
   readonly condition: Condition;
   readonly dead?: BodyDeadBranch;
+  /** Of a dead one: where the choices its branch does not force hold it. */
+  readonly reach?: Condition;
   /** Every expression written at its place, in the order the body holds them. */
   readonly expressions: readonly { readonly engine: string; readonly source: string }[];
   /** The units it reads at `witness`: its own, the ones `names` name (every
-   *  unit for `"all"`), and the ones its own unit references. In a dead branch
-   *  each unit is its text alone: the body is decided there, whatever holds. */
-  unitClasses(witness: World, names: readonly string[] | "all"): BodyUnitClass[];
+   *  unit for `"all"`), the ones its own unit references and, where it reads a
+   *  root what holds it gives (`held`), every unit on the way to it. In a dead
+   *  branch each unit is its text alone: the body is decided there, whatever
+   *  holds. */
+  unitClasses(witness: World, names: readonly string[] | "all", held: boolean): BodyUnitClass[];
   /** Its definition's own dimensions at their first values: where a site
    *  outside the body reads it at no assignment of its own. */
   readonly firstAssignment: Assignment;
@@ -103,6 +109,8 @@ export function templateBodySites(
   const lifted = new Set(templates?.definitions ?? []);
   const out: TemplateBodySite[] = [];
   for (const definition of definitions) {
+    // One written with no name is refused for that alone, as `visitManifest` reads it.
+    if (!definition.metadata?.name) continue;
     if (lifted.has(definition)) {
       const reading = templates!.readingOf(definition);
       out.push(...sitesOf(definition, reading.body.fields, reading.body.members, space, places, universe, { templates: templates!, reading }));
@@ -205,8 +213,12 @@ function sitesOf(
   }
   const unitsNamed = (name: string): Unit[] => [...units.values()].filter((unit) => unit.names.has(name));
 
-  const unitClass = (unit: Unit, witness: World, forced: boolean): BodyUnitClass =>
-    unitClassOf(space, unit.id, unit.node, witness, forced);
+  const unitClasses = new Map<Unit, BodyUnitReader>();
+  const unitClass = (unit: Unit, witness: World, forced: boolean): BodyUnitClass => {
+    let read = unitClasses.get(unit);
+    if (!read) unitClasses.set(unit, (read = unitReader(space, unit.id, unit.node)));
+    return read(witness, forced);
+  };
 
   /** Where an analysis reports the expression `value`, the body decided at
    *  `assignment` (and `forcing`) — undefined for one it judges nowhere. */
@@ -241,18 +253,20 @@ function sitesOf(
   };
 
   // Each expression the lifted body holds, under the options on its way.
-  type Found = { id: string; path: string; unit: Unit; engine: string; source: string; condition: Condition; dead?: BodyDeadBranch };
+  type Found = { id: string; path: string; unit: Unit; engine: string; source: string; condition: Condition; dead?: BodyDeadBranch; reach?: Condition };
   const found: Found[] = [];
   const visit = (value: unknown, unit: Unit, condition: Condition, steps: readonly ChoiceStep[], dead: BodyDeadBranch | undefined): void => {
     if (value instanceof Alternatives) {
       for (const option of value.options) {
         if (!option.present) continue;
         const step = option.path.at(-1);
-        const branch: BodyDeadBranch | undefined =
+        const held = space.and(condition, option.condition);
+        let branch: BodyDeadBranch | undefined =
           option.unreachable && option.forcing && option.baseline && step && typeof step.branch === "string"
             ? { sentinel: step.sentinel as object, branch: step.branch, baseline: option.baseline, forcing: option.forcing, world: option.world! }
             : dead;
-        visit(option.value, unit, space.and(condition, option.condition), option.path, branch);
+        if (!branch && held === FALSE && step && typeof step.branch === "string") branch = { sentinel: step.sentinel as object, branch: step.branch, ...shutOutWorld(ownDimensions, option.path) };
+        visit(option.value, unit, held, option.path, branch);
       }
       return;
     }
@@ -273,7 +287,7 @@ function sitesOf(
         engine: value.engine,
         source: value.source,
         condition: dead ? FALSE : condition,
-        ...(dead ? { dead } : {}),
+        ...(dead ? { dead, reach: space.every(steps.filter((step) => !dead.forcing.has(step.sentinel)).map((step) => step.taken)) } : {}),
       });
       return;
     }
@@ -290,6 +304,7 @@ function sitesOf(
     const known = sites.get(at);
     if (known) {
       known.condition = space.or(known.condition, each.condition);
+      if (known.reach !== undefined) known.reach = space.or(known.reach, each.reach!);
       known.units.add(each.unit);
       known.expressions.push({ engine: each.engine, source: each.source });
       continue;
@@ -298,7 +313,7 @@ function sitesOf(
       id: each.id,
       path: each.path,
       condition: each.condition,
-      ...(each.dead ? { dead: each.dead } : {}),
+      ...(each.dead ? { dead: each.dead, reach: each.reach! } : {}),
       units: new Set([each.unit]),
       expressions: [{ engine: each.engine, source: each.source }],
     });
@@ -309,10 +324,24 @@ function sitesOf(
     lifted: lifted !== undefined,
     path: site.path,
     condition: site.condition,
-    ...(site.dead ? { dead: site.dead } : {}),
+    ...(site.dead ? { dead: site.dead, reach: site.reach! } : {}),
     expressions: site.expressions,
-    unitClasses: (witness, names) => {
+    unitClasses: (witness, names, held) => {
       const read = new Set<Unit>(site.units);
+      if (held) {
+        const holding = [...site.units];
+        for (let unit = holding.pop(); unit; unit = holding.pop()) {
+          for (const each of units.values()) {
+            if (read.has(each) || ![...unit.names].some((name) => each.references.has(name))) continue;
+            read.add(each);
+            holding.push(each);
+          }
+        }
+        for (const field of [...DISPATCH_FIELDS, "inputs"]) {
+          const unit = units.get(field);
+          if (unit) read.add(unit);
+        }
+      }
       const named = (name: string) => unitsNamed(name).forEach((unit) => read.add(unit));
       if (names === "all") for (const unit of units.values()) read.add(unit);
       else names.forEach(named);
@@ -331,6 +360,27 @@ function sitesOf(
       ? Object.fromEntries(ownDimensions.map((dimension) => [dimension.key, dimension.values[0]]))
       : {},
   }));
+}
+
+type BodyUnitReader = (witness: World, forced: boolean) => BodyUnitClass;
+
+/** What the lifted `node` of the unit `id` holds at each witness: every site
+ *  reading a unit reads it at the few worlds they share, and two worlds giving
+ *  one content give one text, which numbers the contents met. */
+function unitReader(space: ConditionSpace, id: string, node: unknown): BodyUnitReader {
+  const classes = new Map<string, BodyUnitClass>();
+  const contents = new Map<string, number>();
+  return (witness, forced) => {
+    const world = `${forced}\0${worldText(witness)}`;
+    let known = classes.get(world);
+    if (!known) {
+      const { text, condition } = unitClassOf(space, id, node, witness, forced);
+      let content = contents.get(text);
+      if (content === undefined) contents.set(text, (content = contents.size));
+      classes.set(world, (known = { text: textOf(["body-unit", id, content]), condition }));
+    }
+    return known;
+  };
 }
 
 /** What the lifted `node` of the unit `id` holds at `witness`, and where every
@@ -421,6 +471,7 @@ export function templateBodyUnits(
     })
     .map(([id, { keys, nodes }]): TemplateBodyUnit => {
       const node = nodes.length === 1 ? nodes[0] : nodes;
+      const classAt = unitReader(space, id, node);
       const dead: BodyUnitDeadBranch[] = [];
       const visit = (value: unknown): void => {
         if (value instanceof Alternatives) {
@@ -454,7 +505,7 @@ export function templateBodyUnits(
         keys,
         node,
         dead,
-        classAt: (witness, forced) => unitClassOf(space, id, node, witness, forced),
+        classAt,
       };
     });
 }

@@ -1,0 +1,22 @@
+# A page placing a `CrudUi.Admin` whose source's address reads a variable of its
+# path.
+kind: Telo.Application
+metadata: { name: CrudUiPageVariablesApp, version: 1.0.0 }
+include: [./tasks.yaml]
+imports:
+  CrudUi: ../../../
+  Crud: ../../../../crud
+  SQLite: ../../../../sqlite
+  Ui: ../../../../ui
+  UiReact: ../../../../ui-react
+---
+kind: Ui.Page
+metadata: { name: withVariable }
+path: /teams/{team}
+title: Team
+children:
+  - kind: CrudUi.Admin
+    source:
+      kind: CrudUi.CollectionSource
+      collection: !ref tasks
+      basePath: { path: "/api/teams/{team}/tasks", pathParams: { team: !cel "params.team" } }

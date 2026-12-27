@@ -1,0 +1,236 @@
+{
+  "diagnostics": [
+    {
+      "code": "SLATE_DATA_REPLACED",
+      "severity": 2,
+      "file": "kindless-slot/telo.yaml",
+      "path": "",
+      "message": "A read is a query, and what is drawn over its answer belongs to the node that places it."
+    },
+    {
+      "code": "SLATE_DATA_REPLACED",
+      "severity": 2,
+      "file": "kindless-slot/telo.yaml",
+      "path": "children[0]",
+      "message": "A read is a query, and what is drawn over its answer belongs to the node that places it."
+    },
+    {
+      "code": "SLATE_DATA_REPLACED",
+      "severity": 2,
+      "file": "kindless-slot/telo.yaml",
+      "path": "children[1]",
+      "message": "A read is a query, and what is drawn over its answer belongs to the node that places it."
+    },
+    {
+      "code": "SLATE_DATA_REPLACED",
+      "severity": 2,
+      "file": "kindless-slot/telo.yaml",
+      "path": "children[2]",
+      "message": "A read is a query, and what is drawn over its answer belongs to the node that places it."
+    },
+    {
+      "code": "SLATE_DATA_REPLACED",
+      "severity": 2,
+      "file": "kindless-slot/telo.yaml",
+      "path": "children[3]",
+      "message": "A read is a query, and what is drawn over its answer belongs to the node that places it."
+    },
+    {
+      "code": "SLATE_NODE_IS_KIND",
+      "severity": 2,
+      "file": "kindless-slot/telo.yaml",
+      "path": "",
+      "message": "A node is written as a kind."
+    },
+    {
+      "code": "SLATE_NODE_IS_KIND",
+      "severity": 2,
+      "file": "kindless-slot/telo.yaml",
+      "path": "children[0]",
+      "message": "A node is written as a kind."
+    },
+    {
+      "code": "SLATE_NODE_IS_KIND",
+      "severity": 2,
+      "file": "kindless-slot/telo.yaml",
+      "path": "children[0]",
+      "message": "A node is written as a kind."
+    },
+    {
+      "code": "SLATE_NODE_IS_KIND",
+      "severity": 2,
+      "file": "kindless-slot/telo.yaml",
+      "path": "children[1]",
+      "message": "A node is written as a kind."
+    },
+    {
+      "code": "SLATE_NODE_IS_KIND",
+      "severity": 2,
+      "file": "kindless-slot/telo.yaml",
+      "path": "children[2]",
+      "message": "A node is written as a kind."
+    },
+    {
+      "code": "SLATE_NODE_IS_KIND",
+      "severity": 2,
+      "file": "kindless-slot/telo.yaml",
+      "path": "children[3]",
+      "message": "A node is written as a kind."
+    },
+    {
+      "code": "SLATE_NODE_IS_KIND",
+      "severity": 2,
+      "file": "kindless-slot/telo.yaml",
+      "path": "children[4]",
+      "message": "A node is written as a kind."
+    },
+    {
+      "code": "STAMP_SEAL_RENAMED",
+      "severity": 2,
+      "file": "kindless-slot/telo.yaml",
+      "path": "children[4]",
+      "message": "A seal's label is its text."
+    }
+  ],
+  "migrated": {
+    "kindless-slot/telo.yaml": {
+      "1": {
+        "kind": "S.Page",
+        "metadata": {
+          "name": "home"
+        },
+        "path": "/",
+        "children": [
+          {
+            "query": {
+              "kind": "S.Query",
+              "url": {
+                "path": "/api/inline"
+              }
+            },
+            "content": [
+              {
+                "text": "Inline",
+                "kind": "S.Text"
+              }
+            ],
+            "kind": "S.QueryView"
+          },
+          {
+            "children": [
+              {
+                "query": {
+                  "kind": "S.Query",
+                  "url": {
+                    "path": "/api/nested"
+                  }
+                },
+                "content": [
+                  {
+                    "text": "Nested",
+                    "kind": "S.Text"
+                  }
+                ],
+                "kind": "S.QueryView"
+              }
+            ],
+            "kind": "S.Stack"
+          },
+          {
+            "__expand": "if",
+            "if": "!cel variables.wide",
+            "then": {
+              "kind": "S.View",
+              "content": {
+                "query": {
+                  "kind": "S.Query",
+                  "url": {
+                    "path": "/api/wide"
+                  }
+                },
+                "content": [
+                  {
+                    "text": "Wide",
+                    "kind": "S.Text"
+                  }
+                ],
+                "kind": "S.QueryView"
+              }
+            },
+            "else": {
+              "kind": "S.View",
+              "content": {
+                "query": {
+                  "kind": "S.Query",
+                  "url": {
+                    "path": "/api/narrow"
+                  }
+                },
+                "content": [
+                  {
+                    "text": "Narrow",
+                    "kind": "S.Text"
+                  }
+                ],
+                "kind": "S.QueryView"
+              }
+            }
+          },
+          {
+            "kind": "S.View",
+            "content": {
+              "query": {
+                "kind": "S.Query",
+                "url": {
+                  "path": "/api/direct"
+                }
+              },
+              "content": [
+                {
+                  "text": "Direct",
+                  "kind": "S.Text"
+                }
+              ],
+              "kind": "S.QueryView"
+            }
+          },
+          {
+            "kind": "St.Seal",
+            "text": "Foreign"
+          }
+        ]
+      },
+      "2": {
+        "kind": "S.View",
+        "metadata": {
+          "name": "named"
+        },
+        "content": {
+          "query": {
+            "kind": "S.Query",
+            "url": {
+              "path": "/api/named"
+            }
+          },
+          "content": [
+            {
+              "text": "Named",
+              "kind": "S.Text"
+            }
+          ],
+          "kind": "S.QueryView"
+        }
+      },
+      "3": {
+        "kind": "S.Page",
+        "metadata": {
+          "name": "namedPage"
+        },
+        "path": "/named",
+        "children": [
+          "!ref named"
+        ]
+      }
+    }
+  }
+}

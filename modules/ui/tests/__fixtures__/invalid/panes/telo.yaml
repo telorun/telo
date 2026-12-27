@@ -13,71 +13,59 @@ metadata: { name: home }
 path: /
 title: Home
 children:
-  - { type: composite, ref: !ref sections }
-  - type: pane
-    ref:
-      kind: Ui.NavigationColumn
-      navigation:
-        items:
-          - { type: link, text: Admin, to: { kind: Ui.Navigate, href: /admin }, when: !cel "'x-role' in request.headers" }
-  - type: pane
-    ref:
-      kind: Help.Links
-      heading: Need a hand?
-      navigation:
-        items:
-          - { type: page, page: !ref draft }
-  - type: composite
-    ref:
-      kind: Ui.SplitView
-      aside:
-        label: Guarded
-        content:
-          type: pane
-          ref:
-            kind: Ui.NavigationColumn
-            navigation:
-              items:
-                - { type: link, text: Admin, to: { kind: Ui.Navigate, href: /admin }, when: !cel "request != null && 'x-role' in request.headers" }
-      content: { type: text, text: Guarded }
+  - !ref sections
+  - kind: Ui.NavigationColumn
+    navigation:
+      items:
+        - { kind: Ui.NavigationLink, text: Admin, to: { kind: Ui.Navigate, href: /admin }, when: !cel "'x-role' in request.headers" }
+  - kind: Help.Links
+    heading: Need a hand?
+    navigation:
+      items:
+        - { kind: Ui.NavigationPage, page: !ref draft }
+  - kind: Ui.SplitView
+    aside:
+      label: Guarded
+      content:
+        kind: Ui.NavigationColumn
+        navigation:
+          items:
+            - { kind: Ui.NavigationLink, text: Admin, to: { kind: Ui.Navigate, href: /admin }, when: !cel "request != null && 'x-role' in request.headers" }
+    content: { kind: Ui.Text, text: Guarded }
 ---
 kind: Ui.SplitView
 metadata: { name: sections }
 aside:
   label: Sections
   content:
-    type: pane
-    ref:
-      kind: Ui.NavigationColumn
-      navigation:
-        items:
-          - { type: link, text: Admin, to: { kind: Ui.Navigate, href: /admin }, when: !cel "'x-role' in request.headers" }
-content: { type: text, text: Welcome, style: title }
+    kind: Ui.NavigationColumn
+    navigation:
+      items:
+        - { kind: Ui.NavigationLink, text: Admin, to: { kind: Ui.Navigate, href: /admin }, when: !cel "'x-role' in request.headers" }
+content: { kind: Ui.Text, text: Welcome, style: title }
 ---
 kind: Ui.Page
 metadata: { name: draft }
 path: /draft
 children:
-  - { type: text, text: Work in progress, style: muted }
+  - { kind: Ui.Text, text: Work in progress, style: muted }
 ---
 kind: Ui.View
 metadata: { name: editLink }
-content: { type: link, text: Edit this page, to: { kind: Ui.Navigate, href: { path: "/edit/{id}", pathParams: { id: !cel "params.id" } } } }
+content: { kind: Ui.Link, text: Edit this page, to: { kind: Ui.Navigate, href: { path: "/edit/{id}", pathParams: { id: !cel "params.id" } } } }
 ---
 kind: Ui.Page
 metadata: { name: record }
 path: /x/{id}
 title: Record
 children:
-  - { type: composite, ref: !ref editLink }
+  - !ref editLink
 ---
 kind: Ui.PageLayout
 metadata: { name: layout }
 header:
-  - { type: composite, ref: !ref editLink }
-  - type: pane
-    ref:
-      kind: Ui.NavigationColumn
-      navigation:
-        items:
-          - { type: link, text: Admin, to: { kind: Ui.Navigate, href: /admin }, when: !cel "'x-role' in request.headers" }
+  - !ref editLink
+  - kind: Ui.NavigationColumn
+    navigation:
+      items:
+        - { kind: Ui.NavigationLink, text: Admin, to: { kind: Ui.Navigate, href: /admin }, when: !cel "'x-role' in request.headers" }

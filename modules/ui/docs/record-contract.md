@@ -54,13 +54,13 @@ answers every error with) and `message` its `detail`; without a `detail`,
 outside the profile are left to the API.
 
 A record answered with an `ETag` (a strong validator, quoted) is guarded while
-the query node reading it is shown: the renderer keeps the `ETag` of the latest
-answer at the request path while a node reads it, and sends it as `If-Match`
+the query view reading it is shown: the renderer keeps the `ETag` of the latest
+answer at the request path while one reads it, and sends it as `If-Match`
 with a `PATCH`, `PUT` or `DELETE` to that path while one is shown, as the
 [mutation contract](mutation-contract.md#preconditions) says. It is dropped with
-the last node reading the path, so a page closed earlier never refuses a later
+the last view reading the path, so a page closed earlier never refuses a later
 write. A read answered with none leaves nothing kept.
 
-A 401 or 403 to a request made *inside* the children of a query node — a listing's page, a form's
+A 401 or 403 to a request made *inside* the `content` of a query view — a listing's page, a form's
 save — is shown where it happened, not by the query; with `reloadOn:
 [unauthorized]`, a 401 there also makes the query read again.

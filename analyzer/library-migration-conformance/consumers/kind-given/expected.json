@@ -1,0 +1,128 @@
+{
+  "diagnostics": [
+    {
+      "code": "RELAY_LABEL_RENAMED",
+      "severity": 2,
+      "file": "kind-given/telo.yaml",
+      "path": "children[0]",
+      "message": "A label's look is its style and its caption its text."
+    },
+    {
+      "code": "RELAY_LABEL_RENAMED",
+      "severity": 2,
+      "file": "kind-given/telo.yaml",
+      "path": "children[1]",
+      "message": "A label's look is its style and its caption its text."
+    },
+    {
+      "code": "RELAY_LABEL_RENAMED",
+      "severity": 2,
+      "file": "kind-given/telo.yaml",
+      "path": "children[2]",
+      "message": "A label's look is its style and its caption its text."
+    },
+    {
+      "code": "RELAY_LABEL_RENAMED",
+      "severity": 2,
+      "file": "kind-given/telo.yaml",
+      "path": "children[3]",
+      "message": "A label's look is its style and its caption its text."
+    },
+    {
+      "code": "RELAY_LABEL_RENAMED",
+      "severity": 2,
+      "file": "kind-given/telo.yaml",
+      "path": "children[4]",
+      "message": "A label's look is its style and its caption its text."
+    },
+    {
+      "code": "RELAY_NODE_IS_KIND",
+      "severity": 2,
+      "file": "kind-given/telo.yaml",
+      "path": "children[0]",
+      "message": "A node is written as a kind."
+    },
+    {
+      "code": "RELAY_NODE_IS_KIND",
+      "severity": 2,
+      "file": "kind-given/telo.yaml",
+      "path": "children[1]",
+      "message": "A node is written as a kind."
+    },
+    {
+      "code": "RELAY_NODE_IS_KIND",
+      "severity": 2,
+      "file": "kind-given/telo.yaml",
+      "path": "children[2]",
+      "message": "A node is written as a kind."
+    },
+    {
+      "code": "RELAY_NODE_IS_KIND",
+      "severity": 2,
+      "file": "kind-given/telo.yaml",
+      "path": "children[4]",
+      "message": "A node is written as a kind."
+    },
+    {
+      "code": "RELAY_TAG_IS_LABEL",
+      "severity": 2,
+      "file": "kind-given/telo.yaml",
+      "path": "children[2]",
+      "message": "A tag is a label."
+    },
+    {
+      "code": "RELAY_TAG_IS_LABEL",
+      "severity": 2,
+      "file": "kind-given/telo.yaml",
+      "path": "children[3]",
+      "message": "A tag is a label."
+    }
+  ],
+  "migrated": {
+    "kind-given/telo.yaml": {
+      "1": {
+        "kind": "R.Page",
+        "metadata": {
+          "name": "home"
+        },
+        "children": [
+          {
+            "kind": "R.Label",
+            "style": "bold"
+          },
+          {
+            "kind": "R.Frame",
+            "content": {
+              "kind": "R.Label",
+              "text": "Hello"
+            }
+          },
+          {
+            "kind": "R.Label",
+            "text": "Hi"
+          },
+          {
+            "kind": "R.Label",
+            "text": "Direct"
+          },
+          {
+            "children": [
+              {
+                "kind": "R.Label",
+                "style": "bold"
+              },
+              {
+                "kind": "R.Frame",
+                "content": {
+                  "kind": "R.Label",
+                  "text": "Inner"
+                }
+              }
+            ],
+            "kind": "R.Stack"
+          }
+        ]
+      }
+    }
+  }
+}

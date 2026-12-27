@@ -1,3 +1,7 @@
+import type { TextRecord } from "@telorun/sdk";
+import { NO_ROOTS, type ElementInstance, type ElementPlacement, type PreparedElement, type Delivery, type RootSchemas } from "./element.js";
+import { filledNode } from "./fill-marking.js";
+
 /** What every `Ui.Composite` answers: the node a renderer draws and
  *  the files a browser must load for it. */
 
@@ -17,14 +21,8 @@ export interface Provided {
   /** Absent when the composite has nothing to show. */
   node?: SpecNode;
   assets: AssetFile[];
-}
-
-export interface CompositeInstance {
-  invoke(inputs: Record<string, never>): Promise<Provided>;
-}
-
-export function isComposite(candidate: unknown): candidate is CompositeInstance {
-  return typeof (candidate as CompositeInstance | null)?.invoke === "function";
+  /** Absent, `static`. */
+  delivery?: Delivery;
 }
 
 /** One list, each file once. */
@@ -34,10 +32,22 @@ export function mergeAssets(...lists: AssetFile[][]): AssetFile[] {
   return [...seen.values()];
 }
 
-export type Style = string | string[];
+/** What a composite resolves to: what it answers, and what the model calls the one value it draws. */
+export interface Resolved extends Provided {
+  title?: TextRecord;
+}
 
-export function mergeStyles(own: Style | undefined, added: Style | undefined): Style | undefined {
-  if (added === undefined) return own;
-  if (own === undefined) return added;
-  return [...new Set([own, added].flat())];
+/** A composite of this module: resolved once for each place it stands in, over the roots bound there. */
+export abstract class ResolvedOnce implements ElementInstance {
+  protected abstract resolve(roots: RootSchemas): Promise<Resolved>;
+
+  async invoke({ roots }: { roots?: RootSchemas }): Promise<Provided> {
+    const { node, assets } = await this.resolve(roots ?? NO_ROOTS);
+    return { ...(node === undefined ? {} : { node: filledNode(node) }), assets, delivery: "static" };
+  }
+
+  async prepareElement({ roots }: ElementPlacement): Promise<PreparedElement> {
+    const { node, assets, title } = await this.resolve(roots);
+    return { deliver: () => node, perRequest: false, headerReads: new Set(), assets, ...(title === undefined ? {} : { title }) };
+  }
 }

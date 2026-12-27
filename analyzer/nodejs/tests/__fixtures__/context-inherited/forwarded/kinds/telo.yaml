@@ -1,0 +1,169 @@
+# Elements whose bodies hold what their consumer writes: an expression, a
+# declaration, through a body of a body, a mapping, a reference and a field
+# that says nothing of what it holds.
+kind: Telo.Library
+metadata: { name: Decks }
+imports: { Acme: ../../kinds }
+exports: { kinds: [Reader, Heading, Slot, Section, Titled, Loose, Quoted, Banner, Hush, Price, Walled, Shut] }
+---
+# Reads one root by its name.
+kind: Telo.Definition
+metadata: { name: Reader }
+extends: Telo.Component
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  x-telo-context:
+    type: object
+    additionalProperties: false
+    properties:
+      tasks:
+        x-telo-context-from-referrer: tasks
+        x-telo-context-eval: [delegated, accessor]
+        x-telo-context-withheld: a reader reads the tasks bound where it is placed.
+  properties:
+    text: { type: string, x-telo-eval: { mode: delegated, environment: Acme.Painter } }
+---
+kind: Telo.Definition
+metadata: { name: Heading }
+extends: Acme.Element
+schema:
+  type: object
+  properties:
+    text: { type: string, x-telo-eval: { mode: delegated, environment: Acme.Painter } }
+    at: { x-telo-eval: accessor }
+    sealed: { type: string, x-telo-eval: { mode: delegated, environment: Acme.Painter } }
+resources:
+  - kind: Acme.Stack
+    metadata: { name: frame }
+    children: [!ref title, !ref fence]
+  - kind: Acme.Label
+    metadata: { name: title }
+    text: !cel "self.text"
+    at: !cel "self.at"
+  - kind: Acme.Fence
+    metadata: { name: fence }
+    child: !ref closed
+  - kind: Acme.Label
+    metadata: { name: closed }
+    text: !cel "self.sealed"
+invoke: !ref frame
+---
+kind: Telo.Definition
+metadata: { name: Slot }
+extends: Acme.Element
+schema:
+  type: object
+  properties: { body: { x-telo-ref: { kind: Telo.Component, use: dependency } } }
+resources:
+  - kind: Acme.Stack
+    metadata: { name: holder }
+    children: [!cel "self.body"]
+invoke: !ref holder
+---
+# Its own entries stand under its panel, the consumer's in the bodies of two.
+kind: Telo.Definition
+metadata: { name: Section }
+extends: Acme.Element
+schema:
+  type: object
+  properties:
+    title: { type: string, x-telo-eval: { mode: delegated, environment: Acme.Painter } }
+    body: { x-telo-ref: { kind: Telo.Component, use: dependency } }
+resources:
+  - kind: Acme.Panel
+    metadata: { name: frame }
+    child: !ref stack
+  - kind: Acme.Stack
+    metadata: { name: stack }
+    children: [!ref head, !ref slot, !ref owned]
+  - kind: Self.Heading
+    metadata: { name: head }
+    text: !cel "self.title"
+  - kind: Self.Slot
+    metadata: { name: slot }
+    body: !cel "self.body"
+  - kind: Self.Slot
+    metadata: { name: owned }
+    body: { kind: Acme.Label, text: !cel "panel.name" }
+invoke: !ref frame
+---
+kind: Telo.Definition
+metadata: { name: Titled }
+extends: Acme.Stack
+schema:
+  type: object
+  properties:
+    title: { type: string, x-telo-eval: { mode: delegated, environment: Acme.Painter } }
+    body: { x-telo-ref: { kind: Telo.Component, use: dependency } }
+base:
+  children:
+    - { kind: Acme.Label, text: !cel "self.title" }
+    - { kind: Self.Slot, body: !cel "self.body" }
+---
+kind: Telo.Definition
+metadata: { name: Loose }
+extends: Acme.Element
+schema: { type: object, properties: { body: { type: object } } }
+resources:
+  - kind: Acme.Stack
+    metadata: { name: holder }
+    children: [!cel "self.body"]
+invoke: !ref holder
+---
+kind: Telo.Definition
+metadata: { name: Quoted }
+extends: Acme.Element
+schema:
+  type: object
+  properties: { source: { x-telo-ref: { kind: Self.Reader, use: dependency } } }
+resources:
+  - kind: Acme.Label
+    metadata: { name: quote }
+    text: !cel "self.source.text"
+invoke: !ref quote
+---
+# A mapping over a mapping.
+kind: Telo.Definition
+metadata: { name: Banner }
+extends: Self.Titled
+schema:
+  type: object
+  properties: { line: { type: string, x-telo-eval: { mode: delegated, environment: Acme.Painter } } }
+base: { title: !cel "self.line", body: { kind: Acme.Label } }
+---
+# Over a kind reading roots at its accessor fields alone.
+kind: Telo.Definition
+metadata: { name: Hush }
+extends: Acme.Quiet
+schema:
+  type: object
+  properties:
+    text: { type: string, x-telo-eval: { mode: delegated, environment: Acme.Painter } }
+    at: { x-telo-eval: accessor }
+base: { text: !cel "self.text", at: !cel "self.at" }
+---
+# Says nothing of when its amount is evaluated.
+kind: Telo.Definition
+metadata: { name: Price }
+extends: Acme.Label
+schema: { type: object, properties: { amount: { type: string } } }
+base: { text: !cel "self.amount" }
+---
+kind: Telo.Definition
+metadata: { name: Walled }
+extends: Acme.Label
+schema:
+  type: object
+  x-telo-context: { type: object, additionalProperties: { x-telo-context-withheld: a walled label reads no root. } }
+  properties: { amount: { type: string, x-telo-eval: { mode: delegated, environment: Acme.Painter } } }
+base: { text: !cel "self.amount" }
+---
+kind: Telo.Definition
+metadata: { name: Shut }
+extends: Acme.Label
+schema:
+  type: object
+  x-telo-context: { type: object, additionalProperties: false }
+  properties: { amount: { type: string, x-telo-eval: { mode: delegated, environment: Acme.Painter } } }
+base: { text: !cel "self.amount" }

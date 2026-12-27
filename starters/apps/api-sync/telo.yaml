@@ -501,14 +501,12 @@ router:
   layout:
     kind: Ui.PageLayout
     header:
-      - type: pane
-        ref:
-          kind: Ui.Navbar
-          title: API sync
-          navigation:
-            items:
-              - { type: page, page: !ref syncPage }
-              - { type: page, page: !ref postsPage }
+      - kind: Ui.Navbar
+        title: API sync
+        navigation:
+          items:
+            - { kind: Ui.NavigationPage, page: !ref syncPage }
+            - { kind: Ui.NavigationPage, page: !ref postsPage }
   pages:
     - kind: Ui.Page
       metadata: { name: syncPage }
@@ -516,9 +514,9 @@ router:
       width: contained
       title: Sync
       children:
-        - { type: text, text: "Sync now", style: title }
-        - { type: text, text: "Pulls every page from the upstream and upserts it. Rate limited: a second press too soon is refused.", style: muted }
-        - type: button
+        - { kind: Ui.Text, text: "Sync now", style: title }
+        - { kind: Ui.Text, text: "Pulls every page from the upstream and upserts it. Rate limited: a second press too soon is refused.", style: muted }
+        - kind: Ui.Button
           action:
             mutation:
               kind: Ui.Mutation
@@ -530,42 +528,40 @@ router:
             inputs: {}
             label: Sync now
             result:
-              type: list
+              kind: Ui.List
               heading: Last runs
               rows: !cel "result.runs"
               columns:
-                - value: !cel "row.finishedAt"
-                - value: !cel "row.outcome"
-                - value: !cel "row.pages"
-                - value: !cel "row.records"
-                - value: !cel "row.detail"
+                - content: { kind: Ui.Value, value: !cel "row.finishedAt" }
+                - content: { kind: Ui.Value, value: !cel "row.outcome" }
+                - content: { kind: Ui.Value, value: !cel "row.pages" }
+                - content: { kind: Ui.Value, value: !cel "row.records" }
+                - content: { kind: Ui.Value, value: !cel "row.detail" }
     - kind: Ui.Page
       metadata: { name: postsPage }
       path: /posts
       width: contained
       title: Posts
       children:
-        - { type: text, text: "Posts in the local copy", style: title }
-        - { type: text, text: "Leave the user empty to list every user's posts.", style: muted }
-        - type: composite
-          ref:
-            kind: Ui.Form
-            model: !ref PostSearch
-            onSubmit:
-              mutation:
-                kind: Ui.Mutation
-                inputModel: !ref PostSearch
-                outputModel: !ref PostList
-                url: /api/posts/search
-              inputs: { userId: !cel "values.userId" }
-              label: Find posts
-              result:
-                type: list
-                rows: !cel "result.posts"
-                columns:
-                  - value: !cel "row.id"
-                  - value: !cel "row.userId"
-                  - value: !cel "row.title"
+        - { kind: Ui.Text, text: "Posts in the local copy", style: title }
+        - { kind: Ui.Text, text: "Leave the user empty to list every user's posts.", style: muted }
+        - kind: Ui.Form
+          model: !ref PostSearch
+          onSubmit:
+            mutation:
+              kind: Ui.Mutation
+              inputModel: !ref PostSearch
+              outputModel: !ref PostList
+              url: /api/posts/search
+            inputs: { userId: !cel "values.userId" }
+            label: Find posts
+            result:
+              kind: Ui.List
+              rows: !cel "result.posts"
+              columns:
+                - content: { kind: Ui.Value, value: !cel "row.id" }
+                - content: { kind: Ui.Value, value: !cel "row.userId" }
+                - content: { kind: Ui.Value, value: !cel "row.title" }
 ---
 kind: Http.Server
 metadata: { name: server }

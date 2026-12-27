@@ -1,6 +1,6 @@
 import { getRefIdentity, RuntimeError, type ResourceContext, type ResourceInstance, type RuntimeResource, type TextRecord } from "@telorun/sdk";
 import { labelsOf, quotedText, sameWritten, type ValueLabel } from "./spec-texts.js";
-import type { Provided, SpecNode } from "./composite.js";
+import { ResolvedOnce, type Resolved, type SpecNode } from "./composite.js";
 import { sourceAt } from "./collection-source.js";
 import type { AcceptedQuery, Operator } from "./collection-endpoint.js";
 import { optionValueMismatch } from "./field-answer.js";
@@ -8,10 +8,10 @@ import { isFilter, type FilterAnswer, type KindFilterSpec } from "./filter-kind.
 import { abovePlacement, isFilterPlacement } from "./filter-placement.js";
 import { fragmentSchema, labelOf, type JsonSchema } from "./model-schema.js";
 import { isOptionSource, type OptionSourceSpec } from "./option-source.js";
-import { resolveNode, type AuthoredNode } from "./node-resolution.js";
+import type { RootSchemas } from "./element.js";
+import { resolveElements } from "./prepared-elements.js";
 import { controlFits, type Control } from "./control-fit.js";
 import { stateSpec, type StateConfig } from "./state-record.js";
-import { filledProvided } from "./fill-marking.js";
 import { referenceOf } from "./address-spec.js";
 import type { RelativeValue } from "./relative-values.js";
 
@@ -68,7 +68,7 @@ type FiltersResource = RuntimeResource & {
   fields?: ListedEntry[];
   presets?: PresetConfig[];
   policy?: PolicyConfig;
-  content: AuthoredNode;
+  content: unknown;
   size?: string | null;
 };
 
@@ -384,13 +384,15 @@ export function kindPresetValues(presets: PresetConfig[] | undefined | null, pro
   return entries.filter((entry) => entry.property === name).map((entry) => plain(entry.value) as Scalar);
 }
 
-class Filters implements ResourceInstance {
+class Filters extends ResolvedOnce {
   constructor(
     private readonly resource: FiltersResource,
     private readonly ctx: ResourceContext,
-  ) {}
+  ) {
+    super();
+  }
 
-  async invoke(): Promise<Provided> {
+  protected async resolve(roots: RootSchemas): Promise<Resolved> {
     const owner = `Ui.Filters '${this.resource.metadata.name}'`;
     const { basePath, collection, relations } = await sourceAt(this.resource.source, this.ctx, owner);
     const schema = collection.model;
@@ -417,9 +419,9 @@ class Filters implements ResourceInstance {
     }
     const searches = barSearches(this.resource.search, this.resource.fields, collection.query);
     const presets = filterPresets(fields, this.resource.presets, owner, searches);
-    const content = await resolveNode(this.resource.content, this.ctx, `${owner} content`);
+    const content = await resolveElements(this.resource.content, { at: "/content", roots, where: `${owner} content` }, this.ctx);
     // Filters over nothing are nothing.
-    if (!content?.node) return { assets: [] };
+    if (content.nodes.length === 0) return { assets: [] };
     const policy = this.resource.policy ?? {};
     const placement =
       policy.placement === undefined
@@ -433,7 +435,7 @@ class Filters implements ResourceInstance {
       type: "filters",
       basePath,
       fields,
-      content: content.node,
+      content: content.nodes[0],
       ...(searches ? { search: { pinned: this.resource.search?.pinned ?? false, default: this.resource.search?.default ?? null } } : {}),
       placement,
       apply: policy.apply ?? "commit",
@@ -441,7 +443,7 @@ class Filters implements ResourceInstance {
       presets,
       size: this.resource.size ?? null,
     };
-    return filledProvided({ node, assets: content.assets });
+    return { node, assets: content.assets };
   }
 
   /** The property the filter kind at `fields[index]` is declared over, read off

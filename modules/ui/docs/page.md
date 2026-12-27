@@ -15,18 +15,17 @@ title: Reports
 query:
   period: { type: string }
 children:
-  - { type: text, text: Reports, style: title }
-  - { type: text, text: Open work, style: heading }
-  - { type: composite, ref: !ref reportTable }
-  - type: composite
-    ref: !ref salaryTable
+  - { kind: Ui.Text, text: Reports, style: title }
+  - { kind: Ui.Text, text: Open work, style: heading }
+  - !ref reportTable
+  - !ref salaryTable
     when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'hr'"
 ```
 
 | Field | | |
 | --- | --- | --- |
 | `path` | required | the page's address under the application's mount; a `{name}` segment is a [variable](#path-variables) |
-| `title` | | a text with no values: the document title while the page is shown, and what a [navigation](navigation.md) entry naming the page says unless it gives its own `text`. No heading is drawn for it — a page draws its heading as a node, `{ type: text, style: title }`. Omitted, the document is titled by the application alone, and an entry naming the page must give its own `text` |
+| `title` | | a text with no values: the document title while the page is shown, and what a [navigation](navigation.md) entry naming the page says unless it gives its own `text`. No heading is drawn for it — a page draws its heading as a node, a `Ui.Text` of style `title`. Omitted, the document is titled by the application alone, and an entry naming the page must give its own `text` |
 | `query` | | the query parameters the page's own nodes read, as [`Ui.QueryParameters`](conditions.md#query-parameters) |
 | `width` | | how wide its content is drawn, a `Ui.PageWidth`: `contained` or `full`; omitted, the application's, else `full` — see [Width](#width) |
 | `children` | required | the page's [nodes](nodes.md), top to bottom |
@@ -38,12 +37,12 @@ children:
 - Inside `children`, each node's `when:` and its leaf values may read
   `request` — `request.headers` (lower-case names), `request.ip`, `request.lang` (the language the server negotiated) and `request.timeZone` (the zone it resolved) — and are
   evaluated for every request; a [pane](pane.md) placed there is invoked for
-  every request with it. A `visible` condition and a `value` or `list`
-  node read `query` and `params` in the browser instead, and never `request`
+  every request with it. A `visible` condition and a `Ui.Value` or `Ui.List`
+  read `query` and `params` in the browser instead, and never `request`
   (`CEL_UNKNOWN_IDENTIFIER`).
-- A `link`'s `to` is a [destination](presses.md), and is not evaluated per
+- A link's `to` is a [destination](presses.md), and is not evaluated per
   request: one reading `request` is `CEL_UNKNOWN_IDENTIFIER`; a link that
-  differs by request is two `link` nodes with a `when` each. A destination
+  differs by request is two `Ui.Link`s with a `when` each. A destination
   names a page by `!ref`, which is that page's `path` — renaming the `path`
   moves every link to it.
 - The tree's structure and its references are literal: a computed list of
@@ -62,12 +61,12 @@ metadata: { name: plan }
 path: /plans/{id}
 title: Plan
 children:
-  - type: query
+  - kind: Ui.QueryView
     query:
       kind: Ui.Query
       model: !ref PlanDetail
       url: { path: "/api/plans/{id}", pathParams: { id: !cel "params.id" } }
-    content: [{ type: value, value: !cel "data.title" }]
+    content: [{ kind: Ui.Value, value: !cel "data.title" }]
 ```
 
 - A segment is either wholly literal or exactly `{name}`, the name a Telo name
@@ -92,7 +91,7 @@ children:
   page's `path` (`PATH_PARAMETER_UNBOUND`, `PATH_PARAMETER_UNUSED`):
 
   ```yaml
-  - type: link
+  - kind: Ui.Link
     text: Open
     to: { kind: Ui.Navigate, href: { path: !ref plan, pathParams: { id: !cel "row.id" } } }
   ```
@@ -107,7 +106,7 @@ children:
 by name, each a string. It is in scope wherever a page's nodes are — in the
 page's own tree, and in every query, listing, layout, source, view, filter bar,
 split view and option source the page places, at any depth of placement and
-across an import — read by a `value` or `list` node, a `visible` condition, a
+across an import — read by a `Ui.Value` or `Ui.List`, a `visible` condition, a
 text's values, an address's parameters, a query's `url`, a listing's
 `filters`, a row action's `inputs` and a collection source's or endpoint's templated
 `basePath`.
@@ -124,12 +123,13 @@ text's values, an address's parameters, a query's `url`, a listing's
 
 ## Created once, invoked per request
 
-Every composite the page places is resolved when the page is created: what it
-answers is judged against [`Ui.SpecNode`](nodes.md) once and stands for every
-request, and one that is not valid is replaced by an `error` node
+Every composite the page places is resolved when the page is prepared: what
+it answers is judged against [`Ui.SpecNode`](nodes.md) once and stands for every
+request unless it answers `delivery: dynamic`, and one that is not valid is replaced by an `error` node
 (`ERR_UI_NODE_INVALID`) and logged. A pane the page places in its own tree is
-invoked per request instead, and one inside a composite once, with the
-composite (see [panes](pane.md)).
+invoked per request instead, unless it answers
+[`delivery: static`](elements.md#when-it-is-called-delivery), and one inside a
+composite once, with the composite (see [panes](pane.md)).
 
 Invoked with `{ request: { headers, ip?, lang? }, defaults? }`, the page answers
 `{ path, title, query, width, children }`: `title` the record of its text,
@@ -149,7 +149,7 @@ how a renderer behaves; `ui` states it so a page can rely on it.
 
 Its published reading is `{ path, title, query, assets }`, so another
 resource reads `resources.<page>.path`. `assets` is every file its nodes can
-name — each composite's, each pane's reading, each button's glyph — in
+name — each element's, each navigation entry's, each button's glyph — in
 `Ui.Composite`'s `assets` item shape and known when the page is created, so
 an application serves every file from boot.
 
@@ -192,7 +192,7 @@ pages:
     path: /help
     title: Help
     children:
-      - { type: text, text: Ask in the team channel. }
+      - { kind: Ui.Text, text: Ask in the team channel. }
 ```
 
 A page nothing links is served all the same; a link to a page no router holds

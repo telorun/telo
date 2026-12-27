@@ -40,5 +40,5 @@ resources:
       - kind: Ui.Page
         path: /
         title: Book
-        children: [{ type: text, text: !cel "string(self.pages)" }]
+        children: [{ kind: Ui.Text, text: !cel "string(self.pages)" }]
 invoke: !ref router

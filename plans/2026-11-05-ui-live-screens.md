@@ -165,13 +165,11 @@ pages:
     path: /
     title: Todos
     children:
-      - type: composite
-        ref:
-          kind: Ui.Listing
-          source: { kind: CrudUi.CollectionSource, collection: !ref todos, basePath: /api/todos }
-          model: !ref Todo
-          layout: { kind: Ui.TableLayout, columns: [text, { kind: Ui.FieldColumn, field: isDone }] }
-          delete: true
+      - kind: Ui.Listing
+        source: { kind: CrudUi.CollectionSource, collection: !ref todos, basePath: /api/todos }
+        model: !ref Todo
+        layout: { kind: Ui.TableLayout, columns: [text, { kind: Ui.FieldColumn, field: isDone }] }
+        delete: true
 ---
 kind: Http.Server
 metadata: { name: server }
@@ -284,13 +282,11 @@ pages:
     path: /
     title: Todos
     children:
-      - type: composite
-        ref:
-          kind: Ui.Listing
-          source: { kind: CrudUi.CollectionSource, collection: !ref todos, basePath: /api/todos }
-          model: !ref Todo
-          layout: { kind: Ui.TableLayout, columns: [text, { kind: Ui.FieldColumn, field: isDone }] }
-          delete: true
+      - kind: Ui.Listing
+        source: { kind: CrudUi.CollectionSource, collection: !ref todos, basePath: /api/todos }
+        model: !ref Todo
+        layout: { kind: Ui.TableLayout, columns: [text, { kind: Ui.FieldColumn, field: isDone }] }
+        delete: true
 ---
 kind: Http.Server
 metadata: { name: server }

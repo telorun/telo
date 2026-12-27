@@ -83,27 +83,27 @@ expect:
     - code: SCHEMA_VIOLATION
       message: "Ui.Chat/exportButton: /buttons must NOT have additional properties ('export' is not allowed)"
     - code: SCHEMA_VIOLATION
-      message: "Ui.View/filledItem: /content/items/0/fill matches a shape that is not allowed here"
+      message: "Ui.View/filledItem: /content/items/0 must NOT have additional properties ('fill' is not allowed)"
 ---
 kind: Assert.Manifest
 metadata: { name: headerKeysTitleAtRuntime }
 source: ./__fixtures__/invalid/chat-header-keys-at-runtime/telo.yaml
-expect: { errors: [{ code: SCHEMA_VIOLATION, message: "Ui.Chat/titled: / must NOT have additional properties ('title' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.Chat/exportSwitch: /show must NOT have additional properties ('export' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.Chat/exportButton: /buttons must NOT have additional properties ('export' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.View/filledItem: /content/items/0/fill matches a shape that is not allowed here" }], runFails: "Ui.Chat titled: RuntimeError: Resource does not match schema for kind Ui.Chat" }
+expect: { errors: [{ code: SCHEMA_VIOLATION, message: "Ui.Chat/titled: / must NOT have additional properties ('title' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.Chat/exportSwitch: /show must NOT have additional properties ('export' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.Chat/exportButton: /buttons must NOT have additional properties ('export' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.View/filledItem: /content/items/0 must NOT have additional properties ('fill' is not allowed)" }], runFails: "Ui.Chat titled: RuntimeError: Resource does not match schema for kind Ui.Chat" }
 ---
 kind: Assert.Manifest
 metadata: { name: headerKeysShowAtRuntime }
 source: ./__fixtures__/invalid/chat-header-keys-at-runtime/telo.yaml
-expect: { errors: [{ code: SCHEMA_VIOLATION, message: "Ui.Chat/titled: / must NOT have additional properties ('title' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.Chat/exportSwitch: /show must NOT have additional properties ('export' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.Chat/exportButton: /buttons must NOT have additional properties ('export' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.View/filledItem: /content/items/0/fill matches a shape that is not allowed here" }], runFails: "Ui.Chat exportSwitch: RuntimeError: Resource does not match schema for kind Ui.Chat" }
+expect: { errors: [{ code: SCHEMA_VIOLATION, message: "Ui.Chat/titled: / must NOT have additional properties ('title' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.Chat/exportSwitch: /show must NOT have additional properties ('export' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.Chat/exportButton: /buttons must NOT have additional properties ('export' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.View/filledItem: /content/items/0 must NOT have additional properties ('fill' is not allowed)" }], runFails: "Ui.Chat exportSwitch: RuntimeError: Resource does not match schema for kind Ui.Chat" }
 ---
 kind: Assert.Manifest
 metadata: { name: headerKeysButtonsAtRuntime }
 source: ./__fixtures__/invalid/chat-header-keys-at-runtime/telo.yaml
-expect: { errors: [{ code: SCHEMA_VIOLATION, message: "Ui.Chat/titled: / must NOT have additional properties ('title' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.Chat/exportSwitch: /show must NOT have additional properties ('export' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.Chat/exportButton: /buttons must NOT have additional properties ('export' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.View/filledItem: /content/items/0/fill matches a shape that is not allowed here" }], runFails: "Ui.Chat exportButton: RuntimeError: Resource does not match schema for kind Ui.Chat" }
+expect: { errors: [{ code: SCHEMA_VIOLATION, message: "Ui.Chat/titled: / must NOT have additional properties ('title' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.Chat/exportSwitch: /show must NOT have additional properties ('export' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.Chat/exportButton: /buttons must NOT have additional properties ('export' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.View/filledItem: /content/items/0 must NOT have additional properties ('fill' is not allowed)" }], runFails: "Ui.Chat exportButton: RuntimeError: Resource does not match schema for kind Ui.Chat" }
 ---
 kind: Assert.Manifest
 metadata: { name: headerKeysFillAtRuntime }
 source: ./__fixtures__/invalid/chat-header-keys-at-runtime/telo.yaml
-expect: { errors: [{ code: SCHEMA_VIOLATION, message: "Ui.Chat/titled: / must NOT have additional properties ('title' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.Chat/exportSwitch: /show must NOT have additional properties ('export' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.Chat/exportButton: /buttons must NOT have additional properties ('export' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.View/filledItem: /content/items/0/fill matches a shape that is not allowed here" }], runFails: "Ui.View filledItem: RuntimeError: Resource does not match schema for kind Ui.View" }
+expect: { errors: [{ code: SCHEMA_VIOLATION, message: "Ui.Chat/titled: / must NOT have additional properties ('title' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.Chat/exportSwitch: /show must NOT have additional properties ('export' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.Chat/exportButton: /buttons must NOT have additional properties ('export' is not allowed)" }, { code: SCHEMA_VIOLATION, message: "Ui.View/filledItem: /content/items/0 must NOT have additional properties ('fill' is not allowed)" }], runFails: "Ui.Menu filledItem_content: RuntimeError: Resource does not match schema for kind Ui.Menu" }
 ---
 kind: Assert.Manifest
 metadata: { name: headerRoots }
@@ -111,9 +111,9 @@ source: ./__fixtures__/invalid/chat-header/telo.yaml
 expect:
   errors:
     - code: CEL_UNKNOWN_IDENTIFIER
-      message: "Ui.View/commandOutside: !path: unknown identifier 'chat' — nothing by that name is in scope here."
+      message: "Ui.View/commandOutside: !path: 'chat' is not available here — Ui.View/commandOutside withholds it: a composite reads only the roots bound where it is placed"
     - code: CEL_UNKNOWN_IDENTIFIER
-      message: "Ui.View/summaryOutside: !cel: unknown identifier 'conversation' — nothing by that name is in scope here."
+      message: "Ui.View/summaryOutside: !cel: 'conversation' is not available here — Ui.View/summaryOutside withholds it: a composite reads only the roots bound where it is placed"
     - code: CEL_UNKNOWN_FIELD
       message: "Ui.Chat/unknownCommand: !path: 'chat.exportTranscrip' is not defined (available: exportTranscript, copyTranscript, stop, newConversation)"
     - code: CEL_UNKNOWN_FIELD
@@ -128,8 +128,8 @@ metadata: { name: headerRootsAtRuntime }
 source: ./__fixtures__/invalid/chat-header-at-runtime/telo.yaml
 expect:
   errors:
-    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.View/commandOutside: !path: unknown identifier 'chat'" }
-    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.View/summaryOutside: !cel: unknown identifier 'conversation'" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.View/commandOutside: !path: 'chat' is not available here" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.View/summaryOutside: !cel: 'conversation' is not available here" }
     - { code: CEL_UNKNOWN_FIELD, message: "Ui.Chat/unknownCommand: !path: 'chat.exportTranscrip' is not defined" }
     - { code: CEL_UNKNOWN_FIELD, message: "Ui.Chat/unknownSummaryField: !cel: 'conversation.titel' is not defined" }
   runFails: "Ui.Chat/unknownCommand: !path: 'chat.exportTranscrip' is not defined"
@@ -139,7 +139,7 @@ expect:
 kind: Assert.Manifest
 metadata: { name: headerCommandAtRuntime }
 source: ./__fixtures__/invalid/chat-command-at-runtime/telo.yaml
-expect: { errors: [], runFails: "header[0].command: the command node names a fixed value, which is no command a root in scope offers" }
+expect: { errors: [], runFails: "header[0].command: the element names a fixed value, which is no command a root in scope offers" }
 ---
 # A conversation parameter that is a Telo name, neither reserved nor a keyword.
 kind: Assert.Manifest

@@ -42,7 +42,7 @@ expect:
     - code: ACCESSOR_NOT_PLAIN_CHAIN
       message: "Ui.CollectionOptions/valueCall: 'value: !path \"row.id.upperAscii()\"' is not a plain chain."
     - code: PATH_OUTSIDE_ACCESSOR
-      message: "Ui.View/pathOutsideAccessor: 'content.fill: !path \"variables.fill\"' names a place, and nothing resolves it here"
+      message: "Ui.View/pathOutsideAccessor: 'fill: !path \"variables.fill\"' names a place, and nothing resolves it here"
   runFails: "[FUNCTION_CALL_UNBOUND] Ui.View/hashes: `sha256` belongs to the `hashing` library, which `Ui.Renderer` does not supply."
 ---
 # A kind of another library takes a `Ui.Condition` by reference: its value is

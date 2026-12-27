@@ -136,32 +136,32 @@ expect:
     - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CardLayout at 'layout.fields[1]': required by Ui.CardLayout where Ui.Listing/onCards references it at 'layout' — edits a property the listing's model does not declare" }
     - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onCards at 'layout.fields[2]': required by Ui.InputField (called through Ui.Listing/onCards) — asks for a control its property cannot be entered with" }
     - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onCards at 'layout.fields[3]': required by Stars.Rating (StarsInputs.Rating) (called through Ui.Listing/onCards) — rates a property that is not a number declaring `minimum` and `maximum`" }
-    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.CardLayout/onCards_layout at 'layout.fields[4]': names a group, and a layout declares none" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Listing/onCards at 'layout.fields[4]': names a group, and a layout declares none" }
     - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.ListLayout at 'layout.fields[0]': required by Ui.ListLayout where Ui.Listing/onList references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
     - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.ListLayout at 'layout.fields[1]': required by Ui.ListLayout where Ui.Listing/onList references it at 'layout' — edits a property the listing's model does not declare" }
     - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onList at 'layout.fields[2]': required by Ui.InputField (called through Ui.Listing/onList) — asks for a control its property cannot be entered with" }
     - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onList at 'layout.fields[3]': required by Stars.Rating (StarsInputs.Rating) (called through Ui.Listing/onList) — rates a property that is not a number declaring `minimum` and `maximum`" }
-    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.ListLayout/onList_layout at 'layout.fields[4]': names a group, and a layout declares none" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Listing/onList at 'layout.fields[4]': names a group, and a layout declares none" }
     - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.BoardLayout at 'layout.fields[0]': required by Ui.BoardLayout where Ui.Listing/onBoard references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
     - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.BoardLayout at 'layout.fields[1]': required by Ui.BoardLayout where Ui.Listing/onBoard references it at 'layout' — edits a property the listing's model does not declare" }
     - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onBoard at 'layout.fields[2]': required by Ui.InputField (called through Ui.Listing/onBoard) — asks for a control its property cannot be entered with" }
     - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onBoard at 'layout.fields[3]': required by Stars.Rating (StarsInputs.Rating) (called through Ui.Listing/onBoard) — rates a property that is not a number declaring `minimum` and `maximum`" }
-    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.BoardLayout/onBoard_layout at 'layout.fields[4]': names a group, and a layout declares none" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Listing/onBoard at 'layout.fields[4]': names a group, and a layout declares none" }
     - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CalendarLayout at 'layout.fields[0]': required by Ui.CalendarLayout where Ui.Listing/onCalendar references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
     - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.CalendarLayout at 'layout.fields[1]': required by Ui.CalendarLayout where Ui.Listing/onCalendar references it at 'layout' — edits a property the listing's model does not declare" }
     - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onCalendar at 'layout.fields[2]': required by Ui.InputField (called through Ui.Listing/onCalendar) — asks for a control its property cannot be entered with" }
     - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onCalendar at 'layout.fields[3]': required by Stars.Rating (StarsInputs.Rating) (called through Ui.Listing/onCalendar) — rates a property that is not a number declaring `minimum` and `maximum`" }
-    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.CalendarLayout/onCalendar_layout at 'layout.fields[4]': names a group, and a layout declares none" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Listing/onCalendar at 'layout.fields[4]': names a group, and a layout declares none" }
     - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TimelineLayout at 'layout.fields[0]': required by Ui.TimelineLayout where Ui.Listing/onTimeline references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
     - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TimelineLayout at 'layout.fields[1]': required by Ui.TimelineLayout where Ui.Listing/onTimeline references it at 'layout' — edits a property the listing's model does not declare" }
     - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onTimeline at 'layout.fields[2]': required by Ui.InputField (called through Ui.Listing/onTimeline) — asks for a control its property cannot be entered with" }
     - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onTimeline at 'layout.fields[3]': required by Stars.Rating (StarsInputs.Rating) (called through Ui.Listing/onTimeline) — rates a property that is not a number declaring `minimum` and `maximum`" }
-    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.TimelineLayout/onTimeline_layout at 'layout.fields[4]': names a group, and a layout declares none" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Listing/onTimeline at 'layout.fields[4]': names a group, and a layout declares none" }
     - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TreeLayout at 'layout.fields[0]': required by Ui.TreeLayout where Ui.Listing/onTree references it at 'layout' — edits a property the collection's `schemas.update` does not declare, declares with another type, or declares as a file" }
     - { code: REFERRER_RULE_VIOLATED, message: "the inline Ui.TreeLayout at 'layout.fields[1]': required by Ui.TreeLayout where Ui.Listing/onTree references it at 'layout' — edits a property the listing's model does not declare" }
     - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onTree at 'layout.fields[2]': required by Ui.InputField (called through Ui.Listing/onTree) — asks for a control its property cannot be entered with" }
     - { code: REFERRER_RULE_VIOLATED, message: "Ui.Listing/onTree at 'layout.fields[3]': required by Stars.Rating (StarsInputs.Rating) (called through Ui.Listing/onTree) — rates a property that is not a number declaring `minimum` and `maximum`" }
-    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.TreeLayout/onTree_layout at 'layout.fields[4]': names a group, and a layout declares none" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Listing/onTree at 'layout.fields[4]': names a group, and a layout declares none" }
 ---
 kind: Assert.Manifest
 metadata: { name: layoutCardsAtRuntime }

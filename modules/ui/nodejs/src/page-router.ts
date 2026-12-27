@@ -1,9 +1,9 @@
 import type { InvokeContext, ResourceContext, ResourceInstance, RuntimeResource } from "@telorun/sdk";
 import type { AssetFile } from "./composite.js";
+import type { ElementRequest } from "./element.js";
 import { isPage, type PageInstance } from "./page-controller.js";
 import { isPageLayout, type PageLayoutInstance } from "./page-layout.js";
 import { isRouter, offeredNavigation, preparedNavigation, type NavigationConfig, type NavigationOffer, type PreparedNavigation, type RouterInstance } from "./navigation.js";
-import type { PaneRequest } from "./pane.js";
 
 type PageRouterResource = RuntimeResource & {
   pages?: unknown[] | null;
@@ -24,21 +24,29 @@ export interface RouterAnswer {
 
 /** A router holding its pages and mounts, answering them each call; its menu only for a request. */
 class PageRouter implements ResourceInstance {
+  /** Set by `init()`, which every use follows. */
+  private navigation: PreparedNavigation | undefined;
+
   constructor(
+    private readonly resource: PageRouterResource,
+    private readonly owner: string,
     private readonly pages: PageInstance[],
     private readonly mounts: { path: string; router: RouterInstance }[],
     private readonly layout: PageLayoutInstance | undefined,
-    private readonly navigation: PreparedNavigation | undefined,
     private readonly ctx: ResourceContext,
   ) {}
 
-  async invoke({ request }: { request?: PaneRequest }, _context?: InvokeContext): Promise<RouterAnswer> {
+  async init(): Promise<void> {
+    if (this.resource.navigation != null) this.navigation = await preparedNavigation(this.resource.navigation, this.ctx, this.owner);
+  }
+
+  async invoke({ request }: { request?: ElementRequest }, context?: InvokeContext): Promise<RouterAnswer> {
     return {
       pages: this.pages,
       mounts: this.mounts,
       assets: this.navigation?.assets ?? [],
       ...(this.layout === undefined ? {} : { layout: this.layout }),
-      ...(request === undefined || this.navigation === undefined ? {} : { navigation: { items: offeredNavigation(this.navigation, request, this.ctx) } }),
+      ...(request === undefined || this.navigation === undefined ? {} : { navigation: { items: await offeredNavigation(this.navigation, request, context) } }),
     };
   }
 }
@@ -51,6 +59,5 @@ export async function create(resource: PageRouterResource, ctx: ResourceContext)
     router: ctx.resolveRef(router, isRouter, () => `'mounts[${index}].router' of ${owner}`, "Ui.Router"),
   }));
   const layout = resource.layout == null ? undefined : ctx.resolveRef(resource.layout, isPageLayout, () => `'layout' of ${owner}`, "Ui.PageLayout");
-  const navigation = resource.navigation == null ? undefined : await preparedNavigation(resource.navigation, ctx, owner);
-  return new PageRouter(pages, mounts, layout, navigation, ctx);
+  return new PageRouter(resource, owner, pages, mounts, layout, ctx);
 }

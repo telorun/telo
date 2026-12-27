@@ -76,6 +76,7 @@ export function withUnhostedComponentsReplaced(
       next.layout = layout(current.layout);
       if (current.compact !== undefined) next.compact = layout(current.compact);
     }
+    if (current.type === "list") next.columns = current.columns.map((column: Record<string, any>) => ({ ...column, content: down(column.content) }));
     // A call's answer trees, wherever it is held: a row's, a button's, a markdown annotation's.
     if (Array.isArray(current.rowActions)) next.rowActions = current.rowActions.map(answers);
     if (current.type === "button") next.action = answers(current.action);

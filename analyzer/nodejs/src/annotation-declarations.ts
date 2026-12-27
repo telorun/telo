@@ -58,6 +58,8 @@ export interface AnnotationProblem {
 /** Where a schema node sits relative to its parent. */
 type Role =
   | { kind: "binding"; field: readonly SchemaLevel[] | undefined }
+  /** The `additionalProperties` of an `x-telo-context`: every root it does not declare. */
+  | { kind: "undeclared" }
   | { kind: "definition" }
   | { kind: "other" };
 
@@ -84,6 +86,9 @@ export function annotationDeclarationProblems(
   const root = schema;
   const problems: AnnotationProblem[] = [];
   const seen = new Set<object>();
+  /** The node `node`'s `$ref` names, read as if written on it. */
+  const referenced = (node: Schema): unknown =>
+    typeof node.$ref === "string" ? resolveSchemaReference(node.$ref, root, shapes)?.node : undefined;
   /** `levels` is the instance-level walk from the document root to `node`, or
    *  undefined where the walk cannot tell (a `$defs` entry, a context schema). */
   /** `binding` is the binding `node` is, or sits beneath through `properties`:
@@ -114,19 +119,20 @@ export function annotationDeclarationProblems(
           path: where,
           message: `'${where}' names the eval modes a binding exists at, and ${problem}.`,
         });
-      } else if (role.kind !== "binding") {
+      } else if (role.kind !== "binding" && role.kind !== "undeclared") {
         problems.push({
           code: "CONTEXT_EVAL_MISPLACED",
           warning: true,
           path: where,
-          message: `'${where}' is read only on a binding — a property of an 'x-telo-context' — so here it marks nothing.`,
+          message: `'${where}' is read only on a binding — a property of an 'x-telo-context' — or on its 'additionalProperties', so here it marks nothing.`,
         });
       }
     }
 
     if (CONTEXT_FROM_REFERRER in node) {
       const where = renderValuePath([...path, CONTEXT_FROM_REFERRER]);
-      const problem = fromReferrerProblem(node, where, binding !== undefined);
+      const place = binding !== undefined ? "binding" : role.kind === "undeclared" ? "undeclared" : undefined;
+      const problem = fromReferrerProblem(node, where, place, withheldReason(node) !== undefined || withheldReason(referenced(node)) !== undefined);
       if (problem) problems.push({ code: problem.code, path: where, message: problem.message });
     }
 
@@ -153,19 +159,19 @@ export function annotationDeclarationProblems(
 
     if (CONTEXT_PARTIAL in node) {
       const where = renderValuePath([...path, CONTEXT_PARTIAL]);
-      const problem = partialProblem(node, where, binding !== undefined);
+      const problem = partialProblem(node, where, binding !== undefined || (role.kind === "undeclared" && CONTEXT_FROM_REFERRER in node));
       if (problem) problems.push({ code: problem.code, path: where, message: problem.message });
     }
 
     if (CONTEXT_WITHHELD in node) {
       const where = renderValuePath([...path, CONTEXT_WITHHELD]);
-      const problem = withheldProblem(node, where, binding !== undefined || role.kind === "definition");
+      const problem = withheldProblem(node, where, binding !== undefined || role.kind === "undeclared" || role.kind === "definition");
       if (problem) problems.push({ code: problem.code, path: where, message: problem.message });
-    } else if (binding !== undefined && typeof node.$ref === "string") {
+    } else if ((binding !== undefined || role.kind === "undeclared") && typeof node.$ref === "string") {
       // A binding naming a withheld node by `$ref` is read as that node, its
       // own keys over it: they too may only be those beside the mark.
-      const target = resolveSchemaReference(node.$ref, root, shapes)?.node;
-      if (withheldReason(target) !== undefined) {
+      const target = referenced(node);
+      if (isSchema(target) && withheldReason(target) !== undefined) {
         const { $ref: _ref, ...own } = node;
         const where = renderValuePath([...path, "$ref"]);
         const problem = withheldProblem({ ...target, ...own }, where, true);
@@ -308,12 +314,14 @@ export function annotationDeclarationProblems(
     }
     const context = node["x-telo-context"];
     if (isSchema(context)) {
-      // Its bindings first, so the walk of the context below meets each as seen.
+      // Its bindings and its `additionalProperties` first, so the walk of the
+      // context below meets each as seen.
       if (isSchema(context.properties)) {
         for (const [key, binding] of Object.entries(context.properties as Schema)) {
           visit(binding, [...path, "x-telo-context", "properties", key], { kind: "binding", field: here }, undefined, { field: here });
         }
       }
+      visit(context.additionalProperties, [...path, "x-telo-context", "additionalProperties"], { kind: "undeclared" }, undefined);
       visit(context, [...path, "x-telo-context"], other, undefined);
     }
   };

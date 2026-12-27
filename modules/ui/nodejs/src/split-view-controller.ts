@@ -1,47 +1,30 @@
 import type { ResourceContext, ResourceInstance, RuntimeResource } from "@telorun/sdk";
-import { asideFrame, type AsideConfig } from "./aside.js";
-import { mergeAssets, type Provided, type SpecNode } from "./composite.js";
-import { filledProvided } from "./fill-marking.js";
-import { resolveNode, type AuthoredNode } from "./node-resolution.js";
+import { prepareAside, type AsideConfig } from "./aside.js";
+import { mergeAssets, ResolvedOnce, type Resolved } from "./composite.js";
+import type { RootSchemas } from "./element.js";
+import { resolveElements } from "./prepared-elements.js";
 import { NOTHING } from "./request-failure.js";
 
-type SplitViewResource = RuntimeResource & {
-  aside: Omit<AsideConfig, "actions" | "content"> & { actions?: AuthoredNode[] | null; content: AuthoredNode };
-  content: AuthoredNode;
-};
+type SplitViewResource = RuntimeResource & { aside: AsideConfig; content: unknown };
 
 /** An aside beside its content, folding away on request and into a surface on a
- *  narrow viewport; both trees resolved once, when it is created. */
-class SplitView implements ResourceInstance {
+ *  narrow viewport; both trees resolved once. */
+class SplitView extends ResolvedOnce {
   constructor(
     private readonly resource: SplitViewResource,
     private readonly ctx: ResourceContext,
-  ) {}
+  ) {
+    super();
+  }
 
-  async invoke(): Promise<Provided> {
-    const { aside, content } = this.resource;
+  protected async resolve(roots: RootSchemas): Promise<Resolved> {
     const owner = `Ui.SplitView '${this.resource.metadata.name}'`;
-    const tree = async (node: AuthoredNode, where: string) =>
-      (await resolveNode(node, this.ctx, `${owner} ${where}`)) ?? { node: NOTHING, assets: [] };
-    const frame = await asideFrame(aside, this.ctx, owner, "aside");
-    const actions: SpecNode[] = [];
-    const actionAssets: Provided["assets"][] = [];
-    for (const [index, entry] of (aside.actions ?? []).entries()) {
-      const drawn = await resolveNode(entry, this.ctx, `${owner} aside.actions[${index}]`);
-      if (!drawn?.node) continue;
-      actions.push(drawn.node);
-      actionAssets.push(drawn.assets);
-    }
-    const held = await tree(aside.content, "aside.content");
-    const beside = await tree(content, "content");
-    return filledProvided({
-      node: {
-        type: "split",
-        aside: { ...frame.frame, actions, content: held.node ?? NOTHING },
-        content: beside.node ?? NOTHING,
-      },
-      assets: mergeAssets(frame.assets, ...actionAssets, held.assets, beside.assets),
-    });
+    const aside = await prepareAside(this.resource.aside, { roots, where: owner }, this.ctx);
+    const beside = await resolveElements(this.resource.content, { at: "/content", roots, where: `${owner} content` }, this.ctx);
+    return {
+      node: { type: "split", aside: await aside.deliver({ request: null }), content: beside.nodes[0] ?? NOTHING },
+      assets: mergeAssets(aside.assets, beside.assets),
+    };
   }
 }
 

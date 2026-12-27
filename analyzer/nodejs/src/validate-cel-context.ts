@@ -24,6 +24,7 @@ import { KERNEL_BUILTINS } from "./builtins.js";
 import { CONTEXT_FROM_PATH_TEMPLATE, pathTemplateParams } from "./context-from-path-template.js";
 import { CONTEXT_FROM_REFERRER, fromReferrerOwnKeywords, TYPING_ANNOTATIONS } from "./context-from-referrer.js";
 import { CONTEXT_REF_FROM, crossesSlotFrom, refFromPaths } from "./context-ref-from.js";
+import { undeclaredRootsOf } from "./context-undeclared-roots.js";
 import { CONTEXT_WITHHELD, withheldOnly, withheldReason } from "./context-withheld.js";
 import { isInjectedDeclaration } from "./resource-input.js";
 import { ELEMENT_FROM_ITEM } from "./element-from-item.js";
@@ -1369,7 +1370,7 @@ export function extractContextsFromSchema(
 export { contextChainAt, type MatchedContext } from "./eval-paths.js";
 
 /** What `x-telo-context` reads: what the annotations of each of its bindings
- *  read, at any depth. */
+ *  read, at any depth, and those on what it says of every other root. */
 export const contextReads: ReadReporter = ({ value, delegate }) => {
   const out: ReadPlace[] = [];
   const visit = (node: unknown): void => {
@@ -1379,6 +1380,8 @@ export const contextReads: ReadReporter = ({ value, delegate }) => {
     if (properties && typeof properties === "object") for (const child of Object.values(properties)) visit(child);
   };
   visit(value);
+  const undeclared = undeclaredRootsOf(value);
+  if (undeclared) out.push(...delegate(undeclared.node));
   return out;
 };
 

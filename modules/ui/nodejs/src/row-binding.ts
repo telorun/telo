@@ -1,5 +1,5 @@
 import { parseSyntax, rootReferences, type CelNode } from "@telorun/cel";
-import type { Style } from "./composite.js";
+import type { Style } from "./node-placement.js";
 
 /** Where the kernel read a delegated expression from. */
 export interface Location {

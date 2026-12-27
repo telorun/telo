@@ -10,7 +10,7 @@ metadata: { name: home }
 path: /
 title: Home
 children:
-  - { type: text, text: Welcome }
+  - { kind: Ui.Text, text: Welcome }
 ---
 kind: Http.Api
 metadata: { name: routes }

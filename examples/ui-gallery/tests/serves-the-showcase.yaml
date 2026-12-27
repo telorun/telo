@@ -603,7 +603,7 @@ steps:
         list:
           heading: !cel "steps.nodes.result.record[6].heading"
           rows: !cel "steps.nodes.result.record[6].rows"
-          columns: !cel "steps.nodes.result.record[6].columns.map(c, [c.header.message[0], c.value, 'visible' in c ? c.visible : null])"
+          columns: !cel "steps.nodes.result.record[6].columns.map(c, [c.header.message[0], c.content.value, 'visible' in c ? c.visible : null])"
         plural: !cel "steps.nodes.result.record[9].text"
         values: !cel "steps.nodes.result.record[10].text"
       expected:
@@ -1308,7 +1308,7 @@ steps:
           result: !cel "steps.nodes.result.actions[6].onSubmit.result.children.map(c, c.type)"
           texts: !cel "steps.nodes.result.actions[6].onSubmit.result.children.filter(c, c.type == 'text').map(c, c.text.values)"
           value: !cel "[steps.nodes.result.actions[6].onSubmit.result.children[2].value, steps.nodes.result.actions[6].onSubmit.result.children[2].present]"
-          list: !cel "cel.bind(l, steps.nodes.result.actions[6].onSubmit.result.children[3], [l.heading.message[0], l.rows, l.columns.map(c, [c.header.message[0], c.value.chain.path[0], c.labels.size()])])"
+          list: !cel "cel.bind(l, steps.nodes.result.actions[6].onSubmit.result.children[3], [l.heading.message[0], l.rows, l.columns.map(c, [c.header.message[0], c.content.value.chain.path[0], c.content.labels.size()])])"
         failure:
           assign: !cel "cel.bind(a, steps.nodes.result.actions[10].children[0], [a.onSubmit.mutation.url.path.value, a.onSubmit.label.message[0], a.fields.map(f, f.property), a.onSubmit.failure.style, a.onSubmit.failure.children.map(c, [c.type, 'visible' in c ? c.visible : null]), a.onSubmit.failure.children[0].text.values, a.onSubmit.result.text.values])"
           refused: !cel "cel.bind(a, steps.nodes.result.actions[10].children[2], [a.onSubmit.mutation.url.path.value, a.onSubmit.mutation.answer.required, a.onSubmit.result, a.onSubmit.failure.style, a.onSubmit.failure.children[0].text.values, a.onSubmit.failure.children[1].value])"

@@ -27,32 +27,32 @@ kind: Ui.Page
 metadata: { name: postPage }
 path: /posts/{id}
 title: Post
-children: [{ type: text, text: Post }]
+children: [{ kind: Ui.Text, text: Post }]
 ---
 kind: Ui.Page
 metadata: { name: homePage }
 path: /
 title: Home
 children:
-  - type: box
+  - kind: Ui.Box
     press:
       to: { kind: Ui.OpenPage, page: !ref postPage, pathParams: { id: hello } }
       label: Read Hello
-    children: [{ type: text, text: Hello }]
-  - { type: stack, children: [{ type: text, text: Unpressed }] }
+    children: [{ kind: Ui.Text, text: Hello }]
+  - { kind: Ui.Stack, children: [{ kind: Ui.Text, text: Unpressed }] }
 ---
 kind: Ui.View
 metadata: { name: regions }
 content:
-  type: stack
+  kind: Ui.Stack
   press: { to: { kind: Ui.Navigate, href: /docs }, label: Docs }
   children:
-    - type: columns
+    - kind: Ui.Columns
       press:
         to: { kind: Ui.Navigate, href: { path: !ref postPage, pathParams: { id: hello } } }
         label: Hello
-      children: [{ type: text, text: Hello }]
-    - { type: box, children: [{ type: text, text: Unpressed }] }
+      children: [{ kind: Ui.Text, text: Hello }]
+    - { kind: Ui.Box, children: [{ kind: Ui.Text, text: Unpressed }] }
 ---
 kind: Ui.CollectionSource
 metadata: { name: postsSource }

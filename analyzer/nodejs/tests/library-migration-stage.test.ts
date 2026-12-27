@@ -92,7 +92,10 @@ migrations:
     it(`places ${label} at the destination exactly as written`, () => {
       const node = yaml(`{ type: link, text: T, href: ${href} }`) as Record<string, unknown>;
       const applied = applyMigrationRule(node, rule, spell);
-      expect(applied).toEqual({ value: { type: "link", text: "T", to: { kind: "U.Navigate", href: node.href } } });
+      expect(applied).toEqual({
+        value: { type: "link", text: "T", to: { kind: "U.Navigate", href: node.href } },
+        moves: [{ from: ["href"], to: ["to", "href"] }],
+      });
       expect(((applied as { value: { to: { href: unknown } } }).value.to.href)).toBe(node.href);
     });
   }
@@ -412,5 +415,63 @@ links:
       metadata: { name: "admin" },
       relations: { author: { path: "/api/authors", label: "Name" } },
     });
+  });
+});
+
+describe("library migration whole-node replacement", () => {
+  const LIB = `kind: Telo.Library
+metadata: { name: Lib }
+lang: en
+exports: { kinds: [Page, Element, Label] }
+migrations:
+  LIB_WRAPPER_DROPPED:
+    reason: A wrapper is the element it holds.
+    rules:
+      - rewrite: Self.Node
+        match: { type: object, required: [type, ref], properties: { kind: false, type: { const: wrapper } } }
+        remove: [/type]
+        move: { /ref: "" }
+---
+kind: Telo.JsonSchema
+metadata: { name: Node }
+schema: { x-telo-ref: { kind: Self.Element, use: dependency } }
+---
+kind: Telo.Abstract
+metadata: { name: Element }
+extends: Telo.Operation
+---
+kind: Telo.Definition
+metadata: { name: Label }
+extends: Self.Element
+schema: { type: object, additionalProperties: false, properties: { text: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Page }
+extends: Telo.Operation
+schema:
+  type: object
+  additionalProperties: false
+  properties: { children: { type: array, items: { $ref: "telo://Self/Node" } } }
+`;
+  const APP_OF = (children: string) => `kind: Telo.Application
+metadata: { name: App }
+lang: en
+imports: { L: ../lib/telo.yaml }
+targets: []
+---
+kind: L.Page
+metadata: { name: home }
+children:
+${children}
+`;
+
+  it("reports a finding inside the moved value where the author wrote it", async () => {
+    const graph = await load({
+      "/lib/telo.yaml": LIB,
+      "/app/telo.yaml": APP_OF("  - { type: wrapper, ref: { kind: L.Label, text: 5 } }"),
+    });
+    const { diagnostics } = await analyzeLoadedGraph(graph);
+    const found = diagnostics.filter((d) => d.code === "SCHEMA_VIOLATION");
+    expect(found.map((d) => (d.data as { path?: string }).path)).toEqual(["children[0].ref.text"]);
   });
 });

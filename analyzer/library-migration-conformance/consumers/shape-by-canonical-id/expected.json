@@ -1,0 +1,16 @@
+{
+  "diagnostics": [
+    {
+      "code": "SHAPES_HREF_RENAMED",
+      "severity": 2,
+      "file": "shape-by-canonical-id/telo.yaml",
+      "path": "body",
+      "message": "A link's address is its target."
+    }
+  ],
+  "migrated": {
+    "shape-by-canonical-id/telo.yaml": {
+      "1": { "kind": "Engine.Page", "metadata": { "name": "home" }, "body": { "children": [{ "to": "/deep" }], "to": "/" } }
+    }
+  }
+}

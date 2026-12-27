@@ -74,7 +74,7 @@ fields:
   - { property: name, operator: contains }
   - { property: secret, operator: eq }
 policy: { state: { key: accounts, address: true, fields: [name, secret] } }
-content: { type: text, text: Accounts }
+content: { kind: Ui.Text, text: Accounts }
 ---
 kind: Ui.Form
 metadata: { name: autosaveFiles }

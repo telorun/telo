@@ -656,10 +656,10 @@ resources:
   - kind: Ui.View
     metadata: { name: view }
     content:
-      type: stack
+      kind: Ui.Stack
       children:
-        - { type: composite, ref: !ref filter }
-        - type: query
+        - !ref filter
+        - kind: Ui.QueryView
           query:
             kind: Ui.Query
             form: !ref filter
@@ -668,15 +668,15 @@ resources:
               path: !cel "self.basePath + '/groups'"
               queryParams: { label: !cel "form.label", op: !cel "form.op", value: !cel "form.value", state: !cel "form.state" }
           content:
-            - type: list
+            - kind: Ui.List
               heading: Alert groups
               rows: !cel "data.groups"
               columns:
-                - { header: Group, value: !cel "string(row.labels)" }
-                - { header: Receiver, value: !cel "row.receiver" }
-                - { header: Alerts, value: !cel "row.alerts" }
-                - { header: Count, value: !cel "string(row.count)" }
-        - type: query
+                - { header: Group, content: { kind: Ui.Value, value: !cel "string(row.labels)" } }
+                - { header: Receiver, content: { kind: Ui.Value, value: !cel "row.receiver" } }
+                - { header: Alerts, content: { kind: Ui.Value, value: !cel "row.alerts" } }
+                - { header: Count, content: { kind: Ui.Value, value: !cel "string(row.count)" } }
+        - kind: Ui.QueryView
           query:
             kind: Ui.Query
             form: !ref filter
@@ -685,18 +685,18 @@ resources:
               path: !cel "self.basePath + '/alerts'"
               queryParams: { label: !cel "form.label", op: !cel "form.op", value: !cel "form.value", state: !cel "form.state" }
           content:
-            - type: list
+            - kind: Ui.List
               heading: Alerts
               rows: !cel "data.alerts"
               columns:
-                - { header: Id, value: !cel "row.id" }
-                - { header: Alert, value: !cel "row.name" }
-                - { header: State, value: !cel "row.state" }
-                - { header: Summary, value: !cel "row.summary" }
-                - { header: Labels, value: !cel "string(row.labels)" }
-                - { header: Receivers, value: !cel "row.receivers" }
-                - { header: Acknowledged by, value: !cel "row.acknowledgedBy" }
-                - { type: time, header: Since, value: !cel "row.startsAt" }
+                - { header: Id, content: { kind: Ui.Value, value: !cel "row.id" } }
+                - { header: Alert, content: { kind: Ui.Value, value: !cel "row.name" } }
+                - { header: State, content: { kind: Ui.Value, value: !cel "row.state" } }
+                - { header: Summary, content: { kind: Ui.Value, value: !cel "row.summary" } }
+                - { header: Labels, content: { kind: Ui.Value, value: !cel "string(row.labels)" } }
+                - { header: Receivers, content: { kind: Ui.Value, value: !cel "row.receivers" } }
+                - { header: Acknowledged by, content: { kind: Ui.Value, value: !cel "row.acknowledgedBy" } }
+                - { header: Since, content: { kind: Ui.Time, value: !cel "row.startsAt" } }
               rowActions:
                 - mutation:
                     kind: Ui.Mutation
@@ -728,8 +728,8 @@ resources:
                   enabled:
                     - condition: !cel "row.state == 'acknowledged'"
                       message: Not acknowledged.
-        - { type: composite, ref: !ref timelineChoice }
-        - type: query
+        - !ref timelineChoice
+        - kind: Ui.QueryView
           query:
             kind: Ui.Query
             form: !ref timelineChoice
@@ -738,15 +738,15 @@ resources:
               path: !cel "self.basePath + '/timeline'"
               queryParams: { alert: !cel "form.alert" }
           content:
-            - type: list
+            - kind: Ui.List
               heading: Timeline
               rows: !cel "data.entries"
               columns:
-                - { type: time, header: When, value: !cel "row.at" }
-                - { header: Event, value: !cel "row.event" }
-                - { header: Detail, value: !cel "row.detail" }
-        - { type: composite, ref: !ref silenceForm }
-        - type: query
+                - { header: When, content: { kind: Ui.Time, value: !cel "row.at" } }
+                - { header: Event, content: { kind: Ui.Value, value: !cel "row.event" } }
+                - { header: Detail, content: { kind: Ui.Value, value: !cel "row.detail" } }
+        - !ref silenceForm
+        - kind: Ui.QueryView
           query:
             kind: Ui.Query
             form: !ref silenceForm
@@ -758,29 +758,29 @@ resources:
               body:
                 matchers: !cel "[{'label': form.label, 'op': form.op, 'value': form.value}]"
           content:
-            - type: list
+            - kind: Ui.List
               heading: Alerts this silence would mute
               rows: !cel "data.alerts"
               columns:
-                - { header: Alert, value: !cel "row.name" }
-                - { header: State, value: !cel "row.state" }
-                - { header: Labels, value: !cel "string(row.labels)" }
-        - type: query
+                - { header: Alert, content: { kind: Ui.Value, value: !cel "row.name" } }
+                - { header: State, content: { kind: Ui.Value, value: !cel "row.state" } }
+                - { header: Labels, content: { kind: Ui.Value, value: !cel "string(row.labels)" } }
+        - kind: Ui.QueryView
           query:
             kind: Ui.Query
             model: !ref SilencesAnswer
             url: !cel "self.basePath + '/silences'"
           content:
-            - type: list
+            - kind: Ui.List
               heading: Silences
               rows: !cel "data.silences"
               columns:
-                - { header: Id, value: !cel "row.id" }
-                - { header: Matchers, value: !cel "row.matchers" }
-                - { header: State, value: !cel "row.state" }
-                - { header: Comment, value: !cel "row.comment" }
-                - { header: Created by, value: !cel "row.createdBy" }
-                - { type: time, header: Ends, value: !cel "row.endsAt" }
+                - { header: Id, content: { kind: Ui.Value, value: !cel "row.id" } }
+                - { header: Matchers, content: { kind: Ui.Value, value: !cel "row.matchers" } }
+                - { header: State, content: { kind: Ui.Value, value: !cel "row.state" } }
+                - { header: Comment, content: { kind: Ui.Value, value: !cel "row.comment" } }
+                - { header: Created by, content: { kind: Ui.Value, value: !cel "row.createdBy" } }
+                - { header: Ends, content: { kind: Ui.Time, value: !cel "row.endsAt" } }
               rowActions:
                 - mutation:
                     kind: Ui.Mutation
@@ -797,30 +797,30 @@ resources:
                   enabled:
                     - condition: !cel "row.state != 'expired'"
                       message: Already expired.
-        - type: columns
+        - kind: Ui.Columns
           children:
-            - type: query
+            - kind: Ui.QueryView
               query:
                 kind: Ui.Query
                 model: !ref ReceiversAnswer
                 url: !cel "self.basePath + '/receivers'"
               content:
-                - { type: list, heading: Receivers, rows: !cel "data.receivers", columns: [{ header: Name, value: !cel "row" }] }
-        - type: query
+                - { kind: Ui.List, heading: Receivers, rows: !cel "data.receivers", columns: [{ header: Name, content: { kind: Ui.Value, value: !cel "row" } }] }
+        - kind: Ui.QueryView
           query:
             kind: Ui.Query
             model: !ref NotificationsAnswer
             url: !cel "self.basePath + '/notifications'"
           content:
-            - type: list
+            - kind: Ui.List
               heading: Notifications
               rows: !cel "data.notifications"
               columns:
-                - { type: time, header: When, value: !cel "row.updatedAt" }
-                - { header: Receiver, value: !cel "row.receiver" }
-                - { header: Integration, value: !cel "row.integration" }
-                - { header: Status, value: !cel "row.status" }
-                - { header: Delivery, value: !cel "row.state" }
-                - { header: Attempts, value: !cel "string(row.attempts)" }
-                - { header: Error, value: !cel "row.error" }
+                - { header: When, content: { kind: Ui.Time, value: !cel "row.updatedAt" } }
+                - { header: Receiver, content: { kind: Ui.Value, value: !cel "row.receiver" } }
+                - { header: Integration, content: { kind: Ui.Value, value: !cel "row.integration" } }
+                - { header: Status, content: { kind: Ui.Value, value: !cel "row.status" } }
+                - { header: Delivery, content: { kind: Ui.Value, value: !cel "row.state" } }
+                - { header: Attempts, content: { kind: Ui.Value, value: !cel "string(row.attempts)" } }
+                - { header: Error, content: { kind: Ui.Value, value: !cel "row.error" } }
 invoke: !ref view

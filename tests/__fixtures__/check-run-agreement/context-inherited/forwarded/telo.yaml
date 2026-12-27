@@ -1,0 +1,33 @@
+# What a consumer writes into a templated element reads the roots bound where
+# the consumer places it, and reaches the entry holding it as written.
+kind: Telo.Application
+metadata: { name: InheritedForwardedApp, version: 1.0.0 }
+imports: { Inh: ../kinds, Cards: ./cards, Assert: ../../../../../modules/assert }
+targets: [!ref main]
+---
+kind: Inh.Label
+metadata: { name: shared }
+text: !cel "tasks[0]"
+---
+kind: Inh.Board
+metadata: { name: board }
+child:
+  kind: Inh.Stack
+  children:
+    - { kind: Cards.Card, title: !cel "row.title", body: { kind: Inh.Label, text: !cel "row.id", at: !path "row.id" } }
+    - { kind: Cards.Section, title: !cel "row.title", body: !ref shared }
+    - { kind: Cards.Framed, content: { kind: Cards.Price, amount: !cel "tasks[1]" } }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: board
+    invoke: { kind: Inh.Read, source: !ref board }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.board.result.drawn.children.map(c, c.children)"
+      expected:
+        - [{ text: row.title }, { text: row.id, at: { root: row, path: [id] } }]
+        - [{ text: row.title }, { text: "tasks[0]" }]
+        - [{ text: "tasks[1]" }]

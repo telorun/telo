@@ -154,9 +154,9 @@ mounts:
             title: Reports
             width: contained
             children:
-              - { type: text, text: Reports, style: title }
-              - { type: text, text: "A report is built at boot, on the REPORT_CRON schedule (03:00 daily), and whenever you press the button. Each one rolls the orders up by region.", style: muted }
-              - type: button
+              - { kind: Ui.Text, text: Reports, style: title }
+              - { kind: Ui.Text, text: "A report is built at boot, on the REPORT_CRON schedule (03:00 daily), and whenever you press the button. Each one rolls the orders up by region.", style: muted }
+              - kind: Ui.Button
                 action:
                   mutation:
                     kind: Ui.Mutation
@@ -174,9 +174,9 @@ mounts:
                   inputs: {}
                   label: Run now
                   result:
-                    type: text
+                    kind: Ui.Text
                     text: { text: "Built a report of {$regions} regions ({$bytes} bytes).", values: { regions: !cel "result.regions", bytes: !cel "result.bytes" } }
-              - type: query
+              - kind: Ui.QueryView
                 query:
                   kind: Ui.Query
                   model:
@@ -212,36 +212,36 @@ mounts:
                   reloadEvery: 5s
                   url: /api/reports
                 content:
-                  - type: columns
+                  - kind: Ui.Columns
                     children:
-                      - { type: text, text: { text: "Reports: {$n}", values: { n: !cel "data.count" } }, style: strong }
-                      - { type: text, text: { text: "Latest: {$at}", values: { at: !cel "data.latestAt" } }, style: strong }
-                  - { type: text, text: Latest report, style: title }
-                  - type: list
+                      - { kind: Ui.Text, text: { text: "Reports: {$n}", values: { n: !cel "data.count" } }, style: strong }
+                      - { kind: Ui.Text, text: { text: "Latest: {$at}", values: { at: !cel "data.latestAt" } }, style: strong }
+                  - { kind: Ui.Text, text: Latest report, style: title }
+                  - kind: Ui.List
                     rows: !cel "data.latestRows"
                     columns:
                       - header: Region
-                        value: !cel "row.region"
+                        content: { kind: Ui.Value, value: !cel "row.region" }
                       - header: Orders
-                        value: !cel "string(row.orders)"
+                        content: { kind: Ui.Value, value: !cel "string(row.orders)" }
                       - header: Paid (cents)
-                        value: !cel "string(row.paidCents)"
+                        content: { kind: Ui.Value, value: !cel "string(row.paidCents)" }
                       - header: Refunded (cents)
-                        value: !cel "string(row.refundedCents)"
-                  - { type: text, text: Generated reports, style: title }
-                  - type: list
+                        content: { kind: Ui.Value, value: !cel "string(row.refundedCents)" }
+                  - { kind: Ui.Text, text: Generated reports, style: title }
+                  - kind: Ui.List
                     rows: !cel "data.reports"
                     columns:
                       - header: Report
-                        value: !cel "string(row.id)"
+                        content: { kind: Ui.Value, value: !cel "string(row.id)" }
                       - header: Generated
-                        value: !cel "row.generatedAt"
+                        content: { kind: Ui.Value, value: !cel "row.generatedAt" }
                       - header: Triggered by
-                        value: !cel "row.trigger"
+                        content: { kind: Ui.Value, value: !cel "row.trigger" }
                       - header: Regions
-                        value: !cel "string(row.regions)"
+                        content: { kind: Ui.Value, value: !cel "string(row.regions)" }
                       - header: Bytes
-                        value: !cel "string(row.bytes)"
+                        content: { kind: Ui.Value, value: !cel "string(row.bytes)" }
 ---
 kind: Http.Api
 metadata: { name: routes }

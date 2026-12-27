@@ -123,25 +123,23 @@ mounts:
             title: Control room
             width: contained
             children:
-              - { type: text, text: Add a job, style: title }
-              - { type: text, text: "A worker takes one job at a time. A job that fails is retried after 1s, 2s and 4s, then lands in failed.", style: muted }
-              - type: composite
-                ref:
-                  kind: Ui.Form
-                  model: !ref Job
-                  onSubmit:
-                    mutation:
-                      kind: Ui.Mutation
-                      inputModel: !ref Job
-                      outputModel:
-                        kind: Telo.JsonSchema
-                        schema: { type: object, required: [id], properties: { id: { type: string } } }
-                      url: /api/jobs
-                      invalidates: [/api/jobs]
-                    inputs: { jobType: !cel "values.jobType", seconds: !cel "values.seconds", failFirst: !cel "values.failFirst" }
-                    label: Add job
-              - { type: text, text: Jobs, style: title }
-              - type: query
+              - { kind: Ui.Text, text: Add a job, style: title }
+              - { kind: Ui.Text, text: "A worker takes one job at a time. A job that fails is retried after 1s, 2s and 4s, then lands in failed.", style: muted }
+              - kind: Ui.Form
+                model: !ref Job
+                onSubmit:
+                  mutation:
+                    kind: Ui.Mutation
+                    inputModel: !ref Job
+                    outputModel:
+                      kind: Telo.JsonSchema
+                      schema: { type: object, required: [id], properties: { id: { type: string } } }
+                    url: /api/jobs
+                    invalidates: [/api/jobs]
+                  inputs: { jobType: !cel "values.jobType", seconds: !cel "values.seconds", failFirst: !cel "values.failFirst" }
+                  label: Add job
+              - { kind: Ui.Text, text: Jobs, style: title }
+              - kind: Ui.QueryView
                 query:
                   kind: Ui.Query
                   model:
@@ -172,23 +170,23 @@ mounts:
                   reloadEvery: 5s
                   url: /api/jobs
                 content:
-                  - type: columns
+                  - kind: Ui.Columns
                     children:
-                      - { type: text, text: { text: "Queued: {$n}", values: { n: !cel "data.counts.queued" } }, style: strong }
-                      - { type: text, text: { text: "Running: {$n}", values: { n: !cel "data.counts.running" } }, style: strong }
-                      - { type: text, text: { text: "Done: {$n}", values: { n: !cel "data.counts.done" } }, style: strong }
-                      - { type: text, text: { text: "Failed: {$n}", values: { n: !cel "data.counts.failed" } }, style: strong }
-                  - type: list
+                      - { kind: Ui.Text, text: { text: "Queued: {$n}", values: { n: !cel "data.counts.queued" } }, style: strong }
+                      - { kind: Ui.Text, text: { text: "Running: {$n}", values: { n: !cel "data.counts.running" } }, style: strong }
+                      - { kind: Ui.Text, text: { text: "Done: {$n}", values: { n: !cel "data.counts.done" } }, style: strong }
+                      - { kind: Ui.Text, text: { text: "Failed: {$n}", values: { n: !cel "data.counts.failed" } }, style: strong }
+                  - kind: Ui.List
                     rows: !cel "data.jobs"
                     columns:
                       - header: Job
-                        value: !cel "row.id"
+                        content: { kind: Ui.Value, value: !cel "row.id" }
                       - header: Status
-                        value: !cel "row.status"
+                        content: { kind: Ui.Value, value: !cel "row.status" }
                       - header: Attempts
-                        value: !cel "string(row.attempts)"
+                        content: { kind: Ui.Value, value: !cel "string(row.attempts)" }
                       - header: Last error
-                        value: !cel "row.lastError"
+                        content: { kind: Ui.Value, value: !cel "row.lastError" }
                     rowActions:
                       - mutation:
                           kind: Ui.Mutation

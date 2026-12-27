@@ -274,6 +274,11 @@ export class ConditionSpace {
     return this.rewrite(condition, (level, children) => (levels.has(level) ? this.some(children) : undefined));
   }
 
+  /** The dimensions `condition` reads: those whose value decides it somewhere. */
+  readBy(condition: Condition): string[] {
+    return this.dimensions.map(({ key }) => key).filter((key) => this.exists(condition, [key]) !== condition);
+  }
+
   /** {@link exists} over every definition dimension: where some way of
    *  deciding the definitions makes `condition` hold. */
   existsDefinitions(condition: Condition): Condition {

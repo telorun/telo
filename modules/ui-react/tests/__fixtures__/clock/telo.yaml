@@ -38,10 +38,10 @@ mounts:
         kind: Ui.PageRouter
         layout:
           kind: Ui.PageLayout
-          footer: [{ type: text, text: Footer, visible: !cel "locale.lang != 'xx'" }]
+          footer: [{ kind: Ui.Text, text: Footer, visible: !cel "locale.lang != 'xx'" }]
         pages:
           - kind: Ui.Page
             path: /
             title: Clock
             children:
-              - { type: value, value: !cel "dateIn(clock.now, locale.timeZone)" }
+              - { kind: Ui.Value, value: !cel "dateIn(clock.now, locale.timeZone)" }

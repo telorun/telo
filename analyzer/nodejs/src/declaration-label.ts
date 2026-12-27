@@ -15,8 +15,8 @@
  * Browser-safe.
  */
 import type { ResourceManifest } from "@telorun/sdk";
-import type { DeclarationRequests } from "./declaration-requests.js";
-import { printedKindOf } from "./kind-spelling.js";
+import type { DeclarationRequests, EntryHolder } from "./declaration-requests.js";
+import { printedKindOf, printKindFor } from "./kind-spelling.js";
 import { parseKeys, pathText } from "./template-expansion.js";
 
 type Keys = readonly (string | number)[];
@@ -44,11 +44,14 @@ const identityOf = (m: ResourceManifest): string => {
   return JSON.stringify([m.kind, meta.name, meta.module]);
 };
 
+/** The top-level holders read of each declaration, by the requests answering. */
+const topHolders = new WeakMap<object, WeakMap<ResourceManifest, ResourceManifest>>();
+
 /** The labels of the declarations a finding mentions, read off what the
  *  requests answer of each: the declaration it was drawn out of, and the body
  *  entry a view stands for. */
 export class DeclarationLabels {
-  constructor(private readonly requests: Pick<DeclarationRequests, "writtenIn" | "forwardEntryOf">) {}
+  constructor(private readonly requests: Pick<DeclarationRequests, "writtenIn" | "forwardEntryOf" | "forwardedFrom">) {}
 
   /** Where `m` is written: traced through each declaration it was drawn out of. */
   writtenAt(m: ResourceManifest): WrittenDeclaration {
@@ -63,6 +66,37 @@ export class DeclarationLabels {
     return { holder, keys };
   }
 
+  /** `m`'s kind as the file `m` is reported in reaches it: what a body or a
+   *  mapping writes inline holds it in canonical form, its own file's aliases
+   *  meaning nothing there. */
+  kindOf(m: ResourceManifest): string {
+    const holder = this.topHolderOf(m);
+    const inBody = holder !== m && this.requests.forwardEntryOf?.(holder) && !this.isForwarded(m);
+    return inBody ? printKindFor(m, m.kind) : printedKindOf(m);
+  }
+
+  /** Whether a view holds `m`, a declaration drawn out of it, as its consumer
+   *  wrote it. */
+  private isForwarded(m: ResourceManifest): boolean {
+    for (let slot = this.requests.writtenIn?.(m); slot; slot = this.requests.writtenIn?.(slot.manifest)) {
+      if (this.requests.forwardedFrom?.(slot.manifest, slot.path)) return true;
+    }
+    return false;
+  }
+
+  /** The top-level declaration `m` is written in; itself where it is one. */
+  private topHolderOf(m: ResourceManifest): ResourceManifest {
+    let known = topHolders.get(this.requests);
+    if (!known) topHolders.set(this.requests, (known = new WeakMap()));
+    let holder = known.get(m);
+    if (!holder) {
+      known.set(m, m);
+      const slot = this.requests.writtenIn?.(m);
+      known.set(m, (holder = slot ? this.topHolderOf(slot.manifest) : m));
+    }
+    return holder;
+  }
+
   /** How a top-level declaration names itself. */
   holderLabel(holder: ResourceManifest, reportedAt?: ResourceManifest): string {
     const entry = this.requests.forwardEntryOf?.(holder);
@@ -70,6 +104,12 @@ export class DeclarationLabels {
     const consumer = entry.consumer;
     const of = reportedAt && identityOf(consumer) !== identityOf(reportedAt) ? ` of ${this.holderLabel(consumer)}` : "";
     return `${entryLabel(entry.entryKind, entry.entryName)}${of}`;
+  }
+
+  /** How a message names the declaration a body entry belongs to. */
+  entryHolderLabel({ manifest, entry, inline }: EntryHolder): string {
+    if (entry) return entryLabel(entry.entryKind, entry.entryName);
+    return inline ? `the inline ${this.kindOf(manifest)}` : this.holderLabel(manifest);
   }
 
   /** How a message reported at `reportedAt` — a top-level declaration — names
@@ -80,7 +120,7 @@ export class DeclarationLabels {
     const place = pathText(keys);
     const same = identityOf(holder) === identityOf(reportedAt);
     return {
-      text: `the inline ${printedKindOf(m)} at '${place}'${same ? "" : ` of ${this.holderLabel(holder, reportedAt)}`}`,
+      text: `the inline ${this.kindOf(m)} at '${place}'${same ? "" : ` of ${this.holderLabel(holder, reportedAt)}`}`,
       ...(same ? { quoted: place } : {}),
     };
   }

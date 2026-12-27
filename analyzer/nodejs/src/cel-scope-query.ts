@@ -19,11 +19,12 @@ import type { CelEnvironment } from "@telorun/cel";
 import { AliasResolver, type ModuleScopes } from "./alias-resolver.js";
 import { buildCelEnvironment } from "./cel-environment.js";
 import { ModuleFunctionIndex, plainCallables } from "./module-function-index.js";
-import { CelScopeResolver, type CelScope, type ReferrerVariant } from "./cel-scope.js";
+import { CelScopeResolver, type CelScope, type ReferrerVariant, type RootSource, type SiteTyping } from "./cel-scope.js";
+import { undeclaredRootsAt } from "./context-undeclared-roots.js";
 import { withheldReason } from "./context-withheld.js";
 import { DefinitionRegistry } from "./definition-registry.js";
 import {
-  accessorBindingNamesAt,
+  accessorRootsAt,
   accessorSiteAt,
   celEvalModeAt,
   governedCelEvalSites,
@@ -86,6 +87,18 @@ export interface CelScopeQueryContext {
   /** The catch ladder's answer for a catch entry's caught data
    *  (`CelScopeInputs.caughtDataAt`). */
   caughtDataAt?: (m: ResourceManifest, path: string) => Record<string, any> | undefined;
+  /** The declaration the analysis reads `path` of `resource` in — the innermost
+   *  one written inline on the way, else the resource itself — as a query over
+   *  the analysed set holds it: what a site inheriting the roots of its
+   *  placements is answered by. */
+  placedAt?: (resource: ResourceManifest, path: string) => PlacedSite | undefined;
+}
+
+/** One site as the analysed set holds it. */
+export interface PlacedSite {
+  readonly query: CelScopeQuery;
+  readonly resource: ResourceManifest;
+  readonly path: string;
 }
 
 /**
@@ -193,6 +206,12 @@ export class CelScopeQuery {
     if (!byPath) this.scopeCache.set(resource, (byPath = new Map()));
     const cached = byPath.get(path);
     if (cached) return cached;
+    const placed = this.ctx.placedAt?.(resource, path);
+    if (placed?.query.placementsDecideAt(placed.resource, placed.path)) {
+      const scope = placed.query.scopeAt(placed.resource, placed.path);
+      byPath.set(path, scope);
+      return scope;
+    }
     if (this.entered !== resource) {
       this.resolver.enterResource(resource, this.definitionFor(resource));
       this.entered = resource;
@@ -214,9 +233,18 @@ export class CelScopeQuery {
     const typed = this.resolver.scopeFor(
       variants.length > 1 ? { ...site, variant: commonVariant(variants) } : site,
     );
-    const scope = accessor && sites ? { ...typed, accessorBindings: accessorBindingNamesAt(sites, path) } : typed;
+    const scope =
+      accessor && sites
+        ? { ...typed, accessorBindings: [...accessorRootsAt(sites, path).names, ...(typed.inheritedRoots?.keys() ?? [])] }
+        : typed;
     byPath.set(path, scope);
     return scope;
+  }
+
+  /** Whether the regions in force at `path` say what a root none of them
+   *  declares reads as (`additionalProperties` of an `x-telo-context`). */
+  private placementsDecideAt(resource: ResourceManifest, path: string): boolean {
+    return undeclaredRootsAt(this.matchContext(resource, path).contexts ?? []) !== undefined;
   }
 
   /** The eval sites of `resource` — read off the gate the analysis pass applies
@@ -459,7 +487,7 @@ export class CelScopeQuery {
     resource: ResourceManifest,
     path: string,
   ): { contextSchema?: Record<string, any>; matchedScope?: string; contexts?: MatchedContext[] } {
-    const schema = this.definitionFor(resource)?.schema as Record<string, any> | undefined;
+    const schema = this.ctx.defs.effectiveSchemaOf(this.definitionFor(resource)) as Record<string, any> | undefined;
     if (!schema) return {};
     const contexts = contextChainAt(extractContextsFromSchema(schema, this.ctx.defs.shapeLookup), path);
     const innermost = contexts[contexts.length - 1];
@@ -469,17 +497,44 @@ export class CelScopeQuery {
 
 /** The members every variant's type of each binding declares. */
 function commonVariant(variants: readonly ReferrerVariant[]): ReferrerVariant {
-  const names = Object.keys(variants[0]!.bindings);
-  const bindings: Record<string, Record<string, any>> = {};
-  for (const name of names) bindings[name] = commonShape(variants.map((v) => v.bindings[name]!));
-  return { bindings, referrers: variants.flatMap((v) => v.referrers) };
+  const through = new Map<string, SiteTyping>();
+  for (const key of new Set(variants.flatMap((v) => [...(v.through?.keys() ?? [])]))) {
+    through.set(key, commonTyping(variants.flatMap((v) => v.through?.get(key) ?? [])));
+  }
+  return {
+    ...commonTyping(variants),
+    referrers: variants.flatMap((v) => v.referrers),
+    ...(through.size > 0 ? { through } : {}),
+  };
 }
 
-function commonShape(shapes: readonly Record<string, any>[]): Record<string, any> {
+function commonTyping(typings: readonly SiteTyping[]): SiteTyping {
+  const bindings: Record<string, Record<string, any>> = {};
+  for (const name of new Set(typings.flatMap((t) => Object.keys(t.bindings)))) {
+    bindings[name] = commonShape(typings.flatMap((t) => t.bindings[name] ?? []));
+  }
+  const inherited: Record<string, readonly RootSource[]> = {};
+  for (const typing of typings) {
+    for (const [name, sources] of Object.entries(typing.inherited ?? {})) {
+      const held = inherited[name] ?? [];
+      inherited[name] = [...held, ...sources.filter((each) => !held.some((other) => other.label === each.label && other.kind === each.kind))];
+    }
+  }
+  const unbound = Object.assign({}, ...typings.map((t) => t.unbound ?? {})) as Record<string, Record<string, any>>;
+  return {
+    bindings,
+    ...(Object.keys(inherited).length > 0 ? { inherited } : {}),
+    ...(Object.keys(unbound).length > 0 ? { unbound } : {}),
+  };
+}
+
+function commonShape(all: readonly Record<string, any>[]): Record<string, any> {
   // A node one typing withholds is offered by none.
-  const withheld = shapes.find((shape) => withheldReason(shape) !== undefined);
+  const withheld = all.find((shape) => withheldReason(shape) !== undefined);
   if (withheld) return withheld;
-  const [first, ...rest] = shapes;
+  // One saying nothing accepts whatever the others declare.
+  const saying = all.filter((shape) => Object.keys(shape).length > 0);
+  const [first, ...rest] = saying.length > 0 ? saying : all;
   if (!first || rest.length === 0) return first ?? {};
   const properties = first.properties;
   if (!properties || typeof properties !== "object") return first;

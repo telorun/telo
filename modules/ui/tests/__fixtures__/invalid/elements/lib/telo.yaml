@@ -1,0 +1,21 @@
+# Places the element it exports, so its own check binds every root the element reads.
+kind: Telo.Library
+metadata:
+  name: Shared
+  version: 1.0.0
+  description: Test fixture exporting an element that reads `data`, and a view placing it under a query.
+imports: { Ui: ../../../../../ }
+exports: { resources: [productName, summary] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Product }
+schema: { type: object, required: [name], properties: { name: { type: string } } }
+---
+kind: Ui.Value
+metadata: { name: productName }
+value: !cel "data.name"
+---
+kind: Ui.QueryView
+metadata: { name: summary }
+query: { kind: Ui.Query, model: !ref Product, url: /api/product }
+content: [!ref productName]

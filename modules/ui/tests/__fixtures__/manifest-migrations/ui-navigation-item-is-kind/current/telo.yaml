@@ -1,0 +1,90 @@
+# A navigation tree of every entry type, nested, in a router's menu, in a kind's `base:` and in a
+# template body, written with each entry as a kind.
+kind: Telo.Library
+metadata:
+  name: CurrentNav
+  version: 1.0.0
+  description: Test fixture exporting navigation columns whose entries are written as kinds.
+imports: { Ui: ../../../../../ }
+exports: { resources: [currentColumn, currentBased, currentTemplated] }
+---
+kind: Ui.Page
+metadata: { name: home }
+path: /
+title: Home
+children: []
+---
+kind: Ui.Page
+metadata: { name: reports }
+path: /reports
+title: Reports
+children: []
+---
+kind: Ui.Page
+metadata: { name: profile }
+path: /profile
+title: Profile
+children: []
+---
+kind: Ui.PageRouter
+metadata: { name: account }
+pages: [!ref profile]
+navigation:
+  items:
+    - { kind: Ui.NavigationPage, page: !ref profile }
+    - { kind: Ui.NavigationLink, text: Help, to: { kind: Ui.Navigate, href: /help }, when: !cel "'x-role' in request.headers" }
+---
+kind: Ui.NavigationColumn
+metadata: { name: currentColumn }
+navigation:
+  items:
+    - { kind: Ui.NavigationPage, page: !ref home }
+    - kind: Ui.NavigationGroup
+      text: Reports
+      items:
+        - { kind: Ui.NavigationPage, page: !ref reports, text: Monthly }
+        - kind: Ui.NavigationGroup
+          text: Archive
+          items:
+            - { kind: Ui.NavigationLink, text: Old, to: { kind: Ui.Navigate, href: /old }, when: false }
+            - { kind: Ui.NavigationLink, text: Older, to: { kind: Ui.Navigate, href: /older } }
+    - { kind: Ui.NavigationLink, text: Docs, to: { kind: Ui.Navigate, href: /docs }, when: !cel "request != null && 'x-role' in request.headers" }
+    - { kind: Ui.NavigationMenu, text: Account, router: !ref account }
+---
+kind: Telo.Definition
+metadata: { name: Side }
+extends: Ui.NavigationColumn
+schema: { type: object, additionalProperties: false }
+base:
+  navigation:
+    items:
+      - { kind: Ui.NavigationPage, page: !ref home }
+      - kind: Ui.NavigationGroup
+        text: Reports
+        items:
+          - { kind: Ui.NavigationPage, page: !ref reports, text: Monthly }
+          - { kind: Ui.NavigationLink, text: Older, to: { kind: Ui.Navigate, href: /older } }
+      - { kind: Ui.NavigationMenu, text: Account, router: !ref account }
+---
+kind: Self.Side
+metadata: { name: currentBased }
+---
+kind: Telo.Definition
+metadata: { name: Shelf }
+extends: Ui.Element
+schema: { type: object, additionalProperties: false }
+resources:
+  - kind: Ui.NavigationColumn
+    metadata: { name: column }
+    navigation:
+      items:
+        - { kind: Ui.NavigationPage, page: !ref home }
+        - kind: Ui.NavigationGroup
+          text: Reports
+          items:
+            - { kind: Ui.NavigationLink, text: Older, to: { kind: Ui.Navigate, href: /older } }
+        - { kind: Ui.NavigationMenu, text: Account, router: !ref account }
+invoke: !ref column
+---
+kind: Self.Shelf
+metadata: { name: currentTemplated }

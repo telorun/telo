@@ -1,0 +1,60 @@
+# Choices deciding what binds a root: which element holds a label, which one a
+# panel holds, what a templated card is given, and the collection a row is
+# drawn from.
+kind: Telo.Application
+metadata: { name: ContextInheritedChoice }
+imports: { Acme: ./kinds, Cards: ./body/kinds }
+variables:
+  framed: { env: FRAMED, type: boolean, default: true }
+  drawn: { env: DRAWN, type: boolean, default: true }
+---
+kind: Acme.Label
+metadata: { name: shared }
+text: !cel "panel.name"
+---
+kind: Acme.Label
+metadata: { name: spare }
+text: !cel "tasks[0].id + panel.name"
+---
+kind: Acme.Page
+metadata: { name: home }
+content: !if
+  if: !cel "variables.framed"
+  then: { kind: Acme.Panel, child: !ref shared }
+  else: { kind: Acme.Stack, children: [!ref shared] }
+---
+kind: Acme.Page
+metadata: { name: details }
+content:
+  kind: Acme.Panel
+  child: !if
+    if: !cel "variables.drawn"
+    then: !ref spare
+    else: { kind: Acme.Label, text: !cel "panel.nmae" }
+---
+kind: Acme.Page
+metadata: { name: listing }
+content:
+  kind: Acme.Table
+  data: !if
+    if: !cel "variables.framed"
+    then: !cel "tasks"
+    else: !cel "[{'id': 1}]"
+  columns:
+    - child: { kind: Acme.Label, text: !cel "row.id.trim()" }
+    - child: { kind: Acme.Label, text: !cel "row.done ? 'yes' : 'no'" }
+---
+# What a card is given stays the consumer's: read where the consumer writes it.
+kind: Acme.Page
+metadata: { name: card }
+content:
+  kind: Cards.Card
+  body: !if
+    if: !cel "variables.drawn"
+    then:
+      kind: Acme.Stack
+      children:
+        - { kind: Acme.Label, text: !cel "tasks[0].id", at: !path "tasks" }
+        - { kind: Acme.Label, text: !cel "tasks[0].titel", at: !path "tosks" }
+    else: { kind: Acme.Label, text: !cel "tasks[0].id" }
+  closed: { kind: Acme.Label }

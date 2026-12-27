@@ -199,12 +199,12 @@ pub fn read_migration_match(value: &Value) -> Option<MigrationMatch> {
     Some(read)
 }
 
-fn read_placements(value: Option<&Value>) -> Option<Vec<MigrationPlacement>> {
+fn read_placements(value: Option<&Value>, whole_node: bool) -> Option<Vec<MigrationPlacement>> {
     let Some(value) = value else { return Some(Vec::new()) };
     let mut placements = Vec::new();
     for (key, to) in as_migration_map(value)? {
         let from = parse_migration_source(key)?;
-        let to = to.as_str().filter(|to| is_pointer(to))?;
+        let to = to.as_str().filter(|to| is_pointer(to) || (whole_node && to.is_empty()))?;
         placements.push(MigrationPlacement { from, to: to.to_string() });
     }
     Some(placements)
@@ -245,13 +245,17 @@ fn read_rule(value: &Value, index: usize, path: String) -> Option<MigrationRule>
             .map(|pointer| pointer.as_str().filter(|p| is_pointer(p)).map(str::to_string))
             .collect(),
     };
-    let r#move = read_placements(rule.get("move"))?;
-    let copy = read_placements(rule.get("copy"))?;
+    let r#move = read_placements(rule.get("move"), true)?;
+    let copy = read_placements(rule.get("copy"), false)?;
     let resolve = read_bindings(rule.get("resolve"))?;
     let set = match rule.get("set") {
         None => None,
         Some(set) => Some(as_migration_map(set).filter(|_| !holds_opaque(set))?.clone()),
     };
+    // Replacing the node is the only change besides `remove:` a rule may make.
+    if r#move.iter().any(|m| m.to.is_empty()) && (r#move.len() > 1 || !copy.is_empty() || set.is_some()) {
+        return None;
+    }
     Some(MigrationRule { index, path, rewrite, r#match, remove: remove?, r#move, copy, set, resolve })
 }
 
@@ -318,6 +322,25 @@ mod tests {
         assert!(!is_migration_code("ui_link"));
         assert!(!is_migration_code("UI__LINK"));
         assert!(!is_migration_code("1UI_LINK"));
+    }
+
+    #[test]
+    fn a_move_to_the_whole_node_is_read_alone_and_nowhere_else() {
+        let rule = |extra: Value| {
+            let mut rule = json!({ "rewrite": "Self.Node", "match": { "required": ["ref"] }, "remove": ["/type"], "move": { "/ref": "" } });
+            rule.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            read_library_migrations(&json!({
+                "kind": "Telo.Library",
+                "migrations": { "UI_WRAPPER_DROPPED": { "reason": "Dropped.", "rules": [rule] } }
+            }))[0]
+                .rules
+                .len()
+        };
+        assert_eq!(rule(json!({})), 1);
+        assert_eq!(rule(json!({ "set": { "a": 1 } })), 0);
+        assert_eq!(rule(json!({ "copy": { "/a": "/b" } })), 0);
+        assert_eq!(rule(json!({ "copy": { "/a": "" } })), 0);
+        assert_eq!(rule(json!({ "move": { "/ref": "", "/a": "/b" } })), 0);
     }
 
     #[test]

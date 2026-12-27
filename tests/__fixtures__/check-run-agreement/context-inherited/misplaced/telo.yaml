@@ -1,0 +1,22 @@
+# Every root is read from the placements only by a context's
+# `additionalProperties`, and only with the reason one is refused.
+kind: Telo.Application
+metadata: { name: InheritedMisplacedApp, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Bare }
+extends: Telo.Component
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  x-telo-context: { type: object, additionalProperties: { x-telo-context-from-referrer: "*" } }
+---
+kind: Telo.Definition
+metadata: { name: Named }
+extends: Telo.Component
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  x-telo-context:
+    type: object
+    properties: { row: { x-telo-context-from-referrer: "*", x-telo-context-withheld: bound where it is placed. } }

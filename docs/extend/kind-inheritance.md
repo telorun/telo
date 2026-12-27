@@ -43,7 +43,10 @@ template body inherits, by delegation:
   `Telo.Executable` or `Telo.Template` (`EXTENDS_NOT_DECLARABLE`).
 - **The schema.** With `base:` present, the child's author-facing schema is its
   **own** schema — the parent's config fields become internal, set solely through
-  `base:`, so the child genuinely narrows. Without `base:`, the child's schema is
+  `base:`, so the child genuinely narrows. One thing of the parent's stays in
+  force: what its root `x-telo-context` says of the roots it does not declare
+  ([`"*"` or a barrier](./referrer-typed-bindings.md)), since the child stands
+  wherever the parent does. Without `base:`, the child's schema is
   `merge(parent, own)` — a pure additive extension exposing the parent's config
   fields plus its own. A merge-form child forwards its **whole** config as the
   parent's, so a parent that closes its schema (`additionalProperties: false`)
@@ -207,6 +210,31 @@ So a number `self` supplies stays what its field declares — `value: !cel
 "self.ratio"` over `ratio: 3` declared `type: number` is the double 3 — while a
 number written in the step is read as written (`value: 3` is an int). If it
 fails when the step runs, the error names its field the same way.
+
+**An inline declaration in `base:` is a resource of each instance.** At a
+reference slot, a mapping may write a declaration in place, as a resource does —
+in a list, inside another declaration, or at a step's `invoke:`:
+
+```yaml
+kind: Telo.Definition
+metadata: { name: GithubReport }
+extends: Http.Request
+schema:
+  type: object
+  required: [token]
+  properties: { token: { type: string } }
+base:
+  client: { kind: Self.GithubClient, token: !cel "self.token" }
+  inputs: { url: /user }
+```
+
+Each resource of the kind gets its own: created before the configuration that
+holds it and torn down after it, in the module that wrote the mapping, reading
+what an entry of a [template body](./templated-definitions.md) reads — `self`,
+that module's `resources` and imports, and whatever the slots it stands in bind.
+`telo check` judges it at the mapping. Give it a `metadata.name` only where
+another declaration of the same mapping refers to it (`!ref <name>`). `base:`
+takes no `!if`, `!switch` or `!for-each`; a kind whose parts vary is a template.
 
 **A base-form child's own fields are compile-eval, without annotation.** They are
 construction inputs and nothing else — no controller ever sees them, `base:`

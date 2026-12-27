@@ -1,0 +1,20 @@
+# A kind and a resource under no name, beside a choice.
+kind: Telo.Library
+metadata: { name: Nameless }
+variables: { big: { type: boolean, default: true } }
+---
+kind: Telo.Definition
+extends: Telo.Operation
+schema: { type: object, properties: { word: { type: string } } }
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: main }
+    steps: [{ name: a, value: !cel "self.word" }]
+invoke: !ref main
+---
+kind: Telo.Value
+value: 1
+---
+kind: Telo.Value
+metadata: { name: chosen }
+value: !if { if: !cel "variables.big", then: 1, else: 2 }

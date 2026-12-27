@@ -1,0 +1,183 @@
+# Elements read the roots bound where they are placed: their abstract says so
+# once, at its schema root. A page, a table and a panel bind roots at their
+# slots; a stack is an element and passes every root on, a fence is none and
+# stops them, and a panel's `drawn` is a barrier.
+kind: Telo.Library
+metadata: { name: Acme }
+exports:
+  kinds: [Element, Label, Quiet, Loose, Stack, Table, Panel, Fence, Page]
+  resources: [Painter, badge, Node]
+---
+kind: Telo.CelEnvironment
+metadata: { name: Painter }
+context: { type: object, properties: { locale: { type: string } } }
+---
+kind: Telo.Abstract
+metadata: { name: Element }
+extends: Telo.Component
+schema:
+  type: object
+  x-telo-context:
+    type: object
+    additionalProperties:
+      x-telo-context-from-referrer: "*"
+      x-telo-context-withheld: an element reads only the roots bound where it is placed.
+---
+kind: Telo.Definition
+metadata: { name: Label }
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties:
+    text: { type: string, x-telo-eval: { mode: delegated, environment: Self.Painter } }
+    title: { type: string, x-telo-eval: runtime }
+    caption: { type: string, x-telo-eval: compile }
+    at: { x-telo-eval: accessor }
+    action:
+      type: object
+      x-telo-context:
+        type: object
+        properties:
+          request: { type: object, properties: { body: { type: string } }, required: [body], additionalProperties: false }
+      properties: { log: { type: string, x-telo-eval: runtime } }
+---
+# Inherits at its accessor fields alone.
+kind: Telo.Definition
+metadata: { name: Quiet }
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  x-telo-context:
+    type: object
+    additionalProperties:
+      x-telo-context-from-referrer: "*"
+      x-telo-context-eval: accessor
+      x-telo-context-withheld: a quiet element reads roots by path alone.
+  properties:
+    text: { type: string, x-telo-eval: { mode: delegated, environment: Self.Painter } }
+    at: { x-telo-eval: accessor }
+---
+# Some members of a root its placement binds.
+kind: Telo.Definition
+metadata: { name: Loose }
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  x-telo-context:
+    type: object
+    additionalProperties:
+      x-telo-context-from-referrer: "*"
+      x-telo-context-partial: true
+      x-telo-context-withheld: a loose element reads only the roots bound where it is placed.
+  properties:
+    text: { type: string, x-telo-eval: { mode: delegated, environment: Self.Painter } }
+---
+# What stands in a stack, shared as a named shape.
+kind: Telo.JsonSchema
+metadata: { name: Node }
+schema: { x-telo-ref: { kind: Telo.Component, use: dependency } }
+---
+kind: Telo.Definition
+metadata: { name: Stack }
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties: { children: { type: array, items: { $ref: "telo://Self/Node" } } }
+---
+# Binds `row`: the element of the collection its `data` names.
+kind: Telo.Definition
+metadata: { name: Table }
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties:
+    data: { type: array, items: {}, x-telo-eval: { mode: delegated, environment: Self.Painter } }
+    columns:
+      type: array
+      items:
+        type: object
+        x-telo-context:
+          type: object
+          properties:
+            row: { x-telo-context-element-from-item: 1/data, x-telo-context-eval: [delegated, accessor] }
+        properties: { child: { x-telo-ref: { kind: Self.Element, use: dependency } } }
+---
+# Binds `panel` at both slots, and hides every other root at `drawn`.
+kind: Telo.Definition
+metadata: { name: Panel }
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties:
+    child:
+      x-telo-ref: { kind: Self.Element, use: dependency }
+      x-telo-context:
+        type: object
+        properties:
+          panel:
+            type: object
+            properties: { name: { type: string } }
+            required: [name]
+            additionalProperties: false
+            x-telo-context-eval: [delegated, accessor, runtime]
+    drawn:
+      x-telo-ref: { kind: Self.Element, use: dependency }
+      x-telo-context:
+        type: object
+        additionalProperties: { x-telo-context-withheld: a drawn panel reads only its own roots. }
+        properties:
+          panel:
+            type: object
+            properties: { name: { type: string } }
+            required: [name]
+            additionalProperties: false
+            x-telo-context-eval: [delegated, accessor, runtime]
+---
+kind: Telo.Definition
+metadata: { name: Fence }
+extends: Telo.Component
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties: { child: { x-telo-ref: { kind: Self.Element, use: dependency } } }
+---
+kind: Telo.Definition
+metadata: { name: Page }
+extends: Telo.Mount
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties:
+    content:
+      x-telo-ref: { kind: Telo.Component, use: dependency }
+      x-telo-context:
+        type: object
+        properties:
+          request:
+            type: object
+            properties: { path: { type: string } }
+            required: [path]
+            additionalProperties: false
+          tasks:
+            x-telo-context-eval: [delegated, accessor]
+            type: array
+            items:
+              type: object
+              properties: { id: { type: string }, done: { type: boolean } }
+              required: [id, done]
+              additionalProperties: false
+---
+# Exported: read against whatever holds it, here and where an importer places it.
+kind: Self.Label
+metadata: { name: badge }
+text: !cel "panel.name"
+---
+kind: Self.Panel
+metadata: { name: badges }
+child: !ref badge

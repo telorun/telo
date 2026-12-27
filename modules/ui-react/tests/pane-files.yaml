@@ -1,0 +1,101 @@
+kind: Telo.Application
+metadata:
+  name: UiReactPaneFilesTest
+  version: 1.0.0
+  description: |
+    Panes, an element and a navigation entry of another module, each written as
+    a template, draw a glyph for one header only, one of them a glyph the page
+    gave it. The page reads each glyph's file from the answer each gives with no
+    request, so every one is served before any request has drawn it, and the
+    document drawing it names the served address. A page whose templated
+    elements hold fixed text alone is one document for every request.
+lang: en
+imports:
+  Ui: ../../ui
+  UiReact: ../
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Kit: { source: ../../ui/tests/__fixtures__/elements, variables: { greeting: Welcome } }
+  Entries: ../../ui/tests/__fixtures__/entries
+  Assert: ../../assert
+ports: { http: { env: PORT, protocol: http, default: 0 } }
+targets: [!ref test]
+---
+kind: Ui.Page
+metadata: { name: page }
+path: /
+title: Glyphs
+children:
+  - { kind: Kit.Desk, person: Ada }
+  - { kind: Kit.Sign }
+  - { kind: Kit.Masthead }
+  - { kind: Ui.NavigationColumn, navigation: { items: [{ kind: Entries.Members, path: /members }] } }
+  - kind: Kit.Section
+    title: Team
+    children:
+      - kind: Ui.Link
+        text: Rota
+        to: { kind: Ui.Navigate, href: /rota }
+        button: { kind: Ui.IconButton, icon: { kind: Ui.FileIcon, file: !module-path ./__fixtures__/rota.svg } }
+        when: !cel "'x-role' in request.headers"
+---
+kind: Ui.Page
+metadata: { name: fixedPage }
+path: /fixed
+title: Fixed
+children: [{ kind: Kit.Section, title: Team, children: [{ kind: Ui.Text, text: Rota }] }]
+---
+kind: UiReact.App
+metadata: { name: app }
+title: Glyphs
+theme: !ref UiReact.defaultTheme
+router: { kind: Ui.PageRouter, pages: [!ref page, !ref fixedPage] }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref app }]
+targets: [!ref server]
+steps:
+  - name: desk
+    invoke: { kind: HttpClient.Request, responseType: text }
+    inputs: { url: !interpolate "${{ resources.server.status.localUrl }}/_telo/ui/assets/${{ resources.page.assets[0].digest }}/${{ resources.page.assets[0].name }}" }
+  - name: sign
+    invoke: { kind: HttpClient.Request, responseType: text }
+    inputs: { url: !interpolate "${{ resources.server.status.localUrl }}/_telo/ui/assets/${{ resources.page.assets[1].digest }}/${{ resources.page.assets[1].name }}" }
+  - name: masthead
+    invoke: { kind: HttpClient.Request, responseType: text }
+    inputs: { url: !interpolate "${{ resources.server.status.localUrl }}/_telo/ui/assets/${{ resources.page.assets[2].digest }}/${{ resources.page.assets[2].name }}" }
+  - name: members
+    invoke: { kind: HttpClient.Request, responseType: text }
+    inputs: { url: !interpolate "${{ resources.server.status.localUrl }}/_telo/ui/assets/${{ resources.page.assets[3].digest }}/${{ resources.page.assets[3].name }}" }
+  - name: section
+    invoke: { kind: HttpClient.Request, responseType: text }
+    inputs: { url: !interpolate "${{ resources.server.status.localUrl }}/_telo/ui/assets/${{ resources.page.assets[4].digest }}/${{ resources.page.assets[4].name }}" }
+  - name: fixed
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ resources.server.status.localUrl }}/_telo/ui/page?path=/fixed" }
+  - name: anyone
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ resources.server.status.localUrl }}/_telo/ui/page?path=/" }
+  - name: member
+    invoke: { kind: HttpClient.Request }
+    inputs:
+      url: !interpolate "${{ resources.server.status.localUrl }}/_telo/ui/page?path=/"
+      headers: { x-role: admin, x-member: "1" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        files: !cel "resources.page.assets.map(a, a.name)"
+        served: !cel "[steps.desk.result, steps.sign.result, steps.masthead.result, steps.members.result, steps.section.result].map(r, [string(r.status), r.headers['content-type'], string(r.body.startsWith('<svg'))])"
+        named: !cel "resources.page.assets.map(a, [steps.anyone.result, steps.member.result].map(r, json(r.body.children).contains(a.digest)))"
+        vary: !cel "[string('vary' in steps.fixed.result.headers), steps.anyone.result.headers['vary']]"
+      expected:
+        files: [desk.svg, sign.svg, masthead.svg, members.svg, rota.svg]
+        served: [["200", image/svg+xml, "true"], ["200", image/svg+xml, "true"], ["200", image/svg+xml, "true"], ["200", image/svg+xml, "true"], ["200", image/svg+xml, "true"]]
+        named: [[false, true], [false, true], [false, true], [false, true], [false, true]]
+        vary: ["false", "*"]

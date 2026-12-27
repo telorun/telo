@@ -44,6 +44,20 @@ export interface ModuleDocuments {
   reexportedResources?: readonly string[];
 }
 
+/**
+ * The documents each instance of an imported library runs, by module: what a
+ * host that settled the instance's inputs made of the library's choices. A
+ * library writing no choice needs none, its {@link ModuleDocuments} being what
+ * every instance runs.
+ */
+export type LibraryInstances = ReadonlyMap<string, readonly LibraryInstanceDocuments[]>;
+
+export interface LibraryInstanceDocuments {
+  /** The aliases leading to the instance, from the root. */
+  readonly importPath: readonly string[];
+  readonly manifests: readonly ResourceManifest[];
+}
+
 // `flatten-for-analyzer.ts` re-exports `collectModuleDocuments`. `collectModuleManifests` is shared with the flatten, so it lives here.
 
 /** Collect every imported library's FULL document set for the zone stage's

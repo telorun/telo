@@ -49,7 +49,7 @@ import { frozenSchemaCopy, isFrozenSchema } from "./frozen-kind-schema.js";
 import { inheritSchemaPlace, inheritSchemaPlaces } from "./schema-provenance.js";
 import type { AnalysisContext } from "./types.js";
 import type { LibraryDeclarations } from "./library-declarations.js";
-import type { ModuleDocuments } from "./module-documents.js";
+import type { LibraryInstances, ModuleDocuments } from "./module-documents.js";
 import type { LoadedGraph } from "./loaded-types.js";
 import { possibleUses, readRefSlot, type RefSlot } from "./ref-slot.js";
 import { propertySchemas } from "./manifest-navigation.js";
@@ -678,9 +678,10 @@ export class AnalysisRegistry {
    * factory per question — each answer has to be the one the analysis pass
    * computed, or a completion list stops being a claim about what `telo check`
    * accepts. Built per analysis, not per keystroke: the indices behind it are a
-   * function of the whole manifest set.
+   * function of the whole manifest set. `instances` are the imported libraries'
+   * documents as a host runs them.
    */
-  analysisOf(manifests: ResourceManifest[]): ManifestAnalysis {
+  analysisOf(manifests: ResourceManifest[], instances?: LibraryInstances): ManifestAnalysis {
     return new ManifestAnalysis(
       manifests,
       {
@@ -692,6 +693,7 @@ export class AnalysisRegistry {
       this.libraries.documents ?? [],
       (set, needTable) => choiceScopeOf(set, this, undefined, needTable),
       (expanded) => this.forConfiguration(expanded),
+      instances,
     );
   }
 

@@ -37,16 +37,17 @@ import { inheritSchemaPlace } from "./schema-provenance.js";
 import { branchKeys, branchValue, declaresNoResource, STAND_IN, type Decisions } from "./choice-reading.js";
 import { withBranchStamps } from "./chosen-scoped-import.js";
 import { declaredMetadata, isChoice, relocatePath, STAND_IN_MARK, STAND_IN_SOURCE, type ChoiceExpansion, type Relocation } from "./choice-expansion.js";
-import type { Assignment } from "./configuration-dimensions.js";
+import { assignmentKey, type Assignment } from "./configuration-dimensions.js";
 import { isModuleKind } from "./module-kinds.js";
 import { ConditionSpace, FALSE, TRUE, type Condition } from "./presence-condition.js";
 import { labelledByHolder } from "./quoted-place.js";
-import type { ViewBinding } from "./view-binding.js";
+import type { HeldEntryCall } from "./entry-call.js";
 import { setOwnProperty } from "./own-property.js";
 import { isKindDocumentOrImport } from "./system-kinds.js";
 import { isKindDocument } from "./kind-declaration.js";
 import type { TemplateBodyReading } from "./template-definition-check.js";
 import { pathText } from "./template-expansion.js";
+import type { ForwardLink, ViewWriter } from "./template-forward.js";
 import type { AnalysisDiagnostic } from "./types.js";
 
 type Keys = readonly (string | number)[];
@@ -119,6 +120,14 @@ export function heldNode(value: unknown, holding: Holding, at: Keys, moved: bool
       ...(exact ? { exact: true as const } : {}),
     },
   ]);
+}
+
+/** `options` as a node reached where `within` holds: what none of them takes
+ *  there is one more, taken last, at which nothing is there. */
+export function completeNode(options: readonly AlternativeOption[], within: Holding, space: ConditionSpace | undefined): Alternatives {
+  const rest = space ? space.and(within.condition, space.not(space.some(options.map((option) => option.condition)))) : FALSE;
+  if (rest === FALSE) return new Alternatives(options);
+  return new Alternatives([...options, { condition: rest, taken: rest, path: within.path, present: false, at: [], moved: false }]);
 }
 
 /** Where the list item standing at `place`, a declaration drawn into the list
@@ -275,10 +284,16 @@ export interface ConditionedView extends ConditionedDeclaration {
    *  that member — where it stands there (a choice node transparent), and the
    *  path read on in what it names. */
   readonly crossed: readonly ViewCrossing[];
+  /** What the view holds of its upstream, each into its paths. */
+  readonly links: readonly ForwardLink[];
   /** What the view holds of the body itself. */
   readonly body?: ViewBody;
   /** Where its upstream's body dispatches this entry. */
   readonly dispatches: readonly BodyDispatch[];
+  /** Set for one whose kind is entered only by being called. */
+  readonly invoked?: true;
+  /** The call handing it what its upstream was called with, if any is. */
+  readonly call?: HeldEntryCall;
 }
 
 /** One key of a template body dispatching an entry: `invoke` / `run` /
@@ -291,12 +306,43 @@ export interface BodyDispatch {
   readonly holding: Holding;
 }
 
+/** One place of a view, in one option of every choice on the way to it. */
+export interface ViewPlace {
+  readonly unionKeys: Keys;
+  /** Whether a forward moved a value there, rather than the body writing it. */
+  readonly moved: boolean;
+  /** Where those options hold. */
+  readonly condition: Condition;
+}
+
+/** The place of `view` at `unionKeys` in the options holding under `condition`. */
+export function viewPlaceWhere(view: ConditionedView, unionKeys: Keys, condition: Condition, space: ConditionSpace): ViewPlace {
+  let node: unknown = view.manifest;
+  let moved = false;
+  const settle = () => {
+    while (isAlternatives(node)) {
+      const option = node.options.find((each) => condition === FALSE || space.and(each.condition, condition) !== FALSE);
+      moved ||= option?.moved === true;
+      node = option?.value;
+    }
+  };
+  settle();
+  for (const key of unionKeys) {
+    if (node === null || typeof node !== "object") break;
+    node = (node as Record<string | number, unknown>)[key];
+    settle();
+  }
+  return { unionKeys, moved, condition };
+}
+
 /** What a view holds of its body entry as written. */
 export interface ViewBody {
   /** The kind of the declaration whose body holds the entry, as written. */
   readonly holderKind: string;
-  /** The definition whose body holds the entry, as it is written. */
-  readonly writtenBy: { readonly name: unknown; readonly source: unknown };
+  /** Who wrote each place no value of the consumer's stands at, with what the
+   *  consumer gives that definition's own dimensions, shared by every view of
+   *  one holder; no binding where no body the analysis reads holds a construct. */
+  readonly writer: ViewWriter;
   /** True when the consumer's expansion refused a choice or a repeat of the
    *  body: the refusal is the one report, and nothing at a body place is. */
   readonly incomplete: boolean;
@@ -304,10 +350,6 @@ export interface ViewBody {
   readonly noPlace: NoWrittenPlace;
   /** The view's places holding a reference aimed at a sibling's view. */
   readonly siblings: readonly string[];
-  /** What its consumer gives the definition's own dimensions, shared by every
-   *  view of one holder; absent where no body the analysis reads holds a
-   *  construct. */
-  readonly binding?: ViewBinding;
 }
 
 /**
@@ -375,6 +417,12 @@ export class World {
     return new World(baseline, forcing, undefined, true) as DeadBranchWorld;
   }
 
+  /** The world of a configuration a narrowed analysis leaves out: read as a
+   *  forced one is, for the whole space, and forcing no choice. */
+  static leftOut(assignment: Assignment): World {
+    return new World(assignment, NOTHING_FORCED, undefined, false);
+  }
+
   /** This world's configuration over `base`'s values. */
   over(base: Assignment): World {
     return new World({ ...base, ...this.assignment }, this.forcing, this.bodyForcing, this.dead);
@@ -389,6 +437,26 @@ export class World {
   asBody(base: Assignment): World {
     return new World({ ...base, ...this.assignment }, undefined, this.forcing, this.dead);
   }
+}
+
+const NOTHING_FORCED: Forcing = new Map();
+const forcingIds = new WeakMap<object, number>();
+let nextForcingId = 0;
+const worldTexts = new WeakMap<World, string>();
+/** What `world` decides, as text: two worlds of one text read the same. */
+export function worldText(world: World): string {
+  let known = worldTexts.get(world);
+  if (known === undefined) {
+    const idOf = (forcing: Forcing | undefined): number => {
+      if (!forcing) return -1;
+      let id = forcingIds.get(forcing);
+      if (id === undefined) forcingIds.set(forcing, (id = nextForcingId++));
+      return id;
+    };
+    known = `${idOf(world.forcing)}\0${idOf(world.bodyForcing)}\0${assignmentKey(world.assignment)}`;
+    worldTexts.set(world, known);
+  }
+  return known;
 }
 
 /** Whether an option or a declaration of the union is taken in `assignment`:

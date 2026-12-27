@@ -33,5 +33,5 @@ schema:
 resources:
   - kind: Ui.View
     metadata: { name: view }
-    content: { type: text, text: !cel "self.text", visible: !cel "self.visible" }
+    content: { kind: Ui.Text, text: !cel "self.text", visible: !cel "self.visible" }
 invoke: !ref view

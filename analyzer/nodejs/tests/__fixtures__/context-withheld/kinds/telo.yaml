@@ -1,9 +1,10 @@
 # A page holds parts per request; a box holds them once, withholding `request`
 # in its regions — one of them evaluated at creation — and a member of it in
-# another; a part reads `request` as its referrer types it.
+# another; a part reads `request` as its referrer types it, and a wrap passes on
+# to its parts the one it is placed with.
 kind: Telo.Library
 metadata: { name: Kinds }
-exports: { kinds: [Part, Box, Page] }
+exports: { kinds: [Part, Wrap, Box, Page] }
 ---
 kind: Telo.Definition
 metadata: { name: Part }
@@ -25,7 +26,7 @@ schema:
             properties: { headers: { type: object, additionalProperties: { type: string } } }
 ---
 kind: Telo.Definition
-metadata: { name: Box }
+metadata: { name: Wrap }
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./x.mjs#X]
 schema:
@@ -34,6 +35,25 @@ schema:
     parts:
       type: array
       items: { x-telo-ref: { kind: Self.Part, use: call } }
+      x-telo-context:
+        type: object
+        properties:
+          request:
+            x-telo-context-from-referrer: request
+            x-telo-context-eval: runtime
+            type: [object, "null"]
+            properties: { headers: { type: object, additionalProperties: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Box }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties:
+    parts:
+      type: array
+      items: { x-telo-ref: { kind: [Self.Part, Self.Wrap], use: call } }
       x-telo-context:
         type: object
         properties: { request: { $ref: "#/$defs/NoRequest", x-telo-context-eval: runtime } }
@@ -46,9 +66,7 @@ schema:
     caption:
       type: string
       x-telo-eval: compile
-      x-telo-context:
-        type: object
-        properties: { request: { $ref: "#/$defs/NoRequest" } }
+      x-telo-context: { type: object, properties: { request: { $ref: "#/$defs/NoRequest" } } }
     note:
       type: string
       x-telo-eval: runtime

@@ -32,7 +32,9 @@ describe("withheld context nodes", () => {
       // inline holder is named as one; the part placed in the page reads freely.
       "CEL_UNKNOWN_IDENTIFIER parts[1].parts[0].when: Kinds.Page/page: !cel: 'request' is not available here — the inline Kinds.Box withholds it: a box is drawn once, with no request.",
       "CEL_UNKNOWN_IDENTIFIER title: Kinds.Box/box: !cel: 'request' is not available here: a box is drawn once, with no request.",
-    ]);
+      // The box withholds it, not the wrap passing on what it is placed with.
+      "CEL_UNKNOWN_IDENTIFIER parts[0].when: Kinds.Wrap/wrap: !cel: 'request' is not available here — Kinds.Box/box withholds it: a box is drawn once, with no request.",
+    ].sort());
   }, 120_000);
 
   it("withholds a node typed from its referrers wherever none types it, naming the referrer", async () => {

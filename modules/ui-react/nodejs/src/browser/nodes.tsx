@@ -30,7 +30,8 @@ import { SplitNode, type SplitNodeSpec } from "./split-view.js";
 import { TabsNode } from "./tabs-node.js";
 import { TimeSeriesChart, type TimeSeriesChartNodeSpec } from "./time-series-chart.js";
 import { TimeValue } from "./time-value.js";
-import { Presented } from "./value-cell.js";
+import { usePresentValue } from "./presented-text.js";
+import { Presented, ValueLink } from "./value-cell.js";
 import { formatOwn, holdsOwn, TextsContext, useSay, useText } from "./texts.js";
 import { errorSpec, type ErrorSpec } from "./ui-error.js";
 
@@ -161,9 +162,10 @@ function Drawn({ node, embedded }: { node: SpecNode; embedded: boolean }): React
   const environment = useContext(RendererContext);
   const roots = useContext(RootsContext);
   const related = useContext(RelatedContext);
-  const ofRecord = useContext(RecordLinkContext);
+  const ofRecord = useContext(RecordLinkContext) === "all";
   const text = useText();
   const textNode = useTextNode();
+  const presentValue = usePresentValue();
   const style = styleAttribute(node.style);
   const fill = fillAttribute(node);
   // A node of one element is judged by what its values come to; a node holding others leaves that to them.
@@ -294,14 +296,23 @@ function Drawn({ node, embedded }: { node: SpecNode; embedded: boolean }): React
       const zone = node.timeZone === undefined ? undefined : evaluate(node.timeZone as Binding, roots);
       // A zone that fails shows no time in another zone.
       if (read.kind === "failure" || zone?.kind === "failure") return <ValueError />;
-      return (
+      const value = read.kind === "value" ? read.value : undefined;
+      const drawn = (
         <TimeValue
-          value={read.kind === "value" ? read.value : undefined}
+          value={value}
           relative={node.relative === true}
           timeZone={zone?.kind === "value" && typeof zone.value === "string" ? zone.value : undefined}
           fill={node.fill === true}
           style={style}
         />
+      );
+      const to = resolveDestination(node.to as DestinationWire | undefined, roots, "'time' to");
+      return to === undefined ? (
+        drawn
+      ) : (
+        <ValueLink to={to} naming={presentValue(value, node.present)}>
+          {drawn}
+        </ValueLink>
       );
     }
     case "list":

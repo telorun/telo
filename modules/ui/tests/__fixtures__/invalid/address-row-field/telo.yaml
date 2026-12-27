@@ -15,14 +15,16 @@ schema:
 kind: Ui.View
 metadata: { name: misspelledField }
 content:
-  type: query
+  kind: Ui.QueryView
   query:
     kind: Ui.Query
     model: !ref Rows
     url: /api/rows
   content:
-    - type: list
+    - kind: Ui.List
       rows: !cel "data.items"
       columns:
-        - value: !cel "row.name"
-          to: { kind: Ui.Navigate, href: { path: "/items/{id}", pathParams: { id: !cel "row.nmae" } } }
+        - content:
+            kind: Ui.Value
+            value: !cel "row.name"
+            to: { kind: Ui.Navigate, href: { path: "/items/{id}", pathParams: { id: !cel "row.nmae" } } }

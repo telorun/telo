@@ -10,19 +10,19 @@ One node tree, declared once and placed wherever it is needed.
 kind: Ui.View
 metadata: { name: summary }
 content:
-  type: stack
+  kind: Ui.Stack
   children:
-    - { type: text, text: This week, style: heading }
-    - { type: composite, ref: !ref weeklyTable }
+    - { kind: Ui.Text, text: This week, style: heading }
+    - !ref weeklyTable
 ```
 
 Expressions in a view are evaluated once, when the application starts. What
-the view draws may read the placing page's [`params`](page.md#params) and the
-`query` in force where it is placed — the page's [query
-parameters](conditions.md#query-parameters), or under a [`query`
-node](nodes.md#the-query-node) that node's query's — in the browser, typed from
+the view draws reads every root bound where it is placed — the page's
+[`params`](page.md#params) and [query
+parameters](conditions.md#query-parameters), a [query
+view](nodes.md#query-views)'s `data`, a list's `row` — in the browser, typed from
 each place it is drawn in: a read one of them does not declare is
-`CEL_UNKNOWN_FIELD` naming that place. A view
+`CEL_UNKNOWN_FIELD`, and one none of them binds `CEL_UNKNOWN_IDENTIFIER`. A view
 whose `content` is switched off by its own `when` answers no node, so the
 node that placed it is left out.
 

@@ -24,19 +24,21 @@ schema: { type: object, required: [id], properties: { id: { type: string }, name
 kind: Ui.View
 metadata: { name: team }
 content:
-  type: query
+  kind: Ui.QueryView
   query:
     kind: Ui.Query
     model: !ref Team
     url: /api/team
   content:
-    - type: list
+    - kind: Ui.List
       rows: !cel "data.members"
       columns:
-        - value: !cel "row.id"
-          to:
-            kind: Ui.Navigate
-            href: { path: "/people/{id}", pathParams: { id: !cel "row.idd" }, queryParams: { owner: !cel "data.ownr" } }
+        - content:
+            kind: Ui.Value
+            value: !cel "row.id"
+            to:
+              kind: Ui.Navigate
+              href: { path: "/people/{id}", pathParams: { id: !cel "row.idd" }, queryParams: { owner: !cel "data.ownr" } }
 ---
 kind: Ui.Listing
 metadata: { name: people }
@@ -48,14 +50,14 @@ model: !ref Person
 layout:
   kind: Ui.ListLayout
   content:
-    type: stack
+    kind: Ui.Stack
     children:
-      - { type: link, text: Open, to: { kind: Places.Go, place: !cel "row.id" } }
-      - { type: link, text: Open, to: { kind: Places.Go, place: !cel "row.idd" } }
+      - { kind: Ui.Link, text: Open, to: { kind: Places.Go, place: !cel "row.id" } }
+      - { kind: Ui.Link, text: Open, to: { kind: Places.Go, place: !cel "row.idd" } }
 ---
 kind: Ui.Page
 metadata: { name: home }
 path: /
 title: Home
 children:
-  - { type: link, text: First, to: { kind: Places.Go, place: !cel "row.id" } }
+  - { kind: Ui.Link, text: First, to: { kind: Places.Go, place: !cel "row.id" } }

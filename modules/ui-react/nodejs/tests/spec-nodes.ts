@@ -28,6 +28,9 @@ export const todos = [
 
 const row = (...path: string[]) => boundTo("row", ...path);
 
+/** A `list` node's column: `content` is what each of its cells draws, without its `type` a `value`. */
+export const listColumn = (header: unknown, content: Record<string, unknown>, keys: Record<string, unknown> = {}) => ({ header, content: { type: "value", ...content }, ...keys });
+
 /** An address as `ui` provides it: every member present; a literal path is a template. */
 export const address = (path: string | Binding, pathParams: Record<string, unknown> = {}, queryParams: Record<string, unknown> = {}) => ({
   path: typeof path === "string" ? { value: path } : path,
@@ -361,13 +364,13 @@ export const reportResult = (): SpecNode => ({
       heading: "Files",
       rows: result("files"),
       columns: [
-        { header: "File", value: row("name"), present: { type: "string" } },
-        { header: "Download", value: row("url"), present: { type: "string", format: "uri-reference" } },
-        { header: "Month", value: result("month"), present: { type: "string" } },
-        { header: "Kind", value: { value: "report" } },
+        listColumn("File", { value: row("name"), present: { type: "string" } }),
+        listColumn("Download", { value: row("url"), present: { type: "string", format: "uri-reference" } }),
+        listColumn("Month", { value: result("month"), present: { type: "string" } }),
+        listColumn("Kind", { value: { value: "report" } }),
       ],
     },
-    { type: "list", rows: result("totals"), columns: [{ header: "Made", value: row("at"), present: { type: "string", format: "date" } }] },
+    { type: "list", rows: result("totals"), columns: [listColumn("Made", { value: row("at"), present: { type: "string", format: "date" } })] },
   ],
 });
 
@@ -422,7 +425,7 @@ export const queryNode = (overrides: Record<string, unknown> = {}, query: Record
           type: "list",
           heading: "Files",
           rows: data("files"),
-          columns: [{ header: "Name", value: row("name"), present: { type: "string" } }],
+          columns: [listColumn("Name", { value: row("name"), present: { type: "string" } })],
           visible: data("authorized"),
         },
         { type: "text", text: "Sign in first.", visible: equalsTo(data("authorized"), false) },

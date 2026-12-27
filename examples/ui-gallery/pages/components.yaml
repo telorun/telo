@@ -4,11 +4,11 @@
 kind: Ui.View
 metadata: { name: componentsPage }
 content:
-  type: stack
+  kind: Ui.Stack
   children:
     # ---- A component on the page ----
-    - { type: text, text: A component on the page, style: heading }
-    - type: text
+    - { kind: Ui.Text, text: A component on the page, style: heading }
+    - kind: Ui.Text
       style: muted
       text: >-
         A component written in TSX and shipped by a library of this example, placed with fixed properties. It
@@ -17,50 +17,48 @@ content:
         how TEL-42 stands and adds a task with fetch, says the tasks changed with notifyChanged — so the table
         below reads again — and counts every change it hears of with onChanged, the table's own edits and
         deletes included. A task it adds is announced in a layer of its own at the corner of the page.
-    - type: composite
-      ref: &componentOnPage
-        kind: Ui.Component
-        component: !ref Components.taskDesk
-        props: { basePath: /api/tasks, countsPath: /api/task-counts, project: TEL-42 }
-    - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: components.yaml, anchor: componentOnPage } } }
+    - &componentOnPage
+      kind: Ui.Component
+      component: !ref Components.taskDesk
+      props: { basePath: /api/tasks, countsPath: /api/task-counts, project: TEL-42 }
+    - { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: components.yaml, anchor: componentOnPage } }
 
     # ---- A component in a cell ----
-    - { type: text, text: A component in a cell, style: heading }
-    - type: text
+    - { kind: Ui.Text, text: A component in a cell, style: heading }
+    - kind: Ui.Text
       style: muted
       text: >-
         The priority column is drawn by a component given each row's priority and whether the task is blocked.
         The table lists TEL-42's tasks over the same collection the component writes to, so it reads again when
         a task is added above; its edits and deletes are heard by the component.
-    - type: composite
-      ref: &componentInCell
-        kind: Ui.Listing
-        source: !ref tasksSource
-        model: !ref Task
-        filters: { projectCode: TEL-42 }
-        pageSize: 6
-        layout:
-          kind: Ui.TableLayout
-          columns:
-            - title
-            - status
-            - kind: Ui.ComponentColumn
-              header: Priority
-              cell:
-                kind: Ui.Component
-                component: !ref Components.priorityMeter
-                model: !ref Task
-                props:
-                  priority: !cel "row.priority"
-                  blocked: !cel "row.blocked"
-            - assigneeEmail
-        edit: { to: { kind: Ui.OpenPage, page: !ref taskPage, pathParams: { id: !cel "row.id" } } }
-        delete: true
-    - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: components.yaml, anchor: componentInCell } } }
+    - &componentInCell
+      kind: Ui.Listing
+      source: !ref tasksSource
+      model: !ref Task
+      filters: { projectCode: TEL-42 }
+      pageSize: 6
+      layout:
+        kind: Ui.TableLayout
+        columns:
+          - title
+          - status
+          - kind: Ui.ComponentColumn
+            header: Priority
+            cell:
+              kind: Ui.Component
+              component: !ref Components.priorityMeter
+              model: !ref Task
+              props:
+                priority: !cel "row.priority"
+                blocked: !cel "row.blocked"
+          - assigneeEmail
+      edit: { to: { kind: Ui.OpenPage, page: !ref taskPage, pathParams: { id: !cel "row.id" } } }
+      delete: true
+    - { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: components.yaml, anchor: componentInCell } }
 
     # ---- Its stylesheet ----
-    - { type: text, text: Its stylesheet, style: heading }
-    - type: text
+    - { kind: Ui.Text, text: Its stylesheet, style: heading }
+    - kind: Ui.Text
       style: muted
       text: >-
         The components' sources import a stylesheet of their own, which the application places in the
@@ -73,4 +71,4 @@ metadata: { name: componentsScreen }
 path: /components
 title: Components
 children:
-  - { type: composite, ref: !ref componentsPage }
+  - !ref componentsPage

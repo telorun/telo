@@ -47,6 +47,7 @@ import { branchKeys, branchValue } from "./choice-reading.js";
 import { concretePathOf, parseConcretePath } from "@telorun/sdk";
 import {
   Alternatives,
+  completeNode,
   heldNode,
   isEverywhere,
   meet,
@@ -391,7 +392,7 @@ export function walkTemplateBody(definition: ResourceManifest, expander: Templat
   const holdItems = (out: unknown[], start: number, holding: Holding, marks: DeadMarks = {}): void => {
     if (holding === within) return;
     for (let k = start; k < out.length; k++) {
-      out[k] = new Alternatives([{ ...heldNode(out[k], holding, [], false).options[0]!, ...marks }]);
+      out[k] = completeNode([{ ...heldNode(out[k], holding, [], false).options[0]!, ...marks }], within, expander.space);
     }
   };
   const optionOf = (holding: Holding, r: Result, at: Keys, marks: DeadMarks): AlternativeOption => ({
@@ -840,7 +841,8 @@ export function walkTemplateBody(definition: ResourceManifest, expander: Templat
    *  already emitted under the same key. */
   const heldAlongside = (earlier: unknown, value: unknown, holding: Holding): Alternatives => {
     const node = heldNode(value, holding, [], false);
-    return earlier instanceof Alternatives ? new Alternatives([...earlier.options, ...node.options]) : node;
+    const present = earlier instanceof Alternatives ? earlier.options.filter((option) => option.present) : [];
+    return completeNode([...present, ...node.options], within, expander.space);
   };
 
   /** The resolved reference an indexed `!ref` in an emitted item names: the
@@ -966,7 +968,14 @@ function hoistInlineTargets(
     if (item instanceof Alternatives) {
       return new Alternatives(
         item.options.map((option) =>
-          option.present ? { ...option, value: hoist(option.value, i, (entry) => held(new Alternatives([{ ...option, value: entry }]))) } : option,
+          option.present
+            ? {
+                ...option,
+                value: hoist(option.value, i, (entry) =>
+                  held(new Alternatives(item.options.map((each) => (each === option ? { ...each, value: entry } : { ...each, present: false, value: undefined })))),
+                ),
+              }
+            : option,
         ),
       );
     }

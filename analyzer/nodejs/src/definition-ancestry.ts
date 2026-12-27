@@ -10,6 +10,7 @@ import { frozenSchemaCopy } from "./frozen-kind-schema.js";
 import { isRole } from "./role-roster.js";
 import { authorSchemaChain, effectiveAuthorSchema, effectiveStatusSchema, kindRole, publishedOwnFields, type DefResolver } from "./extends-resolution.js";
 import { kindProjectionDeclarer } from "./schema-projection.js";
+import { rootShapeRef, withRootShape } from "./schema-reference.js";
 import { retryableCodes, unretryableCodes } from "./retryable-codes.js";
 import { declaredDisplayMessageEntries, effectiveThrows, type DeclaredDisplayMessageEntry, type ThrowsBlock } from "./throws-ceiling.js";
 import type { DefinitionKindMap } from "./definition-kind-map.js";
@@ -20,7 +21,7 @@ import type { DefinitionKindMap } from "./definition-kind-map.js";
  */
 export interface EffectiveKind {
   /** The author-facing schema: a merge-form child's parent's merged with its
-   *  own, a `base:` child's own. Undefined when nothing folded declares one. */
+   *  own, a `base:` child's own with what its parent says of undeclared roots. Undefined when nothing folded declares one. */
   readonly schema: Record<string, any> | undefined;
   /** The observed state the kind reports, `status:` folded along `extends`. */
   readonly status: Record<string, any> | undefined;
@@ -124,8 +125,9 @@ export class DefinitionAncestry {
     const def = this.kinds.defs.get(kind);
     if (!def) return undefined;
     const resolve: DefResolver = (k) => this.kinds.defs.get(k);
+    const shapes = (id: string) => this.shapeOf(id);
     const declaresSchema = authorSchemaChain(def, resolve).some((d) => d.schema !== undefined);
-    const schema = declaresSchema ? this.withRootShape(effectiveAuthorSchema(def, resolve)) : undefined;
+    const schema = declaresSchema ? withRootShape(effectiveAuthorSchema(def, resolve, shapes), shapes) : undefined;
     const effective: EffectiveKind = {
       // Frozen as the kind's own schema is.
       schema: schema && frozenSchemaCopy(schema),
@@ -137,24 +139,10 @@ export class DefinitionAncestry {
       unretryableCodes: new Set(unretryableCodes(def, resolve)),
       role: kindRole(def, resolve),
       projectionDeclarer: kindProjectionDeclarer(def, (k) => this.kinds.defs.get(k)),
-      shapes: (id) => this.shapeOf(id),
+      shapes,
     };
     this.effectiveKinds.set(kind, effective);
     return effective;
-  }
-
-  /**
-   * A schema whose root is a `$ref` to a named shape, read as the shape written
-   * in place — its properties, annotations and rules the kind's own, so a
-   * kind's author fields (`kind`, `metadata`) join them and every reader of the
-   * kind's schema sees what the shape declares. The root's other keys join it
-   * ({@link besideRootShape}). Any other schema as it is.
-   */
-  private withRootShape(schema: Record<string, any>): Record<string, any> {
-    const id = rootShapeRef(schema);
-    const shape = id ? this.shapeOf(id) : undefined;
-    if (!shape) return schema;
-    return besideRootShape(shape, schema);
   }
 
   /** {@link effectiveKind} for a definition, by the kind it is registered
@@ -273,34 +261,4 @@ function addEdge(index: Map<string, string[]>, from: string, to: string): void {
   } else {
     index.set(from, [to]);
   }
-}
-
-/** `shape` with the keys `schema` writes beside its root `$ref` to it: both
- *  sides' fields, definitions, required names and compositions hold, and where
- *  both write one field, or any other key, `schema` wins. */
-function besideRootShape(shape: Record<string, any>, schema: Record<string, any>): Record<string, any> {
-  const folded: Record<string, any> = { ...shape };
-  delete folded.$id;
-  delete folded.$schema;
-  for (const [key, own] of Object.entries(schema)) {
-    if (key === "$ref") continue;
-    const inherited = folded[key];
-    if (inherited === undefined) folded[key] = own;
-    else if (key === "properties" || key === "$defs" || key === "definitions") folded[key] = { ...inherited, ...own };
-    else if (key === "required") folded[key] = [...new Set([...inherited, ...own])];
-    else if (key === "allOf") folded[key] = [...inherited, ...own];
-    else folded[key] = own;
-  }
-  // A union keeps one set of arms, so the shape's own joins as a branch.
-  const unions = ["anyOf", "oneOf"].filter((key) => shape[key] !== undefined && schema[key] !== undefined);
-  if (unions.length > 0) folded.allOf = [...(folded.allOf ?? []), ...unions.map((key) => ({ [key]: shape[key] }))];
-  return folded;
-}
-
-/** The named shape a schema's root is a `$ref` to, written canonical
- *  (`telo:<Module>/<Type>`), or undefined. */
-function rootShapeRef(schema: unknown): string | undefined {
-  if (!schema || typeof schema !== "object" || Array.isArray(schema)) return undefined;
-  const ref = (schema as { $ref?: unknown }).$ref;
-  return typeof ref === "string" && ref.startsWith("telo:") && !ref.includes("#") ? ref : undefined;
 }

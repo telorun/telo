@@ -1,0 +1,17 @@
+# The failing step's sequence is declared inline, and either branch can have written it.
+kind: Telo.Application
+metadata: { name: FailureUndecidedInline }
+imports: { Assert: ../../../../../modules/assert }
+targets: [!ref outer]
+---
+kind: Telo.Sequence
+metadata: { name: outer }
+steps:
+  - name: inner
+    invoke:
+      kind: Telo.Sequence
+      steps:
+        - !if
+          if: !cel "false"
+          then: { name: matches, invoke: { kind: Assert.Equals }, inputs: { actual: 2, expected: 2 } }
+          else: { name: matches, invoke: { kind: Assert.Equals }, inputs: { actual: 2, expected: 3 } }

@@ -3,30 +3,22 @@
 A fold-out side panel: an `aside` column beside a `content` tree. A list of
 conversations beside a chat, a tree of sections beside a page, a set of filters
 beside the results all compose from ordinary `ui` — the split view only places
-them. It is a [composite](composite.md), so it is placed with
-`{ type: composite, ref: … }` and each tree may hold composites of its own,
-which declare their own roots.
+them. It is a [composite](composite.md), placed like any
+[element](elements.md), and each tree may hold any other.
 
 ```yaml
-- type: composite
-  ref:
-    kind: Ui.SplitView
-    aside:
-      label: Conversations
-      size: sm
-      collapse:
-        state: { key: conversations, store: { kind: Ui.LocalStore } }
-      actions:
-        - type: link
-          text: New conversation
-          to: { kind: Ui.Navigate, href: { path: !ref assistant } }
-          button: { kind: Ui.IconButton, label: shown, icon: { kind: UiLucide.Icon, name: square-pen } }
-      content:
-        type: composite
-        ref: { kind: Ui.Listing, … }
-    content:
-      type: composite
-      ref: { kind: Ui.Chat, … }
+- kind: Ui.SplitView
+  aside:
+    label: Conversations
+    size: sm
+    collapse:
+      state: { key: conversations, store: { kind: Ui.LocalStore } }
+    actions:
+      - text: New conversation
+        to: { kind: Ui.Navigate, href: { path: !ref assistant } }
+        button: { kind: Ui.IconButton, label: shown, icon: { kind: UiLucide.Icon, name: square-pen } }
+    content: { kind: Ui.Listing, … }
+  content: { kind: Ui.Chat, … }
 ```
 
 | Key | | |
@@ -61,8 +53,8 @@ placing page's `params`, a layout's the request.
 A [`Ui.NavigationColumn`](navigation.md#uinavigationcolumn) in an aside folds
 with it into a rail of glyphs.
 
-Neither tree reads a root: a `value` or `list` node needs one, so put such
-nodes in a composite that declares it (`Ui.View`, `Ui.Listing`).
+Both trees read the roots bound where the split view is placed: inside a query
+view's `content`, its `data`.
 
 ## Frame
 
@@ -99,9 +91,10 @@ the same open, folded and in the rail, so the toggle never moves.
 
 `aside.actions` is a list of button-shaped entries drawn under the bar, before
 `aside.content`, for what acts on the aside as a whole: a "New conversation"
-button. Each entry is a `link` node with a `button:` (a `Ui.ButtonDisplay`); any
-other node, or a link without `button`, is a `SCHEMA_VIOLATION` at `telo check`
-and at creation. Omitted, nothing is drawn under the bar. Open beside the
+button. Each entry is a `Ui.AsideAction`: `text`, `to` and `button` (a
+`Ui.ButtonDisplay`), all required, with `style`, `when` and `visible` as a node
+takes them; any other key, or an entry without `button`, is a
+`SCHEMA_VIOLATION` at `telo check` and at creation. Omitted, nothing is drawn under the bar. Open beside the
 content, the actions are a wrapping row, each entry drawn as its display says.
 Folded beside the content, and below the breakpoint (where the rail stays
 beside the content and the drawer holds `aside.content` only), they are stacked

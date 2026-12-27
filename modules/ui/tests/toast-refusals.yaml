@@ -51,4 +51,4 @@ expect:
     - code: CONTRACT_INPUTS_MISMATCH
       message: "Ui.Listing/undoInputs: inputs at 'rowActions[0].onSuccess[0].call.inputs' do not satisfy restore's declared inputType: / must NOT have additional properties ('slug' is not allowed)"
     - code: CEL_UNKNOWN_IDENTIFIER
-      message: "Ui.Listing/deleteResult: !cel: 'result' is not available here — Ui.Listing/deleteResult withholds it: a toast reads only the roots bound where it is written"
+      message: "Ui.Listing/deleteResult: !cel: 'result' is not available here — Ui.Listing/deleteResult withholds it: a composite reads only the roots bound where it is placed"

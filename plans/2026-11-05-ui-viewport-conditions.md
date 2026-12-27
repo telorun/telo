@@ -111,33 +111,33 @@ metadata: { name: board }
 path: /
 title: Board
 children:
-  - type: image
+  - kind: Ui.Image
     src: https://acme.example/brand/logo-light.svg
     alt: Acme
     visible: !cel "viewport.prefersColorScheme == 'light'"
-  - type: image
+  - kind: Ui.Image
     src: https://acme.example/brand/logo-dark.svg
     alt: Acme
     visible: !cel "viewport.prefersColorScheme == 'dark'"
   # A phone gets one line; a desk gets the breakdown.
-  - type: text
+  - kind: Ui.Text
     text: 12 open, 3 overdue
     visible: !cel "viewport.compact"
-  - type: stack
+  - kind: Ui.Stack
     visible: !cel "!viewport.compact"
     children:
-      - { type: text, text: Open tasks, style: heading }
-      - { type: text, text: "Design: 5 open, 1 overdue" }
-      - { type: text, text: "Build: 4 open, 2 overdue" }
-      - { type: text, text: "Review: 3 open" }
+      - { kind: Ui.Text, text: Open tasks, style: heading }
+      - { kind: Ui.Text, text: "Design: 5 open, 1 overdue" }
+      - { kind: Ui.Text, text: "Build: 4 open, 2 overdue" }
+      - { kind: Ui.Text, text: "Review: 3 open" }
   # A breakpoint of the author's own, wider than compactBelow.
-  - type: stack
+  - kind: Ui.Stack
     visible: !cel "viewport.width >= 1200"
     children:
-      - { type: text, text: This week, style: heading }
-      - { type: text, text: 7 tasks closed, style: muted }
+      - { kind: Ui.Text, text: This week, style: heading }
+      - { kind: Ui.Text, text: 7 tasks closed, style: muted }
       # Any delegated value reads the root, not only a condition.
-      - type: text
+      - kind: Ui.Text
         style: muted
         text:
           text: "Drawn {$width} pixels wide."
@@ -176,11 +176,11 @@ path: /
 title: Board
 children:
   # CEL_UNKNOWN_FIELD on `widht` — viewport is a closed object.
-  - type: text
+  - kind: Ui.Text
     text: This week
     visible: !cel "viewport.widht >= 1200"
   # CEL_UNKNOWN_IDENTIFIER — ('viewport' is supplied by 'Ui.Renderer', at the fields delegated to it.)
-  - type: text
+  - kind: Ui.Text
     text: 12 open, 3 overdue
     when: !cel "viewport.compact"
 ---

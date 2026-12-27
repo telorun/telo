@@ -94,7 +94,7 @@ action:
 
 `onFailure` stands beside every `onSuccess`, and nowhere else:
 
-- a call (`Ui.MutationCall`: a `button` node, `rowActions`, `annotations.action`),
+- a call (`Ui.MutationCall`: a `Ui.Button`, `rowActions`, `annotations.action`),
   a `Ui.Move` and a toast's `call` — `onSuccess` over `result` and `input`,
   `onFailure` over `error` and `input`;
 - a [`Ui.Form`](form.md#onfailure) — `onSuccess` over `values` and `result`,

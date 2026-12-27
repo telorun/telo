@@ -25,23 +25,23 @@ schema:
 kind: Ui.View
 metadata: { name: nodeZoneNoFormat }
 content:
-  type: query
+  kind: Ui.QueryView
   query: { kind: Ui.Query, model: !ref Event, url: /api/event }
-  content: [{ type: time, value: !cel "data.at", timeZone: !cel "data.label" }]
+  content: [{ kind: Ui.Time, value: !cel "data.at", timeZone: !cel "data.label" }]
 ---
 kind: Ui.View
 metadata: { name: columnZoneNoFormat }
 content:
-  type: query
+  kind: Ui.QueryView
   query: { kind: Ui.Query, model: !ref Event, url: /api/event }
   content:
-    - type: list
+    - kind: Ui.List
       rows: !cel "data.rows"
-      columns: [{ type: time, value: !cel "row.at", timeZone: !cel "row.label" }]
+      columns: [{ content: { kind: Ui.Time, value: !cel "row.at", timeZone: !cel "row.label" } }]
 ---
 kind: Ui.View
 metadata: { name: nodeZoneUnknown }
 content:
-  type: query
+  kind: Ui.QueryView
   query: { kind: Ui.Query, model: !ref Event, url: /api/event }
-  content: [{ type: time, value: !cel "data.at", timeZone: Europe/Nowhere }]
+  content: [{ kind: Ui.Time, value: !cel "data.at", timeZone: Europe/Nowhere }]

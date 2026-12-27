@@ -33,14 +33,14 @@ kind: Ui.PageRouter
 metadata: { name: staff }
 navigation:
   items:
-    - { type: page, page: !ref secret, when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'staff'" }
-    - { type: menu, text: Itself, router: !ref staff }
+    - { kind: Ui.NavigationPage, page: !ref secret, when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'staff'" }
+    - { kind: Ui.NavigationMenu, text: Itself, router: !ref staff }
 pages: [{ kind: Ui.Page, metadata: { name: secret }, path: /secret, title: Secret, children: [] }]
 ---
 kind: Ui.PageRouter
 metadata: { name: strict }
 navigation:
-  items: [{ type: page, page: !ref strictHome, when: !cel "request.headers['x-must'] == 'yes'" }]
+  items: [{ kind: Ui.NavigationPage, page: !ref strictHome, when: !cel "request.headers['x-must'] == 'yes'" }]
 pages: [{ kind: Ui.Page, metadata: { name: strictHome }, path: /, title: Strict, children: [] }]
 ---
 kind: CodeRouter.Counted
@@ -62,7 +62,7 @@ router:
     - kind: Ui.Page
       path: /sign-in
       title: Sign in
-      children: [{ type: text, text: Sign in, style: title }]
+      children: [{ kind: Ui.Text, text: Sign in, style: title }]
   mounts:
     - path: /
       router:
@@ -70,36 +70,34 @@ router:
         layout:
           kind: Ui.PageLayout
           header:
-            - type: pane
-              ref:
-                kind: Ui.Navbar
-                title: Office
-                navigation:
-                  items:
-                    - { type: page, page: !ref home }
-                    - { type: link, text: Shop, to: { kind: Ui.Navigate, href: { path: !ref shop } } }
-                    - { type: menu, text: Account, router: !ref account }
-                    - { type: menu, text: Account again, router: !ref account }
-                    - { type: menu, text: Outlet, router: !ref outlet }
-                    - { type: menu, text: Staff, router: !ref staff }
-                    - { type: menu, text: Counted, router: !ref counted }
-                    - { type: menu, text: Counted again, router: !ref counted }
-                    - { type: menu, text: Counted thrice, router: !ref counted }
-                    - { type: link, text: Account home, to: { kind: Ui.Navigate, href: { path: !ref account } } }
-                    - { type: link, text: Stray, to: { kind: Ui.Navigate, href: { path: !ref leaky } } }
+            - kind: Ui.Navbar
+              title: Office
+              navigation:
+                items:
+                  - { kind: Ui.NavigationPage, page: !ref home }
+                  - { kind: Ui.NavigationLink, text: Shop, to: { kind: Ui.Navigate, href: { path: !ref shop } } }
+                  - { kind: Ui.NavigationMenu, text: Account, router: !ref account }
+                  - { kind: Ui.NavigationMenu, text: Account again, router: !ref account }
+                  - { kind: Ui.NavigationMenu, text: Outlet, router: !ref outlet }
+                  - { kind: Ui.NavigationMenu, text: Staff, router: !ref staff }
+                  - { kind: Ui.NavigationMenu, text: Counted, router: !ref counted }
+                  - { kind: Ui.NavigationMenu, text: Counted again, router: !ref counted }
+                  - { kind: Ui.NavigationMenu, text: Counted thrice, router: !ref counted }
+                  - { kind: Ui.NavigationLink, text: Account home, to: { kind: Ui.Navigate, href: { path: !ref account } } }
+                  - { kind: Ui.NavigationLink, text: Stray, to: { kind: Ui.Navigate, href: { path: !ref leaky } } }
         pages:
           - kind: Ui.Page
             metadata: { name: home }
             path: /
             title: Home
             children:
-              - { type: text, text: Welcome, style: title }
-              - { type: link, text: Account home, to: { kind: Ui.Navigate, href: { path: !ref account } } }
+              - { kind: Ui.Text, text: Welcome, style: title }
+              - { kind: Ui.Link, text: Account home, to: { kind: Ui.Navigate, href: { path: !ref account } } }
           - kind: Ui.Page
             metadata: { name: missing }
             path: /not-found
             title: Not found
-            children: [{ type: text, text: Nothing here, style: title }]
+            children: [{ kind: Ui.Text, text: Nothing here, style: title }]
           - kind: Ui.Page
             path: /unlinked
             title: Unlinked
@@ -109,7 +107,7 @@ router:
           - path: /admin
             router:
               kind: Ui.PageRouter
-              layout: { kind: Ui.PageLayout, footer: [{ type: text, text: Admin }] }
+              layout: { kind: Ui.PageLayout, footer: [{ kind: Ui.Text, text: Admin }] }
               mounts: [{ path: /outlet, router: !ref outlet }]
           - { path: /account, router: !ref account }
           - { path: /leaky, router: !ref leaky }

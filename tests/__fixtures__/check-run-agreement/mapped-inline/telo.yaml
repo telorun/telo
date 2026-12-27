@@ -1,0 +1,41 @@
+kind: Telo.Application
+metadata: { name: MappedInline }
+imports:
+  Assert: ../../../../modules/assert
+  Parts: ../chosen-inline/kinds
+  Lib: ./lib
+targets: [!ref main]
+---
+kind: Parts.Leaf
+metadata: { name: shared }
+text: the application's own
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - { name: card, invoke: { kind: Lib.Card, title: one } }
+  - { name: other, invoke: { kind: Lib.Card, title: two } }
+  - { name: over, invoke: { kind: Lib.Over, who: who } }
+  - { name: framed, invoke: { kind: Lib.Framed, title: framed } }
+  - { name: handed, invoke: { kind: Lib.Handed, title: handed } }
+  - { name: holding, invoke: { kind: Lib.Holding, title: held } }
+  - { name: named, invoke: { kind: Lib.Named } }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        card: !cel "steps.card.result"
+        other: !cel "steps.other.result"
+        over: !cel "steps.over.result"
+        framed: !cel "steps.framed.result"
+        handed: !cel "steps.handed.result"
+        holding: !cel "steps.holding.result"
+        named: !cel "steps.named.result"
+      expected:
+        card: [{ kind: Leaf, said: "one!" }, { kind: Leaf, said: shared }, { kind: Group, said: [{ kind: Leaf, said: shared }] }]
+        other: [{ kind: Leaf, said: "two!" }, { kind: Leaf, said: shared }, { kind: Group, said: [{ kind: Leaf, said: shared }] }]
+        over: [{ kind: Leaf, said: "who?." }, { kind: Leaf, said: shared }, { kind: Group, said: [{ kind: Leaf, said: shared }] }]
+        framed: [{ kind: Leaf, said: framed }, { kind: Group, said: [{ kind: Leaf, said: framed }, { kind: Leaf, said: edge }] }]
+        handed: [{ kind: Leaf, said: handed }]
+        holding: [{ kind: Card, said: [{ kind: Leaf, said: "held!" }, { kind: Leaf, said: shared }, { kind: Group, said: [{ kind: Leaf, said: shared }] }] }]
+        named: [{ kind: Leaf, said: word }, { kind: Group, said: [{ kind: Leaf, said: word }] }, { kind: Leaf, said: words }]

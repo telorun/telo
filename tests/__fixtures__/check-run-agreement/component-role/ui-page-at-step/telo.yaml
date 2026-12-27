@@ -23,8 +23,8 @@ router:
       path: /
       title: Home
       children:
-        - { type: text, text: Welcome }
-        - { type: text, text: Staff only, when: !cel "'x-role' in request.headers" }
+        - { kind: Ui.Text, text: Welcome }
+        - { kind: Ui.Text, text: Staff only, when: !cel "'x-role' in request.headers" }
 ---
 kind: Http.Server
 metadata: { name: server }

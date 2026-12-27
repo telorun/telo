@@ -34,7 +34,7 @@ onSubmit:
   mutation: !ref relocate
   inputs: { location: !cel "values.location" }
   label: Move
-  result: { type: value, value: !cel "result.location" }
+  result: { kind: Ui.Value, value: !cel "result.location" }
 ---
 kind: Ui.Page
 metadata: { name: home }
@@ -45,15 +45,13 @@ children:
   # Lines above the nodes move
   # every line below them
   # and change no served byte.
-  - type: text
+  - kind: Ui.Text
     text: Its own
     visible: !cel "query.mode == 'own'"
-  - type: composite
-    ref:
-      kind: Kit.Notice
-      text: Forwarded
-      visible: !cel "query.mode != 'quiet'"
-  - { type: composite, ref: !ref placeForm }
+  - kind: Kit.Notice
+    text: Forwarded
+    visible: !cel "query.mode != 'quiet'"
+  - !ref placeForm
 ---
 kind: UiReact.App
 metadata: { name: app }
@@ -63,7 +61,7 @@ router:
   kind: Ui.PageRouter
   layout:
     kind: Ui.PageLayout
-    footer: [{ type: text, text: Footer, visible: !cel "locale.lang != 'xx'" }]
+    footer: [{ kind: Ui.Text, text: Footer, visible: !cel "locale.lang != 'xx'" }]
   pages:
     - !ref home
     - !ref partialPage

@@ -55,8 +55,9 @@ export const VisibleContext = createContext(true);
 export const EmbeddedContext = createContext(false);
 
 
-/** Whether a link drawn here leads from a record's own content (a layout's content, a column's value), not from a relation's label, an action's answer or a form. */
-export const RecordLinkContext = createContext(false);
+/** Which links drawn here lead from a record's own content, not from a relation's label, an action's answer or a form: `all` of a
+ *  layout's content, or in a list's cell the `values` alone, a link node there being drawn as anywhere else. */
+export const RecordLinkContext = createContext<"all" | "values" | undefined>(undefined);
 
 const NO_FILTERS: Param[] = [];
 

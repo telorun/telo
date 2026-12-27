@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadFixtureComponents, render, type Rendered } from "./harness.js";
-import { address, call, defaultFailure, formNode, listingNode, memoryState, mutationSpec, pressOpening, queryNode, reportSchema, todoColumns, todos } from "./spec-nodes.js";
+import { address, call, defaultFailure, formNode, listColumn, listingNode, memoryState, mutationSpec, pressOpening, queryNode, reportSchema, todoColumns, todos } from "./spec-nodes.js";
 import { boundTo, expressionOf, rule } from "./delegated-support.js";
 import { wireText } from "./ui-texts.js";
 
@@ -68,14 +68,14 @@ const forget = () => {
 const show = (children: unknown[], more: Record<string, unknown> = {}) =>
   render({ path: "/", timeZone: "UTC", required: ["text"], collections: { "/api/todos": todos }, pages: { "/": { title: "Clock", children: children as never } }, ...more } as never);
 
-const column = (header: string, value: ReturnType<typeof expressionOf>, type = "string") => ({ header, value, present: { type }, labels: [] });
+const column = (header: string, value: ReturnType<typeof expressionOf>, type = "string") => listColumn(header, { value, present: { type }, labels: [] });
 const row = (...path: string[]) => boundTo("row", ...path);
 const archiveSchema = { type: "object", properties: { id: { type: "integer" } } };
 const holdsUntil = (instant: string) => expressionOf(`clock.now < timestamp("${instant}")`);
 const holdsFrom = (instant: string) => expressionOf(`clock.now >= timestamp("${instant}")`);
 
 describe("a place reading the page's clock", () => {
-  it("is a row of a list, which no tick draws again until its own outcomes change", async () => {
+  it("is a cell of a list, which no tick draws again until its own outcomes change", async () => {
     at(START);
     const rows = Array.from({ length: 500 }, (_, index) => ({ name: `Row ${index}`, due: "2000-01-01", at: index === 7 ? AT_4 : "2099-01-01T00:00:00Z" }));
     rendered = await show([
@@ -94,7 +94,8 @@ describe("a place reading the page's clock", () => {
     await ticks(rendered, 3);
     expect(seen.cells).toEqual([]);
     await ticks(rendered, 1);
-    expect(seen.cells.filter((value) => typeof value === "string" && value.startsWith("Row "))).toEqual(["Row 7"]);
+    // The one instant that passed: row 7's.
+    expect(seen.cells).toEqual([false]);
     forget();
     await ticks(rendered, 6);
     expect(seen.cells).toEqual([]);

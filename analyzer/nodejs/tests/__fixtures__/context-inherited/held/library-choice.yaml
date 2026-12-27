@@ -1,0 +1,40 @@
+# As `telo.yaml`, a loaded library choosing in the body of a kind nothing
+# places.
+kind: Telo.Application
+metadata: { name: HeldLibraryChoice }
+imports: { Parts: ../kinds, Holds: ./kinds, Decks: ../forwarded/kinds, Choosing: ./choosing }
+---
+# What a page binds, read through a body and through a panel's bound slot.
+kind: Parts.Page
+metadata: { name: accepted }
+content:
+  kind: Parts.Stack
+  children:
+    - { kind: Holds.Pass, body: { kind: Parts.Label, text: !cel "tasks[0].id" } }
+    - { kind: Holds.Pass, body: { kind: Decks.Reader, text: !cel "tasks[0].id" } }
+    - { kind: Holds.Bound, body: { kind: Parts.Label, text: !cel "tasks[0].id + panel.name" } }
+    # The section's own panel binds its title's root, within a body too.
+    - kind: Holds.Pass
+      body: { kind: Decks.Section, title: !cel "panel.name", body: { kind: Parts.Label, text: !cel "tasks[0].id" } }
+---
+# Each beneath a panel's barrier, which the page's roots do not cross.
+kind: Parts.Page
+metadata: { name: barred }
+content:
+  kind: Parts.Stack
+  children:
+    - { kind: Holds.Enclosed, body: { kind: Parts.Label, text: !cel "tasks[0].id" } }
+    - { kind: Holds.Entered, body: { kind: Parts.Label, text: !cel "tasks[0].id" } }
+    - { kind: Holds.Mapped, body: { kind: Parts.Label, text: !cel "tasks[0].id" } }
+    - { kind: Holds.Handed, body: { kind: Parts.Label, text: !cel "tasks[0].id" } }
+    - { kind: Holds.Twice, content: { kind: Parts.Label, text: !cel "tasks[0].id" } }
+    - { kind: Holds.Pass, body: { kind: Holds.Mapped, body: { kind: Parts.Label, text: !cel "tasks[0].id" } } }
+---
+# What the parent's slot binds, and the inline panel's, has no such member.
+kind: Parts.Page
+metadata: { name: misread }
+content:
+  kind: Parts.Stack
+  children:
+    - { kind: Holds.Bound, body: { kind: Parts.Label, text: !cel "panel.title" } }
+    - { kind: Holds.Nested, body: { kind: Parts.Label, text: !cel "panel.title" } }

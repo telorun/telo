@@ -1,6 +1,6 @@
 # Reads of a withheld binding and member: in a box's own fields, and in parts a
-# box places, named or inline; the same part kind placed in a page reads
-# `request` freely.
+# box places, named or inline, one of them through a wrap passing `request` on;
+# the same part kind placed in a page reads `request` freely.
 kind: Telo.Application
 metadata: { name: ContextWithheld }
 imports: { Kinds: ./kinds }
@@ -13,6 +13,12 @@ note: !cel "request.principal.id + request.headers['x-note']"
 parts:
   - kind: Kinds.Part
     when: !cel "request != null && 'x-role' in request.headers"
+  - !ref wrap
+---
+kind: Kinds.Wrap
+metadata: { name: wrap }
+parts:
+  - { kind: Kinds.Part, when: !cel "has(request.headers)" }
 ---
 kind: Kinds.Page
 metadata: { name: page }

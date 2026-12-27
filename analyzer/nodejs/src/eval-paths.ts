@@ -32,8 +32,8 @@ import { kindRole } from "./extends-resolution.js";
 import { isSharedStepBody } from "./step-slot.js";
 import { canonicalJson } from "./canonical-json.js";
 import { isFrozenSchema } from "./frozen-kind-schema.js";
-import { bindingExistsAt } from "./context-eval.js";
 import type { CelEvalMode } from "./eval-mode.js";
+import { rootsInScope, withinBarrier, type RootsInScope } from "./context-undeclared-roots.js";
 import { withWithheldReferencesRead } from "./context-withheld.js";
 
 /**
@@ -87,7 +87,7 @@ export function evalPathAsFieldPath(path: string): string | undefined {
 }
 
 /** The walk's spelling of `key` as one step: `.key`, or `["k.ey"]`. */
-function keyStep(key: string): string {
+export function keyStep(key: string): string {
   const spelled = appendConcreteKey("", key);
   return spelled.startsWith("[") ? spelled : `.${spelled}`;
 }
@@ -297,7 +297,7 @@ export function buildEvalPaths(
  * resource's consumer to resolve and is never evaluated. The names a chain
  * there may start at depend on the concrete place it is written — a field
  * inside a recursive shape is one site at every depth, under different
- * regions — so they are read per place ({@link accessorBindingNamesAt}).
+ * regions — so they are read per place ({@link accessorRootsAt}).
  */
 export interface AccessorSite {
   /** The field, in the eval-path grammar. */
@@ -1144,7 +1144,7 @@ export interface CelEvalSites {
   /** The fields whose CEL is evaluated by whoever their environment names. */
   delegated?: readonly DelegatedSite[];
   /** Every `x-telo-context` region, which says what an accessor chain at a
-   *  concrete place may start at ({@link accessorBindingNamesAt}). */
+   *  concrete place may start at ({@link accessorRootsAt}). */
   contexts?: readonly ContextRegion[];
 }
 
@@ -1367,7 +1367,8 @@ export interface MatchedContext {
  * Every region in `contexts` covering `path`, outermost first: each one adds to
  * those enclosing it, a name it declares shadowing theirs. Ordered by how deep
  * the place it matched lies, so a region declared below another is read after
- * it whatever their scope text.
+ * it whatever their scope text. A region withholding every root it does not
+ * declare hides the ones enclosing it, so none of them is in force.
  */
 export function contextChainAt(
   contexts: ReadonlyArray<{ scope: string; schema: Record<string, any> }>,
@@ -1379,37 +1380,23 @@ export function contextChainAt(
     if (match) matched.push({ scope: ctx.scope, schema: ctx.schema, depth: match.prefix.length, order });
   });
   matched.sort((a, b) => a.depth - b.depth || b.order - a.order);
-  return matched.map(({ scope, schema }) => ({ scope, schema }));
+  return [...withinBarrier(matched.map(({ scope, schema }) => ({ scope, schema })))];
 }
 
 /**
- * The names an accessor chain written at the concrete `path` may start at: the
- * bindings existing at an accessor of the regions in force there, read
- * outermost first — a region's binding for other modes only hides an outer
- * name of the same spelling. The one reader of accessor binding names, so the
- * static verdict, the kernel's refusal and the editor offer the same set.
+ * The roots an accessor chain written at the concrete `path` may start at: what
+ * the regions in force there bind at an accessor, and whether any other root a
+ * placement may bind is accepted. The one reader of an accessor's roots, so the
+ * static verdict, the kernel's refusal and the editor decide alike.
  */
-export function accessorBindingNamesAt(sites: CelEvalSites, path: string): string[] {
-  return bindingNamesAt(sites, path, "accessor");
+export function accessorRootsAt(sites: CelEvalSites, path: string): RootsInScope {
+  return rootsInScope(contextChainAt(sites.contexts ?? [], path), "accessor");
 }
 
-/** The names the regions in force at the concrete `path` put in scope of a
+/** The roots the regions in force at the concrete `path` put in scope of a
  *  delegated expression, beside what its environment supplies. */
-export function delegatedBindingNamesAt(sites: CelEvalSites, path: string): string[] {
-  return bindingNamesAt(sites, path, "delegated");
-}
-
-function bindingNamesAt(sites: CelEvalSites, path: string, mode: CelEvalMode): string[] {
-  const names = new Set<string>();
-  for (const region of contextChainAt(sites.contexts ?? [], path)) {
-    const properties = region.schema?.properties;
-    if (!properties || typeof properties !== "object") continue;
-    for (const [name, binding] of Object.entries(properties as Record<string, unknown>)) {
-      names.delete(name);
-      if (bindingExistsAt(binding, mode)) names.add(name);
-    }
-  }
-  return [...names];
+export function delegatedRootsAt(sites: CelEvalSites, path: string): RootsInScope {
+  return rootsInScope(contextChainAt(sites.contexts ?? [], path), "delegated");
 }
 
 /** The accessor field `path` is, or lies beneath. */

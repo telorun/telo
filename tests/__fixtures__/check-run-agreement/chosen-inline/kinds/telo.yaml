@@ -1,0 +1,23 @@
+kind: Telo.Library
+metadata: { name: ChosenParts }
+exports: { kinds: [Part, Leaf, Group] }
+---
+kind: Telo.Abstract
+metadata: { name: Part }
+extends: Telo.Operation
+---
+kind: Telo.Definition
+metadata: { name: Leaf }
+extends: Self.Part
+controllers: [pkg:telo/local/js?path=./parts.mjs#Leaf]
+schema: { type: object, additionalProperties: false, required: [text], properties: { text: { type: string, x-telo-eval: compile } } }
+---
+kind: Telo.Definition
+metadata: { name: Group }
+extends: Self.Part
+controllers: [pkg:telo/local/js?path=./parts.mjs#Group]
+schema:
+  type: object
+  additionalProperties: false
+  required: [parts]
+  properties: { parts: { type: array, items: { x-telo-ref: { kind: Self.Part, use: call } } } }

@@ -17,6 +17,7 @@
  * Browser-safe.
  */
 import type { ResourceManifest } from "@telorun/sdk";
+import type { EntryCall } from "./entry-call.js";
 import type { NamedShapeLookup } from "./eval-paths.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { isModuleKind } from "./module-kinds.js";
@@ -36,6 +37,16 @@ export interface ReferringSlot {
   readonly path: string;
 }
 
+/** The declaration a body entry belongs to, as a message names it: a
+ *  consumer, or a view one template further out. */
+export interface EntryHolder {
+  readonly manifest: ResourceManifest;
+  /** The entry it is a view of. */
+  readonly entry?: Pick<ForwardEntry, "entryKind" | "entryName">;
+  /** Written inline, under no name its author gave it. */
+  readonly inline?: true;
+}
+
 /** The body entry a forward view stands for, and the consumer it was built
  *  for, as a message names it. */
 export interface ForwardEntry {
@@ -44,6 +55,15 @@ export interface ForwardEntry {
   readonly entryName: string;
   /** The declaration its findings are reported at. */
   readonly consumer: ResourceManifest;
+  /** The declaration whose body holds the entry. */
+  readonly holder: EntryHolder;
+  /** The call handing it what its holder was called with; absent for an entry
+   *  its holder is not called through. */
+  readonly call?: EntryCall;
+  /** Whether anything ever calls it ({@link reachesCall}). */
+  called(): boolean;
+  /** Whether a dependency's body wrote what the view holds at `path`. */
+  dependencyWrote(path: string): boolean;
 }
 
 export interface DeclarationRequests {
@@ -73,6 +93,11 @@ export interface DeclarationRequests {
   writtenIn?(m: ResourceManifest): ReferringSlot | undefined;
   /** The body entry `m` is a forward view of; absent, none is answered. */
   forwardEntryOf?(m: ResourceManifest): ForwardEntry | undefined;
+  /** Where the declaration a forward view was built from writes the value at
+   *  `path` of `m` — the view, or a declaration drawn out of it — at the
+   *  reference for one read across it; none for a value the body wrote, or one
+   *  forwarded with `m` whole. Absent, none is answered. */
+  forwardedFrom?(m: ResourceManifest, path: string): ReferringSlot | undefined;
   /** Whether the content of a declaration `published()` lists is answered —
    *  absent, every one's is. A `resources` record lists one whose content is
    *  not under a type that holds no member. */
@@ -109,6 +134,9 @@ export interface ListRequestOptions {
   /** The body entry a declaration of the list is a forward view of; absent,
    *  none is. */
   readonly forwardEntryOf?: (m: ResourceManifest) => ForwardEntry | undefined;
+  /** Where a consumer wrote a value a forward view of the list holds; absent,
+   *  none is answered. */
+  readonly forwardedFrom?: DeclarationRequests["forwardedFrom"];
 }
 
 /** Whether `m` is a declaration of its module `declaredInModule` lists, as
@@ -178,6 +206,7 @@ export function listRequests(
     referrersOf: options.referrersOf ?? NO_REFERRERS,
     writtenIn: (m) => writtenInList(manifestNames(manifests), m),
     ...(options.forwardEntryOf ? { forwardEntryOf: options.forwardEntryOf } : {}),
+    ...(options.forwardedFrom ? { forwardedFrom: options.forwardedFrom } : {}),
     declaredInModule: (module) => {
       if (byModuleSize !== manifests.length) {
         byModuleSize = manifests.length;

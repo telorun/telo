@@ -1,0 +1,156 @@
+{
+  "diagnostics": [
+    {
+      "code": "FRAME_LABEL_RENAMED",
+      "severity": 3,
+      "file": "shape-slot-declaration/telo.yaml",
+      "path": "base.children[0]",
+      "message": "A label's caption is its text."
+    },
+    {
+      "code": "FRAME_LABEL_RENAMED",
+      "severity": 3,
+      "file": "shape-slot-declaration/telo.yaml",
+      "path": "body",
+      "message": "A label's caption is its text."
+    },
+    {
+      "code": "FRAME_LABEL_RENAMED",
+      "severity": 3,
+      "file": "shape-slot-declaration/telo.yaml",
+      "path": "body",
+      "message": "A label's caption is its text."
+    },
+    {
+      "code": "FRAME_LABEL_RENAMED",
+      "severity": 3,
+      "file": "shape-slot-declaration/telo.yaml",
+      "path": "children[0]",
+      "message": "A label's caption is its text."
+    },
+    {
+      "code": "FRAME_LABEL_RENAMED",
+      "severity": 3,
+      "file": "shape-slot-declaration/telo.yaml",
+      "path": "children[1]",
+      "message": "A label's caption is its text."
+    },
+    {
+      "code": "FRAME_LABEL_RENAMED",
+      "severity": 3,
+      "file": "shape-slot-declaration/telo.yaml",
+      "path": "children[2].items[0]",
+      "message": "A label's caption is its text."
+    },
+    {
+      "code": "FRAME_LABEL_RENAMED",
+      "severity": 3,
+      "file": "shape-slot-declaration/telo.yaml",
+      "path": "resources[0].children[0]",
+      "message": "A label's caption is its text."
+    },
+    {
+      "code": "FRAME_WRAPPER_DROPPED",
+      "severity": 2,
+      "file": "shape-slot-declaration/telo.yaml",
+      "path": "body",
+      "message": "A wrapper around an element is the element."
+    },
+    {
+      "code": "FRAME_WRAPPER_DROPPED",
+      "severity": 2,
+      "file": "shape-slot-declaration/telo.yaml",
+      "path": "children[1]",
+      "message": "A wrapper around an element is the element."
+    }
+  ],
+  "migrated": {
+    "shape-slot-declaration/telo.yaml": {
+      "1": {
+        "kind": "F.Page",
+        "metadata": {
+          "name": "plain"
+        },
+        "body": {
+          "kind": "F.Label",
+          "text": "Body"
+        },
+        "children": [
+          {
+            "kind": "F.Label",
+            "text": "Listed"
+          },
+          {
+            "kind": "F.Label",
+            "text": "Moved"
+          },
+          {
+            "kind": "F.Card",
+            "items": [
+              {
+                "kind": "F.Label",
+                "text": "Nested"
+              }
+            ]
+          }
+        ]
+      },
+      "2": {
+        "kind": "F.Page",
+        "metadata": {
+          "name": "wrapped"
+        },
+        "body": {
+          "kind": "F.Label",
+          "text": "Moved body"
+        }
+      },
+      "3": {
+        "kind": "Telo.Definition",
+        "metadata": {
+          "name": "Templated"
+        },
+        "extends": "Telo.Operation",
+        "resources": [
+          {
+            "kind": "F.Page",
+            "metadata": {
+              "name": "inner"
+            },
+            "children": [
+              {
+                "kind": "F.Label",
+                "text": "Body entry"
+              }
+            ]
+          }
+        ],
+        "invoke": "!ref inner"
+      },
+      "4": {
+        "kind": "Telo.Definition",
+        "metadata": {
+          "name": "Mapped"
+        },
+        "extends": "F.Page",
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "title": {
+              "type": "string"
+            }
+          }
+        },
+        "base": {
+          "children": [
+            {
+              "kind": "F.Label",
+              "text": "Mapped"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

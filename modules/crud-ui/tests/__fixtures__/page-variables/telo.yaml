@@ -1,7 +1,8 @@
-# Pages placing a `CrudUi.Admin` whose source's address reads a path variable:
-# one page has it, the other does not.
+# A page placing a `CrudUi.Admin` whose source's address reads a variable its
+# path does not declare.
 kind: Telo.Application
-metadata: { name: CrudUiPageVariablesApp, version: 1.0.0 }
+metadata: { name: CrudUiMissingPageVariablesApp, version: 1.0.0 }
+include: [./tasks.yaml]
 imports:
   CrudUi: ../../../
   Crud: ../../../../crud
@@ -9,55 +10,13 @@ imports:
   Ui: ../../../../ui
   UiReact: ../../../../ui-react
 ---
-kind: SQLite.Table
-metadata: { name: tasksTable }
-table: tasks
-columns:
-  id: { type: integer, primaryKey: true, identity: always }
-  title: { type: text, nullable: false }
----
-kind: Telo.JsonSchema
-metadata: { name: Task }
-schema:
-  type: object
-  required: [title]
-  additionalProperties: false
-  properties: { title: { type: string } }
----
-kind: Telo.JsonSchema
-metadata: { name: TaskRecord }
-extends: Task
-schema: { type: object, required: [id], properties: { id: { type: integer } } }
----
-kind: Crud.Collection
-metadata: { name: tasks }
-model: !ref TaskRecord
-table: !ref tasksTable
-schemas: { list: !ref TaskRecord, create: !ref Task, update: !ref Task }
-query: { filters: [{ property: title, operator: contains }], sort: [] }
----
-kind: Ui.Page
-metadata: { name: withVariable }
-path: /teams/{team}
-title: Team
-children:
-  - type: composite
-    ref:
-      kind: CrudUi.Admin
-      source:
-        kind: CrudUi.CollectionSource
-        collection: !ref tasks
-        basePath: { path: "/api/teams/{team}/tasks", pathParams: { team: !cel "params.team" } }
----
 kind: Ui.Page
 metadata: { name: withoutVariable }
 path: /teams
 title: Teams
 children:
-  - type: composite
-    ref:
-      kind: CrudUi.Admin
-      source:
-        kind: CrudUi.CollectionSource
-        collection: !ref tasks
-        basePath: { path: "/api/teams/{team}/tasks", pathParams: { team: !cel "params.team" } }
+  - kind: CrudUi.Admin
+    source:
+      kind: CrudUi.CollectionSource
+      collection: !ref tasks
+      basePath: { path: "/api/teams/{team}/tasks", pathParams: { team: !cel "params.team" } }

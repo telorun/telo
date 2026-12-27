@@ -129,9 +129,9 @@ mounts:
             title: Control room
             width: contained
             children:
-              - { type: text, text: Periodic work, style: title }
-              - { type: text, text: "Every copy of the app asks for one lease on every tick. The copy that gets it does the run; the others are told who holds it and skip. Start a second copy on another port to see it.", style: muted }
-              - type: button
+              - { kind: Ui.Text, text: Periodic work, style: title }
+              - { kind: Ui.Text, text: "Every copy of the app asks for one lease on every tick. The copy that gets it does the run; the others are told who holds it and skip. Start a second copy on another port to see it.", style: muted }
+              - kind: Ui.Button
                 action:
                   mutation:
                     kind: Ui.Mutation
@@ -149,9 +149,9 @@ mounts:
                   inputs: {}
                   label: Run now on this copy
                   result:
-                    type: text
+                    kind: Ui.Text
                     text: { text: "Acquired: {$acquired}. Holder: {$holder}.", values: { acquired: !cel "string(result.acquired)", holder: !cel "result.holder" } }
-              - type: query
+              - kind: Ui.QueryView
                 query:
                   kind: Ui.Query
                   model:
@@ -185,34 +185,34 @@ mounts:
                   reloadEvery: 5s
                   url: /api/board
                 content:
-                  - type: columns
+                  - kind: Ui.Columns
                     children:
-                      - { type: text, text: { text: "This copy: {$me}", values: { me: !cel "data.me" } }, style: strong }
-                      - { type: text, text: { text: "Lease holder: {$holder}", values: { holder: !cel "data.holder == '' ? 'nobody' : data.holder" } }, style: strong }
-                      - { type: text, text: { text: "Runs: {$n}", values: { n: !cel "data.total" } }, style: strong }
-                      - { type: text, text: { text: "Overlapping runs: {$n}", values: { n: !cel "data.overlaps" } }, style: strong }
-                  - { type: text, text: Runs per copy, style: title }
-                  - type: list
+                      - { kind: Ui.Text, text: { text: "This copy: {$me}", values: { me: !cel "data.me" } }, style: strong }
+                      - { kind: Ui.Text, text: { text: "Lease holder: {$holder}", values: { holder: !cel "data.holder == '' ? 'nobody' : data.holder" } }, style: strong }
+                      - { kind: Ui.Text, text: { text: "Runs: {$n}", values: { n: !cel "data.total" } }, style: strong }
+                      - { kind: Ui.Text, text: { text: "Overlapping runs: {$n}", values: { n: !cel "data.overlaps" } }, style: strong }
+                  - { kind: Ui.Text, text: Runs per copy, style: title }
+                  - kind: Ui.List
                     rows: !cel "data.perCopy"
                     columns:
                       - header: Copy
-                        value: !cel "row.copy"
+                        content: { kind: Ui.Value, value: !cel "row.copy" }
                       - header: Runs
-                        value: !cel "string(row.runs)"
-                  - { type: text, text: Last runs, style: title }
-                  - type: list
+                        content: { kind: Ui.Value, value: !cel "string(row.runs)" }
+                  - { kind: Ui.Text, text: Last runs, style: title }
+                  - kind: Ui.List
                     rows: !cel "data.runs"
                     columns:
                       - header: Run
-                        value: !cel "string(row.id)"
+                        content: { kind: Ui.Value, value: !cel "string(row.id)" }
                       - header: Worked by
-                        value: !cel "row.workedBy"
+                        content: { kind: Ui.Value, value: !cel "row.workedBy" }
                       - header: Started
-                        value: !cel "row.startedAt"
+                        content: { kind: Ui.Value, value: !cel "row.startedAt" }
                       - header: Finished
-                        value: !cel "row.finishedAt"
+                        content: { kind: Ui.Value, value: !cel "row.finishedAt" }
                       - header: Status
-                        value: !cel "row.status"
+                        content: { kind: Ui.Value, value: !cel "row.status" }
 ---
 kind: Http.Api
 metadata: { name: routes }

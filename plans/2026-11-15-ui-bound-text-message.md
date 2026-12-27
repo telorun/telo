@@ -10,10 +10,10 @@ refinement: not-started
 
 ## Problem
 
-A text over data is `Ui.BoundText` `{ text, values }`: the message and the values that fill its placeholders. Wherever the field holding it is itself named `text` — the `text`, `badge` and `link` nodes — the word is written twice, and with a translation context three times:
+A text over data is `Ui.BoundText` `{ text, values }`: the message and the values that fill its placeholders. Wherever the field holding it is itself named `text` — `Ui.Text`, `Ui.Badge` and `Ui.Link` — the word is written twice, and with a translation context three times:
 
 ```yaml
-- type: text
+- kind: Ui.Text
   text:
     text: { text: "{$n} open tasks", context: dashboard }
     values: { n: !cel "data.open" }
@@ -47,11 +47,11 @@ None.
 **`message` is the word for the pattern**, as MessageFormat 2 and FormatJS (`defaultMessage`, `message`) name it. The object form of `Ui.BoundText` becomes `{ message, values }`; every site taking a bound text — a node's `text`, a `badge`, a link's `text`, an `alt`, a value's `text`, a list's `heading`, a column's `header`, an enablement's `disabledText`, a confirmation, a press's `label` — reads the same way:
 
 ```yaml
-- type: text
+- kind: Ui.Text
   text:
     message: { text: "{$n} open tasks", context: dashboard }
     values: { n: !cel "data.open" }
-- type: link
+- kind: Ui.Link
   text: { message: "Open {$title}", values: { title: !cel "row.title" } }
 ```
 
@@ -74,7 +74,7 @@ A plain `Text` — a pattern with no placeholders, a plural selection over no va
 
 ## Verify
 
-- `{ type: text, text: { message: "{$n} open tasks", values: { n: !cel "data.open" } } }` passes `telo check` and the page shows "3 open tasks" for `open: 3`, in a plural-aware translation.
+- `{ kind: Ui.Text, text: { message: "{$n} open tasks", values: { n: !cel "data.open" } } }` passes `telo check` and the page shows "3 open tasks" for `open: 3`, in a plural-aware translation.
 - `{ message: "{$n} open", values: {} }` is `MESSAGE_PLACEHOLDER_UNBOUND`; `{ message: "{$n", values: { n: 1 } }` is `MESSAGE_SYNTAX_INVALID`; `values: { n: !cel "data.opne" }` is `CEL_UNKNOWN_FIELD`.
 - `{ text: "{$n} open", values: { n: … } }` is `SCHEMA_VIOLATION` naming `message`, at `telo check` and when the resource is created.
 - `message: { text: "{$n} open", context: dashboard }` translates through a catalog entry with that context.

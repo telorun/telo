@@ -30,8 +30,8 @@ router:
       path: /
       title: Todos
       children:
-        - { type: text, text: Open work, style: heading }
-        - { type: composite, ref: !ref todos }
+        - { kind: Ui.Text, text: Open work, style: heading }
+        - !ref todos
     - !ref reports
   mounts:
     - { path: /billing, router: !ref Billing.invoices }   # a library's feature
@@ -40,9 +40,9 @@ router:
 - Each page is a [`Ui.Page`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/): its `path`
   relative to the router holding it, optional `title`, `query` and `children`;
   the `title` names the document and the page's navigation entries and draws no
-  heading — a page that wants one writes a `text` node with `style: title`. The
+  heading — a page that wants one writes a `Ui.Text` with `style: title`. The
   application invokes it for every request to its address; the page's
-  composites are resolved once, when the page is created.
+  composites are resolved once, when the page is prepared, unless one answers `delivery: dynamic`.
 - At start the application calls each router once with no request, descends its
   `mounts` and builds one table of addresses. Two pages answering the same
   requests — one address, or addresses differing only in the names of their
@@ -176,16 +176,14 @@ router:
         layout:
           kind: Ui.PageLayout
           header:
-            - type: pane
-              ref:
-                kind: Ui.Navbar
-                title: Acme
-                navigation:
-                  items:
-                    - { type: page, page: !ref home }
-                    - { type: page, page: !ref reports, when: !cel "'x-role' in request.headers" }
+            - kind: Ui.Navbar
+              title: Acme
+              navigation:
+                items:
+                  - { kind: Ui.NavigationPage, page: !ref home }
+                  - { kind: Ui.NavigationPage, page: !ref reports, when: !cel "'x-role' in request.headers" }
           footer:
-            - { type: text, text: Acme Corporation, style: muted }
+            - { kind: Ui.Text, text: Acme Corporation, style: muted }
         pages: [!ref home, !ref reports]
         mounts:
           - { path: /print, router: { kind: Ui.PageRouter, layout: !ref printChrome, pages: [!ref print] } }
@@ -202,7 +200,7 @@ router:
 - The App is the only caller of a layout. Navigation is explicit: a
   [`Ui.Navbar`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) or
   `Ui.NavigationColumn` takes its `navigation` tree, and nothing is derived from
-  the routers; a `type: menu` entry draws another router's menu. Their rules —
+  the routers; a `Ui.NavigationMenu` entry draws another router's menu. Their rules —
   an entry naming a page with no title or with a variable in its path — are the
   navigation pane's own.
 - A layout and every pane it holds are evaluated for each request, so a navbar
@@ -235,7 +233,7 @@ gives each page: `pages[].layouts`, outermost first.
 
 ### What a layout reads
 
-A layout's regions read `request` (`headers`, `ip`, `lang`, `timeZone`) at run time and withhold `params` and `query` (`x-telo-context-withheld`), because one layout is drawn on pages with different variables: a composite placed there reading `params.id` is `CEL_UNKNOWN_IDENTIFIER`, naming the layout and why. A `query` node
+A layout's regions read `request` (`headers`, `ip`, `lang`, `timeZone`) at run time and withhold `params` and `query` (`x-telo-context-withheld`), because one layout is drawn on pages with different variables: a composite placed there reading `params.id` is `CEL_UNKNOWN_IDENTIFIER`, giving that reason. A query view
 there still reads the `query` its [`Ui.Query`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) declares itself. A composite and a pane
 inside it are resolved once, when the application starts; a pane placed in a
 region or a page's `children` is invoked for every request. The structure of
@@ -266,12 +264,12 @@ title: Acme
 theme: !ref UiReact.defaultTheme
 layout:
   kind: Ui.PageLayout
-  header: [{ type: pane, ref: { kind: Ui.Navbar, title: Acme, navigation: { items: [{ type: page, page: !ref home }] } } }]
+  header: [{ kind: Ui.Navbar, title: Acme, navigation: { items: [{ kind: Ui.NavigationPage, page: !ref home }] } }]
 pages:
   - { page: !ref signIn, layout: { kind: Ui.PageLayout } }
   - !ref home
 notFound:
-  - { type: text, text: Nothing here, style: title }
+  - { kind: Ui.Text, text: Nothing here, style: title }
 ```
 
 After:
@@ -291,14 +289,14 @@ router:
         kind: Ui.PageRouter
         layout:
           kind: Ui.PageLayout
-          header: [{ type: pane, ref: { kind: Ui.Navbar, title: Acme, navigation: { items: [{ type: page, page: !ref home }] } } }]
+          header: [{ kind: Ui.Navbar, title: Acme, navigation: { items: [{ kind: Ui.NavigationPage, page: !ref home }] } }]
         pages:
           - !ref home
           - kind: Ui.Page
             metadata: { name: missing }
             path: /not-found
             title: Not found
-            children: [{ type: text, text: Nothing here, style: title }]
+            children: [{ kind: Ui.Text, text: Nothing here, style: title }]
 ```
 
 A library's feature of several pages — a kind extending `Ui.Router` — is one
@@ -321,7 +319,7 @@ the same glyph, its file served by the same rule.
 ## What the browser decides
 
 A node's `visible` is a [condition](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/), a boolean
-expression the browser evaluates, and a `value` or `list` node names what it
+expression the browser evaluates, and a `Ui.Value` or `Ui.List` names what it
 draws; on a page's own nodes they read `query` — the declared parameters, from
 the address — in the browser. They never read `request`, which only the server
 has: a condition naming it is `CEL_UNKNOWN_IDENTIFIER` at `telo check` and
@@ -336,7 +334,7 @@ pages:
     query:
       signin: { type: string, enum: [denied, expired] }
     children:
-      - type: text
+      - kind: Ui.Text
         text: Your sign-in was refused.
         visible: !cel "query.signin == 'denied'"
 ```
@@ -437,7 +435,7 @@ Inside a page's `children` and a layout's regions, each node's `when:` and its l
 `src`, `alt`, `markup`, `style` — may be expressions, evaluated for every
 request against the request — and never against `query` or any other root the
 browser holds (`CEL_UNKNOWN_IDENTIFIER`). A destination's address is not
-evaluated per request: a link that differs by request is two `link` nodes with
+evaluated per request: a link that differs by request is two `Ui.Link`s with
 a `when` each.
 
 | Name | |
@@ -447,10 +445,9 @@ a `when` each.
 
 ```yaml
 children:
-  - type: composite
-    ref: !ref salaryTable
+  - !ref salaryTable
     when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'hr'"
-  - { type: text, text: !cel "'Signed in from ' + request.ip", style: muted }
+  - { kind: Ui.Text, text: !cel "'Signed in from ' + request.ip", style: muted }
 ```
 
 A header may be absent, so test for it with `in` before reading it.
@@ -458,8 +455,8 @@ A header may be absent, so test for it with `in` before reading it.
 **The tree's structure and its references are literal.** A computed list of
 children, a computed list item or a computed `ref` is `REF_SLOT_COMPUTED` at
 `telo check` and `ERR_REF_SLOT_COMPUTED` at creation: a composite cannot come
-out of an expression. Each composite a page places is resolved once, when the
-page is created; one a layout places, when the layout is created.
+out of an expression. Each composite a page or a layout places is resolved
+once, when its holder is prepared, unless it answers `delivery: dynamic`.
 
 A value that does not make a valid node once evaluated — a `style` naming none
 of the known styles, a `text` that is not a string — replaces that one node with
@@ -532,7 +529,7 @@ time `*`, and an application reading no header adds none. A layout document and 
 The application document carries `timeZone`: the zone the server resolved for
 the request (`request.timeZone`: `Http.Server.preferredTimeZones`, then the
 `telo-time-zone` cookie, then the Application's `timeZone:`, then `UTC`). The
-page never overrides it: every `time` node and list time column draws in it
+page never overrides it: every `Ui.Time`, one in a list cell included, draws in it
 unless it declares its own `timeZone`, so a page and a route agree on the day
 by construction. The document varies by `Cookie` (plus the headers
 `preferredTimeZones` reads), and its digest moves with the zone.
@@ -1120,7 +1117,7 @@ is `dateIn(clock.now, locale.timeZone)`, the browser's twin of a route's
 
 - **One tick.** The page has one tick, on each whole second of the corrected
   clock, running only while a site on the page reads `clock` or draws a relative
-  time (a relative `time` node or column) and the document is visible. With no such
+  time (a relative `Ui.Time`) and the document is visible. With no such
   site nothing is scheduled.
 - **Re-evaluation follows the read.** A place reading `clock` is evaluated once per
   tick and drawn again only when its result changed, so a place over
@@ -1168,13 +1165,13 @@ is `dateIn(clock.now, locale.timeZone)`, the browser's twin of a route's
 
 ## Times
 
-A [`time` node](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/), and a `list` column of `type: time`, draws a
+A [`Ui.Time`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/), standing alone or in a list cell, draws a
 `time` part. A value shaped as a date (`2026-11-05`) or a date-time (RFC 3339)
 is a `<time>` whose `datetime` is the machine-readable time — a date-time in
 UTC. `relative: true` draws it relative to now in the page's language
 (`3 hours ago`, `yesterday`, `in 2 weeks`; a date by calendar days in the
 time zone it is drawn in), its exact date and time in `title`, and draws it again
-again on [the page's clock](#time-on-a-page), when the words change, while it
+on [the page's clock](#time-on-a-page), when the words change, while it
 is shown and the document is visible. `relative: false` draws the date, or the date and
 time in that zone, in the page's language. The zone is the node's own
 `timeZone` when it names one, else the application document's `timeZone`

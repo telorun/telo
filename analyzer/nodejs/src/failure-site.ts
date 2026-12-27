@@ -1,7 +1,8 @@
 import { getRefIdentity, isCompiledValue, type ResourceManifest } from "@telorun/sdk";
-import { isTaggedSentinel } from "@telorun/templating";
+import { expansionTagOf, isExpansionSentinel, isTaggedSentinel, type ExpansionSentinel } from "@telorun/templating";
+import { branchesOf, branchValue } from "./choice-reading.js";
 import type { LoadedGraph } from "./loaded-types.js";
-import { isResolvedReference } from "./resolved-reference.js";
+import { isInlineDeclaration, isResolvedReference } from "./resolved-reference.js";
 import {
   formatSegments,
   originSegments,
@@ -26,12 +27,13 @@ export interface WrittenFailureSite {
  * the caller knows was read from the load.
  *
  * Undefined unless the place is provably the written one: walking the written
- * document and the declaration side by side, every list entry on the way carries
- * the same step name and the value at the place is the one written. A
- * configuration a choice expanded (indices shifted by an `!if` or `!for-each`) or
- * one that was derived from what was written therefore yields nothing rather
- * than a neighbouring line. A place deeper than the written value reaches (inside
- * an expression's result) resolves to the deepest written node above it.
+ * document and the declaration side by side, every list entry on the way has one
+ * written entry it can have come from ({@link writtenEntryOf}), every choice one
+ * branch, and the value at the place is the one written. A place two written
+ * ones could have given, or one derived from what was written, therefore yields
+ * nothing rather than a neighbouring line. A place deeper than the written value
+ * reaches (inside an expression's result) resolves to the deepest written node
+ * above it.
  */
 export function writtenFailureSite(
   graph: LoadedGraph,
@@ -130,35 +132,171 @@ function walk(written: unknown, declared: unknown, segments: readonly Segment[])
   const keys: Segment[] = [];
   for (const segment of segments) {
     if (!isContainer(written)) return { written, declared, keys, complete: false };
-    let key: Segment;
+    let next: { value: unknown; keys: Segment[] } | undefined;
+    let nextDeclared: unknown;
     if (Array.isArray(written)) {
       const index = typeof segment === "number" ? segment : /^(0|[1-9]\d*)$/.test(segment) ? Number(segment) : -1;
       if (index < 0 || !Array.isArray(declared)) return undefined;
-      key = index;
+      nextDeclared = declared[index];
+      if (nextDeclared === undefined) {
+        // Past both lists the place is one the value never reached.
+        return written.length <= index && !written.some(isExpansionSentinel)
+          ? { written, declared, keys, complete: false }
+          : undefined;
+      }
+      next = writtenEntryOf(written, declared, index);
+      if (!next) return undefined;
     } else {
       if (!isPlainRecord(declared)) return undefined;
-      key = String(segment);
+      const key = String(segment);
+      const value = (written as Record<string, unknown>)[key];
+      nextDeclared = declared[key];
+      if (value === undefined && nextDeclared === undefined) {
+        return { written, declared, keys, complete: false };
+      }
+      if (value === undefined || nextDeclared === undefined) return undefined;
+      const leaf = isExpansionSentinel(value)
+        ? only(leavesOf(value).leaves.filter((each) => canBe(each.value, nextDeclared)))
+        : { value, keys: [] };
+      if (!leaf) return undefined;
+      next = { value: leaf.value, keys: [key, ...leaf.keys] };
     }
-    const nextWritten = (written as Record<Segment, unknown>)[key];
-    const nextDeclared = (declared as Record<Segment, unknown>)[key];
-    if (nextWritten === undefined && nextDeclared === undefined) {
-      return { written, declared, keys, complete: false };
-    }
-    if (nextWritten === undefined || nextDeclared === undefined) return undefined;
-    if (Array.isArray(written) && !sameEntry(nextWritten, nextDeclared)) return undefined;
-    keys.push(key);
-    written = nextWritten;
+    keys.push(...next.keys);
+    written = next.value;
     declared = nextDeclared;
   }
   return { written, declared, keys, complete: true };
 }
 
-/** A list entry is the same one when it is not an expansion construct and
- *  carries the same name (a step's `name`, an emitted step's `__emitted`). */
-function sameEntry(written: unknown, declared: unknown): boolean {
-  if (!isPlainRecord(written) || !isPlainRecord(declared)) return sameWritten(written, declared);
-  if ("__expand" in written) return false;
-  return entryName(written) === entryName(declared);
+/** What a written position can hold once its choices are taken: each leaf with
+ *  the branch keys leading to it, and whether it can hold nothing. */
+interface Leaves {
+  leaves: { value: unknown; keys: Segment[] }[];
+  /** A choice without a branch for every value may leave the position out. */
+  mayBeAbsent: boolean;
+  /** Any number of entries, unknown before the expansion: a repeat. */
+  open: boolean;
+}
+
+function leavesOf(written: unknown): Leaves {
+  if (!isExpansionSentinel(written)) return { leaves: [{ value: written, keys: [] }], mayBeAbsent: false, open: false };
+  const tag = expansionTagOf(written);
+  if (tag !== "if" && tag !== "switch") return { leaves: [], mayBeAbsent: true, open: true };
+  const sentinel = written as ExpansionSentinel;
+  const out: Leaves = { leaves: [], mayBeAbsent: !((tag === "if" ? "else" : "default") in sentinel), open: false };
+  for (const [branch, branchKeys] of branchesOf({ sentinel, tag })) {
+    const chosen = branchValue(sentinel, branch);
+    if (!chosen.written) {
+      out.mayBeAbsent = true;
+      continue;
+    }
+    const inner = leavesOf(chosen.value);
+    out.leaves.push(...inner.leaves.map((leaf) => ({ value: leaf.value, keys: [...branchKeys, ...leaf.keys] })));
+    out.mayBeAbsent ||= inner.mayBeAbsent;
+    out.open ||= inner.open;
+  }
+  return out;
+}
+
+/**
+ * The one written entry `declared[index]` can have come from, with its keys in
+ * the written list. Entries keep their written order and each is one entry of
+ * the running list, a choice at most one, a repeat any number; an entry is the
+ * answer only when every way to lay the written list over the running one gives
+ * it. Declarations extracted into a scope's list follow the written ones.
+ */
+function writtenEntryOf(
+  written: readonly unknown[],
+  declared: readonly unknown[],
+  index: number,
+): { value: unknown; keys: Segment[] } | undefined {
+  if (!written.some(isExpansionSentinel)) {
+    const value = written[index];
+    return value !== undefined && canBe(value, declared[index]) ? { value, keys: [index] } : undefined;
+  }
+  let length = declared.length;
+  while (length > 0 && readOrigin(declared[length - 1])) length--;
+  if (index >= length) return undefined;
+
+  const entries = written.map(leavesOf);
+  const fits = (w: number, d: number) => entries[w]!.open || entries[w]!.leaves.some((leaf) => canBe(leaf.value, declared[d]));
+  // before[w][d]: written[0..w) can be declared[0..d); after[w][d]: written[w..) can be declared[d..).
+  const table = () => Array.from({ length: entries.length + 1 }, () => new Array<boolean>(length + 1).fill(false));
+  const before = table();
+  const after = table();
+  before[0]![0] = true;
+  after[entries.length]![length] = true;
+  for (let w = 0; w < entries.length; w++) {
+    const { mayBeAbsent, open } = entries[w]!;
+    for (let d = 0; d <= length; d++) {
+      before[w + 1]![d] =
+        (mayBeAbsent && before[w]![d]!) ||
+        (d > 0 && fits(w, d - 1) && (before[w]![d - 1]! || (open && before[w + 1]![d - 1]!)));
+    }
+  }
+  for (let w = entries.length - 1; w >= 0; w--) {
+    const { mayBeAbsent, open } = entries[w]!;
+    for (let d = length; d >= 0; d--) {
+      after[w]![d] =
+        (mayBeAbsent && after[w + 1]![d]!) ||
+        (d < length && fits(w, d) && (after[w + 1]![d + 1]! || (open && after[w]![d + 1]!)));
+    }
+  }
+  const sources = entries.flatMap(({ leaves, open }, w) => {
+    const placed =
+      (before[w]![index]! || (open && before[w + 1]![index]!)) &&
+      (after[w + 1]![index + 1]! || (open && after[w]![index + 1]!));
+    if (!placed) return [];
+    // A repeat's entry is written in its `emit`, for no one entry.
+    if (open) return [undefined];
+    return leaves
+      .filter((leaf) => canBe(leaf.value, declared[index]))
+      .map((leaf) => ({ value: leaf.value, keys: [w, ...leaf.keys] }));
+  });
+  return only(sources);
+}
+
+function only<T>(values: readonly T[]): T | undefined {
+  return values.length === 1 ? values[0] : undefined;
+}
+
+/**
+ * Whether `declared` can be what the written `written` became, read off what the
+ * load never changes: a reference's target, an inline declaration's kind and the
+ * name its author gave it, a record's name (a step's `name`, an emitted step's
+ * `__emitted`), a plain value. An expression can have been evaluated to anything.
+ */
+function canBe(written: unknown, declared: unknown): boolean {
+  if (isTaggedSentinel(written)) return written.engine !== "ref" || sameReference(written, declared);
+  if (isInlineDeclaration(written)) {
+    const drawn = referenceOf(declared);
+    const name = declaredName(written);
+    if (drawn) {
+      return kindSuffix(drawn.kind) === kindSuffix(written.kind) && (typeof name !== "string" || name === drawn.name);
+    }
+    return isPlainRecord(declared) && declared.kind === written.kind && (typeof name !== "string" || name === declaredName(declared));
+  }
+  if (isPlainRecord(written)) {
+    const name = entryName(written);
+    return isPlainRecord(declared) && (isTaggedSentinel(name) || name === entryName(declared));
+  }
+  if (Array.isArray(written)) return Array.isArray(declared);
+  return written === declared;
+}
+
+/** The reference a slot holds, before or after its instance was injected. */
+function referenceOf(declared: unknown): { kind: string; name: string } | undefined {
+  if (isResolvedReference(declared)) return declared;
+  return declared !== null && typeof declared === "object" ? getRefIdentity(declared) : undefined;
+}
+
+/** A kind's own name: its prefix is an alias in one module and another in the next. */
+function kindSuffix(kind: string): string {
+  return kind.slice(kind.lastIndexOf(".") + 1);
+}
+
+function declaredName(declaration: Record<string, unknown>): unknown {
+  return (declaration.metadata as { name?: unknown } | undefined)?.name;
 }
 
 function entryName(entry: Record<string, unknown>): unknown {

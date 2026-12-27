@@ -1,6 +1,5 @@
 import type { ResourceInstance, RuntimeResource } from "@telorun/sdk";
-import type { Provided } from "./composite.js";
-import { filledProvided } from "./fill-marking.js";
+import { ResolvedOnce, type Resolved } from "./composite.js";
 import type { Binding } from "./row-binding.js";
 
 type TimeSeriesChartResource = RuntimeResource & {
@@ -16,12 +15,14 @@ type TimeSeriesChartResource = RuntimeResource & {
 };
 
 /** A chart of time series: its values are delegated, so it provides the node as written, every default filled. */
-class TimeSeriesChart implements ResourceInstance {
-  constructor(private readonly resource: TimeSeriesChartResource) {}
+class TimeSeriesChart extends ResolvedOnce {
+  constructor(private readonly resource: TimeSeriesChartResource) {
+    super();
+  }
 
-  async invoke(): Promise<Provided> {
+  protected async resolve(): Promise<Resolved> {
     const { series, label, from, to, mode, stacked, format, unit, zoom } = this.resource;
-    return filledProvided({
+    return {
       node: {
         type: "time-series-chart",
         series,
@@ -36,7 +37,7 @@ class TimeSeriesChart implements ResourceInstance {
         fill: false,
       },
       assets: [],
-    });
+    };
   }
 }
 

@@ -67,7 +67,7 @@ record:
 ---
 kind: Ui.View
 metadata: { name: helpLink }
-content: { type: link, text: Help, to: { kind: Ui.Navigate, href: /help } }
+content: { kind: Ui.Link, text: Help, to: { kind: Ui.Navigate, href: /help } }
 ---
 # Its layout's header holds a logo, a composite, a menu with an item delivered
 # per request, and a badge delivered per request.
@@ -80,17 +80,16 @@ router:
   layout:
     kind: Ui.PageLayout
     header:
-      - { type: image, src: /logo.svg, alt: Invoices }
-      - { type: composite, ref: !ref helpLink }
-      - type: menu
+      - { kind: Ui.Image, src: /logo.svg, alt: Invoices }
+      - !ref helpLink
+      - kind: Ui.Menu
         text: Help
         items:
-          - { type: link, text: Help, to: { kind: Ui.Navigate, href: /help }, style: strong }
-          - type: link
-            text: Staff
+          - { text: Help, to: { kind: Ui.Navigate, href: /help }, style: strong }
+          - text: Staff
             to: { kind: Ui.Navigate, href: /staff }
             when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'staff'"
-      - type: badge
+      - kind: Ui.Badge
         text: Staff
         when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'staff'"
   pages:
@@ -98,16 +97,16 @@ router:
       path: /
       title: Invoices
       children:
-        - { type: text, text: Unpaid invoices, style: heading }
-        - type: text
+        - { kind: Ui.Text, text: Unpaid invoices, style: heading }
+        - kind: Ui.Text
           text:
             text: { plural: n, cases: { one: "{$n} unpaid item", other: "{$n} unpaid items" } }
             values: { n: 3 }
-        - { type: composite, ref: !ref invoiceForm }
-        - { type: badge, text: { text: Open, context: state } }
-        - type: box
+        - !ref invoiceForm
+        - { kind: Ui.Badge, text: { text: Open, context: state } }
+        - kind: Ui.Box
           press: { to: { kind: Ui.Navigate, href: /help }, label: Help }
-          children: [{ type: text, text: Unpaid invoices }]
+          children: [{ kind: Ui.Text, text: Unpaid invoices }]
 ---
 kind: Http.Server
 metadata: { name: server }

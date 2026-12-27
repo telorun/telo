@@ -1,0 +1,17 @@
+units:
+  modules/ui-react: Added
+body: >-
+  A list cell draws any element: a badge, a link, a button or a browser component of
+  another library, and a time that leads somewhere.
+
+
+  - A page varies by the request headers its navigation panes read, not by every header
+
+  - A navigation entry of another library draws in the header, a column and a tab bar,
+  and a page it names is held by a router of the application
+
+  - Break: a `list` node's columns are `{ header, content, visible?, style? }`; a
+  component reading a served list reads the value under `content`
+
+  - A `Ui.Link` in a list cell looks like a link, as anywhere else; a value or a time
+  leading somewhere keeps the look of a record's own link

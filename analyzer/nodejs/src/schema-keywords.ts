@@ -273,7 +273,7 @@ export const TELO_SCHEMA_ANNOTATIONS: Record<
   "x-telo-context": {
     title: "CEL context",
     description:
-      "The CEL variables in scope inside this field, as a JSON Schema. At the schema root, in scope at every CEL site of the resource without marking any field as evaluated, and inherited by an `extends` child without `base:`.",
+      "The CEL variables in scope inside this field, as a JSON Schema. At the schema root, in scope at every CEL site of the resource without marking any field as evaluated, and inherited by an `extends` child without `base:`; one with `base:` inherits its `additionalProperties` alone. `additionalProperties` says what every other root reads as: from where the resource is placed (`x-telo-context-from-referrer: \"*\"`), or refused with a reason (`x-telo-context-withheld` alone).",
     type: "object",
   },
   "x-telo-error-context": {
@@ -534,7 +534,7 @@ const FROM_PATH_TEMPLATE_ENTRY = {
 const WITHHELD_ENTRY = {
   title: "Context withheld",
   description:
-    "This node is named here and holds no value: every expression reading it — a null test, `has()` and an accessor chain included — is refused with this reason, naming the referrer that withholds it when the mark arrived through `x-telo-context-from-referrer`. Beside `x-telo-context-from-referrer` it is the node's reading wherever no referrer types it. Written beside `x-telo-context-eval`, `x-telo-context-from-referrer`, `x-telo-context-partial`, `title` and `description` only.",
+    "This node is named here and holds no value: every expression reading it — a null test, `has()` and an accessor chain included — is refused with this reason, naming the referrer that withholds it when the mark arrived through `x-telo-context-from-referrer`. Alone on the `additionalProperties` of an `x-telo-context` it refuses every root the region does not declare. Beside `x-telo-context-from-referrer` it is the node's reading wherever no referrer types it. Written beside `x-telo-context-eval`, `x-telo-context-from-referrer`, `x-telo-context-partial`, `title` and `description` only.",
   type: "string",
   minLength: 1,
 };
@@ -597,6 +597,34 @@ export const TELO_CONTEXT_BINDING_ANNOTATIONS: Record<
       { type: "array", minItems: 1, uniqueItems: true, items: { type: "string", enum: CEL_EVAL_MODES } },
     ],
   },
+};
+
+/**
+ * Annotations read on the `additionalProperties` of an `x-telo-context` — what
+ * every root the region does not declare reads as — and offered there alone.
+ */
+export const TELO_CONTEXT_UNDECLARED_ANNOTATIONS: Record<
+  | typeof X_TELO_CONTEXT_FROM_REFERRER
+  | typeof X_TELO_CONTEXT_WITHHELD
+  | typeof X_TELO_CONTEXT_EVAL
+  | typeof X_TELO_CONTEXT_PARTIAL,
+  Record<string, unknown>
+> = {
+  [X_TELO_CONTEXT_FROM_REFERRER]: {
+    title: "Every root from the placements",
+    description:
+      "`\"*\"`: a root nothing at the site binds is read from each slot placing the resource, typed by the region binding it there and passed on by every kind declaring this. Roots of the kernel (`variables`, `resources`, `steps`, …) never travel. Takes `x-telo-context-withheld` beside it, which refuses a root some placement does not bind.",
+    const: "*",
+  },
+  [X_TELO_CONTEXT_WITHHELD]: {
+    title: "Undeclared roots withheld",
+    description:
+      "Why a root the region does not declare is refused. Alone, every one is — those a region enclosing it binds included; beside `x-telo-context-from-referrer: \"*\"`, each one some placement of the resource does not bind.",
+    type: "string",
+    minLength: 1,
+  },
+  [X_TELO_CONTEXT_EVAL]: TELO_CONTEXT_BINDING_ANNOTATIONS[X_TELO_CONTEXT_EVAL],
+  [X_TELO_CONTEXT_PARTIAL]: PARTIAL_ENTRY,
 };
 
 /**

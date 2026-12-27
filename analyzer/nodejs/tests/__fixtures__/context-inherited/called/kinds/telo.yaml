@@ -1,0 +1,216 @@
+# Pieces are called with `request` and read the root of that name, null where
+# nothing gives one. A page gives it; some kinds take none, by their contract,
+# their schema root or their template's `inputs:`.
+kind: Telo.Library
+metadata: { name: Calls }
+exports:
+  kinds: [Piece, Text, Row, Page, Once, Quiet, Hushed, Reasoned, Asking, Card, Listed, Omitting, Still, Mapped, Handing, Boxed, Nested, Deep, Narrowed, Titled]
+---
+kind: Telo.Abstract
+metadata: { name: Piece }
+extends: Telo.Component
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { request: { type: object }, roots: { type: object } }
+schema:
+  type: object
+  x-telo-context:
+    type: object
+    properties:
+      request:
+        x-telo-context-eval: runtime
+        x-telo-context-from-referrer: request
+        type: [object, "null"]
+        properties: { user: { type: string } }
+        required: [user]
+        additionalProperties: false
+    additionalProperties:
+      x-telo-context-from-referrer: "*"
+      x-telo-context-withheld: a piece reads only the roots bound where it is placed.
+---
+kind: Telo.Definition
+metadata: { name: Text }
+extends: Self.Piece
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema: { type: object, properties: { text: { type: string, x-telo-eval: runtime } } }
+---
+kind: Telo.Definition
+metadata: { name: Row }
+extends: Self.Piece
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema: { type: object, properties: { children: { type: array, items: { x-telo-ref: { kind: Self.Piece, use: dependency } } } } }
+---
+kind: Telo.Definition
+metadata: { name: Page }
+extends: Telo.Mount
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties:
+    children:
+      type: array
+      items: { x-telo-ref: { kind: Self.Piece, use: dependency } }
+      x-telo-context:
+        type: object
+        properties:
+          request:
+            type: object
+            properties: { user: { type: string } }
+            required: [user]
+            additionalProperties: false
+          tasks: { type: array, items: { type: string } }
+---
+# Withholds it by its schema root, with a reason of its own.
+kind: Telo.Abstract
+metadata: { name: Once }
+extends: Self.Piece
+schema:
+  type: object
+  x-telo-context:
+    type: object
+    properties: { request: { x-telo-context-eval: runtime, x-telo-context-withheld: a once piece is drawn a single time. } }
+    additionalProperties:
+      x-telo-context-from-referrer: "*"
+      x-telo-context-withheld: a once piece reads only the roots bound where it is placed.
+---
+# Its contract takes none.
+kind: Telo.Definition
+metadata: { name: Quiet }
+extends: Self.Piece
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, properties: { roots: { type: object } } } }
+schema:
+  type: object
+  properties:
+    text: { type: string, x-telo-eval: runtime }
+    child: { x-telo-ref: { kind: Self.Piece, use: dependency } }
+---
+kind: Telo.Definition
+metadata: { name: Hushed }
+extends: Self.Quiet
+schema: { type: object }
+---
+# Says itself why.
+kind: Telo.Definition
+metadata: { name: Reasoned }
+extends: Self.Once
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
+schema: { type: object, properties: { child: { x-telo-ref: { kind: Self.Piece, use: dependency } } } }
+---
+# Takes none and binds one of its own where its child stands.
+kind: Telo.Definition
+metadata: { name: Asking }
+extends: Self.Piece
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
+schema:
+  type: object
+  properties:
+    child:
+      x-telo-ref: { kind: Self.Piece, use: dependency }
+      x-telo-context:
+        type: object
+        properties:
+          request: { type: object, properties: { user: { type: string } }, required: [user], additionalProperties: false }
+---
+# Bodies handing on what they are called with, one reading `request` guarded.
+kind: Telo.Definition
+metadata: { name: Card }
+extends: Self.Piece
+schema: { type: object, properties: { children: { type: array, items: { x-telo-ref: { kind: Self.Piece, use: dependency } } } } }
+resources:
+  - { kind: Self.Row, metadata: { name: root }, children: !cel "self.children" }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Listed }
+extends: Self.Piece
+schema: { type: object, properties: { child: { x-telo-ref: { kind: Self.Piece, use: dependency } } } }
+resources:
+  - kind: Self.Row
+    metadata: { name: root }
+    children: [!cel "self.child", { kind: Self.Text, text: !cel "request == null ? 'anyone' : request.user" }]
+invoke: !ref root
+inputs: { request: !cel "inputs.request", roots: !cel "inputs.roots" }
+---
+kind: Telo.Definition
+metadata: { name: Omitting }
+extends: Self.Piece
+schema: { type: object, properties: { child: { x-telo-ref: { kind: Self.Piece, use: dependency } } } }
+resources:
+  - { kind: Self.Row, metadata: { name: root }, children: [!cel "self.child"] }
+invoke: !ref root
+inputs: { roots: !cel "inputs.roots" }
+---
+# Its contract, not its template, takes none.
+kind: Telo.Definition
+metadata: { name: Still }
+extends: Self.Piece
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
+schema: { type: object, properties: { child: { x-telo-ref: { kind: Self.Piece, use: dependency } } } }
+resources:
+  - { kind: Self.Row, metadata: { name: root }, children: [!cel "self.child"] }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Mapped }
+extends: Self.Row
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
+schema: { type: object, properties: { child: { x-telo-ref: { kind: Self.Piece, use: dependency } } } }
+inputs: {}
+base: { children: [!cel "self.child"] }
+---
+# Inherits its contract, and hands its parent none.
+kind: Telo.Definition
+metadata: { name: Handing }
+extends: Self.Row
+schema: { type: object, properties: { child: { x-telo-ref: { kind: Self.Piece, use: dependency } } } }
+base: { children: [!cel "self.child"] }
+inputs: { roots: !cel "inputs.roots" }
+---
+# A kind with a body, a `base:` one and one leaving it out, written inline
+# without a name in another's body: expanded there as if named, at any depth.
+kind: Telo.Definition
+metadata: { name: Boxed }
+extends: Self.Piece
+schema: { type: object, properties: { child: { x-telo-ref: { kind: Self.Piece, use: dependency } } } }
+resources:
+  - { kind: Self.Row, metadata: { name: root }, children: [{ kind: Self.Card, children: [!cel "self.child"] }] }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Nested }
+extends: Self.Piece
+schema: { type: object, properties: { child: { x-telo-ref: { kind: Self.Piece, use: dependency } } } }
+resources:
+  - kind: Self.Row
+    metadata: { name: root }
+    children: [{ kind: Self.Card, children: [{ kind: Self.Boxed, child: { kind: Self.Omitting, child: !cel "self.child" } }] }]
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Deep }
+extends: Self.Row
+schema: { type: object, properties: { child: { x-telo-ref: { kind: Self.Piece, use: dependency } } } }
+base: { children: [{ kind: Self.Mapped, child: { kind: Self.Card, children: [!cel "self.child"] } }] }
+---
+kind: Telo.Definition
+metadata: { name: Narrowed }
+extends: Self.Card
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
+schema: { type: object, properties: { child: { x-telo-ref: { kind: Self.Piece, use: dependency } } } }
+inputs: {}
+base: { children: [!cel "self.child"] }
+---
+# Holds its title open, which its body hands to a text.
+kind: Telo.Definition
+metadata: { name: Titled }
+extends: Self.Piece
+schema: { type: object, properties: { title: {} } }
+resources:
+  - { kind: Self.Text, metadata: { name: root }, text: !cel "self.title" }
+invoke: !ref root

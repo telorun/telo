@@ -17,7 +17,8 @@
  *   and `items` are judged; every other keyword (`not`, `if` / `then`,
  *   `pattern`, `format`, `patternProperties`, dependencies, bounds) is read as
  *   accepting everything;
- * - a reference slot accepts any `!ref` or declaration.
+ * - a reference slot accepts any `!ref` or declaration: a tagged value, or a map
+ *   holding `kind`, so a match of maps without `kind` is disjoint from it.
  *
  * Browser-safe: no Node built-ins.
  */
@@ -201,7 +202,12 @@ class Proof {
   refuses(node: unknown, document: Schema | undefined, shape: Shape, at: Place): Verdict {
     if (node === false) return REFUSED;
     if (!isSchema(node)) return ACCEPTED;
-    if (isRefSlot(node)) return { refused: false, notes: [{ kind: "reference-slot", pointer: at.pointer || "/" }] };
+    if (isRefSlot(node)) {
+      // A declaration is a map holding `kind`, so a map without it is neither that nor a `!ref`.
+      const classes = shapeClasses(shape);
+      if (classes.size > 0 && [...classes].every((c) => c === "object") && isAbsent(shape, "kind")) return REFUSED;
+      return { refused: false, notes: [{ kind: "reference-slot", pointer: at.pointer || "/" }] };
+    }
 
     const values = "match" in shape ? pinnedValues(shape) : undefined;
     if (values !== undefined) {

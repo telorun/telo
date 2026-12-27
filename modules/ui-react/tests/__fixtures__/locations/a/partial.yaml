@@ -4,7 +4,7 @@ path: /partial
 title: Partial
 query: { mode: { type: string } }
 children:
-  - type: text
+  - kind: Ui.Text
     text: From a partial
     visible: !cel "query.mode == 'partial'"
 ---
@@ -30,4 +30,4 @@ metadata: { name: columnsPage }
 path: /columns
 title: Columns
 children:
-  - { type: composite, ref: !ref rows }
+  - !ref rows

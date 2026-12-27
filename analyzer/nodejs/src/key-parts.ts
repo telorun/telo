@@ -34,6 +34,7 @@ import {
   type PlaceMapping,
   type Projected,
   type World,
+  worldText,
 } from "./conditioned-expansion.js";
 import type { DefinitionRegistry, VaryingShapeClasses } from "./definition-registry.js";
 import type { DoorCare } from "./key-door.js";
@@ -56,6 +57,7 @@ import {
   memberIdentity,
   optionAt,
   placeByProjectedKeys,
+  keysText,
   placeByUnionKeys,
   positionsOf,
   regionMappings,
@@ -313,6 +315,8 @@ export function templateKeyOf(m: { kind?: unknown; metadata?: unknown }): string
   return `${m.kind}\0${meta?.module}\0${meta?.name}\0${meta?.source}`;
 }
 
+const keysTextOf = (places: readonly (readonly (string | number)[])[]): string => places.map(keysText).join("\0");
+
 const stableJson = (value: unknown): string =>
   JSON.stringify(value, (_key, v) =>
     v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Uint8Array)
@@ -515,14 +519,29 @@ export class KeyParts {
    *  or a new one. */
   partAt(declaration: ConditionedDeclaration, witness: World): DeclarationPart {
     // What a witness holds of a declaration is the same at every read of it.
-    let byDeclaration = this.partsAt.get(witness);
-    if (!byDeclaration) this.partsAt.set(witness, (byDeclaration = new Map()));
+    const text = worldText(witness);
+    let byDeclaration = this.partsAt.get(text);
+    if (!byDeclaration) this.partsAt.set(text, (byDeclaration = new Map()));
     let part = byDeclaration.get(declaration);
     if (!part) byDeclaration.set(declaration, (part = this.partAtIn(declaration, witness)));
     return part;
   }
 
-  private readonly partsAt = new WeakMap<World, Map<ConditionedDeclaration, DeclarationPart>>();
+  private readonly partsAt = new Map<string, Map<ConditionedDeclaration, DeclarationPart>>();
+
+  /** Where what `manifest`, projected at `witness`, holds is written. The
+   *  keys judged one after another mostly share a witness: the last one's
+   *  answers are kept. */
+  placesAt(manifest: ResourceManifest, witness: World): PlaceMap {
+    const text = worldText(witness);
+    if (this.lastPlaces?.world !== text) this.lastPlaces = { world: text, places: new Map() };
+    const { places } = this.lastPlaces;
+    let known = places.get(manifest);
+    if (!known) places.set(manifest, (known = this.input.union.project(manifest, witness.assignment, witness.forcing).places));
+    return known;
+  }
+
+  private lastPlaces: { readonly world: string; readonly places: Map<ResourceManifest, PlaceMap> } | undefined;
 
   private partAtIn(declaration: ConditionedDeclaration, witness: World): DeclarationPart {
     const { union } = this.input;
@@ -615,15 +634,46 @@ export class KeyParts {
     roots: readonly (readonly (string | number)[])[],
     witness: World,
     carved: readonly (readonly (string | number)[])[] = [],
-    standIn: (carve: readonly (string | number)[]) => unknown = () => CARVED_PLACE,
+    standIn?: (carve: readonly (string | number)[]) => unknown,
     address = false,
+  ): RegionPart {
+    if (standIn) return this.regionsAtIn(declaration, roots, witness, carved, standIn, address);
+    // A key reads its regions, then is judged on them, at one witness.
+    let byWitness = this.regionsRead.get(declaration);
+    if (!byWitness) this.regionsRead.set(declaration, (byWitness = new Map()));
+    const text = worldText(witness);
+    let byRoots = byWitness.get(text);
+    if (!byRoots) byWitness.set(text, (byRoots = new Map()));
+    const key = `${address ? "address" : ""}\0${keysTextOf(roots)}\0${keysTextOf(carved)}`;
+    let part = byRoots.get(key);
+    if (!part) byRoots.set(key, (part = this.regionsAtIn(declaration, roots, witness, carved, () => CARVED_PLACE, address)));
+    return part;
+  }
+
+  /** Lets go of the regions of `declaration` read so far: a later read of one
+   *  normalizes it again. */
+  releaseRegions(declaration: ConditionedDeclaration): void {
+    this.regions.delete(declaration);
+    this.fixedRegions.delete(declaration);
+    this.regionsRead.delete(declaration);
+  }
+
+  private readonly regionsRead = new Map<ConditionedDeclaration, Map<string, Map<string, RegionPart>>>();
+
+  private regionsAtIn(
+    declaration: ConditionedDeclaration,
+    roots: readonly (readonly (string | number)[])[],
+    witness: World,
+    carved: readonly (readonly (string | number)[])[],
+    standIn: (carve: readonly (string | number)[]) => unknown,
+    address: boolean,
   ): RegionPart {
     const { union, defs, aliases, aliasesByModule } = this.input;
     const definition = this.definitions.has(declaration.manifest) ? declaration.manifest : undefined;
     // A declaration holding no choice holds the same regions at every witness.
     const fixedKey =
       !definition && this.holdsNoChoice(declaration)
-        ? `${address ? "address" : ""}\0${JSON.stringify([roots, carved, carved.map(standIn)])}`
+        ? `${address ? "address" : ""}\0${keysTextOf(roots)}\0${keysTextOf(carved)}\0${JSON.stringify(carved.map(standIn))}`
         : undefined;
     let fixed: RegionPart[] | undefined;
     if (fixedKey !== undefined) {

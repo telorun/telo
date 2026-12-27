@@ -5,7 +5,7 @@
  * refused load leaves nothing behind and an adopted one takes over at once.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
-import { AnalysisRegistry, type CoReferrerCall, type DeclarationRequests, type JudgedLoad, type LoadedGraph, type NeedTable } from "@telorun/analyzer";
+import { AnalysisRegistry, type CoReferrerCall, type DeclarationRequests, type JudgedLoad, type LibraryInstanceDocuments, type LoadedGraph, type ManifestAnalysis, type NeedTable } from "@telorun/analyzer";
 import type { ResourceManifest } from "@telorun/sdk";
 import { BesideValue } from "./beside-build.js";
 import { EmbeddedFiles } from "./embedded-files.js";
@@ -34,6 +34,8 @@ export class LoadedState {
   readonly definitions = new RegisteredDefinitions();
   /** Each imported library as the load reads it, by its resolved URL. */
   readonly libraries = new Map<string, LibraryEntry>();
+  /** What each library instance whose choices its inputs decided runs, by module. */
+  readonly libraryInstances = new Map<string, LibraryInstanceDocuments[]>();
   staticManifests: ResourceManifest[] = [];
   /** The load-time flattened set — the entry plus every library's forwarded
    *  declarations and exports. Kept apart from {@link staticManifests}, which
@@ -45,7 +47,15 @@ export class LoadedState {
   loadTimeDocuments: ResourceManifest[] = [];
   /** The running configuration's declarations and the registration the load's
    *  analysis read: a declaration handed in after load is judged against them. */
-  analysis: JudgedLoad | undefined;
+  get analysis(): JudgedLoad | undefined {
+    return this.load;
+  }
+  set analysis(load: JudgedLoad | undefined) {
+    this.load = load;
+    this.heldAnalysis = undefined;
+  }
+  private load: JudgedLoad | undefined;
+  private heldAnalysis: HeldAnalysis | undefined;
   /** What the entry module declares, signed at load time — see
    *  `ManifestDiffOptions.previousSignatures` for why it cannot be later. */
   declarations: ModuleDeclarations = declarationsOf([], []);
@@ -110,6 +120,34 @@ export class LoadedState {
      *  resources register. */
     readonly validator: SchemaValidator = new SchemaValidator(),
   ) {}
+
+  /** What the declarations of {@link analysis} read of one another: held while
+   *  the load, the registered kinds and what each library instance runs stay
+   *  what it was built over. Undefined where the state holds no load. */
+  get manifestAnalysis(): ManifestAnalysis | undefined {
+    const { load, heldAnalysis: held, registry, libraryInstances } = this;
+    if (!load) return undefined;
+    const generation = registry.definitionGeneration;
+    if (held?.generation === generation && sameEntries(held.libraryInstances, libraryInstances)) return held.analysis;
+    // A copy, since an import initialized later adds what its library runs.
+    const instances = new Map(libraryInstances);
+    const analysis = registry.analysisOf(load.manifests, instances);
+    this.heldAnalysis = { analysis, generation, libraryInstances: instances };
+    return analysis;
+  }
+}
+
+/** An analysis and what it was built over. */
+interface HeldAnalysis {
+  readonly analysis: ManifestAnalysis;
+  readonly generation: number;
+  readonly libraryInstances: ReadonlyMap<string, LibraryInstanceDocuments[]>;
+}
+
+function sameEntries<V>(a: ReadonlyMap<string, V>, b: ReadonlyMap<string, V>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [key, value] of a) if (b.get(key) !== value) return false;
+  return true;
 }
 
 /** The work done for one load that is to replace the one that runs. */

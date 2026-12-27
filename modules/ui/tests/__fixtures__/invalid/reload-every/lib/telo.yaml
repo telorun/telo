@@ -9,7 +9,7 @@ exports: { resources: [tooOften, listedTooOften] }
 ---
 kind: Ui.View
 metadata: { name: tooOften }
-content: { type: query, query: { kind: Ui.Query, model: { kind: Telo.JsonSchema, schema: { type: object } }, url: /api/status, reloadEvery: "1s" }, content: [{ type: text, text: Ready }] }
+content: { kind: Ui.QueryView, query: { kind: Ui.Query, model: { kind: Telo.JsonSchema, schema: { type: object } }, url: /api/status, reloadEvery: "1s" }, content: [{ kind: Ui.Text, text: Ready }] }
 ---
 kind: Ui.Listing
 metadata: { name: listedTooOften }

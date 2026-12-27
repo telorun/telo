@@ -230,6 +230,12 @@ impl DefinitionSchemaStore {
         state.named_shapes.insert(id.to_string(), schema.clone());
     }
 
+    /// The shape registered at `id` — what a kind's effective schema reads, never one announced
+    /// ahead of its registration.
+    pub fn registered_shape_for(&self, id: &str) -> Option<Value> {
+        registered_shape(&self.state.borrow(), id)
+    }
+
     /// The announced or registered shape at `id`.
     pub fn named_shape_for(&self, id: &str) -> Option<Value> {
         self.state.borrow().named_shapes.get(id).cloned()
@@ -519,6 +525,10 @@ fn try_add_schema(state: &mut StoreState, schema: &Value, id: &str, trusted: boo
     Some(if Arc::ptr_eq(&registered, &document) { schema.clone() } else { crate::ajv_runtime::json_of(&registered) })
 }
 
+fn registered_shape(state: &StoreState, id: &str) -> Option<Value> {
+    state.registered_schema_ids.contains(id).then(|| state.named_shapes.get(id).cloned()).flatten()
+}
+
 /// `materializeKindSchema`: a claimed kind id's effective schema registered, once it is looked
 /// up; one the meta-schema refuses stands as the placeholder, and the id stays claimed either way.
 fn materialize_kind_schema(state: &mut StoreState, defs: &DefinitionRegistry, id: &str) -> Materialized {
@@ -529,7 +539,7 @@ fn materialize_kind_schema(state: &mut StoreState, defs: &DefinitionRegistry, id
     if state.materialized_kind_ids.contains_key(id) {
         return Materialized::NotPending;
     }
-    let schema = match defs.effective_kind(&key).map(|kind| kind.schema) {
+    let schema = match defs.effective_kind_over(&key, &|id| registered_shape(state, id)).map(|kind| kind.schema) {
         Some(EffectiveSchema::NotDerived(why)) => {
             state.not_derived_kind_ids.insert(id.to_string(), why);
             return Materialized::NotDerived(why);

@@ -14,11 +14,11 @@ metadata:
     back-office screen without frontend code.
 requires:
   # Measured by `telo release floor`: no published telo reads this file.
-  telo: ">=0.148.0"
+  telo: ">=unreleased"
 restrictions:
   - requires: { telo: ">=0.139.0" }
     reason: >-
-      Ui.Query.input.body is a structured delegated field, and a query node types
+      Ui.Query.input.body is a structured delegated field, and a query view types
       its `query` root through the reference to its query; earlier runtimes
       neither type nor deliver them.
   - requires: { telo: ">=0.141.0" }
@@ -70,15 +70,17 @@ migrations:
         match: { type: object, required: [record], properties: { record: { type: object, required: [presentation] } } }
         move: { /record/presentation: /record/source }
   UI_DATA_REPLACED:
-    reason: Ui.Data is replaced by a query node over a Ui.Query; run `telo migrate`
+    reason: Ui.Data is replaced by a Ui.QueryView over a Ui.Query; run `telo migrate`
     rules:
       - rewrite: Self.Data
         match: { type: object, required: [source, content] }
         move: { /source: /url }
         remove: [/content, /loading, /failure]
         set: { kind: Self.Query }
+      # An inline one is folded into the node placing it; the last rule makes a view of any other, a named
+      # one or one chosen by an `!if` among them.
       - rewrite: Self.Node
-        match: { type: object, required: [type, ref], properties: { type: { const: composite } } }
+        match: { type: object, required: [type, ref], properties: { kind: false, type: { const: composite }, ref: { type: object } } }
         resolve: { data: { at: /ref, before: Self.Data } }
         move: { /ref: /query }
         copy: { data#/content: /content/0, data#/loading: /loading/0, data#/failure: /failure/0 }
@@ -95,6 +97,57 @@ migrations:
           /loading: /content/loading/0
           /failure: /content/failure/0
         set: { kind: Self.View, content: { type: query, query: { kind: Self.Query } } }
+  UI_NODE_IS_KIND:
+    reason: >-
+      A node is written as a kind, a list column holds its node in `content`, and a menu item and an
+      aside action take no `type`; run `telo migrate`
+    rules:
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: text } } }, remove: [/type], set: { kind: Self.Text } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: badge } } }, remove: [/type], set: { kind: Self.Badge } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: link } } }, remove: [/type], set: { kind: Self.Link } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: menu } } }, remove: [/type], set: { kind: Self.Menu } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: tabs } } }, remove: [/type], set: { kind: Self.Tabs } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: image } } }, remove: [/type], set: { kind: Self.Image } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: svg } } }, remove: [/type], set: { kind: Self.Svg } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: value } } }, remove: [/type], set: { kind: Self.Value } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: time } } }, remove: [/type], set: { kind: Self.Time } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: markdown } } }, remove: [/type], set: { kind: Self.Markdown } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: list } } }, remove: [/type], set: { kind: Self.List } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: button } } }, remove: [/type], set: { kind: Self.Button } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: bar } } }, remove: [/type], set: { kind: Self.Bar } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: command } } }, remove: [/type], set: { kind: Self.CommandButton } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: query } } }, remove: [/type], set: { kind: Self.QueryView } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: box } } }, remove: [/type], set: { kind: Self.Box } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: stack } } }, remove: [/type], set: { kind: Self.Stack } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: columns } } }, remove: [/type], set: { kind: Self.Columns } }
+      - rewrite: Self.Node
+        match: { type: object, required: [type, ref], properties: { kind: false, type: { enum: [composite, pane] }, style: false, when: false, visible: false, fill: false } }
+        remove: [/type]
+        move: { /ref: "" }
+      - rewrite: Self.Node
+        match: { type: object, required: [type, ref], properties: { kind: false, type: { enum: [composite, pane] } } }
+        remove: [/type]
+        move: { /ref: /element }
+        set: { kind: Self.Placement }
+      - rewrite: Self.ListColumn
+        match: { type: object, required: [type, value], properties: { content: false, type: { const: time } } }
+        remove: [/type]
+        move: { /value: /content/value, /to: /content/to, /relative: /content/relative, /timeZone: /content/timeZone }
+        set: { content: { kind: Self.Time } }
+      - rewrite: Self.ListColumn
+        match: { type: object, required: [value], properties: { content: false, type: { const: value } } }
+        remove: [/type]
+        move: { /value: /content/value, /to: /content/to }
+        set: { content: { kind: Self.Value } }
+      - { rewrite: Self.MenuItem, match: { type: object, required: [type], properties: { type: { const: link } } }, remove: [/type] }
+      - { rewrite: Self.AsideAction, match: { type: object, required: [type], properties: { type: { const: link } } }, remove: [/type] }
+  UI_NAVIGATION_ITEM_IS_KIND:
+    reason: A navigation entry takes its kind, `Ui.NavigationPage`, `Ui.NavigationLink`, `Ui.NavigationGroup` or `Ui.NavigationMenu`; run `telo migrate`
+    rules:
+      - { rewrite: Self.NavigationItem, match: { type: object, required: [type], properties: { kind: false, type: { const: page } } }, remove: [/type], set: { kind: Self.NavigationPage } }
+      - { rewrite: Self.NavigationItem, match: { type: object, required: [type], properties: { kind: false, type: { const: link } } }, remove: [/type], set: { kind: Self.NavigationLink } }
+      - { rewrite: Self.NavigationItem, match: { type: object, required: [type], properties: { kind: false, type: { const: group } } }, remove: [/type], set: { kind: Self.NavigationGroup } }
+      - { rewrite: Self.NavigationItem, match: { type: object, required: [type], properties: { kind: false, type: { const: menu } } }, remove: [/type], set: { kind: Self.NavigationMenu } }
   UI_TABLE_COLUMN_IS_KIND:
     reason: >-
       A table column is a kind: a column holding `cell` is `kind: Ui.ComponentColumn` and one holding
@@ -129,8 +182,8 @@ migrations:
       - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: medium } } }, set: { size: md } }
       - { rewrite: Self.CardLayout, match: { type: object, required: [size], properties: { size: { const: large } } }, set: { size: lg } }
 exports:
-  kinds: [Translations, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Router, PageRouter, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionEndpoint, CollectionSource, ConversationSource, Chat, SplitView, Listing, ListingLayout, TableLayout, TableColumn, ValueColumn, ComponentColumn, FieldColumn, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions, TimeSeriesChart, ParsedTextField, ObjectField, RepeaterField, KeyValueField, FileField]
-  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, FilterAnswer, OptionSourceSpec, Relation, ListingLayoutSpec, ListingLayoutAnswer, controlFits, fileCardinality, neverKept, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, InlineEdit, ColumnEntry, TableColumnAnswer, Node, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterBar, FilterDisplay, FilterPlacementSpec, StateStoreSpec, DateRangeEntry, DateRangePresetsSpec, Navigation, NavigationItem, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Size, Defaults, Aside]
+  kinds: [Translations, Element, Box, Stack, Columns, Bar, Text, Badge, Link, Menu, Tabs, Image, Svg, Value, Time, Markdown, List, Button, CommandButton, QueryView, Placement, Composite, Surface, Overlay, ViewportOverlay, Dialog, Drawer, Popover, InlineSurface, Panel, Effect, Destination, Navigate, OpenPage, Toast, Close, FilterPlacement, FoldingFilterPlacement, AbovePlacement, AsidePlacement, CollapsiblePlacement, OverlayPlacement, SearchBoxPlacement, StateStore, LocalStore, SessionStore, NavigationEntry, NavigationPage, NavigationLink, NavigationGroup, NavigationMenu, NavigationPlacement, CompactNavigationPlacement, HeaderNavigation, OverlayNavigation, TabBarNavigation, Icon, FileIcon, ButtonDisplay, TextButton, IconButton, Page, PageLayout, Router, PageRouter, Pane, NavigationPane, Navbar, NavigationColumn, View, CollectionEndpoint, CollectionSource, ConversationSource, Chat, SplitView, Listing, ListingLayout, TableLayout, TableColumn, ValueColumn, ComponentColumn, FieldColumn, ListLayout, CardLayout, BoardLayout, CalendarLayout, TimelineLayout, TreeLayout, ComponentLayout, Form, Prompt, Filters, Filter, DateRangeFilter, Component, ComponentExport, DesignTokens, Query, Mutation, Field, InputField, ChoiceField, PickerField, DateRangePresets, DateRangeField, OptionSource, CollectionOptions, TimeSeriesChart, ParsedTextField, ObjectField, RepeaterField, KeyValueField, FileField]
+  resources: [chineseTranslations, dutchTranslations, frenchTranslations, germanTranslations, hindiTranslations, italianTranslations, japaneseTranslations, koreanTranslations, polishTranslations, portugueseTranslations, russianTranslations, spanishTranslations, turkishTranslations, ukrainianTranslations, Renderer, BoundText, Match, Condition, EnablementRule, Enablement, RequestError, AppRelativeReference, QueryParameters, Address, RequestTarget, InvalidationTarget, Control, FieldGroup, StateRecord, FieldAnswer, FilterAnswer, OptionSourceSpec, Relation, ListingLayoutSpec, ListingLayoutAnswer, controlFits, fileCardinality, neverKept, MutationPress, MutationCall, Move, Command, Press, Grouping, Span, InlineEdit, ColumnEntry, TableColumnAnswer, Node, ListColumn, MenuItem, AsideAction, SpecNode, OverlaySpec, SurfaceSpec, DestinationSpec, EffectSpec, ToastSpec, ToastDraft, CloseSpec, MutationPressSpec, PromptSpec, MutationSpec, QuerySpec, PressSpec, ButtonDisplaySpec, AfterSubmit, UnsavedInput, FilterPolicy, FilterBar, FilterDisplay, FilterPlacementSpec, StateStoreSpec, DateRangeEntry, DateRangePresetsSpec, Navigation, NavigationItem, NavigationEntryAnswer, NavigationPlacementSpec, PageWidth, Frame, RowActionsDisplay, Size, Defaults, Aside]
   # The entry point a renderer's controller bundle resolves `@telorun/ui` to:
   # how a built browser entry becomes the files a page loads, so a renderer
   # addresses its own entries exactly as a placed component's are addressed.
@@ -979,11 +1032,9 @@ schema:
           file: { type: string }
           mediaType: { type: string }
 ---
-# Whether a control can enter a property, its type read with `null` set aside. `operator` is null for
-# a form field, whose value is a list when the property is an `array`. `absent` holds whether the
-# property is missing, so it is entered as a toggle. A union (`anyOf`, no `type`) fits when exactly
-# one branch does. The property is read in its plain JSON form first, so a value type fits as the
-# JSON its values are written in.
+# `operator` is null for a form field; `absent` holds whether the property is missing. A union
+# (`anyOf`, no `type`) fits when exactly one branch does, and a value type as the JSON its values
+# are written in.
 kind: Telo.Function
 metadata:
   name: controlFits
@@ -1169,11 +1220,11 @@ schema:
       description: >-
         What is drawn of a success where the call ran, over `result` and
         `input`. Omitted, a success draws nothing.
-      $ref: "telo:Ui/Node"
+      $ref: "telo://Self/Node"
       x-telo-context:
         type: object
         properties:
-          request: { $ref: "telo:Ui/MutationCall#/$defs/CallRequest" }
+          request: { $ref: "telo://Self/MutationCall#/$defs/CallRequest" }
           result: { x-telo-context-eval: delegated, x-telo-context-ref-from: mutation/outputModel, type: object, properties: {}, additionalProperties: false }
           input: { x-telo-context-eval: delegated, x-telo-context-ref-from: mutation/inputModel }
     failure:
@@ -1182,11 +1233,11 @@ schema:
         What is drawn when the write does not succeed — any answer but a 2xx,
         no answer at all, or a 2xx body the output model refuses — over `error`
         and `input`. Omitted, the error's code and message.
-      $ref: "telo:Ui/Node"
+      $ref: "telo://Self/Node"
       x-telo-context:
         type: object
         properties:
-          request: { $ref: "telo:Ui/MutationCall#/$defs/CallRequest" }
+          request: { $ref: "telo://Self/MutationCall#/$defs/CallRequest" }
           error: { x-telo-context-eval: delegated, $ref: "telo:Ui/RequestError" }
           input: { x-telo-context-eval: delegated, x-telo-context-ref-from: mutation/inputModel }
   $defs:
@@ -1207,10 +1258,10 @@ schema:
   required: [mutation, inputs]
   properties:
     mutation: { $ref: "telo:Ui/MutationPress#/properties/mutation" }
-    inputs: { $ref: "telo:Ui/MutationCall#/properties/inputs" }
-    confirm: { $ref: "telo:Ui/MutationCall#/properties/confirm" }
-    prompt: { $ref: "telo:Ui/MutationCall#/properties/prompt" }
-    enabled: { $ref: "telo:Ui/MutationCall#/properties/enabled" }
+    inputs: { $ref: "telo://Self/MutationCall#/properties/inputs" }
+    confirm: { $ref: "telo://Self/MutationCall#/properties/confirm" }
+    prompt: { $ref: "telo://Self/MutationCall#/properties/prompt" }
+    enabled: { $ref: "telo://Self/MutationCall#/properties/enabled" }
     onSuccess: { $ref: "telo:Ui/MutationPress#/properties/onSuccess" }
     onFailure: { $ref: "telo:Ui/MutationPress#/properties/onFailure" }
     failure:
@@ -1219,11 +1270,11 @@ schema:
         What is drawn when the write does not succeed — any answer but a 2xx,
         no answer at all, or a 2xx body the output model refuses — over `error`
         and `input`. Omitted, the error's code and message.
-      $ref: "telo:Ui/Node"
+      $ref: "telo://Self/Node"
       x-telo-context:
         type: object
         properties:
-          request: { $ref: "telo:Ui/MutationCall#/$defs/CallRequest" }
+          request: { $ref: "telo://Self/MutationCall#/$defs/CallRequest" }
           error: { x-telo-context-eval: delegated, $ref: "telo:Ui/RequestError" }
           input: { x-telo-context-eval: delegated, x-telo-context-ref-from: mutation/inputModel }
 ---
@@ -1260,385 +1311,63 @@ schema:
         text the region shows, so speech input finds it.
       $ref: "telo:Ui/BoundText"
 ---
-# One node of a page, each branch closed so a stray key is reported on its own branch. Spacing is no
-# field: it belongs to the renderer's styling contract. `when` decides whether a node is delivered
-# (per request, or at creation inside a composite), `visible` whether a delivered one is drawn.
+# Any element, by reference or declared in place: the slot every tree of nodes is made of.
 kind: Telo.JsonSchema
 metadata: { name: Node }
 schema:
-  type: object
-  # One closed branch per `type`, each pinning it.
-  oneOf:
-    - additionalProperties: false
-      required: [type, children]
-      properties:
-        type: { enum: [box, stack, columns] }
-        children: { type: array, items: { $ref: "#" } }
-        # Makes the whole region one press target.
-        press: { $ref: "telo:Ui/Press" }
-        style: { $ref: "#/$defs/Style" }
-        when: { type: boolean, default: true }
-        visible: { $ref: "telo:Ui/Condition" }
-        fill: { type: boolean, default: false }
-    - additionalProperties: false
-      required: [type, text]
-      properties:
-        type: { const: text }
-        text: { $ref: "telo:Ui/BoundText" }
-        style: { $ref: "#/$defs/Style" }
-        when: { type: boolean, default: true }
-        visible: { $ref: "telo:Ui/Condition" }
-        fill: { type: boolean, default: false }
-    - additionalProperties: false
-      required: [type, text]
-      properties:
-        type: { const: badge }
-        text: { $ref: "telo:Ui/BoundText" }
-        # Omitted, the application's.
-        size: { $ref: "telo:Ui/Size" }
-        style: { $ref: "#/$defs/Style" }
-        when: { type: boolean, default: true }
-        visible: { $ref: "telo:Ui/Condition" }
-        fill: { type: boolean, default: false }
-    - additionalProperties: false
-      required: [type, text, to]
-      properties:
-        type: { const: link }
-        text: { $ref: "telo:Ui/BoundText" }
-        to: { $ref: "#/$defs/To" }
-        # Draws the link as a button: its text, or a glyph with the text as its name.
-        button: { x-telo-ref: { kind: Self.ButtonDisplay, use: dependency } }
-        style: { $ref: "#/$defs/Style" }
-        when: { type: boolean, default: true }
-        visible: { $ref: "telo:Ui/Condition" }
-        fill: { type: boolean, default: false }
-    # A button opening a list of links: choosing one goes where its `to` says
-    # as clicking the link would. An item whose `style` holds `strong` is the
-    # current choice. Items are delivered by their own `when`.
-    - additionalProperties: false
-      required: [type, text, items]
-      properties:
-        type: { const: menu }
-        text: { $ref: "telo:Ui/BoundText" }
-        size: { $ref: "telo:Ui/Size" }
-        # Each a `link` node.
-        items:
-          type: array
-          minItems: 1
-          items:
-            allOf:
-              - { $ref: "#" }
-              - { properties: { type: { const: link }, button: { not: {} }, fill: { not: {} } } }
-        style: { $ref: "#/$defs/Style" }
-        when: { type: boolean, default: true }
-        visible: { $ref: "telo:Ui/Condition" }
-        fill: { type: boolean, default: false }
-    # Content under tabs, one tab's content shown at a time. Each tab is
-    # delivered by its own `when`; with `address`, the chosen tab is part of
-    # the page's address under that name.
-    - additionalProperties: false
-      required: [type, tabs]
-      properties:
-        type: { const: tabs }
-        tabs:
-          type: array
-          minItems: 1
-          items:
-            type: object
-            additionalProperties: false
-            required: [text, children]
-            properties:
-              text: { $ref: "telo:Ui/BoundText" }
-              children: { type: array, items: { $ref: "#" } }
-              when: { type: boolean, default: true }
-        address:
-          type: object
-          additionalProperties: false
-          required: [name]
-          properties: { name: { type: string, pattern: "^[A-Za-z][A-Za-z0-9]*$" } }
-        size: { $ref: "telo:Ui/Size" }
-        when: { type: boolean, default: true }
-        visible: { $ref: "telo:Ui/Condition" }
-        fill: { type: boolean, default: false }
-    - additionalProperties: false
-      required: [type, src, alt]
-      properties:
-        type: { const: image }
-        src: { type: string, anyOf: [{ $ref: "telo:Ui/AppRelativeReference" }, { pattern: "^(https://|http://)" }] }
-        alt: { $ref: "telo:Ui/BoundText" }
-        style: { $ref: "#/$defs/Style" }
-        when: { type: boolean, default: true }
-        visible: { $ref: "telo:Ui/Condition" }
-        fill: { type: boolean, default: false }
-    - additionalProperties: false
-      required: [type, markup, alt]
-      properties:
-        type: { const: svg }
-        markup: { type: string }
-        alt: { $ref: "telo:Ui/BoundText" }
-        style: { $ref: "#/$defs/Style" }
-        when: { type: boolean, default: true }
-        visible: { $ref: "telo:Ui/Condition" }
-        fill: { type: boolean, default: false }
-    # One value, presented as its schema says: a `format: uri` /
-    # `uri-reference` string is a link, drawn as `text` when that is given.
-    - additionalProperties: false
-      required: [type, value]
-      properties:
-        type: { const: value }
-        value: { x-telo-eval: { mode: delegated, environment: Self.Renderer } }
-        text: { $ref: "telo:Ui/BoundText" }
-        # Draws the presented value as the text of a link.
-        to: { $ref: "#/$defs/To" }
-        style: { $ref: "#/$defs/Style" }
-        when: { type: boolean, default: true }
-        visible: { $ref: "telo:Ui/Condition" }
-        fill: { type: boolean, default: false }
-    # A date or a date-time: relative to now ("3 hours ago", the exact time on
-    # hover), or the absolute date or time in the viewer's language and zone.
-    - additionalProperties: false
-      required: [type, value]
-      properties:
-        type: { const: time }
-        value:
-          x-telo-eval: { mode: delegated, environment: Self.Renderer }
-          type: string
-          anyOf: [{ type: string, format: date }, { type: string, format: date-time }]
-        # The zone it is drawn in; the application's delivered zone when absent.
-        timeZone: { x-telo-eval: { mode: delegated, environment: Self.Renderer }, type: string, format: time-zone }
-        relative: { type: boolean }
-        style: { $ref: "#/$defs/Style" }
-        when: { type: boolean, default: true }
-        visible: { $ref: "telo:Ui/Condition" }
-        fill: { type: boolean, default: false }
-    # Markdown text — CommonMark with tables and task lists, raw HTML drawn as
-    # text. `annotations` puts a control on each item the server names in it.
-    - additionalProperties: false
-      required: [type, value]
-      properties:
-        type: { const: markdown }
-        value: { x-telo-eval: { mode: delegated, environment: Self.Renderer }, type: string }
-        size: { $ref: "telo:Ui/Size" }
-        annotations:
-          type: object
-          additionalProperties: false
-          required: [rows, line, action]
-          properties:
-            # The items, each element `row`.
-            rows: { type: array, x-telo-eval: { mode: delegated, environment: Self.Renderer } }
-            # The 1-based source line starting the item.
-            line:
-              type: integer
-              x-telo-eval: { mode: delegated, environment: Self.Renderer }
-              x-telo-context:
-                type: object
-                properties:
-                  row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: delegated }
-            # Shown on the item's control as a badge.
-            count:
-              type: integer
-              x-telo-eval: { mode: delegated, environment: Self.Renderer }
-              x-telo-context:
-                type: object
-                properties:
-                  row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: delegated }
-            # The item's control, labelled with the action's label, over `row` and the roots in scope.
-            action:
-              $ref: "telo:Ui/MutationCall"
-              x-telo-context:
-                type: object
-                properties:
-                  row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: delegated }
-        style: { $ref: "#/$defs/Style" }
-        when: { type: boolean, default: true }
-        visible: { $ref: "telo:Ui/Condition" }
-        fill: { type: boolean, default: false }
-    # The rows of a list one answer holds, a column per value. Bounded by the
-    # answer: it never pages — an unbounded set is a listing's.
-    - additionalProperties: false
-      required: [type, rows, columns]
-      properties:
-        type: { const: list }
-        heading: { $ref: "telo:Ui/BoundText" }
-        rows: { type: array, x-telo-eval: { mode: delegated, environment: Self.Renderer } }
-        columns:
-          type: array
-          minItems: 1
-          items:
-            type: object
-            # A value presented as its schema says (`type: value`, the default), or a time.
-            oneOf:
-              - additionalProperties: false
-                required: [value]
-                properties:
-                  type: { const: value }
-                  header: { $ref: "#/$defs/ListColumn/properties/header" }
-                  value:
-                    x-telo-eval: { mode: delegated, environment: Self.Renderer }
-                    x-telo-context:
-                      type: object
-                      properties:
-                        row: { x-telo-context-element-from-item: "2/rows", x-telo-context-eval: delegated }
-                  to: { $ref: "#/$defs/ListColumn/properties/to" }
-                  visible: { $ref: "#/$defs/ListColumn/properties/visible" }
-                  style: { $ref: "#/$defs/ListColumn/properties/style" }
-              - additionalProperties: false
-                required: [type, value]
-                properties:
-                  type: { const: time }
-                  header: { $ref: "#/$defs/ListColumn/properties/header" }
-                  value:
-                    x-telo-eval: { mode: delegated, environment: Self.Renderer }
-                    type: string
-                    anyOf: [{ type: string, format: date }, { type: string, format: date-time }]
-                    x-telo-context:
-                      type: object
-                      properties:
-                        row: { x-telo-context-element-from-item: "2/rows", x-telo-context-eval: delegated }
-                  timeZone:
-                    x-telo-eval: { mode: delegated, environment: Self.Renderer }
-                    type: string
-                    format: time-zone
-                    x-telo-context:
-                      type: object
-                      properties:
-                        row: { x-telo-context-element-from-item: "2/rows", x-telo-context-eval: delegated }
-                  relative: { type: boolean }
-                  to: { $ref: "#/$defs/ListColumn/properties/to" }
-                  visible: { $ref: "#/$defs/ListColumn/properties/visible" }
-                  style: { $ref: "#/$defs/ListColumn/properties/style" }
-        # Styles of each row chosen by a value of `row`.
-        rowStyle:
-          $ref: "#/$defs/StyleRule"
-          x-telo-context:
-            type: object
-            properties:
-              row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: delegated }
-        # Operations each row offers, over `row` and the roots the list is
-        # drawn under. A pressed one draws its own answer in place of its
-        # button.
-        rowActions:
-          type: array
-          x-telo-context:
-            type: object
-            properties:
-              row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: delegated }
-          items: { $ref: "telo:Ui/MutationCall" }
-        # How the row actions are drawn: `auto` measures the room.
-        rowActionsDisplay: { $ref: "telo:Ui/RowActionsDisplay" }
-        size: { $ref: "telo:Ui/Size" }
-        style: { $ref: "#/$defs/Style" }
-        when: { type: boolean, default: true }
-        visible: { $ref: "telo:Ui/Condition" }
-        fill: { type: boolean, default: false }
-    # A button running a mutation call: its inputs bound from the roots in
-    # scope — `params`, `query`, a reader's `data`. A pressed one draws its
-    # answer in place of the button.
-    - additionalProperties: false
-      required: [type, action]
-      properties:
-        type: { const: button }
-        action: { $ref: "telo:Ui/MutationCall" }
-        # Draws the button by its text, or by a glyph with the label as its name.
-        button: { x-telo-ref: { kind: Self.ButtonDisplay, use: dependency } }
-        style: { $ref: "#/$defs/Style" }
-        when: { type: boolean, default: true }
-        visible: { $ref: "telo:Ui/Condition" }
-        fill: { type: boolean, default: false }
-    # A row of three regions: `start` and `end` at its edges, `center` centred
-    # on the row however wide the sides are.
-    - additionalProperties: false
-      required: [type]
-      properties:
-        type: { const: bar }
-        start: { type: array, items: { $ref: "#" } }
-        center: { type: array, items: { $ref: "#" } }
-        end: { type: array, items: { $ref: "#" } }
-        style: { $ref: "#/$defs/Style" }
-        when: { type: boolean, default: true }
-        visible: { $ref: "telo:Ui/Condition" }
-        fill: { type: boolean, default: false }
-    # A button running a command a root of the region offers (`chat.stop`):
-    # not drawn while the command is not offered, disabled while it cannot run.
-    # `text` is its label, or the name of its glyph; `button` defaults to text.
-    - additionalProperties: false
-      required: [type, command, text]
-      properties:
-        type: { const: command }
-        command: { x-telo-eval: accessor, $ref: "telo:Ui/Command" }
-        text: { $ref: "telo:Ui/BoundText" }
-        button: { x-telo-ref: { kind: Self.ButtonDisplay, use: dependency } }
-        style: { $ref: "#/$defs/Style" }
-        when: { type: boolean, default: true }
-        visible: { $ref: "telo:Ui/Condition" }
-        fill: { type: boolean, default: false }
-    - additionalProperties: false
-      required: [type, ref]
-      properties:
-        type: { const: composite }
-        ref: { x-telo-ref: { kind: Self.Composite, use: call } }
-        style: { $ref: "#/$defs/Style" }
-        when: { type: boolean, default: true }
-        visible: { $ref: "telo:Ui/Condition" }
-        fill: { type: boolean, default: false }
-    # One query's answer drawn, each tree also over the query's own `query` and the page's `params`.
-    # A query drawn by several nodes is read once.
-    - additionalProperties: false
-      required: [type, query, content]
-      properties:
-        type: { const: query }
-        query: { x-telo-ref: { kind: Self.Query, use: dependency } }
-        content:
-          type: array
-          items: { $ref: "#" }
-          x-telo-context:
-            type: object
-            properties:
-              data: { x-telo-context-ref-from: query/model, x-telo-context-eval: delegated }
-              query: { x-telo-context-eval: delegated, x-telo-context-from: query/query, type: object, properties: {}, additionalProperties: false }
-              form: { x-telo-context-eval: delegated, x-telo-context-ref-from: query/form/model, x-telo-context-withheld: "the query names no form in `form`." }
-        loading:
-          type: array
-          items: { $ref: "#" }
-          x-telo-context:
-            type: object
-            properties:
-              query: { x-telo-context-eval: delegated, x-telo-context-from: query/query, type: object, properties: {}, additionalProperties: false }
-              form: { x-telo-context-eval: delegated, x-telo-context-ref-from: query/form/model, x-telo-context-withheld: "the query names no form in `form`." }
-        failure:
-          type: array
-          items: { $ref: "#" }
-          x-telo-context:
-            type: object
-            properties:
-              error: { x-telo-context-eval: delegated, $ref: "telo:Ui/RequestError" }
-              query: { x-telo-context-eval: delegated, x-telo-context-from: query/query, type: object, properties: {}, additionalProperties: false }
-              form: { x-telo-context-eval: delegated, x-telo-context-ref-from: query/form/model, x-telo-context-withheld: "the query names no form in `form`." }
-        style: { $ref: "#/$defs/Style" }
-        when: { type: boolean, default: true }
-        visible: { $ref: "telo:Ui/Condition" }
-        fill: { type: boolean, default: false }
-    # A piece of chrome, replaced by the node the pane answers and left out when
-    # it answers none: invoked per request where the tree is delivered per
-    # request, once when the composite holding it is created.
-    - additionalProperties: false
-      required: [type, ref]
-      properties:
-        type: { const: pane }
-        ref: { x-telo-ref: { kind: Self.Pane, use: [call, dependency] } }
-        when: { type: boolean, default: true }
-        visible: { $ref: "telo:Ui/Condition" }
+  title: Node
+  description: One element of the tree, a reference or a declaration in place.
+  x-telo-ref: { kind: Self.Element, use: [call, dependency] }
   $defs:
     # Where a press goes: a destination declared in place, reading the roots
     # bound where it is written.
-    To: { x-telo-ref: { kind: Self.Destination, use: dependency } }
+    To:
+      title: To
+      description: Where pressing it goes, a destination declared in place.
+      x-telo-ref: { kind: Self.Destination, use: dependency }
     StyleName: { enum: [title, heading, subheading, muted, strong, accent, danger, warning, success] }
     Style:
+      title: Style
+      description: One style name, or several.
       anyOf:
         - { $ref: "#/$defs/StyleName" }
         - { type: array, items: { $ref: "#/$defs/StyleName" } }
-    # Named in every node-holding region of a composite, and read by none: a
-    # composite is resolved once, so a pane placed there holds no request.
+    # The request a field of an element reads: the one bound where the element is placed, else null.
+    PlacedRequest:
+      type: [object, "null"]
+      properties:
+        headers: { type: object, additionalProperties: { type: string } }
+        ip: { type: string }
+        lang: { type: string, description: The language negotiated for the request. }
+        timeZone: { type: string, format: time-zone, description: The time zone resolved for the request. }
+    # The keys every element of this library takes, tabs all but `style`. Each is computed on each
+    # delivery, so it may read the request where the tree is delivered per request.
+    NodeStyle:
+      title: Style
+      description: One style name, or several.
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "#/$defs/Style"
+    When:
+      title: When
+      description: >-
+        Whether the element is delivered, decided on the server: per request in
+        a page or a layout region, once inside a composite.
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      type: boolean
+      default: true
+    Visible:
+      title: Visible
+      description: Whether a delivered element is drawn, decided in the browser. Hidden, it keeps its state and starts no request.
+      $ref: "telo:Ui/Condition"
+    Fill:
+      title: Fill
+      description: Stretches the element to the bottom of the room it is in.
+      type: boolean
+      default: false
+    # Refused in every node of a composite: it is resolved once, so a pane
+    # placed there holds no request.
     CompositeRequest:
       x-telo-context-withheld: >-
         a composite is resolved once, at its creation, with no request. Place
@@ -1649,11 +1378,10 @@ schema:
         a layout region is drawn on pages with different path variables and
         query parameters, so it reads none. Read them in the page that declares them.
     # Nodes drawn around every page of an application, per request: each reads
-    # `request`, and no page variables and no query parameters, since one
-    # region is drawn on pages with different ones.
+    # `request`, and no page variables and no query parameters.
     Region:
       type: array
-      items: { $ref: "#" }
+      items: { $ref: "telo://Self/Node" }
       x-telo-context:
         type: object
         properties:
@@ -1676,27 +1404,79 @@ schema:
         by: { x-telo-eval: { mode: delegated, environment: Self.Renderer } }
         cases: { type: object, additionalProperties: { $ref: "#/$defs/Style" } }
         default: { $ref: "#/$defs/Style" }
-    # The members every kind of `list` column takes but `header`, each column naming them.
-    ListColumn:
-      type: object
-      properties:
-        header: { $ref: "telo:Ui/BoundText" }
-        # Draws the value as the text of a link, over `row` and the roots the list is drawn under.
-        to:
-          $ref: "#/$defs/To"
-          x-telo-context:
-            type: object
-            properties:
-              row: { x-telo-context-element-from-item: "2/rows", x-telo-context-eval: delegated }
-        # Reads the roots the list is drawn under, never `row`.
-        visible: { $ref: "telo:Ui/Condition" }
-        # Styles of the cell chosen by a value of `row`.
-        style:
-          $ref: "#/$defs/StyleRule"
-          x-telo-context:
-            type: object
-            properties:
-              row: { x-telo-context-element-from-item: "2/rows", x-telo-context-eval: delegated }
+---
+kind: Telo.JsonSchema
+metadata: { name: ListColumn }
+schema:
+  title: List column
+  description: One column of a list, its content drawn in each row over `row` and the roots the list is drawn under.
+  type: object
+  additionalProperties: false
+  required: [content]
+  properties:
+    header:
+      title: Header
+      description: >-
+        The column's title. Omitted, the title the model gives the value the
+        content draws, blank for content drawing no single value.
+      $ref: "telo:Ui/BoundText"
+      x-telo-context: &aroundList
+        type: object
+        properties:
+          # The `row` bound around the list, never the list's own.
+          row: { x-telo-context-eval: delegated, x-telo-context-from-referrer: row, x-telo-context-withheld: "a column's header and condition are read once, not for each row." }
+    content:
+      title: Content
+      description: The element drawn in each cell, over `row`. Content not delivered leaves its column out.
+      $ref: "telo://Self/Node"
+    visible:
+      title: Visible
+      description: Whether the column is drawn, over the roots the list is drawn under, never `row`.
+      $ref: "telo:Ui/Condition"
+      x-telo-context: *aroundList
+    style:
+      title: Style
+      description: Styles of the cell chosen by a value of `row`.
+      $ref: "telo://Self/Node#/$defs/StyleRule"
+---
+kind: Telo.JsonSchema
+metadata: { name: MenuItem }
+schema:
+  title: Menu item
+  description: A link a menu lists, delivered by its own `when`.
+  type: object
+  additionalProperties: false
+  required: [text, to]
+  properties:
+    text:
+      title: Text
+      description: What the item says.
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo:Ui/BoundText"
+    to: { $ref: "telo://Self/Node#/$defs/To" }
+    style: { title: Style, description: "One style name, or several; `strong` marks the current choice.", $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+---
+kind: Telo.JsonSchema
+metadata: { name: AsideAction }
+schema:
+  title: Aside action
+  description: A link drawn as a button under an aside's top bar, delivered by its own `when`.
+  type: object
+  additionalProperties: false
+  required: [text, to, button]
+  properties:
+    text: { title: Text, description: "What the button says, or the name of its glyph.", x-telo-context: { type: object }, $ref: "telo:Ui/BoundText" }
+    to: { $ref: "telo://Self/Node#/$defs/To" }
+    button:
+      title: Button
+      description: Whether the button shows its text or a glyph.
+      x-telo-ref: { kind: Self.ButtonDisplay, use: dependency }
+    # Both read the `request` its holder binds, or withholds.
+    style: { title: Style, description: "One style name, or several.", x-telo-eval: runtime, $ref: "telo://Self/Node#/$defs/Style" }
+    when: { title: When, description: "Whether the action is delivered, decided on the server.", x-telo-eval: runtime, type: boolean, default: true }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
 ---
 # What a renderer receives: the same structural nodes with every condition
 # decided and every composite replaced by what it answers. Carries no resource
@@ -2000,6 +1780,8 @@ schema:
         timeZone: { $ref: "#/$defs/Binding" }
         relative: { type: [boolean, "null"] }
         present: { $ref: "#/$defs/Presentation" }
+        # Present when the time is drawn as a link.
+        to: { $ref: "telo:Ui/DestinationSpec" }
         style: { $ref: "#/$defs/Style" }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
@@ -2015,33 +1797,14 @@ schema:
           type: array
           items:
             type: object
-            oneOf:
-              # A value, presented as its schema says.
-              - additionalProperties: false
-                required: [header, value, labels]
-                properties:
-                  header: { $ref: "#/$defs/NodeText" }
-                  value: { $ref: "#/$defs/Binding" }
-                  labels: { $ref: "#/$defs/Labels" }
-                  # The model's own description of the value.
-                  present: { $ref: "#/$defs/Presentation" }
-                  # Present when the value is drawn as a link.
-                  to: { $ref: "telo:Ui/DestinationSpec" }
-                  visible: { $ref: "#/$defs/Visible" }
-                  style: { $ref: "#/$defs/StyleRule" }
-              # A date or a date-time, drawn as the `time` node draws one.
-              - additionalProperties: false
-                required: [type, header, value, relative]
-                properties:
-                  type: { const: time }
-                  header: { $ref: "#/$defs/NodeText" }
-                  value: { $ref: "#/$defs/Binding" }
-                  timeZone: { $ref: "#/$defs/Binding" }
-                  relative: { type: [boolean, "null"] }
-                  present: { $ref: "#/$defs/Presentation" }
-                  to: { $ref: "telo:Ui/DestinationSpec" }
-                  visible: { $ref: "#/$defs/Visible" }
-                  style: { $ref: "#/$defs/StyleRule" }
+            additionalProperties: false
+            required: [header, content]
+            properties:
+              header: { $ref: "#/$defs/NodeText" }
+              # Drawn in each cell, over `row`.
+              content: { $ref: "#" }
+              visible: { $ref: "#/$defs/Visible" }
+              style: { $ref: "#/$defs/StyleRule" }
         rowStyle: { $ref: "#/$defs/StyleRule" }
         rowActions: { type: array, items: { $ref: "#/$defs/MutationCall" } }
         rowActionsDisplay: { $ref: "#/$defs/RowActionsDisplay" }
@@ -2247,6 +2010,18 @@ schema:
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
   $defs:
+    # The files a browser loads for a node, each addressed by its content digest.
+    Assets:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [digest, name, file, mediaType]
+        properties:
+          digest: { type: string, pattern: "^[0-9a-f]{64}$" }
+          name: { type: string }
+          file: { x-telo-type: Telo.HostPath }
+          mediaType: { type: string }
     # A control step: the one a controller wrote, or `null` for the application's.
     Step:
       anyOf:
@@ -2286,10 +2061,9 @@ schema:
         style: { $ref: "#/$defs/Style" }
         visible: { $ref: "#/$defs/Visible" }
         fill: { type: boolean }
-    # An address or a request target as the renderer receives it, every member
-    # present: `path` a template (`value`) or data (a chain) holding a whole
-    # address; the other two by name, each value a binding. A link by reference
-    # is held as the declaration it names until the application delivers it.
+    # Every member present: `path` a template (`value`) or a chain holding a whole
+    # address, the other two by name. A link by reference is held as the
+    # declaration it names until the application delivers it.
     Address:
       type: object
       additionalProperties: false
@@ -2683,10 +2457,9 @@ schema:
       type: object
       oneOf:
         - { $ref: "#/$defs/DateRangeFilter" }
-    # A range of days over a `date` or `date-time` property, held as a preset's
-    # name or as dates. `format` says what it sends: `gte` and `lte` days for
-    # `date`; for `date-time`, `gte` the first instant of the first day and `lt`
-    # the first instant of the day after the last, in the delivered time zone.
+    # `format` says what it sends: `gte` and `lte` days for `date`; for `date-time`,
+    # `gte` the first instant of the first day and `lt` the first instant of the
+    # day after the last, in the delivered time zone.
     DateRangeFilter:
       type: object
       additionalProperties: false
@@ -2903,10 +2676,8 @@ schema:
             items: { type: array, minItems: 1, items: { $ref: "#/$defs/NavigationEntry" } }
             icon: { $ref: "#/$defs/AssetRef" }
 ---
-# Where a piece of interface floats over the page, as a renderer receives it.
-# Tagged on `type`, one branch per kind; every member a branch names is present,
-# so a renderer reads no default of its own. A member the application decides is `null` until
-# the application's defaults fill it.
+# Where a piece of interface floats over the page, as a renderer receives it. Every member a
+# branch names is present; one the application decides is `null` until its defaults fill it.
 kind: Telo.JsonSchema
 metadata: { name: OverlaySpec }
 schema:
@@ -3105,10 +2876,9 @@ schema:
     groups: { type: array, items: { $ref: "telo:Ui/SpecNode#/$defs/Group" } }
     size: { $ref: "telo:Ui/SpecNode#/$defs/Step" }
 ---
-# One write as a renderer receives it, every member present: `id` names the declaration;
-# `answer` is what a success's body is held to; `consumed` the input
-# properties the url reads whole, which the body leaves out; `contentType` how the body is
-# sent — multipart when a property it carries is a file or a list of them, null for a `DELETE`.
+# One write as a renderer receives it, every member present. `consumed` holds the input
+# properties the url reads whole, which the body leaves out; `contentType` is multipart when
+# the body carries a file, null for a `DELETE`.
 kind: Telo.JsonSchema
 metadata: { name: MutationSpec }
 schema:
@@ -3392,94 +3162,13 @@ schema:
       type: array
       items: { $ref: "telo:Ui/NavigationItem" }
 ---
-# One entry of a navigation tree, tagged on `type`: a page the application
-# serves, a link to any destination, a group of entries nested to any depth, or
-# the menu of another router.
+# One entry of a navigation tree: a reference to one, or one declared in place.
 kind: Telo.JsonSchema
 metadata: { name: NavigationItem }
 schema:
-  type: object
-  oneOf:
-    - additionalProperties: false
-      required: [type, page]
-      properties:
-        type: { const: page }
-        page:
-          title: Page
-          description: The page the entry leads to, one a router of the application holds.
-          x-telo-ref: { kind: Self.Page, use: schema }
-        text:
-          title: Text
-          description: What the entry says. Omitted, the page's title.
-          $ref: "telo://manifest#/$defs/Text"
-          x-telo-text-values: {}
-        icon: { $ref: "#/$defs/Icon" }
-        when:
-          title: When
-          description: Whether the entry is delivered, per request.
-          type: boolean
-          default: true
-    - additionalProperties: false
-      required: [type, text, to]
-      properties:
-        type: { const: link }
-        text:
-          title: Text
-          description: What the entry says.
-          $ref: "telo://manifest#/$defs/Text"
-          x-telo-text-values: {}
-        to:
-          title: To
-          description: Where the entry goes. A navigation binds no root, so every value of it is fixed.
-          x-telo-ref: { kind: Self.Destination, use: dependency }
-        icon: { $ref: "#/$defs/Icon" }
-        when:
-          title: When
-          description: Whether the entry is delivered, per request.
-          type: boolean
-          default: true
-    - additionalProperties: false
-      required: [type, text, items]
-      properties:
-        type: { const: group }
-        text:
-          title: Text
-          description: What the group's button says.
-          $ref: "telo://manifest#/$defs/Text"
-          x-telo-text-values: {}
-        items:
-          title: Items
-          description: The group's entries, in order.
-          type: array
-          minItems: 1
-          items: { $ref: "telo:Ui/NavigationItem" }
-        icon: { $ref: "#/$defs/Icon" }
-        when:
-          title: When
-          description: Whether the group is delivered, per request.
-          type: boolean
-          default: true
-    - additionalProperties: false
-      required: [type, text, router]
-      properties:
-        type: { const: menu }
-        text:
-          title: Text
-          description: What the entry's button says. It only opens the menu.
-          $ref: "telo://manifest#/$defs/Text"
-          x-telo-text-values: {}
-        router:
-          title: Router
-          description: >-
-            The router whose `navigation` the menu draws. It needs no page of
-            its own at `/`.
-          x-telo-ref: { kind: Self.Router, use: schema }
-        icon: { $ref: "#/$defs/Icon" }
-        when:
-          title: When
-          description: Whether the menu is delivered, per request.
-          type: boolean
-          default: true
+  title: Navigation entry
+  description: One entry of a navigation tree, a reference or a declaration in place.
+  x-telo-ref: { kind: Self.NavigationEntry, use: [call, dependency] }
   $defs:
     Icon:
       title: Icon
@@ -3487,6 +3176,272 @@ schema:
         The glyph drawn before the entry's text, and alone where the entry is
         drawn as a glyph.
       x-telo-ref: { kind: Self.Icon, use: dependency }
+    When:
+      title: When
+      description: Whether the entry is delivered, per request.
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      type: boolean
+      default: true
+---
+# What a navigation entry answers: the entry a header, a column or a tab bar draws, as a renderer
+# receives it but for its key, which the one holding the tree gives from the entries' source texts;
+# or nothing, to be left out. A group holds the entries it delivers, each keyed within it.
+kind: Telo.JsonSchema
+metadata: { name: NavigationEntryAnswer }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    entry:
+      anyOf:
+        - { $ref: "#/$defs/PageAtPath" }
+        - { $ref: "#/$defs/PageDeclared" }
+        - { $ref: "#/$defs/Link" }
+        - { $ref: "#/$defs/Group" }
+        - { $ref: "#/$defs/Menu" }
+    # Every file any entry it can answer names, whatever the request, in every answer.
+    assets: { $ref: "telo://Self/SpecNode#/$defs/Assets" }
+    delivery:
+      title: Delivery
+      description: >-
+        `static`: the answer is the same on every delivery. `dynamic`, the default: it is what is
+        drawn now and may differ on the next. `deferred`: it cannot be drawn yet, and is its files alone.
+      enum: [static, dynamic, deferred]
+    reason: { title: Reason, description: Why a `deferred` answer cannot be drawn yet., type: string }
+  $defs:
+    # An entry as a router offers it: a delivered entry, or a menu naming the router it draws.
+    Offer:
+      type: object
+      anyOf:
+        - { $ref: "#/$defs/PageAtPath" }
+        - { $ref: "#/$defs/PageDeclared" }
+        - { $ref: "#/$defs/Link" }
+        - { $ref: "#/$defs/Group" }
+        - { $ref: "#/$defs/Menu" }
+      required: [key]
+      properties: { key: { type: string } }
+    PageAtPath:
+      type: object
+      additionalProperties: false
+      required: [type, path, text]
+      properties:
+        type: { const: page }
+        key: { type: string }
+        path: { type: string }
+        text: { $ref: "telo:Ui/SpecNode#/$defs/Text" }
+        icon: { $ref: "telo:Ui/SpecNode#/$defs/AssetRef" }
+    PageDeclared:
+      type: object
+      additionalProperties: false
+      required: [type, declaration, text]
+      properties:
+        type: { const: page }
+        key: { type: string }
+        declaration: { type: string, minLength: 1 }
+        name: { type: string }
+        text: { $ref: "telo:Ui/SpecNode#/$defs/Text" }
+        icon: { $ref: "telo:Ui/SpecNode#/$defs/AssetRef" }
+    Link:
+      type: object
+      additionalProperties: false
+      required: [type, to, text]
+      properties:
+        type: { const: link }
+        key: { type: string }
+        to: { $ref: "telo:Ui/DestinationSpec" }
+        text: { $ref: "telo:Ui/SpecNode#/$defs/Text" }
+        icon: { $ref: "telo:Ui/SpecNode#/$defs/AssetRef" }
+    Group:
+      type: object
+      additionalProperties: false
+      required: [type, text, items]
+      properties:
+        type: { const: group }
+        key: { type: string }
+        text: { $ref: "telo:Ui/SpecNode#/$defs/Text" }
+        items: { type: array, items: { $ref: "#/$defs/Offer" } }
+        icon: { $ref: "telo:Ui/SpecNode#/$defs/AssetRef" }
+    Menu:
+      type: object
+      additionalProperties: false
+      required: [type, text, router]
+      properties:
+        type: { const: menu }
+        key: { type: string }
+        text: { $ref: "telo:Ui/SpecNode#/$defs/Text" }
+        router: { x-telo-ref: { kind: Self.Router, use: [call, dependency] } }
+        icon: { $ref: "telo:Ui/SpecNode#/$defs/AssetRef" }
+---
+# Reads every root bound where it is placed, like an element. Its first call carries no
+# `request`; whether it is called again for each one is said by its answer's `delivery`.
+kind: Telo.Abstract
+metadata:
+  name: NavigationEntry
+  description: >-
+    One entry of a site's navigation tree: a link to a page or an address, a
+    group of entries, the menu of another set of pages. Told what request it is
+    drawn for, it answers the entry a header, a column or a tab bar draws, or
+    nothing to be left out, and the files of its glyph.
+extends: Telo.Component
+schema:
+  type: object
+  x-telo-context:
+    type: object
+    additionalProperties:
+      x-telo-context-from-referrer: "*"
+      x-telo-context-withheld: an entry reads only the roots bound where it is placed.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      request:
+        title: Request
+        description: The request the tree is drawn for; absent on the first call, made while its holder is prepared.
+        type: object
+        additionalProperties: false
+        required: [headers]
+        properties:
+          headers: { type: object, additionalProperties: { type: string } }
+          ip: { type: string }
+          lang: { type: string, description: The language negotiated for the request. }
+outputType: !ref NavigationEntryAnswer
+---
+kind: Telo.Definition
+metadata:
+  name: NavigationPage
+  description: >-
+    An entry of a navigation tree leading to one of the application's pages,
+    labelled by its own text or the page's title and given a glyph. A page with
+    no title needs a text, and one with a variable in its path cannot be an
+    entry. Left out of the tree of a request whose condition is false.
+extends: Self.NavigationEntry
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#NavigationPageController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [page]
+  properties:
+    page:
+      title: Page
+      description: The page the entry leads to, one a router of the application holds.
+      x-telo-ref: { kind: Self.Page, use: schema }
+    text:
+      title: Text
+      description: What the entry says. Omitted, the page's title.
+      $ref: "telo://manifest#/$defs/Text"
+      x-telo-text-values: {}
+    icon: { $ref: "telo://Self/NavigationItem#/$defs/Icon" }
+    when: { $ref: "telo://Self/NavigationItem#/$defs/When" }
+  x-telo-resource-rules:
+    - resolve: [/page]
+      condition: !cel "has(self.text) || !has(self.page.path) || has(self.page.title)"
+      code: UI_NAVIGATION_PAGE_UNTITLED
+      message: >-
+        names a page with no title and gives no text of its own, so it has no
+        label. Write the entry's text, or give the page a title.
+    - resolve: [/page]
+      condition: !cel "!has(self.page.path) || !self.page.path.contains('{')"
+      code: UI_NAVIGATION_PAGE_HAS_PARAMETERS
+      message: >-
+        names a page with a variable in its path, which a navigation entry
+        cannot fill. Reach the page with a link whose pathParams fill it, or
+        remove the entry.
+---
+kind: Telo.Definition
+metadata:
+  name: NavigationLink
+  description: >-
+    An entry of a navigation tree leading to any address, an outside one or
+    another page opened over the current one, labelled by its text and given a
+    glyph. Left out of the tree of a request whose condition is false.
+extends: Self.NavigationEntry
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#NavigationLinkController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [text, to]
+  properties:
+    text:
+      title: Text
+      description: What the entry says.
+      $ref: "telo://manifest#/$defs/Text"
+      x-telo-text-values: {}
+    to:
+      title: To
+      description: Where the entry goes. A navigation binds no root, so every value of it is fixed.
+      x-telo-ref: { kind: Self.Destination, use: dependency }
+    icon: { $ref: "telo://Self/NavigationItem#/$defs/Icon" }
+    when: { $ref: "telo://Self/NavigationItem#/$defs/When" }
+---
+kind: Telo.Definition
+metadata:
+  name: NavigationGroup
+  description: >-
+    An entry of a navigation tree holding other entries, nested to any depth:
+    a dropdown of a header, a folding section of a column. Left out of the tree
+    of a request when its condition is false or none of its entries is
+    delivered.
+extends: Self.NavigationEntry
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#NavigationGroupController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [text, items]
+  properties:
+    text:
+      title: Text
+      description: What the group's button says.
+      $ref: "telo://manifest#/$defs/Text"
+      x-telo-text-values: {}
+    items:
+      title: Items
+      description: The group's entries, in order.
+      type: array
+      minItems: 1
+      items: { $ref: "telo://Self/NavigationItem" }
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+    icon: { $ref: "telo://Self/NavigationItem#/$defs/Icon" }
+    when: { $ref: "telo://Self/NavigationItem#/$defs/When" }
+---
+kind: Telo.Definition
+metadata:
+  name: NavigationMenu
+  description: >-
+    An entry of a navigation tree drawing the menu another set of pages offers,
+    such as a feature of a library with its own screens, as a group labelled by
+    its text. The other set needs no page of its own at `/`. Left out of the
+    tree of a request whose condition is false or that offers no entries.
+extends: Self.NavigationEntry
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#NavigationMenuController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [text, router]
+  properties:
+    text:
+      title: Text
+      description: What the entry's button says. It only opens the menu.
+      $ref: "telo://manifest#/$defs/Text"
+      x-telo-text-values: {}
+    router:
+      title: Router
+      description: >-
+        The router whose `navigation` the menu draws. It needs no page of its
+        own at `/`.
+      x-telo-ref: { kind: Self.Router, use: schema }
+    icon: { $ref: "telo://Self/NavigationItem#/$defs/Icon" }
+    when: { $ref: "telo://Self/NavigationItem#/$defs/When" }
+  x-telo-resource-rules:
+    - resolve: [/router]
+      kinds: { pageRouter: Self.PageRouter }
+      condition: !cel "!satisfies(self.router, kinds.pageRouter) || has(self.router.navigation)"
+      code: UI_ROUTER_NAVIGATION_MISSING
+      message: >-
+        names a router that offers no navigation, so the menu is empty. Give
+        the router a navigation, or link to one of its pages.
 ---
 # How a navigation tree is drawn, as a renderer receives it. Tagged on `type`,
 # one branch per kind; every member a branch names is present.
@@ -3524,18 +3479,84 @@ schema:
         - { $ref: "#/$defs/Overlay" }
         - { $ref: "#/$defs/TabBar" }
 ---
+# Reads every root bound where it is placed. Its first call carries no `request`; whether it is
+# called again for each one is said by its answer's `delivery`.
+kind: Telo.Abstract
+metadata:
+  name: Element
+  description: >-
+    Anything that can stand in the tree of a page: a text, a table, a form, a
+    navigation bar, a group of others. Told what data is bound where it stands,
+    it answers what is drawn there, or nothing to be left out, and the files a
+    browser needs for it.
+extends: Telo.Component
+schema:
+  type: object
+  x-telo-context:
+    type: object
+    additionalProperties:
+      x-telo-context-from-referrer: "*"
+      x-telo-context-withheld: an element reads only the roots bound where it is placed.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      request:
+        title: Request
+        description: The request the element is drawn for; absent on the first call, made while its holder is prepared.
+        type: object
+        additionalProperties: false
+        required: [headers]
+        properties:
+          headers: { type: object, additionalProperties: { type: string } }
+          ip: { type: string }
+          lang: { type: string, description: The language negotiated for the request. }
+      roots:
+        title: Roots
+        description: The JSON Schema of each value bound where the element is placed, by the name it is read under.
+        type: object
+        additionalProperties: { type: object }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties:
+      # Absent when it has nothing to show: whoever placed it leaves it out.
+      node: { $ref: "telo://Self/SpecNode" }
+      # Every file any node it can answer names, whatever the request, in every answer.
+      assets: { $ref: "telo://Self/SpecNode#/$defs/Assets" }
+      delivery:
+        title: Delivery
+        description: >-
+          `static`: the answer is the same on every delivery. `dynamic`, the default: it is what is
+          drawn now and may differ on the next. `deferred`: it cannot be drawn yet, and is its files alone.
+        enum: [static, dynamic, deferred]
+      reason: { title: Reason, description: Why a `deferred` answer cannot be drawn yet., type: string }
+---
 kind: Telo.Abstract
 metadata:
   name: Composite
   description: >-
     A reusable piece of interface that carries its own configuration and expands
     into renderable nodes: a data grid, an input form, a filter bar, a custom
-    widget, or a group of them. Invoked once by whoever places it, with no
-    arguments, it answers the node a renderer draws and the list of files the
-    browser must load for it, each addressed by its content digest.
-extends: Telo.Component
-schema: { type: object, x-telo-eval: compile }
-inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
+    widget, or a group of them. Answers the node a renderer draws and the list
+    of files the browser must load for it, each addressed by its content digest.
+extends: Self.Element
+schema:
+  type: object
+  x-telo-eval: compile
+  x-telo-context:
+    type: object
+    properties:
+      request: { $ref: "telo://Self/Node#/$defs/CompositeRequest", x-telo-context-eval: runtime }
+    # Resolved once, so only what a browser reads is inherited.
+    additionalProperties:
+      x-telo-context-eval: [delegated, accessor]
+      x-telo-context-from-referrer: "*"
+      x-telo-context-withheld: a composite reads only the roots bound where it is placed.
 outputType:
   kind: Telo.JsonSchema
   schema:
@@ -3543,20 +3564,739 @@ outputType:
     additionalProperties: false
     required: [assets]
     properties:
-      # Absent when the composite has nothing to show: whoever placed it leaves
-      # it out, as it would a node whose `when:` is false.
+      # Absent when the composite has nothing to show: whoever placed it leaves it out.
       node: { $ref: "telo://Self/SpecNode" }
-      assets:
-        type: array
-        items:
-          type: object
-          additionalProperties: false
-          required: [digest, name, file, mediaType]
-          properties:
-            digest: { type: string, pattern: "^[0-9a-f]{64}$" }
-            name: { type: string }
-            file: { x-telo-type: Telo.HostPath }
-            mediaType: { type: string }
+      assets: { $ref: "telo://Self/SpecNode#/$defs/Assets" }
+      delivery:
+        title: Delivery
+        description: Whether the answer may differ on another delivery. Left out, it is the same on every one.
+        enum: [static, dynamic, deferred]
+        default: static
+      reason: { title: Reason, description: Why a `deferred` answer cannot be drawn yet., type: string }
+---
+kind: Telo.Definition
+metadata:
+  name: Box
+  description: >-
+    Groups parts of a page into one region: its children drawn as they are, styled,
+    shown or hidden together. A whole region can be made one press target leading
+    to another page. Holds any elements and answers them resolved, or nothing when
+    it is switched off.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#BoxController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [children]
+  properties:
+    children:
+      title: Children
+      description: The elements it holds.
+      type: array
+      items: { $ref: "telo://Self/Node" }
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+    press:
+      title: Press
+      description: Makes the whole region one press target, going where `to` says. Its own links and buttons stay targets of their own.
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/Press"
+    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
+  name: Stack
+  description: >-
+    Lays parts of a page out one under another with even spacing: a heading over a
+    table, the fields of a record, a card's lines. A whole stack can be made one
+    press target leading to another page. Holds any elements and answers them
+    resolved, or nothing when it is switched off.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#StackController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [children]
+  properties:
+    children:
+      title: Children
+      description: The elements it holds, top to bottom.
+      type: array
+      items: { $ref: "telo://Self/Node" }
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+    press:
+      title: Press
+      description: Makes the whole region one press target, going where `to` says. Its own links and buttons stay targets of their own.
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/Press"
+    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
+  name: Columns
+  description: >-
+    Lays parts of a page out side by side in equal columns, one under another on a
+    narrow screen: two charts, a form beside its help. A whole row can be made one
+    press target leading to another page. Holds any elements and answers them
+    resolved, or nothing when it is switched off.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ColumnsController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [children]
+  properties:
+    children:
+      title: Children
+      description: The elements it holds, one per column.
+      type: array
+      items: { $ref: "telo://Self/Node" }
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+    press:
+      title: Press
+      description: Makes the whole region one press target, going where `to` says. Its own links and buttons stay targets of their own.
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/Press"
+    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
+  name: Bar
+  description: >-
+    A row with a start, a centre and an end: an application bar, a card's header, a
+    toolbar over a table. The centre stays centred however wide the sides are, the
+    sides mirror on a right-to-left page and the regions wrap on a narrow screen.
+    Holds any elements in each region.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#BarController]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    start:
+      title: Start
+      description: The elements at its start edge.
+      type: array
+      items: { $ref: "telo://Self/Node" }
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+    center:
+      title: Center
+      description: The elements centred on it, however wide the sides are.
+      type: array
+      items: { $ref: "telo://Self/Node" }
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+    end:
+      title: End
+      description: The elements at its end edge.
+      type: array
+      items: { $ref: "telo://Self/Node" }
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
+  name: Text
+  description: >-
+    A run of text on a page: a paragraph, a title, a heading or a muted note, as its
+    style says. The text may hold values read from data in scope, formatted in the
+    viewer's language, or be computed for the request, and is translated like every
+    text shown to a person.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#TextController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [text]
+  properties:
+    text:
+      title: Text
+      description: What it says.
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/BoundText"
+    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
+  name: Badge
+  description: >-
+    A short label drawn as a pill beside what it describes: a status, a count, a
+    version, "New". Its style sets the tone and its size follows the application's.
+    The text may hold values read from data in scope or be computed for the
+    request.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#BadgeController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [text]
+  properties:
+    text:
+      title: Text
+      description: What it says, a word or two.
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/BoundText"
+    size:
+      title: Size
+      description: How big it is drawn. Omitted, the application's.
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/Size"
+    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
+  name: Link
+  description: >-
+    A link to another page of the application, a page opened over the current one, or
+    an outside address, drawn inline or as a button with text or a glyph. The
+    address and the text may read the data in scope. One leading nowhere is drawn as
+    plain text.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#LinkController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [text, to]
+  properties:
+    text:
+      title: Text
+      description: What the link says.
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/BoundText"
+    to: { $ref: "telo://Self/Node#/$defs/To" }
+    button:
+      title: Button
+      description: Draws the link as a button, by its text or by a glyph named by it. Omitted, an inline link.
+      x-telo-ref: { kind: Self.ButtonDisplay, use: dependency }
+    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
+  name: Menu
+  description: >-
+    A button that opens a list of links: an account menu, a language switch, the
+    related pages of a record. Each item goes where a link would and is delivered
+    per request by its own condition, such as a role; a menu with nothing to choose
+    is left out.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#MenuController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [text, items]
+  properties:
+    text:
+      title: Text
+      description: What the button says.
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/BoundText"
+    size:
+      title: Size
+      description: How big it is drawn. Omitted, the application's.
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/Size"
+    items:
+      title: Items
+      description: The links it lists, in order.
+      type: array
+      minItems: 1
+      items: { $ref: "telo://Self/MenuItem" }
+    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
+  name: Tabs
+  description: >-
+    Content under a row of tabs, one tab's content shown at a time: the sections of
+    a record, the pages of a settings screen. Each tab is delivered per request by
+    its own condition, and the chosen one can be kept in the page's address, so a
+    link or a reload opens the same tab.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#TabsController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [tabs]
+  properties:
+    tabs:
+      title: Tabs
+      description: The tabs, in order. With none delivered, the element is left out.
+      type: array
+      minItems: 1
+      items:
+        type: object
+        additionalProperties: false
+        required: [text, children]
+        properties:
+          text:
+            title: Text
+            description: What the tab says.
+            x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+            $ref: "telo://Self/BoundText"
+          children:
+            title: Children
+            description: The elements shown under the tab.
+            type: array
+            items: { $ref: "telo://Self/Node" }
+            x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+          when: { $ref: "telo://Self/Node#/$defs/When" }
+    address:
+      title: Address
+      description: Keeps the chosen tab in the page's address under `name`. Omitted, it lasts as long as the page is shown.
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties: { name: { title: Name, description: "The name of the query parameter, letters and digits.", type: string, pattern: "^[A-Za-z][A-Za-z0-9]*$" } }
+    size:
+      title: Size
+      description: How big it is drawn. Omitted, the application's.
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/Size"
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
+  name: Image
+  description: >-
+    A picture on a page, from a file the application serves or an outside address: a
+    logo, a photo, an illustration. Its address may be computed for the request, and
+    its description is read out to a viewer who cannot see it.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ImageController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [src, alt]
+  properties:
+    src:
+      title: Source
+      description: "The picture's address: app-relative, or an http or https one."
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      type: string
+      anyOf: [{ $ref: "telo://Self/AppRelativeReference" }, { pattern: "^(https://|http://)" }]
+    alt:
+      title: Description
+      description: What the picture shows, read out in its place.
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/BoundText"
+    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
+  name: Svg
+  description: >-
+    A drawing held as SVG markup, shown as a picture: a chart rendered on the
+    server, a diagram, a brand mark computed for the request. Drawn as an image, so
+    no script in it runs, and described for a viewer who cannot see it.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#SvgController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [markup, alt]
+  properties:
+    markup:
+      title: Markup
+      description: The SVG document.
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      type: string
+    alt:
+      title: Description
+      description: What the drawing shows, read out in its place.
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/BoundText"
+    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
+  name: Value
+  description: >-
+    One value read from the data in scope, shown as its model says: a number, a
+    flag, a labelled choice, a date or a link to an address, a record or a list as a
+    summary of its parts. Drawn as a link when told where it leads.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ValueController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [value]
+  properties:
+    value:
+      title: Value
+      description: The value drawn, read in the browser from a root in scope.
+      x-telo-eval: { mode: delegated, environment: Self.Renderer }
+    text:
+      title: Text
+      description: Drawn in place of the address a link value shows.
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/BoundText"
+    to: { $ref: "telo://Self/Node#/$defs/To" }
+    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
+  name: Time
+  description: >-
+    A date or a date and time read from the data in scope, drawn relative to now
+    ("3 hours ago", kept current, the exact time on hover) or as an absolute date in
+    the viewer's language and zone. Drawn as a link when told where it leads.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#TimeController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [value]
+  properties:
+    value:
+      title: Value
+      description: The date or date-time drawn, read in the browser from a root in scope.
+      x-telo-eval: { mode: delegated, environment: Self.Renderer }
+      type: string
+      anyOf: [{ type: string, format: date }, { type: string, format: date-time }]
+    timeZone:
+      title: Time zone
+      description: The zone it is drawn in. Omitted, the zone resolved for the request.
+      x-telo-eval: { mode: delegated, environment: Self.Renderer }
+      type: string
+      format: time-zone
+    relative:
+      title: Relative
+      description: Whether it is drawn relative to now. Omitted, the application's.
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      type: boolean
+    to: { $ref: "telo://Self/Node#/$defs/To" }
+    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
+  name: Markdown
+  description: >-
+    Markdown text read from the data in scope, drawn with headings, lists, tables,
+    task lists and code; raw HTML in it stays text. A control can be put on each
+    item the server names in it, such as a checkbox or a button per line, running a
+    write.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#MarkdownController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [value]
+  properties:
+    value:
+      title: Value
+      description: The Markdown source, read in the browser from a root in scope.
+      x-telo-eval: { mode: delegated, environment: Self.Renderer }
+      type: string
+    size:
+      title: Size
+      description: How big it is drawn. Omitted, the application's.
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/Size"
+    annotations:
+      title: Annotations
+      description: A control on each item of the text the server names.
+      type: object
+      additionalProperties: false
+      required: [rows, line, action]
+      properties:
+        rows:
+          title: Rows
+          description: The items, each read as `row`.
+          type: array
+          x-telo-eval: { mode: delegated, environment: Self.Renderer }
+        line:
+          title: Line
+          description: The 1-based source line starting the item, over `row`.
+          type: integer
+          x-telo-eval: { mode: delegated, environment: Self.Renderer }
+          x-telo-context:
+            type: object
+            properties:
+              row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: delegated }
+        count:
+          title: Count
+          description: A number shown on the item's control as a badge, over `row`.
+          type: integer
+          x-telo-eval: { mode: delegated, environment: Self.Renderer }
+          x-telo-context:
+            type: object
+            properties:
+              row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: delegated }
+        action:
+          title: Action
+          description: The write the item's control runs, labelled with its label, over `row` and the roots in scope.
+          $ref: "telo://Self/MutationCall"
+          x-telo-context:
+            type: object
+            properties:
+              request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" }
+              row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: delegated }
+    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
+  name: List
+  description: >-
+    The rows of a list one answer holds, drawn as a small table: a column per value,
+    a badge, a link, a button or a custom component in any cell, styles chosen by
+    the row, and writes offered on each row. Bounded by the answer: it never pages
+    or sorts.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ListController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [rows, columns]
+  properties:
+    heading:
+      title: Heading
+      description: Drawn above the rows.
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/BoundText"
+    rows:
+      title: Rows
+      description: The list drawn, each element read as `row`.
+      type: array
+      x-telo-eval: { mode: delegated, environment: Self.Renderer }
+    columns:
+      title: Columns
+      description: The columns, in order.
+      type: array
+      minItems: 1
+      items: { $ref: "telo://Self/ListColumn" }
+      x-telo-context:
+        type: object
+        properties:
+          request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" }
+          row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: [delegated, accessor] }
+    rowStyle:
+      title: Row style
+      description: Styles of each row chosen by a value of `row`.
+      $ref: "telo://Self/Node#/$defs/StyleRule"
+      x-telo-context:
+        type: object
+        properties:
+          row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: delegated }
+    rowActions:
+      title: Row actions
+      description: Writes each row offers, over `row` and the roots the list is drawn under. A pressed one draws its answer in place of its button.
+      type: array
+      items: { $ref: "telo://Self/MutationCall" }
+      x-telo-context:
+        type: object
+        properties:
+          request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" }
+          row: { x-telo-context-element-from-item: "0/rows", x-telo-context-eval: delegated }
+    rowActionsDisplay:
+      title: Row actions display
+      description: Whether the row actions are drawn inline or in a menu; `auto` measures the room.
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/RowActionsDisplay"
+    size:
+      title: Size
+      description: How big it is drawn. Omitted, the application's.
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/Size"
+    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
+  name: Button
+  description: >-
+    A button that runs a write when it is pressed: approve, archive, send a reminder.
+    Its inputs are bound from the data in scope, it can ask for confirmation or for
+    entries first, and draws the answer in its place. Drawn by its text or by a
+    glyph.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ButtonController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [action]
+  properties:
+    action:
+      title: Action
+      description: The write it runs, its label naming the button.
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/MutationCall"
+    button:
+      title: Button
+      description: Whether it shows its label or a glyph named by it. Omitted, its label.
+      x-telo-ref: { kind: Self.ButtonDisplay, use: dependency }
+    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
+  name: CommandButton
+  description: >-
+    A button running a command the place it stands in offers, such as exporting or
+    stopping a chat from its header. Not drawn while the command is not offered,
+    disabled while it cannot run. Drawn by its text or by a glyph.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#CommandButtonController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [command, text]
+  properties:
+    command:
+      title: Command
+      description: The command run, a path to one a root in scope offers.
+      x-telo-eval: accessor
+      $ref: "telo://Self/Command"
+    text:
+      title: Text
+      description: What the button says, or the name of its glyph.
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+      $ref: "telo://Self/BoundText"
+    button:
+      title: Button
+      description: Whether it shows its text or a glyph named by it. Omitted, its text.
+      x-telo-ref: { kind: Self.ButtonDisplay, use: dependency }
+    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
+  name: QueryView
+  description: >-
+    Draws the answer of one request made by the browser: any content over the
+    answered data, what stands there while it loads, and what is shown when it
+    fails. The same request drawn in several places is read once, and it is read
+    again when what it depends on changes.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#QueryViewController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [query, content]
+  properties:
+    query:
+      title: Query
+      description: The request whose answer is drawn.
+      x-telo-ref: { kind: Self.Query, use: dependency }
+    content:
+      title: Content
+      description: What an answer is drawn as, over `data`, the query's own `query` and the roots in scope.
+      type: array
+      items: { $ref: "telo://Self/Node" }
+      x-telo-context:
+        type: object
+        properties:
+          request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" }
+          data: { x-telo-context-ref-from: query/model, x-telo-context-eval: delegated }
+          query: { x-telo-context-eval: delegated, x-telo-context-from: query/query, type: object, properties: {}, additionalProperties: false }
+          form: { x-telo-context-eval: delegated, x-telo-context-ref-from: query/form/model, x-telo-context-withheld: "the query names no form in `form`." }
+    loading:
+      title: Loading
+      description: Drawn before the first answer. Omitted, the text `loading`.
+      type: array
+      items: { $ref: "telo://Self/Node" }
+      x-telo-context:
+        type: object
+        properties:
+          request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" }
+          query: { x-telo-context-eval: delegated, x-telo-context-from: query/query, type: object, properties: {}, additionalProperties: false }
+          form: { x-telo-context-eval: delegated, x-telo-context-ref-from: query/form/model, x-telo-context-withheld: "the query names no form in `form`." }
+    failure:
+      title: Failure
+      description: Drawn when the read does not succeed, over `error`. Omitted, the error's code and message.
+      type: array
+      items: { $ref: "telo://Self/Node" }
+      x-telo-context:
+        type: object
+        properties:
+          request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" }
+          error: { x-telo-context-eval: delegated, $ref: "telo://Self/RequestError" }
+          query: { x-telo-context-eval: delegated, x-telo-context-from: query/query, type: object, properties: {}, additionalProperties: false }
+          form: { x-telo-context-eval: delegated, x-telo-context-ref-from: query/form/model, x-telo-context-withheld: "the query names no form in `form`." }
+    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
+---
+kind: Telo.Definition
+metadata:
+  name: Placement
+  description: >-
+    Places an element that sets no style, delivery condition, visibility or height of
+    its own, such as a table, a form or a chat: adds a style to its own, delivers it
+    only for some requests, shows it only while a condition holds, or stretches it
+    to fill the page.
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#PlacementController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [element]
+  properties:
+    element:
+      title: Element
+      description: The element placed. Its own style is kept beside the one added here, and it is not called for a request `when` is false for.
+      $ref: "telo://Self/Node"
+      x-telo-context: { type: object, properties: { request: { x-telo-context-eval: runtime, x-telo-context-from-referrer: request, $ref: "telo://Self/Node#/$defs/PlacedRequest" } } }
+    style: { $ref: "telo://Self/Node#/$defs/NodeStyle" }
+    when: { $ref: "telo://Self/Node#/$defs/When" }
+    visible: { $ref: "telo://Self/Node#/$defs/Visible" }
+    fill: { $ref: "telo://Self/Node#/$defs/Fill" }
 ---
 # Where a piece of interface appears and how it is dismissed. Whoever opens a
 # page names one; each way of appearing is a kind of its own.
@@ -4588,9 +5328,8 @@ schema:
       properties:
         size: { title: Size, description: The step of every element of this kind that sets none., $ref: "telo:Ui/Size" }
 ---
-# Where a press goes. Declared in place at every `to`, so its delegated values read
-# the roots bound where it is written, and a root the place does not bind is
-# withheld. A merge-form destination kind inherits the roots from here.
+# Declared in place at every `to` and in every list of effects, so its values read
+# every root bound where it is written; a kind extending it in merge form inherits that.
 kind: Telo.Abstract
 metadata:
   name: Effect
@@ -4602,6 +5341,14 @@ metadata:
     call has closed.
 extends: Telo.Provider
 outputType: !ref EffectSpec
+schema:
+  type: object
+  x-telo-context:
+    type: object
+    additionalProperties:
+      x-telo-context-eval: [delegated, accessor]
+      x-telo-context-from-referrer: "*"
+      x-telo-context-withheld: an effect reads only the roots bound where it is written.
 ---
 kind: Telo.Abstract
 metadata:
@@ -4614,29 +5361,15 @@ metadata:
     it opens, resolved in the browser from the values in scope.
 extends: Self.Effect
 outputType: !ref DestinationSpec
-schema:
-  type: object
-  x-telo-context:
-    type: object
-    properties:
-      row: { x-telo-context-eval: delegated, x-telo-context-from-referrer: row, x-telo-context-withheld: a destination reads only the roots bound where it is written }
-      data: { x-telo-context-eval: delegated, x-telo-context-from-referrer: data, x-telo-context-withheld: a destination reads only the roots bound where it is written }
-      query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query, x-telo-context-withheld: a destination reads only the roots bound where it is written }
-      params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, x-telo-context-withheld: a destination reads only the roots bound where it is written }
-      values: { x-telo-context-eval: delegated, x-telo-context-from-referrer: values, x-telo-context-withheld: a destination reads only the roots bound where it is written }
-      result: { x-telo-context-eval: delegated, x-telo-context-from-referrer: result, x-telo-context-withheld: a destination reads only the roots bound where it is written }
-      input: { x-telo-context-eval: delegated, x-telo-context-from-referrer: input, x-telo-context-withheld: a destination reads only the roots bound where it is written }
-      form: { x-telo-context-eval: delegated, x-telo-context-from-referrer: form, x-telo-context-withheld: a destination reads only the roots bound where it is written }
 ---
 kind: Telo.Definition
 metadata:
   name: Toast
   description: >-
     Posts a short notification once a write answers, reporting an event — saved,
-    archived, deleted, failed — in the page's notification region. It may offer
-    a link to where the event led and one button that runs a write, such as
-    undo or retry. Its text is announced as one sentence; the toast is never
-    the only record of an outcome, nor the only way to act on it.
+    archived, deleted, failed — in the page's notification region, announced as
+    one sentence. It may offer a link to where the event led and one button that
+    runs a write, such as undo or retry.
 extends: Self.Effect
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ToastController]
 outputType: !ref ToastDraft
@@ -4644,18 +5377,6 @@ schema:
   type: object
   additionalProperties: false
   required: [text]
-  x-telo-context:
-    type: object
-    properties:
-      row: { x-telo-context-eval: delegated, x-telo-context-from-referrer: row, x-telo-context-withheld: a toast reads only the roots bound where it is written }
-      data: { x-telo-context-eval: delegated, x-telo-context-from-referrer: data, x-telo-context-withheld: a toast reads only the roots bound where it is written }
-      query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query, x-telo-context-withheld: a toast reads only the roots bound where it is written }
-      params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, x-telo-context-withheld: a toast reads only the roots bound where it is written }
-      values: { x-telo-context-eval: delegated, x-telo-context-from-referrer: values, x-telo-context-withheld: a toast reads only the roots bound where it is written }
-      result: { x-telo-context-eval: delegated, x-telo-context-from-referrer: result, x-telo-context-withheld: a toast reads only the roots bound where it is written }
-      input: { x-telo-context-eval: delegated, x-telo-context-from-referrer: input, x-telo-context-withheld: a toast reads only the roots bound where it is written }
-      form: { x-telo-context-eval: delegated, x-telo-context-from-referrer: form, x-telo-context-withheld: a toast reads only the roots bound where it is written }
-      error: { x-telo-context-eval: delegated, x-telo-context-from-referrer: error, x-telo-context-withheld: a toast reads only the roots bound where it is written }
   properties:
     text:
       title: Text
@@ -4762,9 +5483,9 @@ schema:
         inside an opened page that page's, anywhere else a dialog.
       x-telo-ref: { kind: Self.Surface, use: dependency }
 ---
-# One page of an application: its address, its title and its nodes. Its
-# composites are resolved once, when it is created; the application invokes it
-# per request with the request, and it answers the page as delivered for it.
+# One page of an application. Its composites are resolved once, when it is
+# prepared, unless one answers `delivery: dynamic`; the application invokes it
+# with each request, and it answers the page as delivered for it.
 kind: Telo.Definition
 metadata:
   name: Page
@@ -4854,7 +5575,7 @@ schema:
       description: >-
         The page's nodes, top to bottom. Each node's `when:` and text values
         may read the request, evaluated per request, and a pane placed here is
-        invoked per request; a `visible` condition and a `value` or `list` node
+        invoked per request; a `visible` condition and a `Ui.Value` or `Ui.List`
         read `query` and `params` in the browser.
       type: array
       items: { $ref: "telo://Self/Node" }
@@ -4899,13 +5620,9 @@ schema:
       x-telo-context:
         type: object
         properties:
-          request: { $ref: "telo://Self/Node#/$defs/CompositeRequest", x-telo-context-eval: runtime }
           params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
           query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query }
 ---
-# A piece of chrome placed by a `pane` node: invoked with the request where its tree is delivered per
-# request, and once with none where it is resolved at creation. Its `assets` reading is published
-# at creation.
 kind: Telo.Abstract
 metadata:
   name: Pane
@@ -4915,42 +5632,16 @@ metadata:
     or composites. Answers, for the request it is drawn for, the node a
     renderer draws, or nothing, so a pane from any module is placed like the
     built-in ones.
-extends: Telo.Component
-inputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    additionalProperties: false
-    properties:
-      request:
-        title: Request
-        description: The request the pane is drawn for; absent where it is resolved once, at creation.
-        type: object
-        additionalProperties: false
-        required: [headers]
-        properties:
-          headers: { type: object, additionalProperties: { type: string } }
-          ip: { type: string }
-          lang: { type: string, description: The language negotiated for the request. }
-outputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    additionalProperties: false
-    properties:
-      # Absent when the pane has nothing to show: it is left out.
-      node: { $ref: "telo://Self/SpecNode" }
+extends: Self.Element
 ---
-# A pane drawing a navigation tree. Holds its rules, so a navigation pane of any
-# module extending it in merge form is checked with no rule of its own.
+# A pane drawing a navigation tree.
 kind: Telo.Abstract
 metadata:
   name: NavigationPane
   description: >-
     Site navigation drawn as a piece of chrome: a menu bar, a side column, a
-    list of help links. Holds a tree of pages, links and groups, each entry
-    delivered per request by a header such as a role, and answers the node
-    drawing what is delivered.
+    list of help links. Holds a tree of entries, each delivered per request by
+    a header such as a role, and answers the node drawing what is delivered.
 extends: Self.Pane
 schema:
   type: object
@@ -4978,30 +5669,6 @@ schema:
               ip: { type: string }
               lang: { type: string, description: The language negotiated for the request. }
               timeZone: { type: string, format: time-zone, description: The time zone resolved for the request. }
-  x-telo-resource-rules:
-    - resolve: ["/navigation/items(/*/items)*/*/page"]
-      in: /navigation/items(/*/items)*
-      condition: !cel "this.type != 'page' || has(this.text) || !has(this.page.path) || has(this.page.title)"
-      code: UI_NAVIGATION_PAGE_UNTITLED
-      message: >-
-        names a page with no title and gives no text of its own, so it has no
-        label. Write the entry's text, or give the page a title.
-    - resolve: ["/navigation/items(/*/items)*/*/page"]
-      in: /navigation/items(/*/items)*
-      condition: !cel "this.type != 'page' || !has(this.page.path) || !this.page.path.contains('{')"
-      code: UI_NAVIGATION_PAGE_HAS_PARAMETERS
-      message: >-
-        names a page with a variable in its path, which a navigation entry
-        cannot fill. Reach the page with a link whose pathParams fill it, or
-        remove the entry.
-    - resolve: ["/navigation/items(/*/items)*/*/router"]
-      in: /navigation/items(/*/items)*
-      kinds: { pageRouter: Self.PageRouter }
-      condition: !cel "this.type != 'menu' || !satisfies(this.router, kinds.pageRouter) || has(this.router.navigation)"
-      code: UI_ROUTER_NAVIGATION_MISSING
-      message: >-
-        names a router that offers no navigation, so the menu is empty. Give
-        the router a navigation, or link to one of its pages.
 ---
 kind: Telo.Definition
 metadata:
@@ -5249,7 +5916,7 @@ outputType:
         type: object
         additionalProperties: false
         required: [items]
-        properties: { items: { type: array, items: { $ref: "#/$defs/Offer" } } }
+        properties: { items: { type: array, items: { $ref: "telo:Ui/NavigationEntryAnswer#/$defs/Offer" } } }
       assets:
         type: array
         items:
@@ -5261,56 +5928,6 @@ outputType:
             name: { type: string }
             file: { x-telo-type: Telo.HostPath }
             mediaType: { type: string }
-    $defs:
-      # An entry as a router offers it: a delivered entry, or a menu naming the router it draws.
-      Offer:
-        anyOf:
-          - type: object
-            additionalProperties: false
-            required: [type, key, path, text]
-            properties:
-              type: { const: page }
-              key: { type: string }
-              path: { type: string }
-              text: { $ref: "telo:Ui/SpecNode#/$defs/Text" }
-              icon: { $ref: "telo:Ui/SpecNode#/$defs/AssetRef" }
-          - type: object
-            additionalProperties: false
-            required: [type, key, declaration, text]
-            properties:
-              type: { const: page }
-              key: { type: string }
-              declaration: { type: string, minLength: 1 }
-              name: { type: string }
-              text: { $ref: "telo:Ui/SpecNode#/$defs/Text" }
-              icon: { $ref: "telo:Ui/SpecNode#/$defs/AssetRef" }
-          - type: object
-            additionalProperties: false
-            required: [type, key, to, text]
-            properties:
-              type: { const: link }
-              key: { type: string }
-              to: { $ref: "telo:Ui/DestinationSpec" }
-              text: { $ref: "telo:Ui/SpecNode#/$defs/Text" }
-              icon: { $ref: "telo:Ui/SpecNode#/$defs/AssetRef" }
-          - type: object
-            additionalProperties: false
-            required: [type, key, text, items]
-            properties:
-              type: { const: group }
-              key: { type: string }
-              text: { $ref: "telo:Ui/SpecNode#/$defs/Text" }
-              items: { type: array, items: { $ref: "#/$defs/Offer" } }
-              icon: { $ref: "telo:Ui/SpecNode#/$defs/AssetRef" }
-          - type: object
-            additionalProperties: false
-            required: [type, key, text, router]
-            properties:
-              type: { const: menu }
-              key: { type: string }
-              text: { $ref: "telo:Ui/SpecNode#/$defs/Text" }
-              router: { x-telo-ref: { kind: Self.Router, use: [call, dependency] } }
-              icon: { $ref: "telo:Ui/SpecNode#/$defs/AssetRef" }
 ---
 kind: Telo.Definition
 metadata:
@@ -5368,7 +5985,7 @@ schema:
     navigation:
       title: Navigation
       description: >-
-        The menu a `type: menu` entry naming this router draws. Each entry's
+        The menu a `Ui.NavigationMenu` entry naming this router draws. Each entry's
         `when:` reads `request`, never null.
       $ref: "telo://Self/Navigation"
       x-telo-context:
@@ -5397,29 +6014,6 @@ schema:
         holds two pages at one address, or at addresses differing only in the
         names of their variables, the pages of the routers it mounts included.
         Give each page an address of its own.
-    - resolve: ["/navigation/items(/*/items)*/*/router"]
-      in: /navigation/items(/*/items)*
-      kinds: { pageRouter: Self.PageRouter }
-      condition: !cel "this.type != 'menu' || !satisfies(this.router, kinds.pageRouter) || has(this.router.navigation)"
-      code: UI_ROUTER_NAVIGATION_MISSING
-      message: >-
-        names a router that offers no navigation, so the menu is empty. Give
-        the router a navigation, or link to one of its pages.
-    - resolve: ["/navigation/items(/*/items)*/*/page"]
-      in: /navigation/items(/*/items)*
-      condition: !cel "this.type != 'page' || has(this.text) || !has(this.page.path) || has(this.page.title)"
-      code: UI_NAVIGATION_PAGE_UNTITLED
-      message: >-
-        names a page with no title and gives no text of its own, so it has no
-        label. Write the entry's text, or give the page a title.
-    - resolve: ["/navigation/items(/*/items)*/*/page"]
-      in: /navigation/items(/*/items)*
-      condition: !cel "this.type != 'page' || !has(this.page.path) || !this.page.path.contains('{')"
-      code: UI_NAVIGATION_PAGE_HAS_PARAMETERS
-      message: >-
-        names a page with a variable in its path, which a navigation entry
-        cannot fill. Reach the page with a link whose pathParams fill it, or
-        remove the entry.
 ---
 # What a renderer receives of one query, every member present: `id` the
 # declaration's identity, so every node drawing it shares one read; `method`
@@ -5553,12 +6147,11 @@ kind: Telo.Definition
 metadata:
   name: Mutation
   description: >-
-    A write a page declares once and buttons, row actions, annotations,
-    layouts and forms run: the record it takes, the shape of a success's
-    answer, the POST, PUT, PATCH or DELETE request it sends — to a path filled
-    from the input, the rest of the input as a JSON body, or as a multipart
-    upload when it holds files — and the reads it invalidates. Writes naming a
-    common path are sent one at a time, in the order made. Draws nothing itself.
+    A write a page declares once and buttons, row actions, layouts and forms
+    run: the record it takes, the shape of a success's answer, the POST, PUT,
+    PATCH or DELETE request it sends as JSON, or as a multipart upload when it
+    holds files, and the reads it invalidates. Writes naming a common path are
+    sent one at a time, in the order made.
 extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#MutationController]
 # What a call site naming a mutation hands it: a record of its input model.
@@ -5875,11 +6468,8 @@ metadata:
     A full AI chat on a page: streamed replies with formatted text, reasoning,
     tool calls and approvals, attachments and edit-and-resend branches. The
     conversation shown follows a query parameter of the page, so a link opens
-    one and a new one is written back; a header of any nodes over the open
-    conversation and the chat's own commands (export, copy, stop, new), an
-    input placeholder, starter prompts, switches hiding reasoning, tool detail,
-    usage or copy, buttons drawn as icons and the composer's layout set how it
-    is presented.
+    one. Takes a header, starter prompts, export, copy, stop and new commands,
+    and switches for what is shown.
 extends: Self.Composite
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#ChatController]
 schema:
@@ -5907,7 +6497,6 @@ schema:
       x-telo-context:
         type: object
         properties:
-          request: { $ref: "telo://Self/Node#/$defs/CompositeRequest", x-telo-context-eval: runtime }
           conversation:
             x-telo-context-eval: delegated
             anyOf: [{ $ref: "telo:Conversations/ConversationSummary" }, { type: "null" }]
@@ -6114,17 +6703,14 @@ schema:
     actions:
       title: Actions
       description: >-
-        Link nodes drawn as buttons under the aside's top bar; folded away,
-        they stand under it as glyphs.
+        Links drawn as buttons under the aside's top bar; folded away, they
+        stand under it as glyphs.
       type: array
-      items:
-        allOf:
-          - { $ref: "telo:Ui/Node" }
-          - { required: [type, button], properties: { type: { const: link } } }
+      items: { $ref: "telo://Self/AsideAction" }
     content:
       title: Content
       description: The node the aside holds. It stays mounted while folded away.
-      $ref: "telo:Ui/Node"
+      $ref: "telo://Self/Node"
 ---
 kind: Telo.Definition
 metadata:
@@ -6149,7 +6735,6 @@ schema:
       x-telo-context:
         type: object
         properties:
-          request: { $ref: "telo://Self/Node#/$defs/CompositeRequest", x-telo-context-eval: runtime }
           params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
     content:
       title: Content
@@ -6158,7 +6743,6 @@ schema:
       x-telo-context:
         type: object
         properties:
-          request: { $ref: "telo://Self/Node#/$defs/CompositeRequest", x-telo-context-eval: runtime }
           params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
   x-telo-resource-rules:
     - resolve: [/aside/compact]
@@ -6181,11 +6765,10 @@ metadata:
   name: TimeSeriesChart
   description: >-
     An interactive chart of one or more time series over a range, drawn as lines
-    or areas, stacked or not. The viewer drags across it to zoom and resets,
-    clicks a legend entry to hide or show a series, and reads every series' value
-    at the hovered time or with the arrow keys, formatted as a number, a
-    percentage, a size in bytes or a duration in the viewer's language and time
-    zone. Gaps in the data stay gaps. A zoom can be written to the page address.
+    or areas, stacked or not. The viewer drags across it to zoom, clicks a legend
+    entry to hide a series, and reads every series' value at the hovered time as
+    a number, a percentage, a size in bytes or a duration. Gaps in the data stay
+    gaps, and a zoom can be written to the page address.
 extends: Self.Composite
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#TimeSeriesChartController]
 schema:
@@ -6214,12 +6797,6 @@ schema:
               properties:
                 time: { type: string, format: date-time }
                 value: { anyOf: [{ type: number }, { type: string }, { type: "null" }] }
-      x-telo-context: &chartRoots
-        type: object
-        properties:
-          data: { x-telo-context-eval: delegated, x-telo-context-from-referrer: data, x-telo-context-withheld: a chart reads only the roots bound where it is placed }
-          query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query, x-telo-context-withheld: a chart reads only the roots bound where it is placed }
-          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, x-telo-context-withheld: a chart reads only the roots bound where it is placed }
     label:
       title: Label
       description: >-
@@ -6232,23 +6809,18 @@ schema:
         type: object
         properties:
           series: { x-telo-context-element-from-item: 0/series, x-telo-context-eval: delegated }
-          data: { x-telo-context-eval: delegated, x-telo-context-from-referrer: data, x-telo-context-withheld: a chart reads only the roots bound where it is placed }
-          query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query, x-telo-context-withheld: a chart reads only the roots bound where it is placed }
-          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, x-telo-context-withheld: a chart reads only the roots bound where it is placed }
     from:
       title: From
       description: The start of the range drawn. Omitted, the earliest point.
       x-telo-eval: { mode: delegated, environment: Self.Renderer }
       type: string
       format: date-time
-      x-telo-context: *chartRoots
     to:
       title: To
       description: The end of the range drawn. Omitted, the latest point.
       x-telo-eval: { mode: delegated, environment: Self.Renderer }
       type: string
       format: date-time
-      x-telo-context: *chartRoots
     mode:
       title: Mode
       description: Whether each series is a `line` or a filled `area`.
@@ -6806,7 +7378,7 @@ schema:
     cell:
       title: Cell
       description: The component drawn for each record.
-      x-telo-ref: { kind: Self.Component, use: call }
+      x-telo-ref: { kind: Self.Component, use: [call, dependency] }
 ---
 kind: Telo.Definition
 metadata:
@@ -7907,14 +8479,10 @@ metadata:
   name: Form
   description: >-
     An input form generated from a data model: a labelled control per property,
-    chosen from its type — checkbox, select, number, date, text, a tag list,
-    and a searchable picker for a related record — validated in the browser
-    against the model's own rules before anything is sent, with the server's
-    field errors shown beside the fields they name. Creates a record, or edits
-    the stored one it names, starting from a record it is given; says what
-    happens to unsaved input and once the record is saved. Without a
-    collection it runs a write instead — on submit, or saved as values settle —
-    or is only read by the queries and listings that follow it.
+    chosen from its type — checkbox, select, number, date, text, tag list,
+    record picker — validated in the browser against the model's own rules, the
+    server's field errors beside the fields they name. Creates or edits a
+    record, runs a write on submit or as values settle, or feeds other queries.
 extends: Self.Composite
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#FormController]
 schema:
@@ -7961,17 +8529,6 @@ schema:
             the form is placed. Its type is the collection's key property's.
           x-telo-eval: { mode: delegated, environment: Self.Renderer }
           x-telo-value-schema-from: { from: /record/source/collection/model, member: /key }
-      x-telo-context: &placementRoots
-        type: object
-        properties:
-          row: { x-telo-context-eval: delegated, x-telo-context-from-referrer: row, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-          data: { x-telo-context-eval: delegated, x-telo-context-from-referrer: data, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-          query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-          params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-          values: { x-telo-context-eval: delegated, x-telo-context-from-referrer: values, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-          result: { x-telo-context-eval: delegated, x-telo-context-from-referrer: result, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-          input: { x-telo-context-eval: delegated, x-telo-context-from-referrer: input, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-          form: { x-telo-context-eval: delegated, x-telo-context-from-referrer: form, x-telo-context-withheld: a form reads only the roots bound where it is placed }
     initialValues:
       title: Initial values
       description: >-
@@ -7981,7 +8538,6 @@ schema:
         and store, then the model's defaults.
       x-telo-eval: { mode: delegated, environment: Self.Renderer }
       x-telo-value-schema-from: /model
-      x-telo-context: *placementRoots
     unsaved:
       title: Unsaved input
       description: >-
@@ -8055,17 +8611,9 @@ schema:
             the mutation requires is bound. An input reading a hidden or empty
             field is left out of the record sent.
           type: object
-          x-telo-context: &writeRoots
+          x-telo-context: &writtenValues
             type: object
-            properties:
-              values: { x-telo-context-from-root: "model", x-telo-context-eval: delegated }
-              row: { x-telo-context-eval: delegated, x-telo-context-from-referrer: row, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-              data: { x-telo-context-eval: delegated, x-telo-context-from-referrer: data, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-              query: { x-telo-context-eval: delegated, x-telo-context-from-referrer: query, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-              params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-              result: { x-telo-context-eval: delegated, x-telo-context-from-referrer: result, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-              input: { x-telo-context-eval: delegated, x-telo-context-from-referrer: input, x-telo-context-withheld: a form reads only the roots bound where it is placed }
-              form: { x-telo-context-eval: delegated, x-telo-context-from-referrer: form, x-telo-context-withheld: a form reads only the roots bound where it is placed }
+            properties: { values: { x-telo-context-from-root: "model", x-telo-context-eval: delegated } }
           additionalProperties: { x-telo-eval: { mode: delegated, environment: Self.Renderer } }
         label:
           title: Label
@@ -8089,6 +8637,7 @@ schema:
           $ref: "telo://Self/Node"
           x-telo-context: &answerRoots
             type: object
+            additionalProperties: { x-telo-context-withheld: "a form's answer is drawn over its own roots: `result` or `error`, `input` and `values`." }
             properties:
               request: { $ref: "telo://Self/MutationCall#/$defs/CallRequest" }
               result: { x-telo-context-eval: delegated, x-telo-context-ref-from: mutation/outputModel, type: object, properties: {}, additionalProperties: false }
@@ -8103,6 +8652,7 @@ schema:
           $ref: "telo://Self/Node"
           x-telo-context:
             type: object
+            additionalProperties: { x-telo-context-withheld: "a form's answer is drawn over its own roots: `result` or `error`, `input` and `values`." }
             properties:
               request: { $ref: "telo://Self/MutationCall#/$defs/CallRequest" }
               error: { x-telo-context-eval: delegated, $ref: "telo://Self/RequestError" }
@@ -8127,7 +8677,7 @@ schema:
             or a root where the form is placed, or a fixed value. Every input
             the mutation requires is bound.
           type: object
-          x-telo-context: *writeRoots
+          x-telo-context: *writtenValues
           additionalProperties: { x-telo-eval: { mode: delegated, environment: Self.Renderer } }
         debounce:
           title: Debounce
@@ -8148,6 +8698,7 @@ schema:
           $ref: "telo://Self/Node"
           x-telo-context:
             type: object
+            additionalProperties: { x-telo-context-withheld: "a form's answer is drawn over its own roots: `result` or `error`, `input` and `values`." }
             properties:
               request: { $ref: "telo://Self/MutationCall#/$defs/CallRequest" }
               error: { x-telo-context-eval: delegated, $ref: "telo://Self/RequestError" }
@@ -8232,8 +8783,7 @@ schema:
         `record`.
     # A form with `record.key` is judged against `schemas.update` by the
     # collection source's referrer rule of the same code: one `resolve:`
-    # extends one path through the collection. A file is refused whatever the
-    # write shapes declare.
+    # extends one path through the collection.
     - resolve: [/model, /record/source/collection, /record/source/collection/schemas/create]
       condition: !cel >-
         (!has(self.record) || !has(self.model) ||
@@ -8674,11 +9224,10 @@ metadata:
   name: Filters
   description: >-
     A filter bar over the record listings it contains: one control per filter
-    the collection accepts, a text search over the properties the collection
-    declares, related records offered by name, optionally only the values
-    present with their counts, named presets, summary chips and a reset. The
+    the collection accepts, a text search, related records offered by name,
+    values with their counts, named presets, summary chips and a reset. The
     controls can fold behind a button, open in an overlay or gather into one
-    search box. Chosen values are kept between visits and shareable in the
+    search box, and chosen values are kept between visits and shareable in the
     page address.
 extends: Self.Composite
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#FiltersController]
@@ -8709,7 +9258,6 @@ schema:
       x-telo-context:
         type: object
         properties:
-          request: { $ref: "telo://Self/Node#/$defs/CompositeRequest", x-telo-context-eval: runtime }
           params: { x-telo-context-eval: delegated, x-telo-context-from-referrer: params, type: object, additionalProperties: { type: string } }
   x-telo-resource-rules:
     # A filter kind answers for itself what it sends, with a rule of its own.
@@ -8931,10 +9479,8 @@ schema:
         pins a field or the search, but nothing folds: every filter is on show
         whatever is pinned. Use a placement that folds, or remove `pinned`.
 ---
-# One filter of a bar. Its kind judges whether it can filter its property in the
-# model of the bar placing it and the values the bar's presets set on it, and
-# says which pairs it sends: a rule on the referrer for `telo check`, the same
-# answer from `invoke` at creation.
+# A filter kind judges its property and preset values twice: a referrer rule
+# for `telo check`, the same answer from `invoke` at creation.
 kind: Telo.Abstract
 metadata:
   name: Filter
@@ -8942,9 +9488,7 @@ metadata:
     One filter of a record list's filter bar over one property, drawn its own
     way — a date range with presets, for one. Answers, for the data model the
     bar filters, whether it can filter that property and hold the values the
-    bar's presets set on it, which conditions it sends to the list endpoint and
-    what a renderer draws, so a filter from any module is checked against the
-    collection it filters.
+    bar's presets set on it, and which conditions it sends to the list endpoint.
 extends: Telo.Component
 inputType:
   kind: Telo.JsonSchema
@@ -10106,12 +10650,10 @@ metadata:
   name: DesignTokens
   description: >-
     Brand values for an interface, independent of how it is drawn: brand and
-    status colours, the backdrop behind a modal, corner radii, spacing steps,
-    shadows, font sizes, the height of a control at each of five steps, line
-    heights, the typefaces for body text, headings and code, and a page's
-    width and inset. A closed set of
-    names, so a misspelled token is an error rather than a style that silently
-    does nothing; any look reads the same names.
+    status colours, corner radii, spacing steps, shadows, font sizes, control
+    heights, line heights, typefaces for body text, headings and code, and a
+    page's width and inset. The names are a closed set, so a misspelled token
+    is an error.
 extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/ui.mjs&local_path=./nodejs/src/index.ts#DesignTokensController]
 schema:

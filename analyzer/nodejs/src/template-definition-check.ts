@@ -1552,6 +1552,14 @@ function elementOf(
   return { element: resolveLocalRef(element, root) ?? element, keyed: true };
 }
 
+/** A branch of the body the choices around it shut out, `path` the options on the
+ *  way to it: read at the definition's first values with each of them forced. */
+export function shutOutWorld(dimensions: readonly Pick<TemplateDimension, "key" | "values">[], path: readonly ChoiceStep[]) {
+  const baseline: Record<string, unknown> = Object.fromEntries(dimensions.map((dimension) => [dimension.key, dimension.values[0]]));
+  const forcing: Forcing = new Map(path.flatMap(({ sentinel, branch }) => (branch === undefined ? [] : [[sentinel, branch] as const])));
+  return { baseline, forcing, world: World.deadBranch(baseline, forcing) };
+}
+
 /** The identity `definition`'s dimensions are keyed by: the kind it declares
  *  (a `:` in an invalid name read as `_`), `#<n>` after it for the n-th
  *  definition declaring one already taken. */

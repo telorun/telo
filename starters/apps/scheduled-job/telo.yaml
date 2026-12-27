@@ -325,13 +325,11 @@ router:
   layout:
     kind: Ui.PageLayout
     header:
-      - type: pane
-        ref:
-          kind: Ui.Navbar
-          title: Scheduled job
-          navigation:
-            items:
-              - { type: page, page: !ref jobPage }
+      - kind: Ui.Navbar
+        title: Scheduled job
+        navigation:
+          items:
+            - { kind: Ui.NavigationPage, page: !ref jobPage }
   pages:
     - kind: Ui.Page
       metadata: { name: jobPage }
@@ -339,9 +337,9 @@ router:
       width: contained
       title: Job
       children:
-        - { type: text, text: "Run the job", style: title }
-        - { type: text, text: "Fires the same run the schedule fires. One run at a time: a second one is refused while the first is going.", style: muted }
-        - type: button
+        - { kind: Ui.Text, text: "Run the job", style: title }
+        - { kind: Ui.Text, text: "Fires the same run the schedule fires. One run at a time: a second one is refused while the first is going.", style: muted }
+        - kind: Ui.Button
           action:
             mutation:
               kind: Ui.Mutation
@@ -353,17 +351,17 @@ router:
             inputs: {}
             label: Run now
             result:
-              type: list
+              kind: Ui.List
               heading: Runs
               rows: !cel "result.runs"
               columns: &runColumns
-                - value: !cel "row.id"
-                - value: !cel "row.startedAt"
-                - value: !cel "row.finishedAt"
-                - value: !cel "row.outcome"
-                - value: !cel "row.detail"
-        - { type: text, text: "History", style: heading }
-        - type: button
+                - content: { kind: Ui.Value, value: !cel "row.id" }
+                - content: { kind: Ui.Value, value: !cel "row.startedAt" }
+                - content: { kind: Ui.Value, value: !cel "row.finishedAt" }
+                - content: { kind: Ui.Value, value: !cel "row.outcome" }
+                - content: { kind: Ui.Value, value: !cel "row.detail" }
+        - { kind: Ui.Text, text: "History", style: heading }
+        - kind: Ui.Button
           action:
             mutation:
               kind: Ui.Mutation
@@ -373,7 +371,7 @@ router:
             inputs: {}
             label: Show history
             result:
-              type: list
+              kind: Ui.List
               rows: !cel "result.runs"
               columns: *runColumns
 ---

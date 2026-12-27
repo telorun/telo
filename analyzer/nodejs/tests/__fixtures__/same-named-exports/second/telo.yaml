@@ -1,0 +1,11 @@
+kind: Telo.Library
+metadata: { name: Second }
+imports: { Acme: ../kinds }
+variables: { compact: { type: boolean } }
+exports: { resources: [frame] }
+---
+kind: Acme.Frame
+metadata: { name: frame }
+children:
+  - { kind: Acme.Label, text: !cel "request.lang" }
+  - { kind: Acme.Label, text: !if { if: !cel "variables.compact", then: a, else: b } }

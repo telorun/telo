@@ -23,11 +23,11 @@
  */
 import { moduleCallNamesByModule } from "./module-call-names.js";
 import { listRequests } from "./declaration-requests.js";
-import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
+import { concretePathOf, parseConcretePath, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
 import { AliasResolver, moduleScopedDefResolver, type ModuleScopes } from "./alias-resolver.js";
 import type { NameLevel } from "./identifier-name.js";
 import { levelFor } from "./validate-identifier-names.js";
-import { CelScopeQuery, type CelScopeQueryContext } from "./cel-scope-query.js";
+import { CelScopeQuery, type CelScopeQueryContext, type PlacedSite } from "./cel-scope-query.js";
 import { DefinitionRegistry } from "./definition-registry.js";
 import { kindRole, type ContractDirection } from "./extends-resolution.js";
 import { valueDerivedContract } from "./value-derived-contract.js";
@@ -59,7 +59,7 @@ import { producedOutputContract, referenceOutputRefusal } from "./validate-refer
 import { buildCelEnvironment, CEL_ENGINE, producedTypeOf } from "@telorun/templating";
 import { CatchLadder } from "./catch-scope.js";
 import { declaringModuleScope, moduleAliasScope } from "./module-alias-scope.js";
-import type { ModuleDocuments } from "./module-documents.js";
+import type { LibraryInstances, ModuleDocuments } from "./module-documents.js";
 import { needGraphFromManifests, resolveNeedTable, type NeedGraph, type NeedTable } from "./need-table.js";
 import { needTypeOf } from "./need-type.js";
 import { buildOutline, type OutlineDocument } from "./outline.js";
@@ -149,6 +149,8 @@ export class ManifestAnalysis {
   private crossingMemo: DeclarationCrossing | undefined;
   private resolvedSetMemo: ResourceManifest[] | undefined;
   private declaredSetMemo: ResourceManifest[] | undefined;
+  private placedQueryMemo: CelScopeQuery | undefined;
+  private inlineMemo: Map<string, Map<string, ResourceManifest>> | undefined;
   private requestTypesMemo: ReturnType<typeof listRequests> | undefined;
   private declarationsMemo: Map<string, ResourceManifest> | undefined;
 
@@ -163,6 +165,8 @@ export class ManifestAnalysis {
     /** The registry's view of one configuration, `expanded` its declarations
      *  as that configuration holds them. */
     private readonly configurationView: (expanded: readonly ResourceManifest[]) => ConfigurationView,
+    /** Each imported library instance's documents as a host runs them. */
+    private readonly instances?: LibraryInstances,
   ) {
     const rootModules = new Set<string>();
     for (const m of manifests) {
@@ -180,15 +184,75 @@ export class ManifestAnalysis {
         referrersOf: (m) => referrerSlotsOf(this.callGraph, m),
         derivedShapes: this.ctx.defs.derivedShapeLookup,
       }),
-      { ...this.ctx, caughtDataAt: (m, path) => this.catchLadder.caughtDataAt(m, path) },
+      {
+        ...this.ctx,
+        caughtDataAt: (m, path) => this.catchLadder.caughtDataAt(m, path),
+        placedAt: (resource, path) => this.placedAt(resource, path),
+      },
       moduleCallNamesByModule(this.declaredSet),
     ));
+  }
+
+  /** `path` of `resource` as the analysed set holds it: in the innermost
+   *  declaration written inline on the way, and what references it there. */
+  private placedAt(resource: ResourceManifest, path: string): PlacedSite | undefined {
+    const identity = (m: ResourceManifest) =>
+      declarationIdentityKey(m.kind, m.metadata?.name, (m.metadata as { module?: string } | undefined)?.module);
+    const held = this.declarationsByIdentity.get(identity(resource));
+    let keys: readonly (string | number)[] | undefined = parseConcretePath(path);
+    if (!held || !keys) return undefined;
+    let declaration = held;
+    for (let depth = 1; depth <= keys.length; ) {
+      const inner = this.inlineByHolder.get(identity(declaration))?.get(concretePathOf(keys.slice(0, depth)));
+      if (!inner) {
+        depth++;
+        continue;
+      }
+      declaration = inner;
+      keys = keys.slice(depth);
+      depth = 1;
+    }
+    return { query: this.placedQuery, resource: declaration, path: concretePathOf(keys) };
+  }
+
+  /** What CEL sees over the analysed set, each inline declaration a resource
+   *  its holder's slot references. Built on first use. */
+  private get placedQuery(): CelScopeQuery {
+    if (this.placedQueryMemo) return this.placedQueryMemo;
+    const graph = this.callGraphOf(this.resolvedSet);
+    return (this.placedQueryMemo = new CelScopeQuery(
+      listRequests(this.resolvedSet, {
+        referrersOf: (m) => referrerSlotsOf(graph, m),
+        derivedShapes: this.ctx.defs.derivedShapeLookup,
+      }),
+      this.ctx,
+      moduleCallNamesByModule(this.resolvedSet),
+    ));
+  }
+
+  /** The declarations extracted from each holder, by its identity and by where
+   *  each is written in it. */
+  private get inlineByHolder(): Map<string, Map<string, ResourceManifest>> {
+    if (this.inlineMemo) return this.inlineMemo;
+    const out = new Map<string, Map<string, ResourceManifest>>();
+    for (const declaration of this.resolvedSet) {
+      const metadata = declaration.metadata as
+        | { module?: string; xTeloOrigin?: { parentKind: string; parentName: string; pathFromParent: string; keysFromParent?: readonly (string | number)[] } }
+        | undefined;
+      const origin = metadata?.xTeloOrigin;
+      if (!origin) continue;
+      const holder = declarationIdentityKey(origin.parentKind, origin.parentName, metadata!.module);
+      const held = out.get(holder) ?? new Map<string, ResourceManifest>();
+      held.set(origin.keysFromParent ? concretePathOf(origin.keysFromParent) : origin.pathFromParent, declaration);
+      out.set(holder, held);
+    }
+    return (this.inlineMemo = out);
   }
 
   /** What a pointer into a declaration of record reaches across references,
    *  and where a declaration of record is judged. Built on first use. */
   get crossing(): DeclarationCrossing {
-    return (this.crossingMemo ??= new DeclarationCrossing(this.manifests, this.ctx, this.moduleDocuments));
+    return (this.crossingMemo ??= new DeclarationCrossing(this.manifests, this.ctx, this.moduleDocuments, this.instances));
   }
 
   /** The set as the analysis reads it: inline declarations extracted and every

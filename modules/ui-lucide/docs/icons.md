@@ -29,7 +29,7 @@ kind's own field, so this is a declaration, not a reference:
 ```yaml
 navigation:
   items:
-    - type: page
+    - kind: Ui.NavigationPage
       page: !ref home
       icon: { kind: UiLucide.Icon, name: house }
 ```

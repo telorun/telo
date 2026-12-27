@@ -35,3 +35,11 @@ path: /legacy
 sidebar: { kind: U.Box, label: Side }
 foreign: { kind: Telo.Value, label: Kept }
 extra: { kind: U.Box, label: Open }
+---
+kind: Telo.Definition
+metadata: { name: Mapped }
+extends: U.Page
+schema: { type: object, additionalProperties: false, properties: { title: { type: string } } }
+base:
+  panel: { kind: U.Box, label: !cel "self.title" }
+  children: [{ type: link, text: Out, href: { path: /out } }]

@@ -29,7 +29,7 @@ by a React renderer this module ships prebuilt.
   none, and every page a link, navigation entry or address names is checked to
   be one a router of the application holds, before it runs. An entry's [icon](docs/app.md#icons) is drawn in the colour of
   its text, so a theme colours it as it colours text.
-- **Data on page load, shared, drawn by condition.** A `query` node draws a
+- **Data on page load, shared, drawn by condition.** A `Ui.QueryView` draws a
   [`Ui.Query`](https://hub.telo.run/module/oci/ghcr.io/telorun/ui/) when it is
   drawn — a loading state first, a failure state for a refused read — and every
   node drawing the same query, in the page, the layout's header or anywhere
@@ -222,8 +222,7 @@ metadata: { name: newTodo }
 path: /todos/new
 title: New todo
 children:
-  - type: composite
-    ref: { kind: Ui.Form, model: !ref TodoInput, record: { source: !ref todos } }
+  - { kind: Ui.Form, model: !ref TodoInput, record: { source: !ref todos } }
 ---
 kind: UiReact.App
 metadata: { name: admin }
@@ -235,21 +234,19 @@ router:
   layout:
     kind: Ui.PageLayout
     header:
-      - { type: bar, start: [{ type: text, text: Todo Admin, style: title }] }
+      - { kind: Ui.Bar, start: [{ kind: Ui.Text, text: Todo Admin, style: title }] }
   pages:
     - !ref newTodo
     - kind: Ui.Page
       path: /
       title: Todos
       children:
-        - type: composite
-          ref:
-            kind: Ui.Listing
-            source: !ref todos
-            model: !ref Todo
-            create:
-              to: { kind: Ui.OpenPage, page: !ref newTodo }
-            delete: true
+        - kind: Ui.Listing
+          source: !ref todos
+          model: !ref Todo
+          create:
+            to: { kind: Ui.OpenPage, page: !ref newTodo }
+          delete: true
 ---
 kind: Http.Server
 metadata: { name: server }

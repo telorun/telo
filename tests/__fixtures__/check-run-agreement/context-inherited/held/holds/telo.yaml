@@ -1,0 +1,50 @@
+# Kinds holding what their consumer writes: in an entry, in a frame their body or
+# mapping writes inline, and in the slot of a parent that is a frame.
+kind: Telo.Library
+metadata: { name: InheritedHolds, version: 1.0.0, description: Fixture library whose kinds hold what their consumer writes. }
+imports: { Inh: ../../kinds }
+exports: { kinds: [Pass, Enclosed, Mapped, Handed] }
+---
+kind: Telo.Definition
+metadata: { name: Pass, description: Provides what a stack holding its body provides. }
+extends: Inh.Element
+schema:
+  type: object
+  additionalProperties: false
+  required: [body]
+  properties: { body: { x-telo-ref: { kind: Inh.Element, use: call } } }
+resources:
+  - { kind: Inh.Stack, metadata: { name: top }, children: [!cel "self.body"] }
+provide: !ref top
+---
+kind: Telo.Definition
+metadata: { name: Enclosed, description: Provides what a frame in a stack holding its body provides. }
+extends: Inh.Element
+schema:
+  type: object
+  additionalProperties: false
+  required: [body]
+  properties: { body: { x-telo-ref: { kind: Inh.Element, use: call } } }
+resources:
+  - { kind: Inh.Stack, metadata: { name: top }, children: [{ kind: Inh.Frame, child: !cel "self.body" }] }
+provide: !ref top
+---
+kind: Telo.Definition
+metadata: { name: Mapped, description: Provides what a frame in a stack holding its body provides. }
+extends: Inh.Stack
+schema:
+  type: object
+  additionalProperties: false
+  required: [body]
+  properties: { body: { x-telo-ref: { kind: Inh.Element, use: call } } }
+base: { children: [{ kind: Inh.Frame, child: !cel "self.body" }] }
+---
+kind: Telo.Definition
+metadata: { name: Handed, description: Provides what a frame holding its body provides. }
+extends: Inh.Frame
+schema:
+  type: object
+  additionalProperties: false
+  required: [body]
+  properties: { body: { x-telo-ref: { kind: Inh.Element, use: call } } }
+base: { child: !cel "self.body" }

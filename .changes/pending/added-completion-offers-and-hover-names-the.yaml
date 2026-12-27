@@ -1,0 +1,4 @@
+units:
+  packages/ide-support: Added
+body: 'Completion offers, and hover names the kind binding, every root a field reads
+  through `x-telo-context-from-referrer: "*"`, in resources written inline too.'

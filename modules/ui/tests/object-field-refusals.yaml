@@ -19,7 +19,7 @@ source: ./__fixtures__/invalid/object-field/telo.yaml
 expect:
   errors:
     - code: RESOURCE_RULE_VIOLATED
-      message: "Ui.ObjectField/unsupported_fields_1 at 'fields[1].fields[0]': lists a property no control can enter"
+      message: "Ui.Form/unsupported at 'fields[1].fields[0]': lists a property no control can enter"
     - code: REFERRER_RULE_VIOLATED
       message: "Ui.Form/mismatch at 'fields[1]': required by Ui.ObjectField — enters a property its `model` does not fit"
     - code: REFERRER_RULE_VIOLATED
@@ -35,7 +35,7 @@ source: ./__fixtures__/invalid/object-field-unsupported-at-runtime/telo.yaml
 expect:
   errors:
     - code: RESOURCE_RULE_VIOLATED
-      message: "Ui.ObjectField/unsupported_fields_1 at 'fields[1].fields[0]': lists a property no control can enter"
+      message: "Ui.Form/unsupported at 'fields[1].fields[0]': lists a property no control can enter"
     - code: REFERRER_RULE_VIOLATED
       message: "Ui.Form/mismatch at 'fields[1]': required by Ui.ObjectField — enters a property its `model` does not fit"
     - code: REFERRER_RULE_VIOLATED
@@ -52,7 +52,7 @@ source: ./__fixtures__/invalid/object-field-mismatch-at-runtime/telo.yaml
 expect:
   errors:
     - code: RESOURCE_RULE_VIOLATED
-      message: "Ui.ObjectField/unsupported_fields_1 at 'fields[1].fields[0]': lists a property no control can enter"
+      message: "Ui.Form/unsupported at 'fields[1].fields[0]': lists a property no control can enter"
     - code: REFERRER_RULE_VIOLATED
       message: "Ui.Form/mismatch at 'fields[1]': required by Ui.ObjectField — enters a property its `model` does not fit"
     - code: REFERRER_RULE_VIOLATED

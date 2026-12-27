@@ -1,0 +1,62 @@
+# Bodies writing expressions and declarations in the fields of other templated
+# kinds, each read where that kind's own body hands it on.
+kind: Telo.Library
+metadata: { name: Bodies }
+imports: { Acme: ../kinds, Decks: ../forwarded/kinds, Calls: ../called/kinds, Rests: ./kinds }
+exports: { kinds: [Handed, Refused, Called, Mapped] }
+---
+# Each binds or hands on the root read.
+kind: Telo.Definition
+metadata: { name: Handed }
+extends: Acme.Element
+schema: { type: object }
+resources:
+  - kind: Acme.Panel
+    metadata: { name: top }
+    child:
+      kind: Acme.Stack
+      children:
+        - { kind: Decks.Heading, text: !cel "panel.name", sealed: closed }
+        - { kind: Rests.Inline, title: !cel "panel.name" }
+        - { kind: Rests.Based, title: !cel "panel.name" }
+        - { kind: Rests.Twice, title: !cel "panel.name" }
+invoke: !ref top
+---
+kind: Telo.Definition
+metadata: { name: Refused }
+extends: Acme.Element
+schema: { type: object }
+resources:
+  - kind: Acme.Panel
+    metadata: { name: top }
+    child:
+      kind: Acme.Stack
+      children:
+        - { kind: Decks.Heading, sealed: !cel "panel.name" }
+        - { kind: Rests.Fenced, text: !cel "panel.name" }
+        - { kind: Rests.Fenced, child: { kind: Acme.Label, text: !cel "panel.name" } }
+        - { kind: Rests.Fixed, text: !cel "panel.name" }
+        - kind: Acme.Table
+          data: !cel "[1, 2]"
+          columns:
+            - { child: { kind: Rests.Drawn, text: !cel "string(row)" } }
+            - { child: { kind: Rests.Drawn, child: { kind: Acme.Label, text: !cel "string(row)" } } }
+invoke: !ref top
+---
+kind: Telo.Definition
+metadata: { name: Called }
+extends: Calls.Piece
+schema: { type: object }
+resources:
+  - kind: Calls.Row
+    metadata: { name: root }
+    children:
+      - { kind: Rests.Omitted, text: !cel "request == null ? '' : request.user" }
+      - { kind: Calls.Titled, title: !cel "request == null ? '' : request.user" }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Mapped }
+extends: Calls.Row
+schema: { type: object }
+base: { children: [{ kind: Rests.Omitted, text: !cel "request == null ? '' : request.user" }] }

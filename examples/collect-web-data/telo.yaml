@@ -128,14 +128,12 @@ router:
   layout:
     kind: Ui.PageLayout
     header:
-      - type: pane
-        ref:
-          kind: Ui.Navbar
-          title: Collect web data
-          navigation:
-            items:
-              - { type: page, page: !ref sitesPage }
-              - { type: page, page: !ref recordsPage }
+      - kind: Ui.Navbar
+        title: Collect web data
+        navigation:
+          items:
+            - { kind: Ui.NavigationPage, page: !ref sitesPage }
+            - { kind: Ui.NavigationPage, page: !ref recordsPage }
   pages:
     # The sites, one screen per page. Adding opens in a drawer.
     - kind: Ui.Page
@@ -143,47 +141,40 @@ router:
       path: /
       title: Sites
       children:
-        - type: composite
-          ref:
-            kind: CrawlUi.SiteList
-            api: !ref crawlApi
-            basePath: /api/crawl
-            create:
-              label: New site
-              to: { kind: Ui.OpenPage, page: !ref newSitePage, surface: { kind: Ui.Drawer, side: end } }
-            press:
-              label: Open the site
-              to: { kind: Ui.Navigate, href: { path: !ref sitePage, pathParams: { site: !cel "row.name" } } }
+        - kind: CrawlUi.SiteList
+          api: !ref crawlApi
+          basePath: /api/crawl
+          create:
+            label: New site
+            to: { kind: Ui.OpenPage, page: !ref newSitePage, surface: { kind: Ui.Drawer, side: end } }
+          press:
+            label: Open the site
+            to: { kind: Ui.Navigate, href: { path: !ref sitePage, pathParams: { site: !cel "row.name" } } }
     - kind: Ui.Page
       metadata: { name: newSitePage }
       path: /new-site
       title: New site
       children:
-        - { type: text, text: "To collect records, add a page type on the Manage tab of the saved site and choose its handler: page keeps one record per matching page, rows one per entry of a field keyed rows." }
-        - type: composite
-          ref: { kind: CrawlUi.SiteCreate, api: !ref crawlApi, basePath: /api/crawl }
+        - { kind: Ui.Text, text: "To collect records, add a page type on the Manage tab of the saved site and choose its handler: page keeps one record per matching page, rows one per entry of a field keyed rows." }
+        - { kind: CrawlUi.SiteCreate, api: !ref crawlApi, basePath: /api/crawl }
     - kind: Ui.Page
       metadata: { name: sitePage }
       path: /sites/{site}
       title: Site
       children:
-        - type: composite
-          ref:
-            kind: CrawlUi.SiteDetail
-            api: !ref crawlApi
-            basePath: /api/crawl
+        - kind: CrawlUi.SiteDetail
+          api: !ref crawlApi
+          basePath: /api/crawl
     - kind: Ui.Page
       metadata: { name: recordsPage }
       path: /records
       title: Records
       children:
-        - { type: text, text: Collected records, style: title }
-        - { type: text, text: "Everything collected so far, one row for each record: the site and page type, what was read, and the page it came from. Search looks inside the records and Site narrows to one site. Deleting a row removes that record until a later run collects it again.", style: muted }
-        - type: composite
-          ref:
-            kind: CrudUi.Admin
-            source: !ref itemsSource
-            layout: { kind: Ui.TableLayout, columns: [site, pageType, data, url] }
+        - { kind: Ui.Text, text: Collected records, style: title }
+        - { kind: Ui.Text, text: "Everything collected so far, one row for each record: the site and page type, what was read, and the page it came from. Search looks inside the records and Site narrows to one site. Deleting a row removes that record until a later run collects it again.", style: muted }
+        - kind: CrudUi.Admin
+          source: !ref itemsSource
+          layout: { kind: Ui.TableLayout, columns: [site, pageType, data, url] }
 ---
 # Counted in this process: replicas sharing one allowance need a store they share.
 kind: CacheMemory.Store

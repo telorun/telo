@@ -1,0 +1,135 @@
+{
+  "rows": [
+    {
+      "id": "base/every-root",
+      "definitions": [
+        {"kind": "Telo.Abstract", "metadata": {"name": "Element"}, "extends": "Telo.Component", "schema": {"type": "object", "x-telo-context": {"type": "object", "additionalProperties": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed."}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Stack"}, "extends": "Acme.Element", "schema": {"type": "object", "required": ["children"], "properties": {"children": {"type": "array"}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Card"}, "extends": "Acme.Stack", "base": {"children": []}, "schema": {"type": "object", "additionalProperties": false, "properties": {"title": {"type": "string"}}}}
+      ],
+      "effective": {"Acme.Card": {"type": "object", "additionalProperties": false, "properties": {"title": {"type": "string"}}, "x-telo-context": {"additionalProperties": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed."}}}}
+    },
+    {
+      "id": "base/every-root-with-modes",
+      "definitions": [
+        {"kind": "Telo.Definition", "metadata": {"name": "Quiet"}, "extends": "Telo.Component", "schema": {"type": "object", "x-telo-context": {"type": "object", "additionalProperties": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed.", "x-telo-context-eval": ["accessor"], "x-telo-context-partial": true}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Card"}, "extends": "Acme.Quiet", "base": {"at": "x"}, "schema": {"type": "object"}}
+      ],
+      "effective": {"Acme.Card": {"type": "object", "x-telo-context": {"additionalProperties": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed.", "x-telo-context-eval": ["accessor"], "x-telo-context-partial": true}}}}
+    },
+    {
+      "id": "base/barrier",
+      "definitions": [
+        {"kind": "Telo.Definition", "metadata": {"name": "Drawn"}, "extends": "Telo.Component", "schema": {"type": "object", "x-telo-context": {"type": "object", "additionalProperties": {"x-telo-context-withheld": "a drawn part reads its own roots."}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Card"}, "extends": "Acme.Drawn", "base": {"at": "x"}, "schema": {"type": "object"}}
+      ],
+      "effective": {"Acme.Card": {"type": "object", "x-telo-context": {"additionalProperties": {"x-telo-context-withheld": "a drawn part reads its own roots."}}}}
+    },
+    {
+      "id": "base/named-bindings-stay",
+      "definitions": [
+        {"kind": "Telo.Definition", "metadata": {"name": "Table"}, "extends": "Telo.Component", "schema": {"type": "object", "x-telo-context": {"type": "object", "additionalProperties": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed."}, "properties": {"row": {"x-telo-context-element-from": "/data", "x-telo-context-eval": ["accessor"]}}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Report"}, "extends": "Acme.Table", "base": {"data": []}, "schema": {"type": "object", "properties": {"note": {"type": "string"}}}}
+      ],
+      "effective": {"Acme.Report": {"type": "object", "properties": {"note": {"type": "string"}}, "x-telo-context": {"additionalProperties": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed."}}}}
+    },
+    {
+      "id": "base/named-bindings-alone",
+      "definitions": [
+        {"kind": "Telo.Definition", "metadata": {"name": "Table"}, "extends": "Telo.Component", "schema": {"type": "object", "x-telo-context": {"type": "object", "properties": {"row": {"x-telo-context-element-from": "/data", "x-telo-context-eval": ["accessor"]}}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Report"}, "extends": "Acme.Table", "base": {"data": []}, "schema": {"type": "object"}}
+      ],
+      "effective": {"Acme.Report": {"type": "object"}}
+    },
+    {
+      "id": "base/rules-and-fields-stay",
+      "definitions": [
+        {"kind": "Telo.Definition", "metadata": {"name": "Ruled"}, "extends": "Acme.Element", "schema": {"type": "object", "required": ["a"], "properties": {"a": {"type": "string"}}, "x-telo-resource-rules": [{"condition": "has(self.a)", "message": "no a"}]}},
+        {"kind": "Telo.Abstract", "metadata": {"name": "Element"}, "extends": "Telo.Component", "schema": {"type": "object", "x-telo-context": {"type": "object", "additionalProperties": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed."}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Card"}, "extends": "Acme.Ruled", "base": {"a": "x"}, "schema": {"type": "object", "properties": {"b": {"type": "string"}}}}
+      ],
+      "effective": {"Acme.Card": {"type": "object", "properties": {"b": {"type": "string"}}, "x-telo-context": {"additionalProperties": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed."}}}}
+    },
+    {
+      "id": "base/own-binding-over-it",
+      "definitions": [
+        {"kind": "Telo.Abstract", "metadata": {"name": "Element"}, "extends": "Telo.Component", "schema": {"type": "object", "x-telo-context": {"type": "object", "additionalProperties": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed."}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Stack"}, "extends": "Acme.Element", "schema": {"type": "object", "required": ["children"], "properties": {"children": {"type": "array"}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Card"}, "extends": "Acme.Stack", "base": {"children": []}, "schema": {"type": "object", "x-telo-context": {"type": "object", "properties": {"page": {"type": "string"}}}}}
+      ],
+      "effective": {"Acme.Card": {"type": "object", "x-telo-context": {"type": "object", "additionalProperties": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed."}, "properties": {"page": {"type": "string"}}}}}
+    },
+    {
+      "id": "base/own-barrier-replaces-it",
+      "definitions": [
+        {"kind": "Telo.Abstract", "metadata": {"name": "Element"}, "extends": "Telo.Component", "schema": {"type": "object", "x-telo-context": {"type": "object", "additionalProperties": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed."}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Stack"}, "extends": "Acme.Element", "schema": {"type": "object", "required": ["children"], "properties": {"children": {"type": "array"}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Card"}, "extends": "Acme.Stack", "base": {"children": []}, "schema": {"type": "object", "x-telo-context": {"type": "object", "additionalProperties": {"x-telo-context-withheld": "a drawn part reads its own roots."}}}}
+      ],
+      "effective": {"Acme.Card": {"type": "object", "x-telo-context": {"type": "object", "additionalProperties": {"x-telo-context-withheld": "a drawn part reads its own roots."}}}}
+    },
+    {
+      "id": "base/own-closed-replaces-it",
+      "definitions": [
+        {"kind": "Telo.Abstract", "metadata": {"name": "Element"}, "extends": "Telo.Component", "schema": {"type": "object", "x-telo-context": {"type": "object", "additionalProperties": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed."}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Stack"}, "extends": "Acme.Element", "schema": {"type": "object", "required": ["children"], "properties": {"children": {"type": "array"}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Card"}, "extends": "Acme.Stack", "base": {"children": []}, "schema": {"type": "object", "x-telo-context": {"type": "object", "additionalProperties": false}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Tile"}, "extends": "Acme.Card", "base": {"title": "x"}, "schema": {"type": "object"}}
+      ],
+      "effective": {"Acme.Card": {"type": "object", "x-telo-context": {"type": "object", "additionalProperties": false}}, "Acme.Tile": {"type": "object"}}
+    },
+    {
+      "id": "base/over-base-over-extends",
+      "definitions": [
+        {"kind": "Telo.Abstract", "metadata": {"name": "Element"}, "extends": "Telo.Component", "schema": {"type": "object", "x-telo-context": {"type": "object", "additionalProperties": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed."}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Stack"}, "extends": "Acme.Element", "schema": {"type": "object", "required": ["children"], "properties": {"children": {"type": "array"}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Card"}, "extends": "Acme.Stack", "base": {"children": []}, "schema": {"type": "object", "properties": {"title": {"type": "string"}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Wide"}, "extends": "Acme.Card", "schema": {"type": "object", "properties": {"wide": {"type": "boolean"}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Tile"}, "extends": "Acme.Wide", "base": {"title": "x"}, "schema": {"type": "object"}}
+      ],
+      "effective": {"Acme.Wide": {"type": "object", "properties": {"title": {"type": "string"}, "wide": {"type": "boolean"}}, "x-telo-context": {"additionalProperties": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed."}}}, "Acme.Tile": {"type": "object", "x-telo-context": {"additionalProperties": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed."}}}}
+    },
+    {
+      "id": "base/named-definitions-entry",
+      "definitions": [
+        {"kind": "Telo.Definition", "metadata": {"name": "Drawn"}, "extends": "Telo.Component", "schema": {"type": "object", "x-telo-context": {"type": "object", "additionalProperties": {"$ref": "#/$defs/Placed", "x-telo-context-eval": ["delegated"]}}, "$defs": {"Placed": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed."}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Card"}, "extends": "Acme.Drawn", "base": {"at": "x"}, "schema": {"type": "object", "$defs": {"Placed": {"type": "string"}}}}
+      ],
+      "effective": {"Acme.Card": {"type": "object", "$defs": {"Placed": {"type": "string"}}, "x-telo-context": {"additionalProperties": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed.", "x-telo-context-eval": ["delegated"]}}}}
+    },
+    {
+      "id": "base/named-shape-definitions-entry",
+      "shapes": {"telo:Acme/Placement": {"type": "object", "$defs": {"Placed": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed."}}}},
+      "definitions": [
+        {"kind": "Telo.Definition", "metadata": {"name": "Drawn"}, "extends": "Telo.Component", "schema": {"type": "object", "x-telo-context": {"type": "object", "additionalProperties": {"$ref": "telo:Acme/Placement#/$defs/Placed", "x-telo-context-eval": ["delegated"]}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Card"}, "extends": "Acme.Drawn", "base": {"at": "x"}, "schema": {"type": "object"}}
+      ],
+      "effective": {"Acme.Card": {"type": "object", "x-telo-context": {"additionalProperties": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed.", "x-telo-context-eval": ["delegated"]}}}}
+    },
+    {
+      "id": "base/parent-schema-is-a-named-shape",
+      "shapes": {"telo:Acme/Placement": {"type": "object", "x-telo-context": {"type": "object", "additionalProperties": {"x-telo-context-withheld": "a drawn part reads its own roots."}}}},
+      "definitions": [
+        {"kind": "Telo.Definition", "metadata": {"name": "Drawn"}, "extends": "Telo.Component", "schema": {"$ref": "telo:Acme/Placement"}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Card"}, "extends": "Acme.Drawn", "base": {"at": "x"}, "schema": {"type": "object"}}
+      ],
+      "effective": {"Acme.Card": {"type": "object", "x-telo-context": {"additionalProperties": {"x-telo-context-withheld": "a drawn part reads its own roots."}}}}
+    },
+    {
+      "id": "base/a-type-is-no-statement",
+      "definitions": [
+        {"kind": "Telo.Definition", "metadata": {"name": "Open"}, "extends": "Telo.Component", "schema": {"type": "object", "x-telo-context": {"type": "object", "additionalProperties": {"type": "string"}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Card"}, "extends": "Acme.Open", "base": {"at": "x"}, "schema": {"type": "object"}}
+      ],
+      "effective": {"Acme.Card": {"type": "object"}}
+    },
+    {
+      "id": "merge/joined",
+      "definitions": [
+        {"kind": "Telo.Abstract", "metadata": {"name": "Element"}, "extends": "Telo.Component", "schema": {"type": "object", "x-telo-context": {"type": "object", "additionalProperties": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed."}}}},
+        {"kind": "Telo.Definition", "metadata": {"name": "Label"}, "extends": "Acme.Element", "schema": {"type": "object", "x-telo-context": {"type": "object", "properties": {"row": {"type": "object"}}}}}
+      ],
+      "effective": {"Acme.Label": {"type": "object", "x-telo-context": {"type": "object", "additionalProperties": {"x-telo-context-from-referrer": "*", "x-telo-context-withheld": "read where it is placed."}, "properties": {"row": {"type": "object"}}}}}
+    }
+  ]
+}

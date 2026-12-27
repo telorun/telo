@@ -73,7 +73,7 @@ rowActions:
           label: Undo
           mutation: !ref restore
           inputs: { id: !cel "result.id" }
-          result: [{ type: text, text: Restored }]
+          result: [{ kind: Ui.Text, text: Restored }]
 ---
 kind: Ui.Listing
 metadata: { name: callUnlabelled }

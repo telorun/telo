@@ -30,36 +30,36 @@ url: /api/session
 ---
 kind: Ui.View
 metadata: { name: underQuery }
-content: { type: value, value: !cel "query.signn" }
+content: { kind: Ui.Value, value: !cel "query.signn" }
 ---
 kind: Ui.View
 metadata: { name: underPage }
-content: { type: value, value: !cel "query.pge" }
+content: { kind: Ui.Value, value: !cel "query.pge" }
 ---
 kind: Ui.View
 metadata: { name: underBoth }
-content: { type: value, value: !cel "query.signin" }
+content: { kind: Ui.Value, value: !cel "query.signin" }
 ---
 kind: Ui.Page
 metadata: { name: roots }
 path: /roots
 query: { type: { type: string }, properties: { type: string } }
 children:
-  - { type: text, text: Roots }
-  - type: query
+  - { kind: Ui.Text, text: Roots }
+  - kind: Ui.QueryView
     query: !ref signinQuery
-    content: [{ type: value, value: !cel "query.signn" }]
-    loading: [{ type: value, value: !cel "query.signn" }]
-    failure: [{ type: value, value: !cel "query.signn" }]
-  - type: query
+    content: [{ kind: Ui.Value, value: !cel "query.signn" }]
+    loading: [{ kind: Ui.Value, value: !cel "query.signn" }]
+    failure: [{ kind: Ui.Value, value: !cel "query.signn" }]
+  - kind: Ui.QueryView
     query: !ref keywordQuery
-    content: [{ type: value, value: !cel "query.typo" }]
-  - type: query
+    content: [{ kind: Ui.Value, value: !cel "query.typo" }]
+  - kind: Ui.QueryView
     query: !ref bareQuery
-    content: [{ type: value, value: !cel "query.anything" }]
-  - type: query
+    content: [{ kind: Ui.Value, value: !cel "query.anything" }]
+  - kind: Ui.QueryView
     query: !ref signinQuery
-    content: [{ type: composite, ref: !ref underQuery }, { type: composite, ref: !ref underBoth }]
-  - { type: value, value: !cel "query.tpye" }
-  - { type: composite, ref: !ref underPage }
-  - { type: composite, ref: !ref underBoth }
+    content: [!ref underQuery, !ref underBoth]
+  - { kind: Ui.Value, value: !cel "query.tpye" }
+  - !ref underPage
+  - !ref underBoth

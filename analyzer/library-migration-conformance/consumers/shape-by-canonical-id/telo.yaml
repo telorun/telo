@@ -1,0 +1,12 @@
+kind: Telo.Application
+metadata: { name: Shop }
+lang: en
+imports: { Shapes: ./shapes, Engine: ./engine }
+targets: []
+---
+kind: Engine.Page
+metadata: { name: home }
+body:
+  href: /
+  children:
+    - { href: /deep }

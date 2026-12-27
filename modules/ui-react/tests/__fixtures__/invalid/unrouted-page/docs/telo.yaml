@@ -26,5 +26,5 @@ metadata: { name: nav }
 title: Docs
 navigation:
   items:
-    - { type: page, page: !ref guide }
-    - { type: page, page: !ref listed }
+    - { kind: Ui.NavigationPage, page: !ref guide }
+    - { kind: Ui.NavigationPage, page: !ref listed }

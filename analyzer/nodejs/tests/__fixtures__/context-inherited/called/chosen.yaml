@@ -1,0 +1,65 @@
+# Choices deciding what a kind hands its entry, which entry it calls, what
+# stands between the two, and which kind holds what a page writes.
+kind: Telo.Application
+metadata: { name: CalledChosen }
+imports: { Calls: ./kinds }
+variables: { framed: { env: FRAMED, type: boolean, default: true } }
+---
+kind: Telo.Definition
+metadata: { name: HandsOn }
+extends: Calls.Piece
+schema: { type: object, properties: { open: { type: boolean, x-telo-eval: compile }, child: { x-telo-ref: { kind: Calls.Piece, use: dependency } } } }
+resources:
+  - { kind: Calls.Row, metadata: { name: root }, children: [!cel "self.child", { kind: Calls.Text, text: !cel "request == null ? '' : request.user" }] }
+invoke: !ref root
+inputs: !if { if: !cel "self.open", then: { request: !cel "inputs.request" }, else: { roots: !cel "inputs.roots" } }
+---
+kind: Telo.Definition
+metadata: { name: HandsMember }
+extends: Calls.Piece
+schema: { type: object, properties: { open: { type: boolean, x-telo-eval: compile }, child: { x-telo-ref: { kind: Calls.Piece, use: dependency } } } }
+resources:
+  - { kind: Calls.Row, metadata: { name: root }, children: [!cel "self.child"] }
+invoke: !ref root
+inputs: { roots: !cel "inputs.roots", request: !if { if: !cel "self.open", then: !cel "inputs.request" } }
+---
+# Called through `root` or not: only what the call reaches is withheld.
+kind: Telo.Definition
+metadata: { name: Calling }
+extends: Calls.Once
+schema: { type: object, properties: { open: { type: boolean, x-telo-eval: compile } } }
+resources:
+  - { kind: Calls.Text, metadata: { name: root }, text: !cel "request == null ? '' : request.user" }
+  - { kind: Calls.Text, metadata: { name: other }, text: drawn }
+invoke: !if { if: !cel "self.open", then: !ref root, else: !ref other }
+---
+kind: Telo.Definition
+metadata: { name: Reaching }
+extends: Calls.Once
+schema: { type: object, properties: { open: { type: boolean, x-telo-eval: compile } } }
+resources:
+  - { kind: Calls.Row, metadata: { name: root }, children: [!if { if: !cel "self.open", then: !ref middle }] }
+  - { kind: Calls.Row, metadata: { name: middle }, children: [!ref leaf] }
+  - { kind: Calls.Text, metadata: { name: leaf }, text: !cel "request == null ? '' : request.user" }
+invoke: !ref root
+---
+kind: Calls.Page
+metadata: { name: page }
+children:
+  - { kind: Self.HandsOn, open: true, child: { kind: Calls.Text, text: !cel "request.user" } }
+  - { kind: Self.HandsOn, open: false, child: { kind: Calls.Text, text: !cel "request.user" } }
+  - { kind: Self.HandsOn, open: !cel "variables.framed", child: { kind: Calls.Text, text: !cel "request.user" } }
+  - { kind: Self.HandsMember, open: !cel "variables.framed", child: { kind: Calls.Text, text: !cel "request.user" } }
+  - !if
+    if: !cel "variables.framed"
+    then: { kind: Calls.Card, children: [!ref shared] }
+    else: { kind: Calls.Omitting, child: !ref shared }
+  - { kind: Calls.Boxed, child: !if { if: !cel "variables.framed", then: { kind: Calls.Quiet, child: !ref placed }, else: !ref placed } }
+---
+kind: Calls.Text
+metadata: { name: shared }
+text: !cel "request == null ? '' : request.user"
+---
+kind: Calls.Text
+metadata: { name: placed }
+text: !cel "request == null ? '' : request.user"

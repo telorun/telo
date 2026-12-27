@@ -35,21 +35,21 @@ router:
       title: Account
       query: { signin: { type: string, enum: [denied, expired] } }
       children:
-        - type: text
+        - kind: Ui.Text
           text: Your sign-in was refused.
           visible: !cel "query.signin == 'denied'"
-        - type: text
+        - kind: Ui.Text
           text: Staff
           when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'staff'"
-        - type: query
+        - kind: Ui.QueryView
           query: !ref account
           loading: []
           failure: []
-          content: [{ type: value, value: !cel "data.email", visible: !cel "data.authorized" }]
-        - type: query
+          content: [{ kind: Ui.Value, value: !cel "data.email", visible: !cel "data.authorized" }]
+        - kind: Ui.QueryView
           query: !ref account
           content:
-            - type: text
+            - kind: Ui.Text
               text: Sign in first.
               visible: !cel "!data.authorized"
 ---

@@ -148,7 +148,7 @@ steps:
         outside: 404
 
   # Every file places snippets; each names its own file and an anchor the file
-  # declares as a resource placed by a composite, `ref: &name`, so a snippet
+  # declares as a resource placed in the page, `- &name`, so a snippet
   # always shows a whole resource.
   - name: verifyAnchors
     invoke: { kind: Assert.Equals }
@@ -162,5 +162,5 @@ steps:
         undeclared: !cel >-
           steps.texts.result.filter(f,
             regexExtractAll(steps.texts.result[f], 'file: [a-z-]+[.]yaml, anchor: [A-Za-z]+')
-              .exists(u, !steps.texts.result[f].matches('(?m)^\\s*ref: &' + u.split('anchor: ')[1] + '( |$)')))
+              .exists(u, !steps.texts.result[f].matches('(?m)^\\s*- &' + u.split('anchor: ')[1] + '( |$)')))
       expected: { withoutSnippets: [], misnamed: [], undeclared: [] }

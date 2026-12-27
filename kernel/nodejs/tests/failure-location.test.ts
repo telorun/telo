@@ -64,6 +64,17 @@ describe("a failure leaving a dispatch is located in the caller's declaration", 
     });
   });
 
+  it("locates a step whose index an !if shifted at the entry it was written as", async () => {
+    const { diagnostics } = await failure("shifted.yaml");
+    expect(diagnostics[0]!.location).toMatchObject({ name: "compare", pointer: "/steps/0/inputs/expected" });
+    expect(diagnostics[0]!.origin?.path).toBe("steps[1].inputs.expected");
+  });
+
+  it("locates a step an !if shifted in an inline sequence inside the resource writing it", async () => {
+    const { diagnostics } = await failure("shifted-inline.yaml");
+    expect(diagnostics[0]!.origin).toMatchObject({ resource: { name: "outer" }, path: "steps[0].invoke.steps[1].inputs.expected" });
+  });
+
   it("locates a dispatch that names no written place at the calling resource", async () => {
     const { diagnostics } = await failure("no-inputs-at/telo.yaml");
     expect(diagnostics[0]!.location).not.toHaveProperty("pointer");
@@ -75,15 +86,15 @@ describe("a failure leaving a dispatch is located in the caller's declaration", 
 });
 
 describe("a place that is not provably the written one is never positioned", () => {
-  it("names the resource and no file position when an !if shifted the step's index", async () => {
-    const { diagnostics } = await failure("shifted.yaml");
+  it("names the resource and no file position when either branch of an !if can have written the step", async () => {
+    const { diagnostics } = await failure("undecided.yaml");
     expect(diagnostics[0]!.location).toMatchObject({ name: "compare", pointer: "/steps/0/inputs/expected" });
     expect(diagnostics[0]!.resource).toBe("compare");
     expect(diagnostics[0]!.origin).toBeUndefined();
   });
 
   it("names the written root when an inline-extracted caller cannot be positioned", async () => {
-    const { diagnostics } = await failure("shifted-inline.yaml");
+    const { diagnostics } = await failure("undecided-inline.yaml");
     expect(diagnostics[0]!.location?.name).not.toBe("outer");
     expect(diagnostics[0]!.origin).toBeUndefined();
     expect(diagnostics[0]!.kind).toBe("Telo.Sequence");

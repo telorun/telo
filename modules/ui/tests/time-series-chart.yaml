@@ -40,7 +40,7 @@ metadata: { name: monitor }
 path: /monitor
 query: { from: { type: string, format: date-time } }
 children:
-  - type: query
+  - kind: Ui.QueryView
     query:
       kind: Ui.Query
       model: !ref Answer
@@ -51,21 +51,17 @@ children:
         path: /api/answer
         queryParams: { from: !cel "query.from", to: !cel "query.to" }
     content:
-      - type: composite
-        ref:
-          kind: Ui.TimeSeriesChart
-          series: !cel "data.series"
-          label: !cel "series.labels.host"
-          from: !cel "query.from"
-          mode: area
-          stacked: true
-          format: bytes
-          unit: B
-          zoom: { from: from, to: to }
-      - type: composite
-        ref:
-          kind: Ui.TimeSeriesChart
-          series: !cel "data.series"
+      - kind: Ui.TimeSeriesChart
+        series: !cel "data.series"
+        label: !cel "series.labels.host"
+        from: !cel "query.from"
+        mode: area
+        stacked: true
+        format: bytes
+        unit: B
+        zoom: { from: from, to: to }
+      - kind: Ui.TimeSeriesChart
+        series: !cel "data.series"
 ---
 kind: Telo.Sequence
 metadata: { name: main }
@@ -120,10 +116,10 @@ expect:
     - code: CEL_UNKNOWN_FIELD
       message: "Ui.View/seriesTypo: !cel: 'data.sereis' is not defined (available: title, series)"
     - code: CEL_TYPE_ERROR
-      message: "Ui.View/seriesNotList: CEL at 'content.content[0].ref.series' reads 'data.title', declared 'string', but the field expects 'array'."
+      message: "Ui.View/seriesNotList: CEL at 'content.content[0].series' reads 'data.title', declared 'string', but the field expects 'array'."
     - code: CEL_UNKNOWN_FIELD
       message: "Ui.View/labelTypo: !cel: 'series.lables' is not defined (available: labels, points)"
     - code: CEL_TYPE_ERROR
-      message: "Ui.View/fromNotDate: CEL at 'content.content[0].ref.from': 'data.title' is a string with no format; the field takes a string of format date-time."
+      message: "Ui.View/fromNotDate: CEL at 'content.content[0].from': 'data.title' is a string with no format; the field takes a string of format date-time."
     - code: SCHEMA_VIOLATION
-      message: "Ui.View/zoomBadName: /content/content/0/ref/zoom/from must match pattern \"^[A-Za-z][A-Za-z0-9_-]*$\""
+      message: "Ui.View/zoomBadName: /content/content/0/zoom/from must match pattern \"^[A-Za-z][A-Za-z0-9_-]*$\""

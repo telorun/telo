@@ -491,13 +491,11 @@ router:
   layout:
     kind: Ui.PageLayout
     header:
-      - type: pane
-        ref:
-          kind: Ui.Navbar
-          title: Reports
-          navigation:
-            items:
-              - { type: page, page: !ref reportsPage }
+      - kind: Ui.Navbar
+        title: Reports
+        navigation:
+          items:
+            - { kind: Ui.NavigationPage, page: !ref reportsPage }
   pages:
     - kind: Ui.Page
       metadata: { name: reportsPage }
@@ -505,9 +503,9 @@ router:
       width: contained
       title: Reports
       children:
-        - { type: text, text: "Build a report", style: title }
-        - { type: text, text: "Queries the orders, draws the charts and stores the page and its CSV.", style: muted }
-        - type: button
+        - { kind: Ui.Text, text: "Build a report", style: title }
+        - { kind: Ui.Text, text: "Queries the orders, draws the charts and stores the page and its CSV.", style: muted }
+        - kind: Ui.Button
           action:
             mutation:
               kind: Ui.Mutation
@@ -519,16 +517,16 @@ router:
             inputs: {}
             label: Build report
             result:
-              type: list
+              kind: Ui.List
               heading: Reports
               rows: !cel "result.reports"
               columns: &reportColumns
-                - value: !cel "row.builtAt"
-                - value: !cel "row.total"
-                - value: !cel "row.html"
-                - value: !cel "row.csv"
-        - { type: text, text: "Built so far", style: heading }
-        - type: button
+                - content: { kind: Ui.Value, value: !cel "row.builtAt" }
+                - content: { kind: Ui.Value, value: !cel "row.total" }
+                - content: { kind: Ui.Value, value: !cel "row.html" }
+                - content: { kind: Ui.Value, value: !cel "row.csv" }
+        - { kind: Ui.Text, text: "Built so far", style: heading }
+        - kind: Ui.Button
           action:
             mutation:
               kind: Ui.Mutation
@@ -538,10 +536,10 @@ router:
             inputs: {}
             label: Show reports
             result:
-              type: list
+              kind: Ui.List
               rows: !cel "result.reports"
               columns: *reportColumns
-        - { type: link, text: "Open the latest report", to: { kind: Ui.Navigate, href: /api/reports/latest } }
+        - { kind: Ui.Link, text: "Open the latest report", to: { kind: Ui.Navigate, href: /api/reports/latest } }
 ---
 kind: Http.Server
 metadata: { name: server }

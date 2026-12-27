@@ -2,18 +2,21 @@ import type { CompiledValue, ResourceDefinition, ResourceManifest } from "@telor
 import { isCompiledValue } from "@telorun/sdk";
 import {
   createConsumerExpander,
+  emittedIdentity,
   emittedInlineName,
   isResolvedReference,
   manifestModuleOf,
+  parseKeys,
   pathText,
   resolvedReference,
+  writtenInlineName,
   type ConsumerExpansionEnvironment,
   type ExpansionSite,
   type LoopInstance,
   type ReachSite,
   type TemplateBodyExpansion,
 } from "@telorun/analyzer";
-import { isTaggedSentinel } from "@telorun/templating";
+import { isExpansionSentinel, isTaggedSentinel } from "@telorun/templating";
 import { celSelfView } from "../../evaluation-context.js";
 import { declarationOfInstance, outermostDeclarationOf } from "../../instance-declaration.js";
 import type { ModuleContext } from "../../module-context.js";
@@ -231,29 +234,47 @@ function cloneForRewrite(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, cloneForRewrite(v)]));
 }
 
+/** Whether the place `keys` of `definition` is written inside a construct: a
+ *  choice's branch, or a repeat's `emit:`. */
+function isInsideConstruct(definition: ResourceDefinition, keys: readonly (string | number)[]): boolean {
+  let at: unknown = definition;
+  for (const key of keys) {
+    if (isExpansionSentinel(at)) return true;
+    if (at === null || typeof at !== "object") return false;
+    at = (at as Record<string | number, unknown>)[key];
+  }
+  return false;
+}
+
 /**
- * An inline declaration an EMITTED item holds at a reference slot becomes a
- * `resources:` entry of its own, named by the place it is written and the
- * element it was emitted for (`emittedIdentity`, the name the analysis keys
- * it on), and the slot its reference — at any depth, an inline declaration an
- * extracted one holds included. One written outside an emitted item was
- * extracted when the definition loaded.
+ * An inline declaration a construct wrote at a reference slot becomes a
+ * `resources:` entry of its own, and the slot its reference — at any depth, an
+ * inline declaration an extracted one holds included. One an EMITTED item holds
+ * is named by the place it is written and the element it was emitted for
+ * (`emittedIdentity`, the name the analysis keys it on); one a choice's branch
+ * holds by the name its author gave it, else by the place it is written. One
+ * written outside every construct was extracted when the definition loaded.
  */
 function withExtractedInlines(
   expansion: TemplateBodyExpansion,
   inputs: InstanceExpansionInputs,
 ): TemplateBodyExpansion {
   const resources = (expansion.definition as { resources?: unknown }).resources;
-  if (!Array.isArray(resources) || expansion.emitted.length === 0) return expansion;
-  const emittedEntries = new Set<number>();
+  if (!Array.isArray(resources)) return expansion;
+  const constructed = new Set<number>();
   for (const item of expansion.emitted) {
-    if (item.at[0] === "resources" && typeof item.at[1] === "number") emittedEntries.add(item.at[1]);
+    if (item.at[0] === "resources" && typeof item.at[1] === "number") constructed.add(item.at[1]);
   }
-  if (emittedEntries.size === 0) return expansion;
+  for (const { from, to } of expansion.mappings) {
+    const [field, entry] = from;
+    if (field !== "resources" || typeof entry !== "number" || constructed.has(entry)) continue;
+    if (isInsideConstruct(inputs.definition, to)) constructed.add(entry);
+  }
+  if (constructed.size === 0) return expansion;
 
   const entries = [...resources];
   // Each entry to read, with the place in the expanded body it is written at.
-  const queue: { at: number; written: (string | number)[] }[] = [...emittedEntries].map((at) => ({ at, written: ["resources", at] }));
+  const queue: { at: number; written: (string | number)[] }[] = [...constructed].map((at) => ({ at, written: ["resources", at] }));
   for (let q = 0; q < queue.length; q++) {
     const { at, written } = queue[q]!;
     const entry = inputs.stampDeclaringModule(cloneForRewrite(entries[at])) as ResourceManifest;
@@ -262,10 +283,14 @@ function withExtractedInlines(
       if (site.refs.length === 0 || !site.holder || site.key === undefined) continue;
       if (site.refs.some((ref) => ref.slot.uses.includes("schema"))) continue;
       if (!isInline(site.data)) continue;
-      const name = emittedInlineName(expansion, [...written, ...site.keys]);
-      if (!name) continue;
       const inline = site.data;
-      refuseWrittenStamps(inline, `the inline ${inline.kind} at '${pathText([...written, ...site.keys])}'`);
+      const place = [...written, ...site.keys];
+      const emitted = emittedInlineName(expansion, place);
+      const writtenAt = emitted === undefined ? parseKeys(expansion.relocate(pathText(place))) : undefined;
+      if (writtenAt && !isInsideConstruct(inputs.definition, writtenAt)) continue;
+      const given = writtenAt ? writtenInlineName(inline) : undefined;
+      const name = emitted ?? given ?? emittedIdentity(writtenAt!, []);
+      refuseWrittenStamps(inline, `the inline ${inline.kind} at '${pathText(place)}'`);
       (site.holder as Record<string | number, unknown>)[site.key] = resolvedReference(inline.kind, name);
       entries.push(
         inputs.stampDeclaringModule({
@@ -278,11 +303,12 @@ function withExtractedInlines(
               parentName: (entry.metadata as { name?: string } | undefined)?.name,
               pathFromParent: pathText(site.keys),
               keysFromParent: site.keys,
+              ...(given !== undefined ? { named: true } : {}),
             },
           },
         }),
       );
-      queue.push({ at: entries.length - 1, written: [...written, ...site.keys] });
+      queue.push({ at: entries.length - 1, written: place });
       rewritten = true;
     }
     if (rewritten) entries[at] = entry;

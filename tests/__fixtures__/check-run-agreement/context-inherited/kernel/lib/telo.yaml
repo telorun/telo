@@ -1,0 +1,9 @@
+# A root of the kernel's is no placement's to bind.
+kind: Telo.Library
+metadata: { name: InheritedKernelLib, version: 1.0.0, description: Fixture library whose element reads a root of the kernel's. }
+imports: { Inh: ../../kinds }
+secrets: { key: { type: string, default: hunter2 } }
+---
+kind: Inh.Board
+metadata: { name: board }
+child: { kind: Inh.Label, text: !cel "secrets.key" }

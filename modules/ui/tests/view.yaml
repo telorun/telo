@@ -16,46 +16,44 @@ targets:
 ---
 kind: Ui.View
 metadata: { name: inner }
-content: { type: text, text: Inner }
+content: { kind: Ui.Text, text: Inner }
 ---
 kind: Ui.View
 metadata: { name: switchedOff }
-content: { type: text, text: Never shown, when: false }
+content: { kind: Ui.Text, text: Never shown, when: false }
 ---
 kind: Ui.View
 metadata: { name: page }
 content:
-  type: stack
+  kind: Ui.Stack
   style: [strong]
   children:
-    - { type: text, text: Title, style: heading }
-    - { type: badge, text: New, style: [accent, strong] }
-    - { type: badge, text: { text: Open, context: state } }
-    - { type: link, text: Docs, to: { kind: Ui.Navigate, href: /docs } }
-    - type: menu
+    - { kind: Ui.Text, text: Title, style: heading }
+    - { kind: Ui.Badge, text: New, style: [accent, strong] }
+    - { kind: Ui.Badge, text: { text: Open, context: state } }
+    - { kind: Ui.Link, text: Docs, to: { kind: Ui.Navigate, href: /docs } }
+    - kind: Ui.Menu
       text: Language
       style: muted
       items:
-        - { type: link, text: English, to: { kind: Ui.Navigate, href: /lang/en }, style: strong }
-        - { type: link, text: Hidden, to: { kind: Ui.Navigate, href: /hidden }, when: false }
-        - { type: link, text: Polski, to: { kind: Ui.Navigate, href: "https://example.com/pl" } }
-    - type: menu
+        - { text: English, to: { kind: Ui.Navigate, href: /lang/en }, style: strong }
+        - { text: Hidden, to: { kind: Ui.Navigate, href: /hidden }, when: false }
+        - { text: Polski, to: { kind: Ui.Navigate, href: "https://example.com/pl" } }
+    - kind: Ui.Menu
       text: Nothing to choose
       items:
-        - { type: link, text: Hidden, to: { kind: Ui.Navigate, href: /hidden }, when: false }
-    - { type: image, src: /logo.png, alt: "" }
-    - { type: svg, markup: "<svg xmlns='http://www.w3.org/2000/svg'/>", alt: Chart }
-    - { type: text, text: Hidden, when: false }
-    - type: columns
+        - { text: Hidden, to: { kind: Ui.Navigate, href: /hidden }, when: false }
+    - { kind: Ui.Image, src: /logo.png, alt: "" }
+    - { kind: Ui.Svg, markup: "<svg xmlns='http://www.w3.org/2000/svg'/>", alt: Chart }
+    - { kind: Ui.Text, text: Hidden, when: false }
+    - kind: Ui.Columns
       children:
-        - type: box
+        - kind: Ui.Box
           children:
-            - { type: composite, ref: !ref inner, style: muted }
-        - { type: composite, ref: !ref switchedOff }
-        - type: composite
-          ref:
-            kind: Ui.View
-            content: { type: text, text: !cel "'v' + module.version" }
+            - { kind: Ui.Placement, element: !ref inner, style: muted }
+        - !ref switchedOff
+        - kind: Ui.View
+          content: { kind: Ui.Text, text: !cel "'v' + module.version" }
 ---
 kind: Telo.Sequence
 metadata: { name: main }
@@ -68,6 +66,7 @@ steps:
       actual: !cel "steps.read.result"
       expected:
         assets: []
+        delivery: static
         node:
           type: stack
           fill: false

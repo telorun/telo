@@ -1,7 +1,7 @@
 ---
 status: draft
 priority: medium
-depends-on: []
+depends-on: [2026-12-25-ui-nodes-as-kinds.md]
 packages:
   [
     kernel,
@@ -24,14 +24,14 @@ refinement: not-started
 
 ## Problem
 
-Studio cannot show a `ui` page, let alone edit one visually. A `Ui.Page` is a box on the module canvas and a form whose Children list nests one form per node. Most of what the page shows is not written on it:
+Studio cannot show a `ui` page, let alone edit one visually. A `Ui.Page` is a box on the module canvas and a form whose Children list nests one form per node, each node a kind. Most of what the page shows is not written on it:
 
 - **Derived content.** A listing's columns are derived from its collection's model by `ui`'s controllers, and a form's controls come from its field kinds, some from other modules.
 - **The look.** The theme, header, navigation and presentation defaults belong to the `UiReact.App` that lists the page.
 
 Today the author sees none of this until they run the app and open it in a browser tab. In Edit only mode they cannot see it at all.
 
-Editing is no better: moving a node means reordering items of a nested list, and adding one means choosing a union branch in a form.
+Editing is no better: moving a node means reordering items of a nested list, and adding one means choosing a kind in a form.
 
 Example: a Todos page holds a heading and a `Ui.Listing` over a todo collection. Studio shows "Children: 2 items" and the listing's fields. The table's Task / Done / Due columns, the theme and the navigation never appear in the editor.
 
@@ -194,10 +194,10 @@ The frame describes what it drew, and Studio does all the editing.
 **What the canvas export reports**, in frame coordinates with its scroll offset:
 
 - each drawn item: its declaration, pointer and rectangle;
-- each drop zone, meaning every node list and every reference slot placing a composite: its declaration, pointer, axis, and the rectangles of its items and gaps;
+- each drop zone, meaning every node list and every reference slot placing an element: its declaration, pointer, axis, and the rectangles of its items and gaps;
 - each editable text: its declaration, pointer, rectangle, computed text style and drawn value.
 
-`telo/insertChoices` answers the palette and the validity of a drop: the union branches the analyzer's branch selection allows at that pointer, and the kinds an `x-telo-ref` slot accepts from the module's imports.
+`telo/insertChoices` answers the palette and the validity of a drop: the kinds an `x-telo-ref` slot accepts from the module's imports, a node slot of a page included, since every node is an element kind and none is a union branch.
 
 ### Isolation
 

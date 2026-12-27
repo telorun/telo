@@ -30,6 +30,8 @@ import {
   analyzerContractScope,
   resolveContract,
   valueSchemaHostOf,
+  type ContractDirection,
+  type ContractScope,
   type ResolvedContract,
 } from "./invocation-contract.js";
 import { assignConcretePath, getRefIdentity, navigateConcretePath } from "@telorun/sdk";
@@ -389,6 +391,52 @@ function pointerSegments(pointer: string): string[] | undefined {
   return segments.every((s) => s.length > 0 && !/^\d+$/.test(s)) ? segments : undefined;
 }
 
+/** The `resources:` entry a template definition's dispatch slot names, as the
+ *  template creates it: in the defining module, its references read through the
+ *  body's lookup, so a contract its kind derives from it names what the
+ *  kernel's child context does. */
+export interface DispatchedBodyEntry {
+  readonly kind: string;
+  readonly name: string;
+  /** Its own `direction` contract in canonical form. */
+  readonly entry: Record<string, any> | undefined;
+  readonly definition: ResourceDefinition | undefined;
+  /** The scope its contracts resolve in. */
+  readonly scope: ContractScope;
+}
+
+export function dispatchedBodyEntry(
+  manifest: Record<string, any>,
+  slot: "invoke" | "provide",
+  direction: ContractDirection,
+  ctx: DerivedSlotContext,
+): DispatchedBodyEntry | undefined {
+  const target = dispatchTargetOf(manifest, slot);
+  if (!target) return undefined;
+  const scope = contractScopeOf(ctx);
+  const module = (manifest.metadata as { module?: string } | undefined)?.module;
+  // The entry is authoring data, so a named shape in its contract is still a
+  // `!ref`; it is read in the canonical form a registered resource carries.
+  const aliases = moduleAliasScope(manifest.metadata, ctx.aliases, ctx.aliasesByModule);
+  const siblings = bodyEntryDeclarations(manifest, module);
+  const written = target.entry && withCanonicalBodySchemaIds(target.entry, module, aliases);
+  return {
+    kind: target.kind,
+    name: target.name,
+    entry: written && {
+      ...written,
+      metadata: { ...written.metadata, module },
+      [direction]: withCanonicalRefSentinels(written[direction], module, (alias, name) => aliases?.declaringModule(alias, name)),
+    },
+    definition: scope.resolveIn(target.kind, module),
+    scope: {
+      ...scope,
+      declarationsFor: (def: ResourceDefinition | undefined) =>
+        bodyDeclarationRequests(scope.declarationsFor(def), siblings, module),
+    },
+  };
+}
+
 /**
  * A template definition's top-level `inputs:`, against the input contract of
  * whatever its `invoke:` / `provide:` dispatches to.
@@ -411,37 +459,16 @@ export function templateCallSite(
   const module = (manifest.metadata as { module?: string } | undefined)?.module;
 
   for (const slot of ["invoke", "provide"] as const) {
-    const target = dispatchTargetOf(manifest, slot);
-    if (!target) continue;
-    const definition = scope.resolveIn(target.kind, module);
-    // The entry is authoring data, so a named shape in its contract is still a
-    // `!ref`; it is read in the canonical form a registered resource carries.
-    const aliases = moduleAliasScope(manifest.metadata, ctx.aliases, ctx.aliasesByModule);
-    // The entry as the template creates it: in the defining module, its
-    // references read through the body's lookup — a contract the entry's kind
-    // derives from the entry names what the kernel's child context does.
-    const siblings = bodyEntryDeclarations(manifest, module);
-    const written = target.entry && withCanonicalBodySchemaIds(target.entry, module, aliases);
-    const entry = written && {
-      ...written,
-      metadata: { ...written.metadata, module },
-      inputType: withCanonicalRefSentinels(written.inputType, module, (alias, name) =>
-        aliases?.declaringModule(alias, name),
-      ),
-    };
-    const bodyScope = {
-      ...scope,
-      declarationsFor: (def: ResourceDefinition | undefined) =>
-        bodyDeclarationRequests(scope.declarationsFor(def), siblings, module),
-    };
+    const dispatched = dispatchedBodyEntry(manifest, slot, "inputType", ctx);
+    if (!dispatched) continue;
     return {
       origin: "template",
       path: "inputs",
       values,
-      invoke: resolvedReference(target.kind, target.name),
-      invokedManifest: entry,
-      invokedDefinition: definition,
-      contract: resolveContract("inputType", entry, definition, bodyScope),
+      invoke: resolvedReference(dispatched.kind, dispatched.name),
+      invokedManifest: dispatched.entry,
+      invokedDefinition: dispatched.definition,
+      contract: resolveContract("inputType", dispatched.entry, dispatched.definition, dispatched.scope),
     };
   }
 

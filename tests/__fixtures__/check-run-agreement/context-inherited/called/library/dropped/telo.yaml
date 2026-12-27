@@ -1,0 +1,35 @@
+# What it writes beneath a piece called for no request reads one: in the body of
+# a kind, inline or named, and in an instance it exports.
+kind: Telo.Library
+metadata: { name: DroppedLibrary, version: 1.0.0, description: Fixture library drawing a piece where no request reaches it. }
+imports: { Calls: ../../kinds }
+exports: { kinds: [Contract, Named, Inline], resources: [shown] }
+---
+kind: Telo.Definition
+metadata: { name: Contract, description: Draws a piece for no request. }
+extends: Calls.Piece
+schema: { type: object, additionalProperties: false }
+resources:
+  - { kind: Calls.Row, metadata: { name: root }, children: [{ kind: Calls.Quiet, child: { kind: Calls.Text, text: !cel "request == null ? 'nobody' : request.user" } }] }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Named, description: Draws a piece for no request it is told of. }
+extends: Calls.Piece
+schema: { type: object, additionalProperties: false }
+resources:
+  - { kind: Calls.Omitting, metadata: { name: root }, child: { kind: Calls.Text, text: !cel "request == null ? 'nobody' : request.user" } }
+invoke: !ref root
+---
+# Written in the body under no name, two bodies deep.
+kind: Telo.Definition
+metadata: { name: Inline, description: Draws a piece in a row for no request it is told of. }
+extends: Calls.Piece
+schema: { type: object, additionalProperties: false }
+resources:
+  - { kind: Calls.Card, metadata: { name: root }, child: { kind: Calls.Omitting, child: { kind: Calls.Text, text: !cel "request == null ? 'nobody' : request.user" } } }
+invoke: !ref root
+---
+kind: Calls.Quiet
+metadata: { name: shown }
+child: { kind: Calls.Text, text: !cel "request == null ? 'nobody' : request.user" }

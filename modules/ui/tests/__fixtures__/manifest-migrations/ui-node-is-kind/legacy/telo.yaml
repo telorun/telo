@@ -1,0 +1,161 @@
+# Every node, list column, menu item and aside action as they were written before they were kinds.
+# Kept in the old spelling: `../current` holds the same pages in the new one.
+kind: Telo.Library
+metadata:
+  name: Legacy
+  version: 1.0.0
+  description: Test fixture exporting pages written with nodes told apart by `type`.
+imports: { Ui: ../../../../../, Gauges: ../gauges }
+variables: { compact: { type: boolean } }
+exports: { resources: [legacyNodes, legacyPlacements, legacyMapped, legacyData] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Item }
+schema:
+  type: object
+  required: [name, at, zone]
+  properties:
+    name: { type: string, title: Name }
+    at: { type: string, format: date-time, title: At }
+    zone: { type: string, format: time-zone }
+---
+kind: Telo.JsonSchema
+metadata: { name: Items }
+schema: { type: object, required: [name, rows], properties: { name: { type: string }, rows: { type: array, items: { $ref: "telo://Self/Item" } } } }
+---
+kind: Ui.Query
+metadata: { name: items }
+model: !ref Items
+url: /api/items
+---
+kind: Ui.Mutation
+metadata: { name: save }
+inputModel: { kind: Telo.JsonSchema, schema: { type: object, properties: { id: { type: string } } } }
+url: /api/save
+---
+kind: Ui.View
+metadata: { name: summary }
+content: { type: text, text: Summary, style: strong }
+---
+kind: Ui.Navbar
+metadata: { name: bar }
+title: Bar
+navigation: { items: [] }
+end: [{ type: text, text: End }]
+---
+kind: Ui.Page
+metadata: { name: legacyNodes }
+path: /
+children:
+  - { type: text, text: Title, style: title }
+  - { type: badge, text: New, fill: true }
+  - { type: link, text: Docs, to: { kind: Ui.Navigate, href: /docs }, when: !cel "'x-role' in request.headers" }
+  - type: menu
+    text: More
+    items: [{ type: link, text: One, to: { kind: Ui.Navigate, href: /one } }, { type: link, text: Two, to: { kind: Ui.Navigate, href: /two }, when: false }]
+  - type: tabs
+    tabs: [{ text: First, children: [{ type: text, text: Inside }] }]
+  - { type: image, src: /logo.png, alt: Logo }
+  - { type: svg, markup: "<svg xmlns='http://www.w3.org/2000/svg'/>", alt: Mark }
+  - { type: button, action: { mutation: !ref save, label: Save, inputs: {} } }
+  - { type: bar, start: [{ type: text, text: Start }], end: [{ type: text, text: End }] }
+  - { type: box, children: [{ type: text, text: Boxed }] }
+  - { type: stack, children: [{ type: text, text: Stacked }] }
+  - { type: columns, children: [{ type: text, text: Left }, { type: text, text: Right }] }
+  - type: query
+    query: !ref items
+    content:
+      - { type: value, value: !cel "data.name", style: strong }
+      - { type: markdown, value: !cel "data.name" }
+      - type: list
+        rows: !cel "data.rows"
+        columns:
+          - { value: !cel "row.name", to: { kind: Ui.Navigate, href: { path: "/items/{name}", pathParams: { name: !cel "row.name" } } } }
+          - { type: value, header: Plain, value: !cel "row.name", visible: !cel "data.name != ''" }
+          - { type: time, value: !cel "row.at", relative: true, timeZone: !cel "row.zone", style: { by: !cel "row.name", cases: { x: muted } } }
+      - { type: time, value: !cel "data.rows[0].at" }
+  - type: composite
+    ref:
+      kind: Ui.SplitView
+      aside:
+        label: Aside
+        actions: [{ type: link, text: New, to: { kind: Ui.Navigate, href: /new }, button: { kind: Ui.TextButton } }]
+        content: { type: text, text: Aside }
+      content: { type: text, text: Content }
+  - { type: pane, ref: !ref bar }
+  - { type: composite, ref: { kind: Gauges.Gauge, label: Load } }
+  - !if { if: !cel "variables.compact", then: { type: composite, ref: !ref summary }, else: { type: composite, ref: { kind: Gauges.Gauge, label: Wide } } }
+  - { type: composite, ref: !if { if: !cel "variables.compact", then: { kind: Ui.View, content: { type: text, text: Narrow } }, else: { kind: Gauges.Gauge, label: Wide } } }
+---
+# Every combination of the keys a placed composite took; the last one is switched off.
+kind: Ui.Page
+metadata: { name: legacyPlacements }
+path: /placements
+query: { q: { type: string } }
+children:
+  - { type: composite, ref: !ref summary }
+  - { type: composite, ref: !ref summary, style: muted }
+  - { type: composite, ref: !ref summary, fill: true }
+  - { type: composite, ref: !ref summary, visible: !cel "query.q == 'x'" }
+  - { type: composite, ref: !ref summary, style: muted, fill: true }
+  - { type: composite, ref: !ref summary, style: muted, visible: !cel "query.q == 'x'" }
+  - { type: composite, ref: !ref summary, fill: true, visible: !cel "query.q == 'x'" }
+  - { type: composite, ref: !ref summary, style: muted, fill: true, visible: !cel "query.q == 'x'" }
+  - { type: composite, ref: !ref summary, style: muted, when: !cel "'x-role' in request.headers" }
+  - { type: composite, ref: !ref summary, style: muted, fill: true, visible: !cel "query.q == 'x'", when: false }
+---
+# Kinds configured by a mapping, its nodes reading `self` and, beneath a query, what the query answered.
+kind: Telo.Definition
+metadata: { name: Banner }
+extends: Ui.Stack
+schema: { type: object, additionalProperties: false, required: [title], properties: { title: { type: string } } }
+base:
+  children:
+    - { type: text, text: !cel "self.title", style: title }
+    - type: stack
+      children: [{ type: text, text: !interpolate "By ${{ self.title }}" }, !ref bar]
+---
+kind: Telo.Definition
+metadata: { name: Rows }
+extends: Ui.QueryView
+schema: { type: object, additionalProperties: false, required: [end], properties: { end: { type: string } } }
+base:
+  query: !ref items
+  content:
+    - { type: value, value: !cel "data.name" }
+    - type: list
+      rows: !cel "data.rows"
+      columns: [{ content: { type: value, value: !cel "row.name" } }]
+    - { type: text, text: !cel "self.end" }
+---
+kind: Ui.Page
+metadata: { name: legacyMapped }
+path: /mapped
+children: [{ kind: Self.Banner, title: One }, { kind: Self.Banner, title: Two }, { kind: Self.Rows, end: End }]
+---
+# A kind a later one replaced, named and written in place, under each key a placed composite took. The
+# last two are elements written as kinds, each of a kind with a migration of its own.
+kind: Ui.Data
+metadata: { name: loaded }
+model: !ref Items
+source: /api/items
+reloadOn: [focus]
+loading: { type: text, text: Loading }
+content: { type: value, value: !cel "data.name" }
+---
+kind: Ui.Page
+metadata: { name: legacyData }
+path: /data
+query: { q: { type: string } }
+children:
+  - { type: composite, ref: { kind: Ui.Data, model: !ref Items, source: /api/items, content: { type: value, value: !cel "data.name" } } }
+  - { type: composite, style: muted, ref: { kind: Ui.Data, model: !ref Items, source: /api/items, content: { type: value, value: !cel "data.name" } } }
+  - { type: composite, visible: !cel "query.q == 'x'", ref: { kind: Ui.Data, model: !ref Items, source: /api/items, content: { type: value, value: !cel "data.name" } } }
+  - { type: composite, when: !cel "'x-role' in request.headers", ref: { kind: Ui.Data, model: !ref Items, source: /api/items, content: { type: value, value: !cel "data.name" } } }
+  - { type: composite, when: !cel "'x-other' in request.headers", ref: { kind: Ui.Data, model: !ref Items, source: /api/items, content: { type: value, value: !cel "data.name" } } }
+  - { type: composite, fill: true, ref: { kind: Ui.Data, model: !ref Items, source: /api/items, content: { type: value, value: !cel "data.name" } } }
+  - { type: composite, ref: !ref loaded }
+  - { type: composite, style: muted, ref: !ref loaded }
+  - { type: composite, ref: !if { if: !cel "variables.compact", then: { kind: Ui.Data, model: !ref Items, source: /api/items, content: { type: value, value: !cel "data.name" } }, else: !ref loaded } }
+  - { kind: Ui.Data, model: !ref Items, source: /api/items, content: { type: value, value: !cel "data.name" } }
+  - { kind: Gauges.Gauge, label: Load }

@@ -49,40 +49,32 @@ metadata: { name: outside }
 path: /outside
 title: Outside
 children:
-  - type: composite
-    ref:
-      kind: Ui.Form
-      model: !ref Edit
-      onSubmit:
-        mutation: !ref saveRule
-        inputs: { group: !cel "form.group", threshold: !cel "data.threshold" }
-  - type: composite
-    ref:
-      kind: Ui.Form
-      model: !ref Edit
-      autosave:
-        mutation: !ref saveRule
-        inputs: { group: !cel "form.group", threshold: !cel "data.threshold" }
+  - kind: Ui.Form
+    model: !ref Edit
+    onSubmit:
+      mutation: !ref saveRule
+      inputs: { group: !cel "form.group", threshold: !cel "data.threshold" }
+  - kind: Ui.Form
+    model: !ref Edit
+    autosave:
+      mutation: !ref saveRule
+      inputs: { group: !cel "form.group", threshold: !cel "data.threshold" }
 ---
 kind: Ui.Page
 metadata: { name: inside }
 path: /inside
 title: Inside
 children:
-  - type: query
+  - kind: Ui.QueryView
     query: !ref ruleQuery
     content:
-      - type: composite
-        ref:
-          kind: Ui.Form
-          model: !ref Edit
-          onSubmit:
-            mutation: !ref saveRule
-            inputs: { group: !cel "form.group", threshold: !cel "form.group" }
-      - type: composite
-        ref:
-          kind: Ui.Form
-          model: !ref Edit
-          autosave:
-            mutation: !ref saveRule
-            inputs: { threshold: !cel "data.threshold" }
+      - kind: Ui.Form
+        model: !ref Edit
+        onSubmit:
+          mutation: !ref saveRule
+          inputs: { group: !cel "form.group", threshold: !cel "form.group" }
+      - kind: Ui.Form
+        model: !ref Edit
+        autosave:
+          mutation: !ref saveRule
+          inputs: { threshold: !cel "data.threshold" }

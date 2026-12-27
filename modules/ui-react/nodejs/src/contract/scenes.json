@@ -723,7 +723,7 @@
               "type": "list",
               "rowActionsDisplay": "auto",
               "rows": {"value":[]},
-              "columns": [{"header":{"message":["Task"],"lang":"en"},"value":{"expression":"row.text","chain":{"root":"row","path":["text"]}},"labels":[]}]
+              "columns": [{"header":{"message":["Task"],"lang":"en"},"content":{"type":"value","value":{"expression":"row.text","chain":{"root":"row","path":["text"]}},"labels":[]}}]
             }
           ]
         },
@@ -948,21 +948,17 @@
                       "heading": {"message":["Files"],"lang":"en"},
                       "rows": {"expression":"result.files","chain":{"root":"result","path":["files"]}},
                       "columns": [
-                        {"header":{"message":["File"],"lang":"en"},"value":{"expression":"row.name","chain":{"root":"row","path":["name"]}},"present":{"type":"string"}},
-                        {
-                          "header": {"message":["Download"],"lang":"en"},
-                          "value": {"expression":"row.url","chain":{"root":"row","path":["url"]}},
-                          "present": {"type":"string","format":"uri-reference"}
-                        },
-                        {"header":{"message":["Month"],"lang":"en"},"value":{"expression":"result.month","chain":{"root":"result","path":["month"]}},"present":{"type":"string"}},
-                        {"header":{"message":["Kind"],"lang":"en"},"value":{"value":"report"}}
+                        {"header":{"message":["File"],"lang":"en"},"content":{"type":"value","value":{"expression":"row.name","chain":{"root":"row","path":["name"]}},"present":{"type":"string"}}},
+                        {"header":{"message":["Download"],"lang":"en"},"content":{"type":"value","value":{"expression":"row.url","chain":{"root":"row","path":["url"]}},"present":{"type":"string","format":"uri-reference"}}},
+                        {"header":{"message":["Month"],"lang":"en"},"content":{"type":"value","value":{"expression":"result.month","chain":{"root":"result","path":["month"]}},"present":{"type":"string"}}},
+                        {"header":{"message":["Kind"],"lang":"en"},"content":{"type":"value","value":{"value":"report"}}}
                       ]
                     },
                     {
                       "type": "list",
                       "rowActionsDisplay": "auto",
                       "rows": {"expression":"result.totals","chain":{"root":"result","path":["totals"]}},
-                      "columns": [{"header":{"message":["Made"],"lang":"en"},"value":{"expression":"row.at","chain":{"root":"row","path":["at"]}},"present":{"type":"string","format":"date"}}]
+                      "columns": [{"header":{"message":["Made"],"lang":"en"},"content":{"type":"value","value":{"expression":"row.at","chain":{"root":"row","path":["at"]}},"present":{"type":"string","format":"date"}}}]
                     }
                   ]
                 },
@@ -1138,21 +1134,17 @@
                       "heading": {"message":["Files"],"lang":"en"},
                       "rows": {"expression":"result.files","chain":{"root":"result","path":["files"]}},
                       "columns": [
-                        {"header":{"message":["File"],"lang":"en"},"value":{"expression":"row.name","chain":{"root":"row","path":["name"]}},"present":{"type":"string"}},
-                        {
-                          "header": {"message":["Download"],"lang":"en"},
-                          "value": {"expression":"row.url","chain":{"root":"row","path":["url"]}},
-                          "present": {"type":"string","format":"uri-reference"}
-                        },
-                        {"header":{"message":["Month"],"lang":"en"},"value":{"expression":"result.month","chain":{"root":"result","path":["month"]}},"present":{"type":"string"}},
-                        {"header":{"message":["Kind"],"lang":"en"},"value":{"value":"report"}}
+                        {"header":{"message":["File"],"lang":"en"},"content":{"type":"value","value":{"expression":"row.name","chain":{"root":"row","path":["name"]}},"present":{"type":"string"}}},
+                        {"header":{"message":["Download"],"lang":"en"},"content":{"type":"value","value":{"expression":"row.url","chain":{"root":"row","path":["url"]}},"present":{"type":"string","format":"uri-reference"}}},
+                        {"header":{"message":["Month"],"lang":"en"},"content":{"type":"value","value":{"expression":"result.month","chain":{"root":"result","path":["month"]}},"present":{"type":"string"}}},
+                        {"header":{"message":["Kind"],"lang":"en"},"content":{"type":"value","value":{"value":"report"}}}
                       ]
                     },
                     {
                       "type": "list",
                       "rowActionsDisplay": "auto",
                       "rows": {"expression":"result.totals","chain":{"root":"result","path":["totals"]}},
-                      "columns": [{"header":{"message":["Made"],"lang":"en"},"value":{"expression":"row.at","chain":{"root":"row","path":["at"]}},"present":{"type":"string","format":"date"}}]
+                      "columns": [{"header":{"message":["Made"],"lang":"en"},"content":{"type":"value","value":{"expression":"row.at","chain":{"root":"row","path":["at"]}},"present":{"type":"string","format":"date"}}}]
                     }
                   ]
                 },
@@ -1329,7 +1321,7 @@
                     "rowActionsDisplay": "auto",
                     "heading": {"message":["Files"],"lang":"en"},
                     "rows": {"expression":"data.files","chain":{"root":"data","path":["files"]}},
-                    "columns": [{"header":{"message":["Name"],"lang":"en"},"value":{"expression":"row.name","chain":{"root":"row","path":["name"]}},"present":{"type":"string"}}],
+                    "columns": [{"header":{"message":["Name"],"lang":"en"},"content":{"type":"value","value":{"expression":"row.name","chain":{"root":"row","path":["name"]}},"present":{"type":"string"}}}],
                     "visible": {"expression":"data.authorized","chain":{"expression":"data.authorized","chain":{"root":"data","path":["authorized"]}}}
                   },
                   {
@@ -1412,21 +1404,17 @@
                       "heading": {"message":["Files"],"lang":"en"},
                       "rows": {"expression":"result.files","chain":{"root":"result","path":["files"]}},
                       "columns": [
-                        {"header":{"message":["File"],"lang":"en"},"value":{"expression":"row.name","chain":{"root":"row","path":["name"]}},"present":{"type":"string"}},
-                        {
-                          "header": {"message":["Download"],"lang":"en"},
-                          "value": {"expression":"row.url","chain":{"root":"row","path":["url"]}},
-                          "present": {"type":"string","format":"uri-reference"}
-                        },
-                        {"header":{"message":["Month"],"lang":"en"},"value":{"expression":"result.month","chain":{"root":"result","path":["month"]}},"present":{"type":"string"}},
-                        {"header":{"message":["Kind"],"lang":"en"},"value":{"value":"report"}}
+                        {"header":{"message":["File"],"lang":"en"},"content":{"type":"value","value":{"expression":"row.name","chain":{"root":"row","path":["name"]}},"present":{"type":"string"}}},
+                        {"header":{"message":["Download"],"lang":"en"},"content":{"type":"value","value":{"expression":"row.url","chain":{"root":"row","path":["url"]}},"present":{"type":"string","format":"uri-reference"}}},
+                        {"header":{"message":["Month"],"lang":"en"},"content":{"type":"value","value":{"expression":"result.month","chain":{"root":"result","path":["month"]}},"present":{"type":"string"}}},
+                        {"header":{"message":["Kind"],"lang":"en"},"content":{"type":"value","value":{"value":"report"}}}
                       ]
                     },
                     {
                       "type": "list",
                       "rowActionsDisplay": "auto",
                       "rows": {"expression":"result.totals","chain":{"root":"result","path":["totals"]}},
-                      "columns": [{"header":{"message":["Made"],"lang":"en"},"value":{"expression":"row.at","chain":{"root":"row","path":["at"]}},"present":{"type":"string","format":"date"}}]
+                      "columns": [{"header":{"message":["Made"],"lang":"en"},"content":{"type":"value","value":{"expression":"row.at","chain":{"root":"row","path":["at"]}},"present":{"type":"string","format":"date"}}}]
                     }
                   ]
                 },
@@ -2448,7 +2436,7 @@
                     "rowActionsDisplay": "auto",
                     "heading": {"message":["Files"],"lang":"en"},
                     "rows": {"expression":"data.files","chain":{"root":"data","path":["files"]}},
-                    "columns": [{"header":{"message":["Name"],"lang":"en"},"value":{"expression":"row.name","chain":{"root":"row","path":["name"]}},"present":{"type":"string"}}],
+                    "columns": [{"header":{"message":["Name"],"lang":"en"},"content":{"type":"value","value":{"expression":"row.name","chain":{"root":"row","path":["name"]}},"present":{"type":"string"}}}],
                     "visible": {"expression":"data.authorized","chain":{"expression":"data.authorized","chain":{"root":"data","path":["authorized"]}}}
                   },
                   {
@@ -4816,7 +4804,7 @@
             {"type":"menu","text":{"message":["Language"],"lang":"en"},"items":[{"type":"link","text":{"message":["English"],"lang":"en"},"to":{"type":"navigate","href":{"path":{"value":"/?lang=en"},"pathParams":{},"queryParams":{}}},"button":null,"fill":false}],"fill":true},
             {"type":"tabs","tabs":[{"key":"summary","text":{"message":["Summary"],"lang":"en"},"children":[{"type":"text","text":{"message":["Summary text"],"lang":"en"},"fill":true}]}],"fill":true},
             {"type":"bar","start":[{"type":"text","text":{"message":["Start"],"lang":"en"},"fill":false}],"center":[],"end":[{"type":"badge","text":{"message":["End"],"lang":"en"},"fill":false}],"fill":true},
-            {"type":"query","query":{"id":"account","schema":{"type":"object","required":["authorized"],"properties":{"authorized":{"type":"boolean"},"email":{"type":"string"},"files":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"url":{"type":"string","format":"uri-reference"}}}}}},"method":"GET","url":{"path":{"value":"/api/account"},"pathParams":{},"queryParams":{}},"input":null,"query":{},"reloadOn":[],"form":null},"content":[{"type":"stack","press":null,"fill":true,"children":[{"type":"value","value":{"expression":"data.email","chain":{"root":"data","path":["email"]}},"present":{"type":"string"},"fill":true},{"type":"list","rowActionsDisplay":"auto","heading":{"message":["Files"],"lang":"en"},"rows":{"expression":"data.files","chain":{"root":"data","path":["files"]}},"columns":[{"header":{"message":["Name"],"lang":"en"},"value":{"expression":"row.name","chain":{"root":"row","path":["name"]}},"present":{"type":"string"}}],"fill":true}]}],"loading":[{"type":"text","text":{"message":["Loading…"],"lang":"en"},"style":"muted"}],"failure":[{"type":"stack","press":null,"style":"danger","children":[{"type":"value","value":{"expression":"error.code","chain":{"root":"error","path":["code"]}},"present":{"type":"string"},"style":"strong"},{"type":"value","value":{"expression":"error.message","chain":{"root":"error","path":["message"]}},"present":{"type":"string"}}]}],"fill":true},
+            {"type":"query","query":{"id":"account","schema":{"type":"object","required":["authorized"],"properties":{"authorized":{"type":"boolean"},"email":{"type":"string"},"files":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"url":{"type":"string","format":"uri-reference"}}}}}},"method":"GET","url":{"path":{"value":"/api/account"},"pathParams":{},"queryParams":{}},"input":null,"query":{},"reloadOn":[],"form":null},"content":[{"type":"stack","press":null,"fill":true,"children":[{"type":"value","value":{"expression":"data.email","chain":{"root":"data","path":["email"]}},"present":{"type":"string"},"fill":true},{"type":"list","rowActionsDisplay":"auto","heading":{"message":["Files"],"lang":"en"},"rows":{"expression":"data.files","chain":{"root":"data","path":["files"]}},"columns":[{"header":{"message":["Name"],"lang":"en"},"content":{"type":"value","value":{"expression":"row.name","chain":{"root":"row","path":["name"]}},"present":{"type":"string"}}}],"fill":true}]}],"loading":[{"type":"text","text":{"message":["Loading…"],"lang":"en"},"style":"muted"}],"failure":[{"type":"stack","press":null,"style":"danger","children":[{"type":"value","value":{"expression":"error.code","chain":{"root":"error","path":["code"]}},"present":{"type":"string"},"style":"strong"},{"type":"value","value":{"expression":"error.message","chain":{"root":"error","path":["message"]}},"present":{"type":"string"}}]}],"fill":true},
             {"type":"filters","basePath":"/api/todos","fields":[{"type":"value","property":"text","operator":"contains","label":{"message":["Task"],"lang":"en"},"schema":{"type":"string","title":"Task","minLength":2},"pinned":false,"control":"auto","values":"all"},{"type":"value","property":"isDone","operator":"eq","label":{"message":["Done"],"lang":"en"},"schema":{"type":"boolean","title":"Done"},"pinned":false,"control":"auto","values":"all"},{"type":"value","property":"status","operator":"in","label":{"message":["Status"],"lang":"en"},"schema":{"title":"Status","enum":["open","blocked","done"]},"pinned":false,"control":"auto","values":"all"},{"type":"value","property":"priority","operator":"gte","label":{"message":["Priority"],"lang":"en"},"schema":{"type":"integer","title":"Priority","minimum":1,"maximum":5},"pinned":false,"control":"auto","values":"all"},{"type":"value","property":"dueOn","operator":"gte","label":{"message":["Due"],"lang":"en"},"schema":{"type":"string","title":"Due","format":"date"},"pinned":false,"control":"auto","values":"all"},{"type":"value","property":"dueOn","operator":"lte","label":{"message":["Due"],"lang":"en"},"schema":{"type":"string","title":"Due","format":"date"},"pinned":false,"control":"auto","values":"all"}],"content":{"type":"text","text":{"message":["Filtered"],"lang":"en"},"fill":true},"show":"all","placement":{"type":"above"},"controls":"direct","apply":"commit","summary":"none","state":{"address":false,"store":{"type":"memory"},"fields":["id","text","isDone","priority","status","dueOn","notes"]},"presets":[],"fill":true},
             {"type":"listing","press":{"to":{"type":"openPage","href":{"path":{"value":"/scene-edit-24-0"},"pathParams":{},"queryParams":{}},"surface":{"type":"dialog","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}},"keepsSurface":false},"label":{"set":"Ui.Translations","key":"edit"}},"schema":{"type":"object","required":["text"],"properties":{"id":{"type":"integer"},"text":{"type":"string","title":"Task","minLength":2},"isDone":{"type":"boolean","title":"Done"},"priority":{"type":"integer","title":"Priority","minimum":1,"maximum":5},"status":{"title":"Status","enum":["open","blocked","done"]},"dueOn":{"type":"string","title":"Due","format":"date"},"notes":{"type":"string","title":"Notes","contentMediaType":"text/plain"}}},"basePath":"/api/empty","key":"id","query":{},"pageSize":2,"paging":"pages","sort":{"sortable":["text","priority","dueOn"],"initial":null},"show":{"count":true},"rowStyle":{"by":{"expression":"row.isDone","chain":{"root":"row","path":["isDone"]}},"cases":{"true":"muted"}},"create":{"to":{"type":"openPage","href":{"path":{"value":"/scene-create-24-0"},"pathParams":{},"queryParams":{}},"surface":{"type":"dialog","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}},"keepsSurface":false},"label":{"set":"Ui.Translations","key":"create"}},"edit":{"to":{"type":"openPage","href":{"path":{"value":"/scene-edit-24-0"},"pathParams":{},"queryParams":{}},"surface":{"type":"dialog","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}},"keepsSurface":false},"label":{"set":"Ui.Translations","key":"edit"}},"delete":{"onSuccess":[],"onFailure":[]},"rowActionsDisplay":"auto","rowActions":[],"relations":{},"empty":{"type":"text","text":{"set":"Ui.Translations","key":"noRows"}},"layout":{"type":"table","columns":[{"header":{"message":["Task"],"lang":"en"},"value":{"expression":"row.text","chain":{"root":"row","path":["text"]}},"sort":"text","present":{"type":"string"},"labels":[]},{"header":{"message":["Priority"],"lang":"en"},"value":{"expression":"row.priority","chain":{"root":"row","path":["priority"]}},"sort":"priority","present":{"type":"integer"},"style":{"by":{"expression":"row.priority","chain":{"root":"row","path":["priority"]}},"cases":{"1":"danger"},"default":"strong"},"labels":[]},{"header":{"message":["Due"],"lang":"en"},"value":{"expression":"row.dueOn","chain":{"root":"row","path":["dueOn"]}},"sort":"dueOn","present":{"type":"string","format":"date"},"labels":[]},{"header":{"message":["State"],"lang":"en"},"cell":{"type":"component","module":{"digest":"cc","name":"components.js"},"export":"StatusPill","abi":"ui_react-1","external":["react"],"stylesheets":[{"digest":"cc","name":"components.css"}],"props":{"done":{"expression":"row.isDone","chain":{"root":"row","path":["isDone"]}}}},"labels":[]}],"reads":{}},"fill":true,"form":null},
             {"type":"form","schema":{"type":"object","required":["text"],"properties":{"id":{"type":"integer"},"text":{"type":"string","title":"Task","minLength":2},"isDone":{"type":"boolean","title":"Done"},"priority":{"type":"integer","title":"Priority","minimum":1,"maximum":5},"status":{"title":"Status","enum":["open","blocked","done"]},"dueOn":{"type":"string","title":"Due","format":"date"},"notes":{"type":"string","title":"Notes","contentMediaType":"text/plain"}}},"record":{"basePath":"/api/todos","key":null,"answer":{"type":"object","required":["text"],"properties":{"id":{"type":"integer"},"text":{"type":"string","title":"Task","minLength":2},"isDone":{"type":"boolean","title":"Done"},"priority":{"type":"integer","title":"Priority","minimum":1,"maximum":5},"status":{"title":"Status","enum":["open","blocked","done"]},"dueOn":{"type":"string","title":"Due","format":"date"},"notes":{"type":"string","title":"Notes","contentMediaType":"text/plain"}}}},"initialValues":null,"unsaved":"confirm","afterSubmit":"close","fields":[{"type":"input","property":"text","label":{"message":["Task"],"lang":"en"},"control":"auto"},{"type":"input","property":"isDone","label":{"message":["Done"],"lang":"en"},"control":"auto"},{"type":"input","property":"priority","label":{"message":["Priority"],"lang":"en"},"control":"auto"},{"type":"input","property":"status","label":{"message":["Status"],"lang":"en"},"control":"auto"},{"type":"input","property":"dueOn","label":{"message":["Due"],"lang":"en"},"control":"auto"},{"type":"input","property":"notes","label":{"message":["Notes"],"lang":"en"},"control":"auto"}],"groups":[],"state":{"address":false,"store":{"type":"memory"},"fields":["text","isDone","priority","status","dueOn","notes"]},"fill":true,"id":"scene-form-43","onSubmit":null,"autosave":null,"onSuccess":[],"onFailure":[],"clearAnswerOn":[]},
@@ -4867,21 +4855,17 @@
                       "heading": {"message":["Files"],"lang":"en"},
                       "rows": {"expression":"result.files","chain":{"root":"result","path":["files"]}},
                       "columns": [
-                        {"header":{"message":["File"],"lang":"en"},"value":{"expression":"row.name","chain":{"root":"row","path":["name"]}},"present":{"type":"string"}},
-                        {
-                          "header": {"message":["Download"],"lang":"en"},
-                          "value": {"expression":"row.url","chain":{"root":"row","path":["url"]}},
-                          "present": {"type":"string","format":"uri-reference"}
-                        },
-                        {"header":{"message":["Month"],"lang":"en"},"value":{"expression":"result.month","chain":{"root":"result","path":["month"]}},"present":{"type":"string"}},
-                        {"header":{"message":["Kind"],"lang":"en"},"value":{"value":"report"}}
+                        {"header":{"message":["File"],"lang":"en"},"content":{"type":"value","value":{"expression":"row.name","chain":{"root":"row","path":["name"]}},"present":{"type":"string"}}},
+                        {"header":{"message":["Download"],"lang":"en"},"content":{"type":"value","value":{"expression":"row.url","chain":{"root":"row","path":["url"]}},"present":{"type":"string","format":"uri-reference"}}},
+                        {"header":{"message":["Month"],"lang":"en"},"content":{"type":"value","value":{"expression":"result.month","chain":{"root":"result","path":["month"]}},"present":{"type":"string"}}},
+                        {"header":{"message":["Kind"],"lang":"en"},"content":{"type":"value","value":{"value":"report"}}}
                       ]
                     },
                     {
                       "type": "list",
                       "rowActionsDisplay": "auto",
                       "rows": {"expression":"result.totals","chain":{"root":"result","path":["totals"]}},
-                      "columns": [{"header":{"message":["Made"],"lang":"en"},"value":{"expression":"row.at","chain":{"root":"row","path":["at"]}},"present":{"type":"string","format":"date"}}]
+                      "columns": [{"header":{"message":["Made"],"lang":"en"},"content":{"type":"value","value":{"expression":"row.at","chain":{"root":"row","path":["at"]}},"present":{"type":"string","format":"date"}}}]
                     }
                   ]
                 },
@@ -5023,7 +5007,7 @@
               },
               "button": {"type":"text","size":"md"}
             },
-            {"type":"list","rowActionsDisplay":"auto","rows":{"value":[{"op":"added","text":"- two files","at":"2026-11-05T16:20:00Z"},{"op":"context","text":"## S1 Split","at":"2026-11-01T10:00:00Z"}]},"rowStyle":{"by":{"expression":"row.op","chain":{"root":"row","path":["op"]}},"cases":{"added":"success","removed":"danger"}},"columns":[{"header":{"message":["Line"],"lang":"en"},"value":{"expression":"row.text","chain":{"root":"row","path":["text"]}},"labels":[],"present":{"type":"string"},"style":{"by":{"expression":"row.op","chain":{"root":"row","path":["op"]}},"cases":{"context":"muted"}}},{"type":"time","header":{"message":["When"],"lang":"en"},"value":{"expression":"row.at","chain":{"root":"row","path":["at"]}},"relative":true,"present":{"type":"string","format":"date-time"}}]}
+            {"type":"list","rowActionsDisplay":"auto","rows":{"value":[{"op":"added","text":"- two files","at":"2026-11-05T16:20:00Z"},{"op":"context","text":"## S1 Split","at":"2026-11-01T10:00:00Z"}]},"rowStyle":{"by":{"expression":"row.op","chain":{"root":"row","path":["op"]}},"cases":{"added":"success","removed":"danger"}},"columns":[{"header":{"message":["Line"],"lang":"en"},"content":{"type":"value","value":{"expression":"row.text","chain":{"root":"row","path":["text"]}},"present":{"type":"string"},"labels":[]},"style":{"by":{"expression":"row.op","chain":{"root":"row","path":["op"]}},"cases":{"context":"muted"}}},{"header":{"message":["When"],"lang":"en"},"content":{"type":"time","value":{"expression":"row.at","chain":{"root":"row","path":["at"]}},"present":{"type":"string","format":"date-time"},"relative":true}}]}
           ]
         }
       },

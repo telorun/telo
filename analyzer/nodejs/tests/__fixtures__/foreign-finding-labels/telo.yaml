@@ -1,0 +1,13 @@
+# A library's exported view, whose own content is inline, placed in a stack
+# written inline.
+kind: Telo.Application
+metadata: { name: ForeignFindingLabels }
+imports: { Acme: ./kinds, Views: ./views }
+---
+kind: Acme.Screen
+metadata: { name: imports }
+body:
+  kind: Acme.Stack
+  children:
+    - { kind: Acme.Value, value: !cel "data.name" }
+    - !ref Views.shared

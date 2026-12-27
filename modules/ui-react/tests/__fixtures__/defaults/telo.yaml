@@ -43,7 +43,7 @@ metadata: { name: detail }
 path: /detail
 title: Detail
 children:
-  - { type: text, text: Detail }
+  - { kind: Ui.Text, text: Detail }
 ---
 # Every element of a kind that takes defaults, each writing none of them.
 kind: Ui.Page
@@ -51,38 +51,30 @@ metadata: { name: board }
 path: /
 title: Board
 children:
-  - type: button
+  - kind: Ui.Button
     action: { mutation: !ref refresh, inputs: {}, label: Refresh }
-  - { type: badge, text: New }
-  - { type: time, value: !cel "'2026-01-02T03:04:05Z'" }
-  - { type: link, text: Open, to: { kind: Ui.OpenPage, page: !ref detail } }
-  - { type: link, text: Open dialog, to: { kind: Ui.OpenPage, page: !ref detail, surface: { kind: Ui.Dialog } } }
-  - { type: link, text: Open drawer, to: { kind: Ui.OpenPage, page: !ref detail, surface: { kind: Ui.Drawer } } }
-  - { type: link, text: Open panel, to: { kind: Ui.OpenPage, page: !ref detail, surface: { kind: Ui.Panel } } }
-  - { type: link, text: Open popover, to: { kind: Ui.OpenPage, page: !ref detail, surface: { kind: Ui.Popover } } }
-  - type: composite
-    ref:
-      kind: Ui.Listing
-      model: !ref Todo
-      layout: { kind: Ui.ListLayout }
-      source: !ref todoSource
-  - type: composite
-    ref:
-      kind: Ui.Listing
-      model: !ref Todo
-      layout: { kind: Ui.CardLayout }
-      show: { count: false }
-      source: !ref todoSource
-  - type: composite
-    ref:
-      kind: Ui.Form
-      model: !ref Todo
-      fields: [id, text]
-  - type: composite
-    ref:
-      kind: Ui.SplitView
-      aside: { label: Aside, content: { type: text, text: Aside } }
-      content: { type: text, text: Content }
+  - { kind: Ui.Badge, text: New }
+  - { kind: Ui.Time, value: !cel "'2026-01-02T03:04:05Z'" }
+  - { kind: Ui.Link, text: Open, to: { kind: Ui.OpenPage, page: !ref detail } }
+  - { kind: Ui.Link, text: Open dialog, to: { kind: Ui.OpenPage, page: !ref detail, surface: { kind: Ui.Dialog } } }
+  - { kind: Ui.Link, text: Open drawer, to: { kind: Ui.OpenPage, page: !ref detail, surface: { kind: Ui.Drawer } } }
+  - { kind: Ui.Link, text: Open panel, to: { kind: Ui.OpenPage, page: !ref detail, surface: { kind: Ui.Panel } } }
+  - { kind: Ui.Link, text: Open popover, to: { kind: Ui.OpenPage, page: !ref detail, surface: { kind: Ui.Popover } } }
+  - kind: Ui.Listing
+    model: !ref Todo
+    layout: { kind: Ui.ListLayout }
+    source: !ref todoSource
+  - kind: Ui.Listing
+    model: !ref Todo
+    layout: { kind: Ui.CardLayout }
+    show: { count: false }
+    source: !ref todoSource
+  - kind: Ui.Form
+    model: !ref Todo
+    fields: [id, text]
+  - kind: Ui.SplitView
+    aside: { label: Aside, content: { kind: Ui.Text, text: Aside } }
+    content: { kind: Ui.Text, text: Content }
 ---
 # One element of each kind the application's elements entries reach beyond the board's, each writing none of them, and a badge writing its own.
 kind: Ui.Page
@@ -90,39 +82,31 @@ metadata: { name: extras }
 path: /extras
 title: Extras
 children:
-  - type: menu
+  - kind: Ui.Menu
     text: Menu
-    items: [{ type: link, text: Detail, to: { kind: Ui.OpenPage, page: !ref detail } }]
-  - type: tabs
-    tabs: [{ text: One, children: [{ type: text, text: One }] }]
-  - { type: markdown, value: !cel "'**bold**'" }
-  - type: list
+    items: [{ text: Detail, to: { kind: Ui.OpenPage, page: !ref detail } }]
+  - kind: Ui.Tabs
+    tabs: [{ text: One, children: [{ kind: Ui.Text, text: One }] }]
+  - { kind: Ui.Markdown, value: !cel "'**bold**'" }
+  - kind: Ui.List
     rows: !cel "[{'name': 'a'}]"
-    columns: [{ value: !cel "row.name" }]
-  - type: composite
-    ref:
-      kind: Ui.Filters
-      content:
-        type: composite
-        ref:
-          kind: Ui.Listing
-          model: !ref Todo
-          layout: { kind: Ui.ListLayout }
-          source: !ref todoSource
+    columns: [{ content: { kind: Ui.Value, value: !cel "row.name" } }]
+  - kind: Ui.Filters
+    content:
+      kind: Ui.Listing
+      model: !ref Todo
+      layout: { kind: Ui.ListLayout }
       source: !ref todoSource
-  - type: composite
-    ref:
-      kind: Ui.Chat
-      source:
-        kind: Ui.ConversationSource
-        basePath: /api/chat
-        conversation: { kind: Fixture.Endpoint, operations: [cancel] }
-  - type: pane
-    ref:
-      kind: Ui.Navbar
-      title: Extras
-      navigation: { items: [{ type: page, page: !ref detail }] }
-  - type: button
+    source: !ref todoSource
+  - kind: Ui.Chat
+    source:
+      kind: Ui.ConversationSource
+      basePath: /api/chat
+      conversation: { kind: Fixture.Endpoint, operations: [cancel] }
+  - kind: Ui.Navbar
+    title: Extras
+    navigation: { items: [{ kind: Ui.NavigationPage, page: !ref detail }] }
+  - kind: Ui.Button
     action:
       mutation: !ref refresh
       inputs: {}
@@ -130,7 +114,7 @@ children:
       prompt:
         kind: Ui.Prompt
         model: { kind: Telo.JsonSchema, schema: { type: object, properties: { note: { type: string, title: Note } } } }
-  - { type: badge, text: Own, size: sm }
+  - { kind: Ui.Badge, text: Own, size: sm }
 ---
 # The same listing twice, the second writing `show.count: false`.
 kind: Ui.Page
@@ -138,19 +122,15 @@ metadata: { name: counted }
 path: /counted
 title: Counted
 children:
-  - type: composite
-    ref:
-      kind: Ui.Listing
-      model: !ref Todo
-      layout: { kind: Ui.ListLayout }
-      source: !ref todoSource
-  - type: composite
-    ref:
-      kind: Ui.Listing
-      model: !ref Todo
-      layout: { kind: Ui.ListLayout }
-      show: { count: false }
-      source: !ref todoSource
+  - kind: Ui.Listing
+    model: !ref Todo
+    layout: { kind: Ui.ListLayout }
+    source: !ref todoSource
+  - kind: Ui.Listing
+    model: !ref Todo
+    layout: { kind: Ui.ListLayout }
+    show: { count: false }
+    source: !ref todoSource
 ---
 kind: Ui.Page
 metadata: { name: narrow }
@@ -158,11 +138,11 @@ path: /narrow
 title: Narrow
 width: contained
 children:
-  - { type: text, text: Narrow }
+  - { kind: Ui.Text, text: Narrow }
 ---
 kind: Ui.PageLayout
 metadata: { name: chrome }
-aside: { label: Shortcuts, content: { type: text, text: Shortcuts } }
+aside: { label: Shortcuts, content: { kind: Ui.Text, text: Shortcuts } }
 ---
 kind: UiReact.App
 metadata: { name: plain }

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::Value;
-use telo_analyzer::library_migrations::declaration::read_migration_match;
+use telo_analyzer::library_migrations::declaration::{read_library_migrations, read_migration_match};
 use telo_analyzer::library_migrations::migration_match_holds;
 use telo_analyzer::{
     load_graph, parse_loaded_file, unapplied_library_migrations, LoadError, ManifestLoader, ManifestSource,
@@ -51,6 +51,26 @@ fn the_matcher_answers_every_vector() {
         let r#match = read_migration_match(&vector["match"]).unwrap_or_else(|| panic!("{id}: the match does not read"));
         assert_eq!(migration_match_holds(&r#match, &value), vector["holds"].as_bool().expect("holds"), "{id}");
     }
+}
+
+#[test]
+fn a_move_to_the_whole_node_is_read_alone_and_no_rule_combining_it_is() {
+    let path = conformance().join("checks/whole-node-refused/telo.yaml");
+    let file = parse_loaded_file("telo.yaml", "telo.yaml", &std::fs::read_to_string(path).expect("telo.yaml"));
+    let module = file.manifests.first().cloned().flatten().expect("module document");
+    let read: Vec<(String, usize)> =
+        read_library_migrations(&module).into_iter().map(|m| (m.code, m.rules.len())).collect();
+    assert_eq!(
+        read,
+        [
+            ("FRAME_WRAPPER_DROPPED", 1),
+            ("FRAME_WITH_SET", 0),
+            ("FRAME_WITH_COPY", 0),
+            ("FRAME_WITH_TWO_MOVES", 0),
+            ("FRAME_COPIED_WHOLE", 0),
+        ]
+        .map(|(code, rules)| (code.to_string(), rules))
+    );
 }
 
 #[test]

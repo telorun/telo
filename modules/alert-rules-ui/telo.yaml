@@ -11,7 +11,7 @@ metadata:
     disable buttons, version history, a preview of what a rule would have fired over a
     past range, and forms to edit or add one rule at a time. Groups declared in a
     manifest are read-only.
-requires: { telo: ">=0.150.0" }
+requires: { telo: ">=unreleased" }
 imports: { AlertRules: ../alert-rules, Ui: ../ui, Http: ../http-server, DataModel: ../data-model }
 exports: { kinds: [Api, Admin] }
 ---
@@ -675,10 +675,10 @@ resources:
     model: !ref KeyRow
     value: !path "row.key"
     label: !cel "row.key"
-    source:
-      kind: Ui.CollectionSource
-      basePath: !cel "self.basePath + '/record-targets'"
+    endpoint:
+      kind: Ui.CollectionEndpoint
       collection: { kind: DataModel.Collection, model: !ref KeyRow, key: key, query: { filters: [{ property: key, operator: in }], sort: [] } }
+      basePath: !cel "self.basePath + '/record-targets'"
   # One rule editor per ruler source, editing the rule `ruleChoice` names:
   # the rule's own fields, and its `inputs` as one record over the source's
   # arguments.
@@ -804,10 +804,10 @@ resources:
           model: !ref KeyRow
           value: !path "row.key"
           label: !cel "row.key"
-          source:
-            kind: Ui.CollectionSource
-            basePath: !cel "self.basePath + '/sources'"
+          endpoint:
+            kind: Ui.CollectionEndpoint
             collection: { kind: DataModel.Collection, model: !ref KeyRow, key: key, query: { filters: [{ property: key, operator: in }], sort: [] } }
+            basePath: !cel "self.basePath + '/sources'"
   - kind: Ui.Form
     metadata: { name: ruleChoice }
     model: !ref RuleChoice
@@ -819,42 +819,42 @@ resources:
   - kind: Ui.View
     metadata: { name: view }
     content:
-      type: stack
+      kind: Ui.Stack
       children:
-        - type: query
+        - kind: Ui.QueryView
           query:
             kind: Ui.Query
             model: !ref GroupsAnswer
             url: !cel "self.basePath + '/groups'"
           content:
-            - type: list
+            - kind: Ui.List
               heading: Rule groups
               rows: !cel "data.groups"
               columns:
-                - { header: Group, value: !cel "row.name" }
-                - { header: Version, value: !cel "row.version != null ? string(row.version) : 'declared, read-only'" }
-                - { header: Interval, value: !cel "row.interval" }
-                - { header: Rules, value: !cel "string(row.rules)" }
-                - { header: Health, value: !cel "row.health" }
-                - { type: time, header: Last evaluated, value: !cel "row.lastEvaluatedAt" }
-        - type: query
+                - { header: Group, content: { kind: Ui.Value, value: !cel "row.name" } }
+                - { header: Version, content: { kind: Ui.Value, value: !cel "row.version != null ? string(row.version) : 'declared, read-only'" } }
+                - { header: Interval, content: { kind: Ui.Value, value: !cel "row.interval" } }
+                - { header: Rules, content: { kind: Ui.Value, value: !cel "string(row.rules)" } }
+                - { header: Health, content: { kind: Ui.Value, value: !cel "row.health" } }
+                - { header: Last evaluated, content: { kind: Ui.Time, value: !cel "row.lastEvaluatedAt" } }
+        - kind: Ui.QueryView
           query:
             kind: Ui.Query
             model: !ref RulesAnswer
             url: !cel "self.basePath + '/rules'"
           content:
-            - type: list
+            - kind: Ui.List
               heading: Rules
               rows: !cel "data.rules"
               columns:
-                - { header: Group, value: !cel "row.group" }
-                - { header: Rule, value: !cel "row.rule" }
-                - { header: Enabled, value: !cel "row.enabled ? 'yes' : 'no'" }
-                - { header: Health, value: !cel "row.health" }
-                - { header: Last error, value: !cel "row.lastError" }
-                - { header: Pending, value: !cel "string(row.pending)" }
-                - { header: Firing, value: !cel "string(row.firing)" }
-                - { type: time, header: Last evaluated, value: !cel "row.lastEvaluatedAt" }
+                - { header: Group, content: { kind: Ui.Value, value: !cel "row.group" } }
+                - { header: Rule, content: { kind: Ui.Value, value: !cel "row.rule" } }
+                - { header: Enabled, content: { kind: Ui.Value, value: !cel "row.enabled ? 'yes' : 'no'" } }
+                - { header: Health, content: { kind: Ui.Value, value: !cel "row.health" } }
+                - { header: Last error, content: { kind: Ui.Value, value: !cel "row.lastError" } }
+                - { header: Pending, content: { kind: Ui.Value, value: !cel "string(row.pending)" } }
+                - { header: Firing, content: { kind: Ui.Value, value: !cel "string(row.firing)" } }
+                - { header: Last evaluated, content: { kind: Ui.Time, value: !cel "row.lastEvaluatedAt" } }
               rowActions:
                 - mutation:
                     kind: Ui.Mutation
@@ -878,8 +878,8 @@ resources:
                   enabled:
                     - { condition: !cel "!row.declared", message: Declared in a manifest; change it there. }
                     - { condition: !cel "row.enabled", message: Already disabled. }
-        - { type: composite, ref: !ref ruleChoice }
-        - type: query
+        - !ref ruleChoice
+        - kind: Ui.QueryView
           query:
             kind: Ui.Query
             form: !ref ruleChoice
@@ -888,17 +888,17 @@ resources:
               path: !cel "self.basePath + '/versions'"
               queryParams: { group: !cel "form.group", rule: !cel "form.rule" }
           content:
-            - type: list
+            - kind: Ui.List
               heading: Versions
               rows: !cel "data.versions"
               columns:
-                - { header: Version, value: !cel "string(row.version)" }
-                - { type: time, header: Saved, value: !cel "row.savedAt" }
-                - { header: Saved by, value: !cel "row.savedBy" }
-                - { header: Source, value: !cel "row.source" }
-                - { header: Condition, value: !cel "row.condition" }
-                - { header: For, value: !cel "row.for" }
-        - type: query
+                - { header: Version, content: { kind: Ui.Value, value: !cel "string(row.version)" } }
+                - { header: Saved, content: { kind: Ui.Time, value: !cel "row.savedAt" } }
+                - { header: Saved by, content: { kind: Ui.Value, value: !cel "row.savedBy" } }
+                - { header: Source, content: { kind: Ui.Value, value: !cel "row.source" } }
+                - { header: Condition, content: { kind: Ui.Value, value: !cel "row.condition" } }
+                - { header: For, content: { kind: Ui.Value, value: !cel "row.for" } }
+        - kind: Ui.QueryView
           query:
             kind: Ui.Query
             form: !ref ruleChoice
@@ -907,12 +907,12 @@ resources:
               path: !cel "self.basePath + '/groups/{group}/rules/{rule}'"
               pathParams: { group: !cel "form.group", rule: !cel "form.rule" }
           content:
-            - !for-each
-              in: !cel "self.api.ruler.sources"
-              as: src
-              emit: { type: composite, ref: !ref "ruleForms[src.key]", visible: !cel "data.source == src.key" }
-        - { type: composite, ref: !ref ruleCreateChoice }
-        - type: query
+           - !for-each
+                         in: !cel "self.api.ruler.sources"
+                         as: src
+                         emit: { kind: Ui.Placement, element: !ref "ruleForms[src.key]", visible: !cel "data.source == src.key" }
+        - !ref ruleCreateChoice
+        - kind: Ui.QueryView
           query:
             kind: Ui.Query
             form: !ref ruleCreateChoice
@@ -922,12 +922,12 @@ resources:
               pathParams: { group: !cel "form.group" }
               queryParams: { source: !cel "form.source" }
           content:
-            - !for-each
-              in: !cel "self.api.ruler.sources"
-              as: src
-              emit: { type: composite, ref: !ref "ruleCreateForms[src.key]", visible: !cel "!data.declared && form.source == src.key" }
-        - { type: composite, ref: !ref previewChoice }
-        - type: query
+           - !for-each
+                         in: !cel "self.api.ruler.sources"
+                         as: src
+                         emit: { kind: Ui.Placement, element: !ref "ruleCreateForms[src.key]", visible: !cel "!data.declared && form.source == src.key" }
+        - !ref previewChoice
+        - kind: Ui.QueryView
           query:
             kind: Ui.Query
             form: !ref previewChoice
@@ -938,13 +938,13 @@ resources:
               model: !ref PreviewRequest
               body: { group: !cel "form.group", rule: !cel "form.rule", start: !cel "form.start", end: !cel "form.end" }
           content:
-            - type: list
+            - kind: Ui.List
               heading: Preview
               rows: !cel "data.alerts"
               columns:
-                - { header: Labels, value: !cel "string(row.labels)" }
-                - { header: Value, value: !cel "row.value" }
-                - { type: time, header: Active, value: !cel "row.activeAt" }
-                - { type: time, header: Fired, value: !cel "row.firedAt" }
-                - { type: time, header: Resolved, value: !cel "row.resolvedAt" }
+                - { header: Labels, content: { kind: Ui.Value, value: !cel "string(row.labels)" } }
+                - { header: Value, content: { kind: Ui.Value, value: !cel "row.value" } }
+                - { header: Active, content: { kind: Ui.Time, value: !cel "row.activeAt" } }
+                - { header: Fired, content: { kind: Ui.Time, value: !cel "row.firedAt" } }
+                - { header: Resolved, content: { kind: Ui.Time, value: !cel "row.resolvedAt" } }
 invoke: !ref view

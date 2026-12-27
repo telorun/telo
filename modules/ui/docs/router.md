@@ -21,7 +21,7 @@ applications, so a page's existence does not say which serves it.
 | `pages` | at least one, or `mounts` | the pages, written in place or named by `!ref`, each at its own `path` relative to the router |
 | `mounts` | at least one, or `pages` | `{ path, router }` entries placing other routers under a prefix |
 | `layout` | | the [`Ui.PageLayout`](page-layout.md) drawn around everything in the router, inside the layouts of the routers mounting it |
-| `navigation` | | the [menu](#menus) a `type: menu` entry draws when it names the router |
+| `navigation` | | the [menu](#menus) a `Ui.NavigationMenu` entry draws when it names the router |
 
 ```yaml
 kind: Ui.PageRouter
@@ -32,7 +32,7 @@ pages:
     metadata: { name: home }     # a name lets a link say !ref home
     path: /
     title: Home
-    children: [{ type: text, text: Welcome, style: title }]
+    children: [{ kind: Ui.Text, text: Welcome, style: title }]
 mounts:
   - { path: /sites, router: !ref sites }
 ```
@@ -70,12 +70,12 @@ not mount. Writing `kind: Ui.Router` in an application is
 ## Links
 
 - **By reference**, a link (`href: { path: !ref home }`, a
-  [`Ui.OpenPage`](presses.md), a navigation entry of `type: page`) leads to the
+  [`Ui.OpenPage`](presses.md), a `Ui.NavigationPage` entry) leads to the
   address the application serves the page at. Moving a mount changes one line
   and every link follows; links inside a feature stay inside that instance of it.
 - **To a feature's front page, from outside it**, an address's `path` may name
   the mounted router, meaning its page at `/`. Inside the feature, name the page
-  itself. `type: page` and `Ui.OpenPage` name a page.
+  itself. `Ui.NavigationPage` and `Ui.OpenPage` name a page.
 - **By literal address**, an `href`, a `basePath` or a request target stays
   relative to the application and takes no router prefix.
 
@@ -87,7 +87,7 @@ router is not mounted, or the mounted router has no page at `/`.
 
 ## Menus
 
-A navigation entry `{ type: menu, text, router, icon?, when? }` draws the
+A `Ui.NavigationMenu` entry `{ text, router, icon?, when? }` draws the
 `navigation` of the router it names, so a feature's own menu joins the
 application's navbar and changes with the feature. The router needs no page of
 its own at `/`; the entry's label only opens the menu, so a feature lists its
@@ -135,20 +135,20 @@ resources:
     metadata: { name: router }
     navigation:
       items:
-        - { type: page, page: !ref profile }
-        - { type: page, page: !ref members, when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'admin'" }
+        - { kind: Ui.NavigationPage, page: !ref profile }
+        - { kind: Ui.NavigationPage, page: !ref members, when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'admin'" }
     pages:
       - kind: Ui.Page
         metadata: { name: profile }
         path: /profile
         title: Profile
         children:
-          - { type: link, text: Members, to: { kind: Ui.Navigate, href: { path: !ref members } } }
+          - { kind: Ui.Link, text: Members, to: { kind: Ui.Navigate, href: { path: !ref members } } }
       - kind: Ui.Page
         metadata: { name: members }
         path: /members
         title: Members
-        children: [{ type: text, text: Members, style: title }]
+        children: [{ kind: Ui.Text, text: Members, style: title }]
 invoke: !ref router
 ```
 
@@ -166,7 +166,7 @@ instance inside an answer.
 - Inside a feature kind, the router its `invoke:` names is not what the
   application mounts — the feature is. `href: { path: !ref router }` there
   passes `telo check` and is `ERR_UI_PAGE_UNROUTED` when delivered: link the
-  front page by its own name. A `type: menu` entry in one of the feature's own
+  front page by its own name. A `Ui.NavigationMenu` entry in one of the feature's own
   panes may name that router.
 
 Access control stays on the HTTP mounts and API routes: standing in a router

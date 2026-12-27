@@ -17,7 +17,7 @@ source: ./__fixtures__/invalid/create-values/telo.yaml
 expect:
   errors:
     - code: CEL_UNKNOWN_IDENTIFIER
-      message: "Ui.Page/newTaskPage: !cel: 'values' is not available here — Ui.Page/newTaskPage withholds it: a destination reads only the roots bound where it is written"
+      message: "Ui.Page/newTaskPage: !cel: 'values' is not available here — Ui.Page/newTaskPage withholds it: an element reads only the roots bound where it is placed"
     - code: CEL_UNKNOWN_FIELD
       message: "Ui.Listing/tasks: !cel: 'values.nope' is not defined (available: id, title, status)"
   runFails: "'values.nope' is not defined"

@@ -1,6 +1,7 @@
 # Ui.Component
 
-Places a custom browser component — on a page, or in a table layout's cell.
+Places a custom browser component — anywhere an [element](elements.md) stands, or
+in a table layout's cell.
 
 | Field | | |
 | --- | --- | --- |
@@ -23,8 +24,9 @@ typed from `model`. The whole `props` map is checked against the properties
 the export declares, so a missing, unknown or mistyped one is an error at
 `telo check`.
 
-A row-bound property resolves only inside a table layout's cell; anywhere else it has
-no row and the component receives nothing for it.
+A row-bound property resolves only where a row is bound — a table layout's
+cell, a list's, a listing's record; anywhere else the component receives
+nothing for it.
 
 What the component is — how it is written, what it may import, what the host
 gives it — is the renderer's contract: see `ui-react`'s component ABI.

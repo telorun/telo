@@ -77,20 +77,20 @@ metadata: { name: reportPage }
 path: /report
 query: { from: { type: string, format: date } }
 children:
-  - type: query
+  - kind: Ui.QueryView
     query: !ref account
     loading: []
-    content: [{ type: text, text: Signed in }]
-  - type: query
+    content: [{ kind: Ui.Text, text: Signed in }]
+  - kind: Ui.QueryView
     query:
       kind: Ui.Query
       model: !ref ReportAnswer
       url: /api/report
-    content: [{ type: text, text: Done }]
+    content: [{ kind: Ui.Text, text: Done }]
 ---
 kind: Ui.View
 metadata: { name: planBadge }
-content: { type: value, value: !cel "params.id" }
+content: { kind: Ui.Value, value: !cel "params.id" }
 ---
 # Chains at depth: inside a box, inside a nested query's content, and a view
 # placed there reading the page's `params`.
@@ -98,18 +98,18 @@ kind: Ui.Page
 metadata: { name: planPage }
 path: /plans/{id}
 children:
-  - type: query
+  - kind: Ui.QueryView
     query: !ref account
     content:
-      - type: box
+      - kind: Ui.Box
         children:
-          - type: value
+          - kind: Ui.Value
             value: !cel "data.email"
-          - type: query
+          - kind: Ui.QueryView
             query: !ref report
-            content: [{ type: value, value: !cel "data.totalHours" }, { type: composite, ref: !ref planBadge }]
-            failure: [{ type: value, value: !cel "error.message" }]
-    failure: [{ type: value, value: !cel "error.code" }]
+            content: [{ kind: Ui.Value, value: !cel "data.totalHours" }, !ref planBadge]
+            failure: [{ kind: Ui.Value, value: !cel "error.message" }]
+    failure: [{ kind: Ui.Value, value: !cel "error.code" }]
 ---
 kind: Telo.Sequence
 metadata: { name: main }
@@ -167,7 +167,7 @@ steps:
     invoke: { kind: Assert.Equals }
     inputs:
       actual: !cel "[steps.page.result.children[0].type, steps.page.result.children[0].query.id, steps.page.result.children[0].loading, steps.page.result.children[1].query.method, steps.page.result.children[1].query.id, steps.page.result.children[1].content[0].type]"
-      expected: [query, UiQueryTest/account, [], GET, UiQueryTest/reportPage/children/1/query, text]
+      expected: [query, UiQueryTest/account, [], GET, UiQueryTest/reportPage_children_1/query, text]
   - name: plan
     invoke: { kind: Probe.Invoke, target: !ref planPage }
     inputs: { request: { headers: {} } }

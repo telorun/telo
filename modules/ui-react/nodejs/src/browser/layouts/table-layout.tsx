@@ -86,7 +86,7 @@ function TableRow({ record, columns, drawing, span, press, reads }: { record: Li
           return (
             <td key={index} data-telo-part="table-cell" data-style={styleAttribute(ruleStyle(column.style, scope))}>
               {index === 0 && press !== null && <Press press={press} roots={scope} />}
-              <RecordLinkContext.Provider value={true}>
+              <RecordLinkContext.Provider value="all">
                 {column.type === "component" ? (
                   <RootsContext.Provider value={scope}>
                     <Node node={column.cell as SpecNode} />

@@ -16,7 +16,7 @@ const moving = (address: string | undefined): Lead[] => (address === undefined ?
 
 /**
  * Where the links a node tree draws over `scope` lead: link nodes, menu items,
- * a value's `to` or its own address, and a container's press. A value a
+ * a value's `to` or its own address, a time's `to`, and a container's press. A value a
  * relation labels is left out, as is whatever a hidden node holds.
  */
 export function drawnLeads(node: unknown, scope: Roots, relations: Readonly<Record<string, unknown>>): Lead[] {
@@ -51,6 +51,9 @@ export function drawnLeads(node: unknown, scope: Roots, relations: Readonly<Reco
         const given = resolveDestination(held.to as DestinationWire | undefined, scope, "'value' to");
         found.push(...(given !== undefined ? [leadOf(given)] : moving(presentedAddress(read, held.present, held.labels))));
         return;
+      } else if (held.type === "time") {
+        add(held.to as DestinationWire | undefined, "'time' to");
+        return;
       } else if (PRESSABLE.has(held.type) && held.press != null) {
         add((held.press as { to: DestinationWire }).to, "'press' to");
       }
@@ -61,7 +64,7 @@ export function drawnLeads(node: unknown, scope: Roots, relations: Readonly<Reco
   return found;
 }
 
-/** A column of a table or a `list` node, as far as the links it draws go. */
+/** A column of a table, as far as the links it draws go. */
 export interface ColumnLinks {
   value?: Binding;
   relation?: string;

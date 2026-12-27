@@ -1,0 +1,13 @@
+# A misspelled member of a root read through two mappings, and a root read in a
+# field evaluated before anything binds it.
+kind: Telo.Application
+metadata: { name: InheritedForwardedRefusedApp, version: 1.0.0 }
+imports: { Inh: ../../kinds, Cards: ../cards }
+---
+kind: Inh.Board
+metadata: { name: board }
+child:
+  kind: Inh.Stack
+  children:
+    - { kind: Cards.Framed, content: { kind: Cards.Price, amount: !cel "row.titel" } }
+    - { kind: Cards.Fixed, amount: !cel "row.title" }

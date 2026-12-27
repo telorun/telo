@@ -28,15 +28,13 @@ metadata: { name: assistant }
 path: /
 title: Assistant
 children:
-  - type: composite
-    ref:
-      kind: Ui.Chat
-      source: { kind: Ui.ConversationSource, conversation: !ref assistant, basePath: /api/chat }
-      placeholder: Ask anything
-      starters:
-        - What can you do with an image or a PDF?
-        - { prompt: Summarise the attached PDF, onChoose: fill }
-      show: { usage: false }
+  - kind: Ui.Chat
+    source: { kind: Ui.ConversationSource, conversation: !ref assistant, basePath: /api/chat }
+    placeholder: Ask anything
+    starters:
+      - What can you do with an image or a PDF?
+      - { prompt: Summarise the attached PDF, onChoose: fill }
+    show: { usage: false }
 ```
 
 ## What the endpoint decides
@@ -62,7 +60,7 @@ regenerate and the version switcher have no switch: they follow the spec's
 ## The header
 
 `header` is a list of [nodes](nodes.md) drawn top to bottom above the
-transcript. Two roots are in scope there, read by expressions (a `command` node names a command with `!path`):
+transcript. Two roots are in scope there, read by expressions (a `Ui.CommandButton` names a command with `!path`):
 
 - `conversation` — the open conversation's `Conversation.ConversationSummary`
   (`id`, `title`, `archived`, `turn`, `running`, `updatedAt`), or `null` for a
@@ -90,13 +88,13 @@ disabled. A failed export or copy is drawn under the header
 
 ```yaml
 header:
-  - type: bar
+  - kind: Ui.Bar
     start:
-      - { type: value, value: !cel "conversation.title", style: heading, visible: !cel "conversation.title != null" }
-      - { type: text, text: Untitled conversation, style: heading, visible: !cel "conversation.title == null" }
-      - { type: text, text: New conversation, style: heading, visible: !cel "conversation == null" }
+      - { kind: Ui.Value, value: !cel "conversation.title", style: heading, visible: !cel "conversation.title != null" }
+      - { kind: Ui.Text, text: Untitled conversation, style: heading, visible: !cel "conversation.title == null" }
+      - { kind: Ui.Text, text: New conversation, style: heading, visible: !cel "conversation == null" }
     end:
-      - type: command
+      - kind: Ui.CommandButton
         command: !cel "chat.exportTranscript"
         text: Export
         button: { kind: Ui.IconButton, icon: { kind: UiLucide.Icon, name: download } }
@@ -203,7 +201,7 @@ for `Conversation.conversations`, in a [`Ui.SplitView`](split-view.md) that fold
 it away on a narrow viewport. A row links to the page with the conversation in the
 parameter the chat names, "New conversation" is a link to the page itself, a
 delete is the listing's own `delete`, rename and archive are
-[`PATCH` row actions](mutation.md#uimutationcall), and the running mark is a `badge` shown over
+[`PATCH` row actions](mutation.md#uimutationcall), and the running mark is a `Ui.Badge` shown over
 `row.running`.
 
 ```yaml
@@ -213,38 +211,34 @@ path: /
 title: Assistant
 width: full
 children:
-  - type: composite
-    ref:
-      kind: Ui.SplitView
-      aside:
-        label: Conversations
-        size: sm
-        actions:
-          - { type: link, text: New conversation, to: { kind: Ui.Navigate, href: { path: !ref assistant } }, button: { kind: Ui.IconButton, label: shown } }
-        content:
-          type: composite
-          ref:
-            kind: Ui.Listing
-            model: !ref Conversation.ConversationSummary
-            source: { kind: Ui.CollectionSource, collection: !ref Conversation.conversations, basePath: /api/chat/conversations }
-            filters: { archived: false }
-            paging: scroll
-            delete: true
-            layout:
-              kind: Ui.ListLayout
-              content:
-                type: stack
-                children:
-                  - { type: value, value: !cel "row.title", to: { kind: Ui.Navigate, href: { path: !ref assistant, queryParams: { conversation: !cel "row.id" } } } }
-                  - { type: badge, text: Replying, visible: !cel "row.running" }
+  - kind: Ui.SplitView
+    aside:
+      label: Conversations
+      size: sm
+      actions:
+        - { text: New conversation, to: { kind: Ui.Navigate, href: { path: !ref assistant } }, button: { kind: Ui.IconButton, label: shown } }
       content:
-        type: composite
-        ref:
-          kind: Ui.Chat
-          source: { kind: Ui.ConversationSource, conversation: !ref conversation, basePath: /api/chat }
-          conversation: { parameter: conversation }
-          invalidates: [/api/chat/conversations]
-        fill: true
+        kind: Ui.Listing
+        model: !ref Conversation.ConversationSummary
+        source: { kind: Ui.CollectionSource, collection: !ref Conversation.conversations, basePath: /api/chat/conversations }
+        filters: { archived: false }
+        paging: scroll
+        delete: true
+        layout:
+          kind: Ui.ListLayout
+          content:
+            kind: Ui.Stack
+            children:
+              - { kind: Ui.Value, value: !cel "row.title", to: { kind: Ui.Navigate, href: { path: !ref assistant, queryParams: { conversation: !cel "row.id" } } } }
+              - { kind: Ui.Badge, text: Replying, visible: !cel "row.running" }
+    content:
+      kind: Ui.Placement
+      fill: true
+      element:
+        kind: Ui.Chat
+        source: { kind: Ui.ConversationSource, conversation: !ref conversation, basePath: /api/chat }
+        conversation: { parameter: conversation }
+        invalidates: [/api/chat/conversations]
 ```
 
 With `fill: true` on the content the chat reaches the bottom of the viewport:

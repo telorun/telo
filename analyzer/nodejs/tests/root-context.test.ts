@@ -7,7 +7,9 @@ import type { ManifestSource } from "../src/types.js";
 /**
  * An `x-telo-context` at a kind's schema root: in force at every CEL site of
  * the resource, marking no field as evaluated, joined along `extends` by a
- * merge-form child and not inherited by a `base:` one.
+ * merge-form child. A `base:` one inherits none of its bindings, only what it
+ * says of the roots it does not declare (`context-inherited`,
+ * `analyzer/author-schema-conformance/`).
  */
 
 const KINDS = `kind: Telo.Abstract
@@ -144,7 +146,7 @@ title: !cel "tenant"
     ).toEqual([["CEL_UNKNOWN_FIELD", "keyAt"]]);
   });
 
-  it("is not inherited by a base-form child, whose schema is its own", async () => {
+  it("hands a base-form child none of its bindings", async () => {
     expect(
       await findings(`kind: App.Narrow
 metadata: { name: n }

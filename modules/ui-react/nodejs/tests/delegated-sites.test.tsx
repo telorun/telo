@@ -4,7 +4,7 @@ import { failuresLogged } from "../src/browser/failure-log.js";
 import { optionOf, type OptionSourceSpec } from "../src/browser/option-source.js";
 import { boundTo, expressionOf, rootsOf } from "./delegated-support.js";
 import { render, type Rendered } from "./harness.js";
-import { address, call, component, defaultFailure, filtersNode, formNode, listingNode, memoryState, mutationSpec, queryNode, reportSchema } from "./spec-nodes.js";
+import { address, call, component, defaultFailure, filtersNode, formNode, listColumn, listingNode, memoryState, mutationSpec, queryNode, reportSchema } from "./spec-nodes.js";
 
 let rendered: Rendered | undefined;
 const logged = vi.spyOn(console, "error");
@@ -59,7 +59,7 @@ describe("the outcomes of a delegated value at a site of a page", () => {
   });
 
   it("draws a `list` over rows holding nothing as an empty list, and `value-error` in place of the list where its rows fail", async () => {
-    const list = (rows: unknown) => ({ type: "list", rows, columns: [{ header: "Name", value: boundTo("row", "name"), labels: [] }], rowActionsDisplay: "auto" });
+    const list = (rows: unknown) => ({ type: "list", rows, columns: [listColumn("Name", { value: boundTo("row", "name"), labels: [] })], rowActionsDisplay: "auto" });
     rendered = await show([list(holdsNothing)]);
     expect([rendered.parts("list-empty").length, rendered.parts("value-error").length]).toEqual([1, 0]);
     rendered.unmount();
@@ -74,8 +74,8 @@ describe("the outcomes of a delegated value at a site of a page", () => {
         type: "list",
         rows,
         columns: [
-          { header: "Gone", value: boundTo("row", "gone"), labels: [] },
-          { header: "Broken", value: expressionOf("row.name / 0"), labels: [] },
+          listColumn("Gone", { value: boundTo("row", "gone"), labels: [] }),
+          listColumn("Broken", { value: expressionOf("row.name / 0"), labels: [] }),
         ],
         rowActionsDisplay: "auto",
       },

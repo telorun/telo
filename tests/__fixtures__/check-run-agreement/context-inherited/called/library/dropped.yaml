@@ -1,0 +1,19 @@
+# Draws what a library writes where no request reaches it.
+kind: Telo.Application
+metadata: { name: DroppedLibraryApp, version: 1.0.0 }
+imports: { Calls: ../kinds, Library: ./dropped, Assert: ../../../../../../modules/assert }
+targets: [!ref main]
+---
+kind: Calls.Prepare
+metadata: { name: page }
+piece:
+  kind: Calls.Row
+  children: [{ kind: Library.Contract }, { kind: Library.Named }, { kind: Library.Inline }, !ref Library.shown]
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - { name: page, invoke: !ref page }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.page.result.words", expected: [nobody, nobody, nobody, nobody] }

@@ -20,6 +20,7 @@ import {
   type ConditionedExpansion,
   type PlaceMapping,
   type World,
+  worldText,
 } from "./conditioned-expansion.js";
 import { FALSE, TRUE, type Condition } from "./presence-condition.js";
 import { isAtOrAbove } from "./relation-sites.js";
@@ -58,6 +59,9 @@ export interface UnionPlace {
    *  shallow ({@link shallowMember}): what a union branch on the way is
    *  selected by. */
   readonly enclosing: ReadonlyMap<number, Record<string, unknown>>;
+  /** Every node on the way, its choices settled, by depth — the root's last,
+   *  none where the root is not there. */
+  readonly way: readonly unknown[];
 }
 
 export { shallowMember } from "./shallow-member.js";
@@ -87,12 +91,62 @@ function identityOf(
   return { kind: project(record.kind), metadata: record.metadata === undefined ? undefined : project(record.metadata) };
 }
 
+/** What was read of a union at one world: every key reading the same way down
+ *  a declaration, or the same object on it, reads it once. */
+class WorldPlaces {
+  readonly projected = new PlaceMemo();
+  readonly byUnion = new PlaceMemo();
+  readonly identities = new WeakMap<object, { kind: unknown; metadata: unknown } | undefined>();
+  readonly beside = new WeakMap<object, Map<string | number, Record<string, unknown>>>();
+}
+
+/** The places of each declaration by their keys — by the array naming them
+ *  first, one naming a place again being mostly the same. */
+class PlaceMemo {
+  private readonly held = new WeakMap<ConditionedDeclaration, { readonly manifest: unknown; readonly byKeys: WeakMap<Keys, UnionPlace>; readonly byText: Map<string, UnionPlace> }>();
+
+  read(declaration: ConditionedDeclaration, keys: Keys, walk: () => UnionPlace): UnionPlace {
+    let known = this.held.get(declaration);
+    if (known?.manifest !== declaration.manifest) {
+      this.held.set(declaration, (known = { manifest: declaration.manifest, byKeys: new WeakMap(), byText: new Map() }));
+    }
+    const same = known.byKeys.get(keys);
+    if (same) return same;
+    const text = keysText(keys);
+    let place = known.byText.get(text);
+    if (!place) known.byText.set(text, (place = walk()));
+    known.byKeys.set(keys, place);
+    return place;
+  }
+}
+
+const worldPlaces = new WeakMap<ConditionedExpansion, { readonly byWorld: WeakMap<World, WorldPlaces>; readonly byText: Map<string, WorldPlaces> }>();
+function placesAt(union: ConditionedExpansion, witness: World): WorldPlaces {
+  let worlds = worldPlaces.get(union);
+  if (!worlds) worldPlaces.set(union, (worlds = { byWorld: new WeakMap(), byText: new Map() }));
+  let places = worlds.byWorld.get(witness);
+  if (places) return places;
+  const text = worldText(witness);
+  places = worlds.byText.get(text);
+  if (!places) worlds.byText.set(text, (places = new WorldPlaces()));
+  worlds.byWorld.set(witness, places);
+  return places;
+}
+
+const keysTexts = new WeakMap<Keys, string>();
+/** The text of `keys`, written once per array. */
+export function keysText(keys: Keys): string {
+  let text = keysTexts.get(keys);
+  if (text === undefined) keysTexts.set(keys, (text = JSON.stringify(keys)));
+  return text;
+}
+
 /**
  * Walk to a region root, by union keys (`byUnion`) or by projected keys, each
  * choice on the way decided by `decide`. The last key's node is left as the
- * union holds it beneath the choices settled on the way. Without `full`, what
- * the way passes beside — the identities and the enclosing members — is not
- * read.
+ * union holds it beneath the choices settled on the way. What the way passes
+ * beside — the identities and the enclosing members — is read when asked for,
+ * once per object in `places`.
  */
 function walkTo(
   union: ConditionedExpansion,
@@ -100,7 +154,7 @@ function walkTo(
   keys: Keys,
   decide: ChoiceDecider,
   byUnion: boolean,
-  full = true,
+  places: Pick<WorldPlaces, "identities" | "beside"> = new WorldPlaces(),
 ): UnionPlace {
   const { space } = union;
   let node: unknown = declaration.manifest;
@@ -113,26 +167,56 @@ function walkTo(
   const options: AlternativeOption[] = [];
   const unionKeys: (string | number)[] = [];
   const at: (string | number)[] = [];
-  const identities = new Map<number, { kind: unknown; metadata: unknown }>();
-  const enclosing = new Map<number, Record<string, unknown>>();
-  const absent = (): UnionPlace => ({
-    present: false,
-    node: undefined,
-    unionKeys,
-    at,
-    written,
-    options,
-    path,
-    position,
-    positions,
-    identities,
-    enclosing,
-  });
-  /** The members of the object at `node` beside `key`, each settled as the
-   *  way is decided and shallow. */
-  const besideTheWay = (key: string | number): Record<string, unknown> => {
+  /** Every node on the way, its choices settled, by depth — the root's last. */
+  const way: unknown[] = [];
+  const found = (present: boolean) => {
+    let identities: Map<number, { kind: unknown; metadata: unknown }> | undefined;
+    let enclosing: Map<number, Record<string, unknown>> | undefined;
+    return {
+      present,
+      node: present ? node : undefined,
+      unionKeys,
+      at,
+      written,
+      options,
+      path,
+      position,
+      positions,
+      way,
+      get identities() {
+        if (identities) return identities;
+        identities = new Map();
+        for (const [depth, passed] of way.entries()) {
+          if (!passed || typeof passed !== "object" || Array.isArray(passed)) continue;
+          if (!places.identities.has(passed)) places.identities.set(passed, identityOf(union, passed, decide));
+          const identity = places.identities.get(passed);
+          if (identity) identities.set(depth, identity);
+        }
+        return identities;
+      },
+      get enclosing() {
+        if (enclosing) return enclosing;
+        enclosing = new Map();
+        for (const [depth, passed] of way.entries()) {
+          // The root itself, and a node the way does not go on from, encloses nothing.
+          if (depth >= keys.length || passed === null || typeof passed !== "object" || Array.isArray(passed)) continue;
+          let byKey = places.beside.get(passed);
+          if (!byKey) places.beside.set(passed, (byKey = new Map()));
+          const key = keys[depth]!;
+          let members = byKey.get(key);
+          if (!members) byKey.set(key, (members = besideTheWay(passed, key)));
+          enclosing.set(depth, members);
+        }
+        return enclosing;
+      },
+    };
+  };
+  const absent = () => found(false);
+  /** The members of `object` beside `key`, each settled as the way is decided
+   *  and shallow. */
+  const besideTheWay = (object: object, key: string | number): Record<string, unknown> => {
     const members: Record<string, unknown> = {};
-    for (const [member, field] of Object.entries(node as Record<string, unknown>)) {
+    for (const [member, field] of Object.entries(object)) {
       if (member === String(key)) continue;
       let value = field;
       let present = true;
@@ -164,11 +248,7 @@ function walkTo(
   };
   for (const key of keys) {
     if (!settle()) return absent();
-    if (full) {
-      const identity = identityOf(union, node, decide);
-      if (identity) identities.set(at.length, identity);
-      if (node !== null && typeof node === "object" && !Array.isArray(node)) enclosing.set(at.length, besideTheWay(key));
-    }
+    way.push(node);
     if (Array.isArray(node) && typeof key === "number") {
       let index: number | undefined;
       let projected = 0;
@@ -226,12 +306,12 @@ function walkTo(
     node = next;
   }
   if (!settle()) return absent();
-  if (full) {
-    const identity = identityOf(union, node, decide);
-    if (identity) identities.set(at.length, identity);
-  }
-  return { present: true, node, unionKeys, at, written, options, path, position, positions, identities, enclosing };
+  way.push(node);
+  return found(true);
 }
+
+/** The scope fields read of each identity a place holds, by their reader. */
+const scopeFieldsRead = new WeakMap<object, WeakMap<object, readonly string[]>>();
 
 /**
  * The scope fields declared on the way to a region root — the declaration's
@@ -245,10 +325,12 @@ export function scopePlacesOf(
   scopeFields: (holder: { readonly kind: unknown; readonly metadata: unknown }) => readonly string[],
 ): Keys[] {
   const out: Keys[] = [];
-  for (let depth = 0; depth <= place.at.length; depth++) {
-    const holder = place.identities.get(depth);
-    if (!holder) continue;
-    for (const field of scopeFields(holder)) out.push([...place.at.slice(0, depth), field]);
+  let fieldsOf = scopeFieldsRead.get(scopeFields);
+  if (!fieldsOf) scopeFieldsRead.set(scopeFields, (fieldsOf = new WeakMap()));
+  for (const [depth, holder] of place.identities) {
+    let fields = fieldsOf.get(holder);
+    if (!fields) fieldsOf.set(holder, (fields = scopeFields(holder)));
+    for (const field of fields) out.push([...place.at.slice(0, depth), field]);
   }
   return out;
 }
@@ -317,7 +399,8 @@ export function placeByUnionKeys(
   unionKeys: Keys,
   witness: World,
 ): UnionPlace {
-  return walkTo(union, declaration, unionKeys, witnessDecider(union.space, witness), true);
+  const places = placesAt(union, witness);
+  return places.byUnion.read(declaration, unionKeys, () => walkTo(union, declaration, unionKeys, witnessDecider(union.space, witness), true, places));
 }
 
 /** Where the place at `unionKeys` of `declaration` is projected and written,
@@ -329,7 +412,7 @@ export function placeByUnionKeysBy(
   unionKeys: Keys,
   decide: ChoiceDecider,
 ): UnionPlace {
-  return walkTo(union, declaration, unionKeys, decide, true, false);
+  return walkTo(union, declaration, unionKeys, decide, true);
 }
 
 /** The region whose root is projected at `keys` of `declaration`, at `witness`. */
@@ -339,21 +422,38 @@ export function placeByProjectedKeys(
   keys: Keys,
   witness: World,
 ): UnionPlace {
-  return walkTo(union, declaration, keys, witnessDecider(union.space, witness), false);
+  const places = placesAt(union, witness);
+  return places.projected.read(declaration, keys, () => walkTo(union, declaration, keys, witnessDecider(union.space, witness), false, places));
 }
 
 /** The regions no other region holds: one beneath another, or written twice,
  *  is the other's. */
 function heldRegions<T extends { readonly place: Pick<UnionPlace, "at"> }>(regions: readonly T[]): T[] {
-  return regions.filter(
-    (region, i) =>
-      !regions.some(
-        (other, j) =>
-          j !== i &&
-          isAtOrAbove(other.place.at, region.place.at) &&
-          (other.place.at.length < region.place.at.length || j < i),
-      ),
-  );
+  interface Step {
+    readonly beneath: Map<string, Step>;
+    /** Whether a region is rooted here. */
+    root: boolean;
+  }
+  const top: Step = { beneath: new Map(), root: false };
+  const stepTo = (at: Step, key: string | number): Step => {
+    let next = at.beneath.get(String(key));
+    if (!next) at.beneath.set(String(key), (next = { beneath: new Map(), root: false }));
+    return next;
+  };
+  // The first of the regions written twice.
+  const first = regions.filter(({ place }) => {
+    const step = place.at.reduce(stepTo, top);
+    if (step.root) return false;
+    return (step.root = true);
+  });
+  return first.filter(({ place }) => {
+    let step = top;
+    for (const key of place.at) {
+      if (step.root) return false;
+      step = step.beneath.get(String(key))!;
+    }
+    return true;
+  });
 }
 
 /**

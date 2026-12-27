@@ -1,0 +1,13 @@
+# A template handing its entry no `request` holds what reads it.
+kind: Telo.Application
+metadata: { name: CalledOmitted, version: 1.0.0 }
+imports: { Calls: ../kinds }
+targets: [!ref main]
+---
+kind: Calls.Draw
+metadata: { name: page }
+piece: { kind: Calls.Omitting, child: { kind: Calls.Text, text: !cel "request.user" } }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps: [{ name: ada, invoke: !ref page, inputs: { user: ada } }]

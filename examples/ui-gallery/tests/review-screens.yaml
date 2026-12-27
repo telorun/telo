@@ -112,7 +112,7 @@ steps:
         annotations: !cel >-
           cel.bind(a, steps.nodes.result.reviewNodes[4].annotations,
             [a.rows, a.line, a.count, a.action.inputs, a.action.prompt.fields.map(f, f.property)])
-        timeline: !cel "steps.nodes.result.reviewNodes[5].columns.map(c, has(c.type) ? [c.type, c.relative] : [c.header.message[0]])"
+        timeline: !cel "steps.nodes.result.reviewNodes[5].columns.map(c, c.content.type == 'time' ? [c.content.type, c.content.relative] : [c.header.message[0]])"
       expected:
         url:
           path: { value: "/api/review/reviews/{id}" }

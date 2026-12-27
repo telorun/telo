@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { readsResult } from "../src/browser/mutation-call.js";
 import { render, type Rendered } from "./harness.js";
-import { address, dialogSurface, navigateTo, openPageAt } from "./spec-nodes.js";
+import { address, dialogSurface, listColumn, navigateTo, openPageAt } from "./spec-nodes.js";
 import { wireText } from "./ui-texts.js";
 import { boundTo } from "./delegated-support.js";
 
@@ -52,7 +52,7 @@ describe("a record leading to the page open over it", () => {
       type: "list",
       rows: { value: rows },
       rowActionsDisplay: "auto",
-      columns: [{ header: "Name", value: boundTo("row", "name"), present: { type: "string" }, to: openPageAt(address("/authors/{id}", { id: boundTo("row", "id") }), dialogSurface, false) }],
+      columns: [listColumn("Name", { value: boundTo("row", "name"), present: { type: "string" }, to: openPageAt(address("/authors/{id}", { id: boundTo("row", "id") }), dialogSurface, false) })],
     };
     rendered = await render({ path: "/", pages: { ...pages, "/": { title: "Home", children: [list] } } });
     const selected = () => rendered!.parts("table-row").map((row) => row.getAttribute("data-selected"));
@@ -67,7 +67,7 @@ describe("a record leading to the page open over it", () => {
 });
 
 describe("what reads a call's answer", () => {
-  it("counts a destination reading `result` at a link, a menu item, a value, a list column and a press, and the values of a press's label", () => {
+  it("counts a destination reading `result` at a link, a menu item, a value, a time, a list column and a press, and the values of a press's label", () => {
     const reading = address("/projects/{id}", { id: boundTo("result", "id") });
     const fixed = address("/projects");
     const text = wireText("Open");
@@ -75,11 +75,17 @@ describe("what reads a call's answer", () => {
       { type: "link", text, to },
       { type: "menu", text, items: [{ type: "link", text, to }] },
       { type: "value", value: { value: 1 }, to },
-      { type: "list", rows: { value: [] }, columns: [{ header: text, value: { value: 1 }, to }] },
+      { type: "time", value: { value: "2026-11-05" }, to },
+      { type: "list", rows: { value: [] }, columns: [listColumn(text, { value: { value: 1 }, to })] },
       { type: "box", press: { to, label }, children: [] },
     ];
-    expect(nodes(navigateTo(reading)).map(readsResult)).toEqual([true, true, true, true, true]);
-    expect(nodes(navigateTo(fixed)).map(readsResult)).toEqual([false, false, false, false, false]);
+    expect(nodes(navigateTo(reading)).map(readsResult)).toEqual([true, true, true, true, true, true]);
+    expect(nodes(navigateTo(fixed)).map(readsResult)).toEqual([false, false, false, false, false, false]);
     expect(readsResult({ type: "stack", press: { to: navigateTo(fixed), label: { ...text, values: { id: boundTo("result", "id") } } }, children: [] })).toBe(true);
+  });
+
+  it("counts a time drawn in a zone the answer holds", () => {
+    expect(readsResult({ type: "time", value: { value: "2026-11-05T09:00:00Z" }, timeZone: boundTo("result", "zone") })).toBe(true);
+    expect(readsResult({ type: "time", value: { value: "2026-11-05T09:00:00Z" }, timeZone: { value: "Europe/Warsaw" } })).toBe(false);
   });
 });

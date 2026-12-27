@@ -73,12 +73,12 @@ relations:
 kind: Ui.Filters
 metadata: { name: derived }
 source: !ref todosSource
-content: { type: text, text: Todos, when: false }
+content: { kind: Ui.Text, text: Todos, when: false }
 ---
 kind: Ui.Filters
 metadata: { name: shown }
 source: !ref todosSource
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: written }
@@ -88,10 +88,9 @@ fields:
   - { property: text, operator: contains }
   - { property: ownerId, operator: eq, values: present }
 content:
-  type: stack
+  kind: Ui.Stack
   children:
-    - type: composite
-      ref: { kind: Ui.Listing, model: !ref Todo, source: !ref todosSource, layout: { kind: Ui.TableLayout, columns: [{ kind: Ui.ValueColumn, value: !cel "row.text" }] } }
+    - { kind: Ui.Listing, model: !ref Todo, source: !ref todosSource, layout: { kind: Ui.TableLayout, columns: [{ kind: Ui.ValueColumn, value: !cel "row.text" }] } }
 ---
 kind: Ui.Form
 metadata: { name: form }

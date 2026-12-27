@@ -1,0 +1,29 @@
+kind: Telo.Library
+metadata: { name: Placements, version: 1.0.0, description: "Test fixture placing a removed kind in every way it was placed." }
+imports: { Ui: ../../../../../ }
+variables: { wide: { type: boolean } }
+exports: { resources: [page] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Account }
+schema: { type: object, required: [email], properties: { email: { type: string } } }
+---
+kind: Ui.Data
+metadata: { name: account }
+model: !ref Account
+source: /api/me
+reloadOn: [focus]
+loading: { type: text, text: Loading }
+content: { type: text, text: Signed in }
+---
+kind: Ui.Page
+metadata: { name: page }
+path: /
+children:
+  - { type: composite, style: muted, ref: { kind: Ui.Data, model: !ref Account, source: /api/me, content: { type: text, text: Signed in } } }
+  - { type: composite, when: !cel "true", ref: { kind: Ui.Data, model: !ref Account, source: /api/me, content: { type: text, text: Signed in } } }
+  - { type: composite, visible: !cel "true", ref: { kind: Ui.Data, model: !ref Account, source: /api/me, content: { type: text, text: Signed in } } }
+  - { type: composite, fill: true, ref: { kind: Ui.Data, model: !ref Account, source: /api/me, content: { type: text, text: Signed in } } }
+  - { type: composite, ref: !ref account }
+  - { type: composite, ref: !if { if: !cel "variables.wide", then: { kind: Ui.Data, model: !ref Account, source: /api/me, content: { type: text, text: Signed in } }, else: !ref account } }
+  - { kind: Ui.Data, model: !ref Account, source: /api/me, content: { type: text, text: Signed in } }

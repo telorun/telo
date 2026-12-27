@@ -1,0 +1,13 @@
+# A kind whose contract takes no `request` holds what reads it.
+kind: Telo.Application
+metadata: { name: CalledContract, version: 1.0.0 }
+imports: { Calls: ../kinds }
+targets: [!ref main]
+---
+kind: Calls.Draw
+metadata: { name: page }
+piece: { kind: Calls.Quiet, child: { kind: Calls.Text, text: !cel "request.user" } }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps: [{ name: ada, invoke: !ref page, inputs: { user: ada } }]

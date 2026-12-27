@@ -1,0 +1,22 @@
+# Another library's kind, itself migrated: the element a node names is migrated as one written there.
+kind: Telo.Library
+metadata:
+  name: Gauges
+  version: 1.0.0
+  description: Test fixture exporting a composite whose `caption` was once spelled `label`.
+imports: { Ui: ../../../../../ }
+exports: { kinds: [Gauge] }
+migrations:
+  GAUGE_LABEL_IS_CAPTION:
+    reason: "`label` is written `caption`; run `telo migrate`"
+    rules: [{ rewrite: Self.Gauge, match: { type: object, required: [label] }, move: { /label: /caption } }]
+---
+kind: Telo.Definition
+metadata: { name: Gauge, description: Draws its caption. }
+extends: Ui.Composite
+schema: { type: object, additionalProperties: false, required: [caption], properties: { caption: { type: string } } }
+resources:
+  - kind: Ui.View
+    metadata: { name: view }
+    content: { kind: Ui.Text, text: !cel "self.caption" }
+invoke: !ref view

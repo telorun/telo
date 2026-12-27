@@ -1,0 +1,128 @@
+# Pieces are called with a `request`, or without one, and read the root of that
+# name on each call. One taking none, and one called through a template handing
+# it none, withhold it from what they hold.
+kind: Telo.Library
+metadata: { name: CalledPieces, version: 1.0.0, description: Fixture library whose pieces read the request they are called with. }
+exports: { kinds: [Piece, Text, Row, Card, Noted, Quiet, Omitting, Draw, Prepare] }
+---
+kind: Telo.Abstract
+metadata: { name: Piece, description: Answers the words it draws for a request. }
+extends: Telo.Component
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { request: { type: object, properties: { user: { type: string } }, required: [user] } }
+outputType: { kind: Telo.JsonSchema, schema: { type: object, required: [words], properties: { words: { type: array, items: { type: string } } } } }
+schema:
+  type: object
+  x-telo-context:
+    type: object
+    properties:
+      request:
+        x-telo-context-eval: runtime
+        x-telo-context-from-referrer: request
+        type: [object, "null"]
+        properties: { user: { type: string } }
+        required: [user]
+        additionalProperties: false
+    additionalProperties:
+      x-telo-context-from-referrer: "*"
+      x-telo-context-withheld: a piece reads only the roots bound where it is placed.
+---
+kind: Telo.Definition
+metadata: { name: Text, description: Answers its text, evaluated for the request it is called with. }
+extends: Self.Piece
+controllers: [pkg:telo/local/js?path=./pieces.mjs#Text]
+schema:
+  type: object
+  additionalProperties: false
+  required: [text]
+  properties: { text: { type: string, x-telo-eval: runtime } }
+---
+kind: Telo.Definition
+metadata: { name: Row, description: Answers the words of each of its children in order. }
+extends: Self.Piece
+controllers: [pkg:telo/local/js?path=./pieces.mjs#Row]
+schema:
+  type: object
+  additionalProperties: false
+  required: [children]
+  properties: { children: { type: array, items: { x-telo-ref: { kind: Self.Piece, use: call } } } }
+---
+kind: Telo.Definition
+metadata: { name: Card, description: Draws a piece in a row. }
+extends: Self.Piece
+schema:
+  type: object
+  additionalProperties: false
+  required: [child]
+  properties: { child: { x-telo-ref: { kind: Self.Piece, use: call } } }
+resources:
+  - { kind: Self.Row, metadata: { name: root }, children: [!cel "self.child"] }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Noted, description: Draws who it is drawn for. }
+extends: Self.Piece
+schema: { type: object, additionalProperties: false }
+resources:
+  - { kind: Self.Text, metadata: { name: root }, text: !cel "request == null ? 'nobody' : request.user" }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Quiet, description: Draws a piece for no request. }
+extends: Self.Piece
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [child]
+  properties: { child: { x-telo-ref: { kind: Self.Piece, use: call } } }
+resources:
+  - { kind: Self.Row, metadata: { name: root }, children: [!cel "self.child"] }
+invoke: !ref root
+inputs: {}
+---
+kind: Telo.Definition
+metadata: { name: Omitting, description: Draws a piece for no request it is told of. }
+extends: Self.Piece
+schema:
+  type: object
+  additionalProperties: false
+  required: [child]
+  properties: { child: { x-telo-ref: { kind: Self.Piece, use: call } } }
+resources:
+  - { kind: Self.Row, metadata: { name: root }, children: [!cel "self.child"] }
+invoke: !ref root
+inputs: {}
+---
+kind: Telo.Definition
+metadata: { name: Draw, description: Answers what its piece draws for the user it is invoked with. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./pieces.mjs#Draw]
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [user], properties: { user: { type: string } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [piece]
+  properties:
+    piece:
+      x-telo-ref: { kind: Self.Piece, use: call }
+      x-telo-context:
+        type: object
+        properties:
+          request: { x-telo-context-eval: runtime, type: object, properties: { user: { type: string } }, required: [user], additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Prepare, description: Answers what its piece draws for no request. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./pieces.mjs#Prepare]
+schema:
+  type: object
+  additionalProperties: false
+  required: [piece]
+  properties: { piece: { x-telo-ref: { kind: Self.Piece, use: call } } }

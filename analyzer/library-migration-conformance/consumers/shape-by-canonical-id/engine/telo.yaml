@@ -1,0 +1,11 @@
+kind: Telo.Library
+metadata: { name: Engine }
+lang: en
+imports: { Shapes: { source: ../shapes, reexport: true } }
+exports: { kinds: [Memory] }
+---
+kind: Telo.Definition
+metadata: { name: Memory }
+extends: Shapes.Store
+controllers: [pkg:npm/acme@1.0.0]
+schema: { type: object, additionalProperties: false, properties: {} }

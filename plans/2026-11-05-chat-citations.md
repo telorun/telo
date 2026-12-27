@@ -354,9 +354,9 @@ mounts:
           path: /
           width: full
           children:
-            - type: composite
+            - kind: Ui.Placement
               fill: true
-              ref:
+              element:
                 kind: Ui.Chat
                 source: { kind: Ui.ConversationSource, conversation: !ref conversation, basePath: /api/chat }
                 conversation: { parameter: conversation }

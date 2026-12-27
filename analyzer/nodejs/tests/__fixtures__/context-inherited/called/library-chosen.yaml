@@ -1,0 +1,27 @@
+# What a library wrote is its own check's: only what this page writes, and where
+# it places the library's, is refused here, beside a choice of the page.
+kind: Telo.Application
+metadata: { name: CalledLibraryChosen }
+imports: { Calls: ./kinds, Bodies: ./bodies }
+variables: { framed: { env: FRAMED, type: boolean, default: true } }
+---
+kind: Calls.Page
+metadata: { name: library }
+children:
+  - { kind: Bodies.Once }
+  - !if { if: !cel "variables.framed", then: { kind: Bodies.Leaves }, else: { kind: Calls.Text, text: none } }
+  - { kind: Bodies.Omits }
+  - { kind: Bodies.Beneath }
+  - { kind: Bodies.Mapping }
+  - !if { if: !cel "variables.framed", then: { kind: Bodies.Within }, else: { kind: Calls.Text, text: none } }
+  - { kind: Bodies.Handed }
+  - { kind: Bodies.Typed }
+  - !ref Bodies.shown
+  - { kind: Calls.Omitting, child: { kind: Bodies.Within } }
+---
+kind: Calls.Page
+metadata: { name: application }
+children:
+  - { kind: Calls.Omitting, child: { kind: Calls.Text, text: !cel "request.user" } }
+  - { kind: Calls.Omitting, child: !ref Bodies.placed }
+  - { kind: Calls.Card, children: [{ kind: Calls.Titled, title: !cel "1 + 1" }] }

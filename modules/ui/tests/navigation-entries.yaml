@@ -1,0 +1,108 @@
+kind: Telo.Application
+metadata:
+  name: UiNavigationEntriesTest
+  version: 1.0.0
+  description: |
+    Navigation entries of another module stand in a navbar's header, in a
+    column, in a tab bar and inside a group with no change to `ui`: one
+    implementing `invoke` alone and called once, one `invoke` alone called for
+    each request, one preparing once, and one whose templated body reads the
+    request. Each is written in place or by reference.
+lang: en
+imports:
+  Ui: ../
+  Entries: ./__fixtures__/entries
+  Probe: ./__fixtures__/probe
+  Assert: ../../assert
+targets:
+  - !ref main
+---
+kind: Ui.Page
+metadata: { name: home }
+path: /
+title: Home
+children: []
+---
+kind: Entries.Notice
+metadata: { name: notice }
+path: /notice
+label: Notice
+---
+kind: Ui.Navbar
+metadata: { name: header }
+title: Kit
+navigation:
+  items:
+    - { kind: Ui.NavigationPage, page: !ref home }
+    - !ref notice
+    - kind: Ui.NavigationGroup
+      text: More
+      items:
+        - { kind: Entries.Seasonal, path: /seasonal, label: Seasonal }
+        - { kind: Entries.Gate, path: /gate, label: Gate }
+---
+kind: Ui.NavigationColumn
+metadata: { name: column }
+navigation:
+  items:
+    - !ref notice
+    - { kind: Entries.Gate, path: /gate, label: Gate }
+    - { kind: Entries.Seasonal, path: /seasonal, label: Seasonal }
+    - { kind: Entries.Members, path: /members }
+---
+kind: Ui.Navbar
+metadata: { name: tabs }
+title: Kit
+placement: { kind: Ui.TabBarNavigation }
+navigation:
+  items:
+    - !ref notice
+    - { kind: Entries.Seasonal, path: /seasonal, label: Seasonal }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: headerAnyone
+    invoke: { kind: Probe.Invoke, target: !ref header }
+    inputs: { request: { headers: {} } }
+  - name: headerStaff
+    invoke: { kind: Probe.Invoke, target: !ref header }
+    inputs: { request: { headers: { x-role: staff } } }
+  - name: columnAnyone
+    invoke: { kind: Probe.Invoke, target: !ref column }
+    inputs: { request: { headers: {} } }
+  - name: columnStaff
+    invoke: { kind: Probe.Invoke, target: !ref column }
+    inputs: { request: { headers: { x-role: staff } } }
+  - name: columnMember
+    invoke: { kind: Probe.Invoke, target: !ref column }
+    inputs: { request: { headers: { x-member: "1" } } }
+  - name: tabsStaff
+    invoke: { kind: Probe.Invoke, target: !ref tabs }
+    inputs: { request: { headers: { x-role: staff } } }
+  - name: header
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        placement: !cel "steps.headerStaff.result.node.placement.type"
+        anyone: !cel "steps.headerAnyone.result.node.navigation.items.map(e, [e.type, e.key])"
+        staff: !cel "steps.headerStaff.result.node.navigation.items.map(e, e.type == 'group' ? [e.key, e.items.map(i, i.key)] : e.key)"
+      expected:
+        placement: header
+        anyone: [[page, home], [link, notice]]
+        staff: [home, notice, [more, [more/seasonal, more/gate]]]
+  - name: others
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        column: !cel "steps.columnAnyone.result.node.navigation.items.map(e, e.key)"
+        columnStaff: !cel "steps.columnStaff.result.node.navigation.items.map(e, e.key)"
+        columnMember: !cel "steps.columnMember.result.node.navigation.items.map(e, e.type == 'group' ? [e.key, e.items[0].key] : [e.key])"
+        tabsPlacement: !cel "steps.tabsStaff.result.node.placement.type"
+        tabs: !cel "steps.tabsStaff.result.node.navigation.items.map(e, e.key)"
+      expected:
+        column: [notice]
+        columnStaff: [notice, gate, seasonal]
+        columnMember: [[notice], [members, members/area]]
+        tabsPlacement: tab-bar
+        tabs: [notice, seasonal]

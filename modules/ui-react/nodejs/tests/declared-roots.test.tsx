@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { failuresLogged } from "../src/browser/failure-log.js";
 import { expressionOf } from "./delegated-support.js";
 import { loadFixtureComponents, render, type Rendered } from "./harness.js";
-import { address, buttonOf, call, component, formNode, listingNode, memoryState, promptOf, queryNode, todos } from "./spec-nodes.js";
+import { address, buttonOf, call, component, formNode, listColumn, listingNode, memoryState, promptOf, queryNode, todos } from "./spec-nodes.js";
 
 // Imported before any test renders: an import begun inside a render can outlast the turns `render` waits for.
 const fixtureLayouts = (await import("../../tests/__fixtures__/components/nodejs/src/layouts.js")) as Record<string, unknown>;
@@ -54,7 +54,7 @@ describe("`row` over a record, in the declared representation", () => {
 
   it("is an int in a `list` node over the schema of its rows, and in a markdown annotation over its own", async () => {
     const row = { type: "object", properties: { id: { type: "integer" } } };
-    rendered = await show([{ type: "list", rows: { value: [{ id: 1 }] }, row, columns: [{ header: "N", value: sum("row", "id"), labels: [] }], rowActionsDisplay: "auto" }]);
+    rendered = await show([{ type: "list", rows: { value: [{ id: 1 }] }, row, columns: [listColumn("N", { value: sum("row", "id"), labels: [] })], rowActionsDisplay: "auto" }]);
     expect(drawn(rendered, "table-cell")).toEqual(["2"]);
     rendered.unmount();
     const action = call("/api/mark", "Mark", { type: "object", properties: {} }, { inputs: {} });

@@ -183,6 +183,13 @@ targets:
   - !ref templateSelfValueInteger
   - !ref templateDerivedContract
   - !ref templateDerivedContractDecoded
+  - !ref templateAnswer
+  - !ref templateAnswerOptional
+  - !ref templateAnswerOptionalAbsent
+  - !ref templateInputsHandedClosed
+  - !ref templateInputsHandedWritten
+  - !ref templateInputsHandedOpen
+  - !ref templateHandedDependency
   - !ref baseValueStepNumber
   - !ref templateSelfDepthInteger
   - !ref templateSelfDepthString
@@ -777,6 +784,27 @@ targets:
   - !ref accessorRootRuntimeOnly
   - !ref accessorRootRuntimeOnlyAtRuntime
   - !ref contextWithheldRead
+  - !ref contextInheritedRuns
+  - !ref contextInheritedForwarded
+  - !ref contextInheritedForwardedRefused
+  - !ref contextInheritedHeld
+  - !ref contextInheritedHeldRefused
+  - !ref contextInheritedHeldRefusedBesideChoice
+  - !ref calledRootFollowsCalls
+  - !ref calledRootDroppedByContract
+  - !ref calledRootDroppedByTemplate
+  - !ref calledRootWithheldInBody
+  - !ref calledRootDroppedInLibrary
+  - !ref calledRootWithheldInLibrary
+  - !ref mappedPieceInLibrary
+  - !ref hiddenRootInLibrary
+  - !ref contextInheritedRefused
+  - !ref contextInheritedKernelRootAtRuntime
+  - !ref contextInheritedUnplacedInLibrary
+  - !ref contextInheritedMisplaced
+  - !ref chosenInlineRuns
+  - !ref mappedInlineRuns
+  - !ref mappedInlineRefused
   - !ref compileOnlyReadPerCall
   - !ref compileOnlyReadPerCallAtRuntime
   - !ref mapRegionUnknownField
@@ -4144,6 +4172,64 @@ kind: Assert.Manifest
 metadata: { name: templateDerivedContractDecoded }
 source: ./__fixtures__/check-run-agreement/template-derived-contract/decoded.yaml
 expect: { errors: [], runs: true }
+---
+# A template with no `result:` hands its target's answer on, so the target's
+# output contract is held to the kind's: a definite conflict is refused by both,
+# at the dispatch slot…
+kind: Assert.Manifest
+metadata: { name: templateAnswer }
+source: ./__fixtures__/check-run-agreement/template-answer/refused.yaml
+expect:
+  errors:
+    - { code: TEMPLATE_TARGET_MISMATCH, message: "Telo.Definition/Unnamed: invoke hands on the answer of Telo.Value 'source', which does not satisfy Self.Greeting (TemplateAnswer.Greeting)'s contract: /text: required by the contract but missing from the answer of 'source'" }
+    - { code: TEMPLATE_TARGET_MISMATCH, message: "Telo.Definition/Crowded: provide hands on the answer of Telo.Value 'source', which does not satisfy Self.Label (TemplateAnswer.Label)'s contract: /color: always present in the answer of 'source' but not allowed by the contract" }
+    - { code: TEMPLATE_TARGET_MISMATCH, message: "/text: type mismatch — the answer of 'source' is 'integer', the contract expects 'string'. Write 'result:' to map it onto the contract. (when variables.verbose is true)" }
+  runFails: "[TEMPLATE_TARGET_MISMATCH] Telo.Definition/Unnamed: invoke hands on the answer of Telo.Value 'source'"
+---
+# …a member the target only may answer is no conflict…
+kind: Assert.Manifest
+metadata: { name: templateAnswerOptional }
+source: ./__fixtures__/check-run-agreement/template-answer/optional.yaml
+expect: { errors: [], runs: true }
+---
+# …and an answer lacking it is refused by the call that returned it.
+kind: Assert.Manifest
+metadata: { name: templateAnswerOptionalAbsent }
+source: ./__fixtures__/check-run-agreement/template-answer/optional-absent.yaml
+expect: { errors: [], runFails: "result do not satisfy the declared outputType" }
+---
+# An `invoke:` with no `inputs:` hands its caller's inputs on, so a member the
+# kind's contract names and its closed target does not is refused by both…
+kind: Assert.Manifest
+metadata: { name: templateInputsHandedClosed }
+source: ./__fixtures__/check-run-agreement/template-inputs-handed/closed.yaml
+expect:
+  errors:
+    - { code: TEMPLATE_TARGET_MISMATCH, message: "Telo.Definition/Hello: invoke hands the inputs Self.Greeter (TemplateInputsHandedClosed.Greeter)'s contract admits on to Telo.Value 'source', which does not take them all: /mood: named in what the kind takes but not allowed by 'source'" }
+  runFails: "[TEMPLATE_TARGET_MISMATCH] Telo.Definition/Hello: invoke hands the inputs Self.Greeter"
+---
+# …while written `inputs:` pass on what they name…
+kind: Assert.Manifest
+metadata: { name: templateInputsHandedWritten }
+source: ./__fixtures__/check-run-agreement/template-inputs-handed/written.yaml
+expect: { errors: [], runs: true }
+---
+# …and an open target takes any member.
+kind: Assert.Manifest
+metadata: { name: templateInputsHandedOpen }
+source: ./__fixtures__/check-run-agreement/template-inputs-handed/open.yaml
+expect: { errors: [], runs: true }
+---
+# A library's kinds breaking either rule are its own check's to refuse: an
+# application using them where no call meets the conflict runs.
+kind: Assert.Manifest
+metadata: { name: templateHandedDependency }
+source: ./__fixtures__/check-run-agreement/template-handed-dependency/telo.yaml
+expect:
+  errors:
+    - { code: TEMPLATE_TARGET_MISMATCH, message: "Telo.Definition/Answered: invoke hands on the answer of Telo.Value 'root'" }
+    - { code: TEMPLATE_TARGET_MISMATCH, message: "Telo.Definition/Passed: invoke hands the inputs" }
+  runs: true
 ---
 # A kind inheriting its controller from another module is created where the
 # resource is declared: a step target and a `variables` read the consumer writes
@@ -8185,6 +8271,215 @@ expect:
     - code: CEL_UNKNOWN_IDENTIFIER
       message: "Kinds.Box (WithheldKinds.Box)/box: !cel: 'request' is not available here: a box is drawn once, with no request."
   runFails: "[CEL_UNKNOWN_IDENTIFIER] Kinds.Box (WithheldKinds.Box)/box: !cel: 'request' is not available here: a box is drawn once, with no request."
+---
+# A root an element's kind reads from where it is placed, bound by whatever
+# holds it, passes the check and boots, inline and by reference…
+kind: Assert.Manifest
+metadata: { name: contextInheritedRuns }
+source: ./__fixtures__/check-run-agreement/context-inherited/telo.yaml
+expect: { errors: [], runs: true }
+---
+# …as does one a consumer writes into a templated element, through every body and
+# `base:` mapping it is forwarded into…
+kind: Assert.Manifest
+metadata: { name: contextInheritedForwarded }
+source: ./__fixtures__/check-run-agreement/context-inherited/forwarded/telo.yaml
+expect: { errors: [], runs: true }
+---
+# …where a misspelled member, and a read in a field evaluated at creation, are
+# refused by both.
+kind: Assert.Manifest
+metadata: { name: contextInheritedForwardedRefused }
+source: ./__fixtures__/check-run-agreement/context-inherited/forwarded/refused/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "Inh.Board (InheritedKinds.Board)/board: !cel: 'row.titel' is not defined (available: id, title)" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Inh.Board (InheritedKinds.Board)/board: !cel: 'row' is not available here: 'child.children[1].amount' is evaluated once, when the resource is created, and a root bound where it is placed has no value then. A field that reads one declares `x-telo-eval` as `runtime` or delegated in the schema of Cards.Fixed (InheritedCards.Fixed)." }
+  runFails: "[CEL_UNKNOWN_FIELD] Inh.Board (InheritedKinds.Board)/board: !cel: 'row.titel' is not defined (available: id, title)"
+---
+# What a consumer writes into a kind reads what the kind's body binds around it,
+# in an entry, a holder the body or mapping writes inline and a parent's slot,
+# beside a library choosing in a body nothing places…
+kind: Assert.Manifest
+metadata: { name: contextInheritedHeld }
+source: ./__fixtures__/check-run-agreement/context-inherited/held/telo.yaml
+expect: { errors: [], runs: true }
+---
+# …where a root the holder hides is refused by both…
+kind: Assert.Manifest
+metadata: { name: contextInheritedHeldRefused }
+source: ./__fixtures__/check-run-agreement/context-inherited/held/refused/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Inh.Board (InheritedKinds.Board)/board: !cel: 'row' is not available here — the inline Inh.Frame (InheritedKinds.Frame) withholds it: a frame draws only its own name." }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Inh.Board (InheritedKinds.Board)/board: !cel: 'row' is not available here — the Inh.Frame (InheritedKinds.Frame) entry 'base.children[0]' withholds it: a frame draws only its own name." }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Inh.Board (InheritedKinds.Board)/board: !cel: 'tasks' is not available here — the Inh.Frame (InheritedKinds.Frame) entry 'base' withholds it: a frame draws only its own name." }
+  runFails: "[CEL_UNKNOWN_IDENTIFIER] Inh.Board (InheritedKinds.Board)/board: !cel: 'row' is not available here — the inline Inh.Frame (InheritedKinds.Frame) withholds it: a frame draws only its own name."
+---
+# …and is beside a choice nothing there reads.
+kind: Assert.Manifest
+metadata: { name: contextInheritedHeldRefusedBesideChoice }
+source: ./__fixtures__/check-run-agreement/context-inherited/held/refused/choice.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Inh.Board (InheritedKinds.Board)/board: !cel: 'row' is not available here — the inline Inh.Frame (InheritedKinds.Frame) withholds it: a frame draws only its own name." }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Inh.Board (InheritedKinds.Board)/board: !cel: 'row' is not available here — the Inh.Frame (InheritedKinds.Frame) entry 'base.children[0]' withholds it: a frame draws only its own name." }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Inh.Board (InheritedKinds.Board)/board: !cel: 'tasks' is not available here — the Inh.Frame (InheritedKinds.Frame) entry 'base' withholds it: a frame draws only its own name." }
+  runFails: "[CEL_UNKNOWN_IDENTIFIER] Inh.Board (InheritedKinds.Board)/board: !cel: 'row' is not available here — the inline Inh.Frame (InheritedKinds.Frame) withholds it: a frame draws only its own name."
+---
+# A root named like an input follows each call into a templated kind, and a
+# guarded read in the body of a kind taking it reads what each call brings…
+kind: Assert.Manifest
+metadata: { name: calledRootFollowsCalls }
+source: ./__fixtures__/check-run-agreement/context-inherited/called/telo.yaml
+expect: { errors: [], runs: true }
+---
+# …where a kind called without that input withholds it from what it holds: by
+# its contract…
+kind: Assert.Manifest
+metadata: { name: calledRootDroppedByContract }
+source: ./__fixtures__/check-run-agreement/context-inherited/called/refused/contract.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Calls.Draw (CalledPieces.Draw)/page: !cel: 'request' is not available here — the inline Calls.Quiet (CalledPieces.Quiet) withholds it: its 'inputType' takes no 'request', which Calls.Piece (CalledPieces.Piece)'s does." }
+  runFails: "[CEL_UNKNOWN_IDENTIFIER] Calls.Draw (CalledPieces.Draw)/page: !cel: 'request' is not available here — the inline Calls.Quiet (CalledPieces.Quiet) withholds it"
+---
+# …or by the `inputs:` its template hands on…
+kind: Assert.Manifest
+metadata: { name: calledRootDroppedByTemplate }
+source: ./__fixtures__/check-run-agreement/context-inherited/called/refused/omitted.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Calls.Draw (CalledPieces.Draw)/page: !cel: 'request' is not available here — the inline Calls.Omitting (CalledPieces.Omitting) withholds it: its template's 'inputs:' hands the entry 'root' no 'request', which Calls.Row (CalledPieces.Row) takes." }
+  runFails: "[CEL_UNKNOWN_IDENTIFIER] Calls.Draw (CalledPieces.Draw)/page: !cel: 'request' is not available here — the inline Calls.Omitting (CalledPieces.Omitting) withholds it"
+---
+# …and from its own body, a guarded read included.
+kind: Assert.Manifest
+metadata: { name: calledRootWithheldInBody }
+source: ./__fixtures__/check-run-agreement/context-inherited/called/refused/body.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Telo.Definition/Silent: !cel: 'request' is not available here — CalledBody.Silent withholds it: its 'inputType' takes no 'request', which Calls.Piece (CalledPieces.Piece)'s does." }
+  runFails: "[CEL_UNKNOWN_IDENTIFIER] Telo.Definition/Silent: !cel: 'request' is not available here — CalledBody.Silent withholds it"
+---
+# What a library wrote is its own check's to refuse, at its own lines: an
+# application drawing it runs. Beneath a piece called for no request — inline,
+# named, or in an instance it exports…
+kind: Assert.Manifest
+metadata: { name: calledRootDroppedInLibrary }
+source: ./__fixtures__/check-run-agreement/context-inherited/called/library/dropped.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Telo.Definition/Contract: !cel: 'request' is not available here — the inline CalledPieces.Quiet withholds it" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Telo.Definition/Named: !cel: 'request' is not available here — CalledPieces.Omitting withholds it: its template's 'inputs:' hands the entry 'root' no 'request'" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Telo.Definition/Inline: !cel: 'request' is not available here — CalledPieces.Omitting withholds it: its template's 'inputs:' hands the entry 'root' no 'request'" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Calls.Quiet (CalledPieces.Quiet)/shown: !cel: 'request' is not available here" }
+  runs: true
+---
+# …in the body of a kind told of none…
+kind: Assert.Manifest
+metadata: { name: calledRootWithheldInLibrary }
+source: ./__fixtures__/check-run-agreement/context-inherited/called/library/body.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Telo.Definition/Silent: !cel: 'request' is not available here — BodyLibrary.Silent withholds it" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Telo.Definition/Untold: !cel: 'request' is not available here — BodyLibrary.Untold withholds it" }
+  runs: true
+---
+# …in what a `base:` mapping writes in its parent's slot…
+kind: Assert.Manifest
+metadata: { name: mappedPieceInLibrary }
+source: ./__fixtures__/check-run-agreement/context-inherited/called/library/mapped.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Definition/Misread: !cel: 'request.usr' is not defined (available: user)" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Telo.Definition/Beneath: !cel: 'request' is not available here — CalledPieces.Omitting withholds it" }
+  runs: true
+---
+# …and behind a barrier, one a `base:` kind inherits included.
+kind: Assert.Manifest
+metadata: { name: hiddenRootInLibrary }
+source: ./__fixtures__/check-run-agreement/context-inherited/called/library/placed.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Telo.Definition/Boxed: !cel: 'request' is not available here — PlacedLibrary.Fenced/root withholds it: a fenced piece reads no root from around it." }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Telo.Definition/Drawn: !cel: 'request' is not available here — PlacedLibrary.Framed/root withholds it: a fenced piece reads no root from around it." }
+  runs: true
+---
+# One a placement does not bind is refused by both, a misspelled one, one a
+# holder hides and one no placement is there to bind included.
+kind: Assert.Manifest
+metadata: { name: contextInheritedRefused }
+source: ./__fixtures__/check-run-agreement/context-inherited/refused/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Inh.Label (InheritedKinds.Label)/shared: !cel: 'name' is not available here — Inh.Board (InheritedKinds.Board)/board withholds it: an element reads only the roots bound where it is placed." }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Inh.Board (InheritedKinds.Board)/board: !cel: 'rwo' is not available here — Inh.Board (InheritedKinds.Board)/board withholds it: an element reads only the roots bound where it is placed." }
+    - { code: CEL_UNKNOWN_FIELD, message: "Inh.Board (InheritedKinds.Board)/board: !cel: 'row.titel' is not defined (available: id, title)" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Inh.Board (InheritedKinds.Board)/board: !cel: 'row' is not available here — the inline Inh.Frame (InheritedKinds.Frame) withholds it: a frame draws only its own name." }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Inh.Label (InheritedKinds.Label)/unplaced: !cel: 'row' is not available here: an element reads only the roots bound where it is placed." }
+  runFails: "[CEL_UNKNOWN_FIELD] Inh.Board (InheritedKinds.Board)/board: !cel: 'row.titel' is not defined (available: id, title)"
+---
+# A root of the kernel's is no placement's to bind: refused in the library that
+# reads it, and by the kernel when it creates the element.
+kind: Assert.Manifest
+metadata: { name: contextInheritedKernelRootAtRuntime }
+source: ./__fixtures__/check-run-agreement/context-inherited/kernel/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Inh.Board (InheritedKinds.Board)/board: !cel: 'secrets' is not available here: the expression is evaluated by 'InheritedKinds.Painter'" }
+  runFails: "[ERR_CEL_UNKNOWN_IDENTIFIER] RuntimeError: Inh.Label (InheritedKinds.Label)/board_child: 'text: !cel \"secrets.key\"' reads 'secrets', which is not in scope: the expression is delegated to 'InheritedKinds.Painter', which evaluates it over 'locale' and the module's variables, and every root bound where the resource is placed."
+---
+# A library's element nothing places is that library's finding: the run of an
+# application importing it, which places it nowhere either, is not refused.
+kind: Assert.Manifest
+metadata: { name: contextInheritedUnplacedInLibrary }
+source: ./__fixtures__/check-run-agreement/context-inherited/unplaced/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Inh.Label (InheritedKinds.Label)/unplaced: !cel: 'row' is not available here: an element reads only the roots bound where it is placed." }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Inh.Label (InheritedKinds.Label)/unplaced: !path: 'row' is not available here: an element reads only the roots bound where it is placed." }
+  runs: true
+---
+# `"*"` names every root only on a context's `additionalProperties`, beside why
+# one no placement binds is refused.
+kind: Assert.Manifest
+metadata: { name: contextInheritedMisplaced }
+source: ./__fixtures__/check-run-agreement/context-inherited/misplaced/telo.yaml
+expect:
+  errors:
+    - { code: CONTEXT_FROM_REFERRER_INVALID, message: "'schema.x-telo-context.additionalProperties.x-telo-context-from-referrer: \"*\"' reads a root from where the resource is placed, and nothing says why one no placement binds is refused; write 'x-telo-context-withheld' with the reason beside it." }
+    - { code: CONTEXT_FROM_REFERRER_INVALID, message: "'schema.x-telo-context.properties.row.x-telo-context-from-referrer: \"*\"' is read only on the 'additionalProperties' of an 'x-telo-context'" }
+  runFails: "[CONTEXT_FROM_REFERRER_INVALID] Telo.Definition/Bare: 'schema.x-telo-context.additionalProperties.x-telo-context-from-referrer: \"*\"' reads a root from where the resource is placed"
+---
+# An inline declaration a choice's branch writes in a template body is one of the
+# body's, and a controller reads the contract of what its slot holds there, behind
+# a `base:` mapping and in a library whose own choice wrote it.
+kind: Assert.Manifest
+metadata: { name: chosenInlineRuns }
+source: ./__fixtures__/check-run-agreement/chosen-inline/telo.yaml
+expect: { errors: [], runs: true }
+---
+# What a `base:` mapping writes inline is created for each instance of the kind,
+# in the module that wrote it: beneath another, through a chain of mappings,
+# handed to a template body, of a kind whose mapping writes more, and named.
+kind: Assert.Manifest
+metadata: { name: mappedInlineRuns }
+source: ./__fixtures__/check-run-agreement/mapped-inline/telo.yaml
+expect: { errors: [], runs: true }
+---
+# …and is judged where the mapping writes it.
+kind: Assert.Manifest
+metadata: { name: mappedInlineRefused }
+source: ./__fixtures__/check-run-agreement/mapped-inline/refused/telo.yaml
+expect:
+  errors:
+    - { code: REFERENCE_KIND_MISMATCH, message: "Telo.Definition/Card: the declaration at 'base.parts[0]' → 'Telo.Value' (role 'Telo.Operation') does not implement 'Parts.Part'" }
+    - { code: UNDEFINED_KIND, message: "Telo.Definition/Card: the declaration at 'base.parts[1]': No Telo.Definition found for kind 'Parts.Missing'." }
+    - { code: SCHEMA_VIOLATION, message: "Telo.Definition/Card: the inline Parts.Leaf (ChosenParts.Leaf): /text must be string" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Definition/Card: !cel: 'self.tilte' is not defined (available: title, kind, metadata)" }
+    - { code: TEMPLATE_REF_UNKNOWN, message: "Telo.Definition/Card: 'parts[2]: !ref absent' on the inline Parts.Group (ChosenParts.Group) names no sibling" }
+  runFails: "No Telo.Definition found for kind 'Parts.Missing'"
 ---
 # A binding that exists only at load is unknown to an expression evaluated per
 # call…

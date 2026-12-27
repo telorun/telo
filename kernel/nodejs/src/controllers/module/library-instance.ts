@@ -109,26 +109,28 @@ export interface LibraryDeclarations {
 }
 
 /** The library's documents as `inputs` decide every choice in them, before any
- *  is registered: an unchosen branch never exists. */
+ *  is registered: an unchosen branch never exists. Kept as what the instance at
+ *  `needPath` runs, which a pointer entering it is read against. */
 export function libraryDeclarations(
   scope: LibraryScope,
   choices: ImportChoices,
   needPath: readonly string[],
   inputs: LibraryInputs,
-  analyzer: LibraryAnalysisHost["analyzer"],
+  { analyzer, libraryInstances }: Pick<LibraryAnalysisHost, "analyzer" | "libraryInstances">,
 ): LibraryDeclarations {
   const expanded = choices.expand(inputs);
   const imported = (m: ResourceManifest) => {
     const module = (m.metadata as { module?: unknown } | undefined)?.module;
     return typeof module === "string" && module !== scope.identity;
   };
+  const own = expanded.filter((m) => !imported(m));
+  if (choices.holdsChoices) {
+    const others = (libraryInstances.get(scope.identity) ?? []).filter((each) => each.importPath.join("\0") !== needPath.join("\0"));
+    libraryInstances.set(scope.identity, [...others, { importPath: needPath, manifests: own }]);
+  }
   // Normalized per site: Phase-5 injection mutates a registered resource's ref
   // fields in place, so two instances must never share manifest object identity.
-  const manifests = analyzer.normalize(
-    expanded.filter((m) => !imported(m)),
-    scope.registry,
-    scope.targetsAt(needPath),
-  );
+  const manifests = analyzer.normalize(own, scope.registry, scope.targetsAt(needPath));
   // Every kernel read of a named shape for this library — its entries' first,
   // and those of the modules it imports its kinds read — goes through the
   // configuration these inputs decided.

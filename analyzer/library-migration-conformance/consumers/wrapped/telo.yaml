@@ -1,0 +1,29 @@
+kind: Telo.Application
+metadata: { name: Wrapped }
+lang: en
+imports: { R: ../__fixtures__/relay }
+targets: []
+---
+kind: R.Page
+metadata: { name: home }
+children:
+  # three wrappers around a node of a shape
+  - type: wrapper
+    ref:
+      type: wrapper
+      ref:
+        type: wrapper
+        ref: { type: text, look: bold }
+  # two around a node holding nodes
+  - type: wrapper
+    ref:
+      type: wrapper
+      ref:
+        type: stack
+        children:
+          - { type: wrapper, ref: { type: wrapper, ref: { type: tag, caption: Deep } } }
+  # one around a declaration
+  - type: wrapper
+    ref:
+      type: wrapper
+      ref: { kind: R.Tag, caption: Direct }

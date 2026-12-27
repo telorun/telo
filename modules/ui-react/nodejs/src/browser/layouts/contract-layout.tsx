@@ -40,7 +40,7 @@ export const BUILT_IN_LAYOUTS: Readonly<Record<string, ComponentType<LayoutProps
 function RecordContent({ node, scope }: { node: SpecNode; scope: Roots }) {
   return (
     <RootsContext.Provider value={scope}>
-      <RecordLinkContext.Provider value={true}>
+      <RecordLinkContext.Provider value="all">
         <Node node={node} />
       </RecordLinkContext.Provider>
     </RootsContext.Provider>

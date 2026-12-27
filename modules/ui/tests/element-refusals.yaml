@@ -1,0 +1,57 @@
+kind: Telo.Application
+metadata:
+  name: UiElementRefusalsTest
+  version: 1.0.0
+  description: |
+    An element reads only the roots bound where it is placed: a misspelled root
+    is refused inline and by reference, a field the data does not declare at its
+    own line, and an element of another module placed twice at the placement
+    binding no such root alone. `request` is refused in a composite and a root
+    of the page in a form's answer, each with its reason, an element nothing
+    places, the body of a template included, guards the `request` it reads, and
+    a composite takes no `style` of its own. A template handing its stack no
+    `request`, or drawing it once, refuses it in what it holds, and a composite's
+    own body reads none, guarded or not. What cannot be drawn before a
+    request stops the application where a view holds it, directly and through a
+    template, and so does a template whose `inputs:` reads the request it is
+    first called without, each naming what to change.
+targets: [!ref refused, !ref viewed, !ref boxed, !ref mapped]
+imports: { Assert: ../../assert }
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/invalid/elements/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.View/misspelledInline: !cel: 'dta' is not available here" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.Value/stray: !cel: 'daata' is not available here" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Ui.View/unknownField: !cel: 'data.nmae' is not defined (available: name)" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.Page/placedTwice at 'children[1]': Ui.Value/productName: !cel: 'data' is not available here" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.View/requestInComposite withholds it: a composite is resolved once" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.View/requestDeepInComposite withholds it: a composite is resolved once" }
+    - { code: CEL_NULLABLE_ACCESS, message: "Ui.Text/unguardedRequest: !cel: 'request' may be null" }
+    - { code: CEL_NULLABLE_ACCESS, message: "Telo.Definition/StaffOnly: !cel: 'request' may be null" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.View/outsideAnswer: !cel: 'data' is not available here — the inline Ui.Form withholds it: a form's answer is drawn over its own roots" }
+    - { code: SCHEMA_VIOLATION, message: "Ui.View/styledComposite: /content must NOT have additional properties ('style' is not allowed)" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Telo.Definition/DrawnOnce: !cel: 'request' is not available here — UiInvalidElements.DrawnOnce withholds it: a composite is resolved once" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.Page/withoutRequest: !cel: 'request' is not available here — the inline Self.Unhanded (UiInvalidElements.Unhanded) withholds it: its template's 'inputs:' hands the entry 'root' no 'request', which Ui.Stack takes." }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.Page/withoutRequest: !cel: 'request' is not available here — the Ui.View entry 'root' withholds it: a composite is resolved once" }
+    # A kind with `base:` declares no scope and inherits its parent's.
+    - { code: CEL_UNKNOWN_FIELD, message: "'data.nmae' is not defined (available: name)" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.View/misspelledInCard: !cel: 'dta' is not available here" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.View/atRuntime: !cel: 'data' is not available here: a composite reads only the roots bound where it is placed." }
+---
+kind: Assert.Manifest
+metadata: { name: viewed }
+source: ./__fixtures__/invalid/elements-at-runtime/telo.yaml
+expect: { errors: [], runFails: "Ui.Text 'address' at Ui.View 'summary' content cannot be drawn when its holder is resolved, once, at start: Expression !interpolate" }
+---
+kind: Assert.Manifest
+metadata: { name: boxed }
+source: ./__fixtures__/invalid/elements-at-runtime/telo.yaml
+expect: { errors: [], runFails: "Kit.Section 'boxed_content' at Ui.View 'boxed' content cannot be drawn when its holder is resolved, once, at start: Expression !interpolate" }
+---
+kind: Assert.Manifest
+metadata: { name: mapped }
+source: ./__fixtures__/invalid/elements-at-runtime/telo.yaml
+expect: { errors: [], runFails: "Ui.Page mappedPage: RuntimeError: Kit.Mapped 'mappedPage_children_0_children_0' at Ui.Stack 'root'.children[1].children[0]: its `inputs:` reads `inputs.request`" }

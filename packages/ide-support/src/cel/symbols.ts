@@ -26,6 +26,15 @@ export interface CelSymbol {
   /** JSON Schema node, when the context declares the shape. */
   schema?: Record<string, any>;
   description?: string;
+  /** The kinds binding the chain's root, for one read from where the resource
+   *  is placed. */
+  boundBy?: readonly string[];
+}
+
+/** Who binds a symbol read from where its resource is placed, as a sentence. */
+export function describeBinder(symbol: CelSymbol): string | undefined {
+  if (!symbol.boundBy || symbol.boundBy.length === 0) return undefined;
+  return `Bound by ${symbol.boundBy.map((kind) => `\`${kind}\``).join(", ")}, where this resource is placed.`;
 }
 
 /**
@@ -106,6 +115,7 @@ export function celRootSymbols(scope: CelScope): CelSymbol[] {
     }
     const declared = schemaTypeName(node);
     const held = out.get(name);
+    const boundBy = scope.inheritedRoots?.get(name);
     out.set(name, {
       name,
       type: declared ?? held?.type,
@@ -113,6 +123,7 @@ export function celRootSymbols(scope: CelScope): CelSymbol[] {
       schema: node,
       description:
         typeof node.description === "string" ? node.description : out.get(name)?.description,
+      ...(boundBy ? { boundBy } : {}),
     });
   }
   return [...out.values()];
@@ -173,11 +184,13 @@ export function celSymbolAt(scope: CelScope, parts: string[]): CelSymbol | undef
   }
   const schema = schemaAtPath(scope, parts);
   if (!schema) return undefined;
+  const boundBy = scope.inheritedRoots?.get(parts[0]!);
   return {
     name: parts[parts.length - 1],
     type: schemaTypeName(schema),
     schema,
     description: typeof schema.description === "string" ? schema.description : undefined,
+    ...(boundBy ? { boundBy } : {}),
   };
 }
 

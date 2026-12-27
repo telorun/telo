@@ -70,10 +70,18 @@ impl<'a> SyntheticOrigins<'a> {
         same_kind.iter().rfind(|m| source_of(m) == file).or(same_kind.last()).or(named.last()).copied()
     }
 
-    /// The declaration of `kind` named `name` an extraction was written in.
-    fn holder(&self, kind: &str, name: &str) -> Option<&'a Value> {
+    /// The declaration of `kind` named `name` that `drawn` was written in: of the same instance
+    /// of its module where several modules declare one of that kind and name.
+    fn holder(&self, kind: &str, name: &str, drawn: Option<&Value>) -> Option<&'a Value> {
+        let instance_of = |m: Option<&Value>| {
+            let metadata = m.and_then(|m| m.get("metadata"));
+            let member = |key| metadata.and_then(|metadata| metadata.get(key)).cloned();
+            (member("module"), member("importPath"))
+        };
         let named = self.named(name);
-        named.iter().rfind(|m| kind_of(m) == Some(kind)).or(named.last()).copied()
+        let same_kind: Vec<&Value> = named.iter().copied().filter(|m| kind_of(m) == Some(kind)).collect();
+        let instance = instance_of(drawn);
+        same_kind.iter().rfind(|m| instance_of(Some(m)) == instance).or(same_kind.last()).or(named.last()).copied()
     }
 }
 
@@ -91,7 +99,7 @@ impl OriginIndex for SyntheticOrigins<'_> {
                 if accumulated.is_empty() { hop.path_from_parent.to_string() } else { format!("{}.{accumulated}", hop.path_from_parent) };
             root = DiagnosticResource { kind: hop.parent_kind.to_string(), name: hop.parent_name.to_string() };
             rerouted = true;
-            current = self.holder(hop.parent_kind, hop.parent_name);
+            current = self.holder(hop.parent_kind, hop.parent_name, current);
             origin = current.and_then(read_origin);
         }
         let unfolded = match current {

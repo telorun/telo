@@ -26,8 +26,8 @@ resources:
   - kind: Ui.View
     metadata: { name: view }
     content:
-      type: stack
+      kind: Ui.Stack
       children:
-        - { type: text, text: !cel "self.heading", style: heading }
-        - { type: text, text: !cel "self.caption", style: muted }
+        - { kind: Ui.Text, text: !cel "self.heading", style: heading }
+        - { kind: Ui.Text, text: !cel "self.caption", style: muted }
 invoke: !ref view

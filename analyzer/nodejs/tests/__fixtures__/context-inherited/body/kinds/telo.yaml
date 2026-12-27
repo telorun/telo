@@ -1,0 +1,40 @@
+# A templated element: its entries read what their sibling entries bind, never
+# what the consumer's placement does.
+kind: Telo.Library
+metadata: { name: Cards }
+imports: { Acme: ../../kinds }
+exports: { kinds: [Card] }
+---
+kind: Telo.Definition
+metadata: { name: Card }
+extends: Acme.Element
+schema:
+  type: object
+  required: [body, closed]
+  properties:
+    body: { x-telo-ref: { kind: Acme.Element, use: dependency } }
+    closed: { x-telo-ref: { kind: Acme.Element, use: dependency } }
+resources:
+  - kind: Acme.Panel
+    metadata: { name: frame }
+    child: !ref stack
+  - kind: Acme.Stack
+    metadata: { name: stack }
+    children: [!ref inner, !ref holder, !ref stray, !ref fence, !ref early]
+  - kind: Acme.Label
+    metadata: { name: inner }
+    text: !cel "panel.name"
+  - kind: Acme.Label
+    metadata: { name: stray }
+    text: !cel "tasks[0].id"
+  - kind: Acme.Stack
+    metadata: { name: holder }
+    children: [!cel "self.body"]
+  - kind: Acme.Fence
+    metadata: { name: fence }
+    child: !cel "self.closed"
+  # Read when the entry is created, before anything binds it.
+  - kind: Acme.Label
+    metadata: { name: early }
+    caption: !cel "panel.name"
+invoke: !ref frame

@@ -1,4 +1,4 @@
-import { joinConcretePath } from "@telorun/sdk";
+import { concretePathOf, joinConcretePath, parseConcretePath } from "@telorun/sdk";
 import { inlineStepTargetName, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
 import { isShallowMember, shallowMember } from "./shallow-member.js";
 import { carryAuthoredSchemaRef } from "./authored-schema-refs.js";
@@ -9,6 +9,7 @@ import type { DefinitionRegistry } from "./definition-registry.js";
 import {
   controllerBearingAncestor,
   hasOwnControllerOrTemplate,
+  MAPPING_ROOT,
   type DefResolver,
 } from "./extends-resolution.js";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
@@ -151,6 +152,15 @@ interface Declaration extends Provenance {
   bodyOf?: BodyPlace;
   /** Where it holds, over classes — absent wherever its holder holds. */
   presence?: unknown;
+  /** For what a definition's `base:` mapping writes and does not have drawn out
+   *  — the configuration it builds, a scope member or a step's inline target in
+   *  it: what it declares inline is written in that definition, beneath `keys`. */
+  mapping?: MappingPlace;
+}
+
+interface MappingPlace {
+  definition: ResourceManifest;
+  keys: readonly (string | number)[];
 }
 
 /** The set a declaration is placed in: {@link Declaration.home} and
@@ -189,6 +199,9 @@ interface Origin {
   /** Set on a step's dispatch target, whose identity is its path-derived name
    *  alone — see `inlineStepTargetName`. */
   stepTarget?: true;
+  /** Set on a declaration a definition's `base:` mapping holds, at any depth:
+   *  where it stands in the definition (`mappingPlaceOf`). */
+  mappingPlace?: string;
   /** Set on a declaration whose name the author wrote; every other
    *  extraction's name is generated, so no message lists it and no expression
    *  reads it. */
@@ -424,6 +437,34 @@ function normalizeAll<C>(
     });
   }
 
+  // A `base:` mapping builds the configuration of a resource of the parent
+  // kind, so what it declares inline at one of that kind's slots is created
+  // with each instance, as a body's entries are.
+  const mappings: { definition: ResourceManifest; mapped: Record<string, unknown>; drawn: ResourceManifest[] }[] = [];
+  const mappingLists = new Set<unknown[]>();
+  /** A copy read in place of what the mapping writes, whose own keys go back to it. */
+  const readFor = new Map<object, Record<string, unknown>>();
+  for (const definition of result) {
+    const { base, extends: parent } = definition as { base?: unknown; extends?: unknown };
+    if (definition.kind !== "Telo.Definition" || typeof parent !== "string") continue;
+    if (!base || typeof base !== "object" || Array.isArray(base) || typeof definition.metadata?.name !== "string") continue;
+    const mapped = { ...(base as Record<string, unknown>), kind: parent, metadata: { ...definition.metadata } };
+    const drawn: ResourceManifest[] = [];
+    readFor.set(base, mapped);
+    mappings.push({ definition, mapped, drawn });
+    mappingLists.add(drawn);
+    queue.push({
+      manifest: mapped as unknown as NamedManifest,
+      written: { root: definition, path: MAPPING_ROOT },
+      labelling: { label: stampLabel(definition), at: "" },
+      home: drawn,
+      outside: [],
+      inBody: true,
+      mapping: { definition, keys: [MAPPING_ROOT] },
+      ...provenanceOf(definition, undefined),
+    });
+  }
+
   /** The names each scope array declares, shared by every record of it: a
    *  declaration drawn into it later joins the ones recorded already. */
   const scopeNames = new WeakMap<readonly unknown[], string[]>();
@@ -446,6 +487,7 @@ function normalizeAll<C>(
     declareWrittenInside(manifest, written.root, written.path);
     if (into) {
       into.push(manifest);
+      if (mappingLists.has(into)) originOf(manifest).mappingPlace = written.path;
       if (isNamedInline(manifest)) scopeNames.get(into)?.push(manifest.metadata.name as string);
     }
     else {
@@ -499,11 +541,12 @@ function normalizeAll<C>(
     // queues itself, and must not be walked twice. A member is created inside
     // this resource's scope, which is itself created where this resource is.
     for (const scope of scopes) {
-      const placement = placementIn(current, scope);
+      const placement = placementAt(current, scope);
       for (const member of scopeMembers(scope)) {
+        const index = scope.declarations.indexOf(member);
         const written = {
           root: current.written.root,
-          path: joinPath(current.written.path, `${scope.path}[${scope.declarations.indexOf(member)}]`),
+          path: joinPath(current.written.path, `${scope.path}[${index}]`),
         };
         const labelling = { label: stampLabel(member), at: written.path };
         declareWrittenInside(member, written.root, written.path);
@@ -511,7 +554,7 @@ function normalizeAll<C>(
           const fields = judge(member, written, labelling);
           if (fields.length > 0) member.metadata = withoutStamps(member.metadata, fields) as NamedManifest["metadata"];
         }
-        queue.push({ manifest: member, written, labelling, ...placement, outside, ...inherit, ...(current.presence !== undefined ? { presence: current.presence } : {}) });
+        queue.push({ manifest: member, written, labelling, ...placement, outside, ...inherit, ...(current.presence !== undefined ? { presence: current.presence } : {}), ...mappedBeneath(current, [...scope.keys, index]) });
       }
     }
     const outsideAt = (slotKeys: readonly (string | number)[], createdIn?: DeclaredScope): OutsideScope[] => [
@@ -581,10 +624,26 @@ function normalizeAll<C>(
         current.bodyOf ? emittedName?.(current.bodyOf.definition, current.bodyOf.index, [...(current.bodyOf.keys ?? []), ...site.keys]) : undefined,
       );
       if (!manifest) continue;
+      if (current.mapping) writtenInMapping(manifest, current.mapping);
       extractedAt.push(site.keys);
-      place(manifest, written, current.labelling, scope ? placementIn(current, scope) : current, parentModule, current.inBody, undefined, bodyPlaceBeneath(current.bodyOf, site.keys));
+      place(manifest, written, current.labelling, scope ? placementAt(current, scope) : current, parentModule, current.inBody, undefined, bodyPlaceBeneath(current.bodyOf, site.keys));
     }
 
+    // A step target a mapping writes is the step engine's to create and name;
+    // what it declares inline in turn is drawn out of it.
+    if (current.mapping) {
+      for (const { target, name, keys } of inlineStepTargets(resource, view, registry, aliases, aliasesByModule)) {
+        const read = { ...target, metadata: { ...(target.metadata as object | undefined), name } };
+        readFor.set(target, read);
+        queue.push({
+          ...current,
+          manifest: read as unknown as NamedManifest,
+          written: { root: current.written.root, path: joinPath(current.written.path, concretePathOf(keys)) },
+          ...mappedBeneath(current, keys),
+        });
+      }
+      continue;
+    }
     // The root Application's `targets:` inline invoke steps are step targets too.
     if (SYSTEM_KINDS.has(resource.kind) && !application) continue;
     extractStepTargets(resource, view, registry, aliases, aliasesByModule, inherit, outsideAt, legacyReference, application ? bootEntryStepNameAt : undefined, (m, at, inline) => {
@@ -598,6 +657,14 @@ function normalizeAll<C>(
     });
   }
 
+  for (const [written, read] of readFor) {
+    for (const key of Object.keys(written)) if (key !== "metadata") (written as Record<string, unknown>)[key] = read[key];
+  }
+  for (const { definition, mapped, drawn } of mappings) {
+    if (drawn.length === 0) continue;
+    const own = (definition as { resources?: unknown }).resources;
+    (definition as { resources?: unknown }).resources = [...(Array.isArray(own) ? own : []), mappedEntry(definition, mapped), ...drawn];
+  }
   return { manifests: result, cuts, presence };
 
   /**
@@ -662,9 +729,10 @@ function normalizeAll<C>(
       );
       if (only) (site.holder as Record<string | number, unknown>)[site.key!] = drawn.reference;
       else cuts.push({ holder: site.holder!, key: site.key!, condition, value: drawn.reference });
+      if (current.mapping) writtenInMapping(drawn.manifest, current.mapping);
       drawnOut = drawnOut === undefined ? condition : ops.or(drawnOut, condition);
       const where = only ? held : ops.and(held, condition);
-      place(drawn.manifest, written, current.labelling, scope ? placementIn(current, scope) : current, parentModule, current.inBody, where, bodyPlaceBeneath(current.bodyOf, site.keys));
+      place(drawn.manifest, written, current.labelling, scope ? placementAt(current, scope) : current, parentModule, current.inBody, where, bodyPlaceBeneath(current.bodyOf, site.keys));
     }
     if (drawnOut !== undefined) cutAt.push({ keys: site.keys, condition: only ? ops.always : drawnOut });
   }
@@ -683,6 +751,48 @@ function valueOutcomeAt(site: ReachSite, registry: DefinitionRegistry): ValueBra
 function isDrawnOutMember(member: ResourceManifest): boolean {
   const origin = (member.metadata as { xTeloOrigin?: Partial<Origin> } | undefined)?.xTeloOrigin;
   return origin?.named === true && origin.parentName === undefined;
+}
+
+/** Where an extraction was written. */
+const originOf = (manifest: ResourceManifest): Origin => (manifest.metadata as unknown as { xTeloOrigin: Origin }).xTeloOrigin;
+
+/** Record that `manifest`, drawn out of what a definition's `base:` writes, is
+ *  written in that definition. */
+function writtenInMapping(manifest: ResourceManifest, { definition, keys }: MappingPlace): void {
+  const origin = originOf(manifest);
+  origin.parentKind = definition.kind;
+  origin.parentName = definition.metadata.name as string;
+  origin.pathFromParent = joinPath(concretePathOf(keys), origin.pathFromParent);
+  origin.keysFromParent = [...keys, ...origin.keysFromParent!];
+}
+
+/** Where in a mapping what `holder` writes at `keys` stands, for a holder one writes. */
+const mappedBeneath = ({ mapping }: Declaration, keys: readonly (string | number)[]): Pick<Declaration, "mapping"> =>
+  mapping ? { mapping: { ...mapping, keys: [...mapping.keys, ...keys] } } : {};
+
+/** Where what `holder` declares inline at a slot in a region of `scope` is
+ *  placed: that scope, or the one list of a mapping's — what a mapping writes is
+ *  live before the scope it stands in opens. */
+const placementAt = (holder: Declaration, scope: DeclaredScope): Placement =>
+  holder.mapping ? { home: holder.home } : placementIn(holder, scope);
+
+/** The configuration `definition`'s `base:` builds, as the body entry holding
+ *  what the mapping writes inline: nothing creates it on its own. */
+export function mappedEntry(definition: ResourceManifest, mapped: Record<string, unknown>): ResourceManifest {
+  const { name, module } = definition.metadata as Record<string, unknown>;
+  const origin: Origin = {
+    parentKind: definition.kind,
+    parentName: name as string,
+    pathFromParent: MAPPING_ROOT,
+    keysFromParent: [MAPPING_ROOT],
+    mappingPlace: MAPPING_ROOT,
+  };
+  const entry = {
+    ...mapped,
+    metadata: { name: `${String(name)}_${MAPPING_ROOT}`, ...(module === undefined ? {} : { module }), xTeloOrigin: origin },
+  } as unknown as ResourceManifest;
+  declareWrittenInside(entry, definition, MAPPING_ROOT);
+  return entry;
 }
 
 /** What one way of deciding a site's reference items writes there. */
@@ -819,6 +929,31 @@ function extractStepTargets(
       );
     });
   }
+}
+
+/** Every inline dispatch target of every step `resource` holds, left where it is
+ *  written: the target, a name what it declares inline is named under, and where
+ *  it stands. */
+function inlineStepTargets(
+  resource: NamedManifest,
+  view: NamedManifest,
+  registry: DefinitionRegistry,
+  aliases: AliasResolver | undefined,
+  aliasesByModule: Map<string, AliasResolver> | undefined,
+): { target: Record<string, unknown> & { kind: string }; name: string; keys: (string | number)[] }[] {
+  const definition = definitionInScope<ResourceDefinition>(registry, view.kind, view.metadata, aliases, aliasesByModule);
+  const schema = definition && (registry.effectiveSchemaOf(definition) as Record<string, any> | undefined);
+  if (!schema) return [];
+  return stepBodiesOf(resource, schema).flatMap((body) => {
+    const out: ReturnType<typeof inlineStepTargets> = [];
+    forEachStep(body, schema, (step, stepPath) => {
+      const target = step[body.invokeField];
+      if (!isInlineDeclaration(target)) return;
+      const keys = [...parseConcretePath(stepPath)!, body.invokeField];
+      out.push({ target: target as Record<string, unknown> & { kind: string }, name: sanitizeName([resource.metadata.name, ...keys].join("_")), keys });
+    });
+    return out;
+  });
 }
 
 /** The step name a boot entry's inline invoke step goes by when it names none:

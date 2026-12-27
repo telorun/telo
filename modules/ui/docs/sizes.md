@@ -14,14 +14,14 @@ anything is.
 | Element | What the step reaches |
 | --- | --- |
 | [`Ui.TextButton`, `Ui.IconButton`](presses.md#button-displays) | the button |
-| `badge`, `menu`, `tabs`, `list` and `markdown` [nodes](nodes.md) | that node |
+| [`Ui.Badge`, `Ui.Menu`, `Ui.Tabs`, `Ui.List`, `Ui.Markdown`](nodes.md) | that node |
 | [`Ui.Form`](form.md), `Ui.Prompt` | every field and action of the form |
 | [`Ui.Filters`](filters.md) | every control of the bar |
 | [`Ui.Listing`](listing.md) | its toolbar, sort, pager, row actions, delete, empty state and create button, and the controls of its layout |
 | [`Ui.Chat`](chat.md) | everything the chat draws, its button displays included |
 | [`Ui.Navbar`, `Ui.NavigationColumn`](navigation.md) | the navigation they draw |
 
-A `box`, `stack`, `columns`, `bar` or `query` node, a field kind and a plain `link`
+A `Ui.Box`, `Ui.Stack`, `Ui.Columns`, `Ui.Bar` or `Ui.QueryView`, a field kind and a plain `Ui.Link`
 take none: they draw no control of their own, and a `size` there is refused
 (`SCHEMA_VIOLATION`). A link drawn as a button takes its step from the button
 display it names.

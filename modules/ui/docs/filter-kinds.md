@@ -18,7 +18,7 @@ fields:
   - { property: memberId, operator: in }
 presets:
   - { label: Billing review, values: [{ property: startedAt, value: lastMonth }] }
-content: { type: composite, ref: !ref timeEntries }
+content: !ref timeEntries
 ```
 
 ## `Ui.Filter`

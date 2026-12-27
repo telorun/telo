@@ -35,13 +35,13 @@ url: /api/comments
 kind: Ui.View
 metadata: { name: lineTypo }
 content:
-  type: query
+  kind: Ui.QueryView
   query:
     kind: Ui.Query
     model: !ref Revision
     url: /api/revision
   content:
-    - type: markdown
+    - kind: Ui.Markdown
       value: !cel "data.body"
       annotations:
         rows: !cel "data.items"
@@ -50,21 +50,21 @@ content:
 ---
 kind: Ui.View
 metadata: { name: markdownNotString }
-content: { type: query, query: { kind: Ui.Query, model: !ref Revision, url: /api/revision }, content: [{ type: markdown, value: !cel "data.seq" }] }
+content: { kind: Ui.QueryView, query: { kind: Ui.Query, model: !ref Revision, url: /api/revision }, content: [{ kind: Ui.Markdown, value: !cel "data.seq" }] }
 ---
 kind: Ui.View
 metadata: { name: timeColumnNoFormat }
 content:
-  type: query
+  kind: Ui.QueryView
   query:
     kind: Ui.Query
     model: !ref Revision
     url: /api/revision
   content:
-    - type: list
+    - kind: Ui.List
       rows: !cel "data.events"
-      columns: [{ type: time, value: !cel "row.type", relative: true }]
+      columns: [{ content: { kind: Ui.Time, value: !cel "row.type", relative: true } }]
 ---
 kind: Ui.View
 metadata: { name: valueRelative }
-content: { type: query, query: { kind: Ui.Query, model: !ref Revision, url: /api/revision }, content: [{ type: value, value: !cel "data.body", relative: true }] }
+content: { kind: Ui.QueryView, query: { kind: Ui.Query, model: !ref Revision, url: /api/revision }, content: [{ kind: Ui.Value, value: !cel "data.body", relative: true }] }

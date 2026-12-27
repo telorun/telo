@@ -1,0 +1,134 @@
+# One refusal per resource; `placedTwice` places one element where its root is bound and where it is not.
+kind: Telo.Library
+metadata:
+  name: UiInvalidElements
+  version: 1.0.0
+  description: Test fixture exporting pages whose elements read roots bound nowhere, and a composite given a style.
+imports: { Ui: ../../../../, Shared: ./lib, Kit: { source: ../../elements, variables: { greeting: Welcome } } }
+exports: { resources: [misspelledInline, misspelledReferenced, unknownField, placedTwice, requestInComposite, requestDeepInComposite, unguardedRequest, outsideAnswer, styledComposite, misspelledInCard, atRuntime, withoutRequest] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Product }
+schema: { type: object, required: [name], properties: { name: { type: string } } }
+---
+kind: Ui.Query
+metadata: { name: product }
+model: !ref Product
+url: /api/product
+---
+kind: Ui.View
+metadata: { name: misspelledInline }
+content: { kind: Ui.QueryView, query: !ref product, content: [{ kind: Ui.Value, value: !cel "dta.name" }] }
+---
+kind: Ui.Value
+metadata: { name: stray }
+value: !cel "daata.name"
+---
+kind: Ui.View
+metadata: { name: misspelledReferenced }
+content: { kind: Ui.QueryView, query: !ref product, content: [!ref stray] }
+---
+kind: Ui.View
+metadata: { name: unknownField }
+content: { kind: Ui.QueryView, query: !ref product, content: [{ kind: Ui.Value, value: !cel "data.nmae" }] }
+---
+kind: Ui.Page
+metadata: { name: placedTwice }
+path: /twice
+children:
+  - { kind: Ui.QueryView, query: !ref product, content: [!ref Shared.productName] }
+  - !ref Shared.productName
+---
+kind: Ui.View
+metadata: { name: requestInComposite }
+content: { kind: Ui.Text, text: Staff, when: !cel "'x-role' in request.headers" }
+---
+kind: Ui.View
+metadata: { name: requestDeepInComposite }
+content: { kind: Ui.Stack, children: [{ kind: Ui.Placement, element: { kind: Ui.Text, text: !cel "request.lang" } }] }
+---
+# Placed by nothing, it is read where there may be no request.
+kind: Ui.Text
+metadata: { name: unguardedRequest }
+text: Staff
+when: !cel "'x-role' in request.headers"
+---
+# Nothing places the body of a template either.
+kind: Telo.Definition
+metadata: { name: StaffOnly, description: Draws a note for staff. }
+extends: Ui.Element
+schema: { type: object, additionalProperties: false }
+resources: [{ kind: Ui.Stack, metadata: { name: root }, children: [{ kind: Ui.Text, text: Staff, when: !cel "'x-role' in request.headers" }] }]
+invoke: !ref root
+---
+kind: Ui.Mutation
+metadata: { name: save }
+inputModel: !ref Product
+url: /api/product
+---
+kind: Ui.View
+metadata: { name: outsideAnswer }
+content:
+  kind: Ui.QueryView
+  query: !ref product
+  content:
+    - kind: Ui.Form
+      model: !ref Product
+      onSubmit: { mutation: !ref save, inputs: { name: !cel "values.name" }, result: { kind: Ui.Value, value: !cel "data.name" } }
+---
+kind: Ui.View
+metadata: { name: styledComposite }
+content: { kind: Kit.Rating, score: 4, style: muted }
+---
+kind: Ui.View
+metadata: { name: misspelledInCard }
+content:
+  kind: Ui.QueryView
+  query: !ref product
+  content: [{ kind: Kit.Card, title: !cel "data.nmae", content: { kind: Ui.Value, value: !cel "dta.name" } }]
+---
+kind: Ui.View
+metadata: { name: atRuntime }
+content:
+  kind: Ui.QueryView
+  query: !ref product
+  content: [{ kind: Kit.Stars, stars: 4, note: !cel "data.name" }]
+---
+# A template handing its stack no `request`, one placing it in a view, and one drawn once reading it guarded.
+kind: Telo.Definition
+metadata: { name: Unhanded, description: Draws others in a stack told of no request. }
+extends: Ui.Element
+schema:
+  type: object
+  additionalProperties: false
+  required: [children]
+  properties: { children: { type: array, items: { $ref: "telo://Ui/Node" } } }
+resources: [{ kind: Ui.Stack, metadata: { name: root }, children: !cel "self.children" }]
+invoke: !ref root
+inputs: { roots: !cel "inputs.roots" }
+---
+kind: Telo.Definition
+metadata: { name: Viewed, description: Draws others in a view. }
+extends: Ui.Element
+schema:
+  type: object
+  additionalProperties: false
+  required: [children]
+  properties: { children: { type: array, items: { $ref: "telo://Ui/Node" } } }
+resources: [{ kind: Ui.View, metadata: { name: root }, content: { kind: Ui.Stack, children: !cel "self.children" } }]
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: DrawnOnce, description: Draws a note for staff in a composite. }
+extends: Ui.Composite
+schema: { type: object, additionalProperties: false }
+resources: [{ kind: Ui.Stack, metadata: { name: root }, children: [{ kind: Ui.Text, text: Staff, when: !cel "request != null && 'x-role' in request.headers" }] }]
+invoke: !ref root
+result: { assets: [] }
+---
+kind: Ui.Page
+metadata: { name: withoutRequest }
+path: /without-request
+children:
+  - { kind: Self.Unhanded, children: [{ kind: Ui.Text, text: Staff, when: !cel "'x-role' in request.headers" }] }
+  - { kind: Self.Viewed, children: [{ kind: Ui.Text, text: Staff, when: !cel "'x-role' in request.headers" }] }

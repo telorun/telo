@@ -2,174 +2,187 @@
 status: draft
 priority: medium
 depends-on: []
-packages: [kernel, sdk, modules/http-server, modules/queue, modules/broadcast, modules/scheduler, modules/mcp-server, modules/desktop, modules/telemetry, docs, apps/authoring-agent]
-refinement: not-ready
+packages: [kernel, sdk, modules/http-server, modules/http-dispatch, modules/queue, modules/broadcast, modules/scheduler, modules/mcp-server, modules/desktop, modules/log, modules/ndjson-codec, modules/sse-codec, modules/sql, modules/playwright, docs]
+refinement: ready
 ---
 
-# One call per unit of work: a wide log record by default, and its span
+# One completion record per unit of work, and an id on every line of it
 
 ## Problem
 
 Every `ctx.log` call becomes its own record on every sink. A single HTTP request writes `http.server.request.started`, whatever the handlers and imported libraries log, and `http.server.request` at the end — several lines, interleaved with every other request in flight. With tracing off (the default) nothing on those lines says which request they belong to, so they cannot even be grouped after the fact. The question an operator actually asks — "show me the failed checkouts for this user, with the payment provider's error" — needs one record per request holding everything that request learned, with the user on it.
 
-Inbound transports handle units of work (`Http.Server` a request, the queue `Worker` and the broadcast `Subscription` a message, `scheduler` a tick, `mcp-server` stdio a request, `desktop` an action), but the logging pipeline knows nothing of them. Tracing knows some of them: `Http.Server`, the `Worker` and the `Subscription` open a span per unit by hand, while `scheduler`, `mcp-server` stdio and `desktop` open none, against the tracing spec's own rule. A separate logging call would make every transport author run two lifecycles that can disagree.
+Inbound transports handle units of work (`Http.Server` a request, the queue `Worker` and `Drain` and the broadcast `Subscription` a message, `scheduler` a tick, `mcp-server` stdio a request, `desktop` an action), but the logging pipeline knows nothing of them. Tracing knows some of them: `Http.Server`, the queue and the `Subscription` open a span per unit by hand, while `scheduler`, `mcp-server` stdio and `desktop` open none, against the tracing spec's own rule. A queue attempt that fails and will be retried logs nothing at all. A separate logging call would make every transport author run two lifecycles that can disagree.
 
 ## Constraints
 
-None
+None.
 
 ## Surface
 
 **Added**
 
-- `records` — a field on `Telo.LogSink`, inherited by every sink kind: `wide` (default) or `lines` (today's one record per logging call, unchanged). The host-attached debug-wire sink always receives lines.
-- `telo.unit` — the `event_name` of a wide record.
-- `telo.unit.id` — attribute of a wide record: 16 lowercase hex characters, the span id's format, from the process-wide counter that mints span ids; equal to the unit's `span_id` when the unit is traced.
-- `telo.unit.start_time`, `telo.unit.duration_ms` — when the unit started (RFC 3339) and how long it took.
-- `telo.unit.outcome` — how the unit settled, on the final part only: `ok`, `rejected`, `failed`, `cancelled` or `parked`, by one rule for every transport.
-- `telo.unit.event_name` — on the final part, the `eventName` of the transport's completion record when one was admitted (`http.server.request`).
-- `telo.unit.record_count`, `telo.unit.error_count` — how many records folded into the part, and how many carried an error; the same on every sink.
-- `telo.unit.records` — the part's folded records that pass the sink's level, in order, always present, each a map in the record model's field names (`timestamp`, `severity_number`, `severity_text`, `message`, `event_name`, `resource`, `module`, `scope`, `span_id`, `attributes`, `error`, `dropped_attributes_count`) whatever the encoding, absent members left out.
-- `telo.unit.part`, `telo.unit.partial` — the part number (from 1), and `true` on every part but the last of a split unit.
-- `ctx.openUnit({ ref, label, attributes?, cancellation?, inbound? })` — opens a unit of work on a fresh root; returns a promise of `{ context, settle(outcome, { attributes?, record? }) }`. `record` is `{ severity, message, eventName?, error?, attributes? }`, the transport's completion record, its `attributes` going to logs only.
-- `ctx.setUnitAttributes(context, attributes)` — merges attributes into the unit the context carries, on every signal the unit has, last write wins per key; does nothing with no unit, and drops a reserved name with a warning.
-- `context` — an option on the SDK's logging calls, beside `eventName`, naming the invocation context a record belongs to.
-- `unit` — a member of the invocation context (SDK and wire): the unit's opaque identity, inherited by every derived context; present when tracing is on or a wide sink is attached.
-- `Unit.Open` (request `instance`, `ref`, `label`, `attributes`, `cancellation: { source }`, `inbound: { traceparent, tracestate? }`; response `unit`, `context`), `Unit.Settle` (request `instance`, `unit`, `outcome`, `attributes`, `record`; empty response), `Unit.SetAttributes` (request `instance`, `context`, `attributes`) — controller-protocol messages within `telo-10`.
-- `Telemetry.SetUnitAttributes` and its ready-made instance `setUnitAttributes` — in a new `telemetry` module: input `attributes` (typed as `Log.Emit`'s; a key `error.type` or beginning `telo.` is refused), output `{}`.
+- `telo.unit.id` — attribute of a record that belongs to a unit of work: 16 lowercase hex characters, equal to the unit's `span_id` when the unit is traced.
+- `telo.unit.outcome` — attribute of a completion record: `ok`, `rejected`, `failed`, `cancelled` or `parked`.
+- `telo.unit.duration` — attribute of a completion record: seconds, as a double.
+- `scheduler.tick`, `queue.delivery`, `broadcast.delivery`, `broadcast.gap`, `mcp.server.operation`, `desktop.action` — the `event_name`s of the completion records of those transports.
+- `telo.queue.delivery.disposition` — attribute of a `queue.delivery` record and its span: `completed`, `deferred`, `retried`, `dying` or `dead`, what the store confirmed became of the message; absent when the delivery settled nothing.
+- `http.server.request.failed_after_close` — the `event_name` of the `error` record for a failure raised after the request's completion record was written.
+- `Log.SetUnitAttributes` and its ready-made instance `Log.setUnitAttributes` — input `attributes` (typed as `Log.Emit`'s), output `{}`: adds attributes to the completion record and the span of the current unit of work.
+- `ctx.openUnit({ ref, label, attributes?, cancellation?, inbound? })` — opens a unit of work on a fresh root; returns a promise of `{ context, settle(outcome, { attributes?, error?, completionRecord }) }`. `completionRecord` is `{ severity, message, eventName }`, or `null` when the transport's own level setting quiets it.
+- `ctx.setUnitAttributes(context, attributes)` — merges attributes into the unit the context carries.
+- `ctx.bindStream(context, stream)` — the stream, each pull and its early end run with `context` ambient; it can be ended early, never thrown into.
+- `context` — an option on the SDK's logging calls, beside `eventName`, naming the invocation context a record belongs to: its `telo.unit.id`, `trace_id` and `span_id` are all read from it.
+- `unit` — a member of the invocation context (SDK and wire): the unit's identity, inherited by every derived context.
+- `unclaimed` — an option of the request scope's `reject(error, { unclaimed: true })`: nothing had a deliberate answer for the reported error, so the request's record is `error` whatever the status.
 - `outcomeOf(thrown)` — an SDK function: the outcome a thrown value means.
-- `telo.unit.attribute_reserved`, `telo.span.inbound_ignored` — `event_name`s of `warn` records: a reserved attribute name was dropped (once per instance and name); a controller passed `inbound` to `ctx.openSpan` (once per instance).
-- `mcp.method.name`, `gen_ai.tool.name`, `gen_ai.prompt.name` — attributes of an `mcp-server` stdio unit, the last two when the name matched a declared entry.
-- Unit spans of `scheduler` (`<schedule> tick`), `mcp-server` stdio (the method, plus the matched tool or prompt name) and `desktop` (`<tray> click`, `<tray> menu item <n>`).
+- `Unit.Open`, `Unit.Settle`, `Unit.SetAttributes` — controller-protocol messages within `telo-11`.
+- `mcp.method.name`, `gen_ai.tool.name`, `gen_ai.prompt.name` — attributes of an `mcp-server` stdio unit and of the `http.server.request` an `Mcp.HttpEndpoint` call arrives in: the first for a served method, the last two when the name matched a declared entry; `error.type: tool_error` — when the tool answered `isError: true`.
+- Unit spans `<schedule> tick`, `<tray> click`, `<tray> menu item <n>`, and for `mcp-server` stdio the method plus the matched tool or prompt name.
 
 **Changed**
 
-- Default log output — every sink without `records: lines`, the zero-config console included, writes one `telo.unit` record per unit of work instead of one record per logging call.
-- `Log.Write` — gains optional `context` (the kernel stamps the record's span and unit from it) and `eventName`.
+- `http.server.request` — carries the unit's attributes, `telo.unit.*`, `error.type` and the deciding error; also written for an aborted request (`info`, "Request aborted", `telo.cancellation.reason`).
+- "Tick failed", "Action failed", the queue's dead-letter, failed-`onDead` and unexpected-delivery records, the broadcast's delivery-failure and failed-`onGap` records — become the completion records above, with their `event_name` and the failure as the record's error instead of inside its message.
+- A failed queue attempt that will be retried — writes a `warn` completion record; today it writes nothing.
+- `Log.Write` — gains optional `context` and `eventName`; `Meter.Record` gains optional `context`. A message's unit and span ids come from its `context`, and one without it belongs to no call.
 - `ctx.rootContext()`, `ctx.runDetached` — also shed `unit`, as they shed `zones`.
-- `ctx.openSpan`, `Span.Open` — only for operations inside a unit or a dispatch; they take no `inbound`.
+- A cancellation token's `signal` — aborts with the `ERR_INVOKE_CANCELLED` error instead of the bare reason string.
+- `Ndjson.Encoder`, `Sse.Encoder` — write no `error` record once their own call is cancelled; a cancellation that reached them from elsewhere still writes it.
+- `dispatchReturns` (`http-dispatch`) — takes the request's invocation context and hands it to the encoder it calls.
+- `ResponseSink.stream` (`http-dispatch`) — loses its `onError` parameter.
+- `Http.Api.streamFailed` — the event of an `Http.Api` route's failed stream: emitted where the handler's stream throws, so also behind an SSE or NDJSON encoder, or where an encoder's output does, and no longer when a client leaves.
 - Span ids — minted from one process-wide counter, so two kernels in one process never export equal ids.
-- A unit's span — its attributes pass the full log redaction, not only the value rule.
-- `pretty` encoding — a wide record prints as a headline line with each entry as an indented sub-line.
-- `sampling` — what reaches `lines` sinks is sampled per record as today; wide sinks follow one decision per unit.
-- `buffer` — on a wide sink a record occupies one slot per record it carries, capped at `buffer`; its `buffer_full` and `sampled` drops count records.
-- `Http.Server`, the queue `Worker`, the broadcast `Subscription`, `scheduler`, `mcp-server` (stdio), `desktop` — each opens one unit per request, message, delivery, tick or action, with its span when tracing is on, and hands its completion record (`http.server.request`, "Tick failed", "Action failed", the worker's dead-letter warning and unexpected-delivery error, the subscription's failed `onGap`) to the settle instead of logging it.
-- `http.server.request` — also written for an aborted request (`info`, "Request aborted", `telo.cancellation.reason`), on `lines` too.
-- Completion records and `http.server.request.started` — carry their unit's `trace_id` / `span_id` when tracing is on.
-- `error.type` on `lines` completion records — present where the transport gives it to the settle: a request answered by a deciding error, the dead-letter warning (the class name, not `INTERNAL_ERROR`, for an uncoded throw), the unexpected-delivery error, a failed `onGap` (which also gains `telo.broadcast.gap`).
-- Queue and broadcast span outcome — `rejected` for a coded failure instead of `failed`; a queue span carries `error.type`, and a broadcast span's is the class name, not `ERR_BROADCAST_HANDLER_FAILED`, for an uncoded throw.
+- A unit's span — carries the attributes as its completion record has them, redacted the same way, not only by the value rule.
+- Queue and broadcast span outcome — `rejected` for a coded failure instead of `failed`; a failed queue span carries `error.type`.
 - Broadcast span `<subscription> error` — a child of its delivery's span instead of a root.
 
 **Removed**
 
-- `inbound` on `ctx.openSpan` and `Span.Open` — given to `ctx.openUnit` / `Unit.Open`.
+- `http.server.request.duration`, `httpserver.request_id` — from the HTTP request records; `telo.unit.duration` and `telo.unit.id` replace them.
+- `telo.broadcast.error.code` — from the broadcast's delivery-failure and failed-`onGap` records; `error.type` replaces it.
 - `http.server.request.span_failed` — the `event_name`; a settle never rejects because of telemetry.
+- The HTTP server's separate records of an unclaimed or uncoded failure and of a reply stream that failed after its headers — the completion record carries the error. Only an error raised after the request's record was written has a record of its own.
+
+## Vocabulary
+
+None.
+
+## Impact
+
+- **Performance** — per unit, one id and one bounded attribute map with a redaction pass, also with tracing off; per record, one more attribute; per chunk of a streamed reply, one re-entry of its context.
+- **Complexity** — one open/settle pair in six transports, replacing the hand-written span and completion log of three; each keeps its own outcome and severity rules. One more context member shed at two sites, three protocol messages, and a stream binding, one option on `reject`, and the watch on a streamed reply moved ahead of its encoder. No buffering, timer or setting.
 
 ## Solution
 
-**Units.** A unit of work is what an inbound transport receives: a request, a message, a tick, an action. `ctx.openUnit` opens one, its `settle` ends it, and the kernel decides what it feeds: a span while tracing is on, a fold while a wide sink is attached. The transport knows one set of facts (start, identity, upstream trace, outcome, attributes) and states it once; a later metrics signal attaches to the same call. The label is low-cardinality: it is the span's name and the sampling key.
+**Units.** A unit of work is one piece of work an inbound transport receives: a request, a message, a tick, an action. `ctx.openUnit` opens it and its `settle` ends it. The transport states one set of facts once (start, identity, upstream trace, outcome, attributes, error) and the kernel feeds them to both signals: the unit's span while tracing is on, and the transport's completion record. The label is low-cardinality and is the span's name.
 
-**The call.** `ctx.openUnit` takes no base context: the context it returns is exactly `ctx.rootContext({ cancellation })` plus the unit and the span that exist, so a unit never opens under another's zones or trace, and clearing never depends on telemetry. With `cancellation` omitted it is uncancellable and, as today, owns no streams. The call is asynchronous, because over a carrier it is a round trip; start time, identity and `cancellation` are taken at the call, before any wait. `settle` is asynchronous and idempotent, its log half completes synchronously at the call so a controlled exit sees it, and it never rejects because a sink or a debug listener failed — the runtime reports that. A valid `inbound` `traceparent` parents the unit's span on the upstream one; otherwise it roots a trace.
+**The completion record.** The settle writes the transport's own completion record — `http.server.request` for a request — in place of the record the transport logs today, never beside it. Its severity, message and event name are the transport's. Its attributes are the opening ones, then those set during the unit, then the settle's, later wins; the kernel then writes `telo.unit.id`, `telo.unit.outcome`, `telo.unit.duration`, `error.type` on a `rejected` or `failed` unit (the settle's own value, else the error's code or class name) and, when the unit's own cancellation fired, `telo.cancellation.reason` on a `cancelled` one. The settle's `error` is the record's `error`. The span carries the same attributes except `telo.unit.*`, which its own fields already say.
 
-**Where the identity rides.** `unit` sits on the invocation context beside `zones`, so it follows every dispatch the unit drives and is shed by the two clearings that already shed zones — `ctx.rootContext()` and `ctx.runDetached`. It is present when tracing is on or a wide sink is attached; with neither, the context carries no unit and the settle writes only its `record`, as an ordinary record. A unit opened for tracing alone folds nothing. One process-wide counter mints span and unit ids, so a traced unit's `telo.unit.id` is its `span_id`.
+The record is judged as any log call of the opening instance is: the threshold of the module that declares it, redaction, sampling, then each sink's `level`. A server the root declares follows the root's `logging.level`, and a mount's `logging.level` stays the transport's own gate, below which it passes `completionRecord: null`. The option is required, so a transport that forgets it does not build.
 
-**Who opens one.** The holder of a `trigger.inbound` slot MUST open exactly one unit per unit of work it receives, before anything it runs for that work. A kind mounted into a transport that already opened one (`Mcp.HttpEndpoint`) dispatches on that unit and opens none. A controller MAY open a unit for other root work. `ctx.openSpan` stays for an operation inside a unit or a dispatch (an agent's model or tool call), which is never a wide record; its parent is its base context's span, else it roots a trace, and a transport MUST NOT open its boundary span with it. A transport that does not adopt units (a third-party one, the Rust kernel's) keeps writing ordinary records, and one still passing `inbound` to `ctx.openSpan` gets the `telo.span.inbound_ignored` warning, never a silently broken trace. Over the controller protocol these are `Unit.Open`, `Unit.Settle` and `Unit.SetAttributes`; `Unit.Open` always answers a `unit`, so a controller has one code path, and `Unit.Settle` is accepted only from the opening instance.
+**Ordinary records.** They are written the moment they are logged, as today, plus `telo.unit.id`. A record logged with a `context` belongs to that context's unit; one logged without belongs to the ambient dispatch, so every controller's `ctx.log` call inside a request gets the id with no change to the controller. That one context decides the unit and the trace and span ids together; a given context without a span yields no trace ids, never the ambient ones. Over the controller protocol the kernel cannot tell which of several concurrent calls wrote a line, so the controller end (the SDK) fills `context` with the call being served and the controller's author does nothing. `Telo.LogTraceSink`'s records state their own span's ids and carry no `telo.unit.id`. A transport passes `context` on every record of its own about a unit (`http.server.request.started`, a lost queue lease).
 
-**Outcome.** The settle's outcome is one of `ok`, `rejected`, `failed`, `cancelled`, `parked`; the first rule that matches decides it. Work stopped from outside (peer gone, shutdown, lease lost, message cancelled) is `cancelled`. Work the transport itself refused or gave up on, by a code or status rather than a throw, is `rejected`, with that code as `error.type`. Something thrown is `outcomeOf(thrown)`: cancellation `cancelled`, suspension `parked`, a coded error `rejected`, anything else `failed`, with `error.type` the code or else the class name. Otherwise `ok`. On a `cancelled` settle the kernel adds `telo.cancellation.reason` to the settle's attributes.
+A stream's body runs under whoever pulls it, so a transport that drains a unit's stream binds it with `ctx.bindStream`; the line saying that a chat stream failed then names its request. A dispatch such a body makes without a context of its own inherits the request's cancellation and trace too. What a call starts and leaves running after it (a loop, a server, a child process) belongs in `ctx.runDetached`, so its later lines name no request; started any other way, they may name the call that started it. The row sweep in `sql` and the journal-expiry loop in `playwright` move there.
 
-**Which unit a record belongs to.** A record logged with a `context` belongs to that context's unit. A record logged without one belongs to the dispatch it is logged in: in process that is the ambient invocation context, so every stdlib controller's `ctx.log` call inside a request folds into the request's unit with no change to the controller; over the protocol a `Log.Write` with no `context` is an ordinary record, so a controller in another process passes the context it was dispatched with — which also attributes its concurrent records to the right span.
+**Where the identity rides.** `unit` sits on the invocation context beside `zones` and follows every dispatch made on a context derived from the unit's. A root context (`ctx.rootContext()`, or a cancellation source's) and `ctx.runDetached` carry none, and a service's `run()` starts with none. A dispatch given a context reads `unit` from that context alone; unlike the trace id, it is never filled in from the ambient one. It is present whether or not tracing is on. One process-wide counter mints span and unit ids.
 
-**The settle carries the transport's completion record.** A transport's per-unit outcome record — `Http.Server`'s `http.server.request`, the scheduler's "Tick failed" — is no longer logged; it is the settle's `record`. That record is stamped with the unit's context and judged exactly as the opening instance's own log call is today: its scope's threshold, then redaction; the per-mount `logging.level` stays the transport's own gate, below which it passes no `record`. A `lines` sink writes the admitted record as an ordinary record carrying the opening, settle and record attributes. For a request that completed with no deciding error, tracing off, that is byte-identical to today's, timestamps aside. A wide sink takes the record's `error` as the headline's and its `eventName` as `telo.unit.event_name`; the headline's `message` stays the unit's label. A settle with no record, or one the scope suppressed, adds no severity, error or event name; its outcome and attributes still merge. A failure logged before work of no fixed bound (a delivery's failure before its `onError` hook) is not a completion record: it is logged when it happens, with the unit's `context`, and folds. Records a transport writes during the unit (`http.server.request.started`) stay ordinary records, logged with the unit's `context` from hooks outside the ambient one. A wide sink writes exactly the records a `lines` sink at the same level writes, grouped.
+**The call.** `ctx.openUnit` takes no base context: the context it returns is `ctx.rootContext({ cancellation })` plus the unit and, with tracing on, its span. A valid `inbound` `traceparent` parents that span on the upstream one; otherwise it roots a trace. Start time, identity and `cancellation` are taken at the call, before any wait. `settle` is idempotent, writes its record synchronously at the call so a controlled exit sees it, and never rejects because a sink failed. `ctx.openSpan` keeps its shape, `inbound` included.
 
-**The unit's attributes.** Later wins, left to right:
+**Who opens one.** Whoever receives a piece of work and hands it to a handler at a slot marked `trigger.inbound`, its own or that of something mounted on it, MUST open exactly one unit for it, before anything it runs for that piece. When that same piece is already in a unit (`Mcp.HttpEndpoint`, a verifier or a guard serving the request), it opens none; a new message is a new piece even when it was published inside a unit, so an in-memory broadcast delivery has its own. A mount that answers a failure itself MUST report it to the request with the request scope's `reject`, whatever status it sends. It adds `unclaimed: true` when it had no deliberate answer for the error and answered it as it would a crash; a refusal it classifies itself — validation, access, an unknown name, its own status mapping — is claimed, as is an error a `catches:` entry took. `Mcp.HttpEndpoint` does so for every JSON-RPC request it answers with a failure: the original error of a throw, a coded `tool_error` naming the tool for `isError: true`, and its own code, else the JSON-RPC one, for an unknown method or name and invalid params. It sets the `mcp.*` / `gen_ai.*` attributes with `ctx.setUnitAttributes`, unless one POST carries several requests. It marks as unclaimed exactly the throws stdio writes at `error`, `ERR_MCP_RESULT_INVALID` included, by one classification both transports share. On a batch the last report decides the record. Any other kind MAY: an alert dispatcher, a rule evaluator, a workflow resumer and an observable instrument call what they poll for and open none, and a browser session stays an `ctx.openSpan` on a root context. A `Queue.Drain` delivery is a unit of its own, with its own upstream trace; the drain call's own lines belong to its caller's unit. A transport that opens no units writes ordinary records with no id.
 
-| | Opening | `setUnitAttributes` | Settle | `record.attributes` |
-|---|---|---|---|---|
-| Unit's span | yes | yes | yes | no |
-| Wide record, every part | yes | those set so far | final part | final part, when the record is admitted |
-| `lines` settle record | yes | no | yes | yes |
+**Streamed replies.** `http-dispatch` watches the handler's `output` before it enters the encoder, and the encoder's own output, and reports the reply's first throw, once, as unclaimed, where it is thrown: before the response is torn down, and before an SSE or NDJSON encoder turns it into an error frame and a clean end. So a chat reply whose provider drops is an `error` record though its status is 200 and the client received a well-formed stream. The encoder's own `error` line stays, since it is the only report when a stream is written to a file; it carries the same `telo.unit.id`. An error a handler yields as a value (a turn's closing part) is a delivered answer, and `ok`. An item an SSE or NDJSON encoder itself refuses, a handler's mistake, is on the encoder's `error` line alone, and the request is `ok`. Once the request is cancelled or its connection is gone, a pull's throw is part of the teardown and is not reported; a handler's own throw still is. A cancellation thrown while the request is alive (a replayed journal whose producer was cancelled) is reported like any other error. An encoder is silent by the same test, its own call's context, never by the kind of error thrown.
 
-The outcome and the settle's `attributes` go to every signal; `record`, with its `attributes`, goes to logs only. `lines` never carries `setUnitAttributes` values, so a line does not change when tracing is switched on. `setUnitAttributes` does nothing with no unit (detached work, neither signal on, a unit already settled). A folded record's attributes and error stay in its own entry and are never hoisted, so an outbound call's `server.address` or failure never reads as the inbound request's. On a `rejected` or `failed` unit whose settle attributes lack `error.type`, the span alone takes it from `record.error`, even when the threshold suppresses the record.
+**Setting attributes.** `ctx.setUnitAttributes`, and `Log.setUnitAttributes` in a manifest, put a business field on the completion record and the span, and on no other line. Each value passes the log redaction of the instance that set it when given; the merged map is then limited and passes the opener's once at the settle, and that one result feeds both the record and the span, `completionRecord: null` included. So a value equal to one of the root's `secrets:`, or at a root `logging.redact` path, is `[redacted]` on both when the root declares the transport. A secret neither instance's module holds, or one inside a longer string, is not covered, as on any log line. `error.type` and every name beginning `telo.` are refused: by the kind's input schema in a manifest, and as `ERR_INVALID_VALUE` from a controller. With no open unit — detached work, a durable workflow's body included, a boot target, a unit already settled, so a broadcast `onError` too — the call does nothing; the subscription's docs say to put such fields on a `Log.emit` there.
 
-**Limits, redaction and reserved names.** Opening, set, settle and record attributes are limited and redacted once, when given, by the caller's full log redaction (paths, `secrets:`, the scope run's set, the value rule, URL credentials), and the one resulting map feeds every signal, so a unit's span is never less redacted than its log record. The limits apply to each record when it is logged and to the unit's own attributes; entries are not limited again, and the `telo.unit.*` bookkeeping keys a wide record adds do not count toward the attribute-count limit. `dropped_attributes_count` keeps meaning truncation. Reserved are `error.type`, `telo.cancellation.reason`, `telo.resource.kind`, `telo.resource.name`, `telo.span.*` and `telo.unit.*`: opening and settle attributes may give the first two, `setUnitAttributes` none, and `record.attributes` any outside `telo.resource.*`, `telo.span.*` and `telo.unit.*`. A reserved key is dropped with one `telo.unit.attribute_reserved` warning per instance and name; telemetry never fails a call. A `null` value sets nothing.
+**Outcome.** The first rule that matches decides it. Work stopped from outside (peer gone, shutdown, lease lost, message cancelled) with no earlier failure is `cancelled`. Work the transport itself refused or gave up on, by a code or status rather than a throw, or answered with the protocol's own failure flag, is `rejected`, with that code as `error.type`. Something thrown is `outcomeOf(thrown)`: cancellation `cancelled`, suspension `parked`, a coded error `rejected`, anything else `failed`. Otherwise `ok`.
 
-**What a span may carry.** A dispatch span carries no inputs, outputs or CEL scope, and a dispatch's data reaches its span only through `x-telo-span-attribute`, which never writes to the unit. A unit's span and a controller-opened span carry only the attributes handed over by name.
+**Severity.** The transport picks it, since only it knows whether an ending is routine. `ok`, `cancelled` and `parked` are `debug` unless the table says otherwise.
 
-**Folding.** Records pass their scope's threshold and redaction as today. Records naming no open unit, or a unit opened for tracing alone, go to every sink as ordinary records. Otherwise the kernel folds each record once into its unit's current part; fold state is allocated at the first record. A part closes at 100 records, after 30 s with something in it (one shared sweep over open parts, oldest first), at a `fatal` record, when the fold budget is exceeded, at the settle, or at a controlled exit. The fold budget is 16 MiB per kernel across all open parts, a record sized after the attribute limits as the UTF-8 length of every key and string, the length of bytes, and 8 per other scalar; exceeding it closes the oldest open parts first. The limits are fixed, so every wide sink sees the same parts. Every part carries the unit's own attributes known when it is written; the settle's attributes, outcome and event name only the final one. A part's severity is the highest of its folded entries and, on the final part, an admitted settle record. A hard kill loses open parts, documented beside the residual cases of buffered sinks; the synchronous flush path closes them like a controlled exit.
+| Transport | Unit | Opening attributes | Completion record |
+|---|---|---|---|
+| `Http.Server` | A request: opened in the first root request hook, settled once at the raw response's `close`, streamed and hijacked replies included. | method, route | `http.server.request`: `error` for a 5xx, a `failed` outcome, or a `rejected` one whose deciding error was reported `unclaimed`, else `info`; a response the client left, with no earlier error, is `info`, `cancelled`, `telo.cancellation.reason: client-disconnect`; a cancellation reported before the close is `info`, `cancelled`, with the error and no reason. Settle adds `http.response.status_code` when headers were sent. A body refusal and an uncoded error answered with a 4xx are `rejected`; a deciding error a `catches:` entry rendered is still the record's `error`. An error raised before the response closed decides the unit even when the response never completed, and the server then settles before it cancels the request: a reply stream whose source fails is `outcomeOf` that error, never a disconnect. "Request aborted" is the message of every response that never completed; outcome and severity say who ended it. `Http.Server` marks as unclaimed what it answers with a 5xx of its own, and a streamed reply's own failure as unclaimed too (see **Streamed replies**). An error reported after the record was written gets one ordinary `error` record, `http.server.request.failed_after_close`, on the unit's `context`, when it is unclaimed or `failed`; a cancellation, a claimed error and a 4xx get none. |
+| `Queue.Worker`, `Queue.Drain` | A delivery, `onDead` included, label `<consumer> deliver`, `inbound` the stored carrier. | message id, attempt | `queue.delivery`, by the table below. |
+| Broadcast `Subscription` | A delivery, label `<subscription> deliver`; an invalid payload, `<subscription> receive`; a gap with an `onGap` hook, `<subscription> gap`. A gap with no hook stays an ordinary warning. | topic; `telo.broadcast.gap` | `broadcast.delivery` and `broadcast.gap`: `error` on failure. An invalid payload is `rejected` with `ERR_BROADCAST_MESSAGE_INVALID`. A delivery settles before its `onError` runs, on the delivery's context under a child span; a failed `onError` stays an ordinary record. |
+| `scheduler` | A due tick, label `<schedule> tick`, opened after the `when` gate and before its `inputs` are evaluated. A skipped tick and an invalid or throwing gate are ordinary records and no unit. | none | `scheduler.tick`: `error` on failure. |
+| `mcp-server` stdio | Each JSON-RPC request, `initialize`, lists and unknown methods included; notifications are none. Opened when read, settled when its response is handed to the transport or it is cancelled by `notifications/cancelled` or the transport closing. Label: the method, plus the tool or prompt name when it matched a declared entry. | `mcp.method.name` for a served method, and `gen_ai.tool.name` / `gen_ai.prompt.name` on a match | `mcp.server.operation`: `ok` at `debug`; `info` and `rejected` for an unknown method, tool, prompt or resource, invalid params, an error a `catches:` entry matched, and a tool answer with `isError: true` (`error.type: tool_error`, no `error`); at `error` a throw nothing matched. |
+| `desktop` | A tray click or menu-item choice, label its description. | `desktop.action` | `desktop.action`: `error` on failure. |
 
-**Visibility.** Each wide sink filters a part's entries to its own `level`. A part that is not the last is written to a sink when one of its entries passes that sink's level; the final part is written when the unit's highest severity — over every folded entry and an admitted settle record — passes it. A sink that saw a unit begin therefore always sees its outcome, and a failing unit whose only record is its settle's still writes one record. `telo.unit.record_count` and `telo.unit.error_count` count the part as folded; `telo.unit.records` holds what passes the sink. In an asynchronous sink's buffer a wide record occupies one slot per record it carries — its entries plus itself — capped at `buffer`, so a part larger than the buffer is still accepted when the buffer is empty (`drop_new`) or evicts the rest (`drop_old`); its drops count those records.
+| Queue ending | Outcome | Severity | Disposition |
+|---|---|---|---|
+| Handler returned | `ok` | `debug` | `completed`, or `deferred` when handed back by `defer` |
+| Lease lost or not renewable, message cancelled, shutdown | `cancelled` | `debug` | none |
+| Attempt failed and will be retried | `outcomeOf` the throw; `rejected` for `ERR_QUEUE_TIMEOUT` | `warn` | `retried` |
+| Dead-lettered | that of the failure which ended the message | `warn` | `dead` |
+| `onDead` threw or timed out | that of the `onDead` failure | `warn` | `dying` |
+| Unexpected delivery error | `outcomeOf` the throw | `error` | none |
+| Claimed while stopping and handed back unrun | no unit | ordinary records | none |
 
-**Sampling.** The per-record sampling stage stays exactly as today for what reaches `lines` sinks and for ordinary records. Wide sinks follow one decision per unit, taken when its first part closes, keyed by that part's severity and the unit's label, using the effective `sampling` of the opener's scope — the root's unless the opener's import sets its own. Later parts follow it, except that a part at error severity or above is always written unless `sampleErrors` is set; folded records are never sampled one by one. On a wide sink, `sampled` counts the records of each part the decision withheld that the visibility rule would have written there.
+The disposition states only what the store confirmed. When the store call fails it is absent, an ordinary record reports the failure, and a message that could not be marked dead has the "will be retried" message.
 
-**Encodings.** In `json` a wide record is an ordinary record with the top-level keys and their order unchanged; the `telo.unit.records` entries sit inside `attributes`, keep the record model's field names and follow the sorted-keys rule. In `otlp` they are an `arrayValue` of `kvlistValue`s. In `pretty` the headline shows the unit's own attributes plus `telo.unit.outcome` and `telo.unit.duration_ms` (and `telo.unit.id` / `telo.unit.part` only when the unit was split), its error beneath it; each entry follows as a sub-line indented two spaces in the ordinary layout, its error beneath it.
+**Protocol.** `Unit.Open`, `Unit.Settle`, `Unit.SetAttributes`, the context's `unit` and the `context` of `Log.Write` and `Meter.Record` and `Log.Write`'s `eventName` are additive within `telo-11`; §9.1 and §9.5 say where a message's ids come from. `ctx.bindStream` has no message: no carrier exists to exercise one. `Unit.Settle` is accepted only from the opening instance.
 
-**Edge cases.** `Telo.LogTraceSink` writes its span records on a context carrying no unit, so they are never folded. A library's records fold into the application's unit after its own scope gated and redacted them, and its entry carries its `scope`. A child application (`App.Instance`, `ctx.runtime.run`) is a kernel of its own and folds its own units into its own sinks; the one id counter and salt are per process, so two kernels never mint one id.
+**Releases.** The seven modules whose controllers call the new SDK members (`http-server`, `queue`, `broadcast`, `scheduler`, `mcp-server`, `desktop`, `log`) each add a `restrictions:` entry requiring the telo release that ships them, which no floor measurement sees. Every fragment is `Added` but those of `sql`, `playwright`, `ndjson-codec` and `sse-codec`, which are `Fixed`; `http-server`'s states which attributes and records went and what replaces them.
 
-**Per transport.**
-
-| Transport | Unit | Attributes and record |
-|---|---|---|
-| `Http.Server` | A request: opened in the first root request hook, settled once at the raw response's `close`, streamed and hijacked replies included. | Opening: method, route. Settle: `http.response.status_code` (when headers were sent), `error.type`. `record.attributes`: `http.server.request.duration`, `httpserver.request_id`. The record is passed for every request, gated by the mount floor; an aborted one is `info`, "Request aborted", `telo.cancellation.reason: client-disconnect`. |
-| Queue `Worker` | A delivery, `onDead` included, label `<worker> deliver`, `inbound` the stored carrier. | Opening: message id, attempt. Settle: `error.type`. Record: the dead-letter warning or the unexpected-delivery error; a retried attempt has none. |
-| Broadcast `Subscription` | A delivery, label `<subscription> deliver`. `onError` runs inside it under a child span `<subscription> error`; one cancellation source covers both and the unit settles after the hook. An invalid payload is a unit `<subscription> receive`. A gap with an `onGap` hook is a unit `<subscription> gap`; with none it stays an ordinary warning. | Settle: `error.type`. The delivery's failure is logged when it happens and folds, as does a failed `onError`. A gap opens with `telo.broadcast.gap`; its failed hook is the record, with `telo.broadcast.error.code` in `record.attributes`. |
-| `scheduler` | A due tick, label `<schedule> tick`, opened before its `inputs` are evaluated. The gate runs first: a skipped tick, an invalid gate or a throwing gate is an ordinary record and no unit. | "Tick firing" is logged on the unit's context; "Tick failed" is the record. |
-| `mcp-server` stdio | Each JSON-RPC request, `initialize`, lists, unknown methods and tools included; notifications are none. Opened when read, settled when its response is handed to the transport or it is cancelled, with a cancellation source of its own, cancelled by `notifications/cancelled` and by the transport closing. Label: the method, plus the tool or prompt name of `tools/call` / `prompts/get` when it matched a declared entry. | Opening: `mcp.method.name`, and `gen_ai.tool.name` / `gen_ai.prompt.name` on a match. No record. |
-| `desktop` | A tray click or menu-item choice, label its description. | Opening: `desktop.action`. "Action failed" is the record. |
-
-**Endings the outcome rules leave to a transport.** `Http.Server` keeps its mapping: a body refusal and an uncoded error answered with a 4xx are `rejected`, a disconnect `cancelled`. Stdio: an unknown method, tool, prompt or resource, invalid params and a `catches:` entry's error are `rejected`; a client cancellation or closed transport `cancelled`. Broadcast: an invalid payload is `rejected` with `ERR_BROADCAST_MESSAGE_INVALID`; a stopped delivery is `cancelled` and runs no hook. The queue:
-
-| Queue ending | Outcome | Record |
-|---|---|---|
-| Handler returned, even if the store could not complete (that failure folds) | `ok` | none |
-| Lease lost or not renewable, message cancelled, shutdown | `cancelled` | none |
-| Attempt timeout (`ERR_QUEUE_TIMEOUT`) | `rejected` | dead-letter warning if dead |
-| Handler threw, retried or dead-lettered | `outcomeOf` of that throw, the same for both | dead-letter warning if dead |
-| Invalid payload; a lease lapse that ends the message (`ERR_QUEUE_LEASE_EXPIRED`); a dying message whose `onDead` returns | `rejected`, with the code | dead-letter warning |
-| Lease lapse still in budget | the handler's own ending | as that ending |
-| `onDead` threw or timed out | `outcomeOf` of that failure | none; today's warning folds when it happens |
-| Unexpected delivery error | `outcomeOf` of the throw | that error |
-| Dead-letter mark refused, or the store failed | the deciding failure's outcome | none; its own record folds |
-| Claimed while stopping and handed back unrun, or the unit could not be opened | no unit | ordinary records |
-
-**Static analysis.** `records` is validated as an enum (`SCHEMA_VIOLATION` for any other value). `Telemetry.SetUnitAttributes` forbids reserved keys in its `attributes` schema, so a literal key is refused by the ordinary call-site input check and any key by `ERR_INPUT_INVALID` at dispatch; there is no new diagnostic code. Whether a transport opens units is controller behaviour the analyzer cannot see, and no check keyed on module or kind names is added.
-
-**Releases.** A manifest writing `records:` gets its floor from `telo release floor`, and `>=unreleased` applies to it only when measured. The seven modules whose controllers call `ctx.openUnit` or `ctx.setUnitAttributes` (`http-server`, `queue`, `broadcast`, `scheduler`, `mcp-server`, `desktop`, `telemetry`) each add a `restrictions:` entry requiring the telo release that ships them, which no floor measurement sees. `telemetry` is a new released unit with its own `LICENSE`, README, docs, tests and hub description ("add custom attributes to the current request's or message's log record and trace span"). Every fragment is `Added`, the breaking default and the removed `inbound` described in its body.
-
-**Documentation.** `kernel/specs/logging.md` gains a "Units of work and wide records" section — the unit's log half, which unit a record belongs to, the settle and its record, the attribute table, the one redaction, folding, visibility, the limits and the fold budget, conformance vectors with a golden wide record — plus the `telo.unit.*` names in its reserved table, `records` in its common sink fields, the buffer weight and record-counted drops in its buffering section, the per-unit decision in its sampling section, wide-record clauses in each encoding and a record's `context`; its examples use invented module names. `kernel/specs/controller-protocol.md` lists `unit`, `Unit.Open`, `Unit.Settle`, `Unit.SetAttributes` and `Log.Write`'s `context` / `eventName` as additive within `telo-10`, `Span.Open` without `inbound`, the handle table's unit row (ended by `Unit.Settle`), the outcome set declared once and shared by `Span.Settle` and `Unit.Settle`, with the message data and vector rows the spec check reads; `kernel/specs/tracing.md` gains the unit's span (§2), the outcome rules for units and one id counter (§3), who must open a unit and the two parenting rules (§4), and what a span may carry (§3, §5); `kernel/specs/execution-zones.md` §7 and `docs/extend/execution-zones.md` admit a unit's context as a root context; `docs/guides/tracing.md` and `modules/http-server/docs/tracing.md` follow. `docs/guides/logging.md` shows the terminal output and the console opt-out; the controller-authoring guide states that the holder of a `trigger.inbound` slot opens one unit per unit of work with `ctx.openUnit`, how it picks the outcome, that `ctx.openSpan` is for operations inside one, and that a controller in another process passes its context to `Log.Write`; `modules/http-server/docs/log-events.md` no longer says that `http.server.request` means the response has been sent nor that request records carry the starting span's ids; it and each touched transport's docs say what the transport settles with, where its per-unit event appears on a wide record (`telo.unit.event_name`), and that quieting a mount or an import still silences healthy requests; `modules/telemetry` documents `Telemetry.SetUnitAttributes`. A benefits-ledger entry under Telo itself ("one log record per request or message, by default, with tracing off, and one trace span with it on, both carrying the fields you add"), the authoring agent's primer and release fragments for every touched unit ship in the same change. The Rust kernel reads no `logging:` and hosts no inbound transport, and the Rust SDK has no `openUnit`, span or `setUnitAttributes`; the logging spec records these as polyglot debt.
+**Documentation.** `kernel/specs/logging.md` gains a "Units of work" section (the id, which unit a record belongs to, the completion record and its attributes) with conformance vectors, and its `telo.unit.*` names. `kernel/specs/tracing.md` gains the unit's span, who must open a unit, the outcome rules and the one id counter. `kernel/specs/controller-protocol.md` gains the messages, and its §8 records as polyglot debt that nothing names the context a `stream` channel's source is pulled under, which its reader must be able to name; `kernel/specs/execution-zones.md` §7 admits a unit's context as a root context and says that a plain root context, a cancellation source's included, carries no unit. The logging spec records as polyglot debt that the Rust SDK has no unit call. `docs/guides/logging.md`, `docs/guides/tracing.md`, the controller-authoring guide (`bindStream` and `runDetached` for anything that outlives its call included) and `docs/authoring-primer.md` follow; so do each touched module's docs (`http-dispatch`'s README and `http-server`'s tracing page state the `reject` rule), `modules/http-server/docs/log-events.md` among them (it and the logging guide stop saying that a level on the `Http` import quiets a server the root declares), and `log`'s description, which says it can also add fields to the current request's or message's own record. The benefits ledger gains one entry under Telo itself: one record per request, and per failed or retried message or tick (a successful one at `debug`), carrying the fields you add, and one id on the lines logged during it, with tracing off. The logging guide says the same.
 
 ## Example
 
-A shop API whose checkout calls a payment provider and logs a warning when the charge is declined, and a sync that fails. The console shows only what needs attention; a file keeps everything.
+A shop API whose checkout calls a payment provider, a receipt queue whose handler fails, and a sync that fails.
 
 ```yaml
 kind: Telo.Application
 metadata: { name: Shop }
-requires: { telo: ">=unreleased" }
 imports:
   Http: ../../modules/http-server
   HttpClient: ../../modules/http-client
   Log: ../../modules/log
-  Telemetry: ../../modules/telemetry
+  Octet: ../../modules/octet-codec
+  Queue: ../../modules/queue-sqlite
   Scheduler: ../../modules/scheduler
-ports: { http: { env: PORT, protocol: tcp, default: 8080 } }
-logging:
-  level: debug
-  sinks:
-    - { kind: Telo.ConsoleSink, level: warn }
-    - { kind: Telo.FileSink, destination: ./shop.jsonl }
+  SQLite: ../../modules/sqlite
+variables:
+  paymentUrl: { env: PAYMENT_URL, type: string }
+secrets:
+  paymentToken: { env: PAYMENT_TOKEN, type: string }
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
 targets:
+  - !ref appSchema
   - !ref server
+  - !ref receiptWorker
   - !ref supplierSync
-  - { name: openDocs, invoke: { kind: Telo.OpenUrl }, inputs: { url: !interpolate "http://localhost:${{ ports.http }}/docs/" } }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: Queue.Table
+metadata: { name: queueMessages }
+table: queue_messages
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref queueMessages]
+---
+kind: Queue.Queue
+metadata: { name: receipts }
+connection: !ref db
+schema: !ref appSchema
+table: !ref queueMessages
+name: receipts
+retention: 24h
+messageType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [userId], properties: { userId: { type: string } } }
 ---
 kind: Http.Server
 metadata: { name: server }
 listen: { port: !cel "ports.http" }
-openapi: { info: { title: Shop, version: 1.0.0 } }
 mounts:
-  - path: /
-    mount: !ref shopApi
-  - { path: /docs, mount: { kind: Http.Reference } }
+  - { path: /, mount: !ref shopApi }
+catches:
+  - { status: 503, content: { application/json: { body: { error: !cel "error.code" } } } }
 ---
 kind: Http.Api
 metadata: { name: shopApi }
@@ -181,25 +194,71 @@ routes:
         body: { type: object, properties: { userId: { type: string } }, required: [userId] }
     handler:
       kind: Telo.Sequence
-      inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { userId: { type: string } }, required: [userId] } }
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, properties: { userId: { type: string } }, required: [userId] }
       steps:
         - name: identify
-          invoke: !ref Telemetry.setUnitAttributes
+          invoke: !ref Log.setUnitAttributes
           inputs: { attributes: { user.id: !cel "inputs.userId" } }
+        - name: announce
+          invoke: !ref Log.emit
+          inputs: { level: info, message: charging the customer }
         - name: charge
           invoke:
             kind: HttpClient.Request
-            client: { kind: HttpClient.Client, baseUrl: "https://api.stripe.com" }
-          inputs: { url: /v1/charges, method: POST, body: { customer: !cel "inputs.userId" } }
-        - name: report
-          if: !cel "steps.charge.result.status == 402"
+            client:
+              kind: HttpClient.Client
+              baseUrl: !cel "variables.paymentUrl"
+              credential: { kind: HttpClient.BearerToken, token: !cel "secrets.paymentToken" }
+          inputs: { url: /charges, method: POST, body: { customer: !cel "inputs.userId" } }
+        - name: refused
+          if: !cel "steps.charge.result.status >= 400"
           then:
-            - name: declined
-              invoke: !ref Log.emit
-              inputs: { level: warn, message: payment declined, attributes: { payment.provider: stripe } }
+            - name: decline
+              throw:
+                code: ERR_PAYMENT_DECLINED
+                message: !interpolate "the payment provider answered ${{ steps.charge.result.status }}"
+        - name: receipt
+          invoke: { kind: Queue.Enqueue, queue: !ref receipts }
+          inputs: { message: { userId: !cel "inputs.userId" } }
     inputs: { userId: !cel "request.body.userId" }
     returns:
-      - { status: 402, content: { application/json: { body: { error: payment declined } } } }
+      - { status: 201, content: { application/json: { body: { paid: true } } } }
+    catches:
+      - when: !cel "error.code == 'ERR_PAYMENT_DECLINED'"
+        status: 402
+        content: { application/json: { body: { error: payment declined } } }
+  - request: { path: /export, method: GET }
+    handler:
+      kind: Telo.Sequence
+      steps:
+        - name: fetch
+          invoke:
+            kind: HttpClient.Request
+            client: { kind: HttpClient.Client, baseUrl: !cel "variables.paymentUrl" }
+          inputs: { url: /export, responseType: stream }
+      outputs: { output: !cel "steps.fetch.result.body" }
+    returns:
+      - { status: 200, mode: stream, content: { application/octet-stream: { encoder: { kind: Octet.Encoder } } } }
+---
+kind: Queue.Worker
+metadata: { name: receiptWorker }
+queue: !ref receipts
+timeout: 1m
+retry: { attempts: 1, initialDelay: 1s }
+inputs: { userId: !cel "message.userId" }
+invoke:
+  kind: Telo.Sequence
+  inputType:
+    kind: Telo.JsonSchema
+    schema: { type: object, properties: { userId: { type: string } }, required: [userId] }
+  steps:
+    - name: identify
+      invoke: !ref Log.setUnitAttributes
+      inputs: { attributes: { user.id: !cel "inputs.userId" } }
+    - name: send
+      throw: { code: ERR_RECEIPT_REFUSED, message: the mail relay refused the receipt }
 ---
 kind: Scheduler.Interval
 metadata: { name: supplierSync }
@@ -207,234 +266,390 @@ every: 30s
 invoke:
   kind: Telo.Sequence
   steps:
-    - throw: { code: ERR_SYNC_FAILED, message: the supplier feed answered 503 }
+    - name: fetch
+      throw: { code: ERR_SYNC_FAILED, message: the supplier feed answered 503 }
 ```
 
-**Before** — the console at `warn` shows the checkout's warning cut off from its request and its user, and the failed sync as a bare error line:
+The console at the default `info`, tracing off. One checkout is declined, one succeeds and its receipt fails twice, then the sync fails. Start-up and shutdown lines and an error's stack lines, which this plan does not change, are left out here.
+
+**Before** — nothing ties the lines of a checkout together, the decline's reason and the user are nowhere, and the first failed receipt attempt is silent:
 
 ```
-12:34:56.761 WARN  Log.Emit.emit  payment declined  payment.provider=stripe
+12:34:56.752 INFO  Log.Emit.emit  charging the customer
+12:34:56.789 INFO  HttpServer.Server.server  Request completed  http.request.method=POST http.route=/checkout http.response.status_code=402 http.server.request.duration=0.041 httpserver.request_id=req-1
+12:35:02.110 INFO  Log.Emit.emit  charging the customer
+12:35:02.171 INFO  HttpServer.Server.server  Request completed  http.request.method=POST http.route=/checkout http.response.status_code=201 http.server.request.duration=0.066 httpserver.request_id=req-2
+12:35:03.205 WARN  Queues.Worker.receiptWorker  Queue.Worker "receiptWorker": message dead-lettered — the mail relay refused the receipt  telo.queue.message.id=0199a1 telo.queue.delivery.attempt=2 error.type=ERR_RECEIPT_REFUSED
 12:35:26.004 ERROR Scheduler.Interval.supplierSync  Tick failed
   ERR_SYNC_FAILED: the supplier feed answered 503
 ```
 
-**After** — one record per unit: the request's own attributes and its user on the headline, its warning beneath; the failed tick once, with its error:
+**After** — one record answers "which checkouts failed for this user, and why"; every other line names its unit:
 
 ```
-12:34:56.789 WARN  Http.Server.server  POST /checkout  http.request.method=POST http.response.status_code=402 http.route=/checkout http.server.request.duration=0.041 httpserver.request_id=1 telo.unit.duration_ms=41 telo.unit.event_name=http.server.request telo.unit.outcome=ok user.id=user_456
-  12:34:56.761 WARN  Log.Emit.emit  payment declined  payment.provider=stripe
-12:35:26.004 ERROR Scheduler.Interval.supplierSync  supplierSync tick  telo.unit.duration_ms=3 telo.unit.outcome=rejected
+12:34:56.752 INFO  Log.Emit.emit  charging the customer  telo.unit.id=3f9a1c0e5b7d2a64
+12:34:56.789 INFO  HttpServer.Server.server  Request completed  http.request.method=POST http.route=/checkout user.id=user_456 http.response.status_code=402 telo.unit.id=3f9a1c0e5b7d2a64 telo.unit.outcome=rejected telo.unit.duration=0.041 error.type=ERR_PAYMENT_DECLINED
+  ERR_PAYMENT_DECLINED: the payment provider answered 402
+12:35:02.110 INFO  Log.Emit.emit  charging the customer  telo.unit.id=3f9a1c0e5b7d2a65
+12:35:02.171 INFO  HttpServer.Server.server  Request completed  http.request.method=POST http.route=/checkout user.id=user_456 http.response.status_code=201 telo.unit.id=3f9a1c0e5b7d2a65 telo.unit.outcome=ok telo.unit.duration=0.066
+12:35:02.190 WARN  Queues.Worker.receiptWorker  Attempt failed; it will be retried  telo.queue.message.id=0199a1 telo.queue.delivery.attempt=1 user.id=user_456 telo.queue.delivery.disposition=retried telo.unit.id=3f9a1c0e5b7d2a66 telo.unit.outcome=rejected telo.unit.duration=0.004 error.type=ERR_RECEIPT_REFUSED
+  ERR_RECEIPT_REFUSED: the mail relay refused the receipt
+12:35:03.205 WARN  Queues.Worker.receiptWorker  Message dead-lettered  telo.queue.message.id=0199a1 telo.queue.delivery.attempt=2 user.id=user_456 telo.queue.delivery.disposition=dead telo.unit.id=3f9a1c0e5b7d2a67 telo.unit.outcome=rejected telo.unit.duration=0.003 error.type=ERR_RECEIPT_REFUSED
+  ERR_RECEIPT_REFUSED: the mail relay refused the receipt
+12:35:26.004 ERROR Scheduler.Interval.supplierSync  Tick failed  telo.unit.id=3f9a1c0e5b7d2a68 telo.unit.outcome=rejected telo.unit.duration=0.003 error.type=ERR_SYNC_FAILED
   ERR_SYNC_FAILED: the supplier feed answered 503
 ```
 
-The same checkout in `./shop.jsonl` (`json`, at `debug`, one line, wrapped here). Its entries are the received record, the outbound call and the warning — the outbound call's `server.address` and status stay in its entry; the completion record is the headline:
+Three requests whose response never completed or closed too early, as a `json` sink writes them (`stack`, `frames` and `host_stack` of an `err` left out).
+
+**Before**, a client leaving mid-request writes nothing, and a provider that drops the `/export` stream halfway writes:
 
 ```json
-{"time":"2026-11-27T12:34:56.789104000Z","level":"WARN","severity":13,"msg":"POST /checkout",
- "resource":{"kind":"Http.Server","name":"server","id":"Http.Server.server"},"module":"http-server",
- "attributes":{"http.request.method":"POST","http.response.status_code":402,"http.route":"/checkout",
-  "http.server.request.duration":0.041,"httpserver.request_id":"1",
-  "telo.unit.duration_ms":41,"telo.unit.error_count":0,"telo.unit.event_name":"http.server.request",
-  "telo.unit.id":"3f9a1c0e5b7d2a64","telo.unit.outcome":"ok","telo.unit.part":1,"telo.unit.record_count":3,
-  "telo.unit.records":[
-   {"attributes":{"http.request.method":"POST","http.route":"/checkout","httpserver.request_id":"1","url.path":"/checkout"},
-    "event_name":"http.server.request.started","message":"Request received","module":"http-server",
-    "resource":{"id":"Http.Server.server","kind":"Http.Server","name":"server"},
-    "severity_number":5,"severity_text":"DEBUG","timestamp":"2026-11-27T12:34:56.748311000Z"},
-   {"attributes":{"http.client.request.duration":0.009,"http.request.method":"POST","http.response.status_code":402,
-     "server.address":"api.stripe.com","url.path":"/v1/charges","url.scheme":"https"},
-    "message":"Request completed","module":"http-client",
-    "resource":{"id":"HttpClient.Request.shopApi.routes.0.handler.steps.1.invoke","kind":"HttpClient.Request","name":"shopApi.routes.0.handler.steps.1.invoke"},
-    "severity_number":5,"severity_text":"DEBUG","timestamp":"2026-11-27T12:34:56.759020000Z"},
-   {"attributes":{"payment.provider":"stripe"},
-    "message":"payment declined","module":"log",
-    "resource":{"id":"Log.Emit.emit","kind":"Log.Emit","name":"emit"},
-    "severity_number":13,"severity_text":"WARN","timestamp":"2026-11-27T12:34:56.761902000Z"}],
-  "telo.unit.start_time":"2026-11-27T12:34:56.748Z","user.id":"user_456"},
- "event_name":"telo.unit"}
+{"time":"2026-12-25T12:36:40.127000000Z","level":"ERROR","severity":17,"msg":"Http.Api stream failed after response headers were flushed","resource":{"kind":"HttpServer.Server","name":"server","id":"HttpServer.Server.server"},"attributes":{"httpserver.request_id":"req-4","method":"GET","mime":"application/octet-stream","path":"/export","status":200},"err":{"type":"ECONNRESET","message":"The socket connection was closed unexpectedly."}}
 ```
 
-The same record as an OTLP log record, to a sink at `warn` (one entry passes):
+**After**: a client that left while the `Quote` handler shown below (behind `GET /quote`) was still working; the bug that handler then hit; and the dropped stream:
 
 ```json
-{"timeUnixNano":"1795782896789104000","severityNumber":13,"severityText":"WARN",
- "body":{"stringValue":"POST /checkout"},"eventName":"telo.unit",
- "attributes":[
-  {"key":"http.request.method","value":{"stringValue":"POST"}},
-  {"key":"http.response.status_code","value":{"intValue":"402"}},
-  {"key":"http.route","value":{"stringValue":"/checkout"}},
-  {"key":"http.server.request.duration","value":{"doubleValue":0.041}},
-  {"key":"httpserver.request_id","value":{"stringValue":"1"}},
-  {"key":"telo.unit.duration_ms","value":{"intValue":"41"}},
-  {"key":"telo.unit.error_count","value":{"intValue":"0"}},
-  {"key":"telo.unit.event_name","value":{"stringValue":"http.server.request"}},
-  {"key":"telo.unit.id","value":{"stringValue":"3f9a1c0e5b7d2a64"}},
-  {"key":"telo.unit.outcome","value":{"stringValue":"ok"}},
-  {"key":"telo.unit.part","value":{"intValue":"1"}},
-  {"key":"telo.unit.record_count","value":{"intValue":"3"}},
-  {"key":"telo.unit.records","value":{"arrayValue":{"values":[
-   {"kvlistValue":{"values":[
-    {"key":"attributes","value":{"kvlistValue":{"values":[{"key":"payment.provider","value":{"stringValue":"stripe"}}]}}},
-    {"key":"message","value":{"stringValue":"payment declined"}},
-    {"key":"module","value":{"stringValue":"log"}},
-    {"key":"resource","value":{"kvlistValue":{"values":[
-     {"key":"id","value":{"stringValue":"Log.Emit.emit"}},
-     {"key":"kind","value":{"stringValue":"Log.Emit"}},
-     {"key":"name","value":{"stringValue":"emit"}}]}}},
-    {"key":"severity_number","value":{"intValue":"13"}},
-    {"key":"severity_text","value":{"stringValue":"WARN"}},
-    {"key":"timestamp","value":{"stringValue":"2026-11-27T12:34:56.761902000Z"}}]}}]}}},
-  {"key":"telo.unit.start_time","value":{"stringValue":"2026-11-27T12:34:56.748Z"}},
-  {"key":"user.id","value":{"stringValue":"user_456"}}]}
+{"time":"2026-12-25T12:36:10.400000000Z","level":"INFO","severity":9,"msg":"Request aborted","resource":{"kind":"HttpServer.Server","name":"server","id":"HttpServer.Server.server"},"attributes":{"http.request.method":"GET","http.route":"/quote","order.id":"ord_881","telo.cancellation.reason":"client-disconnect","telo.unit.duration":5.002,"telo.unit.id":"3f9a1c0e5b7d2a69","telo.unit.outcome":"cancelled"},"event_name":"http.server.request"}
+{"time":"2026-12-25T12:36:12.911000000Z","level":"ERROR","severity":17,"msg":"Request failed after its response closed","resource":{"kind":"HttpServer.Server","name":"server","id":"HttpServer.Server.server"},"attributes":{"error.type":"TypeError","telo.unit.id":"3f9a1c0e5b7d2a69"},"err":{"type":"TypeError","message":"Cannot read properties of undefined (reading 'amount')"},"event_name":"http.server.request.failed_after_close"}
+{"time":"2026-12-25T12:36:40.127000000Z","level":"ERROR","severity":17,"msg":"Request aborted","resource":{"kind":"HttpServer.Server","name":"server","id":"HttpServer.Server.server"},"attributes":{"error.type":"ECONNRESET","http.request.method":"GET","http.response.status_code":200,"http.route":"/export","telo.unit.duration":2.31,"telo.unit.id":"3f9a1c0e5b7d2a6a","telo.unit.outcome":"failed"},"err":{"type":"ECONNRESET","message":"The socket connection was closed unexpectedly."},"event_name":"http.server.request"}
 ```
 
-A request still open after 30 s is written in parts sharing one id; every part carries the request's attributes, only the last its outcome:
+With `Ndjson.Encoder` under `application/x-ndjson` in place of `Octet.Encoder` on `/export`, the encoder ends the reply cleanly with an error frame. **Before**, the request reads as a success:
 
-```
-12:35:26.750 INFO  Http.Server.server  GET /export  http.request.method=GET http.route=/export telo.unit.id=b81f2c90d4e7a315 telo.unit.part=1
-  12:34:56.750 INFO  Log.Emit.emit  export started  export.rows=120000
-12:35:41.102 INFO  Http.Server.server  GET /export  http.request.method=GET http.response.status_code=200 http.route=/export http.server.request.duration=44.352 httpserver.request_id=7 telo.unit.duration_ms=44352 telo.unit.event_name=http.server.request telo.unit.id=b81f2c90d4e7a315 telo.unit.outcome=ok telo.unit.part=2
-  12:35:41.090 INFO  Log.Emit.emit  export finished  export.bytes=48211902
+```json
+{"time":"2026-12-25T12:37:02.080000000Z","level":"ERROR","severity":17,"msg":"Upstream failed mid-stream; emitted a terminal error record","resource":{"kind":"NdjsonCodec.Encoder","name":"shopApi_routes_1_returns_0_content_application_x_ndjson_encoder","id":"NdjsonCodec.Encoder.shopApi_routes_1_returns_0_content_application_x_ndjson_encoder"},"err":{"type":"ECONNRESET","message":"The socket connection was closed unexpectedly."}}
+{"time":"2026-12-25T12:37:02.081000000Z","level":"INFO","severity":9,"msg":"Request completed","resource":{"kind":"HttpServer.Server","name":"server","id":"HttpServer.Server.server"},"attributes":{"http.request.method":"GET","http.response.status_code":200,"http.route":"/export","http.server.request.duration":0.335763,"httpserver.request_id":"req-5"},"event_name":"http.server.request"}
 ```
 
-Opting the console out keeps today's lines there — the "Request completed" record exactly as now — while the file stays wide and samples healthy units whole; the quietened mount still writes nothing for a healthy request:
+**After**:
+
+```json
+{"time":"2026-12-25T12:37:02.080000000Z","level":"ERROR","severity":17,"msg":"Upstream failed mid-stream; emitted a terminal error record","resource":{"kind":"NdjsonCodec.Encoder","name":"shopApi_routes_1_returns_0_content_application_x_ndjson_encoder","id":"NdjsonCodec.Encoder.shopApi_routes_1_returns_0_content_application_x_ndjson_encoder"},"attributes":{"telo.unit.id":"3f9a1c0e5b7d2a6b"},"err":{"type":"ECONNRESET","message":"The socket connection was closed unexpectedly."}}
+{"time":"2026-12-25T12:37:02.081000000Z","level":"ERROR","severity":17,"msg":"Request completed","resource":{"kind":"HttpServer.Server","name":"server","id":"HttpServer.Server.server"},"attributes":{"error.type":"ECONNRESET","http.request.method":"GET","http.response.status_code":200,"http.route":"/export","telo.unit.duration":0.335763,"telo.unit.id":"3f9a1c0e5b7d2a6b","telo.unit.outcome":"failed"},"err":{"type":"ECONNRESET","message":"The socket connection was closed unexpectedly."},"event_name":"http.server.request"}
+```
+
+A desktop stock tool: an MCP server over stdio and HTTP, a tray menu and a broadcast subscription, logging everything to a file.
 
 ```yaml
 kind: Telo.Application
-metadata: { name: Status }
-requires: { telo: ">=unreleased" }
-imports: { Http: ../../modules/http-server }
-ports: { http: { env: PORT, protocol: tcp, default: 8080 } }
+metadata: { name: StockDesk }
+lang: en
+imports:
+  Broadcast: ../../modules/broadcast
+  Desktop: ../../modules/desktop
+  Http: ../../modules/http-server
+  Log: ../../modules/log
+  Mcp: ../../modules/mcp-server
+  Timer: ../../modules/timer
+ports: { http: { env: PORT, protocol: http } }
+needs:
+  desktopHost:
+    kind: Telo.DesktopHost
+    parameters: { identifier: com.acme.stock, productName: Stock, port: http }
 logging:
   level: debug
-  sampling: { first: 10, thereafter: 100, tick: 1s }
   sinks:
-    - { kind: Telo.ConsoleSink, level: warn, records: lines }
-    - { kind: Telo.FileSink, destination: ./status.jsonl }
+    - { kind: Telo.FileSink, destination: ./desk.jsonl }
 targets:
   - !ref server
-  - { name: openDocs, invoke: { kind: Telo.OpenUrl }, inputs: { url: !interpolate "http://localhost:${{ ports.http }}/docs/" } }
+  - !ref onStockChanged
+  - !ref tray
+  - !ref mcpServer
 ---
 kind: Http.Server
 metadata: { name: server }
 listen: { port: !cel "ports.http" }
-openapi: { info: { title: Status, version: 1.0.0 } }
 mounts:
-  - { path: /, mount: !ref statusApi, logging: { level: warn } }
-  - { path: /docs, mount: { kind: Http.Reference } }
+  - { path: /mcp, mount: !ref mcpEndpoint }
 ---
-kind: Http.Api
-metadata: { name: statusApi }
-routes:
-  - request: { path: /health, method: GET }
-    handler: { kind: Telo.Value, value: { ok: true } }
-    returns:
-      - { status: 200, content: { application/json: { body: { ok: true } } } }
+kind: Mcp.HttpEndpoint
+metadata: { name: mcpEndpoint }
+serverInfo: { name: stock, version: 1.0.0 }
+tools: [!ref StockTools]
+---
+kind: Broadcast.MemoryChannel
+metadata: { name: stockEvents }
+name: stock
+messageType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [sku], properties: { sku: { type: string } } }
+---
+kind: Broadcast.Publish
+metadata: { name: announce }
+channel: !ref stockEvents
+---
+kind: Broadcast.Subscription
+metadata: { name: onStockChanged }
+channel: !ref stockEvents
+topics: [stock.changed]
+buffer: 1
+invoke:
+  kind: Telo.Sequence
+  steps:
+    - { name: open, invoke: { kind: Timer.Delay }, inputs: { duration: 200ms } }
+    - name: reload
+      throw: { code: ERR_CATALOG_LOCKED, message: the catalog file is locked }
+onGap:
+  invoke: !ref Log.emit
+  inputs: { level: warn, message: stock changes were missed }
+---
+kind: Desktop.TrayIcon
+metadata: { name: tray }
+host: !ref desktopHost
+tooltip: Stock
+menu:
+  - type: item
+    label: Reload all
+    action:
+      invoke:
+        kind: Telo.Sequence
+        steps:
+          - { name: first, invoke: !ref announce, inputs: { topic: stock.changed, message: { sku: A-1 } } }
+          - { name: second, invoke: !ref announce, inputs: { topic: stock.changed, message: { sku: A-2 } } }
+          - { name: third, invoke: !ref announce, inputs: { topic: stock.changed, message: { sku: A-3 } } }
+  - type: item
+    label: Print label
+    action:
+      invoke:
+        kind: Telo.Sequence
+        steps:
+          - name: print
+            throw: { code: ERR_PRINTER_OFFLINE, message: the label printer is offline }
+---
+kind: Mcp.StdioServer
+metadata: { name: mcpServer }
+serverInfo: { name: stock, version: 1.0.0 }
+tools: [!ref StockTools]
+---
+kind: Mcp.Tools
+metadata: { name: StockTools }
+entries:
+  - name: look_up_stock
+    description: Get the stock level of an item.
+    argumentsSchema: { type: object, properties: { sku: { type: string } }, required: [sku] }
+    handler: { kind: Telo.Value, value: { known: false } }
+    inputs: {}
+    result:
+      content:
+        - { type: text, text: The warehouse does not answer. }
+      isError: !cel "!result.known"
 ```
 
-A misspelt value is refused before the app runs:
+The user chooses "Reload all", whose three messages overflow a buffer of one, then "Print label"; an MCP client connects over stdio and calls the tool, and another calls it over HTTP, which is stateless and needs no `initialize`. What `./desk.jsonl` holds about how each piece of work ended (an `err`'s `stack`, `frames` and `host_stack` left out), **before**:
+
+```json
+{"time":"2026-12-25T12:40:01.304000000Z","level":"ERROR","severity":17,"msg":"Broadcast.Subscription \"onStockChanged\": [ERR_CATALOG_LOCKED] the catalog file is locked","resource":{"kind":"Broadcast.Subscription","name":"onStockChanged","id":"Broadcast.Subscription.onStockChanged"},"attributes":{"telo.broadcast.error.code":"ERR_CATALOG_LOCKED","telo.broadcast.topic":"stock.changed"}}
+{"time":"2026-12-25T12:40:07.530000000Z","level":"ERROR","severity":17,"msg":"Action failed","resource":{"kind":"Desktop.TrayIcon","name":"tray","id":"Desktop.TrayIcon.tray"},"attributes":{"desktop.action":"tray menu item 1"},"err":{"type":"ERR_PRINTER_OFFLINE","message":"the label printer is offline"}}
+{"time":"2026-12-25T12:40:20.650000000Z","level":"INFO","severity":9,"msg":"Request completed","resource":{"kind":"HttpServer.Server","name":"server","id":"HttpServer.Server.server"},"attributes":{"http.request.method":"POST","http.response.status_code":200,"http.route":"/mcp","http.server.request.duration":0.006,"httpserver.request_id":"req-3"},"event_name":"http.server.request"}
+```
+
+**After**:
+
+```json
+{"time":"2026-12-25T12:40:01.105000000Z","level":"DEBUG","severity":5,"msg":"Gap handled","resource":{"kind":"Broadcast.Subscription","name":"onStockChanged","id":"Broadcast.Subscription.onStockChanged"},"attributes":{"telo.broadcast.gap":"the buffer of 1 messages overflowed and 2 were dropped","telo.unit.duration":0.001,"telo.unit.id":"71c2e09ab4d6f352","telo.unit.outcome":"ok"},"event_name":"broadcast.gap"}
+{"time":"2026-12-25T12:40:01.106000000Z","level":"DEBUG","severity":5,"msg":"Action completed","resource":{"kind":"Desktop.TrayIcon","name":"tray","id":"Desktop.TrayIcon.tray"},"attributes":{"desktop.action":"tray menu item 0","telo.unit.duration":0.004,"telo.unit.id":"71c2e09ab4d6f350","telo.unit.outcome":"ok"},"event_name":"desktop.action"}
+{"time":"2026-12-25T12:40:01.304000000Z","level":"ERROR","severity":17,"msg":"Delivery failed","resource":{"kind":"Broadcast.Subscription","name":"onStockChanged","id":"Broadcast.Subscription.onStockChanged"},"attributes":{"error.type":"ERR_CATALOG_LOCKED","telo.broadcast.topic":"stock.changed","telo.unit.duration":0.201,"telo.unit.id":"71c2e09ab4d6f351","telo.unit.outcome":"rejected"},"err":{"type":"ERR_CATALOG_LOCKED","message":"the catalog file is locked"},"event_name":"broadcast.delivery"}
+{"time":"2026-12-25T12:40:07.530000000Z","level":"ERROR","severity":17,"msg":"Action failed","resource":{"kind":"Desktop.TrayIcon","name":"tray","id":"Desktop.TrayIcon.tray"},"attributes":{"desktop.action":"tray menu item 1","error.type":"ERR_PRINTER_OFFLINE","telo.unit.duration":0.001,"telo.unit.id":"71c2e09ab4d6f353","telo.unit.outcome":"rejected"},"err":{"type":"ERR_PRINTER_OFFLINE","message":"the label printer is offline"},"event_name":"desktop.action"}
+{"time":"2026-12-25T12:40:11.840000000Z","level":"DEBUG","severity":5,"msg":"Request completed","resource":{"kind":"McpServer.StdioServer","name":"mcpServer","id":"McpServer.StdioServer.mcpServer"},"attributes":{"mcp.method.name":"initialize","telo.unit.duration":0.003,"telo.unit.id":"71c2e09ab4d6f354","telo.unit.outcome":"ok"},"event_name":"mcp.server.operation"}
+{"time":"2026-12-25T12:40:12.018000000Z","level":"INFO","severity":9,"msg":"Request completed","resource":{"kind":"McpServer.StdioServer","name":"mcpServer","id":"McpServer.StdioServer.mcpServer"},"attributes":{"error.type":"tool_error","gen_ai.tool.name":"look_up_stock","mcp.method.name":"tools/call","telo.unit.duration":0.002,"telo.unit.id":"71c2e09ab4d6f355","telo.unit.outcome":"rejected"},"event_name":"mcp.server.operation"}
+{"time":"2026-12-25T12:40:20.650000000Z","level":"INFO","severity":9,"msg":"Request completed","resource":{"kind":"HttpServer.Server","name":"server","id":"HttpServer.Server.server"},"attributes":{"error.type":"tool_error","gen_ai.tool.name":"look_up_stock","http.request.method":"POST","http.response.status_code":200,"http.route":"/mcp","mcp.method.name":"tools/call","telo.unit.duration":0.006,"telo.unit.id":"71c2e09ab4d6f356","telo.unit.outcome":"rejected"},"err":{"type":"tool_error","message":"the tool look_up_stock answered isError"},"event_name":"http.server.request"}
+```
+
+With a trace sink listed, the same work as spans, by name, outcome and attributes; each root's `span_id` is its record's `telo.unit.id`. **Before**, the queue's and the broadcast's spans are `failed`, a queue span has no `error.type`, and a tick, a tray choice and a stdio request have only the spans of what they call. **After**:
+
+```
+receiptWorker deliver              rejected  telo.queue.message.id=0199a1 telo.queue.delivery.attempt=1 user.id=user_456 telo.queue.delivery.disposition=retried error.type=ERR_RECEIPT_REFUSED
+supplierSync tick                  rejected  error.type=ERR_SYNC_FAILED
+onStockChanged deliver             rejected  telo.broadcast.topic=stock.changed error.type=ERR_CATALOG_LOCKED
+onStockChanged gap                 ok        telo.broadcast.gap="the buffer of 1 messages overflowed and 2 were dropped"
+tray menu item 1                   rejected  desktop.action="tray menu item 1" error.type=ERR_PRINTER_OFFLINE
+tools/call look_up_stock           rejected  mcp.method.name=tools/call gen_ai.tool.name=look_up_stock error.type=tool_error
+```
+
+A reserved name is refused before the app runs:
 
 ```yaml
 kind: Telo.Application
-metadata: { name: Status }
-logging:
-  sinks:
-    - { kind: Telo.ConsoleSink, records: wid }
+metadata: { name: Shop }
+imports: { Log: ../../modules/log }
+targets:
+  - { name: tag, invoke: !ref Log.setUnitAttributes, inputs: { attributes: { telo.unit.id: checkout-1 } } }
 ```
 
 ```
 $ telo check ./telo.yaml
-telo.yaml:5:43  error  SCHEMA_VIOLATION  /logging/sinks/0/records must be equal to one of the allowed values: wide, lines
+telo.yaml:5:92  error  Telo.Application/Shop: inputs at 'targets[0].inputs.attributes["telo.unit.id"]' do not satisfy setUnitAttributes's declared inputType: /attributes/telo.unit.id is not allowed here  CONTRACT_INPUTS_MISMATCH
+
+1 error
 ```
 
-A transport controller opens a unit per request — its span, its wide record and its upstream trace in one call — and hands its completion record to the settle; a handler's controller adds a field:
+A transport: a listener's controller opens a unit per message, runs the handler, drains the reply it streams, then settles.
 
 ```ts
-const unit = await ctx.openUnit({
-  ref: this.ref,
-  label: `${request.method} ${route}`,
-  attributes: { "http.request.method": request.method, "http.route": route },
-  cancellation,
-  inbound: { traceparent },
-});
-ctx.log.debug("Request received", { "url.path": request.url }, { eventName: "http.server.request.started", context: unit.context });
-await handleRequest(request, unit.context);
-await unit.settle("ok", {
-  attributes: { "http.response.status_code": 402 },
-  record: {
-    severity: SEVERITY.info,
-    message: "Request completed",
-    eventName: "http.server.request",
-    attributes: { "http.server.request.duration": 0.041, "httpserver.request_id": "1" },
-  },
-});
+import { outcomeOf, SEVERITY, type InvokeContext, type ResourceContext } from "@telorun/sdk";
 
-ctx.setUnitAttributes(invokeContext, { "tenant.id": tenant });
+interface InboxMessage {
+  id: string;
+  traceparent: string;
+  reply(chunk: Uint8Array): Promise<void>;
+}
+
+export async function receive(
+  ctx: ResourceContext,
+  message: InboxMessage,
+  handle: (message: InboxMessage, context: InvokeContext) => Promise<AsyncIterable<Uint8Array>>,
+): Promise<void> {
+  const cancellation = ctx.createCancellationSource();
+  const unit = await ctx.openUnit({
+    ref: { kind: "Acme.Listener", name: "inbox" },
+    label: "orders.created receive",
+    attributes: { "messaging.destination.name": "orders.created" },
+    cancellation,
+    inbound: { traceparent: message.traceparent },
+  });
+  ctx.log.debug(
+    "Message received",
+    { "messaging.message.id": message.id },
+    { eventName: "acme.listener.message.received", context: unit.context },
+  );
+  try {
+    const answer = await handle(message, unit.context);
+    for await (const chunk of ctx.bindStream(unit.context, answer)) await message.reply(chunk);
+    await unit.settle("ok", {
+      completionRecord: { severity: SEVERITY.debug, message: "Message handled", eventName: "acme.listener.message" },
+    });
+  } catch (error) {
+    const outcome = outcomeOf(error);
+    const broken = outcome === "rejected" || outcome === "failed";
+    await unit.settle(outcome, {
+      error,
+      completionRecord: {
+        severity: broken ? SEVERITY.error : SEVERITY.debug,
+        message: broken ? "Message failed" : "Message stopped",
+        eventName: "acme.listener.message",
+      },
+    });
+  } finally {
+    cancellation.dispose();
+  }
+}
 ```
 
-The same over the controller protocol, from an out-of-process transport (`Acme.Listener`):
+A mount that renders its own failures reports each to the request, whose record then says `rejected` or `failed`; a throw it had no answer for is `error` even though the reply is a 200:
+
+```ts
+import type { RequestScope } from "@telorun/http-dispatch";
+
+export async function answer<TRequest>(
+  scope: RequestScope<TRequest>,
+  request: TRequest,
+  call: () => Promise<object>,
+  renderClaimed: (error: unknown) => object | undefined,
+): Promise<object> {
+  try {
+    return await call();
+  } catch (error) {
+    const claimed = renderClaimed(error);
+    scope.forRequest(request).reject(error, { unclaimed: claimed === undefined });
+    return claimed ?? { error: { code: -32603, message: "Internal error" } };
+  }
+}
+```
+
+A handler's controller adding a field. It does not watch its cancellation, so when the client has left and `quote` is undefined, its `TypeError` is the `http.server.request.failed_after_close` record above:
+
+```ts
+import type { InvokeContext, ResourceContext } from "@telorun/sdk";
+
+export class Quote {
+  constructor(
+    private readonly ctx: ResourceContext,
+    private readonly fetchQuote: (order: string) => Promise<{ amount: number } | undefined>,
+  ) {}
+
+  async invoke(inputs: { order: string }, context: InvokeContext): Promise<{ amount: number }> {
+    this.ctx.setUnitAttributes(context, { "order.id": inputs.order });
+    const quote = await this.fetchQuote(inputs.order);
+    return { amount: quote!.amount };
+  }
+}
+```
+
+Giving it a name the runtime sets, `{ "error.type": "late" }`, throws:
+
+```
+ERR_INVALID_VALUE: setUnitAttributes: 'error.type' is set by the runtime and cannot be given
+```
+
+The same over the controller protocol:
 
 ```json
-{"type":"Unit.Open","instance":"listener-1","ref":{"kind":"Acme.Listener","name":"inbox"},"label":"message orders.created","attributes":{"messaging.destination.name":"orders.created"},"cancellation":{"source":"c-12"}}
+{"type":"Unit.Open","instance":"listener-1","ref":{"kind":"Acme.Listener","name":"inbox"},"label":"orders.created receive","attributes":{"messaging.destination.name":"orders.created"},"cancellation":{"source":"c-12"},"inbound":{"traceparent":"00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"}}
 {"unit":"9c04e1d7a2b35f80","context":{"cancellation":{"source":"c-12"},"unit":"9c04e1d7a2b35f80"}}
-{"type":"Log.Write","instance":"listener-1","severity":5,"message":"Message received","eventName":"acme.listener.message.received","context":{"cancellation":{"source":"c-12"},"unit":"9c04e1d7a2b35f80"}}
+{"type":"Log.Write","instance":"listener-1","severity":9,"message":"Order parsed","eventName":"acme.listener.message.parsed","context":{"cancellation":{"source":"c-12"},"unit":"9c04e1d7a2b35f80"}}
+{"type":"Meter.Record","instance":"listener-1","instrument":"m1","value":1,"attributes":{"acme.channel":"orders"},"context":{"cancellation":{"source":"c-12"},"unit":"9c04e1d7a2b35f80"}}
 {"type":"Unit.SetAttributes","instance":"listener-1","context":{"cancellation":{"source":"c-12"},"unit":"9c04e1d7a2b35f80"},"attributes":{"order.id":"ord_881"}}
-{"type":"Unit.Settle","instance":"listener-1","unit":"9c04e1d7a2b35f80","outcome":"rejected","attributes":{"messaging.operation.name":"process","error.type":"ERR_ORDER_REJECTED"},"record":{"severity":17,"message":"Message failed","eventName":"acme.listener.message","error":{"type":"ERR_ORDER_REJECTED","message":"order total is negative"}}}
+{}
+{"type":"Unit.Settle","instance":"listener-1","unit":"9c04e1d7a2b35f80","outcome":"rejected","error":{"code":"ERR_ORDER_REJECTED","message":"order total is negative"},"completionRecord":{"severity":17,"message":"Message failed","eventName":"acme.listener.message"}}
 {}
 ```
 
-With no wide sink attached and tracing off, the `Unit.Open` response's `context` is the plain root (no `unit` member), and the settle writes its `record` as an ordinary record.
-
 ## Verify
 
-- With tracing off, the shop's checkout writes exactly the console, file and OTLP records shown above; the file's record holds three entries and the console's one, both with `telo.unit.record_count: 3`, and neither carries `server.address` among its top-level attributes.
-- At the default `info` with the default console, a 200 prints exactly one line; a failing tick prints one `error` `telo.unit` record and its error once; a succeeding tick prints nothing.
-- A mount with `logging.level: warn` writes nothing for a 200 on a wide console and on a wide file at `debug` (unless the handler logs); a 500 there writes one `error` `telo.unit` record. An import at `level: warn` writes no `telo.unit` for a request whose handlers log nothing, and a unit whose settle record the scope suppressed carries no `telo.unit.event_name`.
-- Wide records carrying `telo.unit.event_name: http.server.request` correspond one-to-one with the `http.server.request` records a `lines` sink writes for the same traffic, aborted requests included.
-- A handler error prints once, under its entry; an untruncated wide record carries no `dropped_attributes_count`; an attribute nested ten levels deep survives inside its entry as it does on a line.
-- A request logging 250 records yields three parts with the same `telo.unit.part` numbers on the file and on a `warn` console; the `warn` console receives the part holding its only warning and the final part with `telo.unit.outcome`; part 2 of a split request carries `http.route` and `http.request.method`; a `fatal` record closes its part at once.
-- With `records: lines` and tracing off, console output for completed requests with no deciding error is byte-identical to a pre-change build's, timestamps aside. With only `lines` sinks and tracing off a handler's context carries no `unit`; with tracing alone it carries one and no `telo.unit` record is written; with both, `telo.unit.id` equals the span's `span_id`.
-- A 200's `lines` record holds exactly method, route, status, duration and request id; its span holds exactly method, route and status, also under a mount at `warn`. A coded 500 carries the same `error.type` on the span, the headline and the `lines` record. A failing tick's `lines` record has no attributes, while its span has `error.type`.
-- `user.id` set through `Telemetry.setUnitAttributes` is on the span and the headline and never on the `lines` record, with tracing on or off. A `secrets:` value or a `logging.redact` path set this way is `[redacted]` on both. A literal key `error.type` or `telo.unit.id` fails `telo check`; a controller giving one changes neither signal and logs one `telo.unit.attribute_reserved`.
-- A client that disconnects mid-handler yields exactly one `http.server.request`, on `lines` and on wide sinks, the latter with `telo.unit.outcome: cancelled`; its span settles `cancelled`.
-- A broadcast failure with an `onError` that never returns is on a `lines` sink at once and on a wide sink within 30 s; a completed `onError` is a child span of its delivery.
-- A coded handler failure in the queue is `rejected` on every retry and on the dead-lettering attempt; an uncoded one is `failed` on both.
-- With `sampling: { first: 1, thereafter: 0 }` at the root, the second `ok` request to one route writes nothing on a wide file and counts its records as `sampled` there, while a failing request to that route is written with its full `telo.unit.record_count`; the same config under `records: lines` yields today's output and drop counts; `sampling:` on the `Http` import alone thins that server's units.
-- 10,000 concurrent requests each logging large attributes keep the fold under 16 MiB and each yields complete parts sharing one `telo.unit.id`; a file sink with `buffer: 8192` holding 100-entry parts holds 81 of them; a sink with `buffer: 50` writes a 100-entry part whenever its buffer is empty; a dropped 3-entry part counts 4 under `buffer_full`.
-- Ctrl-C during a slow request yields a wide record on the file at `debug` — `telo.unit.outcome: cancelled` when the transport settled, else a partial part.
-- With tracing on, `scheduler`, `mcp-server` stdio and `desktop` each export one root span per tick, request or action with its dispatch beneath it; a tick its gate skipped exports none; a failing one is `<schedule> tick`, `rejected` with its code; two stdio calls with one cancelled export two root spans, one `cancelled`. `http-server` span names, parents and attributes are identical before and after for a request in which nothing calls `setUnitAttributes` and no value is redacted. A wide record's `span_id` is its unit span's.
-- An agent's `invoke_agent`, `chat` and `execute_tool` spans produce no `telo.unit` record. A controller passing `inbound` to `ctx.openSpan` logs one `telo.span.inbound_ignored`. A trace carried from one kernel into an `App.Instance` child yields distinct span ids.
-- Through a controller over a carrier, two concurrent requests each get their own records in their own unit when it passes `context`, and a `Log.Write` without `context` is an ordinary record; `Unit.Open` validates with no `base`; `generation.json` still reads 10.
-- A detached task's records are written as ordinary records and its `setUnitAttributes` call leaves no trace on a record or a span and raises no error; with `Telo.LogTraceSink` attached, a request yields one `telo.unit` record plus its separate `telo.span` records.
-- A TTY console prints a three-record unit as one headline and three indented sub-lines, with no `telo.unit.records=` text; the golden wide record encodes byte-identically in `json` across runtimes.
-- `--debug` changes nothing on a `pretty` console; `telo check` refuses `records: wid`.
+- An SSE and an NDJSON route whose upstream drops mid-body each write one `error` `http.server.request`, 200, "Request completed", with the error, and one encoder `error` line with the same `telo.unit.id`; the client gets a well-formed stream ending in the error frame. An agent's finish line carries that id too; two concurrent streams do not swap ids.
+- An Octet route whose upstream drops, and a plain-text route given an item it cannot write, each yield one `error` record with its error and no `client-disconnect`. A stream delivering an error part as a value is `ok`.
+- A live request replaying, through SSE, NDJSON or Octet, a journal whose producer was cancelled writes one `info`, `cancelled` record with the `ERR_INVOKE_CANCELLED` error and no `telo.cancellation.reason`; the SSE and NDJSON encoders write their `error` line, also when the replay goes to a file. A client that leaves yields the `info` abort record, plus one `http.server.request.failed_after_close` with the same id only when the handler then throws an uncoded or unclaimed error. A client leaving a healthy `HttpClient`-backed Octet, SSE or NDJSON stream yields one `info` abort record and no `error` line from anything, both while a pull is pending and while the encoder is idle; so does one leaving while a handler collects an `HttpClient` stream. A route's 400, 401 and 403 refusals are `info`.
+- An API-key store first used inside a request: a later failing sweep's warning carries no `telo.unit.id`.
+- A route that starts a `DurableLocal.Workflow` writes its request's id on its own lines and none on the body's; `Log.setUnitAttributes` in the body raises nothing.
+- A message that fails once and is then dead-lettered writes `retried` then `dead`; one whose `onDead` throws writes `dying`; with the store failing at the dead-letter mark, no record says `dead`. A `Queue.Drain`'s four counts equal its records grouped by disposition.
+- An application with an observable gauge and an alert dispatcher writes no completion record for either. A tool answering `isError: true` is `rejected`, `tool_error`, at `info`, over stdio and over `Mcp.HttpEndpoint`, and its dispatch span is `ok`.
+- Over `Mcp.HttpEndpoint` a tool throwing a `TypeError` writes one `http.server.request`, 200, `error`, `failed`, also under a mount at `level: warn`; a coded throw no entry matches is `rejected` at `error` there too, while a matched one, an unknown tool (`ERR_MCP_UNKNOWN_TOOL`) and `isError: true` are `info`, the same severities as over stdio; a two-request batch with one failure is `rejected` and carries no method or tool name.
+- The desk writes the seven completion records above. The shop's request, delivery and tick records and its "charging the customer" lines are the After console above, ids and times aside, with tracing off.
+- Two concurrent requests' lines carry two `telo.unit.id`s; a detached task's lines carry none. Killing the process with `SIGKILL` mid-request loses no line already logged.
+- `user.id` is on the completion record and the unit's span and on no other line. With the server declared in the root, one of the root's `secrets:` values or `logging.redact` paths set through `Log.setUnitAttributes` is `[redacted]` on the record, the span and the debug wire, also under a quieted mount; so is a library controller's own secret, and an import's `logging.redact` path set by that library's handler.
+- With tracing on, a completion record's `telo.unit.id` equals its `span_id`; `http-server` span names and parents are unchanged, and an already published `http-server` still parents its span on the caller's.
+- The server prints a handler error once, for an uncoded 500, a coded 500 and a caught 4xx.
+- A root `logging.level: warn`, or a mount with `logging.level: warn`, writes nothing for a 200 and one `error` record for a 500.
+- A client that disconnects mid-handler yields exactly one `http.server.request`, `info`, `telo.unit.outcome: cancelled`; its span is `cancelled`.
+- A message that fails once then succeeds writes one `warn` at `info`, and at `debug` also its success. Draining three messages gives three unit ids; a crawl page visit has exactly one.
+- A broadcast failure whose `onError` never returns is on the console at once; the `onError` span is a child of its delivery's.
+- With tracing on, `scheduler`, `mcp-server` stdio and `desktop` each export one root span per tick, request or action with its dispatch beneath it; a tick its gate skipped exports none.
+- A literal `error.type` or `telo.unit.id` fails `telo check`; the same key from a controller throws `ERR_INVALID_VALUE`; setting attributes with no open unit raises nothing.
+- Through a controller over a carrier, two concurrent requests' lines each carry their own unit and span ids though the controller's code passes nothing; a `Log.Write` with no `context` carries neither, and a measurement's exemplar follows its message's `context`.
+- With tracing on, a gap raised by an in-memory publish and a lease lost from a renewal timer carry their own unit's `telo.unit.id` and an equal `span_id`; a `telo.span` record carries no `telo.unit.id`.
+- A trace carried from one kernel into an `App.Instance` child yields distinct span ids.
 
 ## Decisions
 
-- **A unit is one call for every signal; the span is its tracing half.** A log-only call doubled every transport's lifecycle, left three transports outside the tracing spec's rule, and would gain a third call with metrics; an `openSpan` option would be a mode switch whose name is untrue with tracing off; inferring units from parentless spans would make an agent run on a detached context a wide record; a callback form cannot express a request that ends on a socket event. `ctx.rootContext()` was rejected as the unit: it has no end to write at and is also a plain fallback context.
-- **`openUnit` takes no base and owns `inbound`.** A boundary that can start under something is not a boundary, and `inbound` on `openSpan` would leave a second way to open one that produces no unit.
-- **Settle attributes go to every signal; `record.attributes` to logs only.** Giving the span everything would put a duration on a span that has one and a framework id in the trace; a record carrying only its own attributes would make the transport write method, route and status twice.
-- **Attributes are redacted once, for every signal.** A span redacted less than its record would export what the log censors.
-- **The attribute-setting kind lives in a `telemetry` module.** `log` promises log records, and this also writes to the span; a kernel built-in would make every kernel host a thin wrapper over a controller call.
+- **The completion record is the one record per unit; ordinary records are not folded into it.** Folding every line into one wide record would hold a request's lines in memory until it ends: a killed container loses the error lines that explain its death, long requests stay silent on the terminal, and bounding that memory takes parts, a budget, weighted sink buffers and a second sampling model. A per-sink switch for it keeps all of that for a mode few turn on. Stamping the id alone never answers the operator's question in one query. A line logged during the request that neither decided it nor set an attribute is found by `telo.unit.id`.
+- **No error count and no first error on the completion record.** The count is a query over the id, and a hoisted error would blame the request for a failure its handler dealt with.
+- **A unit is one call for both signals; the span is its tracing half.** A log-only call doubled every transport's lifecycle and left three transports outside the tracing spec's rule; an `openSpan` option would be a mode switch whose name is untrue with tracing off; inferring units from parentless spans would make an agent run on a detached context a unit; a callback form cannot express a request that ends on a socket event. `ctx.rootContext()` has no end to write at and is also a plain fallback context.
+- **`openUnit` takes no base.** A boundary that can start under something is not a boundary.
+- **`inbound` stays on `openSpan` too.** Removing it would break the upstream trace of every published transport and prevent nothing.
+- **A `trigger.inbound` slot is necessary for the obligation, not sufficient.** Its holder must also be handed the piece, since verifiers, normalizers and renderers carry the mark and receive no work. "Work from outside any dispatch" alone would demand a record per metric collection; a list of modules would bind no third party.
+- **One attribute map for the record and the span.** A logs-only set existed for the framework's request id and a duration the span already has; `telo.unit.id` and `telo.unit.duration` replace both.
+- **The record and the span read one redacted map.** Redacting them apart would export what the log censors; the opener's redaction alone would lose a library's own secret and `logging.redact`, and the setter's alone misses the root's secrets set through `Log`.
+- **One context decides a record's unit and span ids.** Falling back to the ambient span would write lines naming two pieces of work.
+- **`SetUnitAttributes` lives in `log`.** Its always-present effect is on a log record. A module of its own would be a second import for one job; a kernel built-in would be vocabulary every author carries; `x-telo-span-attribute` promises the resource's own dispatch span.
+- **The transport picks the severity.** One derived from the outcome would make every coded 4xx a warning or hide a failed attempt; `info` for every healthy ending would print a line per tick forever.
 - **A transport classifies an ending nothing threw; a throw means the same everywhere.** Sending every ending through `outcomeOf` would turn an HTTP 415 into `failed` and has nothing to read for a lapsed lease.
 - **An aborted request writes its record.** Otherwise an outage of client timeouts is invisible with tracing off.
-- **`onError` is inside its delivery; a gap is its own unit.** A root of its own would put a failure and its handling in two traces and two records; a gap belongs to no delivered message.
+- **A broadcast delivery settles before `onError`.** Holding its failure for the hook would hide it behind one that hangs; a root span of its own would put a failure and its handling in two traces. A gap belongs to no delivered message, so it is its own unit.
 - **A tick its gate skips is no unit.** Every non-leader replica would emit an empty root span per interval.
-- **Carried on the invocation context, beside `zones`.** A parallel ambient store would need its own clearing at every site; the context's existing clearings end a unit correctly with no unit-specific code.
-- **The kernel opens no fallback unit.** A fallback unit at the kernel's dispatch point would split one request into several units (verifiers, policy, handler, catches) and silently regroup them once its transport adopts units.
-- **A record names its context; no logger hangs off the unit.** A logger bound to one holder would be a second spelling for one of several holders of a context; passing the context into the log call is what `slog` and the OTel Logs API do.
-- **`records` is per sink, not a `logging:` key.** Grouping is a property of the destination, like `encoding`; the root `level` is the scope's creation threshold cascading through imports, not a sink default, and a unit spans imports. Opting the zero-config console out is one `sinks:` entry.
-- **The transport's completion record is the settle's record** — canonical log lines. Logging it and settling separately would write the same facts twice and leave the settle outside the scope and per-mount gating that quiet `/health` today; naming a summary event to exclude from the fold would keep both writes. A severity derived from the outcome would make every coded 4xx a warning. A failure logged before an unbounded hook is not a completion record: holding it for the settle would hide it behind a hung hook.
-- **The wide record keeps the completion record's event name as `telo.unit.event_name`, not as its own `event_name`.** Consumers key on `http.server.request` across transport implementations, so it must survive; making it the wide record's `event_name` would give one event name two shapes and two severity rules. Its `message` is non-normative prose and is not kept.
-- **One outcome set for spans and units.** A transport decides one outcome and hands it to one settle; a second vocabulary would need a mapping.
-- **Only the unit's own attributes and error are flat; authors add theirs explicitly.** A semantic-convention key or an error describes the operation of the record carrying it; hoisting would put an outbound call's `server.address` or failure on the inbound request, and protecting only the unit's own keys would still let an unowned inner key read as the request's. `setUnitAttributes` is how OTel's `SetAttributes` and Honeycomb's `AddField` put a business field on the request.
-- **Collisions are not counted.** `dropped_attributes_count` stays truncation only, which backends alert on.
-- **`lines` is today's output except the differences Surface lists**, with no unit attribute: the aborted request's record, `error.type` and the other attributes where a transport gives them to the settle, trace ids with tracing on, and the order of a record that now waits for the settle.
-- **Fold once per unit, filter per sink.** Per-sink folds would give two sinks different part boundaries and counts and grow state with every sink; judging visibility on a whole unit would buffer an unbounded stream.
-- **Each sink judges by its own `level`; errors are not also written as lines.** Two shapes for one error would duplicate it in every backend; `fatal` and controlled exits cover the dying-process case.
-- **Fixed limits, and one budget across units.** Configurable limits would be keys meaningful only under `wide`, making `records` a discriminator, and would let runtimes split at different points. A per-part byte cap would still let memory grow with concurrency. No split on the attribute-count limit: a unit's own map is small, and truncation covers the rest.
-- **A wide record weighs the records it carries in a sink's buffer, capped at the buffer.** One slot per wide record would let the default buffer hold about a hundred times today's memory during a backend outage; without the cap a small buffer could never accept a large part.
-- **Every part repeats the unit's own attributes.** Many log backends cannot join parts on `telo.unit.id`.
-- **`telo.unit.records` is always present, in the record model's field names.** A shape that varies with the count breaks every consumer's schema.
-- **Sampling: one decision per unit for wide sinks, from the opener's scope; per record for `lines`.** A per-sink stage would change `lines` output; sampling inside the fold leaves holes and a `telo.unit.record_count` that lies; root-only configuration would stop an import's `sampling:` from thinning the units it opens.
-- **No protocol generation bump.** `telo-10` is spoken by no carrier yet, so it grows additively, as its spec says of such a generation, and may lose `Span.Open`'s `inbound`.
+- **Carried on the invocation context, beside `zones`.** A parallel ambient store would need its own clearing at every site.
+- **The kernel opens no fallback unit.** One at the kernel's dispatch point would split a request into several units (verifiers, policy, handler, catches).
+- **The transport binds the stream it drains.** Wrapping every returned stream in the kernel would cost every dispatch and pull a stream under a transaction that has ended; narrowing the promise would leave the only report of a failed chat stream without its request.
+- **A root context carries no unit, with no fallback to the ambient one.** A fallback would give work registered during a request that request's id, and would not reach a workflow's body, which is detached.
+- **`disposition` is an attribute, not an event name per ending.** Counting deliveries would otherwise need every name.
+- **What outlives its call detaches itself; the kernel does not guess.** It cannot tell a lifetime effect from a per-call one. Clearing the context of every `background` timer would strip the id from lease renewals that belong to their call; dropping the id once a unit settled would lose what a cancelled handler logs.
+- **An HTTP error after the record was written gets a line of its own.** Settling only once the handler returned would never record a handler that hangs.
+- **A mount reports into the request's unit.** A nested unit per JSON-RPC message would give one piece of work two records and two ids, and take a handler's attributes off the request's; reporting nothing would record every failed tool call as a success.
+- **A streamed reply is watched before its encoder.** After it, an SSE or NDJSON failure has already become a clean end and reads as a success; waiting for the whole transfer to fail reports it after the record says the client left. Asking encoders to report would be a rule each author can forget, and lowering their own line would silence a failed export to a file.
+- **An encoder judges its own call, not the error.** The thrown value alone cannot tell a client that left from a replayed cancellation; staying silent on both would leave a truncated export without a line, and staying silent on neither would write an error for every client that stops a chat.
+- **The signal carries the cancellation error.** Guessing a cancellation from the reason's text in `outcomeOf` would misread an unrelated error, and mapping it in `http-client` alone would leave every other user of the signal throwing a string.
+- **The mount says whether an error was claimed.** A JSON-RPC failure is a 200, so the server cannot tell; judging by status alone would hide a tool whose database is down under `level: warn`, and a line of the endpoint's own would print the error twice.
+- **`isError` is a rejection.** An `ok` outcome would contradict the protocol's own statement that the call failed.
+- **A record names its context; no logger hangs off the unit.** Passing the context into the log call is what `slog` and the OTel Logs API do.
+- **A reserved name is an error, not a warning.** Dropping it silently hides a field the author expects; a once-per-name warning needs state to say what a throw says for free.

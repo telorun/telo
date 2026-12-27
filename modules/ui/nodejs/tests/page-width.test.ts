@@ -9,8 +9,11 @@ const ctx = {
   createTypeValidator: () => ({ validate: () => {}, isValid: () => true }),
   expandValue: (value: unknown) => value,
 } as unknown as ResourceContext;
-const page = (width?: "contained" | "full") =>
-  PageController.create({ kind: "Ui.Page", metadata: { name: "home" }, path: "/", title: { text: "Home" } as never, width, children: [] } as never, ctx);
+const page = async (width?: "contained" | "full") => {
+  const created = await PageController.create({ kind: "Ui.Page", metadata: { name: "home" }, path: "/", title: { text: "Home" } as never, width, children: [] } as never, ctx);
+  await created.init!(ctx);
+  return created;
+};
 const request = { headers: {} };
 const contained = { elements: { page: { width: "contained" as const } } };
 

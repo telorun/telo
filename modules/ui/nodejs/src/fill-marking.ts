@@ -21,17 +21,19 @@ type Mark = (node: SpecNode) => SpecNode;
  * a query's lists, a filter bar's content. A tree drawn in a box of its own — a
  * listing's empty tree, an action's answers, a row action's
  * action, a menu's items, a split view's actions, a chat's header — is decided
- * inside that box and fills nothing around it, and so is a navigation bar's.
+ * inside that box and fills nothing around it, and so are a navigation bar's
+ * sides and a list's cells. A node `decided` answers for keeps the mark it has.
  * Linear in the size of the tree.
  */
-export function filledNode(node: SpecNode): SpecNode {
+export function filledNode(node: SpecNode, decided: (node: SpecNode) => boolean = () => false): SpecNode {
+  if (decided(node)) return node;
   let fills = node.fill === true;
   const passing: Mark = (child) => {
-    const marked = filledNode(child);
+    const marked = filledNode(child, decided);
     if (marked.fill === true) fills = true;
     return marked;
   };
-  const own: Mark = (child) => filledNode(child);
+  const own: Mark = (child) => filledNode(child, decided);
   const out: Record<string, unknown> = { ...node };
   // A navigation bar's sides are drawn in the bar, and fill nothing around it.
   const listMark = node.type === "navbar" ? own : passing;
@@ -63,6 +65,9 @@ export function filledNode(node: SpecNode): SpecNode {
   for (const key of ["empty", "result", "failure"]) {
     if (!(PASSING_TREES[node.type] ?? []).includes(key) && isNode(node[key])) out[key] = own(node[key]);
   }
+  if (node.type === "list" && Array.isArray(node.columns)) {
+    out.columns = (node.columns as Record<string, unknown>[]).map((column) => (isNode(column.content) ? { ...column, content: own(column.content) } : column));
+  }
   if (Array.isArray(node.rowActions)) {
     out.rowActions = (node.rowActions as Record<string, unknown>[]).map((entry) => ({
       ...entry,
@@ -84,9 +89,4 @@ export function filledNode(node: SpecNode): SpecNode {
   }
   out.fill = fills;
   return out as SpecNode;
-}
-
-/** What a composite provides, every node of it marked ({@link filledNode}). */
-export function filledProvided<T extends { node?: SpecNode }>(provided: T): T {
-  return provided.node === undefined ? provided : { ...provided, node: filledNode(provided.node) };
 }

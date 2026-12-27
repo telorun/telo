@@ -1,0 +1,26 @@
+# What a consumer writes into a card reads what is bound where the consumer
+# places the card.
+kind: Telo.Application
+metadata: { name: CardPage }
+imports: { Acme: ../kinds, Cards: ./kinds }
+---
+kind: Acme.Page
+metadata: { name: page }
+content:
+  kind: Cards.Card
+  body: { kind: Acme.Label, text: !cel "tasks[0].id" }
+  closed: { kind: Acme.Label }
+---
+kind: Acme.Page
+metadata: { name: typo }
+content:
+  kind: Cards.Card
+  body: { kind: Acme.Label, text: !cel "tasks[0].titel" }
+  closed: { kind: Acme.Label }
+---
+kind: Acme.Page
+metadata: { name: closed }
+content:
+  kind: Cards.Card
+  body: { kind: Acme.Label }
+  closed: { kind: Acme.Label, text: !cel "tasks[0].id" }

@@ -27,7 +27,8 @@ export interface MigrationSource {
   readonly written: string;
 }
 
-/** One positional write of a rule: the node at `from` lands at `to`. */
+/** One positional write of a rule: the node at `from` lands at `to`; a `move:`
+ *  to `""` replaces the whole matched node. */
 export interface MigrationPlacement {
   readonly from: MigrationSource;
   readonly to: string;
@@ -144,13 +145,13 @@ export function readMigrationMatch(value: unknown): MigrationMatch | undefined {
   return value as MigrationMatch;
 }
 
-function readPlacements(value: unknown): MigrationPlacement[] | undefined {
+function readPlacements(value: unknown, wholeNode: boolean): MigrationPlacement[] | undefined {
   if (value === undefined) return [];
   if (!isMigrationMap(value)) return undefined;
   const placements: MigrationPlacement[] = [];
   for (const [key, to] of Object.entries(value)) {
     const from = parseMigrationSource(key);
-    if (!from || typeof to !== "string" || !POINTER.test(to)) return undefined;
+    if (!from || typeof to !== "string" || !(POINTER.test(to) || (wholeNode && to === ""))) return undefined;
     placements.push({ from, to });
   }
   return placements;
@@ -184,12 +185,14 @@ function readRule(value: unknown, index: number, path: string): MigrationRule | 
   if (!Array.isArray(remove) || !remove.every((pointer) => typeof pointer === "string" && POINTER.test(pointer))) {
     return undefined;
   }
-  const move = readPlacements(value.move);
-  const copy = readPlacements(value.copy);
+  const move = readPlacements(value.move, true);
+  const copy = readPlacements(value.copy, false);
   const resolve = readBindings(value.resolve);
   if (!move || !copy || !resolve) return undefined;
   const set = value.set;
   if (set !== undefined && (!isMigrationMap(set) || holdsOpaque(set))) return undefined;
+  // Replacing the node is the only change besides `remove:` a rule may make.
+  if (move.some((m) => m.to === "") && (move.length > 1 || copy.length > 0 || set !== undefined)) return undefined;
   return {
     index,
     path,
@@ -225,6 +228,11 @@ export function readLibraryMigrations(moduleDoc: unknown): LibraryMigration[] {
     migrations.push({ code, severity: severity as MigrationSeverity, reason, path, rules: read, rewrittenTypes });
   }
   return migrations;
+}
+
+/** The `move:` of a rule that replaces the matched node by the moved value. */
+export function wholeNodeMove(rule: MigrationRule): MigrationPlacement | undefined {
+  return rule.move.find((m) => m.to === "");
 }
 
 /** The kind a rule writes at the root of the node it rewrites

@@ -15,12 +15,12 @@ targets:
 kind: Ui.View
 metadata: { name: links }
 content:
-  type: stack
+  kind: Ui.Stack
   children:
-    - { type: link, text: Plain, to: { kind: Ui.Navigate, href: /plain } }
-    - { type: link, text: Text, to: { kind: Ui.Navigate, href: /text }, style: accent, button: { kind: Ui.TextButton } }
-    - { type: link, text: Glyph, to: { kind: Ui.Navigate, href: /glyph }, button: { kind: Ui.IconButton, label: shown } }
-    - { type: link, text: Mark, to: { kind: Ui.Navigate, href: /mark }, button: { kind: Ui.IconButton, icon: { kind: Ui.FileIcon, file: !module-path ./__fixtures__/chat-icons/mark.svg } } }
+    - { kind: Ui.Link, text: Plain, to: { kind: Ui.Navigate, href: /plain } }
+    - { kind: Ui.Link, text: Text, to: { kind: Ui.Navigate, href: /text }, style: accent, button: { kind: Ui.TextButton } }
+    - { kind: Ui.Link, text: Glyph, to: { kind: Ui.Navigate, href: /glyph }, button: { kind: Ui.IconButton, label: shown } }
+    - { kind: Ui.Link, text: Mark, to: { kind: Ui.Navigate, href: /mark }, button: { kind: Ui.IconButton, icon: { kind: Ui.FileIcon, file: !module-path ./__fixtures__/chat-icons/mark.svg } } }
 ---
 kind: Telo.Sequence
 metadata: { name: check }

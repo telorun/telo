@@ -186,7 +186,7 @@ source: ./__fixtures__/invalid/data-removed/telo.yaml
 expect:
   errors:
     - code: UNDEFINED_KIND
-      message: "No Telo.Definition found for kind 'Ui.Data': module 'Ui' declares no kind 'Data'. It was removed: Ui.Data is replaced by a query node over a Ui.Query; run `telo migrate`"
+      message: "No Telo.Definition found for kind 'Ui.Data': module 'Ui' declares no kind 'Data'. It was removed: Ui.Data is replaced by a Ui.QueryView over a Ui.Query; run `telo migrate`"
   runFails: "[UNDEFINED_KIND] No Telo.Definition found for kind 'Ui.Data'"
 ---
 # A `Ui.Data` the migration does reach loads, with one warning per placement.
@@ -198,3 +198,5 @@ expect:
   warnings:
     - { code: UI_DATA_REPLACED }
     - { code: UI_DATA_REPLACED }
+    - { code: UI_NODE_IS_KIND }
+    - { code: UI_NODE_IS_KIND }

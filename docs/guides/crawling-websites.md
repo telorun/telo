@@ -572,7 +572,7 @@ translation catalogs; the admin screens do it for you.
 at `/-/new` and a site at `/{site}`, linked to each other wherever it is mounted.
 Give it as the application's `router`, or mount it under a prefix of a router
 of your own (`mounts: [{ path: /sites, router: !ref sites }]`) and link to it
-from a navbar with `{ type: link, text: Sites, to: { kind: Ui.Navigate, href: {
+from a navbar with `{ kind: Ui.Link, text: Sites, to: { kind: Ui.Navigate, href: {
 path: !ref sites } } }`. Two of them in one application each link only to their
 own pages.
 

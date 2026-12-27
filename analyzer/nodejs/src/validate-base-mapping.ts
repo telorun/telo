@@ -1,4 +1,4 @@
-import { appendConcreteKey } from "@telorun/sdk";
+import { appendConcreteKey, joinConcretePath } from "@telorun/sdk";
 import { importerDefResolver } from "./extends-resolution.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isEntryOwned } from "./entry-ownership.js";
@@ -6,7 +6,10 @@ import { isCompiledValue } from "@telorun/sdk";
 import { celExpressionsOf, isTaggedSentinel } from "@telorun/templating";
 import type { AliasResolver } from "./alias-resolver.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
-import { effectiveAuthorSchema, resolveParent, type DefResolver } from "./extends-resolution.js";
+import { effectiveAuthorSchema, holdsMappingResources, MAPPING_ROOT, mappingPlaceOf, resolveParent, type DefResolver } from "./extends-resolution.js";
+import { withDrawnMapping, type MappingBodyScope } from "./mapping-body.js";
+import { definitionInScope, moduleAliasScope } from "./module-alias-scope.js";
+import { nominalKindErrors } from "./validate-references.js";
 import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage } from "./schema-validation.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { printedKindOf } from "./kind-spelling.js";
@@ -28,6 +31,25 @@ function containsCel(value: unknown): boolean {
   return false;
 }
 
+/** What is wrong with the kind of a declaration a mapping writes inline: it
+ *  names none, or — at a slot of the mapping itself — one the slot does not take. */
+function drawnKindFindings(m: ResourceManifest, scope: MappingBodyScope, report: (code: string, path: string, message: string) => void): void {
+  const [mapped, ...entries] = (m as unknown as { resources: ResourceManifest[] }).resources;
+  const drawn = new Map(entries.map((entry) => [mappingPlaceOf(entry)!, entry]));
+  const spelling = moduleAliasScope(m.metadata, scope.aliases, scope.aliasesByModule) ?? scope.aliases;
+  const known = (entry: ResourceManifest) => definitionInScope(scope.defs, entry.kind, m.metadata, scope.aliases, scope.aliasesByModule) !== undefined;
+  for (const [path, entry] of drawn) {
+    if (!known(entry)) report("UNDEFINED_KIND", `${path}.kind`, `at '${path}': No Telo.Definition found for kind '${entry.kind}'.`);
+  }
+  for (const site of scope.defs.referenceSites(mapped!, scope.aliases, scope.aliasesByModule)) {
+    const path = joinConcretePath(MAPPING_ROOT, site.path);
+    const entry = drawn.get(path);
+    if (!entry || site.refs.length === 0 || !known(entry)) continue;
+    const kinds = [...new Set(site.refs.flatMap((ref) => ref.slot.kinds))];
+    for (const error of nominalKindErrors(entry, kinds, scope.defs, spelling)) report("REFERENCE_KIND_MISMATCH", path, `at '${path}' → ${error}`);
+  }
+}
+
 /**
  * Phase 3c — Static validation of a definition's `base:` construction mapping
  * against the parent kind's config schema. The kernel evaluates `base:` and
@@ -42,18 +64,25 @@ function containsCel(value: unknown): boolean {
  *  - BASE_SCHEMA_MISMATCH: a CEL-free `base:` value violates the parent field's
  *    schema (wrong type / constraint). CEL-bearing values are skipped — their
  *    runtime value is unknown — but still count as present for required checks.
+ *  - UNDEFINED_KIND / REFERENCE_KIND_MISMATCH: a declaration `base:` writes
+ *    inline is of no kind, or of one its slot does not take. What such a
+ *    declaration holds is judged as a template body entry's is
+ *    (`normalize-inline-resources.ts`).
  */
 export function validateBaseMapping(
   manifests: ResourceManifest[],
   registry: DefinitionRegistry,
   aliases: AliasResolver,
+  aliasesByModule: Map<string, AliasResolver>,
   rootModules: ReadonlySet<string>,
 ): AnalysisDiagnostic[] {
   const diagnostics: AnalysisDiagnostic[] = [];
   const resolveDef: DefResolver = importerDefResolver(registry, aliases);
+  const scope: MappingBodyScope = { defs: registry, aliases, aliasesByModule };
 
-  for (const m of manifests) {
-    if (m.kind !== "Telo.Definition") continue;
+  for (const written of manifests) {
+    if (written.kind !== "Telo.Definition") continue;
+    const m = withDrawnMapping(written as unknown as ResourceDefinition, scope) as unknown as ResourceManifest;
     const base = (m as { base?: unknown }).base;
     if (!base || typeof base !== "object" || Array.isArray(base)) continue;
     const name = m.metadata?.name as string | undefined;
@@ -77,6 +106,17 @@ export function validateBaseMapping(
       filePath,
       document: parentSchema,
     });
+    if (holdsMappingResources(m as unknown as ResourceDefinition)) {
+      drawnKindFindings(m, scope, (code, path, message) =>
+        diagnostics.push({
+          severity: DiagnosticSeverity.Error,
+          code,
+          source: SOURCE,
+          message: `${label}: the declaration ${message}`,
+          data: { resource, filePath, path },
+        }),
+      );
+    }
   }
 
   return diagnostics;

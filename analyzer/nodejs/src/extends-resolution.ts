@@ -1,6 +1,7 @@
 import type { ResourceDefinition } from "@telorun/sdk";
 import { mergeTypeSchemas } from "@telorun/sdk";
-import { withJoinedRootContext } from "./root-context-inheritance.js";
+import { withInheritedUndeclaredRoots, withJoinedRootContext } from "./root-context-inheritance.js";
+import { withRootShape, type NamedShapeLookup } from "./schema-reference.js";
 import { joinInheritedRules, RULE_ANNOTATIONS } from "./rule-inheritance.js";
 import { hasTextKeys, TEXT_KEYS_ANNOTATION } from "./text-keys.js";
 import { isRole, isRosterEntry } from "./role-roster.js";
@@ -88,6 +89,32 @@ export function ancestorChain(
   return chain;
 }
 
+/** Where the configuration a mapping builds stands in its definition. */
+export const MAPPING_ROOT = "base";
+
+/** Where in its definition a declaration a `base:` mapping writes inline
+ *  stands, once normalization drew it out (`base.content[0]`) — or, for the
+ *  entry the mapping itself is read as beside them, {@link MAPPING_ROOT};
+ *  undefined for any other declaration. */
+export function mappingPlaceOf(declaration: unknown): string | undefined {
+  const origin = (declaration as { metadata?: { xTeloOrigin?: { mappingPlace?: unknown } } } | null)?.metadata?.xTeloOrigin;
+  return typeof origin?.mappingPlace === "string" ? origin.mappingPlace : undefined;
+}
+
+/**
+ * True when the `resources:` of a definition are its `base:` mapping read as a
+ * body, which normalization writes where the mapping holds inline declarations
+ * (`normalize-inline-resources.ts`): the configuration it builds, then each
+ * declaration drawn out of it — created with each instance as a body's entries
+ * are, beside the one instance the inherited controller creates. No author
+ * writes one beside `base:` — that is a template body `base:` is refused with.
+ */
+export function holdsMappingResources(def: ResourceDefinition | undefined): boolean {
+  const { base, resources } = body(def) as { base?: unknown; resources?: unknown };
+  if (base == null || !Array.isArray(resources) || resources.length === 0) return false;
+  return resources.every((entry) => mappingPlaceOf(entry) !== undefined);
+}
+
 /** True when a definition carries its own controller (`controllers:`) or a
  *  template body (`invoke:` / `run:` / `targets:` / `provide:` / `mount:` /
  *  `resources:`). */
@@ -100,7 +127,7 @@ export function hasOwnControllerOrTemplate(def: ResourceDefinition | undefined):
     d.targets ||
     d.provide ||
     d.mount ||
-    d.resources
+    (d.resources && !holdsMappingResources(def))
   );
 }
 
@@ -174,7 +201,8 @@ export function kindRole(def: ResourceDefinition | undefined, resolve: DefResolv
 
 /** The author-facing schema for a definition:
  *  - with `base:` present → the definition's **own** schema (the parent's config
- *    fields are internal, set solely through `base:`).
+ *    fields are internal, set solely through `base:`), beside what the parent says
+ *    at its root of the roots nothing declares (`withInheritedUndeclaredRoots`).
  *  - without `base:` but with `extends` → `merge(parent-effective, own)` (a pure
  *    additive extension; child overrides on key conflicts), reusing the same
  *    `mergeTypeSchemas` that `Telo.JsonSchema.extends` uses — except the two
@@ -183,17 +211,20 @@ export function kindRole(def: ResourceDefinition | undefined, resolve: DefResolv
  *    the parent's (`root-context-inheritance.ts`), and `x-telo-text-keys`, which is the child's own
  *    or absent: its names are spelled in the declaring module's scope, so it is
  *    inherited by {@link textKeysDeclarer}, never copied.
- *  - no `extends` → the own schema unchanged. */
+ *  - no `extends` → the own schema unchanged.
+ *  `shapes` answers the named shapes a parent's schema root or root context
+ *  names; absent, neither is read through one. */
 export function effectiveAuthorSchema(
   def: ResourceDefinition | undefined,
   resolve: DefResolver,
+  shapes?: NamedShapeLookup,
   seen: ReadonlySet<ResourceDefinition> = new Set(),
 ): Record<string, any> {
   const own = (body(def).schema ?? {}) as Record<string, any>;
   const parent = resolveParent(def, resolve);
   if (!parent || (def && seen.has(def)) || foldsNoSchema(parent)) return own;
-  if (body(def).base) return own;
-  const parentSchema = effectiveAuthorSchema(parent, resolve, new Set(seen).add(def!));
+  const parentSchema = effectiveAuthorSchema(parent, resolve, shapes, new Set(seen).add(def!));
+  if (body(def).base) return withInheritedUndeclaredRoots(own, withRootShape(parentSchema, shapes), shapes);
   const merged = withJoinedRootContext(mergeTypeSchemas([parentSchema, own]) as Record<string, any>, [parentSchema, own]);
   for (const annotation of RULE_ANNOTATIONS) {
     const joined = joinInheritedRules(parentSchema[annotation], own[annotation]);
@@ -226,7 +257,7 @@ export function textKeysDeclarer(
 /**
  * The definitions whose own schemas {@link effectiveAuthorSchema} folds into
  * `def`'s, the root-most first and `def` last: the `extends` chain up to and
- * including the first with `base:`, whose author schema is its own.
+ * including the first with `base:`, whose fields are its own.
  */
 export function authorSchemaChain(
   def: ResourceDefinition | undefined,

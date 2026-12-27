@@ -33,44 +33,39 @@ url: /api/answer
 kind: Ui.View
 metadata: { name: seriesTypo }
 content:
-  type: query
+  kind: Ui.QueryView
   query: !ref answer
   content:
-    - type: composite
-      ref: { kind: Ui.TimeSeriesChart, series: !cel "data.sereis" }
+    - { kind: Ui.TimeSeriesChart, series: !cel "data.sereis" }
 ---
 kind: Ui.View
 metadata: { name: seriesNotList }
 content:
-  type: query
+  kind: Ui.QueryView
   query: !ref answer
   content:
-    - type: composite
-      ref: { kind: Ui.TimeSeriesChart, series: !cel "data.title" }
+    - { kind: Ui.TimeSeriesChart, series: !cel "data.title" }
 ---
 kind: Ui.View
 metadata: { name: labelTypo }
 content:
-  type: query
+  kind: Ui.QueryView
   query: !ref answer
   content:
-    - type: composite
-      ref: { kind: Ui.TimeSeriesChart, series: !cel "data.series", label: !cel "series.lables.host" }
+    - { kind: Ui.TimeSeriesChart, series: !cel "data.series", label: !cel "series.lables.host" }
 ---
 kind: Ui.View
 metadata: { name: fromNotDate }
 content:
-  type: query
+  kind: Ui.QueryView
   query: !ref answer
   content:
-    - type: composite
-      ref: { kind: Ui.TimeSeriesChart, series: !cel "data.series", from: !cel "data.title" }
+    - { kind: Ui.TimeSeriesChart, series: !cel "data.series", from: !cel "data.title" }
 ---
 kind: Ui.View
 metadata: { name: zoomBadName }
 content:
-  type: query
+  kind: Ui.QueryView
   query: !ref answer
   content:
-    - type: composite
-      ref: { kind: Ui.TimeSeriesChart, series: !cel "data.series", zoom: { from: _telo.f, to: to } }
+    - { kind: Ui.TimeSeriesChart, series: !cel "data.series", zoom: { from: _telo.f, to: to } }

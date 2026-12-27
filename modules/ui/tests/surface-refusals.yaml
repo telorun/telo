@@ -24,8 +24,7 @@ metadata: { name: shapes }
 source: ./__fixtures__/invalid/shapes/telo.yaml
 expect:
   errors:
-    - code: SCHEMA_VIOLATION
-      message: "Ui.View/misspelled: /content/type must be equal to one of the allowed values (box | stack | columns | text | badge | link | menu | tabs | image | svg | value | time | markdown | list | button | bar | command | composite | query | pane)"
+    - { code: UNDEFINED_KIND, message: "No Telo.Definition found for kind 'Ui.Stak'" }
     - code: SCHEMA_VIOLATION
       message: "Ui.View/strayKey: /content/children/0 must NOT have additional properties ('gap' is not allowed)"
     - code: SCHEMA_VIOLATION
@@ -94,6 +93,12 @@ expect:
       message: "Ui.Navbar/navbarWithoutNavigation: / is missing required property 'navigation'"
     - code: SCHEMA_VIOLATION
       message: "Ui.NavigationColumn/columnWithoutNavigation: / is missing required property 'navigation'"
+    - code: CEL_UNKNOWN_IDENTIFIER
+      message: "Ui.Navbar/misspelledRoot: !cel: 'reqest' is not available here — Ui.Navbar/misspelledRoot withholds it: an element reads only the roots bound where it is placed."
+    - code: CEL_UNKNOWN_IDENTIFIER
+      message: "Ui.NavigationLink/unplaced: !cel: 'params' is not available here: an entry reads only the roots bound where it is placed."
+    - code: CEL_NULLABLE_ACCESS
+      message: "Ui.NavigationLink/unguardedRequest: !cel: 'request' may be null"
 ---
 kind: Assert.Manifest
 metadata: { name: compactAddressedAtRuntime }
@@ -135,9 +140,9 @@ expect:
     - code: SCHEMA_VIOLATION
       message: "Ui.View/reservedQuery: /content/query/query/_teloOpen is not allowed here"
     - code: CEL_UNKNOWN_IDENTIFIER
-      message: "Ui.View/dataOutsideReader: !cel: unknown identifier 'data'"
+      message: "Ui.View/dataOutsideReader: !cel: 'data' is not available here"
     - code: CEL_UNKNOWN_IDENTIFIER
-      message: "Ui.View/valuesOutsideForm: !cel: unknown identifier 'values'"
+      message: "Ui.View/valuesOutsideForm: !cel: 'values' is not available here"
     - code: CEL_UNKNOWN_FIELD
       message: "Ui.View/undeclaredQuery: !cel: 'query.signn' is not defined (available: signin)"
     - code: CEL_UNKNOWN_FIELD
@@ -145,7 +150,7 @@ expect:
     - code: CEL_UNKNOWN_FIELD
       message: "Ui.View/undeclaredQuery: !cel: 'query.signi' is not defined (available: signin)"
     - code: CEL_UNKNOWN_IDENTIFIER
-      message: "Ui.View/evaluatedData: !cel: unknown identifier 'data'"
+      message: "Ui.View/evaluatedData: !cel: 'data' is not available here"
 ---
 # A node text is formatted with no values unless it is written as a text with
 # values, and then with exactly the values it binds.
@@ -155,6 +160,6 @@ source: ./__fixtures__/invalid/texts/telo.yaml
 expect:
   errors:
     - code: MESSAGE_PLACEHOLDER_UNBOUND
-      message: "Ui.View/noValues: the text at 'content.text' is refused: no value is given for name, which the message reads, but whoever shows this text formats it with no values — write it without placeholders."
+      message: "Ui.View/noValues: the text at 'text' is refused: no value is given for name, which the message reads, but whoever shows this text formats it with no values — write it without placeholders."
     - code: MESSAGE_PLACEHOLDER_UNBOUND
-      message: "Ui.View/partlyBound: the values for the text at 'content.content[0].text.text' at 'content.content[0].text.values' is refused: no value is given for total, which the message reads."
+      message: "Ui.View/partlyBound: the values for the text at 'text.text' at 'text.values' is refused: no value is given for total, which the message reads."

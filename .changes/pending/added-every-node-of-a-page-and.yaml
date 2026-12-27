@@ -1,0 +1,69 @@
+units:
+  modules/ui: Added
+body: >-
+  Every node of a page and every navigation entry is a kind, so an element or an entry
+  of any library stands wherever a built-in one does.
+
+
+  - `Ui.Text`, `Ui.Value`, `Ui.List`, `Ui.QueryView`, `Ui.CommandButton` and thirteen
+  more replace `type:`; a composite or pane is written in place of its `ref:`
+
+  - `Ui.Placement` gives `style`, `when`, `visible` and `fill` to an element that does
+  not take them itself
+
+  - An element reads every root bound where it is placed, a page's `request` inside a
+  template of any library included, and a misspelled root is refused at its own line
+
+  - A list column holds any element in `content`, so a cell can hold a badge, a button
+  or another library's component; `Ui.Time.to` draws a time as a link
+
+  - `prepareElements` and `prepareEntries` prepare and deliver the elements or entries a
+  kind holds; an element may implement `prepareElement` beside `invoke`
+
+  - `Ui.NavigationPage`, `Ui.NavigationLink`, `Ui.NavigationGroup` and
+  `Ui.NavigationMenu` under `Ui.NavigationEntry` replace `type:` entries; an entry may
+  implement `prepareEntry` beside `invoke`
+
+  - Break: nodes, list columns, menu items and aside actions written with `type:` are
+  rewritten at load (`UI_NODE_IS_KIND`); run `telo migrate`
+
+  - Break: navigation entries written with `type:` are rewritten at load
+  (`UI_NAVIGATION_ITEM_IS_KIND`); run `telo migrate`
+
+  - Break: `RequestNodes`, `deliveredMenu`, `placed`, `presented`, `withDestinations`
+  and `placedMutationCall` are gone from `@telorun/ui`; hold elements and deliver them
+  with `prepareElements`
+
+  - Break: types `EvaluatedNode`, `AuthoredNode` and `RootShapes` are gone from
+  `@telorun/ui`; use `ElementInstance` for what a slot holds and `ElementPlacement`'s
+  `roots` for its roots
+
+  - `Ui.Pane` answers `assets`, so a pane or an entry with an icon can be a template:
+  `invoke: !ref <element>` and nothing more
+
+  - Break: a pane or navigation entry of your own lists its files in the `assets` of its
+  answer; a `snapshot()` reading is no longer read, and its icons are missing until it
+  does
+
+  - An answer's `delivery` is `static` where it never differs, so its element or entry
+  is called once, `dynamic` when left out, and `deferred` with a `reason` where it
+  cannot be drawn yet
+
+  - `ERR_UI_DELIVERY_DEFERRED` names an element that cannot be drawn at start, such as
+  one over a status not reported yet, and the composite holding it
+
+  - Break: a pane or an entry is also called once with no `request`: a template writes
+  no `inputs:` rather than `inputs.request`, and every answer lists every file
+  (`ERR_OUTPUT_INVALID`)
+
+  - Break: `paneAssets` and `PaneAnswer` are gone from `@telorun/ui`; read `assets` of
+  the answer, typed `ElementAnswer`
+
+  - Break: types `PaneInputs` and `PaneRequest` are gone from `@telorun/ui`; use
+  `ElementInputs` and `ElementRequest`
+
+  - Break: `deliveredNavigation` is gone from `@telorun/ui`; call `preparedNavigation`
+  from `init()`, then `navigationFor` for each request
+
+  - Break: a `list` node a renderer receives has columns of `{ header, content,
+  visible?, style? }`

@@ -48,9 +48,9 @@ kind: Ui.Page
 metadata: { name: report }
 path: /report/{id}
 children:
-  - type: query
+  - kind: Ui.QueryView
     query: !ref direct
     content: []
-  - type: query
+  - kind: Ui.QueryView
     query: !ref narrowed
     content: []

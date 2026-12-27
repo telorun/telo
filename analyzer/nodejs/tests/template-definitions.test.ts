@@ -39,6 +39,17 @@ describe("a template definition checked with no consumer", () => {
     expect(summary(diagnostics)).toEqual([]);
   });
 
+  it("judges a branch its parent's condition shuts out at the first values it can be given", async () => {
+    const found = await check("shut-out-branch.yaml");
+    expect(summary(found)).toEqual(["CEL_UNKNOWN_FIELD resources[0].steps[1].else.then.value"]);
+    expect(found[0]!.message).toMatch(/'self\.wrod' is not defined .*in a branch no value the definition can be given takes\)$/);
+  });
+
+  it("says of a document under no name that it has none, beside a choice", async () => {
+    const found = (await check("nameless.yaml")).filter((d) => d.severity === 1);
+    expect([...new Set(found.map((d) => d.code))]).toEqual(["MISSING_KIND_OR_NAME"]);
+  });
+
   it("reports a body field's schema finding once, under the choice its value is chosen by", async () => {
     const found = (await check("field-choice.yaml")).filter((d) => d.code === "SCHEMA_VIOLATION");
     expect(found.map((d) => [(d.data as { path?: string }).path, d.message])).toEqual([

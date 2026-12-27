@@ -271,14 +271,14 @@
             }
           },
           "move": {
-            "description": "Source to destination JSON Pointers within the matched node; the node at the source lands at the destination as written and the source is deleted.",
+            "description": "Source to destination JSON Pointers within the matched node; the node at the source lands at the destination as written and the source is deleted. A destination of \"\" is the matched node itself: the rule then replaces the node by that member, every other member must be listed in `remove`, and the rule holds no `set`, `copy` or second `move`.",
             "type": "object",
             "propertyNames": {
               "pattern": "^(?:[A-Za-z_][A-Za-z0-9_]*#(?:/(?:[^~/]|~[01])*)*|(?:/(?:[^~/]|~[01])*)+)$"
             },
             "additionalProperties": {
               "type": "string",
-              "pattern": "^(?:/(?:[^~/]|~[01])*)+$"
+              "pattern": "^(?:(?:/(?:[^~/]|~[01])*)+)?$"
             }
           },
           "copy": {
@@ -323,6 +323,33 @@
             }
           }
         },
+        "anyOf": [
+          {
+            "properties": {
+              "move": {
+                "additionalProperties": {
+                  "pattern": "^/"
+                }
+              }
+            }
+          },
+          {
+            "required": [
+              "move"
+            ],
+            "properties": {
+              "move": {
+                "maxProperties": 1
+              },
+              "copy": {
+                "not": {}
+              },
+              "set": {
+                "not": {}
+              }
+            }
+          }
+        ],
         "additionalProperties": false
       },
       "migrationMatch": {

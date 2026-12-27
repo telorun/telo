@@ -24,7 +24,7 @@ the [expressions](conditions.md) that fill them,
 evaluated in the browser over the roots in scope:
 
 ```yaml
-- type: text
+- kind: Ui.Text
   text:
     text: { plural: n, cases: { one: "{$n} unpaid invoice", other: "{$n} unpaid invoices" } }
     values: { n: !cel "data.unpaid" }
@@ -40,7 +40,7 @@ by `telo check`, and `values` binds nothing the text does not name.
 
 What a renderer draws on its own — "Loading…", "Save", a pager's
 "1–25 of 340", each validation message — and what `ui` fills in for you — a
-query node's `loading`, a listing's `empty` — are `ui`'s own texts. They are
+query view's `loading`, a listing's `empty` — are `ui`'s own texts. They are
 declared by key in `ui`'s `Telo.KeyedTranslations` document `Translations`,
 which declares the kind `Ui.Translations`: each key with its English wording
 and the values it is formatted with. An application writes nothing to show
@@ -102,8 +102,8 @@ fixture application that lists every translation you ship.
 
 A kind showing these texts names the set with `x-telo-text-keys` on its
 schema root: `Ui.Listing` and `Ui.Chat`, which fill `empty` and the default
-header's `chatExport`, name `[Self.Translations]` (a `query` node's `loading` is
-filled by whatever holds the node), and a renderer's application names `[Ui.Translations]` to
+header's `chatExport`, name `[Self.Translations]` (a query view's `loading` is
+filled by `ui` too), and a renderer's application names `[Ui.Translations]` to
 receive the messages of every served language.
 
 | Key | English |

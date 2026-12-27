@@ -1,0 +1,9 @@
+# A root nothing binds is the library's own defect: its placements are its own.
+kind: Telo.Library
+metadata: { name: InheritedUnplacedLib, version: 1.0.0, description: Fixture library whose element nothing places. }
+imports: { Inh: ../../kinds }
+---
+kind: Inh.Label
+metadata: { name: unplaced }
+text: !cel "row.title"
+at: !path "row.id"

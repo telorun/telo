@@ -30,7 +30,7 @@ schema: { type: object, required: [seq], properties: { seq: { type: integer } } 
 ---
 kind: Ui.View
 metadata: { name: plan }
-content: { type: query, query: { kind: Ui.Query, model: { kind: Telo.JsonSchema, schema: { type: object } }, url: { path: "/api/plans/{id}", pathParams: { id: !cel "params.id" } }, reloadEvery: "30s" }, content: [{ type: value, value: !cel "params.id" }] }
+content: { kind: Ui.QueryView, query: { kind: Ui.Query, model: { kind: Telo.JsonSchema, schema: { type: object } }, url: { path: "/api/plans/{id}", pathParams: { id: !cel "params.id" } }, reloadEvery: "30s" }, content: [{ kind: Ui.Value, value: !cel "params.id" }] }
 ---
 kind: Ui.Listing
 metadata: { name: commands }
@@ -51,14 +51,14 @@ kind: Ui.Page
 metadata: { name: planPage }
 path: /plans/{id}
 children:
-  - { type: value, value: !cel "params.id" }
-  - { type: composite, ref: !ref plan }
+  - { kind: Ui.Value, value: !cel "params.id" }
+  - !ref plan
 ---
 kind: Ui.Page
 metadata: { name: runnerPage }
 path: /runners/{name}
 children:
-  - { type: composite, ref: !ref commands }
+  - !ref commands
 ---
 kind: Telo.Sequence
 metadata: { name: main }
@@ -102,7 +102,7 @@ expect:
     - code: CEL_UNKNOWN_FIELD
       message: "Ui.View/planTitle: !cel: 'params.id' is not defined (available: none) (as Ui.Page/inbox references it)"
     - code: CEL_UNKNOWN_FIELD
-      message: "Ui.Page/inbox at 'children[2].ref': Ui.View/planId: !cel: 'params.id' is not defined"
+      message: "Ui.Page/inbox at 'children[2]': the inline Ui.Value at 'content' of Ui.View/planId: !cel: 'params.id' is not defined"
     - code: CEL_UNKNOWN_FIELD
       message: "Ui.Listing/commands: !cel: 'params.name' is not defined (available: none) (as Ui.Page/runners references it)"
     - code: PATH_PARAMETER_UNBOUND

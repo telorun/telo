@@ -1377,11 +1377,11 @@ resources:
   - kind: Ui.View
     metadata: { name: view }
     content:
-      type: stack
+      kind: Ui.Stack
       children:
-        - { type: text, text: Sites, style: heading }
-        - { type: text, text: "The websites being crawled, and how the last run of each went. Open a site to see its runs, failures, settings and files. Start run crawls it now. Disable stops its run and holds further ones until you press Enable. Deleting a site also deletes its run history.", style: muted }
-        - { type: composite, ref: !ref siteList }
+        - { kind: Ui.Text, text: Sites, style: heading }
+        - { kind: Ui.Text, text: "The websites being crawled, and how the last run of each went. Open a site to see its runs, failures, settings and files. Start run crawls it now. Disable stops its run and holds further ones until you press Enable. Deleting a site also deletes its run history.", style: muted }
+        - !ref siteList
 invoke: !ref view
 ---
 kind: Telo.Definition
@@ -1430,10 +1430,10 @@ resources:
   - kind: Ui.View
     metadata: { name: view }
     content:
-      type: stack
+      kind: Ui.Stack
       children:
-        - { type: text, text: "Name the site, say where to start and how often to run, pressing Enter after each address. Save stores a draft: open the site, say what to read on its Manage tab, then press Activate latest on Overview to start crawling it.", style: muted }
-        - { type: composite, ref: !ref newSite }
+        - { kind: Ui.Text, text: "Name the site, say where to start and how often to run, pressing Enter after each address. Save stores a draft: open the site, say what to read on its Manage tab, then press Activate latest on Overview to start crawling it.", style: muted }
+        - !ref newSite
 invoke: !ref view
 ---
 kind: Telo.Definition
@@ -1677,49 +1677,49 @@ resources:
   - kind: Ui.View
     metadata: { name: view }
     content:
-      type: stack
+      kind: Ui.Stack
       children:
-        - { type: text, text: { text: "Site {$site}", values: { site: !cel "params.site" } }, style: heading }
-        - type: tabs
+        - { kind: Ui.Text, text: { text: "Site {$site}", values: { site: !cel "params.site" } }, style: heading }
+        - kind: Ui.Tabs
           address: { name: crawlTab }
           tabs:
             - text: Overview
               children:
-                - { type: text, text: "How this site stands now. Active revision is the version of the settings that runs use, Latest revision the newest saved one; Activate latest puts that one to use. Review says why the site needs attention: a draft waiting, settings the crawler cannot use, or too many pages it could not read. Change the settings on the Manage tab.", style: muted }
-                - type: query
+                - { kind: Ui.Text, text: "How this site stands now. Active revision is the version of the settings that runs use, Latest revision the newest saved one; Activate latest puts that one to use. Review says why the site needs attention: a draft waiting, settings the crawler cannot use, or too many pages it could not read. Change the settings on the Manage tab.", style: muted }
+                - kind: Ui.QueryView
                   query: &siteQuery
                     kind: Ui.Query
                     model: !ref SiteAnswer
                     url: { path: !cel "self.basePath + '/sites/{site}'", pathParams: { site: !cel "params.site" } }
                     reloadEvery: 5s
                   content:
-                    - type: stack
+                    - kind: Ui.Stack
                       children:
-                        - type: columns
+                        - kind: Ui.Columns
                           children:
-                            - type: stack
+                            - kind: Ui.Stack
                               children:
-                                - { type: text, text: Enabled, style: muted }
-                                - { type: value, value: !cel "data.enabled" }
-                            - type: stack
+                                - { kind: Ui.Text, text: Enabled, style: muted }
+                                - { kind: Ui.Value, value: !cel "data.enabled" }
+                            - kind: Ui.Stack
                               children:
-                                - { type: text, text: Declared, style: muted }
-                                - { type: value, value: !cel "data.declared" }
-                            - type: stack
+                                - { kind: Ui.Text, text: Declared, style: muted }
+                                - { kind: Ui.Value, value: !cel "data.declared" }
+                            - kind: Ui.Stack
                               children:
-                                - { type: text, text: Active revision, style: muted }
-                                - { type: value, value: !cel "data.activeRevision" }
-                            - type: stack
+                                - { kind: Ui.Text, text: Active revision, style: muted }
+                                - { kind: Ui.Value, value: !cel "data.activeRevision" }
+                            - kind: Ui.Stack
                               children:
-                                - { type: text, text: Latest revision, style: muted }
-                                - { type: value, value: !cel "data.latestRevision" }
-                            - type: stack
+                                - { kind: Ui.Text, text: Latest revision, style: muted }
+                                - { kind: Ui.Value, value: !cel "data.latestRevision" }
+                            - kind: Ui.Stack
                               children:
-                                - { type: text, text: Review, style: muted }
-                                - { type: value, value: !cel "data.review" }
-                        - type: bar
+                                - { kind: Ui.Text, text: Review, style: muted }
+                                - { kind: Ui.Value, value: !cel "data.review" }
+                        - kind: Ui.Bar
                           start:
-                            - type: button
+                            - kind: Ui.Button
                               action:
                                 mutation:
                                   kind: Ui.Mutation
@@ -1731,58 +1731,56 @@ resources:
                                 enabled:
                                   - { condition: !cel "!data.declared", message: Declared in a manifest; change it there. }
                                   - { condition: !cel "data.latestRevision > 0 && data.activeRevision != data.latestRevision", message: The latest revision is already active. }
-                        - { type: text, text: Declared in a manifest; change it there., visible: !cel "data.declared" }
-                        - type: list
+                        - { kind: Ui.Text, text: Declared in a manifest; change it there., visible: !cel "data.declared" }
+                        - kind: Ui.List
                           heading: Issues
                           visible: !cel "size(data.issues) > 0"
                           rows: !cel "data.issues"
                           columns:
-                            - { header: Where, value: !cel "row.pointer" }
-                            - { header: Code, value: !cel "row.code" }
-                            - { header: Problem, value: !cel "row.message" }
-                        - { type: text, text: Current run, style: muted, visible: !cel "data.currentRun != null" }
-                        - { type: value, value: !cel "data.currentRun.counts", visible: !cel "data.currentRun != null" }
-                        - type: list
+                            - { header: Where, content: { kind: Ui.Value, value: !cel "row.pointer" } }
+                            - { header: Code, content: { kind: Ui.Value, value: !cel "row.code" } }
+                            - { header: Problem, content: { kind: Ui.Value, value: !cel "row.message" } }
+                        - { kind: Ui.Text, text: Current run, style: muted, visible: !cel "data.currentRun != null" }
+                        - { kind: Ui.Value, value: !cel "data.currentRun.counts", visible: !cel "data.currentRun != null" }
+                        - kind: Ui.List
                           heading: Current run failures
                           visible: !cel "data.currentRun != null && size(data.currentRun.failures) > 0"
                           rows: !cel "data.currentRun.failures"
                           columns: &failureColumns
-                            - { header: Code, value: !cel "row.code" }
-                            - { header: Pages, value: !cel "row.pages" }
-                            - { header: Message, value: !cel "row.displayMessage" }
-                            - { header: Examples, value: !cel "row.examples" }
-                        - { type: text, text: Last run, style: muted, visible: !cel "data.lastRun != null" }
-                        - { type: value, value: !cel "data.lastRun.counts", visible: !cel "data.lastRun != null" }
-                        - type: list
+                            - { header: Code, content: { kind: Ui.Value, value: !cel "row.code" } }
+                            - { header: Pages, content: { kind: Ui.Value, value: !cel "row.pages" } }
+                            - { header: Message, content: { kind: Ui.Value, value: !cel "row.displayMessage" } }
+                            - { header: Examples, content: { kind: Ui.Value, value: !cel "row.examples" } }
+                        - { kind: Ui.Text, text: Last run, style: muted, visible: !cel "data.lastRun != null" }
+                        - { kind: Ui.Value, value: !cel "data.lastRun.counts", visible: !cel "data.lastRun != null" }
+                        - kind: Ui.List
                           heading: Last run failures
                           visible: !cel "data.lastRun != null && size(data.lastRun.failures) > 0"
                           rows: !cel "data.lastRun.failures"
                           columns: *failureColumns
             - text: Manage
               children:
-                - type: query
+                - kind: Ui.QueryView
                   query:
                     kind: Ui.Query
                     model: !ref SiteAnswer
                     url: { path: !cel "self.basePath + '/sites/{site}'", pathParams: { site: !cel "params.site" } }
                   content:
-                    - { type: text, text: Declared in a manifest; change it there., visible: !cel "data.declared" }
-                    - { type: text, text: "Change how this site is crawled and what is read from its pages. Saving stores a new draft, and runs keep the settings in use until you press Activate latest on the Overview tab. In a box taking several values, press Enter after each.", style: muted, visible: !cel "!data.declared" }
-                    - { type: composite, ref: !ref editSite, visible: !cel "!data.declared" }
+                    - { kind: Ui.Text, text: Declared in a manifest; change it there., visible: !cel "data.declared" }
+                    - { kind: Ui.Text, text: "Change how this site is crawled and what is read from its pages. Saving stores a new draft, and runs keep the settings in use until you press Activate latest on the Overview tab. In a box taking several values, press Enter after each.", style: muted, visible: !cel "!data.declared" }
+                    - { kind: Ui.Placement, element: !ref editSite, visible: !cel "!data.declared" }
             - text: Runs
               children:
-                - { type: text, text: "Every time this site was crawled, newest first, a run in progress included. Choose one under Run, below the list, to see how many pages it handled and why any failed.", style: muted }
-                - type: composite
-                  ref:
-                    kind: Ui.Listing
-                    source: !ref runs
-                    model: !ref RunEntry
-                    filters: { site: !cel "params.site" }
-                    reloadEvery: 5s
-                    sort: { choosable: false }
-                    layout: { kind: Ui.TableLayout, columns: [run, revision, outcome, startedAt, finishedAt] }
-                - { type: composite, ref: !ref runChoice }
-                - type: query
+                - { kind: Ui.Text, text: "Every time this site was crawled, newest first, a run in progress included. Choose one under Run, below the list, to see how many pages it handled and why any failed.", style: muted }
+                - kind: Ui.Listing
+                  source: !ref runs
+                  model: !ref RunEntry
+                  filters: { site: !cel "params.site" }
+                  reloadEvery: 5s
+                  sort: { choosable: false }
+                  layout: { kind: Ui.TableLayout, columns: [run, revision, outcome, startedAt, finishedAt] }
+                - !ref runChoice
+                - kind: Ui.QueryView
                   query:
                     kind: Ui.Query
                     form: !ref runChoice
@@ -1793,36 +1791,34 @@ resources:
                     reloadEvery: 5s
                   # Until one is chosen the address does not resolve, which is not a failure.
                   failure:
-                    - { type: text, text: Choose a run to see it., style: muted, visible: !cel "error.code == 'ERR_UI_ADDRESS_UNRESOLVED'" }
-                    - { type: value, value: !cel "error.message", visible: !cel "error.code != 'ERR_UI_ADDRESS_UNRESOLVED'" }
+                    - { kind: Ui.Text, text: Choose a run to see it., style: muted, visible: !cel "error.code == 'ERR_UI_ADDRESS_UNRESOLVED'" }
+                    - { kind: Ui.Value, value: !cel "error.message", visible: !cel "error.code != 'ERR_UI_ADDRESS_UNRESOLVED'" }
                   content:
-                    - { type: text, text: Counts, style: muted }
-                    - { type: value, value: !cel "data.counts" }
-                    - type: list
+                    - { kind: Ui.Text, text: Counts, style: muted }
+                    - { kind: Ui.Value, value: !cel "data.counts" }
+                    - kind: Ui.List
                       heading: Failures
                       rows: !cel "data.failures"
                       columns: *failureColumns
             - text: Revisions
               children:
-                - { type: text, text: "Every saved version of the settings. Activate makes runs use that version, whether the newest or an older one to go back, and stops a run in progress. Choose one under Revision, below the list, to see a summary of it; the Manage tab shows the latest in full. A site declared in code has none.", style: muted }
-                - type: composite
-                  ref:
-                    kind: Ui.Listing
-                    source: !ref revisions
-                    model: !ref RevisionEntry
-                    filters: { site: !cel "params.site" }
-                    sort: { choosable: false }
-                    layout: { kind: Ui.TableLayout, columns: [revision, savedAt, savedBy] }
-                    rowActions:
-                      - mutation:
-                          kind: Ui.Mutation
-                          inputModel: !ref Activation
-                          url: { path: !cel "self.basePath + '/sites/{name}/activate'", pathParams: { name: !cel "input.name" } }
-                          invalidates: [!cel "self.basePath + '/sites'", !cel "self.basePath + '/sites/*'"]
-                        inputs: { name: !cel "row.site", revision: !cel "row.revision" }
-                        label: Activate
-                - { type: composite, ref: !ref revisionChoice }
-                - type: query
+                - { kind: Ui.Text, text: "Every saved version of the settings. Activate makes runs use that version, whether the newest or an older one to go back, and stops a run in progress. Choose one under Revision, below the list, to see a summary of it; the Manage tab shows the latest in full. A site declared in code has none.", style: muted }
+                - kind: Ui.Listing
+                  source: !ref revisions
+                  model: !ref RevisionEntry
+                  filters: { site: !cel "params.site" }
+                  sort: { choosable: false }
+                  layout: { kind: Ui.TableLayout, columns: [revision, savedAt, savedBy] }
+                  rowActions:
+                    - mutation:
+                        kind: Ui.Mutation
+                        inputModel: !ref Activation
+                        url: { path: !cel "self.basePath + '/sites/{name}/activate'", pathParams: { name: !cel "input.name" } }
+                        invalidates: [!cel "self.basePath + '/sites'", !cel "self.basePath + '/sites/*'"]
+                      inputs: { name: !cel "row.site", revision: !cel "row.revision" }
+                      label: Activate
+                - !ref revisionChoice
+                - kind: Ui.QueryView
                   query:
                     kind: Ui.Query
                     form: !ref revisionChoice
@@ -1832,86 +1828,80 @@ resources:
                       pathParams: { site: !cel "params.site" }
                       queryParams: { revision: !cel "form.revision" }
                   content:
-                    - { type: text, text: Revision, style: muted }
-                    - { type: value, value: !cel "data.revision" }
-                    - { type: text, text: Definition, style: muted }
-                    - { type: value, value: !cel "data.definition" }
+                    - { kind: Ui.Text, text: Revision, style: muted }
+                    - { kind: Ui.Value, value: !cel "data.revision" }
+                    - { kind: Ui.Text, text: Definition, style: muted }
+                    - { kind: Ui.Value, value: !cel "data.definition" }
             - text: Files
               children:
-                - { type: text, text: "Files the crawled pages link to, such as PDFs and images, including ones that have since disappeared. Use the filters to narrow the list; the Gone since switch keeps only the files that are still there.", style: muted }
-                - type: composite
-                  ref:
-                    kind: Ui.Filters
+                - { kind: Ui.Text, text: "Files the crawled pages link to, such as PDFs and images, including ones that have since disappeared. Use the filters to narrow the list; the Gone since switch keeps only the files that are still there.", style: muted }
+                - kind: Ui.Filters
+                  source: !ref files
+                  fields:
+                    - { property: topLevelType, operator: in }
+                    - { property: mediaType, operator: in }
+                    - { property: goneAt, operator: absent }
+                  content:
+                    kind: Ui.Listing
                     source: !ref files
-                    fields:
-                      - { property: topLevelType, operator: in }
-                      - { property: mediaType, operator: in }
-                      - { property: goneAt, operator: absent }
-                    content:
-                      type: composite
-                      ref:
-                        kind: Ui.Listing
-                        source: !ref files
-                        model: !ref FileEntry
-                        filters: { site: !cel "params.site" }
-                        sort: { choosable: false }
-                        layout: { kind: Ui.TableLayout, columns: [url, mediaType, topLevelType, size, fileName, firstSeenAt, lastSeenAt, changedAt, goneAt] }
+                    model: !ref FileEntry
+                    filters: { site: !cel "params.site" }
+                    sort: { choosable: false }
+                    layout: { kind: Ui.TableLayout, columns: [url, mediaType, topLevelType, size, fileName, firstSeenAt, lastSeenAt, changedAt, goneAt] }
             - text: Preview
               children:
-                - type: query
+                - kind: Ui.QueryView
                   query: *siteQuery
                   content:
-                    - { type: text, text: "This site is declared in code and has no saved settings, so it cannot be previewed here.", visible: !cel "data.definition == null" }
-                    - { type: text, text: "Try the latest saved settings on a few real pages without starting a run: nothing is saved or collected. It shows which page type each page matches, what is read from it and which links would be followed. Both boxes may stay empty. Press Start preview; the result appears below in a few seconds.", style: muted, visible: !cel "data.definition != null" }
-                    - { type: composite, ref: !ref previewSite, visible: !cel "data.definition != null" }
-                - type: query
+                    - { kind: Ui.Text, text: "This site is declared in code and has no saved settings, so it cannot be previewed here.", visible: !cel "data.definition == null" }
+                    - { kind: Ui.Text, text: "Try the latest saved settings on a few real pages without starting a run: nothing is saved or collected. It shows which page type each page matches, what is read from it and which links would be followed. Both boxes may stay empty. Press Start preview; the result appears below in a few seconds.", style: muted, visible: !cel "data.definition != null" }
+                    - { kind: Ui.Placement, element: !ref previewSite, visible: !cel "data.definition != null" }
+                - kind: Ui.QueryView
                   query:
                     kind: Ui.Query
                     model: !ref PreviewAnswer
                     url: { path: !cel "self.basePath + '/sites/{site}/previews/latest'", pathParams: { site: !cel "params.site" } }
                     reloadEvery: 5s
                   content:
-                    - { type: text, text: State, style: muted }
-                    - { type: value, value: !cel "data.state" }
-                    - { type: text, text: Failure, style: muted }
-                    - { type: value, value: !cel "data.failure.displayMessage" }
-                    - type: list
+                    - { kind: Ui.Text, text: State, style: muted }
+                    - { kind: Ui.Value, value: !cel "data.state" }
+                    - { kind: Ui.Text, text: Failure, style: muted }
+                    - { kind: Ui.Value, value: !cel "data.failure.displayMessage" }
+                    - kind: Ui.List
                       heading: Problems
                       rows: !cel "data.result.findings"
                       columns:
-                        - { header: Where, value: !cel "row.pointer" }
-                        - { header: Problem, value: !cel "row.message" }
-                    - type: list
+                        - { header: Where, content: { kind: Ui.Value, value: !cel "row.pointer" } }
+                        - { header: Problem, content: { kind: Ui.Value, value: !cel "row.message" } }
+                    - kind: Ui.List
                       heading: Pages
                       rows: !cel "data.result.samples"
                       columns: &sampleColumns
-                        - { header: Page, value: !cel "row.url" }
-                        - { header: Status, value: !cel "row.status" }
-                        - { header: Page type, value: !cel "row.pageType" }
-                        - { header: Record, value: !cel "row.record" }
-                        - { header: Error, value: !cel "row.error.message" }
-                        - { header: Links kept, value: !cel "row.followed" }
+                        - { header: Page, content: { kind: Ui.Value, value: !cel "row.url" } }
+                        - { header: Status, content: { kind: Ui.Value, value: !cel "row.status" } }
+                        - { header: Page type, content: { kind: Ui.Value, value: !cel "row.pageType" } }
+                        - { header: Record, content: { kind: Ui.Value, value: !cel "row.record" } }
+                        - { header: Error, content: { kind: Ui.Value, value: !cel "row.error.message" } }
+                        - { header: Links kept, content: { kind: Ui.Value, value: !cel "row.followed" } }
                   failure:
-                    - { type: text, text: No preview yet. }
+                    - { kind: Ui.Text, text: No preview yet. }
             - text: Propose
               children:
-                - type: query
+                - kind: Ui.QueryView
                   query: *siteQuery
                   content:
-                    - { type: text, text: "This site is declared in code and has no saved settings, so nothing can be proposed for it here.", visible: !cel "data.definition == null" }
-                    - { type: text, text: "Say what you want collected. The proposer, such as an AI model, studies a few pages of this site and works out which pages to read, what to take from them and which links to follow. A result that passes a check on real pages is saved as a draft: look at it on the Manage tab, then press Activate latest on Overview. Follow progress in the list below.", style: muted, visible: !cel "data.definition != null" }
-                    - { type: composite, ref: !ref proposeSite, visible: !cel "data.definition != null" }
-                - type: composite
-                  ref:
-                    kind: Ui.Listing
-                    source: !ref proposals
-                    model: !ref ProposalListEntry
-                    filters: { site: !cel "params.site" }
-                    reloadEvery: 5s
-                    sort: { choosable: false }
-                    layout: { kind: Ui.TableLayout, columns: [proposal, state, actor, createdAt, finishedAt, revision, failure] }
-                - { type: composite, ref: !ref proposalChoice }
-                - type: query
+                    - { kind: Ui.Text, text: "This site is declared in code and has no saved settings, so nothing can be proposed for it here.", visible: !cel "data.definition == null" }
+                    - { kind: Ui.Text, text: "Say what you want collected. The proposer, such as an AI model, studies a few pages of this site and works out which pages to read, what to take from them and which links to follow. A result that passes a check on real pages is saved as a draft: look at it on the Manage tab, then press Activate latest on Overview. Follow progress in the list below.", style: muted, visible: !cel "data.definition != null" }
+                    - { kind: Ui.Placement, element: !ref proposeSite, visible: !cel "data.definition != null" }
+                - kind: Ui.Listing
+                  source: !ref proposals
+                  model: !ref ProposalListEntry
+                  filters: { site: !cel "params.site" }
+                  reloadEvery: 5s
+                  sort: { choosable: false }
+                  layout: { kind: Ui.TableLayout, columns: [proposal, state, actor, createdAt, finishedAt, revision, failure] }
+                - !ref proposalChoice
+                - kind: Ui.QueryView
                   query:
                     kind: Ui.Query
                     form: !ref proposalChoice
@@ -1920,16 +1910,16 @@ resources:
                     reloadEvery: 5s
                   # Until one is chosen the address does not resolve, which is not a failure.
                   failure:
-                    - { type: text, text: Choose a proposal to see it., style: muted, visible: !cel "error.code == 'ERR_UI_ADDRESS_UNRESOLVED'" }
-                    - { type: value, value: !cel "error.message", visible: !cel "error.code != 'ERR_UI_ADDRESS_UNRESOLVED'" }
+                    - { kind: Ui.Text, text: Choose a proposal to see it., style: muted, visible: !cel "error.code == 'ERR_UI_ADDRESS_UNRESOLVED'" }
+                    - { kind: Ui.Value, value: !cel "error.message", visible: !cel "error.code != 'ERR_UI_ADDRESS_UNRESOLVED'" }
                   content:
-                    - { type: text, text: State, style: muted }
-                    - { type: value, value: !cel "data.state" }
-                    - { type: text, text: Draft revision, style: muted }
-                    - { type: value, value: !cel "data.revision" }
-                    - { type: text, text: Failure, style: muted }
-                    - { type: value, value: !cel "data.failure.displayMessage" }
-                    - type: list
+                    - { kind: Ui.Text, text: State, style: muted }
+                    - { kind: Ui.Value, value: !cel "data.state" }
+                    - { kind: Ui.Text, text: Draft revision, style: muted }
+                    - { kind: Ui.Value, value: !cel "data.revision" }
+                    - { kind: Ui.Text, text: Failure, style: muted }
+                    - { kind: Ui.Value, value: !cel "data.failure.displayMessage" }
+                    - kind: Ui.List
                       heading: Verification
                       rows: !cel "data.verification"
                       columns: *sampleColumns
@@ -1968,29 +1958,25 @@ resources:
         path: /
         title: Crawled sites
         children:
-          - type: composite
-            ref:
-              kind: Self.SiteList
-              api: !cel "self.api"
-              basePath: !cel "self.basePath"
-              create:
-                label: New site
-                to: { kind: Ui.OpenPage, page: !ref newSitePage, surface: { kind: Ui.Drawer, side: end } }
-              press:
-                label: Open the site
-                to: { kind: Ui.Navigate, href: { path: !ref sitePage, pathParams: { site: !cel "row.name" } } }
+          - kind: Self.SiteList
+            api: !cel "self.api"
+            basePath: !cel "self.basePath"
+            create:
+              label: New site
+              to: { kind: Ui.OpenPage, page: !ref newSitePage, surface: { kind: Ui.Drawer, side: end } }
+            press:
+              label: Open the site
+              to: { kind: Ui.Navigate, href: { path: !ref sitePage, pathParams: { site: !cel "row.name" } } }
       - kind: Ui.Page
         metadata: { name: newSitePage }
         path: /-/new
         title: New site
         children:
-          - type: composite
-            ref: { kind: Self.SiteCreate, api: !cel "self.api", basePath: !cel "self.basePath" }
+          - { kind: Self.SiteCreate, api: !cel "self.api", basePath: !cel "self.basePath" }
       - kind: Ui.Page
         metadata: { name: sitePage }
         path: /{site}
         title: Site
         children:
-          - type: composite
-            ref: { kind: Self.SiteDetail, api: !cel "self.api", basePath: !cel "self.basePath" }
+          - { kind: Self.SiteDetail, api: !cel "self.api", basePath: !cel "self.basePath" }
 invoke: !ref router

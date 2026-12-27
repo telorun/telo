@@ -96,6 +96,7 @@ import {
   type DispatchCaller,
 } from "./failure-location.js";
 import { reverseTopologicalOrder, type DependencyMap } from "./resource-edges.js";
+import { bodiesOf } from "./template-body-contexts.js";
 import {
   mayReachListener,
   RESOURCE_CREATE_COMPLETED,
@@ -784,6 +785,11 @@ export class EvaluationContext implements IEvaluationContext {
   /** Where this node sits in its parent's teardown cascade — ascending, default
    *  0, reverse-registration within a tier. See `childTeardownOrder`. */
   teardownPriority: number | undefined = undefined;
+
+  /** Whether a standing instance claims this context — its template body, or what
+   *  a `base:` mapping writes inline. Its inverse takes the context down, so
+   *  the sweep of the module the body was written in leaves it. */
+  claimed = false;
 
   /** Current lifecycle state of this context node. */
   state: LifecycleState = "Pending";
@@ -1884,6 +1890,7 @@ export class EvaluationContext implements IEvaluationContext {
         const running = this.build?.asking ? this.resourceInstances.running(name)?.instance : undefined;
         if (running) this.build!.replaced.set(instance, running);
         this.resourceInstances.set(name, { resource, instance });
+        for (const body of bodiesOf(instance)) (body as EvaluationContext).claimed = true;
         // Live again: a reconcile re-initializes what it unwound, and leaving
         // the mark would report a genuine missing-resource defect at this name
         // as a cancellation for the rest of the process.
@@ -2454,8 +2461,7 @@ export class EvaluationContext implements IEvaluationContext {
     const failures = await this.settlePendingRuns(true);
     failures.push(...(await this.unwindEach(this.teardownOrder())));
 
-    // The backstop: whatever no resource's inverse claimed. Everything an import
-    // or a template owns is already down, so this is a no-op for it.
+    // The backstop: whatever no standing instance claims.
     for (const child of this.childTeardownOrder()) {
       try {
         await child.teardownResources();
@@ -2642,9 +2648,14 @@ export class EvaluationContext implements IEvaluationContext {
    * Its protection now stops at library-against-library. Every resource of the
    * context that owns the sweep has already unwound by the time it runs, which
    * is the ordering the sweep used to invert.
+   *
+   * A body a standing instance claims ({@link claimed}) is left to it: it is a
+   * child of the module that wrote it, while its holder may stand in another
+   * that unwinds later.
    */
   private childTeardownOrder(): IEvaluationContext[] {
-    return [...this.children]
+    return this.children
+      .filter((child) => !(child as EvaluationContext).claimed)
       .reverse()
       .sort(
         (a, b) =>

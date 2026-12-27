@@ -21,26 +21,26 @@ metadata: { name: shown }
 path: /shown
 title: Shown
 children:
-  - type: button
+  - kind: Ui.Button
     action:
       mutation: !ref archive
       inputs: {}
       label: Archive
-      result: { type: text, text: Done, when: !cel "variables.flag" }
-      failure: { type: text, text: Failed, when: !cel "!variables.flag" }
+      result: { kind: Ui.Text, text: Done, when: !cel "variables.flag" }
+      failure: { kind: Ui.Text, text: Failed, when: !cel "!variables.flag" }
 ---
 kind: Ui.Page
 metadata: { name: hidden }
 path: /hidden
 title: Hidden
 children:
-  - type: button
+  - kind: Ui.Button
     action:
       mutation: !ref archive
       inputs: {}
       label: Archive
-      result: { type: text, text: Done, when: !cel "!variables.flag" }
-      failure: { type: text, text: Failed, when: !cel "variables.flag" }
+      result: { kind: Ui.Text, text: Done, when: !cel "!variables.flag" }
+      failure: { kind: Ui.Text, text: Failed, when: !cel "variables.flag" }
 ---
 kind: Telo.Sequence
 metadata: { name: main }

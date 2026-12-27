@@ -64,20 +64,20 @@ onSubmit:
   inputs: {}
   label: Generate
   result:
-    type: stack
+    kind: Ui.Stack
     children:
-      - type: list
+      - kind: Ui.List
         rows: !cel "result.inline"
-        columns: [{ value: !cel "row.url" }]
-      - type: list
+        columns: [{ content: { kind: Ui.Value, value: !cel "row.url" } }]
+      - kind: Ui.List
         rows: !cel "result.named"
-        columns: [{ value: !cel "row.url" }]
-      - type: list
+        columns: [{ content: { kind: Ui.Value, value: !cel "row.url" } }]
+      - kind: Ui.List
         rows: !cel "result.local"
-        columns: [{ value: !cel "row.url" }]
-      - type: list
+        columns: [{ content: { kind: Ui.Value, value: !cel "row.url" } }]
+      - kind: Ui.List
         rows: !cel "result.batch.files"
-        columns: [{ value: !cel "row.url" }]
+        columns: [{ content: { kind: Ui.Value, value: !cel "row.url" } }]
 ---
 kind: Telo.JsonSchema
 metadata: { name: Report }
@@ -132,10 +132,10 @@ steps:
         derived: !cel "steps.derived.result.node.layout.columns.filter(c, c.value.chain.path == ['site'])"
       expected:
         lists:
-          - [ { header: { text: Download, context: null, lang: und, computed: false }, value: { expression: row.url, chain: { root: row, path: [url] } }, present: { type: string, format: uri-reference }, labels: [] } ]
-          - [ { header: { text: Download, context: null, lang: und, computed: false }, value: { expression: row.url, chain: { root: row, path: [url] } }, present: { type: string, format: uri-reference }, labels: [] } ]
-          - [ { header: { text: Download, context: null, lang: und, computed: false }, value: { expression: row.url, chain: { root: row, path: [url] } }, present: { type: string, format: uri-reference }, labels: [] } ]
-          - [ { header: { text: Download, context: null, lang: und, computed: false }, value: { expression: row.url, chain: { root: row, path: [url] } }, present: { type: string, format: uri-reference }, labels: [] } ]
+          - [ { header: { text: Download, context: null, lang: und, computed: false }, content: { type: value, fill: false, value: { expression: row.url, chain: { root: row, path: [url] } }, present: { type: string, format: uri-reference }, labels: [] } } ]
+          - [ { header: { text: Download, context: null, lang: und, computed: false }, content: { type: value, fill: false, value: { expression: row.url, chain: { root: row, path: [url] } }, present: { type: string, format: uri-reference }, labels: [] } } ]
+          - [ { header: { text: Download, context: null, lang: und, computed: false }, content: { type: value, fill: false, value: { expression: row.url, chain: { root: row, path: [url] } }, present: { type: string, format: uri-reference }, labels: [] } } ]
+          - [ { header: { text: Download, context: null, lang: und, computed: false }, content: { type: value, fill: false, value: { expression: row.url, chain: { root: row, path: [url] } }, present: { type: string, format: uri-reference }, labels: [] } } ]
         table:
           - { type: value, header: { text: Download, context: null, lang: und, computed: false }, value: { expression: row.latest.url, chain: { root: row, path: [latest, url] } }, present: { type: string, format: uri-reference }, labels: [] }
         derived:
@@ -146,4 +146,4 @@ metadata: { name: danglingReference }
 source: ./__fixtures__/invalid/dangling-reference/telo.yaml
 expect:
   errors: []
-  runFails: "Ui.Form 'danglingReference' onSubmit.result: 'Ui.Form 'danglingReference' onSubmit.result.rows.items' holds a reference ('#/$defs/File') that does not name a data shape. Declare that shape, or correct the reference."
+  runFails: "Ui.Form 'danglingReference' onSubmit.result.rows: 'Ui.Form 'danglingReference' onSubmit.result.rows.items' holds a reference ('#/$defs/File') that does not name a data shape. Declare that shape, or correct the reference."
