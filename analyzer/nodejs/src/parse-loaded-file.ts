@@ -9,6 +9,7 @@ import { migrateManifests, NO_MIGRATIONS } from "./migrations/driver.js";
 import type { MigrationEntry } from "./migrations/types.js";
 import { documentKindRefusals } from "./document-kind-refusal.js";
 import { documentNameRefusals } from "./document-name-refusal.js";
+import { documentSchemaDepthRefusals } from "./document-schema-depth-refusal.js";
 import { loaderExpansionRefusals } from "./loader-expansion-refusals.js";
 import { buildDocumentPositions, buildLineOffsets, offsetToPosition } from "./position-metadata.js";
 import { isKindExample } from "./kind-example.js";
@@ -190,6 +191,7 @@ export function parseYamlText(text: string): ParsedYaml {
   });
   parseErrors.push(...documentKindRefusals(manifests, positions));
   parseErrors.push(...documentNameRefusals(manifests, positions));
+  parseErrors.push(...documentSchemaDepthRefusals(manifests, positions));
   parseErrors.push(...loaderExpansionRefusals(text, documents, manifests, positions));
   return { documents, astDocuments, positions, parseErrors, manifests };
 }

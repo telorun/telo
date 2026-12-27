@@ -18,26 +18,30 @@
 //!
 //! The value filled is the validator's view of one (`schema_opaque_value`), the only form that
 //! holds a list position a default past it left empty. The walk keeps its work on the heap, so
-//! no depth of value reaches the native stack. A node met again beneath itself at one value closes
-//! an in-place cycle, refused where it is declared, and fills nothing; a default whose own members
-//! take it again through another part nests past the bound the validator stops at, which is an
-//! error, as Node's walk overflows.
+//! no depth of value and no chain of references reaches the native stack. A node met again at one
+//! value nothing was filled in since is not visited again. A node met again beneath
+//! itself at one value closes an in-place cycle, refused where it is declared, and fills nothing; a
+//! default whose own members take it again through another part descends past the value levels the
+//! validator stops at ([`MAX_VALUE_LEVELS`]), which is an error, as Node's walk overflows.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use indexmap::map::Entry;
+use indexmap::IndexMap;
 use serde_json::Value;
 use telorun_cel::Re2Program;
 use telorun_cel_value::CelValue;
 use telorun_sdk_core::manifest_path::ConcretePathKey;
 
-use crate::ajv_runtime::{MAX_NESTING, NESTING_OVERFLOW};
+use crate::ajv_runtime::{MAX_VALUE_LEVELS, NESTING_OVERFLOW};
 use crate::resolved_reference::RESOLVED_REFERENCE_MARKER;
 use crate::schema_compat::{resolve_ref_in, ExternalSchemaResolver};
 use crate::schema_opaque_value::{schema_view, JsObject, JsValue};
 use crate::schema_pattern::schema_pattern;
+use crate::schema_reference::{count_walk_steps, LeadsBack, OpenNodes};
 use crate::value_type_defaults::decode_plain_literal_in;
 
 /// A schema node with the document its local references resolve against.
@@ -73,13 +77,68 @@ impl Default for SchemaDefaultsOptions<'_, '_, '_> {
     }
 }
 
+/// Whether a schema node leads to a marked one, answered once per node however many of the nodes
+/// leading to it are asked about.
+#[derive(Default)]
+pub(crate) struct LeadsToMarked {
+    answers: RefCell<HashMap<*const Value, bool>>,
+}
+
+impl LeadsToMarked {
+    /// The answer for `start`; `read` says whether a node is itself marked, and adds the nodes it
+    /// leads to where it is not.
+    pub(crate) fn answer<'a>(&self, start: SchemaPart<'a>, mut read: impl FnMut(SchemaPart<'a>, &mut Vec<SchemaPart<'a>>) -> bool) -> bool {
+        if let Some(known) = self.answers.borrow().get(&(start.schema as *const Value)) {
+            return *known;
+        }
+        // Every node reached and not answered yet, with those leading to it.
+        let mut reached: IndexMap<*const Value, Vec<usize>> = IndexMap::from([(start.schema as *const Value, Vec::new())]);
+        let mut pending = vec![(0, start)];
+        let mut marked: Vec<usize> = Vec::new();
+        let mut children = Vec::new();
+        while let Some((at, part)) = pending.pop() {
+            count_walk_steps(1);
+            if read(part, &mut children) {
+                children.clear();
+                marked.push(at);
+                continue;
+            }
+            let mut leads = false;
+            for child in children.drain(..) {
+                if let Some(known) = self.answers.borrow().get(&(child.schema as *const Value)) {
+                    leads |= *known;
+                    continue;
+                }
+                let next = reached.len();
+                let entry = reached.entry(child.schema);
+                if matches!(entry, Entry::Vacant(_)) {
+                    pending.push((next, child));
+                }
+                entry.or_default().push(at);
+            }
+            marked.extend(leads.then_some(at));
+        }
+        let mut answers = vec![false; reached.len()];
+        while let Some(at) = marked.pop() {
+            count_walk_steps(1);
+            if !std::mem::replace(&mut answers[at], true) {
+                marked.extend(&reached[at]);
+            }
+        }
+        let answer = answers[0];
+        self.answers.borrow_mut().extend(reached.into_keys().zip(answers));
+        answer
+    }
+}
+
 /// The reader of one schema's defaults.
 pub struct SchemaDefaults<'o, 's, 'a> {
     top: SchemaPart<'a>,
     options: SchemaDefaultsOptions<'o, 's, 'a>,
-    /// Whether filling beneath a node can write a default, remembered per node so a recursive
-    /// schema is answered rather than cut at its cycle.
-    beneath: RefCell<HashMap<*const Value, bool>>,
+    /// Whether filling beneath a node can write a default.
+    beneath: LeadsToMarked,
+    /// Whether filling a value against a node comes back to it over the same value.
+    in_place: LeadsBack,
     matchers: RefCell<HashMap<&'a str, Arc<Re2Program>>>,
 }
 
@@ -104,7 +163,8 @@ pub fn schema_defaults<'o, 's: 'a, 'a>(schema: &'a Value, options: SchemaDefault
     SchemaDefaults {
         top: SchemaPart { schema, root: schema },
         options,
-        beneath: RefCell::new(HashMap::new()),
+        beneath: LeadsToMarked::default(),
+        in_place: LeadsBack::default(),
         matchers: RefCell::new(HashMap::new()),
     }
 }
@@ -181,8 +241,8 @@ impl From<&Key<'_>> for ConcretePathKey {
 enum Step<'a> {
     /// Fill the value against a part.
     Visit(SchemaPart<'a>),
-    /// The visit begun last is over.
-    Leave,
+    /// The visit of a node is over.
+    Leave(*const Value),
     If(SchemaPart<'a>),
     /// The node's own members, after every part of the same value above.
     Own(SchemaPart<'a>),
@@ -196,16 +256,16 @@ enum Step<'a> {
 struct Held<'a> {
     value: JsValue,
     key: Option<Key<'a>>,
-    /// Whether its schema's default joined those being filled inside themselves.
-    within_default: bool,
-    /// The nodes the value is being visited against, innermost last.
-    open: Vec<*const Value>,
+    /// The schema whose default joined those being filled inside themselves, for this value.
+    filling: Option<*const Value>,
+    /// How many defaults were filled when the latest visit of each node began.
+    visited: HashMap<*const Value, usize>,
     steps: Vec<Step<'a>>,
 }
 
 impl<'a> Held<'a> {
-    fn new(value: JsValue, key: Option<Key<'a>>, within_default: bool, part: SchemaPart<'a>) -> Self {
-        Self { value, key, within_default, open: Vec::new(), steps: vec![Step::Visit(part)] }
+    fn new(value: JsValue, key: Option<Key<'a>>, filling: Option<*const Value>, part: SchemaPart<'a>) -> Self {
+        Self { value, key, filling, visited: HashMap::new(), steps: vec![Step::Visit(part)] }
     }
 }
 
@@ -222,23 +282,35 @@ impl<'o, 's: 'a, 'a> SchemaDefaults<'o, 's, 'a> {
             return Ok(value);
         }
         // Defaults being filled inside their own default, which never ends.
-        let mut filling: Vec<*const Value> = Vec::new();
-        let mut holders = vec![Held::new(value, None, false, self.top)];
+        let mut filling: HashSet<*const Value> = HashSet::new();
+        // Each node a value is being visited against, with how deep that value is held.
+        let mut open: OpenNodes<(*const Value, usize)> = OpenNodes::new();
+        let mut changes = 0;
+        let mut holders = vec![Held::new(value, None, None, self.top)];
         loop {
             let nested = holders.len();
             let held = holders.last_mut().expect("the value being filled");
             let Some(step) = held.steps.pop() else {
                 let done = holders.pop().expect("the value being filled");
-                if done.within_default {
-                    filling.pop();
+                if let Some(schema) = done.filling {
+                    filling.remove(&schema);
                 }
                 let Some(holder) = holders.last_mut() else { return Ok(done.value) };
                 *member_mut(&mut holder.value, done.key.as_ref().expect("a member's key")).expect("the member it was taken from") = done.value;
                 continue;
             };
             match step {
-                Step::Visit(part) => self.visit(held, part),
-                Step::Leave => drop(held.open.pop()),
+                Step::Visit(part) => {
+                    count_walk_steps(1);
+                    if !is_fillable(&held.value) || !self.fills_beneath(part) {
+                        continue;
+                    }
+                    let nothing_left = held.visited.insert(part.schema, changes) == Some(changes) && !self.leads_back(part);
+                    if !nothing_left && open.enter((part.schema, nested), ()).is_none() {
+                        self.visit(held, part);
+                    }
+                }
+                Step::Leave(node) => open.leave(&(node, nested)),
                 Step::If(part) => {
                     let verdict = match part.schema.get("if") {
                         Some(Value::Bool(condition)) => Some(*condition),
@@ -249,6 +321,7 @@ impl<'o, 's: 'a, 'a> SchemaDefaults<'o, 's, 'a> {
                 }
                 Step::Own(part) => {
                     let assigned = self.own_members(held, part, &filling)?;
+                    changes += assigned.len();
                     if let Some(filled) = self.options.filled {
                         let at: Vec<ConcretePathKey> = holders.iter().filter_map(|holder| holder.key.as_ref()).map(Into::into).collect();
                         for (key, child) in assigned {
@@ -271,26 +344,19 @@ impl<'o, 's: 'a, 'a> SchemaDefaults<'o, 's, 'a> {
                     if !is_fillable(member) || !self.fills_beneath(child) {
                         continue;
                     }
-                    if nested > MAX_NESTING {
+                    if nested > MAX_VALUE_LEVELS {
                         return Err(NESTING_OVERFLOW.to_string());
                     }
                     let value = std::mem::replace(member, JsValue::Undefined);
-                    let within_default = self.fills_here(child);
-                    if within_default {
-                        filling.push(child.schema);
-                    }
-                    holders.push(Held::new(value, Some(key), within_default, child));
+                    let default = (self.fills_here(child) && filling.insert(child.schema)).then_some(child.schema as *const Value);
+                    holders.push(Held::new(value, Some(key), default, child));
                 }
             }
         }
     }
 
     fn visit(&self, held: &mut Held<'a>, part: SchemaPart<'a>) {
-        if !is_fillable(&held.value) || held.open.contains(&(part.schema as *const Value)) || !self.fills_beneath(part) {
-            return;
-        }
-        held.open.push(part.schema);
-        held.steps.push(Step::Leave);
+        held.steps.push(Step::Leave(part.schema));
         held.steps.push(Step::Own(part));
         if ["then", "else"].iter().any(|branch| part.schema.get(branch).is_some_and(Value::is_object)) {
             held.steps.push(Step::If(part));
@@ -301,7 +367,7 @@ impl<'o, 's: 'a, 'a> SchemaDefaults<'o, 's, 'a> {
 
     /// The node's own defaults written — each answered with the member it fills — and what is
     /// beneath its members left to do.
-    fn own_members(&self, held: &mut Held<'a>, part: SchemaPart<'a>, filling: &[*const Value]) -> Result<Vec<(Key<'a>, SchemaPart<'a>)>, String> {
+    fn own_members(&self, held: &mut Held<'a>, part: SchemaPart<'a>, filling: &HashSet<*const Value>) -> Result<Vec<(Key<'a>, SchemaPart<'a>)>, String> {
         let mut assigned = Vec::new();
         let assigns = |child: SchemaPart<'a>| self.fills_here(child) && !filling.contains(&(child.schema as *const Value));
         let read = |child: SchemaPart<'a>| schema_view(&decoded_schema_default(child.schema, self.options.external, child.root));
@@ -386,37 +452,32 @@ impl<'o, 's: 'a, 'a> SchemaDefaults<'o, 's, 'a> {
     }
 
     fn fills_beneath(&self, start: SchemaPart<'a>) -> bool {
-        if let Some(known) = self.beneath.borrow().get(&(start.schema as *const Value)) {
-            return *known;
+        self.beneath.answer(start, |part, next| {
+            // The parts describing a member of the value …
+            let singles = ["additionalProperties", "additionalItems", "items"].iter().filter_map(|keyword| sub(part.schema.get(keyword), part));
+            let members = named(part, "properties").chain(named(part, "patternProperties")).map(|(_, member)| member);
+            next.extend(members.chain(singles).chain(tuple(part).into_iter().flatten()));
+            if next.iter().any(|member| self.fills_here(*member)) {
+                return true;
+            }
+            // … and those describing the same value.
+            self.same_value(part, next);
+            false
+        })
+    }
+
+    /// The parts describing the value `part` does, whatever that value is.
+    fn same_value(&self, part: SchemaPart<'a>, next: &mut Vec<SchemaPart<'a>>) {
+        next.extend(self.referenced(part));
+        next.extend(all_of(part));
+        if part.schema.get("if").is_some() {
+            next.extend(["then", "else"].iter().filter_map(|branch| sub(part.schema.get(branch), part)));
         }
-        let mut seen: HashSet<*const Value> = HashSet::new();
-        let mut pending = vec![start];
-        let mut reached = false;
-        while let Some(next) = pending.pop().filter(|_| !reached) {
-            if !seen.insert(next.schema) {
-                continue;
-            }
-            if let Some(answered) = self.beneath.borrow().get(&(next.schema as *const Value)) {
-                reached = *answered;
-                continue;
-            }
-            // The parts describing the same value …
-            pending.extend(self.referenced(next));
-            pending.extend(all_of(next));
-            if next.schema.get("if").is_some() {
-                pending.extend(["then", "else"].iter().filter_map(|branch| sub(next.schema.get(branch), next)));
-            }
-            pending.extend(named(next, "dependencies").map(|(_, part)| part));
-            // … and those describing a member of it.
-            let singles = ["additionalProperties", "additionalItems", "items"].iter().filter_map(|keyword| sub(next.schema.get(keyword), next));
-            let members = named(next, "properties").chain(named(next, "patternProperties")).map(|(_, part)| part);
-            for child in members.chain(singles).chain(tuple(next).into_iter().flatten()) {
-                reached = reached || self.fills_here(child);
-                pending.push(child);
-            }
-        }
-        self.beneath.borrow_mut().insert(start.schema, reached);
-        reached
+        next.extend(named(part, "dependencies").map(|(_, dependency)| dependency));
+    }
+
+    fn leads_back(&self, start: SchemaPart<'a>) -> bool {
+        self.in_place.answer(start, |part| part.schema as *const Value, |part, next| self.same_value(part, next))
     }
 }
 

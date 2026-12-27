@@ -85,6 +85,7 @@ mod tests {
     fn drops_what_a_carried_refusal_covers_under_the_places_it_is_indexed_by() {
         let cover = Rc::new(CarriedCover {
             keys: Some(vec![file_cover_key(Some("/lib/telo.yaml"))]),
+            read_through: false,
             covers: Rc::new(|d, provenance| d.code.as_deref() != Some("GATE") && provenance.file.as_deref() == Some("/lib/telo.yaml")),
         });
         let finished = finish_findings(vec![
@@ -98,7 +99,7 @@ mod tests {
 
     #[test]
     fn indexes_a_cover_naming_no_places_by_its_own_declaration() {
-        let cover = Rc::new(CarriedCover { keys: None, covers: Rc::new(|d, _| d.code.as_deref() == Some("SAME")) });
+        let cover = Rc::new(CarriedCover { keys: None, read_through: false, covers: Rc::new(|d, _| d.code.as_deref() == Some("SAME")) });
         let finished = finish_findings(vec![
             finding("REFUSAL", "/app/telo.yaml", vec![cover]),
             finding("SAME", "/app/telo.yaml", Vec::new()),

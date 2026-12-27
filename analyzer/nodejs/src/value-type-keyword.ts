@@ -205,9 +205,9 @@ export function valueTypeKeyword(options: TeloKeywordOptions = {}): KeywordDefin
         cxt.pass(codegen`${accepts}(${cxt.data}, ${cxt.it.parentData}, ${cxt.it.parentDataProperty})`);
         return;
       }
-      if (entry.live && !options.assertLive) return;
-      const binding = VALUE_TYPE_BINDINGS[entry.binding!];
-      if (!binding) return;
+      const type = boundValueType(cxt.schema, options);
+      if (!type) return;
+      const { binding, members } = type;
       // The binding's own assertion reaches generated code through AJV's value
       // scope, which is what keeps this general: it is a PREDICATE rather than a
       // constructor, so a representation identified by a string type key under
@@ -225,9 +225,8 @@ export function valueTypeKeyword(options: TeloKeywordOptions = {}): KeywordDefin
         code: codegen`require("@telorun/sdk").schemaHeldValue`,
       });
       const held = cxt.gen.const("held", codegen`${heldOf}(${cxt.data})`);
-      const bound = boundMemberArguments(entry, cxt.schema);
       const { bounds } = valueTypeBoundsOf(readValueTypeSlot({ [X_TELO_TYPE]: cxt.schema }));
-      if (bound.length === 0 && bounds.length === 0) {
+      if (members.length === 0 && bounds.length === 0) {
         cxt.pass(codegen`${holds}(${held})`);
         return;
       }
@@ -243,14 +242,14 @@ export function valueTypeKeyword(options: TeloKeywordOptions = {}): KeywordDefin
           );
         }
       }
-      if (bound.length === 0) {
+      if (members.length === 0) {
         cxt.pass(valid);
         return;
       }
       // A member a slot argument binds is held to that argument — a schema — where
       // the value holds the member at all. One error, this keyword's, whatever
       // inside the argument refused it: the refusal is about the value type.
-      for (const { parameter, member } of bound) {
+      for (const { parameter, member } of members) {
         cxt.gen.if(codegen`${valid} && ${held}[${member}] !== undefined`, () => {
           const accepted = cxt.gen.name("valid");
           cxt.subschema(
@@ -311,17 +310,27 @@ export function valueTypeKeyword(options: TeloKeywordOptions = {}): KeywordDefin
   } as KeywordDefinition;
 }
 
+/** The type `written` names, where the keyword holds a value to its binding, with the
+ *  members it holds to an argument; undefined where it checks no binding. Whatever reads
+ *  which arguments the keyword compiles reads it here, as the keyword does. */
+export function boundValueType(written: unknown, options: TeloKeywordOptions) {
+  const entry = readValueTypeSlot({ [X_TELO_TYPE]: written })?.entry;
+  if (!entry || entry.representation === "json" || (entry.live && !options.assertLive)) return undefined;
+  const binding = VALUE_TYPE_BINDINGS[entry.binding!];
+  return binding ? { binding, members: boundMemberArguments(entry, written) } : undefined;
+}
+
 /** The parameters of `entry` that bind a member and that the annotation `written`
  *  supplies an argument for, written as a schema. */
 function boundMemberArguments(
   entry: ValueTypeEntry,
   written: unknown,
-): { parameter: string; member: string }[] {
+): { parameter: string; member: string; argument: Record<string, unknown> }[] {
   if (typeof written !== "object" || written === null) return [];
   return entry.parameters.flatMap((parameter) => {
     const argument = (written as Record<string, unknown>)[parameter.name];
     return parameter.member !== undefined && typeof argument === "object" && argument !== null
-      ? [{ parameter: parameter.name, member: parameter.member }]
+      ? [{ parameter: parameter.name, member: parameter.member, argument: argument as Record<string, unknown> }]
       : [];
   });
 }
@@ -330,8 +339,7 @@ function boundMemberArguments(
  *  which the analyzer and the kernel replace with the reason once they hold the value. */
 function membersMessage(entry: ValueTypeEntry, written: unknown): string {
   const encoding = entry.encoding === undefined ? undefined : PLAIN_ENCODINGS[entry.encoding];
-  const constrained = boundMemberArguments(entry, written).map(({ parameter, member }) => {
-    const argument = (written as Record<string, Record<string, unknown>>)[parameter]!;
+  const constrained = boundMemberArguments(entry, written).map(({ parameter, member, argument }) => {
     return Array.isArray(argument.enum)
       ? `its ${member} one of ${argument.enum.map((item) => String(item)).join(", ")}`
       : `its ${member} as the slot's '${parameter}' argument says`;

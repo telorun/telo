@@ -4,7 +4,7 @@ What a JSON Schema validation answers under each of Telo's named validator confi
 
 ## The configurations
 
-Every validator Telo runs is one of the seven named configurations below (`createAjv`, `@telorun/analyzer`). The Node analyzer has an eighth, `standalone`: `primary` that also keeps its generated source, which the Node kernel's validator cache is written from. No row names it, and a runtime without that cache needs none. All are draft-07, `strict: false`, with JSON Schema's formats and Telo's, every Telo keyword, and RE2 as the pattern language:
+Every validator Telo runs is one of the seven named configurations below (`createAjv`, `@telorun/analyzer`) or, on Node alone, an eighth, `standalone`: `primary` that also keeps its generated source, which the Node kernel's validator cache is written from. No row names it, and a runtime without that cache needs none. All are draft-07, `strict: false`, with JSON Schema's formats and Telo's, every Telo keyword, and RE2 as the pattern language:
 
 | Configuration | Errors | Defaults | Undeclared members | A `live` value type |
 |---|---|---|---|---|
@@ -30,7 +30,7 @@ A row's value is JSON read as JavaScript reads it: every number a double, an obj
 ## Files
 
 - `vectors/draft7.json` — the draft-07 tests of the JSON-Schema-Test-Suite, imported once and answered under `analysis`. Pinned at tag `Test-JSON-Schema-Acceptance-1.041`, commit `245a45abc90190c0bff04d97e6d2b541b4bb9f12`; the tarball `https://codeload.github.com/json-schema-org/JSON-Schema-Test-Suite/tar.gz/245a45abc90190c0bff04d97e6d2b541b4bb9f12` had SHA-256 `b60bdf58fd414e9b86c8be70b03e3b2d596b8bc3bc822a2083d86041cea4b20e` when it was read. Every test of `tests/draft7/`, `tests/draft7/optional/` and `tests/draft7/optional/format/` is a row, except those whose schema names a remote document (`refRemote.json`, `optional/cross-draft.json`, and every group naming `http://localhost:1234`): 37 tests, left out as input a row cannot carry. A row's id is `draft7/<file>/<group index>/<test index>`, its `description` the group's and the test's.
-- `vectors/telo.json` — authored: each configuration, defaults and value-type defaults, undeclared-member removal, every format JSON Schema's and Telo's, `x-telo-type`, RE2 patterns and refusals, JavaScript's number rules, key order, instance values, empty lists under `contains` and list-form `items`, compile errors and referenced documents.
+- `vectors/telo.json` — authored: each configuration, defaults and value-type defaults, undeclared-member removal, every format JSON Schema's and Telo's, `x-telo-type`, RE2 patterns and refusals, JavaScript's number rules, key order, instance values, empty lists under `contains` and list-form `items`, a schema entered again in place after a default is filled or a member removed, compile errors and referenced documents.
 - `vectors/unions.json` — the judge's cases: unions decided, tags read, the phrasing of a refusal, and the stand-ins a refusal excuses.
 
 ## A row

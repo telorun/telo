@@ -12,11 +12,14 @@
 //! crosses a reference. A node's successors are the reference nodes met from the node its
 //! reference names through in-place keywords alone.
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::rc::Rc;
 
 use serde_json::Value;
 
 use crate::manifest_schemas::MANIFEST_SCHEMA_URI;
+use crate::schema_reference::{count_walk_steps, LeadsBack};
 
 pub const SCHEMA_IN_PLACE_CYCLE: &str = "SCHEMA_IN_PLACE_CYCLE";
 
@@ -203,64 +206,64 @@ pub fn lookup_target(reference: &str, document: &str, has: impl Fn(&str) -> bool
     Some(InPlaceTarget { document: shape.to_string(), pointer: canonical_pointer(pointer) })
 }
 
-#[derive(Clone)]
 struct Node {
-    key: String,
     document: String,
     at: String,
     reference: String,
 }
 
-fn node_key(document: &str, at: &str) -> String {
-    format!("{document}\u{0}{at}")
-}
-
-/// The reference graph of a search, its successors memoised.
+/// The reference graph of a search, each document read once and each node's successors found once.
 struct PlainGraph<'g> {
     graph: &'g dyn InPlaceGraph,
-    successors: HashMap<String, Vec<(Node, InPlaceHop)>>,
+    documents: HashMap<String, Option<Rc<Value>>>,
+    nodes: Vec<Rc<Node>>,
+    /// Each node by its document and where it is written there.
+    known: HashMap<String, usize>,
+    successors: HashMap<usize, Rc<Vec<(usize, InPlaceHop)>>>,
 }
 
 impl<'g> PlainGraph<'g> {
     fn new(graph: &'g dyn InPlaceGraph) -> Self {
-        Self { graph, successors: HashMap::new() }
+        Self { graph, documents: HashMap::new(), nodes: Vec::new(), known: HashMap::new(), successors: HashMap::new() }
     }
 
-    fn nodes_of(&self, document: &str) -> Vec<Node> {
-        let Some(schema) = self.graph.document_of(document) else { return Vec::new() };
-        written_references(&schema)
-            .into_iter()
-            .map(|WrittenReference { at, reference }| Node {
-                key: node_key(document, &at),
-                document: document.to_string(),
-                at,
-                reference,
-            })
-            .collect()
+    fn document(&mut self, document: &str) -> Option<Rc<Value>> {
+        if !self.documents.contains_key(document) {
+            self.documents.insert(document.to_string(), self.graph.document_of(document).map(Rc::new));
+        }
+        self.documents[document].clone()
     }
 
-    fn successors(&mut self, node: &Node) -> Vec<(Node, InPlaceHop)> {
-        if let Some(known) = self.successors.get(&node.key) {
+    fn node(&mut self, document: &str, written: WrittenReference) -> usize {
+        let WrittenReference { at, reference } = written;
+        *self.known.entry(format!("{document}\u{0}{at}")).or_insert_with(|| {
+            self.nodes.push(Rc::new(Node { document: document.to_string(), at, reference }));
+            self.nodes.len() - 1
+        })
+    }
+
+    fn nodes_of(&mut self, document: &str) -> Vec<usize> {
+        let Some(schema) = self.document(document) else { return Vec::new() };
+        written_references(&schema).into_iter().map(|written| self.node(document, written)).collect()
+    }
+
+    fn successors(&mut self, node: usize) -> Rc<Vec<(usize, InPlaceHop)>> {
+        if let Some(known) = self.successors.get(&node) {
             return known.clone();
         }
+        count_walk_steps(1);
+        let from = self.nodes[node].clone();
         let mut out = Vec::new();
-        if let Some(target) = self.graph.target_of(&node.reference, &node.document) {
-            if let Some(schema) = self.graph.document_of(&target.document) {
-                let hop = InPlaceHop {
-                    document: node.document.clone(),
-                    at: node.at.clone(),
-                    reference: node.reference.clone(),
-                    target: target.clone(),
-                };
-                for WrittenReference { at, reference } in in_place_references(&schema, &target.pointer) {
-                    out.push((
-                        Node { key: node_key(&target.document, &at), document: target.document.clone(), at, reference },
-                        hop.clone(),
-                    ));
+        if let Some(target) = self.graph.target_of(&from.reference, &from.document) {
+            if let Some(schema) = self.document(&target.document) {
+                let hop = InPlaceHop { document: from.document.clone(), at: from.at.clone(), reference: from.reference.clone(), target: target.clone() };
+                for written in in_place_references(&schema, &target.pointer) {
+                    out.push((self.node(&target.document, written), hop.clone()));
                 }
             }
         }
-        self.successors.insert(node.key.clone(), out.clone());
+        let out = Rc::new(out);
+        self.successors.insert(node, out.clone());
         out
     }
 }
@@ -269,36 +272,35 @@ impl<'g> PlainGraph<'g> {
 /// it in order, or `None` when there is none.
 pub fn in_place_cycle_through(document: &str, graph: &dyn InPlaceGraph) -> Option<Vec<InPlaceHop>> {
     let mut plain = PlainGraph::new(graph);
-    for seed in plain.nodes_of(document) {
-        if let Some(cycle) = cycle_back(&seed, &mut plain) {
-            return Some(cycle);
-        }
-    }
-    None
+    let cyclic: LeadsBack<usize> = LeadsBack::default();
+    let seeds = plain.nodes_of(document);
+    let seed = seeds.into_iter().find(|seed| {
+        cyclic.answer(*seed, |node| node, |node, leads_to| leads_to.extend(plain.successors(node).iter().map(|(next, _)| *next)))
+    })?;
+    cycle_back(seed, &mut plain)
 }
 
 /// The hops of a path from `seed` back to itself, breadth first.
-fn cycle_back(seed: &Node, plain: &mut PlainGraph) -> Option<Vec<InPlaceHop>> {
-    let mut parent: HashMap<String, (String, InPlaceHop)> = HashMap::new();
-    let mut queue: VecDeque<Node> = VecDeque::from([seed.clone()]);
-    let mut seen: HashSet<String> = HashSet::new();
+fn cycle_back(seed: usize, plain: &mut PlainGraph) -> Option<Vec<InPlaceHop>> {
+    let mut parent: HashMap<usize, (usize, InPlaceHop)> = HashMap::new();
+    let mut queue: VecDeque<usize> = VecDeque::from([seed]);
     while let Some(node) = queue.pop_front() {
-        for (next, hop) in plain.successors(&node) {
-            if next.key == seed.key {
-                let mut hops = vec![hop];
-                let mut at = node.key.clone();
-                while at != seed.key {
-                    let (from, step) = parent.get(&at).expect("a node reached has a parent").clone();
-                    hops.insert(0, step);
+        for (next, hop) in plain.successors(node).iter() {
+            if *next == seed {
+                let mut hops = vec![hop.clone()];
+                let mut at = node;
+                while at != seed {
+                    let (from, step) = parent.remove(&at).expect("a node reached has a parent");
+                    hops.push(step);
                     at = from;
                 }
+                hops.reverse();
                 return Some(hops);
             }
-            if !seen.insert(next.key.clone()) {
-                continue;
+            if let Entry::Vacant(first) = parent.entry(*next) {
+                first.insert((node, hop.clone()));
+                queue.push_back(*next);
             }
-            parent.insert(next.key.clone(), (node.key.clone(), hop));
-            queue.push_back(next);
         }
     }
     None
@@ -323,20 +325,21 @@ pub fn recurses_in_place(schema: &Value, lookup: &dyn Fn(&str) -> Option<Value>)
             }
         }
         fn target_of(&self, reference: &str, document: &str) -> Option<InPlaceTarget> {
-            lookup_target(reference, document, |id| (self.lookup)(id).is_some())
+            // A document nothing answers holds no reference to follow.
+            lookup_target(reference, document, |_| true)
         }
     }
     let graph = Guarded { root: schema, lookup };
     let mut plain = PlainGraph::new(&graph);
     // Every document reached through any reference, each read whole.
-    let mut nodes: Vec<Node> = Vec::new();
+    let mut nodes: Vec<usize> = Vec::new();
     let mut pending = vec![ROOT_DOCUMENT.to_string()];
     let mut read: HashSet<String> = pending.iter().cloned().collect();
     while let Some(document) = pending.pop() {
         for node in plain.nodes_of(&document) {
-            if let Some(target) = graph.target_of(&node.reference, &document) {
+            if let Some(target) = graph.target_of(&plain.nodes[node].reference, &document) {
                 if read.insert(target.document.clone()) {
-                    pending.push(target.document.clone());
+                    pending.push(target.document);
                 }
             }
             nodes.push(node);
@@ -347,29 +350,30 @@ pub fn recurses_in_place(schema: &Value, lookup: &dyn Fn(&str) -> Option<Value>)
 
 /// Whether the reference graph over `nodes` holds a cycle: a depth-first walk meeting a node
 /// still on its path.
-fn holds_cycle(nodes: &[Node], plain: &mut PlainGraph) -> bool {
-    let mut state: HashMap<String, u8> = HashMap::new();
+fn holds_cycle(nodes: &[usize], plain: &mut PlainGraph) -> bool {
+    // Whether a node met is still on the path.
+    let mut open: HashMap<usize, bool> = HashMap::new();
     for start in nodes {
-        if state.contains_key(&start.key) {
+        if open.contains_key(start) {
             continue;
         }
-        state.insert(start.key.clone(), 1);
-        let mut stack: Vec<(Node, usize)> = vec![(start.clone(), 0)];
-        while let Some((top, next)) = stack.last().cloned() {
-            let successors = plain.successors(&top);
-            if next >= successors.len() {
-                state.insert(top.key.clone(), 2);
+        open.insert(*start, true);
+        let mut stack = vec![(*start, plain.successors(*start), 0)];
+        while let Some((node, successors, next)) = stack.last_mut() {
+            let Some((following, _)) = successors.get(*next) else {
+                open.insert(*node, false);
                 stack.pop();
                 continue;
-            }
-            stack.last_mut().expect("the top frame").1 += 1;
-            let following = &successors[next].0;
-            match state.get(&following.key) {
-                Some(1) => return true,
-                Some(_) => {}
-                None => {
-                    state.insert(following.key.clone(), 1);
-                    stack.push((following.clone(), 0));
+            };
+            *next += 1;
+            match open.entry(*following) {
+                Entry::Occupied(met) if *met.get() => return true,
+                Entry::Occupied(_) => {}
+                Entry::Vacant(first) => {
+                    let following = *first.key();
+                    first.insert(true);
+                    let successors = plain.successors(following);
+                    stack.push((following, successors, 0));
                 }
             }
         }

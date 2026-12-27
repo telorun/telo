@@ -69,6 +69,18 @@ describe("the schema validation configurations", () => {
     expect(run("schema-validate", DEFAULTED, {}).value).toEqual({});
   });
 
+  // What ends a walk entering a function again over one value (`ajv_runtime.rs`): its changes run out.
+  it("no configuration both fills defaults and removes members", () => {
+    for (const configuration of SCHEMA_VALIDATION_CONFIGURATIONS) {
+      const filled = "a" in (run(configuration, DEFAULTED, {}).value as object);
+      const removed = !("dropped" in (run(configuration, CLOSED, { dropped: 1 }).value as object));
+      expect(
+        filled && removed,
+        `'${configuration}' both fills defaults and removes members: a schema recursing in place could fill and remove one member forever, so the repeat rule of a validator that never overflows would not end it`,
+      ).toBe(false);
+    }
+  });
+
   it("is strict: false with the pattern seam, the formats and the Telo keywords, in every configuration", () => {
     for (const configuration of SCHEMA_VALIDATION_CONFIGURATIONS) {
       const ajv = createAjv(configuration);

@@ -287,6 +287,11 @@ pub struct LoadedGraph {
     /// The parse errors, as diagnostics, of every loaded file and of the target a loaded file's
     /// import was refused for.
     pub parse_diagnostics: Vec<AnalysisDiagnostic>,
+    /// The named shapes of modules' own kinds whose schema nests past the depth a validation
+    /// follows (`shape_schema_depth_refusal`), each read as the empty schema in `modules`. Apart
+    /// from the parse errors because a load is refused with them later; Node's registration step
+    /// adds them to the parse diagnostics.
+    pub deep_shape_diagnostics: Vec<AnalysisDiagnostic>,
     /// What version reconciliation reports at an import of a loaded file: a hoist between
     /// differing sources, a conflict between majors.
     pub version_diagnostics: Vec<AnalysisDiagnostic>,

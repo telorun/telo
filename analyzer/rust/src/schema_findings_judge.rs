@@ -13,9 +13,16 @@
 //! once. A union whose node lies in no document the validator holds is kept with
 //! everything raised around it: the reporting backstop, which `watch_union_backstop`
 //! observes.
+//!
+//! The work is kept on the heap where Node's recurses, and a list of findings only until it is
+//! reduced to what its unions' branches do not reproduce, so what is held at once are parts of one
+//! validation's findings. Every branch of a failed union is validated for itself: the time still
+//! grows with the square of how many of them nest on one value.
 
 use std::cell::RefCell;
+use std::collections::hash_map::Entry;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -120,10 +127,37 @@ struct Judged {
     via: Option<Via>,
 }
 
-#[derive(Clone, Debug)]
-struct UnionVerdict {
-    reproduced: HashMap<String, usize>,
-    report: Vec<Judged>,
+/// What is known of a union at one place.
+enum UnionVerdict {
+    /// Being decided further out.
+    Open,
+    Undecided,
+    Decided(Rc<Vec<Judged>>),
+}
+
+/// A union its list does not reproduce from another, with what each of its branches raised.
+struct StandingUnion {
+    finding: SchemaError,
+    key: String,
+    reading: UnionReading,
+    raised: std::vec::IntoIter<Vec<SchemaError>>,
+    /// What each branch's findings were judged to be, the first branches' so far.
+    judged: Vec<Vec<Judged>>,
+}
+
+/// A list of findings being judged, reduced to what stands in it.
+#[derive(Default)]
+struct OpenList {
+    left: Vec<Standing>,
+    /// The unions among `left` left to decide, by their place there, the next last.
+    unions: Vec<(usize, StandingUnion)>,
+    deciding: Option<(usize, StandingUnion)>,
+}
+
+enum Standing {
+    Finding(Judged),
+    /// What a union reports, once it is decided.
+    Union(Rc<Vec<Judged>>),
 }
 
 /// The findings `errors` stands by, each union decided and each stand-in excused. `errors`
@@ -140,8 +174,8 @@ pub fn judge_schema_findings(errors: &[SchemaError], judgment: &mut SchemaJudgme
         took_backstop(UnionBackstop::NoLocatedTwin);
     }
     let judged = match located {
-        Some(located) => FindingsJudge::new(judgment, &rule).judge(&located)?,
-        None => without_type_consequences(errors)
+        Some(located) => FindingsJudge::new(judgment, &rule).judge(located)?,
+        None => without_type_consequences(errors.to_vec())
             .into_iter()
             .filter_map(|finding| rule.standing(&finding, &judgment.value).map(|finding| Judged { finding, via: None }))
             .collect(),
@@ -201,22 +235,18 @@ fn schema_node_of(error: &SchemaError) -> Option<&str> {
 
 /// Where one schema node refused a value's JSON TYPE, every other keyword that node raised
 /// against the same value is a consequence of it.
-fn without_type_consequences(errors: &[SchemaError]) -> Vec<SchemaError> {
+fn without_type_consequences(mut errors: Vec<SchemaError>) -> Vec<SchemaError> {
     let typed: std::collections::HashSet<String> = errors
         .iter()
         .filter(|e| e.keyword == "type")
         .filter_map(|e| schema_node_of(e).map(|node| format!("{}\u{0}{node}", e.instance_path)))
         .collect();
-    if typed.is_empty() {
-        return errors.to_vec();
+    if !typed.is_empty() {
+        errors.retain(|e| {
+            e.keyword == "type" || schema_node_of(e).is_none_or(|node| !typed.contains(&format!("{}\u{0}{node}", e.instance_path)))
+        });
     }
     errors
-        .iter()
-        .filter(|e| {
-            e.keyword == "type" || schema_node_of(e).is_none_or(|node| !typed.contains(&format!("{}\u{0}{node}", e.instance_path)))
-        })
-        .cloned()
-        .collect()
 }
 
 /// The state a branch's judged findings put it in, for a union at `place`.
@@ -327,7 +357,8 @@ fn includes(values: &[Value], value: &Value) -> bool {
 struct FindingsJudge<'j, 'a> {
     judgment: &'j SchemaJudgment<'a>,
     rule: &'j StandInRule,
-    verdicts: HashMap<String, Option<UnionVerdict>>,
+    /// By union node, keyword and place.
+    verdicts: HashMap<String, UnionVerdict>,
     readings: HashMap<String, UnionReading>,
 }
 
@@ -347,67 +378,116 @@ impl<'j, 'a> FindingsJudge<'j, 'a> {
     }
 
     /// `findings` with every union replaced by what it reports and everything else held to
-    /// the stand-in rule, in place.
-    fn judge(&mut self, findings: &[SchemaError]) -> Result<Vec<Judged>, String> {
-        let list = without_type_consequences(findings);
-        let mut live: Vec<Option<&SchemaError>> = list.iter().map(Some).collect();
-        let mut reports: HashMap<usize, Vec<Judged>> = HashMap::new();
-        let mut positions: Option<HashMap<String, Vec<usize>>> = None;
-        for k in (0..list.len()).rev() {
-            let Some(union) = live[k] else { continue };
-            if !is_union(union) {
+    /// the stand-in rule, in place. The unions of a list are decided from the last to the first,
+    /// each branch's own list before the next.
+    fn judge(&mut self, findings: Vec<SchemaError>) -> Result<Vec<Judged>, String> {
+        let mut open = vec![self.reduce(findings)?];
+        loop {
+            let list = open.last_mut().expect("the list being judged");
+            if let Some((at, union)) = &mut list.deciding {
+                if let Some(raised) = union.raised.next() {
+                    open.push(self.reduce(raised)?);
+                    continue;
+                }
+                let report = Rc::new(self.report_of(union));
+                self.verdicts.insert(std::mem::take(&mut union.key), UnionVerdict::Decided(report.clone()));
+                list.left[*at] = Standing::Union(report);
+            }
+            list.deciding = list.unions.pop();
+            if let Some((at, union)) = &list.deciding {
+                match self.verdicts.entry(union.key.clone()) {
+                    // Decided on the way of another since the list was reduced.
+                    Entry::Occupied(known) => {
+                        let UnionVerdict::Decided(report) = known.get() else { unreachable!("no union of a list is open or undecided") };
+                        list.left[*at] = Standing::Union(report.clone());
+                        list.deciding = None;
+                    }
+                    Entry::Vacant(unknown) => drop(unknown.insert(UnionVerdict::Open)),
+                }
                 continue;
             }
-            let Some(verdict) = self.verdict_of(union)? else { continue };
-            live[k] = None;
-            reports.insert(k, verdict.report);
+            let judged = open.pop().expect("the list being judged").left.into_iter().flat_map(|standing| match standing {
+                Standing::Finding(finding) => vec![finding],
+                Standing::Union(report) => Rc::unwrap_or_clone(report),
+            });
+            let judged = judged.collect();
+            match open.last_mut() {
+                Some(OpenList { deciding: Some((_, union)), .. }) => union.judged.push(judged),
+                _ => return Ok(judged),
+            }
+        }
+    }
+
+    /// `findings` without what the branches of each union still standing reproduce, from the last
+    /// union to the first, and everything but those unions held to the stand-in rule.
+    fn reduce(&mut self, findings: Vec<SchemaError>) -> Result<OpenList, String> {
+        let mut live: Vec<Option<SchemaError>> = without_type_consequences(findings).into_iter().map(Some).collect();
+        let mut positions: Option<HashMap<String, Vec<usize>>> = None;
+        let mut unions: HashMap<usize, StandingUnion> = HashMap::new();
+        for k in (0..live.len()).rev() {
+            let Some(union) = live[k].as_ref().filter(|finding| is_union(finding)) else { continue };
+            let Some(union) = self.standing_union(union)? else { continue };
             let positions = positions.get_or_insert_with(|| {
                 let mut out: HashMap<String, Vec<usize>> = HashMap::new();
-                for (index, finding) in list.iter().enumerate() {
-                    out.entry(Self::finding_key(finding)).or_default().push(index);
+                for (index, finding) in live.iter().enumerate() {
+                    out.entry(Self::finding_key(finding.as_ref().expect("nothing is taken yet"))).or_default().push(index);
                 }
                 out
             });
-            for (key, count) in &verdict.reproduced {
-                let Some(at) = positions.get_mut(key) else { continue };
+            live[k] = None;
+            for finding in union.raised.as_slice().iter().flatten() {
+                let Some(at) = positions.get_mut(&Self::finding_key(finding)) else { continue };
                 while at.last().is_some_and(|last| *last >= k) {
                     at.pop();
                 }
-                for _ in 0..*count {
-                    let Some(position) = at.pop() else { break };
+                if let Some(position) = at.pop() {
                     live[position] = None;
                 }
             }
+            unions.insert(k, union);
         }
-        let mut out = Vec::new();
+        let mut list = OpenList::default();
         for (index, finding) in live.into_iter().enumerate() {
-            if let Some(report) = reports.remove(&index) {
-                out.extend(report);
-            } else if let Some(finding) = finding {
-                if let Some(kept) = self.rule.standing(finding, &self.judgment.value) {
-                    out.push(Judged { finding: kept, via: None });
-                }
+            if let Some(union) = unions.remove(&index) {
+                list.unions.push((list.left.len(), union));
+                list.left.push(Standing::Union(Rc::default()));
+            } else if let Some(finding) = finding.and_then(|finding| self.rule.standing(&finding, &self.judgment.value)) {
+                list.left.push(Standing::Finding(Judged { finding, via: None }));
             }
         }
-        Ok(out)
+        Ok(list)
     }
 
-    /// A union decided once per (union node, value location).
-    fn verdict_of(&mut self, union: &SchemaError) -> Result<Option<UnionVerdict>, String> {
-        let (Some(node), Some(branches)) = (&union.parent_schema, union.schema.as_ref().filter(|s| matches!(&***s, JsonValue::Array(_)))) else {
+    /// `union` with what each of its branches raises on its own; `None` where it stays undecided.
+    fn standing_union(&mut self, union: &SchemaError) -> Result<Option<StandingUnion>, String> {
+        let (Some(node), Some(JsonValue::Array(branches))) = (&union.parent_schema, union.schema.as_deref()) else {
             took_backstop(UnionBackstop::NodeUnheld);
             return Ok(None);
         };
-        let place = union.instance_path.clone();
-        let key = [node_id(Some(node)), union.keyword.clone(), place.clone()].join("\u{0}");
-        if let Some(verdict) = self.verdicts.get(&key) {
-            return Ok(verdict.clone());
+        let place = union.instance_path.as_str();
+        let key = [node_id(Some(node)), union.keyword.clone(), place.to_string()].join("\u{0}");
+        if matches!(self.verdicts.get(&key), Some(UnionVerdict::Open | UnionVerdict::Undecided)) {
+            return Ok(None);
         }
-        self.verdicts.insert(key.clone(), None);
-        let JsonValue::Array(branches) = &**branches else { unreachable!("filtered to a list") };
-        let verdict = self.decide(union, node, branches, &place)?;
-        self.verdicts.insert(key, verdict.clone());
-        Ok(verdict)
+        let value = value_at(&self.judgment.value, place).cloned();
+        let Ok(reading) = self.reading_of(node, &union.keyword, branches, value.as_ref()) else {
+            // A reference the reader cannot follow leaves the union undecided.
+            return Ok(self.undecided(key, UnionBackstop::ReferenceUnreadable));
+        };
+        let mut raised = Vec::new();
+        for branch in branches {
+            let Some(findings) = self.branch_findings(branch, value.as_ref(), place)? else {
+                return Ok(self.undecided(key, UnionBackstop::BranchUnheld));
+            };
+            raised.push(findings);
+        }
+        Ok(Some(StandingUnion { finding: union.clone(), key, reading, raised: raised.into_iter(), judged: Vec::new() }))
+    }
+
+    fn undecided(&mut self, key: String, reason: UnionBackstop) -> Option<StandingUnion> {
+        took_backstop(reason);
+        self.verdicts.insert(key, UnionVerdict::Undecided);
+        None
     }
 
     fn reading_of(&mut self, node: &Arc<JsonValue>, keyword: &str, branches: &[Arc<JsonValue>], value: Option<&CelValue>) -> Result<UnionReading, ()> {
@@ -421,31 +501,14 @@ impl<'j, 'a> FindingsJudge<'j, 'a> {
         Ok(reading)
     }
 
-    fn decide(&mut self, union: &SchemaError, node: &Arc<JsonValue>, branches: &[Arc<JsonValue>], place: &str) -> Result<Option<UnionVerdict>, String> {
-        let value = value_at(&self.judgment.value, place).cloned();
-        let Ok(reading) = self.reading_of(node, &union.keyword, branches, value.as_ref()) else {
-            // A reference the reader cannot follow leaves the union undecided.
-            took_backstop(UnionBackstop::ReferenceUnreadable);
-            return Ok(None);
-        };
+    /// What `union` reports, every branch judged.
+    fn report_of(&self, StandingUnion { finding, reading, judged, .. }: &StandingUnion) -> Vec<Judged> {
+        let place = finding.instance_path.as_str();
         let tags: Vec<String> = reading.tags.iter().map(|tag| format!("{place}{tag}")).collect();
         let selectors: Vec<String> = reading.selectors.iter().map(|selector| format!("{place}{selector}")).collect();
-        let mut reproduced: HashMap<String, usize> = HashMap::new();
-        let mut judged: Vec<Vec<Judged>> = Vec::new();
-        for branch in branches {
-            let Some(raised) = self.branch_findings(branch, value.as_ref(), place)? else {
-                took_backstop(UnionBackstop::BranchUnheld);
-                return Ok(None);
-            };
-            for finding in &raised {
-                *reproduced.entry(Self::finding_key(finding)).or_default() += 1;
-            }
-            judged.push(self.judge(&raised)?);
-        }
         let states: Vec<BranchState> =
             judged.iter().enumerate().map(|(i, entries)| branch_state(entries, place, reading.candidate[i], &tags, &selectors)).collect();
-        let outcome = union_outcome(union.keyword == "oneOf", &states);
-        Ok(Some(UnionVerdict { reproduced, report: self.report(&outcome, union, &judged, place, &selectors) }))
+        self.report(&union_outcome(finding.keyword == "oneOf", &states), finding, judged, place, &selectors)
     }
 
     /// What `branch` raises against `value` on its own, located at `place`.

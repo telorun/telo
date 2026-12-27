@@ -65,19 +65,22 @@ function collectParseDiagnostics(
   const diagnostics: AnalysisDiagnostic[] = [];
   for (const mod of modules.values()) {
     for (const file of [mod.owner, ...mod.partials]) {
-      for (const err of file.parseErrors) {
-        diagnostics.push({
-          severity: DiagnosticSeverity.Error,
-          code: err.code ?? "MANIFEST_PARSE_FAILED",
-          source: "telo-analyzer",
-          message: err.message,
-          range: err.range,
-          data: { filePath: file.source, ...(err.path !== undefined ? { path: err.path } : {}) },
-        });
-      }
+      for (const err of file.parseErrors) diagnostics.push(parseErrorDiagnostic(file, err));
     }
   }
   return diagnostics;
+}
+
+/** `err`, a refusal of `file` read as one file, as the diagnostic reporting it. */
+export function parseErrorDiagnostic(file: LoadedFile, err: ParseError): AnalysisDiagnostic {
+  return {
+    severity: DiagnosticSeverity.Error,
+    code: err.code ?? "MANIFEST_PARSE_FAILED",
+    source: "telo-analyzer",
+    message: err.message,
+    range: err.range,
+    data: { filePath: file.source, ...(err.path !== undefined ? { path: err.path } : {}) },
+  };
 }
 
 /** Rewrite always, report locally. Every file in the graph was migrated, but a

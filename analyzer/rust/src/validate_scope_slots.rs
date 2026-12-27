@@ -4,9 +4,9 @@
 //! whose instances are dispatched (`SCOPE_OPENED_BY_INVALID`).
 
 use serde_json::Value;
+use telorun_sdk_core::manifest_path::append_concrete_key;
 
 use crate::declared_reach::misplaced_scope_slots;
-use crate::reference_reach::join_key;
 use crate::scope_annotation::{opened_by_role_problem, scope_annotation_problem};
 use crate::schema_error_report::js_string;
 
@@ -72,7 +72,7 @@ pub fn scope_opened_by_problems(definition: &Value, role: Option<&str>) -> Vec<S
                 }
                 for (key, child) in node {
                     if key != "x-telo-scope" {
-                        scan(child, &join_key(at, key), name, role, out);
+                        scan(child, &append_concrete_key(at, key), name, role, out);
                     }
                 }
             }
@@ -81,4 +81,21 @@ pub fn scope_opened_by_problems(definition: &Value, role: Option<&str>) -> Vec<S
     }
     scan(schema, "schema", &name, role, &mut out);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_scope_is_named_with_a_key_a_path_would_read_otherwise_in_quotes() {
+        let definition = json!({ "kind": "Telo.Definition", "metadata": { "name": "K" }, "schema": {
+            "$defs": { "x.y": { "": { "x-telo-scope": { "opened": 1 } } } }
+        } });
+        let problems = scope_opened_by_problems(&definition, None);
+        assert_eq!(problems.len(), 1);
+        assert_eq!(problems[0].path, r#"schema.$defs["x.y"][""].x-telo-scope"#);
+        assert_eq!(problems[0].message, r#"'K' declares `x-telo-scope` at 'schema.$defs["x.y"][""].x-telo-scope' that it cannot honour: the object form takes only `regions` and `openedBy`, not `opened`."#);
+    }
 }

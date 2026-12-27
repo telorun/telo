@@ -15,6 +15,7 @@
 use std::collections::HashSet;
 
 use serde_json::Value;
+use telorun_sdk_core::manifest_path::append_concrete_key;
 
 use crate::output_to_slot::OUTPUT_TO_CODE;
 use crate::passes_slot::PASSES_CODE;
@@ -221,8 +222,7 @@ pub fn for_each_ref_slot_node<'v>(schema: &'v Value, path: &str, on_slot: &mut d
                     if key == "x-telo-ref" || key == "examples" || key == "default" {
                         continue;
                     }
-                    let at = if path.is_empty() { key.clone() } else { format!("{path}.{key}") };
-                    walk(value, &at, claimed, on_slot);
+                    walk(value, &append_concrete_key(path, key), claimed, on_slot);
                 }
             }
             _ => {}
@@ -355,4 +355,19 @@ pub fn validate_ref_slot_declarations(definition: &Value) -> Vec<RefSlotIssue> {
     });
     issues.extend(rest_inputs_problems(schema, "schema"));
     issues
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_slot_is_named_with_a_key_a_path_would_read_otherwise_in_quotes() {
+        let slot = json!({ "x-telo-ref": { "kind": "Acme.Store" } });
+        let schema = json!({ "properties": { "x.y": slot, "[z": { "items": slot }, "": { "additionalProperties": slot } } });
+        let mut paths = Vec::new();
+        for_each_ref_slot_node(&schema, "schema", &mut |_, path| paths.push(path.to_string()));
+        assert_eq!(paths, [r#"schema.properties["x.y"]"#, r#"schema.properties["[z"].items"#, r#"schema.properties[""].additionalProperties"#]);
+    }
 }

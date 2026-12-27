@@ -100,6 +100,7 @@ import {
   type JudgedLoad,
   type ManifestAnalysis,
   loadRefusal,
+  parseFindingsRefusal,
   undeclaredListenerPortsIn,
   isKindDocument,
   listRequests,
@@ -1325,7 +1326,10 @@ export class Kernel implements IKernel {
           throw new RuntimeError("ERR_FATAL", `Library '${url}' was assigned no module identity.`);
         }
         const registry = state.registry.forModule(identity);
-        return { graph, identity, registry, ...registerLoadedGraph(graph, registry) };
+        const registered = registerLoadedGraph(graph, registry);
+        const refusal = parseFindingsRefusal(graph);
+        if (refusal) throw loadRefusalError(refusal);
+        return { graph, identity, registry, ...registered };
       },
     };
   }

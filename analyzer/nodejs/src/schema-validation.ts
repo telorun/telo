@@ -9,7 +9,8 @@
  * else, so a schema means the same thing wherever it is validated. Each is
  * `strict: false` with JSON Schema's formats and Telo's, every Telo keyword, and the
  * schema pattern seam (`schemaPattern`, `@telorun/sdk`) as its pattern language, with
- * Telo's code for `contains` and list-form `items` (`array-applicator-keywords.ts`). They
+ * Telo's code for `contains` and list-form `items` (`array-applicator-keywords.ts`) and
+ * every reference's target compiled ahead of it (`schema-reference-compile.ts`). They
  * differ only in what a validation reports and writes:
  *
  *  - `analysis` — every error, no default filled: static analysis, which also
@@ -53,6 +54,7 @@ import { MAX_VALUE_DEPTH, nestsPastValueDepth, type OwnValuePositions } from "./
 import { registeredDocument, SchemaNodeValidator } from "./schema-node-validator.js";
 import type { StandIns } from "./stand-in-findings.js";
 import { registerArrayApplicatorKeywords } from "./array-applicator-keywords.js";
+import { registerReferenceCompile } from "./schema-reference-compile.js";
 import { registerTeloKeywords } from "./value-type-keyword.js";
 import { valueTypeDefaultFiller } from "./value-type-defaults.js";
 import { schemaDefaults, type SchemaPart } from "./schema-defaults.js";
@@ -181,6 +183,7 @@ export function createAjv(
   // Every Telo keyword and format, `format: regex` as the pattern seam's verdict.
   registerTeloKeywords(instance, { assertLive: settings.assertLive });
   registerArrayApplicatorKeywords(instance);
+  registerReferenceCompile(instance, { assertLive: settings.assertLive });
   // This package's own constant, meta-validated once by its test rather than on
   // every instance.
   if (options.manifestRoot !== false) instance.addSchema(ManifestRootSchema, undefined, undefined, false);

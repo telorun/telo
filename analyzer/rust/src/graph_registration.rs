@@ -2,7 +2,8 @@
 //! registered, then the graph flattened. A PARTIAL twin of `../../nodejs/src/graph-registration.ts`:
 //! Node also runs the library migration stage between registration and flatten — here a graph
 //! never reaches analysis with one pending, since the hosts refuse an import reaching a library
-//! whose migration may apply (`library_migrations`). Node's flattened set holds the plane's own
+//! whose migration may apply (`library_migrations`) — and refuses the over-deep named shapes, which
+//! here the load does (`shape_schema_depth_refusal`). Node's flattened set holds the plane's own
 //! documents; here the plane borrows the graph's and the flattened set is a copy
 //! (`flatten_for_analyzer`). Like Node's, the registration carries the entry library's re-export
 //! duplicates (`reexport_selection`) and what its `!native-path` tags name, read off the graph. The graph-level half alone

@@ -13,11 +13,12 @@
 use std::collections::HashSet;
 
 use serde_json::Value;
-use telorun_sdk_core::manifest_path::{append_concrete_key, concrete_path_of, join_concrete_path, ConcretePathKey};
+use telorun_sdk_core::manifest_path::{append_concrete_key, concrete_path_of, ConcretePathKey};
 
 use crate::holder_members::{contract_declares_member, read_input_contract};
 use crate::ref_slot::is_json_pointer;
 use crate::schema_error_report::json_stringify;
+use crate::schema_reference::{count_walk_steps, PathId, SharedPaths};
 use crate::validate_resource_rules::{referenced_place, rule_pointer_reaches, KindSchemas, Place, Reach, RuleShapeLookup};
 
 pub const PASSES_CODE: &str = "X_TELO_REF_INVALID_PASSES";
@@ -89,21 +90,22 @@ pub struct PassesReading<'a, 's> {
     pub quote_kind: &'a dyn Fn(&str) -> String,
 }
 
-/// Where a schema node sits in the kind document: its path, and — once a named shape is
-/// entered — the shape and the path within it.
-#[derive(Debug, Clone)]
-struct Located {
-    at: String,
-    inside: Option<(String, String)>,
+/// A schema node to read: where it sits in the kind document, and its value level.
+#[derive(Clone, Copy)]
+struct Located<'s> {
+    place: Place<'s>,
+    /// The path of the annotation it may carry.
+    path: PathId,
+    /// Once a named shape is entered: where it was, the shape as written and the path within it.
+    inside: Option<(PathId, &'s str, PathId)>,
+    level: usize,
 }
 
-impl Located {
-    fn describe(&self) -> String {
-        match &self.inside {
-            Some((shape, path)) => format!("{}' (inside the named shape '{shape}' at '{path}')", self.at),
-            None => format!("{}'", self.at),
-        }
-    }
+/// One value level of a descent: the node typing it and the level it sits in.
+struct Level<'s> {
+    place: Place<'s>,
+    above: Option<usize>,
+    depth: usize,
 }
 
 /// Every refused `passes` entry of a kind's schema: a location that is malformed, climbs above
@@ -115,9 +117,14 @@ pub fn passes_problems<'s>(schema: &'s Value, name: &str, reading: &PassesReadin
     if !schema.is_object() {
         return Vec::new();
     }
-    let mut walk = PassesWalk { name, reading, problems: Vec::new(), seen: HashSet::new() };
-    let root = Place::root_of(schema, reading.module);
-    walk.visit(root, "schema", Located { at: "schema".into(), inside: None }, &[root]);
+    let mut walk = PassesWalk { name, reading, problems: Vec::new(), seen: HashSet::new(), paths: SharedPaths::default(), levels: Vec::new(), pending: Vec::new() };
+    let place = Place::root_of(schema, reading.module);
+    let path = walk.paths.extend(PathId::ROOT, "schema".into());
+    walk.levels.push(Level { place, above: None, depth: 0 });
+    walk.pending.push(Located { place, path, inside: None, level: 0 });
+    while let Some(located) = walk.pending.pop() {
+        walk.visit(located);
+    }
     walk.problems
 }
 
@@ -130,26 +137,39 @@ struct PassesWalk<'a, 'r, 's> {
     reading: &'a PassesReading<'r, 's>,
     problems: Vec<PassesProblem>,
     seen: HashSet<*const Value>,
+    paths: SharedPaths<ConcretePathKey>,
+    levels: Vec<Level<'s>>,
+    pending: Vec<Located<'s>>,
 }
 
 impl<'s> PassesWalk<'_, '_, 's> {
-    fn refuse(&mut self, annotation_path: &str, located: &Located, member: Option<&str>, value: &Value, reason: &str) {
-        let passes_path = append_concrete_key(&append_concrete_key(annotation_path, "x-telo-ref"), "passes");
+    fn text(&self, path: PathId) -> String {
+        concrete_path_of(&self.paths.segments(path))
+    }
+
+    fn describe(&self, located: &Located) -> String {
+        match located.inside {
+            Some((entered, shape, path)) => format!("{}' (inside the named shape '{shape}' at '{}')", self.text(entered), self.text(path)),
+            None => format!("{}'", self.text(located.path)),
+        }
+    }
+
+    fn refuse(&mut self, located: &Located, member: Option<&str>, value: &Value, reason: &str) {
+        let passes_path = append_concrete_key(&append_concrete_key(&self.text(located.path), "x-telo-ref"), "passes");
         let (quoted, path) = match member {
             None => (format!("passes: {}", json_stringify(Some(value))), passes_path),
             Some(member) => (format!("passes.{member}: {}", written_passes_location(value)), append_concrete_key(&passes_path, member)),
         };
         self.problems.push(PassesProblem {
             path,
-            message: format!("{}: x-telo-ref at '{} declares '{quoted}', but {reason}.", self.name, located.describe()),
+            message: format!("{}: x-telo-ref at '{} declares '{quoted}', but {reason}.", self.name, self.describe(located)),
         });
     }
 
-    fn judge(&mut self, annotation: &'s Value, annotation_path: &str, located: &Located, ancestors: &[Place<'s>]) {
+    fn judge(&mut self, annotation: &'s Value, located: &Located<'s>) {
         let Some(passes) = annotation.get("passes") else { return };
         let Some(entries) = passes.as_object() else {
             self.refuse(
-                annotation_path,
                 located,
                 None,
                 passes,
@@ -171,13 +191,12 @@ impl<'s> PassesWalk<'_, '_, 's> {
                 if let Some(contract) = closed {
                     if contract_declares_member(contract, member, reading.shapes) == Some(false) {
                         let reason = format!("{} takes a closed input contract declaring no member '{member}'", (reading.quote_kind)(kind));
-                        self.refuse(annotation_path, located, Some(member), value, &reason);
+                        self.refuse(located, Some(member), value, &reason);
                     }
                 }
             }
             let Some(location) = read_passes_location(value) else {
                 self.refuse(
-                    annotation_path,
                     located,
                     Some(member),
                     value,
@@ -188,28 +207,28 @@ impl<'s> PassesWalk<'_, '_, 's> {
             };
             match location {
                 PassesLocation::Relative { up, pointer } => {
-                    let depth = ancestors.len() - 1;
+                    let depth = self.levels[located.level].depth;
                     if up > depth {
                         let reason = format!(
                             "it climbs {} from the slot's value, which sits {} below the kind document, so it names nothing a resource holds",
                             levels(up),
                             levels(depth)
                         );
-                        self.refuse(annotation_path, located, Some(member), value, &reason);
+                        self.refuse(located, Some(member), value, &reason);
                         continue;
                     }
-                    let base = ancestors[depth - up];
+                    let base = (0..up).fold(located.level, |level, _| self.levels[level].above.expect("a level above"));
+                    let base = self.levels[base].place;
                     if rule_pointer_reaches(base, &pointer, Some(reading.kind_schemas), reading.shapes) == Reach::Absent {
                         let reason = format!(
                             "'{pointer}' names nothing the schema declares {} above the slot's value, so the call would pass nothing",
                             levels(up)
                         );
-                        self.refuse(annotation_path, located, Some(member), value, &reason);
+                        self.refuse(located, Some(member), value, &reason);
                     }
                 }
                 PassesLocation::Inputs { pointer } => match reading.input_type {
                     None => self.refuse(
-                        annotation_path,
                         located,
                         Some(member),
                         value,
@@ -220,7 +239,7 @@ impl<'s> PassesWalk<'_, '_, 's> {
                             .map(|contract| rule_pointer_reaches(contract, &pointer, None, reading.shapes));
                         if reached == Some(Reach::Absent) {
                             let reason = format!("this kind's 'inputType' declares nothing at '{pointer}', so the call would pass nothing");
-                            self.refuse(annotation_path, located, Some(member), value, &reason);
+                            self.refuse(located, Some(member), value, &reason);
                         }
                     }
                 },
@@ -228,71 +247,76 @@ impl<'s> PassesWalk<'_, '_, 's> {
         }
     }
 
-    fn visit(&mut self, place: Place<'s>, path: &str, located: Located, ancestors: &[Place<'s>]) {
+    fn visit(&mut self, located: Located<'s>) {
+        count_walk_steps(1);
+        let Located { place, path, inside, .. } = located;
         let node = place.node;
-        if !self.seen.insert(node as *const Value) {
+        if !self.seen.insert(node) {
             return;
         }
-        // The value level this node describes replaces its holder's last one: a reference or a
-        // union branch is the same value, a property or an item one level beneath it.
-        let mut here: Vec<Place<'s>> = ancestors[..ancestors.len() - 1].to_vec();
-        here.push(place);
         if let Some(annotation) = node.get("x-telo-ref").filter(|annotation| annotation.is_object()) {
-            self.judge(annotation, path, &located, &here);
+            self.judge(annotation, &located);
             return;
         }
-        let inner = |suffix: &str| -> Located {
-            match &located.inside {
-                Some((shape, within)) => Located { at: located.at.clone(), inside: Some((shape.clone(), join_concrete_path(within, suffix))) },
-                None => Located { at: join_concrete_path(path, suffix), inside: None },
-            }
-        };
+        // A reference or a union branch is the same value as the node holding it, a property or an
+        // item one level beneath it.
+        let mut next = Vec::new();
         if let Some(reference) = node.get("$ref").and_then(Value::as_str) {
-            if let Some(next) = referenced_place(reference, &place, self.reading.shapes) {
-                let entered = if reference.starts_with('#') {
-                    located.clone()
-                } else {
-                    Located { at: located.at.clone(), inside: Some((reference.to_string(), String::new())) }
-                };
-                let mut beside = here[..here.len() - 1].to_vec();
-                beside.push(next);
-                self.visit(next, path, entered, &beside);
+            if let Some(target) = referenced_place(reference, &place, self.reading.shapes) {
+                let entered = inside.map_or(path, |(entered, _, _)| entered);
+                let inside = if reference.starts_with('#') { inside } else { Some((entered, reference, PathId::ROOT)) };
+                next.push(Located { place: target, path, inside, level: self.beside(target, located.level) });
             }
         }
-        let mut children: Vec<(String, &'s Value)> = Vec::new();
         for group in ["properties", "patternProperties"] {
-            if let Some(members) = node.get(group).and_then(Value::as_object) {
-                children.extend(members.iter().map(|(key, child)| (concrete_path_of(&[group.into(), key.as_str().into()]), child)));
+            for (key, child) in node.get(group).and_then(Value::as_object).into_iter().flatten() {
+                next.extend(self.nested(&located, child, &[group.into(), key.as_str().into()], true));
             }
         }
         if let Some(additional) = node.get("additionalProperties") {
-            children.push(("additionalProperties".to_string(), additional));
+            next.extend(self.nested(&located, additional, &["additionalProperties".into()], true));
         }
         match node.get("items") {
             Some(Value::Array(items)) => {
-                children.extend(items.iter().enumerate().map(|(i, item)| (concrete_path_of(&["items".into(), ConcretePathKey::from(i)]), item)))
+                for (i, item) in items.iter().enumerate() {
+                    next.extend(self.nested(&located, item, &["items".into(), i.into()], true));
+                }
             }
-            Some(item) => children.push(("items".to_string(), item)),
+            Some(item) => next.extend(self.nested(&located, item, &["items".into()], true)),
             None => {}
         }
-        for (suffix, child) in children {
-            if child.is_object() {
-                let next = place.with(child);
-                let mut beneath = here.clone();
-                beneath.push(next);
-                self.visit(next, &join_concrete_path(path, &suffix), inner(&suffix), &beneath);
-            }
-        }
         for key in ["anyOf", "oneOf", "allOf"] {
-            let Some(branches) = node.get(key).and_then(Value::as_array) else { continue };
-            for (i, branch) in branches.iter().enumerate().filter(|(_, branch)| branch.is_object()) {
-                let suffix = concrete_path_of(&[key.into(), ConcretePathKey::from(i)]);
-                let next = place.with(branch);
-                let mut beside = here[..here.len() - 1].to_vec();
-                beside.push(next);
-                self.visit(next, &join_concrete_path(path, &suffix), inner(&suffix), &beside);
+            for (i, branch) in node.get(key).and_then(Value::as_array).into_iter().flatten().enumerate() {
+                next.extend(self.nested(&located, branch, &[key.into(), i.into()], false));
             }
         }
+        self.pending.extend(next.into_iter().rev());
+    }
+
+    /// The level of `place`, typing the same value as `level` does.
+    fn beside(&mut self, place: Place<'s>, level: usize) -> usize {
+        let Level { above, depth, .. } = self.levels[level];
+        self.levels.push(Level { place, above, depth });
+        self.levels.len() - 1
+    }
+
+    /// The schema `node` that `holder` holds at `keys`, typing a value one level beneath its own
+    /// where `beneath`.
+    fn nested(&mut self, holder: &Located<'s>, node: &'s Value, keys: &[ConcretePathKey], beneath: bool) -> Option<Located<'s>> {
+        if !node.is_object() {
+            return None;
+        }
+        let place = holder.place.with(node);
+        let mut further = |path: PathId| keys.iter().fold(path, |path, key| self.paths.extend(path, key.clone()));
+        let path = further(holder.path);
+        let inside = holder.inside.map(|(entered, shape, within)| (entered, shape, further(within)));
+        let level = if beneath {
+            self.levels.push(Level { place, above: Some(holder.level), depth: self.levels[holder.level].depth + 1 });
+            self.levels.len() - 1
+        } else {
+            self.beside(place, holder.level)
+        };
+        Some(Located { place, path, inside, level })
     }
 }
 

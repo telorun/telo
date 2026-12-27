@@ -1,0 +1,15 @@
+# The same shape in an imported library: refused where the library writes it, and the
+# application's load with it; what the application says of the shape is held back.
+kind: Telo.Application
+metadata: { name: DeepLibraryShapeApp, version: 1.0.0 }
+imports: { Lib: ./lib }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-holder?local_path=./rust#holder"]
+schema: { type: object, properties: { leaf: { $ref: "telo://Lib/Tree#/$defs/Leaf" } } }
+---
+kind: Self.Holder
+metadata: { name: holder }
+leaf: 5

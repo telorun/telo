@@ -1,0 +1,25 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "'metadata.name' must be the document's name written as text, such as 'orders'; this document's name is the number 5, so the document is not loaded.",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "metadata.name"
+      },
+      "range": {
+        "start": {
+          "line": 6,
+          "character": 18
+        },
+        "end": {
+          "line": 6,
+          "character": 19
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] telo.yaml: 'metadata.name' must be the document's name written as text, such as 'orders'; this document's name is the number 5, so the document is not loaded.\n  [SCHEMA_VIOLATION] 'metadata.name' must be the document's name written as text, such as 'orders'; this document's name is the number 5, so the document is not loaded."
+}

@@ -30,6 +30,13 @@ function entryPositions(holder: Record<string, unknown>, at: readonly string[]):
   return out;
 }
 
+/** The values validated on their own inside the schema a document of `kind`
+ *  holds at `position`: the `default:` of a module's input entry. */
+export function inputEntryOwnValues(kind: string, position: readonly string[]): OwnValuePositions {
+  if (kind !== "Telo.Application" && kind !== "Telo.Library") return [];
+  return position.length === 2 && (INPUT_BLOCKS as readonly string[]).includes(position[0]!) ? [["default"]] : [];
+}
+
 /** The input values a module document or an import declaration holds: each
  *  `variables:` / `secrets:` entry's `default:` of an Application or Library,
  *  and each value an import supplies — in an `imports:` entry's object form or

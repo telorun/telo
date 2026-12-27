@@ -1,0 +1,11 @@
+# A library's kind whose schema nests one level past the 100 a validation follows: refused
+# where it is written, and what the application's resource of the kind would draw — an
+# expression at a field the refused schema marked — held back.
+kind: Telo.Application
+metadata: { name: DeepKindApp, version: 1.0.0 }
+variables: { label: { type: string, env: PARCEL_LABEL, default: small } }
+imports: { Lib: ./lib }
+---
+kind: Lib.Parcel
+metadata: { name: parcel }
+label: !cel variables.label

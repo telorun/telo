@@ -266,6 +266,7 @@ import {
   withCanonicalRefSentinels,
   withCanonicalSignature,
 } from "./resolve-schema-type-refs.js";
+import { writtenShapeSchema } from "./derived-shape.js";
 import { configuredNamedShapes, libraryNamedShapes, namedShapesAmong, shapeSchemaWithCanonicalKinds, viewShapeLookup } from "./configured-named-shapes.js";
 import { foldedNamedShapes } from "./named-shape-extends.js";
 import { isGeneratedDeclaration } from "./generated-name.js";
@@ -442,6 +443,7 @@ import { importInputsJoinSchema } from "./import-inputs.js";
 import { validateKindDocumentMetadata, validateModuleDocumentMetadata } from "./validate-module-metadata.js";
 import { validateRequires } from "./validate-requires.js";
 import {
+  filesOfModule,
   filesOfUnreadableModules,
   gateRefusals,
   loadedLibraryModuleDocuments,
@@ -11098,7 +11100,7 @@ export class StaticAnalyzer {
         }) ?? declarations[0];
       return declared
         ? resolveTypeFieldToSchema(
-            { schema: (declared as Record<string, any>).schema, extends: (declared as Record<string, any>).extends },
+            { schema: writtenShapeSchema((declared as Record<string, any>).schema), extends: (declared as Record<string, any>).extends },
             requests,
             declared as Record<string, any>,
           )
@@ -11973,6 +11975,7 @@ export class StaticAnalyzer {
       valueSchemaHost: valueSchemaHostOf(analyzerContractScope(defs, aliases, moduleScopes, requests, judgeWithoutShapes)),
       types: requests,
       libraryModules: new Set((setup.options?.moduleDocuments ?? []).map((library) => library.module)),
+      moduleFiles: (module: string | undefined) => filesOfModule(setup.manifests, module),
     };
     let identifierPassReported = false;
     const out = new Map<ConditionedDeclaration, OwnVerdict>();
@@ -12198,6 +12201,7 @@ export class StaticAnalyzer {
       },
       // A forward view is the consumer's entry as resolved, never as written.
       libraryModules: new Set((setup.options?.moduleDocuments ?? []).map((library) => library.module)),
+      moduleFiles: (module: string | undefined) => filesOfModule(setup.manifests, module),
       rawOf: (m) => (m === group[0] && !setup.views.has(site.declaration) ? normalized.raw : undefined),
       creation: (m) => creation(m),
       groupOf: (m) => (m === group[0] ? group : undefined),
@@ -13063,7 +13067,7 @@ export class StaticAnalyzer {
       const shapes = set.flatMap((m) => {
         const shape = namedShapeOf(m);
         if (!shape) return [];
-        const written = shapeSchemaWithCanonicalKinds(m.schema as Record<string, any>, shape.scope);
+        const written = shapeSchemaWithCanonicalKinds(writtenShapeSchema(m.schema) as Record<string, any>, shape.scope);
         const schema = canonical
           ? canonicalShapeSchema(written, shape.ownModule, shape.scope)
           : written;
@@ -14146,6 +14150,7 @@ export class StaticAnalyzer {
         );
       },
       scopedImportNamed,
+      moduleFiles: (module) => filesOfModule(manifests, module),
       libraryModules: new Set((options?.moduleDocuments ?? []).map((library) => library.module)),
       rawOf: () => undefined,
       groupOf: () => undefined,

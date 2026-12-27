@@ -49,12 +49,13 @@
 
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::rc::Rc;
 
 use serde_json::Value;
-use telo_templating::{is_tagged_sentinel, SPLICE_KEY};
+use telo_templating::{expansion_tag_of, is_tagged_sentinel, SPLICE_KEY};
 
 use crate::analysis_families::in_family;
-use crate::configured_named_shapes::{configured_named_shapes, configured_shape_declaration, library_named_shapes, ConfiguredShapeScope, LibraryNamedShapes};
+use crate::configured_named_shapes::{configured_named_shapes, configured_shape_declaration, declares_named_shape, library_named_shapes, shape_schema_past_depth, ConfiguredShapeScope, LibraryNamedShapes};
 use telorun_sdk_core::canonical_type_schema_id;
 use crate::named_shape_extends::NamedShapeDeclaration;
 use crate::forwarded_declaration::{is_forwarded_declaration, is_re_exported_copy};
@@ -94,7 +95,7 @@ use crate::finding_order::FindingOrder;
 use crate::finishing_pipeline::finish_findings;
 use crate::graph_registration::register_loaded_graph;
 use crate::loaded_types::LoadedGraph;
-use crate::placement::{OriginIndex, Placement, PlacementWorld, ScopeMemberIndex};
+use crate::placement::{CarriedCover, FindingPlace, OriginIndex, Placement, PlacementWorld, ScopeMemberIndex, WrittenInside};
 use crate::assemble_analyzed_set::{assemble_analyzed_set, register_named_shape_schemas, AnalyzedDeclaration, AnalyzedSet, NamedShapeRegistration};
 use crate::definition_reference_reach::{DefinitionReferenceReach, ReachUnread};
 use crate::scoped_import_index::{scoped_import_index, ScopedImportIndex, ScopedImportReading};
@@ -109,18 +110,21 @@ use crate::validate_ref_slots::validate_ref_slot_declarations;
 use crate::validate_scoped_kind_documents::{validate_library_scoped_kind_documents, validate_scoped_kind_members, KindDocumentKind};
 use crate::schema_in_place_cycle_findings::module_input_cycle_diagnostics;
 use crate::requires_gate::{
-    files_of_unreadable_modules, hold_undecided, requires_gate_input, unreadable_module_refusals, UndecidedHold,
+    files_of_module, files_of_unreadable_modules, module_read_through_refusal, hold_undecided, requires_gate_input, unreadable_module_refusals, UndecidedHold,
 };
-use crate::system_kinds::is_module_document;
+use crate::system_kinds::{is_kind_document_or_import, is_module_document};
 use crate::reaching_import::{import_anchored_diagnostic, import_reach, ImportReach};
 use crate::definition_schema_store::{StoreValidation, ValueDefaults};
 use crate::manifest_schemas::expanded_document;
 use crate::normalize_inline_resources::value_at;
 use crate::plain_literal_decoding::substitute_decoded_cel_fields;
 use crate::schema_error_report::SchemaIssue;
+use crate::schema_validation::SCHEMA_NESTING_EXCEEDED;
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource, WrittenAt};
 use crate::untagged_interpolation::validate_untagged_interpolation;
 use crate::validate_host_path_defaults::validate_library_host_path_defaults;
+use crate::value_depth::{held_values, landing_options};
+use crate::document_schema_depth_refusal::written_documents;
 use crate::validate_identifier_names::validate_identifier_names;
 use crate::validate_references::duplicate_name_diagnostics;
 use crate::validate_reference_forms::validate_reference_forms;
@@ -247,8 +251,14 @@ fn registered_analysis(
     diagnostics.extend(validate_include_placement(documents));
     diagnostics.extend(in_family("moduleDocuments", library_block_diagnostics(documents)));
     diagnostics.extend(in_family("moduleDocuments", application_reexport_diagnostics(documents)));
-    let refusals = unreadable_module_refusals(unreadable_files);
     let members = analyzed.as_ref().map(AnalyzedSet::scope_members);
+    let gated = unreadable_module_refusals(unreadable_files);
+    let deep_shapes = deep_shape_reports(documents, registration, analyzed.as_ref(), members.as_ref().map(|members| members as &dyn ScopeMemberIndex));
+    let refusals = |d: &AnalysisDiagnostic, file: Option<&str>| {
+        let mut found = gated(d, file).unwrap_or_default();
+        found.extend(deep_shapes.iter().find(|report| report.is(d)).map(|report| Rc::clone(&report.refusal)));
+        (!found.is_empty()).then_some(found)
+    };
     let origins = analyzed.as_ref().map(AnalyzedSet::origins);
     let placement = Placement::new(PlacementWorld {
         scope_members: members.as_ref().map(|members| members as &dyn ScopeMemberIndex),
@@ -260,7 +270,10 @@ fn registered_analysis(
     let mut placed = placement.place(diagnostics);
     placed.extend(placement.as_written(duplicates));
     let (outside, held) = outside_expansions(placed, documents);
-    let (placed, undecided) = hold_undecided(outside, documents, undecided);
+    let (mut placed, undecided) = hold_undecided(outside, documents, undecided);
+    if let Some(cover) = analyzed.is_none().then(|| written_deep_shape_cover(documents, registration)).flatten() {
+        placed.retain(|finding| !(cover.covers)(&finding.diagnostic, &finding.provenance));
+    }
     Analysis {
         diagnostics: order.sort(finish_findings(placed)),
         undecided: undecided
@@ -269,6 +282,86 @@ fn registered_analysis(
             .collect(),
         held_re_reports: held.into_iter().map(|finding| finding.diagnostic).filter(is_re_report).collect(),
     }
+}
+
+/// The report of a named shape declared inside another declaration whose schema nests past the depth a
+/// validation follows — its own validation's, where placement leaves it in its holder — and the
+/// refusal it is: every other finding of its module was read through the empty schema.
+struct DeepShapeReport {
+    at: WrittenInside,
+    refusal: Rc<CarriedCover>,
+}
+
+impl DeepShapeReport {
+    fn is(&self, d: &AnalysisDiagnostic) -> bool {
+        d.code.as_deref() == Some(SCHEMA_NESTING_EXCEEDED)
+            && d.data.as_ref().is_some_and(|data| {
+                data.resource.as_ref() == Some(&self.at.resource)
+                    && data.file_path == self.at.file_path
+                    && data.path.as_deref().unwrap_or_default() == self.at.path
+            })
+    }
+}
+
+fn deep_shape_reports(
+    documents: &[SourcedDocument],
+    registration: &DefinitionRegistration,
+    analyzed: Option<&AnalyzedSet>,
+    members: Option<&dyn ScopeMemberIndex>,
+) -> Vec<DeepShapeReport> {
+    let declarations = analyzed.map(AnalyzedSet::declarations).unwrap_or_default();
+    declarations
+        .into_iter()
+        .filter(|declaration| {
+            declaration.manifest.get("schema").is_some_and(shape_schema_past_depth)
+                && named_shape_of(declaration.manifest, declaration.module, registration)
+        })
+        .filter_map(|AnalyzedDeclaration { manifest, module, source }| {
+            let resource = DiagnosticResource { kind: kind_of(manifest)?.to_string(), name: name_of(manifest)?.to_string() };
+            let place = FindingPlace { resource: Some(&resource), file_path: source, path: None };
+            let inside = members.and_then(|members| members.member_place(&place));
+            Some(DeepShapeReport {
+                at: inside.unwrap_or(WrittenInside { file_path: source.map(str::to_string), path: String::new(), resource }),
+                refusal: Rc::new(module_read_through_refusal(files_of_module(documents, module))),
+            })
+        })
+        .collect()
+}
+
+/// The refusal a [`DeepShapeReport`] is, for an entry module whose analyzed set is not assembled (it
+/// writes a choice or a repeat, 3e-19), read off its `documents` as written: some option of them
+/// declares such a shape. The report itself is not made. A template body is left out, since Node's
+/// report of an entry is no such refusal. A mapping of a type kind counts whether or not a slot holds
+/// it: what Node reports beside such data is left unsaid.
+fn written_deep_shape_cover(documents: &[SourcedDocument], registration: &DefinitionRegistration) -> Option<CarriedCover> {
+    let scope = ConfiguredShapeScope {
+        defs: &registration.registry,
+        aliases: &registration.aliases,
+        aliases_by_module: &registration.aliases_by_module,
+        root_modules: &registration.root_modules,
+    };
+    let holds_deep_shape = |document: &Value, module: Option<&str>| {
+        let mut pending = vec![document];
+        while let Some(value) = pending.pop() {
+            if expansion_tag_of(value).is_some() {
+                landing_options(value, &mut |_, option| pending.push(option));
+                continue;
+            }
+            if value.get("schema").is_some_and(shape_schema_past_depth) && declares_named_shape(value, module, &scope) {
+                return true;
+            }
+            held_values(value, &mut |_, held| pending.push(held));
+        }
+        false
+    };
+    let holder = documents.iter().find(|document| {
+        written_documents(document.manifest).is_ok_and(|written| {
+            written.iter().any(|each| {
+                !is_kind_document_or_import(each.value) && !is_module_document(each.kind) && holds_deep_shape(each.value, document.module)
+            })
+        })
+    })?;
+    Some(module_read_through_refusal(files_of_module(documents, holder.module)))
 }
 
 /// A named `Telo.Type` declaration, `m` declared in `module`: a document with a name and a schema
@@ -729,11 +822,15 @@ fn named_shape_registrations<'a>(graph: &LoadedGraph, registration: &DefinitionR
         })
         .collect();
     let libraries = library_named_shapes(graph, &scope);
-    let mut folded = configured_named_shapes(&declared.iter().map(|(_, configured)| configured.clone()).collect::<Vec<_>>(), &libraries.shapes);
+    let mut folded = configured_named_shapes(declared.iter().map(|(_, configured)| configured), &libraries.shapes);
+    let mut fold = |shape: &NamedShapeDeclaration| folded.get(&shape.module, &shape.name).expect("a declared shape");
+    let schemas: Vec<Value> = declared.iter().map(|(_, configured)| fold(configured)).collect();
+    let library_schemas: Vec<Value> = libraries.shapes.iter().map(fold).collect();
     let mut out: Vec<NamedShapeRegistration> = declared
         .into_iter()
-        .map(|(declaration, configured)| NamedShapeRegistration {
-            schema: folded.get(&configured.module, &configured.name).unwrap_or(configured.schema),
+        .zip(schemas)
+        .map(|((declaration, configured), schema)| NamedShapeRegistration {
+            schema,
             module: configured.module,
             name: configured.name,
             declared: Some((declaration.manifest, declaration.source)),
@@ -746,8 +843,7 @@ fn named_shape_registrations<'a>(graph: &LoadedGraph, registration: &DefinitionR
         let id = canonical_type_schema_id(&library.module, &library.name);
         !expansion_ids.contains(&id) && !choice_identity_modules.contains(&library.module)
     };
-    for library in libraries.into_iter().filter(read) {
-        let schema = folded.get(&library.module, &library.name).unwrap_or(library.schema);
+    for (library, schema) in libraries.into_iter().zip(library_schemas).filter(|(library, _)| read(library)) {
         out.push(NamedShapeRegistration { module: library.module, name: library.name, schema, declared: None });
     }
     out

@@ -8,6 +8,9 @@
 
 use telo_templating::{document_to_json, expansion_tag_misuse, JsonRefusal, LinePos, TagRefusal, YamlError};
 
+use crate::document_kind_refusal::document_kind_refusals;
+use crate::document_name_refusal::document_name_refusals;
+use crate::document_schema_depth_refusal::document_schema_depth_refusals;
 use crate::loaded_types::{LoadedFile, ParseError, ParseErrorOrigin};
 use crate::loader_expansion_refusals::loader_expansion_refusals;
 use crate::migrations::migrate_manifests;
@@ -133,6 +136,9 @@ pub fn parse_loaded_file(source: &str, requested_url: &str, text: &str) -> Loade
             }
         }
     }
+    parse_errors.extend(document_kind_refusals(&mut manifests, &positions));
+    parse_errors.extend(document_name_refusals(&mut manifests, &positions));
+    parse_errors.extend(document_schema_depth_refusals(&mut manifests, &positions));
     for (document_index, document) in stream.documents.iter().enumerate() {
         for misuse in expansion_tag_misuse(document) {
             parse_errors.push(ParseError {

@@ -1,17 +1,21 @@
 //! The declared-slot view of a kind's reach: every reference pattern its schema declares with
 //! every slot any branch holds there, and the scope slots placed off a top-level property.
 //! Mirrors `../../nodejs/src/declared-reach.ts`, each entry at a pattern read as the kinds its
-//! slot declares — the one part of a reference entry the reach here records.
+//! slot declares — the one part of a reference entry the reach here records. The reaches a chain of
+//! named shapes leads to are expanded on the heap, their patterns sharing one table.
 
 use std::collections::HashSet;
+use std::rc::Rc;
 
 use indexmap::IndexMap;
 use serde_json::Value;
+use telorun_sdk_core::manifest_path::append_concrete_key;
 
 use crate::reference_reach::{
-    expansions_at, holds_items, join_key, pattern_text, reach_of_schema, PatternSegment, SchemaFromResolver, SchemaReach,
-    ShapeResolver,
+    expansions_at, holds_items, pattern_text, reach_of_schema, Expansion, PatternSegment, ReachIdentity,
+    SchemaFromResolver, SchemaReach, ShapeResolver,
 };
+use crate::schema_reference::{PathId, SharedPaths};
 
 /// A reference pattern a kind's schema declares, with every slot any branch declares there.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,62 +57,84 @@ pub fn declared_reach<'a>(
     schema_from: Option<&SchemaFromResolver<'a>>,
     shapes: Option<&ShapeResolver<'a>>,
 ) -> DeclaredReach {
-    struct Collect<'c, 'a> {
-        references: IndexMap<Vec<PatternSegment>, DeclaredReference>,
-        stops: Vec<DeclaredStop>,
-        /// The reaches being expanded, by (document, node).
-        expanding: HashSet<(*const Value, *const Value)>,
-        schema_from: Option<&'c SchemaFromResolver<'a>>,
-        shapes: Option<&'c ShapeResolver<'a>>,
-    }
-    impl<'a> Collect<'_, 'a> {
-        fn collect(&mut self, reach: &SchemaReach<'a>, base: &[PatternSegment], anchored: bool) {
-            let identity = (reach.document as *const Value, reach.node as *const Value);
-            self.expanding.insert(identity);
-            for at in &reach.paths {
-                if at.refs.is_empty() {
-                    continue;
-                }
-                let field_keys: Vec<PatternSegment> = base.iter().chain(&at.pattern).cloned().collect();
-                let declared = self.references.entry(field_keys.clone()).or_insert_with(|| DeclaredReference {
-                    path: pattern_text(&field_keys),
-                    is_array: holds_items(&field_keys),
-                    field_keys: field_keys.clone(),
-                    kinds: Vec::new(),
-                    entries: Vec::new(),
-                });
-                for entry in &at.refs {
-                    declared.entries.push(entry.kinds.clone());
-                    for kind in &entry.kinds {
-                        if !declared.kinds.contains(kind) {
-                            declared.kinds.push(kind.clone());
+    let mut patterns: SharedPaths<PatternSegment> = SharedPaths::default();
+    let mut references: IndexMap<PathId, DeclaredReference> = IndexMap::new();
+    let mut stops: Vec<DeclaredStop> = Vec::new();
+    let mut expanding: HashSet<ReachIdentity> = HashSet::new();
+    let mut pending = vec![Task::Reach { reach: reach_of_schema(schema), base: PathId::ROOT, anchored: false }];
+    while let Some(task) = pending.pop() {
+        match task {
+            Task::Reach { reach, base, anchored } => {
+                expanding.insert(reach.identity());
+                pending.push(Task::Leave(reach.identity()));
+                let at = patterns.graft(base, &reach.patterns);
+                for path in reach.paths.iter().filter(|path| !path.refs.is_empty()) {
+                    let pattern = at[path.pattern.index()];
+                    let declared = references.entry(pattern).or_insert_with(|| {
+                        let field_keys = patterns.segments(pattern);
+                        DeclaredReference {
+                            path: pattern_text(&field_keys),
+                            is_array: holds_items(&field_keys),
+                            field_keys,
+                            kinds: Vec::new(),
+                            entries: Vec::new(),
+                        }
+                    });
+                    for entry in &path.refs {
+                        declared.entries.push(entry.kinds.clone());
+                        for kind in &entry.kinds {
+                            if !declared.kinds.contains(kind) {
+                                declared.kinds.push(kind.clone());
+                            }
                         }
                     }
                 }
+                let count = reach.stops.len();
+                let within = Rc::new(Within { reach, at, anchored });
+                pending.extend((0..count).rev().map(|index| Task::Stop { within: within.clone(), index }));
             }
-            for stop in &reach.stops {
-                let path: Vec<PatternSegment> = base.iter().chain(&stop.pattern).cloned().collect();
+            Task::Stop { within, index } => {
+                let stop = &within.reach.stops[index];
+                let base = within.at[stop.pattern.index()];
                 if !stop.scopes.is_empty() || !stop.schema_from.is_empty() {
-                    self.stops.push(DeclaredStop {
-                        path: pattern_text(&path),
+                    stops.push(DeclaredStop {
+                        path: pattern_text(&patterns.segments(base)),
                         scopes: stop.scopes.clone(),
                         schema_from: stop.schema_from.clone(),
-                        via_anchor: anchored,
+                        via_anchor: within.anchored,
                     });
                 }
-                for next in expansions_at(stop, reach, self.schema_from, self.shapes) {
-                    let key = (next.reach.document as *const Value, next.reach.node as *const Value);
-                    if !self.expanding.contains(&key) {
-                        self.collect(&next.reach, &path, anchored || next.anchor);
-                    }
+                let expansions = expansions_at(stop, &within.reach, schema_from, shapes);
+                pending.extend(expansions.into_iter().rev().map(|expansion| Task::Expand { expansion, base, anchored: within.anchored }));
+            }
+            Task::Expand { expansion, base, anchored } => {
+                if !expanding.contains(&expansion.identity()) {
+                    pending.push(Task::Reach { reach: expansion.reach(), base, anchored: anchored || expansion.anchor });
                 }
             }
-            self.expanding.remove(&identity);
+            Task::Leave(reach) => {
+                expanding.remove(&reach);
+            }
         }
     }
-    let mut collect = Collect { references: IndexMap::new(), stops: Vec::new(), expanding: HashSet::new(), schema_from, shapes };
-    collect.collect(&reach_of_schema(schema), &[], false);
-    DeclaredReach { references: collect.references.into_values().collect(), stops: collect.stops }
+    DeclaredReach { references: references.into_values().collect(), stops }
+}
+
+/// A reach being expanded: where each of its patterns stands beneath the resource root, and whether
+/// a schema-from anchor led to it.
+struct Within<'a> {
+    reach: SchemaReach<'a>,
+    at: Vec<PathId>,
+    anchored: bool,
+}
+
+/// What is left of the expansion, the next last.
+enum Task<'a> {
+    Reach { reach: SchemaReach<'a>, base: PathId, anchored: bool },
+    Stop { within: Rc<Within<'a>>, index: usize },
+    Expand { expansion: Expansion<'a>, base: PathId, anchored: bool },
+    /// The expansion of a reach is over.
+    Leave(ReachIdentity),
 }
 
 /// An `x-telo-scope` annotation a kind's schema writes where no scope can be stood up: anywhere
@@ -127,7 +153,7 @@ pub struct MisplacedScope {
 /// node the root's reach never gets to has no one concrete site to stand a scope up from.
 pub fn misplaced_scope_slots(schema: &Value) -> Vec<MisplacedScope> {
     let reach = reach_of_schema(schema);
-    let recurses_to_root = reach.paths.iter().any(|at| at.recurse.iter().any(Vec::is_empty));
+    let recurses_to_root = reach.paths.iter().any(|at| at.recurse.contains(&PathId::ROOT));
     let mut legal: HashSet<*const Value> = HashSet::new();
     let mut out: Vec<MisplacedScope> = Vec::new();
     let mut reported: HashSet<String> = HashSet::new();
@@ -137,14 +163,15 @@ pub fn misplaced_scope_slots(schema: &Value) -> Vec<MisplacedScope> {
         }
     };
     for scope in &reach.scope_nodes {
-        let text = pattern_text(&scope.path);
-        let reason = if scope.path.is_empty() {
+        let path = reach.patterns.segments(scope.path);
+        let text = pattern_text(&path);
+        let reason = if path.is_empty() {
             Some("it is the resource root itself".to_string())
-        } else if scope.path.contains(&PatternSegment::MapValues) {
+        } else if path.contains(&PatternSegment::MapValues) {
             Some(format!("it applies to the values of an open-keyed map ('{text}')"))
-        } else if holds_items(&scope.path) {
+        } else if holds_items(&path) {
             Some(format!("it applies to the items of an array ('{text}')"))
-        } else if scope.path.len() > 1 {
+        } else if path.len() > 1 {
             Some(format!("it is nested under an object ('{text}')"))
         } else if recurses_to_root {
             Some("the schema refers back to its own root, so it recurs below the top level".to_string())
@@ -177,7 +204,7 @@ pub fn misplaced_scope_slots(schema: &Value) -> Vec<MisplacedScope> {
                 }
                 for (key, child) in node {
                     if key != "x-telo-scope" {
-                        scan(child, &join_key(at, key), legal, out, report);
+                        scan(child, &append_concrete_key(at, key), legal, out, report);
                     }
                 }
             }
@@ -212,5 +239,20 @@ mod tests {
             [("target", false, &["A.One".to_string(), "A.Two".to_string()][..]), ("list[]", true, &["A.One".to_string(), "A.Three".to_string()][..])]
         );
         assert_eq!(reach.stops, [DeclaredStop { path: "with".to_string(), scopes: vec![json!("/steps")], schema_from: Vec::new(), via_anchor: false }]);
+    }
+
+    #[test]
+    fn a_pattern_and_a_place_in_the_schema_quote_a_key_a_path_would_read_otherwise() {
+        let slot = json!({ "x-telo-ref": { "kind": "Acme.Store" } });
+        let schema = json!({ "properties": {
+            "a": { "properties": { "x.y": slot, "[z": { "type": "array", "items": slot }, "": { "additionalProperties": slot } } },
+            "": slot
+        } });
+        let reach = declared_reach(&schema, None, None);
+        let paths: Vec<&str> = reach.references.iter().map(|reference| reference.path.as_str()).collect();
+        assert_eq!(paths, [r#"a["x.y"]"#, r#"a["[z"][]"#, r#"a[""].{}"#, r#"[""]"#]);
+        let unreached = json!({ "$defs": { "x.y": { "": { "x-telo-scope": "/a" }, "[z": { "x-telo-scope": "/a" } } } });
+        let locations: Vec<String> = misplaced_scope_slots(&unreached).into_iter().map(|scope| scope.location).collect();
+        assert_eq!(locations, [r#"$defs["x.y"][""]"#, r#"$defs["x.y"]["[z"]"#]);
     }
 }

@@ -1,0 +1,21 @@
+units:
+  analyzer: Fixed
+body: >-
+  A schema nested past 100 levels is refused where it is written, and a chain of
+  references no longer fails with a false `SCHEMA_COMPILE_ERROR`.
+
+  - `SCHEMA_NESTING_EXCEEDED` is reported when the file is read, once for each schema
+  that nests too deep, at that schema.
+
+  - A chain or ring of references no longer makes a schema fail to compile with
+  `SCHEMA_COMPILE_ERROR` because of its length.
+
+  - Findings of an application importing a module that did not load as written are held
+  back until that module is fixed.
+
+  - Named shapes extending each other in a cycle read alike whichever is read first.
+
+  - The Rust `telo check` no longer aborts on a long chain of references.
+
+  - The Rust `telo check` refuses a document whose `kind` or `metadata.name` is not
+  text.

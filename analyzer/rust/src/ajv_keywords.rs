@@ -118,13 +118,7 @@ pub(crate) fn js_of(value: &JsonValue) -> JsValue {
         JsonValue::Number(n) => JsValue::number(*n),
         JsonValue::String(s) => JsValue::string(s),
         JsonValue::Array(items) => JsValue::Array(items.iter().map(|item| js_of(item)).collect()),
-        JsonValue::Object(map) => {
-            let mut out = JsObject::new();
-            for (key, item) in map.iter() {
-                out.insert(key, js_of(item));
-            }
-            JsValue::Object(out)
-        }
+        JsonValue::Object(map) => JsValue::Object(JsObject::of_distinct(map.iter().map(|(key, item)| (key, js_of(item))))),
     }
 }
 

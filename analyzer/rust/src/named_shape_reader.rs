@@ -33,12 +33,12 @@ use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
 
 use telorun_sdk_core::{canonical_type_schema_id, parse_canonical_type_schema_id};
-use crate::configured_named_shapes::{configured_named_shapes, LibraryNamedShapes};
+use crate::configured_named_shapes::LibraryNamedShapes;
 use crate::assemble_analyzed_set::HolderUnread;
 use crate::definition_registry::DefinitionRegistry;
 use crate::kind_declaration::Synthesized;
-use crate::named_shape_extends::{FoldedNamedShapeReads, NamedShapeDeclaration};
-use crate::schema_reference::schema_reference_parts;
+use crate::named_shape_extends::{FoldedNamedShapeReads, FoldedNamedShapes, NamedShapeDeclaration, ShapeIndex};
+use crate::schema_reference::{count_walk_steps, schema_reference_parts};
 
 /// One content a shape takes: canonical in its module, its `extends` parents folded.
 #[derive(Debug, Clone)]
@@ -88,7 +88,8 @@ pub struct NamedShapeReader<'r, 'g, 'd> {
     unread: Option<Unread>,
     defs: &'r DefinitionRegistry<'d>,
     by_id: IndexMap<String, Vec<NamedShapeDeclarationAt<'g>>>,
-    library_ids: IndexSet<String>,
+    /// Where each id an imported library declares first stands among `libraries`.
+    library_ids: IndexMap<String, usize>,
     /// The imported libraries' own shapes, canonical in the modules declaring them.
     libraries: Vec<NamedShapeDeclaration>,
     /// The shapes each shape's fold reads.
@@ -112,52 +113,53 @@ impl<'r, 'g, 'd> NamedShapeReader<'r, 'g, 'd> {
             let id = canonical_type_schema_id(&declaration.configured.module, &declaration.configured.name);
             by_id.entry(id).or_default().push(declaration);
         }
-        let library_ids: IndexSet<String> =
-            libraries.iter().map(|library| canonical_type_schema_id(&library.module, &library.name)).collect();
-        let unread_id = |id: &String| {
-            let expansion = written_expansions.contains(id)
-                || parse_canonical_type_schema_id(id).is_some_and(|(module, _)| choice_identity_modules.contains(module));
-            expansion.then_some(Unread::LibraryExpansion)
-        };
-        let mut reader = NamedShapeReader {
+        let mut library_ids: IndexMap<String, usize> = IndexMap::new();
+        for (at, library) in libraries.iter().enumerate() {
+            library_ids.entry(canonical_type_schema_id(&library.module, &library.name)).or_insert(at);
+        }
+        let reader = NamedShapeReader {
             unread: None,
             defs,
             by_id,
             library_ids,
-            libraries: Vec::new(),
-            reads: FoldedNamedShapeReads::new([]),
+            libraries,
+            reads: FoldedNamedShapeReads::default(),
             classes: IndexMap::new(),
             unread_ids: IndexMap::new(),
-            choice_identity_modules: choice_identity_modules.clone(),
+            choice_identity_modules,
             holder_reach: IndexMap::new(),
         };
-        let configured: Vec<NamedShapeDeclaration> =
-            reader.by_id.values().flatten().map(|declaration| declaration.configured.clone()).collect();
-        let reads = FoldedNamedShapeReads::new(configured.iter().chain(&libraries).cloned());
+        let libraries = ShapeIndex::new(&reader.libraries);
+        let index = ShapeIndex::beside(reader.by_id.values().flatten().map(|declaration| &declaration.configured), &libraries);
+        let reads = FoldedNamedShapeReads::over(&index);
+        let expansions = reads.reading(|id| {
+            let module = || parse_canonical_type_schema_id(id).map(|(module, _)| module);
+            written_expansions.contains(id) || module().is_some_and(|module| reader.choice_identity_modules.contains(module))
+        });
+        let contested = reads.reading(|id| index.names_a_contested_parent(id));
+        let mut every = FoldedNamedShapes::over(index);
+        let (mut unread_ids, mut classes) = (IndexMap::new(), IndexMap::new());
         for id in reader.declared_ids() {
-            let mut classes = Vec::new();
+            let mut held = Vec::new();
             if let Some((module, name)) = parse_canonical_type_schema_id(&id).filter(|_| reader.is_shape_id(&id)) {
-                if let Some(why) = reads.reads(module, name).iter().find_map(unread_id) {
-                    reader.unread_ids.insert(id.clone(), why);
-                    reader.classes.insert(id, classes);
-                    continue;
-                }
-                // Folded over the declarations of the shapes its fold reads, the libraries' beside.
-                let relevant: Vec<NamedShapeDeclaration> = reads
-                    .reads(module, name)
-                    .iter()
-                    .flat_map(|each| reader.declarations_of(each))
-                    .map(|declaration| declaration.configured.clone())
-                    .collect();
-                if let Some(schema) = configured_named_shapes(&relevant, &libraries).get(module, name) {
-                    classes.push(ShapeClass { id: id.clone(), index: 0, schema });
+                if expansions.contains(&id) {
+                    unread_ids.insert(id.clone(), Unread::LibraryExpansion);
+                } else {
+                    // Folded over the declarations of the shapes its fold reads, the libraries'
+                    // beside, which differs from every shape's only where a name is contested.
+                    let schema = if contested.contains(&id) {
+                        let relevant = reads.reads(module, name);
+                        let relevant = relevant.iter().flat_map(|each| reader.declarations_of(each)).map(|declaration| &declaration.configured);
+                        FoldedNamedShapes::over(ShapeIndex::beside(relevant, &libraries)).get(module, name)
+                    } else {
+                        every.get(module, name)
+                    };
+                    held.extend(schema.map(|schema| ShapeClass { id: id.clone(), index: 0, schema }));
                 }
             }
-            reader.classes.insert(id, classes);
+            classes.insert(id, held);
         }
-        reader.libraries = libraries;
-        reader.reads = reads;
-        reader
+        NamedShapeReader { reads, classes, unread_ids, ..reader }
     }
 
     /// A reader of an analysis whose entry module writes a choice or a repeat: nothing is read.
@@ -166,9 +168,9 @@ impl<'r, 'g, 'd> NamedShapeReader<'r, 'g, 'd> {
             unread: Some(why),
             defs,
             by_id: IndexMap::new(),
-            library_ids: IndexSet::new(),
+            library_ids: IndexMap::new(),
             libraries: Vec::new(),
-            reads: FoldedNamedShapeReads::new([]),
+            reads: FoldedNamedShapeReads::default(),
             classes: IndexMap::new(),
             unread_ids: IndexMap::new(),
             choice_identity_modules: IndexSet::new(),
@@ -196,7 +198,7 @@ impl<'r, 'g, 'd> NamedShapeReader<'r, 'g, 'd> {
     /// Every named-shape id some declaration or library declares.
     pub fn declared_ids(&self) -> Vec<String> {
         let mut out: IndexSet<String> = self.by_id.keys().cloned().collect();
-        out.extend(self.library_ids.iter().cloned());
+        out.extend(self.library_ids.keys().cloned());
         out.into_iter().collect()
     }
 
@@ -234,7 +236,7 @@ impl<'r, 'g, 'd> NamedShapeReader<'r, 'g, 'd> {
 
     /// What the declaration of `id` writes as its own `schema:`, canonical in its module.
     pub fn written_schema_of(&self, id: &str) -> Option<&Value> {
-        let library = || self.libraries.iter().find(|each| canonical_type_schema_id(&each.module, &each.name) == id);
+        let library = || self.library_ids.get(id).map(|at| &self.libraries[*at]);
         self.declarations_of(id).first().map(|declaration| &declaration.configured).or_else(library).map(|declared| &declared.schema)
     }
 
@@ -274,6 +276,7 @@ impl NamedShapeReader<'_, '_, '_> {
     /// The named-shape references `document` writes, in written order.
     pub fn edges(&self, document: &Value) -> Vec<ShapeEdge> {
         fn visit(reader: &NamedShapeReader, node: &Value, out: &mut Vec<ShapeEdge>) {
+            count_walk_steps(1);
             match node {
                 Value::Array(items) => items.iter().for_each(|item| visit(reader, item, out)),
                 Value::Object(map) => {
@@ -416,4 +419,51 @@ pub fn node_at_pointer<'v>(document: &'v Value, pointer: &str) -> Option<&'v Val
         };
     }
     Some(node)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::configured_named_shapes::configured_named_shapes;
+    use crate::reference_chains::{as_shapes, chain, library_of, on_a_default_stack, ChainForm};
+    use crate::schema_reference::walk_steps;
+    use serde_json::json;
+
+    /// Every shape is folded over one index, and a parent folded once however many extend it.
+    #[test]
+    fn shapes_cost_what_their_extends_chain_is_long() {
+        on_a_default_stack(|| {
+            let counted = [1_000, 2_000, 4_000].map(|links| {
+                let (_, shapes) = as_shapes(&chain(ChainForm::Bare, links, json!({ "properties": { "end": {} } })));
+                let library = library_of(&shapes, true);
+                let (registry, before) = (DefinitionRegistry::new(), walk_steps());
+                let mut registered = configured_named_shapes([], &library.shapes);
+                assert!(library.shapes.iter().all(|shape| registered.get("acme", &shape.name).is_some()));
+                drop(registered);
+                drop(NamedShapeReader::new(&registry, Vec::new(), library));
+                walk_steps() - before
+            });
+            assert!(counted.windows(2).all(|pair| 2 * pair[1] <= 5 * pair[0]), "{counted:?}");
+        });
+    }
+
+    /// As Node's reader folds it: over the declarations the shape's fold reads, beside which a
+    /// library's shape is the one of its name.
+    #[test]
+    fn a_parent_name_a_declaration_and_a_library_share_is_the_librarys() {
+        let shape = |module: &str, name: &str, extends: Option<Value>| NamedShapeDeclaration {
+            module: module.into(),
+            name: name.into(),
+            schema: json!({ "required": [module] }),
+            extends,
+        };
+        let nothing = Value::Null;
+        let declared = [shape("Acme", "Child", Some(json!("Base"))), shape("Other", "Base", None)];
+        let declared = declared.into_iter().map(|configured| NamedShapeDeclarationAt { manifest: &nothing, source: None, configured });
+        let library = LibraryNamedShapes { shapes: vec![shape("Lib", "Base", None)], expansion_ids: Default::default(), choice_identity_modules: Default::default() };
+        let registry = DefinitionRegistry::new();
+        let reader = NamedShapeReader::new(&registry, declared.collect(), library);
+        let ShapeAnswer::Present([child]) = reader.answer("telo:Acme/Child") else { panic!("one class") };
+        assert_eq!(child.schema["required"], json!(["Lib", "Acme"]));
+    }
 }

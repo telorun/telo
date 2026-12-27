@@ -1,0 +1,6 @@
+# A library whose input's schema nests one level past the 100 a validation follows: refused
+# where it is written, the library still loaded, and what its importer would say — an input
+# with a default it does not supply — held back.
+kind: Telo.Application
+metadata: { name: DeepInputApp, version: 1.0.0 }
+imports: { Lib: ./lib }

@@ -1,0 +1,10 @@
+# A library that is not valid YAML: nothing of what the application importing it says of its
+# kinds is reported, only the library's own parse error.
+kind: Telo.Application
+metadata: { name: ParseImporter, version: 1.0.0 }
+variables: { label: { type: string, env: PARCEL_LABEL, default: small } }
+imports: { Lib: ./lib }
+---
+kind: Lib.Parcel
+metadata: { name: parcel }
+label: !cel variables.label

@@ -13,6 +13,7 @@ import {
   createAjv,
   judgeSchemaFindings,
   ManifestRootSchema,
+  SCHEMA_REFERENCE_COMPILE_VERSION,
   type SchemaAjv,
   schemaIssues,
   SchemaNodeValidator,
@@ -169,7 +170,8 @@ export function formatVocabularyDigest(entries: readonly TeloFormatEntry[]): str
 }
 export const VALIDATOR_RUNTIME_TAG =
   `ajv@${AJV_VERSION}+ajv-formats@${AJV_FORMATS_VERSION}+re2js@${RE2JS_VERSION}+value-types@${VALUE_TYPE_DIGEST}` +
-  `+formats@${formatVocabularyDigest([...TELO_FORMATS.values()])}+array-keywords@${ARRAY_APPLICATOR_KEYWORDS_VERSION}`;
+  `+formats@${formatVocabularyDigest([...TELO_FORMATS.values()])}` +
+  `+references@${SCHEMA_REFERENCE_COMPILE_VERSION}+array-keywords@${ARRAY_APPLICATOR_KEYWORDS_VERSION}`;
 
 /** Whether a compiled validator may be persisted or read back at all. */
 function validatorCacheKeyable(report: (message: string) => void): boolean {

@@ -9,7 +9,10 @@ import { VALUE_TYPES } from "@telorun/sdk";
 import { valueTypeRefusalCode } from "../schema-error-report.js";
 import { isTaggedSentinel } from "@telorun/templating";
 import { printedKindOf, quoteKindFor } from "../kind-spelling.js";
-import { importerDefResolver, inheritedRequiredFields } from "../extends-resolution.js";
+import { importerDefResolver, inheritedRequiredFields, kindRole } from "../extends-resolution.js";
+import { writtenShapeSchema } from "../derived-shape.js";
+import { refusing } from "../placement.js";
+import { moduleReadThroughRefusal } from "../requires-gate.js";
 import { pointerToPath } from "../resource-rule.js";
 import { navigatePath } from "../peer-binding.js";
 import { describeProjectionFailure, isReportedAtConsumer, resolveSchemaProjections, type ProjectionFailure } from "../schema-projection.js";
@@ -219,7 +222,13 @@ export function ownSchemaChecks(world: OwnCheckWorld, m: ResourceManifest, decla
   // A validation that could not finish holds no verdict on its value: that is
   // its one finding.
   const ownUnfinished = unfinishedOf(own);
-  if (ownUnfinished) push(nestingDiagnostic(m, "the resource", ownUnfinished));
+  if (ownUnfinished) {
+    const found = nestingDiagnostic(m, "the resource", ownUnfinished);
+    // A named shape read as the empty schema: what the module's other findings
+    // say was read through it.
+    const deepShape = kindRole(definition, (k) => defs.resolve(k)) === "Telo.Type" && writtenShapeSchema(m.schema) !== m.schema;
+    push(deepShape ? refusing(found, [moduleReadThroughRefusal(world.moduleFiles(ownModule))]) : found);
+  }
   for (const { path, unfinished } of valueSchema.unfinished) push(nestingDiagnostic(m, `'${path}'`, unfinished, path));
   const issues = [...issuesOf(own), ...valueSchema.issues];
   // A module file named at a host-path slot that says what the path names,

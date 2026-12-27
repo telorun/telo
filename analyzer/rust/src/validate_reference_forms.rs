@@ -17,6 +17,7 @@
 //! with no reference-form finding beside it.
 
 use std::collections::HashSet;
+use std::rc::Rc;
 
 use serde_json::Value;
 use telorun_sdk_core::manifest_path::append_concrete_key;
@@ -30,7 +31,8 @@ use crate::module_alias_scope::definition_in_scope;
 use crate::quoted_place::with_quoted_path;
 use crate::reference_field_map::{value_branches_accept, ValueBranchOutcome};
 use crate::resolved_reference::{carries_reference_marker, declares_name_field, RESOLVED_REFERENCE_MARKER};
-use crate::schema_compat::{collect_properties, resolve_ref_in, union_branches};
+use crate::schema_compat::{collected_property, resolve_ref_in, union_branches};
+use crate::schema_reference::{count_walk_steps, ComposedSchema, ComposedSchemas};
 use crate::schema_validation::{schema_nesting_exceeded_message, ValidationUnfinished, SCHEMA_NESTING_EXCEEDED};
 use crate::system_kinds::{is_module_document, skips_reference_forms};
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
@@ -108,22 +110,16 @@ pub fn find_invalid_reference_forms(
     schema: &Value,
     kind_declares_name: &dyn Fn(&str) -> Option<bool>,
 ) -> ReferenceFormFindings {
-    let mut found = ReferenceFormFindings::default();
-    if let Value::Object(entries) = resource {
-        let properties = collect_properties(schema);
-        let additional = schema.get("additionalProperties").filter(|a| a.is_object());
-        for (key, child) in entries {
-            if key == "kind" || key == "metadata" {
-                continue;
-            }
-            if let Some(child_schema) = properties.get(key).or(additional) {
-                let at = Place { path: append_concrete_key("", key), pointer: format!("/{}", escape_pointer(key)) };
-                let walk = Walk { kind_declares_name };
-                walk.visit(child, child_schema, schema, &at, &mut found, &mut HashSet::new());
-            }
-        }
+    let first = ComposedSchema::default();
+    let mut walk = Walk { kind_declares_name, found: ReferenceFormFindings::default(), met: HashSet::new(), schemas: ComposedSchemas::from(&first), pending: Vec::new() };
+    let root = Rc::new(Place { path: String::new(), pointer: String::new() });
+    let fields = resource.as_object().into_iter().flatten().filter(|(key, _)| *key != "kind" && *key != "metadata");
+    let fields = walk.members(fields, schema, schema, &root);
+    walk.pending.extend(fields.into_iter().rev());
+    while let Some(held) = walk.pending.pop() {
+        walk.visit(held);
     }
-    found
+    walk.found
 }
 
 /// Mark every legacy `{ kind, name }` at a reference slot of `resource` as the
@@ -192,35 +188,46 @@ fn escape_pointer(key: &str) -> String {
     key.replace('~', "~0").replace('/', "~1")
 }
 
-struct Walk<'a> {
-    kind_declares_name: &'a dyn Fn(&str) -> Option<bool>,
+/// A value to read, with a schema node typing it and the document that node is written in.
+struct Held<'a> {
+    value: &'a Value,
+    schema: &'a Value,
+    root: &'a Value,
+    at: Rc<Place>,
 }
 
-impl Walk<'_> {
-    /// `met` holds the nodes read at this value already: one met again says nothing more, which
-    /// is what ends a schema recursing in place, refused where it is declared.
-    fn visit(
-        &self,
-        value: &Value,
-        raw: &Value,
-        root: &Value,
-        at: &Place,
-        found: &mut ReferenceFormFindings,
-        met: &mut HashSet<*const Value>,
-    ) {
-        let (here, root) = resolve_ref_in(raw, root, None);
-        if !met.insert(here) {
+struct Walk<'a, 'k> {
+    kind_declares_name: &'k dyn Fn(&str) -> Option<bool>,
+    found: ReferenceFormFindings,
+    /// Each value with the nodes read at it: one met again says nothing more, which is what ends a
+    /// schema recursing in place, refused where it is declared.
+    met: HashSet<(*const Value, *const Value)>,
+    schemas: ComposedSchemas<'a>,
+    pending: Vec<Held<'a>>,
+}
+
+impl<'a> Walk<'a, '_> {
+    /// The `entries` of an object `schema` types, each with what the schema declares of it.
+    fn members(&self, entries: impl Iterator<Item = (&'a String, &'a Value)>, schema: &'a Value, root: &'a Value, at: &Rc<Place>) -> Vec<Held<'a>> {
+        let additional = schema.get("additionalProperties").filter(|additional| additional.is_object());
+        let member = |(key, value): (&'a String, &'a Value)| {
+            let schema = collected_property(schema, key).map(|declared| self.schemas.hold(declared)).or(additional)?;
+            Some(Held { value, schema, root, at: Rc::new(at.key(key)) })
+        };
+        entries.filter_map(member).collect()
+    }
+
+    fn visit(&mut self, Held { value, schema, root, at }: Held<'a>) {
+        count_walk_steps(1);
+        let (here, root) = resolve_ref_in(schema, root, None);
+        if !self.met.insert((value, here)) {
             return;
         }
+        let found = &mut self.found;
         if here.get("x-telo-ref").is_some() {
             if let Some((form, name)) = authored_object_form(value, self.kind_declares_name) {
                 if !found.forms.iter().any(|existing| existing.path == at.path) {
-                    found.forms.push(InvalidReferenceForm {
-                        path: at.path.clone(),
-                        pointer: at.pointer.clone(),
-                        form,
-                        name,
-                    });
+                    found.forms.push(InvalidReferenceForm { path: at.path.clone(), pointer: at.pointer.clone(), form, name });
                 }
             }
             return;
@@ -245,35 +252,18 @@ impl Walk<'_> {
             return;
         }
         let as_value = outcome == ValueBranchOutcome::Accepts;
-        for branch in branches {
-            if as_value && branch.get("x-telo-ref").is_some() {
-                continue;
-            }
-            self.visit(value, branch, root, at, found, met);
-        }
-        for member in here.get("allOf").and_then(Value::as_array).into_iter().flatten() {
-            self.visit(value, member, root, at, found, met);
-        }
+        let members = here.get("allOf").and_then(Value::as_array).into_iter().flatten();
+        let parts = branches.into_iter().filter(|branch| !(as_value && branch.get("x-telo-ref").is_some())).chain(members);
+        let mut next: Vec<Held> = parts.map(|schema| Held { value, schema, root, at: at.clone() }).collect();
         match value {
             Value::Array(items) => {
-                let Some(item) = here.get("items") else {
-                    return;
-                };
-                for (index, child) in items.iter().enumerate() {
-                    self.visit(child, item, root, &at.index(index), found, &mut HashSet::new());
-                }
+                let item = here.get("items");
+                next.extend(items.iter().enumerate().filter_map(|(index, value)| Some(Held { value, schema: item?, root, at: Rc::new(at.index(index)) })));
             }
-            Value::Object(entries) => {
-                let properties = collect_properties(here);
-                let additional = here.get("additionalProperties").filter(|a| a.is_object());
-                for (key, child) in entries {
-                    if let Some(child_schema) = properties.get(key).or(additional) {
-                        self.visit(child, child_schema, root, &at.key(key), found, &mut HashSet::new());
-                    }
-                }
-            }
+            Value::Object(entries) => next.extend(self.members(entries.iter(), here, root, &at)),
             _ => {}
         }
+        self.pending.extend(next.into_iter().rev());
     }
 }
 

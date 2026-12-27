@@ -12,8 +12,11 @@
 //! - an object's member is typed by each node's `properties` entry, else its matching
 //!   `patternProperties`, else its object `additionalProperties`, and a list's item by `items`;
 //! - a value written as a tag is a boundary: its nodes are reported, nothing beneath it.
+//!
+//! The nodes of one position are read on a work list, so a chain of references of any length is
+//! followed; the walk nests only as deep as the value.
 
-use std::borrow::Cow;
+use std::collections::HashSet;
 
 use serde_json::Value;
 use telo_templating::is_tagged_sentinel;
@@ -23,6 +26,7 @@ use crate::manifest_navigation::resolve_schema_pointer;
 use crate::named_shape_reading::NamedShapes;
 use crate::ref_slot::ref_slot_kinds;
 use crate::schema_pattern::schema_pattern;
+use crate::schema_reference::count_walk_steps;
 
 /// One segment of a path into a value: a property name or a list index.
 pub type PathSegment = ConcretePathKey;
@@ -34,9 +38,9 @@ pub fn render_value_path(path: &[PathSegment]) -> String {
 
 /// A schema node at a position: the node, the document its `#…` references resolve against,
 /// and the module whose names it is written in.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub struct SchemaPlace<'s> {
-    pub node: Cow<'s, Value>,
+    pub node: &'s Value,
     pub root: &'s Value,
     pub module: Option<&'s str>,
     /// Read through a union branch, here or above: no `default:` here fills a value.
@@ -46,16 +50,17 @@ pub struct SchemaPlace<'s> {
 impl<'s> SchemaPlace<'s> {
     /// A document's root, read in `module`.
     pub fn root_of(document: &'s Value, module: Option<&'s str>) -> Self {
-        SchemaPlace { node: Cow::Borrowed(document), root: document, module, beneath_union: false }
+        SchemaPlace { node: document, root: document, module, beneath_union: false }
     }
 
     /// The node at `keys` beneath this one, in the same document.
     pub fn at(&self, keys: &[&str]) -> Option<SchemaPlace<'s>> {
-        let node = match &self.node {
-            Cow::Borrowed(node) => Cow::Borrowed(navigate(node, keys)?),
-            Cow::Owned(node) => Cow::Owned(navigate(node, keys)?.clone()),
-        };
-        Some(SchemaPlace { node, root: self.root, module: self.module, beneath_union: self.beneath_union })
+        Some(SchemaPlace { node: navigate(self.node, keys)?, ..*self })
+    }
+
+    /// What tells one place from another read at the same value.
+    fn identity(&self) -> (*const Value, *const Value, bool) {
+        (self.node, self.root, self.beneath_union)
     }
 }
 
@@ -87,76 +92,57 @@ const OPAQUE_KEYS: [&str; 5] = [
     "x-telo-schema-projection",
 ];
 
-/// The nodes `places` reach for `value`, each once.
+/// The nodes `places` reach for `value`, each once. One met again says nothing more, which is what
+/// ends a schema recursing in place, refused where it is declared.
 pub fn read_position<'s>(places: &[SchemaPlace<'s>], value: &Value, shapes: &NamedShapes<'s>) -> Reading<'s> {
-    let mut reading = Reading::default();
-    for place in places {
-        expand(place.clone(), value, shapes, &mut reading);
-    }
-    reading
-}
-
-/// Whether two places are one schema node, read alike; a copied node is told by its content.
-fn same_place(a: &SchemaPlace<'_>, b: &SchemaPlace<'_>) -> bool {
-    a.beneath_union == b.beneath_union
-        && std::ptr::eq(a.root, b.root)
-        && match (&a.node, &b.node) {
-            (Cow::Borrowed(a), Cow::Borrowed(b)) => std::ptr::eq(*a, *b),
-            (a, b) => a == b,
+    let mut out = Reading::default();
+    let mut met = HashSet::new();
+    let mut pending: Vec<SchemaPlace<'s>> = places.iter().rev().copied().collect();
+    while let Some(place) = pending.pop() {
+        count_walk_steps(1);
+        let Some(node) = place.node.as_object() else { continue };
+        if !met.insert(place.identity()) {
+            continue;
         }
-}
-
-/// Reads `place` and every node of the same value it reaches. One met again says nothing more,
-/// which is what ends a schema recursing in place, refused where it is declared.
-fn expand<'s>(place: SchemaPlace<'s>, value: &Value, shapes: &NamedShapes<'s>, out: &mut Reading<'s>) {
-    let Some(node) = place.node.as_object() else { return };
-    if out.nodes.iter().chain(&out.slots).any(|met| same_place(met, &place)) {
-        return;
-    }
-    if ref_slot_kinds(&place.node).is_some() {
-        out.slots.push(place);
-        return;
-    }
-    if OPAQUE_KEYS.iter().any(|key| node.contains_key(*key)) {
-        out.opaque = true;
-        return;
-    }
-    let reference = node.get("$ref").and_then(Value::as_str).map(str::to_string);
-    let all_of = node.get("allOf").and_then(Value::as_array).map_or(0, Vec::len);
-    let unions: Vec<(&'static str, usize)> = ["anyOf", "oneOf"]
-        .into_iter()
-        .filter_map(|key| node.get(key).and_then(Value::as_array).map(|branches| (key, branches.len())))
-        .collect();
-    out.nodes.push(place.clone());
-    if let Some(reference) = reference {
-        match follow_reference(&place, &reference, shapes) {
-            Some(target) => expand(target, value, shapes, out),
-            None => out.opaque = true,
+        if ref_slot_kinds(place.node).is_some() {
+            out.slots.push(place);
+            continue;
         }
-    }
-    for index in 0..all_of {
-        if let Some(member) = place.at(&["allOf", &index.to_string()]) {
-            expand(member, value, shapes, out);
+        if OPAQUE_KEYS.iter().any(|key| node.contains_key(*key)) {
+            out.opaque = true;
+            continue;
         }
-    }
-    for (key, count) in unions {
-        match admitted_branch(&place, key, count, value, shapes) {
-            Admitted::One(branch) => expand(branch, value, shapes, out),
-            Admitted::None => {}
-            Admitted::Undecided => out.opaque = true,
+        out.nodes.push(place);
+        // What the node reaches: its reference, its `allOf` members, then its unions' branches.
+        let mut reached = Vec::new();
+        if let Some(reference) = node.get("$ref").and_then(Value::as_str) {
+            match follow_reference(&place, reference, shapes) {
+                Some(target) => reached.push(target),
+                None => out.opaque = true,
+            }
         }
+        reached.extend(node.get("allOf").and_then(Value::as_array).into_iter().flatten().map(|member| SchemaPlace { node: member, ..place }));
+        for key in ["anyOf", "oneOf"] {
+            let Some(branches) = node.get(key).and_then(Value::as_array) else { continue };
+            match admitted_branch(&place, branches, value, shapes) {
+                Admitted::One(branch) => reached.push(branch),
+                Admitted::None => {}
+                Admitted::Undecided => out.opaque = true,
+            }
+        }
+        pending.extend(reached.into_iter().rev());
     }
+    out
 }
 
 /// What `reference`, written at `place`, names.
 pub fn follow_reference<'s>(place: &SchemaPlace<'s>, reference: &str, shapes: &NamedShapes<'s>) -> Option<SchemaPlace<'s>> {
-    let beneath_union = place.beneath_union;
     if reference.starts_with('#') {
         let target = resolve_schema_pointer(place.root, reference).filter(|target| target.is_object())?;
-        return Some(SchemaPlace { node: Cow::Borrowed(target), root: place.root, module: place.module, beneath_union });
+        return Some(SchemaPlace { node: target, ..*place });
     }
     let (node, root) = shapes.reference(reference, place.module)?;
-    Some(SchemaPlace { node: Cow::Borrowed(node), root, module: place.module, beneath_union })
+    Some(SchemaPlace { node, root, ..*place })
 }
 
 enum Admitted<'s> {
@@ -165,25 +151,24 @@ enum Admitted<'s> {
     Undecided,
 }
 
-/// The branch of the union under `key` at `place` whose `type`, past its own `$ref`, admits
+/// The branch of the union `branches` at `place` whose `type`, past its own `$ref`, admits
 /// the written `value` — Node's rule; where several do, nothing is read here, since Node
 /// enters them only where their annotated sites agree.
-fn admitted_branch<'s>(place: &SchemaPlace<'s>, key: &str, count: usize, value: &Value, shapes: &NamedShapes<'s>) -> Admitted<'s> {
+fn admitted_branch<'s>(place: &SchemaPlace<'s>, branches: &'s [Value], value: &Value, shapes: &NamedShapes<'s>) -> Admitted<'s> {
     if is_tagged_sentinel(value) {
         return Admitted::Undecided;
     }
     let mut admitted = Vec::new();
-    for index in 0..count {
-        let Some(mut branch) = place.at(&[key, &index.to_string()]).filter(|branch| branch.node.is_object()) else { continue };
-        branch.beneath_union = true;
+    for node in branches.iter().filter(|branch| branch.is_object()) {
+        let branch = SchemaPlace { node, beneath_union: true, ..*place };
         let typed = match branch.node.get("$ref").and_then(Value::as_str) {
             Some(reference) => match follow_reference(&branch, reference, shapes) {
-                Some(target) => target.node.get("type").cloned(),
+                Some(target) => target.node.get("type"),
                 None => return Admitted::Undecided,
             },
-            None => branch.node.get("type").cloned(),
+            None => branch.node.get("type"),
         };
-        if admits(typed.as_ref(), value) {
+        if admits(typed, value) {
             admitted.push(branch);
         }
     }

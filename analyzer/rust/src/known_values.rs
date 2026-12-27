@@ -19,7 +19,7 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -44,6 +44,7 @@ use crate::requires_block::object_keys;
 use crate::system_kinds::is_module_document;
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
 use crate::schema_pattern::schema_pattern;
+use crate::schema_reference::count_walk_steps;
 use crate::value_schema_walk::{
     follow_reference, member_places, read_position, render_value_path, walk_value_schema, PathSegment,
     SchemaPlace, ValueSchemaReader,
@@ -140,8 +141,7 @@ impl<'r, 'g: 'r> Scope<'r, 'g> {
         if let Some(known) = self.declaring.borrow().get(&key) {
             return *known;
         }
-        let mut seen = std::collections::HashSet::new();
-        let found = writes_known_values(&place.node, place.module, &self.shapes, &mut seen);
+        let found = writes_known_values(place.node, place.module, &self.shapes);
         self.declaring.borrow_mut().insert(key, found);
         found
     }
@@ -276,26 +276,25 @@ fn member_default(nodes: &[SchemaPlace], token: &str) -> Option<Value> {
     found.cloned()
 }
 
-fn writes_known_values(node: &Value, module: Option<&str>, shapes: &NamedShapes, seen: &mut std::collections::HashSet<*const Value>) -> bool {
-    match node {
-        Value::Object(map) => {
-            if !seen.insert(node as *const Value) {
-                return false;
+fn writes_known_values(node: &Value, module: Option<&str>, shapes: &NamedShapes) -> bool {
+    let mut seen: HashSet<*const Value> = HashSet::new();
+    let mut pending = vec![node];
+    while let Some(node) = pending.pop() {
+        count_walk_steps(1);
+        match node {
+            Value::Object(map) if seen.insert(node) => {
+                if map.contains_key(KNOWN_VALUES) {
+                    return true;
+                }
+                let reference = map.get("$ref").and_then(Value::as_str).filter(|reference| !reference.starts_with('#'));
+                pending.extend(reference.and_then(|reference| shapes.reference(reference, module)).map(|(target, _)| target));
+                pending.extend(map.values());
             }
-            if map.contains_key(KNOWN_VALUES) {
-                return true;
-            }
-            let named = map
-                .get("$ref")
-                .and_then(Value::as_str)
-                .filter(|reference| !reference.starts_with('#'))
-                .and_then(|reference| shapes.reference(reference, module));
-            named.is_some_and(|(target, _)| writes_known_values(target, module, shapes, seen))
-                || map.values().any(|child| writes_known_values(child, module, shapes, seen))
+            Value::Array(items) => pending.extend(items),
+            _ => {}
         }
-        Value::Array(items) => items.iter().any(|item| writes_known_values(item, module, shapes, seen)),
-        _ => false,
     }
+    false
 }
 
 /// Whether a declaration named `name` is written beneath `value`'s top level.
@@ -441,35 +440,27 @@ const ANNOTATION_SHAPE: &str =
     "The annotation is { keysOf: <JSON Pointer from the declaration's root to the map>, description?: <JSON Pointer from each member's value> }.";
 
 /// What the pointer `segments` names in the kind's schema: every node of the property it ends at,
-/// none where nothing declares one. `crosses` says whether it goes on through a reference slot into
-/// what the kinds the slot names declare; `None` where this analysis cannot follow it.
+/// each once, none where nothing declares one. `crosses` says whether it goes on through a
+/// reference slot into what the kinds the slot names declare; `None` where this analysis cannot
+/// follow it.
 pub fn pointer_targets<'s>(segments: &[String], reach: &KindPointerReach<'_, 's>, crosses: bool) -> Option<Vec<SchemaPlace<'s>>> {
-    let mut current = vec![reach.root.clone()];
+    let mut current = vec![reach.root];
     for segment in segments {
         let mut next = Vec::new();
-        for holder in &current {
-            for alternative in alternatives_of(holder, reach.shapes)? {
-                if let Some(kinds) = ref_slot_kinds(&alternative.node) {
-                    if !crosses {
-                        continue;
-                    }
-                    for schema in (reach.slot_schemas)(&kinds)? {
-                        for child in alternatives_of(&schema, reach.shapes)? {
-                            next.extend(members_of(&child, segment)?);
-                        }
-                    }
-                    continue;
-                }
+        for alternative in alternatives_of(&current, reach.shapes)? {
+            let Some(kinds) = ref_slot_kinds(alternative.node) else {
                 next.extend(members_of(&alternative, segment)?);
+                continue;
+            };
+            if crosses {
+                for child in alternatives_of(&(reach.slot_schemas)(&kinds)?, reach.shapes)? {
+                    next.extend(members_of(&child, segment)?);
+                }
             }
         }
         current = next;
     }
-    let mut targets = Vec::new();
-    for target in &current {
-        targets.extend(alternatives_of(target, reach.shapes)?);
-    }
-    Some(targets)
+    alternatives_of(&current, reach.shapes)
 }
 
 /// Why the annotation `raw`, written at `at`, is malformed or misplaced, or `None` when it is
@@ -517,13 +508,15 @@ fn holds_no_object(node: &Value) -> bool {
     }
 }
 
-/// The schema nodes a property schema is, through references and every union and `allOf`
-/// branch; `None` where a reference names nothing this analysis reads.
-fn alternatives_of<'s>(place: &SchemaPlace<'s>, shapes: &NamedShapes<'s>) -> Option<Vec<SchemaPlace<'s>>> {
+/// The schema nodes the property schemas `places` are, through references and every union and
+/// `allOf` branch, each once; `None` where a reference names nothing this analysis reads.
+fn alternatives_of<'s>(places: &[SchemaPlace<'s>], shapes: &NamedShapes<'s>) -> Option<Vec<SchemaPlace<'s>>> {
     let mut out: Vec<SchemaPlace<'s>> = Vec::new();
-    let mut pending = vec![place.clone()];
+    let mut met: HashSet<*const Value> = HashSet::new();
+    let mut pending: Vec<SchemaPlace<'s>> = places.iter().rev().copied().collect();
     while let Some(next) = pending.pop() {
-        if !next.node.is_object() || out.iter().any(|seen| std::ptr::eq(&*seen.node, &*next.node)) {
+        count_walk_steps(1);
+        if !next.node.is_object() || !met.insert(next.node) {
             continue;
         }
         if let Some(reference) = next.node.get("$ref").and_then(Value::as_str) {

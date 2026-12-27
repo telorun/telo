@@ -32,6 +32,7 @@ use crate::module_declaration_refusals::{
 };
 use crate::parse_loaded_file::parse_loaded_file;
 use crate::reserved_kind_prefix::{is_reserved_kind_prefix, reserved_import_alias_message, reserved_library_name_message};
+use crate::shape_schema_depth_refusal::refuse_deep_shape_schemas;
 use crate::sources::module_reference::is_malformed_schemed_reference;
 use crate::sources::source_failure::location_of;
 use crate::system_kinds::{is_module_document, APPLICATION, LIBRARY};
@@ -241,22 +242,22 @@ impl ImportTargetPort for ManifestLoader {
 pub fn collect_parse_diagnostics<'a>(files: impl IntoIterator<Item = &'a LoadedFile>) -> Vec<AnalysisDiagnostic> {
     let mut diagnostics = Vec::new();
     for file in files {
-        for error in &file.parse_errors {
-            let (code, path) = match &error.origin {
-                ParseErrorOrigin::Yaml(_) => ("MANIFEST_PARSE_FAILED", None),
-                ParseErrorOrigin::Loader { code, path, .. } => (*code, path.clone()),
-                ParseErrorOrigin::Unsupported(_) | ParseErrorOrigin::HostRefusal(_) => continue,
-            };
-            let mut diagnostic = AnalysisDiagnostic::error(
-                code,
-                error.message(),
-                DiagnosticData { file_path: Some(file.source.clone()), path, ..Default::default() },
-            );
-            diagnostic.range = error.range;
-            diagnostics.push(diagnostic);
-        }
+        diagnostics.extend(file.parse_errors.iter().filter_map(|error| parse_error_diagnostic(file, error)));
     }
     diagnostics
+}
+
+/// `error`, a refusal of `file` read as one file, as the diagnostic reporting it.
+pub fn parse_error_diagnostic(file: &LoadedFile, error: &ParseError) -> Option<AnalysisDiagnostic> {
+    let (code, path) = match &error.origin {
+        ParseErrorOrigin::Yaml(_) => ("MANIFEST_PARSE_FAILED", None),
+        ParseErrorOrigin::Loader { code, path, .. } => (*code, path.clone()),
+        ParseErrorOrigin::Unsupported(_) | ParseErrorOrigin::HostRefusal(_) => return None,
+    };
+    let data = DiagnosticData { file_path: Some(file.source.clone()), path, ..Default::default() };
+    let mut diagnostic = AnalysisDiagnostic::error(code, error.message(), data);
+    diagnostic.range = error.range;
+    Some(diagnostic)
 }
 
 /// The refusal of an entry whose first document is the built-in vocabulary archive: one
@@ -381,6 +382,7 @@ pub fn load_graph<P: ImportTargetPort>(port: &P, entry_url: &str) -> Result<Load
         overrides: read.overrides,
         module_identities: ModuleIdentities::default(),
         parse_diagnostics: Vec::new(),
+        deep_shape_diagnostics: Vec::new(),
         version_diagnostics: read.version_diagnostics,
         migration_diagnostics: Vec::new(),
         module_file_diagnostics: Vec::new(),
@@ -408,6 +410,7 @@ pub fn load_graph<P: ImportTargetPort>(port: &P, entry_url: &str) -> Result<Load
         graph.entry().files().flat_map(|file| file.migrations.diagnostics.iter().cloned()).collect();
     graph.module_file_diagnostics = collect_local_module_file_diagnostics(&mut graph, &|url| port.source_for(url))?;
     graph.metadata_diagnostics = metadata_stamp_diagnostics(&graph);
+    refuse_deep_shape_schemas(&mut graph);
     Ok(graph)
 }
 

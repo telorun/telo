@@ -6,17 +6,24 @@
 //! positions read it. The positions above a slot (`reachPositions`), a slot's enclosing
 //! declarations and the declared argument maps are owed to 3b-7b3, `drivenSites` to 3c-12 and the
 //! reach conditioned on varying shapes to 3e-19.
+//!
+//! The walk keeps its work on the heap and follows only the patterns the data has places for, each
+//! place named by its id among the paths it shares ([`ValuePlaces`]), so what it costs is the reaches
+//! it enters and the places it finds.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
+use telorun_sdk_core::manifest_path::concrete_path_of;
 
 use crate::reference_reach::{
-    expansions_at, join_key, reach_of_schema, BranchChoice, PatternSegment, SchemaFromResolver, SchemaReach,
+    expansions_at, reach_of_schema, Expansion, PatternSegment, BranchChoice, ReachIdentity, SchemaFromResolver, SchemaReach,
     ShapeResolver,
 };
 use crate::reference_field_map::SlotValueBranches;
+use crate::schema_reference::{count_walk_steps, PathId, SharedPaths};
 use crate::step_slot::StepSlot;
 use crate::value_schema_walk::PathSegment;
 
@@ -74,20 +81,117 @@ pub fn site_ref_entry<'a>(site: &'a ReachSite) -> SiteRefEntry<'a> {
     }
 }
 
-/// A value found below a start, its path and keys relative to it.
-#[derive(Clone)]
-struct Found<'v> {
-    value: &'v Value,
-    path: String,
-    keys: Vec<PathSegment>,
-    held: bool,
+/// The places a walk finds in one value, each a path from its root with the value there.
+pub(crate) struct ValuePlaces<'v> {
+    paths: SharedPaths<PathSegment>,
+    /// The value at each path, by its id.
+    values: Vec<&'v Value>,
+}
+
+impl<'v> ValuePlaces<'v> {
+    pub(crate) fn of(root: &'v Value) -> Self {
+        ValuePlaces { paths: SharedPaths::default(), values: vec![root] }
+    }
+
+    pub(crate) fn beneath(&mut self, at: PathId, segment: PathSegment, value: &'v Value) -> PathId {
+        let place = self.paths.extend(at, segment);
+        if place.index() == self.values.len() {
+            self.values.push(value);
+        }
+        place
+    }
+
+    pub(crate) fn value(&self, at: PathId) -> &'v Value {
+        self.values[at.index()]
+    }
+
+    pub(crate) fn path(&self, at: PathId) -> Vec<PathSegment> {
+        self.paths.segments(at)
+    }
+
+    /// The place `levels` above `at`.
+    fn above(&self, at: PathId, levels: usize) -> PathId {
+        count_walk_steps(levels);
+        (0..levels).fold(at, |at, _| self.paths.last(at).map_or(at, |(above, _)| above))
+    }
+}
+
+/// Each pattern from `prefix` down that has places beneath `start`, with them: `beneath` holds the
+/// patterns one segment beneath each, and `step` answers the places a segment leads to from one.
+/// The patterns come in no order.
+pub(crate) fn places_of_patterns(
+    patterns: &SharedPaths<PatternSegment>,
+    beneath: &[Vec<PathId>],
+    prefix: PathId,
+    start: PathId,
+    step: &mut dyn FnMut(PathId, PathId, &PatternSegment) -> Vec<PathId>,
+) -> Vec<(PathId, Vec<PathId>)> {
+    let mut found = vec![(prefix, vec![start])];
+    let mut read = 0;
+    while let Some((pattern, places)) = found.get(read) {
+        let mut next = Vec::new();
+        for longer in &beneath[pattern.index()] {
+            let (_, segment) = patterns.last(*longer).expect("a pattern beneath another");
+            let places: Vec<PathId> = places.iter().flat_map(|place| step(*place, *longer, segment)).collect();
+            count_walk_steps(1 + places.len());
+            if !places.is_empty() {
+                next.push((*longer, places));
+            }
+        }
+        found.append(&mut next);
+        read += 1;
+    }
+    found
 }
 
 /// What one walk keeps of a site while it is enumerated.
 struct Building<'s, 'v> {
     site: ReachSite<'s, 'v>,
     /// Each item already recorded here: one reached twice is one item.
-    from: HashSet<(usize, usize, Vec<PatternSegment>, &'static str, usize)>,
+    from: HashSet<(ReachIdentity, PathId, Item)>,
+}
+
+/// What a reach records at one of its patterns: a slot by its node, anything else by its index.
+#[derive(PartialEq, Eq, Hash)]
+enum Item {
+    Step(usize),
+    Slot(*const Value),
+    Scope(usize),
+    SchemaFrom(usize),
+}
+
+/// A reach entered at a place: where its patterns stand beneath the resource root, and what it
+/// records at each.
+struct Entered<'s> {
+    reach: SchemaReach<'s>,
+    beneath: Vec<Vec<PathId>>,
+    /// Per pattern, the index of its path and of its stop.
+    recorded: HashMap<PathId, (Option<usize>, Option<usize>)>,
+    /// Each pattern beneath the resource root.
+    declared: Vec<PathId>,
+    anchored: bool,
+}
+
+/// What is left of the walk, the next last.
+enum Task<'s> {
+    /// What the reach has from `prefix` down, over the value at `start`.
+    Walk { entered: Rc<Entered<'s>>, prefix: PathId, start: PathId },
+    Path { entered: Rc<Entered<'s>>, index: usize, prefix: PathId, at: PathId },
+    Stop { entered: Rc<Entered<'s>>, index: usize, at: PathId },
+    Expand { expansion: Expansion<'s>, declared: PathId, anchored: bool, at: PathId },
+    /// The walk back from a value is over.
+    LeaveValue(*const Value),
+    /// The walk of a reach entered at a value is over.
+    LeaveReach(*const Value, ReachIdentity),
+}
+
+fn holds_sites(reach: &SchemaReach) -> bool {
+    reach.drives || !reach.stops.is_empty()
+}
+
+/// Whether some value of `schema` holds a site: where none does, [`reach_sites`] answers none.
+pub fn drives_sites(schema: &Value) -> bool {
+    holds_sites(&reach_of_schema(schema))
 }
 
 /// Every concrete site of one resource, schema and data in tandem, each visited once in
@@ -95,7 +199,7 @@ struct Building<'s, 'v> {
 /// to the envelope at the resource root; a back-edge is followed as deep as the data goes, guarded
 /// against data that aliases one of its own ancestors; the anchor of a static schema-from stop
 /// and a named shape are walked at each concrete site of the stop, over the same data, each not
-/// again while it is entered with the same value on the current descent.
+/// again once it was entered with the same value.
 pub fn reach_sites<'s, 'v>(
     schema: &'s Value,
     data: &'v Value,
@@ -106,245 +210,248 @@ pub fn reach_sites<'s, 'v>(
         return Vec::new();
     }
     let root = reach_of_schema(schema);
-    if !root.drives && root.stops.is_empty() {
+    if !holds_sites(&root) {
         return Vec::new();
     }
     let mut walk = SiteWalk {
         schema_from,
         shapes,
+        places: ValuePlaces::of(data),
+        declared: SharedPaths::default(),
         sites: IndexMap::new(),
         on_data: HashSet::from([data as *const Value]),
-        expanded: HashMap::new(),
+        expanded: HashSet::new(),
+        finished: HashSet::new(),
+        pending: Vec::new(),
     };
-    let start = Found { value: data, path: String::new(), keys: Vec::new(), held: false };
-    walk.walk(&root, &[], &start, "", &[], &[], false);
+    walk.enter(root, PathId::ROOT, false, PathId::ROOT);
+    while let Some(task) = walk.pending.pop() {
+        walk.take(task);
+    }
     walk.sites.into_values().map(|building| building.site).collect()
 }
 
 struct SiteWalk<'w, 's, 'v> {
     schema_from: &'w SchemaFromResolver<'s>,
     shapes: &'w ShapeResolver<'s>,
-    sites: IndexMap<Vec<PathSegment>, Building<'s, 'v>>,
+    places: ValuePlaces<'v>,
+    /// Every declared pattern, relative to the resource root.
+    declared: SharedPaths<PatternSegment>,
+    sites: IndexMap<PathId, Building<'s, 'v>>,
     on_data: HashSet<*const Value>,
-    /// Per data value, the reaches entered at it on the current descent.
-    expanded: HashMap<*const Value, HashSet<(usize, usize)>>,
-}
-
-fn reach_identity(reach: &SchemaReach) -> (usize, usize) {
-    (reach.document as *const Value as usize, reach.node as *const Value as usize)
+    /// Each value with the reaches entered at it on the current descent.
+    expanded: HashSet<(*const Value, ReachIdentity)>,
+    /// Those whose walk is over: what one of them leads to is over too, or entered further out.
+    finished: HashSet<(*const Value, ReachIdentity)>,
+    pending: Vec<Task<'s>>,
 }
 
 impl<'s, 'v> SiteWalk<'_, 's, 'v> {
-    fn site_at(&mut self, path: String, keys: Vec<PathSegment>, found: &Found<'v>) -> &mut Building<'s, 'v> {
-        self.sites.entry(keys.clone()).or_insert_with(|| Building {
-            site: ReachSite {
-                path,
+    fn site_at(&mut self, at: PathId) -> &mut Building<'s, 'v> {
+        let places = &self.places;
+        self.sites.entry(at).or_insert_with(|| {
+            let keys = places.path(at);
+            let site = ReachSite {
+                path: concrete_path_of(&keys),
                 keys,
-                data: found.value,
-                held: found.held,
+                data: places.value(at),
+                held: !at.is_root(),
                 refs: Vec::new(),
                 steps: Vec::new(),
                 scopes: Vec::new(),
                 schema_from: Vec::new(),
-            },
-            from: HashSet::new(),
+            };
+            Building { site, from: HashSet::new() }
         })
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn walk(
-        &mut self,
-        reach: &SchemaReach<'s>,
-        prefix: &[PatternSegment],
-        at0: &Found<'v>,
-        base: &str,
-        base_keys: &[PathSegment],
-        pattern_base: &[PatternSegment],
-        anchored: bool,
-    ) {
-        let identity = reach_identity(reach);
-        for at in &reach.paths {
-            let Some(rel) = relative_field_path(&at.pattern, prefix) else { continue };
-            for found in resolve_sites(at0, &rel, prefix, reach) {
-                let path = join_concrete(base, &found.path);
-                let keys: Vec<PathSegment> = base_keys.iter().chain(&found.keys).cloned().collect();
-                if !at.steps.is_empty() || !at.refs.is_empty() {
-                    let building = self.site_at(path.clone(), keys.clone(), &found);
-                    for (index, step) in at.steps.iter().enumerate() {
-                        if building.from.insert((identity.0, identity.1, at.pattern.clone(), "step", index)) {
-                            building.site.steps.push(step.clone());
-                        }
-                    }
-                    for entry in &at.refs {
-                        let item = (identity.0, identity.1, at.pattern.clone(), "ref", entry.node as *const Value as usize);
-                        if !building.from.insert(item) {
-                            continue;
-                        }
-                        let alternatives = entry
-                            .alternatives
-                            .iter()
-                            .map(|alternative| (alternative.node, site_alternative(&alternative.diverging, reach, prefix, at0, &found)))
-                            .collect();
-                        building.site.refs.push(ReachRef {
-                            kinds: entry.kinds.clone(),
-                            field_keys: pattern_base.iter().chain(&at.pattern).cloned().collect(),
-                            context: entry.context,
-                            inline: entry.inline,
-                            inputs: entry.inputs,
-                            branches: SlotValueBranches { own: entry.own_value_branches.clone(), alternatives, document: reach.document },
-                        });
-                    }
+    /// Walks `reach`, written at the pattern `base`, over the value at `start`.
+    fn enter(&mut self, reach: SchemaReach<'s>, base: PathId, anchored: bool, start: PathId) {
+        let mut recorded: HashMap<PathId, (Option<usize>, Option<usize>)> = HashMap::new();
+        for (index, at) in reach.paths.iter().enumerate() {
+            recorded.entry(at.pattern).or_default().0 = Some(index);
+        }
+        for (index, stop) in reach.stops.iter().enumerate() {
+            recorded.entry(stop.pattern).or_default().1 = Some(index);
+        }
+        let declared = self.declared.graft(base, &reach.patterns);
+        let entered = Rc::new(Entered { beneath: reach.patterns.beneath(), recorded, declared, anchored, reach });
+        self.pending.push(Task::Walk { entered, prefix: PathId::ROOT, start });
+    }
+
+    fn take(&mut self, task: Task<'s>) {
+        match task {
+            Task::Walk { entered, prefix, start } => self.walk(&entered, prefix, start),
+            Task::Path { entered, index, prefix, at } => self.path(entered, index, prefix, at),
+            Task::Stop { entered, index, at } => self.stop(&entered, index, at),
+            Task::Expand { expansion, declared, anchored, at } => {
+                let value: *const Value = self.places.value(at);
+                if self.finished.contains(&(value, expansion.identity())) {
+                    return;
                 }
-                if at.recurse.is_empty() || !(found.value.is_object() || found.value.is_array()) {
-                    continue;
+                if self.expanded.insert((value, expansion.identity())) {
+                    self.pending.push(Task::LeaveReach(value, expansion.identity()));
+                    self.enter(expansion.reach(), declared, anchored || expansion.anchor, at);
                 }
-                let value = found.value as *const Value;
-                if !self.on_data.insert(value) {
-                    continue;
-                }
-                for to in &at.recurse {
-                    self.walk(reach, to, &found, &path, &keys, pattern_base, anchored);
-                }
+            }
+            Task::LeaveValue(value) => {
                 self.on_data.remove(&value);
             }
-        }
-        for stop in &reach.stops {
-            let Some(rel) = relative_field_path(&stop.pattern, prefix) else { continue };
-            for found in resolve_sites(at0, &rel, prefix, reach) {
-                let path = join_concrete(base, &found.path);
-                let keys: Vec<PathSegment> = base_keys.iter().chain(&found.keys).cloned().collect();
-                let stop_keys: Vec<PatternSegment> = pattern_base.iter().chain(&stop.pattern).cloned().collect();
-                if !stop.scopes.is_empty() || !stop.schema_from.is_empty() {
-                    let building = self.site_at(path.clone(), keys.clone(), &found);
-                    for (index, scope) in stop.scopes.iter().enumerate() {
-                        if building.from.insert((identity.0, identity.1, stop.pattern.clone(), "scope", index)) {
-                            building.site.scopes.push(scope.clone());
-                        }
-                    }
-                    for (index, schema_from) in stop.schema_from.iter().enumerate() {
-                        if building.from.insert((identity.0, identity.1, stop.pattern.clone(), "schemaFrom", index)) {
-                            building.site.schema_from.push(ReachSchemaFrom {
-                                schema_from: schema_from.clone(),
-                                field_keys: stop_keys.clone(),
-                                document: reach.document,
-                                via_anchor: anchored,
-                            });
-                        }
-                    }
-                }
-                for expansion in expansions_at(stop, reach, Some(self.schema_from), Some(self.shapes)) {
-                    let entered = reach_identity(&expansion.reach);
-                    let value = found.value as *const Value;
-                    if !self.expanded.entry(value).or_default().insert(entered) {
-                        continue;
-                    }
-                    self.walk(&expansion.reach, &[], &found, &path, &keys, &stop_keys, anchored || expansion.anchor);
-                    if let Some(set) = self.expanded.get_mut(&value) {
-                        set.remove(&entered);
-                    }
-                }
+            Task::LeaveReach(value, reach) => {
+                self.expanded.remove(&(value, reach));
+                self.finished.insert((value, reach));
             }
         }
     }
-}
 
-/// An alternative's union members at one concrete site `found` below `start`, each with the value
-/// at the union's position — the site's own ancestor there; none where the site has no such
-/// position.
-fn site_alternative<'s, 'v>(
-    diverging: &[BranchChoice<'s>],
-    reach: &SchemaReach<'s>,
-    prefix: &[PatternSegment],
-    start: &Found<'v>,
-    found: &Found<'v>,
-) -> Option<Vec<(&'s Value, &'v Value)>> {
-    let mut members = Vec::new();
-    for choice in diverging {
-        let rel = if choice.path.as_slice() == prefix { Some(Vec::new()) } else { relative_field_path(&choice.path, prefix) };
-        let position = rel.and_then(|rel| {
-            resolve_sites(start, &rel, prefix, reach)
-                .into_iter()
-                .find(|site| site.keys.len() <= found.keys.len() && site.keys.iter().zip(&found.keys).all(|(a, b)| a == b))
-        })?;
-        members.push((choice.member, position.value));
+    /// Every place of the reach's paths, then of its stops, each in the order it records them.
+    fn walk(&mut self, entered: &Rc<Entered<'s>>, prefix: PathId, start: PathId) {
+        let reach = &entered.reach;
+        let places = &mut self.places;
+        let found = places_of_patterns(&reach.patterns, &entered.beneath, prefix, start, &mut |at, pattern, segment| {
+            places_at(places, at, segment, reach.declared_keys.get(&pattern))
+        });
+        let (mut paths, mut stops) = (Vec::new(), Vec::new());
+        for (pattern, places) in found {
+            // Walked again from a pattern, the reach has nothing new at it.
+            if pattern == prefix && !prefix.is_root() {
+                continue;
+            }
+            let (path, stop) = entered.recorded.get(&pattern).copied().unwrap_or_default();
+            stops.extend(stop.map(|index| (index, places.clone())));
+            paths.extend(path.map(|index| (index, places)));
+        }
+        paths.sort_by_key(|(index, _)| *index);
+        stops.sort_by_key(|(index, _)| *index);
+        let stops = stops.into_iter().rev().flat_map(|(index, places)| places.into_iter().rev().map(move |at| (index, at)));
+        self.pending.extend(stops.map(|(index, at)| Task::Stop { entered: entered.clone(), index, at }));
+        let paths = paths.into_iter().rev().flat_map(|(index, places)| places.into_iter().rev().map(move |at| (index, at)));
+        self.pending.extend(paths.map(|(index, at)| Task::Path { entered: entered.clone(), index, prefix, at }));
     }
-    Some(members)
-}
 
-/// The values at `rel` below `start`, `rel` relative to the pattern `prefix`. A `{}` segment
-/// skips the keys the reach records as declared for that pattern; each `[]` iterates one array
-/// level; any other segment is one property name, read as written. Paths are relative to `start`.
-fn resolve_sites<'v>(start: &Found<'v>, rel: &[PatternSegment], prefix: &[PatternSegment], reach: &SchemaReach) -> Vec<Found<'v>> {
-    let mut sites = vec![Found { path: String::new(), keys: Vec::new(), ..start.clone() }];
-    let mut field: Vec<PatternSegment> = prefix.to_vec();
-    for segment in rel {
-        field.push(segment.clone());
-        let mut next = Vec::new();
-        match segment {
-            PatternSegment::Key(key) => {
-                for site in &sites {
-                    let entry = match site.value {
-                        Value::Object(map) => map.get(key),
-                        Value::Array(items) => key.parse::<usize>().ok().filter(|i| i.to_string() == *key).and_then(|i| items.get(i)),
-                        _ => None,
-                    };
-                    let Some(entry) = entry.filter(|entry| !entry.is_null()) else { continue };
-                    let mut keys = site.keys.clone();
-                    keys.push(PathSegment::Key(key.clone()));
-                    next.push(Found { value: entry, path: join_key(&site.path, key), keys, held: true });
+    fn path(&mut self, entered: Rc<Entered<'s>>, index: usize, prefix: PathId, at: PathId) {
+        let reach = &entered.reach;
+        let path = &reach.paths[index];
+        if !path.steps.is_empty() || !path.refs.is_empty() {
+            let from = |item: Item| (reach.identity(), path.pattern, item);
+            let building = self.site_at(at);
+            for (index, step) in path.steps.iter().enumerate() {
+                if building.from.insert(from(Item::Step(index))) {
+                    building.site.steps.push(step.clone());
                 }
             }
-            PatternSegment::MapValues => {
-                let declared = reach.declared_keys.get(&field);
-                for site in &sites {
-                    let Value::Object(map) = site.value else { continue };
-                    for (key, entry) in map {
-                        if entry.is_null() || declared.is_some_and(|declared| declared.contains(key)) {
-                            continue;
-                        }
-                        let mut keys = site.keys.clone();
-                        keys.push(PathSegment::Key(key.clone()));
-                        next.push(Found { value: entry, path: join_key(&site.path, key), keys, held: true });
-                    }
+            for entry in &path.refs {
+                if !self.site_at(at).from.insert(from(Item::Slot(entry.node))) {
+                    continue;
+                }
+                let alternatives = entry.alternatives.iter().map(|alternative| {
+                    (alternative.node, self.members_of(alternative.diverging, reach, path.pattern, prefix, at))
+                });
+                let slot = ReachRef {
+                    kinds: entry.kinds.clone(),
+                    field_keys: self.declared.segments(entered.declared[path.pattern.index()]),
+                    context: entry.context,
+                    inline: entry.inline,
+                    inputs: entry.inputs,
+                    branches: SlotValueBranches { own: entry.own_value_branches.clone(), alternatives: alternatives.collect(), document: reach.document },
+                };
+                self.site_at(at).site.refs.push(slot);
+            }
+        }
+        let value = self.places.value(at);
+        if path.recurse.is_empty() || !(value.is_object() || value.is_array()) || !self.on_data.insert(value) {
+            return;
+        }
+        self.pending.push(Task::LeaveValue(value));
+        self.pending.extend(path.recurse.iter().rev().map(|to| Task::Walk { entered: entered.clone(), prefix: *to, start: at }));
+    }
+
+    fn stop(&mut self, entered: &Rc<Entered<'s>>, index: usize, at: PathId) {
+        let reach = &entered.reach;
+        let stop = &reach.stops[index];
+        let declared = entered.declared[stop.pattern.index()];
+        if !stop.scopes.is_empty() || !stop.schema_from.is_empty() {
+            let field_keys = self.declared.segments(declared);
+            let from = |item: Item| (reach.identity(), stop.pattern, item);
+            let building = self.site_at(at);
+            for (index, scope) in stop.scopes.iter().enumerate() {
+                if building.from.insert(from(Item::Scope(index))) {
+                    building.site.scopes.push(scope.clone());
                 }
             }
-            PatternSegment::Items => {
-                for site in &sites {
-                    let Value::Array(items) = site.value else { continue };
-                    for (index, item) in items.iter().enumerate() {
-                        if item.is_null() {
-                            continue;
-                        }
-                        let mut keys = site.keys.clone();
-                        keys.push(PathSegment::Index(index));
-                        next.push(Found { value: item, path: format!("{}[{index}]", site.path), keys, held: true });
-                    }
+            for (index, schema_from) in stop.schema_from.iter().enumerate() {
+                if building.from.insert(from(Item::SchemaFrom(index))) {
+                    building.site.schema_from.push(ReachSchemaFrom {
+                        schema_from: schema_from.clone(),
+                        field_keys: field_keys.clone(),
+                        document: reach.document,
+                        via_anchor: entered.anchored,
+                    });
                 }
             }
         }
-        sites = next;
+        let expansions = expansions_at(stop, reach, Some(self.schema_from), Some(self.shapes));
+        self.pending.extend(expansions.into_iter().rev().map(|expansion| Task::Expand { expansion, declared, anchored: entered.anchored, at }));
     }
-    sites
+
+    /// An alternative's union members at the site `at` of `pattern`, each with the value at the
+    /// union's position — the site's own ancestor there; none where the reach was walked again
+    /// from beneath the union.
+    fn members_of(&self, diverging: PathId, reach: &SchemaReach<'s>, pattern: PathId, prefix: PathId, at: PathId) -> Option<Vec<(&'s Value, &'v Value)>> {
+        let depth = |path: PathId| reach.patterns.depth(path);
+        let member = |choice: &BranchChoice<'s>| {
+            (depth(choice.path) >= depth(prefix)).then(|| (choice.member, self.places.value(self.places.above(at, depth(pattern) - depth(choice.path)))))
+        };
+        reach.branches.segments(diverging).iter().map(member).collect()
+    }
 }
 
-/// `pattern` relative to `prefix`, or `None` when it is not strictly below it.
-fn relative_field_path(pattern: &[PatternSegment], prefix: &[PatternSegment]) -> Option<Vec<PatternSegment>> {
-    if prefix.is_empty() {
-        return Some(pattern.to_vec());
+/// The places `segment` leads to from `at`. A `{}` skips the `declared` keys, those the reach
+/// records its pattern does not apply to; a `[]` goes through one list; any other segment is one
+/// property name, read as written.
+fn places_at(places: &mut ValuePlaces, at: PathId, segment: &PatternSegment, declared: Option<&IndexSet<String>>) -> Vec<PathId> {
+    match (segment, places.value(at)) {
+        (PatternSegment::Key(key), value) => {
+            let entry = match value {
+                Value::Object(map) => map.get(key),
+                Value::Array(items) => key.parse::<usize>().ok().filter(|i| i.to_string() == *key).and_then(|i| items.get(i)),
+                _ => None,
+            };
+            let entry = entry.filter(|entry| !entry.is_null());
+            entry.map(|entry| places.beneath(at, PathSegment::Key(key.clone()), entry)).into_iter().collect()
+        }
+        (PatternSegment::MapValues, Value::Object(map)) => map
+            .iter()
+            .filter(|(key, entry)| !entry.is_null() && !declared.is_some_and(|declared| declared.contains(*key)))
+            .map(|(key, entry)| places.beneath(at, PathSegment::Key(key.clone()), entry))
+            .collect(),
+        (PatternSegment::Items, Value::Array(items)) => items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| !item.is_null())
+            .map(|(index, item)| places.beneath(at, PathSegment::Index(index), item))
+            .collect(),
+        _ => Vec::new(),
     }
-    if pattern.len() <= prefix.len() || pattern[..prefix.len()] != *prefix {
-        return None;
-    }
-    Some(pattern[prefix.len()..].to_vec())
 }
 
-/// A concrete path `rel` below `base`, in the dotted display spelling.
-fn join_concrete(base: &str, rel: &str) -> String {
-    if base.is_empty() {
-        return rel.to_string();
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_site_spells_a_key_a_path_would_read_otherwise_in_quotes() {
+        let slot = json!({ "x-telo-ref": { "kind": "Acme.Store" } });
+        let schema = json!({ "properties": {
+            "a": { "properties": {
+                "x.y": slot, "[z": { "type": "array", "items": slot }, "": { "additionalProperties": slot }, "é": slot, "a-b": slot
+            } },
+            "": slot
+        } });
+        let value = json!({ "a": { "x.y": 1, "[z": [2], "": { "k.v": 3, "": 4 }, "é": 5, "a-b": 6 }, "": 7 });
+        let sites = reach_sites(&schema, &value, &|_, _| None, &|_, _| None);
+        let paths: Vec<&str> = sites.iter().map(|site| site.path.as_str()).collect();
+        assert_eq!(paths, [r#"a["x.y"]"#, r#"a["[z"][0]"#, r#"a[""]["k.v"]"#, r#"a[""][""]"#, "a.é", "a.a-b", r#"[""]"#]);
     }
-    if rel.is_empty() {
-        return base.to_string();
-    }
-    if rel.starts_with('[') { format!("{base}{rel}") } else { format!("{base}.{rel}") }
 }

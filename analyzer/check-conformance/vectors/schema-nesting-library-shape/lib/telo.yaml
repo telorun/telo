@@ -1,0 +1,12 @@
+kind: Telo.Library
+metadata: { name: DeepShapeLib, version: 1.0.0 }
+exports: { resources: [Tree] }
+---
+kind: Telo.Definition
+metadata: { name: Shape }
+extends: Telo.Type
+schema: { type: object, properties: { extends: { type: string }, schema: { type: object } } }
+---
+kind: Self.Shape
+metadata: { name: Tree }
+schema: { type: object, $defs: { Leaf: { type: string } }, if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { type: string } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } }

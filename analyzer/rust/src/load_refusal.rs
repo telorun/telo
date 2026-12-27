@@ -11,7 +11,8 @@
 //! position a module the requires gate left undecided whose cover held an error is refused as
 //! `ERR_UNSUPPORTED_MANIFEST_FEATURE` naming the bound: Node refuses that load whether the bound
 //! holds or not, under findings this kernel cannot know.
-//! Node's registration step has no counterpart: this analyzer has no registry.
+//! Node's registration step has no counterpart, this analyzer having no registry: the named shapes
+//! it refuses there are read off the graph at the same step (`LoadedGraph::deep_shape_diagnostics`).
 
 use crate::analyzer::Analysis;
 use crate::entry_diagnostics::host_refusals;
@@ -53,9 +54,11 @@ pub trait LoadRefusalHost {
 /// The refusal of a load of `graph` from `entry_url`, or `None` when it loads, by the first
 /// group that refuses, in Node's order: (1) the import failures; (2) the parse and coded loader
 /// findings; the module artifacts are built; (3) the version conflicts; (4) the module-file
-/// findings; (5) an entry that is a library; the analysis runs; (6) the metadata stamps, then (7) the validations that
-/// could not finish, each beside every other error the analysis found; (9) a module the requires gate left undecided holding errors, then the analysis's
-/// errors. A construct this build cannot read is refused before all.
+/// findings; (5) the named shapes nested past the depth a validation follows; (6) an entry that is
+/// a library; the analysis runs; (7) the metadata stamps, (8) the validations that could not
+/// finish and (10) the bind findings, each beside every other error the analysis found; a module
+/// the requires gate left undecided holding errors, then (11) the analysis's errors. A construct
+/// this build cannot read is refused before all.
 pub fn load_refusal<H: LoadRefusalHost>(
     graph: &LoadedGraph,
     entry_url: &str,
@@ -79,7 +82,7 @@ pub fn load_refusal<H: LoadRefusalHost>(
     }
     // A YAML parse failure yields a mangled tree: fatal before any controller sees it.
     if !graph.parse_diagnostics.is_empty() {
-        return Ok(Some(file_findings_refusal(graph.parse_diagnostics.clone())));
+        return Ok(Some(parse_findings_refusal(graph.parse_diagnostics.clone())));
     }
     host.build_module_artifacts()?;
     // A same-major hoist is advisory; an incompatible major would silently run the wrong one.
@@ -98,6 +101,9 @@ pub fn load_refusal<H: LoadRefusalHost>(
     }
     if !graph.module_file_diagnostics.is_empty() {
         return Ok(Some(file_findings_refusal(graph.module_file_diagnostics.clone())));
+    }
+    if !graph.deep_shape_diagnostics.is_empty() {
+        return Ok(Some(parse_findings_refusal(graph.deep_shape_diagnostics.clone())));
     }
     if graph.entry().owner.module_document().and_then(kind_of) == Some(LIBRARY) {
         return Ok(Some(LoadRefusal {
@@ -182,6 +188,21 @@ fn undecided_message(hold: &UndecidedHold) -> String {
         "{}/{}: {} '{}' cannot be judged by this kernel, which knows no Node.js version, and the module holds errors that apply only where the bound is met. Check it with a Node.js build of telo, which judges the bound and reports them.",
         module.kind, module.name, module.path, module.bound
     )
+}
+
+/// The parse group's findings: a schema nested past the depth a validation follows is raised
+/// under its own runtime code, beside every other finding of the group.
+fn parse_findings_refusal(diagnostics: Vec<AnalysisDiagnostic>) -> LoadRefusal {
+    let is_deep = |d: &AnalysisDiagnostic| d.code.as_deref() == Some(SCHEMA_NESTING_EXCEEDED);
+    if !diagnostics.iter().any(is_deep) {
+        return file_findings_refusal(diagnostics);
+    }
+    let (deep, others): (Vec<_>, Vec<_>) = diagnostics.into_iter().partition(is_deep);
+    let message = deep.iter().map(located).collect::<Vec<_>>().join("\n");
+    let code = runtime_code_of(SCHEMA_NESTING_EXCEEDED);
+    let mut diagnostics: Vec<AnalysisDiagnostic> = deep.into_iter().map(|d| AnalysisDiagnostic { code: Some(code.clone()), ..d }).collect();
+    diagnostics.extend(others);
+    LoadRefusal { code, message, diagnostics }
 }
 
 /// Findings that each name their file, refused as one validation failure.

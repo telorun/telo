@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RefSlot } from "../src/ref-slot.js";
 import { buildDrivenSlotMap } from "../src/reference-field-map.js";
-import { reachOfSchema, type SchemaFromResolver } from "../src/reference-reach.js";
+import { patternText, reachOfSchema, type SchemaFromResolver } from "../src/reference-reach.js";
 import { declaredReach } from "../src/declared-reach.js";
 import { reachSites, type ReachSite } from "../src/reach-sites.js";
 import { forEachDrivenSlot } from "../src/schema-walk.js";
@@ -294,5 +294,23 @@ describe("declared-slot view", () => {
       isArray: true,
       kinds: ["Codec.Encoder"],
     });
+  });
+});
+
+describe("the back-edges of a recursive schema", () => {
+  it("are recorded for a node reached again with another member of its cycle open", () => {
+    // Two ways to `N` at `a`, one with `T` open at the root: only that one meets `T` again where it
+    // was entered, so neither stands for the other.
+    const reach = reachOfSchema({
+      allOf: [{ properties: { a: { $ref: "#/$defs/N" } } }, { $ref: "#/$defs/T" }],
+      $defs: {
+        N: { type: "object", properties: { b: { $ref: "#/$defs/T" } } },
+        T: { type: "object", properties: { a: { $ref: "#/$defs/N" } } },
+      },
+    });
+    expect([...reach.paths.values()].map((at) => [patternText(at.pattern), at.recurse.map(patternText)])).toEqual([
+      ["a.b.a", ["a"]],
+      ["a.b", [""]],
+    ]);
   });
 });
