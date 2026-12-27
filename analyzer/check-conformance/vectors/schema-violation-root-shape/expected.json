@@ -37,6 +37,39 @@
       "severity": 1,
       "code": "SCHEMA_VIOLATION",
       "source": "telo-analyzer",
+      "message": "Self.Express (RootShapeApp.Express)/late: / is missing required property 'address'",
+      "data": {
+        "resource": {
+          "kind": "Self.Express",
+          "name": "late"
+        },
+        "filePath": "telo.yaml",
+        "path": "address",
+        "quotedPlace": [
+          {
+            "before": "Self.Express (RootShapeApp.Express)/late: ",
+            "after": " is missing required property 'address'",
+            "place": "",
+            "from": 0,
+            "path": "address"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 72,
+          "character": 0
+        },
+        "end": {
+          "line": 72,
+          "character": 9007199254740991
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
       "message": "Self.Parcel (RootShapeApp.Parcel)/refused: / is missing required property 'address'",
       "data": {
         "resource": {
@@ -62,6 +95,39 @@
         },
         "end": {
           "line": 35,
+          "character": 9007199254740991
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Express (RootShapeApp.Express)/late: / is missing required property 'hour'",
+      "data": {
+        "resource": {
+          "kind": "Self.Express",
+          "name": "late"
+        },
+        "filePath": "telo.yaml",
+        "path": "hour",
+        "quotedPlace": [
+          {
+            "before": "Self.Express (RootShapeApp.Express)/late: ",
+            "after": " is missing required property 'hour'",
+            "place": "",
+            "from": 0,
+            "path": "hour"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 72,
+          "character": 0
+        },
+        "end": {
+          "line": 72,
           "character": 9007199254740991
         }
       }
@@ -103,6 +169,39 @@
       "severity": 1,
       "code": "SCHEMA_VIOLATION",
       "source": "telo-analyzer",
+      "message": "Self.Express (RootShapeApp.Express)/late: /weight must be integer",
+      "data": {
+        "resource": {
+          "kind": "Self.Express",
+          "name": "late"
+        },
+        "filePath": "telo.yaml",
+        "path": "weight",
+        "quotedPlace": [
+          {
+            "before": "Self.Express (RootShapeApp.Express)/late: ",
+            "after": " must be integer",
+            "place": "weight",
+            "from": 0,
+            "path": "weight"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 74,
+          "character": 8
+        },
+        "end": {
+          "line": 74,
+          "character": 13
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
       "message": "Self.Parcel (RootShapeApp.Parcel)/refused: /weight must be integer",
       "data": {
         "resource": {
@@ -133,5 +232,5 @@
       }
     }
   ],
-  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Self.Parcel (RootShapeApp.Parcel)/refused: / must NOT have additional properties ('stamp' is not allowed)\n  [SCHEMA_VIOLATION] Self.Parcel (RootShapeApp.Parcel)/refused: / is missing required property 'address'\n  [SCHEMA_VIOLATION] Self.Parcel (RootShapeApp.Parcel)/refused: /weight must be integer\n  [SCHEMA_VIOLATION] Self.Letter (RootShapeApp.Letter)/letter: /weight is not allowed here"
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Self.Parcel (RootShapeApp.Parcel)/refused: / must NOT have additional properties ('stamp' is not allowed)\n  [SCHEMA_VIOLATION] Self.Parcel (RootShapeApp.Parcel)/refused: / is missing required property 'address'\n  [SCHEMA_VIOLATION] Self.Parcel (RootShapeApp.Parcel)/refused: /weight must be integer\n  [SCHEMA_VIOLATION] Self.Letter (RootShapeApp.Letter)/letter: /weight is not allowed here\n  [SCHEMA_VIOLATION] Self.Express (RootShapeApp.Express)/late: / is missing required property 'address'\n  [SCHEMA_VIOLATION] Self.Express (RootShapeApp.Express)/late: / is missing required property 'hour'\n  [SCHEMA_VIOLATION] Self.Express (RootShapeApp.Express)/late: /weight must be integer"
 }

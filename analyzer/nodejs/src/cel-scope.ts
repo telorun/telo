@@ -132,6 +132,7 @@ import {
   type StepResultAlternative,
 } from "./step-result-inference.js";
 import { bodyForPath, bodyReferrersOf, pathBelowBody, scopeBelowBody, templateBodies, withTemplateSelf } from "./template-body.js";
+import { selfViewOf } from "./template-self-view.js";
 import { withCaughtData } from "./caught-member.js";
 import { readingFor } from "./read-ledger.js";
 import { scopeReadAt } from "./scoped-name-resolver.js";
@@ -151,45 +152,18 @@ import {
 } from "./validate-cel-context.js";
 import { printedKindOf } from "./kind-spelling.js";
 
-/** Build a closed JSON Schema for the `self` CEL variable available inside a
- *  `Telo.Definition` template body. Mirrors the runtime template controller's
- *  `const self = { ...resource, name: resource.metadata.name };` — every
- *  property the user declared in `schema:` plus synthetic `name` / `kind` and
- *  the metadata sub-object (kept open since metadata legitimately carries
- *  arbitrary user-added fields). */
-
 /** A rule's condition, or a hole of its `!interpolate` message: CEL over the rule's bindings. */
 const RULE_EXPRESSION_PATH = /x-telo-(resource|referrer)-rules\[\d+\]\.(condition|message)$/;
 
-export function buildSelfSchema(definition: Record<string, any>, defs?: DefinitionRegistry): Record<string, any> {
-  // The author-facing schema resolves inheritance: with `base:` the child's own
-  // schema (the parent's config is internal); without it, `merge(parent, own)`.
-  const userSchema = ((defs
-    ? defs.effectiveSchemaOf(definition as unknown as ResourceDefinition)
-    : definition.schema) ?? {}) as Record<string, any>;
-  const userProps = (userSchema.properties ?? {}) as Record<string, any>;
-  const userRequired = Array.isArray(userSchema.required) ? userSchema.required : [];
-  // The view keeps the schema's root, so a `#/$defs/…` reference beneath it
-  // resolves where it was written.
-  const localDefinitions = Object.fromEntries(
-    (["$defs", "definitions"] as const).filter((key) => userSchema[key] !== undefined).map((key) => [key, userSchema[key]]),
+/** The schema typing `self` in a `Telo.Definition`'s own CEL. The author-facing
+ *  schema resolves inheritance: with `base:` the child's own schema (the
+ *  parent's config is internal); without it, `merge(parent, own)`. */
+export function buildSelfSchema(definition: Record<string, any>, defs: DefinitionRegistry): Record<string, any> {
+  return selfViewOf(
+    defs.effectiveSchemaOf(definition as unknown as ResourceDefinition) as Record<string, any> | undefined,
+    // A shape some configuration varies is read in that configuration alone.
+    (id) => (defs.shapeLayerIdentity === undefined && defs.isWithheldShape(id) ? undefined : defs.shapeLookup(id)),
   );
-  return {
-    ...localDefinitions,
-    type: "object",
-    additionalProperties: false,
-    properties: {
-      ...userProps,
-      name: { type: "string" },
-      kind: { type: "string" },
-      metadata: {
-        type: "object",
-        additionalProperties: true,
-        properties: { name: { type: "string" } },
-      },
-    },
-    required: [...userRequired, "name", "kind"],
-  };
 }
 
 /** Build the JSON Schema for the `inputs` CEL variable available inside an
@@ -217,7 +191,7 @@ function lookupTemplateInputsSchema(
 /** Returns a "resolver-facing" view of the manifest where the fields used as
  *  navigation roots by Telo.Definition's `x-telo-context-from-root` annotations
  *  have been pre-augmented:
- *    - `schema`     → augmented `self` schema (synthetic `name`/`kind`/metadata).
+ *    - `schema`     → the `self` view (the declared fields, `kind` and `metadata`).
  *    - `inputType`  → resolved through the shared contract resolver, so
  *                     `x-telo-context-from-root: inputType` substitutes the
  *                     real signature. Without it the annotation would replace

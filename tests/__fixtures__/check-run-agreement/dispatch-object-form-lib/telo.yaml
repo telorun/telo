@@ -3,21 +3,16 @@
 # no entry is not a boot failure — nothing declares the miss until something
 # asks for it. A consumer that only declares the resource proves nothing.
 kind: Telo.Application
-metadata:
-  name: DispatchObjectFormApp
-imports:
-  Lib: ./lib
+metadata: { name: DispatchObjectFormApp }
+imports: { Lib: ./lib }
 targets:
   - !ref main
 ---
 kind: Lib.Op
-metadata:
-  name: op
-name: op
+metadata: { name: op }
 ---
 kind: Telo.Sequence
-metadata:
-  name: main
+metadata: { name: main }
 steps:
   - name: call
     invoke: !ref op

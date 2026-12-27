@@ -1,0 +1,32 @@
+# The same two positions over `self.name`, refused wherever the library is read.
+kind: Telo.Library
+metadata: { name: SelfNameDeciding }
+exports: { kinds: [Chosen, Keyed] }
+---
+kind: Telo.Definition
+metadata: { name: Chosen }
+extends: Telo.Operation
+schema: { type: object, additionalProperties: true, properties: {} }
+resources:
+  - kind: Telo.Value
+    metadata: { name: value }
+    value: !if { if: !cel "has(self.name)", then: given, else: missing }
+invoke: !ref value
+---
+kind: Telo.Definition
+metadata: { name: Keyed }
+extends: Telo.Operation
+schema:
+  type: object
+  additionalProperties: true
+  properties: { rows: { type: array, items: { type: string } } }
+resources:
+  - kind: Telo.Value
+    metadata: { name: value }
+    value:
+      "...": !for-each
+        in: !cel "self.rows"
+        as: row
+        key: !cel "(has(self.name) ? 'given' : 'missing') + string(row.index)"
+        emit: !cel "row.value"
+invoke: !ref value

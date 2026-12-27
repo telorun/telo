@@ -215,12 +215,15 @@ function describeAvailableTargets(
  * literal — that is the one spelling `telo check` can decide, since a `!ref` is
  * looked up verbatim and so can never reach a CEL-named sibling. But the older
  * pair (a bare string or `{ kind, name }` naming an entry whose `metadata.name`
- * is itself CEL) is in ARTIFACTS THAT ARE ALREADY PUBLISHED — `crud@0.14.2`
- * carries `mount: api` and four `!cel "self.name + '-…'"` entry names — and the
- * runtime must read artifacts published years ago. Refusing them here made every
- * app pinning such a version fail at boot, with `telo check` silent (a
- * dependency's body is entry-scoped) and the error naming a kind the consumer
- * never wrote.
+ * is itself CEL) is in ARTIFACTS THAT ARE ALREADY PUBLISHED, and the runtime
+ * must read artifacts published years ago. Refusing them here made every app
+ * pinning such a version fail at boot, with `telo check` silent (a dependency's
+ * body is entry-scoped) and the error naming a kind the consumer never wrote.
+ *
+ * That holds for the dispatch forms and for a name computed from what `self`
+ * holds, not for `self.name` read as the resource's own name: `self` holds what
+ * the kind declares, so such a definition is refused when it registers
+ * (`self-field-guard.ts`), at load rather than mid-run.
  *
  * Migrations are the mechanism for a legacy spelling, and they cannot finish
  * this one: `mount: api` is a `set-tag`, the object form needs a verb the patch
@@ -281,7 +284,7 @@ refPositions: RefPositionHost & TemplateHost): ControllerInstance {
       // init(), so capturing self here would freeze the pre-injection refs. Every
       // expansion reads the current resource state instead.
       const getSelf = (): Record<string, unknown> => {
-        const self = { ...resource, name: resource.metadata.name };
+        const self = { ...resource };
         return defaults?.fillsAny ? (defaults.fill(self) as Record<string, unknown>) : self;
       };
       // What CEL reads of `self`: each declared scalar in its declared

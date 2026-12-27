@@ -42,3 +42,34 @@ kind: Self.Letter
 metadata: { name: letter }
 address: Main Street 1
 weight: 2
+---
+# What the kind writes beside the reference joins the shape's fields and required names,
+# its own field winning over the shape's, inherited by a kind extending it as well.
+kind: Telo.Definition
+metadata: { name: Courier }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-parcel?local_path=./rust#parcel"]
+schema:
+  $ref: "telo://Self/Consignment"
+  required: [rider]
+  properties: { rider: { type: string }, weight: { type: string } }
+---
+kind: Telo.Definition
+metadata: { name: Express }
+extends: Self.Parcel
+schema: { type: object, required: [hour], properties: { hour: { type: integer } } }
+---
+kind: Self.Courier
+metadata: { name: ridden }
+address: Main Street 1
+rider: Ada
+weight: heavy
+---
+kind: Self.Express
+metadata: { name: timely }
+address: Main Street 1
+hour: 9
+---
+kind: Self.Express
+metadata: { name: late }
+weight: heavy

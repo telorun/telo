@@ -107,6 +107,8 @@ import { reportBodyReading } from "./cel-site-judgements.js";
 import { extractContextsFromSchema } from "./validate-cel-context.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { readForwardPath, type ForwardSegment } from "./template-self-forward.js";
+import { isEntryOwned } from "./entry-ownership.js";
+import { undeclaredSelfFieldClause, undeclaredSelfMembers } from "./template-self-view.js";
 import { iteratesFamilySource, type LoopView } from "./family-source.js";
 import { moduleIdentityOfDocument } from "./module-identity.js";
 import {
@@ -249,6 +251,10 @@ export interface TemplateDefinitionInputs {
   /** The configuration reading a body choice's module input is read through;
    *  without one, `manifests`' own. */
   readonly choices?: ChoiceReading;
+  /** The modules whose definitions are the analysis's own to report, as
+   *  {@link isEntryOwned} reads them; without it, those whose module document
+   *  `manifests` holds. */
+  readonly entryModules?: ReadonlySet<string>;
 }
 
 /** A loop's binding as a CEL context property: a closed record. */
@@ -315,6 +321,7 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
   for (const m of manifests) {
     if (isModuleKind(m.kind) && moduleIdentityOfDocument(m) !== undefined) rootModules.add(moduleIdentityOfDocument(m)!);
   }
+  const entryModules = inputs.entryModules ?? rootModules;
   const globals = buildKernelGlobalsIndex(
     listRequests(manifests as ResourceManifest[]),
     undefined,
@@ -485,6 +492,10 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
       if (source === undefined) {
         refuse(keys);
         report("REPEAT_KEY_INVALID", keys, `The 'key:' of '!for-each' is written with a tag other than '!cel'.`);
+        continue;
+      }
+      if (refusesUndeclaredSelf(source, keys)) {
+        refuse(keys);
         continue;
       }
       const problems = typeProblems(source, contextFor(inScope), STRING);
@@ -735,7 +746,8 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
         report("REPEAT_SOURCE_INVALID", at,
           `The source of '!for-each' ${why}. A repeat's source is a bare 'self.<path>' or ` +
             `'<binding>.value.<path>' naming a list or a map the schema declares, each index ` +
-            `'[<binding>.key]' into a map or '[<binding>.index]' into a list by an enclosing loop's binding.`);
+            `'[<binding>.key]' into a map or '[<binding>.index]' into a list by an enclosing loop's binding.` +
+            (chain !== undefined && undeclaredSelfMembers(chain, selfSchema).includes("name") ? undeclaredSelfFieldClause("name") : ""));
         return poisoned;
       };
       if (!path) {
@@ -1182,6 +1194,7 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
         undecidable(at, label, what, openReads);
         return standIn();
       }
+      if (refusesUndeclaredSelf(source, at)) return standIn();
       const problems = typeProblems(source, contextFor(inScope), undefined);
       const analysisType = staticTypeOf(source, contextFor(inScope));
       const typeProblem = analysisType ? staticTypeProblem(tag, analysisType) : undefined;
@@ -1384,6 +1397,23 @@ export function readTemplateDefinitions(inputs: TemplateDefinitionInputs): Templ
       } catch {
         return undefined;
       }
+    }
+
+    /** Reports each field of `self` that `source`, decided before an instance
+     *  runs, reads and the kind does not declare. A dependency's is its own
+     *  check's to report, save `name`, which means another value than it did
+     *  where it was published. */
+    function refusesUndeclaredSelf(source: string, at: readonly (string | number)[]): boolean {
+      // The schema is refused where it is written: no read can be judged by it.
+      if (schemaRefused) return false;
+      const own = isEntryOwned(definition, entryModules);
+      const members = undeclaredSelfMembers(source, selfSchema).filter((member) => own || member === "name");
+      for (const member of members) {
+        const clause = undeclaredSelfFieldClause(member);
+        report("CEL_UNKNOWN_FIELD", at,
+          `!cel: 'self.${member}' is not defined (available: ${Object.keys(selfSchema.properties).join(", ")})${clause && `.${clause}`}`);
+      }
+      return members.length > 0;
     }
 
     /** What the engine refuses about `source` in `context`, and, with `type`,

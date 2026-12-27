@@ -1,0 +1,22 @@
+kind: Telo.Application
+metadata: { name: SelfFieldDecidingApp }
+imports: { Lib: ./lib, Assert: ../../../../../modules/assert }
+targets:
+  - name: chosen
+    invoke: !ref chosen
+  - name: keyed
+    invoke: !ref keyed
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { chosen: !cel "steps.chosen.result", keyed: !cel "steps.keyed.result" }
+      expected: { chosen: given, keyed: { given0: a } }
+---
+kind: Lib.Chosen
+metadata: { name: chosen }
+region: written
+---
+kind: Lib.Keyed
+metadata: { name: keyed }
+region: written
+rows: [a]

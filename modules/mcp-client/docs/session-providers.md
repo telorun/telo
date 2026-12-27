@@ -65,14 +65,12 @@ schema:
     httpClient: { type: string, x-telo-ref: Http.Client }
 resources:
   - kind: HttpClient.Request
-    metadata: { name: !interpolate "${{ self.name }}-read" }
+    metadata: { name: read }
     client: !cel "self.httpClient"
     inputs:
       url:    !interpolate "https://vault/v1/secret/${{ self.vaultPath }}"
       method: GET
-provide:
-  kind: HttpClient.Request
-  name: !interpolate "${{ self.name }}-read"
+provide: !ref read
 result:
   sessionId: !cel "result.body.data.session_id"
 ```

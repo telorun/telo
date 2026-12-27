@@ -34,12 +34,8 @@ variables:
     description: >-
       The PagerDuty Events v2 endpoint. Configurable so a test can point the
       whole library at a local receiver without touching a resource.
-imports:
-  Http: ../../../modules/http-client
-exports:
-  kinds:
-    - Webhook
-    - PagerDuty
+imports: { Http: ../../../modules/http-client }
+exports: { kinds: [Webhook, PagerDuty] }
 ---
 kind: Telo.Definition
 metadata:
@@ -66,36 +62,26 @@ schema:
       title: Headers
       description: Headers sent with every alert from this resource.
       type: object
-      additionalProperties:
-        type: string
+      additionalProperties: { type: string }
 inputType:
   kind: Telo.JsonSchema
   schema:
     type: object
     additionalProperties: false
     required: [ payload ]
-    properties:
-      payload:
-        type: object
-        additionalProperties: true
+    properties: { payload: { type: object, additionalProperties: true } }
 outputType:
   kind: Telo.JsonSchema
   schema:
     type: object
     additionalProperties: false
     required: [ status ]
-    properties:
-      status: { type: integer }
+    properties: { status: { type: integer } }
 resources:
-  # A LITERAL name, and `invoke:` a `!ref` to it — the only spelling. The body's
-  # children live in this instance's own child context, so the name is unique
-  # there whatever the resource is called, and `telo check` verifies that
-  # `invoke:` names a sibling (`TEMPLATE_DISPATCH_UNKNOWN`). A name composed from
-  # `self.name` is refused (`TEMPLATE_ENTRY_NAME_DYNAMIC`): nothing can `!ref` it.
-  - kind: Http.Request
-    metadata:
-      name: post
-    throwOnHttpError: true
+  # A LITERAL name, which `invoke:` names with a `!ref`: each instance owns its
+  # own entries, so two never collide, and nothing can `!ref` a name composed
+  # from `self`.
+  - { kind: Http.Request, metadata: { name: post }, throwOnHttpError: true }
 invoke: !ref post
 inputs:
   url: !cel "self.url"
@@ -134,10 +120,7 @@ inputType:
     required: [ summary ]
     properties:
       summary: { type: string }
-      severity:
-        type: string
-        enum: [ critical, error, warning, info ]
-        default: error
+      severity: { type: string, enum: [critical, error, warning, info], default: error }
 inputs:
   payload:
     routing_key: !cel "self.routingKey"

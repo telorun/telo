@@ -26,6 +26,7 @@ import { refuseThrowsOutsideCeiling } from "./throws-ceiling-guard.js";
 import { refuseInvalidRetryableMarks } from "./throws-retryable-guard.js";
 import { refuseInvalidObserves } from "./observes-guard.js";
 import { refuseUnreportableObservedState } from "./observed-state-guard.js";
+import { refuseUndeclaredSelfName } from "./self-field-guard.js";
 import { refuseInvalidCompletedWhen } from "./completed-when-guard.js";
 import { refuseInvalidOutputTo } from "./output-to-guard.js";
 import { refuseInvalidPasses, type PassesGuardHost } from "./passes-guard.js";
@@ -191,6 +192,7 @@ class ResourceDefinition implements ResourceInstance {
     // What the kind's role says of its body and its implementation.
     const role = refuseRoleProblems(this.resource as ResourceDefinitionManifest, resolveDef, ctx.moduleContext as unknown as KindSpelling);
     refuseUnreportableObservedState(this.resource as ResourceDefinitionManifest, resolveDef);
+    refuseUndeclaredSelfName(this.resource as unknown as ResourceManifest, effectiveSchema, ctx);
 
     // Inherited-controller delegation: a definition that `extends` a concrete
     // kind and declares no own `controllers:` / template body is served by the

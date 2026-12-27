@@ -51,9 +51,9 @@ const DISPATCH_SLOTS = ["invoke", "run", "provide", "mount"] as const;
  * and what was a plain name was resolved by the kernel alone. This pass is the
  * one reader of a body's reference surface, and it rests on one spelling:
  *
- *  - every `resources:` entry is named by a LITERAL (`TEMPLATE_ENTRY_NAME_DYNAMIC`).
+ *  - every `resources:` entry is named by a LITERAL (`DEPRECATED_TEMPLATE_ENTRY_NAME`).
  *    Each instance of a template owns its children in a child context of its
- *    own, so a per-instance suffix (`self.name + '-query'`) buys nothing — and a
+ *    own, so a per-instance suffix (`self.metadata.name + '-query'`) buys nothing — and a
  *    `!ref` is looked up verbatim, so a CEL-named sibling is one nothing can name;
  *  - a dispatch slot is `!ref <entry>` naming an entry
  *    (`TEMPLATE_DISPATCH_UNKNOWN`); the legacy spellings are deprecated rather

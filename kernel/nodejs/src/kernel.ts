@@ -6368,7 +6368,7 @@ export class Kernel implements IKernel {
     kindModule: ModuleContext,
     declared: ResourceManifest,
   ): Record<string, unknown> | undefined {
-    const self: Record<string, unknown> = { ...declared, name: declared.metadata?.name };
+    const self: Record<string, unknown> = { ...declared };
     if (!(evalContext instanceof EvaluationContext)) return self;
     for (const site of this.referenceSitesIn(kindModule, declared)) {
       if (
@@ -6479,10 +6479,7 @@ export class Kernel implements IKernel {
       return body.inputs != null || body.result != null;
     });
     if (mapping.length === 0) return [];
-    const self = resolvedSelf ?? this.inheritedSelf(evalContext, kindModule, declared) ?? {
-      ...declared,
-      name: declared.metadata?.name,
-    };
+    const self = resolvedSelf ?? this.inheritedSelf(evalContext, kindModule, declared) ?? { ...declared };
     const forward: SelfForward = (keys) =>
       forwardedValue(self, keys, evalContext as WrittenScope, (d) => this.readAcrossReference(d));
     return mapping.reverse().map((def) => ({

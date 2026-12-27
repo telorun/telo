@@ -78,7 +78,7 @@ describe("template body: dispatch slots", () => {
     const diags = analyze(
       queryKind,
       template({
-        resources: [{ kind: "sql.Query", metadata: { name: cel("self.name + '-query'") } }],
+        resources: [{ kind: "sql.Query", metadata: { name: cel("self.metadata.name + '-query'") } }],
       }),
     );
     const dynamic = codes(diags, "DEPRECATED_TEMPLATE_ENTRY_NAME");
@@ -116,7 +116,7 @@ describe("template body: dispatch slots", () => {
     const diags = analyze(
       queryKind,
       template({
-        resources: [{ kind: "sql.Query", metadata: { name: cel("self.name + '-query'") } }],
+        resources: [{ kind: "sql.Query", metadata: { name: cel("self.metadata.name + '-query'") } }],
         invoke: { kind: "sql.Query", name: "query" },
       }),
     );

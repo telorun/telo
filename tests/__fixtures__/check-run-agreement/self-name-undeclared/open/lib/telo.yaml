@@ -1,0 +1,11 @@
+# An open schema accepts the instance's `name`, and still declares no such field:
+# `self.name` in `base:` is refused like any undeclared field.
+kind: Telo.Library
+metadata: { name: SelfNameOpen }
+exports: { kinds: [Label] }
+---
+kind: Telo.Definition
+metadata: { name: Label }
+extends: Telo.Value
+schema: { type: object, additionalProperties: true, properties: { prefix: { type: string } } }
+base: { value: !cel "self.name" }

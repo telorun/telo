@@ -1,0 +1,8 @@
+kind: Telo.Application
+metadata: { name: SelfNameOpenApp }
+imports: { Lib: ./lib }
+targets: [{ invoke: !ref label }]
+---
+kind: Lib.Label
+metadata: { name: label }
+name: written

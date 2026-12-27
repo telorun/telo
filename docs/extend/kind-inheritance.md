@@ -166,6 +166,8 @@ definition: an object of CEL expressions over `self` (typed from the child's own
 schema), evaluated once to build the config passed to the inherited controller.
 It mirrors the existing `inputs:` / `result:` top-level-sibling factoring.
 
+`self` holds the fields this kind declares, plus `self.kind` and `self.metadata`: `self.name` is the child's own `name` field, never one only the parent declares, and the resource's name is `self.metadata.name`. Reading a field the child does not declare is `CEL_UNKNOWN_FIELD`. A templated parent reads as its own `self.name` what `base:` maps into `name`.
+
 `base:` runs once, at creation, and sees only `self` — never a call's `inputs`. What varies per call is mapped by `inputs:` / `result:` (see [Presenting your own signature](#presenting-your-own-signature)).
 
 ```yaml

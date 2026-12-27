@@ -1,0 +1,8 @@
+kind: Telo.Application
+metadata: { name: SelfNameRepeatApp }
+imports: { Lib: ./lib }
+targets: [{ invoke: !ref rows }]
+---
+kind: Lib.Rows
+metadata: { name: rows }
+rows: [a]

@@ -165,7 +165,10 @@ lists them as `targets: [!ref a, !ref b]`; writing `targets:` beside `run:` is
 `provide:` for a provider, `mount:` for a mount — and any other is
 `TEMPLATE_DISPATCH_ROLE_MISMATCH`. Inside
 such a body `self` (the instance's configuration) may be mixed with a
-call-time name in one expression (`!cel "self.table + ':' + inputs.id"`); a field the
+call-time name in one expression (`!cel "self.table + ':' + inputs.id"`). There and in
+`base:`, `inputs:` and `result:`, `self` holds only the fields the kind declares, plus
+`self.kind` and `self.metadata`: `self.name` is the kind's own `name` field, and the
+resource's name is `self.metadata.name` (an undeclared field is `CEL_UNKNOWN_FIELD`). A field the
 instance leaves out reads as its schema `default:` wherever validation fills one
 (`properties`, `items`, `additionalItems`, `additionalProperties`, `patternProperties`,
 a `dependencies` schema, `then` / `else` as `if` decides; through `$ref` and `allOf`,

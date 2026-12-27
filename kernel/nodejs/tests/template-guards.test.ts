@@ -23,9 +23,8 @@ function makeKernel(): Kernel {
 
 describe("template body guards at the kernel", () => {
   it("READS a body entry named by an expression, and its legacy dispatch form", async () => {
-    // Both spellings are in artifacts that are already published — `crud@0.14.2`
-    // carries `mount: api` and four `!cel "self.name + '-…'"` entry names — and
-    // the runtime must read artifacts published years ago. Refusing them made
+    // Both spellings are in artifacts that are already published, and the
+    // runtime must read artifacts published years ago. Refusing them made
     // every app pinning such a version fail at boot, with `telo check` silent
     // because a dependency's body is entry-scoped. The push to the one
     // decidable spelling is the analyzer's, as a deprecation.
