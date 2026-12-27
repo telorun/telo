@@ -12,10 +12,17 @@ metadata:
 
     Run with the Anthropic key in the environment:
         ANTHROPIC_API_KEY=sk-ant-...
+
+    The page is open to anyone who can reach it and every message is a paid
+    model call, so the whole app shares one hourly allowance of messages, each
+    request body is size-limited and each reply token-limited; put
+    authentication in front before exposing it.
 requires: { telo: ">=0.133.0" }
 lang: en
 imports:
   Http: ../../modules/http-server
+  RateLimit: ../../modules/rate-limit
+  CacheMemory: ../../modules/cache-memory
   HttpClient: ../../modules/http-client
   Anthropic: ../../modules/anthropic
   AiMcp: ../../modules/ai-mcp
@@ -51,6 +58,12 @@ variables:
     x-telo-type: { name: Telo.HostPath, entry: directory }
     default: .data/chat
   model: { env: MODEL, type: string, default: claude-sonnet-5-5 }
+  messageLimit:
+    env: MESSAGE_LIMIT
+    type: integer
+    minimum: 1
+    default: 60
+    description: How many messages the whole app sends to the model per hour, whoever writes them.
   titleModel: { env: TITLE_MODEL, type: string, default: claude-haiku-5-5 }
   # Anthropic's API, or a gateway in front of it.
   anthropicUrl: { env: ANTHROPIC_BASE_URL, type: string, default: "https://api.anthropic.com/v1" }
@@ -266,6 +279,40 @@ blobs:
 detector: { kind: MediaType.Detector }
 attachments: { maxBytes: 10485760, maxPerMessage: 4, pendingRetention: 24h }
 ---
+# Counted in this process: replicas sharing one allowance need a store they share.
+kind: CacheMemory.Store
+metadata: { name: counters }
+---
+kind: RateLimit.Guard
+metadata: { name: messages }
+store: !ref counters
+limit: !cel "variables.messageLimit"
+window: 1h
+---
+# The page is open, so one key serves every visitor: the allowance is the app's.
+# Every POST is counted but an upload and a stop, each matched whole: the path is as
+# the client wrote it, so another spelling of the turns route is counted too.
+kind: Telo.Sequence
+metadata: { name: spendMessage }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [method, path], properties: { method: { type: string }, path: { type: string } } }
+steps:
+  - name: allowance
+    if: !cel "inputs.method == 'POST' && !inputs.path.matches('^/api/chat/(attachments|turns/trn_[0-9A-Za-z]{22}/cancel)$')"
+    then:
+      - name: spend
+        invoke: !ref messages
+        inputs: { key: messages }
+      - name: refuse
+        if: !cel "!steps.spend.result.allowed"
+        then:
+          - name: spent
+            throw:
+              code: ERR_MESSAGES_SPENT
+              displayMessage: The message allowance is spent; try again later.
+              data: { retryAfter: !cel "string(steps.spend.result.retryAfter)" }
+---
 kind: UiReact.App
 metadata: { name: ui }
 title: Telo Assistant
@@ -391,9 +438,19 @@ router:
 kind: Http.Server
 metadata: { name: server }
 listen: { port: !cel "ports.http" }
+# A message and its attachment ids fit in this; an upload has a bound of its own.
+maxBodyBytes: 65536
 mounts:
   - path: /api/chat
     mount: { kind: Chat.Api, conversation: !ref conversation }
+    guard:
+      invoke: !ref spendMessage
+      inputs: { method: !cel "request.method", path: !cel "request.path" }
+      catches:
+        - when: !cel "error.code == 'ERR_MESSAGES_SPENT'"
+          status: 429
+          headers: { Retry-After: !cel "error.data.retryAfter" }
+          content: { application/problem+json: {} }
   - { path: /, mount: !ref ui }
 ---
 kind: Telo.OpenUrl

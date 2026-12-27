@@ -2,8 +2,9 @@
 //! `../../nodejs/src/document-findings.ts` over the stages this analyzer has, in Node's
 //! order: `kindHostPathDefaults`, `schemaCompile`, `schemaInPlaceCycle`, `extends`,
 //! `baseMapping`, `kindImplementation`, `kindAnnotations` (its co-referrer, sibling-annotation and
-//! `passes` findings). A kind document never varies, so each stage runs once. Node's other
-//! stages — `controllerSelectors`, `bodyReferenceForms`, `kindMetadata`, `kindContracts`,
+//! `passes` findings), `kindContracts` (its `retryable` marks). A kind document never varies, so
+//! each stage runs once. Node's other
+//! stages — `controllerSelectors`, `bodyReferenceForms`, `kindMetadata`,
 //! `callableKinds` — have no twin here, and the module-document stages stay where the analysis runs them; the named-shape lookup they
 //! read (`inputShapeLookup`) is here.
 
@@ -17,6 +18,7 @@ use telorun_sdk_core::parse_canonical_type_schema_id;
 use crate::alias_resolver::AliasResolver;
 use crate::definition_registry::DefinitionRegistry;
 use crate::kind_annotation_findings::kind_annotation_findings;
+use crate::kind_contract_findings::kind_contract_findings;
 use crate::loaded_types::LoadedGraph;
 use crate::named_shape_reader::{NamedShapeReader, ShapeAnswer};
 use crate::schema_compile_findings::schema_compile_findings;
@@ -52,6 +54,7 @@ pub fn kind_document_findings(graph: &LoadedGraph, kinds: &[KindDocument], plane
     found.extend(validate_base_mapping(kinds, scope.defs, scope.aliases, scope.root_modules));
     found.extend(validate_kind_implementation(kinds, scope.defs, scope.aliases, scope.root_modules));
     found.extend(kind_annotation_findings(graph, kinds, scope));
+    found.extend(kind_contract_findings(kinds, scope));
     found
 }
 

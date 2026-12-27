@@ -12,18 +12,23 @@ A page on `/` with two buttons, "Send a signed order" and "Send a forged order",
 telo run ./examples/order-webhook
 ```
 
-Nothing else is needed. The orders live in a SQLite file in the app's durable directory (under `.telo/state` in the workspace). `WEBHOOK_SECRET` sets the shared secret (`local-dev-secret` by default), `SWEEP_EVERY` how often fulfilment runs, and `PORT` the port.
+Nothing else is needed, and nobody has to know the shared secret: the app asks for a generated key, which Telo derives from the host's secret seed. On a terminal, `telo run` offers to create the seed and save it in the workspace's sensitive env file the first time. The orders live in a SQLite file in the app's durable directory (under `.telo/state` in the workspace). `SWEEP_EVERY` sets how often fulfilment runs and `PORT` the port.
 
 ## Try this
 
 1. Press "Send a signed order". The receiver answers `202 fresh`, the order appears once in the received list as awaiting fulfilment, and a few seconds later the background sweep marks it sent. [Test](tests/fulfils-in-the-background.yaml)
 2. Press Replay on that order. The same delivery arrives again and is answered `202 replayed`. The received list still shows the order once, and the sent list shows both deliveries. [Test](tests/sends-and-replays-from-the-page.yaml)
 3. Press "Send a forged order". The signature is wrong, so the receiver answers `401 refused` and creates nothing. [Test](tests/sends-and-replays-from-the-page.yaml)
-4. Do the same from a terminal. Sign the exact bytes of the body with the secret and send the same delivery twice: the first reply says `fresh`, the second `replayed`, and one order exists.
+4. Do the same from a terminal. Start the app with a secret you made, sign the exact bytes of the body with it and send the same delivery twice: the first reply says `fresh`, the second `replayed`, and one order exists.
+
+   ```sh
+   export WEBHOOK_SECRET=$(openssl rand -hex 32)
+   telo run ./examples/order-webhook
+   ```
 
    ```sh
    body='{"deliveryId":"dlv_1","orderId":"ord_1","amountCents":4999,"currency":"EUR"}'
-   sig=$(printf %s "$body" | openssl dgst -sha256 -hmac local-dev-secret | cut -d' ' -f2)
+   sig=$(printf %s "$body" | openssl dgst -sha256 -hmac "$WEBHOOK_SECRET" | cut -d' ' -f2)
    curl -s -XPOST localhost:8099/webhooks/orders -H 'content-type: application/json' \
      -H "x-signature: sha256=$sig" -d "$body"
    ```
@@ -42,7 +47,7 @@ The idempotency keys live in `kv-store-memory`, so replays are recognised while 
 
 ## Change it
 
-- Start the app with another `WEBHOOK_SECRET` and send the `curl` request above signed with `local-dev-secret`: it is refused with 401, while the buttons keep working because the page signs with the secret the receiver verifies with.
+- Start the app with another `WEBHOOK_SECRET` and send the `curl` request above signed with the old one: it is refused with 401, while the buttons keep working because the page signs with the secret the receiver verifies with.
 - Use `kv-store-sql` for the idempotency store, restart the app and replay an order from before the restart.
 - Lower `claimTtl` and `ttl` and replay after they pass to see when a delivery stops being recognised.
 - Let the sweep do real work: call an API for each pending fulfilment instead of marking it sent.

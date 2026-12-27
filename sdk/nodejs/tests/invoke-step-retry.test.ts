@@ -8,6 +8,7 @@ import {
   executeInvokeStep,
   InvokeError,
   ManualClock,
+  markUnretryable,
   NOOP_LOGGER,
   UNCANCELLABLE_CONTEXT,
   type InvokeContext,
@@ -167,6 +168,15 @@ describe("step retry", () => {
     await expect(executeInvokeStep(step, fakeContext(new ManualClock(0)), state())).rejects.toThrow(
       "Function 'Self.divide' failed",
     );
+    expect(calls()).toBe(1);
+  });
+
+  it("does not re-attempt a failure marked as one no call changes, nor wait", async () => {
+    const refused = new InvokeError("ERR_REFUSED", "never read");
+    markUnretryable(refused);
+    const { step, calls } = stepCalling(() => refused, { attempts: 3, initialDelay: 3_600_000, jitter: "none" });
+    // Nothing moves this clock, so a wait would never end.
+    await expect(executeInvokeStep(step, fakeContext(new ManualClock(0)), state())).rejects.toBe(refused);
     expect(calls()).toBe(1);
   });
 

@@ -10,7 +10,9 @@ metadata:
     deleted one must stop being found, and a question about nothing indexed must
     be answered without the model being asked. It then asks the declared page
     for itself: each form must be built from the shape its route validates, and
-    post to that route.
+    post to that route. With an allowance of nine requests, a question over the
+    length limit is a 400 that still counts, and the next request is a 429 with
+    `Retry-After`.
 imports:
   App: ../../../../modules/app
   Http: ../../../../modules/http-server
@@ -85,6 +87,7 @@ with:
       openaiBaseUrl: !interpolate "http://127.0.0.1:${{ ports.stub }}/v1"
       answerModel: test-model
       dimensions: 6
+      requestLimit: 9
     secrets: { openaiApiKey: not-a-real-key }
 targets:
   - !ref provider
@@ -181,6 +184,20 @@ steps:
         remove: 204
         removeAgain: 404
         afterRemoval: { matches: [] }
+
+  - name: tooLong
+    invoke: !ref call
+    inputs: { url: /api/ask, method: POST, body: { q: !cel "range(301).map(i, 'a').join('')" } }
+  - name: spent
+    invoke: !ref call
+    inputs: { url: /api/search, method: POST, body: { q: vpn } }
+  - name: verifyBounds
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        tooLong: !cel "steps.tooLong.result.status"
+        spent: !cel "[steps.spent.result.status, int(steps.spent.result.headers['retry-after']) > 0]"
+      expected: { tooLong: 400, spent: [429, true] }
 
   # The frontend is declared, not written: the shell and each page document
   # come from the UiReact.App in the same manifest.

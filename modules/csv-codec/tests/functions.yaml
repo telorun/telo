@@ -1,0 +1,35 @@
+kind: Telo.Application
+metadata:
+  name: CsvFunctionsTest
+  version: 1.0.0
+  description: |
+    `Csv.format` and `Csv.parse` on data already in memory: the same dialect and the
+    same formula defence as the encoder, and a round trip that type-checks.
+imports: { Csv: ../, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: assertFormat
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "Csv.format([{'name': '=HYPERLINK(1)', 'n': -5, 'at': timestamp('2026-01-02T03:04:05Z')}], ['name', {'property': 'n', 'header': 'N'}, 'at'])"
+      expected: "name,N,at\r\n\"'=HYPERLINK(1)\",-5,2026-01-02T03:04:05Z\r\n"
+  - name: assertRoundTrip
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "Csv.parse(Csv.format([{'a': 'x,y', 'b': 'line\\nbreak'}, {'a': '-5', 'b': ''}], ['a', 'b']))"
+      expected:
+        - { a: "x,y", b: "line\nbreak" }
+        - { a: "-5", b: "" }
+  - name: assertEmptyKeepsHeader
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "Csv.format([], ['a', 'b'])"
+      expected: "a,b\r\n"
+  - name: assertParsedField
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "Csv.parse('id,name\\r\\n1,Ann\\r\\n')[0].name"
+      expected: Ann

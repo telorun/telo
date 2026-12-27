@@ -232,7 +232,9 @@
       ],
       "read": "Acme.Post",
       "codes": ["ERR_NOT_SENT"],
-      "misplaced": []
+      "unretryable": [],
+      "misplaced": [],
+      "conflicting": []
     },
     {
       "id": "own/no-hazard",
@@ -241,7 +243,9 @@
       ],
       "read": "Acme.Lookup",
       "codes": [],
-      "misplaced": ["ERR_NOT_SENT"]
+      "unretryable": [],
+      "misplaced": ["ERR_NOT_SENT"],
+      "conflicting": []
     },
     {
       "id": "own/no-mark",
@@ -250,16 +254,31 @@
       ],
       "read": "Acme.Post",
       "codes": [],
-      "misplaced": []
+      "unretryable": [],
+      "misplaced": [],
+      "conflicting": []
     },
     {
-      "id": "own/false-is-no-mark",
+      "id": "own/marked-both-kinds-beside-the-hazard",
       "kinds": [
-        { "kind": "Telo.Definition", "metadata": { "name": "Post", "module": "Acme" }, "extends": "Telo.Operation", "throws": { "codes": { "ERR_NOT_SENT": { "retryable": false, "description": "nothing was sent" } } }, "schema": { "type": "object", "x-telo-violates-zone": { "repeated": "a message already accepted cannot be taken back" } } }
+        { "kind": "Telo.Definition", "metadata": { "name": "Post", "module": "Acme" }, "extends": "Telo.Operation", "throws": { "codes": { "ERR_NOT_SENT": { "retryable": true, "description": "nothing was sent" }, "ERR_REFUSED": { "retryable": false, "description": "the same call is refused again" }, "ERR_UNKNOWN": { "description": "it may have been sent" } } }, "schema": { "type": "object", "x-telo-violates-zone": { "repeated": "a message already accepted cannot be taken back" } } }
       ],
       "read": "Acme.Post",
+      "codes": ["ERR_NOT_SENT"],
+      "unretryable": ["ERR_REFUSED"],
+      "misplaced": [],
+      "conflicting": []
+    },
+    {
+      "id": "own/unretryable-needs-no-hazard",
+      "kinds": [
+        { "kind": "Telo.Definition", "metadata": { "name": "Lookup", "module": "Acme" }, "extends": "Telo.Operation", "throws": { "codes": { "ERR_REFUSED": { "retryable": false, "description": "the same call is refused again" }, "ERR_UNKNOWN": { "description": "it may have been sent" } } }, "schema": { "type": "object" } }
+      ],
+      "read": "Acme.Lookup",
       "codes": [],
-      "misplaced": []
+      "unretryable": ["ERR_REFUSED"],
+      "misplaced": [],
+      "conflicting": []
     },
     {
       "id": "abstract/no-hazard-is-no-misuse",
@@ -268,7 +287,9 @@
       ],
       "read": "Acme.Codes",
       "codes": [],
-      "misplaced": []
+      "unretryable": [],
+      "misplaced": [],
+      "conflicting": []
     },
     {
       "id": "inherited/kept-under-a-replaced-throws",
@@ -278,7 +299,9 @@
       ],
       "read": "Acme.Post",
       "codes": ["ERR_NOT_SENT"],
-      "misplaced": []
+      "unretryable": [],
+      "misplaced": [],
+      "conflicting": []
     },
     {
       "id": "inherited/joined-with-the-kinds-own-nearest-first",
@@ -289,7 +312,9 @@
       ],
       "read": "Acme.Post",
       "codes": ["ERR_BUSY", "ERR_NOT_SENT"],
-      "misplaced": []
+      "unretryable": [],
+      "misplaced": [],
+      "conflicting": []
     },
     {
       "id": "inherited/by-a-kind-with-no-hazard-does-nothing",
@@ -299,7 +324,9 @@
       ],
       "read": "Acme.Lookup",
       "codes": [],
-      "misplaced": []
+      "unretryable": [],
+      "misplaced": [],
+      "conflicting": []
     },
     {
       "id": "inherited/the-hazard-alone-admits-an-own-mark",
@@ -309,7 +336,58 @@
       ],
       "read": "Acme.Post",
       "codes": ["ERR_NOT_SENT"],
-      "misplaced": []
+      "unretryable": [],
+      "misplaced": [],
+      "conflicting": []
+    },
+    {
+      "id": "inherited/unretryable-kept-under-a-replaced-throws",
+      "kinds": [
+        { "kind": "Telo.Abstract", "metadata": { "name": "Codes", "module": "Acme" }, "extends": "Telo.Operation", "throws": { "codes": { "ERR_REFUSED": { "retryable": false, "description": "the same call is refused again" } } }, "schema": { "type": "object" } },
+        { "kind": "Telo.Definition", "metadata": { "name": "Lookup", "module": "Acme" }, "extends": "Acme.Codes", "throws": { "codes": { "ERR_BUSY": { "retryable": false, "description": "always busy" }, "ERR_REFUSED": { "description": "the same call is refused again" } } }, "schema": { "type": "object" } }
+      ],
+      "read": "Acme.Lookup",
+      "codes": [],
+      "unretryable": ["ERR_BUSY", "ERR_REFUSED"],
+      "misplaced": [],
+      "conflicting": []
+    },
+    {
+      "id": "conflict/unretryable-against-an-ancestors-retryable",
+      "kinds": [
+        { "kind": "Telo.Abstract", "metadata": { "name": "Transport", "module": "Acme" }, "extends": "Telo.Operation", "throws": { "codes": { "ERR_NOT_SENT": { "retryable": true, "description": "nothing was sent" } } }, "schema": { "type": "object", "x-telo-violates-zone": { "repeated": "a message already accepted cannot be taken back" } } },
+        { "kind": "Telo.Definition", "metadata": { "name": "Post", "module": "Acme" }, "extends": "Acme.Transport", "throws": { "codes": { "ERR_NOT_SENT": { "retryable": false, "description": "nothing was sent" } } }, "schema": { "type": "object" } }
+      ],
+      "read": "Acme.Post",
+      "codes": ["ERR_NOT_SENT"],
+      "unretryable": ["ERR_NOT_SENT"],
+      "misplaced": [],
+      "conflicting": [{ "code": "ERR_NOT_SENT", "mark": false, "declarer": "Acme.Transport" }]
+    },
+    {
+      "id": "conflict/an-abstracts-retryable-against-an-ancestors-unretryable",
+      "kinds": [
+        { "kind": "Telo.Abstract", "metadata": { "name": "Codes", "module": "Acme" }, "extends": "Telo.Operation", "throws": { "codes": { "ERR_REFUSED": { "retryable": false, "description": "the same call is refused again" } } }, "schema": { "type": "object" } },
+        { "kind": "Telo.Abstract", "metadata": { "name": "Transport", "module": "Acme" }, "extends": "Acme.Codes", "throws": { "codes": { "ERR_REFUSED": { "retryable": true, "description": "refused for now" } } }, "schema": { "type": "object", "x-telo-violates-zone": { "repeated": "a message already accepted cannot be taken back" } } }
+      ],
+      "read": "Acme.Transport",
+      "codes": ["ERR_REFUSED"],
+      "unretryable": ["ERR_REFUSED"],
+      "misplaced": [],
+      "conflicting": [{ "code": "ERR_REFUSED", "mark": true, "declarer": "Acme.Codes" }]
+    },
+    {
+      "id": "conflict/said-once-at-the-kind-that-writes-it",
+      "kinds": [
+        { "kind": "Telo.Abstract", "metadata": { "name": "Transport", "module": "Acme" }, "extends": "Telo.Operation", "throws": { "codes": { "ERR_NOT_SENT": { "retryable": true, "description": "nothing was sent" } } }, "schema": { "type": "object", "x-telo-violates-zone": { "repeated": "a message already accepted cannot be taken back" } } },
+        { "kind": "Telo.Definition", "metadata": { "name": "Post", "module": "Acme" }, "extends": "Acme.Transport", "throws": { "codes": { "ERR_NOT_SENT": { "retryable": false, "description": "nothing was sent" } } }, "schema": { "type": "object" } },
+        { "kind": "Telo.Definition", "metadata": { "name": "Express", "module": "Acme" }, "extends": "Acme.Post", "schema": { "type": "object" } }
+      ],
+      "read": "Acme.Express",
+      "codes": ["ERR_NOT_SENT"],
+      "unretryable": ["ERR_NOT_SENT"],
+      "misplaced": [],
+      "conflicting": []
     }
   ],
   "retryFor": [

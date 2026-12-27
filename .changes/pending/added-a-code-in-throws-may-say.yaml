@@ -1,0 +1,17 @@
+units:
+  analyzer: Added
+body: >-
+  A code in `throws:` may say `retryable: false`, that calling again fails the same way,
+  and `HttpSource` takes the `fetch` it sends with.
+
+
+  - `retryable: false` is inherited per code; one code marked both ways along `extends`
+  is `THROWS_RETRYABLE_INVALID`.
+
+  - The Rust analyzer reports `THROWS_RETRYABLE_INVALID` too.
+
+  - Breaking: `retryableMarkProblems` replaces `misplacedRetryableCodes` and
+  `throwsRetryableInvalidMessage`.
+
+  - `new HttpSource(fetch)` and the fourth argument of `verifiedFetch` take the `fetch`
+  that sends every request; without one the global `fetch` does.

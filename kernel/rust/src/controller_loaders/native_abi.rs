@@ -193,6 +193,7 @@ fn error_from_payload(bytes: &[u8], purl: &str, operation: &str) -> KernelError 
         payload.get("droppedFramesCount").and_then(Value::as_u64).unwrap_or(0),
     );
     error.host_stack = payload.get("hostStack").and_then(Value::as_str).map(str::to_string);
+    error.unretryable = payload.get("retryable") == Some(&Value::Bool(false));
     error
 }
 
@@ -334,6 +335,15 @@ mod error_payload_tests {
         assert_eq!(read.trace.frames[0].name, "inner");
         assert_eq!(read.trace.dropped_frames_count, 2);
         assert_eq!(read.host_stack.as_deref(), Some("panicked"));
+    }
+
+    #[test]
+    fn passes_on_that_a_failure_is_unretryable() {
+        let read = |error: telorun_sdk_core::ControllerError| {
+            error_from_payload(&serde_json::to_vec(&error.payload()).unwrap(), "pkg:cargo/x", "invoke")
+        };
+        assert!(read(telorun_sdk_core::ControllerError::new("X", "m").with_unretryable()).unretryable);
+        assert!(!read(telorun_sdk_core::ControllerError::new("X", "m")).unretryable);
     }
 
     #[test]

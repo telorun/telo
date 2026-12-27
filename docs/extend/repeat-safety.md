@@ -221,6 +221,7 @@ marking the code in its `throws:`:
 throws:
   codes:
     ERR_CHARGE_DECLINED:
+      retryable: false
       description: The card was declined. Charging again fails the same way.
     ERR_CHARGE_NOT_SUBMITTED:
       retryable: true
@@ -230,8 +231,9 @@ throws:
 ```
 
 `retryable: true` promises two things: after this failure **nothing the call does
-took effect**, so calling again is safe, and a repeat may succeed. A permanent
-refusal is not marked, nor is a failure whose outcome is unknown.
+took effect**, so calling again is safe, and a repeat may succeed. A failure whose
+outcome is unknown is not marked, and a refusal for good is marked
+[`false`](#the-codes-no-retry-can-change).
 
 - It counts only on a kind whose `extends` chain declares the `repeated` violation
   (above). On a definition without one, every failure is already repeated, so the
@@ -240,7 +242,7 @@ refusal is not marked, nor is a failure whose outcome is unknown.
   mark whatever its hazard, so a shared code list can serve both reads and effects;
   a kind inheriting it with no hazard simply ignores it.
 - It is inherited per code along `extends`: a kind restating the code keeps the
-  mark, and no kind removes one.
+  mark, and no kind removes or changes one.
 - It speaks for the whole call, a templated kind's body included.
 - Throw the code, as an `InvokeError`, only when you can prove that nothing left:
   a connection refused before a byte was written, a reply saying the message was
@@ -253,15 +255,16 @@ kernel keeps a **record** per attempt. A call to a kind with marked codes enters
 it as "may have taken effect" before its controller runs, and leaves it again
 only when the call fails with one of its marked codes, or carries a value at an
 input marked `x-telo-idempotent-input`. A retry re-attempts while the record is
-clean, after its other limits (`nonRetryable`, cancellation, contract errors) and
-its budget. The record is what a step `timeout:` cannot lie about: the deadline
+clean, after its other limits (a code marked `retryable: false`, `nonRetryable`,
+cancellation, contract errors) and its budget. The record is what a step `timeout:` cannot lie about: the deadline
 replaces the failure and turns a late answer into a failure too, yet the send
 still went out.
 
 | The call | A retry directly on it |
 |---|---|
-| a kind with no hazard, or a GET | unchanged: every failure repeated |
-| cleared by a key or a safe value | every failure repeated, an unknown outcome included |
+| failed with a code marked `retryable: false`, whatever the kind | not repeated; the failure is raised at once |
+| a kind with no hazard, or a GET | every other failure repeated |
+| cleared by a key or a safe value | every other failure repeated, an unknown outcome included |
 | failed with a marked code | repeated |
 | failed with any other code, an uncoded error, or was cut off by a step `timeout:` | not repeated; the failure is raised unchanged and `telo.retry.withheld` is logged |
 | a kind with the hazard and no marked code | refused by `telo check` |
@@ -288,7 +291,40 @@ looked through. The finding says: "The `IdempotencySql.Once` around it records i
 A call the check cannot see, because a controller composes its inputs in code,
 still counts at run time. Detached work carries no record and blocks nothing.
 
-### A loop of your own
+## The codes no retry can change
+
+Some failures come back however often the call is made: an address the client is
+configured never to reach, a value that cannot be parsed. Mark such a code
+`retryable: false`, and a plain `retry:` raises it at once, with no wait and no
+further attempt:
+
+```yaml
+throws:
+  codes:
+    ERR_ADDRESS_REFUSED:
+      retryable: false
+      description: The address is outside what this client may reach.
+    ERR_ADDRESS_SILENT:
+      description: The address did not answer.
+```
+
+`false` promises one thing: **calling again with the same inputs fails the same
+way**. Leave a code unmarked when a later call may end differently, because a remote
+service may answer otherwise, a limit may reset or a record may appear.
+
+- It needs no hazard, so a read may carry it.
+- It is inherited per code along `extends`, like `true`. One code marked both ways
+  along a chain is `THROWS_RETRYABLE_INVALID`, and `ERR_THROWS_RETRYABLE_INVALID` at
+  registration.
+- The mark belongs to the failure and travels with it. A `retry:` around a sequence
+  holding the call and a queue consumer both stop.
+- A failure that was caught no longer counts. When a `catch:` recovers and a later
+  step fails, or a `throw:` raises another failure, that new one is what a retry
+  judges.
+- A caller that chooses not to repeat a code you left unmarked lists it in its own
+  `nonRetryable`.
+
+## A loop of your own
 
 A kind that repeats a handler itself (a worker, a dispatcher) holds a retry
 policy and ties it to the call with `x-telo-retry-for`
@@ -463,7 +499,7 @@ while the handlers it registers (`use: trigger.*`) are not.
   redelivering it to the guarded handler. `defer:` and a shutdown hand-back are not
   counted and still re-run the handler.
 - **`onDead.invoke` re-runs cannot be turned off.** It runs again for as long as it
-  fails. A guarded alert that was sent is replayed, so a later step's failure runs
+  fails, unless its failure is marked `retryable: false`. A guarded alert that was sent is replayed, so a later step's failure runs
   the sequence again; an alert proved unsent (`ERR_MAIL_NOT_SENT`) runs again. When
   its outcome is unknown, `onDead` is not run again: the worker logs
   `telo.retry.withheld` and marks the message dead under the failure that killed
@@ -492,6 +528,7 @@ controllers:
 throws:
   codes:
     ERR_CHARGE_DECLINED:
+      retryable: false
       description: The card was declined. Charging again fails the same way.
     ERR_CHARGE_NOT_SUBMITTED:
       retryable: true

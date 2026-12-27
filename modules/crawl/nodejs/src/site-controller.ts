@@ -1,4 +1,5 @@
 import {
+  RuntimeError,
   getRefIdentity,
   resolveInvocableDispatcher,
   toPlainJson,
@@ -7,6 +8,7 @@ import {
 } from "@telorun/sdk";
 import { isExtraction } from "@telorun/html";
 import { isHttpClient } from "@telorun/http-client";
+import { takesCredential } from "./client-origins.js";
 import { isCrawler, type Crawler } from "./crawler-controller.js";
 import { resultDigest } from "./result-digest.js";
 import { SiteConfiguration, type PageTypeTarget, type SiteManifest } from "./site-configuration.js";
@@ -16,6 +18,8 @@ interface DeclaredSiteManifest extends SiteManifest {
   metadata: { name: string };
   crawler: unknown;
 }
+
+export const ERR_CRAWL_CREDENTIAL_ORIGINS_MISSING = "ERR_CRAWL_CREDENTIAL_ORIGINS_MISSING";
 
 const isObject = (value: unknown): value is object => !!value && typeof value === "object";
 const written = (value: unknown) => value !== undefined && value !== null;
@@ -93,6 +97,13 @@ class Site extends SiteConfiguration implements ResourceInstance {
       ? this.ctx.resolveRef(credential, isObject, slot("credential"), "Http.Credential")
       : undefined;
     const clientTarget = written(client) ? this.ctx.resolveRef(client, isHttpClient, slot("client"), "Http.Client") : undefined;
+    if (credentialTarget && !takesCredential(clientTarget ?? this.crawler.fetchClient().client)) {
+      throw new RuntimeError(
+        ERR_CRAWL_CREDENTIAL_ORIGINS_MISSING,
+        `${this.siteDescribe}: its credential would be sent through ${clientTarget ? "its client" : "the crawler's default client"}, which names no origin to send it to. ` +
+          "Give that client a baseUrl or credentialOrigins.",
+      );
+    }
     const { render } = this.resource;
     let renderTarget: object | undefined;
     if (written(render)) {

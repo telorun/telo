@@ -210,6 +210,7 @@ clients:
   direct: { kind: Http.Client }
   residential:
     kind: Http.Client
+    credentialOrigins: ["https://blog.acme.example"]
     proxy:
       url: https://gw.proxyvendor.example:8443
       username: acme
@@ -529,6 +530,20 @@ fetched, and a `credential` the same way. A proxy's refusal is
 `ERR_HTTP_PROXY_FAILED`, naming the setting to fix (`proxy.username` for a 407,
 `proxy.noProxy` for a 403). robots.txt is read through the route of the first
 site that needs it, and its rules are shared by every site crawling that host.
+
+A site's `credential` goes to the origins of its client only (`baseUrl`,
+`credentialOrigins`). A site with a `credential` whose client names none fails
+the start with `ERR_CRAWL_CREDENTIAL_ORIGINS_MISSING`; one with no client at all
+is `CRAWL_CREDENTIAL_ORIGINS_MISSING` at `telo check`, and a saved site gets an
+issue at `/credential`.
+
+When strangers may add sites, or a site's pages lead a crawler anywhere, a
+fetch can reach what only you should: a cloud metadata endpoint, `localhost`, a
+private network. Set `egress: [public]` on the `Http.Client` that fetches the
+site, and on the `Pw.Host` that renders it. Every connection is judged as it
+opens, redirects included. A page, sitemap or robots.txt it refuses fails with
+`ERR_CRAWL_FETCH_FAILED` of `reason: egress`, and the page is dead-lettered on
+its first delivery, since fetching it again is refused the same way.
 
 ## Files a site links to
 

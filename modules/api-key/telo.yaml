@@ -13,7 +13,7 @@ metadata:
     listed, revoked and rotated with an overlap, or declared as digests.
 requires:
   # A bounded `Telo.Duration` (`exclusiveMinimum: 0s`) is first read in 0.129.0.
-  telo: ">=0.148.0"
+  telo: ">=unreleased"
 imports: { Auth: ../auth }
 exports:
   kinds: [KeySource, Store, DeclaredKeys, Verifier, Issue, List, Revoke, Rotate, Generate]
@@ -210,7 +210,7 @@ throws:
     ERR_API_KEY_SCOPE_UNKNOWN: { description: A requested scope is outside the store's `scopes`. Nothing was stored. }
     ERR_API_KEY_LIFETIME_EXCEEDED: { description: "The key has no expiry or one beyond the store's `maxLifetime`. Nothing was stored." }
     ERR_API_KEY_STORE_UNAVAILABLE: { description: The store could not be reached or failed. The key may or may not be stored. }
-    ERR_API_KEY_STORE_INCONSISTENT: { description: "The store answered in a way its interface rules out. Terminal: the storage needs attention." }
+    ERR_API_KEY_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its interface rules out. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false
@@ -259,7 +259,7 @@ throws:
   codes:
     ERR_API_KEY_CURSOR_INVALID: { description: "The cursor was not returned by a listing of this owner's keys, or the store can no longer read it." }
     ERR_API_KEY_STORE_UNAVAILABLE: { description: The store could not be reached or failed. }
-    ERR_API_KEY_STORE_INCONSISTENT: { description: "The store answered in a way its interface rules out. Terminal: the storage needs attention." }
+    ERR_API_KEY_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its interface rules out. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false
@@ -302,7 +302,7 @@ throws:
   codes:
     ERR_API_KEY_NOT_FOUND: { description: No key has the id. }
     ERR_API_KEY_STORE_UNAVAILABLE: { description: The store could not be reached or failed. The key may or may not be revoked; repeating the call is safe. }
-    ERR_API_KEY_STORE_INCONSISTENT: { description: "The store answered in a way its interface rules out. Terminal: the storage needs attention." }
+    ERR_API_KEY_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its interface rules out. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false
@@ -348,7 +348,7 @@ throws:
     ERR_API_KEY_REVOKED: { description: The key is revoked and cannot be rotated. Nothing changed. }
     ERR_API_KEY_LIFETIME_EXCEEDED: { description: "The successor has no expiry or one beyond the store's `maxLifetime`. Nothing changed." }
     ERR_API_KEY_STORE_UNAVAILABLE: { description: The store could not be reached or failed. The rotation happened entirely or not at all. }
-    ERR_API_KEY_STORE_INCONSISTENT: { description: "The store answered in a way its interface rules out. Terminal: the storage needs attention." }
+    ERR_API_KEY_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its interface rules out. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false

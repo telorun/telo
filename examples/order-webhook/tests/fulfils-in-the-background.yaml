@@ -28,7 +28,9 @@ with:
     source: ../telo.yaml
     ports: { http: 0 }
     variables: { sweepEvery: 500ms }
-    needs: { state: { path: !cel "variables.stateRoot.joinPath('order-webhook-fulfilment')" } }
+    needs:
+      state: { path: !cel "variables.stateRoot.joinPath('order-webhook-fulfilment')" }
+      webhookSecret: { key: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff }
 targets:
   - !ref app
 steps:

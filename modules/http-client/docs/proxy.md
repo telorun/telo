@@ -42,7 +42,8 @@ proxy:
   noProxy: !cel "variables.noProxy.split(',')"
 ```
 
-A leading-dot `.acme.internal` or a bare `*`, common in `NO_PROXY`, is refused:
+An address is written in its usual form (`127.0.0.1`, not `127.1`) and a port is 1 to
+65535; any other entry is `SCHEMA_VIOLATION`. A leading-dot `.acme.internal` or a bare `*`, common in `NO_PROXY`, is refused:
 write `*.acme.internal`, or leave `proxy` out.
 
 ## Which requests go through it
@@ -67,7 +68,8 @@ write `*.acme.internal`, or leave `proxy` out.
 
 An entry is compared with the host written in the URL — no name is resolved, so a
 range matches only URLs that name an address — and is judged again on every
-redirect.
+redirect. With an [`egress`](egress.md#behind-a-proxy) list, a host reached directly is
+judged by the addresses it resolves to and a proxied one by its name.
 
 ## Failures
 

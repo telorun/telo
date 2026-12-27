@@ -1,5 +1,7 @@
 import { isIP } from "node:net";
 
+import { localhostAddresses } from "@telorun/egress-policy";
+
 /** Where one registry's `/v2` API is asked: the registry itself, or a mirror of it. */
 export interface OciEndpoint {
   /** `<scheme>://<host>[:<port>]`, with no path. */
@@ -20,9 +22,8 @@ export function directEndpoint(registry: string): OciEndpoint {
 export function isLoopbackHost(host: string): boolean {
   const bracketed = host.match(/^\[([^\]]*)\]/)?.[1];
   const name = bracketed ?? (host.lastIndexOf(":") < 0 ? host : host.slice(0, host.lastIndexOf(":")));
+  if (localhostAddresses(name)) return true;
   const bare = name.endsWith(".") ? name.slice(0, -1) : name;
-  const lower = bare.toLowerCase();
-  if (lower === "localhost" || (lower.endsWith(".localhost") && lower.length > ".localhost".length)) return true;
   const family = isIP(bare);
   return family === 4 ? bare.startsWith("127.") : family === 6 && new URL(`http://[${bare}]`).hostname === "[::1]";
 }

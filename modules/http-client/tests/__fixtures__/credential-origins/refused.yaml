@@ -1,0 +1,47 @@
+kind: Telo.Application
+metadata: { name: RefusedCredentialOrigins, version: 1.0.0 }
+imports: { Http: ../../../ }
+---
+kind: Http.BearerToken
+metadata: { name: token }
+token: vendor-token
+---
+kind: Http.Client
+metadata: { name: credentialed }
+credential: !ref token
+---
+kind: Http.Client
+metadata: { name: headed }
+headers: { accept: application/json, X-Api-Key: vendor-key }
+---
+# An empty base URL names no origin either.
+kind: Http.Client
+metadata: { name: emptyBase }
+baseUrl: ""
+headers: { Authorization: Bearer vendor-token }
+---
+# Nor does one that is no http(s) URL.
+kind: Http.Client
+metadata: { name: noScheme }
+baseUrl: api.vendor.example
+credential: !ref token
+---
+kind: Http.Client
+metadata: { name: noHost }
+baseUrl: https://
+credential: !ref token
+---
+kind: Http.Client
+metadata: { name: withPath }
+credential: !ref token
+credentialOrigins: ["https://api.vendor.example/v1"]
+---
+kind: Http.Client
+metadata: { name: withUser }
+credential: !ref token
+credentialOrigins: ["https://acme:hunter2@api.vendor.example"]
+---
+kind: Http.Client
+metadata: { name: wildcard }
+credential: !ref token
+credentialOrigins: ["https://api.vendor.example", "https://*.vendor.example", { scheme: https, host: "*.vendor.example" }]

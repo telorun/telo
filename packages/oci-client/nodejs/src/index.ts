@@ -5,12 +5,7 @@ export {
   type DockerCredential,
   type RegistryCredentials,
 } from "./docker-credentials.js";
-export {
-  EgressDeniedError,
-  egressGuard,
-  isPrivateAddress,
-  type EgressGuard,
-} from "./egress-guard.js";
+export { egressFetch } from "./egress-guard.js";
 export type { HostEnvironment } from "./host-environment.js";
 export {
   OCI_EMPTY_CONFIG_MEDIA_TYPE,
@@ -22,5 +17,5 @@ export {
   type OciManifest,
 } from "./oci-client.js";
 export { directEndpoint, endpointUrl, type OciEndpoint } from "./oci-endpoint.js";
-export { OciUnreachableError, type OciRequest } from "./oci-request.js";
+export { fetchRequest, OciUnreachableError, type OciRequest } from "./oci-request.js";
 export { registryReplyOf, type RegistryReply } from "./registry-reply.js";

@@ -1,0 +1,4 @@
+units:
+  apps/hub: Added
+body: The library design guide says a blueprint serving HTTP requires `authentication`
+  and forwards it to its mount, typed `telo://Http/Authentication`.

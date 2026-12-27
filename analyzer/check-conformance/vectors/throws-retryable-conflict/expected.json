@@ -1,0 +1,53 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "THROWS_RETRYABLE_INVALID",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Lookup': marks 'ERR_REFUSED' `retryable: true`, but 'Post.Reads', which it extends, marks it `retryable: false`. A mark is inherited and cannot be changed: remove this one, or report the failure under another code.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Lookup"
+        },
+        "filePath": "lib/telo.yaml",
+        "path": "throws.codes.ERR_REFUSED.retryable"
+      },
+      "range": {
+        "start": {
+          "line": 13,
+          "character": 45
+        },
+        "end": {
+          "line": 13,
+          "character": 49
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "THROWS_RETRYABLE_INVALID",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition 'Courier': marks 'ERR_NOT_SENT' `retryable: false`, but 'RetryableConflict.Transport', which it extends, marks it `retryable: true`. A mark is inherited and cannot be changed: remove this one, or report the failure under another code.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Courier"
+        },
+        "filePath": "telo.yaml",
+        "path": "throws.codes.ERR_NOT_SENT.retryable"
+      },
+      "range": {
+        "start": {
+          "line": 14,
+          "character": 46
+        },
+        "end": {
+          "line": 14,
+          "character": 51
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [THROWS_RETRYABLE_INVALID] Telo.Definition 'Courier': marks 'ERR_NOT_SENT' `retryable: false`, but 'RetryableConflict.Transport', which it extends, marks it `retryable: true`. A mark is inherited and cannot be changed: remove this one, or report the failure under another code.\n  [THROWS_RETRYABLE_INVALID] Telo.Definition 'Lookup': marks 'ERR_REFUSED' `retryable: true`, but 'Post.Reads', which it extends, marks it `retryable: false`. A mark is inherited and cannot be changed: remove this one, or report the failure under another code."
+}

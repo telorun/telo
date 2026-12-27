@@ -23,6 +23,10 @@ pub struct ControllerError {
     /// The host's own stack text; set only for a failure that is not a structured
     /// refusal (a panic).
     pub host_stack: Option<String>,
+    /// Calling again with the same inputs fails the same way. A controller rethrowing
+    /// a failure carries it unchanged; a retry reading it raises the failure at once
+    /// (`kernel/specs/invocation-contract.md` §4.10).
+    pub unretryable: bool,
 }
 
 impl ControllerError {
@@ -34,12 +38,19 @@ impl ControllerError {
             display_message: None,
             trace: FailureTrace::default(),
             host_stack: None,
+            unretryable: false,
         }
     }
 
     /// This error carrying the trace of a failure it rethrows.
     pub fn with_frames(mut self, frames: Vec<FailureFrame>, dropped_frames_count: u64) -> Self {
         self.trace = FailureTrace::restored(frames, dropped_frames_count);
+        self
+    }
+
+    /// This error marked as one that calling again only repeats.
+    pub fn with_unretryable(mut self) -> Self {
+        self.unretryable = true;
         self
     }
 
@@ -74,6 +85,9 @@ impl ControllerError {
         }
         if let Some(host_stack) = &self.host_stack {
             payload["hostStack"] = host_stack.clone().into();
+        }
+        if self.unretryable {
+            payload["retryable"] = false.into();
         }
         payload
     }
@@ -152,5 +166,11 @@ mod tests {
         let payload = ControllerError::new("X", "m").with_frames(frames, 3).payload();
         assert_eq!(payload["frames"][0]["name"], "inner");
         assert_eq!(payload["droppedFramesCount"], 3);
+    }
+
+    #[test]
+    fn a_payload_says_a_failure_is_unretryable_and_says_nothing_of_any_other() {
+        assert_eq!(ControllerError::new("X", "m").with_unretryable().payload()["retryable"], false);
+        assert!(ControllerError::new("X", "m").payload().get("retryable").is_none());
     }
 }

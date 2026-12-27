@@ -1,0 +1,19 @@
+# A client kind whose own fields name no origin: its `base:` builds the base URL.
+kind: Telo.Library
+metadata:
+  name: CrawlVendorClient
+  version: 1.0.0
+  description: "Test fixture: an HTTP client for one local server, given its port."
+imports: { Http: ../../../../http-client }
+exports: { kinds: [SiteClient] }
+---
+kind: Telo.Definition
+metadata: { name: SiteClient, description: An HTTP client for the server on a local port. }
+extends: Http.Client
+schema:
+  type: object
+  additionalProperties: false
+  required: [port]
+  properties: { port: { type: integer } }
+base:
+  baseUrl: !cel "'http://127.0.0.1:' + string(self.port)"

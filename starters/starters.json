@@ -87,7 +87,7 @@
     {
       "id": "ai-agent-service",
       "title": "AI agent service",
-      "description": "An AI assistant behind an HTTP API, on the AgentApp blueprint: per-conversation history and tools that are plain SQL queries.",
+      "description": "An AI assistant behind an HTTP API, on the AgentApp blueprint: each caller's own conversations and tools that are plain SQL queries.",
       "category": "app",
       "path": "apps/ai-agent-service/telo.yaml"
     },

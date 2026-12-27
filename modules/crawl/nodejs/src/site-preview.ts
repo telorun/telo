@@ -173,6 +173,9 @@ export class SitePreview {
       if (isInvokeError(err) && err.code === ERR_CRAWL_ROBOTS_UNREACHABLE) {
         return failed(0, err.code, `the robots.txt of ${String((err.data as { origin?: unknown }).origin)} could not be read through client ${route.name}`);
       }
+      if (isInvokeError(err) && err.code === ERR_CRAWL_FETCH_FAILED) {
+        return failed(0, err.code, `the robots.txt of ${hostOf(url)} could not be fetched through client ${route.name} (${String((err.data as { reason?: unknown }).reason)})`);
+      }
       throw err;
     }
     if (!this.collaborators.allows.call({ rules, userAgent: settings.token, url })) {

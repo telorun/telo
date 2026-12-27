@@ -1,7 +1,7 @@
 import { blobDigest } from "./content-digest.js";
 import { OciDigestMismatchError } from "./digest-mismatch.js";
 import { dockerCredentials, type RegistryCredentials } from "./docker-credentials.js";
-import { egressGuard, type EgressGuard } from "./egress-guard.js";
+import { egressFetch } from "./egress-guard.js";
 import {
   directEndpoint,
   endpointAuthority,
@@ -65,10 +65,9 @@ export interface OciBlob {
 export interface OciClientOptions {
   /** Where the registry is asked; the registry itself when absent. */
   endpoint?: OciEndpoint;
-  /** Sends one request; global `fetch` when absent. */
+  /** Sends one request, a redirect's hop being one of its own; `fetch` under the process's
+   *  `TELO_EGRESS` when absent. */
   request?: OciRequest;
-  /** Asked before every request; the process's `TELO_EGRESS` policy when absent. */
-  egress?: EgressGuard;
   /** The process's Docker configuration when absent. */
   credentials?: RegistryCredentials;
 }
@@ -82,7 +81,6 @@ export interface OciClientOptions {
 export class OciClient {
   private readonly endpoint: OciEndpoint;
   private readonly request: OciRequest;
-  private readonly egress: EgressGuard;
   private readonly credentials: RegistryCredentials;
   private readonly authorizationByScope = new Map<string, string>();
 
@@ -92,8 +90,7 @@ export class OciClient {
     options: OciClientOptions = {},
   ) {
     this.endpoint = options.endpoint ?? directEndpoint(registry);
-    this.request = options.request ?? fetchRequest;
-    this.egress = options.egress ?? egressGuard(() => process.env);
+    this.request = options.request ?? fetchRequest(egressFetch(() => process.env));
     this.credentials = options.credentials ?? dockerCredentials(() => process.env);
   }
 
@@ -136,7 +133,6 @@ export class OciClient {
       if (hops === MAX_REDIRECTS) {
         throw new OciUnreachableError(url, new Error(`more than ${MAX_REDIRECTS} redirects, the last to ${target}`));
       }
-      await this.egress(target);
       const headers = new Headers(next.headers);
       headers.delete("authorization");
       const method = (next.method ?? "GET").toUpperCase();
@@ -148,8 +144,6 @@ export class OciClient {
 
   /** Send a request, answering a 401's challenge and retrying once. */
   private async authedFetch(url: string, init: RequestInit, scope: string): Promise<Response> {
-    // Registry refs are attacker-suppliable once public registration exists.
-    await this.egress(url);
     const authorized = (authorization?: string): RequestInit => {
       const headers = new Headers(init.headers);
       if (authorization) headers.set("authorization", authorization);
@@ -187,9 +181,6 @@ export class OciClient {
    *  service with the endpoint host's credentials when available (else anonymous). */
   private async fetchToken(params: Record<string, string>, scope: string): Promise<string | null> {
     if (!params.realm) return null;
-    // The token realm comes from the registry's own header, so it is checked
-    // like any other host.
-    await this.egress(params.realm);
     const tokenUrl = new URL(params.realm);
     if (params.service) tokenUrl.searchParams.set("service", params.service);
     tokenUrl.searchParams.set("scope", params.scope || scope);

@@ -16,7 +16,6 @@ mod connection_pool;
 mod connector;
 mod egress_policy;
 mod incoming_body;
-mod localhost_names;
 mod server;
 mod tls;
 mod transport_error;

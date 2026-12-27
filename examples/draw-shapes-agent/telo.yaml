@@ -7,12 +7,17 @@ metadata:
     Describe a layout in words and have an AI vision agent draw it: it renders
     rectangles on a canvas, looks at the picture, has an independent reviewer
     check it against the request and redraws until it matches. A page and an
-    HTTP route return the summary and a link to the saved image.
+    HTTP route return the summary and a link to the saved image. Anyone who can
+    open the page can spend on the model, so the whole app shares one hourly
+    allowance of drawings, each prompt is length-limited and each model reply
+    token-limited; put authentication in front before exposing it.
 lang: en
 # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
 requires: { telo: ">=0.133.0" }
 imports:
   Http: ../../modules/http-server
+  RateLimit: ../../modules/rate-limit
+  CacheMemory: ../../modules/cache-memory
   OpenAI: ../../modules/openai
   HttpClient: ../../modules/http-client
   Image: ../../modules/image
@@ -29,6 +34,12 @@ ports: { http: { env: PORT, default: 8080, protocol: http } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   modelId: { env: MODEL, type: string, default: gpt-5.2 }
+  drawingLimit:
+    env: DRAWING_LIMIT
+    type: integer
+    minimum: 1
+    default: 10
+    description: How many drawing requests the whole app answers per hour, whoever asks.
   openaiBaseUrl: { env: OPENAI_BASE_URL, type: string, default: "https://api.openai.com/v1" }
   drawingsDir:
     env: DRAWINGS_DIR
@@ -59,7 +70,7 @@ model: !cel "variables.modelId"
 request: !ref openaiRequest
 # Without `accepts` the model takes text only, and the rendered PNG would be refused.
 accepts: [{ type: image, mediaTypes: [image/png] }]
-options: { temperature: 0.2 }
+options: { temperature: 0.2, maxCompletionTokens: 4096 }
 ---
 # Blank canvas seed — regenerated deterministically on every draw, so the field set
 # (the shapes) is the only state that changes between turns.
@@ -269,6 +280,32 @@ maxSteps: 16
 toolProviders:
   - provider: !ref drawTools
 ---
+# Counted in this process: replicas sharing one allowance need a store they share.
+kind: CacheMemory.Store
+metadata: { name: counters }
+---
+kind: RateLimit.Guard
+metadata: { name: drawings }
+store: !ref counters
+limit: !cel "variables.drawingLimit"
+window: 1h
+---
+# The page is open, so one key serves every visitor: the allowance is the app's.
+kind: Telo.Sequence
+metadata: { name: spendDrawing }
+steps:
+  - name: allowance
+    invoke: !ref drawings
+    inputs: { key: drawings }
+  - name: refuse
+    if: !cel "!steps.allowance.result.allowed"
+    then:
+      - name: spent
+        throw:
+          code: ERR_DRAWINGS_SPENT
+          displayMessage: The drawing allowance is spent; try again later.
+          data: { retryAfter: !cel "string(steps.allowance.result.retryAfter)" }
+---
 # HTTP handler: mint an id → run the agent (id carried in the prompt) → link to the file.
 kind: Telo.Sequence
 metadata: { name: handleDraw }
@@ -296,6 +333,13 @@ openapi: { info: { title: Draw Shapes Agent, version: 1.0.0 } }
 mounts:
   - path: /v1
     mount: !ref drawRoutes
+    guard:
+      invoke: !ref spendDrawing
+      catches:
+        - when: !cel "error.code == 'ERR_DRAWINGS_SPENT'"
+          status: 429
+          headers: { Retry-After: !cel "error.data.retryAfter" }
+          content: { application/problem+json: {} }
   - { path: /docs, mount: { kind: Http.Reference } }
   - { path: /drawings, mount: !ref drawingFiles }
   - { path: /, mount: !ref ui }
@@ -313,7 +357,7 @@ routes:
       schema:
         body:
           type: object
-          properties: { prompt: { type: string, minLength: 1 } }
+          properties: { prompt: { type: string, minLength: 1, maxLength: 500 } }
           required: [prompt]
     handler: !ref handleDraw
     inputs:
@@ -342,7 +386,7 @@ schema:
   type: object
   required: [prompt]
   additionalProperties: false
-  properties: { prompt: { type: string, title: What should be drawn, minLength: 1 } }
+  properties: { prompt: { type: string, title: What should be drawn, minLength: 1, maxLength: 500 } }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Drawing }

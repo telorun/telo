@@ -52,7 +52,7 @@ Three keys shape the request, each passed to the client's send as written:
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `client` | a default client | The `Http.Client` the request goes through; its timeout, credential and headers apply. |
+| `client` | a default client | The `Http.Client` the request goes through; its timeout applies, and on the client's own origins (`baseUrl`, `credentialOrigins`) its credential and headers. |
 | `timeout` | the client's | The time the request may take, in milliseconds, every redirect included. A short one bounds a slow file. |
 | `retry` | the client's | A retry policy (`attempts`, `initialDelay`, `factor`, `maxDelay`, `jitter`, `retryAfter`, `nonRetryable`, `honorRetryAfter`): a network failure, a timeout or a 408, 429, 500, 502, 503 or 504 is re-attempted before the file counts as `unreachable`. |
 
@@ -60,7 +60,7 @@ So `retry: { attempts: 2 }` reads a file whose server answered 503 once and then
 
 ### From another module's code
 
-The same rule is `fetchRules(client, { url, userAgent }, { credential, timeout, retry, retryAfter }, invokeCtx)`, exported as `@telorun/robots` to a module that imports `robots`; `Robots.Fetch` is that call with its own `client` (or `defaultClient(ctx)` from `@telorun/http-client`), `timeout` and `retry`. `url` is a `Telo.Url` or its text; one that is not an http or https URL with a `/robots.txt` address is `ERR_ROBOTS_URL_INVALID`. A `credential` replaces the client's for this fetch, as the http-client module's client contract describes, so a crawler fetches each site's file with that site's credential. Any failure outside the table — a cancellation, a credential's own failure — is thrown.
+The same rule is `fetchRules(client, { url, userAgent }, { credential, timeout, retry, retryAfter }, invokeCtx)`, exported as `@telorun/robots` to a module that imports `robots`; `Robots.Fetch` is that call with its own `client` (or `defaultClient(ctx)` from `@telorun/http-client`), `timeout` and `retry`. `url` is a `Telo.Url` or its text; one that is not an http or https URL with a `/robots.txt` address is `ERR_ROBOTS_URL_INVALID`. A `credential` replaces the client's for this fetch and, as the http-client module's client contract describes, goes only to the client's own origins; a client naming none refuses it with `ERR_HTTP_CREDENTIAL_ORIGINS_MISSING`. A destination the client's `egress` refuses is `ERR_HTTP_EGRESS_DENIED`, thrown and never read as `unreachable`, so a caller does not re-attempt it. Any failure outside the table — a cancellation, a credential's own failure — is thrown.
 
 ## Caching
 

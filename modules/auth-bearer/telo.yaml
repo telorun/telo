@@ -6,15 +6,14 @@ metadata:
   license: MIT
   categories: [Security]
   description: >-
-    Verifies OAuth 2.0 access tokens presented to an API: signed JWTs checked
-    against an issuer's keys, or opaque tokens checked at its introspection
-    endpoint. Enforces audience, issuer, expiry, revocation and sender-
-    constrained tokens bound to a DPoP key or client certificate, and maps
-    claims to the caller's scopes and roles. A bad token is refused with a
-    challenge.
-requires: { telo: ">=0.150.0" }
+    Verifies bearer tokens presented to an API: a fixed set of tokens each
+    naming its caller, or OAuth 2.0 access tokens, as signed JWTs or opaque
+    tokens checked by introspection. Enforces audience, issuer, expiry,
+    revocation and tokens bound to a DPoP key or client certificate, and gives
+    the caller's scopes and roles. A bad token is refused with a challenge.
+requires: { telo: ">=unreleased" }
 imports: { Auth: { source: ../auth, reexport: true }, Jose: ../jose, KvStore: ../kv-store, Cache: ../cache, Http: ../http-client }
-exports: { kinds: [AccessTokenVerifier, Jwt, Introspection, Revoke] }
+exports: { kinds: [AccessTokenVerifier, Jwt, Introspection, DeclaredTokens, Revoke] }
 ---
 # Settings every access-token verifier shares. Normative: docs/*.md.
 kind: Telo.Abstract
@@ -247,6 +246,70 @@ schema:
       description: Leeway for the response's `exp` and `nbf` against this host's clock.
       x-telo-eval: compile
       x-telo-type: { name: Telo.Duration, minimum: 0s }
+---
+kind: Telo.Definition
+metadata:
+  name: DeclaredTokens
+  description: >-
+    Verifies a bearer token against a fixed set written in the manifest, each
+    naming the caller it belongs to and the scopes it grants. Answers with that
+    caller, or a refusal with a `Bearer` challenge. A token is withdrawn by
+    removing its entry; nothing expires or is stored.
+extends: Auth.Verifier
+controllers: [pkg:telo/local/js?path=./nodejs/auth-bearer.mjs&local_path=./nodejs/src/index.ts#DeclaredTokensController]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [presentation, confirmation, resource]
+    properties:
+      presentation: !ref Auth.TokenPresentation
+      confirmation: !ref Auth.Confirmation
+      resource: { type: [string, "null"] }
+schema:
+  type: object
+  additionalProperties: false
+  required: [tokens]
+  properties:
+    tokens:
+      title: Tokens
+      description: The accepted tokens. Each token and each subject is declared once.
+      type: array
+      items:
+        title: Token
+        type: object
+        additionalProperties: false
+        required: [token, subject]
+        properties:
+          token:
+            title: Token
+            description: The token the caller sends, at least 16 characters. Read it from `secrets:`, never a literal in a committed manifest.
+            type: string
+            minLength: 16
+            x-telo-eval: compile
+          subject:
+            title: Subject
+            description: Who the token belongs to, the caller's `subject`.
+            type: string
+            minLength: 1
+            x-telo-eval: compile
+          scopes:
+            title: Scopes
+            description: The scopes the token grants; none when omitted.
+            type: array
+            uniqueItems: true
+            items: { type: string }
+            x-telo-eval: compile
+  x-telo-resource-rules:
+    - in: /tokens
+      condition: !cel "size(self.tokens.filter(t, t.token == this.token)) == 1"
+      code: AUTH_BEARER_TOKEN_DUPLICATE
+      message: declares a token that another entry declares too, so it would not say which caller sent it.
+    - in: /tokens
+      condition: !cel "size(self.tokens.filter(t, t.subject == this.subject)) == 1"
+      code: AUTH_BEARER_SUBJECT_DUPLICATE
+      message: declares a subject that another entry declares too.
 ---
 kind: Telo.Definition
 metadata:

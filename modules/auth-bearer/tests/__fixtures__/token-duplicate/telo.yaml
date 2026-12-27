@@ -1,0 +1,12 @@
+# One token declared by two entries: refused by `telo check` at the entry, and
+# by the controller when the resource is created.
+kind: Telo.Library
+metadata: { name: TokenDuplicate }
+imports: { AuthBearer: ../../.. }
+exports: { resources: [tokens] }
+---
+kind: AuthBearer.DeclaredTokens
+metadata: { name: tokens }
+tokens:
+  - { token: test-token-aaaaaaaa, subject: alice }
+  - { token: test-token-aaaaaaaa, subject: bob }

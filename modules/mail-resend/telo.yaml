@@ -11,7 +11,7 @@ metadata:
     Handles display names, copies, reply-to, plain-text and HTML bodies, custom
     headers and file attachments, tells a refused message, one that was not sent
     and one whose outcome is unknown apart, and sends once per idempotency key.
-requires: { telo: ">=0.150.0" }
+requires: { telo: ">=unreleased" }
 imports: { Mail: { source: ../mail, reexport: true }, Http: ../http-client }
 exports: { kinds: [Transport] }
 ---

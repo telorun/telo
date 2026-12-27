@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   installLocalhostResolution,
-  localhostAddresses,
   localhostLookup,
   localhostPromiseLookup,
 } from "../src/localhost-resolution.js";
@@ -17,8 +16,12 @@ const { rows } = JSON.parse(
 ) as { rows: { id: string; name: string; addresses: string[] | null }[] };
 
 describe("localhost names", () => {
-  it.each(rows)("$id", ({ name, addresses }) => {
-    expect(localhostAddresses(name) ?? null).toEqual(addresses);
+  it.each(rows)("$id", async ({ name, addresses }) => {
+    const answered = await new Promise((resolve) => {
+      const lookup = localhostLookup(() => resolve(null));
+      lookup(name, { all: true }, (_err: unknown, found: { address: string }[]) => resolve(found.map((each) => each.address)));
+    });
+    expect(answered).toEqual(addresses);
   });
 
   it("are answered by the lookup without asking the resolver, as each option asks", async () => {

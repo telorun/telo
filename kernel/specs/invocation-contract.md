@@ -726,7 +726,18 @@ invocation context's `attempt` and inherited by every context derived from it.
 **The marked codes.** A code is *retryable* for a kind when any declaration along
 its `extends` chain marks it `retryable: true` (§5.3) and the chain declares the
 `repeated` hazard (`execution-zones.md` §4.3.1); a chain declaring none has no
-retryable code. A runtime computes the set once, when the kind is registered.
+retryable code. A code is *unretryable* for a kind when any declaration along the
+chain marks it `retryable: false`, whatever hazard the chain declares. A runtime
+computes both sets once, when the kind is registered.
+
+**The unretryable failure.** The mark `false` belongs to the failure, not to a call
+or to its code. A runtime MUST set it on a structured failure where the dispatch of
+a kind with that unretryable code returns it, and MUST NOT remove it. The failure
+carries it outward for as long as it passes unchanged, a `rethrow:` included. One
+that a handler caught carries nothing further: what the handler raises in its place,
+the same code included, is a failure of its own. The mark is never shown to a
+manifest: an error binding and a serialized failure do not hold it, while a failure
+crossing the controller protocol does (`controller-protocol.md` §3.2).
 
 **Opening.** A loop opens one record per attempt and dispatches the attempt under
 it: a step's `retry:`, an Application's `targets:` entries included, and any
@@ -780,9 +791,11 @@ Detached work carries no record. A call no static check can see — its inputs
 composed in code — is written as any other.
 
 **Reading.** Having caught a failure, a loop re-attempts only when, in this order:
-the failure is none its policy never repeats (`nonRetryable`, a cancellation, a
-suspension, a contract error); budget is left; the record is clean. Otherwise it
-raises the failure it caught, unchanged. A loop stopped by the record alone MUST
+the failure is none a loop never repeats (one carrying the unretryable mark, a
+`nonRetryable` code, a cancellation, a suspension, a contract error); budget is left;
+the record is clean. Otherwise it raises the failure it caught, unchanged, having
+waited nothing. A loop that promises at-least-once delivery MUST likewise not repeat
+a call whose failure carries the unretryable mark. A loop stopped by the record alone MUST
 log `telo.retry.withheld` at `warn` before raising it, with `error.type` (the
 failure's code), `telo.resource.kind` and `telo.resource.name` (the first call that
 blocked it), `telo.retry.attempt` (the attempt that failed, from 1) and
@@ -904,14 +917,18 @@ whose role is dispatched by `invoke` or `run` feeds a throw union or a ceiling.
   `throwsAllowed` roles, `Telo.Operation` and `Telo.Task`; a
   kind of any other role may carry a literal `codes` list only), MUST be the same
   rule for a checker and a runtime.
-- A code's entry MAY state `retryable: true`: after this failure nothing took
-  effect, so the same call may be made again and may succeed. Unlike the list, the
-  mark is **inherited per code** along `extends`: it survives a descendant's own
-  `throws:`, which cannot remove it. It is legal on any `Telo.Abstract`; on a
-  `Telo.Definition` whose chain declares no `repeated` hazard nothing would read
-  it, since every failure there is already retried, so a runtime MUST refuse it at
-  registration (`ERR_THROWS_RETRYABLE_INVALID`) and a checker MUST report it
-  (`THROWS_RETRYABLE_INVALID`). A retry loop reads it as §4.10 states.
+- A code's entry MAY state `retryable`. `true`: after this failure nothing took
+  effect, so the same call may be made again and may succeed. `false`: the same call
+  made again fails the same way. A code stating neither promises nothing. Unlike the
+  list, a mark is **inherited per code** along `extends`: it survives a descendant's
+  own `throws:`, which can neither remove nor change it. A retry loop reads both as
+  §4.10 states. A runtime MUST refuse at registration
+  (`ERR_THROWS_RETRYABLE_INVALID`), and a checker MUST report
+  (`THROWS_RETRYABLE_INVALID`):
+  - `true` on a `Telo.Definition` whose chain declares no `repeated` hazard, where
+    nothing would read it since every failure is already retried. It is legal on any
+    `Telo.Abstract`, and `false` is legal everywhere;
+  - a mark contradicting the one an ancestor states for the same code.
 - A checker resolving what a dispatch MAY throw through a target known only by
   its kind (a library's resource input) MUST read the nearest declared list along
   that kind's chain, and MUST treat a chain declaring none as unbounded, never
@@ -1063,8 +1080,9 @@ A conforming runtime:
 16. dispatches an omitted argument map at a paired site as its property's
     `default:`, and a written one exactly as evaluated (§4.8).
 17. repeats an attempt of a retry loop only while its record is clean, and says on
-    the log when the record alone stopped one (§4.10); refuses a misplaced
-    `retryable` (§5.3).
+    the log when the record alone stopped one; marks a failure of an unretryable
+    code where its call returns, and repeats none carrying the mark (§4.10); refuses
+    a misplaced or contradicted `retryable` (§5.3).
 
 ## 7. Module functions
 

@@ -7,6 +7,7 @@ import {
   setFailureFrames,
   type FailureFrame,
   isTextRecord,
+  markUnretryable,
   RuntimeError,
   writePlainJson,
   type FunctionContext,
@@ -472,6 +473,7 @@ export function restructure(err: unknown): unknown {
     }
     setFailureFrames(restructured, frames, typeof droppedFramesCount === "number" ? droppedFramesCount : 0);
   }
+  if ((err as { retryable?: unknown }).retryable === false) markUnretryable(restructured);
   if (typeof hostStack === "string" && hostStack !== "") {
     Object.defineProperty(restructured, "hostStack", { value: hostStack, enumerable: false, configurable: true });
   }

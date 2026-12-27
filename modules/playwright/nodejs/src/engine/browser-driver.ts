@@ -59,6 +59,8 @@ export type BrowserFailureDetail =
   | { type: "operation"; reason: OperationFailureReason; tab: string | null }
   | { type: "snapshotRefStale"; target: string }
   | { type: "originRefused"; origin: string }
+  /** The page was led to `url`, which the host may not connect to. */
+  | { type: "egressDenied"; url: string }
   /** No browser could be started, or it is gone. */
   | { type: "browserUnavailable" };
 

@@ -12,6 +12,7 @@ import {
   durationNanos,
   isCelDuration,
   isInvokeError,
+  isRetryable as mayAnswerDifferently,
   networkFailure,
   openAttempt,
   parseDurationMs,
@@ -29,6 +30,13 @@ import {
   type UrlValue,
 } from "@telorun/sdk";
 import type { Dispatcher, fetch as undiciFetch } from "undici";
+import {
+  ERR_HTTP_CREDENTIAL_ORIGINS_MISSING,
+  credentialOriginsMissing,
+  isScopedHeader,
+  type CredentialScope,
+} from "./credential-scope.js";
+import { ERR_HTTP_EGRESS_DENIED, egressRefusalOf } from "./egress-refusal.js";
 import {
   ERR_HTTP_PROXY_FAILED,
   proxyFailureIsRetryable,
@@ -174,7 +182,7 @@ export interface RetryFailure {
 
 /** What one send may restate; each omitted member is the client's, then the default. */
 export interface SendOptions {
-  /** Replaces the client's own credential for this send. */
+  /** Replaces the client's own credential for this send, sent to the same origins. */
   credential?: CredentialApplier;
   /** Milliseconds for the whole call, redirects included. */
   timeout?: number;
@@ -201,8 +209,8 @@ interface UnsafeSend {
   answered: boolean;
 }
 
-/** What sends through a client that sets TLS or a proxy: undici's own fetch with
- *  the client's dispatcher, so settings never touch process-wide state. */
+/** What sends through a client that sets TLS, a proxy or an egress list: undici's own
+ *  fetch with the client's dispatcher, so settings never touch process-wide state. */
 export interface ClientTransport {
   fetch: typeof undiciFetch;
   dispatcher: Dispatcher;
@@ -219,6 +227,8 @@ export interface ClientSettings {
   throwOnHttpError?: boolean;
   retry?: RetryPolicy;
   credential: CredentialApplier | undefined;
+  /** Where the credential and the client's own headers may go. */
+  scope: CredentialScope;
   transport: ClientTransport | undefined;
   log: Logger;
   clock: Clock;
@@ -231,7 +241,7 @@ const OPERATION = "Http.Request";
 /** The statuses a client follows; any other 3xx is an ordinary response. */
 const FOLLOWED_REDIRECTS = [301, 302, 303, 307, 308];
 
-/** What the credential and the request itself never carry to another origin. */
+/** What a request itself never carries to an origin other than its own. */
 const CREDENTIAL_HEADERS = ["authorization", "proxy-authorization", "cookie"];
 
 const ERR_HTTP_TOO_MANY_REDIRECTS = "ERR_HTTP_TOO_MANY_REDIRECTS";
@@ -269,6 +279,25 @@ function proxyError(failure: ProxyFailure, url: string, resource: string | null)
       resource,
       setting: failure.setting,
     },
+  );
+}
+
+/** A connection the client's `egress` refuses. The address goes to the client's own record
+ *  alone, and what the credential put in the URL nowhere: the failure may reach whoever
+ *  supplied the URL. */
+function egressError(req: ChainRequest, url: string, address: string | undefined): InvokeError {
+  const shown = shownRefused(req, url);
+  req.log.warn("The client's egress list does not admit the destination; the connection was refused", {
+    "error.type": ERR_HTTP_EGRESS_DENIED,
+    "http.request.method": req.method,
+    ...(mayCarryCredential(req, url) ? serverAttributes(url) : urlAttributes(url)),
+    ...(address === undefined ? {} : { "network.peer.address": address }),
+  });
+  const { hostname: host } = new URL(url);
+  return new InvokeError(
+    ERR_HTTP_EGRESS_DENIED,
+    `${OPERATION}: the client may not connect to '${host}' requesting ${shown}; its 'egress' lists the destinations it may.`,
+    { url: shown, host },
   );
 }
 
@@ -319,12 +348,23 @@ interface ChainRequest {
   timeout: number;
   responseType: ResponseType;
   maxRedirects: number;
-  /** Header names the credential contributed; they leave with the credentials. */
-  credentialHeaders: ReadonlySet<string>;
+  /** Where the client's scoped headers may go. */
+  scope: CredentialScope;
+  /** Names of the headers the credential contributed and only the client sets. */
+  scopedHeaders: ReadonlySet<string>;
+  /** The query parameters the credential contributed. */
+  credentialQuery: Readonly<Record<string, string>>;
+  log: Logger;
   callerSignal?: AbortSignal;
   transport?: ClientTransport;
   resource: string | null;
   unsafe?: UnsafeSend;
+}
+
+/** A response, and whether every request leading to it went to the client's own origins. */
+interface Answer {
+  response: TeloResponse;
+  withinScope: boolean;
 }
 
 /**
@@ -334,7 +374,7 @@ interface ChainRequest {
  * `retryOn` only ever see the final one. Only a followable status carrying a
  * `Location` is a redirect; every other response is returned as it came.
  */
-async function executeRequest(req: ChainRequest): Promise<TeloResponse> {
+async function executeRequest(req: ChainRequest): Promise<Answer> {
   const { timeout, responseType, maxRedirects, callerSignal, transport, clock } = req;
   let { method, headers, body } = req;
   const controller = new AbortController();
@@ -346,7 +386,11 @@ async function executeRequest(req: ChainRequest): Promise<TeloResponse> {
 
   let currentUrl = withoutFragment(req.url);
   const originalOrigin = originOf(currentUrl);
-  let credentialsDropped = false;
+  let withinScope = req.scope.covers(currentUrl);
+  let requestCredentialsDropped = false;
+  const dropHeaders = (dropped: (name: string) => boolean): void => {
+    headers = Object.fromEntries(Object.entries(headers).filter(([name]) => !dropped(name)));
+  };
   let redirects = 0;
 
   try {
@@ -407,22 +451,20 @@ async function executeRequest(req: ChainRequest): Promise<TeloResponse> {
         if (becomesGet) {
           method = "GET";
           body = undefined;
-          headers = Object.fromEntries(
-            Object.entries(headers).filter(([name]) => !name.startsWith("content-")),
-          );
+          dropHeaders((name) => name.startsWith("content-"));
         } else {
           assertReplayable(body, currentUrl);
         }
 
-        // Credentials stay with the origin they were made for, and a hop back to it
-        // does not restore them.
-        if (!credentialsDropped && originOf(nextUrl) !== originalOrigin) {
-          credentialsDropped = true;
-          headers = Object.fromEntries(
-            Object.entries(headers).filter(
-              ([name]) => !CREDENTIAL_HEADERS.includes(name) && !req.credentialHeaders.has(name),
-            ),
-          );
+        // What the client adds stays within its origins, and what the request itself
+        // carries stays with the request's; a hop back restores neither.
+        if (withinScope && !req.scope.covers(nextUrl)) {
+          withinScope = false;
+          dropHeaders((name) => req.scopedHeaders.has(name));
+        }
+        if (!withinScope && !requestCredentialsDropped && originOf(nextUrl) !== originalOrigin) {
+          requestCredentialsDropped = true;
+          dropHeaders((name) => CREDENTIAL_HEADERS.includes(name));
         }
         currentUrl = nextUrl;
         redirects++;
@@ -430,10 +472,13 @@ async function executeRequest(req: ChainRequest): Promise<TeloResponse> {
       }
 
       return {
-        url: urlValueOf(currentUrl),
-        status: response.status,
-        headers: responseHeaders,
-        body: await readBody(response, responseType, responseHeaders, () => controller.abort(), currentUrl),
+        response: {
+          url: urlValueOf(currentUrl),
+          status: response.status,
+          headers: responseHeaders,
+          body: await readBody(response, responseType, responseHeaders, () => controller.abort(), currentUrl),
+        },
+        withinScope,
       };
     }
   } catch (err) {
@@ -447,12 +492,37 @@ async function executeRequest(req: ChainRequest): Promise<TeloResponse> {
     const mayHaveBeenSent = req.unsafe ? req.unsafe.answered || bodyBegun(body) : undefined;
     if (isInvokeError(err)) throw unprovenUnsent(err, currentUrl, mayHaveBeenSent === true);
     if (controller.signal.aborted) throw timeoutError(currentUrl, timeout);
+    const denied = egressRefusalOf(err);
+    if (denied) throw egressError(req, currentUrl, denied.address);
     const refused = proxyFailureOf(err);
     if (refused) throw proxyError(refused, currentUrl, req.resource);
     throw networkFailure(err, currentUrl, { operation: OPERATION, mayHaveBeenSent });
   } finally {
     disarmTimeout();
   }
+}
+
+/** Whether a redirect led to `url` after the credential wrote to the first URL's query: it can
+ *  carry that URL on in any form, so nothing of `url` past its origin is shown. */
+function mayCarryCredential(req: ChainRequest, url: string): boolean {
+  return url !== withoutFragment(req.url) && Object.keys(req.credentialQuery).length > 0;
+}
+
+/** A refused URL as a failure may show it. */
+function shownRefused(req: ChainRequest, url: string): string {
+  if (mayCarryCredential(req, url)) return originOf(url);
+  return redactUserinfo(withoutParameters(url, req.credentialQuery));
+}
+
+/** `url` without the query parameters `contributed` names with the same value, the rest as written. */
+function withoutParameters(url: string, contributed: Readonly<Record<string, string>>): string {
+  const at = url.indexOf("?");
+  if (at < 0 || Object.keys(contributed).length === 0) return url;
+  const kept = url
+    .slice(at + 1)
+    .split("&")
+    .filter((part) => ![...new URLSearchParams(part)].some(([name, value]) => contributed[name] === value));
+  return kept.length === 0 ? url.slice(0, at) : `${url.slice(0, at)}?${kept.join("&")}`;
 }
 
 /** The URL text with any userinfo replaced, so a credential never reaches a message. */
@@ -660,6 +730,13 @@ function urlAttributes(url: string): Record<string, string | number> | undefined
   return attributes;
 }
 
+/** `urlAttributes` without the path, for a URL whose path another server wrote. */
+function serverAttributes(url: string): Record<string, string | number> {
+  const server = { ...urlAttributes(url) };
+  delete server["url.path"];
+  return server;
+}
+
 type Classify = (status: number, headers: Record<string, string>, body: unknown) => boolean;
 
 interface RequestAttempt {
@@ -674,7 +751,9 @@ interface RequestAttempt {
   log: Logger;
   responseType: ResponseType;
   maxRedirects: number;
-  credentialHeaders: ReadonlySet<string>;
+  scope: CredentialScope;
+  scopedHeaders: ReadonlySet<string>;
+  credentialQuery: Readonly<Record<string, string>>;
   isSuccess: Classify;
   isRetryable: Classify;
   /** What the policy's `retryAfter` asks to wait after this failure, in
@@ -849,7 +928,7 @@ function reportWithheldRetry(
  * would answer 200 to an empty payload — a silent, successful-looking corruption.
  * Iterative rather than recursive so the attempt counter is the loop variable.
  */
-async function executeWithRetry(attempt: RequestAttempt): Promise<TeloResponse> {
+async function executeWithRetry(attempt: RequestAttempt): Promise<Answer> {
   const {
     url,
     method,
@@ -860,7 +939,9 @@ async function executeWithRetry(attempt: RequestAttempt): Promise<TeloResponse> 
     log,
     responseType,
     maxRedirects,
-    credentialHeaders,
+    scope,
+    scopedHeaders,
+    credentialQuery,
     isSuccess,
     isRetryable,
     retryAfter,
@@ -885,7 +966,7 @@ async function executeWithRetry(attempt: RequestAttempt): Promise<TeloResponse> 
     const record = openAttempt(ownContext);
     const settle = unsafe && record.context.attempt?.enter(unsafe.call);
     try {
-      const response = await executeRequest({
+      const answer = await executeRequest({
         url,
         method,
         headers,
@@ -893,24 +974,28 @@ async function executeWithRetry(attempt: RequestAttempt): Promise<TeloResponse> 
         timeout,
         responseType,
         maxRedirects,
-        credentialHeaders,
+        scope,
+        scopedHeaders,
+        credentialQuery,
+        log,
         callerSignal,
         transport,
         clock,
         resource,
         unsafe,
       });
+      const { response } = answer;
       const succeeded = isSuccess(response.status, response.headers, response.body);
       settle?.(false, succeeded ? undefined : ERR_HTTP_STATUS);
-      if (succeeded) return response;
+      if (succeeded) return answer;
       if (!canResend || !isRetryable(response.status, response.headers, response.body)) {
-        return response;
+        return answer;
       }
       const failure = statusFailure(response, responseType);
-      if (retry.nonRetryable.includes(failure.code)) return response;
+      if (retry.nonRetryable.includes(failure.code)) return answer;
       if (record.blockedBy) {
         reportWithheldRetry(attempt, failure, record.blockedBy, resendCount);
-        return response;
+        return answer;
       }
       const wait = retryDelay(retry, resendCount + 1, response.headers, retryAfter(failure));
       if (wait.exceedsCeiling) {
@@ -920,7 +1005,7 @@ async function executeWithRetry(attempt: RequestAttempt): Promise<TeloResponse> 
           "http.response.status_code": response.status,
           "http.request.resend_delay": wait.delay / 1000,
         });
-        return response;
+        return answer;
       }
       log.warn("Request returned a retryable status; retrying", {
         "http.request.method": method,
@@ -941,7 +1026,7 @@ async function executeWithRetry(attempt: RequestAttempt): Promise<TeloResponse> 
       settle?.(code === ERR_NETWORK_UNREACHABLE, code);
       const failure = transportFailure(err);
       if (!canResend || failure === undefined) throw err;
-      if (retry.nonRetryable.includes(failure.code)) throw err;
+      if (!mayAnswerDifferently(err, retry.nonRetryable)) throw err;
       if (record.blockedBy) {
         reportWithheldRetry(attempt, failure, record.blockedBy, resendCount);
         throw err;
@@ -1161,7 +1246,14 @@ export async function sendRequest(
   const timeout = options.timeout ?? finiteNumber(client.timeout) ?? DEFAULT_TIMEOUT;
   const maxRedirects = options.maxRedirects ?? finiteNumber(client.maxRedirects) ?? DEFAULT_MAX_REDIRECTS;
   const throwOnHttpError = options.throwOnHttpError ?? client.throwOnHttpError ?? false;
+  const { scope } = client;
   const applyCredential = options.credential ?? client.credential;
+  if (options.credential && !scope.declared) {
+    throw new InvokeError(
+      ERR_HTTP_CREDENTIAL_ORIGINS_MISSING,
+      credentialOriginsMissing(client.name, "the credential passed to its send"),
+    );
+  }
 
   const policy = options.retry ?? client.retry;
   const retry = resolveRetry(policy);
@@ -1207,8 +1299,16 @@ export async function sendRequest(
     return `${baseUrl}${baseUrl.includes("?") ? "&" : "?"}${params.toString()}`;
   };
 
+  // Outside the client's origins its credential is not consulted and its scoped headers
+  // stay behind.
+  const startsInScope = scope.covers(baseUrl);
+  const ownHeaders = Object.keys(clientHeaders).filter((name) => isScopedHeader(name) && requestHeaders[name] === undefined);
+  const sentClientHeaders = startsInScope
+    ? clientHeaders
+    : Object.fromEntries(Object.entries(clientHeaders).filter(([name]) => !isScopedHeader(name)));
+
   // Client defaults < request-specific.
-  const mergedHeaders: Record<string, string> = { ...clientHeaders, ...requestHeaders };
+  const mergedHeaders: Record<string, string> = { ...sentClientHeaders, ...requestHeaders };
 
   // Headers DERIVED from the body rather than declared by anyone. Kept in their
   // own map and filled in last, only where nothing else set the key: the
@@ -1235,11 +1335,12 @@ export async function sendRequest(
     return out;
   };
 
-  const attempt = async (forceRefresh: boolean): Promise<{ response: TeloResponse; url: string }> => {
+  const attempt = async (forceRefresh: boolean): Promise<Answer & { url: string }> => {
     let headers = withDerived(mergedHeaders);
     let url = buildUrl();
-    const credentialHeaders = new Set<string>();
-    if (applyCredential) {
+    const scopedHeaders = new Set(ownHeaders);
+    let credentialQuery: Record<string, string> = {};
+    if (applyCredential && startsInScope) {
       const applied = (await applyCredential(
         { request: { method, url, headers, query }, forceRefresh },
         invokeCtx,
@@ -1252,18 +1353,19 @@ export async function sendRequest(
       // ones the credential is there to supersede. Derived headers fill in last,
       // and only where nothing above set the key.
       headers = withDerived({
-        ...clientHeaders,
+        ...sentClientHeaders,
         ...normalizeHeaders(applied?.headers ?? {}),
         ...requestHeaders,
       });
-      url = buildUrl(applied?.query);
+      credentialQuery = applied?.query ?? {};
+      url = buildUrl(credentialQuery);
       for (const name of Object.keys(applied?.headers ?? {})) {
-        credentialHeaders.add(name.toLowerCase());
+        scopedHeaders.add(name.toLowerCase());
       }
     }
     assertValidUrl(url);
     const startedAt = Date.now();
-    const response = await executeWithRetry({
+    const answer = await executeWithRetry({
       url,
       method,
       headers,
@@ -1273,7 +1375,9 @@ export async function sendRequest(
       log,
       responseType,
       maxRedirects,
-      credentialHeaders,
+      scope,
+      scopedHeaders,
+      credentialQuery,
       isSuccess,
       isRetryable,
       retryAfter,
@@ -1287,21 +1391,21 @@ export async function sendRequest(
       log.debug("Request completed", {
         "http.request.method": method,
         ...urlAttributes(url),
-        "http.response.status_code": response.status,
+        "http.response.status_code": answer.response.status,
         // OTel's name and OTel's unit — SECONDS, as a double.
         "http.client.request.duration": (Date.now() - startedAt) / 1000,
       });
     }
-    return { response, url };
+    return { ...answer, url };
   };
 
-  let { response, url: fullUrl } = await attempt(false);
+  let { response, withinScope, url: fullUrl } = await attempt(false);
 
   // A header is computed before the call, so it cannot react to a token the
   // server has just rejected. Asking the credential to re-acquire and retrying
   // once lives here — the one place — so every scheme and every module sending
   // through a client inherits it. Exactly one retry — a second rejection propagates.
-  if (response.status === 401 && applyCredential) {
+  if (response.status === 401 && applyCredential && withinScope) {
     // `info`: the caller sees only the second response, so a credential that
     // needs re-acquiring on every call — a token TTL shorter than the client
     // believes — looks identical to one that never expires.
@@ -1315,7 +1419,30 @@ export async function sendRequest(
     // token and be answered 200.
     assertReplayable(serializedBody, fullUrl);
     if (responseType === "stream") (response.body as PassThrough | undefined)?.destroy();
-    ({ response, url: fullUrl } = await attempt(true));
+    ({ response, withinScope, url: fullUrl } = await attempt(true));
+  }
+
+  // The URL that answered, after redirects, not the one first requested.
+  const answeredUrl = writeUrlText(response.url);
+  let withheld: string | undefined;
+  if (!withinScope && (applyCredential || ownHeaders.length > 0)) {
+    const material = [...(applyCredential ? ["credential"] : []), ...(ownHeaders.length > 0 ? [`headers (${ownHeaders.join(", ")})`] : [])];
+    const notice =
+      `The client did not send its ${material.join(" or ")} to ${originOf(answeredUrl)}: ` +
+      (scope.covers(answeredUrl)
+        ? "a redirect on the way there left the origins of its 'baseUrl' and 'credentialOrigins'."
+        : "it is neither the origin of its 'baseUrl' nor one of its 'credentialOrigins'.");
+    const attributes = {
+      "http.request.method": method,
+      ...(answeredUrl === withoutFragment(fullUrl) ? urlAttributes(answeredUrl) : serverAttributes(answeredUrl)),
+      "http.response.status_code": response.status,
+    };
+    if (response.status === 401 || response.status === 403) {
+      withheld = notice;
+      log.info(notice, attributes);
+    } else {
+      log.debug(notice, attributes);
+    }
   }
 
   if (throwOnHttpError && !isSuccess(response.status, response.headers, response.body)) {
@@ -1324,13 +1451,9 @@ export async function sendRequest(
     // streamed call used to raise a status line and nothing else, in exactly
     // the case where the message matters most.
     const detail = await failureDetail(response.body, responseType);
-    // The URL that answered, after redirects, not the one first requested.
-    const answeredUrl = writeUrlText(response.url);
     throw new InvokeError(
       ERR_HTTP_STATUS,
-      detail
-        ? `HTTP ${response.status} error from ${answeredUrl}: ${detail}`
-        : `HTTP ${response.status} error from ${answeredUrl}`,
+      `HTTP ${response.status} error from ${answeredUrl}${withheld ? ` (${withheld})` : ""}${detail ? `: ${detail}` : ""}`,
       {
         status: response.status,
         url: answeredUrl,

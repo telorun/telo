@@ -1,67 +1,52 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { once } from "node:events";
+import * as http from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { EgressDeniedError, egressGuard, isPrivateAddress } from "../src/egress-guard.js";
+import { egressFetch } from "../src/index.js";
 
-const assertPublicEgress = egressGuard(() => process.env);
+let server: http.Server;
+let port: number;
+let connections: number;
+
+beforeEach(async () => {
+  connections = 0;
+  server = http.createServer((_req, res) => res.end("served"));
+  server.on("connection", () => connections++);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  port = (server.address() as AddressInfo).port;
+});
 
 afterEach(() => {
-  delete process.env.TELO_EGRESS;
+  server.closeAllConnections();
+  server.close();
 });
 
-describe("isPrivateAddress", () => {
-  it("classifies IPv4 ranges", () => {
-    for (const addr of [
-      "127.0.0.1",
-      "10.1.2.3",
-      "172.16.0.1",
-      "172.31.255.255",
-      "192.168.1.1",
-      "169.254.169.254", // cloud metadata
-      "100.64.0.1", // CGNAT
-      "0.0.0.0",
-    ]) {
-      expect(isPrivateAddress(addr), addr).toBe(true);
-    }
-    for (const addr of ["1.1.1.1", "8.8.8.8", "172.32.0.1", "100.128.0.1", "203.0.113.7"]) {
-      expect(isPrivateAddress(addr), addr).toBe(false);
-    }
+describe("egressFetch", () => {
+  it("follows the TELO_EGRESS in force at each call", async () => {
+    const env: Record<string, string> = {};
+    const fetched = egressFetch(() => env);
+    const url = `http://127.0.0.1:${port}/`;
+    expect(await (await fetched(url)).text()).toBe("served");
+    const before = connections;
+
+    env.TELO_EGRESS = "Public-Only";
+    await expect(fetched(url)).rejects.toMatchObject({
+      name: "EgressDeniedError",
+      host: "127.0.0.1",
+      address: "127.0.0.1",
+      message: expect.stringContaining("TELO_EGRESS=public-only"),
+    });
+    expect(connections).toBe(before);
   });
 
-  it("classifies IPv6 ranges including mapped IPv4", () => {
-    for (const addr of ["::1", "fc00::1", "fd12::1", "fe80::1", "::ffff:127.0.0.1", "::ffff:10.0.0.1"]) {
-      expect(isPrivateAddress(addr), addr).toBe(true);
-    }
-    expect(isPrivateAddress("2606:4700:4700::1111")).toBe(false);
-    expect(isPrivateAddress("::ffff:1.1.1.1")).toBe(false);
-  });
-});
-
-describe("assertPublicEgress", () => {
-  it("is a no-op when the policy is not active", async () => {
-    await expect(assertPublicEgress("127.0.0.1")).resolves.toBeUndefined();
-    await expect(assertPublicEgress("http://169.254.169.254/latest")).resolves.toBeUndefined();
-  });
-
-  it("denies private IP literals under public-only", async () => {
-    process.env.TELO_EGRESS = "public-only";
-    await expect(assertPublicEgress("127.0.0.1")).rejects.toBeInstanceOf(EgressDeniedError);
-    await expect(assertPublicEgress("10.0.0.5:5000")).rejects.toBeInstanceOf(EgressDeniedError);
-    await expect(assertPublicEgress("http://169.254.169.254/latest/meta-data")).rejects.toBeInstanceOf(
-      EgressDeniedError,
-    );
-    await expect(assertPublicEgress("https://[::1]:8080/v2/")).rejects.toBeInstanceOf(
-      EgressDeniedError,
-    );
-  });
-
-  it("allows public IP literals under public-only", async () => {
-    process.env.TELO_EGRESS = "public-only";
-    await expect(assertPublicEgress("1.1.1.1")).resolves.toBeUndefined();
-    await expect(assertPublicEgress("https://203.0.113.7/v2/")).resolves.toBeUndefined();
-  });
-
-  it("denies hostnames that resolve to loopback", async () => {
-    process.env.TELO_EGRESS = "public-only";
-    await expect(assertPublicEgress("localhost")).rejects.toBeInstanceOf(EgressDeniedError);
-  });
+  it.each(["[::ffff:169.254.169.254]", "[64:ff9b::a9fe:a9fe]", "[::7f00:1]", "2852039166", "app.localhost"])(
+    "refuses %s under public-only",
+    async (host) => {
+      await expect(egressFetch(() => ({ TELO_EGRESS: "public-only" }))(`http://${host}/`)).rejects.toMatchObject({
+        name: "EgressDeniedError",
+      });
+    },
+  );
 });

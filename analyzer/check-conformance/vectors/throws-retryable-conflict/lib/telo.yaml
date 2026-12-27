@@ -1,0 +1,15 @@
+kind: Telo.Library
+metadata: { name: Post, version: 1.0.0 }
+exports: { kinds: [Lookup] }
+---
+kind: Telo.Abstract
+metadata: { name: Reads }
+extends: Telo.Operation
+throws: { codes: { ERR_REFUSED: { retryable: false, description: The address is not one that may be read. } } }
+---
+kind: Telo.Definition
+metadata: { name: Lookup }
+extends: Self.Reads
+controllers: ["pkg:cargo/acme-lookup?local_path=./rust#lookup"]
+throws: { codes: { ERR_REFUSED: { retryable: true, description: The address is not one that may be read. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a read is billed each time } }

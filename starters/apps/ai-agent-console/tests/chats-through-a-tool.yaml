@@ -7,7 +7,7 @@ metadata:
     weather service, so no key is needed. The stand-in asks for the weather tool
     when the question mentions weather and answers from the tool's result, which
     is what shows the tool loop, the stored history and the three commands all
-    work end to end — and that a provider failure leaves the chat running.
+    work end to end, that each request asks the model for at most 1024 tokens — and that a provider failure leaves the chat running.
 imports:
   App: ../../../../modules/app
   Http: ../../../../modules/http-server
@@ -81,7 +81,7 @@ routes:
                     role: assistant
                     content: !cel >-
                       'You said: ' + string(request.body.messages[size(request.body.messages) - 1].content) +
-                      ' (' + string(size(request.body.messages)) + ' messages, model ' + string(request.body.model) + ')'
+                      ' (' + string(size(request.body.messages)) + ' messages, model ' + string(request.body.model) + ', at most ' + string(request.body.max_tokens) + ' tokens)'
                   finish_reason: stop
               usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
 ---
@@ -192,10 +192,10 @@ steps:
         again: !cel "steps.again.result.text"
       # Each count includes the system prompt the agent sends first.
       expected:
-        hello: "ai  › You said: hello (2 messages, model test-model)\nyou › "
+        hello: "ai  › You said: hello (2 messages, model test-model, at most 1024 tokens)\nyou › "
         weather: "ai  › The tool said {\"current_weather\":{\"temperature\":17}}\nyou › "
         history: "4 messages remembered\nyou › "
         brokenIsReported: true
         # Four from the two exchanges, and the question the provider failed on.
         cleared: "forgot 5 messages\nyou › "
-        again: "ai  › You said: again (2 messages, model test-model)\nyou › "
+        again: "ai  › You said: again (2 messages, model test-model, at most 1024 tokens)\nyou › "

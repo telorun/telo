@@ -58,6 +58,7 @@ For how modules are defined, imported, and composed, see the [Module Specificati
 | [codec](./codec/README.md) | `Codec.Encoder` and `Codec.Decoder` abstracts. |
 | [plain-text-codec](./plain-text-codec/README.md) | UTF-8 plain-text encoder and decoder. |
 | [ndjson-codec](./ndjson-codec/README.md) | Newline-delimited JSON encoder. |
+| [csv-codec](./csv-codec/README.md) | CSV encoder and decoder that neutralize spreadsheet formulas. |
 | [sse-codec](./sse-codec/README.md) | Server-Sent Events encoder. |
 | [octet-codec](./octet-codec/README.md) | Raw byte encoder and decoder. |
 | [record-stream](./record-stream/README.md) | Record stream primitives. |

@@ -12,13 +12,14 @@ A page with your conversations on the left and the chat on the right. Ask a ques
 ANTHROPIC_API_KEY=sk-ant-... telo run ./examples/chat
 ```
 
-The key is the only thing it asks for. State lives in `.data/chat`; `HUB_MCP_URL` points the hub tools at another MCP endpoint and `ANTHROPIC_BASE_URL` points the model at a gateway.
+The key is the only thing it asks for. The page is open to anyone who can reach it and every message is a paid model call, so the app caps what it spends: `MESSAGE_LIMIT` messages per hour across all visitors (60 by default; approving or refusing a tool call sends one too), 64 KiB per message request and 4096 tokens per reply. **Add authentication before exposing it** beyond your own machine. State lives in `.data/chat`; `HUB_MCP_URL` points the hub tools at another MCP endpoint and `ANTHROPIC_BASE_URL` points the model at a gateway.
 
 ## Try this
 
 1. Send a message and watch the answer arrive part by part, then see the conversation listed beside the chat. [Test](tests/answers-a-message.yaml)
 2. Check the model is offered the example's own tools and the hub's in one set: the same test refuses a request that lacks either. [Test](tests/answers-a-message.yaml)
 3. Ask "Use the Telo hub to find a module that serves HTTP" and read the answer, which comes from a hub tool the model called (needs the key and the network). [Live test](tests/live/uses-a-hub-tool.yaml)
+4. Send more messages than the hour's allowance: the next one is answered `429` with a `Retry-After` header and starts no turn, whoever sends it. A turn can still be stopped and a file uploaded. [Test](tests/answers-a-message.yaml)
 
 ## How it works
 
@@ -30,6 +31,8 @@ The agent takes its tools from `toolProviders`, and the assistant sees one set:
 - `AiMcp.ToolProvider` over an `Mcp.HttpClient` lists the hub's tools when a turn starts, so the tool set is discovered at run time and the agent never learns it is MCP. `prefix: hub_` keeps a hub tool's name from clashing with one of the example's own. The endpoint is the `hubMcpUrl` variable, defaulting to the public hub.
 
 Both tools lists live inside the same `toolProviders` list, so the system prompt, the step limit (`maxSteps`) and the turn journal apply to every tool alike. The offline test stands in for both the model and the hub's MCP endpoint, so it needs no key and no network.
+
+The allowance is one `RateLimit.Guard` under a single key, run by the `/api/chat` mount's guard before a request's body is read. It counts every `POST` except an upload and a stop, whose paths it matches whole: a request reaches the guard with its path as the client wrote it, so naming the free routes leaves no spelling of the paid one uncounted. Reading, renaming and deleting conversations are not counted. Its counters live in the process, and the guard is not atomic across concurrent requests, so the cap is a bound, not an exact count.
 
 ## Change it
 

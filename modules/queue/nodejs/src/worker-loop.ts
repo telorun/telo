@@ -2,6 +2,7 @@ import {
   celDurationFromNanos,
   deriveContext,
   errorTypeOf,
+  failsAgain,
   InvokeError,
   isCelDuration,
   isRetryable,
@@ -475,7 +476,8 @@ export class WorkerLoop {
    * Dead-letter: `onDead` runs first and the message is marked dead once it
    * returned. One that fails hands the message back with a backoff, marked as
    * dying, so its next claim goes straight to `onDead` again — unless it may have
-   * taken effect, which marks the message dead without another run.
+   * taken effect, or its kind says that another run fails the same way, which marks
+   * the message dead without one.
    */
   private async dead(
     flight: InFlight,
@@ -489,7 +491,15 @@ export class WorkerLoop {
       const attempt = openAttempt(base);
       const run = await this.runBounded(flight, attempt.context, (ctx) => onDead(flight.delivery, value, error, ctx));
       if (flight.ending) return "cancelled";
-      if (!run.ok && attempt.blockedBy) {
+      if (!run.ok && failsAgain(run.error)) {
+        const errorType = errorTypeOf(run.error);
+        this.host.log.warn(
+          `${this.label}: the dead-letter handler failed with ${errorType}, which running it again only repeats; ` +
+            `the message is marked dead without it`,
+          { ...this.attributes(flight), "error.type": errorType },
+          { error: run.error },
+        );
+      } else if (!run.ok && attempt.blockedBy) {
         this.reportWithheld("The dead-letter handler", "it is otherwise run until it succeeds", run.error, attempt.blockedBy, {
           "telo.retry.attempt": message.attempt,
         });

@@ -1,0 +1,13 @@
+# One subject declared by two entries: refused by `telo check` at the entry,
+# whatever the tokens are.
+kind: Telo.Library
+metadata: { name: SubjectDuplicate }
+imports: { AuthBearer: ../../.. }
+exports: { resources: [tokens] }
+secrets: { first: { type: string }, second: { type: string } }
+---
+kind: AuthBearer.DeclaredTokens
+metadata: { name: tokens }
+tokens:
+  - { token: !cel "secrets.first", subject: alice }
+  - { token: !cel "secrets.second", subject: alice }

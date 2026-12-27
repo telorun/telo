@@ -90,7 +90,7 @@ team does not have to build or remember, each described in detail below:
 - **Secrets stay where they belong.** Never packaged or indexed; a published contract shows only a secret's type. A secret read from an env file not marked sensitive is warned about at `telo run` and in Studio's Variables tab, and sensitive env files are never synced to Telo Cloud or into an agent's session.
 - **Verified downloads.** Import pins, layer digests, revalidated mutable tags, pinned `https`-only staged files and checksummed binaries; an archive path escaping its module is refused.
 - **Known-vulnerability audit.** `telo audit` checks what an application actually runs, the code its modules inline and the native libraries they ship included, against OSV — embedded C code by the git commit it is built from, once a module declares it under `sources:` with `vcs:`, and each commit proven to be in its repository's history first. Each finding is named at the import carrying it with the upgrade that removes it, and an accepted advisory needs a reason and an expiry in `telo-workspace.yaml`. `telo sbom` hands the same inventory to any standard scanner.
-- **Egress guard.** `TELO_EGRESS=public-only` refuses module fetches to private and loopback hosts.
+- **Egress guard.** `TELO_EGRESS=public-only` refuses a module fetch whose connection, or any redirect, goes to a private, loopback or link-local address. It covers module resolution, not what a running app connects to.
 
 ### Delivery
 
@@ -140,8 +140,11 @@ team does not have to build or remember, each described in detail below:
 
 - **Resilient by default.** Retries on 408/429/5xx and network failures, `Retry-After` honoured, a 10 s default timeout, network errors normalized to one set of codes.
 - **Credential refresh.** A 401 refreshes the credential and retries once.
+- **Retries that stop at a permanent failure.** A code marked `retryable: false`, such as a refused destination, is raised at once by every `retry:`, one around a sequence and a queue consumer's included, instead of being repeated.
 - **No empty resends.** A streamed body is never re-sent as an empty one.
 - **An outbound proxy, per client and per crawled site.** `proxy: { url, username, password, noProxy }` on an `Http.Client` sends its requests through an HTTP proxy, tunnelling `https` origins; a crawled site picks the client it is fetched through with `client:`, so one site goes through a proxy while others go direct. A proxy's refusal is one coded failure naming the setting to fix.
+- **Outbound address rules.** `egress: [public]` on an `Http.Client` (or a `Pw.Host`) refuses a connection to a private, loopback or link-local address, a name that resolves to one and a redirect to one, so a URL a stranger supplied cannot reach your network; hosts, `*.suffix` names and CIDR ranges can be listed too.
+- **Credentials that stay home.** A client sends its `credential` and identifying headers only to its own origins (`baseUrl` and `credentialOrigins`), and a client with a credential and no origin is refused before the app runs.
 - **Redirects followed, bounded and typed.** A 301, 302, 303, 307 or 308 is followed as a browser would, method and body rules included and credentials dropped when the target is another site, up to `maxRedirects` (`0` returns the redirect itself), before `success`, `retryOn` and `throwOnHttpError` judge the answer. The result carries the final `url`, and a loop is one coded failure.
 
 ### SQL
@@ -268,6 +271,7 @@ team does not have to build or remember, each described in detail below:
 
 ### Files and streams
 
+- **CSV that is safe to open.** `Csv.Encoder` and `Csv.Decoder` stream RFC 4180 files of any size in constant memory, and text a spreadsheet would run as a formula (`=`, `+`, `-`, `@`, `|`) is written as text unless you turn `neutralizeFormulas` off.
 - **Atomic writes.** `Fs.FileWrite` renames into place and `Blob.Put` replaces whole; an over-size write stores nothing.
 - **Streams without buffering.** `Stream.Chunk`, `Stream.Tap` and lazy `Run.Iteration`; multipart bodies arrive as a stream, and `Multipart.ReadPart` streams one named file out of an upload while the rest of the body is never read.
 
@@ -300,6 +304,7 @@ team does not have to build or remember, each described in detail below:
 - **Login throttling.** `Protection.PasswordThrottle` wraps a password check with a budget per identifier, so repeated wrong passwords are answered as throttled without calling the check.
 - **Sign-in throttling per client.** A mount's `authentication.throttle` takes a `RateLimit.Budget` and counts refused credentials per client address (or a `key` you write) for every verifier: a spent budget is a 429 with `Retry-After` before any password hash, store read or body buffer, and a correct credential gives its attempt back.
 - **Single-use links and codes.** `OneTime.Links` and `OneTime.Codes` over a `KvStore.Store` issue password-reset, verification and magic links, invitations and typed codes: one live token per subject, redeemable exactly once across replicas, expiring, optionally bound to the browser that asked, with attempts limited on codes and reissue paced by `reissueAfter`. Only digests are stored, and a redemption answers a reason instead of failing.
+- **Fixed bearer tokens.** `AuthBearer.DeclaredTokens` accepts tokens you read from `secrets:`, each naming its caller and scopes, compared by digest in constant time; a repeated or short one is refused before the app serves.
 - **Verifying webhooks and HTTP message signatures.** `Http.FromBodySignature` reads a provider's HMAC header (Stripe, GitHub, Slack, Shopify, Standard Webhooks) and `Http.FromMessageSignature` an RFC 9421 signature, and `AuthSignature.Verifier` checks them against keys you list, with the algorithm fixed by the key, comparisons in constant time and an optional `maxSignatureAge`. The body is verified before it is parsed, and a handler wrapped in `Idempotency.Once` runs a redelivered event once.
 
 ### Auth and untrusted input

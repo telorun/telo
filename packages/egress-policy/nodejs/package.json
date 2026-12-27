@@ -1,0 +1,62 @@
+{
+  "name": "@telorun/egress-policy",
+  "version": "0.1.0",
+  "description": "Which addresses a program may connect to: what counts as a public address, lists of admitted destinations, and a fetch, a connector and a TCP dial that refuse a connection to any other address at the moment it opens, redirects and DNS rebinding included.",
+  "keywords": [
+    "telo",
+    "egress",
+    "ssrf",
+    "dns-rebinding",
+    "fetch"
+  ],
+  "author": "Bartosz Pasiński <bartosz.pasinski@codenet.pl>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/telorun/telo.git",
+    "directory": "packages/egress-policy/nodejs"
+  },
+  "homepage": "https://github.com/telorun/telo#readme",
+  "bugs": {
+    "url": "https://github.com/telorun/telo/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./connector": {
+      "source": "./src/guarded-connector.ts",
+      "types": "./dist/guarded-connector.d.ts",
+      "bun": "./src/guarded-connector.ts",
+      "import": "./dist/guarded-connector.js",
+      "default": "./dist/guarded-connector.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/**",
+    "src/**"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json && node ../../../scripts/strip-shipped-javascript.mjs dist",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run && bun test tests",
+    "test:watch": "vitest",
+    "prepack": "cp ../LICENSE . && cp ../README.md . && node ../../../scripts/rewrite-pack-links.mjs . --readme-from ../README.md",
+    "postpack": "node ../../../scripts/rewrite-pack-links.mjs . --restore && rm -f LICENSE && rm -f README.md"
+  },
+  "dependencies": {
+    "undici": "^7.30.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0",
+    "vitest": "^2.1.8"
+  }
+}

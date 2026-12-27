@@ -32,6 +32,9 @@ export class InvokeError extends Error {
   /** Where in a manifest the failure was caused; set only through
    *  {@link attachLocation}. Non-enumerable. */
   declare readonly location?: InvokeErrorLocation;
+  /** `false` where calling again with the same inputs fails the same way; set
+   *  only through {@link markUnretryable}. Non-enumerable. */
+  declare readonly retryable?: false;
 
   constructor(
     code: string,
@@ -108,6 +111,17 @@ export function attachLocation(err: InvokeError, location: InvokeErrorLocation):
     writable: false,
     configurable: false,
   });
+}
+
+/**
+ * Mark `err` as a failure that calling again with the same inputs only repeats.
+ * The kernel calls this where an error leaves a dispatch whose kind marks the code
+ * `retryable: false`, and the mark stays while the same error passes outward: a
+ * failure raised in its place carries none. {@link isRetryable} reads it.
+ */
+export function markUnretryable(err: InvokeError): void {
+  if (err.retryable === false) return;
+  Object.defineProperty(err, "retryable", { value: false, enumerable: false, writable: false, configurable: false });
 }
 
 /** Errors whose `inputPointer` was raised by a call no dispatch exit saw, so no

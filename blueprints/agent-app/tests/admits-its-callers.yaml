@@ -1,0 +1,196 @@
+kind: Telo.Application
+metadata:
+  name: AgentAppAccessTest
+  version: 1.0.0
+  description: |
+    Who may use an AgentApp, and whose conversation they reach. The app's own
+    `authentication` and `authorization`, references and per-request expressions
+    included, stand on its server: a request without a token is a 401 and one the
+    policy denies a 403, each before anything is stored or the model is called.
+    Two callers naming one conversation id each see and are answered from their
+    own messages, and so does a caller of the same subject under another issuer.
+include: [../../../modules/auth-bearer/tests/__fixtures__/keys.yaml]
+imports:
+  AgentApp: ..
+  AuthBearer: ../../../modules/auth-bearer
+  Authz: ../../../modules/authz
+  Jose: ../../../modules/jose
+  Http: ../../../modules/http-server
+  HttpClient: ../../../modules/http-client
+  SQLite: ../../../modules/sqlite
+  Recording: ./__fixtures__/recording-model.yaml
+  Assert: ../../../modules/assert
+variables:
+  scratchDir: { env: AGENT_APP_TEST_SCRATCH_DIR, type: string, x-telo-type: Telo.HostPath, default: .telo }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+---
+kind: AuthBearer.DeclaredTokens
+metadata: { name: tokens }
+tokens:
+  - { token: test-token-alice-01, subject: alice, scopes: [chat] }
+  - { token: test-token-bobby-02, subject: bob, scopes: [chat] }
+  - { token: test-token-carol-03, subject: carol }
+---
+kind: AuthBearer.Jwt
+metadata: { name: accessTokens }
+keys: !ref issuerKeys
+issuer: https://login.test
+algorithms: [ES256]
+audience: https://chat.test/
+---
+kind: Authz.CelPolicy
+metadata: { name: chatScope }
+rules:
+  - when: !cel "principal != null && (action.startsWith('GET /') || principal.issuer != null || 'chat' in principal.scopes)"
+---
+kind: Jose.Sign
+metadata: { name: issue }
+keys: !ref issuerKeys
+type: at+jwt
+issuer: https://login.test
+audience: https://chat.test/
+---
+kind: SQLite.Connection
+metadata: { name: calls }
+file: ":memory:"
+---
+kind: SQLite.Query
+metadata: { name: modelCalls }
+connection: !ref calls
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+throwOnHttpError: false
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: overItsOwnDatabase
+    invoke: !ref exchange
+    inputs: { database: !cel "variables.scratchDir.joinPath('agent-app-access-' + uuidv4() + '.sqlite')" }
+---
+kind: Telo.Sequence
+metadata: { name: exchange }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [database], properties: { database: { x-telo-type: Telo.HostPath } } }
+with:
+  - kind: SQLite.Connection
+    metadata: { name: history }
+    file: !cel "inputs.database"
+  - kind: SQLite.Query
+    metadata: { name: storedMessages }
+    connection: !ref history
+  - kind: SQLite.Schema
+    metadata: { name: callsTable }
+    connection: !ref calls
+    migrations: { 0001_calls: { statement: CREATE TABLE calls (messages TEXT NOT NULL) } }
+  - kind: AgentApp.App
+    metadata: { name: app }
+    port: !cel "ports.http"
+    history: !cel "inputs.database"
+    model: { kind: Recording.Model, log: !ref calls }
+    system: Answer briefly.
+    authentication:
+      verifiers:
+        - verifier: !ref tokens
+          from: { kind: Http.FromAuthorization, schemes: [Bearer] }
+        - verifier: !ref accessTokens
+          from: { kind: Http.FromHeader, header: x-access-token, scheme: Bearer }
+    authorization:
+      policy: !ref chatScope
+      inputs: { action: !cel "request.method + ' ' + request.path" }
+targets:
+  - !ref callsTable
+  - !ref app
+steps:
+  - name: noToken
+    invoke: !ref call
+    inputs: { url: /conversations/c1/messages, method: POST, body: { message: let me in } }
+  - name: unknownToken
+    invoke: !ref call
+    inputs: { url: /conversations/c1/messages, method: POST, headers: { authorization: Bearer test-token-nobody-9 }, body: { message: let me in } }
+  - name: noScope
+    invoke: !ref call
+    inputs: { url: /conversations/c1/messages, method: POST, headers: { authorization: Bearer test-token-carol-03 }, body: { message: let me in } }
+  # Each refusal has been answered, so whatever it was going to do is done.
+  - name: storedAfterRefusals
+    invoke: !ref storedMessages
+    inputs: { sql: SELECT COUNT(*) AS n FROM messages }
+  - name: calledAfterRefusals
+    invoke: !ref modelCalls
+    inputs: { sql: SELECT COUNT(*) AS n FROM calls }
+  - name: alice
+    invoke: !ref call
+    inputs: { url: /conversations/c1/messages, method: POST, headers: { authorization: Bearer test-token-alice-01 }, body: { message: alice one } }
+  - name: bob
+    invoke: !ref call
+    inputs: { url: /conversations/c1/messages, method: POST, headers: { authorization: Bearer test-token-bobby-02 }, body: { message: bob one } }
+  - name: accessToken
+    invoke: !ref issue
+    inputs: { subject: alice }
+  - name: otherAlice
+    invoke: !ref call
+    inputs: { url: /conversations/c1/messages, method: POST, headers: { x-access-token: !cel "steps.accessToken.result.token" }, body: { message: other alice one } }
+  - name: aliceAgain
+    invoke: !ref call
+    inputs: { url: /conversations/c1/messages, method: POST, headers: { authorization: Bearer test-token-alice-01 }, body: { message: alice two } }
+  - name: aliceHistory
+    invoke: !ref call
+    inputs: { url: /conversations/c1/messages, method: GET, headers: { authorization: Bearer test-token-alice-01 } }
+  - name: bobHistory
+    invoke: !ref call
+    inputs: { url: /conversations/c1/messages, method: GET, headers: { authorization: Bearer test-token-bobby-02 } }
+  - name: carolHistory
+    invoke: !ref call
+    inputs: { url: /conversations/c1/messages, method: GET, headers: { authorization: Bearer test-token-carol-03 } }
+  - name: otherAliceHistory
+    invoke: !ref call
+    inputs: { url: /conversations/c1/messages, method: GET, headers: { x-access-token: !cel "steps.accessToken.result.token" } }
+  - name: given
+    invoke: !ref modelCalls
+    inputs: { sql: SELECT messages FROM calls ORDER BY rowid }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        noToken: !cel "steps.noToken.result.status"
+        unknownToken: !cel "steps.unknownToken.result.status"
+        noScope: !cel "steps.noScope.result.status"
+        storedAfterRefusals: !cel "steps.storedAfterRefusals.result.rows[0].n"
+        calledAfterRefusals: !cel "steps.calledAfterRefusals.result.rows[0].n"
+        alice: !cel "steps.aliceHistory.result.body.messages"
+        bob: !cel "steps.bobHistory.result.body.messages"
+        otherAlice: !cel "steps.otherAliceHistory.result.body.messages"
+        carol: !cel "steps.carolHistory.result.body.messages"
+        given: !cel "steps.given.result.rows.map(r, parseJson(r.messages).map(m, m.content))"
+      expected:
+        noToken: 401
+        unknownToken: 401
+        noScope: 403
+        storedAfterRefusals: 0
+        calledAfterRefusals: 0
+        alice:
+          - { role: user, content: alice one }
+          - { role: assistant, content: given 1 }
+          - { role: user, content: alice two }
+          - { role: assistant, content: given 3 }
+        bob:
+          - { role: user, content: bob one }
+          - { role: assistant, content: given 1 }
+        otherAlice:
+          - { role: user, content: other alice one }
+          - { role: assistant, content: given 1 }
+        carol: []
+        given:
+          - [alice one]
+          - [bob one]
+          - [other alice one]
+          - [alice one, given 1, alice two]

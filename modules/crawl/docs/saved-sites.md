@@ -39,7 +39,7 @@ A definition holds the keys of a `Crawl.Site` but `crawler`, spelled so that it 
 
 The shapes a definition is made of are exported for applications to type their own inputs with: `Crawl.Seeds`, `Scope`, `Politeness`, `Schedule`, `Review`, `PageTypeMatch`, `PageTypeDefinition`, `ExtractionDefinition`, `LinkRulesDefinition` (the type of `links`), `LinkFilterInputs`; findings are `Crawl.Issue` (`{ pointer, code, message }`).
 
-`credential`, `client`, `links.filter`, `links.inputs` and `links.maxFilterCalls` are checked wherever a site is judged, and a run applies them as a declared site's: see [Routes and proxies](routes.md) and [The link filter](link-filter.md).
+`credential`, `client`, `links.filter`, `links.inputs` and `links.maxFilterCalls` are checked wherever a site is judged (a `credential` through a client naming no origin is an issue `CRAWL_CREDENTIAL_ORIGINS_MISSING` at `/credential`; the running client answers, and a catalog or client of an older build that cannot say leaves it unjudged), and a run applies them as a declared site's: see [Routes and proxies](routes.md) and [The link filter](link-filter.md).
 
 ## How a saved site is judged
 

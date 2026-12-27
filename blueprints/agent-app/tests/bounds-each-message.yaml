@@ -1,0 +1,123 @@
+kind: Telo.Application
+metadata:
+  name: AgentAppBoundsTest
+  version: 1.0.0
+  description: |
+    What bounds the cost of a message to an AgentApp. A message longer than
+    `maxMessageLength` is a 400 that is neither counted nor stored. The message over
+    the `rateLimit` is a 429 with `Retry-After` that is neither stored nor given to
+    the model. An anonymous caller and an authenticated one, both on this machine,
+    are counted apart, and reading a conversation is not counted.
+imports:
+  AgentApp: ..
+  AuthBearer: ../../../modules/auth-bearer
+  RateLimit: ../../../modules/rate-limit
+  CacheMemory: ../../../modules/cache-memory
+  Http: ../../../modules/http-server
+  HttpClient: ../../../modules/http-client
+  SQLite: ../../../modules/sqlite
+  Recording: ./__fixtures__/recording-model.yaml
+  Assert: ../../../modules/assert
+variables:
+  scratchDir: { env: AGENT_APP_TEST_SCRATCH_DIR, type: string, x-telo-type: Telo.HostPath, default: .telo }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: calls }
+file: ":memory:"
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+throwOnHttpError: false
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: overItsOwnDatabase
+    invoke: !ref exchange
+    inputs: { database: !cel "variables.scratchDir.joinPath('agent-app-bounds-' + uuidv4() + '.sqlite')" }
+---
+kind: Telo.Sequence
+metadata: { name: exchange }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [database], properties: { database: { x-telo-type: Telo.HostPath } } }
+with:
+  - kind: SQLite.Connection
+    metadata: { name: history }
+    file: !cel "inputs.database"
+  - kind: SQLite.Query
+    metadata: { name: storedMessages }
+    connection: !ref history
+  - kind: SQLite.Schema
+    metadata: { name: callsTable }
+    connection: !ref calls
+    migrations: { 0001_calls: { statement: CREATE TABLE calls (messages TEXT NOT NULL) } }
+  - kind: AgentApp.App
+    metadata: { name: app }
+    port: !cel "ports.http"
+    history: !cel "inputs.database"
+    model: { kind: Recording.Model, log: !ref calls }
+    system: Answer briefly.
+    maxMessageLength: 10
+    rateLimit: { kind: RateLimit.Guard, store: { kind: CacheMemory.Store }, limit: 1, window: 1h }
+    authentication:
+      anonymous: allow
+      verifiers:
+        - verifier: { kind: AuthBearer.DeclaredTokens, tokens: [{ token: test-token-alice-01, subject: alice }] }
+          from: { kind: Http.FromAuthorization, schemes: [Bearer] }
+targets:
+  - !ref callsTable
+  - !ref app
+steps:
+  - name: tooLong
+    invoke: !ref call
+    inputs: { url: /conversations/c1/messages, method: POST, body: { message: elevenchars } }
+  - name: anonymous
+    invoke: !ref call
+    inputs: { url: /conversations/c1/messages, method: POST, body: { message: tencharact } }
+  - name: overLimit
+    invoke: !ref call
+    inputs: { url: /conversations/c1/messages, method: POST, body: { message: again } }
+  - name: alice
+    invoke: !ref call
+    inputs: { url: /conversations/c1/messages, method: POST, headers: { authorization: Bearer test-token-alice-01 }, body: { message: hello } }
+  - name: read
+    invoke: !ref call
+    inputs: { url: /conversations/c1/messages, method: GET }
+  # Every message has been answered, so what it was going to store or ask is done.
+  - name: stored
+    invoke: !ref storedMessages
+    inputs: { sql: SELECT content FROM messages ORDER BY id }
+  - name: given
+    invoke: { kind: SQLite.Query, connection: !ref calls }
+    inputs: { sql: SELECT COUNT(*) AS n FROM calls }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        tooLong: !cel "steps.tooLong.result.status"
+        anonymous: !cel "steps.anonymous.result.status"
+        overLimit:
+          status: !cel "steps.overLimit.result.status"
+          code: !cel "steps.overLimit.result.body.code"
+          retryAfter: !cel "string(steps.overLimit.result.body.data.retryAfter) == steps.overLimit.result.headers['retry-after']"
+        alice: !cel "steps.alice.result.status"
+        read: !cel "steps.read.result.status"
+        stored: !cel "steps.stored.result.rows.map(r, r.content)"
+        given: !cel "steps.given.result.rows[0].n"
+      expected:
+        tooLong: 400
+        anonymous: 200
+        overLimit: { status: 429, code: ERR_AGENT_APP_RATE_LIMITED, retryAfter: true }
+        alice: 200
+        read: 200
+        stored: [tencharact, given 1, hello, given 1]
+        given: 2

@@ -109,8 +109,7 @@ export class PageCall {
     try {
       outcome = await this.unlessBlocked(action(), activity);
     } catch (err) {
-      const origin = isDocumentGone(err) ? activity.refusedOrigin() : undefined;
-      throw origin === undefined ? err : refusedNavigation(origin);
+      throw (isDocumentGone(err) && activity.refusal()) || err;
     }
     deadline.met();
     this.phase = "acting";
@@ -143,8 +142,8 @@ export class PageCall {
       }
       await activity.settled(signal);
     });
-    const origin = activity.refusedOrigin();
-    if (origin !== undefined) throw refusedNavigation(origin);
+    const refusal = activity.refusal();
+    if (refusal) throw refusal;
   }
 
   async navigate(load: () => Promise<unknown>): Promise<void> {
@@ -154,17 +153,17 @@ export class PageCall {
     try {
       await this.unlessBlocked(load(), activity);
     } catch (err) {
-      const origin = activity.refusedOrigin();
+      const refusal = activity.refusal();
       deadline.met();
       if (showsErrorPage((err as Error).message)) {
         await this.settling((signal) => tab.until(() => tab.idle || tab.page.url().startsWith("chrome-error:"), signal));
       }
-      throw origin === undefined ? err : refusedNavigation(origin);
+      throw refusal ?? err;
     }
     deadline.met();
     await this.settling((signal) => activity.settled(signal));
-    const origin = activity.refusedOrigin();
-    if (origin !== undefined) throw refusedNavigation(origin);
+    const refusal = activity.refusal();
+    if (refusal) throw refusal;
   }
 
   /** `read` again when the document it read went under it. */
@@ -409,10 +408,6 @@ function filePayloads(files: ReadonlyArray<{ name: string; mediaType: string; co
     mimeType: mediaType,
     buffer: Buffer.from(content.buffer, content.byteOffset, content.byteLength),
   }));
-}
-
-function refusedNavigation(origin: string): BrowserFailure {
-  return new BrowserFailure({ type: "originRefused", origin }, `${origin} is not allowed.`);
 }
 
 /** A failure of the page's own turn says only that its document went, which is what the

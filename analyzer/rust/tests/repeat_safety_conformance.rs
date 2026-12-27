@@ -9,7 +9,7 @@ use telo_analyzer::definition_registry::DefinitionRegistry;
 use telo_analyzer::idempotent_input::{idempotent_input_problems, idempotent_inputs_of};
 use telo_analyzer::kind_declaration::kind_declaration_of;
 use telo_analyzer::retry_for_slot::{retry_for_fields, retry_for_problems};
-use telo_analyzer::retryable_codes::{misplaced_retryable_codes, retryable_codes};
+use telo_analyzer::retryable_codes::{conflicting_retryable_marks, misplaced_retryable_codes, retryable_codes, unretryable_codes};
 use telo_analyzer::validate_zone_slots::incomplete_attributes;
 use telo_analyzer::value_schema_walk::PathSegment;
 use telo_analyzer::zone_slot::kind_violations;
@@ -110,8 +110,18 @@ fn reads_every_retryable_mark_along_extends() {
         }
         let resolve = |kind: &str| registry.resolve(kind);
         let read = registry.resolve(row["read"].as_str().unwrap()).expect("the kind read");
-        let got = json!({ "codes": retryable_codes(read, &resolve), "misplaced": misplaced_retryable_codes(read, &resolve) });
-        let expected = json!({ "codes": row["codes"], "misplaced": row["misplaced"] });
+        let got = json!({
+            "codes": retryable_codes(read, &resolve),
+            "unretryable": unretryable_codes(read, &resolve),
+            "misplaced": misplaced_retryable_codes(read, &resolve),
+            "conflicting": conflicting_retryable_marks(read, &resolve),
+        });
+        let expected = json!({
+            "codes": row["codes"],
+            "unretryable": row["unretryable"],
+            "misplaced": row["misplaced"],
+            "conflicting": row["conflicting"],
+        });
         if got != expected {
             failures.push(format!("{id}: expected {expected}, got {got}"));
         }

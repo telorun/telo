@@ -73,7 +73,7 @@ describe("telo describe", () => {
   it("prints the outline document under -o json, a secret's default nowhere in it", () => {
     const { stdout, status } = runCli(["describe", "-o", "json", fixture]);
     expect(status).toBe(0);
-    expect(stdout).not.toContain("local-dev-token");
+    expect(stdout).not.toContain("fixture-secret-default-1");
     const outline = JSON.parse(stdout);
     expect(outline.outlineVersion).toBe(3);
     expect(outline.inputs.find((i: any) => i.name === "webhookToken")).toEqual({

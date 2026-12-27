@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { DefinitionRegistry } from "../src/definition-registry.js";
 import { idempotentInputProblems, idempotentInputsOf } from "../src/idempotent-input.js";
 import { retryForFields, retryForProblems } from "../src/retry-for-slot.js";
-import { misplacedRetryableCodes, retryableCodes } from "../src/retryable-codes.js";
+import { conflictingRetryableMarks, misplacedRetryableCodes, retryableCodes, unretryableCodes } from "../src/retryable-codes.js";
 import { validateZoneSlotDeclarations } from "../src/validate-zone-slots.js";
 import { kindViolations } from "../src/zone-slot.js";
 
@@ -16,7 +16,15 @@ const VECTORS = JSON.parse(readFileSync(new URL("../../repeat-safety-conformance
   provisions: Array<{ id: string; provides: Record<string, string>; missing: Array<{ attribute: string; requires: string }> }>;
   violations: Array<{ id: string; kinds: ResourceDefinition[]; read: string; violates: Record<string, string> }>;
   marks: Array<{ id: string; contract: Record<string, unknown>; inputs: unknown[]; problems: unknown[] }>;
-  retryable: Array<{ id: string; kinds: ResourceDefinition[]; read: string; codes: string[]; misplaced: string[] }>;
+  retryable: Array<{
+    id: string;
+    kinds: ResourceDefinition[];
+    read: string;
+    codes: string[];
+    unretryable: string[];
+    misplaced: string[];
+    conflicting: unknown[];
+  }>;
   retryFor: Array<{ id: string; properties: Record<string, unknown>; read: unknown; problems: unknown[] }>;
 };
 
@@ -56,7 +64,10 @@ describe("repeat-safety conformance", () => {
     const resolve = (kind: string) => registry.resolve(kind);
     expect(retryableCodes(resolve(row.read)!, resolve)).toEqual(row.codes);
     expect([...registry.effectiveKind(row.read)!.retryableCodes]).toEqual(row.codes);
+    expect(unretryableCodes(resolve(row.read)!, resolve)).toEqual(row.unretryable);
+    expect([...registry.effectiveKind(row.read)!.unretryableCodes]).toEqual(row.unretryable);
     expect(misplacedRetryableCodes(resolve(row.read)!, resolve)).toEqual(row.misplaced);
+    expect(conflictingRetryableMarks(resolve(row.read)!, resolve)).toEqual(row.conflicting);
   });
 
   it.each(VECTORS.retryFor.map((row) => [row.id, row] as const))("retry-for %s", (_id, row) => {

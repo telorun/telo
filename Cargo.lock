@@ -3481,6 +3481,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "telorun-egress-policy"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "telorun-glob"
 version = "0.4.7"
 dependencies = [
@@ -3496,7 +3503,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "rustls",
- "serde_json",
+ "telorun-egress-policy",
  "tempfile",
  "thiserror 1.0.69",
  "tokio",
@@ -3515,6 +3522,7 @@ dependencies = [
  "base64 0.22.1",
  "serde_json",
  "sha2 0.10.9",
+ "telorun-egress-policy",
  "telorun-http-transport",
  "telorun-oci-client",
  "tempfile",

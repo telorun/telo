@@ -1,0 +1,14 @@
+# Two entries whose tokens are computed and equal: no static rule can compare
+# them, so the controller refuses.
+kind: Telo.Application
+metadata: { name: TokenDuplicateApp }
+imports: { AuthBearer: ../.. }
+secrets:
+  first: { env: AUTH_BEARER_TEST_FIRST, type: string, default: test-token-aaaaaaaa }
+  second: { env: AUTH_BEARER_TEST_SECOND, type: string, default: test-token-aaaaaaaa }
+---
+kind: AuthBearer.DeclaredTokens
+metadata: { name: tokens }
+tokens:
+  - { token: !cel "secrets.first", subject: alice }
+  - { token: !cel "secrets.second", subject: bob }

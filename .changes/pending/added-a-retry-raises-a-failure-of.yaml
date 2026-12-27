@@ -1,0 +1,16 @@
+units:
+  kernel: Added
+body: >-
+  A `retry:` raises a failure of a code marked `retryable: false` at once, and
+  `transportFetch` is exported.
+
+
+  - The failure stops every retry it passes through unchanged, one around a sequence
+  included; a failure raised in its place is retried as before.
+
+  - One code marked both ways along `extends` is refused with
+  `ERR_THROWS_RETRYABLE_INVALID`.
+
+  - `transportFetch` is a `fetch` following `TELO_EGRESS`. It replaces
+  `assertPublicEgress`, which is gone: send the request with it instead of asserting its
+  URL first.

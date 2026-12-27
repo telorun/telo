@@ -1,5 +1,5 @@
 import { httpManifestUrl } from "@telorun/analyzer";
-import { RuntimeError, fetchOrThrow } from "@telorun/sdk";
+import { RuntimeError } from "@telorun/sdk";
 import { createHash } from "crypto";
 import { createWriteStream, statSync } from "fs";
 import * as fs from "fs/promises";
@@ -16,7 +16,7 @@ import {
   readOriginDigest,
   writeOriginDigests,
 } from "./manifest-sources/origin-digests.js";
-import { assertPublicEgress } from "./transports/egress-guard.js";
+import { transportFetchOrThrow } from "./transports/egress-guard.js";
 
 /** The largest file fetched from a plain URL, and how long one fetch may take. */
 export const MAX_REMOTE_FILE_BYTES = 512 * 1024 * 1024;
@@ -167,9 +167,8 @@ export class RemoteModuleFiles {
       return entryPath(filesRoot, recorded, relative);
     }
 
-    await assertPublicEgress(url);
     // Real time: a bound on a fetch, judged against the origin's clock.
-    const response = await fetchOrThrow(
+    const response = await transportFetchOrThrow(
       url,
       { signal: AbortSignal.timeout(REMOTE_FILE_TIMEOUT_MS) },
       { operation: "Module file read" },

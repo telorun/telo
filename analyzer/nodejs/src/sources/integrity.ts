@@ -169,16 +169,21 @@ function objectStorageError(text: string): string | null {
   return code && message ? `${code[1]}: ${message[1]}` : text.slice(0, 200);
 }
 
+/** The global `fetch`, read at each call: a browser refuses it called as a method. */
+export const globalFetch: typeof fetch = (...request) => fetch(...request);
+
 /** The single verified network read for remote manifests: fetch `fetchUrl`,
  *  verify the raw bytes against `integrity` (when pinned), and return both the
  *  bytes and the decoded text. The one choke point every network `ManifestSource`
  *  routes through, so verification cannot drift between them — which is also why
  *  the object-storage non-manifest check lives here rather than in each source.
- *  `describe` names the artifact in error messages. */
+ *  `describe` names the artifact in error messages; `fetchImpl` sends the
+ *  request, the global `fetch` when absent. */
 export async function verifiedFetch(
   fetchUrl: string,
   integrity: string | undefined,
   describe: string,
+  fetchImpl: typeof fetch = globalFetch,
 ): Promise<{ bytes: Uint8Array; text: string }> {
   // Parsed before the request: a URL its parser refuses asked no host, so it is
   // no fetch failure.
@@ -187,7 +192,7 @@ export async function verifiedFetch(
   }
   let response: Response;
   try {
-    response = await fetch(fetchUrl);
+    response = await fetchImpl(fetchUrl);
   } catch (error) {
     throw withFetchFailure(error, { reached: false });
   }

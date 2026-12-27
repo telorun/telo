@@ -15,15 +15,18 @@ metadata:
         redelivery after a deploy is still a replay
       - a fast 202: the handler only records the event; a `Schedule.Interval`
         drains pending events in the background
-      - a shared secret checked by a mount `guard:` before the body is read
+      - a bearer token you choose, checked on the mount before the body is read
       - `GET /webhooks/events` to see what arrived and what was processed
 
-    Run, then send the same delivery twice:
+    Choose the token the sender must present (at least 16 characters) and run:
+        export WEBHOOK_TOKEN=$(openssl rand -hex 32)
+        telo .
+    Then send the same delivery twice:
         curl -s -XPOST localhost:8047/webhooks/events \
           -H 'content-type: application/json' \
-          -H 'authorization: Bearer local-dev-token' \
+          -H "authorization: Bearer $WEBHOOK_TOKEN" \
           -d '{"deliveryId":"dlv_1","subject":"user.created","payload":{"id":42}}'
-        curl -s localhost:8047/webhooks/events -H 'authorization: Bearer local-dev-token'
+        curl -s localhost:8047/webhooks/events -H "authorization: Bearer $WEBHOOK_TOKEN"
     The first reply says "fresh", the second "replayed" — one row exists, and a
     moment later it is "processed".
 requires:
@@ -32,6 +35,7 @@ requires:
   telo: ">=0.128.0"
 imports:
   Http: ../../../modules/http-server
+  AuthBearer: ../../../modules/auth-bearer
   SQLite: ../../../modules/sqlite
   Idempotency: ../../../modules/idempotency
   KvStoreSql: ../../../modules/kv-store-sql
@@ -43,7 +47,12 @@ targets:
   - !ref sweeper
 ports: { http: { env: PORT, protocol: http, default: 8047 } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
-secrets: { webhookToken: { env: WEBHOOK_TOKEN, type: string, default: local-dev-token } }
+secrets:
+  webhookToken:
+    env: WEBHOOK_TOKEN
+    type: string
+    minLength: 16
+    description: The bearer token every delivery must carry; choose one, such as `openssl rand -hex 32`.
 variables:
   dbFile:
     env: DB_FILE
@@ -163,22 +172,6 @@ metadata: { name: sweeper }
 every: !cel "duration(variables.sweepEvery)"
 invoke: !ref processPending
 ---
-kind: Telo.Sequence
-metadata: { name: requireToken }
-inputType:
-  kind: Telo.JsonSchema
-  schema:
-    type: object
-    additionalProperties: false
-    required: [ authorization ]
-    properties: { authorization: { type: string, x-telo-sensitive: true } }
-steps:
-  - name: check
-    if: !cel "inputs.authorization != 'Bearer ' + secrets.webhookToken"
-    then:
-      - name: deny
-        throw: { code: ERR_WEBHOOK_UNAUTHORIZED, message: bad or missing webhook token }
----
 kind: Http.Api
 metadata: { name: webhookRoutes }
 routes:
@@ -217,6 +210,11 @@ routes:
         status: 503
         headers: { Retry-After: "5" }
         content: { application/json: { body: { error: retry_later } } }
+      # The mount's authentication raises its refusal into the route; the
+      # catch-all below would render it as a 500.
+      - when: !cel "error.code == 'ERR_HTTP_UNAUTHENTICATED'"
+        status: 401
+        content: { application/json: { body: { error: unauthorized } } }
       - status: 500
         content:
           application/json:
@@ -264,11 +262,9 @@ mounts:
     mount: !ref webhookRoutes
     # The sender is checked once, here, before the body is read — so an
     # unauthenticated request with a malformed body is still a 401.
-    guard:
-      invoke: !ref requireToken
-      inputs:
-        authorization: !cel "'authorization' in request.headers ? string(request.headers['authorization']) : ''"
-      catches:
-        - when: !cel "error.code == 'ERR_WEBHOOK_UNAUTHORIZED'"
-          status: 401
-          content: { application/json: { body: { error: unauthorized } } }
+    authentication:
+      verifiers:
+        - verifier:
+            kind: AuthBearer.DeclaredTokens
+            tokens: [{ token: !cel "secrets.webhookToken", subject: sender }]
+          from: { kind: Http.FromAuthorization, schemes: [Bearer] }

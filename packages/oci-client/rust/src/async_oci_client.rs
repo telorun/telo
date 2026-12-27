@@ -7,13 +7,14 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use telorun_egress_policy::is_public_address;
 use telorun_http_transport::http::header::{ACCEPT, AUTHORIZATION, CONTENT_ENCODING};
 use telorun_http_transport::{
     Body, Bytes, Deadlines, EgressPolicy, HttpClient, IncomingBody, Request, TransportError, TransportFailure,
 };
 
 use crate::docker_credentials::{docker_credentials, DockerCredential};
-use crate::egress_guard::{is_private_address, policy_active};
+use crate::egress_guard::policy_active;
 use crate::oci_endpoint::OciEndpoint;
 use crate::oci_error::{oci_error, OciError};
 use crate::registry_exchange::{
@@ -30,7 +31,7 @@ pub type SharedRegistryCredentials = Arc<dyn Fn(&str) -> Option<DockerCredential
 
 /// `TELO_EGRESS`, read as each connection is made.
 pub fn egress_policy() -> EgressPolicy {
-    EgressPolicy::admitting(|address| !policy_active() || !is_private_address(address))
+    EgressPolicy::admitting(|address| !policy_active() || is_public_address(address))
 }
 
 /// One client per repository and endpoint; authorizations are kept per scope for its lifetime.

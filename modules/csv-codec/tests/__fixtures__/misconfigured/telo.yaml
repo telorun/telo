@@ -1,0 +1,30 @@
+kind: Telo.Application
+metadata: { name: CsvMisconfigured, version: 1.0.0 }
+imports: { Csv: ../../../ }
+targets: []
+---
+kind: Csv.Encoder
+metadata: { name: noColumns }
+---
+kind: Csv.Encoder
+metadata: { name: longDelimiter }
+columns: [a]
+delimiter: ";;"
+---
+kind: Csv.Encoder
+metadata: { name: quoteDelimiter }
+columns: [a]
+delimiter: '"'
+---
+kind: Csv.Encoder
+metadata: { name: unknownQuoting }
+columns: [a]
+quoting: sometimes
+---
+kind: Csv.Decoder
+metadata: { name: repeatedColumns }
+columns: [a, a]
+---
+kind: Csv.Decoder
+metadata: { name: emptyColumn }
+columns: [""]

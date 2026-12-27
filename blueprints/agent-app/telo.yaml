@@ -9,9 +9,9 @@ metadata:
   license: MIT
   description: >-
     A complete AI assistant from one declaration: pick a model, write the
-    system prompt and list the tools the assistant may call, and get an HTTP
-    chat API that keeps each conversation's history, runs the tool-use loop and
-    answers with the assistant's reply.
+    system prompt, list the tools the assistant may call and say who may use it,
+    and get an HTTP chat API that keeps each caller's conversations private, runs
+    the tool-use loop, and limits how often and how much people may write.
   categories: [AI, Transport]
 # Forwarding the model and each tool reference through `self.<field>`, and
 # starting two entries through `targets:`, both need a kernel that knows them;
@@ -22,25 +22,24 @@ requires:
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
   telo: ">=0.148.0"
 imports:
-  # Pinned rather than relative: a blueprint publishes outside `modules/`, so a
-  # relative path would name a module nobody pushes.
   Http: ../../modules/http-server
   Ai: ../../modules/ai
   SQLite: ../../modules/sqlite
+  RateLimit: ../../modules/rate-limit
 exports: { kinds: [App] }
 ---
 kind: Telo.Definition
 metadata:
   name: App
   description: >-
-    Serves an AI assistant over HTTP. Each message is added to its
-    conversation, the assistant answers from the whole history — calling the
-    listed tools as it needs them — and the reply is stored and returned.
-    Conversations are identified by the caller and survive restarts.
+    Serves an AI assistant over HTTP to the callers `authentication` admits.
+    Each message is added to the caller's own conversation, the assistant
+    answers from its latest messages, calling the listed tools as it needs
+    them, and the reply is stored and returned. Conversations survive restarts.
 extends: Telo.Service
 schema:
   type: object
-  required: [port, model, system, history]
+  required: [port, authentication, model, system, history]
   properties:
     port:
       title: Port
@@ -52,6 +51,23 @@ schema:
       description: Title of the generated OpenAPI document.
       type: string
       default: Assistant
+    authentication:
+      title: Authentication
+      description: >-
+        Who may use the assistant: the verifiers tried in order and where each reads
+        its credential. `{ anonymous: allow }` serves everyone; bound it with a `rateLimit`.
+      $ref: "telo://Http/Authentication"
+    authorization:
+      title: Authorization
+      description: The policy deciding, after authentication, whether a caller may make the request; a denial is a 403.
+      $ref: "telo://Http/Authorization"
+    rateLimit:
+      title: Rate limit
+      description: >-
+        How many messages one caller may send, counted per authenticated caller or, for an
+        anonymous one, per client address. Its store decides whether the limit holds across
+        replicas. A message over it is a 429; without it nothing bounds them.
+      x-telo-ref: { kind: RateLimit.Guard, use: call }
     model:
       title: Model
       description: The language model that answers — any Ai.Model implementation.
@@ -94,6 +110,23 @@ schema:
       minimum: 1
       default: 8
       x-telo-eval: compile
+    maxMessageLength:
+      title: Max message length
+      description: The most characters one message may have; a longer one is a 400.
+      type: integer
+      minimum: 1
+      default: 8000
+      x-telo-eval: compile
+    maxHistoryMessages:
+      title: Max history messages
+      description: >-
+        How many of a conversation's latest messages the model is given, the new one
+        included. Fewer when the oldest of them is a reply, since a conversation starts
+        with the person.
+      type: integer
+      minimum: 1
+      default: 50
+      x-telo-eval: compile
     history:
       title: History file
       description: >-
@@ -103,6 +136,13 @@ schema:
       type: string
       x-telo-type: { name: Telo.HostPath, entry: file }
       x-telo-eval: compile
+  x-telo-resource-rules:
+    - condition: !cel "!has(self.authentication.anonymous) || self.authentication.anonymous != 'allow' || has(self.rateLimit)"
+      code: AGENT_APP_ANONYMOUS_UNLIMITED
+      severity: warning
+      message: >-
+        serves anonymous callers with no `rateLimit`, so anyone reaching the port can spend
+        on the model without a bound. Add a `rateLimit`, or deny anonymous callers.
 resources:
   - kind: SQLite.Connection
     metadata: { name: db }
@@ -123,6 +163,10 @@ resources:
           )
       0002_index_conversation:
         statement: CREATE INDEX IF NOT EXISTS messages_conversation ON messages (conversation, id)
+      # Rows written before conversations had owners belong to the anonymous one.
+      0003_add_owner: { statement: ALTER TABLE messages ADD COLUMN owner TEXT NOT NULL DEFAULT '' }
+      0004_index_owner:
+        statements: ["CREATE INDEX messages_owner_conversation ON messages (owner, conversation, id)", DROP INDEX messages_conversation]
 
   - kind: Ai.Tools
     metadata: { name: tools }
@@ -155,34 +199,65 @@ resources:
               type: object
               additionalProperties: false
               required: [message]
-              properties: { message: { type: string, minLength: 1 } }
+              properties: { message: { type: string, minLength: 1, maxLength: !cel "self.maxMessageLength" } }
         summary: Send a message and get the assistant's reply.
         inputs:
+          # A conversation belongs to who wrote it. JSON quotes both parts, so two
+          # different callers never spell one owner; an anonymous one is ''.
+          owner: &owner !cel "request.principal == null ? '' : json([request.principal.issuer, request.principal.subject])"
+          address: !cel "request.ip"
           conversation: !cel "request.params.id"
           message: !cel "request.body.message"
-        # One turn: store the message, answer from the whole conversation, store
-        # the answer.
+        # One turn: count it, store the message, answer from the conversation's
+        # latest messages, store the answer.
         handler:
           kind: Telo.Sequence
           inputType:
             kind: Telo.JsonSchema
             schema:
               type: object
-              required: [conversation, message]
-              properties: { conversation: { type: string }, message: { type: string } }
+              required: [owner, address, conversation, message]
+              properties: { owner: { type: string }, address: { type: string }, conversation: { type: string }, message: { type: string } }
           steps:
+            - !if
+              if: !cel "has(self.rateLimit)"
+              then:
+                name: allowance
+                invoke: !cel "self.rateLimit"
+                inputs: { key: !cel "inputs.owner == '' ? 'ip:' + inputs.address : 'caller:' + inputs.owner" }
+            - !if
+              if: !cel "has(self.rateLimit)"
+              then:
+                name: overLimit
+                if: !cel "!steps.allowance.result.allowed"
+                then:
+                  - name: rateLimited
+                    throw:
+                      code: ERR_AGENT_APP_RATE_LIMITED
+                      displayMessage: "Too many messages. Try again in {$retryAfter} seconds."
+                      data: { retryAfter: !cel "steps.allowance.result.retryAfter" }
             - name: storeMessage
               invoke:
-                kind: SQLite.Command
+                kind: SQLite.Query
                 connection: !ref db
               inputs:
-                sql: INSERT INTO messages (conversation, role, content) VALUES (?, 'user', ?)
-                bindings: [!cel "inputs.conversation", !cel "inputs.message"]
+                sql: INSERT INTO messages (owner, conversation, role, content) VALUES (?, ?, 'user', ?) RETURNING id
+                bindings: [!cel "inputs.owner", !cel "inputs.conversation", !cel "inputs.message"]
+            # The latest messages up to this one, from the first the person wrote: a
+            # provider refuses a conversation opening with a reply.
             - name: history
               invoke: !ref readHistory
               inputs:
-                sql: SELECT role, content FROM messages WHERE conversation = ? ORDER BY id ASC
-                bindings: [!cel "inputs.conversation"]
+                sql: |
+                  WITH latest AS (
+                    SELECT id, role, content FROM messages
+                    WHERE owner = ? AND conversation = ? AND id <= ?
+                    ORDER BY id DESC LIMIT ?
+                  )
+                  SELECT role, content FROM latest
+                  WHERE id >= (SELECT MIN(id) FROM latest WHERE role = 'user')
+                  ORDER BY id ASC
+                bindings: [!cel "inputs.owner", !cel "inputs.conversation", !cel "steps.storeMessage.result.rows[0].id", !cel "self.maxHistoryMessages"]
             - name: answer
               invoke: !ref agent
               inputs:
@@ -192,8 +267,8 @@ resources:
                 kind: SQLite.Command
                 connection: !ref db
               inputs:
-                sql: INSERT INTO messages (conversation, role, content) VALUES (?, 'assistant', ?)
-                bindings: [!cel "inputs.conversation", !cel "steps.answer.result.text"]
+                sql: INSERT INTO messages (owner, conversation, role, content) VALUES (?, ?, 'assistant', ?)
+                bindings: [!cel "inputs.owner", !cel "inputs.conversation", !cel "steps.answer.result.text"]
           outputs:
             reply: !cel "steps.answer.result.text"
         returns:
@@ -201,16 +276,24 @@ resources:
             content:
               application/json:
                 body: { reply: !cel "result.reply" }
+        catches:
+          - !if
+            if: !cel "has(self.rateLimit)"
+            then:
+              when: !cel "error.code == 'ERR_AGENT_APP_RATE_LIMITED'"
+              status: 429
+              headers: { Retry-After: !cel "string(error.data.retryAfter)" }
+              content: { application/problem+json: {} }
 
       - request:
           path: /conversations/{id}/messages
           method: GET
           schema:
             params: *conversationParams
-        summary: The conversation so far, oldest first.
+        summary: The caller's conversation so far, oldest first.
         inputs:
-          sql: SELECT role, content FROM messages WHERE conversation = ? ORDER BY id ASC
-          bindings: [!cel "request.params.id"]
+          sql: SELECT role, content FROM messages WHERE owner = ? AND conversation = ? ORDER BY id ASC
+          bindings: [*owner, !cel "request.params.id"]
         handler: !ref readHistory
         returns:
           - status: 200
@@ -229,6 +312,8 @@ resources:
     mounts:
       - path: /
         mount: !ref api
+        authentication: !cel "self.authentication"
+        authorization: !cel "self.authorization"
 # The table must exist before the first request, so the schema runs first.
 targets:
   - !ref schema

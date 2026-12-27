@@ -10,7 +10,7 @@ import { frozenSchemaCopy } from "./frozen-kind-schema.js";
 import { isRole } from "./role-roster.js";
 import { authorSchemaChain, effectiveAuthorSchema, effectiveStatusSchema, kindRole, publishedOwnFields, type DefResolver } from "./extends-resolution.js";
 import { kindProjectionDeclarer } from "./schema-projection.js";
-import { retryableCodes } from "./retryable-codes.js";
+import { retryableCodes, unretryableCodes } from "./retryable-codes.js";
 import { declaredDisplayMessageEntries, effectiveThrows, type DeclaredDisplayMessageEntry, type ThrowsBlock } from "./throws-ceiling.js";
 import type { DefinitionKindMap } from "./definition-kind-map.js";
 /**
@@ -34,6 +34,9 @@ export interface EffectiveKind {
    *  marked `retryable: true` along `extends`, none on a kind that declares no
    *  `repeated` violation. */
   readonly retryableCodes: ReadonlySet<string>;
+  /** The codes a repeat of the same call fails with again, so a retry raises them
+   *  at once: those marked `retryable: false` along `extends`. */
+  readonly unretryableCodes: ReadonlySet<string>;
   /** The role: the nearest role along `extends`, self first; undefined when
    *  the chain reaches none. */
   readonly role: string | undefined;
@@ -131,6 +134,7 @@ export class DefinitionAncestry {
       publishedOwnFields: publishedOwnFields(def, resolve),
       displayMessages: declaredDisplayMessageEntries(def, resolve),
       retryableCodes: new Set(retryableCodes(def, resolve)),
+      unretryableCodes: new Set(unretryableCodes(def, resolve)),
       role: kindRole(def, resolve),
       projectionDeclarer: kindProjectionDeclarer(def, (k) => this.kinds.defs.get(k)),
       shapes: (id) => this.shapeOf(id),

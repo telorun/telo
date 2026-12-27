@@ -13,7 +13,7 @@ Read robots.txt the way RFC 9309 defines it, so a crawler stays inside what a si
 
 | Name | What it is |
 | --- | --- |
-| `Robots.Fetch` | Fetches the robots.txt of the site a URL belongs to and returns its rules. An optional `client` (an `Http.Client`) carries credentials and headers; `timeout` and `retry` bound and re-attempt the request before a failing file counts as unreachable. |
+| `Robots.Fetch` | Fetches the robots.txt of the site a URL belongs to and returns its rules. An optional `client` (an `Http.Client`) carries credentials and headers, sent to its own origins only, and whose `egress` list may refuse the destination (`ERR_HTTP_EGRESS_DENIED`, never read as unreachable); `timeout` and `retry` bound and re-attempt the request before a failing file counts as unreachable. |
 | `Robots.Parse` | Parses robots.txt text, or a stream of its bytes, into rules; `maxBytes` bounds how much is read (default 512,000). |
 | `Robots.Rules`, `Robots.StoredRules` | The shape of the result, and the same shape as it reads back from JSON. |
 | `Robots.allows` | `allows(rules, userAgent, url)`: whether the crawler may fetch the URL. |

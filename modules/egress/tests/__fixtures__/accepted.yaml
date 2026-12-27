@@ -1,0 +1,7 @@
+kind: Telo.Application
+metadata: { name: AcceptedDestinations, version: 1.0.0 }
+imports: { Reader: ./reader }
+---
+kind: Reader.Feeds
+metadata: { name: every }
+egress: [public, api.acme.example, API.acme.example:8443, localhost:8080, "*.acme.internal", 10.0.0.5, 10.0.0.5:65535, 10.0.0.0/8, ::1, "[::1]:8080", fd00::/8]

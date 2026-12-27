@@ -51,7 +51,7 @@ steps:
         latestRows: !cel "steps.after.result.body.latestRows"
       expected:
         bootReportListed: true
-        runNow: { regions: 3, bytes: 88 }
+        runNow: { regions: 3, bytes: 92 }
         oneMore: 1
         newest: manual
         latestRows:

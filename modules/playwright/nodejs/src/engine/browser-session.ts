@@ -21,6 +21,7 @@ import {
   browserUnavailable,
   causeLine,
   contentTooLarge,
+  egressDenied,
   journalUnavailable,
   operationFailed,
   originRefused,
@@ -838,6 +839,8 @@ export class BrowserSession {
         return snapshotRefStale(this.id, detail.target);
       case "originRefused":
         return originRefused(detail.origin);
+      case "egressDenied":
+        return egressDenied(detail.url);
       case "browserUnavailable":
         return browserUnavailable(causeLine(err.message));
     }

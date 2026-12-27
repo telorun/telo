@@ -5,7 +5,9 @@ metadata:
   description: >-
     Asks for a proposal for the site `quotes` in a sentence, answered by a
     stand-in for Claude's API: the proposal passes its check on the stand-in
-    pages and is saved as a draft that keeps the site's limits and schedule.
+    pages and is saved as a draft that keeps the site's limits and schedule. With
+    an allowance of one proposal, the next request to propose is a 429 with
+    `Retry-After`, however its address is spelled, while a site can still be disabled.
 imports:
   App: ../../../modules/app
   Http: ../../../modules/http-server
@@ -109,6 +111,8 @@ with:
       teamsUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/pages/forms/"
       anthropicUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
       delay: 0s
+      proposalLimit: 1
+      crawlEgress: [public, 127.0.0.1]
     secrets: { anthropicApiKey: stand-in }
 targets:
   - !ref app
@@ -131,15 +135,40 @@ steps:
   - name: site
     invoke: { kind: HttpClient.Request, method: GET }
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl/sites/quotes" }
+  - name: spent
+    invoke: { kind: HttpClient.Request, method: POST, throwOnHttpError: false }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl/sites/quotes/proposals"
+      body: { proposer: claude, instructions: Each quote's author. }
+  # Other spellings of the same route.
+  - name: spentWithQuery
+    invoke: { kind: HttpClient.Request, method: POST, throwOnHttpError: false }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl/sites/quotes/proposals?x"
+      body: { proposer: claude, instructions: Each quote's author. }
+  - name: spentEscaped
+    invoke: { kind: HttpClient.Request, method: POST, throwOnHttpError: false }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl/sites/quotes/proposal%73"
+      body: { proposer: claude, instructions: Each quote's author. }
+  - name: disabled
+    invoke: { kind: HttpClient.Request, method: POST, throwOnHttpError: false }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/api/crawl/sites/quotes/disable" }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
       actual:
+        spent: !cel "[steps.spent.result.status, int(steps.spent.result.headers['retry-after']) > 0]"
+        respelled: !cel "[steps.spentWithQuery.result.status, steps.spentEscaped.result.status]"
+        uncounted: !cel "steps.disabled.result.status"
         proposal: !cel "[steps.finished.result.proposal.state, steps.finished.result.proposal.revision]"
         revisions: !cel "[steps.site.result.body.activeRevision, steps.site.result.body.latestRevision]"
         kept: !cel "[steps.site.result.body.definition.maxPages, steps.site.result.body.definition.schedule.every]"
         handlers: !cel "steps.site.result.body.definition.pageTypes.map(t, t.handler)"
       expected:
+        spent: [429, true]
+        respelled: [429, 429]
+        uncounted: 204
         proposal: [completed, 2]
         revisions: [1, 2]
         kept: [10, 86400s]

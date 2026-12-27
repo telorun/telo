@@ -27,7 +27,9 @@ with:
     metadata: { name: app }
     source: ../telo.yaml
     ports: { http: 0 }
-    needs: { state: { path: !cel "variables.stateRoot.joinPath('order-webhook-control-room')" } }
+    needs:
+      state: { path: !cel "variables.stateRoot.joinPath('order-webhook-control-room')" }
+      webhookSecret: { key: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff }
 targets:
   - !ref app
 steps:

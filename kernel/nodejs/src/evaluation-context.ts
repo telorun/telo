@@ -13,6 +13,7 @@ import {
   isCompiledValue,
   type CompiledValue,
   isInvokeError,
+  markUnretryable,
   isCancellationError,
   isSuspension,
   resourceKey,
@@ -3267,15 +3268,19 @@ export class EvaluationContext implements IEvaluationContext {
       if (isInvokeError(err)) {
         // The code's declared display message, and its data held to the declared schema:
         // one exit point for both, where the declared codes are checked too.
+        const effective = this.effectiveKindOf(kind);
         const settled = this.errorDataValidator
           ? settleDisplayMessage(
               err,
-              this.effectiveKindOf(kind),
+              effective,
               this.errorDataValidator,
               `${this.shownInvokeKind(kind, name)} '${name}'`,
               this.getDefinition,
             )
           : err;
+        // Said on the failure, where the kind is known: it stands for every retry
+        // the failure reaches unchanged.
+        if (effective?.unretryableCodes.has(settled.code)) markUnretryable(settled);
         const detail = { inputs, code: settled.code, message: settled.message, data: settled.data };
         await this.emitSpan(`${name}.InvokeRejected`, () => span("end", "rejected", detail));
         const declaredCodes = this.getDeclaredThrowCodes(kind);

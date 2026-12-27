@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata:
+  name: CsvLongCellTest
+  version: 1.0.0
+  description: |
+    A cell of a million digits that is not quite a number is neutralized. The run is a
+    process of its own, whose bound stops it where judging the cell takes more than its length.
+imports: { Assert: ../../assert }
+targets: [!ref longCell]
+---
+kind: Assert.Manifest
+metadata: { name: longCell }
+source: ./__fixtures__/long-cell.yaml
+isolation: process
+expect: { runs: true }

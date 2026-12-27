@@ -1,7 +1,8 @@
 import { type ConsoleMessage, BrowserFailure, type OperationFailureReason, type TabState } from "@telorun/playwright";
 import type { ConsoleMessage as PageMessage, Dialog, FileChooser, Page, Request, Response } from "playwright-core";
+import type { EgressGate, Moment } from "./egress-gate.js";
 import type { MainFrameNavigation } from "./main-frame-navigation.js";
-import { originOf, type OriginRules } from "./origin-rules.js";
+import { type OriginRules, originRefusal } from "./origin-rules.js";
 import { RecentEntries } from "./recent-entries.js";
 
 /** How many console messages and requests a tab keeps. */
@@ -24,6 +25,14 @@ interface ShownDocument {
 interface PendingNavigation {
   request: Request;
   requestsBefore: number;
+  /** What it was begun by. */
+  begunBy: Refusals;
+}
+
+/** What the page was refused since an action began. */
+interface Refusals {
+  since: Moment;
+  last: BrowserFailure | undefined;
 }
 
 /** One page of a session, with what happened in it. */
@@ -44,7 +53,7 @@ export class Tab {
   /** The browser's own page for a failed navigation is still to come. */
   private errorPageDue = false;
   private committed = false;
-  private refusedOrigin: string | undefined;
+  private refusals: Refusals;
   private readonly inFlight = new Set<Request>();
   private lastTitle = "";
   private readonly watchers = new Set<() => void>();
@@ -53,8 +62,10 @@ export class Tab {
     readonly id: string,
     readonly page: Page,
     private readonly rules: OriginRules,
+    private readonly egress: EgressGate,
     private readonly mainFrame: MainFrameNavigation,
   ) {
+    this.refusals = { since: egress.now(), last: undefined };
     mainFrame.onEnded(() => this.change(() => {}));
     page.on("console", (message) => this.log(consoleEntry(message)));
     page.on("pageerror", (error) => this.log({ level: "error", text: error.message, url: null, line: null }));
@@ -127,7 +138,8 @@ export class Tab {
   activity(): Activity {
     const navigations = this.navigations;
     const before = this.requests.last;
-    this.refusedOrigin = undefined;
+    const refusals: Refusals = { since: this.egress.now(), last: undefined };
+    this.refusals = refusals;
     return {
       settled: async (signal) => {
         const started = new Set(
@@ -147,7 +159,11 @@ export class Tab {
           await this.whileRunning(this.page.waitForLoadState("load", { timeout: 0, signal }), signal);
         }
       },
-      refusedOrigin: () => this.refusedOrigin,
+      refusal: () => {
+        // Its end may be told after the failure of whoever waited for it.
+        if (this.navigation?.begunBy === refusals) this.judge(this.navigation);
+        return refusals.last;
+      },
     };
   }
 
@@ -189,9 +205,9 @@ export class Tab {
     this.inFlight.add(request);
     if (request.isNavigationRequest() && request.frame() === this.page.mainFrame()) {
       const first = request.redirectedFrom() !== null && this.navigation ? this.navigation.requestsBefore : requestsBefore;
-      this.navigation = { request, requestsBefore: first };
+      this.navigation = { request, requestsBefore: first, begunBy: this.refusals };
       this.errorPageDue = false;
-      if (!this.rules.permits(request.url())) this.refusedOrigin = originOf(request.url());
+      if (!this.rules.permits(request.url())) this.refusals.last = originRefusal(request.url());
     }
     this.change(() => {});
   }
@@ -202,9 +218,16 @@ export class Tab {
       this.inFlight.delete(request);
       const failure = request.failure();
       if (this.navigation?.request !== request || !failure) return;
+      this.judge(this.navigation);
       this.navigation = undefined;
       this.errorPageDue = showsErrorPage(failure.errorText);
     });
+  }
+
+  /** Record the refused connection a navigation that did not replace the document met, if any. */
+  private judge({ request, begunBy }: PendingNavigation): void {
+    const url = request.url();
+    if (this.rules.permits(url) && this.egress.refusedSince(url, begunBy.since)) begunBy.last = egressRefusal(url);
   }
 
   /** The main frame's address changed: a new document, or a move within the shown one. */
@@ -241,8 +264,16 @@ export interface Activity {
   /** Resolves when the navigation and the requests begun since have ended, a dialog
    *  blocks the page, or `signal` aborts. */
   settled(signal: AbortSignal): Promise<void>;
-  /** The origin a main-frame navigation begun since was refused for. */
-  refusedOrigin(): string | undefined;
+  /** Why a main-frame navigation begun since was refused, by its origin or its address. */
+  refusal(): BrowserFailure | undefined;
+}
+
+function egressRefusal(url: string): BrowserFailure {
+  return new BrowserFailure(
+    // Userinfo goes before the cut: one cut through it would leave text that is no URL.
+    { type: "egressDenied", url: url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/?#]*@/i, "$1***@").slice(0, LISTED_TEXT_LENGTH) },
+    `A connection to '${new URL(url).hostname}' is not admitted by the host's egress list.`,
+  );
 }
 
 /** Chromium shows its own page for a navigation that failed so, a moment after reporting it. */

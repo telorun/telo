@@ -158,7 +158,7 @@ describe("a request that is not safe to repeat", () => {
       return {};
     };
     const { ctx } = context();
-    const client = await createClient({ credential: { invoke: credential } } as never, ctx as never);
+    const client = await createClient({ baseUrl: url, credential: { invoke: credential } } as never, ctx as never);
     await expect(client.send({ url, method: "POST" })).rejects.toMatchObject({ code: "ERR_NETWORK_CONNECTION_LOST" });
   });
 
@@ -230,7 +230,7 @@ describe("a credential whose token request is refused", () => {
   it("is a lost connection, with the refusal as cause, once a 401 sent the POST again", async () => {
     const { url, seen } = await origin((_request, response) => void response.writeHead(401).end());
     const { ctx } = context();
-    const client = await createClient({ credential: await refusingCredential(ctx, true) } as never, ctx as never);
+    const client = await createClient({ baseUrl: url, credential: await refusingCredential(ctx, true) } as never, ctx as never);
     const failure = await client.send({ url, method: "POST" }).catch((err: unknown) => err);
     expect(failure).toMatchObject({
       code: "ERR_NETWORK_CONNECTION_LOST",
@@ -243,7 +243,7 @@ describe("a credential whose token request is refused", () => {
   it("keeps its code when nothing of the call was sent", async () => {
     const { url, seen } = await origin(unavailable);
     const { ctx } = context();
-    const client = await createClient({ credential: await refusingCredential(ctx, false) } as never, ctx as never);
+    const client = await createClient({ baseUrl: url, credential: await refusingCredential(ctx, false) } as never, ctx as never);
     const failure = await client.send({ url, method: "POST" }).catch((err: unknown) => err);
     expect(failure).toMatchObject({ code: "ERR_NETWORK_UNREACHABLE" });
     expect(seen.count).toBe(0);
@@ -258,7 +258,7 @@ describe("a credential whose token request is refused", () => {
         return {};
       },
     };
-    const client = await createClient({ credential } as never, ctx as never);
+    const client = await createClient({ baseUrl: url, credential } as never, ctx as never);
     const failure = await client.send({ url, method: "POST" }).catch((err: unknown) => err);
     expect(failure).toMatchObject({ code: "ERR_TOKEN_REJECTED" });
     expect(seen.count).toBe(1);

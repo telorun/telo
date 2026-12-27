@@ -625,7 +625,7 @@ jobs:
         # No dependency's install script runs in a job that publishes.
         run: |
           pnpm install --frozen-lockfile --ignore-scripts
-          pnpm --filter @telorun/release-signature --filter @telorun/oci-client run build
+          pnpm --filter @telorun/release-signature --filter "@telorun/oci-client..." run build
 
       # The archives as the release job attached them, from the same artifacts.
       - name: Download every archive
@@ -703,7 +703,7 @@ jobs:
         # No dependency's install script runs in a job that publishes.
         run: |
           pnpm install --frozen-lockfile --ignore-scripts
-          pnpm --filter @telorun/release-signature --filter @telorun/oci-client run build
+          pnpm --filter @telorun/release-signature --filter "@telorun/oci-client..." run build
 
       - name: Log in to GHCR
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0

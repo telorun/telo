@@ -8,11 +8,16 @@ metadata:
     the question per request, take the nearest passages and hand them to the
     model as context. A search route returns the retrieved passages and scores,
     and an ask route returns the answer with its sources, so a wrong answer can
-    be traced to wrong retrieval.
+    be traced to wrong retrieval. Anyone who can reach the routes can spend on
+    the models, so the whole app shares one hourly allowance of requests, each
+    question is length-limited and each answer token-limited; put authentication
+    in front before exposing it.
 # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
 requires: { telo: ">=0.133.0" }
 imports:
   Http: ../../modules/http-server
+  RateLimit: ../../modules/rate-limit
+  CacheMemory: ../../modules/cache-memory
   HttpClient: ../../modules/http-client
   OpenAI: ../../modules/openai
   Embedding: ../../modules/embedding
@@ -29,6 +34,12 @@ ports: { http: { env: PORT, protocol: http, default: 8079 } }
 needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
 variables:
   openaiBaseUrl: { env: OPENAI_BASE_URL, type: string, default: "https://api.openai.com/v1" }
+  requestLimit:
+    env: REQUEST_LIMIT
+    type: integer
+    minimum: 1
+    default: 120
+    description: How many /search and /ask requests the whole app answers per hour, whoever asks.
 secrets: { openaiApiKey: { env: OPENAI_API_KEY, type: string } }
 ---
 # The account: base URL and credential on the client, so neither model kind
@@ -56,6 +67,7 @@ kind: OpenAI.ChatModel
 metadata: { name: answerModel }
 model: gpt-5.4-nano
 request: !ref openaiRequest
+options: { maxCompletionTokens: 1024 }
 ---
 # `dimensions` is pinned to what the embedding model produces, so a mismatched
 # vector is rejected at the write rather than silently ranked against vectors it
@@ -205,6 +217,32 @@ outputs:
   answer: !cel "steps.answer.result.text"
   sources: !cel "steps.retrieved.result.matches"
 ---
+# Counted in this process: replicas sharing one allowance need a store they share.
+kind: CacheMemory.Store
+metadata: { name: counters }
+---
+kind: RateLimit.Guard
+metadata: { name: requests }
+store: !ref counters
+limit: !cel "variables.requestLimit"
+window: 1h
+---
+# The routes are open, so one key serves every caller: the allowance is the app's.
+kind: Telo.Sequence
+metadata: { name: spendRequest }
+steps:
+  - name: allowance
+    invoke: !ref requests
+    inputs: { key: requests }
+  - name: refuse
+    if: !cel "!steps.allowance.result.allowed"
+    then:
+      - name: spent
+        throw:
+          code: ERR_REQUESTS_SPENT
+          displayMessage: The request allowance is spent; try again later.
+          data: { retryAfter: !cel "string(steps.allowance.result.retryAfter)" }
+---
 kind: Http.Server
 metadata: { name: server }
 listen:
@@ -213,6 +251,13 @@ openapi: { info: { title: Semantic search, version: 1.0.0 } }
 mounts:
   - path: /
     mount: !ref searchRoutes
+    guard:
+      invoke: !ref spendRequest
+      catches:
+        - when: !cel "error.code == 'ERR_REQUESTS_SPENT'"
+          status: 429
+          headers: { Retry-After: !cel "error.data.retryAfter" }
+          content: { application/problem+json: {} }
   - { path: /docs, mount: { kind: Http.Reference } }
 ---
 kind: Http.Api
@@ -225,7 +270,7 @@ routes:
         query:
           type: object
           required: [ q ]
-          properties: { q: { type: string, minLength: 1 } }
+          properties: { q: { type: string, minLength: 1, maxLength: 300 } }
     handler: !ref search
     inputs:
       q: !cel "request.query.q"
@@ -242,7 +287,7 @@ routes:
         query:
           type: object
           required: [ q ]
-          properties: { q: { type: string, minLength: 1 } }
+          properties: { q: { type: string, minLength: 1, maxLength: 300 } }
     handler: !ref ask
     inputs:
       q: !cel "request.query.q"

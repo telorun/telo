@@ -13,7 +13,7 @@ metadata:
     without granting beyond what the administrator holds, checks an action inside a
     handler, lists what a caller may do, and refuses a mistyped permission or role
     before the application runs.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 imports: { Auth: ../auth }
 exports:
   kinds: [CelPolicy, Permissions, RoleLookup, DeclaredRoles, RoleStore, CreateRole, GetRole, ListRoles, UpdateRole, DeleteRole, AssignmentLookup, DeclaredAssignments, AssignmentStore, Assign, Unassign, ListAssignments, RbacPolicy, Authorize, GetEffectivePermissions]
@@ -281,7 +281,7 @@ throws:
           permissions: { type: array, items: { type: string }, description: The permissions the caller lacks. }
     ERR_AUTHZ_LOOKUP_UNAVAILABLE: { description: "An assignment or role lookup of the policy could not be read; the cause is the lookup's own failure." }
     ERR_AUTHZ_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
-    ERR_AUTHZ_STORE_INCONSISTENT: { description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_AUTHZ_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false
@@ -333,7 +333,7 @@ throws:
   codes:
     ERR_AUTHZ_ROLE_NOT_FOUND: { description: "The store holds no role of that name." }
     ERR_AUTHZ_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
-    ERR_AUTHZ_STORE_INCONSISTENT: { description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_AUTHZ_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false
@@ -369,7 +369,7 @@ throws:
   codes:
     ERR_AUTHZ_CURSOR_INVALID: { description: "The cursor was not returned by a listing of this store's roles, or the store can no longer read it." }
     ERR_AUTHZ_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
-    ERR_AUTHZ_STORE_INCONSISTENT: { description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_AUTHZ_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false
@@ -428,7 +428,7 @@ throws:
           permissions: { type: array, items: { type: string }, description: The permissions the caller lacks. }
     ERR_AUTHZ_LOOKUP_UNAVAILABLE: { description: "An assignment or role lookup of the policy could not be read; the cause is the lookup's own failure." }
     ERR_AUTHZ_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
-    ERR_AUTHZ_STORE_INCONSISTENT: { description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_AUTHZ_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false
@@ -480,7 +480,7 @@ controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/
 throws:
   codes:
     ERR_AUTHZ_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
-    ERR_AUTHZ_STORE_INCONSISTENT: { description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_AUTHZ_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false
@@ -584,7 +584,7 @@ throws:
           permissions: { type: array, items: { type: string }, description: The permissions the caller lacks. }
     ERR_AUTHZ_LOOKUP_UNAVAILABLE: { description: "An assignment or role lookup of the policy could not be read; the cause is the lookup's own failure." }
     ERR_AUTHZ_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
-    ERR_AUTHZ_STORE_INCONSISTENT: { description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_AUTHZ_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false
@@ -640,7 +640,7 @@ controllers: [pkg:telo/local/js?path=./nodejs/authz.mjs&local_path=./nodejs/src/
 throws:
   codes:
     ERR_AUTHZ_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
-    ERR_AUTHZ_STORE_INCONSISTENT: { description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_AUTHZ_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false
@@ -683,7 +683,7 @@ throws:
   codes:
     ERR_AUTHZ_CURSOR_INVALID: { description: "The cursor was not returned by a listing of these assignments, or the store can no longer read it." }
     ERR_AUTHZ_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
-    ERR_AUTHZ_STORE_INCONSISTENT: { description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_AUTHZ_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false

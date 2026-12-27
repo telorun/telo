@@ -1,0 +1,23 @@
+# What `telo check` says about who may use an AgentApp: an open one with nothing
+# bounding it is warned about, and one saying nothing is refused.
+kind: Telo.Application
+metadata:
+  name: AgentAppRefusalsTest
+  version: 1.0.0
+  description: An AgentApp allowing anonymous callers with no rate limit is warned about; one without `authentication` is refused.
+imports: { Assert: ../../../modules/assert }
+targets:
+  - !ref anonymousUnlimited
+  - !ref authenticationMissing
+---
+kind: Assert.Manifest
+metadata: { name: anonymousUnlimited }
+source: ./__fixtures__/anonymous-unlimited.yaml
+expect:
+  warnings: [{ code: RESOURCE_RULE_VIOLATED, message: "AgentApp.App/assistant: serves anonymous callers with no `rateLimit`" }]
+---
+kind: Assert.Manifest
+metadata: { name: authenticationMissing }
+source: ./__fixtures__/authentication-missing.yaml
+expect:
+  errors: [{ code: SCHEMA_VIOLATION, message: "authentication" }]

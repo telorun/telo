@@ -134,6 +134,7 @@ proxy: !cel "null"
 ---
 kind: Http.Client
 metadata: { name: tokened }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
 credential: { kind: Http.BearerToken, token: client-token }
 ---
 kind: Crawl.Crawler

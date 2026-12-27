@@ -252,3 +252,18 @@ steps:
         fiveAllows: false
         six: unavailable
         closed: unreachable
+  # A destination the client's egress refuses is no unreachable file: the refusal is raised, and never retried.
+  - name: refused
+    try:
+      - name: fetchRefused
+        invoke: { kind: Robots.Fetch, client: { kind: Http.Client, egress: [public] }, retry: { attempts: 2, initialDelay: 10ms } }
+        inputs:
+          url: !interpolate "http://127.0.0.1:${{ ports.http }}/anything"
+          userAgent: FooBot
+    catch:
+      - { name: refusedError, value: !cel "[error.code, error.data.host]" }
+  - name: assertRefused
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.refusedError.result"
+      expected: [ERR_HTTP_EGRESS_DENIED, 127.0.0.1]

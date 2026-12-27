@@ -16,4 +16,4 @@ An **owner** is `{ type: user | service | organization, id }`.
 - `Revoke` sets `revokedAt` and `revokedBy` and is idempotent: repeating it keeps the first revocation. An unknown or malformed id is `ERR_API_KEY_NOT_FOUND`.
 - `Rotate` issues a successor with the same owner, scopes and label (`rotatedFrom` records the old id) and caps the old key's expiry at the earlier of its own and now plus `overlap`, in one atomic store call. A revoked key is `ERR_API_KEY_REVOKED`; an unknown one `ERR_API_KEY_NOT_FOUND`. The `maxLifetime` check applies to the successor's `expiresAt`.
 
-A store failure is `ERR_API_KEY_STORE_UNAVAILABLE`; an answer a store's interface rules out is `ERR_API_KEY_STORE_INCONSISTENT`.
+A store failure is `ERR_API_KEY_STORE_UNAVAILABLE`; an answer a store's interface rules out is `ERR_API_KEY_STORE_INCONSISTENT`, which no `retry:` repeats.

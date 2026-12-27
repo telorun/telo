@@ -62,6 +62,7 @@ with:
       quotesUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/"
       teamsUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/pages/forms/"
       delay: 0s
+      crawlEgress: [public, 127.0.0.1]
 targets:
   - !ref app
 steps:

@@ -1,0 +1,16 @@
+kind: Telo.Library
+metadata: { name: Reader, version: 1.0.0 }
+imports: { Egress: ../../../ }
+exports: { kinds: [Feeds] }
+---
+kind: Telo.Definition
+metadata: { name: Feeds, description: A kind holding a destination list. }
+extends: Telo.Operation
+schema:
+  type: object
+  additionalProperties: false
+  required: [egress]
+  properties: { egress: { $ref: "telo://Egress/Destinations" } }
+resources:
+  - { kind: Telo.Value, metadata: { name: admitted }, value: { egress: !cel "self.egress" } }
+invoke: !ref admitted

@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata: { name: RetryableConflict }
+imports: { Acme: ./lib }
+---
+kind: Telo.Abstract
+metadata: { name: Transport }
+extends: Telo.Operation
+throws: { codes: { ERR_NOT_SENT: { retryable: true, description: Nothing was sent. } } }
+schema: { type: object, x-telo-violates-zone: { repeated: a parcel handed over cannot be taken back } }
+---
+kind: Telo.Definition
+metadata: { name: Courier }
+extends: Self.Transport
+controllers: ["pkg:cargo/acme-courier?local_path=./rust#courier"]
+throws: { codes: { ERR_NOT_SENT: { retryable: false, description: Nothing was sent. } } }

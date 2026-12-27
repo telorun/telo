@@ -12,7 +12,7 @@ metadata:
     password. One verifier checks a user name and password against them in order
     without the plaintext password entering the application, upgrades weak hashes
     and gives an unknown user the cost of a wrong password.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 imports: { Auth: ../auth, Crypto: ../crypto }
 exports:
   kinds: [UserLookup, UserStore, DeclaredUsers, MemoryUserStore, PasswordVerifier, CreateUser, GetUser, ListUsers, UpdateUser, SetPassword, DeleteUser]
@@ -170,7 +170,7 @@ throws:
   codes:
     ERR_IDENTITY_IDENTIFIER_EXISTS: { description: "The store already holds that identifier, after normalizing it. Nothing changed." }
     ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
-    ERR_IDENTITY_STORE_INCONSISTENT: { description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false
@@ -211,7 +211,7 @@ throws:
   codes:
     ERR_IDENTITY_USER_NOT_FOUND: { description: "The store holds no user with that subject. Nothing changed." }
     ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
-    ERR_IDENTITY_STORE_INCONSISTENT: { description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false
@@ -246,7 +246,7 @@ throws:
   codes:
     ERR_IDENTITY_CURSOR_INVALID: { description: "The cursor was not returned by a listing of this store's users, or the store can no longer read it." }
     ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
-    ERR_IDENTITY_STORE_INCONSISTENT: { description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false
@@ -289,7 +289,7 @@ throws:
     ERR_IDENTITY_USER_NOT_FOUND: { description: "The store holds no user with that subject. Nothing changed." }
     ERR_IDENTITY_IDENTIFIER_EXISTS: { description: "The store already holds that identifier, after normalizing it. Nothing changed." }
     ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
-    ERR_IDENTITY_STORE_INCONSISTENT: { description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false
@@ -329,7 +329,7 @@ throws:
   codes:
     ERR_IDENTITY_USER_NOT_FOUND: { description: "The store holds no user with that subject. Nothing changed." }
     ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
-    ERR_IDENTITY_STORE_INCONSISTENT: { description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false
@@ -369,7 +369,7 @@ controllers: [pkg:telo/local/js?path=./nodejs/identity.mjs&local_path=./nodejs/s
 throws:
   codes:
     ERR_IDENTITY_STORE_UNAVAILABLE: { description: "The store could not be read or written; the failure is the cause." }
-    ERR_IDENTITY_STORE_INCONSISTENT: { description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
+    ERR_IDENTITY_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way its contract rules out. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false

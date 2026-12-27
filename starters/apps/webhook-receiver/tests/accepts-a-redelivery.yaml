@@ -25,7 +25,7 @@ targets:
 kind: HttpClient.Client
 metadata: { name: provider }
 baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
-credential: { kind: HttpClient.BearerToken, token: local-dev-token }
+credential: { kind: HttpClient.BearerToken, token: test-token-webhook-01 }
 ---
 kind: HttpClient.Request
 metadata: { name: send }
@@ -62,6 +62,7 @@ with:
     metadata: { name: app }
     source: ../telo.yaml
     ports: { http: !cel "ports.http" }
+    secrets: { webhookToken: test-token-webhook-01 }
     variables:
       dbFile: !cel "variables.scratchDir.joinPath('webhook-receiver-test.db')"
       sweepEvery: 200ms
@@ -86,7 +87,7 @@ steps:
         deliveryId: !cel "inputs.deliveryId"
         subject: order.created
         payload: { orderId: 1 }
-  # No token at all, and a body the schema would refuse: the guard answers
+  # No token at all, and a body the schema would refuse: the authentication answers
   # first, so this is a 401 and not a 400.
   - name: unauthorized
     invoke: { kind: HttpClient.Request, method: POST, body: { nonsense: true } }
@@ -124,6 +125,7 @@ with:
     metadata: { name: restarted }
     source: ../telo.yaml
     ports: { http: !cel "ports.http" }
+    secrets: { webhookToken: test-token-webhook-01 }
     variables:
       dbFile: !cel "variables.scratchDir.joinPath('webhook-receiver-test.db')"
 targets:

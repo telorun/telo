@@ -28,8 +28,8 @@ export { HttpTransport } from "./transports/http-transport.js";
 export { OciTransport } from "./transports/oci/oci-transport.js";
 export { OciClient } from "./transports/oci/oci-client.js";
 export { isOciRef, parseOciRef, type ParsedOciRef } from "./transports/oci/oci-ref.js";
-// The `TELO_EGRESS` policy every transport fetch follows, for a host fetching on its own.
-export { assertPublicEgress, EgressDeniedError } from "./transports/egress-guard.js";
+// The `fetch` every transport sends with, under `TELO_EGRESS`, for a host fetching on its own.
+export { EgressDeniedError, transportFetch } from "./transports/egress-guard.js";
 export {
   TransportRegistry,
   defaultTransports,

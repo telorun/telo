@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata: { name: ComputedWildcardOrigin, version: 1.0.0 }
+imports: { Http: ../../../ }
+variables: { files: { env: ACME_UNSET_FILES_URL, type: string, default: "https://%2A.vendor.example" } }
+---
+kind: Http.Client
+metadata: { name: vendor }
+credentialOrigins: [!cel "variables.files"]
+credential: { kind: Http.BearerToken, token: vendor-token }

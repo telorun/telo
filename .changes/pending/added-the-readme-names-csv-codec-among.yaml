@@ -1,0 +1,3 @@
+units:
+  modules/codec: Added
+body: The README names `csv-codec` among the codecs that implement `Encoder` and `Decoder`.

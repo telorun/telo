@@ -101,6 +101,19 @@ describe("files of a module read over plain HTTP", () => {
     );
   });
 
+  it("refuses an origin TELO_EGRESS does not admit, asking it nothing", async () => {
+    files.register(manifestUrl, module());
+    process.env.TELO_EGRESS = "public-only";
+    try {
+      await expect(resolveModuleFileUri("assets/logo.svg", manifestUrl, lookup())).rejects.toMatchObject({
+        name: "EgressDeniedError",
+      });
+      expect(requests).toEqual([]);
+    } finally {
+      delete process.env.TELO_EGRESS;
+    }
+  });
+
   it("refuses a path that leaves the module", async () => {
     files.register(manifestUrl, module());
     await expect(resolveModuleFileUri("../outside.txt", manifestUrl, lookup())).rejects.toThrow(

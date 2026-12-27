@@ -11,7 +11,7 @@ metadata:
     replace it when privileges change, and log a user out of one device or every
     device. Sessions expire when idle and at an absolute deadline, can outlive
     the browser, and are capped per user.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.131.0" }
     reason: "A resource rule's `coReferrers:` is first bound in 0.130.0; an older analyzer evaluates the name rule unbound and reports it as a defect in this module."
@@ -153,7 +153,7 @@ throws:
   codes:
     ERR_SESSION_CONTENDED: { description: "The user's session list kept changing under the call's attempts to update it. Repeat the call." }
     ERR_SESSION_STORE_UNAVAILABLE: { description: "The session store could not be reached or failed. Repeating is safe; a failed attempt may leave a session nobody holds a token for, ended by the cap or its lifetime." }
-    ERR_SESSION_STORE_INCONSISTENT: { description: "The store answered in a way a key/value store cannot, such as taking a freshly minted session id. Terminal: the storage needs attention." }
+    ERR_SESSION_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way a key/value store cannot, such as taking a freshly minted session id. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false
@@ -202,7 +202,7 @@ throws:
     ERR_SESSION_NOT_FOUND: { description: "The subject holds no live session with this id: it ended, expired, or belongs to someone else. Nothing changed." }
     ERR_SESSION_CONTENDED: { description: "The user's session list kept changing under the call's attempts to update it. Repeat the call." }
     ERR_SESSION_STORE_UNAVAILABLE: { description: "The session store could not be reached or failed. The old session may already be ended; the user then signs in again." }
-    ERR_SESSION_STORE_INCONSISTENT: { description: "The store answered in a way a key/value store cannot, such as taking a freshly minted session id. Terminal: the storage needs attention." }
+    ERR_SESSION_STORE_INCONSISTENT: { retryable: false, description: "The store answered in a way a key/value store cannot, such as taking a freshly minted session id. Terminal: the storage needs attention." }
 schema:
   type: object
   additionalProperties: false

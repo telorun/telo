@@ -43,7 +43,8 @@ all, each isolated from the others, and is started again when it ended.
 | `engine` | `chromium`, `firefox` or `webkit` | required |
 | `executable` | the browser to start: a channel (`chrome`, `chrome-beta`, `chrome-dev`, `chrome-canary`, `msedge`, `msedge-beta`, `msedge-dev`, `msedge-canary`; `engine: chromium` only) or `{ path }` | downloaded |
 | `journal` | a `RecordStream.Journal` sessions are recorded in and replayed from ([docs/replay.md](docs/replay.md)) | a session is lost with its browser |
-| `allowedOrigins`, `blockedOrigins` | what pages may load ([docs/origins.md](docs/origins.md)) | everything |
+| `allowedOrigins`, `blockedOrigins` | the origins pages may load from ([docs/origins.md](docs/origins.md)) | everything |
+| `egress` | the destinations the browser may connect to, judged on the address it is connected to ([docs/origins.md](docs/origins.md#addresses)) | everything |
 | `timeout` | how long an operation naming none may take | `30s` |
 | `idleTimeout` | how long an unused session is kept | `30m` |
 | `absoluteLifetime` | how long any session is kept | `24h` |
@@ -72,7 +73,8 @@ Both are optional. A host missing the one it uses is refused at start, with
   For anything later, use `Pw.WaitFor`.
 - **A dialog stops its page.** The operation that opened it answers at once; until
   `Pw.HandleDialog` answers the dialog, others on that tab fail with reason `dialogOpen`.
-- **`Pw.RunCode` runs in this process**, with everything the application may do. One that
+- **`Pw.RunCode` runs in this process**, with everything the application may do, `egress` and
+  the origin rules not binding it. One that
   overruns its `timeout` fails; what it had started may go on in the background.
 - **Pages cannot save files**, and one step hands over at most 50 MiB of them.
 
@@ -81,4 +83,4 @@ Both are optional. A host missing the one it uses is refused at start, with
 - [Choosing and installing a browser](docs/browsers.md) — downloads, machines without
   network, containers.
 - [Replaying sessions](docs/replay.md) — the journal, the key, replicas.
-- [Limiting where pages go](docs/origins.md)
+- [Limiting where pages go](docs/origins.md) — origins, and addresses for pages a stranger chose.

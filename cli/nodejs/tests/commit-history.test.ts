@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { CommitHistoryReader, RepositoryUnreadableError } from "../src/commit-reachability/commit-history.js";
 import { FakeGitHost, fakeHistory } from "./__fixtures__/commit-history/fake-git-host.js";
 
@@ -89,15 +89,16 @@ describe("what the reader follows and what it refuses", () => {
     expect(failure.message).toContain("is larger than the 16384-byte limit");
   });
 
-  it("refuses a private address under TELO_EGRESS=public-only before any request", async () => {
+  it("refuses a private address under TELO_EGRESS=public-only, asking no second time", async () => {
     process.env.TELO_EGRESS = "public-only";
-    const fetchSpy = vi.fn(host.fetch);
-    const failure = await new CommitHistoryReader({ fetch: fetchSpy as typeof fetch, sleep: async () => {} })
+    const waits: number[] = [];
+    const failure = await new CommitHistoryReader({ sleep: async (ms) => void waits.push(ms) })
       .reachable("git+https://10.0.0.5/acme/repo", history.head.id)
       .catch((error) => error);
     expect(failure).toBeInstanceOf(RepositoryUnreadableError);
     expect(failure.host).toBe("10.0.0.5");
-    expect(failure.message).toContain("Egress to '10.0.0.5' denied");
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(failure.message).toContain("Connection to 10.0.0.5 refused");
+    expect(failure.message).toContain("TELO_EGRESS=public-only");
+    expect(waits).toEqual([]);
   });
 });

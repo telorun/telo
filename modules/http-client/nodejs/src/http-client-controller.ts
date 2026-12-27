@@ -1,9 +1,13 @@
 import {
+  RuntimeError,
   resolveInvocableDispatcher,
   type InvokeContext,
   type ResourceContext,
   type ResourceInstance,
+  type UrlValue,
 } from "@telorun/sdk";
+import { DestinationList } from "@telorun/egress-policy";
+import { guardedConnector } from "@telorun/egress-policy/connector";
 import { Agent, fetch as undiciFetch, type Dispatcher } from "undici";
 import {
   sendRequest,
@@ -14,11 +18,23 @@ import {
   type SendOptions,
   type SendRequest,
 } from "./client-send.js";
+import {
+  CredentialScope,
+  ERR_HTTP_CREDENTIAL_ORIGIN_WILDCARD,
+  ERR_HTTP_CREDENTIAL_ORIGINS_MISSING,
+  credentialOriginWildcard,
+  credentialOriginsMissing,
+  isScopedHeader,
+  wildcardOrigin,
+} from "./credential-scope.js";
 import { ProxyDispatcher, type ProxyRoute } from "./proxy-dispatcher.js";
 import { resolveConnectOptions, type TlsSettings } from "./tls-material.js";
 
 /** An `Http.Client` instance as another module's code reaches it: it sends. */
 export interface HttpClient {
+  /** Whether it names an origin a credential may be sent to. A client of an older `http-client`
+   *  has no such member: its `send` decides. */
+  readonly namesOrigin?: boolean;
   send(request: SendRequest, options?: SendOptions, invokeCtx?: InvokeContext): Promise<HttpResponse>;
 }
 
@@ -30,6 +46,8 @@ export function isHttpClient(value: unknown): value is HttpClient {
 interface HttpClientManifest {
   metadata?: { name?: string };
   baseUrl?: string;
+  credentialOrigins?: UrlValue[];
+  egress?: string[];
   headers?: Record<string, string>;
   timeout?: number;
   maxRedirects?: number;
@@ -44,12 +62,27 @@ class HttpClientResource implements ResourceInstance, HttpClient {
   readonly metadata: { name?: string; [key: string]: any };
   private applier?: CredentialApplier | null;
   private dispatcher?: Dispatcher;
+  private readonly scope: CredentialScope;
 
   constructor(
     private readonly manifest: HttpClientManifest,
     private readonly ctx: ResourceContext,
   ) {
     this.metadata = manifest.metadata ?? {};
+    const wildcard = wildcardOrigin(manifest.credentialOrigins);
+    if (wildcard !== undefined) {
+      throw new RuntimeError(ERR_HTTP_CREDENTIAL_ORIGIN_WILDCARD, credentialOriginWildcard(this.metadata.name ?? null, wildcard));
+    }
+    this.scope = new CredentialScope(manifest.baseUrl, manifest.credentialOrigins);
+    if (this.scope.declared) return;
+    const scoped = Object.keys(manifest.headers ?? {}).filter((name) => isScopedHeader(name.toLowerCase()));
+    if (manifest.credential || scoped.length > 0) {
+      const holder = manifest.credential ? "its 'credential'" : `its header '${scoped[0]}'`;
+      throw new RuntimeError(
+        ERR_HTTP_CREDENTIAL_ORIGINS_MISSING,
+        credentialOriginsMissing(this.metadata.name ?? null, holder),
+      );
+    }
   }
 
   /**
@@ -75,11 +108,15 @@ class HttpClientResource implements ResourceInstance, HttpClient {
     return this.applier ?? undefined;
   }
 
+  get namesOrigin(): boolean {
+    return this.scope.declared;
+  }
+
   /** Builds the dispatcher, so bad material fails the client's start rather than
-   *  its first request. A client with neither TLS nor a proxy allocates nothing. */
+   *  its first request. A client with no TLS, proxy or egress list allocates nothing. */
   init(ctx: ResourceContext) {
-    const { tls, proxy } = this.manifest;
-    if (!tls && !proxy) return;
+    const { tls, proxy, egress } = this.manifest;
+    if (!tls && !proxy && !egress) return;
     return ctx.effect("http dispatcher", async () => {
       const origin = tls ? resolveConnectOptions(tls) : undefined;
       const toProxy = proxy?.tls ? resolveConnectOptions(proxy.tls, "proxy.tls") : undefined;
@@ -91,9 +128,10 @@ class HttpClientResource implements ResourceInstance, HttpClient {
           });
         }
       }
+      const admitted = egress && DestinationList.of(egress);
       const dispatcher = proxy
-        ? new ProxyDispatcher(proxy, origin, toProxy)
-        : new Agent({ connect: origin });
+        ? new ProxyDispatcher(proxy, origin, toProxy, admitted && { list: admitted, admitsPublic: admitsPublic(egress) })
+        : new Agent({ connect: admitted ? guardedConnector(admitted, origin) : origin });
       this.dispatcher = dispatcher;
       return {
         result: undefined,
@@ -106,11 +144,12 @@ class HttpClientResource implements ResourceInstance, HttpClient {
   }
 
   private transport(): ClientTransport | undefined {
-    if (!this.manifest.tls && !this.manifest.proxy) return undefined;
+    const { tls, proxy, egress } = this.manifest;
+    if (!tls && !proxy && !egress) return undefined;
     // A client that set them never sends without them: no dispatcher means it is not started.
     if (!this.dispatcher) {
       throw new Error(
-        `Http.Client "${this.metadata.name ?? ""}": its TLS or proxy settings are not available (the client is not started).`,
+        `Http.Client "${this.metadata.name ?? ""}": its TLS, proxy or egress settings are not available (the client is not started).`,
       );
     }
     return { fetch: undiciFetch, dispatcher: this.dispatcher };
@@ -129,6 +168,7 @@ class HttpClientResource implements ResourceInstance, HttpClient {
         throwOnHttpError: m.throwOnHttpError,
         retry: m.retry,
         credential: this.credential(),
+        scope: this.scope,
         transport: this.transport(),
         log: this.ctx.log,
         clock: this.ctx.clock,
@@ -156,6 +196,8 @@ class HttpClientResource implements ResourceInstance, HttpClient {
     };
   }
 }
+
+const admitsPublic = (egress: readonly string[]) => egress.some((entry) => entry.toLowerCase() === "public");
 
 /** A client with no settings, logging and timing on the caller's context: what a
  *  module sends through where its author named no client. */

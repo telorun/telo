@@ -27,16 +27,17 @@ Every field above is its default, so `retry: { attempts: 3 }` is the whole polic
 
 ## What gets retried
 
-**A domain failure, and nothing else.** There is no status to classify at this level, so the rule cannot be a positive list — what there is instead is an explicit instruction, since a step carries `retry:` only because someone wrote it. Two things are excluded, and neither needs a judgement call:
+**A domain failure, and nothing else.** There is no status to classify at this level, so the rule cannot be a positive list — what there is instead is an explicit instruction, since a step carries `retry:` only because someone wrote it. Three things are excluded, and none needs a judgement call:
 
 - **Cancellation.** The invocation has been asked to stop; re-issuing it ignores that.
 - **A contract violation** — `ERR_INPUT_INVALID`, `ERR_OUTPUT_INVALID`, `ERR_CONTRACT_UNRESOLVABLE`. These are the kernel's verdict on the *shape of the call*, not on the work. They are a property of the manifest, so every re-attempt fails identically; retrying one only puts `attempts × maxDelay` of sleeping between a typo and the message naming it.
+- **A failure whose kind says that a repeat fails the same way** — a code it marks `retryable: false`, such as `ERR_HTTP_EGRESS_DENIED`, a destination the client may not reach. It ends the loop at once, and one around a sequence it fails too. A failure your `catch:` handled does not count.
 
 Everything else is retried, including an error a `catch:` would have matched — unless the failed attempt made a call that [may have taken effect](#a-call-that-may-have-taken-effect-is-not-repeated). `retry:` runs first — it is per-dispatch, and `try`/`catch` sees only what survives the budget.
 
 ## Codes that end the loop: `nonRetryable:`
 
-The two built-in exclusions are the ones decidable *without judgement*. Whether a **domain** failure is worth re-attempting is not decidable here at all: an `ERR_PAYMENT_DECLINED` and an `ERR_UPSTREAM_TIMEOUT` are the same shape to this loop, and only you know that re-presenting a declined card changes nothing.
+The built-in exclusions are the ones decidable *without judgement*. Whether any other **domain** failure is worth re-attempting is not decidable here at all: an `ERR_PAYMENT_DECLINED` and an `ERR_UPSTREAM_TIMEOUT` are the same shape to this loop, and only you know that re-presenting a declined card changes nothing.
 
 ```yaml
 - name: Charge
@@ -106,7 +107,7 @@ Around such a call a plain `retry:` repeats only those failures:
 
 Any other failure ends the loop at once and is the step's outcome unchanged — an unknown outcome, an uncoded error, and an `ERR_STEP_TIMEOUT` whose call had not already failed with one of those codes, even when the call went on to succeed. When re-attempts were left, a `telo.retry.withheld` warning names the call that ended it. `nonRetryable:` still narrows further.
 
-A call carrying a value that makes a repeat harmless (`idempotencyKey`, an enqueue `id`, a literal safe `method`, `idempotent: true`) is repeated after every failure, as is every call of a kind that declares no such hazard.
+A call carrying a value that makes a repeat harmless (`idempotencyKey`, an enqueue `id`, a literal safe `method`, `idempotent: true`) is repeated after every failure but one marked `retryable: false`, as is every call of a kind that declares no such hazard.
 
 `telo check` refuses what this cannot cover:
 

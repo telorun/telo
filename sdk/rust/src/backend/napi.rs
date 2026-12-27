@@ -90,6 +90,9 @@ fn marked_error(env: &Env, err: &ControllerError) -> napi::Result<JsUnknown> {
     if let Some(host_stack) = &err.host_stack {
         object.set_named_property("hostStack", value_to_js(env, &serde_json::Value::from(host_stack.clone()))?)?;
     }
+    if err.unretryable {
+        object.set_named_property("retryable", env.get_boolean(false)?)?;
+    }
     Ok(object.into_unknown())
 }
 
@@ -461,6 +464,12 @@ fn call_into_kernel(env: &Env, this: &JsObject, function: &JsFunction, args: &[J
     }
 }
 
+/// Whether a failure read from JavaScript is marked `retryable: false`.
+fn says_unretryable(failure: &JsObject) -> napi::Result<bool> {
+    let mark: JsUnknown = failure.get_named_property("retryable")?;
+    Ok(mark.get_type()? == napi::ValueType::Boolean && !mark.coerce_to_bool()?.get_value()?)
+}
+
 /// A value the kernel threw, as a controller error.
 fn thrown_failure(thrown: JsUnknown) -> ControllerError {
     let read = (|| -> napi::Result<ControllerError> {
@@ -471,7 +480,9 @@ fn thrown_failure(thrown: JsUnknown) -> ControllerError {
                 let code = code.coerce_to_string()?.into_utf8()?.into_owned()?;
                 let message: JsUnknown = object.get_named_property("message")?;
                 let message = message.coerce_to_string()?.into_utf8()?.into_owned()?;
-                return Ok(ControllerError::new(code, message));
+                let mut error = ControllerError::new(code, message);
+                error.unretryable = says_unretryable(&object)?;
+                return Ok(error);
             }
             let text = object.into_unknown().coerce_to_string()?.into_utf8()?.into_owned()?;
             return Ok(ControllerError::new("ERR_NAPI", text));

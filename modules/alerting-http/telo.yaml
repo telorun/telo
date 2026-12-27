@@ -11,7 +11,7 @@ metadata:
     groups, and manage silences unchanged, and drives any server that speaks that
     API, an Alertmanager or another application, as an alert manager. One import
     also gives the operations that post, list, silence and acknowledge.
-requires: { telo: ">=0.150.0" }
+requires: { telo: ">=unreleased" }
 imports: { Alerting: { source: ../alerting, reexport: true }, HttpClient: ../http-client }
 exports: { kinds: [Api, Manager] }
 ---
@@ -119,5 +119,9 @@ schema:
       x-telo-ref: { kind: HttpClient.Client, use: dependency }
     url:
       title: URL
-      description: Where the server is reached, an absolute URL or a path joined to the client's `baseUrl`; the API's `/api/v2/…` paths are appended to it.
+      description: >-
+        Where the server is reached, a path joined to the client's `baseUrl` or an
+        absolute URL; the API's `/api/v2/…` paths are appended to it. The client's
+        credential goes to an absolute URL only on its `baseUrl`'s origin or one of its
+        `credentialOrigins`.
       type: string

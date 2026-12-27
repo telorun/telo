@@ -68,7 +68,7 @@ import {
 } from "./schema-compat.js";
 import { schemaReferenceParts } from "./schema-reference.js";
 import { isSignatureComparison, signatureComparisons } from "./signature-substitution.js";
-import { misplacedRetryableCodes, throwsRetryableInvalidMessage } from "./retryable-codes.js";
+import { retryableMarkProblems } from "./retryable-codes.js";
 import { codesOutsideCeiling, throwsNotSubstitutableMessage } from "./throws-ceiling.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import type { ReadFinding } from "./union-passes.js";
@@ -526,9 +526,8 @@ export function kindContractFindings(kinds: readonly ResourceManifest[], scope: 
       });
     const violation = codesOutsideCeiling(def, resolveDef);
     if (violation) refuse("THROWS_NOT_SUBSTITUTABLE", throwsNotSubstitutableMessage(def, violation), `throws.codes.${violation.outside[0]}`);
-    const misplaced = misplacedRetryableCodes(def, resolveDef);
-    if (misplaced.length > 0) {
-      refuse("THROWS_RETRYABLE_INVALID", throwsRetryableInvalidMessage(def, misplaced), `throws.codes.${misplaced[0]}.retryable`);
+    for (const problem of retryableMarkProblems(def, resolveDef)) {
+      refuse("THROWS_RETRYABLE_INVALID", problem.message, `throws.codes.${problem.code}.retryable`);
     }
   }
 

@@ -4,6 +4,7 @@ import {
   durationNanos,
   HOST_CLOCK,
   InvokeError,
+  markUnretryable,
   NOOP_LOGGER,
   UNCANCELLABLE_CONTEXT,
   type CelDuration,
@@ -255,6 +256,20 @@ describe("Queue.Worker delivery outcomes", () => {
       ["kill", "c1", { code: "ERR_PAYMENT_DECLINED", message: "declined" }],
     ]);
     expect(recorded.warnings.filter((w) => w.includes("dead-lettered"))).toHaveLength(1);
+  });
+
+  it("dead-letters a failure no further run changes on its first delivery, without running a failing onDead again", async () => {
+    const store = new FakeStore([claimed()]);
+    const refuse = (code: string) => async () => {
+      const refused = new InvokeError(code, "never read");
+      markUnretryable(refused);
+      throw refused;
+    };
+    const { host: h, recorded } = host(store, { handler: refuse("ERR_ADDRESS_REFUSED"), onDead: refuse("ERR_AUDIT_REFUSED") });
+    await runUntil(worker(store, h, policy({ retry: { attempts: 5 } })), store);
+    expect(recorded.handled).toHaveLength(1);
+    expect(store.settlements()).toEqual([["kill", "c1", { code: "ERR_ADDRESS_REFUSED", message: "never read" }]]);
+    expect(recorded.warnings.filter((w) => w.includes("ERR_AUDIT_REFUSED"))).toHaveLength(1);
   });
 
   it("dead-letters a failure of the last allowed attempt", async () => {

@@ -1,3 +1,4 @@
+import { BrowserFailure } from "@telorun/playwright";
 import { RuntimeError } from "@telorun/sdk";
 
 const HEX = "[0-9A-Fa-f]{1,4}";
@@ -83,10 +84,11 @@ export class OriginRules {
   }
 }
 
-/** The origin an error names; one with no origin of its own (`file:///x`) by its scheme. */
-export function originOf(url: string): string {
-  const { origin, protocol } = new URL(url);
-  return origin === "null" ? protocol : origin;
+/** Names the origin of `url`; one with no origin of its own (`file:///x`) by its scheme. */
+export function originRefusal(url: string): BrowserFailure {
+  const { origin: own, protocol } = new URL(url);
+  const origin = own === "null" ? protocol : own;
+  return new BrowserFailure({ type: "originRefused", origin }, `${origin} is not allowed.`);
 }
 
 export function isHttpUrl(url: string): boolean {

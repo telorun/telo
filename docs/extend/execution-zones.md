@@ -254,7 +254,7 @@ enforcement; static analysis moves the failure earlier for the paths it can see.
 - **`ZONE_ATTRIBUTE_VIOLATED`** (error) — a call to a kind violating an attribute
   inside a region declaring it; for `repeated`, a call under a retry or a
   redelivery that no stable key or guard clears, and that a retry placed
-  directly on it does not accept through the codes its kind marks `retryable`
+  directly on it does not accept through the codes its kind marks `retryable: true`
   ([Repeat safety](./repeat-safety.md)).
 
 All of these are **entry-module-scoped**: a published dependency's annotations

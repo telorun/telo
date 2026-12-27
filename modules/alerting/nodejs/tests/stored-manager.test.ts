@@ -1,3 +1,4 @@
+import { InvokeError, markUnretryable } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { Store } from "../../tests/__fixtures__/memory-store/memory-store.js";
 import { integrationNotFound, type ReceiverBinding } from "../src/receiver.js";
@@ -99,6 +100,16 @@ describe("StoredManager delivery", () => {
     for (let step = 0; step < 20; step++) await deliverAll(m, 1 + step * 400_000);
     expect(calls).toBe(MAX_DELIVERY_ATTEMPTS);
     expect(await logOf(m)).toMatchObject([{ state: "failed", attempts: 8, lastError: { code: "ERR_MAIL_UNAVAILABLE" } }]);
+  });
+
+  it("fails a notification at once where the receiver's failure is one no further call changes", async () => {
+    let calls = 0;
+    const refused = new InvokeError("ERR_ADDRESS_REFUSED", "never sent to");
+    markUnretryable(refused);
+    const { m } = await freshManager(scripted(() => { calls++; throw refused; }));
+    for (let step = 0; step < 3; step++) await deliverAll(m, 1 + step * 400_000);
+    expect(calls).toBe(1);
+    expect(await logOf(m)).toMatchObject([{ state: "failed", attempts: 1, lastError: { code: "ERR_ADDRESS_REFUSED" } }]);
   });
 
   it("stops after 8 claims that lapsed unsettled and fails the ninth without a call", async () => {

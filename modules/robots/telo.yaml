@@ -11,7 +11,7 @@ metadata:
     and Sitemap lines, fetches a site's file with the standard handling of missing,
     failing and redirected responses, and answers whether a URL may be crawled and
     how long to wait between requests.
-requires: { telo: ">=0.150.0" }
+requires: { telo: ">=unreleased" }
 imports: { Http: ../http-client }
 exports:
   kinds: [Parse, Fetch, Allows, CrawlDelay]
@@ -198,13 +198,18 @@ throws:
   codes:
     ERR_ROBOTS_URL_INVALID:
       description: The URL has no robots.txt address to resolve. Not reachable for an http or https URL.
+    ERR_HTTP_EGRESS_DENIED:
+      retryable: false
+      description: The client's `egress` does not admit the robots.txt's destination or a redirect's, so nothing was sent there. The file is not read as unreachable.
 schema:
   type: object
   additionalProperties: false
   properties:
     client:
       title: Client
-      description: The HTTP client the request goes through; its timeout, credential and headers apply. A default one is used when omitted.
+      description: >-
+        The HTTP client the request goes through; its timeout applies, and on the
+        client's own origins its credential and headers. A default one is used when omitted.
       x-telo-ref: { kind: Http.Client, use: dependency }
     timeout:
       title: Timeout

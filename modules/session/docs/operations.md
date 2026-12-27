@@ -27,7 +27,7 @@ Each names a `Session.Sessions` through `sessions:`. A subject is the principal'
 | `ERR_SESSION_CONTENDED` | `Start`, `Rotate`, `End`, `EndAll` | The per-subject index compare-and-set kept losing ([contention](./sessions.md#contention)). Repeat the call. |
 | `ERR_SESSION_NOT_FOUND` | `Rotate` | The subject holds no live session with this id. |
 | `ERR_SESSION_STORE_UNAVAILABLE` | all, and the verifier | The store failed; no `data`, the store's error is the `cause`. `Start`: repeating is safe, a failed attempt may leave a session nobody holds a token for, ended by the cap or its lifetime. `Rotate`: the old session may already be ended; the user then signs in again. `End`, `EndAll`: repeating is safe. |
-| `ERR_SESSION_STORE_INCONSISTENT` | `Start`, `Rotate` | The store took a freshly minted id. Terminal. |
+| `ERR_SESSION_STORE_INCONSISTENT` | `Start`, `Rotate` | The store took a freshly minted id. Terminal: no `retry:` repeats it. |
 
 A route's `catches:` should answer the codes of its handler. `End` answers `{ ended: false }` for a session the subject does not hold, and repeating it is not an error.
 

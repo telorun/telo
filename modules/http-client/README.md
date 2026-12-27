@@ -10,7 +10,8 @@ Outgoing HTTP calls for Telo. Language- and engine-neutral request/response cont
 - **JSON-aware** — `content-type: application/json` request bodies are serialized; JSON responses (`application/json` and every `+json` type, `application/problem+json` included) are parsed automatically.
 - **Buffer or stream** — pick `responseType: stream` to receive a readable stream without buffering the response body.
 - **Built-in retries** — `retry` re-attempts network failures, and the statuses `retryOn` names; an unkeyed POST is re-attempted only where it was never sent. Its `attempts`, `factor`, `initialDelay`, `maxDelay`, `jitter` and `nonRetryable` accept `!cel`, evaluated once at start.
-- **Authentication on the client** — attach an `Http.Credential` and every request through the client is authenticated, with one automatic retry when the server rejects it.
+- **Authentication on the client** — attach an `Http.Credential` and every request through the client is authenticated, with one automatic retry when the server rejects it. It goes to the client's own origins only, never to another server a URL or a redirect names.
+- **A list of allowed destinations** — `egress: [public]` keeps a client that fetches users' URLs away from metadata endpoints, `localhost` and private networks, whatever a name resolves to or a server redirects to.
 
 ## TLS: private CAs and mutual TLS
 
@@ -43,11 +44,24 @@ proxy:
   noProxy: ["*.acme.internal"]
 ```
 
+## Which destinations a client may reach
+
+`Http.Client` takes `egress`, the only destinations it may connect to: `public`,
+host names, `*.suffix`, addresses and CIDR ranges. Each connection is judged as it
+opens, redirects included; any other destination is `ERR_HTTP_EGRESS_DENIED`. See
+[docs/egress.md](docs/egress.md).
+
+```yaml
+kind: Http.Client
+metadata: { name: reader }
+egress: [public, "*.acme.internal"]
+```
+
 ## Kinds
 
 | Kind | Purpose |
 | --- | --- |
-| `Http.Client` | Long-lived client carrying base URL, default headers, timeout, redirect policy, TLS, proxy and an optional credential; every request is sent through it. |
+| `Http.Client` | Long-lived client carrying base URL, default headers, timeout, redirect policy, TLS, proxy, allowed destinations and an optional credential; every request is sent through it. |
 | `Http.Credential` | Abstract: given the request about to be sent, return the headers or query parameters to merge into it. |
 | `Http.BearerToken` | A fixed token in the `Authorization` header — the scheme most APIs accept. |
 | `Http.BasicAuth` | A username and password as `Authorization: Basic …` (RFC 7617, UTF-8); an empty or `:`-bearing username is refused before the app runs (`SCHEMA_VIOLATION`), and a computed one when the credential is created. |
@@ -118,6 +132,40 @@ every credential type, and every module sending through a client, inherits the
 behaviour. What forcing means is the implementation's own: a token credential
 bypasses its cache and renews, a static API key returns the same header
 unchanged.
+
+### Where the credential goes
+
+The credential, and every `headers` entry of the client that may identify it, are sent
+to the client's origins only: the origin (scheme, host and port) of `baseUrl`, and each
+listed under `credentialOrigins`. A request whose absolute `url` names another server,
+or a redirect to one, goes without them.
+
+```yaml
+kind: Http.Client
+metadata: { name: vendor }
+baseUrl: https://api.vendor.example/v1
+credentialOrigins: ["https://files.vendor.example"]
+credential: { kind: Http.BearerToken, token: !cel "secrets.vendorToken" }
+```
+
+- An entry of `credentialOrigins` is an exact `http` or `https` origin, with no user,
+  path or query, so list each server: a wildcard host is
+  `HTTP_CREDENTIAL_ORIGIN_WILDCARD` at `telo check`, and
+  `ERR_HTTP_CREDENTIAL_ORIGIN_WILDCARD` when the client is created.
+- To another origin, of the client's `headers` only `accept`, `accept-language`,
+  `content-language`, `content-type` and `user-agent` go. The credential is not
+  consulted, and a `401` does not consult it.
+- Headers the request itself writes go to its `url` whatever the origin.
+- When a `401` or `403` answers a request sent without them, the `ERR_HTTP_STATUS`
+  message and an `info` record say so.
+- A client certificate under `tls` is presented to any server that asks for one.
+
+A client with a `credential`, or with another header than those five, must say where
+they go. One with neither `baseUrl` nor `credentialOrigins`, a `baseUrl` that is no
+`http(s)://` URL included, is `HTTP_CREDENTIAL_ORIGINS_MISSING` at `telo check`, and
+`ERR_HTTP_CREDENTIAL_ORIGINS_MISSING` when the client is created and a computed
+`baseUrl` is none. What the `base:` of a kind extending `Http.Client` leaves out is
+found only when the client is created, and so is a port over 65535.
 
 Implementing one is a plain `Telo.Operation` extending the abstract:
 
@@ -300,7 +348,7 @@ An `Http.Client`'s `retry` is resolved once, when the client is created, so a `r
 
 A request that fails at the network layer raises an `InvokeError` that stops execution unless caught or retried. There are three codes, all declared in the kind's `throws:`; no other code stands for a network failure. A client's proxy failing is its own code, `ERR_HTTP_PROXY_FAILED` ([docs/proxy.md](docs/proxy.md#failures)).
 
-**`ERR_NETWORK_UNREACHABLE`** — the request never reached the peer: resolving its name, connecting, or this client's own check of the server's certificate failed. Raised by a request that is [not safe to repeat](#which-requests-a-retry-repeats) only when nothing of the call was sent: once a redirect was answered, or a `401` sent it again with a fresh credential, the same failure is `ERR_NETWORK_CONNECTION_LOST`. It is the one code the kind marks `retryable`. `data`:
+**`ERR_NETWORK_UNREACHABLE`** — the request never reached the peer: resolving its name, connecting, or this client's own check of the server's certificate failed. Raised by a request that is [not safe to repeat](#which-requests-a-retry-repeats) only when nothing of the call was sent: once a redirect was answered, or a `401` sent it again with a fresh credential, the same failure is `ERR_NETWORK_CONNECTION_LOST`. It is the one code the kind marks `retryable: true`. `data`:
 
 - `operation` (`Http.Request`), `url` (the URL being requested when it failed, a redirect's target included), `host`, `port` (when the URL has one);
 - `reason` — the portable classification, the same on every platform: `name-resolution`, `connection-refused`, `connection-reset`, `host-unreachable`, `connect-timeout`, `tls` or `other`;
@@ -313,7 +361,9 @@ The mapping from a platform code is `ENOTFOUND` / `EAI_AGAIN` → `name-resoluti
 
 **`ERR_NETWORK_TIMEOUT`** — the request's `timeout` elapsed while connecting, waiting or reading the body. `data`: `url`, `host`, `port`, and `timeout` (a duration). **The outcome is unknown:** the server may have received the request and acted on it, so only a request that is safe to repeat is retried.
 
-Two further failures are not network failures and are never retried:
+Three further failures are not network failures and are never retried by a request's or its client's `retry`. The first two are marked `retryable: false`: the same call fails the same way again, so a step's `retry:` raises them at once too.
+
+**`ERR_HTTP_EGRESS_DENIED`** — the client's `egress` does not admit the destination of the request or of a redirect, so nothing was sent there. `data`: `url`, with any `user:password@` replaced by `***@`, and `host`. The refused address is in the client's log only ([docs/egress.md](docs/egress.md#a-refusal)).
 
 **`ERR_HTTP_URL_INVALID`** — the assembled URL (`baseUrl` plus `url` plus `query`) is not a URL, so nothing was sent. `data.url` is the URL text with any `user:password@` replaced by `***@`.
 
@@ -328,14 +378,16 @@ Cancellation stays `ERR_INVOKE_CANCELLED`.
 - **Redirects** are followed before `success`, `retryOn` and `throwOnHttpError` judge the response. Only `301`, `302`, `303`, `307` and `308` carrying a `Location` are followed; a redirect status with no `Location`, and every other `3xx` (`300`, `304`, `305`, `306`), is returned as an ordinary response, and under the default `success` a `304` is a success. `maxRedirects` (integer, at least 0; 5 by default on `Http.Client`, overridable per `Http.Request`) bounds the chain. `0` follows nothing: the first redirect response is returned and judged by `success` like any status, its `status` and `headers.location` readable — what a crawler that dedupes and checks each hop itself wants. When the response after `maxRedirects` redirects is still a followable redirect, the call raises `ERR_HTTP_TOO_MANY_REDIRECTS` with `data` `{ url, status, location, redirects }` — the last URL requested, its status, the raw `Location` header and the limit. It is terminal: never retried, and `retryOn` is not consulted. Each attempt runs the whole chain, and a retry or the credential's 401 re-send repeats it.
 - **The next request** follows WHATWG Fetch. A `POST` answered `301` or `302`, and any method but `GET` / `HEAD` answered `303`, becomes a `GET` with no body and without its `content-*` headers; every other case keeps method, body and headers. A kept stream body raises `ERR_HTTP_BODY_NOT_REPLAYABLE`.
 - **The target** is the `Location` resolved against the URL that answered it as a browser resolves a link (`Telo.Url.resolve`), so a relative, absolute-path, scheme-relative or absolute reference all work, and its fragment is dropped. One that resolves to no URL, or to a scheme other than `http` / `https`, is `ERR_HTTP_REDIRECT_INVALID`.
-- **Credentials stay with their origin.** A hop to another origin (scheme, host or port) than the ORIGINAL request removes `authorization`, `proxy-authorization` and `cookie` from whatever source, and every header the credential returned, for that hop and every later one: a hop back to the original origin does not restore them. The credential is not consulted again during the chain.
+- **Credentials stay with their origins.** At the first hop outside the [client's origins](#where-the-credential-goes), every header the credential returned and every one only the client sets, but `accept`, `accept-language`, `content-language`, `content-type` and `user-agent`, is removed. At the first hop to another origin than the ORIGINAL request's that is not between two of the client's origins, `authorization`, `proxy-authorization` and `cookie` are removed from whatever source. Neither is restored by a hop back, and the credential is not consulted again during the chain.
 
 ### 5. What is logged
 
-Records are written on the client's resource (on the request's own when it names no client). A completed request logs at `debug` with `http.request.method`, `http.response.status_code` and the elapsed time. Three things log higher, because only the *final* outcome reaches the caller:
+Records are written on the client's resource (on the request's own when it names no client). A completed request logs at `debug` with `http.request.method`, `http.response.status_code` and the elapsed time. A credential or header [withheld](#where-the-credential-goes) from another origin logs at `debug` too. These log higher, because only the *final* outcome reaches the caller:
 
 - a network failure that is **retried** logs at `warn` with `http.request.resend_count` — otherwise a request that failed twice and succeeded on the third attempt is indistinguishable from one that worked first time;
 - a failure or a refused status a policy left **unrepeated** with budget to spare, because the request is not [safe to repeat](#which-requests-a-retry-repeats), logs at `warn` as event `telo.retry.withheld`, with `error.type`, `telo.resource.kind` and `telo.resource.name` (the request), `telo.retry.attempt` and `telo.retry.attempts`; a `retryOn` ignored for the same reason logs at `warn`;
-- the **401 re-acquire-and-retry** logs at `info`, so a credential that has to be refreshed on every call does not look like one that never expires.
+- the **401 re-acquire-and-retry** logs at `info`, so a credential that has to be refreshed on every call does not look like one that never expires;
+- a **401 or 403 answering a request sent without the client's credential** logs at `info`, naming the origin that answered;
+- a **destination `egress` refused** logs at `warn` with `error.type` and, where a name or an address was judged, the refused address as `network.peer.address`.
 
 **The URL is reported as `url.scheme`, `server.address`, `server.port` and `url.path` — never `url.full`.** The query string and any userinfo are dropped rather than scrubbed, so a presigned URL's `X-Amz-Signature`, a `sig` parameter, or `https://user:pass@host` cannot reach a record; a drop cannot be defeated by a parameter name nobody thought to list. The result is deliberately *not* published as `url.full`, which means the absolute URL — a consumer correlating on it would get a value that silently differs from the request actually made. Request and response **headers are never captured**, per the logging spec's opt-in rule for them.

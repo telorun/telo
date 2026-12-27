@@ -40,6 +40,7 @@ imports:
   SvgChart: ../../../modules/svg-chart
   BlobFs: ../../../modules/blob-fs
   Octet: ../../../modules/octet-codec
+  Csv: ../../../modules/csv-codec
   Schedule: ../../../modules/scheduler
   Console: ../../../modules/console
 targets:
@@ -263,10 +264,7 @@ steps:
       key: !cel "'reports/' + steps.report.result.name + '.csv'"
       contentType: text/csv
       content: !cel >-
-        bytes(
-          'region,channel,revenue\n' +
-          steps.sales.result.rows.map(r, r.region + ',' + r.channel + ',' + string(r.revenue)).join('\n') + '\n'
-        )
+        bytes(Csv.format(steps.sales.result.rows, ['region', 'channel', 'revenue']))
   - name: index
     invoke: !ref exec
     inputs:

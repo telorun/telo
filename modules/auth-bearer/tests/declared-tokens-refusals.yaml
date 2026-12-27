@@ -1,0 +1,56 @@
+# What `telo check` refuses about declared tokens, at the author's own line, and
+# what is refused at creation when the value is computed.
+kind: Telo.Application
+metadata:
+  name: AuthBearerDeclaredTokensRefusals
+  version: 1.0.0
+  description: A repeated token, a repeated subject and a token under 16 characters are refused at check when literal and at creation when computed.
+imports: { Assert: ../../assert }
+targets:
+  - !ref tokenDuplicate
+  - !ref tokenDuplicateAtStart
+  - !ref subjectDuplicate
+  - !ref subjectDuplicateAtStart
+  - !ref tokenShort
+  - !ref tokenShortAtStart
+---
+kind: Assert.Manifest
+metadata: { name: tokenDuplicate }
+source: ./__fixtures__/token-duplicate/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "AuthBearer.DeclaredTokens/tokens at 'tokens[0]': declares a token that another entry declares too, so it would not say which caller sent it." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "AuthBearer.DeclaredTokens/tokens at 'tokens[1]': declares a token that another entry declares too, so it would not say which caller sent it." }
+---
+kind: Assert.Manifest
+metadata: { name: tokenDuplicateAtStart }
+source: ./__fixtures__/token-duplicate-app.yaml
+expect:
+  runFails: "AuthBearer.DeclaredTokens \"tokens\": tokens[1]: declares the token of tokens[0] again. [ERR_AUTH_BEARER_TOKEN_DUPLICATE]"
+---
+kind: Assert.Manifest
+metadata: { name: subjectDuplicate }
+source: ./__fixtures__/subject-duplicate/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "AuthBearer.DeclaredTokens/tokens at 'tokens[0]': declares a subject that another entry declares too." }
+    - { code: RESOURCE_RULE_VIOLATED, message: "AuthBearer.DeclaredTokens/tokens at 'tokens[1]': declares a subject that another entry declares too." }
+---
+kind: Assert.Manifest
+metadata: { name: subjectDuplicateAtStart }
+source: ./__fixtures__/subject-duplicate-app.yaml
+expect:
+  runFails: "AuthBearer.DeclaredTokens \"tokens\": tokens[1]: declares the subject \"alice\" of tokens[0] again. [ERR_AUTH_BEARER_SUBJECT_DUPLICATE]"
+---
+kind: Assert.Manifest
+metadata: { name: tokenShort }
+source: ./__fixtures__/token-short/telo.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "/tokens/0/token must NOT have fewer than 16 characters" }
+---
+kind: Assert.Manifest
+metadata: { name: tokenShortAtStart }
+source: ./__fixtures__/token-short-app.yaml
+expect:
+  runFails: "AuthBearer.DeclaredTokens/tokens: tokens[0].token must NOT have fewer than 16 characters"

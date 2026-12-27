@@ -19,13 +19,16 @@ metadata:
     and `catches:` turns the code into a JSON-RPC error the client sees as a
     failed call.
 
-    Run, then point a client at http://localhost:8067/mcp with the header
-    `authorization: Bearer local-dev-token`, or:
+    Choose the token the assistant must send (at least 16 characters) and run:
+        export API_TOKEN=$(openssl rand -hex 32)
+        telo .
+    Then point a client at http://localhost:8067/mcp with the header
+    `authorization: Bearer <that token>`, or:
         curl -s -XPOST localhost:8067/mcp -H 'content-type: application/json' \
           -H 'accept: application/json, text/event-stream' \
-          -H 'authorization: Bearer local-dev-token' \
+          -H "authorization: Bearer $API_TOKEN" \
           -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
-        curl -s 'localhost:8067/api/notes?q=milk' -H 'authorization: Bearer local-dev-token'
+        curl -s 'localhost:8067/api/notes?q=milk' -H "authorization: Bearer $API_TOKEN"
 requires:
   # A host-path variable declaring `entry:` needs 0.121.0.
   # 0.128.0: `Telo.Sequence`, which an older analyzer reads as UNDEFINED_KIND.
@@ -43,8 +46,8 @@ secrets:
   apiToken:
     env: API_TOKEN
     type: string
-    default: local-dev-token
-    description: The bearer token every MCP and REST request must carry.
+    minLength: 16
+    description: The bearer token every MCP and REST request must carry; choose one, such as `openssl rand -hex 32`.
 variables:
   dbFile:
     env: DB_FILE

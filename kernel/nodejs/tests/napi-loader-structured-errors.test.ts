@@ -70,12 +70,12 @@ describe("napi loader re-raises a controller's own error as an InvokeError", () 
     expect((err as InvokeError).cause).toBe(original);
   });
 
-  it("carries the controller's data and display message across the bridge", async () => {
+  it("carries the controller's data, display message and retryable mark across the bridge", async () => {
     const displayMessage = { text: "Item {$id} is missing.", context: null, lang: "en", computed: false };
-    const original = Object.assign(controllerError("NOT_FOUND", "missing"), { data: { id: "42" }, displayMessage });
+    const original = Object.assign(controllerError("NOT_FOUND", "missing"), { data: { id: "42" }, displayMessage, retryable: false });
     const instance = await instanceThrowing(original);
     const err = caught(() => instance.invoke({}));
-    expect(err).toMatchObject({ code: "NOT_FOUND", data: { id: "42" }, displayMessage });
+    expect(err).toMatchObject({ code: "NOT_FOUND", data: { id: "42" }, displayMessage, retryable: false });
   });
 
   it("refuses a display message that is no text record", async () => {

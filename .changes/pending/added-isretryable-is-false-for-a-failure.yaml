@@ -1,0 +1,12 @@
+units:
+  sdk: Added
+body: >-
+  `isRetryable` is false for a failure of a code marked `retryable: false`, so a retry
+  loop using it stops there.
+
+
+  - `failsAgain(error)` answers that alone, for a loop that repeats every other failure,
+  and `markUnretryable(error)` sets it.
+
+  - Rust: `ControllerError::with_unretryable()` marks a failure, and a rethrown one
+  keeps its mark.

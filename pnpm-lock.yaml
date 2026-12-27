@@ -398,6 +398,9 @@ importers:
       '@telorun/cel':
         specifier: workspace:*
         version: link:../../cel/nodejs
+      '@telorun/egress-policy':
+        specifier: workspace:*
+        version: link:../../packages/egress-policy/nodejs
       '@telorun/glob':
         specifier: workspace:*
         version: link:../../packages/glob/nodejs
@@ -1520,6 +1523,24 @@ importers:
         specifier: ^5.0.0
         version: 5.9.3
 
+  modules/csv-codec/nodejs:
+    devDependencies:
+      '@telorun/sdk':
+        specifier: workspace:*
+        version: link:../../../sdk/nodejs
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
+      esbuild:
+        specifier: ^0.25.12
+        version: 0.25.12
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
+
   modules/data-model/nodejs:
     devDependencies:
       '@telorun/sdk':
@@ -2043,6 +2064,9 @@ importers:
 
   modules/http-client/nodejs:
     dependencies:
+      '@telorun/egress-policy':
+        specifier: workspace:*
+        version: link:../../../packages/egress-policy/nodejs
       undici:
         specifier: ^7.30.1
         version: 7.30.2
@@ -3003,6 +3027,10 @@ importers:
         version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
   modules/playwright-local/nodejs:
+    dependencies:
+      '@telorun/egress-policy':
+        specifier: workspace:*
+        version: link:../../../packages/egress-policy/nodejs
     devDependencies:
       '@telorun/playwright':
         specifier: workspace:*
@@ -4290,6 +4318,22 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@24.19.2)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
 
+  packages/egress-policy/nodejs:
+    dependencies:
+      undici:
+        specifier: ^7.30.1
+        version: 7.30.2
+    devDependencies:
+      '@types/node':
+        specifier: ^20.0.0
+        version: 20.19.43
+      typescript:
+        specifier: ^5.0.0
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
+
   packages/glob/nodejs:
     devDependencies:
       '@types/node':
@@ -4407,6 +4451,10 @@ importers:
         version: 2.8.3
 
   packages/oci-client/nodejs:
+    dependencies:
+      '@telorun/egress-policy':
+        specifier: workspace:*
+        version: link:../../egress-policy/nodejs
     devDependencies:
       '@types/node':
         specifier: ^20.0.0

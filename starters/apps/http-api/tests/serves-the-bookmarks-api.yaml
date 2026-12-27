@@ -11,6 +11,7 @@ imports:
   App: ../../../../modules/app
   HttpClient: ../../../../modules/http-client
   Assert: ../../../../modules/assert
+secrets: { apiToken: { env: HTTP_API_TEST_TOKEN, type: string, default: test-token-http-api-01 } }
 ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
 targets:
   - !ref test
@@ -18,7 +19,7 @@ targets:
 kind: HttpClient.Client
 metadata: { name: api }
 baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
-credential: { kind: HttpClient.BearerToken, token: local-dev-token }
+credential: { kind: HttpClient.BearerToken, token: !cel "secrets.apiToken" }
 ---
 kind: HttpClient.Request
 metadata: { name: call }
@@ -33,6 +34,7 @@ with:
     ports: { http: !cel "ports.http" }
     # Two writes a minute, so the third one this test sends is the refused one.
     variables: { writeLimit: 2 }
+    secrets: { apiToken: !cel "secrets.apiToken" }
 targets:
   - !ref app
 steps:
@@ -58,8 +60,9 @@ steps:
           type: about:blank
           title: Unauthorized
           status: 401
-          detail: A bearer token is required.
-          code: ERR_UNAUTHENTICATED
+          detail: Authentication is required to access this resource.
+          code: ERR_HTTP_UNAUTHENTICATED
+          data: { reason: absent }
 
   # The database file outlives the test, so the bookmark is tagged freshly on
   # every run and the list is asked for that tag alone.

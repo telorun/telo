@@ -1,0 +1,221 @@
+kind: Telo.Library
+metadata:
+  name: CsvCodec
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Data, Streaming]
+  description: |
+    Comma-separated values on the wire: a stream of records becomes CSV bytes with a
+    header row and a stream of CSV text becomes records, one at a time, for exports
+    and imports of any size. Cells that a spreadsheet would run as a formula are
+    defused by default, so a name like =HYPERLINK(...) opens as text. Small tables
+    already in memory convert with a function call.
+requires: { telo: ">=0.148.0" }
+imports: { Codec: { source: ../codec, reexport: true } }
+exports: { kinds: [Encoder, Decoder], resources: [format, parse] }
+---
+kind: Telo.Definition
+metadata:
+  name: Encoder
+  description: >-
+    Writes a stream of records as CSV bytes, one line per record, preceded by a header
+    row, with CRLF line ends. An empty stream still writes the header. A record lacking
+    a listed property or holding a list or map in a cell fails the stream, so no file
+    that looks complete is left short. Text a spreadsheet would run as a formula gets a
+    leading apostrophe unless turned off.
+extends: Codec.Encoder
+controllers: [pkg:telo/local/js?path=./nodejs/csv-codec.mjs&local_path=./nodejs/src/index.ts#EncoderController]
+throws:
+  codes:
+    ERR_INVALID_INPUT: { description: "`input` did not resolve to an async iterable." }
+    ERR_CSV_COLUMN_MISSING:
+      description: A record lacks a property a column lists, or is not a map. `error.data.column` names the property.
+      data: { type: object, required: [column], properties: { column: { type: string } } }
+    ERR_CSV_VALUE_UNENCODABLE:
+      description: A cell holds a list or a map. `error.data.column` names the property.
+      data: { type: object, required: [column], properties: { column: { type: string } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [columns]
+  properties:
+    columns:
+      title: Columns
+      description: >-
+        The columns in order: a property name, or `{ property, header }` to head the column
+        with other text.
+      type: array
+      minItems: 1
+      items:
+        anyOf:
+          - { type: string, minLength: 1 }
+          - type: object
+            additionalProperties: false
+            required: [property]
+            properties: { property: { type: string, minLength: 1 }, header: { type: string } }
+    delimiter:
+      title: Delimiter
+      description: The one character between cells.
+      type: string
+      minLength: 1
+      maxLength: 1
+      not: { enum: ['"', "\n", "\r"] }
+      default: ","
+    header:
+      title: Header
+      description: Write the header row first.
+      type: boolean
+      default: true
+    quoting:
+      title: Quoting
+      description: "`minimal` quotes only cells that need it, `all` quotes every cell."
+      type: string
+      enum: [minimal, all]
+      default: minimal
+    byteOrderMark:
+      title: Byte order mark
+      description: Start the output with a UTF-8 byte order mark, which some spreadsheets need to read non-ASCII text.
+      type: boolean
+      default: false
+    neutralizeFormulas:
+      title: Neutralize formulas
+      description: >-
+        Prefix text, headers included, that starts with `=`, `+`, `-`, `@`, `|`, a tab, a
+        carriage return, a line feed or the full-width form of a sign with an apostrophe.
+        Numbers and text that is wholly a number are never changed.
+      type: boolean
+      default: true
+---
+kind: Telo.Definition
+metadata:
+  name: Decoder
+  description: >-
+    Reads CSV bytes into a stream of records, each emitted as soon as it is complete, so
+    a file of any size is read in constant memory. Every value is text. A record that is
+    malformed, over the size bound, or a first record that cannot name columns fails the
+    stream with a code saying why.
+extends: Codec.Decoder
+controllers: [pkg:telo/local/js?path=./nodejs/csv-codec.mjs&local_path=./nodejs/src/index.ts#DecoderController]
+throws:
+  codes:
+    ERR_INVALID_INPUT: { description: "`input` did not resolve to an async iterable, or yielded something other than bytes or text." }
+    ERR_CSV_MALFORMED:
+      description: The text is not well-formed CSV. `error.data.line` is the line and `error.data.reason` says what is wrong.
+      data:
+        type: object
+        required: [line, reason]
+        properties: { line: { type: integer }, reason: { type: string } }
+    ERR_CSV_HEADER_INVALID:
+      description: The first record names a column with an empty name or twice.
+      data:
+        type: object
+        required: [line, name]
+        properties: { line: { type: integer }, name: { type: string } }
+    ERR_CSV_RECORD_TOO_LARGE:
+      description: A record is longer than `maxRecordBytes`, found before the rest of it is read.
+      data:
+        type: object
+        required: [line, maxRecordBytes]
+        properties: { line: { type: integer }, maxRecordBytes: { type: integer } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [records]
+    properties:
+      records:
+        description: One record per CSV record, keyed by column name, every value text.
+        x-telo-type:
+          name: Telo.Stream
+          of: { type: object, additionalProperties: { type: string } }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    delimiter:
+      title: Delimiter
+      description: The one character between cells.
+      type: string
+      minLength: 1
+      maxLength: 1
+      not: { enum: ['"', "\n", "\r"] }
+      default: ","
+    columns:
+      title: Columns
+      description: >-
+        The column names in order. Omitted, the first record names them; written, the
+        first record is data.
+      type: array
+      minItems: 1
+      uniqueItems: true
+      items: { type: string, minLength: 1 }
+    maxRecordBytes:
+      title: Maximum record bytes
+      description: The most bytes one record may hold, a quoted cell with line breaks included.
+      type: integer
+      minimum: 1
+      default: 1048576
+---
+kind: Telo.Definition
+metadata:
+  name: Format
+  description: >-
+    Writes a list of records as CSV text: a header row, then one CRLF line per record, in
+    the default dialect with formulas neutralized. For tables already in memory; use the
+    encoder for another dialect or a stream. A missing property or a list or map in a
+    cell fails the call.
+extends: Telo.Callable
+deterministic: true
+throws:
+  codes:
+    ERR_CSV_COLUMN_MISSING: { description: A record lacks a property a column lists. }
+    ERR_CSV_VALUE_UNENCODABLE: { description: A cell holds a list or a map. }
+params:
+  - { name: rows, schema: { type: array, items: { type: object } } }
+  - name: columns
+    schema:
+      type: array
+      minItems: 1
+      items:
+        anyOf:
+          - { type: string, minLength: 1 }
+          - type: object
+            additionalProperties: false
+            required: [property]
+            properties: { property: { type: string, minLength: 1 }, header: { type: string } }
+returns: { schema: { type: string } }
+controllers: [pkg:telo/local/js?path=./nodejs/csv-codec.mjs&local_path=./nodejs/src/index.ts#Format]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata:
+  name: Parse
+  description: >-
+    Reads CSV text whose first record names the columns into a list of records keyed by
+    those names, every value text. For small text already in memory; use the decoder for
+    another dialect or a stream. Malformed text fails the call.
+extends: Telo.Callable
+deterministic: true
+throws:
+  codes:
+    ERR_CSV_MALFORMED: { description: The text is not well-formed CSV. }
+    ERR_CSV_HEADER_INVALID: { description: The first record names a column with an empty name or twice. }
+    ERR_CSV_RECORD_TOO_LARGE: { description: A record is over one mebibyte. }
+params:
+  - { name: text, schema: { type: string } }
+returns:
+  schema: { type: array, items: { type: object, additionalProperties: { type: string } } }
+controllers: [pkg:telo/local/js?path=./nodejs/csv-codec.mjs&local_path=./nodejs/src/index.ts#Parse]
+schema: { type: object, additionalProperties: false }
+---
+kind: Self.Format
+metadata:
+  name: format
+  description: Writes a list of records as CSV text with a header row.
+---
+kind: Self.Parse
+metadata:
+  name: parse
+  description: Reads CSV text into a list of records keyed by its first record.

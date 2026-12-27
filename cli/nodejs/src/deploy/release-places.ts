@@ -120,8 +120,7 @@ export function mirroredReleases(mirror: ReleaseMirror): ReleasePlace {
   const client = new OciClient(RELEASE_REGISTRY, RELEASE_REPOSITORY, {
     endpoint: { origin, namespace: RELEASE_REGISTRY },
     credentials: async () => null,
-    // The address is the user's own choice, private networks included.
-    egress: async () => {},
+    // Under no egress policy: the address is the user's own choice, private networks included.
     request: async (url, init) => {
       const headers = new Headers(init.headers);
       if (new URL(url).origin === origin) {

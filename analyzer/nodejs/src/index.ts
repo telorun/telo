@@ -465,7 +465,7 @@ export {
   type DeclaredDisplayMessageEntry,
 } from "./throws-ceiling.js";
 // The codes a retry may repeat after, read once for `telo check` and the kernel.
-export { misplacedRetryableCodes, retryableCodes, throwsRetryableInvalidMessage } from "./retryable-codes.js";
+export { retryableCodes, retryableMarkProblems, unretryableCodes, type RetryableMarkProblem } from "./retryable-codes.js";
 export { builtinDocumentSchema, declarableBuiltinKinds } from "./builtins.js";
 // The closed role roster, read from the built-in entries for `telo check`, the
 // kernel and the editor support alike.

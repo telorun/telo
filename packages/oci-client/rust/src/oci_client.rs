@@ -2,8 +2,8 @@
 //! `../../nodejs/src/oci-client.ts`.
 //!
 //! **The read half**, blocking: what is asked and what the answers mean is `registry_exchange.rs`,
-//! which `async_oci_client.rs` drives as well. Every request honours `TELO_EGRESS=public-only`
-//! (`egress_guard.rs`) — the registry URL, the token realm, and each redirect hop.
+//! which `async_oci_client.rs` drives as well. Every request follows `TELO_EGRESS`
+//! (`egress_guard.rs`), judged as it connects — to the registry, the token realm, and each redirect hop.
 
 use std::io::Read;
 use std::time::Duration;
@@ -13,8 +13,7 @@ use ureq::{Agent, Body};
 
 use crate::content_digest::blob_digest;
 use crate::docker_credentials::{docker_credentials, RegistryCredentials};
-use crate::egress_guard::assert_public_egress;
-use crate::localhost_names::localhost_agent;
+use crate::egress_guard::{EgressAgent, EgressRefusal};
 use crate::oci_endpoint::OciEndpoint;
 use crate::oci_error::{oci_error, OciError};
 use crate::registry_exchange::{
@@ -35,17 +34,17 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 pub struct OciClient {
     registry: Registry,
     credentials: RegistryCredentials,
-    agent: Agent,
+    agent: EgressAgent,
 }
 
 impl OciClient {
     /// The registry itself, signed in to from the process's Docker configuration.
     pub fn new(registry: &str, repository: &str) -> Self {
-        let agent = localhost_agent(
+        let agent = EgressAgent::new(
             Agent::config_builder()
                 // A 401 is half of the handshake, not a failure to raise.
                 .http_status_as_error(false)
-                // Followed by the exchange, so the egress policy sees every hop.
+                // Followed by the exchange, which decides where a hop may lead.
                 .max_redirects(0)
                 .timeout_connect(Some(CONNECT_TIMEOUT))
                 .timeout_global(Some(REQUEST_TIMEOUT))
@@ -71,7 +70,6 @@ impl OciClient {
         loop {
             match exchange.step() {
                 Step::Send(request) => {
-                    assert_public_egress(&request.url).map_err(|err| request.refused(err))?;
                     let mut sending = match request.method {
                         Method::Get => self.agent.get(&request.url),
                         Method::Head => self.agent.head(&request.url),
@@ -85,7 +83,10 @@ impl OciClient {
                     if let Some(authorization) = &request.authorization {
                         sending = sending.header("authorization", authorization);
                     }
-                    let response = sending.call().map_err(|err| request.unreachable(&self.registry, err))?;
+                    let response = sending.call().map_err(|err| match EgressRefusal::of(&err) {
+                        Some(refusal) => request.refused(refusal),
+                        None => request.unreachable(&self.registry, err),
+                    })?;
                     let head = ReplyHead::new(response.status().as_u16(), response.status().to_string(), |name| {
                         response.headers().get(name).and_then(|value| value.to_str().ok())
                     });
@@ -215,5 +216,43 @@ fn read_body(mut response: Response<Body>, url: &str, limit: Option<u64>) -> Res
             Err(oci_error(format!("the response from {url} is larger than {limit} bytes")))
         }
         _ => Ok(bytes),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{ErrorKind, Write};
+    use std::net::TcpListener;
+    use std::thread;
+
+    use telorun_egress_policy::DestinationList;
+
+    use super::*;
+
+    /// In here because `TELO_EGRESS` admits no loopback registry for a public caller to be redirected from.
+    #[test]
+    fn a_blob_redirected_to_a_refused_address_is_refused_with_no_connection_to_it() {
+        let storage = TcpListener::bind("127.0.0.1:0").unwrap();
+        storage.set_nonblocking(true).unwrap();
+        let location = format!("http://{}/blob", storage.local_addr().unwrap());
+        let registry = TcpListener::bind("127.0.0.1:0").unwrap();
+        let host = registry.local_addr().unwrap().to_string();
+        let answering = thread::spawn(move || {
+            let (mut stream, _) = registry.accept().unwrap();
+            // The request is read whole, or closing the connection resets it.
+            let _ = stream.read(&mut [0; 4096]).unwrap();
+            write!(stream, "HTTP/1.1 307 Moved\r\nlocation: {location}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+                .unwrap();
+        });
+
+        let mut client = OciClient::new(&host, "acme/tool").with_credentials(Box::new(|_| None));
+        let config = Agent::config_builder().http_status_as_error(false).max_redirects(0).build();
+        client.agent = EgressAgent::judging(config, DestinationList::new([&host]).unwrap(), || true);
+        let refused = client.pull_blob(&blob_digest(b"")).unwrap_err();
+        answering.join().unwrap();
+
+        assert_eq!(refused.failure, None);
+        assert!(refused.message.contains("Connection to 127.0.0.1 refused"), "{refused}");
+        assert_eq!(storage.accept().unwrap_err().kind(), ErrorKind::WouldBlock);
     }
 }

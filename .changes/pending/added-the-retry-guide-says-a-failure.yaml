@@ -1,0 +1,4 @@
+units:
+  modules/run: Added
+body: "The retry guide says a failure of a code marked `retryable: false` ends every
+  `retry:` at once, one around a sequence included."
