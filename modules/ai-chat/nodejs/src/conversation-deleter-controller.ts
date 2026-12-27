@@ -1,7 +1,13 @@
-import type { InvokeContext, ResourceContext, ResourceInstance } from "@telorun/sdk";
+import { Stream, isInvokeError, type InvokeContext, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
 import { operationsOf, type OperationCall } from "./operation-call.js";
+import { deletionKey, pendingRows } from "./pending-tasks.js";
 
-const SLOTS = ["read", "journalCancel", "delete"] as const;
+const SLOTS = ["read", "pendingTasks", "journalCancel", "journalSink", "delete"] as const;
+/**
+ * Why the mark cannot be claimed: another deletion holds it, or the key of an
+ * earlier one that failed has expired and its removal marker remains.
+ */
+const UNMARKABLE = new Set(["ERR_JOURNAL_KEY_BUSY", "ERR_JOURNAL_KEY_REMOVED"]);
 
 interface DeleterResource extends Record<string, unknown> {
   metadata: { name: string; module?: string };
@@ -9,7 +15,7 @@ interface DeleterResource extends Record<string, unknown> {
 
 /**
  * The private controller behind AiChat.DeleteConversation: asks the running
- * turn to stop, then deletes the conversation, which releases its files in the
+ * turn and the background tasks to stop, then deletes the conversation, which releases its files in the
  * same write; an expiry pass removes their bytes.
  */
 class ConversationDeleter implements ResourceInstance {
@@ -21,10 +27,26 @@ class ConversationDeleter implements ResourceInstance {
 
   async invoke(inputs: { id: string }, ctx?: InvokeContext) {
     const header = await this.ops.read.invoke({ conversation: inputs.id }, ctx);
-    if (header.turn !== null && header.turn !== undefined) {
-      await this.ops.journalCancel.invoke({ key: String(header.turn) }, ctx);
+    const remove = async () => {
+      if (header.turn !== null && header.turn !== undefined) {
+        await this.ops.journalCancel.invoke({ key: String(header.turn) }, ctx);
+      }
+      for (const task of await pendingRows(this.ops, inputs.id, ctx)) {
+        if (task.state === "running") await this.ops.journalCancel.invoke({ key: task.id }, ctx);
+      }
+      await this.ops.delete.invoke({ conversation: inputs.id }, ctx);
+    };
+    // The deletion runs under its mark, claimed before the tasks are listed: a
+    // task recorded after the listing finds the mark, and its tool never starts.
+    async function* marked(): AsyncGenerator<never> {
+      await remove();
     }
-    await this.ops.delete.invoke({ conversation: inputs.id }, ctx);
+    try {
+      await this.ops.journalSink.invoke({ key: deletionKey(inputs.id), resume: true, input: new Stream(marked()) }, ctx);
+    } catch (err) {
+      if (!isInvokeError(err) || !UNMARKABLE.has(err.code)) throw err;
+      await remove();
+    }
     return {};
   }
 

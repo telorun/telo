@@ -1,6 +1,6 @@
 # Store contract
 
-A backend provides a kind extending `AiConversation.Store` whose instance has these methods. A store is recognised by its methods, never by having imported this module's code; `@telorun/ai-conversation` offers the TypeScript types, the coded-error constructors (`conflict`, `conversationNotFound`, `entryNotFound`, `toolCallNotFound`, `cursorInvalid`, `attachmentNotFound`) and the id minting as a convenience. Each method takes the invocation context last.
+A backend provides a kind extending `AiConversation.Store` whose instance has these methods. A store is recognised by its methods, never by having imported this module's code; `@telorun/ai-conversation` offers the TypeScript types, the coded-error constructors (`conflict`, `conversationNotFound`, `entryNotFound`, `toolCallNotFound`, `taskNotFound`, `cursorInvalid`, `attachmentNotFound`) and the id minting as a convenience. Each method takes the invocation context last.
 
 | Method | Contract |
 | --- | --- |
@@ -9,14 +9,24 @@ A backend provides a kind extending `AiConversation.Store` whose instance has th
 | `list({ query?, archived?, direction, limit, cursor? })` | Headers ordered by `updatedAt` then id, newest first for `desc` and oldest first for `asc`; an absent `archived` lists both kinds; `total` is the number of matches; an unreadable cursor is `ERR_CONVERSATION_CURSOR_INVALID`. |
 | `update({ conversation, version, title?, archived? })` | One write conditional on the version; bumps it and `updatedAt`. Stale: `ERR_CONVERSATION_CONFLICT`; unknown: `NOT_FOUND`. |
 | `admit({ conversation, version, turn, attachments, expiredBefore })` | One atomic write: the header write `update` makes, conditional on the version, setting `turn`; then each named attachment bound to the conversation (rule below). A row that does not qualify rolls the whole write back with `ERR_CONVERSATION_ATTACHMENT_NOT_FOUND`, `data: { attachment }`. |
-| `delete(id)` | Remove header, entries and approvals, and release the conversation's attachments, atomically. |
+| `delete(id)` | Remove header, entries, approvals and tasks, and release the conversation's attachments, atomically. |
 | `entries({ conversation, through?, limit, cursor? })` | A branch page as described in [operations](./operations.md). Each page must cost a bounded number of index reads whatever the conversation's size; one index on (conversation, parent, sequence) answers siblings and the latest-appended child. |
-| `append({ conversation, id, parent, turn, message, attachments })` | Atomically: fence on the header's current turn, assign the next sequence, compute depth from the parent, refuse a parent with an undecided approval, bind each attachment (rule below, without the cutoff), insert. Not conditional on the version. |
+| `append({ conversation, id, parent, turn, message, attachments, notifiedTasks })` | Atomically: fence on the header's current turn, assign the next sequence, compute depth from the parent, refuse a parent with an undecided approval, bind each attachment (rule below, without the cutoff), insert, and mark each id of `notifiedTasks` as told by this entry when it is this conversation's task, ended and not yet told; any other id marks nothing. Not conditional on the version. |
 | `recordApproval({ conversation, turn, id, entry, toolCallId, decision? })` | Fenced as `append`; request and decision as described in [operations](./operations.md). |
+| `createTask({ id, conversation, turn, entry, toolCallId, name })` | Atomically: fence on the header's current turn as `append` does, require the entry and its tool call, insert a `running` task. A tool call of an entry has at most one task, running or ended. An `id` already recorded for this conversation, entry and tool call answers the task unchanged; an `id` recorded for another call, or another `id` for a call that has a task, is `ERR_CONVERSATION_CONFLICT`. The storage enforces both, whichever replica writes. |
+| `settleTask({ id, state, content, attachments })` | Atomically and conditional on the task being `running`: set `state`, `content` and the end instant, and bind each attachment to the task's conversation (rule below, without the cutoff). A task that has ended is answered unchanged and nothing is bound; an unbindable attachment leaves the task running. Unknown `id`: `ERR_CONVERSATION_TASK_NOT_FOUND`. |
+| `readTask({ conversation, id })` | The task, else `ERR_CONVERSATION_TASK_NOT_FOUND` — unknown and another conversation's alike. |
+| `pendingTasks(conversation)` | `{ tasks }`: the conversation's tasks that are running, or have ended and are marked told by no entry, oldest first. Unknown conversation: `NOT_FOUND`. |
 | `registerAttachment({ id, name?, binding? })` | Insert a pending row (no conversation, not released) and answer its record. With `binding: { conversation, turn }`, atomically: fence on the header's current turn as `append` does, then insert the row bound to that conversation. An `id` that already exists answers its record unchanged only while it is unreleased and as this call would have left it — pending without `binding`, bound to `binding.conversation` with it; otherwise `ERR_CONVERSATION_ATTACHMENT_NOT_FOUND`, `data: { attachment }`. |
 | `readAttachment(id)` | The record `{ id, conversation, name, createdAt, boundAt }`, `conversation` and `boundAt` null while pending. Unknown or released: `ERR_CONVERSATION_ATTACHMENT_NOT_FOUND`. |
 | `expireAttachments({ expiredBefore, limit })` | Release up to `limit` pending rows registered before `expiredBefore`, then answer `{ ids }`: up to `limit` released rows. |
 | `forgetAttachments({ ids })` | Delete the named rows, released ones only. |
+
+## Tasks
+
+A task is `{ id, conversation, entry, turn, toolCallId, name, state, content, startedAt, endedAt }`, `content` and `endedAt` null while it runs; `createTask`, `settleTask`, `readTask`, `pendingTasks` and an entry's `tasks` all answer that shape. The `id` is the caller's (`tsk_…`) and unique in the store; a key the store keeps beside it is never answered. Which entry first told the model is stored and never answered either. The mark says that some branch was told: whether a given branch was is read from that branch's `task-notification` parts.
+
+A row of `entries` carries `tasks`, those its tool calls started, at most one per call.
 
 ## Attachments
 

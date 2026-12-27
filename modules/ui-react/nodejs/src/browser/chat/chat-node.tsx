@@ -12,7 +12,7 @@ import { RendererContext, RootsContext } from "../renderer-context.js";
 import { useSay, type WireText } from "../texts.js";
 import { errorSpec, type ErrorSpec } from "../ui-error.js";
 import { ButtonsContext, ChatButton, type ChatButtons } from "./chat-buttons.js";
-import { entryAttachments, entryBlocks, messageText, messageUsage, toolResultsById, transcriptMarkdown, transcriptMessages, type Block, type SentFile } from "./chat-blocks.js";
+import { entryAttachments, entryBlocks, entryNotifications, liveSegments, messageText, messageUsage, toolResultsById, transcriptMarkdown, transcriptMessages, type Block, type LiveSegment, type SentFile, type TaskNotification } from "./chat-blocks.js";
 import { AnnounceContext, BlockList, CopyButton, ShowContext, UsageLine, type ChatShow } from "./chat-blocks-view.js";
 import { Composer, type Starter } from "./chat-composer.js";
 import { EditForm } from "./chat-edit-form.js";
@@ -21,6 +21,8 @@ import { EntryOwnerContext, EntryStateContext } from "./chat-entry-state.js";
 import { BasePathContext, Thumbnail, ViewerContext, entryPictures, livePictures, sentPictures, sentSource, sentPictureId, useMediaSource, type Picture } from "./chat-pictures.js";
 import { ChatApi, type ChatSpec, type Entry, type TurnEndReason } from "./chat-protocol.js";
 import { useChatSession } from "./chat-session.js";
+import { TASK_NOTIFICATION_TEXTS } from "./chat-tasks.js";
+import { RunningTasks, TaskNotifications } from "./chat-tasks-view.js";
 import { useTranscriptWindow, type RowKey } from "./chat-transcript-window.js";
 
 /** A `chat` node as the page document carries it. */
@@ -70,6 +72,7 @@ function MessageView({
   message,
   results,
   previous,
+  asked,
   branching,
   busy,
   placement,
@@ -86,6 +89,8 @@ function MessageView({
   results: ReadonlyMap<string, NonNullable<Entry["toolResults"]>[number]>;
   /** The entry before the message. */
   previous: Entry | undefined;
+  /** The message a reply answers, where the end of a task stands between them. */
+  asked: Entry | undefined;
   branching: boolean;
   busy: boolean;
   placement: Placement;
@@ -105,7 +110,7 @@ function MessageView({
   const usage = useMemo(() => messageUsage(message), [message]);
   const text = messageText(blocks);
   const { siblings } = entry;
-  const source = entry.role === "user" ? entry : previous?.role === "user" ? previous : undefined;
+  const source = entry.role === "user" ? entry : previous?.role === "user" ? previous : asked;
   const branchable = branching && !busy && source !== undefined;
   return (
     <article
@@ -205,6 +210,7 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
   const session = useChatSession(api, {
     admitted: refresh,
     ended: refresh,
+    returned: (id, { message, attachments, files }) => drafts.restore(id ?? NEW_DRAFT, message, attachments, files ?? []),
     assigned: (previous, id) => {
       drafts.move(previous ?? NEW_DRAFT, id);
       // The created conversation takes the place of the entry the chat was opened at.
@@ -272,8 +278,16 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
     },
   });
   const firstEntry = loadingEarlier ? 1 : 0;
-  const liveCount = live === undefined ? 0 : (live.user ? 1 : 0) + (live.blocks.length > 0 || phase !== "idle" ? 1 : 0);
-  const total = session.earlier ? -1 : messages.length + liveCount;
+  /** The messages somebody wrote; a row telling of ended tasks is none. */
+  const said = messages.filter((message) => entryNotifications(message[0]).length === 0);
+  const positions = new Map(said.map((message, at) => [message[0].id, at + 1]));
+  const segments: LiveSegment[] = live ? liveSegments(live.blocks) : [];
+  const ending = segments[segments.length - 1];
+  // A reply still waited for has a message of its own, after the tasks it was last told of.
+  if (live && phase !== "idle" && (!ending || "told" in ending)) segments.push({ offset: live.blocks.length, blocks: [] });
+  const replies = segments.filter((segment) => "blocks" in segment);
+  const liveCount = live === undefined ? 0 : (live.user ? 1 : 0) + replies.length;
+  const total = session.earlier ? -1 : said.length + liveCount;
 
   const send = (message: string, attachments: string[], files: SentFile[]) => {
     transcriptWindow.follow();
@@ -292,15 +306,33 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
   const pictures: Picture[] = [...stored, ...(sent ? sentPictures(sent, source) : []), ...(live ? livePictures(live.blocks, source) : [])];
   const [viewing, setViewing] = useState<string>();
   const viewedAt = pictures.findIndex((picture) => picture.id === viewing);
-  // The local previews of the files just sent are shown until the turn is read back, then released.
-  useEffect(
-    () => () => {
-      for (const file of sent ?? []) if (file.preview) window.URL.revokeObjectURL(file.preview);
-    },
-    [sent],
-  );
+  // The local previews of the files sent are kept while their message waits or its turn runs, and released after.
+  const previews = useRef(new Set<string>());
+  const release = (kept: ReadonlySet<string>) => {
+    for (const url of previews.current) {
+      if (kept.has(url)) continue;
+      window.URL.revokeObjectURL(url);
+      previews.current.delete(url);
+    }
+  };
+  useEffect(() => {
+    const files = [...(sent ?? []), ...[...session.allHeld.values()].flatMap((held) => held.outgoing.files ?? [])];
+    const kept = new Set(files.flatMap((file) => (file.preview ? [file.preview] : [])));
+    release(kept);
+    for (const url of kept) previews.current.add(url);
+  }, [sent, session.allHeld]);
+  useEffect(() => () => release(new Set()), []);
 
-  const markdown = () => transcriptMarkdown(entries, { user: say("chatYou"), assistant: say("chatAssistant") }, node.basePath);
+  const markdown = () =>
+    transcriptMarkdown(
+      entries,
+      {
+        user: say("chatYou"),
+        assistant: say("chatAssistant"),
+        notification: (told: TaskNotification) => say(TASK_NOTIFICATION_TEXTS[told.state], { name: told.name }),
+      },
+      node.basePath,
+    );
 
   const exportTranscript = () => {
     try {
@@ -418,6 +450,9 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
               const at = index - firstEntry;
               const message = messages[at];
               const entry = message[0];
+              const told = entryNotifications(entry);
+              if (told.length > 0) return <TaskNotifications key={entry.id} told={told} {...placed} />;
+              const previous = messages[at - 1]?.at(-1);
               return (
                 <MessageView
                   key={entry.id}
@@ -425,10 +460,11 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
                   offer={node.spec.attachments}
                   message={message}
                   results={results}
-                  previous={messages[at - 1]?.at(-1)}
+                  previous={previous}
+                  asked={previous && entryNotifications(previous).length > 0 ? entries.find((each) => each.role === "user" && each.turn === entry.turn) : undefined}
                   branching={branching}
-                  busy={running}
-                  placement={{ ...placed, position: at + 1, total }}
+                  busy={running || session.held !== undefined}
+                  placement={{ ...placed, position: positions.get(entry.id) as number, total }}
                   editing={editing.has(entry.id)}
                   setEditing={(open) => edit(entry.id, open)}
                   onResend={resend}
@@ -440,7 +476,7 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
             {live && (
               <>
                 {live.user && (
-                  <article data-telo-part="chat-message" data-role="user" tabIndex={-1} aria-posinset={messages.length + 1} aria-setsize={total}>
+                  <article data-telo-part="chat-message" data-role="user" tabIndex={-1} aria-posinset={said.length + 1} aria-setsize={total}>
                     <span data-telo-part="chat-message-label">{say("chatYou")}</span>
                     <div data-telo-part="chat-message-body">
                       <BlockList blocks={[{ kind: "text", text: live.user.text } satisfies Block]} streaming={false} onDecide={session.decide} />
@@ -457,25 +493,45 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
                     </div>
                   </article>
                 )}
-                {(live.blocks.length > 0 || phase !== "idle") && (
-                  <article
-                    data-telo-part="chat-message"
-                    data-role="assistant"
-                    tabIndex={-1}
-                    aria-busy={phase !== "idle" && !waiting}
-                    aria-posinset={messages.length + liveCount}
-                    aria-setsize={total}
-                  >
-                    <span data-telo-part="chat-message-label">{say("chatAssistant")}</span>
-                    <div data-telo-part="chat-message-body">
-                      <BlockList blocks={live.blocks} streaming={phase !== "idle"} onDecide={session.decide} />
-                      {live.blocks.length === 0 && <span data-telo-part="chat-pending">{say("chatThinking")}</span>}
-                    </div>
-                    {live.usage && <UsageLine usage={live.usage} />}
-                  </article>
-                )}
+                {segments.map((segment) => {
+                  if ("told" in segment) return <TaskNotifications key={segment.offset} told={segment.told} />;
+                  const at = replies.indexOf(segment);
+                  const latest = at === replies.length - 1;
+                  const streaming = latest && phase !== "idle";
+                  return (
+                    <article
+                      key={segment.offset}
+                      data-telo-part="chat-message"
+                      data-role="assistant"
+                      tabIndex={-1}
+                      aria-busy={streaming && !waiting}
+                      aria-posinset={said.length + (live.user ? 1 : 0) + at + 1}
+                      aria-setsize={total}
+                    >
+                      <span data-telo-part="chat-message-label">{say("chatAssistant")}</span>
+                      <div data-telo-part="chat-message-body">
+                        <BlockList blocks={segment.blocks} offset={segment.offset} streaming={streaming} onDecide={session.decide} />
+                        {segment.blocks.length === 0 && <span data-telo-part="chat-pending">{say("chatThinking")}</span>}
+                      </div>
+                      {latest && live.usage && <UsageLine usage={live.usage} />}
+                    </article>
+                  );
+                })}
                 {live.error && <ErrorNode error={{ type: "error", code: live.error.code, message: live.error.detail }} />}
               </>
+            )}
+            {session.held && !session.sending && (
+              <article data-telo-part="chat-message" data-role="user" tabIndex={-1} aria-posinset={said.length + liveCount + 1} aria-setsize={total === -1 ? -1 : total + 1}>
+                <span data-telo-part="chat-message-label">{say("chatYou")}</span>
+                <div data-telo-part="chat-message-body">
+                  <BlockList blocks={[{ kind: "text", text: session.held.outgoing.message } satisfies Block]} streaming={false} onDecide={session.decide} />
+                  {(session.held.outgoing.files ?? []).map((file, index) => (
+                    <span key={index} data-telo-part="chat-attachment">
+                      {file.name}
+                    </span>
+                  ))}
+                </div>
+              </article>
             )}
             {phase === "reconnecting" && (
               <p data-telo-part="chat-reconnecting" role="status">
@@ -494,7 +550,7 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
               <p data-telo-part="chat-turn-note">
                 {say(noteKey)}
                 {note === "limit" && phase === "idle" && (
-                  <button data-telo-part="chat-continue" data-size={step} type="button" onClick={() => send(say("chatContinue"), [], [])}>
+                  <button data-telo-part="chat-continue" data-size={step} type="button" disabled={running || session.held !== undefined} onClick={() => send(say("chatContinue"), [], [])}>
                     {say("chatContinue")}
                   </button>
                 )}
@@ -512,6 +568,7 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
           <div data-telo-part="chat-announcer" role="status" aria-live="polite">
             {announcement}
           </div>
+          <RunningTasks tasks={session.running} stopping={session.stopping} onStop={(task) => void session.stopTask(task)} />
           <Composer
             api={api}
             drafts={drafts}
@@ -519,7 +576,7 @@ export function ChatNode({ node, embedded = false }: { node: ChatNodeSpec; embed
             spec={node.spec}
             placeholder={node.placeholder}
             starters={node.starters}
-            running={running || waiting || session.unavailable}
+            running={running || waiting || session.unavailable || session.held !== undefined}
             canStop={canCancel && running}
             empty={empty}
             actions={node.composer.actions}

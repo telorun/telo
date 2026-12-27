@@ -1,0 +1,146 @@
+# What the background-task tests share: reading a turn to its end, releasing a
+# tool held at the gate, and waiting for what only the store shows. `chat` is any
+# conversation over the store and journal the test's own chats use.
+kind: Telo.Library
+metadata: { name: TaskBench }
+imports:
+  AiChat: ../../..
+  Rendezvous: ../../../../rendezvous
+  Stream: ../../../../stream
+  Timer: ../../../../timer
+resources: { chat: { kind: AiChat.Conversation }, gate: { kind: Rendezvous.Point } }
+exports: { resources: [finished, release, quiet, followed, turnAfter, ended, branch] }
+---
+kind: AiChat.ReadConversation
+metadata: { name: read }
+conversation: !ref chat
+---
+# The events of one turn, read to its end.
+kind: Telo.Sequence
+metadata: { name: finished }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [turn], properties: { turn: { type: string } } }
+steps:
+  - name: events
+    invoke: { kind: AiChat.TurnEvents, conversation: !ref chat }
+    inputs: { turn: !cel "inputs.turn" }
+  - name: collected
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.events.result.output" }
+outputs:
+  events: !cel "steps.collected.result.items.map(f, f.event)"
+  text: !cel "steps.collected.result.items.filter(f, f.event.type == 'text-delta').map(f, f.event.text).join('')"
+---
+# Lets the call waiting under `key`, or the next to wait there, return `payload`.
+kind: Rendezvous.Deliver
+metadata: { name: release }
+point: !ref gate
+---
+# The summary once no turn runs and no task is listed: whoever ran a task has
+# then decided whether it starts a turn, and a turn it started has ended.
+kind: Telo.Sequence
+metadata: { name: quiet }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [conversation], properties: { conversation: { type: string } } }
+steps:
+  - name: summary
+    invoke: !ref read
+    inputs: { id: !cel "inputs.conversation" }
+  - name: untilQuiet
+    while: !cel "steps.summary.result.running || size(steps.summary.result.tasks) > 0"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - name: summary
+        invoke: !ref read
+        inputs: { id: !cel "inputs.conversation" }
+outputs:
+  turn: !cel "steps.summary.result.turn"
+---
+# From a task's end to the end of the turn it starts after `since`: `unseen`
+# counts the reads that showed neither the task, a running turn nor a new one.
+kind: Telo.Sequence
+metadata: { name: followed }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [conversation, since], properties: { conversation: { type: string }, since: { type: string } } }
+steps:
+  - { name: unseen, value: 0 }
+  - name: summary
+    invoke: !ref read
+    inputs: { id: !cel "inputs.conversation" }
+  - name: untilFollowed
+    while: !cel "steps.summary.result.turn == inputs.since || steps.summary.result.running || size(steps.summary.result.tasks) > 0"
+    do:
+      - name: unseen
+        value: !cel "steps.unseen.result + (steps.summary.result.turn == inputs.since && !steps.summary.result.running && size(steps.summary.result.tasks) == 0 ? 1 : 0)"
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 2ms } }
+      - name: summary
+        invoke: !ref read
+        inputs: { id: !cel "inputs.conversation" }
+outputs:
+  turn: !cel "steps.summary.result.turn"
+  unseen: !cel "steps.unseen.result"
+---
+# The turn after `since`, once it has ended, whatever tasks still run.
+kind: Telo.Sequence
+metadata: { name: turnAfter }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [conversation, since], properties: { conversation: { type: string }, since: { type: string } } }
+steps:
+  - &summary
+    name: summary
+    invoke: !ref read
+    inputs: { id: !cel "inputs.conversation" }
+  - name: untilEnded
+    while: !cel "steps.summary.result.turn == inputs.since || steps.summary.result.running"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - *summary
+outputs:
+  turn: !cel "steps.summary.result.turn"
+---
+# Once `count` tasks of a branch are settled, whoever waits for a turn
+# since; `tasks` are those its calls started.
+kind: Telo.Sequence
+metadata: { name: ended }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [conversation, count], properties: { conversation: { type: string }, count: { type: integer }, through: { type: string } } }
+steps:
+  - &entries
+    name: entries
+    invoke: { kind: AiChat.ConversationEntries, conversation: !ref chat }
+    inputs: !cel "{'id': inputs.conversation, 'limit': 100, ?'through': inputs.?through}"
+  - &tasks
+    name: tasks
+    value: !cel "flatten(reverse(steps.entries.result.rows).map(r, has(r.toolCalls) ? r.toolCalls.filter(c, has(c.task)).map(c, c.task) : []))"
+  - name: untilEnded
+    while: !cel "steps.tasks.result.filter(t, t.state != 'running').size() < inputs.count"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - *entries
+      - *tasks
+outputs:
+  tasks: !cel "steps.tasks.result"
+---
+# A branch root first, the latest unless `through` names an entry.
+kind: Telo.Sequence
+metadata: { name: branch }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [conversation], properties: { conversation: { type: string }, through: { type: string } } }
+steps:
+  - name: entries
+    invoke: { kind: AiChat.ConversationEntries, conversation: !ref chat }
+    inputs: !cel "{'id': inputs.conversation, 'limit': 100, ?'through': inputs.?through}"
+outputs:
+  rows: !cel "reverse(steps.entries.result.rows)"
+  # One word per entry: what each holds, in order.
+  shape: !cel >-
+    reverse(steps.entries.result.rows).map(r, has(r.toolCalls) ? 'calls' : has(r.toolResults) ? 'result'
+      : size(r.parts) > 0 && r.parts[0].type == 'task-notification' ? 'told ' + string(size(r.parts)) : r.role)
+  turns: !cel "distinct(reverse(steps.entries.result.rows).map(r, r.turn))"
+  told: !cel "flatten(reverse(steps.entries.result.rows).map(r, r.parts.filter(p, p.type == 'task-notification').map(p, p.toolCallId)))"

@@ -26,6 +26,7 @@ Model access for Telo — defines the `Ai.Model` and `Ai.ImageModel` abstracts e
 | `Ai.TextStream` | Streaming counterpart over any `Ai.ModelStream`; returns `{ output: Stream<StreamPart> }`. |
 | `Ai.Agent` | Tool-use loop over any `Ai.Model` — calls tools, replays results, loops to a final answer; typed caller context for its tools, tool calls that wait for approval, the messages to persist, and a step budget that can end in a concluding answer. |
 | `Ai.AgentStream` | The same loop, streaming its parts as it goes — each model call's usage, every tool call under a stable id, each tool's result beside what the model was told, every appended message as a record, approval decisions and requests, and provider state. |
+| `Ai.RunTask` | Runs a background task an agent handed to the module holding its tasks, and answers the same task ended. |
 | `Ai.ToolProvider` | Abstract contract every agent tool source implements (`listTools` + `callTool`, optionally `toolRequiresApproval`). |
 | `Ai.Tools` | Built-in `Ai.ToolProvider`: a static list of tools, each wrapping any `Telo.Operation`, with a declared type for the caller context their mappings read and a per-tool approval gate. |
 | `Ai.ImageModel` | Abstract contract every image provider implements (`invoke`, declared in the manifest). |
@@ -79,6 +80,7 @@ The model and its client are the only provider-specific documents. Providers in 
 - [`Ai.TextStream`](docs/ai-text-stream.md) — streaming consumer.
 - [`Ai.Agent`](docs/ai-agent.md) — tool-use loop.
 - [`Ai.AgentStream`](docs/ai-agent-stream.md) — the streaming loop: its parts, tool results and spans.
+- [Background tasks](docs/background-tasks.md) — tools the model starts and goes on without, and the seam for a module that keeps them past the run.
 - [`Ai.ToolProvider` / `Ai.Tools`](docs/ai-tool-provider.md) — the tool contract and the static-list provider.
 - [`Ai.ImageModel`](docs/ai-image-model.md) — image provider contract and implementation walkthrough.
 - [`Ai.Image`](docs/ai-image.md) — buffered generation and editing, intents, refusals.
@@ -115,7 +117,7 @@ type StreamPart =
 
 A streaming model names its own tool calls: every `tool-call-delta` carries the id of the `tool-call` that completes it, none is emitted before that id is known, and an id the endpoint never gives is minted unique (`call_<uuid>`). See [Tool calls in a stream](./docs/ai-model.md#tool-calls-in-a-stream-and-who-names-them).
 
-`Ai.Text` and `Ai.Agent` hold an `Ai.Model`; `Ai.TextStream` and `Ai.AgentStream` hold an `Ai.ModelStream`, whose `invoke()` returns `{ output: Stream<StreamPart> }`. `Ai.AgentStream`'s own output is a `Stream` of `Ai.AgentStreamPart` — the model's parts plus `step-finish` per model call, `tool-result` per tool, `message` per message appended to the conversation, and the approval parts — exported as a `Telo.JsonSchema` so a consumer types what it reads (`items: !ref Ai.AgentStreamPart`); see [`Ai.AgentStream`](./docs/ai-agent-stream.md). Both entry points are bound and contract-checked by the kernel, so a consumer validates nothing by hand.
+`Ai.Text` and `Ai.Agent` hold an `Ai.Model`; `Ai.TextStream` and `Ai.AgentStream` hold an `Ai.ModelStream`, whose `invoke()` returns `{ output: Stream<StreamPart> }`. `Ai.AgentStream`'s own output is a `Stream` of `Ai.AgentStreamPart` — the model's parts plus `step-finish` per model call, `tool-result` per tool, `message` per message appended to the conversation, the approval parts, and the background task parts — exported as a `Telo.JsonSchema` so a consumer types what it reads (`items: !ref Ai.AgentStreamPart`); see [`Ai.AgentStream`](./docs/ai-agent-stream.md). Both entry points are bound and contract-checked by the kernel, so a consumer validates nothing by hand.
 
 `Ai.Buffered` adapts the second to the first: give it an `Ai.ModelStream` and it drives the stream, collects the parts and folds them into one completed answer. That is what makes a provider which only streams usable by `Ai.Text` and `Ai.Agent`. It publishes the wrapped model's `accepts`. Use a provider's own buffered kind where it has one — collecting a stream to hand back a single answer pays a stream's latency for a buffer's result.
 
@@ -216,6 +218,8 @@ Tool use / function calling is provided by [`Ai.Agent`](docs/ai-agent.md): it ad
 **Text tools.** A model can write a file or an edit as a fenced block in its reply — raw text, nothing escaped — instead of a JSON argument. `textTools` on either agent names the fence tags an entry collects and the tool it calls; every block of those tags in one reply is gathered into **one** call, its `arguments` mapped from `blocks` (`{ tag, attributes, body }` each) by CEL, run after the reply's JSON calls, one at a time, through the same approval, tracing, cancellation, `onToolError` and result bound, and answered in the follow-up as a `kind: text-tool-result` text part. A reply that ends inside a listed block runs none of its blocks and tells the model so. A text call's `block_` id is a content address, so an interrupted run resumes from its recorded messages exactly as a JSON call's does. `telo check` refuses a tool no static provider declares, an argument a static tool's `parameters` refuse, a required parameter left unmapped and a tag two entries list; the agent refuses those again, over its tool's advertised schema, when it first lists its tools. See [Text tools](docs/ai-agent.md#text-tools).
 
 **Parallel tools.** The tool calls of one model response run side by side, up to `maxParallelTools` on either agent (default `4`). The streaming agent reports each result as it completes; the model is always given them in the order it asked. An agent whose tools depend on each other's side effects within one response sets `maxParallelTools: 1`. Under `onToolError: throw` the first failure cancels the calls still running. See [Tools run side by side](docs/ai-agent.md#tools-run-side-by-side).
+
+**Background tasks.** `toolProviders[].background: { include?, exclude? }` on either agent lets the model start a slow tool with `run_in_background`, go on, and be told when it ends; `cancel_task` stops one and `maxBackgroundTasks` bounds how many run at once. A run waits for its tasks before it ends. See [Background tasks](docs/background-tasks.md).
 
 **Streamed tool arguments.** A streaming model reports a tool call's arguments as they are written, as `tool-call-delta` parts under the call's id, ahead of the whole `tool-call`; `Ai.AgentStream` forwards them. They are advisory. See [Tool-call argument deltas](docs/ai-agent-stream.md#tool-call-argument-deltas).
 

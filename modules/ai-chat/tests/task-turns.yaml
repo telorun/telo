@@ -1,0 +1,295 @@
+kind: Telo.Application
+metadata:
+  name: AiChatTaskTurns
+  version: 1.0.0
+  description: |
+    A background task ends after its turn and the server starts a turn that tells
+    of it, or it is told in the turn running meanwhile; several tasks waiting
+    behind one turn start exactly one, and at every moment in between the summary
+    shows a task, a running turn or a new one.
+imports:
+  Chat: ../
+  Bench: { source: ./__fixtures__/task-bench, resources: { chat: !ref reader, gate: !ref gate } }
+  Ai: ../../ai
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../ai-conversation-sql
+  RecordStream: ../../record-stream
+  RecordStreamSql: ../../record-stream-sql
+  Rendezvous: ../../rendezvous
+  BlobFs: ../../blob-fs
+  MediaType: ../../media-type
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Timer: ../../timer
+  Assert: ../../assert
+variables:
+  scratchDir:
+    env: AI_CHAT_TASK_TURNS_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/ai-chat-tests
+targets:
+  - !ref aTaskOutlivesItsTurn
+  - !ref toldInARunningTurn
+  - !ref severalStartOneTurn
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: RecordStream.Journal
+metadata: { name: journal }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
+markerRetention: 1h
+---
+kind: BlobFs.Store
+metadata: { name: blobs }
+root: !cel "variables.scratchDir.joinPath('scratch-task-turns')"
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: gate }
+payloadType: { kind: Telo.JsonSchema, schema: { type: string } }
+---
+kind: Chat.Conversation
+metadata: { name: reader }
+agent: { kind: Ai.AgentStream, model: { kind: AiEcho.EchoModelStream, accepts: [] } }
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+# `recorded` also answers how many running tasks of its own the store held when it started.
+kind: Ai.Tools
+metadata: { name: tools }
+tools:
+  - name: hold
+    tool: { kind: Rendezvous.Await, point: !ref gate, timeout: 60s }
+    parameters: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+  - name: recorded
+    tool:
+      kind: Telo.Sequence
+      steps:
+        - name: rows
+          invoke: { kind: Sql.Query, connection: !ref db }
+          inputs: { sql: !sql "SELECT count(*) AS n FROM ai_conversation_tasks WHERE name = 'recorded' AND state = 'running'" }
+        - { name: held, invoke: { kind: Rendezvous.Await, point: !ref gate, timeout: 60s }, inputs: { key: idle } }
+      outputs: { rows: !cel "steps.rows.result.rows[0].n", report: !cel "steps.held.result" }
+    parameters: { type: object, additionalProperties: false, properties: {} }
+  - name: tick
+    tool: { kind: Telo.Sequence, steps: [{ name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 200ms } }] }
+    parameters: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Chat.Conversation
+metadata: { name: chat }
+agent:
+  kind: Ai.AgentStream
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: []
+    replies:
+      - { text: "", toolCalls: [{ id: call_1, name: recorded, arguments: { run_in_background: true } }] }
+      - { text: on it }
+  toolProviders: [{ provider: !ref tools, background: { include: [recorded] } }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Telo.Sequence
+metadata: { name: aTaskOutlivesItsTurn }
+steps:
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref chat }
+    inputs: { message: go, attachments: [] }
+  - name: first
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - name: meanwhile
+    invoke: { kind: Chat.ReadConversation, conversation: !ref chat }
+    inputs: { id: !cel "steps.asked.result.conversation" }
+  - name: release
+    invoke: !ref Bench.release
+    inputs: { key: idle, payload: "1885" }
+  - name: after
+    invoke: !ref Bench.followed
+    inputs: { conversation: !cel "steps.asked.result.conversation", since: !cel "steps.asked.result.turn" }
+  - name: second
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.after.result.turn" }
+  - name: branch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - { name: call, value: !cel "steps.branch.result.rows.filter(r, has(r.toolCalls))[0].toolCalls[0]" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        started: !cel "steps.first.result.events.filter(e, e.type == 'task' && e.task.state == 'running').map(e, [e.task.toolCallId, e.task.name, e.task.endedAt == null ? 'open' : 'over'])"
+        listed: !cel "steps.meanwhile.result.tasks.map(t, [t.state, has(t.result) ? 'result' : 'none'])"
+        unseen: !cel "steps.after.result.unseen"
+        # The server's turn opens with the notification and answers it.
+        events: !cel "steps.second.result.events.filter(e, e.type == 'task').map(e, [e.task.toolCallId, e.task.state, has(e.task.result) ? 'result' : 'none'])"
+        answered: !cel "steps.second.result.text.contains('state=\"completed\"') && steps.second.result.text.contains('1885')"
+        ended: !cel "steps.second.result.events.filter(e, e.type == 'turn-end').map(e, e.reason)"
+        notification: !cel "steps.branch.result.rows.filter(r, r.turn == steps.after.result.turn).map(r, [r.role, string(size(r.parts))])"
+        part: !cel "steps.branch.result.rows.filter(r, r.turn == steps.after.result.turn)[0].parts[0]"
+        call: !cel "{'id': steps.call.result.id, 'task': steps.call.result.task.state, 'result': steps.call.result.task.result, 'argument': steps.call.result.arguments.run_in_background}"
+      expected:
+        started: [[call_1, recorded, open]]
+        listed: [[running, none]]
+        unseen: 0
+        events: [[call_1, completed, none]]
+        answered: true
+        ended: [stop]
+        notification: [[assistant, "1"], [assistant, "1"]]
+        part: { type: task-notification, taskId: !cel "steps.call.result.task.id", toolCallId: call_1, name: recorded, state: completed }
+        call: { id: call_1, task: completed, result: '{"rows":1,"report":"1885"}', argument: true }
+---
+# Its later replies are given by `waiting`: `tick` calls until it is told of a
+# task (`ticks`), or one reply held at the gate.
+kind: Telo.Definition
+metadata: { name: WaitingModel }
+extends: Ai.ModelStream
+schema:
+  type: object
+  additionalProperties: false
+  required: [replies, waiting]
+  properties:
+    replies: { type: array, items: { type: object, additionalProperties: true } }
+    waiting: { enum: [ticks, held] }
+resources:
+  - { kind: AiEcho.EchoModelStream, metadata: { name: script }, accepts: [], replies: !cel "self.replies" }
+  - { kind: AiEcho.EchoModelStream, metadata: { name: ticking }, accepts: [], emitToolCall: { name: tick }, toolCallEveryTurn: true }
+  - { kind: Rendezvous.Await, metadata: { name: heldReply }, point: !ref gate, timeout: 60s }
+  - kind: Telo.Sequence
+    metadata: { name: call }
+    steps:
+      - name: later
+        value: !cel "inputs.messages.filter(m, m.role == 'assistant').size() >= size(self.replies)"
+      - name: told
+        value: !cel "inputs.messages.exists(m, m.role == 'user' && type(m.content) == list && m.content.exists(p, has(p.kind)))"
+      - name: held
+        if: !cel "steps.later.result && self.waiting == 'held' && !steps.told.result"
+        then: [{ name: gate, invoke: !ref heldReply, inputs: { key: reply } }]
+      - name: answer
+        if: !cel "steps.later.result && self.waiting == 'ticks' && !steps.told.result"
+        then: [{ name: reply, invoke: !ref ticking, inputs: !cel "inputs" }]
+        else: [{ name: reply, invoke: !ref script, inputs: !cel "inputs" }]
+    outputs: { output: !cel "steps.reply.result.output" }
+invoke: !ref call
+---
+kind: Chat.Conversation
+metadata: { name: busyChat }
+agent:
+  kind: Ai.AgentStream
+  maxSteps: 200
+  model:
+    kind: AiChatTaskTurns.WaitingModel
+    waiting: ticks
+    replies:
+      - { text: "", toolCalls: [{ id: call_1, name: hold, arguments: { key: busy, run_in_background: true } }] }
+      - { text: on it }
+  toolProviders: [{ provider: !ref tools, background: { include: [hold] } }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+# The second turn's model keeps calling a tool until it is told.
+kind: Telo.Sequence
+metadata: { name: toldInARunningTurn }
+steps:
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref busyChat }
+    inputs: { message: go, attachments: [] }
+  - name: first
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - name: again
+    invoke: { kind: Chat.StartTurn, conversation: !ref busyChat }
+    inputs: { conversation: !cel "steps.asked.result.conversation", message: and meanwhile, attachments: [] }
+  - name: release
+    invoke: !ref Bench.release
+    inputs: { key: busy, payload: written }
+  - name: second
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.again.result.turn" }
+  - name: after
+    invoke: !ref Bench.quiet
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        told: !cel "steps.second.result.events.filter(e, e.type == 'task').map(e, e.task.state)"
+        ended: !cel "steps.second.result.events.filter(e, e.type == 'turn-end').map(e, e.reason)"
+        noTurnOfItsOwn: !cel "steps.after.result.turn == steps.again.result.turn"
+      expected: { told: [completed], ended: [stop], noTurnOfItsOwn: true }
+---
+kind: Chat.Conversation
+metadata: { name: heldChat }
+agent:
+  kind: Ai.AgentStream
+  model:
+    kind: AiChatTaskTurns.WaitingModel
+    waiting: held
+    replies:
+      - text: ""
+        toolCalls:
+          - { id: call_1, name: hold, arguments: { key: one, run_in_background: true } }
+          - { id: call_2, name: hold, arguments: { key: two, run_in_background: true } }
+      - { text: on it }
+  toolProviders: [{ provider: !ref tools, background: { include: [hold] } }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+# Two tasks end while the second turn writes its last reply. Cancelling one that
+# has ended changes nothing: the turn it waits for still starts, once for both.
+kind: Telo.Sequence
+metadata: { name: severalStartOneTurn }
+steps:
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref heldChat }
+    inputs: { message: go, attachments: [] }
+  - name: first
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - name: again
+    invoke: { kind: Chat.StartTurn, conversation: !ref heldChat }
+    inputs: { conversation: !cel "steps.asked.result.conversation", message: and meanwhile, attachments: [] }
+  - { name: one, invoke: !ref Bench.release, inputs: { key: one, payload: first } }
+  - { name: two, invoke: !ref Bench.release, inputs: { key: two, payload: second } }
+  - name: bothEnded
+    invoke: !ref Bench.ended
+    inputs: { conversation: !cel "steps.asked.result.conversation", count: 2 }
+  - name: cancelled
+    invoke: { kind: Chat.CancelTask, conversation: !ref heldChat }
+    inputs: { conversation: !cel "steps.asked.result.conversation", id: !cel "steps.bothEnded.result.tasks[0].id" }
+  - { name: reply, invoke: !ref Bench.release, inputs: { key: reply, payload: now } }
+  - name: after
+    invoke: !ref Bench.followed
+    inputs: { conversation: !cel "steps.asked.result.conversation", since: !cel "steps.again.result.turn" }
+  - name: branch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        cancelled: !cel "steps.cancelled.result.outcome"
+        unseen: !cel "steps.after.result.unseen"
+        shape: !cel "steps.branch.result.shape"
+        turns: !cel "size(steps.branch.result.turns)"
+        told: !cel "sort(steps.branch.result.told)"
+      expected:
+        cancelled: ended
+        unseen: 0
+        shape: [user, calls, result, result, assistant, user, assistant, told 2, assistant]
+        turns: 3
+        told: [call_1, call_2]

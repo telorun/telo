@@ -261,6 +261,14 @@ receive the messages of every served language.
 | `chatToolFailed` | Failed |
 | `chatToolArguments` | Arguments |
 | `chatToolResult` | Result |
+| `chatTaskRunning` | Running in the background |
+| `chatTaskCompleted` | Completed |
+| `chatTaskFailed` | Failed |
+| `chatTaskCancelled` | Cancelled |
+| `chatTaskStop` | Stop |
+| `chatTaskNotificationCompleted` | {$name} finished |
+| `chatTaskNotificationFailed` | {$name} failed |
+| `chatTaskNotificationCancelled` | {$name} was cancelled |
 | `chatApprovalRequest` | Approval needed to run {$name} |
 | `chatApprove` | Approve |
 | `chatReject` | Reject |

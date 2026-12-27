@@ -6,6 +6,7 @@ export interface SqlNames {
   readonly entries: string;
   readonly approvals: string;
   readonly attachments: string;
+  readonly tasks: string;
   /** Unquoted names of the indexes, for DDL. */
   readonly entriesSequenceIndex: string;
   readonly entriesBranchIndex: string;
@@ -14,6 +15,9 @@ export interface SqlNames {
   readonly conversationsUpdatedIndex: string;
   readonly attachmentsHolderIndex: string;
   readonly attachmentsReleasedIndex: string;
+  readonly tasksIdIndex: string;
+  readonly tasksCallIndex: string;
+  readonly tasksUntoldIndex: string;
 }
 
 /** A table prefix reaches SQL as part of an identifier, so it is held to a plain identifier. */
@@ -34,6 +38,7 @@ export function namesOf(prefix: string, quote: (name: string) => string): SqlNam
     entries: `${prefix}entries`,
     approvals: `${prefix}approvals`,
     attachments: `${prefix}attachments`,
+    tasks: `${prefix}tasks`,
   };
   return {
     schema: quote(raw.schema),
@@ -41,6 +46,7 @@ export function namesOf(prefix: string, quote: (name: string) => string): SqlNam
     entries: quote(raw.entries),
     approvals: quote(raw.approvals),
     attachments: quote(raw.attachments),
+    tasks: quote(raw.tasks),
     entriesSequenceIndex: quote(`${prefix}entries_sequence`),
     entriesBranchIndex: quote(`${prefix}entries_branch`),
     approvalsCallIndex: quote(`${prefix}approvals_call`),
@@ -48,6 +54,9 @@ export function namesOf(prefix: string, quote: (name: string) => string): SqlNam
     conversationsUpdatedIndex: quote(`${prefix}conversations_updated`),
     attachmentsHolderIndex: quote(`${prefix}attachments_holder`),
     attachmentsReleasedIndex: quote(`${prefix}attachments_released`),
+    tasksIdIndex: quote(`${prefix}tasks_public_id`),
+    tasksCallIndex: quote(`${prefix}tasks_call`),
+    tasksUntoldIndex: quote(`${prefix}tasks_untold`),
     raw,
   };
 }

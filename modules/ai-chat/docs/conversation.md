@@ -15,6 +15,7 @@ publishes the endpoint's `Conversation.Spec` — as `provide()` and as its readi
 | `blobs` | The `Blob.Store` uploaded files, and media a model or tool produces, are kept in. |
 | `detector` | The `MediaType.Detector` an upload's type is read with. |
 | `attachments` | `{ maxBytes, maxPerMessage, pendingRetention }` — defaults `10485760`, `4` and `24h`. |
+| `tasks` | `{ maxUnattendedTurns, timeout }`: bounds on the agent's [background tasks](#background-tasks) — defaults `10` and `1h`. |
 | `titles` | Optional `{ model }`: an `Ai.Model` that [names untitled conversations](#titles). |
 
 The conversation itself dispatches nothing: every operation kind reaches its store,
@@ -49,6 +50,33 @@ titles:
     request: !ref anthropicRequest
 ```
 
+## Background tasks
+
+Which tools may run in the background is the agent's own `toolProviders[].background`;
+how many at once is its `maxBackgroundTasks`, counted per branch. The conversation sets
+what a task may cost once its turn is over:
+
+- `maxUnattendedTurns` — how many turns the server may start in a row to answer tasks
+  that ended. A person's message or approval decision starts the count again. `0` never
+  starts one: a result is told in the next turn a person starts.
+- `timeout` — how long one task may run, more than `0s` and at most `24h`. Past it the
+  task is `failed`, its tool cancelled and its place free, whether or not the tool stops.
+
+```yaml
+kind: Chat.Conversation
+metadata: { name: conversation }
+tasks: { maxUnattendedTurns: 3, timeout: 30m }
+agent:
+  kind: Ai.AgentStream
+  model: !ref model
+  toolProviders:
+    - provider: !ref reports
+      background: { include: [write_report] }
+# store, journal, blobs and detector as in any conversation
+```
+
+How a task runs, ends and is told: [Turns](turns.md#background-tasks).
+
 ## What it offers
 
 - `attachments` is absent when the agent's model accepts nothing beside text
@@ -67,7 +95,8 @@ images up to 5242880 bytes, PDFs up to 10485760, four per message.
 
 - `writerTimeout` is the only liveness setting: a turn whose writer stops
   heartbeating for that long is reported failed (`ERR_JOURNAL_WRITER_LOST`), and the
-  conversation takes a new turn.
+  conversation takes a new turn. It is as well how soon a background task whose replica
+  died is found to have failed.
 - `retention` is how long a finished turn's events can be replayed, and how long an
   idempotency key is remembered — applied only while the application runs
   `RecordStream.JournalExpiry` over the journal on a schedule; without one nothing

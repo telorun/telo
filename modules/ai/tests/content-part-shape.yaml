@@ -37,6 +37,11 @@ expect:
     # so the finding is the part's `type`, not the content's.
     - code: CONTRACT_INPUTS_MISMATCH
       message: "steps[7].inputs.messages[0].content[0].type' do not satisfy echo's declared inputType: /messages/0/content/0/type must be equal to constant"
+    # A notification names its task, and only a notification does.
+    - code: CONTRACT_INPUTS_MISMATCH
+      message: "steps[8].inputs.messages[0].content[0]' do not satisfy echo's declared inputType: /messages/0/content/0 is missing required property 'taskId'"
+    - code: CONTRACT_INPUTS_MISMATCH
+      message: "steps[9].inputs.messages[0].content[0]' do not satisfy echo's declared inputType: /messages/0/content/0 is missing required property 'kind'"
 ---
 kind: AiEcho.EchoModel
 metadata: { name: echo }

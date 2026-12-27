@@ -1,0 +1,144 @@
+kind: Telo.Application
+metadata:
+  name: AiChatTaskTrace
+  version: 1.0.0
+  description: |
+    A background task is traced on its own: its tool's span is marked as a
+    background one, stands in another trace than the turn that started it, and ends
+    when the task does rather than with the turn.
+
+logging:
+  level: info
+  sinks: [{ kind: Telo.FileSink, destination: /tmp/telo-ai-chat-task-trace.jsonl, flush_interval: 20ms }]
+tracing: { sinks: [{ kind: Telo.LogTraceSink }] }
+imports:
+  Chat: ../
+  Bench: { source: ./__fixtures__/task-bench, resources: { chat: !ref reader, gate: !ref gate } }
+  Ai: ../../ai
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../ai-conversation-sql
+  RecordStream: ../../record-stream
+  RecordStreamSql: ../../record-stream-sql
+  Rendezvous: ../../rendezvous
+  BlobFs: ../../blob-fs
+  MediaType: ../../media-type
+  SQLite: ../../sqlite
+  Fs: ../../fs
+  Timer: ../../timer
+  Assert: ../../assert
+variables:
+  scratchDir:
+    env: AI_CHAT_TASK_TRACE_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/ai-chat-tests
+targets:
+  - !ref traced
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: RecordStream.Journal
+metadata: { name: journal }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
+markerRetention: 1h
+---
+kind: BlobFs.Store
+metadata: { name: blobs }
+root: !cel "variables.scratchDir.joinPath('scratch-task-trace')"
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: gate }
+payloadType: { kind: Telo.JsonSchema, schema: { type: string } }
+---
+kind: Chat.Conversation
+metadata: { name: reader }
+agent: { kind: Ai.AgentStream, model: { kind: AiEcho.EchoModelStream, accepts: [] } }
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Ai.Tools
+metadata: { name: tools }
+tools:
+  - name: hold
+    tool: { kind: Rendezvous.Await, point: !ref gate, timeout: 60s }
+    parameters: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+---
+kind: Chat.Conversation
+metadata: { name: traceChat }
+agent:
+  kind: Ai.AgentStream
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: []
+    replies:
+      - text: ""
+        toolCalls:
+          - { id: call_1, name: hold, arguments: { key: background, run_in_background: true } }
+          - { id: call_2, name: hold, arguments: { key: foreground } }
+      - { text: on it }
+  toolProviders: [{ provider: !ref tools, background: {} }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+# The `execute_tool` spans ended so far, once there are `count`, each with the
+# call it is of, whether it is marked and whether it is in the first one's trace.
+kind: Telo.Sequence
+metadata: { name: toolSpans }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [count], properties: { count: { type: integer } } }
+steps:
+  - { name: spans, value: [] }
+  - name: untilWritten
+    while: !cel "steps.spans.result.size() < inputs.count"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - name: log
+        invoke: { kind: Fs.File }
+        inputs: { path: /tmp/telo-ai-chat-task-trace.jsonl }
+      - name: spans
+        value: !cel >-
+          steps.log.result.content.split('\n').filter(l, l.endsWith('}') && l.contains('execute_tool')).map(l, parseJson(l))
+outputs:
+  spans: !cel "steps.spans.result.map(s, [s.attributes['gen_ai.tool.call.id'], 'ai.tool.background' in s.attributes, s.trace_id == steps.spans.result[0].trace_id])"
+---
+kind: Telo.Sequence
+metadata: { name: traced }
+steps:
+  # The sink appends, so an earlier run's lines are cleared.
+  - name: truncated
+    invoke: { kind: Fs.FileWrite }
+    inputs: { path: /tmp/telo-ai-chat-task-trace.jsonl, content: "" }
+  - { name: foreground, invoke: !ref Bench.release, inputs: { key: foreground, payload: found } }
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref traceChat }
+    inputs: { message: go, attachments: [] }
+  - name: askedEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - { name: whileRunning, invoke: !ref toolSpans, inputs: { count: 2 } }
+  - { name: end, invoke: !ref Bench.release, inputs: { key: background, payload: written } }
+  - name: told
+    invoke: !ref Bench.followed
+    inputs: { conversation: !cel "steps.asked.result.conversation", since: !cel "steps.asked.result.turn" }
+  - { name: ended, invoke: !ref toolSpans, inputs: { count: 3 } }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        whileRunning: !cel "steps.whileRunning.result.spans"
+        ended: !cel "steps.ended.result.spans"
+      # In the turn's trace, the background call's span is of its start alone.
+      expected:
+        whileRunning: [[call_1, true, true], [call_2, false, true]]
+        ended: [[call_1, true, true], [call_2, false, true], [call_1, true, false]]

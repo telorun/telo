@@ -72,4 +72,31 @@ describe("a consumer that stops reading", () => {
     expect(toolCancelled).toBe(true);
     expect(seen.inputs).toHaveLength(1);
   });
+
+  it("cancels the background tasks and ends once their tools have returned", async () => {
+    const seen: Seen = { inputs: [] };
+    let returned = false;
+    const tools = provider(async (_args, invokeCtx) => {
+      await untilCancelled(invokeCtx).catch(() => undefined);
+      await new Promise((resolve) => setImmediate(resolve));
+      returned = true;
+      return "finished all the same";
+    });
+    const agent = await createAgentStream(
+      {
+        metadata: { name: "stream" },
+        model: streamingModel(
+          [{ tools: [{ name: "work", args: { run_in_background: true } }] }, { answer: "working on it" }],
+          seen,
+        ),
+        toolProviders: [{ provider: tools, background: {} }],
+      },
+      ctx,
+    );
+    const iterator = (await agent.invoke({ prompt: "go" })).output[Symbol.asyncIterator]();
+    await readUntil(iterator, "text-delta");
+    await iterator.return!();
+    expect(returned).toBe(true);
+    expect(seen.inputs).toHaveLength(2);
+  });
 });

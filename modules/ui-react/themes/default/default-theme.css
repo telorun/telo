@@ -834,6 +834,14 @@ a[data-telo-part="chat-attachment"] { color: var(--telo-color-accent); }
 [data-telo-part="chat-pending"] { color: var(--telo-color-muted); font-style: italic; }
 [data-telo-part="chat-reconnecting"] { display: flex; align-items: center; gap: var(--telo-space-sm); }
 [data-telo-part="chat-announcer"] { margin: 0; }
+[data-telo-part="chat-tasks"] { gap: var(--telo-space-xs); max-height: calc(var(--ui-react-h) * 5); padding: var(--telo-space-sm) var(--telo-space-lg); border-top: 1px solid var(--telo-color-border); }
+[data-telo-part="chat-task"] { gap: var(--telo-space-sm); font-family: var(--telo-font-mono); font-size: var(--telo-font-size-sm); font-weight: 600; }
+[data-telo-part="chat-task-status"] { color: var(--telo-color-muted); font-family: var(--telo-font-body); font-weight: 400; }
+button[data-telo-part="chat-task-stop"] { height: calc(var(--ui-react-h) * 0.75); padding: 0 var(--telo-space-sm); border-color: var(--telo-color-border); background: var(--telo-color-surface); font-family: var(--telo-font-body); font-size: var(--telo-font-size-sm); font-weight: 400; }
+button[data-telo-part="chat-task-stop"]:hover { background: var(--ui-react-derived-fill); }
+[data-telo-part="chat-task-notification"] { gap: var(--telo-space-xs); color: var(--telo-color-muted); font-size: var(--telo-font-size-sm); }
+[data-telo-part="chat-task-notification"] > span { gap: var(--telo-space-sm); }
+[data-telo-part="chat-task-notification"] > span::before, [data-telo-part="chat-task-notification"] > span::after { border-color: var(--telo-color-border); }
 [data-telo-part="chat-composer"] { gap: var(--telo-space-sm); padding: var(--telo-space-md) var(--telo-space-lg); border-top: 1px solid var(--telo-color-border); }
 [data-telo-part="chat-attachments"] { gap: var(--telo-space-sm); }
 [data-telo-part="chat-attachment-item"] { gap: var(--telo-space-xs); padding: var(--telo-space-xs) var(--telo-space-sm); border: 1px solid var(--telo-color-border); border-radius: var(--telo-radius-md); font-size: var(--telo-font-size-sm); }

@@ -21,12 +21,20 @@ export function joinPages(drawn: BranchView, pages: { rows: Entry[]; next: strin
   return { entries: [...drawn.entries.slice(0, known.get(read[join].id)), ...read.slice(join)], earlier: drawn.earlier };
 }
 
-/** Whether another page is needed: the pages so far neither reach an entry already drawn nor the root. */
+/** Whether a call of the entry started a background task whose result is not held, so reading the entry again may change it. */
+const awaitsResult = (entry: Entry): boolean => entry.toolCalls?.some((call) => call.task !== undefined && call.task.result === undefined) === true;
+
+/**
+ * Whether another page is needed: the pages so far neither reach an entry already
+ * drawn nor the root, or stop short of a drawn entry still awaiting a task's result.
+ */
 export function needsMore(drawn: readonly Entry[], pages: { rows: Entry[]; next: string | null }[]): boolean {
   const last = pages[pages.length - 1];
   if (last.next === null || drawn.length === 0) return false;
-  const known = new Set(drawn.map((entry) => entry.id));
-  return !last.rows.some((entry) => known.has(entry.id));
+  const read = new Set(pages.flatMap((page) => page.rows.map((entry) => entry.id)));
+  const oldestReached = drawn.findIndex((entry) => read.has(entry.id));
+  // A branch is read without gaps, so a drawn entry older than one reached is on it.
+  return oldestReached === -1 || drawn.slice(0, oldestReached).some(awaitsResult);
 }
 
 /** Entries read above the first one drawn, put before it. */

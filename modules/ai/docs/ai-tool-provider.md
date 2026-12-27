@@ -166,6 +166,10 @@ tools:
 
 A gated call does not run until it is decided — by the agent's `approver`, or by the agent's caller after the run ends asking. What decides it, and how a run is resumed, is the agent's: [`Ai.Agent` → Tool approval](./ai-agent.md#tool-approval). An agent may gate further tools of this provider by name; it cannot ungate one this field gates. Because the list is declared, `telo check` holds those names to it: an agent's `toolProviders[].approval.include` naming a tool this provider does not declare — by its `name`, or by the name of the resource it references when it has none — is `REFERRER_RULE_VIOLATED` on the agent (rule `AGENT_APPROVAL_UNKNOWN_TOOL`, or `AGENT_STREAM_APPROVAL_UNKNOWN_TOOL` on `Ai.AgentStream`). Names are matched bare, before the entry's `prefix`.
 
+### In the background
+
+An agent's entry may let the model run some of a provider's tools in the background, by name: `toolProviders[].background`. Nothing changes for the provider. The argument the model asks with, `run_in_background`, is the agent's and never reaches the tool, its `inputs:` mapping or its `approval`. A tool that declares a parameter of that name keeps it and always runs in the foreground. See [Background tasks](./background-tasks.md).
+
 ## See also
 
 - [`Ai.Agent`](./ai-agent.md) — the loop that consumes providers.

@@ -1,0 +1,191 @@
+kind: Telo.Application
+metadata:
+  name: AiChatApiTasks
+  version: 1.0.0
+  description: |
+    A background task over HTTP: the event announcing it, the conversation listing
+    it while it runs and no list of conversations doing so, and the route stopping
+    it, which answers what became of the request and refuses a task the
+    conversation does not have. The kind and its body written with public kinds
+    answer the same.
+
+imports:
+  Chat: ../
+  Bench: { source: ./__fixtures__/task-bench, resources: { chat: !ref reader, gate: !ref gate } }
+  Ai: ../../ai
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../ai-conversation-sql
+  RecordStream: ../../record-stream
+  RecordStreamSql: ../../record-stream-sql
+  Rendezvous: ../../rendezvous
+  BlobFs: ../../blob-fs
+  MediaType: ../../media-type
+  SQLite: ../../sqlite
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  Ejected: { source: ./__fixtures__/ejected-api, resources: { conversation: !ref chat } }
+  Assert: ../../assert
+variables:
+  scratchDir:
+    env: AI_CHAT_API_TASKS_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/ai-chat-tests
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: RecordStream.Journal
+metadata: { name: journal }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
+markerRetention: 1h
+---
+kind: BlobFs.Store
+metadata: { name: blobs }
+root: !cel "variables.scratchDir.joinPath('scratch-api-tasks')"
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: gate }
+payloadType: { kind: Telo.JsonSchema, schema: { type: string } }
+---
+kind: Chat.Conversation
+metadata: { name: reader }
+agent: { kind: Ai.AgentStream, model: { kind: AiEcho.EchoModelStream, accepts: [] } }
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Ai.Tools
+metadata: { name: tools }
+tools:
+  - name: hold
+    tool: { kind: Rendezvous.Await, point: !ref gate, timeout: 60s }
+    parameters: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+---
+kind: Chat.Conversation
+metadata: { name: chat }
+agent:
+  kind: Ai.AgentStream
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: []
+    replies:
+      - { text: "", toolCalls: [{ id: call_1, name: hold, arguments: { key: api, run_in_background: true } }] }
+      - { text: on it }
+  toolProviders: [{ provider: !ref tools, background: {} }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Telo.Sequence
+metadata: { name: routes }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [base], properties: { base: { type: string } } }
+steps:
+  - name: start
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "${{ inputs.base }}/turns", headers: { content-type: application/json }, body: { message: go, attachments: [] } }
+  - name: other
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "${{ inputs.base }}/turns", headers: { content-type: application/json }, body: { message: go, attachments: [] } }
+  - name: events
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ inputs.base }}/turns/${{ steps.start.result.body.turn }}/events", responseType: text }
+  - name: otherEvents
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ inputs.base }}/turns/${{ steps.other.result.body.turn }}/events", responseType: text }
+  - name: summary
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ inputs.base }}/conversations/${{ steps.start.result.body.conversation }}" }
+  - name: list
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ inputs.base }}/conversations?limit=10" }
+  - { name: task, value: !cel "steps.summary.result.body.tasks[0].id" }
+
+  - name: elsewhere
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "${{ inputs.base }}/conversations/${{ steps.other.result.body.conversation }}/tasks/${{ steps.task.result }}/cancel" }
+  - name: unknown
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "${{ inputs.base }}/conversations/${{ steps.start.result.body.conversation }}/tasks/tsk_0000000000000000000000/cancel" }
+  - name: malformed
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "${{ inputs.base }}/conversations/${{ steps.start.result.body.conversation }}/tasks/first/cancel" }
+  - name: running
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "${{ inputs.base }}/conversations/${{ steps.start.result.body.conversation }}/tasks/${{ steps.task.result }}/cancel" }
+  - name: idle
+    invoke: !ref Bench.quiet
+    inputs: { conversation: !cel "steps.start.result.body.conversation" }
+  - name: over
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "${{ inputs.base }}/conversations/${{ steps.start.result.body.conversation }}/tasks/${{ steps.task.result }}/cancel" }
+  - name: after
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ inputs.base }}/conversations/${{ steps.start.result.body.conversation }}" }
+  - name: entries
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ inputs.base }}/conversations/${{ steps.start.result.body.conversation }}/entries" }
+  - name: otherStopped
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs: { url: !interpolate "${{ inputs.base }}/conversations/${{ steps.other.result.body.conversation }}/tasks/${{ parseJson(steps.otherEvents.result.body.split('event: task\\ndata: ')[1].split('\\n')[0]).task.id }}/cancel" }
+  - { name: call, value: !cel "steps.entries.result.body.rows.filter(r, has(r.toolCalls))[0].toolCalls[0].task" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        event: !cel "parseJson(steps.events.result.body.split('event: task\\ndata: ')[1].split('\\n')[0])"
+        summary: !cel "steps.summary.result.body.tasks"
+        listed: !cel "steps.list.result.body.rows.exists(r, 'tasks' in r)"
+        elsewhere: [!cel "steps.elsewhere.result.status", !cel "steps.elsewhere.result.body.code"]
+        unknown: [!cel "steps.unknown.result.status", !cel "steps.unknown.result.body.code"]
+        malformed: [!cel "steps.malformed.result.status", !cel "steps.malformed.result.body.data.issues[0].pointer"]
+        running: { status: !cel "steps.running.result.status", body: !cel "steps.running.result.body" }
+        over: { status: !cel "steps.over.result.status", body: !cel "steps.over.result.body" }
+        after: !cel "steps.after.result.body.tasks"
+        call: !cel "steps.call.result"
+        ended: !cel "timestamp(steps.call.result.endedAt) >= timestamp(steps.call.result.startedAt)"
+      expected:
+        event: { type: task, task: { id: !cel "steps.task.result", toolCallId: call_1, name: hold, state: running, startedAt: !cel "steps.summary.result.body.tasks[0].startedAt", endedAt: null } }
+        summary: [{ id: !cel "steps.task.result", toolCallId: call_1, name: hold, state: running, startedAt: !cel "steps.summary.result.body.tasks[0].startedAt", endedAt: null }]
+        listed: false
+        elsewhere: [404, ERR_CONVERSATION_TASK_NOT_FOUND]
+        unknown: [404, ERR_CONVERSATION_TASK_NOT_FOUND]
+        malformed: [400, /params/taskId]
+        running: { status: 200, body: { outcome: requested } }
+        over: { status: 200, body: { outcome: ended } }
+        after: []
+        call:
+          id: !cel "steps.task.result"
+          name: hold
+          toolCallId: call_1
+          state: cancelled
+          startedAt: !cel "steps.summary.result.body.tasks[0].startedAt"
+          endedAt: !cel "steps.call.result.endedAt"
+          result: "The task was cancelled before it ended. Part of its work may have taken effect."
+        ended: true
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /chat, mount: { kind: Chat.Api, conversation: !ref chat } }
+      - { path: /ejected, mount: !ref Ejected.api }
+targets: [!ref server]
+steps:
+  - { name: mounted, invoke: !ref routes, inputs: { base: !interpolate "http://127.0.0.1:${{ ports.http }}/chat" } }
+  - { name: ejected, invoke: !ref routes, inputs: { base: !interpolate "http://127.0.0.1:${{ ports.http }}/ejected" } }

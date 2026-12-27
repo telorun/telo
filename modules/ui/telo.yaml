@@ -11188,6 +11188,25 @@ keys:
   chatToolFailed: { message: "Failed", description: "Shown when a tool call ended in an error." }
   chatToolArguments: { message: "Arguments", description: "Titles the arguments of a tool call." }
   chatToolResult: { message: "Result", description: "Titles the result of a tool call." }
+  chatTaskRunning:
+    message: "Running in the background"
+    description: "The state of a background task still at work."
+  chatTaskCompleted: { message: "Completed", description: "The state of a background task that ended with a result." }
+  chatTaskFailed: { message: "Failed", description: "The state of a background task that ended in an error." }
+  chatTaskCancelled: { message: "Cancelled", description: "The state of a background task that was stopped." }
+  chatTaskStop: { message: "Stop", description: "Stops a background task." }
+  chatTaskNotificationCompleted:
+    message: "{$name} finished"
+    values: { name: { type: string } }
+    description: "Marks where the assistant was told that a background task ended with a result, naming its tool."
+  chatTaskNotificationFailed:
+    message: "{$name} failed"
+    values: { name: { type: string } }
+    description: "Marks where the assistant was told that a background task ended in an error, naming its tool."
+  chatTaskNotificationCancelled:
+    message: "{$name} was cancelled"
+    values: { name: { type: string } }
+    description: "Marks where the assistant was told that a background task was stopped, naming its tool."
   chatApprovalRequest:
     message: "Approval needed to run {$name}"
     values: { name: { type: string } }

@@ -1,0 +1,280 @@
+kind: Telo.Application
+metadata:
+  name: AiChatTaskDecisions
+  version: 1.0.0
+  description: |
+    A task that ends while a call waits for a person's decision starts no turn and
+    is told by the turn that decides, the approved call's result ahead of it. An
+    approved background call beside an ungated one starts once. A message sent as
+    the server starts a turn is kept, and the task is told once.
+
+imports:
+  Chat: ../
+  Bench: { source: ./__fixtures__/task-bench, resources: { chat: !ref reader, gate: !ref gate } }
+  Ai: ../../ai
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../ai-conversation-sql
+  RecordStream: ../../record-stream
+  RecordStreamSql: ../../record-stream-sql
+  Rendezvous: ../../rendezvous
+  BlobFs: ../../blob-fs
+  MediaType: ../../media-type
+  SQLite: ../../sqlite
+  Run: ../../run
+  Timer: ../../timer
+  Assert: ../../assert
+variables:
+  scratchDir:
+    env: AI_CHAT_TASK_DECISIONS_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/ai-chat-tests
+targets:
+  - !ref waitsForTheDecision
+  - !ref approvedStartsOnce
+  - !ref racingAMessage
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: RecordStream.Journal
+metadata: { name: journal }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
+markerRetention: 1h
+---
+kind: BlobFs.Store
+metadata: { name: blobs }
+root: !cel "variables.scratchDir.joinPath('scratch-task-decisions')"
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: gate }
+payloadType: { kind: Telo.JsonSchema, schema: { type: string } }
+---
+kind: Chat.Conversation
+metadata: { name: reader }
+agent: { kind: Ai.AgentStream, model: { kind: AiEcho.EchoModelStream, accepts: [] } }
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Ai.Tools
+metadata: { name: tools }
+tools:
+  - name: hold
+    tool: { kind: Rendezvous.Await, point: !ref gate, timeout: 60s }
+    parameters: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+  - name: transfer
+    tool:
+      kind: Telo.Value
+      inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { amount: { type: integer } } } }
+      value: { sent: !cel "inputs.amount" }
+    parameters: { type: object, additionalProperties: false, required: [amount], properties: { amount: { type: integer } } }
+    approval: !cel "true"
+  - name: gatedHold
+    tool: { kind: Rendezvous.Await, point: !ref gate, timeout: 60s }
+    parameters: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+    approval: !cel "true"
+---
+kind: Chat.Conversation
+metadata: { name: askingChat }
+agent:
+  kind: Ai.AgentStream
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: []
+    echoConversation: true
+    replies:
+      - text: ""
+        toolCalls:
+          - { id: call_1, name: hold, arguments: { key: asking, run_in_background: true } }
+          - { id: call_2, name: transfer, arguments: { amount: 500 } }
+  toolProviders: [{ provider: !ref tools, background: { include: [hold, gatedHold] } }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Telo.Sequence
+metadata: { name: waitsForTheDecision }
+steps:
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref askingChat }
+    inputs: { message: go, attachments: [] }
+  - name: first
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - { name: release, invoke: !ref Bench.release, inputs: { key: asking, payload: written } }
+  - name: decidedNone
+    invoke: !ref Bench.quiet
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - name: deciding
+    invoke: { kind: Chat.StartTurn, conversation: !ref askingChat }
+    inputs:
+      conversation: !cel "steps.asked.result.conversation"
+      message: ""
+      attachments: []
+      approvals: [{ id: !cel "steps.first.result.events.filter(e, e.type == 'approval-request')[0].id", approved: true }]
+  - name: second
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.deciding.result.turn" }
+  - name: branch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        noTurn: !cel "steps.decidedNone.result.turn == steps.asked.result.turn"
+        # Each message the model was given, by who it is from and how it begins.
+        model: !cel "steps.second.result.text.split(' | ').map(m, m.split(' ')[0].split('\"')[0])"
+        shape: !cel "steps.branch.result.shape"
+      expected:
+        noTurn: true
+        model: [user=go, assistant=, "tool[call_1]={", "tool[call_2]={", user=<task-notification]
+        shape: [user, calls, result, result, told 1, assistant]
+---
+kind: Chat.Conversation
+metadata: { name: gatedChat }
+agent:
+  kind: Ai.AgentStream
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: []
+    echoConversation: true
+    replies:
+      - text: ""
+        toolCalls:
+          - { id: call_1, name: hold, arguments: { key: foreground } }
+          - { id: call_2, name: gatedHold, arguments: { key: approved, run_in_background: true } }
+      - { text: on it }
+  toolProviders: [{ provider: !ref tools, background: { include: [hold, gatedHold] } }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Telo.Sequence
+metadata: { name: approvedStartsOnce }
+steps:
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref gatedChat }
+    inputs: { message: go, attachments: [] }
+  - { name: releaseUngated, invoke: !ref Bench.release, inputs: { key: foreground, payload: found } }
+  - name: first
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - name: deciding
+    invoke: { kind: Chat.StartTurn, conversation: !ref gatedChat }
+    inputs:
+      conversation: !cel "steps.asked.result.conversation"
+      message: ""
+      attachments: []
+      approvals: [{ id: !cel "steps.first.result.events.filter(e, e.type == 'approval-request')[0].id", approved: true }]
+  - name: second
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.deciding.result.turn" }
+  - { name: release, invoke: !ref Bench.release, inputs: { key: approved, payload: written } }
+  - name: after
+    invoke: !ref Bench.followed
+    inputs: { conversation: !cel "steps.asked.result.conversation", since: !cel "steps.deciding.result.turn" }
+  - name: branch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        started: !cel "steps.second.result.events.filter(e, e.type == 'task').map(e, e.task.toolCallId)"
+        shape: !cel "steps.branch.result.shape"
+        result: !cel "steps.branch.result.rows[1].toolCalls[1].task.result"
+      expected:
+        started: [call_2]
+        shape: [user, calls, result, result, assistant, told 1, assistant]
+        result: written
+---
+kind: Chat.Conversation
+metadata: { name: racedChat }
+agent:
+  kind: Ai.AgentStream
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: []
+    echoConversation: true
+    replies:
+      - { text: "", toolCalls: [{ id: call_1, name: hold, arguments: { key: raced, run_in_background: true } }] }
+      - { text: on it }
+  toolProviders: [{ provider: !ref tools, background: { include: [hold, gatedHold] } }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+# Sends until no turn of the server's stands in the way, as a page does.
+kind: Telo.Sequence
+metadata: { name: send }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [conversation], properties: { conversation: { type: string } } }
+steps:
+  - { name: sent, value: false }
+  - name: untilSent
+    while: !cel "!steps.sent.result"
+    do:
+      - name: attempt
+        try:
+          - name: started
+            invoke: { kind: Chat.StartTurn, conversation: !ref racedChat }
+            inputs: { conversation: !cel "inputs.conversation", message: and you, attachments: [] }
+          - { name: sent, value: true }
+        catch:
+          - name: refused
+            if: !cel "error.code != 'ERR_CONVERSATION_TURN_RUNNING'"
+            then: [{ name: other, rethrow: {} }]
+          - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+          - { name: sent, value: false }
+---
+kind: Run.Iteration
+metadata: { name: both }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [conversation], properties: { conversation: { type: string } } }
+collection: [end, send]
+concurrency: 2
+steps:
+  - name: which
+    if: !cel "item == 'end'"
+    then: [{ name: end, invoke: !ref Bench.release, inputs: { key: raced, payload: written } }]
+    else: [{ name: message, invoke: !ref send, inputs: { conversation: !cel "inputs.conversation" } }]
+---
+kind: Run.Iteration
+metadata: { name: racingAMessage }
+collection: [1, 2, 3, 4, 5]
+steps:
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref racedChat }
+    inputs: { message: go, attachments: [] }
+  - name: first
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - name: race
+    invoke: !ref both
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - name: after
+    invoke: !ref Bench.quiet
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - name: branch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        told: !cel "steps.branch.result.told"
+        said: !cel "steps.branch.result.rows.filter(r, r.role == 'user').map(r, r.parts[0].text)"
+      expected: { told: [call_1], said: [go, and you] }

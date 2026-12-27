@@ -68,7 +68,8 @@ export interface EchoResource {
    *  none) — so a test sees what reached each call and what is replayed. */
   echoProviderState?: boolean;
   /** Test-only: the reply the call whose request holds n assistant messages
-   *  answers with; a call past the list echoes. */
+   *  answers with; a call past the list echoes. An argument written
+   *  `{ taskOf: <call id> }` is the id of the background task that call started. */
   replies?: EchoReply[];
   /** Test-only: the token usage every call reports. Zero when unset. */
   usage?: {
@@ -169,13 +170,22 @@ export abstract class EchoBase {
     const toolCalls: ToolCall[] = (reply.toolCalls ?? []).map((call) => ({
       id: call.id,
       name: call.name,
-      arguments: call.arguments ?? {},
+      arguments: Object.fromEntries(
+        Object.entries(call.arguments ?? {}).map(([key, value]) => [key, this.argumentOf(value, input)]),
+      ),
     }));
     return {
       text: reply.text,
       toolCalls,
       finishReason: reply.finishReason ?? (toolCalls.length > 0 ? "tool-calls" : "stop"),
     };
+  }
+
+  private argumentOf(value: unknown, input: ModelInvokeInput): unknown {
+    const callId = (value as { taskOf?: unknown } | null)?.taskOf;
+    if (typeof callId !== "string") return value;
+    const start = input.messages.find((m) => m.role === "tool" && m.toolCallId === callId);
+    return /"task_id":"([^"]+)"/.exec(contentToText(start?.content))?.[1];
   }
 
   protected maybeThrow(messages: Message[]): void {

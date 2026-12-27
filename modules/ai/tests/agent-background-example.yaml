@@ -1,0 +1,74 @@
+# A plain agent that has a report written in the background and looks details up
+# meanwhile: the step returns once everything has been used. The documented
+# example, its models and the encyclopedia replaced by stand-ins.
+kind: Telo.Application
+metadata:
+  name: AgentBackgroundExampleTest
+  version: 1.0.0
+  description: |
+    An agent whose report tool is a text completion run in the background answers
+    lookups while it is written, is told of it, and answers from both; the calling
+    step's `timeout:` and the concluding call are in place and unused.
+imports: { Ai: ../, AiEcho: ./__fixtures__/ai-echo.yaml, Assert: ../../assert }
+targets:
+  - name: compare
+    timeout: 10m
+    inputs: { prompt: Compare the history of the bicycle and the typewriter. }
+    invoke:
+      kind: Ai.Agent
+      system: Have the report written in the background, look details up meanwhile, then answer in one paragraph.
+      maxSteps: 10
+      onMaxSteps: conclude
+      model:
+        kind: AiEcho.EchoModel
+        replies:
+          - text: ""
+            toolCalls:
+              - { id: c1, name: write_report, arguments: { question: Which came first?, run_in_background: true } }
+              - { id: c2, name: wikipedia_lookup, arguments: { topic: bicycle } }
+          - { text: "", toolCalls: [{ id: c3, name: wikipedia_lookup, arguments: { topic: typewriter } }] }
+          - { text: "", toolCalls: [{ id: c4, name: wikipedia_lookup, arguments: { topic: patent } }] }
+          - { text: "The typewriter came first, by the report and three lookups." }
+      toolProviders:
+        - background: { include: [write_report] }
+          provider:
+            kind: Ai.Tools
+            tools:
+              - name: write_report
+                description: Write a long report on a question. Takes a few minutes.
+                parameters:
+                  type: object
+                  additionalProperties: false
+                  required: [question]
+                  properties: { question: { type: string } }
+                inputs: { prompt: !cel "arguments.question" }
+                result: !cel "result.text"
+                tool:
+                  kind: Ai.Text
+                  system: Write a detailed report of about two thousand words.
+                  model: { kind: AiEcho.EchoModel, suffix: " The typewriter did." }
+              - name: wikipedia_lookup
+                description: Search English Wikipedia and return matching article titles and snippets.
+                parameters:
+                  type: object
+                  additionalProperties: false
+                  required: [topic]
+                  properties: { topic: { type: string } }
+                tool:
+                  kind: Telo.Value
+                  inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { topic: { type: string } } } }
+                  value: { title: !cel "inputs.topic" }
+                result: !cel "result.title"
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        text: !cel "steps.compare.result.text"
+        limited: !cel "has(steps.compare.result.limit)"
+        toolResults: !cel "['c1', 'c2', 'c3', 'c4'].map(id, steps.compare.result.toolResults.filter(r, r.toolCallId == id).map(r, r.content))"
+        told: !cel "size(steps.compare.result.messages.filter(m, m.role == 'user'))"
+      expected:
+        text: "The typewriter came first, by the report and three lookups."
+        limited: false
+        toolResults: [["Which came first? The typewriter did."], [bicycle], [typewriter], [patent]]
+        told: 1

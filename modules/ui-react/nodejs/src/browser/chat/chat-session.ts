@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { applyEvent, emptyTurn, partName, type LiveTurn, type SentFile } from "./chat-blocks.js";
+import { useReloadEvery } from "../timed-reload.js";
+import { applyEvent, emptyTurn, entryNotifications, partName, withTasks, type LiveTurn, type SentFile } from "./chat-blocks.js";
 import { joinPages, needsMore, prepend, type BranchView } from "./chat-branch.js";
-import { ChatApi, ChatFailure, type ChatEvent, type ConversationSummary, type Entry, type TurnEndReason } from "./chat-protocol.js";
+import { ChatApi, ChatFailure, type ChatEvent, type ConversationSummary, type Entry, type Task, type TurnEndReason, type TurnRequest } from "./chat-protocol.js";
+import { TASK_READ_INTERVAL_MS, mergeTasks, reportedOnCall, sameTasks } from "./chat-tasks.js";
 
 const TURN_NOT_FOUND = "ERR_CONVERSATION_TURN_NOT_FOUND";
+const TURN_RUNNING = "ERR_CONVERSATION_TURN_RUNNING";
 const EMPTY: BranchView = { entries: [], earlier: null };
 
 /** Reconnections tried, without a frame between them, before the viewer is asked. */
@@ -16,6 +19,7 @@ export type Phase = "idle" | "running" | "reconnecting" | "dropped";
 type Action =
   | { type: "reset"; turn?: LiveTurn }
   | { type: "event"; event: ChatEvent }
+  | { type: "tasks"; tasks: Task[] }
   | { type: "decide"; id: string; approved: boolean; reason?: string }
   | { type: "sent" };
 
@@ -25,6 +29,8 @@ function turnReducer(turn: LiveTurn | undefined, action: Action): LiveTurn | und
       return action.turn;
     case "event":
       return turn && applyEvent(turn, action.event);
+    case "tasks":
+      return turn && withTasks(turn, action.tasks);
     case "decide":
       return (
         turn && {
@@ -58,6 +64,38 @@ export interface Outgoing {
   parent?: string | null;
 }
 
+/** A request sent for a message, under its idempotency key. */
+interface Sent {
+  key: string;
+  request: TurnRequest;
+  /** No answer said whether it was admitted, so only the same request under the same key may follow. */
+  unknown: boolean;
+}
+
+/** A message the server refused because a turn was running, kept until a send of it is admitted. */
+export interface Held {
+  outgoing: Outgoing;
+  /** Whether it continued the branch drawn, so it continues it from wherever that branch has got to. */
+  continues: boolean;
+  /** The request it was last released as. */
+  sent?: Sent;
+}
+
+/** Whether the branch ends waiting for a decision, which no message may follow. */
+const awaitsApproval = (entries: readonly Entry[]): boolean =>
+  [...entries].reverse().find((entry) => entry.toolCalls)?.toolCalls?.some((call) => call.approval?.decision === null) === true;
+
+/** What a turn set aside to be drawn as the live one showed of the user's message. */
+function sentBy(entries: readonly Entry[]): LiveTurn["user"] {
+  const user = entries.find((entry) => entry.role === "user");
+  if (!user) return undefined;
+  const text = user.parts.filter((part) => part.type === "text").map((part) => (part as { text: string }).text).join("\n\n");
+  const files: SentFile[] = user.parts
+    .filter((part) => ["image", "audio", "video", "file"].includes(part.type))
+    .map((part) => ({ name: partName(part as { url: string }), image: part.type === "image", url: (part as { url: string }).url }));
+  return text !== "" || files.length > 0 ? { text, files } : undefined;
+}
+
 const delay = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
     const timer = setTimeout(resolve, ms);
@@ -65,6 +103,26 @@ const delay = (ms: number, signal: AbortSignal) =>
   });
 
 const newKey = () => (typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+const requestOf = (conversation: string | undefined, { parent, message, attachments }: Outgoing, approvals?: TurnRequest["approvals"]): TurnRequest => ({
+  ...(conversation === undefined ? {} : { conversation }),
+  ...(parent === undefined ? {} : { parent }),
+  message,
+  attachments,
+  ...(approvals === undefined ? {} : { approvals }),
+});
+
+/** What a held message goes as: the request no answer came for, else `next`, under its last key while it is unchanged. */
+function releasedAs({ sent }: Held, next: TurnRequest): Sent {
+  if (sent?.unknown) return sent;
+  return { request: next, key: sent && JSON.stringify(sent.request) === JSON.stringify(next) ? sent.key : newKey(), unknown: false };
+}
+
+/** Whether a refusal leaves the request's idempotency key unusable, so it goes again under a new one. */
+const keySpent = (error: ChatFailure): boolean => error.status === 409 || error.code === "ERR_IDEMPOTENCY_KEY_CONFLICT";
+
+/** What a failure leaves of a request: nothing once its key is spent; no answer or a failing server leaves its outcome unknown. */
+const afterFailure = (sent: Sent, error: ChatFailure): Sent | undefined => (keySpent(error) ? undefined : { ...sent, unknown: error.transient });
 
 /** What the page learns of the session: a send admitted, a conversation given its id, a turn ended. */
 export interface SessionHooks {
@@ -74,6 +132,8 @@ export interface SessionHooks {
   assigned: (previous: string | undefined, id: string) => void;
   /** A turn this session started or followed ended, whatever its reason and whichever conversation is shown by now. */
   ended: (conversation: string) => void;
+  /** A message was not taken: it goes back to its conversation's draft. Answers what takes it out again. */
+  returned: (conversation: string | undefined, message: Outgoing) => () => void;
 }
 
 /**
@@ -82,8 +142,12 @@ export interface SessionHooks {
  * branch, and tails its turn from the start when that is still running. Sending
  * starts a turn, whose events are read until it ends — reconnecting with the last
  * position when the stream drops — and the branch is read again once it has.
+ * While it is idle and the conversation lists background tasks it is read on a
+ * timer, so a turn the server starts is followed and a task's end is shown.
  * Every continuation belongs to the conversation that started it: once another is
- * opened, what it was waiting for is dropped on arrival, and its turn runs on.
+ * opened, what it was waiting for is dropped on arrival, and its turn runs on. A
+ * message the server did not take is the exception: it stays held, or goes back to
+ * its conversation's draft with the failure shown when that conversation is opened.
  */
 export function useChatSession(api: ChatApi, hooks: SessionHooks) {
   const [conversation, setConversation] = useState<string>();
@@ -101,6 +165,31 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
   const [ended, setEnded] = useState<TurnEndReason>();
   /** The open conversation's record; null for a new one, and until it is read. */
   const [summary, setSummary] = useState<ConversationSummary | null>(null);
+  /** What the turns' events said of tasks since the conversation was last read between turns. */
+  const [reported, setReported] = useState<Task[]>([]);
+  /** The tasks asked to stop. */
+  const [stopping, setStopping] = useState<ReadonlySet<string>>(() => new Set());
+  /** The messages waiting for a running turn to end, by conversation. */
+  const holding = useRef(new Map<string, Held>());
+  const [held, setHeld] = useState<ReadonlyMap<string, Held>>(() => new Map());
+  const hold = useCallback((id: string, message: Held | undefined) => {
+    if (message) holding.current.set(id, message);
+    else holding.current.delete(id);
+    setHeld(new Map(holding.current));
+  }, []);
+  /** The conversations whose held message is on its way. */
+  const releasing = useRef(new Set<string>());
+  /** The failure of a message put back while its conversation was not shown, by conversation, "" for a new one. */
+  const unsent = useRef(new Map<string, { failure: ChatFailure; retry: () => void }>());
+  /** Aborted only when the page leaves: for reads a switch of conversation must not stop. */
+  const lifetime = useRef(new AbortController());
+  const tasks = mergeTasks(summary?.tasks ?? [], reported);
+  const summaryRef = useRef(summary);
+  summaryRef.current = summary;
+  const tasksRef = useRef(tasks);
+  tasksRef.current = tasks;
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
   const liveRef = useRef(live);
   liveRef.current = live;
   const viewRef = useRef(view);
@@ -138,6 +227,8 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
       try {
         const branch = await readBranch(id, signal, through);
         if (signal.aborted) return false;
+        // Held messages are sent from the branch just read, ahead of its drawing.
+        viewRef.current = branch;
         setView(branch);
         return true;
       } catch (error) {
@@ -153,12 +244,12 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
     [readBranch],
   );
 
-  /** Reads the open conversation's record again, for as long as it is the one shown. */
+  /** The open conversation's record, or nothing when it could not be read or another is shown by now. */
   const readSummary = useCallback(
-    async (id: string, signal: AbortSignal) => {
+    async (id: string, signal: AbortSignal): Promise<ConversationSummary | undefined> => {
       try {
         const read = await api.conversation(id, signal);
-        if (!signal.aborted && current.current.conversation === id) setSummary(read);
+        return !signal.aborted && current.current.conversation === id ? read : undefined;
       } catch (error) {
         if (signal.aborted) return;
         if (!(error instanceof ChatFailure)) throw error;
@@ -167,6 +258,12 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
     },
     [api],
   );
+
+  /** Takes a record read; one read between turns says all there is to say of the tasks. */
+  const takeSummary = useCallback((read: ConversationSummary, between: boolean) => {
+    setSummary(read);
+    if (between) setReported((now) => (now.length === 0 ? now : []));
+  }, []);
 
   const loadEarlier = useCallback(async () => {
     const { earlier } = viewRef.current;
@@ -194,25 +291,40 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
     }
   }, [api]);
 
+  /** Sends the message waiting in a conversation, now that the turn it waited for is over. */
+  const release = useRef<(id: string) => void>(() => undefined);
+  /** Reads the open conversation between turns. */
+  const sync = useRef<() => Promise<void>>(async () => undefined);
+
   const finish = useCallback(
-    async (id: string, reason: TurnEndReason, signal: AbortSignal) => {
+    async (id: string, turn: string, reason: TurnEndReason, signal: AbortSignal) => {
       setEnded(reason);
       if (reason === "approval") {
         setPhase("idle");
-        return page.current.ended(id);
+        page.current.ended(id);
+        const read = await readSummary(id, signal);
+        if (read) takeSummary(read, true);
+        return;
       }
       const error = liveRef.current?.error;
-      void readSummary(id, signal);
+      // The record is read before the branch: what it lists of tasks is then no newer than what the branch holds.
+      const read = await readSummary(id, signal);
       const loaded = await load(id, undefined, signal);
       // The turn has ended whichever conversation is shown.
-      if (signal.aborted) return page.current.ended(id);
+      if (signal.aborted) return (page.current.ended(id), release.current(id));
+      if (read) takeSummary(read, true);
       if (loaded) dispatch({ type: "reset" });
+      // The branch shown is the one before the turn: it is read again first, and only then may a held message follow it.
+      else retry.current = () => (setFailure(undefined), void (signal.aborted ? sync.current() : finish(id, turn, reason, signal)));
       given.current.clear();
       if (error) setFailure(new ChatFailure(error.code, error.detail));
       setPhase("idle");
       page.current.ended(id);
+      if (loaded && holding.current.has(id)) release.current(id);
+      // The server may have started the next turn already.
+      else if (read?.running && read.turn !== turn) void sync.current();
     },
-    [load, readSummary],
+    [load, readSummary, takeSummary],
   );
 
   /** A tool result of a call that an entry already holds, which a resumed turn answers; false when the live turn is the one drawing the call. */
@@ -234,6 +346,8 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
       let lastId = from;
       let attempts = 0;
       let reason: TurnEndReason | undefined;
+      /** The calls this turn made, which the live turn draws; a stored entry's may share an id with one. */
+      const called = new Set<string>();
       while (!signal.aborted && reason === undefined) {
         let progressed = false;
         try {
@@ -242,11 +356,23 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
             if (signal.aborted) return;
             progressed = true;
             if (frame !== undefined) lastId = frame;
+            if (event.type === "tool-call") called.add((event as { id: string }).id);
+            if (event.type === "task") {
+              const { task } = event as { task: Task };
+              setReported((now) => mergeTasks(now, [task]));
+              if (!called.has(task.toolCallId)) {
+                setView((now) => {
+                  const entries = reportedOnCall(now.entries, task);
+                  return entries === now.entries ? now : { ...now, entries };
+                });
+              }
+            }
             if (!(event.type === "tool-result" && settleStored(event))) dispatch({ type: "event", event });
             if (event.type === "turn-end") ((reason = (event as { reason: TurnEndReason }).reason), (pending.done = true));
           });
         } catch (error) {
           if (signal.aborted) return;
+          const again = () => (setFailure(undefined), void follow(id, turn, current.current.abort.signal, lastId));
           if (!(error instanceof ChatFailure) || !error.transient) {
             if (!(error instanceof ChatFailure)) throw error;
             if (error.code === TURN_NOT_FOUND) {
@@ -254,9 +380,13 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
               const loaded = await load(id, undefined, signal);
               if (signal.aborted) return;
               if (loaded) dispatch({ type: "reset" });
-              return setPhase("idle");
+              setPhase("idle");
+              if (loaded) release.current(id);
+              else retry.current = again;
+              return;
             }
             setFailure(error);
+            retry.current = again;
             return setPhase("idle");
           }
         }
@@ -269,7 +399,7 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
         setPhase("reconnecting");
         await delay(reconnectDelay(attempts), signal);
       }
-      if (!signal.aborted && reason !== undefined) await finish(id, reason, signal);
+      if (!signal.aborted && reason !== undefined) await finish(id, turn, reason, signal);
     },
     [api, finish, load, settleStored],
   );
@@ -302,13 +432,14 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
       let lastId: string | undefined;
       let attempts = 0;
       let reached = false;
+      let paused = false;
       while (!signal.aborted && !reached) {
         let progressed = false;
         try {
           await api.events(turn, lastId, signal, (frame, event) => {
             progressed = true;
             if (frame !== undefined) lastId = frame;
-            if (event.type === "turn-end") reached = true;
+            if (event.type === "turn-end") ((reached = true), (paused = (event as { reason: TurnEndReason }).reason === "approval"));
           });
         } catch (error) {
           if (signal.aborted) return;
@@ -324,60 +455,264 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
       if (signal.aborted) return;
       watches.current.delete(turn);
       page.current.ended(id);
+      if (!paused) release.current(id);
     },
     [api],
   );
 
+  /**
+   * Whether the server starts turns in this conversation, as far as the endpoint shows: it lists a task, or the latest
+   * turn tells of one. The record is read first, so a task it no longer lists is told in the branch read after it.
+   */
+  const serverStarted = useCallback(
+    async (id: string, signal: AbortSignal): Promise<boolean> => {
+      const read = await api.conversation(id, signal);
+      if ((read.tasks?.length ?? 0) > 0) return true;
+      if (read.turn === null) return false;
+      const { rows } = await api.entriesPage(id, {}, signal);
+      return rows.some((entry) => entry.turn === read.turn && entryNotifications(entry).length > 0);
+    },
+    [api],
+  );
+
+  /**
+   * Draw the turn a conversation's record says is running: its entries are set
+   * aside and its events are read from the start as the live turn.
+   */
+  const attach = useCallback(
+    async (id: string, turn: string, branch: BranchView, signal: AbortSignal) => {
+      const user = sentBy(branch.entries.filter((entry) => entry.turn === turn));
+      const view = { ...branch, entries: branch.entries.filter((entry) => entry.turn !== turn) };
+      viewRef.current = view;
+      setView(view);
+      setEnded(undefined);
+      dispatch({ type: "reset", turn: emptyTurn(user) });
+      setLoading(false);
+      await follow(id, turn, signal);
+    },
+    [follow],
+  );
+
+  /** Sends what is held for a conversation left behind once its turn is over. */
+  const wake = useCallback(
+    async (id: string) => {
+      if (current.current.conversation === id) return void (phaseRef.current === "idle" && sync.current());
+      const { signal } = lifetime.current;
+      try {
+        const read = await api.conversation(id, signal);
+        if (signal.aborted) return;
+        if (read.running && read.turn !== null) void watch(id, read.turn);
+        else release.current(id);
+      } catch (error) {
+        if (signal.aborted) return;
+        // It stays held: opening its conversation reads it again, reports what fails and sends it.
+        if (!(error instanceof ChatFailure)) throw error;
+      }
+    },
+    [api, watch],
+  );
+
   const send = useCallback(
-    async (outgoing: Outgoing, approvals?: { id: string; approved: boolean; reason?: string }[]) => {
-      const key = newKey();
+    async (outgoing: Outgoing, approvals?: TurnRequest["approvals"], waited?: Held, againKey?: string) => {
       const resumed = approvals !== undefined;
+      const continues = waited?.continues ?? outgoing.parent === viewRef.current.entries.at(-1)?.id;
+      const target = current.current.conversation;
+      const next = requestOf(target, outgoing, approvals);
+      const sent = waited ? releasedAs(waited, next) : { request: next, key: againKey ?? newKey(), unknown: false };
+
+      /** Gives the message back to its conversation's draft, the failure and Try again with it. */
+      const putBack = (failure: ChatFailure, key: string | undefined) => {
+        const takeBack = page.current.returned(target, outgoing);
+        const retryIt = () => (takeBack(), void send(outgoing, undefined, undefined, key));
+        if (current.current.conversation === target) {
+          setFailure(failure);
+          retry.current = retryIt;
+        } else unsent.current.set(target ?? "", { failure, retry: retryIt });
+      };
+
       const attempt = async (): Promise<void> => {
         current.current.abort.abort();
         const abort = new AbortController();
         current.current.abort = abort;
+        /** Whether another conversation was opened meanwhile, so nothing of this send is drawn. */
+        const left = () => abort.signal.aborted;
         setFailure(undefined);
         setEnded(undefined);
         setPhase("running");
         if (resumed) dispatch(liveRef.current ? { type: "sent" } : { type: "reset", turn: emptyTurn() });
         else dispatch({ type: "reset", turn: emptyTurn({ text: outgoing.message, files: outgoing.files ?? [] }) });
+        const listed = tasksRef.current.length > 0;
+        let started: { conversation: string; turn: string };
         try {
-          const started = await api.startTurn(
-            {
-              ...(current.current.conversation ? { conversation: current.current.conversation } : {}),
-              ...(outgoing.parent !== undefined ? { parent: outgoing.parent } : {}),
-              message: outgoing.message,
-              attachments: outgoing.attachments,
-              ...(resumed ? { approvals } : {}),
-            },
-            key,
-          );
-          // Another conversation was opened meanwhile: the turn runs on, and is tailed when its conversation is opened again.
-          if (abort.signal.aborted) {
-            void watch(started.conversation, started.turn);
-            return page.current.admitted(started.conversation);
-          }
-          const previous = current.current.conversation;
-          const fresh = previous !== started.conversation;
-          current.current.conversation = started.conversation;
-          setConversation(started.conversation);
-          if (fresh) page.current.assigned(previous, started.conversation);
-          page.current.admitted(started.conversation);
-          void readSummary(started.conversation, current.current.generation.signal);
-          await follow(started.conversation, started.turn, abort.signal);
+          started = await api.startTurn(sent.request, sent.key);
         } catch (error) {
-          if (abort.signal.aborted) return;
+          if (waited && target !== undefined) releasing.current.delete(target);
           if (!(error instanceof ChatFailure)) throw error;
-          if (!resumed) dispatch({ type: "reset" });
-          setFailure(error);
-          setPhase("idle");
-          retry.current = () => void attempt();
+          return refused(error, left, listed);
         }
+        if (waited && target !== undefined) {
+          releasing.current.delete(target);
+          hold(target, undefined);
+        }
+        // The turn runs on, and is tailed when its conversation is opened again.
+        if (left()) {
+          void watch(started.conversation, started.turn);
+          page.current.admitted(started.conversation);
+          if (current.current.conversation === started.conversation && phaseRef.current === "idle") void sync.current();
+          return;
+        }
+        const previous = current.current.conversation;
+        const fresh = previous !== started.conversation;
+        current.current.conversation = started.conversation;
+        setConversation(started.conversation);
+        if (fresh) page.current.assigned(previous, started.conversation);
+        page.current.admitted(started.conversation);
+        const { signal } = current.current.generation;
+        void readSummary(started.conversation, signal).then((read) => read && takeSummary(read, false));
+        // An answer lost on its way names a turn the branch read since may already hold.
+        const drawn = viewRef.current;
+        if (drawn.entries.some((entry) => entry.turn === started.turn)) await attach(started.conversation, started.turn, drawn, abort.signal);
+        else await follow(started.conversation, started.turn, abort.signal);
       };
+
+      const refused = async (error: ChatFailure, left: () => boolean, listed: boolean): Promise<void> => {
+        const running = error.code === TURN_RUNNING;
+        if (waited && target !== undefined) {
+          const kept = running || error.transient || left();
+          if (kept) hold(target, { outgoing, continues, sent: afterFailure(sent, error) });
+          else hold(target, undefined);
+          if (left()) return running ? wake(target) : undefined;
+          dispatch({ type: "reset" });
+          setPhase("idle");
+          if (running) return sync.current();
+          if (!kept) return putBack(error, keySpent(error) ? undefined : sent.key);
+          setFailure(error);
+          retry.current = () => release.current(target);
+          return;
+        }
+        if (!left() && !resumed) dispatch({ type: "reset" });
+        let shown = error;
+        if (!resumed && target !== undefined && running) {
+          const { signal } = lifetime.current;
+          try {
+            const behindServer = listed || (!left() && tasksRef.current.length > 0) || (await serverStarted(target, signal));
+            if (signal.aborted) return;
+            if (behindServer) {
+              // One message waits per conversation: another one goes back to the draft rather than replacing it.
+              const waiting = holding.current.get(target);
+              if (waiting && waiting.outgoing !== outgoing) putBack(error, keySpent(error) ? undefined : sent.key);
+              else hold(target, { outgoing, continues });
+              if (left()) return wake(target);
+              setPhase("idle");
+              return sync.current();
+            }
+          } catch (unread) {
+            if (signal.aborted) return;
+            if (!(unread instanceof ChatFailure)) throw unread;
+            shown = unread;
+          }
+        }
+        if (!left()) {
+          setPhase("idle");
+          setFailure(shown);
+          retry.current = () => void attempt();
+        } else if (!resumed) putBack(shown, keySpent(error) ? undefined : sent.key);
+      };
+
       await attempt();
     },
-    [api, follow, watch, readSummary],
+    [api, attach, follow, watch, wake, readSummary, takeSummary, hold, serverStarted],
   );
+
+  release.current = (id: string) => {
+    const waiting = holding.current.get(id);
+    if (!waiting || releasing.current.has(id) || lifetime.current.signal.aborted) return;
+    const { outgoing, continues } = waiting;
+    if (current.current.conversation === id) {
+      // Opened and not read yet: there is no branch to continue, and the read releases it.
+      if (viewRef.current === EMPTY) return;
+      const drawn = viewRef.current.entries;
+      if (awaitsApproval(drawn)) return;
+      releasing.current.add(id);
+      // A continuation follows the branch to where the turn it waited for took it.
+      const moved = continues && drawn.some((entry) => entry.id === outgoing.parent);
+      void send(moved ? { ...outgoing, parent: drawn.at(-1)?.id } : outgoing, undefined, waiting);
+      return;
+    }
+    // Sent behind another conversation's view; a refusal keeps it held, to be sent and reported when its own is opened.
+    releasing.current.add(id);
+    const { parent, ...message } = outgoing;
+    const sent = releasedAs(waiting, requestOf(id, continues ? message : outgoing));
+    void api.startTurn(sent.request, sent.key).then(
+      (started) => {
+        releasing.current.delete(id);
+        hold(id, undefined);
+        void watch(started.conversation, started.turn);
+        page.current.admitted(started.conversation);
+        if (current.current.conversation === id && phaseRef.current === "idle") void sync.current();
+      },
+      (error: unknown) => {
+        releasing.current.delete(id);
+        if (!(error instanceof ChatFailure)) throw error;
+        hold(id, { ...waiting, sent: afterFailure(sent, error) });
+        if (error.code === TURN_RUNNING) void wake(id);
+      },
+    );
+  };
+
+  /** A failure of a read on the timer, withdrawn by the next one that succeeds. */
+  const unread = useRef<ChatFailure>(undefined);
+  const reading = useRef(false);
+
+  sync.current = async () => {
+    const id = current.current.conversation;
+    if (!id) return;
+    const { generation, abort } = current.current;
+    // A turn begun or another conversation opened meanwhile makes what was read stale.
+    const stale = () => generation.signal.aborted || current.current.abort !== abort;
+    reading.current = true;
+    try {
+      const before = summaryRef.current;
+      const read = await api.conversation(id, generation.signal);
+      if (stale()) return;
+      const running = read.running && read.turn !== null;
+      const changed = running || read.turn !== before?.turn || !sameTasks(read.tasks, before?.tasks);
+      const leaf = viewRef.current.entries.at(-1)?.id;
+      // A running turn is on the latest branch; otherwise the branch shown is the one read.
+      const branch = changed ? await readBranch(id, generation.signal, running ? undefined : leaf) : undefined;
+      if (stale()) return;
+      const failed = unread.current;
+      if (failed) setFailure((now) => (now === failed ? undefined : now));
+      takeSummary(read, true);
+      setUnavailable(false);
+      if (running) {
+        abort.abort();
+        const following = new AbortController();
+        current.current.abort = following;
+        return void attach(id, read.turn as string, branch as BranchView, following.signal);
+      }
+      if (branch) {
+        // A turn still drawn live (one waiting for a decision) keeps its own entries out of the branch.
+        const aside = liveRef.current ? current.current.turn : undefined;
+        const view = { ...branch, entries: branch.entries.filter((entry) => entry.turn !== aside) };
+        viewRef.current = view;
+        setView(view);
+        const calls = branch.entries.filter((entry) => entry.turn === aside).flatMap((entry) => entry.toolCalls ?? []);
+        dispatch({ type: "tasks", tasks: calls.flatMap((call) => (call.task ? [call.task] : [])) });
+      }
+      // A turn still drawn live waits for a decision, and a held message waits with it.
+      if (!liveRef.current) release.current(id);
+    } catch (error) {
+      if (stale()) return;
+      if (!(error instanceof ChatFailure)) throw error;
+      unread.current = error;
+      setFailure(error);
+      retry.current = () => void sync.current();
+      if (!error.transient) setUnavailable(true);
+    } finally {
+      reading.current = false;
+    }
+  };
 
   /**
    * Show another conversation, or an empty one. A conversation is read from its
@@ -406,9 +741,22 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
       setUnavailable(false);
       setEnded(undefined);
       setSummary(null);
+      summaryRef.current = null;
+      tasksRef.current = [];
+      setReported([]);
+      setStopping(new Set());
+      unread.current = undefined;
       setPhase("idle");
       dispatch({ type: "reset" });
-      if (!id) return;
+      /** Shows the failure of a message put back while this conversation was not shown. */
+      const report = () => {
+        const waiting = unsent.current.get(id ?? "");
+        if (!waiting) return;
+        unsent.current.delete(id ?? "");
+        setFailure(waiting.failure);
+        retry.current = waiting.retry;
+      };
+      if (!id) return report();
       const reopen = async (): Promise<void> => {
         setLoading(true);
         try {
@@ -416,18 +764,13 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
           const branch = await readBranch(id, generation.signal);
           if (generation.signal.aborted) return;
           setSummary(summary);
-          if (!summary.running || summary.turn === null) return setView(branch);
-          const mine = branch.entries.filter((entry) => entry.turn === summary.turn);
-          const user = mine.find((entry) => entry.role === "user");
-          const text = user?.parts.filter((part) => part.type === "text").map((part) => (part as { text: string }).text).join("\n\n") ?? "";
-          const files: SentFile[] =
-            user?.parts
-              .filter((part) => ["image", "audio", "video", "file"].includes(part.type))
-              .map((part) => ({ name: partName(part as { url: string }), image: part.type === "image", url: (part as { url: string }).url })) ?? [];
-          setView({ ...branch, entries: branch.entries.filter((entry) => entry.turn !== summary.turn) });
-          dispatch({ type: "reset", turn: emptyTurn(user && (text !== "" || files.length > 0) ? { text, files } : undefined) });
-          setLoading(false);
-          await follow(id, summary.turn, abort.signal);
+          report();
+          if (!summary.running || summary.turn === null) {
+            viewRef.current = branch;
+            setView(branch);
+            return release.current(id);
+          }
+          await attach(id, summary.turn, branch, abort.signal);
         } catch (error) {
           if (generation.signal.aborted) return;
           if (!(error instanceof ChatFailure)) throw error;
@@ -440,7 +783,7 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
       };
       void reopen();
     },
-    [api, readBranch, follow, watch],
+    [api, readBranch, attach, watch],
   );
 
   /**
@@ -487,6 +830,41 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
     }
   }, [api]);
 
+  /** Stops a background task; the list follows what the conversation then says. */
+  const stopTask = useCallback(
+    async (task: string) => {
+      const id = current.current.conversation;
+      if (!id) return;
+      const { signal } = current.current.generation;
+      const mark = (on: boolean) =>
+        setStopping((now) => {
+          const next = new Set(now);
+          if (on) next.add(task);
+          else next.delete(task);
+          return next;
+        });
+      mark(true);
+      try {
+        await api.cancelTask(id, task);
+        if (!signal.aborted && phaseRef.current === "idle") await sync.current();
+      } catch (error) {
+        if (signal.aborted) return;
+        if (!(error instanceof ChatFailure)) throw error;
+        mark(false);
+        setFailure(error);
+        retry.current = () => void stopTask(task);
+      }
+    },
+    [api],
+  );
+
+  useReloadEvery(
+    TASK_READ_INTERVAL_MS,
+    phase === "idle" && conversation !== undefined && !loading && !unavailable && tasks.length > 0,
+    () => reading.current,
+    () => void sync.current(),
+  );
+
   /** A decision on an approval of a stored entry: sent, with every other of the entry's, once none is pending. */
   const decideStored = useCallback(
     (id: string, approved: boolean, reason?: string) => {
@@ -524,7 +902,9 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
   useEffect(() => {
     // A development remount runs the cleanup once before the page is used.
     if (current.current.generation.signal.aborted) current.current = { ...current.current, generation: new AbortController(), abort: new AbortController() };
+    if (lifetime.current.signal.aborted) lifetime.current = new AbortController();
     return () => {
+      lifetime.current.abort();
       current.current.generation.abort();
       current.current.abort.abort();
       for (const controller of watches.current.values()) controller.abort();
@@ -553,6 +933,16 @@ export function useChatSession(api: ChatApi, hooks: SessionHooks) {
     refresh,
     switchTo,
     stop,
+    /** The background tasks still at work, on whichever branch they started. */
+    running: tasks.filter((task) => task.state === "running"),
+    stopping,
+    stopTask,
+    /** The message waiting here; not while the live turn draws it on its way. */
+    held: conversation === undefined || (releasing.current.has(conversation) && phase !== "idle") ? undefined : held.get(conversation),
+    /** Whether that message is on its way, so the branch read may hold it already. */
+    sending: conversation !== undefined && releasing.current.has(conversation),
+    /** Every message held, in any conversation. */
+    allHeld: held,
     decide,
     /** Try again what failed last. */
     retry: () => {

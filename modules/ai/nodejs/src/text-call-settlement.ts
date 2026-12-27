@@ -10,7 +10,7 @@ import {
   type TextResultPart,
 } from "./text-calls.js";
 import { settleToolCall, type ToolSettlement } from "./tool-approval.js";
-import type { AgentStreamPart, ApprovalDecision, ToolApproval, ToolCall, ToolResultRecord } from "./types.js";
+import type { AgentStreamPart, ToolApproval, ToolCall, ToolResultRecord } from "./types.js";
 
 /**
  * How a reply's text calls are settled, for both agents: one at a time, in
@@ -45,7 +45,7 @@ export async function* settleTextCalls(
       text = withheldNotice(call);
     } else {
       settlement.ctx?.cancellation.throwIfCancelled();
-      const decisions: ApprovalDecision[] = [];
+      const reported: AgentStreamPart[] = [];
       const outcome =
         call.form === "unevaluated"
           ? await refuseToolCall(
@@ -62,11 +62,10 @@ export async function* settleTextCalls(
               call.toolCall,
               approvals.get(call.id),
               settlement.ctx,
-              (decision) => decisions.push(decision),
+              (part) => reported.push(part),
+              true,
             );
-      for (const approvalDecision of decisions) {
-        yield { type: "tool-approval-decision", approvalDecision };
-      }
+      yield* reported;
       if (outcome === undefined) {
         waiting = call.toolCall;
         break;

@@ -177,7 +177,7 @@ turns what it produces into a web application.
 | [`Ui.CollectionSource`](docs/collection-source.md) | What a screen works on: a collection, the URL of its list endpoint and how the records its properties point at are shown. |
 | [`Ui.CollectionEndpoint`](docs/collection-endpoint.md) | A collection at an address, literal, filled from the page's path variables or computed; what a relation or a picker reads. |
 | [`Ui.ConversationSource`](docs/conversation-source.md) | A conversation endpoint as the browser reaches it: the declared conversation and the URL its routes are served under. |
-| [`Ui.Chat`](docs/chat.md) | A full AI chat on a page: streamed replies, reasoning, tool calls and approvals, attachments and branches, following a query parameter of the page so a listing of conversations beside it chooses the one shown. |
+| [`Ui.Chat`](docs/chat.md) | A full AI chat on a page: streamed replies, reasoning, tool calls and approvals, attachments and branches, background tasks with a Stop button, following a query parameter of the page so a listing of conversations beside it chooses the one shown. |
 | [`Ui.SplitView`](docs/split-view.md) | A fold-out side panel beside the main content: an aside that folds away, remembers the choice, and opens in a drawer or dialog on a narrow screen. |
 | [`Ui.TimeSeriesChart`](docs/time-series-chart.md) | An interactive time-series chart: lines or areas over a range, drag to zoom, legend toggles and a hover readout, with gaps kept as gaps and the zoom optionally written to the page address. |
 | [`Ui.Form`](docs/form.md) | A form over a data model: a collection's record editor, a form running a mutation on submit or as its values settle, or a free-standing one whose values queries and listings follow. |

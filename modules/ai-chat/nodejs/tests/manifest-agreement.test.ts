@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseAllDocuments } from "yaml";
-import { DEFAULT_ATTACHMENT_BOUNDS } from "../src/conversation-controller.js";
+import { DEFAULT_ATTACHMENT_BOUNDS, DEFAULT_TASK_LIMITS } from "../src/conversation-controller.js";
 import { DROPPED_PARTS, PART_EVENTS } from "../src/part-events.js";
 
 function documents(path: string): Array<Record<string, any>> {
@@ -23,6 +23,7 @@ const named = (docs: Array<Record<string, any>>, name: string) => {
 const aiDocs = documents("../../../ai/telo.yaml");
 const conversationDocs = documents("../../../conversation/telo.yaml");
 const chatDocs = documents("../../telo.yaml");
+const storeDocs = documents("../../../ai-conversation/telo.yaml");
 
 describe("ai-chat against the manifests it serves", () => {
   it("maps every agent stream part type to an event, or drops it by name", () => {
@@ -38,6 +39,27 @@ describe("ai-chat against the manifests it serves", () => {
     expect(Object.values(PART_EVENTS).filter((type) => !eventTypes.includes(type))).toEqual([]);
   });
 
+  it("describes a background task alike in the agent, the store and the contract", () => {
+    const agent = named(aiDocs, "BackgroundTask").schema.properties;
+    const stored = named(storeDocs, "Task").schema.properties;
+    const wire = named(conversationDocs, "Task").schema.properties;
+    const settle = named(storeDocs, "SettleTask").inputType.schema.properties;
+    const notification = (named(conversationDocs, "Part").schema.oneOf as Array<Record<string, any>>).find(
+      (branch) => branch.properties.type.const === "task-notification",
+    )!;
+    const ended = (agent.state.enum as string[]).filter((state) => state !== "running");
+
+    expect(stored.state.enum).toEqual(agent.state.enum);
+    expect(wire.state.enum).toEqual(agent.state.enum);
+    expect(settle.state.enum).toEqual(ended);
+    expect(notification.properties.state.enum).toEqual(ended);
+    // What the agent answers is what a settlement takes and a stored task holds.
+    expect(settle.content.anyOf).toEqual(agent.content.anyOf);
+    expect(stored.content.anyOf).toEqual([{ type: "null" }, ...agent.content.anyOf]);
+    // A wire task is read off a stored one, its content shown as `result`.
+    expect(Object.keys(wire).filter((key) => key !== "result" && !(key in stored))).toEqual([]);
+  });
+
   it("takes exactly the conversation contract's turn request beside the idempotency key", () => {
     const own = structuredClone(named(chatDocs, "StartTurn").inputType.schema);
     delete own.properties.idempotencyKey;
@@ -51,8 +73,10 @@ describe("ai-chat against the manifests it serves", () => {
     expect(body("updateConversation")).toEqual(named(conversationDocs, "ConversationPatch").schema);
   });
 
-  it("applies the attachment bounds its schema declares as defaults", () => {
-    const bounds = named(chatDocs, "Conversation").schema.properties.attachments.properties;
+  it("applies the bounds its schema declares as defaults", () => {
+    const { attachments, tasks } = named(chatDocs, "Conversation").schema.properties;
+    const bounds = attachments.properties;
+    expect(tasks.properties.maxUnattendedTurns.default).toBe(DEFAULT_TASK_LIMITS.maxUnattendedTurns);
     expect({ maxBytes: bounds.maxBytes.default, maxPerMessage: bounds.maxPerMessage.default }).toEqual(
       DEFAULT_ATTACHMENT_BOUNDS,
     );

@@ -16,6 +16,10 @@ in a `blob` store.
   and the conversation takes a new turn.
 - **Retried sends start one turn** — an idempotency key answers the turn the first
   send started, and refuses the key reused with another request.
+- **Tools that outlive their turn** — a tool the agent runs in the background goes on
+  after the reply ends; when it does, the model is told and answers in a turn the server
+  starts, a set number of times in a row before a person writes again. Each task has a
+  time limit, is stopped from any replica, and says so when its replica died.
 - **Conversations name themselves** — with `titles`, a small model writes a short
   title for an untitled conversation as its turn ends; a rename is never overwritten.
 - **Served as the conversation contract** — one mount gives a `Ui.Chat` page, or any
@@ -31,15 +35,16 @@ in a `blob` store.
 
 | Kind | Purpose |
 | --- | --- |
-| `Chat.Conversation` | The endpoint: its agent, store, journal, file store and detector, and the bounds on what a message carries. Publishes its `Conversation.Spec`. |
+| `Chat.Conversation` | The endpoint: its agent, store, journal, file store and detector, and the bounds on what a message carries and on background tasks. Publishes its `Conversation.Spec`. |
 | `Chat.StartTurn` | Starts a turn; answers `{ conversation, turn }` at once while the reply is recorded. |
 | `Chat.TurnEvents` | A turn's events from a position, then live until it ends. |
 | `Chat.CancelTurn` | Stops a running turn from any replica. |
+| `Chat.CancelTask` | Stops a background task from any replica. |
 | `Chat.ListConversations` | A page of conversation summaries, filtered by title and archived state and ordered by last activity, as the conversation list collection declares. |
-| `Chat.ReadConversation` | One conversation's summary. |
+| `Chat.ReadConversation` | One conversation's summary, with the background tasks still to be reported. |
 | `Chat.ConversationEntries` | A page of one branch's transcript, newest first. |
 | `Chat.UpdateConversation` | Renames or archives a conversation. |
-| `Chat.DeleteConversation` | Deletes a conversation, stopping its running turn first. |
+| `Chat.DeleteConversation` | Deletes a conversation, stopping its running turn and background tasks first. |
 | `Chat.PutAttachment` | Stores an uploaded file, pending until a message sends it. |
 | `Chat.GetAttachment` | Reads a file back under the conversation holding it. |
 | `Chat.AttachmentExpiry` | Removes unsent uploads past their retention and deleted conversations' files; run it on a schedule. |
@@ -104,7 +109,7 @@ mounts:
 
 - [The HTTP API](docs/api.md) — routes, the event stream's framing, uploads and problems.
 - [The conversation](docs/conversation.md) — the endpoint, what it offers, its bounds.
-- [Turns](docs/turns.md) — admission, the run, events, cancel, abnormal endings,
-  idempotent sends.
+- [Turns](docs/turns.md) — admission, the run, events, background tasks, cancel,
+  abnormal endings, idempotent sends.
 - [Conversations and attachments](docs/history.md) — reading and changing
   conversations, uploading and reading files.

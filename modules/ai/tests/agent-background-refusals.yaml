@@ -1,0 +1,97 @@
+# What is refused about `background`, at check where the tools are declared and
+# at the agent's first run where a provider discovers them, and the tool that is
+# left out of it instead: one with a `run_in_background` parameter of its own.
+kind: Telo.Application
+metadata:
+  name: AgentBackgroundRefusalsTest
+  version: 1.0.0
+  description: |
+    A name the entry does not expose and two tools under one name the model sees
+    are refused at the author's own line, or before the first model call. A tool
+    whose own parameter is called `run_in_background` keeps it, gets it, and is
+    logged as not offered.
+imports:
+  Ai: ../
+  AiEcho: ./__fixtures__/ai-echo.yaml
+  CapturedLog: ../../idempotency/tests/__fixtures__/captured-log
+  Assert: ../../assert
+logging: { sinks: [!ref log] }
+targets:
+  - !ref refused
+  - !ref accepted
+  - !ref refusedByTheAgent
+  - !ref refusedByTheStream
+  - !ref aTakenParameterIsKept
+---
+kind: CapturedLog.Sink
+metadata: { name: log }
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/background-tools/refused.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "Ai.Agent (AI.Agent)/agent: /maxBackgroundTasks must be >= 1" }
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/agent at 'toolProviders[0]': lists 'write_reprot', 'erase' in `background.include`, which the entry does not expose, so the name enables nothing. It exposes: write_report, cancel_task."
+    - code: REFERRER_RULE_VIOLATED
+      message: "at 'toolProviders[0].provider.tools[2]': required by Ai.Tools (AI.Tools) where Ai.Agent (AI.Agent)/agent references it at 'toolProviders[0].provider' — exposes a tool as 'cancel_task', the name of the tool the agent adds for its background tasks. Set a `prefix` on the entry."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/agent at 'toolProviders[1]': lists 'fetch' in `background.include`, which the entry does not expose, so the name enables nothing. Its own `include` / `exclude` removes it."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.AgentStream (AI.AgentStream)/stream at 'toolProviders[0]': lists 'write_reprot' in `background.include`, which the entry does not expose, so the name enables nothing. It exposes: write_report."
+    # Reported at both tools: either prefix settles it.
+    - code: REFERRER_RULE_VIOLATED
+      message: "references it at 'toolProviders[0].provider' — exposes a tool as 'files_write_report', the name another of its tools has. Set a `prefix` on the entry."
+    - code: REFERRER_RULE_VIOLATED
+      message: "references it at 'toolProviders[1].provider' — exposes a tool as 'files_write_report', the name another of its tools has. Set a `prefix` on the entry."
+---
+kind: Assert.Manifest
+metadata: { name: accepted }
+source: ./__fixtures__/background-tools/accepted.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: refusedByTheAgent }
+source: ./__fixtures__/background-tools/discovered-agent.yaml
+expect:
+  errors: []
+  runFails: "ERR_AI_BACKGROUND_TOOL_UNKNOWN: Ai.Agent \"unknownName\": 'background.include' names \"serch_issues\", which the tool provider entry does not expose. It exposes: search_issues, get_file. | ERR_AGENT_TOOL_COLLISION: Ai.Agent \"takenName\": a tool provider exposes a tool as \"cancel_task\", the name of the tool the agent adds for its background tasks — set a 'prefix' to disambiguate."
+---
+kind: Assert.Manifest
+metadata: { name: refusedByTheStream }
+source: ./__fixtures__/background-tools/discovered-stream.yaml
+expect:
+  errors: []
+  runFails: "ERR_AI_BACKGROUND_TOOL_UNKNOWN: Ai.AgentStream \"unknownName\": 'background.include' names \"serch_issues\", which the tool provider entry does not expose. It exposes: search_issues, get_file. | ERR_AGENT_TOOL_COLLISION: Ai.AgentStream \"takenName\": a tool provider exposes a tool as \"cancel_task\", the name of the tool the agent adds for its background tasks — set a 'prefix' to disambiguate."
+---
+# The fixture answers with the arguments it received.
+kind: Ai.Agent
+metadata: { name: assistant }
+model:
+  kind: AiEcho.EchoModel
+  replies:
+    - { text: "", toolCalls: [{ id: c1, name: run_suite, arguments: { run_in_background: true } }] }
+    - { text: done }
+toolProviders:
+  - background: {}
+    provider:
+      kind: AiEcho.EchoToolProvider
+      advertises: [run_suite]
+      parameters: { type: object, properties: { run_in_background: { type: boolean } } }
+---
+kind: Telo.Sequence
+metadata: { name: aTakenParameterIsKept }
+steps:
+  - { name: run, invoke: !ref assistant, inputs: { prompt: go } }
+  - { name: logged, invoke: { kind: CapturedLog.Read, sink: !ref log } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        toolResults: !cel "steps.run.result.toolResults"
+        warnings: !cel "steps.logged.result.warnings.map(w, w.message)"
+      expected:
+        toolResults:
+          - { toolCallId: c1, name: run_suite, content: '{"called":"run_suite","arguments":{"run_in_background":true}}' }
+        warnings: ["Ai.Agent \"assistant\": the tool 'run_suite' has its own parameter 'run_in_background', so the model cannot run it in the background."]

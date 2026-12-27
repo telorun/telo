@@ -1,6 +1,6 @@
 # AI Conversation
 
-Persists branching chat transcripts for any AI agent consumer. A conversation is a header (title, archived flag, latest turn, version) and a forest of `Ai.Message` entries, each naming its parent. Editing or regenerating a message appends a sibling and keeps the old branch. This module is the backend-neutral half: the `AiConversation.Store` abstract, thirteen operations over it and the store contract a backend implements. Keep the data with [`ai-conversation-sql`](https://hub.telo.run/module/oci/ghcr.io/telorun/ai-conversation-sql/).
+Persists branching chat transcripts for any AI agent consumer. A conversation is a header (title, archived flag, latest turn, version) and a forest of `Ai.Message` entries, each naming its parent, with the background tasks their tool calls started. Editing or regenerating a message appends a sibling and keeps the old branch. This module is the backend-neutral half: the `AiConversation.Store` abstract, seventeen operations over it and the store contract a backend implements. Keep the data with [`ai-conversation-sql`](https://hub.telo.run/module/oci/ghcr.io/telorun/ai-conversation-sql/).
 
 ## Why use this
 
@@ -8,6 +8,7 @@ Persists branching chat transcripts for any AI agent consumer. A conversation is
 - **A superseded run cannot write** — `turn` is a fencing token. `Append` and `RecordApproval` are refused with `ERR_CONVERSATION_CONFLICT` unless they name the header's current turn; a rename mid-turn does not break it because appends are not conditional on the header version.
 - **Approvals are recorded once** — a gated tool call's decision can be set once, nothing can be appended beneath an undecided approval, and decisions read back with the transcript.
 - **A file belongs to one conversation** — an upload is registered pending and bound in the same transaction as the write that first refers to it, so no conversation can name, read or delete another's file; deleting a conversation releases its files at once, and an expiry pass removes them with every upload no message sent.
+- **Background tool runs are recorded** — a task ends once, whoever settles it first, and keeps what the model is to be told until a `task-notification` entry tells it.
 - **Constant-cost paging** — `Entries` and `List` page by opaque cursor `{ rows, total, next }`.
 
 ## Kinds
@@ -24,6 +25,10 @@ Persists branching chat transcripts for any AI agent consumer. A conversation is
 | `AiConversation.Admit` | Operation | Admit a turn and bind the files its message names; conditional on the version. |
 | `AiConversation.Delete` | Operation | Remove a conversation with everything in it, releasing its files. |
 | `AiConversation.RecordApproval` | Operation | Record a tool-call approval request or its decision. |
+| `AiConversation.CreateTask` | Operation | Record a background task on the tool call that started it. |
+| `AiConversation.SettleTask` | Operation | End a task with its outcome, binding the files it made. |
+| `AiConversation.ReadTask` | Operation | One task of a conversation. |
+| `AiConversation.PendingTasks` | Operation | Tasks the model has still to be told of. |
 | `AiConversation.RegisterAttachment` | Operation | Register a file as pending, or bound to a running turn's conversation. |
 | `AiConversation.ReadAttachment` | Operation | A file's record: the conversation holding it, its name. |
 | `AiConversation.ExpireAttachments` | Operation | Release expired pending files; list released ones. |

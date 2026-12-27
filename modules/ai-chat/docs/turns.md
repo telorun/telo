@@ -40,8 +40,8 @@ Each refusal is `ERR_INPUT_INVALID`, its issue pointer relative to the input:
 | --- | --- |
 | A string `parent` without `conversation` | `/parent` |
 | A `parent` the conversation does not hold | `/parent` |
-| `approvals` when the parent has none undecided, or a parent with undecided approvals and no `approvals`, or not every one decided | `/approvals` |
-| An `approvals` entry naming no undecided approval of the parent | `/approvals/<i>` |
+| `approvals` when no approval is waiting, or an approval is waiting and there are no `approvals`, or not every one is decided | `/approvals` |
+| An `approvals` entry naming no undecided approval of the waiting entry | `/approvals/<i>` |
 | More attachments than `maxPerMessage` | `/attachments` |
 | An attachment that is unknown, expired, deleted or held by another conversation — one message for all four — or of a type no longer offered, or over its type's bound | `/attachments/<i>` |
 | An attachment named twice | the input contract |
@@ -55,6 +55,19 @@ shape first reports the issues itself. An unknown `conversation` is
 `parent` absent follows the conversation's latest-appended entry; `null` starts a new
 root; an id follows that entry.
 
+A reply calling several tools may store the results of some before asking about
+another. The **asking entry** is the assistant entry holding the calls, with an
+approval undecided; the **settling entries** beneath it are what the agent stored to
+settle them — `tool` messages, and `user` messages holding a part with a `kind`,
+which a person's message never has. An approval is waiting when the entry the request
+follows is the asking entry or one of those settling entries. A request may then name
+any of them, or none, with the same result: its `approvals` decide the asking entry's
+calls, and the turn follows the last settling entry, so no stored result is lost and
+no tool runs twice. Only a decision is admitted there; a message that follows an
+earlier entry, such as an edit, is not affected. A conversation that already holds a
+later message beneath those results still takes the decision when `parent` names the
+asking entry: the turn follows the last result, beside that message.
+
 ### The run
 
 The admitted turn runs detached, drained into its journal key by `RecordStream.JournalSink`
@@ -63,16 +76,25 @@ minted through the runtime and closed when the turn ends, so an agent whose stre
 output comes from a `with:`-scoped resource keeps that resource alive for the whole
 turn, and an output the turn leaves unread is released when it ends:
 
-1. Human decisions in `approvals` are recorded (`AiConversation.RecordApproval`).
-2. Without approvals, the user message is appended: its text, then each attachment by
+1. Human decisions in `approvals` are recorded (`AiConversation.RecordApproval`) on
+   the asking entry.
+2. A background start the turn before ended without storing its answer is given it:
+   `{"task_id":"tsk_…","state":"running"}`, stored once, whatever became of the task.
+   So a started call is never run again.
+3. Without approvals, the user message is appended: its text, then each attachment by
    reference (`attachment:<id>`, with its type, media type and file name).
    An attachment may be named while it is pending (uploaded within
    `attachments.pendingRetention`, sent by no turn) or once this conversation holds
    it; its record is read from the store and its type and size from the file store.
-3. The branch from its root to the parent — plus the new message — is the agent's
-   `messages`, each attachment loaded into a `data` part from the file store; the
-   decisions are its `approvals`.
-4. Each agent part becomes its event (below) and is journaled. Each `message` part is
+4. The branch from its root to the entry the turn follows — plus the new message — is
+   the agent's `messages`, each attachment loaded into a `data` part from the file
+   store; the decisions are its `approvals`. A deciding turn follows the last settling
+   entry beneath the asking entry, and appends there.
+   The branch's [background tasks](#background-tasks) that are running or not yet told
+   are its `tasks`, passed on every turn, so a call that a turn ended before answering —
+   a stop, a crash — is never run again: the agent stores
+   `Error: This call was interrupted before it returned. …` as its result.
+5. Each agent part becomes its event (below) and is journaled. Each `message` part is
    appended to the store as it commits, after every event before it was journaled.
    Media bytes the agent produces — in a `content-part`, a tool result or a message —
    are kept as a new attachment first, since a stored message holds none: registered
@@ -80,7 +102,7 @@ turn, and an output the turn leaves unread is released when it ends:
    as soon as the event does, however long the turn runs. A superseded turn's
    registration is refused, so it keeps nothing. An approval request or an approver's
    decision is recorded on the entry holding the call after its event is journaled.
-5. The turn ends at its `turn-end` event: its key is finished once that event is
+6. The turn ends at its `turn-end` event: its key is finished once that event is
    journaled and every store append before it has committed, without waiting for the
    agent's stream to close, so a client may send or approve as soon as it has read
    `turn-end`.
@@ -100,11 +122,89 @@ model, so a long branch of large files costs that much per turn.
 | `step-finish` | `step-usage` (`usage`) |
 | `tool-approval-request` | `approval-request` (`id` minted `apr_…`, `toolCallId`, `name`, `arguments`) |
 | `tool-approval-decision` | `approval-decision` (`id`, `approved`, `reason`); a `defer` emits none — the request that follows names the call |
+| `task-start` | `task` (`task`, `running`), once the task is recorded and before its tool starts |
+| `message` telling of ended tasks | one `task` per task told (`task`, its final state, no result), before the message is stored |
 | `finish` | `turn-end` — `approval` for `interrupt: approval`, `limit` for `limit: max-steps`, else the finish reason (`stop`, `length`, `content-filter`; any other is `stop`) |
-| `message`, `provider-state` | none |
+| any other `message`, `task-cancel`, `provider-state` | none |
 
 Usage is `{ inputTokens, outputTokens, totalTokens, reasoningTokens, cachedInputTokens }`,
 each present when the model reported it.
+
+## Background tasks
+
+A tool the agent enables under `toolProviders[].background` may run in the background
+(`ai/docs/background-tasks.md`): the call is answered at once, the turn goes on and
+ends, and the endpoint runs the tool and tells the model of its end. The conversation's [`tasks`](conversation.md#background-tasks) bounds both.
+
+A task is a row in the store, naming its call, and a journal key named by its id
+(`tsk_…`). The replica that started it runs it, in this order:
+
+1. The key is claimed, then the row created on the entry holding the call; the tool
+   starts only once the row exists.
+2. The tool runs (`Ai.RunTask`) apart from the turn: stopping the turn leaves it
+   running. Its `execute_tool` span is in a trace of its own under
+   `background task <tool>`, carries `ai.tool.background` and ends with the task; the
+   span in the turn's trace covers the start alone.
+3. The result settles the row, media it holds kept as files of the conversation in the
+   same write. The first settlement wins, so a late answer changes nothing. A store
+   that fails is asked again after about 0.2, 1, 2 and 4 seconds; then `A
+   background task's result could not be stored` is logged with the task, tool and
+   error, and whoever reads the conversation next settles the task as interrupted.
+4. The model is told, below, and the key ends.
+
+A task ends without its tool's answer, and without waiting for a tool that ignores its
+cancellation, when:
+
+| Cause | State | The model is told |
+| --- | --- | --- |
+| `Chat.CancelTask`, or the model's `cancel_task` | `cancelled` | `The task was cancelled before it ended. Part of its work may have taken effect.` |
+| It ran past `tasks.timeout` | `failed` | `The task ran past its time limit and was stopped. Part of its work may have taken effect.` |
+| Its replica shut down, died, or can no longer write its key | `failed` | `The task was interrupted before it ended. It is unknown whether its work took effect.` |
+| Its files could not be stored | `failed` | `Error: the tool's files could not be stored: …` |
+
+A task whose replica died is settled by whatever reads the conversation next — a
+summary, a turn, a cancel — once the journal's `writerTimeout` has passed. Nothing
+runs it again, and no turn starts for it.
+
+### Telling the model
+
+Each ended task is told once per branch, in one `user` message of the agent's that may
+tell of several: before the first model call when it ended before the turn, else before
+the next one. A running turn looks every 2 seconds for a task that ended on any
+replica. The message is stored with the references the task's files already have, so
+telling stores no second copy.
+
+A task belongs to the branch its call is on. On another branch it is not told, takes no
+place among `maxBackgroundTasks`, and `cancel_task` does not know it; a turn on its own
+branch tells of it. Editing a message that stands between the call and the notification
+makes a branch that has not been told, so its first turn tells it.
+
+### The turn the server starts
+
+A task that ends while no turn runs has nobody to tell the model, so the replica that
+ran it starts a turn: no message, the tasks not yet told, the reply. While a turn runs
+it waits, checking every 2 seconds, and starts one only if that turn ended without
+telling of the task; several tasks waiting start one turn, telling of all. Admission is
+that of any turn, so a message sent at the same moment and the server's turn never both
+run: the other is `ERR_CONVERSATION_TURN_RUNNING`, or tells of the task itself.
+
+No turn starts:
+
+- for a cancelled task, or one whose replica is gone;
+- while an approval on the branch is undecided — the deciding turn tells, after the
+  decided call's result;
+- for a task of another branch than the conversation's latest;
+- once `tasks.maxUnattendedTurns` turns in a row stored no person's message and made no
+  approval decision.
+
+The task is then told by the next turn on its branch.
+
+### `Chat.CancelTask`
+
+Input `{ conversation, id }`; output `{ outcome }` — `requested` for a running task,
+`ended` for one already over, a task waiting to be told included: its turn still
+starts. An unknown id, or a task of another conversation, is
+`ERR_CONVERSATION_TASK_NOT_FOUND`. It may be sent to any replica.
 
 ## `Chat.TurnEvents`
 
@@ -138,7 +238,8 @@ model call or the tools in flight — and fails the key with `ERR_JOURNAL_CANCEL
 
 Tearing the endpoint down cancels each turn it is running: the agent's call fails
 with `ERR_INVOKE_CANCELLED`, which the turn's key records, so a reader sees `error`
-then `turn-end` `failed` — not `cancelled`, which is a user's stop.
+then `turn-end` `failed` — not `cancelled`, which is a user's stop. Each background
+task it is running is settled `failed`, as interrupted, and told by the next turn.
 
 ## Idempotent sends
 

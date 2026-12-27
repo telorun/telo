@@ -459,7 +459,7 @@ by a `Ui.QueryView`. A sign-in gate is an inline query plus conditions:
 - `loading` / `failure` left out, `ui` fills them. `reloadEvery: 30s` (at least
   `5s`; also on `Ui.Listing`) reads on a timer, `reloadOn: [focus]` on focus,
   `[unauthorized]` on a 401 in the node's trees.
-- A condition is real CEL over the roots in scope, evaluated in the browser and
+- A condition is CEL over the roots in scope, run in the browser and
   checked before the app runs: pure functions pass; hashes, `now()`, `uuidv4()`, `secrets`, `resources` and
   `request` are refused. A null or missing member is nothing; any other failure
   draws a quiet "Unavailable".
@@ -481,8 +481,10 @@ it plus `placeholder`, `starters`, `show`, `composer`, `buttons` and `header` (n
 `stop`, `newConversation`; default a `Ui.Bar` holding export, `[]` none).
 
 - `conversation: { parameter: conversation }` follows that query parameter
-  (omitted: in memory); `invalidates: [/api/chat/conversations]` re-reads it as
-  a send is admitted and as a turn ends.
+  (omitted: in memory); `invalidates: [/api/chat/conversations]` re-reads it on
+  each send and turn end.
+- An agent's `background` tools need no field: cards show state,
+  running ones are listed with Stop, ends are answered.
 - Mount `{ kind: Chat.Api, conversation: !ref … }` at the same `basePath`; import `ai-chat` as `Chat`.
 - The list is a `Ui.SplitView`: `aside.actions` an entry `{ text, to, button }` (New
   conversation), `aside.content` a `Ui.Listing` over a `Ui.CollectionSource` for
@@ -495,7 +497,7 @@ it plus `placeholder`, `starters`, `show`, `composer`, `buttons` and `header` (n
 
 ## An admin screen over one table — `crud` and `crud-ui`
 
-Over one SQL table, `crud` and `crud-ui` give both halves from one declaration.
+`crud` and `crud-ui` give both halves over one SQL table.
 
 - `Crud.Collection` is a `DataModel.Collection` (with `relations` and
   `query.facets`) over a `table`, an `Sql.Table` whose primary key is `id`,
@@ -557,7 +559,7 @@ Change the look in this order; stop at the first that works.
    (`control-height.md`, `color.accent`, `radius.md`, `font-size.*`,
    `width.page`, …). `width.sm|md|lg` (20/26/36rem): what a dialog, drawer,
    panel or aside of that `size` measures; popovers and toasts read `width.sm`.
-4. **A stylesheet**, only for what no key or token expresses, written against
+4. **A stylesheet**, only for what no key or token expresses, against
    parts and tokens, never literal lengths or colours.
 
 - **Theme and brand are two keys.** `theme:` is one `UiReact.Theme`: `!ref UiReact.defaultTheme`, another module's
@@ -567,7 +569,7 @@ Change the look in this order; stop at the first that works.
   declared by the library shipping its browser entry; no two implement one
   control. The seventeen inline controls may be replaced singly, the eleven
   layer controls (selects, menus, dialogs, …) only as one unit. `ui-react-radix` exports `theme`.
-- **Stylesheets** (last resort). Everything drawn carries `data-telo-part`; a stylesheet passes `CheckTheme`: tokens only, a rule per `data-size`.
+- **Stylesheets**. Everything drawn carries `data-telo-part`; a stylesheet passes `CheckTheme`: tokens only, a rule per `data-size`.
 - **Custom components.** A library ships a browser entry (`abi: ui_react-1`: a
   React function component export) and publishes it as an
   instance of `Ui.ComponentExport` (`entry`, `export`, `props` as a shape). An
@@ -583,11 +585,11 @@ Change the look in this order; stop at the first that works.
 
 ## A desktop app
 
-Wrap the deployable application: a second `Telo.Application` runs it with `App.Instance`, declares a `Telo.DesktopHost` need and opens a `Desktop.Window` per screen.
+A second `Telo.Application` runs the deployable one with `App.Instance`, needs `Telo.DesktopHost` and opens a `Desktop.Window` per screen.
 
 ## Testing a screen
 
-Start the app with `App.Instance` in a `Telo.Sequence`'s `with:` and request its documents:
+Run the app with `App.Instance` in a `Telo.Sequence`'s `with:` and request:
 
 - `<mount>/_telo/ui/app` is the application document;
   `<mount>/_telo/ui/layout?id=<id>` (an id from a page's `layouts`) a layout's `header`, `aside`, `footer`;

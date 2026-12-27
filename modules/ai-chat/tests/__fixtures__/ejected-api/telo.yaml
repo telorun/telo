@@ -20,6 +20,8 @@ exports: { resources: [api] }
 ---
 { kind: AiChat.CancelTurn, metadata: { name: cancelTurn }, conversation: !ref conversation }
 ---
+{ kind: AiChat.CancelTask, metadata: { name: cancelTask }, conversation: !ref conversation }
+---
 { kind: AiChat.ListConversations, metadata: { name: listConversations }, conversation: !ref conversation }
 ---
 { kind: AiChat.ReadConversation, metadata: { name: readConversation }, conversation: !ref conversation }
@@ -67,7 +69,7 @@ catches:
   - when: !cel "problem.code in ['ERR_CONVERSATION_CURSOR_INVALID', 'ERR_MULTIPART_MALFORMED', 'ERR_MULTIPART_LIMIT_EXCEEDED']"
     status: 400
     content: { application/problem+json: {} }
-  - when: !cel "problem.code in ['ERR_CONVERSATION_NOT_FOUND', 'ERR_CONVERSATION_ENTRY_NOT_FOUND', 'ERR_CONVERSATION_TURN_NOT_FOUND', 'ERR_CONVERSATION_ATTACHMENT_NOT_FOUND']"
+  - when: !cel "problem.code in ['ERR_CONVERSATION_NOT_FOUND', 'ERR_CONVERSATION_ENTRY_NOT_FOUND', 'ERR_CONVERSATION_TURN_NOT_FOUND', 'ERR_CONVERSATION_TASK_NOT_FOUND', 'ERR_CONVERSATION_ATTACHMENT_NOT_FOUND']"
     status: 404
     content: { application/problem+json: {} }
   - when: !cel "problem.code in ['ERR_CONVERSATION_TURN_RUNNING', 'ERR_CONVERSATION_CONFLICT']"
@@ -190,6 +192,23 @@ routes:
         params: { type: object, required: [turnId], properties: { turnId: { type: string, pattern: "^trn_[0-9A-Za-z]{22}$" } } }
     handler: !ref cancelTurn
     inputs: { turn: !cel "request.params.turnId" }
+    returns:
+      - { status: 200, content: { application/json: { body: !cel "result" } } }
+
+  - operationId: cancelTask
+    summary: Stop a background task
+    request:
+      method: POST
+      path: /conversations/{conversationId}/tasks/{taskId}/cancel
+      schema:
+        params:
+          type: object
+          required: [conversationId, taskId]
+          properties:
+            conversationId: { type: string }
+            taskId: { type: string, pattern: "^tsk_[0-9A-Za-z]{22}$" }
+    handler: !ref cancelTask
+    inputs: { conversation: !cel "request.params.conversationId", id: !cel "request.params.taskId" }
     returns:
       - { status: 200, content: { application/json: { body: !cel "result" } } }
 

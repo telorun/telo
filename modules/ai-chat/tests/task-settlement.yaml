@@ -1,0 +1,188 @@
+kind: Telo.Application
+metadata:
+  name: AiChatTaskSettlement
+  version: 1.0.0
+  description: |
+    A store that fails while a task is settled is asked again while the task's key
+    is held. Once it recovers the result stands; if it does not, the failure is
+    logged and the next reader settles the task as interrupted.
+
+logging:
+  level: info
+  sinks: [{ kind: Telo.FileSink, destination: /tmp/telo-ai-chat-task-settlement.jsonl, flush_interval: 20ms }]
+tracing: { sinks: [{ kind: Telo.LogTraceSink }] }
+imports:
+  Chat: ../
+  Bench: { source: ./__fixtures__/task-bench, resources: { chat: !ref chat, gate: !ref gate } }
+  Ai: ../../ai
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../ai-conversation-sql
+  RecordStream: ../../record-stream
+  RecordStreamSql: ../../record-stream-sql
+  Rendezvous: ../../rendezvous
+  BlobFs: ../../blob-fs
+  MediaType: ../../media-type
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Fs: ../../fs
+  Timer: ../../timer
+  Assert: ../../assert
+variables:
+  scratchDir:
+    env: AI_CHAT_TASK_SETTLEMENT_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/ai-chat-tests
+targets:
+  - !ref recovers
+  - !ref givesUp
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: RecordStream.Journal
+metadata: { name: journal }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
+markerRetention: 1h
+---
+kind: BlobFs.Store
+metadata: { name: blobs }
+root: !cel "variables.scratchDir.joinPath('scratch-task-settlement')"
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: gate }
+payloadType: { kind: Telo.JsonSchema, schema: { type: string } }
+---
+kind: Ai.Tools
+metadata: { name: tools }
+tools:
+  - name: hold
+    tool: { kind: Rendezvous.Await, point: !ref gate, timeout: 60s }
+    parameters: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+---
+kind: Chat.Conversation
+metadata: { name: chat }
+agent:
+  kind: Ai.AgentStream
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: []
+    replies:
+      - { text: "", toolCalls: [{ id: call_1, name: hold, arguments: { key: result, run_in_background: true } }] }
+      - { text: on it }
+  toolProviders: [{ provider: !ref tools, background: {} }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+# A store outage for task rows alone: every update of one fails while `outage` holds a row.
+kind: Telo.Sequence
+metadata: { name: outage }
+steps:
+  - name: table
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "CREATE TABLE IF NOT EXISTS outage (down INTEGER)" }
+  - name: trigger
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs:
+      sql: !sql >-
+        CREATE TRIGGER IF NOT EXISTS task_outage BEFORE UPDATE ON ai_conversation_tasks
+        WHEN EXISTS (SELECT 1 FROM outage) BEGIN SELECT RAISE(ABORT, 'the store is down'); END
+  - name: down
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "INSERT INTO outage (down) VALUES (1)" }
+---
+kind: Sql.Command
+metadata: { name: restore }
+connection: !ref db
+---
+# The log's records, once one holds `text`.
+kind: Telo.Sequence
+metadata: { name: logged }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [text], properties: { text: { type: string } } }
+steps:
+  - { name: found, value: [] }
+  - name: untilLogged
+    while: !cel "steps.found.result.size() == 0"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - name: log
+        invoke: { kind: Fs.File }
+        inputs: { path: /tmp/telo-ai-chat-task-settlement.jsonl }
+      - name: found
+        value: !cel >-
+          steps.log.result.content.split('\n').filter(l, l.endsWith('}') && l.contains(inputs.text)).map(l, parseJson(l))
+outputs:
+  records: !cel "steps.found.result"
+---
+kind: Telo.Sequence
+metadata: { name: recovers }
+steps:
+  # The sink appends, so an earlier run's lines are cleared.
+  - name: truncated
+    invoke: { kind: Fs.FileWrite }
+    inputs: { path: /tmp/telo-ai-chat-task-settlement.jsonl, content: "" }
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref chat }
+    inputs: { message: go, attachments: [] }
+  - name: askedEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - { name: broken, invoke: !ref outage }
+  - { name: end, invoke: !ref Bench.release, inputs: { key: result, payload: written } }
+  - { name: refused, invoke: !ref logged, inputs: { text: ERR_CONVERSATION_UNAVAILABLE } }
+  - { name: recovered, invoke: !ref restore, inputs: { sql: !sql "DELETE FROM outage" } }
+  - name: ended
+    invoke: !ref Bench.ended
+    inputs: { conversation: !cel "steps.asked.result.conversation", count: 1 }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.ended.result.tasks.map(t, [t.state, t.result])"
+      expected: [[completed, written]]
+---
+kind: Telo.Sequence
+metadata: { name: givesUp }
+steps:
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref chat }
+    inputs: { message: go, attachments: [] }
+  - name: askedEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - { name: broken, invoke: !ref outage }
+  - { name: end, invoke: !ref Bench.release, inputs: { key: result, payload: written } }
+  - { name: abandoned, invoke: !ref logged, inputs: { text: "result could not be stored" } }
+  - { name: recovered, invoke: !ref restore, inputs: { sql: !sql "DELETE FROM outage" } }
+  # The key ends once the failure is logged; a read then settles the row.
+  - name: ended
+    invoke: !ref Bench.quiet
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - name: branch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        logged: !cel "steps.abandoned.result.records.size()"
+        named: !cel "steps.abandoned.result.records[0].attributes.tool"
+        task: !cel "steps.abandoned.result.records[0].attributes.task == steps.branch.result.rows[1].toolCalls[0].task.id"
+        error: !cel "steps.abandoned.result.records[0].attributes.code"
+        state: !cel "steps.branch.result.rows[1].toolCalls[0].task.state"
+        result: !cel "steps.branch.result.rows[1].toolCalls[0].task.result"
+      expected:
+        logged: 1
+        named: hold
+        task: true
+        error: ERR_CONVERSATION_UNAVAILABLE
+        state: failed
+        result: "The task was interrupted before it ended. It is unknown whether its work took effect."

@@ -179,6 +179,24 @@ overrides one by listing a `Ui.Translations` of its own after the shipped one.
 The one keyed text `Ui.Chat` fills itself is `chatExport`, the default header's
 command, so its schema names `[Self.Translations]` in `x-telo-text-keys`.
 
+## Background tasks
+
+An endpoint may run a tool call in the background. The chat shows it with no
+field to write:
+
+- the call's card names the task's state, and holds its result once it ended;
+- the tasks still running are listed above the message box, each with a Stop
+  button;
+- where the model was told that a task ended, a line across the transcript says
+  so (`research_topic finished`), and the Markdown export holds the same line;
+- a turn the server starts to answer a task is followed like any other, the
+  draft kept.
+
+Its texts are `chatTaskRunning`, `chatTaskCompleted`, `chatTaskFailed`,
+`chatTaskCancelled`, `chatTaskStop`, `chatTaskNotificationCompleted`,
+`chatTaskNotificationFailed` and `chatTaskNotificationCancelled`, the last three
+taking the tool's `name`.
+
 ## Problems from the endpoint
 
 How the chat shows a failed request is the client's behaviour:

@@ -1,5 +1,6 @@
 import { InvokeError } from "@telorun/sdk";
 import { contentToText } from "./content.js";
+import { isNotificationMessage } from "./task-notification.js";
 import type { ContentResolution } from "./content-resolution.js";
 import { isTextResultMessage, textResultIds, type TextCall } from "./text-calls.js";
 import type { AgentStreamPart, Message, ToolApproval, ToolCall } from "./types.js";
@@ -50,9 +51,10 @@ export class Conversation {
 }
 
 /**
- * `messages` with the tool messages following each assistant turn put into that
- * turn's call order. A message answering no call of the turn keeps its place
- * after the ones that do.
+ * `messages` with the results of each assistant turn's calls directly after it,
+ * in call order: a provider refuses a call whose result stands later. What
+ * stood between — a notification told while a call waited for a decision, or a
+ * message answering no call of the turn — follows them in its own order.
  */
 export function inCallOrder(messages: readonly Message[]): Message[] {
   const ordered: Message[] = [];
@@ -61,14 +63,14 @@ export function inCallOrder(messages: readonly Message[]): Message[] {
     ordered.push(message);
     const calls = message.role === "assistant" ? message.toolCalls : undefined;
     if (!calls || calls.length === 0) continue;
-    const results: Message[] = [];
-    while (messages[i + 1]?.role === "tool") results.push(messages[++i]!);
-    const position = (result: Message) => {
-      const index = calls.findIndex((call) => call.id === result.toolCallId);
+    const following: Message[] = [];
+    while (i + 1 < messages.length && messages[i + 1]!.role !== "assistant") following.push(messages[++i]!);
+    const position = (after: Message) => {
+      const index = after.role === "tool" ? calls.findIndex((call) => call.id === after.toolCallId) : -1;
       return index === -1 ? calls.length : index;
     };
     // `sort` is stable, so equal positions keep the order they were appended in.
-    ordered.push(...results.sort((a, b) => position(a) - position(b)));
+    ordered.push(...following.sort((a, b) => position(a) - position(b)));
   }
   return ordered;
 }
@@ -86,13 +88,14 @@ export interface PendingCalls {
 
 /**
  * The calls a conversation leaves pending: when it ends with an assistant turn
- * followed only by tool messages and messages made only of text call results,
- * those of the turn's calls nothing answers, and its re-derived text calls
- * minus those already answered. None when every call is answered.
+ * followed only by what agents record after one — tool messages, text call
+ * results and task notifications — those of the turn's calls nothing answers,
+ * and its re-derived text calls minus those already answered. None when every
+ * call is answered.
  */
 export function pendingCalls(messages: readonly Message[], deriveTextCalls?: TextCallDeriver): PendingCalls {
   let turn = messages.length - 1;
-  while (turn >= 0 && (messages[turn]!.role === "tool" || isTextResultMessage(messages[turn]!))) turn--;
+  while (turn >= 0 && isRecordedAfterTurn(messages[turn]!)) turn--;
   const assistant = messages[turn];
   if (assistant?.role !== "assistant") return { calls: [], textCalls: [] };
   const after = messages.slice(turn + 1);
@@ -104,6 +107,12 @@ export function pendingCalls(messages: readonly Message[], deriveTextCalls?: Tex
       (call) => !answeredText.has(call.id),
     ),
   };
+}
+
+/** Whether a message is one an agent appends after the turn that asked, not a
+ *  person's or a reply. */
+function isRecordedAfterTurn(message: Message): boolean {
+  return message.role === "tool" || isTextResultMessage(message) || isNotificationMessage(message);
 }
 
 /** What a run settles before it calls the model. */

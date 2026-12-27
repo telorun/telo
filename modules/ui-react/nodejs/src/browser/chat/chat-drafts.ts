@@ -55,6 +55,8 @@ export class Drafts {
   private readonly drafts = new Map<string, Draft>();
   private readonly listeners = new Set<() => void>();
   private version = 0;
+  /** Keys of restored files, far below the picker's and an edited entry's. */
+  private restored = -1_000_000;
 
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -79,6 +81,30 @@ export class Drafts {
     this.drafts.delete(from);
     this.drafts.set(to, draft);
     this.changed();
+  }
+
+  /**
+   * Puts a message that was not taken back into its draft, ahead of what was written since, its files as uploaded;
+   * answers what takes it out again while the draft is as it was left.
+   */
+  restore(key: string, message: string, attachments: string[], files: SentFile[]): () => void {
+    const before = this.get(key);
+    const kept: Pending[] = attachments.map((id, at) => ({
+      key: --this.restored,
+      name: files[at]?.name ?? id,
+      image: files[at]?.image ?? false,
+      // The local preview went with the message; only the server's address still shows it.
+      ...(files[at]?.url ? { url: files[at].url } : {}),
+      status: "done",
+      percent: 100,
+      attachment: { id, mediaType: "", size: 0 },
+    }));
+    const after: Draft = { ...before, message: [message, before.message].filter(Boolean).join("\n\n"), files: [...kept, ...before.files] };
+    this.drafts.set(key, after);
+    this.changed();
+    return () => {
+      if (this.get(key) === after) this.patch(key, () => before);
+    };
   }
 
   /** Give up every file still held, when the page leaves. */

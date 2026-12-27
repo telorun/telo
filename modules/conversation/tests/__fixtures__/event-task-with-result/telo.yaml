@@ -1,0 +1,19 @@
+kind: Telo.Application
+metadata: { name: EventTaskWithResult, version: 1.0.0 }
+imports: { Conversation: ../../.. }
+targets:
+  - !ref refused
+---
+kind: Telo.Value
+metadata: { name: checkEvent }
+inputType: !ref Conversation.Event
+value: true
+---
+kind: Telo.Sequence
+metadata: { name: refused }
+steps:
+  - name: event
+    invoke: !ref checkEvent
+    inputs:
+      type: task
+      task: { id: tsk_1, toolCallId: c1, name: research, state: completed, startedAt: "2026-01-01T00:00:00Z", endedAt: "2026-01-01T00:05:00Z", result: Done }

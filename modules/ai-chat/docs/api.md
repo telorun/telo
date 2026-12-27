@@ -23,8 +23,9 @@ Every route only translates: the request becomes the input of one operation kind
 | `POST /turns` | `Chat.StartTurn` | 200 `{ conversation, turn }` |
 | `GET /turns/{id}/events` | `Chat.TurnEvents` | 200 `text/event-stream` |
 | `POST /turns/{id}/cancel` | `Chat.CancelTurn` | 200 `{ outcome }` — `requested` or `ended` |
+| `POST /conversations/{id}/tasks/{taskId}/cancel` | `Chat.CancelTask` | 200 `{ outcome }` — `requested` or `ended` |
 | `GET /conversations` | `Chat.ListConversations` | 200 `ConversationPage` |
-| `GET /conversations/{id}` | `Chat.ReadConversation` | 200 `ConversationSummary` |
+| `GET /conversations/{id}` | `Chat.ReadConversation` | 200 `ConversationSummary`, with `tasks` |
 | `GET /conversations/{id}/entries` | `Chat.ConversationEntries` | 200 `EntryPage` |
 | `PATCH /conversations/{id}` | `Chat.UpdateConversation` | 200 `ConversationSummary` |
 | `DELETE /conversations/{id}` | `Chat.DeleteConversation` | 204 |
@@ -60,6 +61,14 @@ It has no `id`, `code` is the failure's code — `INTERNAL_ERROR` for a failure 
 
 The route is built from public kinds: `Stream.Map` makes each event a frame, `Stream.Recover` writes the final one, and `Sse.Encoder` writes the bytes.
 
+## Background tasks
+
+`tasks` of `GET /conversations/{id}` lists the background tasks still to be reported, each `{ id, toolCallId, name, state, startedAt, endedAt }`: those running, and those that ended and may still start a turn. The list is read before the summary's `turn` and `running`, so between a task's end and the turn it starts every read shows the task, a running turn or a changed `turn`; once none is listed, no task of the conversation starts another turn. A client that polls while it lists any misses none. Rows of `GET /conversations`, and the answer of `PATCH`, have no `tasks`.
+
+A `task` event in a turn's stream carries the same shape, as a task starts and as the model is told of its end. The result is on the call that started it, in the entries, from the moment the task ends: `toolCalls[].task.result`.
+
+A `taskId` that is not a `tsk_` id is a 400 at `/params/taskId`; one the conversation does not have is a 404.
+
 ## Uploading
 
 `POST /attachments` takes a `multipart/form-data` body; the file is the first part named `file` (read with `Multipart.ReadPart`): the parts before it are discarded and the rest of the body is not read, so anything else an upload is bound to travels in the URL, never as another form field. The part is streamed — detected from its leading bytes, then written to the file store under its type's bound — so an upload costs one chunk of memory, not its size.
@@ -81,7 +90,7 @@ Every failure is an `application/problem+json` document with `status`, `code`, `
 | `ERR_INPUT_INVALID` | 400, issues under `/body`, `/headers` or `/query` |
 | `ERR_MULTIPART_PART_MISSING` | 400, a `required` issue at `/body/<part>` |
 | `ERR_CONVERSATION_CURSOR_INVALID`, `ERR_MULTIPART_MALFORMED`, `ERR_MULTIPART_LIMIT_EXCEEDED` | 400 |
-| `ERR_CONVERSATION_NOT_FOUND`, `ERR_CONVERSATION_ENTRY_NOT_FOUND`, `ERR_CONVERSATION_TURN_NOT_FOUND`, `ERR_CONVERSATION_ATTACHMENT_NOT_FOUND` | 404 |
+| `ERR_CONVERSATION_NOT_FOUND`, `ERR_CONVERSATION_ENTRY_NOT_FOUND`, `ERR_CONVERSATION_TURN_NOT_FOUND`, `ERR_CONVERSATION_ATTACHMENT_NOT_FOUND`, `ERR_CONVERSATION_TASK_NOT_FOUND` | 404 |
 | `ERR_CONVERSATION_TURN_RUNNING`, `ERR_CONVERSATION_CONFLICT` | 409 |
 | `ERR_IDEMPOTENCY_KEY_CONFLICT` | 422 |
 | `ERR_CONVERSATION_UNAVAILABLE` | 503 |

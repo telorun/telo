@@ -10,12 +10,13 @@ metadata:
     and archive conversations, append messages to a branch, and read a branch
     back a page at a time. Editing or regenerating a message keeps the old
     branch as a sibling, a turn-id fence stops a superseded run from writing,
-    and uploaded files belong to the conversation that first sends them.
+    uploaded files belong to the conversation that first sends them, and
+    background tool runs are recorded with their outcome.
 requires: { telo: ">=0.148.0" }
 imports: { Ai: ../ai }
 exports:
-  kinds: [Store, Create, Read, List, Entries, Append, Update, Admit, Delete, RecordApproval, RegisterAttachment, ReadAttachment, ExpireAttachments, ForgetAttachments]
-  resources: [Header, Approval, Siblings, EntryRow, Attachment]
+  kinds: [Store, Create, Read, List, Entries, Append, Update, Admit, Delete, RecordApproval, RegisterAttachment, ReadAttachment, ExpireAttachments, ForgetAttachments, CreateTask, SettleTask, ReadTask, PendingTasks]
+  resources: [Header, Approval, Siblings, EntryRow, Attachment, Task]
   # The store contract a backend implements, its coded errors and the id minting.
   # Optional for a backend: a store is recognised by its methods.
   code:
@@ -32,10 +33,11 @@ metadata:
   name: Store
   description: >-
     A durable store of conversations: each has a header (title, archived flag,
-    latest turn, version), a branching transcript of messages and the files it
-    holds. Writes are guarded: a rename or an admission is conditional on the
-    header version, an append on the turn that is current, a tool-call approval
-    is decided once, and a file is bound to one conversation at most.
+    latest turn, version), a branching transcript of messages, the files it holds
+    and its background tasks. Writes are guarded: a rename or an admission is
+    conditional on the header version, an append on the turn that is current, a
+    tool-call approval is decided once, a task ends once, and a file is bound to
+    one conversation at most.
 extends: Telo.Provider
 ---
 kind: Telo.JsonSchema
@@ -89,6 +91,33 @@ schema:
             turn: { type: string, description: The turn that decided. }
 ---
 kind: Telo.JsonSchema
+metadata: { name: Task }
+schema:
+  type: object
+  additionalProperties: false
+  required: [id, conversation, entry, turn, toolCallId, name, state, content, startedAt, endedAt]
+  properties:
+    id: { type: string, description: "The task id: tsk_ and 22 base-62 characters." }
+    conversation: { type: string }
+    entry: { type: string, description: The entry holding the call that started it. }
+    turn: { type: string, description: The turn that started it. }
+    toolCallId: { type: string }
+    name: { type: string, description: The tool's name. }
+    state: { type: string, enum: [running, completed, failed, cancelled] }
+    content:
+      description: What the model is told of the end; null while running.
+      anyOf:
+        - { type: "null" }
+        - { type: string }
+        - { type: array, items: { $ref: "telo:AI/ContentPart" } }
+    startedAt: { x-telo-type: Telo.Timestamp }
+    endedAt:
+      description: Null while running.
+      anyOf:
+        - { x-telo-type: Telo.Timestamp }
+        - { type: "null" }
+---
+kind: Telo.JsonSchema
 metadata: { name: EntryRow }
 schema:
   type: object
@@ -107,6 +136,10 @@ schema:
       description: The approvals of this entry's tool calls; present on a branch page.
       type: array
       items: { $ref: "telo:AiConversation/Approval" }
+    tasks:
+      description: The background tasks this entry's tool calls started; present on a branch page.
+      type: array
+      items: { $ref: "telo:AiConversation/Task" }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Attachment }
@@ -242,7 +275,7 @@ kind: Telo.Definition
 metadata:
   name: Entries
   description: >-
-    Reads one branch of a conversation's transcript from its leaf toward the root, newest first, a page at a time. The branch runs through a chosen entry and then down by the most recently appended child to a leaf; without one it is the latest branch. Each row carries its place among its siblings and the approvals of its tool calls.
+    Reads one branch of a conversation's transcript from its leaf toward the root, newest first, a page at a time. The branch runs through a chosen entry and then down by the most recently appended child to a leaf; without one it is the latest branch. Each row carries its place among its siblings and the approvals and background tasks of its tool calls.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#Entries]
 throws:
@@ -294,7 +327,7 @@ kind: Telo.Definition
 metadata:
   name: Append
   description: >-
-    Adds a message under a parent entry (null for a new root) on behalf of a turn, binding the files it carries to the conversation, and returns the stored entry with its sequence, depth and place among its siblings. Refused when another turn is current, the parent has an undecided tool-call approval or a file is not the conversation's to bind; not conditional on the header version, so a rename never breaks a running turn.
+    Adds a message under a parent entry (null for a new root) on behalf of a turn, binding the files it carries to the conversation and marking the ended tasks its notifications name as told, and returns the stored entry with its sequence, depth and place among its siblings. Refused when another turn is current, the parent has an undecided tool-call approval or a file is not the conversation's to bind; not conditional on the header version, so a rename never breaks a running turn.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#Append]
 throws:
@@ -443,7 +476,7 @@ kind: Telo.Definition
 metadata:
   name: Delete
   description: >-
-    Deletes a conversation with all its entries and approvals, and releases its files at once, so none is readable afterwards; an expiry pass removes them. An unknown id is refused.
+    Deletes a conversation with all its entries, approvals and tasks, and releases its files at once, so none is readable afterwards; an expiry pass removes them. An unknown id is refused.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#Delete]
 throws:
@@ -679,4 +712,178 @@ schema:
     store:
       title: Store
       description: The store whose records are forgotten.
+      x-telo-ref: { kind: Self.Store, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: CreateTask
+  description: >-
+    Records a background task on the tool call that started it, as running, on behalf of a turn, and returns it. Refused when another turn is current. Repeating it with the same id for the same call answers the recorded task unchanged; a call has at most one task.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#CreateTask]
+throws:
+  codes:
+    ERR_CONVERSATION_NOT_FOUND:
+      description: >-
+        No conversation has this id.
+    ERR_CONVERSATION_ENTRY_NOT_FOUND:
+      description: >-
+        The conversation has no entry with this id.
+    ERR_CONVERSATION_TOOL_CALL_NOT_FOUND:
+      description: >-
+        The entry holds no tool call with this id.
+    ERR_CONVERSATION_CONFLICT:
+      description: >-
+        The named turn is not the header's current turn, the task id is recorded for another call, or the call already has another task.
+    ERR_CONVERSATION_UNAVAILABLE:
+      description: >-
+        The storage could not be reached or failed. Retryable.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [id, conversation, turn, entry, toolCallId, name]
+    properties:
+      id: { type: string, pattern: "^tsk_[0-9A-Za-z]{22}$", description: The task's id. }
+      conversation: { type: string, minLength: 1 }
+      turn: { type: string, minLength: 1, description: The starting turn; must be the header's current turn. }
+      entry: { type: string, minLength: 1, description: The entry holding the tool call. }
+      toolCallId: { type: string, minLength: 1 }
+      name: { type: string, minLength: 1, description: The tool's name. }
+outputType: { kind: Telo.JsonSchema, schema: { $ref: "telo:AiConversation/Task" } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties:
+    store:
+      title: Store
+      description: The store to record in.
+      x-telo-ref: { kind: Self.Store, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: SettleTask
+  description: >-
+    Ends a running background task with its outcome, binding the files its content refers to to the conversation, and returns it. The first settlement wins: a later one changes nothing, binds nothing and returns the task as it ended.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#SettleTask]
+throws:
+  codes:
+    ERR_CONVERSATION_TASK_NOT_FOUND:
+      description: >-
+        No task has this id.
+    ERR_CONVERSATION_MESSAGE_NOT_STORABLE:
+      description: >-
+        The content holds raw bytes; refer to media by URI.
+    ERR_CONVERSATION_ATTACHMENT_NOT_FOUND:
+      description: >-
+        A named attachment is unknown, released, or bound to another conversation; the task stays running.
+      data: { type: object, additionalProperties: false, required: [attachment], properties: { attachment: { type: string } } }
+    ERR_CONVERSATION_UNAVAILABLE:
+      description: >-
+        The storage could not be reached or failed. Retryable.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [id, state, content]
+    properties:
+      id: { type: string, pattern: "^tsk_[0-9A-Za-z]{22}$", description: The task's id. }
+      state: { type: string, enum: [completed, failed, cancelled] }
+      content:
+        description: What the model is to be told of the end, already bounded.
+        anyOf:
+          - { type: string }
+          - { type: array, items: { $ref: "telo:AI/ContentPart" } }
+      attachments:
+        description: Attachments the content refers to, bound to the conversation with it; each pending or already the conversation's.
+        type: array
+        uniqueItems: true
+        items: { type: string, minLength: 1 }
+outputType: { kind: Telo.JsonSchema, schema: { $ref: "telo:AiConversation/Task" } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties:
+    store:
+      title: Store
+      description: The store to record in.
+      x-telo-ref: { kind: Self.Store, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: ReadTask
+  description: >-
+    Returns one background task of a conversation, running or ended. A task of another conversation is refused as unknown.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#ReadTask]
+throws:
+  codes:
+    ERR_CONVERSATION_TASK_NOT_FOUND:
+      description: >-
+        The conversation has no task with this id.
+    ERR_CONVERSATION_UNAVAILABLE:
+      description: >-
+        The storage could not be reached or failed. Retryable.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [conversation, id]
+    properties:
+      conversation: { type: string, minLength: 1 }
+      id: { type: string, minLength: 1 }
+outputType: { kind: Telo.JsonSchema, schema: { $ref: "telo:AiConversation/Task" } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties:
+    store:
+      title: Store
+      description: The store to read from.
+      x-telo-ref: { kind: Self.Store, use: dependency }
+---
+kind: Telo.Definition
+metadata:
+  name: PendingTasks
+  description: >-
+    Returns a conversation's background tasks that the model has still to be told of — those running, and those ended and told on no branch — oldest first.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/ai-conversation.mjs&local_path=./nodejs/src/index.ts#PendingTasks]
+throws:
+  codes:
+    ERR_CONVERSATION_NOT_FOUND:
+      description: >-
+        No conversation has this id.
+    ERR_CONVERSATION_UNAVAILABLE:
+      description: >-
+        The storage could not be reached or failed. Retryable.
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [conversation]
+    properties: { conversation: { type: string, minLength: 1 } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [tasks]
+    properties: { tasks: { type: array, items: { $ref: "telo:AiConversation/Task" } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [store]
+  properties:
+    store:
+      title: Store
+      description: The store to read from.
       x-telo-ref: { kind: Self.Store, use: dependency }

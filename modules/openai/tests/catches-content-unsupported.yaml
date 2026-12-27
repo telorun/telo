@@ -37,7 +37,7 @@ expect:
     - code: UNCOVERED_THROW_CODE
       message: "handler `!ref text` can throw 15 codes"
     - code: UNCOVERED_THROW_CODE
-      message: "handler `!ref agentStream` can throw 24 codes"
+      message: "handler `!ref agentStream` can throw 25 codes"
     - code: UNCOVERED_THROW_CODE
       message: "handler `!ref buffered` can throw 12 codes"
     - code: UNCOVERED_THROW_CODE

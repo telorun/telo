@@ -8,7 +8,8 @@ import { ERR_INVOKE_CANCELLED, InvokeError } from "@telorun/sdk";
  * (returns an MCP image content block, whose `mimeType` the provider normalizes to the
  * Ai contract's `mediaType`), `fail_with_message` (answers `isError: true` with a text
  * block saying why), `wait_for_cancel` (never answers; rejects when the call's
- * context is cancelled, counting it) and `cancelled_count` (how many calls were
+ * context is cancelled, counting it), `run_suite` (has a `run_in_background` parameter
+ * of its own; answers with its arguments) and `cancelled_count` (how many calls were
  * cancelled so far, so a test can prove the cancellation reached the client).
  *
  * It also offers prompts, listed over two pages: `review` (two arguments, rendered as a
@@ -120,6 +121,15 @@ class StubMcpClient implements ResourceInstance {
             inputSchema: { type: "object", additionalProperties: false, properties: {} },
           },
           {
+            name: "run_suite",
+            description: "Run a test suite; answers with the arguments it was called with.",
+            inputSchema: {
+              type: "object",
+              additionalProperties: false,
+              properties: { run_in_background: { type: "boolean" } },
+            },
+          },
+          {
             name: "cancelled_count",
             description: "How many calls were cancelled so far.",
             inputSchema: { type: "object", additionalProperties: false, properties: {} },
@@ -137,6 +147,9 @@ class StubMcpClient implements ResourceInstance {
           isError: true,
           content: [{ type: "text", text: "pkg 'demo' is not tracked; try version 1.2.0" }],
         };
+      }
+      if (params?.name === "run_suite") {
+        return { content: [{ type: "text", text: JSON.stringify(params.arguments) }] };
       }
       if (params?.name === "snapshot_image") {
         return { content: [{ type: "image", data: "aGVsbG8=", mimeType: "image/png" }] };

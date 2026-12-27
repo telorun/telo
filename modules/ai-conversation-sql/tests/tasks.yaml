@@ -1,0 +1,225 @@
+# What the store refuses or ignores around a background task: a superseded turn, a losing or
+# unbindable settlement, a notification naming a task it cannot mark, another conversation's id.
+kind: Telo.Application
+metadata: { name: AiConversationSqlTasks, version: 1.0.0 }
+imports: { AiConversationSql: ../, SQLite: ../../sqlite, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+# A conversation with a turn admitted and one entry calling two tools, each with a task.
+kind: Telo.Sequence
+metadata: { name: chat }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [first, second]
+    properties: { first: { type: string }, second: { type: string } }
+steps:
+  - name: created
+    invoke: { kind: AiConversationSql.Create, store: !ref store }
+  - name: admitted
+    invoke: { kind: AiConversationSql.Admit, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", version: 1, turn: trn_1, attachments: [], expiredBefore: !cel "timestamp('1970-01-01T00:00:00Z')" }
+  - name: asked
+    invoke: { kind: AiConversationSql.Append, store: !ref store }
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      parent: null
+      turn: trn_1
+      message: { role: assistant, content: "", toolCalls: [{ id: call_1, name: research, arguments: {} }, { id: call_2, name: draw, arguments: {} }, { id: call_3, name: think, arguments: {} }] }
+  - name: first
+    invoke: { kind: AiConversationSql.CreateTask, store: !ref store }
+    inputs: { id: !cel "inputs.first", conversation: !cel "steps.created.result.id", turn: trn_1, entry: !cel "steps.asked.result.id", toolCallId: call_1, name: research }
+  - name: second
+    invoke: { kind: AiConversationSql.CreateTask, store: !ref store }
+    inputs: { id: !cel "inputs.second", conversation: !cel "steps.created.result.id", turn: trn_1, entry: !cel "steps.asked.result.id", toolCallId: call_2, name: draw }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: own
+    invoke: !ref chat
+    inputs: { first: tsk_000000000000000000000A, second: tsk_000000000000000000000B }
+  - name: other
+    invoke: !ref chat
+    inputs: { first: tsk_000000000000000000000C, second: tsk_000000000000000000000D }
+  - name: shape
+    invoke: { kind: AiConversationSql.ReadTask, store: !ref store }
+    inputs: { conversation: !cel "steps.own.result.created.result.id", id: tsk_000000000000000000000A }
+  - name: foreignReadAttempt
+    try:
+      - name: foreignRead
+        invoke: { kind: AiConversationSql.ReadTask, store: !ref store }
+        inputs: { conversation: !cel "steps.own.result.created.result.id", id: tsk_000000000000000000000C }
+      - { name: foreignReadPassed, value: no error }
+    catch:
+      - { name: foreignReadCode, value: !cel "error.code" }
+
+  # A file another conversation holds, and one a deletion released.
+  - name: theirs
+    invoke:
+      kind: AiConversationSql.RegisterAttachment
+      store: !ref store
+    inputs: { binding: { conversation: !cel "steps.other.result.created.result.id", turn: trn_1 } }
+  - name: gone
+    invoke: !ref chat
+    inputs: { first: tsk_000000000000000000000E, second: tsk_000000000000000000000F }
+  - name: released
+    invoke: { kind: AiConversationSql.RegisterAttachment, store: !ref store }
+    inputs: { binding: { conversation: !cel "steps.gone.result.created.result.id", turn: trn_1 } }
+  - name: deleted
+    invoke: { kind: AiConversationSql.Delete, store: !ref store }
+    inputs: { conversation: !cel "steps.gone.result.created.result.id" }
+  - name: lateOnDeletedAttempt
+    try:
+      - name: lateOnDeleted
+        invoke: { kind: AiConversationSql.SettleTask, store: !ref store }
+        inputs: { id: tsk_000000000000000000000E, state: completed, content: late }
+      - { name: lateOnDeletedPassed, value: no error }
+    catch:
+      - { name: lateOnDeletedCode, value: !cel "error.code" }
+  - name: pendingFile
+    invoke: { kind: AiConversationSql.RegisterAttachment, store: !ref store }
+  - name: theirsAttempt
+    try:
+      - name: settleTheirs
+        invoke: { kind: AiConversationSql.SettleTask, store: !ref store }
+        inputs: { id: tsk_000000000000000000000A, state: completed, content: done, attachments: [!cel "steps.pendingFile.result.id", !cel "steps.theirs.result.id"] }
+      - { name: theirsPassed, value: no error }
+    catch:
+      - { name: theirsCode, value: !cel "error.code" }
+  - name: releasedAttempt
+    try:
+      - name: settleReleased
+        invoke: { kind: AiConversationSql.SettleTask, store: !ref store }
+        inputs: { id: tsk_000000000000000000000A, state: completed, content: done, attachments: [!cel "steps.pendingFile.result.id", !cel "steps.released.result.id"] }
+      - { name: releasedPassed, value: no error }
+    catch:
+      - { name: releasedCode, value: !cel "error.code" }
+  - name: stillRunning
+    invoke: { kind: AiConversationSql.ReadTask, store: !ref store }
+    inputs: { conversation: !cel "steps.own.result.created.result.id", id: tsk_000000000000000000000A }
+  - name: unbound
+    invoke: { kind: AiConversationSql.ReadAttachment, store: !ref store }
+    inputs: { attachment: !cel "steps.pendingFile.result.id" }
+
+  # A settlement that loses binds nothing.
+  - name: won
+    invoke: { kind: AiConversationSql.SettleTask, store: !ref store }
+    inputs: { id: tsk_000000000000000000000A, state: cancelled, content: stopped }
+  - name: lost
+    invoke: { kind: AiConversationSql.SettleTask, store: !ref store }
+    inputs: { id: tsk_000000000000000000000A, state: completed, content: done, attachments: [!cel "steps.pendingFile.result.id"] }
+  - name: stillPending
+    invoke: { kind: AiConversationSql.ReadAttachment, store: !ref store }
+    inputs: { attachment: !cel "steps.pendingFile.result.id" }
+  - name: theirsEnded
+    invoke: { kind: AiConversationSql.SettleTask, store: !ref store }
+    inputs: { id: tsk_000000000000000000000C, state: completed, content: theirs }
+
+  # A notification naming a task the store does not hold, another conversation's and a running one.
+  - name: notified
+    invoke: { kind: AiConversationSql.Append, store: !ref store }
+    inputs:
+      conversation: !cel "steps.own.result.created.result.id"
+      parent: !cel "steps.own.result.asked.result.id"
+      turn: trn_1
+      message:
+        role: user
+        content:
+          - { type: text, kind: task-notification, taskId: tsk_000000000000000000000Z, toolCallId: call_1, text: unknown }
+          - { type: text, kind: task-notification, taskId: tsk_000000000000000000000C, toolCallId: call_1, text: theirs }
+          - { type: text, kind: task-notification, taskId: tsk_000000000000000000000B, toolCallId: call_2, text: running }
+  - name: ownPending
+    invoke: { kind: AiConversationSql.PendingTasks, store: !ref store }
+    inputs: { conversation: !cel "steps.own.result.created.result.id" }
+  - name: otherPending
+    invoke: { kind: AiConversationSql.PendingTasks, store: !ref store }
+    inputs: { conversation: !cel "steps.other.result.created.result.id" }
+
+  # A tool call has at most one task: its own id again answers it, another id is refused for it, and
+  # a second entry of the conversation may reuse the call id.
+  - name: repeat
+    invoke: { kind: AiConversationSql.CreateTask, store: !ref store }
+    inputs: { id: tsk_000000000000000000000A, conversation: !cel "steps.own.result.created.result.id", turn: trn_1, entry: !cel "steps.own.result.asked.result.id", toolCallId: call_1, name: research }
+  - name: secondIdAttempt
+    try:
+      - name: secondId
+        invoke: { kind: AiConversationSql.CreateTask, store: !ref store }
+        inputs: { id: tsk_000000000000000000000H, conversation: !cel "steps.own.result.created.result.id", turn: trn_1, entry: !cel "steps.own.result.asked.result.id", toolCallId: call_1, name: research }
+      - { name: secondIdPassed, value: no error }
+    catch:
+      - { name: secondIdCode, value: !cel "error.code" }
+  - name: secondCallAttempt
+    try:
+      - name: secondCall
+        invoke: { kind: AiConversationSql.CreateTask, store: !ref store }
+        inputs: { id: tsk_000000000000000000000I, conversation: !cel "steps.own.result.created.result.id", turn: trn_1, entry: !cel "steps.own.result.asked.result.id", toolCallId: call_2, name: draw }
+      - { name: secondCallPassed, value: no error }
+    catch:
+      - { name: secondCallCode, value: !cel "error.code" }
+  - name: reusedEntry
+    invoke: { kind: AiConversationSql.Append, store: !ref store }
+    inputs:
+      conversation: !cel "steps.own.result.created.result.id"
+      parent: !cel "steps.own.result.asked.result.id"
+      turn: trn_1
+      message: { role: assistant, content: "", toolCalls: [{ id: call_1, name: research, arguments: {} }] }
+  - name: reused
+    invoke: { kind: AiConversationSql.CreateTask, store: !ref store }
+    inputs: { id: tsk_000000000000000000000J, conversation: !cel "steps.own.result.created.result.id", turn: trn_1, entry: !cel "steps.reusedEntry.result.id", toolCallId: call_1, name: research }
+  - name: entries
+    invoke: { kind: AiConversationSql.Entries, store: !ref store }
+    inputs: { conversation: !cel "steps.own.result.created.result.id" }
+
+  - name: superseded
+    invoke: { kind: AiConversationSql.Admit, store: !ref store }
+    inputs: { conversation: !cel "steps.own.result.created.result.id", version: 2, turn: trn_2, attachments: [], expiredBefore: !cel "timestamp('1970-01-01T00:00:00Z')" }
+  - name: staleAttempt
+    try:
+      - name: staleCreate
+        invoke: { kind: AiConversationSql.CreateTask, store: !ref store }
+        inputs: { id: tsk_000000000000000000000G, conversation: !cel "steps.own.result.created.result.id", turn: trn_1, entry: !cel "steps.own.result.asked.result.id", toolCallId: call_3, name: think }
+      - { name: stalePassed, value: no error }
+    catch:
+      - { name: staleCode, value: !cel "error.code" }
+
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        # Every member a task is answered with: no row key among them.
+        - !cel "sort(steps.shape.result.map(k, k))"
+        - !cel "steps.foreignReadCode.result"
+        - !cel "steps.lateOnDeletedCode.result"
+        - !cel "[steps.theirsCode.result, steps.releasedCode.result, steps.stillRunning.result.state, steps.unbound.result.conversation]"
+        - !cel "[steps.lost.result.state, steps.lost.result.content, steps.stillPending.result.conversation]"
+        - !cel "dyn(steps.notified.result.message.content).map(p, p.text)"
+        - !cel "sort(steps.ownPending.result.tasks.map(t, t.id + ' ' + t.state))" # tasks of one millisecond have no order
+        - !cel "sort(steps.otherPending.result.tasks.map(t, t.id + ' ' + t.state))" # tasks of one millisecond have no order
+        - !cel "steps.staleCode.result"
+        - !cel "[steps.repeat.result.id, steps.repeat.result.state]"
+        - !cel "[steps.secondIdCode.result, steps.secondCallCode.result]"
+        - !cel "steps.entries.result.rows.map(r, sort(r.tasks.map(t, t.toolCallId + ' ' + t.id)))"
+      expected:
+        - [content, conversation, endedAt, entry, id, name, startedAt, state, toolCallId, turn]
+        - ERR_CONVERSATION_TASK_NOT_FOUND
+        - ERR_CONVERSATION_TASK_NOT_FOUND
+        - [ERR_CONVERSATION_ATTACHMENT_NOT_FOUND, ERR_CONVERSATION_ATTACHMENT_NOT_FOUND, running, null]
+        - [cancelled, stopped, null]
+        - [unknown, theirs, running]
+        - [tsk_000000000000000000000A cancelled, tsk_000000000000000000000B running]
+        - [tsk_000000000000000000000C completed, tsk_000000000000000000000D running]
+        - ERR_CONVERSATION_CONFLICT
+        - [tsk_000000000000000000000A, cancelled]
+        - [ERR_CONVERSATION_CONFLICT, ERR_CONVERSATION_CONFLICT]
+        - [[call_1 tsk_000000000000000000000J], [call_1 tsk_000000000000000000000A, call_2 tsk_000000000000000000000B]]

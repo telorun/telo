@@ -82,6 +82,7 @@ a `link`, a `row-edit` or a control in a pressed card.
 | `media-viewer-stage` | — | `overflow-x`, `overflow-y`, `touch-action` | a zoomed picture is panned inside its stage, which clips it and takes the gestures itself |
 | `media-viewer-image` | — | `transform`, `max-width`, `max-height` | the renderer zooms and pans the picture, which is fitted to its stage |
 | `chat-message` | — | `margin-top`, `margin-bottom` | a message drawn stands in for the messages out of view beside it with its block margins |
+| `chat-task-notification` | — | `margin-top`, `margin-bottom` | a row drawn stands in for the messages out of view beside it with its block margins |
 | `chat-announcer` | — | `position`, `clip-path` | announcements are read aloud and never drawn |
 | `split` | — | `display`, `grid-template-columns` | the aside sits beside the content while it is open |
 | `aside` | — | `display`, `width`, `grid-column` | the aside is as wide as its size says, on its side, and a folded one is a rail holding only its bar and actions |
@@ -432,10 +433,10 @@ them, so a theme styles parts that a given chat never draws.
 | `chat-reasoning` | the model's reasoning, collapsible; `open` while its body is shown |
 | `chat-reasoning-toggle` | the button opening and closing it, `aria-expanded` |
 | `chat-reasoning-body` | the reasoning as `markdown` |
-| `chat-tool` | a tool call's card; `data-status` is `running`, `done` or `failed` |
+| `chat-tool` | a tool call's card; `data-status` is `running`, `done` or `failed`. A call run in the background takes it from its task: `running`, `done` once completed or cancelled, `failed` |
 | `chat-tool-header` | its name, status and details button |
 | `chat-tool-name` | the tool's name |
-| `chat-tool-status` | drawn while the call runs or once it failed |
+| `chat-tool-status` | drawn while the call runs or once it failed; on a call run in the background, always, naming its task's state |
 | `chat-tool-toggle` | the button showing and hiding its arguments and result |
 | `chat-tool-detail` | the arguments and the result |
 | `chat-tool-label` | names one of them |
@@ -465,6 +466,11 @@ them, so a theme styles parts that a given chat never draws.
 | `chat-turn-note` | how a reply ended when it did not simply stop |
 | `chat-continue` | the button asking the assistant to go on after it reached its step limit |
 | `chat-pending` | shown while a reply is awaited and nothing has arrived |
+| `chat-tasks` | the background tasks still at work, above the message box; not drawn while there are none |
+| `chat-task` | one of them: its tool's name, its state and its stop button |
+| `chat-task-status` | its state; `data-status` is `running` |
+| `chat-task-stop` | the button stopping it |
+| `chat-task-notification` | where the assistant was told that a task ended: one line of a `<span>` each, between replies |
 | `chat-reconnecting` | shown while the stream of events is being reopened, and when it could not be |
 | `chat-retry` | the button repeating a request that failed, or reopening a stream that could not be |
 | `chat-announcer` | a status region announcing that a reply began and that it is complete; visually hidden |
@@ -1101,7 +1107,7 @@ listed.
 | `data-width="…"` | `contained`, `full`: on `page`, how wide the page's content is drawn, as its page document says — the page's own `width`, else the application's `defaults.elements.page.width` — the last page's while the next loads, an undeclared path's is the width its 404 answer carries; on `header` and `footer`, how wide its content is drawn — the layout's `width`, else the application's `defaults.elements.page.width` — the same on every page | `header`, `footer`, `page` |
 | `data-actions="…"` | `inside`, `outside`: where the composer's buttons sit | `chat-composer` |
 | `data-role="…"` | `user`, `assistant`: who wrote a message | `chat-message` |
-| `data-status="…"` | `running`, `done`, `failed` — a tool call's; `pending`, `approved`, `rejected` — an approval's; `uploading`, `failed` — an attached file's | `chat-tool`, `chat-approval`, `chat-attachment-item` |
+| `data-status="…"` | `running`, `done`, `failed` — a tool call's; `pending`, `approved`, `rejected` — an approval's; `uploading`, `failed` — an attached file's; `running` — a listed background task's | `chat-tool`, `chat-approval`, `chat-attachment-item`, `chat-task-status` |
 | `data-mode="…"` | `line`, `area`: whether a time series chart draws each series as a line or a filled area | `time-series-chart` |
 | `data-series="…"` | `0` to `7`: which colour of the cycle a series takes, by its place in the chart's list, so a series has one colour in the legend, the plot and the readout | `time-series-legend-item`, `time-series-line`, `time-series-area`, `time-series-readout-item` |
 | `data-level="…"` | `1` to `6`: a heading's depth | `markdown-heading` |

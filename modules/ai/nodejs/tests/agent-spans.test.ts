@@ -5,6 +5,7 @@ import { create as createAgent } from "../src/ai-agent-controller.js";
 import { create as createAgentStream } from "../src/ai-agent-stream-controller.js";
 import { create as createTools } from "../src/ai-tools-controller.js";
 import type { AgentStreamPart, StreamPart } from "../src/types.js";
+import { partsOf } from "./scripted-agents.js";
 
 /**
  * The spans an agent run opens, and the tool dispatch nested under them. The
@@ -73,7 +74,7 @@ const USAGE = { promptTokens: 5, completionTokens: 2, totalTokens: 7 };
 const RUN: InvokeContext = { ...UNCANCELLABLE_CONTEXT, invocationId: 100 };
 
 /** One tool call, then an answer — as a buffered model and as a streaming one. */
-function models() {
+function models(call = { id: "call-1", name: "lookup", arguments: {} }) {
   let buffered = 0;
   let streamed = 0;
   const snapshot = () => ({ model: "echo-1" });
@@ -87,7 +88,7 @@ function models() {
           text: first ? "" : "done",
           usage: USAGE,
           finishReason: first ? ("tool-calls" as const) : ("stop" as const),
-          ...(first ? { toolCalls: [{ id: "call-1", name: "lookup", arguments: {} }] } : {}),
+          ...(first ? { toolCalls: [call] } : {}),
         };
       },
     },
@@ -96,7 +97,7 @@ function models() {
       async invoke() {
         const first = streamed++ === 0;
         async function* parts(): AsyncIterable<StreamPart> {
-          if (first) yield { type: "tool-call", toolCall: { id: "call-1", name: "lookup", arguments: {} } };
+          if (first) yield { type: "tool-call", toolCall: call };
           else yield { type: "text-delta", delta: "done" };
           yield { type: "finish", usage: USAGE, finishReason: first ? "tool-calls" : "stop" };
         }
@@ -181,6 +182,57 @@ describe("agent spans", () => {
       expect(records.find((r) => / finished$/.test(r.message))?.attributes["ai.agent.steps"]).toBe(2);
     });
   }
+
+  it("covers the whole background task with its execute_tool span where the run owns it, and only its start where the caller does", async () => {
+    const inBackground = { id: "call-1", name: "lookup", arguments: { run_in_background: true } };
+    const run = async (inputs: Record<string, unknown>) => {
+      const { ctx, spans } = tracingContext();
+      let finish!: (value: unknown) => void;
+      const tools = await toolsWith(ctx, () => new Promise((resolve) => (finish = resolve)));
+      const agent = await createAgentStream(
+        {
+          metadata: { name: "author" },
+          model: models(inBackground).streaming,
+          toolProviders: [{ provider: tools, background: {} }],
+        },
+        ctx,
+      );
+      const seen: Array<string | undefined> = [];
+      const parts: AgentStreamPart[] = [];
+      for await (const part of (await agent.invoke({ prompt: "go", ...inputs }, RUN)).output) {
+        parts.push(part);
+        if (part.type === "message" && part.message.content === "done") {
+          // The model has replied: what the span says now is what a start made of it.
+          seen.push(spans.find((s) => s.label === "execute_tool lookup")!.outcome);
+          finish?.({ found: true });
+        }
+      }
+      const tool = spans.filter((s) => s.label === "execute_tool lookup");
+      return { agent, parts, spans, seen, tool, finish: () => finish({ found: true }) };
+    };
+
+    const owned = await run({});
+    expect(owned.seen[0]).toBeUndefined();
+    expect(owned.tool).toHaveLength(1);
+    expect(owned.tool[0]).toMatchObject({
+      parent: owned.spans[0]!.id,
+      opened: { "gen_ai.tool.call.id": "call-1", "ai.tool.background": true },
+      outcome: "ok",
+    });
+
+    const held = await run({ tasks: { pending: [], ended: (async function* () {})() } });
+    expect(held.seen).toEqual(["ok"]);
+    const [started] = partsOf(held.parts, "task-start");
+    const ended = held.agent.runTask(started!.task, {}, { ...UNCANCELLABLE_CONTEXT, invocationId: 200 });
+    while (held.spans.filter((s) => s.label === "execute_tool lookup").length < 2) await Promise.resolve();
+    const [, task] = held.spans.filter((s) => s.label === "execute_tool lookup");
+    expect(task).toMatchObject({ parent: 200, opened: { "ai.tool.background": true } });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(task!.outcome).toBeUndefined();
+    held.finish();
+    await expect(ended).resolves.toMatchObject({ state: "completed" });
+    expect(task!.outcome).toBe("ok");
+  });
 
   it("ends the run and its first model call as cancelled when the stream is cancelled before any read", async () => {
     const { ctx, spans } = tracingContext();

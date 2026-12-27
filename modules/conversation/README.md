@@ -20,6 +20,8 @@ screen that draws one agree on it without depending on each other.
     offers before any event arrives.
   - `Event` — the closed union of streamed events, discriminated by `type`.
     Built from `Part` (a completed piece of a message) and `Usage`.
+  - `Task` — a tool call running in the background, or ended, as a `task` event,
+    a conversation's summary and an entry's tool call report it.
   - `Entry` — one transcript entry as a viewer reads it: its turn, its place among
     its siblings and its tool calls' approvals.
   - The route bodies: `TurnRequest`, `TurnStarted`, `ConversationSummary`,

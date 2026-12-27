@@ -123,7 +123,7 @@ export function checkTextTools(
         `${label}: textTools[${index}] names the tool "${entry.tool}", which no tool provider advertises. Advertised: ${[...tools.dispatch.keys()].join(", ") || "no tools"}.`,
       );
     }
-    const parameters = target.definition.parameters ?? {};
+    const parameters = target.ownParameters ?? {};
     const keys = Object.keys(entry.arguments ?? {});
     const unknown = refusedKeys(keys, parameters);
     if (unknown.length > 0) {

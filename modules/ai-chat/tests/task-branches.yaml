@@ -1,0 +1,235 @@
+kind: Telo.Application
+metadata:
+  name: AiChatTaskBranches
+  version: 1.0.0
+  description: |
+    A background task belongs to the branch its call is on. One of another branch
+    starts no turn, takes no place among the running ones, is not named when the
+    model cancels, and is told by a turn on its own branch. Editing a message that
+    stands between the call and the notification tells the new branch once.
+
+imports:
+  Chat: ../
+  Bench: { source: ./__fixtures__/task-bench, resources: { chat: !ref reader, gate: !ref gate } }
+  Ai: ../../ai
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../ai-conversation-sql
+  RecordStream: ../../record-stream
+  RecordStreamSql: ../../record-stream-sql
+  Rendezvous: ../../rendezvous
+  BlobFs: ../../blob-fs
+  MediaType: ../../media-type
+  SQLite: ../../sqlite
+  Assert: ../../assert
+variables:
+  scratchDir:
+    env: AI_CHAT_TASK_BRANCHES_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/ai-chat-tests
+targets:
+  - !ref anotherBranch
+  - !ref editedAfterTheTelling
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: RecordStream.Journal
+metadata: { name: journal }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
+markerRetention: 1h
+---
+kind: BlobFs.Store
+metadata: { name: blobs }
+root: !cel "variables.scratchDir.joinPath('scratch-task-branches')"
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: gate }
+payloadType: { kind: Telo.JsonSchema, schema: { type: string } }
+---
+kind: Chat.Conversation
+metadata: { name: reader }
+agent: { kind: Ai.AgentStream, model: { kind: AiEcho.EchoModelStream, accepts: [] } }
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Ai.Tools
+metadata: { name: tools }
+tools:
+  - name: hold
+    tool: { kind: Rendezvous.Await, point: !ref gate, timeout: 60s }
+    parameters: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+---
+# Answers from the script named by the conversation's first message.
+kind: Telo.Definition
+metadata: { name: ScriptedModel }
+extends: Ai.ModelStream
+schema:
+  type: object
+  additionalProperties: false
+  required: [first, second]
+  properties:
+    first: &script { type: array, items: { type: object, additionalProperties: true } }
+    second: *script
+resources:
+  - { kind: AiEcho.EchoModelStream, metadata: { name: firstScript }, accepts: [], replies: !cel "self.first" }
+  - { kind: AiEcho.EchoModelStream, metadata: { name: secondScript }, accepts: [], replies: !cel "self.second" }
+  - kind: Telo.Sequence
+    metadata: { name: call }
+    steps:
+      - name: answer
+        if: !cel "inputs.messages[0].content == 'first'"
+        then: [{ name: reply, invoke: !ref firstScript, inputs: !cel "inputs" }]
+        else: [{ name: reply, invoke: !ref secondScript, inputs: !cel "inputs" }]
+    outputs: { output: !cel "steps.reply.result.output" }
+invoke: !ref call
+---
+kind: Chat.Conversation
+metadata: { name: branching }
+agent:
+  kind: Ai.AgentStream
+  maxBackgroundTasks: 1
+  model:
+    kind: AiChatTaskBranches.ScriptedModel
+    first:
+      - { text: "", toolCalls: [{ id: call_1, name: hold, arguments: { key: first, run_in_background: true } }] }
+      - { text: on it }
+    second:
+      - { text: "", toolCalls: [{ id: call_2, name: hold, arguments: { key: second, run_in_background: true } }] }
+      - { text: "", toolCalls: [{ id: call_3, name: cancel_task, arguments: { task_id: none } }, { id: call_4, name: hold, arguments: { key: meanwhile } }] }
+      - { text: done }
+  toolProviders: [{ provider: !ref tools, background: { include: [hold] } }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Telo.Sequence
+metadata: { name: anotherBranch }
+steps:
+  - name: first
+    invoke: { kind: Chat.StartTurn, conversation: !ref branching }
+    inputs: { message: first, attachments: [] }
+  - name: firstEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.first.result.turn" }
+  - name: firstBranch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.first.result.conversation" }
+  - { name: leaf, value: !cel "steps.firstBranch.result.rows[size(steps.firstBranch.result.rows) - 1].id" }
+
+  # A second root: its turn runs while the first branch's task ends.
+  - name: second
+    invoke: { kind: Chat.StartTurn, conversation: !ref branching }
+    inputs: { conversation: !cel "steps.first.result.conversation", parent: null, message: second, attachments: [] }
+  - { name: endFirst, invoke: !ref Bench.release, inputs: { key: first, payload: one } }
+  - name: firstEnded
+    invoke: !ref Bench.ended
+    inputs: { conversation: !cel "steps.first.result.conversation", count: 1, through: !cel "steps.leaf.result" }
+  - { name: goOn, invoke: !ref Bench.release, inputs: { key: meanwhile, payload: went on } }
+  - name: secondEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.second.result.turn" }
+  - name: stop
+    invoke: { kind: Chat.CancelTask, conversation: !ref branching }
+    inputs: { conversation: !cel "steps.first.result.conversation", id: !cel "steps.secondEvents.result.events.filter(e, e.type == 'task')[0].task.id" }
+  - name: idle
+    invoke: !ref Bench.quiet
+    inputs: { conversation: !cel "steps.first.result.conversation" }
+  - name: secondBranch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.first.result.conversation" }
+
+  - name: back
+    invoke: { kind: Chat.StartTurn, conversation: !ref branching }
+    inputs: { conversation: !cel "steps.first.result.conversation", parent: !cel "steps.leaf.result", message: and, attachments: [] }
+  - name: backEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.back.result.turn" }
+  - name: backBranch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.first.result.conversation" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        noTurn: !cel "steps.idle.result.turn == steps.second.result.turn"
+        second: !cel "steps.secondBranch.result.shape"
+        cancelNames: !cel "steps.secondBranch.result.rows.filter(r, has(r.toolResults) && r.toolResults[0].id == 'call_3')[0].toolResults[0].result"
+        first: !cel "steps.backBranch.result.shape"
+        told: !cel "steps.backBranch.result.told"
+      expected:
+        noTurn: true
+        second: [user, calls, result, calls, result, result, assistant]
+        cancelNames: !cel "'Error: no task \"none\". Running: ' + steps.secondEvents.result.events.filter(e, e.type == 'task')[0].task.id + '.'"
+        first: [user, calls, result, assistant, user, told 1, assistant]
+        told: [call_1]
+---
+kind: Telo.Sequence
+metadata: { name: editedAfterTheTelling }
+steps:
+  - name: first
+    invoke: { kind: Chat.StartTurn, conversation: !ref branching }
+    inputs: { message: first, attachments: [] }
+  - name: firstEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.first.result.turn" }
+  - name: firstBranch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.first.result.conversation" }
+  - { name: leaf, value: !cel "steps.firstBranch.result.rows[size(steps.firstBranch.result.rows) - 1].id" }
+  - name: between
+    invoke: { kind: Chat.StartTurn, conversation: !ref branching }
+    inputs: { conversation: !cel "steps.first.result.conversation", message: between, attachments: [] }
+  - name: betweenEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.between.result.turn" }
+  - { name: end, invoke: !ref Bench.release, inputs: { key: first, payload: one } }
+  - name: telling
+    invoke: !ref Bench.followed
+    inputs: { conversation: !cel "steps.first.result.conversation", since: !cel "steps.between.result.turn" }
+  - name: original
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.first.result.conversation" }
+
+  - name: edited
+    invoke: { kind: Chat.StartTurn, conversation: !ref branching }
+    inputs: { conversation: !cel "steps.first.result.conversation", parent: !cel "steps.leaf.result", message: edited, attachments: [] }
+  - name: editedEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.edited.result.turn" }
+  - name: next
+    invoke: { kind: Chat.StartTurn, conversation: !ref branching }
+    inputs: { conversation: !cel "steps.first.result.conversation", message: next, attachments: [] }
+  - name: nextEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.next.result.turn" }
+  - name: editedBranch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.first.result.conversation" }
+
+  - name: back
+    invoke: { kind: Chat.StartTurn, conversation: !ref branching }
+    inputs: { conversation: !cel "steps.first.result.conversation", parent: !cel "steps.original.result.rows[size(steps.original.result.rows) - 1].id", message: back, attachments: [] }
+  - name: backEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.back.result.turn" }
+  - name: backBranch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.first.result.conversation" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        edited: !cel "steps.editedBranch.result.shape"
+        back: !cel "steps.backBranch.result.shape"
+      expected:
+        edited: [user, calls, result, assistant, user, told 1, assistant, user, assistant]
+        back: [user, calls, result, assistant, user, assistant, told 1, assistant, user, assistant]

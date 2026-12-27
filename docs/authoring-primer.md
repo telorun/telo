@@ -965,6 +965,7 @@ exported shape — type a consumer's records with `items: !ref
 Ai.AgentStreamPart`), discriminated by `type`: `text-delta`, `reasoning-delta`,
 `content-part`, `tool-call-delta`, `tool-call`, `provider-state`, `step-finish`,
 `tool-result`, `message`, `tool-approval-decision`, `tool-approval-request`,
+`task-start`, `task-finish`, `task-cancel` (see background tasks below),
 `finish`. For one tool round the order is: the first model call's
 parts, `step-finish` (that call's `usage` and `finishReason`), a `message` (the
 assistant turn), a `tool-result` per tool it ran, each followed by its `message`,
@@ -1004,7 +1005,8 @@ speaks, with `limit` 1–100 default 25, `-updatedAt` by default, filters
 `title.contains` and `archived`). Its operation kinds take only `conversation:` — `StartTurn` (a `TurnRequest` plus
 `idempotencyKey` → `{ conversation, turn }`, the reply running in the
 background), `TurnEvents` (`{ turn, after? }` → a stream of `{ id, event }`),
-`CancelTurn`, `ListConversations`, `ReadConversation`, `ConversationEntries`,
+`CancelTurn`, `CancelTask` (`{ conversation, id }` → `{ outcome }`),
+`ListConversations`, `ReadConversation` (answers `tasks`), `ConversationEntries`,
 `UpdateConversation`, `DeleteConversation`, `PutAttachment`, `GetAttachment`
 (`{ conversation, id }`), `AttachmentExpiry`, `Capabilities` — never re-implement a
 turn with a hand-written sequence. An upload is pending (it answers
@@ -1064,6 +1066,33 @@ write the next call reads back, two edits of one file); leave it unset for
 tools that only read or touch separate things. Under `onToolError: throw` the
 first failure cancels the calls still running and the run rejects with it;
 under `feedback` the calls beside a failed one finish.
+
+A SLOW TOOL CAN RUN IN THE BACKGROUND, the model choosing per call:
+`toolProviders[].background: { include?, exclude? }` on `Ai.Agent` /
+`Ai.AgentStream` (the shape of `approval`: absent none, `{}` every tool of the
+entry; bare names, before `prefix`; MCP tools too — the tool is unchanged). Use
+it for a tool that takes minutes beside work the model can do meanwhile (a long
+report, a test suite, a nested agent); leave a quick one out. Each enabled tool
+gains an optional `run_in_background` argument, never passed to the tool, and
+the agent gains `cancel_task { task_id }`: give a tool of your own of that name
+a `prefix`. A background call is answered at once with `{ task_id, state:
+running }`; when it ends the model is told by a `user` message whose text part
+carries `kind: task-notification`, `taskId` and `toolCallId` — no polling tool,
+and `Run.Detach` is not this. `maxBackgroundTasks` (≥ 1, default 4) bounds the
+tasks running at once. A run owns its tasks: ending normally it waits for them
+(a final reply, then one more model call per batch that ends), ending any other
+way it cancels them, and `timeout:` on the call bounds the lot. `Ai.Agent`'s
+`toolResults` holds the task's outcome; `Ai.AgentStream` adds `task-finish`
+(`{ task: { id, state, toolCall, content } }`, `state` `completed`, `failed` or
+`cancelled`). Over `Chat.Conversation` the turn does NOT wait: it ends, the
+tool runs on, the person keeps writing, and the server starts a turn to tell of
+a task that ended while none ran. The conversation's `tasks:
+{ maxUnattendedTurns, timeout }` bounds that (defaults `10` turns in a row,
+`0` never; `1h` per task, at most `24h`). A background task does NOT survive a
+restart (a chat reports it `failed`, interrupted). Work that must is not a
+background task: let the tool start a durable workflow or enqueue a job.
+(`task-start` / `task-cancel` and `Ai.RunTask` serve a module that keeps tasks
+itself, through the stream's `tasks` input — not an application.)
 
 BOTH AGENT KINDS RECORD THE CONVERSATION THEY BUILD. Every message a run appends
 — each assistant turn, each tool result, the final answer — is `Ai.Agent`'s

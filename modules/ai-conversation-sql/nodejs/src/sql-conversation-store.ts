@@ -4,6 +4,7 @@ import {
   conversationNotFound,
   cursorInvalid,
   entryNotFound,
+  taskNotFound,
   toolCallNotFound,
   type AdmitRequest,
   type AppendRequest,
@@ -12,15 +13,19 @@ import {
   type ConversationHeader,
   type ConversationStore,
   type CreateRequest,
+  type CreateTaskRequest,
   type EntriesRequest,
   type EntryRow,
   type ExpireAttachmentsRequest,
   type ListRequest,
   type Page,
+  type ReadTaskRequest,
   type RecordApprovalRequest,
   type RegisterAttachmentRequest,
+  type SettleTaskRequest,
   type Siblings,
   type StoredEntry,
+  type TaskRecord,
   type UpdateRequest,
 } from "@telorun/ai-conversation";
 import {
@@ -34,6 +39,7 @@ import {
   type ResourceInstance,
   type ZoneEntry,
 } from "@telorun/sdk";
+import { newInternalId } from "./internal-id.js";
 import { decodeCursor, encodeCursor } from "./sql-cursor.js";
 import { namesOf, validatePrefix, type SqlNames } from "./sql-names.js";
 import { ensureSchema, type SchemaExecutor } from "./sql-schema.js";
@@ -95,11 +101,11 @@ function escapeLike(text: string): string {
  * SQL-backed conversation store.
  *
  * An attachment row is bound in the transaction of the write that first makes
- * the conversation refer to it (an admission, an append, a registration fenced
- * on a turn), released by the conversation's deletion or by expiry, and
+ * the conversation refer to it (an admission, an append, a task's settlement, a
+ * registration fenced on a turn), released by the conversation's deletion or by expiry, and
  * forgotten once released.
  *
- * Appends and approvals run in a transaction whose first statement is a guarded
+ * Appends, approvals and task creations run in a transaction whose first statement is a guarded
  * `UPDATE` of the conversation's header row: it fences on the current turn, takes
  * the row lock that serialises writers, and (for an append) hands out the next
  * append sequence. A branch page is one recursive statement walking parent links
@@ -301,6 +307,9 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
       if (gone.length === 0) throw conversationNotFound(conversation);
       await query(this.statement().sql(`DELETE FROM ${this.n().approvals} WHERE conversation_id = `).value(conversation));
       await query(this.statement().sql(`DELETE FROM ${this.n().entries} WHERE conversation_id = `).value(conversation));
+      // Before the release: this waits out a settlement holding a task's row, so
+      // the files it bound are released below.
+      await query(this.statement().sql(`DELETE FROM ${this.n().tasks} WHERE conversation_id = `).value(conversation));
       await query(
         this.statement()
           .sql(`UPDATE ${this.n().attachments} SET released_at = `)
@@ -561,9 +570,14 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
       conversation,
       page.map((row) => row.id as string),
     );
+    const tasks = await this.tasksOf(
+      conversation,
+      page.map((row) => row.id as string),
+    );
     const rows: EntryRow[] = page.map((row) => ({
       ...this.entry(row),
       approvals: approvals.get(row.id as string) ?? [],
+      tasks: tasks.get(row.id as string) ?? [],
     }));
     return { rows, total: leaf.depth, next: more ? encodeCursor("entries", [rows.at(-1)!.id]) : null };
   }
@@ -635,6 +649,7 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
           .value(now)
           .sql(")"),
       );
+      await this.markTold(query, request);
       const [row] = await query(
         this.statement()
           .sql(`SELECT ${this.entryColumns("e")} FROM ${e} e WHERE e.conversation_id = `)
@@ -655,6 +670,183 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
         ? `Conversation '${conversation}' has admitted no turn, so turn '${turn}' may not write to it; admit it with Admit first.`
         : `Turn '${turn}' has been superseded by turn '${current}' on conversation '${conversation}'.`,
     );
+  }
+
+  /** Marks the ended tasks of the conversation the entry tells of, inside its
+   *  append. The first entry to tell of a task stays the recorded one. */
+  private async markTold(query: Query, request: AppendRequest): Promise<void> {
+    if (request.notifiedTasks.length === 0) return;
+    const s = this.statement()
+      .sql(`UPDATE ${this.n().tasks} SET told_entry_id = `)
+      .value(request.id)
+      .sql(" WHERE conversation_id = ")
+      .value(request.conversation)
+      .sql(" AND state <> 'running' AND told_entry_id IS NULL AND id IN (");
+    request.notifiedTasks.forEach((id, i) => s.sql(i === 0 ? "" : ", ").value(id));
+    s.sql(")");
+    await query(s);
+  }
+
+  /** Refuses an entry the conversation does not hold, or one without the tool call. */
+  private async requireToolCall(query: Query, conversation: string, entry: string, toolCallId: string): Promise<void> {
+    const [row] = await query(
+      this.statement()
+        .sql(`SELECT message FROM ${this.n().entries} WHERE conversation_id = `)
+        .value(conversation)
+        .sql(" AND id = ")
+        .value(entry),
+    );
+    if (!row) throw entryNotFound(conversation, entry);
+    const calls = (decodeJsonValue(row.message as string) as { toolCalls?: Array<{ id?: string }> }).toolCalls;
+    if (!calls?.some((call) => call.id === toolCallId)) throw toolCallNotFound(entry, toolCallId);
+  }
+
+  // --- tasks -------------------------------------------------------------
+
+  /** Without `task_key` and `told_entry_id`, which no answer carries. */
+  private static readonly TASK_COLUMNS =
+    "id, conversation_id, entry_id, turn, tool_call_id, name, state, content, started_at, ended_at";
+
+  private task(row: Row): TaskRecord {
+    const ended = row.ended_at !== null && row.ended_at !== undefined;
+    return {
+      id: row.id as string,
+      conversation: row.conversation_id as string,
+      entry: row.entry_id as string,
+      turn: row.turn as string,
+      toolCallId: row.tool_call_id as string,
+      name: row.name as string,
+      state: row.state as TaskRecord["state"],
+      content: ended ? decodeJsonValue(row.content as string) : null,
+      startedAt: stamp(row.started_at),
+      endedAt: ended ? stamp(row.ended_at) : null,
+    };
+  }
+
+  private async taskRow(query: Query, id: string, conversation?: string): Promise<Row | undefined> {
+    const s = this.statement()
+      .sql(`SELECT ${SqlConversationStore.TASK_COLUMNS} FROM ${this.n().tasks} WHERE id = `)
+      .value(id);
+    if (conversation !== undefined) s.sql(" AND conversation_id = ").value(conversation);
+    const [row] = await query(s);
+    return row;
+  }
+
+  private async taskRowByCall(query: Query, conversation: string, entry: string, toolCallId: string): Promise<Row | undefined> {
+    const s = this.statement()
+      .sql(`SELECT ${SqlConversationStore.TASK_COLUMNS} FROM ${this.n().tasks} WHERE conversation_id = `)
+      .value(conversation)
+      .sql(" AND entry_id = ")
+      .value(entry)
+      .sql(" AND tool_call_id = ")
+      .value(toolCallId);
+    const [row] = await query(s);
+    return row;
+  }
+
+  private async tasksOf(conversation: string, entries: string[]): Promise<Map<string, TaskRecord[]>> {
+    const byEntry = new Map<string, TaskRecord[]>();
+    if (entries.length === 0) return byEntry;
+    const s = this.statement()
+      .sql(`SELECT ${SqlConversationStore.TASK_COLUMNS} FROM ${this.n().tasks} WHERE conversation_id = `)
+      .value(conversation)
+      .sql(" AND entry_id IN (");
+    entries.forEach((id, i) => s.sql(i === 0 ? "" : ", ").value(id));
+    s.sql(") ORDER BY started_at, task_key");
+    for (const row of await this.query(s)) {
+      const list = byEntry.get(row.entry_id as string) ?? [];
+      list.push(this.task(row));
+      byEntry.set(row.entry_id as string, list);
+    }
+    return byEntry;
+  }
+
+  async createTask(request: CreateTaskRequest): Promise<TaskRecord> {
+    return this.transaction(async (query) => {
+      const now = this.nowMs();
+      const fenced = await query(
+        this.statement()
+          .sql(`UPDATE ${this.n().conversations} SET updated_at = `)
+          .value(now)
+          .sql(" WHERE id = ")
+          .value(request.conversation)
+          .sql(" AND turn = ")
+          .value(request.turn)
+          .sql(" RETURNING id"),
+      );
+      if (fenced.length === 0) throw await this.fenceFailure(query, request.conversation, request.turn);
+      await this.requireToolCall(query, request.conversation, request.entry, request.toolCallId);
+
+      const s = this.statement()
+        .sql(`INSERT INTO ${this.n().tasks} (task_key, id, conversation_id, entry_id, tool_call_id, name, turn, state, content, started_at, ended_at, told_entry_id) VALUES (`)
+        .value(newInternalId(now))
+        .sql(", ")
+        .value(request.id)
+        .sql(", ")
+        .value(request.conversation)
+        .sql(", ")
+        .value(request.entry)
+        .sql(", ")
+        .value(request.toolCallId)
+        .sql(", ")
+        .value(request.name)
+        .sql(", ")
+        .value(request.turn)
+        .sql(", 'running', NULL, ")
+        .value(now)
+        .sql(`, NULL, NULL) ON CONFLICT DO NOTHING RETURNING ${SqlConversationStore.TASK_COLUMNS}`);
+      const [inserted] = await query(s);
+      if (inserted) return this.task(inserted);
+      const sameId = await this.taskRow(query, request.id);
+      if (sameId) {
+        if (sameId.conversation_id !== request.conversation || sameId.entry_id !== request.entry || sameId.tool_call_id !== request.toolCallId) {
+          throw conflict(`Task '${request.id}' is already recorded for another tool call.`);
+        }
+        return this.task(sameId);
+      }
+      const sameCall = await this.taskRowByCall(query, request.conversation, request.entry, request.toolCallId);
+      throw conflict(`Tool call '${request.toolCallId}' of entry '${request.entry}' already has task '${sameCall!.id}', so task '${request.id}' cannot be recorded for it.`);
+    });
+  }
+
+  async settleTask(request: SettleTaskRequest): Promise<TaskRecord> {
+    return this.transaction(async (query) => {
+      // Conditional on the row's own state, so of two settlements one matches.
+      const s = this.statement()
+        .sql(`UPDATE ${this.n().tasks} SET state = `)
+        .value(request.state)
+        .sql(", content = ")
+        .value(encodeJsonValue(request.content))
+        .sql(", ended_at = ")
+        .value(this.nowMs())
+        .sql(" WHERE id = ")
+        .value(request.id)
+        .sql(` AND state = 'running' RETURNING ${SqlConversationStore.TASK_COLUMNS}`);
+      const [settled] = await query(s);
+      if (!settled) {
+        const existing = await this.taskRow(query, request.id);
+        if (!existing) throw taskNotFound(request.id);
+        return this.task(existing);
+      }
+      await this.bind(query, settled.conversation_id as string, request.attachments);
+      return this.task(settled);
+    });
+  }
+
+  async readTask(request: ReadTaskRequest): Promise<TaskRecord> {
+    const row = await this.taskRow(this.query, request.id, request.conversation);
+    if (!row) throw taskNotFound(request.id, request.conversation);
+    return this.task(row);
+  }
+
+  async pendingTasks(conversation: string): Promise<{ tasks: TaskRecord[] }> {
+    await this.headerRow(this.query, conversation);
+    // A running task is never marked told, so an unmarked row is a pending one.
+    const s = this.statement()
+      .sql(`SELECT ${SqlConversationStore.TASK_COLUMNS} FROM ${this.n().tasks} WHERE conversation_id = `)
+      .value(conversation)
+      .sql(" AND told_entry_id IS NULL ORDER BY started_at, task_key");
+    return { tasks: (await this.query(s)).map((row) => this.task(row)) };
   }
 
   // --- approvals ---------------------------------------------------------
@@ -709,18 +901,7 @@ class SqlConversationStore implements ResourceInstance, ConversationStore {
       );
       if (fenced.length === 0) throw await this.fenceFailure(query, request.conversation, request.turn);
 
-      const [entry] = await query(
-        this.statement()
-          .sql(`SELECT message FROM ${this.n().entries} WHERE conversation_id = `)
-          .value(request.conversation)
-          .sql(" AND id = ")
-          .value(request.entry),
-      );
-      if (!entry) throw entryNotFound(request.conversation, request.entry);
-      const calls = (decodeJsonValue(entry.message as string) as { toolCalls?: Array<{ id?: string }> }).toolCalls;
-      if (!calls?.some((call) => call.id === request.toolCallId)) {
-        throw toolCallNotFound(request.entry, request.toolCallId);
-      }
+      await this.requireToolCall(query, request.conversation, request.entry, request.toolCallId);
 
       const existing = await query(
         this.statement()

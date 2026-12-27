@@ -12,6 +12,7 @@ imports:
   SQLite: ../../../sqlite
   Console: ../../../console
   Timer: ../../../timer
+  Stream: ../../../stream
 variables:
   databaseFile: { env: SHUTDOWN_REPLICA_DATABASE, type: string, x-telo-type: { name: Telo.HostPath, entry: file } }
   blobRoot: { env: SHUTDOWN_REPLICA_BLOBS, type: string, x-telo-type: { name: Telo.HostPath, entry: directory } }
@@ -53,11 +54,45 @@ journal: !ref journal
 blobs: !ref blobs
 detector: { kind: MediaType.Detector }
 ---
-# Starts a turn, reports its id, and ends while the turn's tool is still running:
-# the application's own shutdown is what sweeps the pending turn.
+# Starts a turn that leaves a background task running.
+kind: Chat.Conversation
+metadata: { name: tasked }
+agent:
+  kind: Ai.AgentStream
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: []
+    replies:
+      - { text: "", toolCalls: [{ id: call_1, name: wait, arguments: { run_in_background: true } }] }
+      - { text: on it }
+  toolProviders:
+    - background: {}
+      provider:
+        kind: Ai.Tools
+        tools: [{ tool: !ref slowTool, name: wait, description: Waits a while., parameters: { type: object, additionalProperties: false, properties: {} } }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+# Leaves a task running, reporting its id, then starts a turn, reports its id and
+# ends while the turn's tool is still running: the application's own shutdown is
+# what sweeps both.
 kind: Telo.Sequence
 metadata: { name: run }
 steps:
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref tasked }
+    inputs: { message: go, attachments: [] }
+  - name: events
+    invoke: { kind: Chat.TurnEvents, conversation: !ref tasked }
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - name: collected
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.events.result.output" }
+  - name: reportTask
+    invoke: { kind: Console.WriteLine }
+    inputs: { output: !cel "steps.collected.result.items.filter(f, f.event.type == 'task')[0].event.task.id" }
   - name: started
     invoke: { kind: Chat.StartTurn, conversation: !ref replica }
     inputs: { message: go, attachments: [] }

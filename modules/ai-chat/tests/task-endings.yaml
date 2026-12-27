@@ -1,0 +1,397 @@
+kind: Telo.Application
+metadata:
+  name: AiChatTaskEndings
+  version: 1.0.0
+  description: |
+    Ends no tool gave. A task past `tasks.timeout` and one stopped are settled
+    without waiting for a tool that ignores its cancellation, whose late answer
+    changes nothing; a deleted conversation leaves no task behind, and one recorded
+    while it is being deleted is stopped at once; and a task whose journal can no
+    longer be written is stopped, one already settled keeping its result.
+
+logging:
+  level: info
+  sinks: [{ kind: Telo.FileSink, destination: /tmp/telo-ai-chat-task-endings.jsonl, flush_interval: 20ms }]
+tracing: { sinks: [{ kind: Telo.LogTraceSink }] }
+imports:
+  Chat: ../
+  Bench: { source: ./__fixtures__/task-bench, resources: { chat: !ref reader, gate: !ref gate } }
+  Ai: ../../ai
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../ai-conversation-sql
+  RecordStream: ../../record-stream
+  RecordStreamSql: ../../record-stream-sql
+  Rendezvous: ../../rendezvous
+  BlobFs: ../../blob-fs
+  MediaType: ../../media-type
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Fs: ../../fs
+  Timer: ../../timer
+  Assert: ../../assert
+variables:
+  scratchDir:
+    env: AI_CHAT_TASK_ENDINGS_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/ai-chat-tests
+targets:
+  - !ref overTime
+  - !ref stopped
+  - !ref deleted
+  - !ref recordedWhileDeleted
+  - !ref journalLost
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: RecordStream.Journal
+metadata: { name: journal }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
+markerRetention: 1h
+---
+kind: SQLite.Connection
+metadata: { name: lostDb }
+file: ":memory:"
+---
+kind: RecordStream.Journal
+metadata: { name: lostJournal }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref lostDb, table: lost, pollInterval: 50ms }
+markerRetention: 1h
+writerTimeout: 3s
+---
+kind: BlobFs.Store
+metadata: { name: blobs }
+root: !cel "variables.scratchDir.joinPath('scratch-task-endings')"
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: gate }
+payloadType: { kind: Telo.JsonSchema, schema: { type: string } }
+---
+kind: Chat.Conversation
+metadata: { name: reader }
+agent: { kind: Ai.AgentStream, model: { kind: AiEcho.EchoModelStream, accepts: [] } }
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: AiEcho.StubbornTool
+metadata: { name: overTool }
+---
+kind: AiEcho.StubbornTool
+metadata: { name: stopTool }
+---
+kind: AiEcho.StubbornTool
+metadata: { name: goneTool }
+---
+kind: AiEcho.StubbornTool
+metadata: { name: lostTool }
+---
+kind: Ai.Tools
+metadata: { name: tools }
+tools:
+  - name: hold
+    tool: { kind: Rendezvous.Await, point: !ref gate, timeout: 60s }
+    parameters: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+  - name: overTool
+    tool: !ref overTool
+    parameters: { type: object, additionalProperties: false, properties: {} }
+  - name: stopTool
+    tool: !ref stopTool
+    parameters: { type: object, additionalProperties: false, properties: {} }
+  - name: goneTool
+    tool: !ref goneTool
+    parameters: { type: object, additionalProperties: false, properties: {} }
+  - name: lostTool
+    tool: !ref lostTool
+    parameters: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Chat.Conversation
+metadata: { name: overChat }
+tasks: { timeout: 1s }
+agent:
+  kind: Ai.AgentStream
+  maxBackgroundTasks: 1
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: []
+    replies:
+      - { text: "", toolCalls: [{ id: call_1, name: overTool, arguments: { run_in_background: true } }] }
+      - { text: on it }
+      - { text: "", toolCalls: [{ id: call_2, name: hold, arguments: { key: freed, run_in_background: true } }] }
+      - { text: started another }
+  toolProviders: [{ provider: !ref tools, background: {} }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Chat.Conversation
+metadata: { name: stopChat }
+agent:
+  kind: Ai.AgentStream
+  maxBackgroundTasks: 2
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: []
+    replies:
+      - { text: "", toolCalls: [{ id: call_1, name: stopTool, arguments: { run_in_background: true } }] }
+      - { text: on it }
+  toolProviders: [{ provider: !ref tools, background: {} }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Chat.Conversation
+metadata: { name: goneChat }
+agent:
+  kind: Ai.AgentStream
+  maxBackgroundTasks: 2
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: []
+    replies:
+      - { text: "", toolCalls: [{ id: call_1, name: goneTool, arguments: { run_in_background: true } }] }
+      - { text: on it }
+  toolProviders: [{ provider: !ref tools, background: {} }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Chat.Conversation
+metadata: { name: lateChat }
+agent:
+  kind: Ai.AgentStream
+  maxBackgroundTasks: 2
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: []
+    replies:
+      - { text: hello }
+      - { text: "", toolCalls: [{ id: call_1, name: hold, arguments: { key: late, run_in_background: true } }] }
+      - { text: on it }
+  toolProviders: [{ provider: !ref tools, background: {} }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Chat.Conversation
+metadata: { name: lostChat }
+agent:
+  kind: Ai.AgentStream
+  maxBackgroundTasks: 2
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: []
+    replies:
+      - text: ""
+        toolCalls:
+          - { id: call_1, name: hold, arguments: { key: lost, run_in_background: true } }
+          - { id: call_2, name: lostTool, arguments: { run_in_background: true } }
+          - { id: call_3, name: hold, arguments: { key: never } }
+  toolProviders: [{ provider: !ref tools, background: {} }]
+store: !ref store
+journal: !ref lostJournal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Telo.Sequence
+metadata: { name: overTime }
+steps:
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref overChat }
+    inputs: { message: go, attachments: [] }
+  - name: told
+    invoke: !ref Bench.turnAfter
+    inputs: { conversation: !cel "steps.asked.result.conversation", since: !cel "steps.asked.result.turn" }
+  - name: untilReturned
+    while: !cel "resources.overTool.status.completed < 1"
+    do: [{ name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 10ms } }]
+  - name: branch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - name: stop
+    invoke: { kind: Chat.CancelTask, conversation: !ref overChat }
+    inputs: { conversation: !cel "steps.asked.result.conversation", id: !cel "steps.branch.result.rows[5].toolCalls[0].task.id" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        state: !cel "steps.branch.result.rows[1].toolCalls[0].task.state"
+        result: !cel "steps.branch.result.rows[1].toolCalls[0].task.result"
+        # Read up to the next task's start: its limit is as short, so it may be over too.
+        shape: !cel "slice(steps.branch.result.shape, 0, 6)"
+        told: !cel "steps.branch.result.told.filter(id, id == 'call_1').size()"
+        unattended: !cel "steps.branch.result.rows[4].turn != steps.asked.result.turn"
+        # The only place there is went to the next task.
+        started: !cel "steps.branch.result.rows[6].toolResults[0].result.contains('\"state\":\"running\"')"
+      expected:
+        state: failed
+        result: "The task ran past its time limit and was stopped. Part of its work may have taken effect."
+        shape: [user, calls, result, assistant, told 1, calls]
+        told: 1
+        unattended: true
+        started: true
+---
+kind: Telo.Sequence
+metadata: { name: stopped }
+steps:
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref stopChat }
+    inputs: { message: go, attachments: [] }
+  - name: askedEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - &cancel
+    name: cancel
+    invoke: { kind: Chat.CancelTask, conversation: !ref stopChat }
+    inputs: { conversation: !cel "steps.asked.result.conversation", id: !cel "steps.askedEvents.result.events.filter(e, e.type == 'task')[0].task.id" }
+  - name: untilReturned
+    while: !cel "resources.stopTool.status.completed < 1"
+    do: [{ name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 10ms } }]
+  - name: idle
+    invoke: !ref Bench.quiet
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - name: branch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - name: again
+    invoke: { kind: Chat.CancelTask, conversation: !ref stopChat }
+    inputs: { conversation: !cel "steps.asked.result.conversation", id: !cel "steps.askedEvents.result.events.filter(e, e.type == 'task')[0].task.id" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        outcomes: [!cel "steps.cancel.result.outcome", !cel "steps.again.result.outcome"]
+        state: !cel "steps.branch.result.rows[1].toolCalls[0].task.state"
+        result: !cel "steps.branch.result.rows[1].toolCalls[0].task.result"
+        noTurn: !cel "steps.idle.result.turn == steps.asked.result.turn"
+      expected:
+        outcomes: [requested, ended]
+        state: cancelled
+        result: "The task was cancelled before it ended. Part of its work may have taken effect."
+        noTurn: true
+---
+kind: Telo.Sequence
+metadata: { name: deleted }
+steps:
+  # The sink appends, so an earlier run's lines are cleared.
+  - name: truncated
+    invoke: { kind: Fs.FileWrite }
+    inputs: { path: /tmp/telo-ai-chat-task-endings.jsonl, content: "" }
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref goneChat }
+    inputs: { message: go, attachments: [] }
+  - name: askedEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - name: delete
+    invoke: { kind: Chat.DeleteConversation, conversation: !ref goneChat }
+    inputs: { id: !cel "steps.asked.result.conversation" }
+  - name: untilReturned
+    while: !cel "resources.goneTool.status.completed < 1"
+    do: [{ name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 10ms } }]
+  # The task's own span ends once its settlement is over.
+  - { name: log, value: "" }
+  - name: untilSettled
+    while: !cel "!steps.log.result.contains('background task goneTool')"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - name: read
+        invoke: { kind: Fs.File }
+        inputs: { path: /tmp/telo-ai-chat-task-endings.jsonl }
+      - name: log
+        value: !cel "steps.read.result.content"
+  # The mark a deletion leaves on the journal, finished with it.
+  - name: mark
+    invoke: { kind: RecordStream.JournalRead, journal: !ref journal }
+    inputs: { key: !interpolate "conversation-deletion/${{ steps.asked.result.conversation }}", limit: 0 }
+  - name: left
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs:
+      sql: !sql >-
+        SELECT (SELECT count(*) FROM ai_conversation_tasks WHERE conversation_id = ${{ steps.asked.result.conversation }}) AS tasks,
+        (SELECT count(*) FROM ai_conversation_entries WHERE conversation_id = ${{ steps.asked.result.conversation }}) AS entries
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        left: !cel "steps.left.result.rows[0]"
+        mark: !cel "steps.mark.result.state"
+      expected: { left: { tasks: 0, entries: 0 }, mark: finished }
+---
+# A deletion that has listed the conversation's tasks and not yet deleted it, as
+# the mark it holds says: a test cannot stop a deletion there, so it claims the
+# mark's key itself. A task recorded then is stopped before its tool starts.
+kind: Telo.Sequence
+metadata: { name: recordedWhileDeleted }
+steps:
+  - name: first
+    invoke: { kind: Chat.StartTurn, conversation: !ref lateChat }
+    inputs: { message: hi, attachments: [] }
+  - name: firstEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.first.result.turn" }
+  - name: mark
+    invoke: { kind: RecordStream.JournalClaim, journal: !ref journal }
+    inputs: { key: !interpolate "conversation-deletion/${{ steps.first.result.conversation }}", writer: deletion }
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref lateChat }
+    inputs: { conversation: !cel "steps.first.result.conversation", message: go, attachments: [] }
+  - name: askedEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - name: rows
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT state, content FROM ai_conversation_tasks WHERE conversation_id = ${{ steps.first.result.conversation }}" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.rows.result.rows.map(r, [r.state, parseJson(r.content)])"
+      expected: [[cancelled, "The task was cancelled before it ended. Part of its work may have taken effect."]]
+---
+kind: Telo.Sequence
+metadata: { name: journalLost }
+steps:
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref lostChat }
+    inputs: { message: go, attachments: [] }
+  - { name: first, invoke: !ref Bench.release, inputs: { key: lost, payload: written } }
+  - &states
+    name: states
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT tool_call_id, state, content FROM ai_conversation_tasks WHERE conversation_id = ${{ steps.asked.result.conversation }} ORDER BY tool_call_id" }
+  - name: untilFirstEnded
+    while: !cel "steps.states.result.rows.filter(r, r.state != 'running').size() < 1 || steps.states.result.rows.size() < 2"
+    do:
+      - &pause { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - *states
+  - name: drop
+    invoke: { kind: Sql.Command, connection: !ref lostDb }
+    inputs: { sql: !sql "DROP TABLE lost_keys" }
+  - name: untilBothEnded
+    while: !cel "steps.states.result.rows.filter(r, r.state != 'running').size() < 2 || resources.lostTool.status.completed < 1"
+    do: [*pause, *states]
+  - name: header
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT count(DISTINCT turn) AS n FROM ai_conversation_entries WHERE conversation_id = ${{ steps.asked.result.conversation }}" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        tasks: !cel "steps.states.result.rows.map(r, [r.tool_call_id, r.state, parseJson(r.content)])"
+        turns: !cel "steps.header.result.rows[0].n"
+      expected:
+        tasks:
+          - [call_1, completed, written]
+          - [call_2, failed, "The task was interrupted before it ended. It is unknown whether its work took effect."]
+        turns: 1

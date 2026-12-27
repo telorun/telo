@@ -160,6 +160,14 @@
         "chatToolFailed": {"message":["Failed"],"lang":"en"},
         "chatToolArguments": {"message":["Arguments"],"lang":"en"},
         "chatToolResult": {"message":["Result"],"lang":"en"},
+        "chatTaskRunning": {"message":["Running in the background"],"lang":"en"},
+        "chatTaskCompleted": {"message":["Completed"],"lang":"en"},
+        "chatTaskFailed": {"message":["Failed"],"lang":"en"},
+        "chatTaskCancelled": {"message":["Cancelled"],"lang":"en"},
+        "chatTaskStop": {"message":["Stop"],"lang":"en"},
+        "chatTaskNotificationCompleted": {"message":[{"placeholder":"name"}," finished"],"lang":"en"},
+        "chatTaskNotificationFailed": {"message":[{"placeholder":"name"}," failed"],"lang":"en"},
+        "chatTaskNotificationCancelled": {"message":[{"placeholder":"name"}," was cancelled"],"lang":"en"},
         "chatApprovalRequest": {"message":["Approval needed to run ",{"placeholder":"name"}],"lang":"en"},
         "chatApprove": {"message":["Approve"],"lang":"en"},
         "chatReject": {"message":["Reject"],"lang":"en"},
@@ -4445,6 +4453,21 @@
         {"expect":{"present":[{"part":"tooltip"}]}},
         {"blur":{"part":"chat-copy"}},
         {"expect":{"absent":[{"part":"tooltip"}]}}
+      ]
+    },
+    {
+      "name": "a chat whose conversation has background tasks: one still at work, listed above the message box with its stop button, and one whose end the model was told",
+      "path": "/",
+      "app": {"specVersion":2,"title":{"message":["Scenes"],"lang":"en"},"lang":"en","pages":[{"path":"/","title":{"message":["Chat"],"lang":"en"},"layouts":["main"]}],"stylesheets":[],"controls":{"stylesheets":{},"sets":[]},"compactBelow":"40rem"},
+      "layouts": {"main":{"specVersion":2,"id":"main","width":"contained","header":[{"type":"navbar","title":{"message":["Scenes"],"lang":"en"},"start":[],"end":[],"navigation":{"items":[{"type":"page","key":"chat","path":"/","text":{"message":["Chat"],"lang":"en"}}]},"placement":{"type":"header","compact":{"type":"overlay","surface":{"type":"drawer","side":"start","size":"md","modal":true,"dismiss":{"escape":true,"outside":true,"closeButton":true}}}},"fill":false}],"footer":[]}},
+      "pages": {"/":{"specVersion":2,"title":{"message":["Chat"],"lang":"en"},"lang":"en","query":{},"width":"full","children":[{"type":"link","text":{"message":["Quarterly plan"],"lang":"en"},"to":{"type":"navigate","href":{"path":{"value":"/"},"pathParams":{},"queryParams":{"conversation":{"value":"c1"}}}}},{"type":"chat","spec":{"attachments":{"accepts":[{"type":"image","mediaTypes":["image/png"],"maxBytes":1048576},{"type":"file","mediaTypes":["application/pdf"],"maxBytes":5242880}],"maxPerMessage":2},"operations":["branch","cancel"]},"basePath":"/api/chat","header":[{"type":"bar","start":[],"center":[],"end":[{"type":"command","command":{"root":"chat","path":["exportTranscript"]},"text":{"set":"Ui.Translations","key":"chatExport"},"button":{"type":"text","size":"md"},"fill":false}],"fill":false}],"placeholder":{"message":["Ask anything"],"lang":"en"},"starters":[{"prompt":{"message":["Summarise this file"],"lang":"en"},"onChoose":"send"}],"show":{"reasoning":true,"toolDetail":true,"usage":true,"copy":true},"buttons":{"copy":{"type":"text","size":"md"},"edit":{"type":"text","size":"md"},"regenerate":{"type":"text","size":"md"},"attach":{"type":"text","size":"md"},"send":{"type":"text","size":"md"},"stop":{"type":"text","size":"md"}},"composer":{"actions":"inside"},"conversation":{"parameter":"conversation"},"invalidates":[]}]}},
+      "responses": {
+        "GET /api/chat/conversations/c1": {"status":200,"body":{"id":"c1","title":"Quarterly plan","archived":false,"turn":"t1","running":false,"tasks":[{"id":"tsk_1","toolCallId":"call_1","name":"research_topic","state":"running","startedAt":"2026-12-26T10:03:58Z","endedAt":null}]}},
+        "GET /api/chat/conversations/c1/entries": {"status":200,"body":{"total":3,"next":null,"rows":[{"id":"e3","parent":"e2","role":"assistant","turn":"t1","siblings":{"position":1,"count":1,"previous":null,"next":null},"parts":[{"type":"task-notification","taskId":"tsk_2","toolCallId":"call_2","name":"research_topic","state":"completed"}]},{"id":"e2","parent":"e1","role":"assistant","turn":"t1","siblings":{"position":1,"count":1,"previous":null,"next":null},"parts":[],"toolCalls":[{"id":"call_1","name":"research_topic","arguments":{},"task":{"id":"tsk_1","toolCallId":"call_1","name":"research_topic","state":"running","startedAt":"2026-12-26T10:03:58Z","endedAt":null}},{"id":"call_2","name":"research_topic","arguments":{},"task":{"id":"tsk_2","toolCallId":"call_2","name":"research_topic","state":"completed","startedAt":"2026-12-26T10:03:58Z","endedAt":"2026-12-26T10:08:40Z","result":"Done."}}]},{"id":"e1","parent":null,"role":"user","turn":"t1","siblings":{"position":1,"count":1,"previous":null,"next":null},"parts":[{"type":"text","text":"Research it"}]}]}}
+      },
+      "steps": [
+        {"click":{"part":"link","text":"Quarterly plan"}},
+        {"expect":{"present":[{"part":"chat-tasks"},{"part":"chat-task"},{"part":"chat-task-stop"},{"part":"chat-task-notification","text":"research_topic finished"}],"attributes":[{"of":{"part":"chat-task-status"},"name":"data-status","value":"running"}]}}
       ]
     },
     {

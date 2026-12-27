@@ -5,6 +5,9 @@ import { render, wireText, type Rendered } from "./harness.js";
 import { address, buttonOf, call as mutationCall, navigateTo, queryNode } from "./spec-nodes.js";
 import { transcriptMarkdown } from "../src/browser/chat/chat-blocks.js";
 import { boundTo, expressionOf } from "./delegated-support.js";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parse } from "yaml";
 
 // The markdown renderer is a chunk fetched on first use; transforming it is slower than a test waits.
 await import("../src/browser/markdown/markdown-view.js");
@@ -73,12 +76,13 @@ const stream = (...frames: [string, string, Record<string, unknown>][]) =>
 
 /** Wait for what the page does on its own — a stream's events arriving — letting React draw between looks. */
 async function eventually(check: () => void, timeout = 3000): Promise<void> {
-  const until = Date.now() + timeout;
+  // Read off the performance clock, which a test faking the date leaves running.
+  const until = performance.now() + timeout;
   for (;;) {
     try {
       return check();
     } catch (error) {
-      if (Date.now() > until) throw error;
+      if (performance.now() > until) throw error;
     }
     await act(async () => await new Promise((resolve) => setTimeout(resolve, 25)));
   }
@@ -502,6 +506,30 @@ describe("a turn", () => {
     expect(calls.find((call) => call.method === "POST")?.body).toEqual({ conversation: "c1", parent: "e2", message: "", attachments: [], approvals: [{ id: "a1", approved: true }] });
   });
 
+  it("draws one card and one answered call where a result follows the entry holding the calls, and approves from that entry", async () => {
+    const asking = entry("e2", "e1", "assistant", "", {
+      parts: [],
+      toolCalls: [
+        { id: "call_1", name: "look", arguments: {} },
+        { id: "call_2", name: "run", arguments: { cmd: "ls" }, approval: { id: "a1", decision: null } },
+      ],
+    });
+    const answered = entry("e3", "e2", "assistant", "", { parts: [], toolResults: [{ id: "call_1", result: "found" }] });
+    const { r, calls } = await show(chat({ operations: ["cancel"] }), (call) => {
+      if (call.path === "/conversations/c1") return json({ id: "c1", title: "One", archived: false, turn: "t0", running: false });
+      if (call.path === "/conversations/c1/entries") return page([entry("e1", null, "user", "Go"), asking, answered]);
+      if (call.method === "POST") return json({ conversation: "c1", turn: "t1" });
+      if (call.path.endsWith("/events")) return stream(["1", "tool-result", { id: "call_2", result: "ok" }], ["2", "turn-end", { reason: "stop" }]);
+      return undefined;
+    });
+    await go(r, "c1");
+    await eventually(() => expect(r.parts("chat-approval")).toHaveLength(1));
+    // The gated call draws no result yet; the other one is answered.
+    expect(r.parts("chat-tool").map((each) => each.getAttribute("data-status"))).toEqual(["done", "running"]);
+    await r.click(r.part("chat-approve"));
+    expect(calls.find((call) => call.method === "POST")?.body).toEqual({ conversation: "c1", parent: "e2", message: "", attachments: [], approvals: [{ id: "a1", approved: true }] });
+  });
+
   it("draws a reply stored as an entry of calls, one per result and one answer as one message, each call answered", async () => {
     const stored = [
       entry("e1", null, "user", "Convert it"),
@@ -528,7 +556,7 @@ describe("a turn", () => {
     expect(r.parts("chat-message").map((each) => each.getAttribute("aria-posinset"))).toEqual(["1", "2"]);
     expect(r.parts("chat-message")[1].textContent).toContain("Done.");
     expect(r.part("chat-usage").textContent).toContain("30");
-    const markdown = transcriptMarkdown(stored as never, { user: "You", assistant: "Assistant" }, "/api/chat");
+    const markdown = transcriptMarkdown(stored as never, { user: "You", assistant: "Assistant", notification: () => "" }, "/api/chat");
     expect(markdown.match(/## Assistant/g)).toHaveLength(1);
     expect(markdown).toContain('"amount": 1098');
   });
@@ -917,7 +945,7 @@ describe("an attachment reference relative to the endpoint", () => {
   it("is exported under the basePath, a rooted address as it is", () => {
     const markdown = transcriptMarkdown(
       [entry("e1", null, "user", "look", { parts: [media, { ...media, type: "file", url: "/api/chat/conversations/c1/attachments/att_2", name: "a.pdf" }] }) as never],
-      { user: "You", assistant: "Assistant" },
+      { user: "You", assistant: "Assistant", notification: () => "" },
       "/api/chat/",
     );
     expect(markdown).toContain("![dot.png](/api/chat/conversations/c1/attachments/att_1)");
@@ -1471,5 +1499,692 @@ describe("a long transcript", () => {
       await quiet(50);
     }
     expect(r.parts("chat-tool-detail")).toHaveLength(1);
+  });
+});
+
+describe("background tasks", () => {
+  const READ_EVERY = 2000;
+  let visibility = "visible";
+  afterEach(() => {
+    vi.useRealTimers();
+    visibility = "visible";
+    delete (document as { visibilityState?: unknown }).visibilityState;
+  });
+
+  /** The page's read timer under the test's control, and a tab it can hide. */
+  function controlled() {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
+  }
+  const passes = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+  const show_ = (state: "visible" | "hidden") =>
+    act(async () => {
+      visibility = state;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+
+  const task = (state: string, extra: Record<string, unknown> = {}) => ({
+    id: "tsk_1",
+    toolCallId: "call_1",
+    name: "research_topic",
+    state,
+    startedAt: "2026-12-26T10:03:58Z",
+    endedAt: state === "running" ? null : "2026-12-26T10:08:40Z",
+    ...extra,
+  });
+  const started = (of: Record<string, unknown>) =>
+    entry("e2", "e1", "assistant", "", {
+      parts: [],
+      toolCalls: [{ id: "call_1", name: "research_topic", arguments: { run_in_background: true }, task: of }],
+      toolResults: [{ id: "call_1", result: { task_id: "tsk_1", state: "running" } }],
+    });
+  const notification = (id: string, parent: string, state: string, turn = "t1") =>
+    entry(id, parent, "assistant", "", { turn, parts: [{ type: "task-notification", taskId: `tsk_${state}`, toolCallId: "call_1", name: "research_topic", state }] });
+  const asked = entry("e1", null, "user", "Research it");
+  const summary = (extra: Record<string, unknown> = {}) => ({ ...conversation("c1", "One"), ...extra });
+
+  /** An endpoint whose conversation a test changes as it goes. */
+  function endpoint(first: { summary: Record<string, unknown>; entries: unknown[] }, more: (call: Call) => Response | Promise<Response> | undefined = () => undefined) {
+    const world = { ...first };
+    const answer = (call: Call) => {
+      const given = more(call);
+      if (given) return given;
+      if (call.method === "GET" && call.path === "/conversations/c1") return json(world.summary);
+      if (call.path === "/conversations/c1/entries") return page(world.entries);
+      return undefined;
+    };
+    return { world, answer };
+  }
+
+  const summaries = (calls: Call[]) => calls.filter((call) => call.method === "GET" && call.path === "/conversations/c1").length;
+  const statuses = (r: Rendered, part: string) => r.parts(part).map((each) => each.getAttribute("data-status"));
+  const lines = (r: Rendered) => r.parts("chat-task-notification").map((each) => each.textContent);
+  const cardText = (r: Rendered) => r.part("chat-tool-status").textContent;
+
+  it("draws a call's task on its card with its result once ended, and lists only the tasks still at work", async () => {
+    const done = { ...task("completed", { id: "tsk_2", toolCallId: "call_2", result: "Three sources." }), name: "run_suite" };
+    const both = started(task("running")) as unknown as { toolCalls: unknown[] };
+    both.toolCalls.push({ id: "call_2", name: "run_suite", arguments: {}, task: done });
+    const listed = { ...done, result: undefined };
+    let asks = 0;
+    const { answer, world } = endpoint(
+      { summary: summary({ tasks: [task("running"), listed, task("running", { id: "tsk_3", toolCallId: "call_9", name: "elsewhere" })] }), entries: [asked, both] },
+      (call) => (call.method === "POST" && call.path === "/conversations/c1/tasks/tsk_1/cancel" ? ((asks += 1), json({ outcome: "requested" })) : undefined),
+    );
+    controlled();
+    const { r } = await show(chat({ operations: [] }), answer);
+    await go(r, "c1");
+    await eventually(() => expect(r.parts("chat-task")).toHaveLength(2));
+    expect(statuses(r, "chat-tool")).toEqual(["running", "done"]);
+    expect(r.parts("chat-tool-status").map((each) => each.textContent)).toEqual(["Running in the background", "Completed"]);
+    expect(r.parts("chat-task").map((each) => each.firstElementChild?.textContent)).toEqual(["research_topic", "elsewhere"]);
+    expect(statuses(r, "chat-task-status")).toEqual(["running", "running"]);
+    const [first, second] = r.parts("chat-tool-toggle");
+    await r.click(first);
+    await r.click(second);
+    const labels = () => r.parts("chat-tool").map((card) => [...card.querySelectorAll('[data-telo-part="chat-tool-label"]')].map((label) => label.textContent));
+    // The answer of the start is not the task's result.
+    expect(labels()).toEqual([["Arguments", "run_in_background"], ["Arguments", "Result"]]);
+    expect(r.parts("chat-tool")[1].textContent).toContain("Three sources.");
+
+    world.summary = summary({ tasks: [] });
+    world.entries = [asked, started(task("cancelled", { result: "Stopped." }))];
+    await r.click(r.parts("chat-task-stop")[0]);
+    await eventually(() => expect(r.parts("chat-tasks")).toEqual([]));
+    expect(asks).toBe(1);
+    expect(statuses(r, "chat-tool")).toEqual(["done"]);
+    expect(cardText(r)).toBe("Cancelled");
+  });
+
+  const STATES = ["completed", "failed", "cancelled"];
+  const told = [asked, notification("n1", "e1", "completed"), notification("n2", "n1", "failed"), notification("n3", "n2", "cancelled")];
+
+  it("draws each notification as a line of its own, never a message, and exports it between the replies", async () => {
+    let copied = "";
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => void (copied = text) }, configurable: true });
+    const header = [{ type: "bar", start: [], center: [], end: [command("copyTranscript", "Copy")], fill: false }];
+    const reply = entry("e2", "n3", "assistant", "Here it is.", { turn: "t1" });
+    const { answer } = endpoint({ summary: summary(), entries: [...told, reply] });
+    const { r } = await show(chat({ operations: ["branch"] }, { header }), answer);
+    await go(r, "c1");
+    await eventually(() => expect(lines(r)).toEqual(["research_topic finished", "research_topic failed", "research_topic was cancelled"]));
+    expect(r.parts("chat-message").map((each) => each.getAttribute("data-role"))).toEqual(["user", "assistant"]);
+    expect(r.parts("chat-message").map((each) => each.getAttribute("aria-posinset"))).toEqual(["1", "2"]);
+    expect(r.parts("chat-regenerate")).toHaveLength(0);
+    await r.click(r.part("command"));
+    expect(copied).toBe(
+      "## You\n\nResearch it\n\n_research_topic finished_\n\n_research_topic failed_\n\n_research_topic was cancelled_\n\n## Assistant\n\nHere it is.\n",
+    );
+  });
+
+  it("words each state's line in the page's language", async () => {
+    const german = parse(readFileSync(join(process.cwd(), "../../ui/translations/de.yaml"), "utf8")).messages as Record<string, string>;
+    const messages = Object.fromEntries(STATES.map((state) => `chatTaskNotification${state[0].toUpperCase()}${state.slice(1)}`).map((key) => [key, wireText(german[key], "de")]));
+    const { answer } = endpoint({ summary: summary(), entries: told });
+    const { r } = await show(chat({ operations: [] }), answer, { lang: "de", messages });
+    await go(r, "c1");
+    await eventually(() =>
+      expect(lines(r)).toEqual(["research_topic ist fertig", "research_topic ist fehlgeschlagen", "research_topic wurde abgebrochen"]),
+    );
+  });
+
+  it("shows a task from the turn's events, and its line where the model is told", async () => {
+    const events = tail();
+    const { answer } = endpoint({ summary: summary(), entries: [] }, (call) => {
+      if (call.method === "POST") return json({ conversation: "c1", turn: "t1" });
+      return call.path === "/turns/t1/events" ? events.response() : undefined;
+    });
+    const { r } = await show(chat({ operations: [] }), answer);
+    await say(r, "Research it");
+    await eventually(() => expect(r.parts("chat-pending")).toHaveLength(1));
+    await act(async () => {
+      events.push("1", "tool-call", { id: "call_1", name: "research_topic", arguments: {} });
+      events.push("2", "task", { task: task("running") });
+      events.push("3", "tool-result", { id: "call_1", result: { task_id: "tsk_1", state: "running" } });
+      // A type of event and of part this renderer does not know change nothing.
+      events.push("4", "telemetry", { anything: true });
+      events.push("5", "content", { part: { type: "hologram" } });
+      events.push("6", "text-delta", { text: "Started." });
+    });
+    await eventually(() => expect(r.parts("chat-task")).toHaveLength(1));
+    expect(cardText(r)).toBe("Running in the background");
+    expect(r.parts("chat-message").at(-1)?.textContent).toContain("Started.");
+    await act(async () => {
+      events.push("7", "task", { task: task("failed") });
+      events.push("8", "text-delta", { text: "It failed." });
+    });
+    await eventually(() => expect(lines(r)).toEqual(["research_topic failed"]));
+    expect(r.parts("chat-tasks")).toEqual([]);
+    expect(cardText(r)).toBe("Failed");
+    const replies = r.parts("chat-message").filter((each) => each.getAttribute("data-role") === "assistant");
+    expect(replies.map((each) => bodyText(each).includes("It failed."))).toEqual([false, true]);
+  });
+
+  it("reads a conversation listing tasks every 2 s, not while hidden, and follows a turn it finds running, keeping the draft", async () => {
+    const events = tail();
+    const { world, answer } = endpoint({ summary: summary({ tasks: [task("running")] }), entries: [asked, started(task("running"))] }, (call) =>
+      call.path === "/turns/t1/events" ? events.response() : undefined,
+    );
+    controlled();
+    const { r, calls } = await show(chat({ operations: [] }), answer);
+    await go(r, "c1");
+    await eventually(() => expect(r.parts("chat-task")).toHaveLength(1));
+    await r.enter(textarea(r), "half written");
+    const read = summaries(calls);
+    const branches = () => calls.filter((call) => call.path.endsWith("/entries")).length;
+    const pages = branches();
+    await passes(READ_EVERY);
+    await eventually(() => expect(summaries(calls)).toBe(read + 1));
+    // Nothing changed, so the branch is not read again.
+    expect(branches()).toBe(pages);
+
+    await show_("hidden");
+    await passes(10 * READ_EVERY);
+    expect(summaries(calls)).toBe(read + 1);
+    await show_("visible");
+    await eventually(() => expect(summaries(calls)).toBe(read + 2));
+
+    const ended = task("completed", { result: "Found it." });
+    world.summary = summary({ turn: "t1", running: true, tasks: [] });
+    world.entries = [asked, started(ended), notification("n1", "e2", "completed")];
+    await passes(READ_EVERY);
+    await eventually(() => expect(calls.some((call) => call.path === "/turns/t1/events")).toBe(true));
+    await act(async () => {
+      events.push("1", "task", { task: task("completed") });
+      events.push("2", "text-delta", { text: "Here is what I found." });
+    });
+    await eventually(() => expect(r.parts("chat-message").at(-1)?.textContent).toContain("Here is what I found."));
+    expect(lines(r)).toEqual(["research_topic finished"]);
+    expect(cardText(r)).toBe("Completed");
+    expect(textarea(r).value).toBe("half written");
+
+    world.summary = summary({ turn: "t1", tasks: [] });
+    world.entries = [...world.entries, entry("e3", "n1", "assistant", "Here is what I found.", { turn: "t1" })];
+    await act(async () => {
+      events.push("3", "turn-end", { reason: "stop" });
+      events.close();
+    });
+    await eventually(() => expect(r.parts("chat-stop")).toEqual([]));
+    await eventually(() => expect(r.parts("chat-message")).toHaveLength(3));
+    const settled = summaries(calls);
+    await passes(10 * READ_EVERY);
+    expect(summaries(calls)).toBe(settled);
+  });
+
+  it("reads the branch again when a turn it never saw running has ended, and never reads a conversation without tasks", async () => {
+    const { world, answer } = endpoint({ summary: summary({ tasks: [task("running")] }), entries: [asked, started(task("running"))] });
+    controlled();
+    const { r, calls } = await show(chat({ operations: [] }), answer);
+    await go(r, "c1");
+    await eventually(() => expect(r.parts("chat-task")).toHaveLength(1));
+    world.summary = summary({ turn: "t1", tasks: [] });
+    world.entries = [asked, started(task("completed", { result: "Found it." })), notification("n1", "e2", "completed")];
+    await passes(READ_EVERY);
+    await eventually(() => expect(lines(r)).toEqual(["research_topic finished"]));
+    expect(cardText(r)).toBe("Completed");
+    const read = summaries(calls);
+    await passes(10 * READ_EVERY);
+    expect(summaries(calls)).toBe(read);
+  });
+
+  const REFUSED = { status: 409, code: "ERR_CONVERSATION_TURN_RUNNING", detail: "A turn is running." };
+
+  it("holds a message refused because the server had started a turn, and sends it when that turn ends", async () => {
+    const events = tail();
+    let refuse = true;
+    const { world, answer } = endpoint({ summary: summary(), entries: [asked, entry("e2", "e1", "assistant", "Started.")] }, (call) => {
+      if (call.method === "POST") return refuse ? ((refuse = false), json(REFUSED, 409)) : json({ conversation: "c1", turn: "t2" });
+      if (call.path === "/turns/t1/events") return events.response();
+      return call.path === "/turns/t2/events" ? stream(["1", "turn-end", { reason: "stop" }]) : undefined;
+    });
+    const { r, calls } = await show(chat({ operations: [] }), answer);
+    await go(r, "c1");
+    await eventually(() => expect(r.parts("chat-message")).toHaveLength(2));
+    // The page saw no task: the turn that runs tells of one.
+    world.summary = summary({ turn: "t1", running: true, tasks: [] });
+    world.entries = [...world.entries, notification("n1", "e2", "completed")];
+    await say(r, "And a penny-farthing?");
+    await eventually(() => expect(calls.some((call) => call.path === "/turns/t1/events")).toBe(true));
+    expect(r.parts("chat-message").at(-1)?.textContent).toContain("And a penny-farthing?");
+    expect(r.parts("error")).toEqual([]);
+    expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
+
+    world.summary = summary({ turn: "t1" });
+    world.entries = [...world.entries, entry("e3", "n1", "assistant", "Found it.", { turn: "t1" })];
+    await act(async () => {
+      events.push("1", "turn-end", { reason: "stop" });
+      events.close();
+    });
+    await eventually(() => expect(calls.filter((call) => call.method === "POST")).toHaveLength(2));
+    expect(calls.filter((call) => call.method === "POST")[1].body).toEqual({ conversation: "c1", parent: "e3", message: "And a penny-farthing?", attachments: [] });
+  });
+
+  it("shows the refusal where nothing says the server starts turns", async () => {
+    const { world, answer } = endpoint({ summary: summary(), entries: [asked] }, (call) => (call.method === "POST" ? json(REFUSED, 409) : undefined));
+    const { r, calls } = await show(chat({ operations: [] }), answer);
+    await go(r, "c1");
+    await eventually(() => expect(r.parts("chat-message")).toHaveLength(1));
+    world.summary = summary({ turn: "t1", running: true, tasks: [] });
+    await say(r, "Me too");
+    await eventually(() => expect(r.part("error").textContent).toContain("ERR_CONVERSATION_TURN_RUNNING"));
+    expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
+  });
+});
+
+describe("a message the server has not taken", () => {
+  const RUNNING = { status: 409, code: "ERR_CONVERSATION_TURN_RUNNING", detail: "A turn is running." };
+  const TEXT = "And a penny-farthing?";
+  /** How the endpoint refuses a key it has spent. */
+  const SPENT = { status: 422, code: "ERR_IDEMPOTENCY_KEY_CONFLICT", detail: "Another request." };
+  const told = entry("n1", "a2", "assistant", "", {
+    turn: "t1",
+    parts: [{ type: "task-notification", taskId: "tsk_1", toolCallId: "call_1", name: "research_topic", state: "completed" }],
+  });
+  const before = () => [entry("a1", null, "user", "Research it"), entry("a2", "a1", "assistant", "Started.")];
+
+  /**
+   * The endpoint of c1 and c2, a send to it answered by `post`. It admits one turn per idempotency key, as the
+   * server does: the same key with the same request answers the turn it started, with another it is refused.
+   */
+  function world(post: (request: { number: number; admit: () => Response }) => Response | Promise<Response>) {
+    const events = tail();
+    const posts: { key: string; body: any }[] = [];
+    const admitted = new Map<string, { body: string; turn: string }>();
+    const state: World = {
+      summaries: { c1: conversation("c1", "One"), c2: conversation("c2", "Two") },
+      entries: { c1: before(), c2: [entry("b1", null, "user", "B text")] },
+      first: (call) => {
+        if (call.path === "/turns/t1/events") return events.response();
+        if (call.path.startsWith("/turns/") && call.method === "GET") return stream(["1", "turn-end", { reason: "stop" }]);
+        if (call.method !== "POST") return undefined;
+        const key = call.headers.get("idempotency-key") as string;
+        posts.push({ key, body: call.body });
+        const admit = () => {
+          const body = JSON.stringify(call.body);
+          const known = admitted.get(key);
+          if (known && known.body !== body) return json(SPENT, 422);
+          if (known) return json({ conversation: "c1", turn: known.turn });
+          const turn = `s${admitted.size + 1}`;
+          admitted.set(key, { body, turn });
+          state.entries.c1 = [...state.entries.c1, entry(`u_${turn}`, "n1", "user", call.body.message, { turn })];
+          return json({ conversation: "c1", turn });
+        };
+        return post({ number: posts.length, admit });
+      },
+    };
+    /** The server has started t1, which tells of a task. */
+    const serverTurn = () => {
+      state.summaries.c1 = conversation("c1", "One", true, "t1");
+      state.entries.c1 = [...before(), told];
+    };
+    /** t1 is over, the conversation idle. */
+    const turnOver = async () => {
+      state.summaries.c1 = conversation("c1", "One", false, "t1");
+      await act(async () => {
+        events.push("1", "turn-end", { reason: "stop" });
+        events.close();
+      });
+    };
+    return { state, posts, admitted, events, serverTurn, turnOver };
+  }
+
+  /** A task the summary lists as still running, which the open conversation polls for. */
+  const TASK = { id: "tsk_9", toolCallId: "call_9", name: "slow", state: "running", startedAt: "2026-12-26T10:03:58Z", endedAt: null };
+  const listing = (summary: ReturnType<typeof conversation>) => Object.assign({}, summary, { tasks: [TASK] });
+
+  const opened = async (w: ReturnType<typeof world>, operations: string[] = []) => {
+    const { r, calls } = await show(chat({ operations }), served(w.state));
+    await go(r, "c1");
+    await eventually(() => expect(r.parts("chat-message")).toHaveLength(2));
+    return { r, calls };
+  };
+  const away = async (r: Rendered) => {
+    await go(r, "c2");
+    await eventually(() => expect(r.container.textContent).toContain("B text"));
+  };
+  const written = (r: Rendered) => r.parts("chat-message").filter((each) => bodyText(each).includes(TEXT)).length;
+
+  it("is held, and sent when the turn ends, though another conversation was opened before the refusal arrived", async () => {
+    const refusal = deferred();
+    const w = world(({ number, admit }) => (number === 1 ? refusal.promise : admit()));
+    const { r, calls } = await opened(w);
+    w.serverTurn();
+    await say(r, TEXT);
+    await away(r);
+    await act(async () => refusal.resolve(json(RUNNING, 409)));
+    await eventually(() => expect(calls.some((call) => call.path === "/turns/t1/events")).toBe(true));
+    expect(w.posts).toHaveLength(1);
+    await w.turnOver();
+    await eventually(() => expect(w.posts).toHaveLength(2));
+    expect(w.posts[1].body).toEqual({ conversation: "c1", message: TEXT, attachments: [] });
+    expect(w.posts[1].key).not.toBe(w.posts[0].key);
+    expect(r.container.textContent).toContain("B text");
+    expect(r.parts("error")).toEqual([]);
+  });
+
+  it("stays held when another conversation is opened while it is being released, and is sent on return", async () => {
+    const released = deferred();
+    const w = world(({ number, admit }) => (number === 1 ? json(RUNNING, 409) : number === 2 ? released.promise : admit()));
+    const { r } = await opened(w);
+    w.serverTurn();
+    await say(r, TEXT);
+    await eventually(() => expect(written(r)).toBe(1));
+    await w.turnOver();
+    await eventually(() => expect(w.posts).toHaveLength(2));
+    // Drawn once while it is on its way: by the live turn, not as a waiting message too.
+    expect(written(r)).toBe(1);
+    await away(r);
+    await act(async () => released.resolve(json(RUNNING, 409)));
+    await r.settle();
+    await go(r, "c1");
+    await eventually(() => expect(w.admitted.size).toBe(1));
+    expect(w.posts).toHaveLength(3);
+  });
+
+  it("is sent once when the answer to its release is lost after it was admitted", async () => {
+    const w = world(({ number, admit }) => {
+      if (number === 1) return json(RUNNING, 409);
+      const answer = admit();
+      return number === 2 ? new Response(null, { status: 502 }) : answer;
+    });
+    const { r } = await opened(w);
+    w.serverTurn();
+    await say(r, TEXT);
+    await w.turnOver();
+    await eventually(() => expect(r.part("error").textContent).toContain("ERR_UI_REQUEST_FAILED"));
+    await r.click(r.part("chat-retry"));
+    await eventually(() => expect(r.parts("chat-stop")).toEqual([]));
+    await eventually(() => expect(written(r)).toBe(1));
+    expect(w.posts.map((post) => post.key)).toEqual([w.posts[0].key, w.posts[1].key, w.posts[1].key]);
+    expect(w.admitted.size).toBe(1);
+  });
+
+  it("is sent once when the answer is lost to a release made while its conversation is not shown", async () => {
+    const w = world(({ number, admit }) => {
+      if (number === 1) return json(RUNNING, 409);
+      const answer = admit();
+      return number === 2 ? new Response(null, { status: 502 }) : answer;
+    });
+    const { r } = await opened(w);
+    w.serverTurn();
+    await say(r, TEXT);
+    await eventually(() => expect(written(r)).toBe(1));
+    await away(r);
+    await w.turnOver();
+    await eventually(() => expect(w.posts).toHaveLength(2));
+    await go(r, "c1");
+    await eventually(() => expect(w.posts).toHaveLength(3));
+    await r.settle();
+    expect(w.posts[2]).toEqual(w.posts[1]);
+    expect(w.admitted.size).toBe(1);
+    await eventually(() => expect(written(r)).toBe(1));
+  });
+
+  it("stays held when an edit is refused while it waits, which goes back to the message box", async () => {
+    const w = world(({ number, admit }) => (number === 1 || number === 3 ? json(RUNNING, 409) : number === 2 ? new Response(null, { status: 502 }) : admit()));
+    const { r } = await opened(w, ["branch"]);
+    // Opened while the message could still be edited.
+    await r.click(r.parts("chat-edit")[0]);
+    w.serverTurn();
+    await say(r, TEXT);
+    await eventually(() => expect(written(r)).toBe(1));
+    await w.turnOver();
+    await eventually(() => expect(r.part("error").textContent).toContain("ERR_UI_REQUEST_FAILED"));
+    const form = r.part("chat-edit-form");
+    await r.enter(form.querySelector("textarea") as HTMLTextAreaElement, "Research it again");
+    await r.click(form.querySelector('[data-telo-part="submit"]') as Element);
+    await eventually(() => expect(w.admitted.size).toBe(1));
+    await r.settle();
+    expect(w.posts).toHaveLength(4);
+    expect(w.posts[3]).toEqual(w.posts[1]);
+    expect(textarea(r).value).toBe("Research it again");
+  });
+
+  it("leaves nothing to edit, regenerate or continue while it is drawn waiting", async () => {
+    const released = deferred();
+    const w = world(({ number, admit }) => (number === 1 ? json(RUNNING, 409) : (admit(), released.promise)));
+    const answered = w.state.first as NonNullable<World["first"]>;
+    w.state.first = (call) => (call.path === "/turns/s1/events" ? stream(["1", "turn-end", { reason: "limit" }]) : answered(call));
+    const { r } = await opened(w, ["branch"]);
+    w.serverTurn();
+    await say(r, TEXT);
+    await away(r);
+    await w.turnOver();
+    await eventually(() => expect(w.posts).toHaveLength(2));
+    // Admitted, its answer still on the way: the turn it started is followed, and the message still waits.
+    w.state.summaries.c1 = conversation("c1", "One", true, "s1");
+    await go(r, "c1");
+    await eventually(() => expect(r.parts("chat-continue")).toHaveLength(1));
+    expect((r.part("chat-continue") as HTMLButtonElement).disabled).toBe(true);
+    expect(r.parts("chat-edit")).toEqual([]);
+    expect(r.parts("chat-regenerate")).toEqual([]);
+  });
+
+  it("continues from the branch read on return when its turn ends before that read answers", async () => {
+    const w = world(({ number, admit }) => (number === 1 ? json(RUNNING, 409) : admit()));
+    const { r } = await opened(w);
+    w.serverTurn();
+    await say(r, TEXT);
+    await eventually(() => expect(written(r)).toBe(1));
+    await away(r);
+    const summary = deferred();
+    const answered = w.state.first as NonNullable<World["first"]>;
+    let pending = true;
+    w.state.first = (call) => (pending && call.path === "/conversations/c1" ? summary.promise : answered(call));
+    await go(r, "c1");
+    await w.turnOver();
+    await r.settle();
+    pending = false;
+    await act(async () => summary.resolve(json(w.state.summaries.c1)));
+    await eventually(() => expect(w.posts).toHaveLength(2));
+    await r.settle();
+    expect(w.posts).toHaveLength(2);
+    expect(w.posts[1].body).toEqual({ conversation: "c1", parent: "n1", message: TEXT, attachments: [] });
+  });
+
+  it("is not sent once the page is left", async () => {
+    const w = world(({ number, admit }) => (number === 1 ? json(RUNNING, 409) : admit()));
+    const { r } = await opened(w);
+    w.serverTurn();
+    await say(r, TEXT);
+    await eventually(() => expect(written(r)).toBe(1));
+    const summary = deferred();
+    const answered = w.state.first as NonNullable<World["first"]>;
+    let asked = false;
+    w.state.first = (call) => (call.path === "/conversations/c1" ? ((asked = true), summary.promise) : answered(call));
+    await w.turnOver();
+    await eventually(() => expect(asked).toBe(true));
+    r.unmount();
+    rendered = undefined;
+    await act(async () => summary.resolve(json(w.state.summaries.c1)));
+    await quiet();
+    expect(w.posts).toHaveLength(1);
+  });
+
+  it("is sent under a new key, not lost, when the key of an unanswered send was spent", async () => {
+    const w = world(({ number, admit }) =>
+      number === 1 ? json(RUNNING, 409) : number === 2 ? new Response(null, { status: 502 }) : number === 3 ? json(SPENT, 422) : admit(),
+    );
+    const { r } = await opened(w);
+    w.serverTurn();
+    await say(r, TEXT);
+    await w.turnOver();
+    await eventually(() => expect(r.part("error").textContent).toContain("ERR_UI_REQUEST_FAILED"));
+    await r.click(r.part("chat-retry"));
+    await eventually(() => expect(r.part("error").textContent).toContain("ERR_IDEMPOTENCY_KEY_CONFLICT"));
+    expect(textarea(r).value).toBe(TEXT);
+    await r.click(r.part("chat-retry"));
+    await eventually(() => expect(w.admitted.size).toBe(1));
+    expect(w.posts.map((post) => post.key)).toEqual([w.posts[0].key, w.posts[1].key, w.posts[1].key, w.posts[3].key]);
+    expect(w.posts[3].key).not.toBe(w.posts[2].key);
+    await eventually(() => expect(written(r)).toBe(1));
+  });
+
+  it("is back in its conversation's message box, the failure with it, when it is refused after a switch", async () => {
+    const refusal = deferred();
+    const w = world(({ number, admit }) => (number === 1 ? refusal.promise : admit()));
+    const { r } = await opened(w);
+    await say(r, TEXT);
+    await away(r);
+    await act(async () => refusal.resolve(new Response(null, { status: 502 })));
+    await r.settle();
+    expect(textarea(r).value).toBe("");
+    expect(r.parts("error")).toEqual([]);
+    await go(r, "c1");
+    await eventually(() => expect(r.part("error").textContent).toContain("ERR_UI_REQUEST_FAILED"));
+    expect(textarea(r).value).toBe(TEXT);
+    await r.click(r.part("chat-retry"));
+    await eventually(() => expect(w.posts).toHaveLength(2));
+    expect(w.posts[1]).toEqual(w.posts[0]);
+    expect(textarea(r).value).toBe("");
+  });
+
+  it("is not sent when an approval ends the turn drawn live, while another task is listed", async () => {
+    const w = world(({ number, admit }) => (number === 1 ? json(RUNNING, 409) : admit()));
+    const { r, calls } = await opened(w);
+    w.serverTurn();
+    await say(r, TEXT);
+    await eventually(() => expect(written(r)).toBe(1));
+    const approval = { id: "call_2", name: "save_note", arguments: {} };
+    w.state.summaries.c1 = listing(conversation("c1", "One", false, "t1"));
+    w.state.entries.c1 = [...before(), told, entry("e3", "n1", "assistant", "", { turn: "t1", parts: [], toolCalls: [{ ...approval, approval: { id: "apr_1", decision: null } }] })];
+    await act(async () => {
+      w.events.push("1", "tool-call", approval);
+      w.events.push("2", "approval-request", { id: "apr_1", toolCallId: "call_2", name: "save_note", arguments: {} });
+      w.events.push("3", "turn-end", { reason: "approval" });
+      w.events.close();
+    });
+    await eventually(() => expect(r.parts("chat-approve")).toHaveLength(1));
+    // The open conversation is read again on its poll; the held message is still not sent after that read.
+    const reads = calls.filter((each) => each.path === "/conversations/c1").length;
+    await eventually(() => expect(calls.filter((each) => each.path === "/conversations/c1").length).toBeGreaterThan(reads));
+    await r.settle();
+    expect(w.posts).toHaveLength(1);
+  });
+
+  it("holds the message while the branch cannot be read as the turn ends, and sends it after Try again reads the branch", async () => {
+    const w = world(({ number, admit }) => (number === 1 ? json(RUNNING, 409) : admit()));
+    const { r } = await opened(w);
+    w.serverTurn();
+    await say(r, TEXT);
+    await eventually(() => expect(written(r)).toBe(1));
+    w.state.summaries.c1 = conversation("c1", "One", false, "t1");
+    w.state.entries.c1 = [...before(), told, entry("e3", "n1", "assistant", "Found.", { turn: "t1" })];
+    const answered = w.state.first as NonNullable<World["first"]>;
+    let failing = true;
+    w.state.first = (call) => (failing && call.path.endsWith("/entries") ? new Response(null, { status: 502 }) : answered(call));
+    await act(async () => {
+      w.events.push("1", "turn-end", { reason: "stop" });
+      w.events.close();
+    });
+    await eventually(() => expect(r.parts("chat-retry")).toHaveLength(1));
+    await r.settle();
+    expect(w.posts).toHaveLength(1);
+    failing = false;
+    await r.click(r.part("chat-retry"));
+    await eventually(() => expect(w.posts).toHaveLength(2));
+    expect(w.posts[1].body.parent).toBe("e3");
+    expect(w.posts[1].body.message).toBe(TEXT);
+  });
+
+  it("reads the branch again with Try again when the turn's events are gone and the branch cannot be read", async () => {
+    const w = world(({ number, admit }) => (number === 1 ? json(RUNNING, 409) : admit()));
+    const { r, calls } = await opened(w);
+    w.serverTurn();
+    const answered = w.state.first as NonNullable<World["first"]>;
+    let gone = true;
+    let failing = false;
+    w.state.first = (call) => {
+      // The turn's events are gone; the branch cannot be read while they are.
+      if (gone && call.path === "/turns/t1/events") return ((gone = false), (failing = true), json({ status: 404, code: "ERR_CONVERSATION_TURN_NOT_FOUND", detail: "Gone." }, 404));
+      if (failing && call.path.endsWith("/entries")) return new Response(null, { status: 502 });
+      return answered(call);
+    };
+    await say(r, TEXT);
+    await eventually(() => expect(calls.filter((each) => each.path === "/turns/t1/events").length).toBe(1));
+    await r.settle();
+    expect(w.posts).toHaveLength(1);
+    w.state.summaries.c1 = conversation("c1", "One", false, "t1");
+    w.state.entries.c1 = [...before(), told, entry("e3", "n1", "assistant", "Found.", { turn: "t1" })];
+    failing = false;
+    const reads = calls.filter((each) => each.path === "/turns/t1/events").length;
+    await r.click(r.part("chat-retry"));
+    await eventually(() => expect(calls.filter((each) => each.path === "/turns/t1/events").length).toBeGreaterThan(reads));
+    await act(async () => {
+      w.events.push("1", "turn-end", { reason: "stop" });
+      w.events.close();
+    });
+    await eventually(() => expect(w.posts).toHaveLength(2));
+    expect(w.posts[1].body.parent).toBe("e3");
+  });
+
+  it("polls the open conversation again once a refused read of it has been read again", async () => {
+    const w = world(({ admit }) => admit());
+    w.state.summaries.c1 = listing(conversation("c1", "One"));
+    const { r, calls } = await opened(w);
+    const answered = w.state.first as NonNullable<World["first"]>;
+    let refuse = true;
+    w.state.first = (call) => (refuse && call.path === "/conversations/c1" ? json({ status: 401, code: "ERR_HTTP_UNAUTHENTICATED", detail: "No." }, 401) : answered(call));
+    await eventually(() => expect(r.parts("chat-retry")).toHaveLength(1));
+    refuse = false;
+    await r.click(r.part("chat-retry"));
+    await eventually(() => expect(r.parts("chat-retry")).toHaveLength(0));
+    const reads = calls.filter((each) => each.path === "/conversations/c1").length;
+    await eventually(() => expect(calls.filter((each) => each.path === "/conversations/c1").length).toBeGreaterThan(reads));
+  });
+
+  it("retries a refused turn stream with Try again, and sends the held message once the turn it followed has ended", async () => {
+    const w = world(({ number, admit }) => (number === 1 ? json(RUNNING, 409) : admit()));
+    const { r, calls } = await opened(w);
+    w.serverTurn();
+    const answered = w.state.first as NonNullable<World["first"]>;
+    let refusing = true;
+    w.state.first = (call) => (refusing && call.path === "/turns/t1/events" ? json({ status: 403, code: "ERR_FORBIDDEN", detail: "No." }, 403) : answered(call));
+    await say(r, TEXT);
+    await eventually(() => expect(r.parts("chat-retry")).toHaveLength(1));
+    expect(w.posts).toHaveLength(1);
+    refusing = false;
+    const reads = calls.filter((each) => each.path === "/turns/t1/events").length;
+    await r.click(r.part("chat-retry"));
+    await eventually(() => expect(calls.filter((each) => each.path === "/turns/t1/events").length).toBeGreaterThan(reads));
+    await act(async () => {
+      w.events.push("1", "turn-end", { reason: "stop" });
+      w.events.close();
+    });
+    await eventually(() => expect(w.posts).toHaveLength(2));
+    expect(w.posts[1].body.message).toBe(TEXT);
+  });
+
+  it("is sent again when its release is refused behind another conversation and the refusing turn has ended", async () => {
+    const w = world(({ number, admit }) => (number <= 2 ? json(RUNNING, 409) : admit()));
+    const { r } = await opened(w);
+    w.serverTurn();
+    await say(r, TEXT);
+    await eventually(() => expect(written(r)).toBe(1));
+    await away(r);
+    await w.turnOver();
+    await eventually(() => expect(w.posts).toHaveLength(3));
+    expect(w.posts[2].body.message).toBe(TEXT);
+    expect(w.admitted.size).toBe(1);
+  });
+
+  it("draws a held message once while its release is on its way, when its conversation is opened again", async () => {
+    const answer = deferred();
+    const w = world(({ number }) => (number === 1 ? json(RUNNING, 409) : answer.promise));
+    const { r } = await opened(w);
+    w.serverTurn();
+    await say(r, TEXT);
+    await eventually(() => expect(written(r)).toBe(1));
+    await away(r);
+    w.state.summaries.c1 = conversation("c1", "One", false, "s1");
+    w.state.entries.c1 = [...before(), told, entry("u", "n1", "user", TEXT, { turn: "s1" }), entry("a", "u", "assistant", "Big wheel.", { turn: "s1" })];
+    await act(async () => {
+      w.events.push("1", "turn-end", { reason: "stop" });
+      w.events.close();
+    });
+    await eventually(() => expect(w.posts).toHaveLength(2));
+    await go(r, "c1");
+    await eventually(() => expect(r.container.textContent).toContain("Big wheel."));
+    expect(written(r)).toBe(1);
   });
 });

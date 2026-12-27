@@ -1,10 +1,11 @@
 import { InvokeError, type CancellationSource, type InvokeContext, type Logger } from "@telorun/sdk";
-import { ATTACHMENT_SCHEME, attachmentKey, mintId } from "./chat-ids.js";
+import { keptContent, keptPart, loadedContent, type Keeping } from "./attachment-content.js";
+import { missingStartAnswers } from "./branch-tasks.js";
+import { mintId } from "./chat-ids.js";
 import { plainEvent } from "./part-events.js";
-import { bytesOf, type TurnOperations, type TurnPlan } from "./turn-plan.js";
+import type { TurnOperations, TurnPlan } from "./turn-plan.js";
+import type { TurnTasks } from "./turn-tasks.js";
 import { wirePart, wireToolResult } from "./wire-shapes.js";
-
-const MEDIA = new Set(["image", "audio", "video", "file"]);
 
 /** The turn a run belongs to. */
 export interface TurnIdentity {
@@ -12,65 +13,10 @@ export interface TurnIdentity {
   turn: string;
 }
 
-const isBytes = (value: unknown): value is Uint8Array => value instanceof Uint8Array;
-
-/**
- * The media a turn produces, kept as attachments: each is registered bound to
- * the turn's conversation — refused once another turn is current — then stored,
- * so it is readable as soon as its part is shown and no expiry pass reaches it.
- */
-class ProducedMedia {
-  constructor(
-    private readonly ops: TurnOperations,
-    private readonly identity: TurnIdentity,
-    private readonly ctx: InvokeContext,
-  ) {}
-
-  /** A media part's bytes kept as a new attachment, the part then referring to it. */
-  async kept(part: Record<string, any>): Promise<Record<string, any>> {
-    if (!MEDIA.has(part.type) || part.data === undefined) return part;
-    const bytes = isBytes(part.data) ? part.data : Buffer.from(String(part.data), "base64");
-    const mediaType = String(part.mediaType ?? "application/octet-stream");
-    const { id } = await this.ops.registerAttachment.invoke(
-      {
-        ...(typeof part.name === "string" && part.name.length > 0 ? { name: part.name } : {}),
-        binding: { conversation: this.identity.conversation, turn: this.identity.turn },
-      },
-      this.ctx,
-    );
-    await this.ops.blobPut.invoke({ key: attachmentKey(id), content: bytes, contentType: mediaType }, this.ctx);
-    const rest = { ...part };
-    delete rest.data;
-    return { ...rest, uri: `${ATTACHMENT_SCHEME}${id}`, mediaType };
-  }
-
-  /** A message the store can keep: every media part carrying bytes kept as an
-   *  attachment and referred to. */
-  async storable(message: Record<string, any>): Promise<Record<string, any>> {
-    if (!Array.isArray(message.content)) return message;
-    const content = [];
-    for (const part of message.content) content.push(await this.kept(part));
-    return { ...message, content };
-  }
-}
-
 /** A stored message as the model is sent it: every attachment it refers to
  *  loaded into a `data` part. */
 async function forModel(ops: TurnOperations, message: Record<string, any>, ctx: InvokeContext) {
-  if (!Array.isArray(message.content)) return message;
-  const content = [];
-  for (const part of message.content) {
-    if (MEDIA.has(part.type) && typeof part.uri === "string" && part.uri.startsWith(ATTACHMENT_SCHEME)) {
-      const id = part.uri.slice(ATTACHMENT_SCHEME.length);
-      const found = await ops.blobGet.invoke({ key: attachmentKey(id) }, ctx);
-      const rest = { ...part };
-      delete rest.uri;
-      content.push({ ...rest, data: await bytesOf(found.output) });
-    } else {
-      content.push(part);
-    }
-  }
-  return { ...message, content };
+  return { ...message, content: await loadedContent(ops.blobGet, message.content, ctx) };
 }
 
 /** The user message a turn appends: its text, then its attachments by reference. */
@@ -86,11 +32,14 @@ function userMessage(text: string, media: Array<Record<string, unknown>>): Recor
 const REPLY_KEPT = 4000;
 
 /**
- * The records of one turn, as its journal sink pulls them: the human decisions
- * and the user message are stored first, then each agent part becomes its
+ * The records of one turn, as its journal sink pulls them: the human decisions,
+ * the answers of background starts an earlier turn ended before storing, and the
+ * user message — none for a turn that decides or that the server started, where
+ * `text` is undefined — are stored first, then each agent part becomes its
  * `Conversation.Event` and each `message` part is appended to the store. A
  * record is yielded before the store write it leads to, so whatever reaches the
- * store was journaled first — and nothing is stored once the journal refuses.
+ * store was journaled first, except a task's start, whose event is the row it
+ * created — and nothing is stored once the journal refuses.
  * `beforeEnd` runs with the reply's text before the terminal event, so what it
  * writes — a title — is read by a client the turn's end prompts to read again.
  */
@@ -98,20 +47,23 @@ export async function* turnRecords(
   ops: TurnOperations,
   identity: TurnIdentity,
   plan: TurnPlan,
-  text: string,
+  text: string | undefined,
+  tasks: TurnTasks,
   ctx: InvokeContext,
   agentOutput: (iterator: AsyncIterator<Record<string, any>>) => void,
   beforeEnd?: (reply: string) => Promise<void>,
 ): AsyncGenerator<Record<string, unknown>> {
   const { conversation, turn } = identity;
-  const produced = new ProducedMedia(ops, identity, ctx);
+  // What the agent produces is the conversation's from its registration — refused
+  // once another turn is current — so it is readable as soon as its part is shown.
+  const produced: Keeping = { ops, binding: { conversation, turn }, ctx };
   for (const decision of plan.decisions) {
     await ops.recordApproval.invoke(
       {
         conversation,
         turn,
         id: decision.id,
-        entry: plan.parent,
+        entry: plan.asking,
         toolCallId: decision.toolCallId,
         decision: { approved: decision.approved, ...(decision.reason === undefined ? {} : { reason: decision.reason }) },
       },
@@ -121,7 +73,11 @@ export async function* turnRecords(
   const messages = [];
   for (const row of plan.history) messages.push(await forModel(ops, row.message, ctx));
   let last = plan.parent;
-  if (plan.decisions.length === 0) {
+  for (const message of missingStartAnswers(plan.history)) {
+    last = (await ops.append.invoke({ conversation, parent: last, turn, message }, ctx)).id;
+    messages.push(message);
+  }
+  if (text !== undefined) {
     const message = userMessage(text, plan.media);
     const stored = await ops.append.invoke({ conversation, parent: last, turn, message, attachments: plan.attachments }, ctx);
     last = stored.id;
@@ -139,13 +95,17 @@ export async function* turnRecords(
               ...(d.reason === undefined ? {} : { reason: d.reason }),
             })),
           }),
+      tasks: await tasks.input(plan.history),
     },
     ctx,
   );
   const iterator = (output as AsyncIterable<Record<string, any>>)[Symbol.asyncIterator]();
   agentOutput(iterator);
-  // The entry holding each tool call, for the approvals recorded against it.
+  // The entry holding each tool call, for the approvals recorded against it; a
+  // deciding turn starts from the calls it was asked about.
   const callEntries = new Map<string, string>();
+  const asking = plan.history.find((row) => row.id === plan.asking);
+  for (const call of (asking?.message.toolCalls ?? []) as Array<{ id: string }>) callEntries.set(call.id, asking!.id);
   const record = (toolCallId: string, id: string, decision?: { approved: boolean; reason?: string }) =>
     ops.recordApproval.invoke(
       {
@@ -177,22 +137,25 @@ export async function* turnRecords(
       case "provider-state":
         break;
       case "message": {
-        const message = await produced.storable(part.message);
+        const told = tasks.notification(part.message);
+        if (told) yield* told.events;
+        const message = told?.message ?? {
+          ...part.message,
+          content: await keptContent(part.message.content, produced),
+        };
         const stored = await ops.append.invoke({ conversation, parent: last, turn, message }, ctx);
         last = stored.id;
         for (const call of (part.message.toolCalls ?? []) as Array<{ id: string }>) callEntries.set(call.id, stored.id);
         break;
       }
       case "content-part": {
-        const shown = wirePart(await produced.kept(part.part), conversation);
+        const shown = wirePart(await keptPart(part.part, produced), conversation);
         if (shown) yield { type: "content", part: shown };
         break;
       }
       case "tool-result": {
         const result = part.toolResult;
-        const content = Array.isArray(result.content)
-          ? (await produced.storable({ content: result.content })).content
-          : result.content;
+        const content = await keptContent(result.content, produced);
         yield {
           type: "tool-result",
           id: result.toolCallId,
@@ -201,6 +164,12 @@ export async function* turnRecords(
         };
         break;
       }
+      case "task-start":
+        yield await tasks.started(part.task, callEntries.get(part.task.toolCall.id)!);
+        break;
+      case "task-cancel":
+        await tasks.cancel(part.taskId);
+        break;
       case "tool-approval-decision": {
         const decided = part.approvalDecision;
         // A deferred call is named by the approval request that follows it.
