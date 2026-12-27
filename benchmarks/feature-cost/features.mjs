@@ -5,6 +5,8 @@
 export const SIZE_CLASSES = {
   count: [1, 10, 100, 1000],
   depth: [1, 4, 16, 64, 256],
+  // Stays under the 100-level schema nesting cap the nested features would hit.
+  nesting: [1, 4, 16, 24],
   dimension: [1, 2, 4, 8, 16],
 };
 
@@ -157,7 +159,7 @@ targets:
   },
   {
     name: "forEachNesting",
-    sizes: "depth",
+    sizes: "nesting",
     generate: (n) => {
       // Depth n: the loop over `self.l` binds b0, each deeper loop walks the `c` list of the one
       // above, and the innermost elements are strings.
@@ -307,7 +309,7 @@ ${lines(n, (i) => `---\nkind: Telo.Definition\nmetadata: { name: K${i + 1} }\nex
   },
   {
     name: "tryNesting",
-    sizes: "depth",
+    sizes: "nesting",
     generate: (n) => {
       const nest = (k) =>
         k === n

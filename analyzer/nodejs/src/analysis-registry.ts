@@ -32,6 +32,7 @@ import { type ContractDirection, type DefResolver } from "./extends-resolution.j
 import { projectionModules, resolveContract, resolveNamedShape } from "./invocation-contract.js";
 import { judgeWithoutShapes } from "./schema-validation.js";
 import { judgeComparison } from "./schema-judge.js";
+import type { SharedValidators } from "./shared-validators.js";
 import { validationSchemaOf } from "./validation-schema.js";
 import { newDeclarationMembers } from "./write-site.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
@@ -130,6 +131,18 @@ export class AnalysisRegistry {
     this.aliasesByModule = scope?.aliasesByModule ?? new Map();
     this.views = scope?.views ?? new Map();
     this.libraries = scope?.libraries ?? {};
+  }
+
+  /** @internal A registry sharing the validators it compiles with every other
+   *  one given `validators`. */
+  static sharing(validators: SharedValidators): AnalysisRegistry {
+    return new AnalysisRegistry({
+      defs: new DefinitionRegistry(validators),
+      aliases: new AliasResolver(),
+      aliasesByModule: new Map(),
+      views: new Map(),
+      libraries: {},
+    });
   }
 
   /**

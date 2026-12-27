@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 
+import { createRequire } from "node:module";
+
 const YOUNG_GENERATION = /(^|\s)--max[-_]semi[-_]space[-_]size(=|\s|$)/;
 const named = process.execArgv.some((arg) => YOUNG_GENERATION.test(arg)) || YOUNG_GENERATION.test(process.env.NODE_OPTIONS ?? "");
 const holdsDescriptors = process.channel !== undefined || [...process.argv, ...Object.values(process.env)].some((value) => /\/(dev|proc\/self)\/fd\/\d/.test(value));
@@ -12,5 +14,5 @@ if (!named && !holdsDescriptors && mayRestart) {
   );
 }
 
-const { main } = await import("../dist/cli.js");
+const { main } = createRequire(import.meta.url)("../dist/telo.cjs");
 main(process.argv.slice(2));

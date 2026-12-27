@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-// Opens a GitHub issue when the newest benchmark run is a regression against the history kept by
-// append.mjs. Usage: node alert.mjs --help
+// Keeps the benchmark-regression GitHub issues in step with the history kept by append.mjs: opens
+// one for a figure that rose, closes it on recovery. Usage: node alert.mjs --help
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { comparisonAlerts, comparisonRuns, featureCostAlerts, featureRuns } from "./alert-figures.mjs";
+import { LABEL, planActions } from "./alert-issues.mjs";
 
 const HELP = `Usage: node benchmarks/history/alert.mjs --history <dir> [options]
 
@@ -13,37 +15,42 @@ Reads comparison.jsonl and feature-cost.jsonl from <dir> (the benchmark-results 
 out or exported) and, for each figure below, compares the newest run with the 10 runs before it
 on the same CPU model (host.model). A figure alerts when the newest run is worse than the median
 of those 10 by more than its threshold AND worse than every one of them. Fewer than 10 earlier
-runs on that model means no alert.
+runs on that model means no alert. A feature-cost run is a block of consecutive records, ending
+where the commit or measuredAt changes or a feature repeats.
 
   per workload  telo / node of the median CPU time per request    threshold 10%
   per workload  telo / node of the median p99 at the fixed rate   threshold 10%
   once          telo / node of the median idle resident memory over the workloads both ran   threshold 10%
   per workload  telo / node of the resident memory after the load                            threshold 10%
-  per feature   run time at the largest N every run in the window completed   threshold 15%
-  per feature   check time at that N                                          threshold 15%
+  once          warm run time at N = 1 (median over the features)   threshold 15%
+  once          warm check time at N = 1                            threshold 15%
+  per feature   warm run time above N = 1: at the largest N > 1 every run in the window
+                completed, minus the same run's at N = 1            threshold: the larger of 15% of
+                                                                    that cost and 5% of the N = 1 time
+  per feature   warm check time above N = 1                         the same
   per feature   firstFailure at a smaller N than in every run of the window   any move
 
-An alert opens an issue labelled "benchmark-regression", or comments on the open one for the same
-figure.
+An alert opens an issue labelled "benchmark-regression", recording the baseline it opened
+against, or comments on the open one for the same figure on the same CPU model; a rise on
+another model opens its own issue. The runs since an issue opened are
+those on its CPU model whose measuredAt is later than the issue's created_at; a record without
+measuredAt is before every issue. An open issue is closed when at least 3 of them give its figure
+and the median of the newest 3 is within its recorded limit, or when the history holds at least
+30 runs and none of the newest 30 gives it. A feature's cost is read at the recorded N, and a
+run that fails at or below that N counts as above the limit; the figures at N = 1 count a
+covered feature failing at N = 1 the same way. An open issue with no recorded baseline is judged
+as of each run its "Newest run:" line matches: it gets the baseline of the earliest one that
+raises the figure, or is closed when none does.
 
   --history <dir>   Directory holding the .jsonl files (required).
-  --repo <owner/name>  Repository to raise issues in (default: $GITHUB_REPOSITORY).
+  --repo <owner/name>  Repository holding the issues (default: $GITHUB_REPOSITORY).
   --subject <name>  The subject measured (default: telo).
   --baseline <name> The subject it is divided by (default: node).
-  --dry-run         Print the alerts and call nothing.
+  --dry-run         Print what would be opened, commented, marked and closed, and write nothing.
+                    Open issues are read when a repository and $GITHUB_TOKEN are given, else
+                    none are assumed.
 
 $GITHUB_TOKEN authenticates the GitHub calls (the workflow needs permissions: issues: write).`;
-
-export const WINDOW = 10;
-export const LABEL = "benchmark-regression";
-export const RATIO_THRESHOLD = 0.1;
-export const FEATURE_THRESHOLD = 0.15;
-
-export function median(values) {
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = sorted.length >> 1;
-  return sorted.length % 2 === 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-}
 
 /** Reads a JSON-lines file; an absent file is no history, a malformed line is an error. */
 export function readHistory(file) {
@@ -66,220 +73,21 @@ export function readHistory(file) {
     });
 }
 
-// Hosted runners draw from several CPU models, and even the telo / node ratio moves with the model.
-const modelOf = (record) => record.host?.model ?? null;
-
-/** The records measured on the same CPU model as the newest one, in order. */
-export function sameModel(records) {
-  if (records.length === 0) return [];
-  const model = modelOf(records[records.length - 1]);
-  return records.filter((record) => modelOf(record) === model);
-}
-
-const onModel = (record) => {
-  const model = modelOf(record);
-  return model === null ? "on a host with no recorded CPU model" : `on ${model}`;
-};
-
-const positive = (value) => typeof value === "number" && Number.isFinite(value) && value > 0;
-
-/** A rise-is-worse series: the newest value against the WINDOW values before it. */
-export function judgeRise(series, threshold) {
-  if (series.length < WINDOW + 1) return null;
-  const window = series.slice(-(WINDOW + 1));
-  const newest = window[WINDOW];
-  const previous = window.slice(0, WINDOW);
-  const baseline = median(previous);
-  if (newest > baseline * (1 + threshold) && newest > Math.max(...previous)) {
-    return { newest, baseline, change: newest / baseline - 1 };
-  }
-  return null;
-}
-
-function ratioSeries(records, workload, metric, subject, baseline) {
-  const series = [];
-  for (const record of records) {
-    const results = record.workloadResults ?? [];
-    const pick = (name) => results.find((r) => r.workload === workload && r.subject === name)?.[metric]?.median;
-    const top = pick(subject);
-    const bottom = pick(baseline);
-    if (positive(top) && positive(bottom)) series.push(top / bottom);
-  }
-  return series;
-}
-
-// rssBytes holds plain numbers, and is null for a workload with no rate.
-const rssOf = (record, workload, subject, field) => {
-  const result = (record.workloadResults ?? []).find((r) => r.workload === workload && r.subject === subject);
-  const value = result?.rssBytes?.[field];
-  return positive(value) ? value : null;
-};
-
-function rssAfterSeries(records, workload, subject, baseline) {
-  const series = [];
-  for (const record of records) {
-    const top = rssOf(record, workload, subject, "after");
-    const bottom = rssOf(record, workload, baseline, "after");
-    if (top !== null && bottom !== null) series.push(top / bottom);
-  }
-  return series;
-}
-
-// Idle is measured before the load, so it is one quantity for every workload: the median over the workloads both subjects ran.
-function rssIdleSeries(records, subject, baseline) {
-  const series = [];
-  for (const record of records) {
-    const workloads = [...new Set((record.workloadResults ?? []).map((r) => r.workload))];
-    const both = workloads.filter(
-      (w) => rssOf(record, w, subject, "idle") !== null && rssOf(record, w, baseline, "idle") !== null,
-    );
-    if (both.length === 0) continue;
-    series.push(
-      median(both.map((w) => rssOf(record, w, subject, "idle"))) / median(both.map((w) => rssOf(record, w, baseline, "idle"))),
-    );
-  }
-  return series;
-}
-
-const METRICS = [
-  { metric: "cpuPerRequestMs", name: "cpu-per-request", title: "CPU time per request" },
-  { metric: "p99Ms", name: "p99", title: "p99 latency at the fixed rate" },
-];
-
-export function comparisonAlerts(allRecords, { subject = "telo", baseline = "node" } = {}) {
-  const records = sameModel(allRecords);
-  if (records.length === 0) return [];
-  const newest = records[records.length - 1];
-  const workloads = [...new Set((newest.workloadResults ?? []).map((r) => r.workload))];
-  const alerts = [];
-  const rssAlert = (key, title, what, verdict) => ({
-    key,
-    title: `Benchmark regression: ${title}`,
-    detail:
-      `The ${subject} / ${baseline} ratio of ${what} is ` +
-      `${verdict.newest.toFixed(3)}, ${(verdict.change * 100).toFixed(1)}% above the median of the previous ${WINDOW} runs ` +
-      `${onModel(newest)} (${verdict.baseline.toFixed(3)}) and above every one of them (threshold ${RATIO_THRESHOLD * 100}%).`,
-    record: newest,
-  });
-  const idle = judgeRise(rssIdleSeries(records, subject, baseline), RATIO_THRESHOLD);
-  if (idle) {
-    alerts.push(
-      rssAlert(
-        "comparison/rss-idle",
-        `${subject}/${baseline} idle resident memory`,
-        "the median idle resident memory over the workloads both subjects ran",
-        idle,
-      ),
-    );
-  }
-  for (const workload of workloads) {
-    const after = judgeRise(rssAfterSeries(records, workload, subject, baseline), RATIO_THRESHOLD);
-    if (after) {
-      alerts.push(
-        rssAlert(
-          `comparison/${workload}/rss-after-load`,
-          `${workload} ${subject}/${baseline} resident memory after the load`,
-          `the resident memory after the load on the \`${workload}\` workload`,
-          after,
-        ),
-      );
-    }
-    for (const { metric, name, title } of METRICS) {
-      const verdict = judgeRise(ratioSeries(records, workload, metric, subject, baseline), RATIO_THRESHOLD);
-      if (!verdict) continue;
-      alerts.push({
-        key: `comparison/${workload}/${name}`,
-        title: `Benchmark regression: ${workload} ${subject}/${baseline} ${title}`,
-        detail:
-          `The ${subject} / ${baseline} ratio of the median ${title.toLowerCase()} on the \`${workload}\` workload is ` +
-          `${verdict.newest.toFixed(3)}, ${(verdict.change * 100).toFixed(1)}% above the median of the previous ${WINDOW} runs ` +
-          `${onModel(newest)} (${verdict.baseline.toFixed(3)}) and above every one of them (threshold ${RATIO_THRESHOLD * 100}%).`,
-        record: newest,
-      });
-    }
-  }
-  return alerts;
-}
-
-const featureTimings = [
-  { field: "runWarmMs", name: "run", title: "warm `telo run` time" },
-  { field: "checkWarmMs", name: "check", title: "warm `telo check` time" },
-];
-
-export function featureCostAlerts(records) {
-  const byFeature = new Map();
-  for (const record of records) {
-    if (typeof record.feature !== "string") throw new Error("a feature-cost record has no feature name");
-    if (!byFeature.has(record.feature)) byFeature.set(record.feature, []);
-    byFeature.get(record.feature).push(record);
-  }
-  const alerts = [];
-  for (const [feature, allRuns] of byFeature) {
-    const runs = sameModel(allRuns);
-    if (runs.length < WINDOW + 1) continue;
-    const window = runs.slice(-(WINDOW + 1));
-    const newest = window[WINDOW];
-
-    const completed = window.map((run) => new Set((run.sizes ?? []).map((s) => s.n)));
-    const common = [...completed[0]].filter((n) => completed.every((set) => set.has(n)));
-    if (common.length > 0) {
-      const n = Math.max(...common);
-      for (const { field, name, title } of featureTimings) {
-        const series = window.map((run) => run.sizes.find((s) => s.n === n)?.[field]?.median);
-        if (!series.every(positive)) continue;
-        const verdict = judgeRise(series, FEATURE_THRESHOLD);
-        if (!verdict) continue;
-        alerts.push({
-          key: `feature-cost/${feature}/${name}`,
-          title: `Benchmark regression: ${feature} ${title}`,
-          detail:
-            `The median ${title} of \`${feature}\` at N = ${n} (the largest size every run in the window completed) is ` +
-            `${verdict.newest.toFixed(1)} ms, ${(verdict.change * 100).toFixed(1)}% above the median of the previous ${WINDOW} runs ` +
-            `${onModel(newest)} (${verdict.baseline.toFixed(1)} ms) and above every one of them (threshold ${FEATURE_THRESHOLD * 100}%).`,
-          record: newest,
-        });
-      }
-    }
-
-    const limitOf = (run) => run.firstFailure?.n ?? Infinity;
-    const earlier = window.slice(0, WINDOW).map(limitOf);
-    if (limitOf(newest) < Math.min(...earlier)) {
-      alerts.push({
-        key: `feature-cost/${feature}/limit`,
-        title: `Benchmark regression: ${feature} stops at a smaller size`,
-        detail:
-          `\`${feature}\` first fails at N = ${newest.firstFailure.n} (${newest.firstFailure.code}), where the previous ${WINDOW} runs ` +
-          `${onModel(newest)} ` +
-          `reached ${Math.min(...earlier) === Infinity ? "every size" : `at least N = ${Math.min(...earlier)}`}.`,
-        record: newest,
-      });
-    }
-  }
-  return alerts;
-}
-
-const marker = (key) => `<!-- ${LABEL}: ${key} -->`;
-
-function bodyOf(alert) {
-  const { commit, teloVersion, host } = alert.record;
-  const where = [commit && `commit ${commit}`, teloVersion && `telo ${teloVersion}`, host?.model && `host ${host.model}`]
-    .filter(Boolean)
-    .join(", ");
-  return `${alert.detail}\n\n${where ? `Newest run: ${where}.\n\n` : ""}${marker(alert.key)}`;
-}
-
-/** Raises each alert through the client: a comment on the figure's open issue, else a new issue. */
-export async function raiseAlerts(alerts, client) {
+/** Carries out the planned actions through the client. */
+export async function applyActions(actions, client) {
   const outcomes = [];
-  for (const alert of alerts) {
-    const body = bodyOf(alert);
-    const open = await client.findOpen(marker(alert.key));
-    if (open === null) {
-      const number = await client.create({ title: alert.title, body, labels: [LABEL] });
-      outcomes.push({ key: alert.key, action: "opened", number });
+  for (const { type, key, number, title, body, comment } of actions) {
+    if (type === "open") {
+      outcomes.push({ key, action: "opened", number: await client.create({ title, body, labels: [LABEL] }) });
+    } else if (type === "comment") {
+      await client.comment(number, body);
+      outcomes.push({ key, action: "commented", number });
+    } else if (type === "mark") {
+      await client.editBody(number, body);
+      outcomes.push({ key, action: "marked", number });
     } else {
-      await client.comment(open, body);
-      outcomes.push({ key: alert.key, action: "commented", number: open });
+      await client.close(number, comment);
+      outcomes.push({ key, action: "closed", number });
     }
   }
   return outcomes;
@@ -302,31 +110,53 @@ export function githubClient({ repo, token, fetchImpl = fetch }) {
     }
     return response.json();
   };
+  const comment = async (number, body) => {
+    await api("POST", `/issues/${number}/comments`, { body });
+  };
   return {
-    async findOpen(text) {
+    async listOpen() {
+      const found = [];
       for (let page = 1; ; page++) {
         const issues = await api("GET", `/issues?state=open&labels=${LABEL}&per_page=100&page=${page}`);
-        const found = issues.find((issue) => !issue.pull_request && typeof issue.body === "string" && issue.body.includes(text));
-        if (found) return found.number;
-        if (issues.length < 100) return null;
+        for (const { number, body, created_at, pull_request } of issues) {
+          if (!pull_request) found.push({ number, body: body ?? "", created_at });
+        }
+        if (issues.length < 100) return found;
       }
     },
     async create(issue) {
       return (await api("POST", "/issues", issue)).number;
     },
-    async comment(number, body) {
-      await api("POST", `/issues/${number}/comments`, { body });
+    comment,
+    async editBody(number, body) {
+      await api("PATCH", `/issues/${number}`, { body });
+    },
+    async close(number, body) {
+      await comment(number, body);
+      await api("PATCH", `/issues/${number}`, { state: "closed" });
     },
   };
 }
 
-export async function run({ history, subject, baseline, client }) {
-  const alerts = [
-    ...comparisonAlerts(readHistory(join(history, "comparison.jsonl")), { subject, baseline }),
-    ...featureCostAlerts(readHistory(join(history, "feature-cost.jsonl"))),
-  ];
-  return { alerts, outcomes: client ? await raiseAlerts(alerts, client) : [] };
+/** Plans the issue actions for a history directory and, unless dry, carries them out. */
+export async function run({ history, subject = "telo", baseline = "node", client, dryRun = false }) {
+  const comparison = readHistory(join(history, "comparison.jsonl"));
+  const sweeps = featureRuns(readHistory(join(history, "feature-cost.jsonl")));
+  const alerts = [...comparisonAlerts(comparison, { subject, baseline }), ...featureCostAlerts(sweeps)];
+  const actions = planActions({
+    openIssues: client ? await client.listOpen() : [],
+    alerts,
+    history: { comparison: comparisonRuns(comparison), sweeps, subject, baseline },
+  });
+  return { alerts, actions, outcomes: client && !dryRun ? await applyActions(actions, client) : [] };
 }
+
+const describe = ({ type, key, number, title, body, comment }) => {
+  if (type === "open") return `would open "${title}" for ${key}\n${body}`;
+  if (type === "comment") return `would comment on #${number} for ${key}\n${body}`;
+  if (type === "mark") return `would mark #${number} for ${key}\n${body}`;
+  return `would close #${number} for ${key}\n${comment}`;
+};
 
 async function main() {
   const { values: opts } = parseArgs({
@@ -344,16 +174,25 @@ async function main() {
     return;
   }
   if (!opts.history) throw new Error("--history is required");
-  let client;
-  if (!opts["dry-run"]) {
-    const repo = opts.repo ?? process.env.GITHUB_REPOSITORY;
+  const dryRun = opts["dry-run"];
+  const repo = opts.repo ?? process.env.GITHUB_REPOSITORY;
+  const token = process.env.GITHUB_TOKEN;
+  if (!dryRun) {
     if (!repo) throw new Error("--repo or $GITHUB_REPOSITORY is required");
-    if (!process.env.GITHUB_TOKEN) throw new Error("$GITHUB_TOKEN is required");
-    client = githubClient({ repo, token: process.env.GITHUB_TOKEN });
+    if (!token) throw new Error("$GITHUB_TOKEN is required");
   }
-  const { alerts, outcomes } = await run({ history: opts.history, subject: opts.subject, baseline: opts.baseline, client });
+  const client = repo && token ? githubClient({ repo, token }) : undefined;
+  if (!client) console.log("alert: no repository and token, so no open issue is assumed");
+  const { alerts, actions, outcomes } = await run({
+    history: opts.history,
+    subject: opts.subject,
+    baseline: opts.baseline,
+    client,
+    dryRun,
+  });
   if (alerts.length === 0) console.log("alert: no regression");
   for (const alert of alerts) console.log(`alert: ${alert.key}: ${alert.detail}`);
+  if (dryRun) for (const action of actions) console.log(`alert: ${describe(action)}`);
   for (const outcome of outcomes) console.log(`alert: ${outcome.action} #${outcome.number} for ${outcome.key}`);
 }
 

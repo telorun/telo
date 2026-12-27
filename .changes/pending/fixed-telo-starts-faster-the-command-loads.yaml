@@ -1,0 +1,4 @@
+units:
+  cli: Fixed
+body: "`telo` starts faster: the command loads as one file, `dist/telo.cjs`, instead of
+  more than a thousand modules."

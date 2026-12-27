@@ -40,6 +40,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { ARCHIVE_MODULE, renderBuiltinVocabulary } from "./render-builtin-vocabulary.mjs";
 import { LINE_MANIFEST, ROOT, teloGeneration } from "./version-line.mjs";
 
 /** Each generated module: its package directory and its file inside it. */
@@ -111,8 +112,9 @@ export function withVersionSource(metafile, absWorkingDir) {
   return { ...metafile, inputs: { ...metafile.inputs, [input]: { bytes: 0, imports: [] } } };
 }
 
-/** An esbuild plugin answering every version module, read from its source tree,
- *  with its published source as the tree records it now. */
+/** An esbuild plugin answering every version module and the built-in vocabulary's
+ *  archive, read from their source trees, with their published source as the tree
+ *  records it now. */
 export function publishedVersionPlugin() {
   const sources = versionModules({ published: true });
   const byPath = new Map(Object.entries(VERSION_MODULES).map(([key, { pkg, file }]) => [join(pkg, file), sources[key]]));
@@ -121,6 +123,11 @@ export function publishedVersionPlugin() {
     setup(context) {
       context.onLoad({ filter: /-version\.ts$/ }, (args) =>
         byPath.has(args.path) ? { contents: byPath.get(args.path), loader: "ts" } : undefined,
+      );
+      context.onLoad({ filter: /[\\/]builtin-vocabulary[\\/]index\.ts$/ }, (args) =>
+        args.path === ARCHIVE_MODULE
+          ? { contents: renderBuiltinVocabulary({ published: true }).archiveModule, loader: "ts" }
+          : undefined,
       );
     },
   };

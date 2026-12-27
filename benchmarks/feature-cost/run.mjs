@@ -11,6 +11,7 @@ import { comparisonManifest, kebab } from "./comparison-manifest.mjs";
 import { FEATURES, SIZE_CLASSES } from "./features.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
+const startedAt = new Date().toISOString();
 
 const HELP = `Usage: node benchmarks/feature-cost/run.mjs [options]
 
@@ -32,7 +33,9 @@ Generates plain applications under <dir> and measures each feature at each size.
 Standard output carries the same lines as --out; progress goes to standard error.
 
 Environment: TELO_COMMAND is the telo command (default: telo), used for the comparisons and
-for the subjects they time. The measuring path needs Linux, taskset and 2+ physical cores.`;
+for the subjects they time. MEASURED_AT is the ISO 8601 UTC instant written as measuredAt on
+every line (default: when the sweep started); give one value to all records of one run.
+The measuring path needs Linux, taskset and 2+ physical cores.`;
 
 const { values: opts } = parseArgs({
   options: {
@@ -77,6 +80,8 @@ const selected = opts.features
   : catalogue;
 const sizeOverride = opts.sizes?.split(",").map((s) => (Number.isInteger(Number(s)) && Number(s) > 0 ? Number(s) : fail(`bad size "${s}"`)));
 const sizesOf = (feature) => sizeOverride ?? SIZE_CLASSES[feature.sizes];
+const measuredAt = process.env.MEASURED_AT || startedAt;
+if (Number.isNaN(Date.parse(measuredAt))) fail(`MEASURED_AT is not an instant: "${measuredAt}"`);
 const teloCommand = (process.env.TELO_COMMAND ?? "telo").trim().split(/\s+/);
 const dir = resolve(opts.dir);
 const outFile = resolve(opts.out ?? join(dir, "feature-cost.jsonl"));
@@ -191,7 +196,7 @@ try {
     lines.push(entry);
   }
 } finally {
-  const finished = lines.map((l) => ({ commit, teloVersion: context.teloVersion, host: context.host, ...l }));
+  const finished = lines.map((l) => ({ commit, measuredAt, teloVersion: context.teloVersion, host: context.host, ...l }));
   lines.splice(0, lines.length, ...finished);
   write();
 }

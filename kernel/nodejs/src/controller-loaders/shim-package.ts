@@ -62,16 +62,18 @@ export async function isWritableShimSlot(
 
 /** The `package.json` of a generated package: enough for standard resolution,
  *  plus the marker. `exports` is omitted for a package whose files are reached
- *  by deep path, since an `exports` map would then have to enumerate them. */
+ *  by deep path, since an `exports` map would then have to enumerate them.
+ *  `version` matters only where a package manager reads it. */
 export function shimPackageJson(
   name: string,
   kind: string,
   entry?: string,
+  version = "0.0.0",
 ): string {
   return `${JSON.stringify(
     {
       name,
-      version: "0.0.0",
+      version,
       ...(entry ? { type: "module", exports: { ".": entry } } : {}),
       [SHIM_MARKER]: kind,
     },

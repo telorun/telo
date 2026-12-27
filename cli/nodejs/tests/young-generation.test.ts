@@ -20,12 +20,12 @@ let launcher: string;
 
 beforeAll(() => {
   work = mkdtempSync(join(tmpdir(), "telo-young-generation-"));
-  // The real bin beside a stand-in `dist/cli.js`, so what runs is the bin's own start-up.
+  // The real bin beside a stand-in `dist/telo.cjs`, so what runs is the bin's own start-up.
   mkdirSync(join(work, "bin"), { recursive: true });
   mkdirSync(join(work, "dist"), { recursive: true });
   bin = join(work, "bin", "telo.mjs");
   copyFileSync(join(packageRoot, "bin", "telo.mjs"), bin);
-  copyFileSync(join(here, "__fixtures__", "young-generation", "cli.js"), join(work, "dist", "cli.js"));
+  copyFileSync(join(here, "__fixtures__", "young-generation", "telo.cjs"), join(work, "dist", "telo.cjs"));
   writeFileSync(join(work, "package.json"), '{"type":"module"}');
   // The image's launcher, pointed at the stand-in instead of /opt/telo.
   launcher = join(work, "telo");

@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
-import { fileURLToPath } from "url";
+import { ownPackageDirectory } from "./own-package.js";
 
 /**
  * The CLI's own version, and the debug UI version it fetches — the two answers
@@ -25,22 +25,14 @@ const baked: Record<string, string> =
     ? __TELO_BAKED_VERSIONS__
     : {};
 
-/** Walk up from this module to the CLI's own `package.json`, which works from
- *  both the compiled `dist/**` layout and the Bun-run `src/**` one. */
+/** The CLI's own `package.json`, or `null` when none holds this code or it does not read. */
 function ownPackageJson(): Record<string, unknown> | null {
-  let dir = path.dirname(fileURLToPath(import.meta.url));
-  for (;;) {
-    const candidate = path.join(dir, "package.json");
-    if (fs.existsSync(candidate)) {
-      try {
-        return JSON.parse(fs.readFileSync(candidate, "utf8")) as Record<string, unknown>;
-      } catch {
-        return null;
-      }
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
+  const directory = ownPackageDirectory();
+  if (directory === undefined) return null;
+  try {
+    return JSON.parse(fs.readFileSync(path.join(directory, "package.json"), "utf8")) as Record<string, unknown>;
+  } catch {
+    return null;
   }
 }
 

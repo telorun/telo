@@ -233,7 +233,7 @@ async function parseCount(app, cacheDir, workDir) {
   for (const file of readdirSync(coverageDir)) {
     const { result } = JSON.parse(readFileSync(join(coverageDir, file), "utf8"));
     for (const script of result) {
-      if (!script.url.endsWith("/analyzer/nodejs/dist/parse-loaded-file.js")) continue;
+      if (!script.url.endsWith("/cli/nodejs/dist/telo.cjs")) continue;
       for (const fn of script.functions) if (fn.functionName === "parseYamlText") count += fn.ranges[0].count;
     }
   }

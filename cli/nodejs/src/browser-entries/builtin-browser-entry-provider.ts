@@ -4,8 +4,8 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import { createRequire } from "node:module";
 import * as path from "node:path";
-import { fileURLToPath } from "node:url";
 
+import { ownPackageDirectory } from "../own-package.js";
 import { appsRoot } from "../package/app-home.js";
 
 /**
@@ -82,11 +82,6 @@ function unpack(fileName: string, bytes: Buffer, root: string): string {
   }
 }
 
-/** The package's own directory — `dist/browser-entries/` is two levels below it. */
-function packageDirectory(): string {
-  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-}
-
 /** The provider a distribution registers: the embedded entries of `sea` when it is
  *  a single-file executable, else the `browser-entries/` beside the package. */
 export function builtinBrowserEntryProviderFor(sea: SeaModule | undefined): BuiltinBrowserEntryProvider {
@@ -103,8 +98,9 @@ export function builtinBrowserEntryProviderFor(sea: SeaModule | undefined): Buil
       }
       return unpack(fileName, bytes, root);
     }
-    const directory = path.join(packageDirectory(), "browser-entries");
-    return fs.existsSync(path.join(directory, fileName)) ? directory : undefined;
+    const own = ownPackageDirectory();
+    const directory = own && path.join(own, "browser-entries");
+    return directory && fs.existsSync(path.join(directory, fileName)) ? directory : undefined;
   };
 }
 

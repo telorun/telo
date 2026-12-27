@@ -1,3 +1,5 @@
+import { celUint } from "@telorun/cel";
+import { Stream } from "@telorun/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { realpathSync } from "fs";
 import * as fs from "fs/promises";
@@ -6,11 +8,11 @@ import * as path from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { NpmControllerLoader, __testing__ } from "../src/controller-loaders/npm-loader.js";
 import { ControllerEnvMissingError } from "../src/controller-loaders/napi-loader.js";
+import { readKernelVersion } from "../src/runtime-versions.js";
 import { remoteCacheRoot } from "../src/user-cache-root.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..", "..", "..");
-const sdkPath = path.join(repoRoot, "sdk", "nodejs");
 
 /** A controller delivered as an npm package, installed from its `local_path` so
  *  no test reaches the public registry. A fixture rather than a standard-library
@@ -18,18 +20,6 @@ const sdkPath = path.join(repoRoot, "sdk", "nodejs");
 const FIXTURE_PURL =
   "pkg:npm/@telorun/npm-loader-fixture@latest?local_path=./kernel/nodejs/tests/__fixtures__/npm-controller#echo";
 
-/**
- * Two controllers loaded into the same install root must resolve `@telorun/sdk`
- * to the same realpath (and therefore the same module instance, the same
- * `Stream` constructor, etc.). This is the realm-collapse contract that the
- * plan in plans/single-realm-install.md restores.
- *
- * Path-based equality is the test signal; constructor identity is implied
- * once the realpaths match because Node's ESM resolver caches by realpath.
- * (npm's `file:` install behaviour — symlink vs. copy — varies across
- * versions; this test does not assume one or the other, only that whichever
- * the package manager picked was applied consistently to both controllers.)
- */
 /** GitHub's Windows runners hand back an 8.3 SHORT path from os.tmpdir()
  *  (`C:\\Users\\RUNNER~1\\AppData\\Local\\Temp`). The `~` survives into the module
  *  URL the loader imports, where vite's resolver percent-encodes it to `%7E` and
@@ -47,6 +37,11 @@ async function rootsIn(entryUrl: string): Promise<string[]> {
     .sort();
 }
 
+/**
+ * An npm-delivered controller imports `@telorun/sdk` and `@telorun/cel` through its
+ * install root, whose `file:` dependencies are generated packages re-exporting what
+ * the running kernel loaded, so one constructor of each class exists in the process.
+ */
 describe("NpmControllerLoader single-realm install", () => {
   let workDir: string;
   let manifestPath: string;
@@ -64,50 +59,58 @@ describe("NpmControllerLoader single-realm install", () => {
   });
 
   it(
-    "resolves @telorun/sdk to the kernel's own realpath after a single materialization",
+    "hands a controller the kernel's own SDK and CEL engine",
     async () => {
       const loader = new NpmControllerLoader({ entryUrl: manifestUrl });
-
-      // The first controller load forces the install root to be materialized;
-      // the load itself is incidental — we only need it to drive
-      // `ensureInstallRoot()` exactly once.
       const fakeBaseUri = pathToFileURL(path.join(repoRoot, "fake-manifest.yaml")).toString();
-      const result = await loader.load(FIXTURE_PURL, fakeBaseUri);
-      expect(result.instance).toBeDefined();
+      const { instance } = await loader.load(FIXTURE_PURL, fakeBaseUri);
 
-      const [installRoot] = await rootsIn(manifestUrl);
-      const installSdk = path.join(installRoot!, "node_modules", "@telorun", "sdk");
-      const installSdkRealpath = await fs.realpath(installSdk);
-
-      // Anchor "the kernel's own SDK" via the resolved package directory at
-      // the workspace root. This is the path NpmControllerLoader itself
-      // discovers via createRequire.
-      const kernelSdkRealpath = await fs.realpath(sdkPath);
-
-      expect(installSdkRealpath).toBe(kernelSdkRealpath);
+      const controller = instance as unknown as { Stream: unknown; celUint: unknown };
+      expect(controller.Stream).toBe(Stream);
+      expect(controller.celUint).toBe(celUint);
     },
     { timeout: 60_000 },
   );
 
   it(
-    "writes @telorun/sdk as a file: dep pointing at the kernel's resolution",
+    "depends on generated realm packages inside the cache, at the kernel's version",
     async () => {
       const loader = new NpmControllerLoader({ entryUrl: manifestUrl });
       const fakeBaseUri = pathToFileURL(path.join(repoRoot, "fake-manifest.yaml")).toString();
-      await loader.load(
-        FIXTURE_PURL,
-        fakeBaseUri,
-      );
+      await loader.load(FIXTURE_PURL, fakeBaseUri);
 
+      const npmBase = __testing__.computeInstallRoot(manifestUrl);
       const [installRoot] = await rootsIn(manifestUrl);
-      const installRootPkgJson = JSON.parse(await fs.readFile(path.join(installRoot!, "package.json"), "utf8"));
+      const { dependencies } = JSON.parse(await fs.readFile(path.join(installRoot!, "package.json"), "utf8"));
+      const [realm, ...others] = await fs.readdir(path.join(npmBase, "realm"));
+      expect(others).toEqual([]);
+      expect(realm).toMatch(/^[0-9a-f]{32}$/);
+      for (const name of ["@telorun/sdk", "@telorun/cel"]) {
+        expect(dependencies[name]).toBe(`file:../../realm/${realm}/${name}`);
+        const manifest = JSON.parse(await fs.readFile(path.join(npmBase, "realm", realm!, name, "package.json"), "utf8"));
+        expect(manifest).toMatchObject({ name, version: readKernelVersion() });
+      }
+    },
+    { timeout: 60_000 },
+  );
 
-      // Single mechanism now: modules declare @telorun/sdk as a peer dep,
-      // the install root provides exactly one copy via `file:`. No overrides
-      // needed — that block existed only to enforce what peer deps now do.
-      expect(installRootPkgJson.dependencies["@telorun/sdk"]).toMatch(/^file:/);
-      expect(installRootPkgJson.overrides).toBeUndefined();
-      expect(installRootPkgJson.pnpm).toBeUndefined();
+  it(
+    "finds the installed root in a workspace copied to another place",
+    async () => {
+      const fakeBaseUri = pathToFileURL(path.join(repoRoot, "fake-manifest.yaml")).toString();
+      await new NpmControllerLoader({ entryUrl: manifestUrl }).resolve(FIXTURE_PURL, fakeBaseUri);
+
+      const elsewhere = `${workDir}-copied`;
+      try {
+        await fs.cp(workDir, elsewhere, { recursive: true, verbatimSymlinks: true });
+        const copiedUrl = pathToFileURL(path.join(elsewhere, "manifest.yaml")).toString();
+        const copied = await new NpmControllerLoader({ entryUrl: copiedUrl }).resolve(FIXTURE_PURL, fakeBaseUri);
+
+        expect(copied.source).toBe("cache");
+        expect(((await copied.importInstance()) as unknown as { Stream: unknown }).Stream).toBe(Stream);
+      } finally {
+        await fs.rm(elsewhere, { recursive: true, force: true });
+      }
     },
     { timeout: 60_000 },
   );

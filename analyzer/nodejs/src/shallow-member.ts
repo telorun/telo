@@ -20,23 +20,6 @@ export function isShallowMember(value: unknown): boolean {
   return value !== null && typeof value === "object" && shallow.has(value);
 }
 
-/** `value` with each shallow member it holds read as the empty value it
- *  shows — the slots a value's shape declares, whatever a region holds of
- *  what stands in them; `value` itself where it holds none. */
-export function shownEmpty(value: unknown): unknown {
-  if (isShallowMember(value)) return Array.isArray(value) ? [] : {};
-  if (value === null || typeof value !== "object" || (value as { __compiled?: unknown }).__compiled) return value;
-  let copy: Record<string, unknown> | unknown[] | undefined;
-  const entries = Array.isArray(value) ? value.entries() : Object.entries(value);
-  for (const [key, field] of entries) {
-    const shown = shownEmpty(field);
-    if (shown === field) continue;
-    copy ??= Array.isArray(value) ? [...value] : { ...(value as Record<string, unknown>) };
-    (copy as Record<string | number, unknown>)[key] = shown;
-  }
-  return copy ?? value;
-}
-
 function held<T extends object>(value: T): T {
   shallow.add(value);
   return value;

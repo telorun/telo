@@ -41,10 +41,13 @@ After every nightly append, a script compares the newest run with the 10 runs be
 
 - per comparison workload, the two headline ratios, with a 10% threshold;
 - the `telo` ÷ `node` ratio of the idle resident memory (once, as the median over the workloads both subjects ran, since idle is measured before any load) and, per workload, of the resident memory after the load, each with a 10% threshold; the peak is not alerted on;
-- per feature, the run time and the check time at the largest size every run in the window completed, with a 15% threshold;
+- the `telo run` and `telo check` time at size 1, each as one figure over all features, with a 15% threshold;
+- per feature, the cost of `run` and of `check` above size 1: the time at the largest size every run in the window completed, minus the same run's time at size 1. It may rise by 15% of that cost or by 5% of the time at size 1, whichever is larger;
 - per feature, the first failing size moving to a smaller one.
 
-Fewer than 10 earlier runs on that model means no alert, so a workload added to the comparison alerts nothing for its first 10 runs. An alert opens a GitHub issue labelled `benchmark-regression`; while an issue for the same figure is open, a repeat comments on it instead. A regression does not fail any build: there are no time budgets until the history shows what the stable values are.
+A change in start-up time therefore raises the two size-1 figures, not every feature. Fewer than 10 earlier runs on that model means no alert, so a workload added to the comparison alerts nothing for its first 10 runs. An alert opens a GitHub issue labelled `benchmark-regression`.
+
+A regression does not fail any build: there are no time budgets until the history shows what the stable values are.
 
 ## Latest results
 

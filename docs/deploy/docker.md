@@ -34,7 +34,8 @@ The image has a smart entrypoint (like the official `node` image): a bare manife
 
 `telo install` walks the manifest's `imports:` graph transitively, downloads every controller package, and writes both under the **cache root** (`.telo/cache/`, see [below](#where-the-cache-lands)):
 
-- `.telo/cache/npm/<hash>/` — controller `node_modules` tree, one per runner rather than per app: keyed by where the CLI sits relative to the tree, plus the host platform. A tree warmed in the build stage is reused when the production stage copies it to another directory at the same depth, while a checkout bind-mounted from a different telo installation — a container over a host checkout — gets its own instead of inheriting one whose paths are true only on the other side.
+- `.telo/cache/npm/<hash>/` — controller `node_modules` tree, one per runner rather than per app: keyed by the telo version and the platform (os, architecture, C library, Node ABI). Every path recorded in it stays inside `npm/`, so a tree warmed in the build stage is reused wherever the production stage copies the cache, and a container over a host checkout shares the host's tree when both run one telo version on one platform and gets its own otherwise.
+- `.telo/cache/npm/realm/` — the packages through which those controllers reach the running telo's own SDK. Copy the `npm/` directory whole.
 - `.telo/cache/manifests/…` — every imported `telo.yaml`, registry-served or HTTP-fetched, plus the module layers (bundled controllers, assets) each one ships.
 
 Module layers are warmed for the build machine's os, arch and libc; pass `--platform os/arch[/libc]` when the image targets another. A layer built for one runtime ABI is warmed only with `--abi <family>-<version>` naming the runtime the image runs (`--abi node-137` for Node 24), because the process running `telo install` is not necessarily that runtime; without it, install lists each such layer it skipped, and a run that needs one fetches it then.

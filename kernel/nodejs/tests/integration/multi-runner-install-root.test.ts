@@ -11,12 +11,12 @@ const exec = promisify(execFile);
 /**
  * Several telo installations over ONE workspace cache.
  *
- * The npm install root records the running CLI's own copy of `@telorun/sdk` as
- * a `file:` dependency, and npm rewrites that into a path relative to the root
- * — in `package.json`, in `package-lock.json`, and as the target of the link it
- * materializes. Once the cache is anchored at the workspace, every runner over
- * one checkout meets that tree, so a host process and a container bind-mounting
- * the same directory used to break each other's installs with `EMISSINGTARGET`,
+ * An npm install root depends on the realm packages the kernel publishes in the
+ * same cache, and npm records that dependency by a path relative to the root — in
+ * `package.json`, in `package-lock.json`, and as the target of the link it
+ * materializes. A dependency on the running CLI's own files instead resolved
+ * elsewhere or nowhere for the next runner, so a host process and a container
+ * bind-mounting one directory broke each other's installs with `EMISSINGTARGET`,
  * taking down every resource behind an npm-delivered controller.
  *
  * This is an integration test rather than a unit one because the failure is
@@ -24,12 +24,11 @@ const exec = promisify(execFile);
  * directory, a second CLI installation, and a second libc. Faking any of them
  * would leave the test asserting the fake.
  *
- * The three runners are the three real ones: the workspace's own CLI on the
- * host, and the same CLI inside a glibc and a musl image. The two containers
- * share a mount path (`/workspace`) on purpose — they differ ONLY by libc, so
- * they are what shows that axis of the key doing work. The cases that must NOT
- * separate matter just as much: several manifests in one workspace, and a
- * workspace copied to another directory at the same depth.
+ * The three runners are the three real ones: the workspace's own CLI on a glibc
+ * host, and the same CLI inside a glibc and a musl image. The host and the glibc
+ * image share a root, each CLI being the same telo on the same platform; the two
+ * containers share a mount path (`/workspace`) on purpose — they differ ONLY by
+ * libc, so they are what shows that axis of the key doing work.
  */
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(HERE, "__fixtures__", "multi-runner");
@@ -134,12 +133,14 @@ describe.skipIf(process.env.TELO_DOCKER_TESTS !== "1")("install root across runn
     ]);
   }
 
-  /** Runner directories present in the shared cache, each holding its install roots. */
+  /** Runner directories present in the shared cache, each holding its install roots;
+   *  the realm packages they depend on stand beside them. */
   async function roots(): Promise<string[]> {
-    return (await fs.readdir(path.join(work, ".telo", "cache", "npm")).catch(() => [] as string[])).sort();
+    const names = await fs.readdir(path.join(work, ".telo", "cache", "npm")).catch(() => [] as string[]);
+    return names.filter((name) => name !== "realm").sort();
   }
 
-  async function markers(): Promise<Array<{ realm: string[]; os?: string; libc?: string }>> {
+  async function markers(): Promise<Array<{ realm: string; os?: string; libc?: string }>> {
     const out = [];
     for (const root of await roots()) {
       const file = path.join(work, ".telo", "cache", "npm", root, ".telo-install-root.json");
@@ -153,26 +154,24 @@ describe.skipIf(process.env.TELO_DOCKER_TESTS !== "1")("install root across runn
     expect(result.stdout).toContain("probe-ok");
   };
 
-  it("gives each runner its own root, and none breaks the next", async () => {
+  it("gives each platform its own root, and no runner breaks the next", async () => {
     ranClean(await onHost());
     expect(await roots()).toHaveLength(1);
 
     ranClean(await inContainer(SLIM_IMAGE));
     ranClean(await inContainer(ALPINE_IMAGE));
 
-    // Three runners, three roots: the host by its own path, and the two
-    // containers — identical mount path, identical bytes — separated by libc.
-    expect(await roots()).toHaveLength(3);
+    // Three runners, two roots: the host and the glibc container are one telo on
+    // one platform, wherever each is installed, and the musl one stands apart.
+    expect(await roots()).toHaveLength(2);
     const seen = await markers();
-    expect(new Set(seen.map((m) => m.libc))).toEqual(new Set(["gnu", "musl"]));
-    // The two containers share a mount path and a CLI, so their realm paths
-    // match and only libc tells them apart; the host's differs outright.
-    expect(new Set(seen.map((m) => m.realm.join()))).toHaveLength(2);
+    expect(seen.map((m) => m.libc).sort()).toEqual(["gnu", "musl"]);
+    expect(new Set(seen.map((m) => m.realm)).size).toBe(1);
 
     // The host run that used to fail with EMISSINGTARGET once a container had
     // written the lockfile.
     ranClean(await onHost());
-    expect(await roots()).toHaveLength(3);
+    expect(await roots()).toHaveLength(2);
   }, RUN_TIMEOUT_MS * 4);
 
   it("survives all three runners starting at once on a cold cache", async () => {
@@ -184,7 +183,7 @@ describe.skipIf(process.env.TELO_DOCKER_TESTS !== "1")("install root across runn
     // A cold cache is when all three race to install a root rather than read
     // one, each in a directory of its own renamed into place.
     for (const result of [host, slim, alpine]) ranClean(result);
-    expect(await roots()).toHaveLength(3);
+    expect(await roots()).toHaveLength(2);
   }, RUN_TIMEOUT_MS * 2);
 
   it("reuses each root on a repeat run rather than growing the cache", async () => {
@@ -198,8 +197,8 @@ describe.skipIf(process.env.TELO_DOCKER_TESTS !== "1")("install root across runn
   }, RUN_TIMEOUT_MS * 4);
 
   it("reuses a warmed root when the same runner sees the workspace at another path", async () => {
-    // Same depth, so npm's relative paths still resolve — the tree is shared by
-    // the key itself, with nothing to adopt or validate.
+    // Every path npm recorded stays inside the cache, so the tree is shared by the
+    // key itself, with nothing to adopt or validate.
     // `telo install` in one directory, `telo run` from another — the shipped
     // Dockerfile's `WORKDIR /build` … `COPY --from=build /build /srv` shape. The
     // manifest's bytes are the same, the CLI is the same, only the path moved.
@@ -212,14 +211,13 @@ describe.skipIf(process.env.TELO_DOCKER_TESTS !== "1")("install root across runn
   }, RUN_TIMEOUT_MS * 2);
 
   it("survives the same runner seeing the workspace at a different DEPTH", async () => {
-    // The reported failure, reduced: the recorded realm dependency does not
-    // change (one CLI, one image), but npm records it RELATIVE to the install
-    // root, so a workspace mounted one level down and then five resolves that
-    // path somewhere else — `EMISSINGTARGET` on the install, or a dangling link
-    // that fails later at the controller's import. Depth is the variable here,
-    // which is why this case exists beside the `/build` → `/srv` one.
+    // The reported failure, reduced: npm records the realm dependency RELATIVE to
+    // the install root, so one reaching outside the cache resolved somewhere else
+    // once the workspace was mounted at another depth — `EMISSINGTARGET` on the
+    // install, or a dangling link that failed later at the controller's import.
     ranClean(await inContainer(SLIM_IMAGE, "/w"));
     ranClean(await inContainer(SLIM_IMAGE, "/deep/a/b/c/w"));
+    expect(await roots()).toHaveLength(1);
   }, RUN_TIMEOUT_MS * 2);
 
   it("separates two libcs, even at one path", async () => {

@@ -311,28 +311,26 @@ failure is never masked as env-missing.
 
 Every controller — registry tag, `file:`, and `local_path` alike — is installed
 into an install root of its own under the workspace cache's `npm/` directory,
-inside a runner directory keyed by a hash of **the realm package's path relative
-to that directory, plus the host `os`/`arch`/`libc`**.
+inside a runner directory keyed by a hash of **the realm packages' content plus the
+host `os`/`arch`/`libc`/`abi`**.
 
-The key is not a proxy for the problem, it is the string npm will write. The
-root's `package.json` records `@telorun/sdk` as a `file:` dependency pointing at
-the running CLI's own copy, and npm rewrites it relative to the root — in
-`package.json`, in `package-lock.json`, and as the target of the symlink it
-materializes under `node_modules`. A second runner meeting that tree reads a
-path resolving elsewhere or nowhere: an `EMISSINGTARGET` install failure, or a
-dangling link whose failure surfaces later at the controller's import. The
-normal shape is one checkout bind-mounted into a container — `/home/me/app` on
-the host, `/app` inside it — while the developer also runs telo on the host.
-
-So two runners share a runner directory, and the roots in it, exactly when
-everything npm records in them means the same thing on both sides:
+The realm packages are generated: one for `@telorun/sdk` and one for `@telorun/cel`,
+each re-exporting the instance the running kernel has already loaded and carrying
+that kernel's version. They are the packages a bundled controller gets (§4.1),
+published once at `npm/realm/<digest>/<package name>/` — the digest covers every
+file's path and content — and each root depends on them by `file:`. npm records
+that dependency by a path relative to the root, in `package.json`, in
+`package-lock.json` and as the target of the symlink it materializes under
+`node_modules`, and that path never leaves the cache. So a root is usable from
+wherever the cache is seen, and two runners share a runner directory, and the roots
+in it, exactly when each can load everything they hold:
 
 | | |
 |---|---|
-| different CLI installation (host vs container) | different path → separate roots |
-| same CLI, workspace mounted at another **depth** (`/w` vs `/deep/a/b/c/w`) | different `..` count → separate roots |
-| same CLI, workspace copied at the **same** depth (`WORKDIR /build` … `COPY --from=build /build /srv`) | identical path → **one** root, so an image finds the tree `telo install` warmed for it |
-| different architecture or libc | separate roots — a native build is not interchangeable |
+| another telo version | another SDK surface or version → separate roots |
+| different architecture, C library or Node module version | separate roots — a native build is not interchangeable |
+| another installation of one telo version on one platform (a host and a container over one checkout) | **one** root |
+| the workspace mounted elsewhere, at any depth, or copied (`WORKDIR /build` … `COPY --from=build /build /srv`) | **one** root, so an image finds the tree `telo install` warmed for it |
 | several manifests in one workspace | **one** runner directory: the key names the runner, never the app |
 
 Each runner directory carries a `.telo-install-root.json` marker naming the
@@ -345,24 +343,29 @@ A sibling `.telo/cache/manifests/` tree, written by the same
 layout; this section covers controller resolution only.
 
 ```
-<workspace>/.telo/cache/npm/<runner+platform hash>/
-  .telo-install-root.json  # the key's inputs: realm path + platform
+<workspace>/.telo/cache/npm/realm/<realm digest>/
+  @telorun/sdk/            # package.json + index.mjs, re-exporting the kernel's instance
+  @telorun/cel/
+<workspace>/.telo/cache/npm/<realm+platform hash>/
+  .telo-install-root.json  # the key's inputs: realm digest + platform
   <root digest>/           # one install root per controller
-    package.json           # @telorun/sdk as a file: dep, the controller under its alias
+    package.json           # the realm packages as file: deps, the controller under its alias
     node_modules/
       @telorun/
-        sdk/               # symlink → the kernel's own @telorun/sdk realpath
+        sdk/               # symlink → ../../../../realm/<realm digest>/@telorun/sdk
+        cel/
       <alias>/             # the controller package, with its bundle beside its entry
 ```
 
-A root's name is a digest of its whole dependency set — `@telorun/sdk` wired in
-as `file:<kernel-side-resolved-path>`, the controller under its version-scoped
-alias (`local_path` present → `file:<resolved-path>`; otherwise
+A root's name is a digest of its whole dependency set — the realm packages wired in
+as `file:../../realm/<realm digest>/<package name>`, the controller under its
+version-scoped alias (`local_path` present → `file:<resolved-path>`; otherwise
 `npm:<name>@<version>` against the configured registry) — and the entry it is
-loaded by. npm/pnpm honour `file:` deps with symlinks; Node's ESM resolver
-follows them to the same realpath the kernel itself uses, so the kernel and
-every controller share one constructor for `Stream` (and any other
-class-identity-sensitive type), whichever root a controller was imported from.
+loaded by. Each realm package hands back the object the kernel published into the
+process, so the kernel and every controller share one constructor for `Stream` (and
+any other class-identity-sensitive type), whichever root a controller was imported
+from, and however the kernel itself was delivered: a checkout, an npm install, or
+one bundled file holding the SDK inside it.
 
 The fragment (`#entry`) selects an export key on the resolved package. Without
 a fragment, the package's `.` export is used.

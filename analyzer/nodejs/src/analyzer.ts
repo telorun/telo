@@ -748,7 +748,7 @@ import {
   type DeclaredDefinitionScope,
   type ImportersByModule,
 } from "./declared-definition.js";
-import { resolveScopeValues, valueSchemaSlots } from "./value-schema-slot.js";
+import { scopeHolds, valueSchemaSlots } from "./value-schema-slot.js";
 import { fieldPlace, pointerReads, READS_IDENTITY, READS_WHOLE, type ReadPlace, type Referent, type ReferentPlace, type ReferentReads } from "./read-place.js";
 import { valueDerivedSlot } from "./value-derived-contract.js";
 import { type SlotOrigin } from "./cel-slot-origin.js";
@@ -844,7 +844,6 @@ import {
   type WholeNameReader,
 } from "./cel-site-solve.js";
 import { carvedWhere, nestedPlacesOf, ownSiteHolding, type OwnSite } from "./own-check-sites.js";
-import { shownEmpty } from "./shallow-member.js";
 import { carveOfStandIn, carveStandIn } from "./carved-place.js";
 import type { CarveSummary, UnionPlaces, UnionPlan } from "./schema-findings-judge.js";
 import type { UnionOutcome } from "./union-outcome.js";
@@ -2916,20 +2915,30 @@ interface DirectRelationEnvironment {
   readonly applicationSources: NonNullable<AnalysisOptions["applicationSources"]>;
   /** Every name a declaration of a module bears. */
   namesIn(module: string | undefined): readonly string[];
+  /** The scope each declaration judged is read in, one for its every group. */
+  readonly readerScopes: WeakMap<ResourceManifest, RelationReaderScope>;
 }
 
 /** What each object on the way to `anchor` of `manifest` holds beside it,
- *  shallow. */
-function enclosingOf(manifest: unknown, anchor: readonly (string | number)[]): EnclosingMembers[] {
+ *  shallow. `shown` keeps each object's members as shown, read once for every
+ *  anchor beneath it. */
+function enclosingOf(
+  manifest: unknown,
+  anchor: readonly (string | number)[],
+  shown: Map<object, Record<string, unknown>> = new Map(),
+): EnclosingMembers[] {
   const out: EnclosingMembers[] = [];
   let node = manifest;
   for (let depth = 0; depth < anchor.length; depth++) {
     if (node === null || typeof node !== "object") break;
     if (!Array.isArray(node)) {
-      const members: Record<string, unknown> = {};
-      for (const [key, field] of Object.entries(node as Record<string, unknown>)) {
-        if (key !== String(anchor[depth])) members[key] = shallowMember(field);
+      let all = shown.get(node);
+      if (!all) {
+        all = Object.fromEntries(Object.entries(node).map(([key, field]) => [key, shallowMember(field)]));
+        shown.set(node, all);
       }
+      const members: Record<string, unknown> = {};
+      for (const [key, member] of Object.entries(all)) if (key !== String(anchor[depth])) members[key] = member;
       out.push({ at: anchor.slice(0, depth), members });
     }
     node = (node as Record<string | number, unknown>)[anchor[depth] as string];
@@ -2969,7 +2978,12 @@ function directRelationFindings(group: RelationalGroup, m: ResourceManifest, env
   const { defs, aliases, aliasesByModule, rootModules, libraries, requests } = env;
   const reader = readerOf(group);
   const region = relationRegionOf(m, []);
-  const readerScope = directReaderScope(m, env.declaredScope, libraries, env.moduleCallNames, (module) => env.namesIn(module));
+  let readerScope = env.readerScopes.get(m);
+  if (!readerScope) {
+    readerScope = directReaderScope(m, env.declaredScope, libraries, env.moduleCallNames, (module) => env.namesIn(module));
+    env.readerScopes.set(m, readerScope);
+  }
+  const shown = new Map<object, Record<string, unknown>>();
   const out: RelationFinding[] = [];
   for (const instance of reader.instances(region, readerScope)) {
     const reads = reader.reads(instance, region, readerScope);
@@ -3016,7 +3030,7 @@ function directRelationFindings(group: RelationalGroup, m: ResourceManifest, env
       },
       enclosing: () => {
         if (!reads.enclosing) refuse("what encloses its anchor");
-        return enclosingOf(m, instance.anchor);
+        return enclosingOf(m, instance.anchor, shown);
       },
       get narrowing() {
         if (!reads.narrowed) refuse("what the configuration decides of the module's inputs");
@@ -6565,7 +6579,9 @@ function slotFitReader(phase: SlotFitPhase): RelationReader {
       return uniqueAnchors(leaves, region);
     },
     reads: (instance, region, scope) => {
-      const reads = slotFitReads(region.identity, instance.anchor, region.holder as Record<string, any>, scope);
+      const reads = slotFitReads(region.identity, instance.anchor, region.holder as Record<string, any>, scope, {
+        stepItems: (effective) => regionStepItems(region, effective),
+      });
       return {
         places: reads.places,
         scopes: true,
@@ -6630,14 +6646,22 @@ function validationSchemaOfDefinition(definition: ResourceDefinition, scope: Pic
  * the references there; the step or the reference slot whose argument map
  * holds it, with its target's input contract; and a template's dispatch, with
  * the dispatched entry's input contract. Read off `holder`, which holds the
- * way to the leaf and what each object on the way holds beside it.
+ * way to the leaf and what each object on the way holds beside it. It runs for
+ * every leaf of a holder, so it walks the way to the leaf alone.
  */
 function slotFitReads(
   identity: DeclarationIdentity,
   leaf: readonly (string | number)[],
   holder: Record<string, any>,
   scope: ContractScopes,
-  namedShape: ExternalSchemaResolver = (ref) => scope.defs.schemaForId(ref),
+  {
+    namedShape = (ref) => scope.defs.schemaForId(ref),
+    stepItems = (effective) => stepItemPlaces(holder, effective),
+  }: {
+    namedShape?: ExternalSchemaResolver;
+    /** The step items of `holder`, of the kind `effective` is the schema of. */
+    stepItems?: (effective: Record<string, any>) => readonly StepItemPlace[];
+  },
 ): {
   places: (readonly (string | number)[])[];
   targets: RelationTarget[];
@@ -6655,12 +6679,12 @@ function slotFitReads(
   if (author) {
     const schema = validationSchemaOfDefinition(definition!, scope);
     // A field whose value IS a callable's result reads the result it declares.
-    for (const slot of collectCelValueSlots(holder, schema, "", namedShape)) {
-      const returns = slot.path === pathText(leaf) ? slot.schema[RETURNS_FROM_ANNOTATION] : undefined;
+    for (const slot of celValueSlotsAt(leaf, holder, schema, "", namedShape)) {
+      const returns = slot.schema[RETURNS_FROM_ANNOTATION];
       if (typeof returns === "string" && returns.length > 0) add(returns.split("/"));
     }
     for (const { scope: at, from } of valueSchemaSlots(schema)) {
-      if (!resolveScopeValues(holder, at).some(({ path }) => isAtOrAbove(parseKeys(path), leaf))) continue;
+      if (!scopeHolds(holder, at, leaf)) continue;
       for (const location of Array.isArray(from) ? from : [from]) {
         const field = typeof location === "string" ? location : (location as { from?: unknown } | undefined)?.from;
         const keys = fieldPlace([], field)?.filter((key): key is string | number => typeof key === "string" || typeof key === "number");
@@ -6676,8 +6700,7 @@ function slotFitReads(
   }
   const effective = defs.effectiveSchemaOf(definition) as Record<string, any> | undefined;
   if (effective) {
-    for (const item of stepItemsOf(holder, effective)) {
-      const itemKeys = parseKeys(item.path);
+    for (const { item, keys: itemKeys } of stepItems(effective)) {
       if (!isAtOrAbove([...itemKeys, item.inputsField], leaf)) continue;
       add(itemKeys);
       const target = dispatchTarget(item.value[item.invokeField], [...itemKeys, item.invokeField], "inputType", scope);
@@ -6685,7 +6708,7 @@ function slotFitReads(
     }
   }
   // A slot a region shows shallow is still where its value is read.
-  for (const site of defs.referenceSites(shownEmpty(holder) as ResourceManifest, aliases, aliasesByModule)) {
+  for (const site of defs.shownReferenceSites(holder as ResourceManifest, aliases, aliasesByModule)) {
     const inputs = slotInputsPath(site);
     if (inputs === undefined || !isAtOrAbove(parseKeys(inputs), leaf)) continue;
     add(site.keys);
@@ -6702,6 +6725,28 @@ function slotFitReads(
     add(["extends"]);
   }
   return { places: [...places.values()], targets };
+}
+
+/** A step item with where it is written, as keys. */
+interface StepItemPlace {
+  readonly item: StepItem;
+  readonly keys: (string | number)[];
+}
+
+const stepItemPlaces = (holder: Record<string, any>, effective: Record<string, any>): StepItemPlace[] =>
+  stepItemsOf(holder, effective).map((item) => ({ item, keys: parseKeys(item.path) }));
+
+/** The step items of each region's holder, read once for every anchor the
+ *  region holds. */
+const stepItemsByRegion = new WeakMap<RelationRegion, { effective: Record<string, any>; items: StepItemPlace[] }>();
+
+function regionStepItems(region: RelationRegion, effective: Record<string, any>): readonly StepItemPlace[] {
+  let known = stepItemsByRegion.get(region);
+  if (known?.effective !== effective) {
+    known = { effective, items: stepItemPlaces(region.holder as Record<string, any>, effective) };
+    stepItemsByRegion.set(region, known);
+  }
+  return known.items;
 }
 
 /** `value` at `keys` of `root`, the containers on the way made where absent. */
@@ -6760,7 +6805,10 @@ function slotFitWith(
     if (!holder || Array.isArray(holder)) continue;
     for (const [key, member] of Object.entries(members)) if (!(key in holder)) holder[key] = member;
   }
-  for (const keys of slotFitReads(identity, leaf, m, door, namedShape).places) {
+  const { places } = slotFitReads(identity, leaf, m, door, { namedShape });
+  // Its sites, read above, are remembered by the object they were read over.
+  m = { ...m };
+  for (const keys of places) {
     const read = door.place(keys);
     if (keys.length === 0) m = read as Record<string, any>;
     else setAtKeys(m, keys, read);
@@ -6774,10 +6822,9 @@ function slotFitWith(
   // A call site reached by two enumerations (a boot target's inline step is a
   // step and a reference slot) contributes each argument leaf once.
   const callSiteSlots = new Map<string, JoinSlot & { phase: SlotFitPhase }>();
-  const atLeaf = (slot: CelValueSlot) => slot.path === leafPath;
   const joinCallSite = (phase: SlotFitPhase, site: CallSiteArguments, label = { kind: identity.kind, name: name ?? "" }) => {
     const enumerated = new Set(callSiteSlots.keys());
-    for (const slot of collectCelValueSlots(site.values, site.schema, site.path, namedShape).filter(atLeaf)) {
+    for (const slot of celValueSlotsAt(leaf, site.values, site.schema, site.path, namedShape)) {
       if (enumerated.has(slot.path)) continue;
       const joined = { manifest, resource: label, filePath, ...slot, callTarget: site.targetLabel, phase };
       if (!callSiteSlots.has(slot.path)) callSiteSlots.set(slot.path, joined);
@@ -6794,7 +6841,7 @@ function slotFitWith(
     const schema = validationSchemaOfDefinition(definition, door);
     if (Object.keys(schema).length > 0) {
       const own = (at: unknown, slotSchema: Record<string, any>, path = "") => {
-        for (const slot of collectCelValueSlots(at, slotSchema, path, namedShape).filter(atLeaf)) {
+        for (const slot of celValueSlotsAt(leaf, at, slotSchema, path, namedShape)) {
           slots.push({ manifest, resource, filePath, ...slot, phase: "own" });
         }
       };
@@ -6859,7 +6906,7 @@ function slotFitWith(
     const status = effectiveStatusSchema(manifest as unknown as ResourceDefinition, resolveDef);
     const observed = (manifest as Record<string, unknown>)[OBSERVED_MAPPING_FIELD];
     if (status) {
-      for (const slot of collectCelValueSlots(observed, status, OBSERVED_MAPPING_FIELD, namedShape).filter(atLeaf)) {
+      for (const slot of celValueSlotsAt(leaf, observed, status, OBSERVED_MAPPING_FIELD, namedShape)) {
         slots.push({ manifest, resource, filePath, ...slot, phase: "template" });
       }
     }
@@ -7401,13 +7448,33 @@ function collectCelValueSlots(
   path: string,
   external: ExternalSchemaResolver,
 ): CelValueSlot[] {
-  return declaredCelSlots(data, schema, path, schema, external)
+  return heldSlots(declaredCelSlots(data, schema, path, schema, external), external);
+}
+
+/** {@link collectCelValueSlots} for the leaf at the keys `leaf` of the
+ *  declaration holding `data` at `path`: the way to it walked, nothing beside
+ *  it. */
+function celValueSlotsAt(
+  leaf: readonly (string | number)[],
+  data: unknown,
+  schema: Record<string, any>,
+  path: string,
+  external: ExternalSchemaResolver,
+): CelValueSlot[] {
+  const at = parseKeys(path);
+  if (!isAtOrAbove(at, leaf)) return [];
+  const leafPath = pathText(leaf);
+  const declared = declaredCelSlots(data, schema, path, schema, external, undefined, leaf.slice(at.length));
+  return heldSlots(declared.filter((slot) => slot.path === leafPath), external);
+}
+
+const heldSlots = (slots: readonly DeclaredCelSlot[], external: ExternalSchemaResolver): CelValueSlot[] =>
+  slots
     .filter((slot) => !slot.root || !reachesInPlaceCycle(slot.schema, slot.root, external))
     .map((slot) => ({
       path: slot.path,
       schema: namedSlotShape(slot, external),
     }));
-}
 
 /** A pure-CEL leaf with the schema node declared for it, as written, and the
  *  root of the document that node sits in. With no root the schema is already
@@ -7447,7 +7514,9 @@ const isSchemaNode = (value: unknown): value is Record<string, any> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** `openUnions` holds the unions entered at this same value: one met again there
- *  — a schema recursing in place, refused where it is declared — adds nothing. */
+ *  — a schema recursing in place, refused where it is declared — adds nothing.
+ *  Given `toward`, only the member on the way to the leaf at those keys of
+ *  `data` is entered. */
 function declaredCelSlots(
   data: unknown,
   raw: Record<string, any>,
@@ -7455,6 +7524,7 @@ function declaredCelSlots(
   base: Record<string, any>,
   external: ExternalSchemaResolver,
   openUnions: ReadonlySet<unknown> = new Set(),
+  toward?: readonly (string | number)[],
 ): DeclaredCelSlot[] {
   const slots: DeclaredCelSlot[] = [];
 
@@ -7481,7 +7551,7 @@ function declaredCelSlots(
       const open = new Set(openUnions).add(union);
       const byPath = new Map<string, DeclaredCelSlot[]>();
       for (const branch of fits) {
-        for (const slot of declaredCelSlots(data, branch, path, root, external, open)) {
+        for (const slot of declaredCelSlots(data, branch, path, root, external, open, toward)) {
           const held = byPath.get(slot.path) ?? [];
           if (!held.some((other) => other.schema === slot.schema)) held.push(slot);
           byPath.set(slot.path, held);
@@ -7511,6 +7581,7 @@ function declaredCelSlots(
       : undefined;
   const entered = shape ? { schema: shape, root: resolved.root } : resolved;
   const conjuncts = conjunctsOf(entered, external);
+  const onward = toward?.slice(1);
   // What each conjunct declares for one child; where none declares it, the
   // `undeclared` reading, in the document that reading was written in.
   const childSlots = (
@@ -7525,13 +7596,13 @@ function declaredCelSlots(
         .map((schema) => ({ schema, root: conjunct.root })),
     );
     if (declaring.length === 0) {
-      return declaredCelSlots(child, undeclared.schema, childPath, undeclared.root, external);
+      return declaredCelSlots(child, undeclared.schema, childPath, undeclared.root, external, undefined, onward);
     }
-    return declaring.flatMap((node) => declaredCelSlots(child, node.schema, childPath, node.root, external));
+    return declaring.flatMap((node) => declaredCelSlots(child, node.schema, childPath, node.root, external, undefined, onward));
   };
 
   if (Array.isArray(data)) {
-    for (let i = 0; i < data.length; i++) {
+    for (const i of toward ? toward.slice(0, 1).map(Number) : data.keys()) {
       slots.push(
         ...childSlots(data[i], `${path}[${i}]`, (conjunct) => [conjunct.schema.items], {
           schema: {},
@@ -7540,14 +7611,17 @@ function declaredCelSlots(
       );
     }
   } else if (data !== null && typeof data === "object") {
+    const entries = toward
+      ? toward.slice(0, 1).flatMap((key) => (Object.hasOwn(data, key) ? [[String(key), (data as Record<string, unknown>)[key]] as const] : []))
+      : Object.entries(data as Record<string, unknown>);
     // An object of a value type's members: each member is a slot of its own, typed
     // by the member's schema with the slot's argument laid over it.
     const members = membersSlotOf(entered.schema);
     if (members) {
       const schemas = memberSlotSchemas(members);
-      for (const [k, v] of Object.entries(data as Record<string, unknown>)) {
+      for (const [k, v] of entries) {
         if (!schemas[k]) continue;
-        slots.push(...declaredCelSlots(v, schemas[k]!, appendConcreteKey(path, k), schemas[k]!, external));
+        slots.push(...declaredCelSlots(v, schemas[k]!, appendConcreteKey(path, k), schemas[k]!, external, undefined, onward));
       }
       return slots;
     }
@@ -7560,7 +7634,7 @@ function declaredCelSlots(
     const mapValue: DeclaringNode = mapConjunct
       ? { schema: mapConjunct.schema.additionalProperties, root: mapConjunct.root }
       : { schema: {}, root: entered.root };
-    for (const [k, v] of Object.entries(data as Record<string, unknown>)) {
+    for (const [k, v] of entries) {
       slots.push(
         ...childSlots(
           v,
@@ -13489,6 +13563,7 @@ export class StaticAnalyzer {
           moduleDocuments: options?.moduleDocuments ?? [],
           applicationSources: options?.applicationSources ?? {},
           namesIn: bodyReachNames(() => allManifests as ResourceManifest[]),
+          readerScopes: new WeakMap(),
         })) {
           diagnostics.push(diagnostic);
         }
@@ -14201,6 +14276,7 @@ export class StaticAnalyzer {
       }
       return;
     };
+    const readerScopes: DirectRelationEnvironment["readerScopes"] = new WeakMap();
     const relationEnvironment = (): DirectRelationEnvironment => ({
       defs,
       aliases,
@@ -14218,6 +14294,7 @@ export class StaticAnalyzer {
       moduleDocuments: options?.moduleDocuments ?? [],
       applicationSources,
       namesIn: (runReachNames ??= bodyReachNames(() => allManifests as ResourceManifest[])),
+      readerScopes,
     });
 
     // A rule condition may call a function only where the analyzer can run it:

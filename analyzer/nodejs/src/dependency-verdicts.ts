@@ -14,6 +14,7 @@ import { moduleOrigins, reachedModuleSources, type ModuleOrigin } from "./module
 import { metadataStampDiagnostics } from "./metadata-stamp-refusals.js";
 import { importAnchoredDiagnostic, importReach, type ReachingImport } from "./reaching-import.js";
 import type { HostVersions } from "./requires-block.js";
+import { SharedValidators } from "./shared-validators.js";
 import { isTaggedSentinel } from "@telorun/templating";
 import { FOUND_HEAD, foundChildrenOf, foundEntryOf } from "./module-file-existence.js";
 import { sha256Base64Url } from "./sources/integrity.js";
@@ -157,13 +158,19 @@ export async function analyzeDependencies(
   const store = options.store ?? NO_DEPENDENCY_VERDICT_STORE;
 
   let analyzer = options.analyzer;
+  let validators: SharedValidators | undefined;
   const verdicts: DependencyVerdictRecord[] = [];
   for (const source of libraries) {
     const key = await dependencyVerdictKey(graph, source, options.hostVersions);
     const verdict = await memo.obtain(key, async () => {
       const kept = await store.get(key);
       if (kept?.format === VERDICT_FORMAT) return kept;
-      const fresh = judgeLibrary(libraryGraph(graph, source), (analyzer ??= new StaticAnalyzer()), options.hostVersions);
+      const fresh = judgeLibrary(
+        libraryGraph(graph, source),
+        (analyzer ??= new StaticAnalyzer()),
+        AnalysisRegistry.sharing((validators ??= new SharedValidators())),
+        options.hostVersions,
+      );
       await store.set(key, fresh);
       return fresh;
     });
@@ -410,13 +417,16 @@ export function libraryGraph(graph: LoadedGraph, librarySource: string): LoadedG
  *  which the consumer's own analysis judges; the library alone holds none. */
 const RULE_EXERCISE_CODES: ReadonlySet<string> = new Set(["RESOURCE_RULE_UNEXERCISED", "REFERRER_RULE_UNEXERCISED"]);
 
-/** The library's own verdict over its re-rooted graph: its load findings and
- *  its live analysis, as `telo check <library>` reports them. */
-function judgeLibrary(graph: LoadedGraph, analyzer: StaticAnalyzer, hostVersions?: HostVersions): DependencyVerdict {
-  const { registration, manifests, moduleDocuments, applicationSources } = registerLoadedGraph(
-    graph,
-    new AnalysisRegistry(),
-  );
+/** The library's own verdict over its re-rooted graph, on a registry of its own:
+ *  its load findings and its live analysis, as `telo check <library>` reports
+ *  them. */
+function judgeLibrary(
+  graph: LoadedGraph,
+  analyzer: StaticAnalyzer,
+  registry: AnalysisRegistry,
+  hostVersions?: HostVersions,
+): DependencyVerdict {
+  const { registration, manifests, moduleDocuments, applicationSources } = registerLoadedGraph(graph, registry);
   const analysis = analyzer.analyzeRegistered(
     manifests,
     { moduleDocuments, positions: collectFilePositions(graph), applicationSources, ...(hostVersions ? { hostVersions } : {}) },
