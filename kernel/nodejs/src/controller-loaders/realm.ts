@@ -53,13 +53,10 @@ import type { GeneratedPackage } from "./linked-entries.js";
  * same object the kernel is using.
  */
 
-/** Kernel-owned realm names an npm-delivered controller gets as `file:` deps in
- *  its install root. That tree is reconciled by a package manager, which prunes
- *  what it did not install and (pnpm, by default) installs a missing peer from
- *  the registry — so a generated package there would be removed or shadowed by a
- *  registry copy, which is two SDK instances in one process. The install root
- *  only exists where a package manager does, so it keeps the `file:` dep and
- *  nothing is unified away. */
+/** Kernel-owned realm names a controller resolves to this kernel's own instance,
+ *  however it is delivered: a bundle through the package beside it, an
+ *  npm-delivered one through its install root's `file:` dependency on the same
+ *  generated package (`npm-realm.ts`). */
 export const REALM_COLLAPSE_NAMES: ReadonlyArray<string> = ["@telorun/sdk", "@telorun/cel"];
 
 /** Where the registry hangs. `Symbol.for` rather than a module-level export: a
@@ -237,11 +234,12 @@ async function shimsPresent(dir: string, entries: ReadonlyArray<RealmEntry>): Pr
 }
 
 /**
- * The generated package of every realm name a controller bundle may import, for
- * a bundle imported from a linked entry. A name this kernel did not
- * publish is reported and left out: nothing can resolve it.
+ * The generated package of every realm name a controller may import, for a bundle
+ * imported from a linked entry and for an npm install root, whose package manager
+ * reads `version`. A name this kernel did not publish is reported and left out:
+ * nothing can resolve it.
  */
-export function realmPackages(log?: Logger): GeneratedPackage[] {
+export function realmPackages(log?: Logger, version?: string): GeneratedPackage[] {
   const table = registry();
   const packages: GeneratedPackage[] = [];
   for (const entry of BUNDLE_ENTRIES) {
@@ -253,7 +251,7 @@ export function realmPackages(log?: Logger): GeneratedPackage[] {
     packages.push({
       specifier: entry.specifier,
       files: {
-        "package.json": shimPackageJson(entry.specifier, "realm-shim", "./index.mjs"),
+        "package.json": shimPackageJson(entry.specifier, "realm-shim", "./index.mjs", version),
         "index.mjs": esmShimSource(entry.specifier, host),
       },
     });

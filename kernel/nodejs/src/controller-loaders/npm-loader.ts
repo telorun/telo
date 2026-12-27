@@ -3,7 +3,6 @@ import type { ControllerWorkReporter } from "../controller-loader.js";
 import { execFile } from "child_process";
 import * as crypto from "crypto";
 import * as fs from "fs/promises";
-import { createRequire } from "module";
 import { PackageURL } from "packageurl-js";
 import * as path from "path";
 import { fileURLToPath, pathToFileURL } from "url";
@@ -14,16 +13,17 @@ import { withoutHostValues } from "../host-values.js";
 import { publishCacheDirectory } from "../cache-entries.js";
 import { publishedControllerBundle, tryBuildControllerBundle } from "./bundle-builder.js";
 import { ControllerEnvMissingError } from "./napi-loader.js";
-import { REALM_COLLAPSE_NAMES } from "./realm.js";
+import { REALM_COLLAPSE_NAMES, realmPackages } from "./realm.js";
 import {
   isCommandNotFound,
   missingToolMessage,
   packageManagerRequirement,
 } from "./controller-tool-requirements.js";
 import { resolveInstallRoot, writeInstallRootMarker } from "./npm-install-root.js";
+import { npmRealm, npmRealmDependencies, publishNpmRealm } from "./npm-realm.js";
+import { readKernelVersion } from "../runtime-versions.js";
 
 const execFileAsync = promisify(execFile);
-const requireFromHere = createRequire(import.meta.url);
 
 /**
  * Package-manager binary used for `<root>/.telo/cache/npm/` installs. Captured once
@@ -119,8 +119,8 @@ interface Runner {
 /**
  * The npm-loader installs each controller into an **install root of its own**,
  * a content entry of the shared cache (`kernel/specs/runtime-seam.md` §9):
- * `<npm base>/<runner key>/<digest>`, the runner key naming the realm package's
- * place and the host platform (`npm-install-root.ts`), the digest naming the
+ * `<npm base>/<runner key>/<digest>`, the runner key naming the realm packages
+ * and the host platform (`npm-install-root.ts`), the digest naming the
  * root's whole dependency set — the realm packages as `file:` dependencies and
  * the controller under its version-scoped alias — and the entry imported.
  *
@@ -136,10 +136,10 @@ interface Runner {
  *
  * The realm packages are what collapse two module realms (kernel-side
  * `@telorun/sdk` vs. controller-side) into one: `@telorun/sdk` is exempt from
- * aliasing and wired in as a `file:` dep under its real name, and Node's ESM
- * resolver follows it to the same realpath as the kernel — so `Stream` (and any
- * other class-identity-sensitive type) has a single constructor across the
- * process, whichever root a controller was imported from.
+ * aliasing and wired in under its real name as a `file:` dep on the generated
+ * package re-exporting the kernel's loaded instance (`npm-realm.ts`) — so `Stream`
+ * (and any other class-identity-sensitive type) has a single constructor across
+ * the process, whichever root a controller was imported from.
  *
  * In-process, one resolution per root runs at a time (`roots`); it dedupes work
  * and coordinates nothing across processes.
@@ -216,9 +216,9 @@ export class NpmControllerLoader {
   }
 
   /**
-   * The runner directory and the realm dependencies every root carries, as
-   * `file:` references to the kernel-side realpath. Memoized for the lifetime of
-   * this loader instance.
+   * The runner directory and the realm dependencies every root carries, their
+   * packages published under the npm base. Memoized for the lifetime of this
+   * loader instance.
    */
   private ensureRunner(): Promise<Runner> {
     if (this.runner) return this.runner;
@@ -241,27 +241,16 @@ export class NpmControllerLoader {
           "Kernel.load() records this; CLI: pass the manifest path).",
       );
     }
-    // The BASE holds one runner directory per runner — per filesystem view of
-    // the realm package and per platform — shared by every manifest in the
-    // workspace.
+    // The BASE holds the realm packages and one runner directory per runner —
+    // per realm and per platform — shared by every manifest in the workspace.
     const installBase = this.installRootOverride ?? computeInstallRoot(this.entryUrl);
-    const dir = await resolveInstallRoot(installBase, resolveKernelPackageRoot);
-
+    const realm = npmRealm(realmPackages(this.log, readKernelVersion()));
+    const dir = resolveInstallRoot(installBase, realm.name);
+    await publishNpmRealm(installBase, realm);
+    await writeInstallRootMarker(dir, realm.name);
     // Modules declare these names as `peerDependencies`, so the package manager
     // resolves each controller's `import` to the single copy provided here.
-    const realm: Record<string, string> = {};
-    for (const name of REALM_COLLAPSE_NAMES) {
-      const resolvedPkgRoot = await resolveKernelPackageRoot(name);
-      if (!resolvedPkgRoot) {
-        // A kernel runtime dep that can't be resolved at boot is unusual but
-        // not fatal — the realm-collapse story degrades to "rely on whatever
-        // the package manager picks" for that name. Don't crash the loader.
-        continue;
-      }
-      realm[name] = `file:${resolvedPkgRoot}`;
-    }
-    await writeInstallRootMarker(dir, installBase, resolveKernelPackageRoot);
-    return { dir, realm };
+    return { dir, realm: npmRealmDependencies(realm) };
   }
 
   /**
@@ -297,17 +286,9 @@ export class NpmControllerLoader {
         "--no-fund",
         ...QUIET_INSTALL_FLAGS,
         ...PEER_INSTALL_FLAGS,
-        // **No lifecycle scripts for the REALM deps.** This install provisions the
-        // kernel's own already-built packages as `file:` references so a controller
-        // resolves one copy of them; none of them has anything to build here. Running
-        // their scripts instead runs them from wherever the kernel happens to live: a
-        // `prepare` that reaches a repo-relative path (`@telorun/cel` generates its
-        // version constant from `../../scripts/`) resolves against a pnpm virtual-store
-        // directory inside an installed kernel and fails the whole install — so every
-        // npm-delivered controller became unloadable in a packaged image while working
-        // from a checkout, where that path happens to exist. The controller install
-        // below keeps its scripts, because a module's own `postinstall` is how it
-        // fetches what it needs.
+        // The realm packages are generated and hold nothing to build. The controller
+        // install below keeps its scripts, because a module's own `postinstall` is how
+        // it fetches what it needs.
         "--ignore-scripts",
       ]);
       await runPackageManager(partial, [
@@ -350,55 +331,6 @@ function rootName(
     Object.entries({ ...realm, [alias]: spec }).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
   );
   return sha256(JSON.stringify({ dependencies, entry: subpath ?? "." })).slice(0, 32);
-}
-
-/**
- * Resolve a kernel-runtime dep name to the realpath of its package directory.
- * Anchored on this module so resolution mirrors the kernel's own.
- *
- * Uses two strategies because well-encapsulated packages (e.g. `@telorun/sdk`)
- * declare a strict `exports` map that doesn't expose `./package.json`:
- *   1. Try `require.resolve("<name>/package.json")` directly — works for
- *      packages without an exports map or with a permissive one.
- *   2. Fall back to resolving the package's main entry and walking up to
- *      the nearest `package.json` whose `name` field matches.
- *
- * Returns null when neither strategy locates the package — `require.resolve`
- * itself throws `MODULE_NOT_FOUND` if the package isn't installed at all,
- * which we treat as "no realm-collapse for this name." Other errors (e.g. a
- * corrupt package.json) propagate so the caller can surface the real cause.
- */
-async function resolveKernelPackageRoot(name: string): Promise<string | null> {
-  try {
-    const pkgJsonPath = requireFromHere.resolve(`${name}/package.json`);
-    return path.dirname(pkgJsonPath);
-  } catch (err: any) {
-    if (err?.code !== "MODULE_NOT_FOUND" && err?.code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") {
-      throw err;
-    }
-    // exports map withholds package.json — fall through to mainEntry strategy.
-  }
-  let mainEntry: string;
-  try {
-    mainEntry = requireFromHere.resolve(name);
-  } catch (err: any) {
-    if (err?.code === "MODULE_NOT_FOUND") return null;
-    throw err;
-  }
-  let dir = path.dirname(mainEntry);
-  while (true) {
-    const pkgJsonPath = path.join(dir, "package.json");
-    if (await pathExists(pkgJsonPath)) {
-      // Confirm the package.json's `name` field matches — we may have walked
-      // past the target into a parent's package.json. A malformed package.json
-      // here is a real bug (a corrupted node_modules) so let it propagate.
-      const pkg = JSON.parse(await fs.readFile(pkgJsonPath, "utf8"));
-      if (pkg?.name === name) return dir;
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
 }
 
 /**
@@ -800,7 +732,7 @@ export const __testing__ = {
    *  from `entryUrl` — what a test asserting on-disk layout needs, since the
    *  base alone is not it. */
   installRootIn: (entryUrl: string) =>
-    resolveInstallRoot(computeInstallRoot(entryUrl), resolveKernelPackageRoot),
+    resolveInstallRoot(computeInstallRoot(entryUrl), npmRealm(realmPackages(undefined, readKernelVersion())).name),
   EXPORTS_MAX_DEPTH,
   DEFAULT_RESOLVER_CONDITIONS,
   REALM_COLLAPSE_NAMES,

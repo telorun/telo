@@ -2,11 +2,11 @@ import { DESKTOP_HELPER_HOST_VALUE } from "@telorun/kernel";
 import { execFile } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { userCacheRoot, writableDir } from "../package/app-home.js";
 import { cliVersion, distributionKind } from "../distribution-versions.js";
+import { ownPackageDirectory } from "../own-package.js";
 import { hostReleaseTarget, releaseAsset, ReleaseBinaryError, type ReleaseBinaryOptions } from "../release-binary.js";
 import { DesktopHostUnavailable } from "./desktop-host-unavailable.js";
 
@@ -133,17 +133,10 @@ export function helperCacheRoot(env: NodeJS.ProcessEnv = process.env): string | 
 /** The repository this CLI runs from when it is a working copy that holds the helper's crate, else `null`. */
 export function detectCheckout(): { root: string } | null {
   if (distributionKind() !== "checkout") return null;
-  let dir = path.dirname(fileURLToPath(import.meta.url));
-  for (;;) {
-    const manifest = path.join(dir, "package.json");
-    if (isFile(manifest)) {
-      const root = path.resolve(dir, "..", "..");
-      return isFile(path.join(root, "cli", "rust", "desktop-host", "Cargo.toml")) ? { root } : null;
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
+  const directory = ownPackageDirectory();
+  if (directory === undefined) return null;
+  const root = path.resolve(directory, "..", "..");
+  return isFile(path.join(root, "cli", "rust", "desktop-host", "Cargo.toml")) ? { root } : null;
 }
 
 function isFile(file: string): boolean {

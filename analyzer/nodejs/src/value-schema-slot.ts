@@ -21,6 +21,7 @@ import {
   type FieldPathSegment,
 } from "@telorun/sdk";
 import { evalPathAsFieldPath, evalPathOfScope } from "./eval-paths.js";
+import { isFrozenSchema } from "./frozen-kind-schema.js";
 import { isTaggedSentinel } from "@telorun/templating";
 import { isRefSlot, readRefSlot } from "./ref-slot.js";
 import { setOwnProperty } from "./own-property.js";
@@ -859,11 +860,21 @@ export interface ValueSchemaMap {
   readonly pattern?: string;
 }
 
-/** Every `x-telo-value-schema-from` slot a kind's schema declares. */
-export function valueSchemaSlots(
+const frozenValueSchemaSlots = new WeakMap<object, readonly ValueSchemaSlot[]>();
+
+/** Every `x-telo-value-schema-from` slot a kind's schema declares; a frozen
+ *  schema's are read once. */
+export function valueSchemaSlots(schema: Record<string, any>): readonly ValueSchemaSlot[] {
+  if (!isFrozenSchema(schema)) return valueSchemaSlotsIn(schema, "$", []);
+  let known = frozenValueSchemaSlots.get(schema);
+  if (!known) frozenValueSchemaSlots.set(schema, (known = valueSchemaSlotsIn(schema, "$", [])));
+  return known;
+}
+
+function valueSchemaSlotsIn(
   schema: Record<string, any>,
-  path = "$",
-  maps: ReadonlyArray<ValueSchemaMap> = [],
+  path: string,
+  maps: ReadonlyArray<ValueSchemaMap>,
 ): ValueSchemaSlot[] {
   if (!schema || typeof schema !== "object") return [];
   const out: ValueSchemaSlot[] = [];
@@ -873,23 +884,23 @@ export function valueSchemaSlots(
   }
   if (schema.properties) {
     for (const [key, value] of Object.entries(schema.properties as Record<string, any>)) {
-      out.push(...valueSchemaSlots(value, appendConcreteKey(path, key), maps));
+      out.push(...valueSchemaSlotsIn(value, appendConcreteKey(path, key), maps));
     }
   }
   if (schema.additionalProperties && typeof schema.additionalProperties === "object") {
-    out.push(...valueSchemaSlots(schema.additionalProperties, `${path}.*`, [...maps, { node: schema }]));
+    out.push(...valueSchemaSlotsIn(schema.additionalProperties, `${path}.*`, [...maps, { node: schema }]));
   }
   for (const [pattern, value] of Object.entries((schema.patternProperties ?? {}) as Record<string, unknown>)) {
     if (value && typeof value === "object") {
-      out.push(...valueSchemaSlots(value as Record<string, any>, `${path}.*`, [...maps, { node: schema, pattern }]));
+      out.push(...valueSchemaSlotsIn(value as Record<string, any>, `${path}.*`, [...maps, { node: schema, pattern }]));
     }
   }
   if (schema.items && typeof schema.items === "object") {
-    out.push(...valueSchemaSlots(schema.items, `${path}[*]`, maps));
+    out.push(...valueSchemaSlotsIn(schema.items, `${path}[*]`, maps));
   }
   for (const key of ["oneOf", "anyOf", "allOf"] as const) {
     if (Array.isArray(schema[key])) {
-      for (const sub of schema[key]) out.push(...valueSchemaSlots(sub, path, maps));
+      for (const sub of schema[key]) out.push(...valueSchemaSlotsIn(sub, path, maps));
     }
   }
   return out;
@@ -961,6 +972,26 @@ export function resolveScopeValues(
     if (frontier.length === 0) break;
   }
   return frontier;
+}
+
+/** Whether a value {@link resolveScopeValues} expands `scope` to lies at or
+ *  above the place `leaf` of `manifest`, found on the way to it alone. */
+export function scopeHolds(
+  manifest: Record<string, any>,
+  scope: string,
+  leaf: readonly (string | number)[],
+): boolean {
+  const tokens = scopeTokens(scope);
+  if (!tokens || tokens.length === 0 || tokens.length > leaf.length) return false;
+  let node: unknown = manifest;
+  return tokens.every((token, depth) => {
+    if (!node || typeof node !== "object") return false;
+    const key = leaf[depth]!;
+    const isList = Array.isArray(node);
+    if (typeof token !== "object" ? isList || String(token) !== String(key) : isList !== (token.wildcard === "[]")) return false;
+    node = (node as Record<string | number, unknown>)[key];
+    return node !== undefined;
+  });
 }
 
 /** The segments of a concrete path (`a.b[2].c` → `a`, `b`, `2`, `c`), or none

@@ -279,6 +279,9 @@ importers:
         specifier: ^17.7.2
         version: 17.7.3
     devDependencies:
+      '@telorun/cel':
+        specifier: workspace:*
+        version: link:../../cel/nodejs
       '@telorun/debug-ui':
         specifier: workspace:*
         version: link:../../packages/debug-ui
@@ -294,9 +297,6 @@ importers:
       '@types/yargs':
         specifier: ^17.0.33
         version: 17.0.35
-      esbuild:
-        specifier: ^0.25.12
-        version: 0.25.12
       nock:
         specifier: ^14.0.15
         version: 14.0.17
@@ -306,6 +306,10 @@ importers:
       vitest:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@20.19.43)(happy-dom@21.0.4)(jsdom@25.0.1)(lightningcss@1.33.0)(terser@5.51.4)
+    optionalDependencies:
+      esbuild:
+        specifier: ^0.25.12
+        version: 0.25.12
 
   examples/local-modules/pow-ts/nodejs:
     devDependencies:

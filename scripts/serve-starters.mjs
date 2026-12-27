@@ -76,7 +76,7 @@ export function buildPublishedStarters({ root, sourceDir = SOURCE_DIR, copyDir =
 
 /** Whether the rewrite can run: `TELO_CLI` is set or the Node CLI is built. */
 export function rewriteAvailable({ root = ROOT, env = process.env } = {}) {
-  return Boolean(env.TELO_CLI) || existsSync(join(root, "cli/nodejs/dist/cli.js"));
+  return Boolean(env.TELO_CLI) || existsSync(join(root, "cli/nodejs/dist/telo.cjs"));
 }
 
 /** How to start: "as-given" (`--dir` or `STARTERS_DIR`: serve that directory), "checkout" (no

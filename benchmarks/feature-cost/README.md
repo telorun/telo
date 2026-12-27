@@ -6,7 +6,9 @@ How the cost of Telo's own features grows with their size. `run.mjs` writes plai
 $ TELO_COMMAND=telo node benchmarks/feature-cost/run.mjs --features choiceDimensions --sizes 1,2 --rounds 1
 ```
 
-Standard output (and `--out`, default `generated/feature-cost.jsonl`, overwritten) holds one line per feature: `{ commit, teloVersion, host, feature, sizes: [{ n, runColdMs, runWarmMs, startupMs, checkColdMs, checkWarmMs }], firstFailure? }`, each timing `{ median, min, max, cv }`. A feature stops at the first size whose comparison fails with `ERR_BENCHMARK_BOOT_FAILED` or `ERR_BENCHMARK_STARTUP_SPAN_MISSING`, and that size, code and message are its `firstFailure`; the sweep carries on with the next feature. Any other failure (no `taskset`, a crashed run) ends the sweep with a non-zero exit, since it says nothing about the feature.
+Standard output (and `--out`, default `generated/feature-cost.jsonl`, overwritten) holds one line per feature: `{ commit, measuredAt, teloVersion, host, feature, sizes: [{ n, runColdMs, runWarmMs, startupMs, checkColdMs, checkWarmMs }], firstFailure? }`, each timing `{ median, min, max, cv }`. A feature stops at the first size whose comparison fails with `ERR_BENCHMARK_BOOT_FAILED` or `ERR_BENCHMARK_STARTUP_SPAN_MISSING`, and that size, code and message are its `firstFailure`; the sweep carries on with the next feature. Any other failure (no `taskset`, a crashed run) ends the sweep with a non-zero exit, since it says nothing about the feature.
+
+`measuredAt` is the ISO 8601 UTC instant in `$MEASURED_AT`, or, when that is unset, the instant the sweep started. Give one value to every record of one run: the [regression alerts](../history/README.md#regression-alerts) date a run by it.
 
 ## Options
 
@@ -25,7 +27,7 @@ Standard output (and `--out`, default `generated/feature-cost.jsonl`, overwritte
 
 ## Features and sizes
 
-Sizes per class: **count** 1, 10, 100, 1000; **depth** 1, 4, 16, 64, 256; **dimension** 1, 2, 4, 8, 16.
+Sizes per class: **count** 1, 10, 100, 1000; **depth** 1, 4, 16, 64, 256; **nesting** 1, 4, 16, 24 (nested manifests stay under the 100-level schema nesting limit); **dimension** 1, 2, 4, 8, 16.
 
 | Feature | Class | N is |
 | --- | --- | --- |
@@ -33,7 +35,7 @@ Sizes per class: **count** 1, 10, 100, 1000; **depth** 1, 4, 16, 64, 256; **dime
 | `choiceCount` | count | `!if` / `!switch` documents reading the same two inputs |
 | `choiceDimensions` | dimension | `!if` / `!switch` documents each reading an input of its own (2^N configurations) |
 | `forEachIterations` | count | elements a templated kind's `!for-each` turns into resources and targets |
-| `forEachNesting` | depth | nesting depth of `!for-each` over one element per level |
+| `forEachNesting` | nesting | nesting depth of `!for-each` over one element per level |
 | `templateConsumers` | count | resources of one templated kind |
 | `extendsDepth` | depth | length of an `extends` chain |
 | `importDepth` | depth | libraries importing one another in a chain |
@@ -41,7 +43,7 @@ Sizes per class: **count** 1, 10, 100, 1000; **depth** 1, 4, 16, 64, 256; **dime
 | `celCount` | count | `!cel` expressions in one value |
 | `celSize` | count | elements of one list literal in an expression |
 | `stepCount` | count | steps of a sequence |
-| `tryNesting` | depth | nested `try` steps |
+| `tryNesting` | nesting | nested `try` steps |
 | `scopeMembers` | count | resources in a sequence's `with:` |
 | `contractSchemaSize` | count | properties of an `inputType` |
 | `moduleFunctionCalls` | count | calls of a module function in one expression |

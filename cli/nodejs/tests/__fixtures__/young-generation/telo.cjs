@@ -1,7 +1,7 @@
 // Stands in for the CLI behind the bin: reports what the process it runs in looks like.
-import { getHeapStatistics } from "node:v8";
+const { getHeapStatistics } = require("node:v8");
 
-export async function main(args) {
+exports.main = async function main(args) {
   const stdin = process.stdin.isTTY ? "" : await new Promise((resolve) => {
     let text = "";
     process.stdin.setEncoding("utf8").on("data", (chunk) => (text += chunk)).on("end", () => resolve(text));
@@ -14,4 +14,4 @@ export async function main(args) {
   }
   process.stdout.write(JSON.stringify({ args, execArgv: process.execArgv, heapLimit: getHeapStatistics().heap_size_limit, stdin }));
   process.exitCode = 3;
-}
+};

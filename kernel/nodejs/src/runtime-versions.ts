@@ -99,7 +99,7 @@ export interface CacheKeyPackage {
  * Every package whose version a kernel cache key reads — the analysis stamp, the
  * parsed-YAML cache and the compiled validators. The one list: a reader asks for a
  * version through {@link readCacheKeyVersion}, and a build that bakes the versions
- * (the single-file executable) bakes exactly these, so a key read at runtime is
+ * (the CLI's bundle, the single-file executable) bakes exactly these, so a key read at runtime is
  * never one the build left unknown. The kernel's own version is read by position
  * ({@link readKernelVersion}).
  */
@@ -138,17 +138,18 @@ export function readKernelVersion(): string | undefined {
 
 /**
  * A digest of the code of every Telo package this kernel runs from a source
- * checkout, or `undefined` when it runs from an install or a baked build.
+ * checkout, or `undefined` when it runs from an install or a published build.
  *
  * A checkout's package versions stay fixed while its code changes, so a key of
  * versions alone serves a verdict that the edited code would no longer give. In a
  * checkout the key also covers the kernel and every `@telorun/*` package it
  * reaches through a link rather than an install: each one's `package.json`,
- * `src/` and `dist/`, by path, size and modification time.
+ * `src/` and `dist/`, by path, size and modification time. A bundle built from a
+ * checkout bakes the digest of its own text as `checkout`; a published one bakes none.
  */
 let checkoutFingerprint: { value: string | undefined } | undefined;
 export function readCheckoutFingerprint(): string | undefined {
-  if (Object.keys(baked).length > 0) return undefined;
+  if (Object.keys(baked).length > 0) return baked["checkout"];
   checkoutFingerprint ??= {
     value: checkoutFingerprintOf(realpathSync(fileURLToPath(new URL("..", import.meta.url)))),
   };

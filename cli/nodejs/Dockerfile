@@ -62,6 +62,7 @@ RUN set -eu; \
       node scripts/check-pack-identity.mjs analyzer; \
       node scripts/check-pack-identity.mjs kernel; \
       node analyzer/nodejs/scripts/check-builtin-vocabulary.mjs; \
+      node cli/nodejs/scripts/build-bundle.mjs --published; \
     elif [ "$TELO_PUBLISHED" != "false" ]; then \
       echo "TELO_PUBLISHED must be true or false" >&2; exit 1; \
     fi

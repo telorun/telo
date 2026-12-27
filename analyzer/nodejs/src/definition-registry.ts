@@ -20,6 +20,7 @@ import {
   type VaryingShapeClasses,
 } from "./definition-reference-reach.js";
 import { DefinitionSchemaStore, type StandInCompile } from "./definition-schema-store.js";
+import type { SharedValidators } from "./shared-validators.js";
 import { WrittenModules } from "./written-schema-id.js";
 
 export { observeVaryingShapeCopyReads, reportVaryingShapeCopyRead };
@@ -41,10 +42,13 @@ export type DefinitionLookup = Omit<
 export class DefinitionRegistry {
   private readonly kindMap = new DefinitionKindMap();
   private readonly ancestry = new DefinitionAncestry(this.kindMap);
-  private readonly schemas = new DefinitionSchemaStore(this.kindMap, this.ancestry, (change) => this.reach.shapesChanged(change));
-  private readonly reach = new DefinitionReferenceReach(this.kindMap, this.ancestry, this.schemas);
+  private readonly schemas: DefinitionSchemaStore;
+  private readonly reach: DefinitionReferenceReach;
 
-  constructor() {
+  /** `validators` are shared with the other registries given them. */
+  constructor(validators?: SharedValidators) {
+    this.schemas = new DefinitionSchemaStore(this.kindMap, this.ancestry, (change) => this.reach.shapesChanged(change), validators);
+    this.reach = new DefinitionReferenceReach(this.kindMap, this.ancestry, this.schemas);
     // The built-ins are this package's own constants, meta-validated once by
     // their test rather than on every registry, where validating them was a
     // third of a registry's cost.
@@ -320,6 +324,14 @@ export class DefinitionRegistry {
     configured?: NamedShapeLookup,
   ): ReachSite[] {
     return this.reach.referenceSites(resource, aliases, aliasesByModule, data, configured);
+  }
+
+  shownReferenceSites(
+    resource: ResourceManifest,
+    aliases?: KindResolver,
+    aliasesByModule?: ReadonlyMap<string, KindResolver>,
+  ): ReachSite[] {
+    return this.reach.shownReferenceSites(resource, aliases, aliasesByModule);
   }
 
   conditionedReferenceSites<C>(

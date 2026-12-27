@@ -1360,7 +1360,7 @@ jobs:
           scope: ${{ github.job }}
 
       # Only what the integration tests read: every package with a `test:integration`, what it
-      # depends on, and the host CLI (`cli/nodejs/bin/telo.mjs`, which imports `dist/`) the
+      # depends on, and the host CLI (`cli/nodejs/bin/telo.mjs`, which loads `dist/telo.cjs`) the
       # kernel's test runs; the container runners build their own copy inside the image.
       - name: Build for Node.js
         shell: bash

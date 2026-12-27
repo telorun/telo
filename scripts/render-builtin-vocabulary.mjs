@@ -38,7 +38,7 @@
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { teloGeneration } from "./version-line.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -59,30 +59,25 @@ const LICENSE_SRC = join(ROOT, "sdk", "LICENSE");
 // The signature data the CEL engine registers its function catalog from.
 const CATALOG_SRC = join(ROOT, "cel", "nodejs", "src", "signatures", "function-catalog.json");
 
-// A checkout holding no analyzer (an image's build context) has no archive to render.
-if (!existsSync(join(ROOT, "analyzer", "nodejs", "package.json"))) {
-  console.log("render-builtin-vocabulary: this checkout holds no analyzer/nodejs; nothing to render.");
-  process.exit(0);
-}
-
 const CATALOG_MARKER = "$catalog";
 
 function fail(message) {
-  console.error(`render-builtin-vocabulary: ${message}`);
-  process.exit(1);
+  throw new Error(message);
 }
 
 // A missing source directory is a packaging mistake: a build shipping no
 // built-ins would register no `Telo.*` kind at all.
-for (const path of [SRC, FRAGMENT_SRC, ...Object.values(SECTION_SRC), LICENSE_SRC, CATALOG_SRC]) {
-  if (!existsSync(path)) {
-    fail(
-      `'${path}' does not exist. The built-in vocabulary is data that ships beside the ` +
-        `language halves — if this is a container or package build, its file allowlist ` +
-        `has to include 'sdk/builtins', 'sdk/value-types', 'sdk/zone-attributes', ` +
-        `'sdk/formats', 'sdk/error-codes', 'sdk/translations', 'sdk/LICENSE' and ` +
-        `'cel/nodejs/src/signatures'.`,
-    );
+function assertSources() {
+  for (const path of [SRC, FRAGMENT_SRC, ...Object.values(SECTION_SRC), LICENSE_SRC, CATALOG_SRC]) {
+    if (!existsSync(path)) {
+      fail(
+        `'${path}' does not exist. The built-in vocabulary is data that ships beside the ` +
+          `language halves — if this is a container or package build, its file allowlist ` +
+          `has to include 'sdk/builtins', 'sdk/value-types', 'sdk/zone-attributes', ` +
+          `'sdk/formats', 'sdk/error-codes', 'sdk/translations', 'sdk/LICENSE' and ` +
+          `'cel/nodejs/src/signatures'.`,
+      );
+    }
   }
 }
 
@@ -100,60 +95,64 @@ function readEntries(dir) {
     });
 }
 
-const documents = readEntries(SRC);
-const fragments = readEntries(FRAGMENT_SRC);
+/** The built-in documents and fragments, held to the rules a document and a role state. */
+function readDocuments() {
+  const documents = readEntries(SRC);
+  const fragments = readEntries(FRAGMENT_SRC);
 
-for (const { file, data } of documents) {
-  const name = data?.metadata?.name;
-  if (`${name}.json` !== file) {
-    fail(`sdk/builtins/${file}: an entry is named by its metadata.name ('${name}.json').`);
-  }
-}
-
-// The roster: built-in abstracts carrying `declarable`. Read from the entries
-// alone, never from anything a module declares. A role states its entry point.
-const roster = documents
-  .map(({ data }) => data)
-  .filter((data) => data.kind === "Telo.Abstract" && Object.hasOwn(data, "declarable"));
-const ENTRY_POINTS = ["invoke", "run", "start", "provide", "call", "write", "mount", "none"];
-// When a resource of a role reports observed state: every role states it.
-const OBSERVED_STATES = ["dispatch", "init", "none"];
-// The keys of a template body that name what dispatching a kind enters.
-const DISPATCH_KEYS = ["invoke", "run", "targets", "provide", "mount"];
-const ROSTER_NAMES = new Set(roster.map((data) => `Telo.${data.metadata.name}`));
-for (const data of roster) {
-  const where = `sdk/builtins/${data.metadata.name}.json`;
-  if (Object.hasOwn(data, "dispatchTargets")) {
-    const targets = data.dispatchTargets;
-    if (!Object.hasOwn(data, "entryPoint")) fail(`${where}: 'dispatchTargets' is stated only by a role, one stating 'entryPoint'.`);
-    if (!targets || typeof targets !== "object" || Array.isArray(targets)) {
-      fail(`${where}: 'dispatchTargets' maps template body keys to roster kinds; found ${JSON.stringify(targets)}.`);
+  for (const { file, data } of documents) {
+    const name = data?.metadata?.name;
+    if (`${name}.json` !== file) {
+      fail(`sdk/builtins/${file}: an entry is named by its metadata.name ('${name}.json').`);
     }
-    for (const [key, kinds] of Object.entries(targets)) {
-      if (!DISPATCH_KEYS.includes(key)) fail(`${where}: a 'dispatchTargets' key is one of ${DISPATCH_KEYS.join(", ")}; found '${key}'.`);
-      if (
-        !Array.isArray(kinds) ||
-        kinds.length === 0 ||
-        !kinds.every((kind) => ROSTER_NAMES.has(kind)) ||
-        new Set(kinds).size !== kinds.length
-      ) {
-        fail(`${where}: 'dispatchTargets.${key}' is a non-empty list of distinct roster entries; found ${JSON.stringify(kinds)}.`);
+  }
+
+  // The roster: built-in abstracts carrying `declarable`. Read from the entries
+  // alone, never from anything a module declares. A role states its entry point.
+  const roster = documents
+    .map(({ data }) => data)
+    .filter((data) => data.kind === "Telo.Abstract" && Object.hasOwn(data, "declarable"));
+  const ENTRY_POINTS = ["invoke", "run", "start", "provide", "call", "write", "mount", "none"];
+  // When a resource of a role reports observed state: every role states it.
+  const OBSERVED_STATES = ["dispatch", "init", "none"];
+  // The keys of a template body that name what dispatching a kind enters.
+  const DISPATCH_KEYS = ["invoke", "run", "targets", "provide", "mount"];
+  const ROSTER_NAMES = new Set(roster.map((data) => `Telo.${data.metadata.name}`));
+  for (const data of roster) {
+    const where = `sdk/builtins/${data.metadata.name}.json`;
+    if (Object.hasOwn(data, "dispatchTargets")) {
+      const targets = data.dispatchTargets;
+      if (!Object.hasOwn(data, "entryPoint")) fail(`${where}: 'dispatchTargets' is stated only by a role, one stating 'entryPoint'.`);
+      if (!targets || typeof targets !== "object" || Array.isArray(targets)) {
+        fail(`${where}: 'dispatchTargets' maps template body keys to roster kinds; found ${JSON.stringify(targets)}.`);
+      }
+      for (const [key, kinds] of Object.entries(targets)) {
+        if (!DISPATCH_KEYS.includes(key)) fail(`${where}: a 'dispatchTargets' key is one of ${DISPATCH_KEYS.join(", ")}; found '${key}'.`);
+        if (
+          !Array.isArray(kinds) ||
+          kinds.length === 0 ||
+          !kinds.every((kind) => ROSTER_NAMES.has(kind)) ||
+          new Set(kinds).size !== kinds.length
+        ) {
+          fail(`${where}: 'dispatchTargets.${key}' is a non-empty list of distinct roster entries; found ${JSON.stringify(kinds)}.`);
+        }
       }
     }
+    if (!Object.hasOwn(data, "entryPoint")) continue;
+    if (!ENTRY_POINTS.includes(data.entryPoint)) {
+      fail(`${where}: 'entryPoint' is one of ${ENTRY_POINTS.join(", ")}; found ${JSON.stringify(data.entryPoint)}.`);
+    }
+    if (!OBSERVED_STATES.includes(data.observedState)) {
+      fail(
+        `${where}: a role states 'observedState', one of ${OBSERVED_STATES.join(", ")}; found ` +
+          `${JSON.stringify(data.observedState)}.`,
+      );
+    }
+    if (typeof data.acquiresAtInit !== "boolean") {
+      fail(`${where}: a role states 'acquiresAtInit', true or false; found ${JSON.stringify(data.acquiresAtInit)}.`);
+    }
   }
-  if (!Object.hasOwn(data, "entryPoint")) continue;
-  if (!ENTRY_POINTS.includes(data.entryPoint)) {
-    fail(`${where}: 'entryPoint' is one of ${ENTRY_POINTS.join(", ")}; found ${JSON.stringify(data.entryPoint)}.`);
-  }
-  if (!OBSERVED_STATES.includes(data.observedState)) {
-    fail(
-      `${where}: a role states 'observedState', one of ${OBSERVED_STATES.join(", ")}; found ` +
-        `${JSON.stringify(data.observedState)}.`,
-    );
-  }
-  if (typeof data.acquiresAtInit !== "boolean") {
-    fail(`${where}: a role states 'acquiresAtInit', true or false; found ${JSON.stringify(data.acquiresAtInit)}.`);
-  }
+  return { documents, fragments };
 }
 
 /** One schema property per library of the function catalog, admitting each version that
@@ -186,33 +185,29 @@ function derive(node, where) {
   );
 }
 
-// The directory is never removed: a build renders it (the analyzer's `build`) while
-// the kernel compiles against the analyzer's source, so a reader must always find it.
-mkdirSync(DEST, { recursive: true });
-
 // The derived data is written as literals rather than imported as JSON modules:
 // a loader's JSON interop is not one behaviour — under jiti's `interopDefault`
 // (how Docusaurus loads its config) an entry with a top-level `default` key, as
 // `RetryAttempts` has, comes back holding itself under `default`.
 const literal = (data) => JSON.stringify(data, null, 2).replace(/\n/g, "\n  ");
-const documentTuples = documents
-  .map(({ file, data }) => `  ["${file}", ${literal(derive(data, file))}],`)
-  .join("\n");
-const translations = readSection("translations", SECTION_SRC.translations, "lang");
-const translationTuples = Object.keys(translations)
-  .sort()
-  .map((lang) => `  ["${lang}", ${literal(translations[lang])}],`)
-  .join("\n");
-const fragmentTuples = fragments
-  .map(
-    ({ file, data }) =>
-      `  ["${file.slice(0, -".json".length)}", ${literal(derive(data, `fragments/${file}`))}],`,
-  )
-  .join("\n");
 
-writeIfChanged(
-  join(DEST, "index.ts"),
-  `// GENERATED by scripts/render-builtin-vocabulary.mjs — do not edit, and do not commit.
+/** The source of `builtin-entries/index.ts`. */
+function entriesModule(documents, fragments, translations) {
+  const documentTuples = documents
+    .map(({ file, data }) => `  ["${file}", ${literal(derive(data, file))}],`)
+    .join("\n");
+  const translationTuples = Object.keys(translations)
+    .sort()
+    .map((lang) => `  ["${lang}", ${literal(translations[lang])}],`)
+    .join("\n");
+  const fragmentTuples = fragments
+    .map(
+      ({ file, data }) =>
+        `  ["${file.slice(0, -".json".length)}", ${literal(derive(data, `fragments/${file}`))}],`,
+    )
+    .join("\n");
+
+  return `// GENERATED by scripts/render-builtin-vocabulary.mjs — do not edit, and do not commit.
 // Source: sdk/builtins/*.json and sdk/builtins/fragments/*.json (lexically ordered),
 // with every \`$catalog\` marker derived.
 
@@ -231,9 +226,8 @@ ${fragmentTuples}
 export const BUILTIN_TRANSLATION_FILES: ReadonlyArray<readonly [lang: string, data: unknown]> = [
 ${translationTuples}
 ];
-`,
-  "utf8",
-);
+`;
+}
 
 // ---------------------------------------------------------------------------
 // The archive
@@ -346,54 +340,25 @@ function sortedByKey(map) {
   return Object.fromEntries(Object.keys(map).sort().map((key) => [key, map[key]]));
 }
 
-const browserEntries = readSection("browserEntries", SECTION_SRC.browserEntries, "specifier");
-for (const [specifier, entry] of Object.entries(browserEntries)) {
-  const where = `sdk/builtins/browser-entries: '${specifier}'`;
-  if (!/^[a-z]+-[0-9]+$/.test(entry.abi ?? "")) fail(`${where} declares no \`abi\` of the form <family>-<version>.`);
-  const names = entry.exports;
-  if (!Array.isArray(names) || names.length === 0 || names.some((n) => typeof n !== "string" || n === "")) {
-    fail(`${where} declares no non-empty \`exports\` list of names.`);
+function readBrowserEntries() {
+  const browserEntries = readSection("browserEntries", SECTION_SRC.browserEntries, "specifier");
+  for (const [specifier, entry] of Object.entries(browserEntries)) {
+    const where = `sdk/builtins/browser-entries: '${specifier}'`;
+    if (!/^[a-z]+-[0-9]+$/.test(entry.abi ?? "")) fail(`${where} declares no \`abi\` of the form <family>-<version>.`);
+    const names = entry.exports;
+    if (!Array.isArray(names) || names.length === 0 || names.some((n) => typeof n !== "string" || n === "")) {
+      fail(`${where} declares no non-empty \`exports\` list of names.`);
+    }
+    if ([...names].sort().join("\n") !== names.join("\n") || new Set(names).size !== names.length) {
+      fail(`${where}: \`exports\` is sorted and holds no name twice.`);
+    }
+    if (Object.keys(entry).some((key) => !["specifier", "abi", "exports"].includes(key))) {
+      fail(`${where} declares a key other than specifier, abi and exports.`);
+    }
   }
-  if ([...names].sort().join("\n") !== names.join("\n") || new Set(names).size !== names.length) {
-    fail(`${where}: \`exports\` is sorted and holds no name twice.`);
-  }
-  if (Object.keys(entry).some((key) => !["specifier", "abi", "exports"].includes(key))) {
-    fail(`${where} declares a key other than specifier, abi and exports.`);
-  }
+  return browserEntries;
 }
 
-const derivedFragments = Object.fromEntries(
-  fragments.map(({ file, data }) => [file.slice(0, -".json".length), derive(data, `fragments/${file}`)]),
-);
-const sections = {
-  $defs: sortedByKey(derivedFragments),
-  valueTypes: sortedByKey(readSection("valueTypes", SECTION_SRC.valueTypes)),
-  zoneAttributes: sortedByKey(readSection("zoneAttributes", SECTION_SRC.zoneAttributes)),
-  formats: sortedByKey(readSection("formats", SECTION_SRC.formats)),
-  errorCodes: sortedByKey(readSection("errorCodes", SECTION_SRC.errorCodes, "code")),
-  translations: sortedByKey(translations),
-  browserEntries: sortedByKey(browserEntries),
-};
-
-let version;
-try {
-  version = teloGeneration({ published: process.argv.includes("--published") }).identity;
-} catch (error) {
-  fail(error instanceof Error ? error.message : String(error));
-}
-
-/** Every selectable entry, in archive order: the names that select it and the
- *  exact text `telo builtins` prints for it. */
-const selectable = [];
-
-const rootLines = mappingLines(
-  {
-    kind: "Telo.Builtins",
-    metadata: { name: "Telo", version, description: ROOT_DESCRIPTION, license: "MIT" },
-  },
-  0,
-  "root",
-);
 const SECTION_CLASS = {
   $defs: "fragment",
   valueTypes: "value type",
@@ -403,54 +368,121 @@ const SECTION_CLASS = {
   translations: "translation",
   browserEntries: "browser entry",
 };
-for (const [section, entries] of Object.entries(sections)) {
-  const head = `${scalarText(section, "root")}:`;
-  if (Object.keys(entries).length === 0) {
-    rootLines.push(`${head} {}`);
-    continue;
-  }
-  rootLines.push(head);
-  for (const [name, value] of Object.entries(entries)) {
-    if (!nonEmpty(value) || !isMap(value)) {
-      fail(`${section}.${name}: an entry is a non-empty map, so its block is its indentation.`);
+
+/** The archive of `version`, and every selectable entry in archive order: the names that
+ *  select it and the exact text `telo builtins` prints for it. */
+function renderArchive({ documents, fragments, translations, version }) {
+  const derivedFragments = Object.fromEntries(
+    fragments.map(({ file, data }) => [file.slice(0, -".json".length), derive(data, `fragments/${file}`)]),
+  );
+  const sections = {
+    $defs: sortedByKey(derivedFragments),
+    valueTypes: sortedByKey(readSection("valueTypes", SECTION_SRC.valueTypes)),
+    zoneAttributes: sortedByKey(readSection("zoneAttributes", SECTION_SRC.zoneAttributes)),
+    formats: sortedByKey(readSection("formats", SECTION_SRC.formats)),
+    errorCodes: sortedByKey(readSection("errorCodes", SECTION_SRC.errorCodes, "code")),
+    translations: sortedByKey(translations),
+    browserEntries: sortedByKey(readBrowserEntries()),
+  };
+
+  const selectable = [];
+  const rootLines = mappingLines(
+    {
+      kind: "Telo.Builtins",
+      metadata: { name: "Telo", version, description: ROOT_DESCRIPTION, license: "MIT" },
+    },
+    0,
+    "root",
+  );
+  for (const [section, entries] of Object.entries(sections)) {
+    const head = `${scalarText(section, "root")}:`;
+    if (Object.keys(entries).length === 0) {
+      rootLines.push(`${head} {}`);
+      continue;
     }
-    const block = mappingLines({ [name]: value }, 2, section);
-    rootLines.push(...block);
-    selectable.push({ class: SECTION_CLASS[section], names: [name], text: text([head, ...block]) });
+    rootLines.push(head);
+    for (const [name, value] of Object.entries(entries)) {
+      if (!nonEmpty(value) || !isMap(value)) {
+        fail(`${section}.${name}: an entry is a non-empty map, so its block is its indentation.`);
+      }
+      const block = mappingLines({ [name]: value }, 2, section);
+      rootLines.push(...block);
+      selectable.push({ class: SECTION_CLASS[section], names: [name], text: text([head, ...block]) });
+    }
   }
-}
 
-const documentTexts = [text(rootLines)];
-for (const { file, data } of documents) {
-  const derived = derive(data, file);
-  const keys = Object.keys(derived);
-  if (keys[0] !== "kind" || keys[1] !== "metadata" || Object.keys(derived.metadata)[0] !== "name") {
-    fail(
-      `sdk/builtins/${file}: a document starts with 'kind', then 'metadata' with 'name' first — ` +
-        `that prefix is how a reader of the archive finds a document's identity.`,
-    );
-  }
-  const documentText = text(mappingLines(derived, 0, file));
-  documentTexts.push(documentText);
-  const name = derived.metadata.name;
-  selectable.push({ class: "kind", names: [name, `Telo.${name}`], text: documentText });
-}
-const archive = documentTexts.join("---\n");
-
-// One name selects one entry: a name two entries answer to would make what
-// `telo builtins <name>` prints depend on lookup order.
-const owners = new Map();
-for (const entry of selectable) {
-  for (const name of entry.names) {
-    const other = owners.get(name);
-    if (other) {
+  const documentTexts = [text(rootLines)];
+  for (const { file, data } of documents) {
+    const derived = derive(data, file);
+    const keys = Object.keys(derived);
+    if (keys[0] !== "kind" || keys[1] !== "metadata" || Object.keys(derived.metadata)[0] !== "name") {
       fail(
-        `the name '${name}' selects both the ${other.class} '${other.names[0]}' and the ` +
-          `${entry.class} '${entry.names[0]}'. Rename one: every name of the vocabulary selects one entry.`,
+        `sdk/builtins/${file}: a document starts with 'kind', then 'metadata' with 'name' first — ` +
+          `that prefix is how a reader of the archive finds a document's identity.`,
       );
     }
-    owners.set(name, entry);
+    const documentText = text(mappingLines(derived, 0, file));
+    documentTexts.push(documentText);
+    const name = derived.metadata.name;
+    selectable.push({ class: "kind", names: [name, `Telo.${name}`], text: documentText });
   }
+  const archive = documentTexts.join("---\n");
+
+  // One name selects one entry: a name two entries answer to would make what
+  // `telo builtins <name>` prints depend on lookup order.
+  const owners = new Map();
+  for (const entry of selectable) {
+    for (const name of entry.names) {
+      const other = owners.get(name);
+      if (other) {
+        fail(
+          `the name '${name}' selects both the ${other.class} '${other.names[0]}' and the ` +
+            `${entry.class} '${entry.names[0]}'. Rename one: every name of the vocabulary selects one entry.`,
+        );
+      }
+      owners.set(name, entry);
+    }
+  }
+  return { archive, selectable };
+}
+
+/** The module holding the archive's bytes, which a published bundle answers with its own version's
+ *  (`publishedVersionPlugin`). */
+export const ARCHIVE_MODULE = join(ARCHIVE_DEST, "index.ts");
+
+/**
+ * Everything the script writes, rendered from this checkout's data and written
+ * nowhere: the entries module, the archive, the module exporting it and the
+ * selectable slices. Throws for data the vocabulary may not hold.
+ */
+export function renderBuiltinVocabulary({ published = false } = {}) {
+  assertSources();
+  const { documents, fragments } = readDocuments();
+  const translations = readSection("translations", SECTION_SRC.translations, "lang");
+  const version = teloGeneration({ published }).identity;
+  const { archive, selectable } = renderArchive({ documents, fragments, translations, version });
+  return {
+    version,
+    summary: `${documents.length} documents, ${fragments.length} fragments`,
+    entriesModule: entriesModule(documents, fragments, translations),
+    archive,
+    archiveModule: `// GENERATED by scripts/render-builtin-vocabulary.mjs — do not edit, and do not commit.
+
+/** The built-in vocabulary this build implements, byte for byte the
+ *  \`builtins.yaml\` beside this module: the \`Telo.Builtins\` archive of telo
+ *  ${version}. */
+export const BUILTIN_VOCABULARY_ARCHIVE: string = ${JSON.stringify(archive)};
+`,
+    slices: `${JSON.stringify(
+      {
+        $comment:
+          "GENERATED by scripts/render-builtin-vocabulary.mjs from the archive it emitted: every selectable entry, the names selecting it and the exact text `telo builtins <name>` prints. Both CLIs' slicers are tested against it.",
+        entries: selectable,
+      },
+      null,
+      2,
+    )}\n`,
+  };
 }
 
 /** Write only what changed, so a no-op run leaves every mtime alone — the Rust
@@ -463,38 +495,37 @@ function writeIfChanged(path, content) {
   renameSync(temporary, path);
 }
 
-mkdirSync(ARCHIVE_DEST, { recursive: true });
-writeIfChanged(join(ARCHIVE_DEST, "builtins.yaml"), archive);
-writeIfChanged(join(ARCHIVE_DEST, "LICENSE"), readFileSync(LICENSE_SRC));
-writeIfChanged(
-  join(ARCHIVE_DEST, "index.ts"),
-  `// GENERATED by scripts/render-builtin-vocabulary.mjs — do not edit, and do not commit.
-
-/** The built-in vocabulary this build implements, byte for byte the
- *  \`builtins.yaml\` beside this module: the \`Telo.Builtins\` archive of telo
- *  ${version}. */
-export const BUILTIN_VOCABULARY_ARCHIVE: string = ${JSON.stringify(archive)};
-`,
-);
-writeIfChanged(
-  SLICES_DEST,
-  `${JSON.stringify(
-    {
-      $comment:
-        "GENERATED by scripts/render-builtin-vocabulary.mjs from the archive it emitted: every selectable entry, the names selecting it and the exact text `telo builtins <name>` prints. Both CLIs' slicers are tested against it.",
-      entries: selectable,
-    },
-    null,
-    2,
-  )}\n`,
-);
-
-// What a former render left that this one does not write (a temporary file is another run's).
-for (const entry of readdirSync(DEST)) {
-  if (entry !== "index.ts" && !entry.endsWith(".tmp")) rmSync(join(DEST, entry), { recursive: true, force: true });
+function main() {
+  // A checkout holding no analyzer (an image's build context) has no archive to render.
+  if (!existsSync(join(ROOT, "analyzer", "nodejs", "package.json"))) {
+    console.log("render-builtin-vocabulary: this checkout holds no analyzer/nodejs; nothing to render.");
+    return;
+  }
+  const rendered = renderBuiltinVocabulary({ published: process.argv.includes("--published") });
+  // The directory is never removed: a build renders it (the analyzer's `build`) while
+  // the kernel compiles against the analyzer's source, so a reader must always find it.
+  mkdirSync(DEST, { recursive: true });
+  writeIfChanged(join(DEST, "index.ts"), rendered.entriesModule);
+  mkdirSync(ARCHIVE_DEST, { recursive: true });
+  writeIfChanged(join(ARCHIVE_DEST, "builtins.yaml"), rendered.archive);
+  writeIfChanged(join(ARCHIVE_DEST, "LICENSE"), readFileSync(LICENSE_SRC));
+  writeIfChanged(ARCHIVE_MODULE, rendered.archiveModule);
+  writeIfChanged(SLICES_DEST, rendered.slices);
+  // What a former render left that this one does not write (a temporary file is another run's).
+  for (const entry of readdirSync(DEST)) {
+    if (entry !== "index.ts" && !entry.endsWith(".tmp")) rmSync(join(DEST, entry), { recursive: true, force: true });
+  }
+  console.log(
+    `render-builtin-vocabulary: ${rendered.summary} → ` +
+      `analyzer/nodejs/src/builtin-entries/; archive ${rendered.version} → analyzer/nodejs/src/builtin-vocabulary/`,
+  );
 }
 
-console.log(
-  `render-builtin-vocabulary: ${documents.length} documents, ${fragments.length} fragments → ` +
-    `analyzer/nodejs/src/builtin-entries/; archive ${version} → analyzer/nodejs/src/builtin-vocabulary/`,
-);
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  try {
+    main();
+  } catch (error) {
+    console.error(`render-builtin-vocabulary: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  }
+}

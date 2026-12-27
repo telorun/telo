@@ -314,14 +314,31 @@ export function reachSites(
   withSchemaFrom = false,
   shapes?: ShapeResolver,
 ): ReachSite[] {
+  return withoutShallowSites(shownReachSites(schema, data, schemaFrom, withSchemaFrom, shapes));
+}
+
+/** {@link reachSites} with the sites whose value a region shows shallow kept. */
+export function shownReachSites(
+  schema: Record<string, any>,
+  data: unknown,
+  schemaFrom?: SchemaFromResolver,
+  withSchemaFrom = false,
+  shapes?: ShapeResolver,
+): ReachSite[] {
   return enumerateSites(schema, data, { stops: true, schemaFrom, withSchemaFrom, shapes });
+}
+
+/** `sites` without those holding a shallow member: one beside a region's way
+ *  holds no reference of its own. */
+export function withoutShallowSites<S extends ReachSite>(sites: S[]): S[] {
+  return sites.some((site) => isShallowMember(site.data)) ? sites.filter((site) => !isShallowMember(site.data)) : sites;
 }
 
 /** The sites through which a resource drives another — its step and reference
  *  sites, with no schema-from expansion: the reach every throws question asks
  *  over, so none can reach a slot another cannot. */
 export function drivenSites(schema: Record<string, any>, data: unknown): ReachSite[] {
-  return enumerateSites(schema, data, { stops: false });
+  return withoutShallowSites(enumerateSites(schema, data, { stops: false }));
 }
 
 interface SiteOptions {
@@ -358,6 +375,7 @@ export const compareOrder = (a: ReachOrder, b: ReachOrder): number => {
   return a.length - b.length;
 };
 
+/** Every site, one holding a shallow member included. */
 export function enumerateSites(
   schema: Record<string, any>,
   data: unknown,
@@ -623,8 +641,7 @@ export function enumerateSites(
     expanded.clear();
   }
 
-  // A shallow member beside a region's way holds no reference of its own.
-  return [...sites.values()].filter((site) => !isShallowMember(site.data)).map(({ from, holding, ...site }) => {
+  return [...sites.values()].map(({ from, holding, ...site }) => {
     if (!holding) return site;
     const { index, ...kept } = holding;
     return { ...site, holding: kept };

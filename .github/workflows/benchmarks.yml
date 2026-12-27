@@ -54,6 +54,10 @@ jobs:
           chmod +x "$RUNNER_TEMP/bin/telo"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
+      # One instant for every record of this run: the alerts date a run by it.
+      - name: Date the run
+        run: echo "MEASURED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+
       - name: Run the lead-intake comparison
         env:
           REPORT_FILE: ${{ github.workspace }}/out/comparison.json
@@ -69,12 +73,13 @@ jobs:
           COMMIT: ${{ github.sha }}
         run: node benchmarks/feature-cost/run.mjs --out out/feature-cost.jsonl
 
-      # A comparison record carries no commit; the history rows do.
+      # A comparison record carries neither the commit nor the run's instant; the history rows do.
       - name: Add the commit to the comparison record
         if: ${{ !cancelled() }}
         run: |
           if [ -s out/comparison.json ]; then
-            jq -c --arg commit "$GITHUB_SHA" '. + {commit: $commit}' out/comparison.json > out/comparison.jsonl
+            jq -c --arg commit "$GITHUB_SHA" --arg measuredAt "$MEASURED_AT" \
+              '. + {commit: $commit, measuredAt: $measuredAt}' out/comparison.json > out/comparison.jsonl
           fi
 
       - name: Upload the records
@@ -132,7 +137,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write # zizmor: ignore[excessive-permissions] appends the records to the benchmark-results branch
-      issues: write # zizmor: ignore[excessive-permissions] opens the regression issues
+      issues: write # zizmor: ignore[excessive-permissions] opens and closes the regression issues
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

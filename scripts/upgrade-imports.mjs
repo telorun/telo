@@ -71,7 +71,7 @@ function resolveCli() {
   if (bun.status === 0) return { command: "bun", prefix: [join(ROOT, "cli/nodejs/bin/telo.ts")] };
 
   const nodeBin = join(ROOT, "cli/nodejs/bin/telo.mjs");
-  if (!existsSync(join(ROOT, "cli/nodejs/dist/cli.js"))) {
+  if (!existsSync(join(ROOT, "cli/nodejs/dist/telo.cjs"))) {
     console.error(
       "bun is not on PATH and cli/nodejs/dist is not built.\n" +
         "Install bun, run `pnpm --filter @telorun/cli build`, or set TELO_CLI.",

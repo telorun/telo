@@ -10,7 +10,7 @@ import type { AliasResolver } from "./alias-resolver.js";
 import { moduleAliasScope, type KindResolver } from "./module-alias-scope.js";
 import { type ResolvedSchemaNode, type SchemaFromResolver, type ShapeResolver, type VaryingShapes } from "./reference-reach.js";
 import { declaredReach, type DeclaredReach } from "./declared-reach.js";
-import { reachPositions, reachSites, type ConditionedReachSite, type ReachPosition, type ReachSite } from "./reach-sites.js";
+import { reachPositions, shownReachSites, withoutShallowSites, type ConditionedReachSite, type ReachPosition, type ReachSite } from "./reach-sites.js";
 import { conditionedReachSites, decidedReachSites } from "./conditioned-reach-sites.js";
 import { navigateJsonPointer } from "./schema-compat.js";
 import { readSchemaFrom } from "./schema-from-sites.js";
@@ -107,7 +107,9 @@ interface CachedSites {
   reach: KindReach;
   data: unknown;
   sites: ReachSite[];
-  /** The root's member each site was reached through, as {@link rootContainer} reads it. */
+  /** `sites` and those whose value a region shows shallow. */
+  shown: ReachSite[];
+  /** The root's member each of `shown` was reached through, as {@link rootContainer} reads it. */
   containers: unknown[];
 }
 
@@ -119,6 +121,12 @@ function rootContainer(data: unknown, site: ReachSite): unknown {
 
 /** The canonical id of the named shape a non-local `$ref` names: the id itself
  *  once canonical, and the authored `telo://<authority>/<Type>` resolved in the
+
+/** `sites` as `decided` decides them for `resource`: each item kept where it holds. */
+function decidedSites(decided: DecidedReach, resource: ResourceManifest, sites: ConditionedReachSite<any>[] = []): ReachSite[] {
+  const { decide } = decided;
+  return decide ? decidedReachSites(sites, (site, condition) => decide(condition, site, resource)) : sites;
+}
 
 /** The owner-scope key when no alias table is in play. */
 const CANONICAL_SCOPE = {};
@@ -139,7 +147,7 @@ export class DefinitionReferenceReach {
   private readonly resourceSites = new WeakMap<object, Map<KindReach, CachedSites>>();
   private readonly conditionedSites = new WeakMap<
     object,
-    Map<VaryingShapeClasses<any>, { reach: KindReach; data: unknown; sites: ConditionedReachSite<any>[] }>
+    Map<VaryingShapeClasses<any>, { reach: KindReach; data: unknown; sites: ConditionedReachSite<any>[]; shown: ConditionedReachSite<any>[] }>
   >();
   private decided: DecidedReach | undefined;
 
@@ -380,32 +388,58 @@ export class DefinitionReferenceReach {
   ): ReachSite[] {
     const decided = this.decided;
     if (decided && !configured) {
-      const sites = this.conditionedReferenceSites(resource, decided.varying, aliases, aliasesByModule, data);
-      const decide = decided.decide;
-      if (!decide) return sites;
-      return decidedReachSites(sites, (site, condition) => decide(condition, site, resource));
+      return decidedSites(decided, resource, this.conditionedSitesOf(resource, decided.varying, aliases, aliasesByModule, data)?.sites);
     }
+    return this.sitesOf(resource, aliases, aliasesByModule, data, configured)?.sites ?? [];
+  }
+
+  /** {@link referenceSites} with the sites whose value a region shows shallow
+   *  kept: a slot is still where its value is read, whatever a region holds of
+   *  it. */
+  shownReferenceSites(
+    resource: ResourceManifest,
+    aliases?: KindResolver,
+    aliasesByModule?: ReadonlyMap<string, KindResolver>,
+  ): ReachSite[] {
+    const decided = this.decided;
+    if (decided) {
+      return decidedSites(decided, resource, this.conditionedSitesOf(resource, decided.varying, aliases, aliasesByModule, resource)?.shown);
+    }
+    return this.sitesOf(resource, aliases, aliasesByModule, resource)?.shown ?? [];
+  }
+
+  /** The sites of `data` in `resource`'s reach, as last enumerated while they
+   *  stand. Undefined when the kind resolves to no definition. */
+  private sitesOf(
+    resource: ResourceManifest,
+    aliases: KindResolver | undefined,
+    aliasesByModule: ReadonlyMap<string, KindResolver> | undefined,
+    data: unknown,
+    configured?: NamedShapeLookup,
+  ): CachedSites | undefined {
     const reach = this.reachOf(resource, aliases, aliasesByModule, configured);
-    if (!reach) return [];
+    if (!reach) return undefined;
     let byReach = this.resourceSites.get(resource);
     const cached = byReach?.get(reach);
     if (
       cached &&
       cached.data === data &&
-      cached.sites.every(
+      cached.shown.every(
         (site, i) =>
           site.holder === undefined ||
           ((site.holder as Record<string | number, unknown>)[site.key!] === site.data &&
             rootContainer(data, site) === cached.containers[i]),
       )
     ) {
-      return cached.sites;
+      return cached;
     }
-    const sites = reachSites(reach.schema, data, reach.schemaFrom, true, reach.shapes);
+    const shown = shownReachSites(reach.schema, data, reach.schemaFrom, true, reach.shapes);
+    const sites = withoutShallowSites(shown);
     siteEnumerationObserver?.(sites.length);
     if (!byReach) this.resourceSites.set(resource, (byReach = new Map()));
-    byReach.set(reach, { reach, data, sites, containers: sites.map((site) => rootContainer(data, site)) });
-    return sites;
+    const held: CachedSites = { reach, data, sites, shown, containers: shown.map((site) => rootContainer(data, site)) };
+    byReach.set(reach, held);
+    return held;
   }
 
   /**
@@ -423,8 +457,18 @@ export class DefinitionReferenceReach {
     aliasesByModule?: ReadonlyMap<string, KindResolver>,
     data: unknown = resource,
   ): ConditionedReachSite<C>[] {
+    return this.conditionedSitesOf(resource, varying, aliases, aliasesByModule, data)?.sites ?? [];
+  }
+
+  private conditionedSitesOf<C>(
+    resource: ResourceManifest,
+    varying: VaryingShapeClasses<C>,
+    aliases: KindResolver | undefined,
+    aliasesByModule: ReadonlyMap<string, KindResolver> | undefined,
+    data: unknown,
+  ): { sites: ConditionedReachSite<C>[]; shown: ConditionedReachSite<C>[] } | undefined {
     const reach = this.reachOf(resource, aliases, aliasesByModule);
-    if (!reach) return [];
+    if (!reach) return undefined;
     let byVarying = this.conditionedSites.get(resource);
     if (!byVarying) this.conditionedSites.set(resource, (byVarying = new Map()));
     const cached = byVarying.get(varying);
@@ -432,11 +476,11 @@ export class DefinitionReferenceReach {
       cached &&
       cached.reach === reach &&
       cached.data === data &&
-      cached.sites.every(
+      cached.shown.every(
         (site) => site.holder === undefined || (site.holder as Record<string | number, unknown>)[site.key!] === site.data,
       )
     ) {
-      return cached.sites as ConditionedReachSite<C>[];
+      return cached;
     }
     const classed: VaryingShapes<C> = {
       classesOf: (ref, document) => {
@@ -451,10 +495,12 @@ export class DefinitionReferenceReach {
       or: varying.or,
       isNever: varying.isNever,
     };
-    const sites = conditionedReachSites(reach.schema, data, classed, reach.schemaFrom, true, reach.shapes);
+    const shown = conditionedReachSites(reach.schema, data, classed, reach.schemaFrom, true, reach.shapes);
+    const sites = withoutShallowSites(shown);
     siteEnumerationObserver?.(sites.length);
-    byVarying.set(varying, { reach, data, sites });
-    return sites;
+    const held = { reach, data, sites, shown };
+    byVarying.set(varying, held);
+    return held;
   }
 
   /**

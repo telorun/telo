@@ -2,9 +2,9 @@ import { TELO_RUNTIME_VERSION } from "@telorun/kernel";
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { fileURLToPath } from "node:url";
 import { APP_CLI_ENV } from "../app-cli-switch.js";
 import { EXIT_REFUSED } from "../exit-status.js";
+import { ownPackageDirectory } from "../own-package.js";
 import { isCarrierEntry } from "../package/carrier-entry.js";
 import { runningAsBinary } from "../package/carrier.js";
 import { DEPLOY_CONTRACTS, treeRootOf, type DeployBuildDocument } from "./deploy-contract.js";
@@ -94,16 +94,13 @@ export function selfInvocation(): { command: string; args: readonly string[]; en
 }
 
 function ownBin(): string {
-  for (let dir = path.dirname(fileURLToPath(import.meta.url)); ; dir = path.dirname(dir)) {
-    const bin = path.join(dir, "bin", "telo.mjs");
-    if (fs.existsSync(path.join(dir, "package.json")) && fs.existsSync(bin)) {
-      // The entry this process started from when it is one of this package's (a checkout run from its
-      // TypeScript source has no built one), else the built entry.
-      const started = process.argv[1] ? path.resolve(process.argv[1]) : undefined;
-      return started && path.dirname(started) === path.join(dir, "bin") && fs.existsSync(started) ? started : bin;
-    }
-    if (path.dirname(dir) === dir) throw new Error("this telo cannot find its own program to run it again.");
-  }
+  const directory = ownPackageDirectory();
+  const bin = directory && path.join(directory, "bin", "telo.mjs");
+  if (!bin || !fs.existsSync(bin)) throw new Error("this telo cannot find its own program to run it again.");
+  // The entry this process started from when it is one of this package's (a checkout run from its
+  // TypeScript source has no built one), else the built entry.
+  const started = process.argv[1] ? path.resolve(process.argv[1]) : undefined;
+  return started && path.dirname(started) === path.dirname(bin) && fs.existsSync(started) ? started : bin;
 }
 
 /** What belongs to the asking CLI and to a host, never to a release building an archive. */

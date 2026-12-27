@@ -88,7 +88,7 @@ export function resolveCli() {
     const parts = process.env.TELO_CLI.split(" ").filter(Boolean);
     return { command: parts[0], prefix: parts.slice(1) };
   }
-  if (!existsSync(join(ROOT, "cli/nodejs/dist/cli.js"))) {
+  if (!existsSync(join(ROOT, "cli/nodejs/dist/telo.cjs"))) {
     throw new Error(
       "telo release imports needs the built CLI and cli/nodejs/dist is not built. " +
         "Run `pnpm -r --if-present build`, or set TELO_CLI.",

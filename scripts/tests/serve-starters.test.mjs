@@ -82,13 +82,13 @@ describe("rewriteAvailable", () => {
     const root = tree({ "cli/nodejs/dist/.keep": "" });
     assert.equal(rewriteAvailable({ root, env: {} }), false);
     assert.equal(rewriteAvailable({ root, env: { TELO_CLI: "x" } }), true);
-    writeFileSync(join(root, "cli/nodejs/dist/cli.js"), "");
+    writeFileSync(join(root, "cli/nodejs/dist/telo.cjs"), "");
     assert.equal(rewriteAvailable({ root, env: {} }), true);
   });
 });
 
 describe("startMode", () => {
-  const root = tree({ "cli/nodejs/dist/cli.js": "" });
+  const root = tree({ "cli/nodejs/dist/telo.cjs": "" });
   it("serves as given with --dir or a non-empty STARTERS_DIR, copying nothing", () => {
     assert.equal(startMode({ args: ["--dir", "."], root, env: {} }), "as-given");
     assert.equal(startMode({ args: ["--dir=."], root, env: {} }), "as-given");

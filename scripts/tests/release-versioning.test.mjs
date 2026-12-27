@@ -32,7 +32,7 @@ function git(root, ...args) {
 function generatorWorkspace(version) {
   const root = mkdtempSync(join(tmpdir(), "telo-version-line-"));
   made.push(root);
-  for (const script of ["generate-telo-version.mjs", "version-line.mjs"]) {
+  for (const script of ["generate-telo-version.mjs", "version-line.mjs", "render-builtin-vocabulary.mjs"]) {
     cpSync(join(REPO, "scripts", script), join(root, "scripts", script));
   }
   put(root, "analyzer/nodejs/package.json", JSON.stringify({ name: "@telorun/analyzer", version }));
@@ -87,7 +87,7 @@ describe("the version modules", () => {
   it("write only the packages a partial checkout holds", () => {
     const root = mkdtempSync(join(tmpdir(), "telo-version-line-partial-"));
     made.push(root);
-    for (const script of ["generate-telo-version.mjs", "version-line.mjs"]) {
+    for (const script of ["generate-telo-version.mjs", "version-line.mjs", "render-builtin-vocabulary.mjs"]) {
       cpSync(join(REPO, "scripts", script), join(root, "scripts", script));
     }
     mkdirSync(join(root, "analyzer/nodejs/src"), { recursive: true });

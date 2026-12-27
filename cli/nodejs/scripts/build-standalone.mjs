@@ -32,23 +32,14 @@
  * nothing else: its runtime is the one `scripts/build-musl-runtime.mjs` compiles,
  * which names musl's libc alone, so the executable starts on a bare musl system.
  *
- * What the bundle cannot discover at runtime is decided here:
+ * The bundle is `cli-bundle.mjs`'s, the recipe of the installed CLI's own script,
+ * from the built `dist` of the packages it inlines. Two things are this build's:
  *
- *  - **Versions are baked** (`__TELO_BAKED_VERSIONS__`). They key the analysis
- *    and validator caches, and a binary has no `package.json` to read them
- *    from. Left undetermined the kernel disables those caches rather than
- *    keying them on a placeholder, so getting this wrong is slow, never wrong —
- *    but it should not be wrong.
- *  - **`import.meta.url` is rewritten** to the executable's own path. The
- *    output is CommonJS, where it does not exist; every remaining use in the
- *    kernel is an anchor for `createRequire`, which resolves nothing inside a
- *    binary and is expected not to.
- *  - **The bundle holds no comment and is ASCII**, as every JavaScript file telo
- *    ships (`shippedJavaScript`), and the license notices of what it inlines are
- *    the embedded asset `LEGAL.txt`.
- *  - **esbuild stays out of the bundle's import graph as a package** but its
- *    JavaScript API is inlined, so a source build works with only the embedded
- *    executable unpacked beside it.
+ *  - **Everything a binary has no `package.json` to answer is baked**, beside the
+ *    cache-key versions that recipe asks for.
+ *  - **esbuild's JavaScript API is inlined**, so a source build works with only
+ *    the embedded executable unpacked beside it, and the license notices of what
+ *    the bundle inlines are the embedded asset `LEGAL.txt`.
  */
 
 import { execFileSync } from "node:child_process";
@@ -58,14 +49,13 @@ import { createRequire } from "node:module";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { BUNDLE_NOTICES_SUFFIX, joinNotices, noticesBeside } from "../../../kernel/nodejs/src/controller-loaders/bundle-notices.ts";
-import { legalCommentsOf, shippedJavaScript, shippedJavaScriptFaults } from "../../../kernel/nodejs/src/controller-loaders/shipped-javascript.ts";
+import { BUNDLE_NOTICES_SUFFIX } from "../../../kernel/nodejs/src/controller-loaders/bundle-notices.ts";
 import { readZipEntry, zipEntryNames } from "../src/package/zip.ts";
 import { elfInjectionDamage, injectSeaBlob } from "../src/standalone/elf-sea-injection.ts";
+import { bundleCli, cacheKeyVersions, CLI_DIR, REPO_ROOT } from "./cli-bundle.mjs";
 
-const require = createRequire(import.meta.url);
-const CLI_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const REPO_ROOT = path.resolve(CLI_DIR, "..", "..");
+/** The build that IS the release, which the release workflow makes. */
+const RELEASE_BUILD = process.env.TELO_RELEASE_BUILD === "1";
 
 /**
  * The Node runtime every binary carries, whatever built it — read from the CLI's
@@ -178,11 +168,8 @@ function isMuslHost() {
   }
 }
 
-/** The versions the caches are keyed by, read from the workspace being built.
- *  Every package a kernel cache key reads comes from the kernel's own list
- *  (`CACHE_KEY_PACKAGES`), resolved by the kernel's own reader, and a build that
- *  cannot resolve one refuses to finish: a binary missing one would run with that
- *  cache disabled. */
+/** The versions the caches are keyed by, and what else a binary has no `package.json`
+ *  to answer. */
 async function bakedVersions() {
   const read = (relative) =>
     JSON.parse(fs.readFileSync(path.join(REPO_ROOT, relative), "utf8")).version;
@@ -192,25 +179,10 @@ async function bakedVersions() {
   const fromKernel = createRequire(path.join(REPO_ROOT, "kernel", "nodejs", "package.json"));
   const dep = (name) =>
     JSON.parse(fs.readFileSync(fromKernel.resolve(`${name}/package.json`), "utf8")).version;
-  const { CACHE_KEY_PACKAGES, readCacheKeyVersion } = await import(
-    pathToFileURL(path.join(REPO_ROOT, "kernel", "nodejs", "dist", "runtime-versions.js")).href
-  );
-  const cacheKeys = {};
-  for (const { name, through } of CACHE_KEY_PACKAGES) {
-    const version = readCacheKeyVersion(name);
-    if (version === undefined) {
-      throw new Error(
-        `cannot determine the version of ${name}${through ? ` (through ${through})` : ""}, which a kernel cache key reads; ` +
-          "a binary built without it would run with that cache disabled",
-      );
-    }
-    cacheKeys[name] = version;
-  }
   return {
     "@telorun/cli": read("cli/nodejs/package.json"),
-    "@telorun/kernel": read("kernel/nodejs/package.json"),
     "@telorun/debug-ui": read("packages/debug-ui/package.json"),
-    ...cacheKeys,
+    ...(await cacheKeyVersions()),
     // The executable this build embeds. The binary keys its unpacked copy on
     // this, so an upgrade unpacks its own rather than driving the previous
     // version's — esbuild refuses a host/binary version mismatch, which would
@@ -223,92 +195,8 @@ async function bakedVersions() {
     // release. Set by the release workflow; absent here means a build of one's
     // own, which is allowed to be the carrier for its own platform and nothing
     // else.
-    build: process.env.TELO_RELEASE_BUILD === "1" ? "release" : "local",
+    build: RELEASE_BUILD ? "release" : "local",
   };
-}
-
-/**
- * Give a CommonJS `require('ws')` the CommonJS `ws`.
- *
- * This build resolves the `import` condition, under which `ws` answers with an
- * ESM wrapper exporting `WebSocketServer` and no `Server`. `@fastify/websocket`
- * — which carries the session byte channel — does `require('ws')` and then
- * reads `.Server` off it, so the bundled runner threw `WebSocket2.Server is not
- * a constructor` the moment a client attached, in the binary only.
- *
- * Resolved FROM THE IMPORTER rather than by walking a path of our own, so the
- * answer is whatever that consumer's own `require` would have produced and the
- * rule holds for any package that requires `ws`, at any depth, under any
- * `node_modules` layout. Dropping the `import` condition wholesale would fix
- * the class too, and break every package whose ESM entry is the one that works.
- */
-const requireCjsResolution = {
-  name: "cjs-require-resolution",
-  setup(build) {
-    build.onResolve({ filter: /^ws$/ }, (args) => {
-      if (args.kind !== "require-call") return null;
-      return { path: createRequire(args.importer).resolve("ws") };
-    });
-  },
-};
-
-/** The script and, when what it inlines carries any, its license notices: both written under `stagingDir`. */
-async function bundle(stagingDir, versions, entry, name, metafile) {
-  const esbuild = require("esbuild");
-  const outfile = path.join(stagingDir, `${name}.cjs`);
-  const result = await esbuild.build({
-    metafile: true,
-    // Metafile paths are relative to this, so a reader needs no knowledge of the caller's cwd.
-    absWorkingDir: REPO_ROOT,
-    plugins: [requireCjsResolution],
-    entryPoints: [entry],
-    outfile,
-    write: false,
-    legalComments: "external",
-    bundle: true,
-    platform: "node",
-    target: "node24",
-    format: "cjs",
-    conditions: ["import", "node"],
-    logLevel: "warning",
-    // esbuild's own `main.js` calls `require.resolve("esbuild")` from
-    // `pkgForSomeOtherPlatform`, a branch that exists only to word the error an
-    // install with the wrong platform package gets. The binary never reaches it:
-    // the host names the executable through `ESBUILD_BINARY_PATH` before the
-    // first build. Marking esbuild external, which is what the warning asks for,
-    // is the one thing this bundle must not do.
-    logOverride: { "require-resolve-not-external": "silent" },
-    define: {
-      __TELO_BAKED_VERSIONS__: JSON.stringify(versions),
-      // Rewritten rather than left to esbuild's empty substitute for CommonJS,
-      // which would silently turn every anchored resolution into one rooted at
-      // the process cwd.
-      "import.meta.url": "__teloMetaUrl",
-    },
-    banner: { js: 'var __teloMetaUrl = require("node:url").pathToFileURL(__filename).href;' },
-  });
-  if (metafile !== undefined) {
-    fs.mkdirSync(path.dirname(metafile), { recursive: true });
-    fs.writeFileSync(metafile, JSON.stringify(result.metafile));
-  }
-  const legal = `${outfile}${BUNDLE_NOTICES_SUFFIX}`;
-  const textOf = (file) => result.outputFiles.find((output) => output.path === file)?.text ?? "";
-  const built = textOf(outfile);
-  const code = shippedJavaScript(built, "commonjs");
-  const [fault] = shippedJavaScriptFaults(code, "commonjs");
-  if (fault) {
-    throw new Error(`the bundle holds a ${fault.fault} at ${fault.line}:${fault.column}, which the executable may not ship`);
-  }
-  fs.writeFileSync(outfile, code);
-  const inlined = Object.values(result.metafile.outputs).flatMap(({ inputs }) => Object.keys(inputs));
-  const notices = joinNotices([
-    textOf(legal),
-    ...legalCommentsOf(built, "commonjs"),
-    noticesBeside(inlined.map((input) => path.resolve(REPO_ROOT, input))).text,
-  ]);
-  if (notices === "") return { script: outfile };
-  fs.writeFileSync(legal, notices);
-  return { script: outfile, legal };
 }
 
 /** The fuse the Node runtime carries, flipped when a blob is injected. */
@@ -473,7 +361,16 @@ async function main() {
   if (!fs.existsSync(args.entry)) throw new Error(`entry not found: ${args.entry}`);
   process.stderr.write(`building ${args.name} (telo ${versions["@telorun/cli"]}) for ${args.target}\n`);
 
-  const { script, legal } = await bundle(stagingDir, versions, args.entry, args.name, args.metafile);
+  const { script, legal, metafile } = await bundleCli({
+    entry: args.entry,
+    outfile: path.join(stagingDir, `${args.name}.cjs`),
+    versions,
+    published: RELEASE_BUILD,
+  });
+  if (args.metafile !== undefined) {
+    fs.mkdirSync(path.dirname(args.metafile), { recursive: true });
+    fs.writeFileSync(args.metafile, JSON.stringify(metafile));
+  }
   if (args.bundleOnly) return;
   const esbuildBin = await esbuildExecutable(args.target, stagingDir);
   const entryAssets = await browserEntryAssets(stagingDir);

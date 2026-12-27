@@ -6,7 +6,8 @@
 import type { SchemaFromResolver, ShapeResolver, VaryingShapes } from "./reference-reach.js";
 import { compareOrder, enumerateSites, type ConditionedReachSite, type ReachOrder, type ReachSite } from "./reach-sites.js";
 /** {@link reachSites} with the named shapes `varying` answers read as their
- *  classes: every site any class puts there, each item with where it holds. */
+ *  classes: every site any class puts there, each item with where it holds,
+ *  one whose value a region shows shallow included. */
 export function conditionedReachSites<C>(
   schema: Record<string, any>,
   data: unknown,

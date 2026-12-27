@@ -55,13 +55,19 @@ const readings = new WeakMap<ModuleDocuments, { generation: number; reading: Lib
 
 const EMPTY: LibraryCoReferrerReading = { coReferrers: new Set(), forwarded: [] };
 
-/** Every `callsCoReferrers` the registered kinds declare. */
-export function registryCoReferrerCalls(defs: DefinitionRegistry): CoReferrerCall[] {
-  const resolve = (kind: string) => defs.resolve(kind);
-  return registeredCoReferrerCalls(
+const registryCalls = new WeakMap<DefinitionRegistry, { generation: number; calls: readonly CoReferrerCall[] }>();
+
+/** Every `callsCoReferrers` the registered kinds declare, read once per
+ *  registry generation. */
+export function registryCoReferrerCalls(defs: DefinitionRegistry): readonly CoReferrerCall[] {
+  const known = registryCalls.get(defs);
+  if (known && known.generation === defs.generation) return known.calls;
+  const calls = registeredCoReferrerCalls(
     defs.kinds().flatMap((kind) => defs.resolve(kind) ?? []),
-    resolve,
+    (kind) => defs.resolve(kind),
   );
+  registryCalls.set(defs, { generation: defs.generation, calls });
+  return calls;
 }
 
 /** The co-referrers and forwarded declarations of one library, memoized per

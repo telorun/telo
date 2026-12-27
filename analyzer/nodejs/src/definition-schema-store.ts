@@ -29,6 +29,7 @@ import { carveReadingSchema, carveSummaryAt, currentCarveContext, isRecordingCar
 import type { OwnValuePositions } from "./value-depth.js";
 import type { DefinitionAncestry } from "./definition-ancestry.js";
 import type { DefinitionKindMap } from "./definition-kind-map.js";
+import type { SharedValidators } from "./shared-validators.js";
 import { reportVaryingShapeCopyRead } from "./definition-reference-reach.js";
 import { assertValidationAllowed } from "./reader-extent.js";
 /** What `ajv.compile` hands back: a predicate carrying its own `errors`. */
@@ -152,6 +153,8 @@ export class DefinitionSchemaStore {
     private readonly kinds: DefinitionKindMap,
     private readonly ancestry: DefinitionAncestry,
     private readonly onShapesChanged: (change: ShapeChange) => void,
+    /** The validators this registry shares with others of its run. */
+    private readonly shared?: SharedValidators,
   ) {
     // A kind whose schema root names a shared named shape reads it in place.
     ancestry.readShapesFrom((id) =>
@@ -694,19 +697,22 @@ export class DefinitionSchemaStore {
     const cached = store.compiled.get(schema);
     if (cached) return cached;
     try {
-      let compiledSchema: object | undefined;
-      const validate = this.compileResolvingKinds(() => {
-        compiledSchema = schemaWithTagsAsText(this.withFragments(schema)) as object;
-        return this.store.ajv.compile(compiledSchema);
-      });
-      countValidatorCompile();
       // Kept only for a frozen schema this registry holds: a schema a judged
       // document carries is compiled for that judgement alone.
       const kept = keepsValidator(schema);
-      if (!kept) {
-        const on = this.store.ajv;
-        const held = compiledSchema!;
-        dropAfterJudgement(() => on.removeSchema(held));
+      let validate = kept ? this.sharedValidator(schema) : undefined;
+      if (!validate) {
+        let compiledSchema: object | undefined;
+        validate = this.compileResolvingKinds<CompiledValidator>(() => {
+          compiledSchema = schemaWithTagsAsText(this.withFragments(schema)) as object;
+          return this.store.ajv.compile(compiledSchema);
+        });
+        countValidatorCompile();
+        if (!kept) {
+          const on = this.store.ajv;
+          const held = compiledSchema!;
+          dropAfterJudgement(() => on.removeSchema(held));
+        }
       }
       // A schema recursing in place never finishes validating; its declaration
       // is refused (`SCHEMA_IN_PLACE_CYCLE`), and nothing is validated against it.
@@ -721,6 +727,26 @@ export class DefinitionSchemaStore {
       this.refuseWithheld(missingSchemaOf(err));
       return undefined;
     }
+  }
+
+  /** The validator of `schema` the registries of this run share, its
+   *  references resolved as the current store resolves them; undefined when
+   *  none is shared for it. */
+  private sharedValidator(schema: Record<string, any>): CompiledValidator | undefined {
+    if (!this.shared) return undefined;
+    const document = schemaWithTagsAsText(this.withFragments(schema)) as object;
+    const validate = this.shared.validatorFor(document, (id) => {
+      this.materializeKindSchema(id);
+      this.materializeLayerShape(id);
+      const { schemas, refs } = this.ajv;
+      let entry = schemas[id] ?? refs[id];
+      while (typeof entry === "string") entry = schemas[entry] ?? refs[entry];
+      return typeof entry?.schema === "object" ? entry.schema : undefined;
+    });
+    // `schemaForId` reads a reference naming no document (`#/…`) off the schema
+    // last compiled here, so this one is held as `compile` holds it.
+    if (validate) this.ajv._addSchema(document, undefined, undefined, false);
+    return validate;
   }
 
   /** Whether a value is validated against `schema`: one that does not compile, or
@@ -745,6 +771,7 @@ export class DefinitionSchemaStore {
   schemaCompileError(schema: Record<string, any>): string | undefined {
     assertValidationAllowed("a schema compiled through the registry");
     try {
+      if (this.sharedValidator(schema)) return undefined;
       this.compileResolvingKinds(() => this.ajv.compile(schemaWithTagsAsText(this.withFragments(schema)) as object));
       return undefined;
     } catch (err) {
@@ -782,11 +809,18 @@ export class DefinitionSchemaStore {
     standIns: ReadonlyMap<string, Record<string, any>>,
     isOpen: () => boolean,
   ): StandInCompile {
-    const held = new Set<string>();
+    const held = new Map<string, object>();
     const hold = (schema: object, id: string): void => {
       if (held.has(id)) return;
-      held.add(id);
+      held.set(id, schema);
       ajv.addSchema(schema, id, undefined, false);
+    };
+    /** Holds the kind claiming `id`, registered on its first lookup. */
+    const holdKind = (id: string): boolean => {
+      if (held.has(id) || !this.materializeKindSchema(id)) return false;
+      const entry = this.registeredSchemas.find((each) => each.id === id);
+      if (entry) hold(entry.schema, id);
+      return entry !== undefined;
     };
     for (const [id, document] of standIns) hold(document, id);
     for (const { schema, id } of this.registeredSchemas) if (!standIns.has(id)) hold(schema, id);
@@ -794,6 +828,11 @@ export class DefinitionSchemaStore {
     return (schema, as) => {
       if (!isOpen()) throw new Error("internal: a stand-in compile was asked for after its instance was handed back.");
       const root = schemaWithTagsAsText(withReachedFragmentDefs(schema, standInLookup)) as Record<string, any>;
+      const documentAt = (id: string) => {
+        holdKind(id);
+        return held.get(id);
+      };
+      if (this.shared?.validatorFor(root, documentAt, as)) return undefined;
       const compiled = as === undefined ? root : { ...root, $id: as };
       if (as !== undefined && held.has(as)) ajv.removeSchema(as);
       try {
@@ -803,11 +842,7 @@ export class DefinitionSchemaStore {
             return undefined;
           } catch (err) {
             const missing = missingSchemaOf(err);
-            // A kind's id is registered on its first lookup: then held here too.
-            if (missing === undefined || held.has(missing) || !this.materializeKindSchema(missing)) throw err;
-            const entry = this.registeredSchemas.find((each) => each.id === missing);
-            if (!entry) throw err;
-            hold(entry.schema, missing);
+            if (missing === undefined || !holdKind(missing)) throw err;
           }
         }
       } catch (err) {
