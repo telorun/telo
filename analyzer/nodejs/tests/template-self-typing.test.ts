@@ -52,31 +52,6 @@ describe("Telo.Definition: static CEL validation for `self`", () => {
     expect(unknown[0].message).toContain("self.tabel");
   });
 
-  it("accepts the synthetic `self.name` / `self.kind` / `self.metadata.name` fields", () => {
-    const def: ResourceManifest = {
-      kind: "Telo.Definition",
-      metadata: { name: "Read", module: "repo" },
-      extends: "Telo.Operation",
-      schema: { type: "object", properties: {} },
-      resources: [
-        {
-          kind: "X",
-          metadata: { name: "body" },
-          a: { __tagged: true, engine: "cel", source: "self.name" },
-          b: { __tagged: true, engine: "cel", source: "self.kind" },
-          c: { __tagged: true, engine: "cel", source: "self.metadata.name" },
-        },
-      ],
-      run: { __tagged: true, engine: "ref", source: "body" },
-    } as unknown as ResourceManifest;
-
-    const diagnostics = new StaticAnalyzer().analyze(withSyntheticPositions([def]));
-    const cel = diagnostics.filter(
-      (d) => d.code === "CEL_UNKNOWN_FIELD" || d.code === "CEL_SYNTAX_ERROR",
-    );
-    expect(cel).toEqual([]);
-  });
-
   it("rejects access to an undeclared `self` field even when the schema is empty", () => {
     const def: ResourceManifest = {
       kind: "Telo.Definition",

@@ -1,0 +1,33 @@
+# A branch condition and a splice `key:` over a field only an open schema admits:
+# refused in this library's own check, evaluated where it is imported.
+kind: Telo.Library
+metadata: { name: SelfFieldDeciding }
+exports: { kinds: [Chosen, Keyed] }
+---
+kind: Telo.Definition
+metadata: { name: Chosen }
+extends: Telo.Operation
+schema: { type: object, additionalProperties: true, properties: {} }
+resources:
+  - kind: Telo.Value
+    metadata: { name: value }
+    value: !if { if: !cel "has(self.region)", then: given, else: missing }
+invoke: !ref value
+---
+kind: Telo.Definition
+metadata: { name: Keyed }
+extends: Telo.Operation
+schema:
+  type: object
+  additionalProperties: true
+  properties: { rows: { type: array, items: { type: string } } }
+resources:
+  - kind: Telo.Value
+    metadata: { name: value }
+    value:
+      "...": !for-each
+        in: !cel "self.rows"
+        as: row
+        key: !cel "(has(self.region) ? 'given' : 'missing') + string(row.index)"
+        emit: !cel "row.value"
+invoke: !ref value

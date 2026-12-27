@@ -106,6 +106,16 @@ targets:
   - !ref libraryResourceSchema
   - !ref libraryResourceSchemaAtRuntime
   - !ref childAliasScope
+  - !ref selfNameClosed
+  - !ref selfNameClosedAtRuntime
+  - !ref selfNameOpen
+  - !ref selfNameOpenAtRuntime
+  - !ref selfNameRepeat
+  - !ref selfNameRepeatAtRuntime
+  - !ref selfNameDeciding
+  - !ref selfNameDecidingAtRuntime
+  - !ref selfFieldDeciding
+  - !ref selfFieldDecidingAtRuntime
   - !ref importAliasDivergence
   - !ref moduleNameAlias
   - !ref duplicateName
@@ -1501,6 +1511,93 @@ kind: Assert.Manifest
 metadata: { name: childAliasScope }
 source: ./__fixtures__/check-run-agreement/child-alias-scope/telo.yaml
 expect: { runs: true }
+---
+# `self` is the resource's declaration: a kind declaring no `name` field reads
+# the resource's own name as `self.metadata.name`, and `self.name` is refused,
+# whatever its schema admits.
+kind: Assert.Manifest
+metadata: { name: selfNameClosed }
+source: ./__fixtures__/check-run-agreement/self-name-undeclared/closed/lib/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Definition/Read: !cel: 'self.name' is not defined (available: table, kind, metadata). `self` holds the fields this kind declares. The resource's own name is `self.metadata.name`." }
+---
+kind: Assert.Manifest
+metadata: { name: selfNameClosedAtRuntime }
+source: ./__fixtures__/check-run-agreement/self-name-undeclared/closed/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Definition/Read: !cel: 'self.name' is not defined (available: table, kind, metadata). `self` holds the fields this kind declares. The resource's own name is `self.metadata.name`." }
+  runFails: "[CEL_UNKNOWN_FIELD] Telo.Definition/Read: !cel: 'self.name' is not defined (available: table, kind, metadata). `self` holds the fields this kind declares. The resource's own name is `self.metadata.name`."
+---
+kind: Assert.Manifest
+metadata: { name: selfNameOpen }
+source: ./__fixtures__/check-run-agreement/self-name-undeclared/open/lib/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Definition/Label: !cel: 'self.name' is not defined (available: prefix, kind, metadata). `self` holds the fields this kind declares. The resource's own name is `self.metadata.name`." }
+---
+kind: Assert.Manifest
+metadata: { name: selfNameOpenAtRuntime }
+source: ./__fixtures__/check-run-agreement/self-name-undeclared/open/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Definition/Label: !cel: 'self.name' is not defined (available: prefix, kind, metadata). `self` holds the fields this kind declares. The resource's own name is `self.metadata.name`." }
+  runFails: "[CEL_UNKNOWN_FIELD] Telo.Definition/Label: !cel: 'self.name' is not defined (available: prefix, kind, metadata). `self` holds the fields this kind declares. The resource's own name is `self.metadata.name`."
+---
+# A repeat's source keeps its own code for the same read.
+kind: Assert.Manifest
+metadata: { name: selfNameRepeat }
+source: ./__fixtures__/check-run-agreement/self-name-undeclared/repeat/lib/telo.yaml
+expect:
+  errors:
+    - { code: REPEAT_SOURCE_INVALID, message: "`self` holds the fields this kind declares. The resource's own name is `self.metadata.name`." }
+---
+kind: Assert.Manifest
+metadata: { name: selfNameRepeatAtRuntime }
+source: ./__fixtures__/check-run-agreement/self-name-undeclared/repeat/telo.yaml
+expect:
+  errors:
+    - { code: REPEAT_SOURCE_INVALID, message: "The source of '!for-each' 'self.name' is not declared by the schema" }
+  runFails: "[REPEAT_SOURCE_INVALID] Telo.Definition/Rows: The source of '!for-each' 'self.name' is not declared by the schema"
+---
+# What decides an expansion — a branch condition, a splice `key:` — refuses it
+# too, a presence test included.
+kind: Assert.Manifest
+metadata: { name: selfNameDeciding }
+source: ./__fixtures__/check-run-agreement/self-name-undeclared/deciding-name/lib/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Definition/Chosen: !cel: 'self.name' is not defined (available: kind, metadata). `self` holds the fields this kind declares. The resource's own name is `self.metadata.name`." }
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Definition/Keyed: !cel: 'self.name' is not defined (available: rows, kind, metadata). `self` holds the fields this kind declares. The resource's own name is `self.metadata.name`." }
+---
+kind: Assert.Manifest
+metadata: { name: selfNameDecidingAtRuntime }
+source: ./__fixtures__/check-run-agreement/self-name-undeclared/deciding-name/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Definition/Chosen: !cel: 'self.name' is not defined (available: kind, metadata). `self` holds the fields this kind declares. The resource's own name is `self.metadata.name`." }
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Definition/Keyed: !cel: 'self.name' is not defined (available: rows, kind, metadata). `self` holds the fields this kind declares. The resource's own name is `self.metadata.name`." }
+  runFails: "Telo.Definition/Keyed: !cel: 'self.name' is not defined (available: rows, kind, metadata). `self` holds the fields this kind declares. The resource's own name is `self.metadata.name`."
+---
+# Any other undeclared field there is an error of the library's own check…
+kind: Assert.Manifest
+metadata: { name: selfFieldDeciding }
+source: ./__fixtures__/check-run-agreement/self-name-undeclared/deciding-field/lib/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Definition/Chosen: !cel: 'self.region' is not defined (available: kind, metadata)" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Definition/Keyed: !cel: 'self.region' is not defined (available: rows, kind, metadata)" }
+---
+# …and no refusal of its consumer's run, which decides by what the instance holds.
+kind: Assert.Manifest
+metadata: { name: selfFieldDecidingAtRuntime }
+source: ./__fixtures__/check-run-agreement/self-name-undeclared/deciding-field/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Definition/Chosen: !cel: 'self.region' is not defined (available: kind, metadata)" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Telo.Definition/Keyed: !cel: 'self.region' is not defined (available: rows, kind, metadata)" }
+  runs: true
 ---
 # An application and the library it imports both alias `Source`, naming two
 # different modules. The library's `!ref Source.value` is its own import's

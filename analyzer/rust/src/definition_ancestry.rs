@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 use indexmap::{IndexMap, IndexSet};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::definition_kind_map::DefinitionKindMap;
 use crate::extends_resolution::{author_schema_chain, effective_author_schema, effective_status_schema, kind_role, published_own_fields, DefResolver};
@@ -218,12 +218,38 @@ impl DefinitionAncestry {
 }
 
 /// A schema whose root is a `$ref` to a named shape, read as the shape written in place, the
-/// root's other keys beside it. Any other schema as it is.
+/// root's other keys joining it: both sides' fields, definitions, required names and compositions
+/// hold, and where both write one field, or any other key, the root's wins. Any other schema as it is.
 pub fn with_root_shape(schema: Value, shape_of: &dyn Fn(&str) -> Option<Value>) -> Value {
     let (Some(Value::Object(mut folded)), Value::Object(own)) = (root_shape_ref(&schema).and_then(shape_of), &schema) else { return schema };
     folded.shift_remove("$id");
     folded.shift_remove("$schema");
-    folded.extend(own.iter().filter(|(key, _)| *key != "$ref").map(|(key, value)| (key.clone(), value.clone())));
+    // A union keeps one set of arms, so the shape's own joins as a branch.
+    let unions: Vec<Value> = ["anyOf", "oneOf"].iter().filter(|key| own.contains_key(**key)).filter_map(|key| folded.get(*key).map(|arms| json!({ *key: arms }))).collect();
+    for (key, value) in own.iter().filter(|(key, _)| *key != "$ref") {
+        match (key.as_str(), folded.get_mut(key), value) {
+            ("properties" | "$defs" | "definitions", Some(Value::Object(inherited)), Value::Object(own)) => {
+                inherited.extend(own.iter().map(|(name, field)| (name.clone(), field.clone())));
+            }
+            ("required", Some(Value::Array(inherited)), Value::Array(own)) => {
+                for name in own {
+                    if !inherited.contains(name) {
+                        inherited.push(name.clone());
+                    }
+                }
+            }
+            ("allOf", Some(Value::Array(inherited)), Value::Array(own)) => inherited.extend(own.iter().cloned()),
+            _ => {
+                folded.insert(key.clone(), value.clone());
+            }
+        }
+    }
+    if !unions.is_empty() {
+        match folded.entry("allOf").or_insert_with(|| Value::Array(Vec::new())) {
+            Value::Array(all_of) => all_of.extend(unions),
+            other => *other = Value::Array(unions),
+        }
+    }
     Value::Object(folded)
 }
 

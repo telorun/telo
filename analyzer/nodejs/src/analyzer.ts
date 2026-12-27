@@ -14406,6 +14406,8 @@ export class StaticAnalyzer {
           registry: ctx.definitions!,
           aliases: ctx.aliases!,
           aliasesByModule: ctx.aliasesByModule ?? new Map(),
+          // An import's reading: no module here is the entry's own.
+          entryModules: new Set(),
         }).diagnostics.filter((d) => d.severity === DiagnosticSeverity.Error)
       : [];
     // What a construct the reader refuses holds is its refusal's.

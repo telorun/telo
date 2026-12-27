@@ -115,13 +115,13 @@ describe("Telo.Definition: static CEL validation for `inputs`", () => {
       resources: [
         {
           kind: "Sql.Exec",
-          metadata: { name: { __tagged: true, engine: "interpolate", source: "${{ self.name }}-exec" } },
+          metadata: { name: { __tagged: true, engine: "interpolate", source: "${{ self.metadata.name }}-exec" } },
           inputs: {
             sql: { __tagged: true, engine: "cel", source: "'INSERT INTO X (' + join(keys(inputs.data), ',') + ')'" },
           },
         },
       ],
-      invoke: { __tagged: true, engine: "interpolate", source: "${{ self.name }}-exec" },
+      invoke: { __tagged: true, engine: "interpolate", source: "${{ self.metadata.name }}-exec" },
     } as unknown as ResourceManifest;
 
     const diagnostics = new StaticAnalyzer().analyze(withSyntheticPositions([def]));

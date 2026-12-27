@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata: { name: SelfNameDecidingApp }
+imports: { Lib: ./lib }
+targets:
+  - invoke: !ref chosen
+  - invoke: !ref keyed
+---
+kind: Lib.Chosen
+metadata: { name: chosen }
+name: written
+---
+kind: Lib.Keyed
+metadata: { name: keyed }
+name: written
+rows: [a]

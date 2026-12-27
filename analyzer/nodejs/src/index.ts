@@ -219,6 +219,7 @@ export {
   type ForwardPath,
   type ForwardSegment,
 } from "./template-self-forward.js";
+export { undeclaredSelfFieldClause, undeclaredSelfReads, type UndeclaredSelfRead } from "./template-self-view.js";
 export {
   injectedDeclarations,
   isInjectedDeclaration,

@@ -10,7 +10,7 @@ targets:
 kind: Lib.Op
 metadata:
   name: op
-origin: https://example.invalid
+name: https://example.invalid
 ---
 kind: Telo.Sequence
 metadata:

@@ -61,7 +61,7 @@ A body is not fixed text: `!for-each` turns the consumer's list or map into list
 
 ## Operation template
 
-Compose a `Sql.Query` into a reusable `Read` kind. Each `Read` instance owns its own query resource (named from `self.name` so instances don't collide), delegates `invoke()` to it, and feeds it SQL built from the instance's config and the caller's inputs:
+Compose a `Sql.Query` into a reusable `Read` kind. Each `Read` instance owns its own query resource, delegates `invoke()` to it, and feeds it SQL built from the instance's config and the caller's inputs:
 
 ```yaml
 kind: Telo.Definition
@@ -93,7 +93,7 @@ inputs:
   bindings: !cel "keys(inputs.filters).map(k, inputs.filters[k])"
 ```
 
-- `resources` declares the internal `Sql.Query`, under a **literal** name. A name composed from `self` (`!cel "self.name + '-query'"`) is refused — `TEMPLATE_ENTRY_NAME_DYNAMIC` at `telo check`, `ERR_TEMPLATE_ENTRY_NAME_DYNAMIC` at the kernel. Every instance of a template owns its children in a child context of its own, so two instances never collide on a literal name and a per-instance suffix buys nothing; what it costs is that a `!ref` is looked up verbatim, so a CEL-named entry is one nothing can name.
+- `resources` declares the internal `Sql.Query`, under a **literal** name. A name composed from `self` (`!cel "self.metadata.name + '-query'"`) is deprecated (`DEPRECATED_TEMPLATE_ENTRY_NAME`). Every instance of a template owns its children in a child context of its own, so two instances never collide on a literal name and a per-instance suffix buys nothing; what it costs is that a `!ref` is looked up verbatim, so a CEL-named entry is one nothing can name.
 - `invoke` names it with a `!ref`, the same spelling every other reference uses. A `!ref` naming no entry is `TEMPLATE_DISPATCH_UNKNOWN`. A bare string or a `{ kind, name }` object there is the deprecated spelling: `telo check` warns `DEPRECATED_TEMPLATE_DISPATCH_FORM` and the kernel still runs it, because published modules carry it — write `!ref` instead.
 - Reference slots **inside** an entry follow the same rule: `!ref` or an inline declaration, naming a sibling entry or a resource of the declaring module (`TEMPLATE_REF_UNKNOWN` otherwise).
 - A reference the **instance** holds reaches an entry only through a bare `!cel "self.<path>"`, which forwards the value untouched — a single slot (`connection: !cel "self.connection"`) or a whole value holding several (`routes: !cel "self.routes"`, where each route's `handler` is a reference the instance declared). Any other expression is evaluated by CEL and yields data, so a computed value at or above a reference slot is `REF_SLOT_COMPUTED` — and `ERR_REF_SLOT_COMPUTED` at boot, refused before the body is expanded, which is what reaches you when the body belongs to a published dependency your own `telo check` says nothing about: to forward routes, declare them on the kind already shaped as the router expects rather than assembling them with `map`. The same rule holds outside a body, at a resource field the kind evaluates at creation.
@@ -611,11 +611,13 @@ A library linking its own pages by a literal address breaks under a prefix, and 
 
 | Variable | Typed from | Available in |
 |---|---|---|
-| `self` | this definition's `schema` | everywhere — `resources` (at any depth), `inputs`, `result`, and CEL in `schema` |
+| `self` | this definition's `schema`, plus `self.kind` and `self.metadata` | everywhere — `resources` (at any depth), `base`, `inputs`, `result`, `observed`, and CEL in `schema` |
 | `inputs` | the enclosing `inputType` at top-level `inputs:`; a nested entry's OWN `inputType` inside it | top-level `inputs` — **operations and tasks only** — and wherever the nested kind binds it |
 | `result` | the dispatch target's `outputType` | top-level `result` |
 | `resources` | the defining module's resources, plus this body's own entries; in `observed:`, the body's own entries alone | everywhere in the body — see below |
 | whatever the nested kind binds | that kind's own annotations | inside the entry that declares it — `item` / `index` in an iteration, `request` in a route, `error` in a `catch:` |
+
+`self` is the instance's declaration and nothing else. `self.name` is the `name` field your `schema` declares, typed as declared and absent when an optional one is left out. The resource's own name is `self.metadata.name`. Reading a field your `schema` does not declare is `CEL_UNKNOWN_FIELD`, even where the schema is open and inside `has(…)`; an `!if` / `!switch` condition and a splice's `key:` read declared fields only, too. Declare a field the body reads, `{}` when it may hold anything.
 
 `self` may be mixed with a call-time name in one expression. A field the instance leaves out reads as its schema `default:` through `self`, read as the same literal written there would be — a `Telo.Url` or `Telo.Duration` default is the URL or duration it spells, never its text. One rule decides which defaults fill `self`, the one resource validation follows. A default fills a member the instance leaves out under `properties`; beneath each item of an `items` schema, and at a tuple position the list leaves out; beneath each item past a tuple (`additionalItems`); beneath each member `additionalProperties` describes (one no `properties` entry names and no pattern matches) or a `patternProperties` pattern matches; beneath the object when a `dependencies` schema's key is present; and under `then` when `if` passes, `else` when it fails. Each of those is reached through a `$ref` (a named shape included) or an `allOf` member, never inside `anyOf`, `oneOf`, `not`, `if` itself, `contains` or `propertyNames`; beneath a value the instance writes in part as beneath one it leaves out, and beneath a default just filled. An `if` is judged as validation judges it: on the value as filled so far — after the node's `$ref` and `allOf` defaults, before its own `properties` defaults. Where the value `if` reads is an expression evaluated only when the body runs, `if` is decided only when every value it could take gives the same answer; otherwise neither branch fills `self`. Where it is an expression evaluated when the resource is created, `telo check` judges the entry without deciding anything on what either branch would fill, since the run will know it. So a body forwarding `storage: !cel "self.storage"` hands the entry `{ size: 3, engine: wal }` when the instance writes `storage: { size: 3 }` and the schema defaults `engine`, and `telo check` judges the entry with that value.
 

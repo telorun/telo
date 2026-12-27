@@ -147,18 +147,14 @@ export class DefinitionAncestry {
    * A schema whose root is a `$ref` to a named shape, read as the shape written
    * in place — its properties, annotations and rules the kind's own, so a
    * kind's author fields (`kind`, `metadata`) join them and every reader of the
-   * kind's schema sees what the shape declares. The root's other keys stay
-   * beside it. Any other schema as it is.
+   * kind's schema sees what the shape declares. The root's other keys join it
+   * ({@link besideRootShape}). Any other schema as it is.
    */
   private withRootShape(schema: Record<string, any>): Record<string, any> {
     const id = rootShapeRef(schema);
     const shape = id ? this.shapeOf(id) : undefined;
     if (!shape) return schema;
-    const folded: Record<string, any> = { ...shape };
-    delete folded.$id;
-    delete folded.$schema;
-    for (const [key, value] of Object.entries(schema)) if (key !== "$ref") folded[key] = value;
-    return folded;
+    return besideRootShape(shape, schema);
   }
 
   /** {@link effectiveKind} for a definition, by the kind it is registered
@@ -277,6 +273,28 @@ function addEdge(index: Map<string, string[]>, from: string, to: string): void {
   } else {
     index.set(from, [to]);
   }
+}
+
+/** `shape` with the keys `schema` writes beside its root `$ref` to it: both
+ *  sides' fields, definitions, required names and compositions hold, and where
+ *  both write one field, or any other key, `schema` wins. */
+function besideRootShape(shape: Record<string, any>, schema: Record<string, any>): Record<string, any> {
+  const folded: Record<string, any> = { ...shape };
+  delete folded.$id;
+  delete folded.$schema;
+  for (const [key, own] of Object.entries(schema)) {
+    if (key === "$ref") continue;
+    const inherited = folded[key];
+    if (inherited === undefined) folded[key] = own;
+    else if (key === "properties" || key === "$defs" || key === "definitions") folded[key] = { ...inherited, ...own };
+    else if (key === "required") folded[key] = [...new Set([...inherited, ...own])];
+    else if (key === "allOf") folded[key] = [...inherited, ...own];
+    else folded[key] = own;
+  }
+  // A union keeps one set of arms, so the shape's own joins as a branch.
+  const unions = ["anyOf", "oneOf"].filter((key) => shape[key] !== undefined && schema[key] !== undefined);
+  if (unions.length > 0) folded.allOf = [...(folded.allOf ?? []), ...unions.map((key) => ({ [key]: shape[key] }))];
+  return folded;
 }
 
 /** The named shape a schema's root is a `$ref` to, written canonical

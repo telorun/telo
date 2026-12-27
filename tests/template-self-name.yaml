@@ -1,0 +1,256 @@
+kind: Telo.Application
+metadata:
+  name: TemplateSelfNameTest
+  version: 1.0.0
+  description: >-
+    `self` in a template body, `base:`, `inputs:` and `result:` is the
+    resource's declaration: `self.name` is the kind's own `name` field, absent
+    when it is left out, and the resource's name is `self.metadata.name`.
+imports: { Assert: ../modules/assert }
+targets:
+  - !ref reads
+---
+# Every position a definition reads `self` in, forwarded and computed.
+kind: Telo.Definition
+metadata: { name: Site }
+extends: Telo.Operation
+schema: { type: object, required: [name], properties: { name: { type: string } } }
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: site }
+    steps:
+      - name: body
+        value:
+          forwarded: !cel "self.name"
+          computed: !interpolate "${{ self.name }}/page"
+          own: !cel "self.metadata.name"
+          kind: !cel "self.kind"
+    outputs:
+      body: !cel "steps.body.result"
+      inputs: !cel "inputs"
+      chosen: !if
+        if: !cel "self.name == 'https://example.invalid'"
+        then: declared
+        else: other
+invoke: !ref site
+inputs:
+  forwarded: !cel "self.name"
+  computed: !cel "self.name + '/page'"
+  own: !cel "self.metadata.name"
+  kind: !cel "self.kind"
+result:
+  body: !cel "result.body"
+  inputs: !cel "result.inputs"
+  chosen: !cel "result.chosen"
+  result:
+    forwarded: !cel "self.name"
+    computed: !cel "self.name + '/page'"
+    own: !cel "self.metadata.name"
+    kind: !cel "self.kind"
+---
+kind: Self.Site
+metadata: { name: site }
+name: https://example.invalid
+---
+# `base:` onto a kind with a controller.
+kind: Telo.Definition
+metadata: { name: Mapped }
+extends: Telo.Value
+schema: { type: object, required: [name], properties: { name: { type: string } } }
+base:
+  value:
+    forwarded: !cel "self.name"
+    computed: !cel "self.name + '/page'"
+    own: !cel "self.metadata.name"
+    kind: !cel "self.kind"
+---
+kind: Self.Mapped
+metadata: { name: mapped }
+name: https://example.invalid
+---
+# A declared default fills a `name` left out.
+kind: Telo.Definition
+metadata: { name: Defaulted }
+extends: Telo.Operation
+schema: { type: object, properties: { name: { type: string, default: filled } } }
+resources:
+  - kind: Telo.Value
+    metadata: { name: value }
+    value: { forwarded: !cel "self.name", computed: !cel "self.name + '!'" }
+invoke: !ref value
+---
+kind: Self.Defaulted
+metadata: { name: defaulted }
+---
+# An optional `name` left out is absent, and forwarding it hands on nothing: the
+# entry receiving it fills its own default.
+kind: Telo.Definition
+metadata: { name: Optional }
+extends: Telo.Operation
+schema: { type: object, properties: { name: { type: string } } }
+resources:
+  - kind: Self.Defaulted
+    metadata: { name: inner }
+    name: !cel "self.name"
+invoke: !ref inner
+result: { has: !cel "has(self.name)", forwarded: !cel "result.forwarded" }
+---
+kind: Self.Optional
+metadata: { name: omitted }
+---
+# Inherited without `base:`, the child reads its parent's field…
+kind: Telo.Definition
+metadata: { name: Extended }
+extends: Self.Defaulted
+schema: { type: object, properties: { suffix: { type: string } } }
+result: { name: !cel "self.name + self.suffix" }
+---
+kind: Self.Extended
+metadata: { name: extended }
+name: written
+suffix: "?"
+---
+# …and a templated parent built through `base:` reads what the mapping gives it.
+kind: Telo.Definition
+metadata: { name: Renamed }
+extends: Self.Optional
+schema: { type: object, required: [title], properties: { title: { type: string } } }
+base: { name: !cel "self.title" }
+---
+kind: Self.Renamed
+metadata: { name: renamed }
+title: mapped
+---
+# A branch of the schema declares a field as `properties` does, through every
+# form of reference: a definition, a pointer and a named shape.
+kind: Telo.Definition
+metadata: { name: Branched }
+extends: Telo.Operation
+schema:
+  type: object
+  allOf:
+    - { properties: { name: { type: string } } }
+    - { $ref: "#/definitions/Sized" }
+    - { $ref: "#/properties/nested" }
+    - { $ref: "telo://Self/Toned" }
+  properties: { nested: { type: object, properties: { depth: { type: integer } } } }
+  definitions: { Sized: { type: object, properties: { size: { type: integer } } } }
+resources:
+  - kind: Telo.Value
+    metadata: { name: value }
+    value: !interpolate "${{ self.name }} ${{ self.size + self.depth }} ${{ self.tone }}"
+invoke: !ref value
+---
+kind: Self.Branched
+metadata: { name: branched }
+name: written
+size: 1
+depth: 2
+tone: warm
+---
+kind: Telo.JsonSchema
+metadata: { name: Toned }
+schema:
+  type: object
+  properties: { tone: { $ref: "#/$defs/Tone" } }
+  $defs: { Tone: { type: string } }
+---
+# A schema that is a named shape holds the shape's fields and those beside it,
+# in the kind and in one extending it.
+kind: Telo.Definition
+metadata: { name: Shaped }
+extends: Telo.Operation
+schema: { $ref: "telo://Self/Titled", properties: { suffix: { type: string } } }
+resources:
+  - { kind: Telo.Value, metadata: { name: value }, value: !cel "self.name + self.suffix" }
+invoke: !ref value
+---
+kind: Telo.Definition
+metadata: { name: ShapedChild }
+extends: Self.Shaped
+schema: { type: object, properties: { prefix: { type: string } } }
+result: { title: !cel "self.prefix + self.name + self.suffix" }
+---
+kind: Telo.JsonSchema
+metadata: { name: Titled }
+schema:
+  type: object
+  additionalProperties: false
+  required: [name]
+  properties: { name: { type: string } }
+---
+kind: Self.Shaped
+metadata: { name: shaped }
+name: written
+suffix: "!"
+---
+kind: Self.ShapedChild
+metadata: { name: shapedChild }
+name: written
+suffix: "!"
+prefix: "?"
+---
+# `self` read whole holds no `name` the declaration does not.
+kind: Telo.Definition
+metadata: { name: Nameless }
+extends: Telo.Operation
+schema: { type: object, properties: {} }
+resources:
+  - kind: Telo.Value
+    metadata: { name: value }
+    value: { member: !cel "'name' in self", presence: !cel "has(dyn(self).name)" }
+invoke: !ref value
+---
+kind: Self.Nameless
+metadata: { name: nameless }
+---
+kind: Telo.Sequence
+metadata: { name: reads }
+steps:
+  - { name: site, invoke: !ref site }
+  - name: verifySite
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.site.result"
+      expected:
+        body: { forwarded: "https://example.invalid", computed: "https://example.invalid/page", own: site, kind: Self.Site }
+        inputs: { forwarded: "https://example.invalid", computed: "https://example.invalid/page", own: site, kind: Self.Site }
+        result: { forwarded: "https://example.invalid", computed: "https://example.invalid/page", own: site, kind: Self.Site }
+        chosen: declared
+  - { name: mapped, invoke: !ref mapped }
+  - name: verifyMapped
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.mapped.result"
+      expected: { forwarded: "https://example.invalid", computed: "https://example.invalid/page", own: mapped, kind: Self.Mapped }
+  - { name: omitted, invoke: !ref omitted }
+  - name: verifyOmitted
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.omitted.result", expected: { has: false, forwarded: filled } }
+  - { name: defaulted, invoke: !ref defaulted }
+  - name: verifyDefaulted
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.defaulted.result", expected: { forwarded: filled, computed: filled! } }
+  - { name: extended, invoke: !ref extended }
+  - name: verifyExtended
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.extended.result", expected: { name: "written?" } }
+  - { name: renamed, invoke: !ref renamed }
+  - name: verifyRenamed
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.renamed.result", expected: { has: true, forwarded: mapped } }
+  - { name: branched, invoke: !ref branched }
+  - name: verifyBranched
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.branched.result", expected: written 3 warm }
+  - { name: shaped, invoke: !ref shaped }
+  - { name: shapedChild, invoke: !ref shapedChild }
+  - name: verifyShaped
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.shaped.result", !cel "steps.shapedChild.result"]
+      expected: [written!, { title: "?written!" }]
+  - { name: nameless, invoke: !ref nameless }
+  - name: verifyNameless
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.nameless.result", expected: { member: false, presence: false } }

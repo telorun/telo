@@ -212,21 +212,21 @@ result:
 
 - **`self`** is the instance's configuration, typed from `schema:`, in scope
   throughout the body; a field the instance leaves out reads as its schema
-  `default:`. `inputs` (the caller's arguments) is in scope in the top-level
+  `default:`. `self.name` is your kind's `name` field; the resource's name is
+  `self.metadata.name`. `inputs` (the caller's arguments) is in scope in the top-level
   `inputs:` of an operation or a task; `result` (typed from the target's
   `outputType`) in `result:`.
 - **A `pattern:` is RE2** (no lookaround): exclude with `not:`. A field
   holding JSON Schema `$ref`s `telo://manifest#/$defs/JsonSchema7`; a path
   template field declares `format: path-template`.
 - **Each `resources:` entry is an ordinary declaration of its own kind.**
-  Write it as at the top level; every name that kind binds is in
-  scope where it binds it — `inputs` inside a `Telo.Sequence`'s steps (its
+  A name that kind binds is in scope where it binds it — `inputs` inside a `Telo.Sequence`'s steps (its
   own `inputType`, never the template's), `item` in an iteration, `request`
   in an `Http.Api` route, `error` in a `catch:`.
 - **Name every entry with a literal** and name the dispatch target with a
   `!ref` to it (`invoke: !ref query`); literal names never collide across
-  instances. A name computed from `self` is `TEMPLATE_ENTRY_NAME_DYNAMIC`, a
-  bare string or `{ kind, name }` at a dispatch slot `INVALID_REFERENCE_FORM`, and a `!ref` naming no entry
+  instances. A name computed from `self`, or a bare string or `{ kind, name }`
+  at a dispatch slot, is deprecated, and a `!ref` naming no entry is
   `TEMPLATE_DISPATCH_UNKNOWN`. A reference inside an entry names a sibling
   entry or a resource of the declaring module.
 - **A consumer's list or map becomes many entries with `!for-each`** (`in:` a

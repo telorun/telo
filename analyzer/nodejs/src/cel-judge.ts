@@ -59,6 +59,7 @@ import { isEntryOwned } from "./entry-ownership.js";
 import { isTypeLevelName } from "./identifier-name.js";
 import { expandedAtTemplateInit } from "./template-body-lookup.js";
 import { isSelfForward } from "./template-self-forward.js";
+import { readsSelfView, undeclaredSelfFieldClause, undeclaredSelfMembers } from "./template-self-view.js";
 import { pathInBody, templateBodyEntries } from "./template-body.js";
 import { KERNEL_GLOBAL_NAMES, type KernelGlobalsIndex } from "./kernel-globals.js";
 import { isKindDocument } from "./kind-declaration.js";
@@ -977,7 +978,8 @@ export class CelJudge {
               (f.code === "CEL_UNKNOWN_IDENTIFIER" ? environmentHint(w.defs, typedEnv, expressions, siteModuleNames, delegatedTo) : "") +
               (f.code === "CEL_UNKNOWN_IDENTIFIER" ? creationFieldHint(siteRef, expressions, siteModuleNames) : "") +
               (f.code === "CEL_UNKNOWN_FIELD"
-                ? w.scopeMemberClause(m as unknown as ResourceManifest, path, f.message)
+                ? w.scopeMemberClause(m as unknown as ResourceManifest, path, f.message) +
+                  ownNameHint(m, path, effectiveContext, expressions, f.message)
                 : ""),
             data,
           });
@@ -1057,6 +1059,22 @@ function creationFieldHint(site: CelSiteRef, expressions: readonly string[], mod
   const read = [...new Set(expressions.flatMap((expression) => accessChains(expression, moduleNames).map((chain) => chain[0]!)))].filter((root) => absent.has(root));
   if (read.length === 0) return "";
   return ` (${read.map((root) => `'${root}'`).join(", ")} ${read.length === 1 ? "is" : "are"} bound only when the field is evaluated on each occasion its kind's controller chooses; this field is evaluated when the resource is created. A kind marks such a field \`x-telo-eval: runtime\`.)`;
+}
+
+/** Where the resource's own name is, for a kind's read of a `self.name` it
+ *  declares no field for — in either wording a refused member has. */
+function ownNameHint(
+  m: ResourceManifest | Record<string, any>,
+  path: string,
+  context: Record<string, any> | null,
+  expressions: readonly string[],
+  message: string,
+): string {
+  if (m.kind !== "Telo.Definition" || !readsSelfView(path)) return "";
+  if (!message.startsWith("'self.name' ") && !message.startsWith('"name" ')) return "";
+  const view = context?.properties?.self as Record<string, any> | undefined;
+  if (!view || !expressions.some((expression) => undeclaredSelfMembers(expression, view).includes("name"))) return "";
+  return `.${undeclaredSelfFieldClause("name")}`;
 }
 
 /** Whether the expression at `path` of `m` is a bare `self.<path>` written in

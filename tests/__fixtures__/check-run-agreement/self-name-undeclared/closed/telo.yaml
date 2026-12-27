@@ -1,0 +1,8 @@
+kind: Telo.Application
+metadata: { name: SelfNameClosedApp }
+imports: { Lib: ./lib }
+targets: [{ invoke: !ref read }]
+---
+kind: Lib.Read
+metadata: { name: read }
+table: users

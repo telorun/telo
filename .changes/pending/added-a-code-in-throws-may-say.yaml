@@ -1,8 +1,8 @@
 units:
   analyzer: Added
 body: >-
-  A code in `throws:` may say `retryable: false`, that calling again fails the same way,
-  and `HttpSource` takes the `fetch` it sends with.
+  A code in `throws:` may say `retryable: false`, `self.name` in a kind's own CEL is its
+  declared `name` field, and `HttpSource` takes the `fetch` it sends with.
 
 
   - `retryable: false` is inherited per code; one code marked both ways along `extends`
@@ -15,3 +15,12 @@ body: >-
 
   - `new HttpSource(fetch)` and the fourth argument of `verifiedFetch` take the `fetch`
   that sends every request; without one the global `fetch` does.
+
+  - Breaking: `self.name` in a kind's template, `base:`, `inputs:` or `result:` is now
+  the kind's own `name` field; write `self.metadata.name` for the resource's name.
+
+  - A condition or splice `key:` reading a field the kind does not declare is
+  `CEL_UNKNOWN_FIELD`.
+
+  - A kind whose `schema:` is a `$ref` to a named shape beside its own `properties:`
+  accepts the shape's fields too, as does a kind extending it.

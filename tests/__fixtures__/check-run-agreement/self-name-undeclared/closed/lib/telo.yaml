@@ -1,0 +1,18 @@
+# `self` holds the fields a kind declares, and this one declares no `name`: the
+# resource's own name is `self.metadata.name`.
+kind: Telo.Library
+metadata: { name: SelfNameClosed }
+exports: { kinds: [Read] }
+---
+kind: Telo.Definition
+metadata: { name: Read }
+extends: Telo.Operation
+schema: { type: object, additionalProperties: false, properties: { table: { type: string } } }
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: query }
+    steps:
+      - { name: sql, value: !cel "inputs.sql" }
+    outputs: { sql: !cel "steps.sql.result" }
+invoke: !ref query
+inputs: { sql: !cel "'SELECT * FROM ' + self.name" }
