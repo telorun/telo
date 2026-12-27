@@ -65,7 +65,7 @@ metadata: { name: rangeNotAccepted }
 source: !ref lacking
 fields:
   - { kind: Ui.DateRangeFilter, property: startedAt }
-content: { type: text, text: Entries }
+content: { kind: Ui.Text, text: Entries }
 ---
 kind: Ui.Filters
 metadata: { name: rangeBesideComparison }
@@ -73,7 +73,7 @@ source: !ref entries
 fields:
   - { kind: Ui.DateRangeFilter, property: startedAt }
   - { property: startedAt, operator: gte }
-content: { type: text, text: Entries }
+content: { kind: Ui.Text, text: Entries }
 ---
 kind: Ui.Filters
 metadata: { name: rangeTwice }
@@ -81,14 +81,14 @@ source: !ref entries
 fields:
   - { kind: Ui.DateRangeFilter, property: startedAt }
   - { kind: Ui.DateRangeFilter, property: startedAt, weekNumbers: true }
-content: { type: text, text: Entries }
+content: { kind: Ui.Text, text: Entries }
 ---
 kind: Ui.Filters
 metadata: { name: rangeProperty }
 source: !ref entries
 fields:
   - { kind: Ui.DateRangeFilter, property: note }
-content: { type: text, text: Entries }
+content: { kind: Ui.Text, text: Entries }
 ---
 kind: Ui.DateRangeFilter
 metadata: { name: startsNowhere }
@@ -100,7 +100,7 @@ kind: Ui.Filters
 metadata: { name: rangePresetUnknown }
 source: !ref entries
 fields: [!ref startsNowhere]
-content: { type: text, text: Entries }
+content: { kind: Ui.Text, text: Entries }
 ---
 kind: Ui.DateRangeFilter
 metadata: { name: startsOpen }
@@ -113,7 +113,7 @@ kind: Ui.Filters
 metadata: { name: rangeDefaultUnavailable }
 source: !ref entries
 fields: [!ref startsOpen]
-content: { type: text, text: Entries }
+content: { kind: Ui.Text, text: Entries }
 ---
 kind: Ui.Filters
 metadata: { name: presetUnknownKind }
@@ -124,7 +124,7 @@ fields:
 presets:
   - label: Billable this week
     values: [{ property: tag, value: thisWeek }]
-content: { type: text, text: Entries }
+content: { kind: Ui.Text, text: Entries }
 ---
 kind: Ui.Filters
 metadata: { name: presetValueInvalid }
@@ -134,7 +134,7 @@ fields:
 presets:
   - label: Last week
     values: [{ property: startedAt, value: lastWek }]
-content: { type: text, text: Entries }
+content: { kind: Ui.Text, text: Entries }
 ---
 # A range with no presets is set by no preset.
 kind: Ui.Filters
@@ -145,7 +145,7 @@ fields:
 presets:
   - label: This week
     values: [{ property: startedAt, value: thisWeek }]
-content: { type: text, text: Entries }
+content: { kind: Ui.Text, text: Entries }
 ---
 # A range is set by a preset's name, never a number.
 kind: Ui.Filters
@@ -156,7 +156,7 @@ fields:
 presets:
   - label: Week seven
     values: [{ property: startedAt, value: 7 }]
-content: { type: text, text: Entries }
+content: { kind: Ui.Text, text: Entries }
 ---
 kind: Ui.Filters
 metadata: { name: foreignBesideComparison }
@@ -164,7 +164,7 @@ source: !ref entries
 fields:
   - { kind: Weeks.WeekFilter, property: doneOn }
   - { property: doneOn, operator: lte }
-content: { type: text, text: Entries }
+content: { kind: Ui.Text, text: Entries }
 ---
 # A week filter offers this week and last week only.
 kind: Ui.Filters
@@ -175,7 +175,7 @@ fields:
 presets:
   - label: Next year
     values: [{ property: doneOn, value: nextYear }]
-content: { type: text, text: Entries }
+content: { kind: Ui.Text, text: Entries }
 ---
 # A week sends `gte` and `lte` on `doneOn`, which this collection does not accept.
 kind: Ui.Filters
@@ -183,4 +183,4 @@ metadata: { name: foreignNotAccepted }
 source: !ref lacking
 fields:
   - { kind: Weeks.WeekFilter, property: doneOn }
-content: { type: text, text: Entries }
+content: { kind: Ui.Text, text: Entries }

@@ -91,8 +91,8 @@ is `SCHEMA_VIOLATION`.
 ### `Ui.MutationCall`
 
 The shape of each entry of `rowActions` on a [`Ui.Listing`](listing.md#row-actions)
-and a [`list` node](nodes.md#values-and-lists), of a markdown node's
-[`annotations.action`](nodes.md#markdown) and of a [`button` node](nodes.md#buttons)'s
+and a [`Ui.List`](nodes.md#values-and-lists), of a `Ui.Markdown`'s
+[`annotations.action`](nodes.md#markdown) and of a [`Ui.Button`](nodes.md#buttons)'s
 `action`:
 
 | Field | | |
@@ -114,12 +114,12 @@ and a [`list` node](nodes.md#values-and-lists), of a markdown node's
 listing, `row`, the listing's declared `query`, `params` and `form`; in a list,
 `row` and the roots of the tree it sits in; on a button, the roots of that tree
 — `result`, `input` and `values` in an answer, `data`, `query` and `params` in a
-query node. A root nothing binds there is `CEL_UNKNOWN_IDENTIFIER`. The inputs
+query view. A root nothing binds there is `CEL_UNKNOWN_IDENTIFIER`. The inputs
 are read when the button is pressed, and every input the mutation requires is
 bound.
 
 ```yaml
-- type: button
+- kind: Ui.Button
   action:
     mutation:
       kind: Ui.Mutation

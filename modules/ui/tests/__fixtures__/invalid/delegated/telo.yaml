@@ -9,35 +9,35 @@ imports: { Ui: ../../../../, DataModel: ../../../../../data-model }
 ---
 kind: Ui.View
 metadata: { name: hashes }
-content: { type: text, text: Never, visible: !cel "sha256('x') != ''" }
+content: { kind: Ui.Text, text: Never, visible: !cel "sha256('x') != ''" }
 ---
 kind: Ui.View
 metadata: { name: moduleCall }
-content: { type: text, text: Never, visible: !cel "Ui.controlFits('auto', {}, null)" }
+content: { kind: Ui.Text, text: Never, visible: !cel "Ui.controlFits('auto', {}, null)" }
 ---
 kind: Ui.View
 metadata: { name: kernelState }
-content: { type: text, text: Never, visible: !cel "secrets.token == 'x'" }
+content: { kind: Ui.Text, text: Never, visible: !cel "secrets.token == 'x'" }
 ---
 kind: Ui.View
 metadata: { name: clockToday }
-content: { type: text, text: Never, visible: !cel "clock.today == 'x'" }
+content: { kind: Ui.Text, text: Never, visible: !cel "clock.today == 'x'" }
 ---
 kind: Ui.View
 metadata: { name: clockAndLocale }
 content:
-  type: stack
+  kind: Ui.Stack
   children:
-    - { type: text, text: Today, visible: !cel "dateIn(clock.now, locale.timeZone) != ''" }
-    - { type: text, text: Language, visible: !cel "locale.lang != '' && json({}) != ''" }
+    - { kind: Ui.Text, text: Today, visible: !cel "dateIn(clock.now, locale.timeZone) != ''" }
+    - { kind: Ui.Text, text: Language, visible: !cel "locale.lang != '' && json({}) != ''" }
 ---
 kind: Ui.View
 metadata: { name: shownKey }
-content: { type: text, text: Never, shown: true }
+content: { kind: Ui.Text, text: Never, shown: true }
 ---
 kind: Ui.View
 metadata: { name: conditionAtMatches }
-content: { type: text, text: Never, visible: { at: true, matches: { const: true } } }
+content: { kind: Ui.Text, text: Never, visible: { at: true, matches: { const: true } } }
 ---
 kind: Ui.Mutation
 metadata: { name: archive }
@@ -47,29 +47,29 @@ url: /api/archive
 kind: Ui.View
 metadata: { name: emptyEnablement }
 content:
-  type: button
+  kind: Ui.Button
   action: { mutation: !ref archive, label: Archive, inputs: { id: x }, enabled: [] }
 ---
 kind: Ui.View
 metadata: { name: ruleWithoutMessage }
 content:
-  type: button
+  kind: Ui.Button
   action: { mutation: !ref archive, label: Archive, inputs: { id: x }, enabled: { condition: !cel "true" } }
 ---
 kind: Ui.View
 metadata: { name: emptyMessage }
 content:
-  type: button
+  kind: Ui.Button
   action: { mutation: !ref archive, label: Archive, inputs: { id: x }, enabled: [{ condition: !cel "true", message: "" }] }
 ---
 kind: Ui.View
 metadata: { name: oneRuleAndAList }
 content:
-  type: stack
+  kind: Ui.Stack
   children:
-    - type: button
+    - kind: Ui.Button
       action: { mutation: !ref archive, label: One, inputs: { id: x }, enabled: { condition: !cel "true", message: Never } }
-    - type: button
+    - kind: Ui.Button
       action: { mutation: !ref archive, label: List, inputs: { id: x }, enabled: [{ condition: !cel "true", message: First }, { condition: !cel "false", message: Second }] }
 ---
 kind: Telo.JsonSchema
@@ -101,4 +101,4 @@ endpoint: !ref peopleEndpoint
 ---
 kind: Ui.View
 metadata: { name: pathOutsideAccessor }
-content: { type: text, text: Never, fill: !path "variables.fill" }
+content: { kind: Ui.Text, text: Never, fill: !path "variables.fill" }

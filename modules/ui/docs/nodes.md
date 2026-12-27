@@ -1,73 +1,76 @@
 # Nodes
 
-A page is a tree of nodes. A node is plain data with a `type`; the shape is
-`Ui.Node`, and a kind takes one with `$ref: "telo://Ui/Node"`. The `type`
-written selects the node's shape statically, so `telo check` types the
-expressions inside it against that shape alone; a `type` written as an
-expression selects nothing.
+A page is a tree of nodes. A node is an [element](elements.md) — a resource
+written where it stands, or named with `!ref` — so a listing, a form, a
+navigation bar and a kind of another module are placed exactly as these are. The
+kinds of this page draw one thing each:
 
-| `type` | Fields | Is |
+| Kind | Fields | Is |
 | --- | --- | --- |
-| `box` | `children`, `press?` | a group |
-| `stack` | `children`, `press?` | its children one under another |
-| `columns` | `children`, `press?` | its children side by side |
-| `text` | `text` | a run of text |
-| `badge` | `text`, `size?` | a short label |
-| `link` | `text`, `to`, `button?` | a link to a [destination](presses.md), inline or drawn as a button |
-| `menu` | `text`, `items`, `size?` | a button opening a list of links |
-| `tabs` | `tabs`, `address?`, `size?` | content under tabs, one tab at a time |
-| `image` | `src`, `alt` | an image |
-| `svg` | `markup`, `alt` | SVG markup, drawn as an image |
-| `value` | `value`, `text?`, `to?` | one value of a data scope, presented as its schema says; an object, a map or a list as [a summary of its parts](listing.md#nested-values-in-a-cell), never as JSON |
-| `time` | `value`, `relative?`, `timeZone?` | a [date or a date-time](#times), relative to now or absolute |
-| `list` | `rows`, `columns`, `heading?`, `rowStyle?` | the rows of a list one answer holds, a column per value |
-| `markdown` | `value`, `annotations?` | [Markdown text](#markdown), with a control on each item the server names |
-| `button` | `action`, `button?` | a [button running a mutation](#buttons): the [call](mutation.md#uimutationcall) held under `action`, its inputs bound from the data in scope |
-| `bar` | `start?`, `center?`, `end?` | a [bar](#bars): nodes at its start, its centre and its end |
-| `command` | `command`, `text`, `button?` | a button running a [command](#commands) of the place it is written in |
-| `composite` | `ref` | a [composite](composite.md): a `!ref`, or an inline declaration |
-| `query` | `query`, `children`, `loading?`, `failure?` | [one query's answer](#the-query-node): a `!ref` to a [`Ui.Query`](query.md), or one inline |
-| `pane` | `ref` | a [pane](pane.md) — a piece of chrome such as a navigation bar: a `!ref`, or an inline declaration; replaced by the node it answers |
+| `Ui.Box` | `children`, `press?` | a group |
+| `Ui.Stack` | `children`, `press?` | its children one under another |
+| `Ui.Columns` | `children`, `press?` | its children side by side |
+| `Ui.Text` | `text` | a run of text |
+| `Ui.Badge` | `text`, `size?` | a short label |
+| `Ui.Link` | `text`, `to`, `button?` | a link to a [destination](presses.md), inline or drawn as a button |
+| `Ui.Menu` | `text`, `items`, `size?` | a [button opening a list of links](#menus) |
+| `Ui.Tabs` | `tabs`, `address?`, `size?` | [content under tabs](#tabs), one tab at a time |
+| `Ui.Image` | `src`, `alt` | an image |
+| `Ui.Svg` | `markup`, `alt` | SVG markup, drawn as an image |
+| `Ui.Value` | `value`, `text?`, `to?` | one value of a data scope, presented as its schema says; an object, a map or a list as [a summary of its parts](listing.md#nested-values-in-a-cell), never as JSON |
+| `Ui.Time` | `value`, `relative?`, `timeZone?`, `to?` | a [date or a date-time](#times), relative to now or absolute |
+| `Ui.List` | `rows`, `columns`, `heading?`, `rowStyle?`, `rowActions?` | the [rows of a list](#values-and-lists) one answer holds, a node per cell |
+| `Ui.Markdown` | `value`, `annotations?` | [Markdown text](#markdown), with a control on each item the server names |
+| `Ui.Button` | `action`, `button?` | a [button running a mutation](#buttons): the [call](mutation.md#uimutationcall) held under `action`, its inputs bound from the data in scope |
+| `Ui.Bar` | `start?`, `center?`, `end?` | a [bar](#bars): nodes at its start, its centre and its end |
+| `Ui.CommandButton` | `command`, `text`, `button?` | a button running a [command](#commands) of the place it is written in |
+| `Ui.QueryView` | `query`, `content`, `loading?`, `failure?` | [one query's answer](#query-views): a `!ref` to a [`Ui.Query`](query.md), or one inline |
 
-Every node also takes:
+Each of them also takes:
 
-- `style` — one name from the style list, or a list of them; every node but
-  `tabs`, whose look is its theme's, and `pane`, whose node is the pane's.
+- `style` — one name from the style list, or a list of them; every one but
+  `Ui.Tabs`, whose look is its theme's.
 - `when` — a boolean, `true` when left out: whether the node is **delivered**.
   It is evaluated on the server — per request on a page's own nodes (where it
   may read `request`), once at creation inside a composite — and a node whose
   `when` is false is left out of its parent: it is not sent and holds no state.
-  A `pane` follows the same rule: invoked per request with the request where
-  the tree is delivered per request, once — with none — inside a composite.
 - `visible` — a [condition](conditions.md): whether a delivered node is
   **drawn**. It is read in the browser over the roots the place it is written
   binds, and content it hides keeps its state and starts no request. Both keys
   may be present.
 - `fill` — `true` stretches the node to the bottom of the room it is in; see
-  [filling the room](#filling-the-room). Refused on a menu item.
+  [filling the room](#filling-the-room).
+
+Any other element takes none of the four, and is wrapped in a
+[`Ui.Placement`](elements.md#placing-an-element-uiplacement) where it needs one.
+
+A node was written as data with a `type` before (`{ type: text, … }`), an
+element placed through a `composite` or `pane` node. That spelling is rewritten
+when a manifest is loaded, with the warning `UI_NODE_IS_KIND`, and by `telo
+migrate`.
 
 ## Pressed regions
 
-`press` on a `box`, `stack` or `columns` node makes the whole region one press
+`press` on a `Ui.Box`, `Ui.Stack` or `Ui.Columns` makes the whole region one press
 target: a [`Ui.Press`](presses.md#presses) — `to`, the destination, and
 `label`, the press's name. The region's own links and buttons stay targets of
-their own. A pressed `badge`, `image`, `svg` or `time` is a `box` with `press`
-around it, and a pressed text is a `link`; `press` on any other node is a
+their own. A pressed badge, image or SVG is a `Ui.Box` with `press`
+around it, and a pressed text is a `Ui.Link`; `press` on any other node is a
 `SCHEMA_VIOLATION`.
 
 ```yaml
-- type: box
+- kind: Ui.Box
   press:
     to: { kind: Ui.OpenPage, page: !ref helpPage, queryParams: { topic: getting-started } }
     label: Getting started
   children:
-    - { type: badge, text: New }
-    - { type: text, style: heading, text: Getting started }
+    - { kind: Ui.Badge, text: New }
+    - { kind: Ui.Text, style: heading, text: Getting started }
 ```
 
 ## Bars
 
-A `bar` lays out a row in three regions — `start`, `center` and `end`, each a
+A `Ui.Bar` lays out a row in three regions — `start`, `center` and `end`, each a
 list of nodes — the shape of an application bar, a card's header or a listing's
 toolbar. The regions are logical, so a right-to-left page mirrors them, and
 `center` stays centred however wide the sides are. Below the renderer's
@@ -75,14 +78,14 @@ breakpoint the regions wrap. A renderer receives all three, `[]` for one not
 written.
 
 ```yaml
-- type: bar
-  start: [{ type: text, text: Orders, style: heading }]
-  end: [{ type: link, text: New order, to: { kind: Ui.Navigate, href: /orders/new }, button: { kind: Ui.TextButton } }]
+- kind: Ui.Bar
+  start: [{ kind: Ui.Text, text: Orders, style: heading }]
+  end: [{ kind: Ui.Link, text: New order, to: { kind: Ui.Navigate, href: /orders/new }, button: { kind: Ui.TextButton } }]
 ```
 
 ## Commands
 
-A `command` node is a button that runs a command the place it is written in
+A `Ui.CommandButton` is a button that runs a command the place it is written in
 offers. `command` is a `!path`
 ([accessor field](https://telo.run/docs/extend/accessor-fields)) naming one: a path to a `Ui.Command` member of a root that place binds — a
 [chat's header](chat.md#the-header) binds `chat`, whose members are
@@ -93,7 +96,7 @@ when omitted; an `Ui.IconButton` with no `icon` draws the look's glyph for that
 command.
 
 ```yaml
-- type: command
+- kind: Ui.CommandButton
   command: !cel "chat.exportTranscript"
   text: Export
   button: { kind: Ui.IconButton, icon: { kind: UiLucide.Icon, name: download } }
@@ -112,8 +115,8 @@ not offer `CEL_UNKNOWN_FIELD`, and a chain to something that is not a command
 `fill: true` on a node stretches it to the bottom of the room it is in, the
 author writing it only on the node meant to reach the bottom: `ui` marks every
 node between it and the room's edge as filling too, after every `when` is
-decided and every composite placed (so `fill` on a composite moves onto the node
-it provides, as `style` and `visible` do).
+decided and every element placed (so `fill` on a `Ui.Placement` moves onto the
+node its element answers, as `style` and `visible` do).
 
 - **The room** is the page — the viewport under the application's header and
   above a tab bar — or a surface's body, and inside a listing a record. A page
@@ -135,7 +138,7 @@ gives one row's records one height; a list record is as tall as its content.
 
 ## Links drawn as buttons
 
-A `link` is inline text unless it names a `button`, a
+A `Ui.Link` is inline text unless it names a `button`, a
 [`Ui.ButtonDisplay`](chat.md#buttons-as-icons) — `{ kind: Ui.TextButton }` or
 `{ kind: Ui.IconButton }`. It is then drawn as a button-shaped anchor, never a
 `<button>`: it is still an `<a>` to its destination's address, so it opens in a
@@ -143,7 +146,7 @@ new tab and is announced as a link. The look of the button is the node's `style`
 is an emphasised button, no style a neutral one.
 
 ```yaml
-- type: link
+- kind: Ui.Link
   text: New conversation
   style: accent
   to: { kind: Ui.Navigate, href: { path: !ref assistant } }
@@ -152,22 +155,22 @@ is an emphasised button, no style a neutral one.
 
 An `Ui.IconButton` with no `icon` draws the look's `go` glyph (an arrow, mirrored
 on a right-to-left page); with `label: hidden` the `text` is the accessible name
-and a tooltip. `button` on any other node type, and on a menu item, is a
+and a tooltip. `button` on a kind that takes none, and on a menu item, is a
 `SCHEMA_VIOLATION`. A renderer receives `button` on every `link` node, `null`
 for an inline link.
 
 ## Menus
 
-A `menu` is a button labelled `text` that opens its `items`, each a `link`
-node — `text`, `to` and the keys every node takes:
+A `Ui.Menu` is a button labelled `text` that opens its `items`, each a
+`Ui.MenuItem` — `text`, `to`, and optionally `style`, `when` and `visible`:
 
 ```yaml
-- type: menu
+- kind: Ui.Menu
   text: Language
   items:
-    - { type: link, text: English, to: { kind: Ui.Navigate, href: "/api/lang?set=en" }, style: strong }
-    - { type: link, text: Polski, to: { kind: Ui.Navigate, href: "/api/lang?set=pl" } }
-    - { type: link, text: Beta features, to: { kind: Ui.Navigate, href: /beta }, when: !cel "variables.beta" }
+    - { text: English, to: { kind: Ui.Navigate, href: "/api/lang?set=en" }, style: strong }
+    - { text: Polski, to: { kind: Ui.Navigate, href: "/api/lang?set=pl" } }
+    - { text: Beta features, to: { kind: Ui.Navigate, href: /beta }, when: !cel "variables.beta" }
 ```
 
 Choosing an item goes where its `to` says exactly as clicking that link would:
@@ -182,21 +185,21 @@ works anywhere a node does.
 
 ## Tabs
 
-A `tabs` node draws its `tabs` as a row of tabs and the chosen one's
+A `Ui.Tabs` draws its `tabs` as a row of tabs and the chosen one's
 `children` under them. Each tab is a `text` and the nodes it holds, and is
 delivered by its own `when`:
 
 ```yaml
-- type: tabs
+- kind: Ui.Tabs
   address: { name: section }
   tabs:
     - text: Summary
       children:
-        - { type: composite, ref: !ref summaryView }
+        - !ref summaryView
     - text: Audit
       when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'admin'"
       children:
-        - { type: composite, ref: !ref auditView }
+        - !ref auditView
 ```
 
 The first tab is chosen until another is. With `address: { name }` the chosen
@@ -208,16 +211,16 @@ by `when` moves no other's — so a reload or a shared link opens that tab
 again, and the browser's back button returns to the tab before; without one
 the choice lasts as long as the page is shown. A key naming no delivered tab
 chooses the first. Only the chosen tab's nodes are drawn: another tab's are drawn anew,
-and start their requests anew, when it is chosen. A `tabs` node none of whose
+and start their requests anew, when it is chosen. A `Ui.Tabs` none of whose
 tabs is delivered is left out, as a node whose `when` is false is.
 
-## The query node
+## Query views
 
-`{ type: query, query, content, loading?, failure? }` draws one
+A `Ui.QueryView` draws one
 [`Ui.Query`](query.md)'s answer: `query` is a `!ref` to a query, or one declared
-inline; each of the three trees is a list of nodes, laid out as a `box` lays out
-its `children`. It carries `visible` and `fill` as every node does and is
-transparent to `fill`.
+inline; each of its three trees — `content`, `loading` and `failure` — is a list of
+nodes, laid out as a `Ui.Box` lays out its `children`. It is transparent to
+`fill`.
 
 - `content` is drawn once an answer is in, over `data` (typed from the query's
   `model`: `data.nmae` is `CEL_UNKNOWN_FIELD`).
@@ -232,59 +235,67 @@ transparent to `fill`.
   in the library, so `query` is open there. A `query` slot naming anything but
   a query is `REFERENCE_KIND_MISMATCH`.
 
-A [`Ui.View`](view.md) placed as a child is typed from each query node placing
-it, as a view placed anywhere is. Several nodes drawing one query share one read
+A [`Ui.View`](view.md) placed as a child is typed from each query view placing
+it, as a view placed anywhere is. Several views drawing one query share one read
 (see [one query, one read](query.md#one-query-one-read)); to draw nothing until
-a parameter is chosen, hide the node with `visible`.
+a parameter is chosen, hide it with `visible`.
 
 ```yaml
-- type: query
+- kind: Ui.QueryView
   query: !ref account
   loading: []
   content:
-    - type: value
+    - kind: Ui.Value
       value: !cel "data.email"
       style: muted
 ```
 
 ## Values and lists
 
-A `value` and a `list` name what they draw with [`!cel` expressions](conditions.md) the browser evaluates
-over the roots in scope — `data` inside a [`query` node](#the-query-node)'s `content`, `query` where
+A `Ui.Value` and a `Ui.List` name what they draw with [`!cel` expressions](conditions.md) the browser evaluates
+over the roots in scope — `data` inside a [query view](#query-views)'s `content`, `query` where
 query parameters are declared, `params` — the page's [path
-variables](page.md#params) — wherever a page's nodes are, `error` in a query node's or a call's `failure`,
+variables](page.md#params) — wherever a page's nodes are, `error` in a query view's or a call's `failure`,
 `result`, `input` and `values` in a [call's answer](mutation.md#the-answer),
-`row` in a list column and its row actions, and in a markdown node's
+`row` in a list column and its row actions, and in a `Ui.Markdown`'s
 [annotations](#markdown):
 
 ```yaml
-- type: value
+- kind: Ui.Value
   value: !cel "data.email"
-- type: list
+- kind: Ui.List
   heading: Files
   rows: !cel "data.files"
   columns:
-    - value: !cel "row.name"
+    - content: { kind: Ui.Value, value: !cel "row.name" }
     - header: Open
-      value: !cel "row.url"
+      content: { kind: Ui.Value, value: !cel "row.url" }
       visible: !cel "data.signedIn"
+    - content: { kind: Ui.Badge, text: { text: "{$size} bytes", values: { size: !cel "row.size" } } }
 ```
 
 A value is presented as its schema says: a `format: uri` / `uri-reference`
 string is a link, held to the address rule below, drawn as `text` when that is
 given; a value with a `to` is drawn as a link to that
-[destination](presses.md), the presented value as its text; a date and a time as a date; a boolean as yes or no. A `list` draws the
+[destination](presses.md), the presented value as its text; a date and a time as a date; a boolean as yes or no. A `Ui.List` draws the
 rows of one answer and is bounded by it — it never pages; a set that grows
-without limit is a [`Ui.Listing`](listing.md) over the collection contract. A
-column's `header` is never required: written, it is that text; otherwise the `title` (or name) of the last member its chain reads; otherwise — an expression, a fixed value, a bare `row` over a list of scalars — the title of the shape it reads whole, else the empty text (the renderer draws it as an accessibly blank header). Sorting and relation presentation need a plain chain. Its `to` is a
-[destination](presses.md) the cell links to over `row` and the roots the list is
-drawn under, and its `visible` reads the roots the list is drawn under, never
-`row`. `row` is typed as an
-element of what `rows` names, so `row.nmae` is refused by `telo check`.
+without limit is a [`Ui.Listing`](listing.md) over the collection contract. A column
+is a `Ui.ListColumn`:
 
-A column is a value unless it says `type: time`: `{ type: time, header?, value,
-relative?, timeZone?, to?, visible?, style? }` draws its value as a [`time` node](#times)
-does, and takes every other member a value column takes.
+| Key | |
+| --- | --- |
+| `content` | required: the node each cell draws, over `row` and the roots the list is drawn under — a value, a time, a badge, a link, a button, or an element of any module |
+| `header` | the text above the column |
+| `visible` | whether the column is drawn, over the roots the list is drawn under, never `row` |
+| `style` | a [style rule](#style-rules) over `row`, on each cell |
+
+A `header` is never required. Left out, it is the title the model gives the
+value the column's content draws: the `title` (or name) of the last member a
+chain reads, or for a bare `row` over a list of scalars the title of the shape
+it reads whole. Content that draws no such value — an expression, a fixed
+value, a badge — leaves it blank (the renderer draws it as an accessibly blank
+header). `row` is typed as an element of what `rows` names, so `row.nmae` is
+refused by `telo check`. Content delivering nothing leaves its column out.
 
 A list's `rowStyle` and a column's `style` are [style rules](#style-rules) over
 `row`, as a listing's are: the first styles each row, the second each cell of
@@ -301,15 +312,16 @@ edit or delete.
 
 ## Times
 
-A `time` draws a date or a date-time. `value` is an
+A `Ui.Time` draws a date or a date-time. `value` is an
 expression yielding a string of
 `format: date` or `date-time` (a plain chain to a property declaring one; a computed string has no format and is `CEL_TYPE_ERROR`); `relative: true` draws it relative to now in the
 viewer's language ("3 hours ago"), the exact time as its tooltip and as the
 element's machine-readable time, and `relative: false`, the default, draws the
-absolute date or time in the viewer's language and time zone:
+absolute date or time in the viewer's language and time zone. With `to` it is
+a link to that [destination](presses.md):
 
 ```yaml
-- { type: time, value: !cel "data.plan.latestRevision.createdAt", relative: true }
+- { kind: Ui.Time, value: !cel "data.plan.latestRevision.createdAt", relative: true }
 ```
 
 A time is drawn in the zone the application document delivers — the
@@ -320,28 +332,28 @@ declaring `format: time-zone`. A chain to a string without that format is
 `CEL_TYPE_ERROR`, and a literal that names no zone `SCHEMA_VIOLATION`.
 
 ```yaml
-- { type: time, value: !cel "data.flight.departs", timeZone: !cel "data.flight.originZone" }
+- { kind: Ui.Time, value: !cel "data.flight.departs", timeZone: !cel "data.flight.originZone" }
 ```
 
 A chain to a string with no such format is `CEL_TYPE_ERROR` (`'data.plan.title'
 is a string with no format; the field takes a string of format date or
 date-time`), and so is any other type. A tree `telo check` did not judge — a
-query node in an imported library — is refused when it is first read
+query view in an imported library — is refused when it is first read
 (`ERR_UI_TIME_VALUE_NOT_DATE`). A value that turns out not to be a date at run
-time is drawn as plain text. `relative` belongs to `time` alone: on a `value`
-node it is `SCHEMA_VIOLATION`.
+time is drawn as plain text. `relative` belongs to `Ui.Time` alone: on a
+`Ui.Value` it is `SCHEMA_VIOLATION`.
 
-`size` — a [`Ui.Size`](sizes.md) — belongs to the nodes that draw a control: `badge`, `menu`, `tabs`, `list` and `markdown`. On any other node it is `SCHEMA_VIOLATION`. A member the application decides (`size`, a list's or listing's `rowActionsDisplay`, a time's `relative`) is `null` in what `ui` delivers and filled from the application's [defaults](defaults.md) before the page is served.
+`size` — a [`Ui.Size`](sizes.md) — belongs to the nodes that draw a control: `Ui.Badge`, `Ui.Menu`, `Ui.Tabs`, `Ui.List` and `Ui.Markdown`. On any other node it is `SCHEMA_VIOLATION`. A member the application decides (`size`, a list's or listing's `rowActionsDisplay`, a time's `relative`) is `null` in what `ui` delivers and filled from the application's [defaults](defaults.md) before the page is served.
 
 ## Markdown
 
-A `markdown` node draws Markdown text — CommonMark with tables and task lists,
+A `Ui.Markdown` draws Markdown text — CommonMark with tables and task lists,
 raw HTML drawn as text, links and images held to the [address
 rule](#addresses). `value` is an
 expression yielding a string (anything else is `CEL_TYPE_ERROR`), or a fixed text.
 
 `annotations` puts a control on each item the server names in the text. Which
-blocks are items, and their IDs, are the server's grammar: the node parses
+blocks are items, and their IDs, are the server's grammar: the kind parses
 none.
 
 | Member | |
@@ -352,7 +364,7 @@ none.
 | `action` | required: a [`Ui.MutationCall`](mutation.md#uimutationcall) whose `inputs` and `enabled` read `row` beside the roots in scope; the control is labelled with the call's `label` |
 
 ```yaml
-- type: markdown
+- kind: Ui.Markdown
   value: !cel "data.plan.latestRevision.body"
   annotations:
     rows: !cel "data.plan.latestRevision.items"
@@ -376,15 +388,15 @@ none is lost. A pressed control draws its call's answer as a row action does.
 
 ## Buttons
 
-A `button` runs a [call](mutation.md#uimutationcall) of a [`Ui.Mutation`](mutation.md),
+A `Ui.Button` runs a [call](mutation.md#uimutationcall) of a [`Ui.Mutation`](mutation.md),
 held under `action`, with its inputs bound from the data in scope — the page's
 `params` and `query`, and the roots of the tree it sits in, `data` inside a
-query node's `children`. Beside `action` it has `button`, a
+query view's `content`. Beside `action` it has `button`, a
 [`Ui.ButtonDisplay`](#links-drawn-as-buttons) (a text button when left out). The
 call's `label` is the button's accessible name:
 
 ```yaml
-- type: button
+- kind: Ui.Button
   action:
     mutation: !ref decide
     inputs:
@@ -402,7 +414,7 @@ A bare button — a mutation that takes nothing — is `inputs: {}`. `inputs` is
 judged against the mutation's `inputModel` as a row action's is: a key the
 mutation does not take, a member the data does not declare, a required input left
 unbound or a value of the wrong type is refused by `telo check`; inputs that
-make no record of the input model are refused again when the node is first read
+make no record of the input model are refused again when the button is first read
 (`ERR_UI_MUTATION_CALL_INPUTS_INVALID`). A `prompt` opens a dialog asking for its
 entries, read as `prompt` — see [asking first](mutation.md#asking-first). A
 pressed button draws the call's `result` in place of itself and its `failure`
@@ -410,7 +422,7 @@ beside it, or in the open dialog; it takes no press while one is pending.
 
 ## Texts
 
-Every text a node shows — a `text`, a `badge`, a link's `text`, a menu's
+Every text a node shows — a text's, a badge's, a link's `text`, a menu's
 `text` and each of its items', an `alt`, a
 value's `text`, a list's `heading` and a column's `header` — is a
 `Ui.BoundText`: a [`Text`](https://telo.run/docs/extend/text-records) written in
@@ -418,7 +430,7 @@ the module's `lang:`, or `{ text, values }` where the text names values the
 page reads:
 
 ```yaml
-- type: text
+- kind: Ui.Text
   style: heading
   text:
     text: { plural: n, cases: { one: "{$n} unpaid invoice", other: "{$n} unpaid invoices" } }
@@ -431,13 +443,13 @@ and translated as one text — never assembled by the backend. A placeholder the
 values do not bind, and one written in a plain text, are refused by `telo
 check`. See [Texts and translation](texts.md).
 
-Each `type` is a closed shape: a key it does not take is an error naming the
-key, and a `type` outside the list is an error listing the valid ones.
+Each kind is closed: a key it does not take is an error naming the key
+(`SCHEMA_VIOLATION`), and an unknown kind one naming the kind (`UNDEFINED_KIND`).
 
 Spacing is not a field — no gap, alignment, width or image size. How nodes are
 spaced is the renderer's styling contract. A button runs an operation only as a
-[`button` node](#buttons), a [form's `onSubmit`](form.md#onsubmit) or what a
-listing offers on its records; a `menu`'s button only opens its links.
+[`Ui.Button`](#buttons), a [form's `onSubmit`](form.md#onsubmit) or what a
+listing offers on its records; a menu's button only opens its links.
 
 ## Addresses
 
@@ -456,7 +468,7 @@ listing offers on its records; a `menu`'s button only opens its links.
   | `queryParams` | the parameters appended, in the order written: a path into a root in scope, or a fixed value — a string, an integer, a number, a boolean, or a list of them, which repeats its key; the value may be null, and null is left out |
 
   ```yaml
-  - type: link
+  - kind: Ui.Link
     text: Item
     to:
       kind: Ui.Navigate
@@ -464,13 +476,13 @@ listing offers on its records; a `menu`'s button only opens its links.
         path: "/items/{id}"
         pathParams: { id: !cel "query.id" }
         queryParams: { tab: details }
-  - { type: link, text: Home, to: { kind: Ui.Navigate, href: { path: !ref home } } }
-  - { type: link, text: Docs, to: { kind: Ui.Navigate, href: /docs } }
+  - { kind: Ui.Link, text: Home, to: { kind: Ui.Navigate, href: { path: !ref home } } }
+  - { kind: Ui.Link, text: Docs, to: { kind: Ui.Navigate, href: /docs } }
   ```
 
   A bare string is a literal path with no `{` or `}`. Quote a template in flow
   style: `{` starts a mapping in YAML. The address binds no root: the place its
-  `to` is written does — a page's `query` and `params`, a query node's `data`, a list's and a
+  `to` is written does — a page's `query` and `params`, a query view's `data`, a list's and a
   listing's `row`, a relation's related `row` — so `row.nmae` is refused by
   `telo check` like any other read, and so is a root the place does not bind. Every `{name}` has exactly one entry in
   `pathParams` and every entry names a `{name}` (`PATH_PARAMETER_UNBOUND`,
@@ -480,7 +492,7 @@ listing offers on its records; a `menu`'s button only opens its links.
   [Path templates](https://telo.run/extend/path-templates) has the rules.
 
   An address is **not evaluated per request**: a destination reading
-  `request` is `CEL_UNKNOWN_IDENTIFIER`. A link that differs by request is two `link` nodes
+  `request` is `CEL_UNKNOWN_IDENTIFIER`. A link that differs by request is two `Ui.Link`s
   with a `when` each.
 
   A renderer expands it one way, pinned by `conformance/addresses.json`:
@@ -533,8 +545,8 @@ listing offers on its records; a `menu`'s button only opens its links.
 
 A renderer marks the link that leads to where the viewer is, with no key to
 write: every link to an address under the application's mount that it draws —
-a `link` node (a button-shaped one too), a `menu` item, a `value`'s `to`, a
-column's `to`, a related record's label, a value the model calls a
+a `link` node (a button-shaped one too), a `menu` item, a `value`'s or a
+`time`'s `to`, a table column's `to`, a related record's label, a value the model calls a
 `uri` — is `aria-current="page"` while its path equals the current path
 exactly (the fragment ignored) and its query equals the current query. The
 renderer's own parameters (`_telo*`) are set aside from both; key order is free,
@@ -591,28 +603,29 @@ null value takes `default`; a value no case names takes `default` too.
 
 ## What a renderer receives
 
-`Ui.SpecNode` is the same vocabulary after resolution: every `when` decided
+`Ui.SpecNode` is one closed document, a union on `type`: a kind of the table above
+as the node of its name (`Ui.QueryView` as `query`, `Ui.CommandButton` as
+`command`), after resolution — every `when` decided
 and gone — a menu's items and a `tabs` node's tabs included, so a `menu` carries at least one item and `tabs` at least one tab — every `visible` carried as a [delegated value](conditions.md#what-a-renderer-receives),
-every composite replaced by the node it provides (`listing`, `form`,
-`filters`, `data`, `component`), every pane by the node it answers (left out
-when it answers none — there is no `pane` node on the wire), and `error` for a
+every other element replaced by the node it answers (`listing`, `form`,
+`filters`, `component`; left out when it answers none), and `error` for a
 node that could not be produced. Every node carries `fill`, `true` exactly where it or a node in the
 room it passes on was written filling. A `value` and a `time` node carry
 `present` — how the schema it reads shows the value as text: a scalar's `type` and
 `format`, an object's declared `members` (`property`, `title`, `labels`, `present`)
-and what its other members are, a list's `items`, absent where no shape is known —
-and each `list` column its `header` and `present`, all resolved on the server, a time column
-`type: time` and a value column no `type`; a `to` is a
+and what its other members are, a list's `items`, absent where no shape is known;
+a `list` column is `{ header, content, visible?, style? }`, `content` the node its
+cells draw over `row`; a `to` is a
 [`Ui.DestinationSpec`](presses.md#what-a-renderer-receives), present on a
-`value` node and a column exactly when written; a `box`, `stack` and
+`value` and a `time` node exactly when written; a `box`, `stack` and
 `columns` node carry `press`, a [`Ui.PressSpec`](presses.md#what-a-renderer-receives),
-`null` when none is written; a `value` node and a value column carry `labels`, the label of
-each value an enumeration offers (`[]` when none), and a `time` node and a time
-column `relative`, `false` when not written, and `timeZone`, a binding present exactly when written. Every text is a text record, a
+`null` when none is written; a `value` node carries `labels`, the label of
+each value an enumeration offers (`[]` when none), and a `time` node
+`relative`, `false` when not written, and `timeZone`, a binding present exactly when written. Every text is a text record, a
 `{ text, values }` text is the record with its `values` beside it, and a text
 `ui` fills itself is a keyed text `{ set: Ui.Translations, key }` — see
-[what a renderer receives](texts.md#what-a-renderer-receives). A composite placed with a `visible` of its own around a
-provided node that has one is wrapped in a `box` carrying the placement's (and
+[what a renderer receives](texts.md#what-a-renderer-receives). An element placed with a `visible` of its own around a
+node that has one is wrapped in a `box` carrying the placement's (and
 no press), so both must hold. It carries no resource name. Row-bound values in it are **bindings**:
 [delegated values](conditions.md#what-a-renderer-receives) a renderer evaluates
 with the running telo's CEL engine, and `{ root, path }` for a field that names
@@ -692,8 +705,8 @@ now](filters.md#values-relative-to-now) a list of one `{ unit, offset }`.
 
 ## Nodes a renderer receives
 
-Composites and panes provide nodes of the `Ui.SpecNode` shape, which has five
-that are not written by hand in a page's tree:
+Of the nodes composites and panes answer, five have a kind of their own to
+write and no element of the table above:
 
 | `type` | Members | Is |
 | --- | --- | --- |

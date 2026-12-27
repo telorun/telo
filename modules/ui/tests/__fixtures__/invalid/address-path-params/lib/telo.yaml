@@ -11,8 +11,8 @@ exports: { resources: [misspelledVariable] }
 kind: Ui.View
 metadata: { name: misspelledVariable }
 content:
-  type: stack
+  kind: Ui.Stack
   children:
-    - type: box
+    - kind: Ui.Box
       children:
-        - { type: link, text: Item, to: { kind: Ui.Navigate, href: { path: "/x/{id}", pathParams: { idd: 7 } } } }
+        - { kind: Ui.Link, text: Item, to: { kind: Ui.Navigate, href: { path: "/x/{id}", pathParams: { idd: 7 } } } }

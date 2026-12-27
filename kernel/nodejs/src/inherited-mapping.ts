@@ -88,6 +88,8 @@ export interface MappingScope {
   /** Mapping paths whose expressions stay compiled (a step's `value:`), each
    *  bound to {@link context} and `self` wherever it is later evaluated. */
   kept?: readonly string[];
+  /** What the mapping writes inline, created: the context holding it. */
+  drawn?: EvaluationContext;
 }
 
 /**
@@ -95,7 +97,8 @@ export interface MappingScope {
  * mapping's scope; a bare `self.<path>` hands on what the instance declares
  * there (a live instance stays one); an expression under a kept path stays
  * compiled but bound to the mapping's scope; and a reference the mapping writes
- * as a literal becomes the live instance it names in that scope — the
+ * as a literal becomes the live instance it names in that scope, as an inline
+ * declaration does the one created for it — the
  * controller receiving the result resolves names in the consumer's scope, where
  * the mapping's own names mean nothing or something else.
  */
@@ -118,6 +121,8 @@ export function expandMapping(value: unknown, scope: MappingScope, path: string)
       throw error;
     }
   }
+  const drawn = isResolvedReference(value) ? scope.drawn?.resourceInstances.get(value.name)?.instance : undefined;
+  if (drawn) return drawn;
   const reference = refSentinelTarget(value) ?? (isResolvedReference(value) ? value : undefined);
   if (reference) return referencedInstance(reference, scope, path);
   if (Array.isArray(value)) {

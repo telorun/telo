@@ -1,0 +1,77 @@
+# Elements whose bodies hold what their consumer writes: a card's own entries,
+# and a section's card.
+kind: Telo.Library
+metadata:
+  name: InheritedCards
+  version: 1.0.0
+  description: Fixture library whose templated elements hold what their consumer writes.
+imports: { Inh: ../../kinds }
+exports: { kinds: [Card, Section, Price, Fixed, Framed] }
+---
+kind: Telo.Definition
+metadata: { name: Card, description: Provides its title and what its body provides. }
+extends: Inh.Element
+schema:
+  type: object
+  additionalProperties: false
+  required: [title, body]
+  properties:
+    title: { type: string, x-telo-eval: { mode: delegated, environment: Inh.Painter } }
+    body: { x-telo-ref: { kind: Inh.Element, use: call } }
+resources:
+  - kind: Inh.Label
+    metadata: { name: heading }
+    text: !cel "self.title"
+  - kind: Inh.Stack
+    metadata: { name: stack }
+    children: [!ref heading, !cel "self.body"]
+provide: !ref stack
+---
+kind: Telo.Definition
+metadata: { name: Section, description: Provides what the card holding its body provides. }
+extends: Inh.Element
+schema:
+  type: object
+  additionalProperties: false
+  required: [title, body]
+  properties:
+    title: { type: string, x-telo-eval: { mode: delegated, environment: Inh.Painter } }
+    body: { x-telo-ref: { kind: Inh.Element, use: call } }
+resources:
+  - kind: Self.Card
+    metadata: { name: card }
+    title: !cel "self.title"
+    body: !cel "self.body"
+provide: !ref card
+---
+# Over the parent's config, declaring no scope: it reads what its parent does.
+kind: Telo.Definition
+metadata: { name: Price, description: Provides the amount it is given. }
+extends: Inh.Label
+schema:
+  type: object
+  additionalProperties: false
+  required: [amount]
+  properties: { amount: { type: string, x-telo-eval: { mode: delegated, environment: Inh.Painter } } }
+base: { text: !cel "self.amount" }
+---
+# The same, its amount evaluated when it is created.
+kind: Telo.Definition
+metadata: { name: Fixed, description: Provides the amount it is created with. }
+extends: Inh.Label
+schema:
+  type: object
+  additionalProperties: false
+  required: [amount]
+  properties: { amount: { type: string } }
+base: { text: !cel "self.amount" }
+---
+kind: Telo.Definition
+metadata: { name: Framed, description: Provides what the element it holds provides. }
+extends: Inh.Stack
+schema:
+  type: object
+  additionalProperties: false
+  required: [content]
+  properties: { content: { x-telo-ref: { kind: Inh.Element, use: call } } }
+base: { children: [!cel "self.content"] }

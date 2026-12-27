@@ -1,0 +1,68 @@
+# Choices deciding what a consumer writes into a templated element, and what
+# binds the root it reads.
+kind: Telo.Application
+metadata: { name: ForwardedChoice }
+imports: { Acme: ../kinds, Decks: ./kinds }
+variables:
+  framed: { env: FRAMED, type: boolean, default: true }
+  drawn: { env: DRAWN, type: boolean, default: true }
+---
+kind: Decks.Reader
+metadata: { name: reader }
+text: !if
+  if: !cel "variables.drawn"
+  then: !cel "tasks[0].id"
+  else: !cel "tasks[0].titel"
+---
+kind: Acme.Page
+metadata: { name: home }
+content:
+  kind: Acme.Stack
+  children:
+    - kind: Decks.Heading
+      text: !if
+        if: !cel "variables.framed"
+        then: !cel "tasks[0].id"
+        else: !cel "tasks[0].titel"
+      at: !path "tasks"
+    - !if
+      if: !cel "variables.framed"
+      then: { kind: Decks.Slot, body: !ref reader }
+      else: { kind: Decks.Slot, body: { kind: Decks.Reader, text: !cel "tasks[0].id" } }
+    - kind: Decks.Section
+      title: !cel "tasks[0].id"
+      body: !if
+        if: !cel "variables.drawn"
+        then: { kind: Decks.Slot, body: { kind: Decks.Reader, text: !cel "tasks[0].id" } }
+        else: { kind: Decks.Heading, text: !cel "tasks[0].titel" }
+    - kind: Decks.Titled
+      title: !cel "tasks[0].id"
+      body: !if
+        if: !cel "variables.drawn"
+        then: { kind: Acme.Label, text: !cel "tasks[0].id" }
+        else: { kind: Acme.Label, text: !cel "tasks[0].titel" }
+    - { kind: Decks.Loose, body: { kind: Acme.Label, text: !cel "tasks[0].id" } }
+    - { kind: Decks.Quoted, source: !ref reader }
+    - kind: Decks.Banner
+      line: !if
+        if: !cel "variables.drawn"
+        then: !cel "tasks[0].id"
+        else: !cel "tasks[0].titel"
+    - kind: Decks.Price
+      amount: !if
+        if: !cel "variables.drawn"
+        then: !cel "tasks[0].id"
+        else: "0"
+---
+# The page binds the root its card reads in one configuration alone.
+kind: Decks.Titled
+metadata: { name: shared }
+title: !cel "panel.name"
+body: { kind: Acme.Label, text: !cel "panel.name" }
+---
+kind: Acme.Page
+metadata: { name: framed }
+content: !if
+  if: !cel "variables.framed"
+  then: { kind: Acme.Panel, child: !ref shared }
+  else: { kind: Acme.Stack, children: [!ref shared] }

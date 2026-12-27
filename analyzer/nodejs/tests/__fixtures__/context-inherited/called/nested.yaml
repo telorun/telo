@@ -1,0 +1,29 @@
+# A kind of the application's own, whose body nests declarations reading its
+# fields, beside a choice nothing in it reads.
+kind: Telo.Application
+metadata: { name: App }
+imports: { Calls: ./kinds }
+variables: { framed: { env: FRAMED, type: boolean, default: true } }
+---
+kind: Calls.Page
+metadata: { name: page }
+children: [{ kind: Self.Nesting, word: a }]
+---
+kind: Calls.Text
+metadata: { name: apart }
+text: !if { if: !cel "variables.framed", then: a, else: b }
+---
+kind: Telo.Definition
+metadata: { name: Nesting }
+extends: Calls.Piece
+schema: { type: object, properties: { word: { type: string } } }
+resources:
+  - { kind: Calls.Row, metadata: { name: root }, children: [!ref first, !ref last] }
+  - kind: Calls.Card
+    metadata: { name: first }
+    children: [{ kind: Calls.Titled, title: !cel "self.word" }, { kind: Calls.Text, text: !cel "self.wrod" }]
+  - { kind: Calls.Text, metadata: { name: between }, text: !cel "self.word" }
+  - kind: Calls.Row
+    metadata: { name: last }
+    children: [{ kind: Calls.Quiet, text: !cel "self.word", child: !ref between }, { kind: Calls.Text, text: !cel "1" }]
+invoke: !ref root

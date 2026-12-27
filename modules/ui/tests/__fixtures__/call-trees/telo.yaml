@@ -29,17 +29,17 @@ url: /api/todos/archive
 kind: Ui.View
 metadata: { name: buttonUnderQuery }
 content:
-  type: query
+  kind: Ui.QueryView
   query:
     kind: Ui.Query
     model: !ref Todo
     url: /api/todo
     query: { status: { type: string } }
   content:
-    - type: button
+    - kind: Ui.Button
       action:
         mutation: !ref archive
         inputs: { id: !cel "data.id" }
         label: Archive
-        result: { type: value, value: !cel "result.receipt" }
-        failure: { type: value, value: !cel "query.status" }
+        result: { kind: Ui.Value, value: !cel "result.receipt" }
+        failure: { kind: Ui.Value, value: !cel "query.status" }

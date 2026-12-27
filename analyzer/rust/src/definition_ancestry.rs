@@ -21,7 +21,7 @@ use indexmap::{IndexMap, IndexSet};
 use serde_json::{json, Value};
 
 use crate::definition_kind_map::DefinitionKindMap;
-use crate::extends_resolution::{author_schema_chain, effective_author_schema, effective_status_schema, kind_role, published_own_fields, DefResolver};
+use crate::extends_resolution::{author_schema_chain, effective_author_schema_over, effective_status_schema, kind_role, published_own_fields, DefResolver};
 use crate::manifest_schemas::expanded_for_reach;
 use crate::role_roster::is_role;
 use crate::kind_declaration::{Definition, Synthesized, ABSTRACT_KIND};
@@ -31,7 +31,8 @@ use crate::throws_ceiling::{declared_display_message_entries, effective_throws, 
 /// A kind's author-facing schema once its chain is folded.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EffectiveSchema {
-    /// A merge-form child's parent's merged with its own, a `base:` child's own.
+    /// A merge-form child's parent's merged with its own, a `base:` child's own with what its
+    /// parent says of undeclared roots.
     Declared(Value),
     /// Nothing folded declares one.
     Undeclared,
@@ -111,8 +112,13 @@ impl DefinitionAncestry {
     }
 
     /// What the registered kind `kind` means along `extends`, every definition read as the
-    /// registry holds it; none for a kind it does not hold.
-    pub fn effective_kind<'r, 'd>(&self, kinds: &'r DefinitionKindMap<'d>, kind: &str) -> Option<EffectiveKind<'r, 'd>> {
+    /// registry holds it and every named shape through `shape_of`; none for a kind it does not hold.
+    pub fn effective_kind<'r, 'd>(
+        &self,
+        kinds: &'r DefinitionKindMap<'d>,
+        kind: &str,
+        shape_of: &dyn Fn(&str) -> Option<Value>,
+    ) -> Option<EffectiveKind<'r, 'd>> {
         let definition = kinds.resolve(kind)?;
         let resolve: &DefResolver<'_, 'r, 'd> = &|kind: &str| kinds.resolve(kind);
         // A shared fragment is folded as what it holds, as Node's loader hands it over.
@@ -121,7 +127,7 @@ impl DefinitionAncestry {
         let schema = if let Some(synthesized) = chain.iter().find_map(|link| link.synthesized()) {
             EffectiveSchema::NotDerived(synthesized)
         } else if chain.iter().any(|link| link.document().get("schema").is_some()) {
-            EffectiveSchema::Declared(effective_author_schema(definition, resolve, &schema_of))
+            EffectiveSchema::Declared(effective_author_schema_over(definition, resolve, &schema_of, shape_of))
         } else {
             EffectiveSchema::Undeclared
         };

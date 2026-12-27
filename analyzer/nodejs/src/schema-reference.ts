@@ -103,3 +103,45 @@ export function followSchemaReferences(
   }
   return at;
 }
+
+/** The named shape a schema's root is a `$ref` to, written canonical
+ *  (`telo:<Module>/<Type>`), or undefined. */
+export function rootShapeRef(schema: unknown): string | undefined {
+  const ref = isSchema(schema) ? schema.$ref : undefined;
+  return typeof ref === "string" && ref.startsWith("telo:") && !ref.includes("#") ? ref : undefined;
+}
+
+/**
+ * A schema whose root is a `$ref` to a named shape, read as the shape written
+ * in place — its properties, annotations and rules the kind's own, so a
+ * kind's author fields (`kind`, `metadata`) join them and every reader of the
+ * kind's schema sees what the shape declares. The root's other keys join it
+ * ({@link besideRootShape}). Any other schema as it is.
+ */
+export function withRootShape(schema: Schema, shapes: NamedShapeLookup | undefined): Schema {
+  const id = rootShapeRef(schema);
+  const shape = id ? shapes?.(id) : undefined;
+  return shape ? besideRootShape(shape, schema) : schema;
+}
+
+/** `shape` with the keys `schema` writes beside its root `$ref` to it: both
+ *  sides' fields, definitions, required names and compositions hold, and where
+ *  both write one field, or any other key, `schema` wins. */
+function besideRootShape(shape: Schema, schema: Schema): Schema {
+  const folded: Schema = { ...shape };
+  delete folded.$id;
+  delete folded.$schema;
+  for (const [key, own] of Object.entries(schema)) {
+    if (key === "$ref") continue;
+    const inherited = folded[key];
+    if (inherited === undefined) folded[key] = own;
+    else if (key === "properties" || key === "$defs" || key === "definitions") folded[key] = { ...inherited, ...own };
+    else if (key === "required") folded[key] = [...new Set([...inherited, ...own])];
+    else if (key === "allOf") folded[key] = [...inherited, ...own];
+    else folded[key] = own;
+  }
+  // A union keeps one set of arms, so the shape's own joins as a branch.
+  const unions = ["anyOf", "oneOf"].filter((key) => shape[key] !== undefined && schema[key] !== undefined);
+  if (unions.length > 0) folded.allOf = [...(folded.allOf ?? []), ...unions.map((key) => ({ [key]: shape[key] }))];
+  return folded;
+}

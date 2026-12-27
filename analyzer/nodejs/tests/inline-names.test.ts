@@ -220,18 +220,16 @@ describe("a scope member's name, in an application holding a choice", () => {
     }
   });
 
-  it("naming nothing is refused, wherever the reference stands", async () => {
+  it.each([
+    ["the target itself", "!ref nope", ["UNRESOLVED_REFERENCE", "SCHEMA_VIOLATION"]],
+    ["a declaration written in the region", "{ kind: Press.Reader, section: !ref nope }", ["UNRESOLVED_REFERENCE"]],
+    ["a declaration named in the region", "{ kind: Press.Reader, metadata: { name: first }, section: !ref nope }", ["UNRESOLVED_REFERENCE"]],
+  ])("naming nothing is refused in %s", async (where, target, found) => {
     for (const members of [WRITTEN, chosen(WRITTEN)]) {
-      for (const [target, found] of [
-        ["!ref nope", ["UNRESOLVED_REFERENCE", "SCHEMA_VIOLATION"]],
-        ["{ kind: Press.Reader, section: !ref nope }", ["UNRESOLVED_REFERENCE"]],
-        ["{ kind: Press.Reader, metadata: { name: first }, section: !ref nope }", ["UNRESOLVED_REFERENCE"]],
-      ] as const) {
-        for (const documents of sequences(members, `[${target}]`)) {
-          const refused = await check(documents);
-          expect(refused.map((d) => d.code).sort(), documents).toEqual([...found].sort());
-          expect(refused.filter((d) => d.message.includes("(when ")), documents).toEqual([]);
-        }
+      for (const documents of sequences(members, `[${target}]`)) {
+        const refused = await check(documents);
+        expect(refused.map((d) => d.code).sort(), documents).toEqual([...found].sort());
+        expect(refused.filter((d) => d.message.includes("(when ")), documents).toEqual([]);
       }
     }
   });

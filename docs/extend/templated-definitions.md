@@ -143,6 +143,8 @@ result:
 - `provide` names the dispatch target.
 - `inputs` feeds it (`self` only — no `inputs` variable for providers).
 - `result` rewrites the target's output. Inside `result`, CEL sees `result`, typed from the dispatch target's `outputType`; the produced value is validated against the `outputType` of the abstract this kind `extends`.
+- With no `result`, an `invoke:` or `provide:` template hands the target's answer on as it is, so the target's `outputType` has to fit the kind's — its own, or the nearest along `extends`. `telo check` reports `TEMPLATE_TARGET_MISMATCH` at `invoke` / `provide` for a member the kind requires that the target's `outputType` does not name, whether or not it allows others (declare it there, optional if the target may leave it out, or write `result:`), one the target always answers and the kind does not allow, or one of another type. A member the target declares optional, and a target whose `outputType` names no members or is absent, are left to the call, which refuses a bad answer as `ERR_OUTPUT_INVALID`.
+- With no `inputs`, an `invoke:` template hands its caller's inputs to the target as they are, so the target's `inputType` has to take whatever the kind's own — or the nearest along `extends` — admits. `telo check` reports `TEMPLATE_TARGET_MISMATCH` at `invoke` for a member the kind names, optional or not, that a target with `additionalProperties: false` does not; for one the target requires that the kind does not name, or leaves optional with no `default`; and for one of another type. A target written as an `anyOf` / `oneOf` is refused only when one set of inputs the kind admits fits none of its alternatives. Write `inputs:` with the members the target takes, or dispatch to a target that takes them all. A kind with no `inputType` anywhere is not judged: it passes on whatever its caller writes, unchecked, and the target refuses a bad call as `ERR_INPUT_INVALID`.
 
 ## Mount template
 
@@ -596,7 +598,7 @@ resources:
         path: /
         title: Items
         children:
-          - { type: link, text: New item, to: { kind: Ui.Navigate, href: { path: !ref form } } }
+          - { kind: Ui.Link, text: New item, to: { kind: Ui.Navigate, href: { path: !ref form } } }
       - kind: Ui.Page
         metadata: { name: form }
         path: /new

@@ -34,19 +34,19 @@ kind: Ui.Page
 metadata: { name: events }
 path: /events
 children:
-  - type: query
+  - kind: Ui.QueryView
     query: { kind: Ui.Query, model: !ref Event, url: /api/event }
     content:
-      - type: time
+      - kind: Ui.Time
         value: !cel "data.at"
-      - type: time
+      - kind: Ui.Time
         value: !cel "data.at"
         timeZone: Europe/Lisbon
-      - type: list
+      - kind: Ui.List
         rows: !cel "data.rows"
         columns:
-          - { type: time, value: !cel "row.at" }
-          - { type: time, value: !cel "row.at", timeZone: !cel "row.zone" }
+          - { content: { kind: Ui.Time, value: !cel "row.at" } }
+          - { content: { kind: Ui.Time, value: !cel "row.at", timeZone: !cel "row.zone" } }
 ---
 kind: Telo.Sequence
 metadata: { name: main }
@@ -61,8 +61,8 @@ steps:
         cel.bind(c, steps.page.result.children[0].content, {
           'default': has(c[0].timeZone),
           'literal': c[1].timeZone,
-          'columnDefault': has(c[2].columns[0].timeZone),
-          'columnChain': c[2].columns[1].timeZone
+          'columnDefault': has(c[2].columns[0].content.timeZone),
+          'columnChain': c[2].columns[1].content.timeZone
         })
       expected:
         default: false
@@ -78,6 +78,6 @@ expect:
     - code: CEL_TYPE_ERROR
       message: "Ui.View/nodeZoneNoFormat: CEL at 'content.content[0].timeZone': 'data.label' is a string with no format; the field takes a string of format time-zone."
     - code: CEL_TYPE_ERROR
-      message: "Ui.View/columnZoneNoFormat: CEL at 'content.content[0].columns[0].timeZone': 'row.label' is a string with no format; the field takes a string of format time-zone."
+      message: "Ui.View/columnZoneNoFormat: CEL at 'content.content[0].columns[0].content.timeZone': 'row.label' is a string with no format; the field takes a string of format time-zone."
     - code: SCHEMA_VIOLATION
       message: 'Ui.View/nodeZoneUnknown: /content/content/0/timeZone must be a time-zone: IANA tzdata 2026c has no zone of this name at offset 0 of "Europe/Nowhere"'

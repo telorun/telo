@@ -89,5 +89,5 @@ source: !ref reportSource
 model: !ref Task
 layout:
   kind: Ui.CardLayout
-  content: { type: value, value: !cel "row.title" }
+  content: { kind: Ui.Value, value: !cel "row.title" }
   fields: [blocked]

@@ -3,6 +3,7 @@ import {
   TELO_SCHEMA_ANNOTATIONS,
   TELO_CONTEXT_BINDING_ANNOTATIONS,
   TELO_CONTEXT_MEMBER_ANNOTATIONS,
+  TELO_CONTEXT_UNDECLARED_ANNOTATIONS,
   TELO_DATA_SCHEMA_ANNOTATIONS,
   type AnalysisRegistry,
 } from "@telorun/analyzer";
@@ -65,6 +66,15 @@ export function propKeyCompletions(
     yamlPath[yamlPath.length - 2] === "properties"
   ) {
     return buildItems(TELO_CONTEXT_BINDING_ANNOTATIONS, existingKeys, new Set<string>());
+  }
+  // What a context says of every root it does not declare.
+  if (
+    (kind === "Telo.Definition" || kind === "Telo.Abstract") &&
+    yamlPath[0] === "schema" &&
+    yamlPath[yamlPath.length - 2] === "x-telo-context" &&
+    yamlPath[yamlPath.length - 1] === "additionalProperties"
+  ) {
+    return buildItems(TELO_CONTEXT_UNDECLARED_ANNOTATIONS, existingKeys, new Set<string>());
   }
   // A member of such a binding, at any depth through `properties`, takes the
   // member vocabulary.

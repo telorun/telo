@@ -3,6 +3,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, type Rendered } from "./harness.js";
 import { boundTo } from "./delegated-support.js";
+import { address, listColumn, navigateTo } from "./spec-nodes.js";
 
 let rendered: Rendered | undefined;
 let visibility: DocumentVisibilityState = "visible";
@@ -71,8 +72,8 @@ describe("a list", () => {
         rows: { value: [{ op: "added", text: "two files", at: ago(60) }, { op: "context", text: "Split", at: ago(1440) }] },
         rowStyle: { by: row("op"), cases: { added: "success", removed: "danger" } },
         columns: [
-          { header: "Line", value: row("text"), labels: [], style: { by: row("op"), cases: { context: "muted" }, default: "strong" } },
-          { type: "time", header: "When", value: row("at"), relative: true },
+          listColumn("Line", { value: row("text"), labels: [] }, { style: { by: row("op"), cases: { context: "muted" }, default: "strong" } }),
+          listColumn("When", { type: "time", value: row("at"), relative: true }),
         ],
       },
     ]);
@@ -81,6 +82,51 @@ describe("a list", () => {
       ["success", ["strong", "two files"], [null, "1 hour ago"]],
       [null, ["muted", "Split"], [null, "yesterday"]],
     ]);
+  });
+
+  it("draws a link in a cell as anywhere else, and a value or a time leading somewhere as a link of the record", async () => {
+    const at = boundTo("row", "at");
+    rendered = await show([
+      {
+        type: "list",
+        rowActionsDisplay: "auto",
+        rows: { value: [{ at: ago(60) }] },
+        columns: [
+          listColumn("Link", { type: "link", text: "Open", to: navigateTo(address("/")), button: null }),
+          listColumn("Value", { value: at, labels: [], to: navigateTo(address("/")) }),
+          listColumn("Time", { type: "time", value: at, relative: true, to: navigateTo(address("/")) }),
+        ],
+      },
+    ]);
+    expect(rendered.parts("link").map((link) => link.getAttribute("data-record"))).toEqual([null, "true", "true"]);
+  });
+});
+
+describe("a time leading somewhere", () => {
+  it("is a link holding the time, and selects the row whose page it opens", async () => {
+    const row = (...path: string[]) => boundTo("row", ...path);
+    const to = navigateTo(address("/runs/{id}", { id: row("id") }));
+    rendered = await render({
+      path: "/runs/2",
+      pages: {
+        "/runs/{id}": {
+          title: "Runs",
+          children: [
+            {
+              type: "list",
+              rowActionsDisplay: "auto",
+              rows: { value: [{ id: "1", at: "2026-11-05" }, { id: "2", at: "2026-11-04" }] },
+              columns: [listColumn("When", { type: "time", value: row("at"), relative: false, to })],
+            },
+          ] as never,
+        },
+      },
+    });
+    expect(rendered.parts("link").map((link) => [link.getAttribute("href"), link.querySelector("time")?.getAttribute("datetime")])).toEqual([
+      ["/runs/1", "2026-11-05"],
+      ["/runs/2", "2026-11-04"],
+    ]);
+    expect(rendered.parts("table-row").map((each) => each.getAttribute("data-selected"))).toEqual([null, "true"]);
   });
 });
 
@@ -103,8 +149,8 @@ describe("the zone a time is drawn in", () => {
           rowActionsDisplay: "auto",
           rows: { value: [{ at: AT, zone: "Europe/Lisbon" }] },
           columns: [
-            { type: "time", header: "Delivered", value: row("at"), relative: false },
-            { type: "time", header: "Own", value: row("at"), timeZone: row("zone"), relative: false },
+            listColumn("Delivered", { type: "time", value: row("at"), relative: false }),
+            listColumn("Own", { type: "time", value: row("at"), timeZone: row("zone"), relative: false }),
           ],
         },
       ],

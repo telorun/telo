@@ -1,0 +1,62 @@
+# What a consumer writes into a templated element reads what is bound where the
+# consumer places it, whichever entry of the body ends up holding it.
+kind: Telo.Application
+metadata: { name: Forwarded }
+imports: { Acme: ../kinds, Decks: ./kinds }
+---
+kind: Acme.Page
+metadata: { name: accepted }
+content:
+  kind: Acme.Stack
+  children:
+    - { kind: Decks.Heading, text: !cel "tasks[0].id", at: !path "tasks" }
+    - { kind: Decks.Slot, body: { kind: Decks.Reader, text: !cel "tasks[0].id" } }
+    - { kind: Decks.Slot, body: !ref reader }
+    - kind: Decks.Section
+      title: !cel "tasks[0].id"
+      body: { kind: Decks.Slot, body: { kind: Decks.Reader, text: !cel "tasks[0].id" } }
+    - { kind: Decks.Titled, title: !cel "tasks[0].id", body: { kind: Acme.Label, text: !cel "tasks[0].id" } }
+    - { kind: Decks.Loose, body: { kind: Acme.Label, text: !cel "tasks[0].id" } }
+    - { kind: Decks.Quoted, source: !ref reader }
+    - { kind: Decks.Banner, line: !cel "tasks[0].id" }
+    - { kind: Decks.Hush, at: !path "tasks" }
+---
+kind: Decks.Reader
+metadata: { name: reader }
+text: !cel "tasks[0].id"
+---
+# Each read again, of a member its page does not bind.
+kind: Acme.Page
+metadata: { name: misread }
+content:
+  kind: Acme.Stack
+  children:
+    - { kind: Decks.Heading, text: !cel "tasks[0].titel", at: !path "tosks" }
+    - { kind: Decks.Slot, body: { kind: Decks.Reader, text: !cel "tasks[0].titel" } }
+    - kind: Decks.Section
+      title: !cel "tasks[0].titel"
+      body: { kind: Decks.Slot, body: { kind: Decks.Reader, text: !cel "tasks[0].titel" } }
+    - { kind: Decks.Titled, title: !cel "tasks[0].titel", body: { kind: Acme.Label, text: !cel "tasks[0].titel" } }
+    - { kind: Decks.Loose, body: { kind: Acme.Label, text: !cel "tasks[0].titel" } }
+---
+# A mapping's parent hands on the roots of its placement, at the modes it does.
+kind: Acme.Page
+metadata: { name: mapped }
+content:
+  kind: Acme.Stack
+  children:
+    - { kind: Decks.Banner, line: !cel "tasks[0].titel" }
+    - { kind: Decks.Hush, text: !cel "tasks[0].id" }
+    - { kind: Decks.Price, amount: !cel "tasks[0].id" }
+    - { kind: Decks.Walled, amount: !cel "tasks[0].id" }
+    - { kind: Decks.Shut, amount: !cel "tasks[0].id" }
+---
+# The body's fence stops a root the page binds.
+kind: Acme.Page
+metadata: { name: sealed }
+content: { kind: Decks.Heading, sealed: !cel "tasks[0].id" }
+---
+# Placed where nothing binds the root.
+kind: Decks.Heading
+metadata: { name: loose }
+text: !cel "tasks[0].id"

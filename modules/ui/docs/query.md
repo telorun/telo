@@ -2,7 +2,7 @@
 
 A declared read that draws nothing: the shape of an answer, where it is read
 from, what it sends, and when it is read again. Nodes draw it — a
-[`query` node](nodes.md#the-query-node) places one query's answer in a page, a
+[`Ui.QueryView`](nodes.md#query-views) places one query's answer in a page, a
 layout region or a [view](view.md), and any number of nodes may draw the same
 query from one read.
 
@@ -110,10 +110,10 @@ created, and reads none of them.
 ## Following a form
 
 `form` names a [`Ui.Form`](form.md) placed anywhere on the page — beside the
-query node, in another cell, under a tab or in a view of its own — and binds the
+query view, in another cell, under a tab or in a view of its own — and binds the
 `form` root: the form's record once it has settled and is valid against its
 `model`. A read that follows its inputs needs no press: the live preview of a
-period and a few display options is a form and a query node.
+period and a few display options is a form and a query view.
 
 ```yaml
 kind: Ui.Query
@@ -127,8 +127,8 @@ input:
 
 - **Typed.** `form.perod` is `CEL_UNKNOWN_FIELD`. `form` where the query names
   none is `CEL_UNKNOWN_IDENTIFIER` ("'form' is not available here: the query
-  names no form in `form`"), also inside a query node nested in one whose query
-  names a form — a node's trees bind `form` from their own query only. A `form`
+  names no form in `form`"), also inside a query view nested in one whose query
+  names a form — a view's trees bind `form` from their own query only. A `form`
   that is not a `Ui.Form` is `REFERENCE_KIND_MISMATCH`.
 - **In the trees, the record the answer was read for.** In `content`, `form` is
   the record the drawn `data` was read for, one snapshot per answer, never a

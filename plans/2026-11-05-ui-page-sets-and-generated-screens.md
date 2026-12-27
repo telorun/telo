@@ -60,10 +60,10 @@ None.
 | `layout`, `compact`, `paging` | | forwarded to the listing |
 
 - **The body** is three repeats over `collections` — the list pages, and the create and edit pages of the entries asking for them — and one `Ui.PageRouter` listing them, which `invoke:` names.
-- **An edit page** reads the record at `<basePath>/{key}` in a `query` node and holds a `Ui.Form` with `record: { source, key }` and `initialValues` over it. **A create page** holds a `Ui.Form` with `record: { source }`.
+- **An edit page** reads the record at `<basePath>/{key}` in a `Ui.QueryView` and holds a `Ui.Form` with `record: { source, key }` and `initialValues` over it. **A create page** holds a `Ui.Form` with `record: { source }`.
 - **Optional parts are absent, not defaulted.** A page and its press exist only for an entry holding `create` / `update`, and the filter bar only for one holding `filters`. A key left out reaches the listing or bar as absent, so `ui` still owns every default.
 - **Links among the generated pages** are references, so they follow the router wherever it is mounted.
-- **The menu** is the router's `navigation`: one entry per collection's list page, with its title and icon, in the map's written order. The application's `type: menu` entry naming the router supplies the label.
+- **The menu** is the router's `navigation`: one entry per collection's list page, with its title and icon, in the map's written order. The application's `Ui.NavigationMenu` entry naming the router supplies the label.
 - **No page at `/` is needed** for a menu entry, and the bare mount address then answers not found. A link to the router itself needs one entry with the path `/`; without it the link is `ERR_UI_PAGE_UNROUTED` when it is served.
 - **A literal path segment beats a variable**, so a record whose key is `new`, or is another entry's path beneath an entry at `/`, cannot be opened by a generated page.
 
@@ -126,20 +126,18 @@ router:
   layout:
     kind: Ui.PageLayout
     header:
-      - type: pane
-        ref:
-          kind: Ui.Navbar
-          title: Back office
-          navigation:
-            items:
-              - { type: page, page: !ref home }
-              - { type: menu, text: Admin, router: !ref admin }
+      - kind: Ui.Navbar
+        title: Back office
+        navigation:
+          items:
+            - { kind: Ui.NavigationPage, page: !ref home }
+            - { kind: Ui.NavigationMenu, text: Admin, router: !ref admin }
   pages:
     - kind: Ui.Page
       metadata: { name: home }
       path: /
       title: Home
-      children: [{ type: text, text: Welcome back, style: title }]
+      children: [{ kind: Ui.Text, text: Welcome back, style: title }]
   mounts:
     - { path: /admin, router: !ref admin }
 ```

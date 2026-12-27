@@ -70,7 +70,7 @@ path: /admin
 title: Administration
 when: !cel "request.principal != null && 'admin' in request.principal.roles"
 children:
-  - { type: composite, ref: !ref adminPanel }
+  - !ref adminPanel
 ---
 kind: UiReact.App
 metadata: { name: app }
@@ -79,6 +79,6 @@ theme: !ref UiReact.defaultTheme
 pages: [!ref home, !ref adminPage]
 header:
   end:
-    - type: text
+    - kind: Ui.Text
       text: !cel "request.principal != null ? request.principal.subject : 'Guest'"
 ```

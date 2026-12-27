@@ -152,7 +152,7 @@ the text naming what opened it. A page no router of the application holds draws 
 page in the surface, as a link to it would.
 
 ```yaml
-- type: link
+- kind: Ui.Link
   text: Ada
   to:
     kind: Ui.OpenPage
@@ -180,8 +180,8 @@ documents alone:
   whenever that composite is outside every region that binds `row` — so a
   reloaded master-detail panel sits beside its listing;
 - a popover or an inline surface is at the declaring node itself, known only
-  where that node is the pressed element (a `link` or `button` node, a pressed
-  `box`, `stack` or `columns`) outside every region binding `row`.
+  where that node is the pressed element (a `Ui.Link` or `Ui.Button`, a pressed
+  `Ui.Box`, `Ui.Stack` or `Ui.Columns`) outside every region binding `row`.
 
 A listing's `create`, `edit` and `press`, and every per-record opener, have no
 such place. Where the place is not on screen — a notification, a listing's

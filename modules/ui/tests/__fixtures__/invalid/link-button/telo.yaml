@@ -10,6 +10,6 @@ exports: { resources: [buttonOnText] }
 kind: Ui.View
 metadata: { name: buttonOnText }
 content:
-  type: stack
+  kind: Ui.Stack
   children:
-    - { type: text, text: Docs, button: { kind: Ui.TextButton } }
+    - { kind: Ui.Text, text: Docs, button: { kind: Ui.TextButton } }

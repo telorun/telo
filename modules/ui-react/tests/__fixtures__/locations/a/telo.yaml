@@ -34,7 +34,7 @@ onSubmit:
   mutation: !ref relocate
   inputs: { location: !cel "values.location" }
   label: Move
-  result: { type: value, value: !cel "result.location" }
+  result: { kind: Ui.Value, value: !cel "result.location" }
 ---
 kind: Ui.Page
 metadata: { name: home }
@@ -42,15 +42,13 @@ path: /
 title: Home
 query: { mode: { type: string } }
 children:
-  - type: text
+  - kind: Ui.Text
     text: Its own
     visible: !cel "query.mode == 'own'"
-  - type: composite
-    ref:
-      kind: Kit.Notice
-      text: Forwarded
-      visible: !cel "query.mode != 'quiet'"
-  - { type: composite, ref: !ref placeForm }
+  - kind: Kit.Notice
+    text: Forwarded
+    visible: !cel "query.mode != 'quiet'"
+  - !ref placeForm
 ---
 kind: UiReact.App
 metadata: { name: app }
@@ -60,7 +58,7 @@ router:
   kind: Ui.PageRouter
   layout:
     kind: Ui.PageLayout
-    footer: [{ type: text, text: Footer, visible: !cel "locale.lang != 'xx'" }]
+    footer: [{ kind: Ui.Text, text: Footer, visible: !cel "locale.lang != 'xx'" }]
   pages:
     - !ref home
     - !ref partialPage
@@ -122,43 +120,37 @@ path: /served
 title: Served
 query: { term: { type: string } }
 children:
-  - type: composite
-    ref:
-      kind: Ui.Form
-      model: !ref Choice
-      fields:
-        - kind: Ui.ChoiceField
-          property: code
-          control: select
-          options: !ref choiceOptions
-      onSubmit:
-        mutation: !ref archive
-        inputs: { code: !cel "values.code" }
-        label: Archive
-        result: { type: value, value: !cel "result.code" }
-      onSuccess: [{ kind: Ui.Toast, text: { text: "{$code} archived.", values: { code: !cel "result.code" } } }]
-  - type: composite
-    ref:
-      kind: Ui.Filters
-      content:
-        type: composite
-        ref:
-          kind: Ui.Listing
-          model: !ref Option
-          layout: { kind: Ui.TableLayout, columns: [{ kind: Ui.ValueColumn, value: !cel "row.name" }] }
-          press:
-            to: { kind: Ui.Navigate, href: { path: !cel "row.code" } }
-            label: { text: "Open {$name}", values: { name: !cel "row.name" } }
-          source: !ref optionsSource
+  - kind: Ui.Form
+    model: !ref Choice
+    fields:
+      - kind: Ui.ChoiceField
+        property: code
+        control: select
+        options: !ref choiceOptions
+    onSubmit:
+      mutation: !ref archive
+      inputs: { code: !cel "values.code" }
+      label: Archive
+      result: { kind: Ui.Value, value: !cel "result.code" }
+    onSuccess: [{ kind: Ui.Toast, text: { text: "{$code} archived.", values: { code: !cel "result.code" } } }]
+  - kind: Ui.Filters
+    content:
+      kind: Ui.Listing
+      model: !ref Option
+      layout: { kind: Ui.TableLayout, columns: [{ kind: Ui.ValueColumn, value: !cel "row.name" }] }
+      press:
+        to: { kind: Ui.Navigate, href: { path: !cel "row.code" } }
+        label: { text: "Open {$name}", values: { name: !cel "row.name" } }
       source: !ref optionsSource
-  - type: query
+    source: !ref optionsSource
+  - kind: Ui.QueryView
     query:
       kind: Ui.Query
       model: !ref Lookup
       url: /api/lookup
       query: { term: { type: string } }
       input: { method: POST, model: !ref Lookup, body: { term: !cel "query.term" } }
-    content: [{ type: text, text: { text: "Found {$term}", values: { term: !cel "data.term" } } }]
+    content: [{ kind: Ui.Text, text: { text: "Found {$term}", values: { term: !cel "data.term" } } }]
 ---
 # Named: a provider's own fields are evaluated at load, so its positions are CEL integers.
 kind: Ui.CollectionOptions

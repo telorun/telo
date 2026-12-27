@@ -143,7 +143,7 @@ export function readsResult(node: Node | undefined): boolean {
     case "value":
       return readsAnswer(node.value) || destinationReads(node.to, "result");
     case "time":
-      return readsAnswer(node.value);
+      return readsAnswer(node.value) || readsAnswer(node.timeZone) || destinationReads(node.to, "result");
     case "markdown":
       return readsAnswer(node.value) || (node.annotations !== undefined && (readsAnswer(node.annotations.rows) || boundReads(node.annotations.action)));
     case "button":
@@ -152,9 +152,8 @@ export function readsResult(node: Node | undefined): boolean {
       return (
         readsAnswer(node.rows) ||
         readsAnswer(node.rowStyle?.by) ||
-        (node.columns as { value: unknown; header?: unknown; visible?: unknown; style?: { by: unknown }; to?: DestinationWire }[]).some(
-          (column) =>
-            readsAnswer(column.value) || readsAnswer(column.visible) || readsAnswer(column.style?.by) || textReads(column.header) || destinationReads(column.to, "result"),
+        (node.columns as { header?: unknown; content: Node; visible?: unknown; style?: { by: unknown } }[]).some(
+          (column) => readsResult(column.content) || readsAnswer(column.visible) || readsAnswer(column.style?.by) || textReads(column.header),
         ) ||
         ((node.rowActions ?? []) as MutationCallSpec[]).some(boundReads)
       );

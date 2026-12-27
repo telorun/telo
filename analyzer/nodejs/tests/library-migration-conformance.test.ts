@@ -6,6 +6,7 @@ import { analyzeLoadedGraph } from "../src/graph-analysis.js";
 import { applyLibraryMigrationRecord } from "../src/library-migrations/edit-record.js";
 import { cloneMigrationTree } from "../src/library-migrations/rule-application.js";
 import type { LoadedGraph } from "../src/loaded-types.js";
+import { readLibraryMigrations } from "../src/library-migrations/declaration.js";
 import { migrationMatchHolds, type MigrationMatch } from "../src/library-migrations/match.js";
 import { Loader } from "../src/manifest-loader.js";
 import type { ManifestSource } from "../src/types.js";
@@ -75,6 +76,19 @@ describe("library migration checks", () => {
       expect(shown).toEqual(sortedByText(expected.diagnostics));
     });
   }
+});
+
+describe("library migration reader", () => {
+  it("reads a move to the whole node alone, and no rule combining it", () => {
+    const [doc] = parseManifestDocuments(readFileSync(join(CHECKS, "whole-node-refused/telo.yaml"), "utf8"));
+    expect(readLibraryMigrations(doc!.toJSON()).map((m) => [m.code, m.rules.length])).toEqual([
+      ["FRAME_WRAPPER_DROPPED", 1],
+      ["FRAME_WITH_SET", 0],
+      ["FRAME_WITH_COPY", 0],
+      ["FRAME_WITH_TWO_MOVES", 0],
+      ["FRAME_COPIED_WHOLE", 0],
+    ]);
+  });
 });
 
 /** A document as the vectors write it: a tagged value as `!<engine> <source>`. */

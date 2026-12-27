@@ -143,6 +143,32 @@ function writtenPlaces(message: string, declaration: unknown): string[] {
   return found;
 }
 
+/** What a message says of a place a template body or a `base:` mapping wrote: the entry it names, and
+ *  the text after that label, whose places are the entry's and never the declaration's reported at. */
+const BODY_ENTRY = / body entry `([^`]+)`(?:, field `[^`]*`)?: /;
+
+/** The places a message writes of a body entry that no definition of `manifests` holds in it. */
+function placesNoEntryHolds(message: string, manifests: Loaded["manifests"]): string[] {
+  const label = BODY_ENTRY.exec(message);
+  if (!label) return [];
+  const [, shown] = label;
+  const entries = manifests.flatMap((m) => {
+    if (m.kind !== "Telo.Definition") return [];
+    const { resources, base } = m as unknown as { resources?: unknown; base?: unknown };
+    const written = shown === "base" || /^base[.[]/.test(shown!) ? [valueAt({ base }, parseKeys(shown!))] : [];
+    const named = Array.isArray(resources) ? resources.filter((entry, i) => entry?.metadata?.name === shown || shown === `resources[${i}]`) : [];
+    return [...written, ...named].filter((entry) => entry !== undefined);
+  });
+  const holds = (entry: unknown, keys: readonly (string | number)[]) =>
+    valueAt(entry, keys) !== undefined ||
+    // Beneath what the consumer forwards into the entry, or an item of a field it holds.
+    keys.some((_, i) => isTaggedSentinel(valueAt(entry, keys.slice(0, i)))) ||
+    (keys.some((key) => typeof key === "number") && valueAt(entry, keys.slice(0, 1)) !== undefined);
+  return [...message.slice(label.index + label[0].length).matchAll(/'([^'\s]+)'/g)].flatMap(([, token]) =>
+    /[.[]/.test(token!) && isPlaceText(token!) && !entries.some((entry) => holds(entry, parseKeys(token!))) ? [token!] : [],
+  );
+}
+
 /** The name of every declaration the manifests as loaded hold, scope members included. */
 function collectAuthoredNames(value: unknown): void {
   if (Array.isArray(value)) value.forEach(collectAuthoredNames);
@@ -244,9 +270,10 @@ function mismatches(loaded: Loaded): string[] {
         if (declaration && valueAt(declaration, parseKeys(place)) === undefined && !filledAt(declaration, parseKeys(place))) out.push(`${at}: quotes ${place}, which the declaration does not hold`);
       }
     }
+    for (const place of placesNoEntryHolds(d.message, loaded.manifests)) out.push(`${at}: writes ${place}, which the body entry it names does not hold`);
     if (declaration === undefined) continue;
     const recorded = new Set((texts ?? []).map((t) => t.carried));
-    for (const place of writtenPlaces(d.message, declaration)) {
+    for (const place of writtenPlaces(d.message.split(BODY_ENTRY)[0]!, declaration)) {
       if (!recorded.has(place)) out.push(`${at}: writes ${place} with no recorded quote`);
     }
   }

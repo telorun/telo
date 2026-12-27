@@ -80,7 +80,7 @@ expect:
 kind: Assert.Manifest
 metadata: { name: computedChildrenAtRuntime }
 source: ./__fixtures__/invalid/computed-children/telo.yaml
-expect: { errors: [{ code: REF_SLOT_COMPUTED, message: "UiReact.App/computed: 'children: !cel \"[]\"' computes a value that holds the reference slot 'children[].to'. CEL values are data, so the reference cannot survive the expression. Write the slot itself as '!ref'." }], runFails: "ERR_REF_SLOT_COMPUTED" }
+expect: { errors: [{ code: REF_SLOT_COMPUTED, message: "UiReact.App/computed: 'children: !cel \"[]\"' computes a value that holds the reference slot 'children[]'. CEL values are data, so the reference cannot survive the expression. Write the slot itself as '!ref'." }], runFails: "ERR_REF_SLOT_COMPUTED" }
 ---
 kind: Assert.Manifest
 metadata: { name: duplicatePath }
@@ -241,7 +241,7 @@ expect:
     - code: CEL_UNKNOWN_IDENTIFIER
       message: "UiReact.App/mixed: !cel: 'request' is not available here: the expression is evaluated by 'Ui.Renderer'"
     - code: CEL_UNKNOWN_IDENTIFIER
-      message: "UiReact.App/mixed: !cel: unknown identifier 'query'"
+      message: "UiReact.App/mixed: !cel: 'query' is not available here"
 ---
 kind: Assert.Manifest
 metadata: { name: themeControlDuplicate }
@@ -359,9 +359,15 @@ expect:
       message: "UiReact.App/draft: names a page no router of the application holds, so it leads nowhere"
     - code: RESOURCE_RULE_VIOLATED
       message: "(the Ui.Page UiReactUnroutedDocs.guide, reached through Docs.nav)"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "UiReact.App/draft: names a page no router of the application holds, so it leads nowhere"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "UiReact.App/draft: names a page no router of the application holds, so it leads nowhere"
+    - code: RESOURCE_RULE_VIOLATED
+      message: "UiReact.App/draft: names a page no router of the application holds, so it leads nowhere"
 ---
-# One finding for each of the six references: the count is what a message
-# alone, identical for five of them, cannot pin.
+# One finding for each of the nine references: the count is what a message
+# alone, identical for most of them, cannot pin.
 kind: Telo.Sequence
 metadata: { name: unroutedPageCount }
 steps:
@@ -371,7 +377,7 @@ steps:
     invoke: { kind: Assert.Equals }
     inputs:
       actual: !cel "steps.check.result.codes"
-      expected: [RESOURCE_RULE_VIOLATED, RESOURCE_RULE_VIOLATED, RESOURCE_RULE_VIOLATED, RESOURCE_RULE_VIOLATED, RESOURCE_RULE_VIOLATED, RESOURCE_RULE_VIOLATED]
+      expected: [RESOURCE_RULE_VIOLATED, RESOURCE_RULE_VIOLATED, RESOURCE_RULE_VIOLATED, RESOURCE_RULE_VIOLATED, RESOURCE_RULE_VIOLATED, RESOURCE_RULE_VIOLATED, RESOURCE_RULE_VIOLATED, RESOURCE_RULE_VIOLATED, RESOURCE_RULE_VIOLATED]
 ---
 # `ui` imported as `Kit`: the navigation rules a navbar inherits and the page
 # check reach every entry all the same.
@@ -383,7 +389,7 @@ expect:
     - code: RESOURCE_RULE_VIOLATED
       message: "UiReact.App/aliased: names a page no router of the application holds, so it leads nowhere"
     - code: RESOURCE_RULE_VIOLATED
-      message: "Kit.Navbar (Ui.Navbar)/aliased_router_layout_header_0_ref at 'router.layout.header[0].ref.navigation.items[1]': names a page with no title"
+      message: "UiReact.App/aliased: names a page with no title"
 ---
 # The navbar's and the column's unlisted page, and the untitled one.
 kind: Telo.Sequence

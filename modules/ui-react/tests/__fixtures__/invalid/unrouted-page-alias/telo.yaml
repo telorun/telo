@@ -44,21 +44,17 @@ router:
   layout:
     kind: Kit.PageLayout
     header:
-      - type: pane
-        ref:
-          kind: Kit.Navbar
-          title: Aliased
-          navigation:
-            items:
-              - { type: page, page: !ref unlisted }
-              - { type: page, page: !ref untitled }
+      - kind: Kit.Navbar
+        title: Aliased
+        navigation:
+          items:
+            - { kind: Kit.NavigationPage, page: !ref unlisted }
+            - { kind: Kit.NavigationPage, page: !ref untitled }
     aside:
       label: Shortcuts
       content:
-        type: pane
-        ref:
-          kind: Kit.NavigationColumn
-          navigation:
-            items:
-              - { type: page, page: !ref hidden }
+        kind: Kit.NavigationColumn
+        navigation:
+          items:
+            - { kind: Kit.NavigationPage, page: !ref hidden }
   pages: [!ref home, !ref untitled]

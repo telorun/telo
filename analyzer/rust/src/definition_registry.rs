@@ -98,7 +98,13 @@ impl<'d> DefinitionRegistry<'d> {
 
     /// What the registered kind `kind` means along `extends`.
     pub fn effective_kind(&self, kind: &str) -> Option<EffectiveKind<'_, 'd>> {
-        self.ancestry.effective_kind(&self.kind_map, kind)
+        self.effective_kind_over(kind, &|id| self.schemas.registered_shape_for(id))
+    }
+
+    /// [`effective_kind`](Self::effective_kind), each named shape read through `shape_of`: for the
+    /// schema store, which holds the shapes while it asks.
+    pub fn effective_kind_over(&self, kind: &str, shape_of: &dyn Fn(&str) -> Option<Value>) -> Option<EffectiveKind<'_, 'd>> {
+        self.ancestry.effective_kind(&self.kind_map, kind, shape_of)
     }
 
     /// [`effective_kind`](Self::effective_kind) of a definition, by the kind it is registered

@@ -1,0 +1,12 @@
+units:
+  apps/hub: Added
+body: >-
+  The build-ui and design-library guides show every node and navigation entry as a kind
+  and say how a library exports its own element.
+
+
+  - The design-library guide covers a screen part extending Ui.Element, and exporting a
+  kind where it reads a root its placement binds (x-telo-context-from-referrer "*")
+
+  - The build-ui guide spells nodes, list columns and navigation entries as kinds, with
+  Ui.Placement for style, when, visible and fill

@@ -1,7 +1,7 @@
 import { appendConcreteKey } from "@telorun/sdk";
 import { joinConcretePath } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
-import type { OriginIndex } from "./placement.js";
+import { manifestFoundAt, type OriginIndex } from "./placement.js";
 import { printedKindOf } from "./kind-spelling.js";
 
 export interface XTeloOrigin {
@@ -53,21 +53,33 @@ export function syntheticOrigins(manifests: readonly ResourceManifest[]): Origin
     }
     return byName.get(name) ?? [];
   };
-  /** The declaration a finding is about. Two of one name collide, and only a
-   *  document's finding names a file. */
-  const about = (resource: { kind?: string; name?: string }, filePath: string | undefined): ResourceManifest | undefined => {
+  /** The declaration a finding is about. Two of one name collide: the one it
+   *  was found at, else the document its file names. */
+  const about = (
+    resource: { kind?: string; name?: string },
+    filePath: string | undefined,
+    foundAt: ResourceManifest | undefined,
+  ): ResourceManifest | undefined => {
     const list = named(resource.name!);
     if (list.length < 2) return list[0];
+    if (foundAt?.kind === resource.kind && list.includes(foundAt!)) return foundAt;
     const sourceOf = (m: ResourceManifest) => (m.metadata as { source?: unknown } | undefined)?.source;
     const sameKind = list.filter((m) => m.kind === resource.kind);
     return sameKind.filter((m) => sourceOf(m) === filePath).at(-1) ?? sameKind.at(-1) ?? list.at(-1);
+  };
+  /** The declaration `drawn` was written in: of the same instance of its module
+   *  where several modules declare one of that kind and name. */
+  const holderOf = (drawn: ResourceManifest | undefined, origin: XTeloOrigin): ResourceManifest | undefined => {
+    const list = named(origin.parentName);
+    const sameKind = list.filter((m) => m.kind === origin.parentKind);
+    return sameKind.filter((m) => sameInstance(m, drawn)).at(-1) ?? sameKind.at(-1) ?? list.at(-1);
   };
   return {
     extractionPlace(d) {
       const data = d.data as { resource?: { kind?: string; name?: string }; path?: string; filePath?: string } | undefined;
       if (!data?.resource?.name) return undefined;
 
-      let current = about(data.resource, data.filePath);
+      let current = about(data.resource, data.filePath, manifestFoundAt(d));
       let origin = readOrigin(current);
       const path = typeof data.path === "string" ? data.path : "";
       let accumPath = path;
@@ -76,7 +88,7 @@ export function syntheticOrigins(manifests: readonly ResourceManifest[]): Origin
       while (origin) {
         accumPath = joinConcretePath(origin.pathFromParent, accumPath);
         root = { kind: origin.parentKind, name: origin.parentName };
-        current = named(origin.parentName).filter((m) => m.kind === root.kind).at(-1) ?? named(origin.parentName).at(-1);
+        current = holderOf(current, origin);
         origin = readOrigin(current);
       }
 
@@ -92,6 +104,15 @@ export function syntheticOrigins(manifests: readonly ResourceManifest[]): Origin
       };
     },
   };
+}
+
+/** Whether two declarations belong to one instance of one module. */
+function sameInstance(a: ResourceManifest | undefined, b: ResourceManifest | undefined): boolean {
+  const place = (m: ResourceManifest | undefined) => {
+    const metadata = m?.metadata as { module?: unknown; importPath?: unknown } | undefined;
+    return JSON.stringify([metadata?.module ?? null, metadata?.importPath ?? null]);
+  };
+  return place(a) === place(b);
 }
 
 export type Segment = string | number;

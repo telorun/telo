@@ -2,7 +2,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, type Rendered } from "./harness.js";
-import { address, defaultFailure, formNode, listingNode, memoryState, rangeField, rangePresets, todos } from "./spec-nodes.js";
+import { address, defaultFailure, formNode, listColumn, listingNode, memoryState, rangeField, rangePresets, todos } from "./spec-nodes.js";
 import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
@@ -61,7 +61,7 @@ const previewQuery = (query: Record<string, unknown> = {}, node: Record<string, 
     reloadOn: [],
     ...query,
   },
-  content: [{ type: "list", rows: boundTo("data", "items"), columns: [{ header: "Name", value: boundTo("row", "name"), present: { type: "string" } }] }],
+  content: [{ type: "list", rows: boundTo("data", "items"), columns: [listColumn("Name", { value: boundTo("row", "name"), present: { type: "string" } })] }],
   loading: [{ type: "text", text: "Loading…" }],
   failure: [defaultFailure],
   fill: false,

@@ -9,4 +9,4 @@ exports: { resources: [planId] }
 ---
 kind: Ui.View
 metadata: { name: planId }
-content: { type: value, value: !cel "params.id" }
+content: { kind: Ui.Value, value: !cel "params.id" }

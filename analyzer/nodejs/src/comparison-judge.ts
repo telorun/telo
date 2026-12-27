@@ -98,6 +98,7 @@ export class ComparisonJudge {
       options.beneathTypeArgument ? 1 : 0,
       options.targetFillsDefaults ? 1 : 0,
       options.targetRefusesUndeclared ? 1 : 0,
+      options.everySourceValue ? 1 : 0,
       ...(roles ? [roles.source, roles.target] : []),
     ].join(".");
     if ("lookup" in reading) {

@@ -1,0 +1,86 @@
+# Kinds holding what their consumer writes in a holder their body or mapping
+# writes inline, or handing it to a slot of their parent.
+kind: Telo.Library
+metadata: { name: Holds }
+imports: { Acme: ../../kinds }
+exports: { kinds: [Pass, Enclosed, Entered, Mapped, Handed, Twice, Bound, Nested] }
+---
+kind: Telo.Definition
+metadata: { name: Pass }
+extends: Acme.Element
+schema: { type: object, properties: { body: { x-telo-ref: { kind: Telo.Component, use: dependency } } } }
+resources:
+  - { kind: Acme.Stack, metadata: { name: top }, children: [!cel "self.body"] }
+invoke: !ref top
+---
+# The barrier is a panel its stack writes inline.
+kind: Telo.Definition
+metadata: { name: Enclosed }
+extends: Acme.Element
+schema: { type: object, properties: { body: { x-telo-ref: { kind: Acme.Element, use: dependency } } } }
+resources:
+  - { kind: Acme.Stack, metadata: { name: top }, children: [{ kind: Acme.Panel, drawn: !cel "self.body" }] }
+invoke: !ref top
+---
+kind: Telo.Definition
+metadata: { name: Entered }
+extends: Acme.Element
+schema: { type: object, properties: { body: { x-telo-ref: { kind: Acme.Element, use: dependency } } } }
+resources:
+  - { kind: Acme.Panel, metadata: { name: top }, drawn: !cel "self.body" }
+invoke: !ref top
+---
+kind: Telo.Definition
+metadata: { name: Mapped }
+extends: Acme.Stack
+schema: { type: object, properties: { body: { x-telo-ref: { kind: Acme.Element, use: dependency } } } }
+base: { children: [{ kind: Acme.Panel, drawn: !cel "self.body" }] }
+---
+# Straight into a parent's slot that has a region of its own.
+kind: Telo.Definition
+metadata: { name: Handed }
+extends: Acme.Panel
+schema: { type: object, properties: { body: { x-telo-ref: { kind: Acme.Element, use: dependency } } } }
+base: { drawn: !cel "self.body" }
+---
+kind: Telo.Definition
+metadata: { name: Twice }
+extends: Self.Handed
+schema: { type: object, properties: { content: { x-telo-ref: { kind: Acme.Element, use: dependency } } } }
+base: { body: !cel "self.content" }
+---
+# Says of `panel` more than the parent's slot binds.
+kind: Telo.Definition
+metadata: { name: Bound }
+extends: Acme.Panel
+schema:
+  type: object
+  properties:
+    body:
+      x-telo-ref: { kind: Acme.Element, use: dependency }
+      x-telo-context:
+        type: object
+        properties:
+          panel:
+            type: object
+            properties: { name: { type: string }, title: { type: string } }
+            x-telo-context-eval: [delegated, accessor, runtime]
+base: { child: !cel "self.body" }
+---
+# The same, of a panel the mapping writes inline.
+kind: Telo.Definition
+metadata: { name: Nested }
+extends: Acme.Stack
+schema:
+  type: object
+  properties:
+    body:
+      x-telo-ref: { kind: Acme.Element, use: dependency }
+      x-telo-context:
+        type: object
+        properties:
+          panel:
+            type: object
+            properties: { name: { type: string }, title: { type: string } }
+            x-telo-context-eval: [delegated, accessor, runtime]
+base: { children: [{ kind: Acme.Panel, child: { kind: Acme.Stack, children: [!cel "self.body"] } }] }

@@ -38,10 +38,11 @@ import { delegatedLoopBindings } from "./delegated-scope.js";
 import { unrunStepReadMessage } from "./step-run-order.js";
 import { chainNodeOf, slotOriginsOf, type SlotOrigin } from "./cel-slot-origin.js";
 import { forwardedSchemaOf } from "./cel-schema-node.js";
-import { accessChains } from "./cel-access-chains.js";
-import { LOCATION_SEPARATOR, type CelScopeResolver, type CelSiteRef, type ReferrerLink, type ReferrerVariant } from "./cel-scope.js";
-import { withheldMessage, withheldNodes, withheldOnChain, type WithheldNode } from "./context-withheld.js";
-import { isGeneratedDeclaration } from "./generated-name.js";
+import { accessChains, readSourcesOf } from "./cel-access-chains.js";
+import { siteReadsOf, LOCATION_SEPARATOR,
+  sourcesAt, type CelScopeResolver, type CelSiteRef, type ReferrerLink, type ReferrerVariant } from "./cel-scope.js";
+import { inheritsAfterCreation } from "./context-undeclared-roots.js";
+import { withheldMessage, withheldNodes, withheldOnChain, withheldReason, type WithheldNode } from "./context-withheld.js";
 import { reportCelSiteJudgement } from "./cel-site-judgements.js";
 import type { CelOccurrenceFacts } from "./cel-site-solve.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
@@ -56,11 +57,12 @@ import {
 } from "./eval-paths.js";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
 import { isEntryOwned } from "./entry-ownership.js";
+import { isOwnCheckAlone, ownCheckAlone, readingThroughCalls } from "./own-check-finding.js";
 import { isTypeLevelName } from "./identifier-name.js";
 import { expandedAtTemplateInit } from "./template-body-lookup.js";
 import { isSelfForward } from "./template-self-forward.js";
 import { readsSelfView, undeclaredSelfFieldClause, undeclaredSelfMembers } from "./template-self-view.js";
-import { pathInBody, templateBodyEntries } from "./template-body.js";
+import { templateBodyEntryHolding, withTemplateSelf } from "./template-body.js";
 import { KERNEL_GLOBAL_NAMES, type KernelGlobalsIndex } from "./kernel-globals.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { isKindExample } from "./kind-example.js";
@@ -75,7 +77,7 @@ import type { AnalysisDiagnostic } from "./types.js";
 import { DiagnosticSeverity } from "./types.js";
 import { unboundCallReason } from "./unbound-call-site.js";
 import { moduleCallDiagnostics } from "./validate-module-calls.js";
-import { quoteData, quotingPath } from "./quoted-place.js";
+import { labelledAs, quoteData, quotingPath, quotingPaths } from "./quoted-place.js";
 import { neverRunCandidate, neverRunFinding } from "./observed-state-never-run.js";
 import { scopedMemberId } from "./node-identity.js";
 import type { StartedDeclarations } from "./started-declarations.js";
@@ -443,6 +445,9 @@ export class CelJudge {
       readsOnlySelf({ engine: engineName, source: expr }) &&
       expandedAtTemplateInit({ tag: engineName, source: expr });
     const siteMode: CelEvalMode | undefined = writtenEarlier ? undefined : (delivered ?? evalMode ?? undefined);
+    // A body entry's field evaluated when the entry is created reads no root
+    // bound where the entry is placed, as a consumer's own does not.
+    const createdOnce = (siteMode ?? bodyMode) === "compile";
     if (accessor && (!accessorVerdict || accessorVerdict.some((p) => p.unboundRoot === undefined))) {
       return;
     }
@@ -605,6 +610,8 @@ export class CelJudge {
       matchedScope,
       ...(e.contexts ? { contexts: e.contexts } : {}),
       mode: siteMode,
+      ...(createdOnce ? { createdOnce } : {}),
+      reads: siteReadsOf(readSourcesOf(engineName, expr), moduleCallNamesOf(w.moduleCallNames, m)),
     };
     const delegated = siteMode === "delegated";
     // A binding typed from the resource's referrers may take several
@@ -854,10 +861,12 @@ export class CelJudge {
 
       // A chain rooted outside the field's bindings names nothing its
       // consumer can resolve. Where the name is not in scope at all the
-      // expression's own verdict says so; a kernel global is in scope, and
-      // only this rule refuses it.
+      // expression's own verdict says so, and where the context withholds it
+      // the refusal below does; a kernel global is in scope, and only this rule
+      // refuses it.
       const unbound = accessorVerdict?.find((p) => p.unboundRoot !== undefined);
-      if (unbound && !result.diagnostics.some((f) => f.code === "CEL_UNKNOWN_IDENTIFIER")) {
+      const saysWithheld = unbound !== undefined && withheldReason(effectiveContext?.properties?.[unbound.unboundRoot!]) !== undefined;
+      if (unbound && !saysWithheld && !result.diagnostics.some((f) => f.code === "CEL_UNKNOWN_IDENTIFIER")) {
         diagnostics.push({
           severity: DiagnosticSeverity.Error,
           code: "ACCESSOR_NOT_PLAIN_CHAIN",
@@ -870,10 +879,27 @@ export class CelJudge {
       // A binding or member the context withholds is named here and holds no
       // value: every read of it is refused, saying who withholds it and why.
       const regionNames = new Set<string>();
-      for (const region of siteRef.contexts ?? (siteRef.contextSchema ? [{ schema: siteRef.contextSchema }] : [])) {
+      const regions = siteRef.contexts ?? (siteRef.contextSchema ? [{ schema: siteRef.contextSchema }] : []);
+      for (const region of regions) {
         for (const name of Object.keys(region.schema?.properties ?? {})) regionNames.add(name);
       }
       for (const name of withheldBindings ?? []) regionNames.add(name);
+      // And the roots `"*"` or a barrier says something of.
+      for (const name of [...Object.keys(variant?.inherited ?? {}), ...Object.keys(variant?.unbound ?? {})]) regionNames.add(name);
+      const mappedInline = !isEntryOwned(m, w.rootModules) && w.celScope.isMappedInline(siteRef);
+      /** Whether a root the site's regions name, or a barrier hides, is refused
+       *  for where the resource stands: one read through `"*"` is of a kind
+       *  that asks for it, and was no root before it did, unless only the body
+       *  of a kind it is written in leaves it out. */
+      const refusedByPlace = ({ by, location: [root] }: WithheldNode): boolean =>
+        mappedInline || variant?.handedOn === true || (by !== undefined && !(root! in (variant?.inherited ?? {})) && (by === "barrier" || !(root! in (variant?.unbound ?? {}))));
+      /** `d`, refused for the calls and placements of the resource; its
+       *  module's alone to report where the entry's wrote no part of them. */
+      const throughCalls = (d: AnalysisDiagnostic, location: readonly string[]): AnalysisDiagnostic => {
+        const marked = readingThroughCalls(d);
+        if (isEntryOwned(m, w.rootModules)) return marked;
+        return variant && sourcesAt(variant, location)?.some((source) => source.application) ? marked : ownCheckAlone(marked);
+      };
       const withheld = regionNames.size > 0 ? withheldNodes(effectiveContext, regionNames) : [];
       if (withheld.length > 0) {
         const reported = new Set<WithheldNode>();
@@ -883,14 +909,32 @@ export class CelJudge {
             const node = delegated && chain[0] === "variables" ? undefined : withheldOnChain(withheld, chain);
             if (!node || reported.has(node)) continue;
             reported.add(node);
-            const finding: AnalysisDiagnostic = {
+            const stem = `${printedKindOf(m)}/${resource.name}: !${engineName}: `;
+            // The eval mode alone refuses a root `"*"` would read here.
+            const notYetBound = createdOnce && node.location.length === 1 && variant?.unbound?.[node.location[0]!] !== undefined && inheritsAfterCreation(regions);
+            const holder = notYetBound ? w.celScope.siteHolderOf(siteRef) : undefined;
+            const quoted = holder
+              ? quotingPaths(
+                  [
+                    `${stem}'${node.location[0]!}' is not available here: '`,
+                    `' is evaluated once, when the resource is created, and a root bound where it is placed has no value then. ` +
+                      `A field that reads one declares \`x-telo-eval\` as \`runtime\` or delegated in the schema of ${holder.kind}.`,
+                  ],
+                  [path],
+                  path,
+                  holder.keys,
+                )
+              : { message: `${stem}${withheldMessage(node, withholderOf(variant, node))}` };
+            const refusal: AnalysisDiagnostic = {
               severity: DiagnosticSeverity.Error,
               code: node.location.length === 1 || delegated && node.location[0] === "variables" ? "CEL_UNKNOWN_IDENTIFIER" : "CEL_UNKNOWN_FIELD",
               source: SOURCE,
-              message: `${printedKindOf(m)}/${resource.name}: !${engineName}: ${withheldMessage(node, withholderOf(variant, node))}`,
-              data: { resource, filePath, path },
+              message: quoted.message,
+              data: { resource, filePath, path, ...quoteData(quoted) },
             };
+            const finding = refusedByPlace(node) ? throughCalls(refusal, node.location) : refusal;
             namesItsWithholder.add(finding);
+            if (variant?.unplaced?.has(node.location[0]!)) endsUnplaced.add(finding);
             diagnostics.push(finding);
           }
         }
@@ -941,6 +985,21 @@ export class CelJudge {
         }
       }
 
+      let overSelf: ReadonlySet<string> | undefined;
+      /** Whether the engine says it with nothing but `self` in scope. */
+      const saidOverSelf = ({ code, message }: { readonly code?: string; readonly message: string }): boolean => {
+        const keyOf = (f: { readonly code?: string; readonly message: string }) => `${f.code}\0${f.message}`;
+        if (!overSelf) {
+          const { env } = w.celScope.scopeFor({ source: m, path: "base", contextSchema: withTemplateSelf({ type: "object" }) });
+          const found = engine.analyze(expr, { celEnv: env, moduleNames: siteModuleNames, moduleCallType, rootsDeclared: false });
+          overSelf = new Set(found.diagnostics.map(keyOf));
+        }
+        return overSelf.has(keyOf({ code, message }));
+      };
+      /** What only its place in the mapping makes the engine say of an expression
+       *  a dependency's `base:` wrote inline. */
+      const placedAlone = (f: { readonly code?: string; readonly message: string }, d: AnalysisDiagnostic): AnalysisDiagnostic =>
+        mappedInline && !saidOverSelf(f) ? throughCalls(d, []) : d;
       for (const f of result.diagnostics) {
         // The consumer resolves an accessor by path, null-propagating, so
         // an unguarded read through a nullable value is not a fault there.
@@ -968,7 +1027,7 @@ export class CelJudge {
           // `CEL` would misattribute the first one that does. The position is
           // `data.path`, which every host anchors on — quoted in the text it
           // would name a generated path wherever the value was extracted.
-          diagnostics.push({
+          diagnostics.push(placedAlone(f, {
             severity: f.severity === "warning" ? DiagnosticSeverity.Warning : DiagnosticSeverity.Error,
             code: f.code,
             source: SOURCE,
@@ -982,7 +1041,7 @@ export class CelJudge {
                   ownNameHint(m, path, effectiveContext, expressions, f.message)
                 : ""),
             data,
-          });
+          }));
         }
       }
     };
@@ -990,6 +1049,7 @@ export class CelJudge {
       const sink: AnalysisDiagnostic[] = [];
       const facts: CelSiteFacts = {};
       judgeUnder(variant, sink, index === 0, facts);
+      if (variant?.drawnNowhere) for (const d of sink) readNowhere.add(d);
       return { variant, sink, facts };
     });
     if (judged.length > 1) {
@@ -997,11 +1057,11 @@ export class CelJudge {
       if (!byPath) this.variantFacts.set(m, (byPath = new Map()));
       byPath.set(
         path,
-        judged.map(({ variant, facts }) => ({ ...facts, label: referrerLabel(variant) })),
+        judged.map(({ variant, facts }) => ({ ...facts, label: distinguishingLabel(variant, variants) })),
       );
     }
     diagnostics.push(
-      ...mergeVariantFindings(judged, (m.metadata as { module?: string } | undefined)?.module, w.rootModules),
+      ...mergeVariantFindings(judged, m, w.rootModules, (reportedAt) => w.celScope.labelOf(m, reportedAt)),
     );
   }
 }
@@ -1090,50 +1150,77 @@ function isBodySelfForward(m: ResourceManifest | Record<string, any>, path: stri
  *  themselves, so no variant suffix is added to them. */
 const namesItsWithholder = new WeakSet<AnalysisDiagnostic>();
 
+/** Withheld-read findings of a root whose placements end at a resource nothing
+ *  references. */
+const endsUnplaced = new WeakSet<AnalysisDiagnostic>();
+
+/** Findings of a site read where nothing places its resource. */
+const readNowhere = new WeakSet<AnalysisDiagnostic>();
+
+/** Whether `d` is what a site reads where nothing places its resource: a fault
+ *  of it only where no configuration places it. */
+export const foundUnplaced = (d: AnalysisDiagnostic): boolean => readNowhere.has(d);
+
+/** `copy`, found where `d`, the finding it is of, is. */
+export function copiedFinding(d: AnalysisDiagnostic, copy: AnalysisDiagnostic): AnalysisDiagnostic {
+  if (readNowhere.has(d)) readNowhere.add(copy);
+  return copy;
+}
+
 /**
  * Who withholds `node` at a site judged under `variant`: the resource whose
- * scope declares it — the outermost link of each referrer's chain, "the inline
- * <Kind>" where its name was generated — when a referrer gave the node its
- * reading, its own keywords included where its scope lacks the path; undefined
- * when nothing references the resource or the site's own region declares it.
+ * scope gave the node its reading — the one declaring it withheld, or lacking
+ * the path so that the node keeps its own keywords — however many resources
+ * passed it on, or the resource itself where its kind is called without it;
+ * undefined when nothing references the resource or the site's own region
+ * declares it.
  */
 function withholderOf(variant: ReferrerVariant | undefined, node: WithheldNode): string | undefined {
-  if (!variant || variant.referrers.length === 0) return undefined;
-  const typed = Object.keys(variant.bindings).some((key) => {
-    const steps = key.split(LOCATION_SEPARATOR);
-    return steps.length <= node.location.length && steps.every((step, i) => node.location[i] === step);
-  });
-  if (!typed) return undefined;
-  const labels = new Set<string>();
-  const outermost = (link: ReferrerLink): void => {
-    if (link.via && link.via.length > 0) {
-      link.via.forEach(outermost);
-      return;
-    }
-    const m = link.manifest;
-    labels.add(isGeneratedDeclaration(m) ? `the inline ${m.kind}` : `${printedKindOf(m)}/${String(m.metadata?.name ?? "")}`);
-  };
-  variant.referrers.forEach(outermost);
-  return [...labels].join(", ");
+  const sources = variant && (variant.referrers.length > 0 || variant.dropped?.[node.location[0]!]) ? sourcesAt(variant, node.location) : undefined;
+  return sources && sources.length > 0 ? listedLabels(sources) : undefined;
 }
 
 /** Who gives a variant its typing, as a message names them. */
 function referrerLabel(variant: ReferrerVariant | undefined): string | undefined {
   if (!variant || variant.referrers.length === 0) return undefined;
-  return [...new Set(variant.referrers.map((r) => r.label))].join(", ");
+  return listedLabels(variant.referrers);
+}
+
+/** Who gives `variant` what sets it apart from `others`: the resources giving
+ *  each binding they are not all given by one, or whoever types it. */
+function distinguishingLabel(variant: ReferrerVariant | undefined, others: readonly (ReferrerVariant | undefined)[]): string | undefined {
+  if (!variant) return undefined;
+  const labelsAt = (each: ReferrerVariant, location: string) => {
+    const sources = sourcesAt(each, location.split(LOCATION_SEPARATOR));
+    return sources && sources.length > 0 ? listedLabels(sources) : undefined;
+  };
+  const labels = Object.keys({ ...variant.inherited, ...variant.named }).flatMap((location) => {
+    const own = labelsAt(variant, location);
+    return own !== undefined && others.some((each) => each && labelsAt(each, location) !== own) ? [{ label: own }] : [];
+  });
+  return labels.length > 0 ? listedLabels(labels) : referrerLabel(variant);
+}
+
+/** Each label once, in the order of their text: which referrer an analysis
+ *  meets first is its own affair. */
+function listedLabels(labelled: readonly { readonly label: string }[]): string {
+  return [...new Set(labelled.map((each) => each.label))].sort().join(", ");
 }
 
 /**
  * The findings of a site judged once per referrer variant: one every variant
  * makes is reported once, one only some make names the referrers it holds
  * under. A site of a resource from another module whose types its referrers
- * gave is reported at each referencing slot the entry's own modules hold.
+ * gave is reported at each referencing slot the entry's own modules hold; a
+ * root its own module alone could place is that module's own check's.
  */
 function mergeVariantFindings(
   judged: ReadonlyArray<{ variant: ReferrerVariant | undefined; sink: AnalysisDiagnostic[] }>,
-  module: string | undefined,
+  m: ResourceManifest,
   rootModules: ReadonlySet<string>,
+  labelAt: (reportedAt: ResourceManifest) => string,
 ): AnalysisDiagnostic[] {
+  const module = (m.metadata as { module?: string } | undefined)?.module;
   const keyOf = (d: AnalysisDiagnostic) =>
     `${d.code}\0${d.message}\0${String((d.data as { path?: unknown } | undefined)?.path ?? "")}`;
   const counts = new Map<string, number>();
@@ -1144,7 +1231,7 @@ function mergeVariantFindings(
   const out: AnalysisDiagnostic[] = [];
   const emitted = new Set<string>();
   for (const { variant, sink } of judged) {
-    const label = referrerLabel(variant);
+    const label = distinguishingLabel(variant, judged.map((each) => each.variant));
     for (const d of sink) {
       const shared = counts.get(keyOf(d)) === judged.length;
       const finding =
@@ -1152,6 +1239,7 @@ function mergeVariantFindings(
           ? d
           : { ...d, message: `${d.message} (as ${label} references it)` };
       const anchors = foreign ? entryReferrers(variant?.referrers ?? [], rootModules) : [];
+      if (foreign && anchors.length === 0 && endsUnplaced.has(d)) continue;
       const copies =
         anchors.length === 0
           ? [finding]
@@ -1162,7 +1250,7 @@ function mergeVariantFindings(
               const quoted = quotingPath(
                 `${printedKindOf(r.manifest)}/${String(r.manifest.metadata?.name ?? "")} at '`,
                 r.path,
-                `': ${finding.message}`,
+                `': ${labelledAs(finding.message, { kind: printedKindOf(m), name: String(m.metadata?.name ?? "") }, labelAt(r.manifest))}`,
                 r.path,
               );
               return {
@@ -1178,10 +1266,10 @@ function mergeVariantFindings(
               };
             });
       for (const copy of copies) {
-        const key = keyOf(copy);
+        const key = `${isOwnCheckAlone(copy) ? "own" : ""}\0${keyOf(copy)}`;
         if (emitted.has(key)) continue;
         emitted.add(key);
-        out.push(copy);
+        out.push(copiedFinding(d, copy));
       }
     }
   }
@@ -1237,7 +1325,7 @@ export function pathCrossesNestedResource(root: unknown, path: string): boolean 
  *  a template body entry, whose CEL is judged in place in its own scope. */
 function crossesNestedDeclaration(m: ResourceManifest, path: string): boolean {
   if (!isKindDocument(m)) return pathCrossesNestedResource(m, path);
-  const entry = templateBodyEntries(m).find((candidate) => pathInBody(path, candidate.prefix));
+  const entry = templateBodyEntryHolding(m, path);
   return entry ? pathCrossesNestedResource(entry.manifest, path.slice(entry.prefix.length + 1)) : pathCrossesNestedResource(m, path);
 }
 

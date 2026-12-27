@@ -5,7 +5,8 @@ import { isCompiledValue } from "@telorun/sdk";
  * Which request headers the expressions evaluated per request read — what a
  * document built from them varies by. Read off each expression as parsed:
  * `request.headers.<name>`, `request.headers['<name>']`, `'<name>' in
- * request.headers` and `has(request.headers.<name>)` read one header; any other
+ * request.headers` and `has(request.headers.<name>)` read one header, and the
+ * guard `request != null` none; any other
  * use of `request.headers` or of `request` whole — a computed name, the map
  * handed on — may read any, which is `*`.
  */
@@ -16,6 +17,7 @@ const ANY = "*" as const;
 const isRequest = (node: CelNode): boolean => node.kind === "ident" && node.name === "request";
 const isHeaders = (node: CelNode): boolean =>
   node.kind === "select" && node.field === "headers" && isRequest(node.operand);
+const isNull = (node: CelNode): boolean => node.kind === "literal" && node.literal.type === "null";
 const stringLiteral = (node: CelNode): string | undefined =>
   node.kind === "literal" && node.literal.type === "string" ? node.literal.value : undefined;
 
@@ -44,6 +46,12 @@ function treeReads(root: CelNode): HeaderReads {
       names.add(name.toLowerCase());
       return;
     }
+    if (
+      node.kind === "binary" &&
+      (node.operator === "==" || node.operator === "!=") &&
+      ((isRequest(node.left) && isNull(node.right)) || (isNull(node.left) && isRequest(node.right)))
+    )
+      return;
     if (isHeaders(node)) {
       any = true;
       return;

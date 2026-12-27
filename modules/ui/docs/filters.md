@@ -18,7 +18,7 @@ page when that changes.
 kind: Ui.Filters
 metadata: { name: todoFilters }
 source: !ref todosSource
-content: { type: composite, ref: !ref todos }
+content: !ref todos
 ```
 
 A filter bar whose `content` is switched off provides no node.
@@ -46,7 +46,7 @@ kind: Ui.Filters
 source: !ref postsSource
 search: { default: release }
 fields: [{ property: status, operator: in }]
-content: { type: composite, ref: !ref posts }
+content: !ref posts
 ```
 
 The search is drawn first. Where the placement draws controls it is a typed box

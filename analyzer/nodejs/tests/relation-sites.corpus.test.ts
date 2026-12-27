@@ -413,9 +413,13 @@ describe("the scopes on the way to a site", () => {
   // A member nothing outside it reads is held as its identity alone: its
   // choices split no other site's key and grow no other site's door.
   it("holds a sibling scope member as its identity alone", async () => {
-    const none = await outside(0);
+    const keys = (found: Record<string, string>) => Object.fromEntries(Object.entries(found).map(([site, nodes]) => [site, nodes.split(",").length]));
+    const [none, one, four] = [await outside(0), await outside(1), await outside(4)];
     expect(Object.keys(none).length).toBeGreaterThan(0);
-    expect(await outside(4)).toEqual(none);
+    expect(keys(four)).toEqual(keys(none));
+    // With no choice in the member, the holder's sites are judged through one
+    // door, its nodes counted at the first: sizes compare where each has its own.
+    expect(four).toEqual(one);
   }, 120_000);
 });
 

@@ -54,14 +54,14 @@ kind: Ui.Page
 metadata: { name: taskPage }
 path: /tasks/{id}
 title: Task
-children: [{ type: text, text: Task }]
+children: [{ kind: Ui.Text, text: Task }]
 ---
 kind: Ui.Page
 metadata: { name: newTaskPage }
 path: /tasks/new
 title: New task
 query: { priority: { type: string } }
-children: [{ type: text, text: New task }]
+children: [{ kind: Ui.Text, text: New task }]
 ---
 kind: CrudUi.Admin
 metadata: { name: misreadCreate }

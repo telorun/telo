@@ -64,6 +64,11 @@ export interface TemplateConsumers {
   readonly held: readonly HeldReport[];
   /** LIFTED: every expansion whose `targets:` are judged. */
   readonly targets: readonly HeldTargets[];
+  /** The body `holder` runs as it expands it: a consumer's expansion, or — for
+   *  a view a body entry of one makes — that of the declaration the view is,
+   *  whose refusals are the entry's own to report. Nothing for a body holding no
+   *  construct, or one no reading of `holder` decides. */
+  expansionOf(holder: ResourceManifest, runner: ResourceDefinition): ConsumerExpansion | undefined;
   /** What `holder` — a consumer, or a view a body entry of one makes — gives
    *  each expression `runner`'s body reads, read as the expansion reads it. */
   bindingOf(holder: ResourceManifest, runner: ResourceDefinition): ViewBinding;
@@ -106,10 +111,11 @@ export function readTemplateConsumers(inputs: TemplateConsumerInputs): TemplateC
   const scopes = { aliasesByModule, rootModules };
   const resolveDef = moduleScopedDefResolver<ResourceDefinition>(registry, aliases, scopes);
   const { names } = inputs;
+  const manifestsRead = new Set(manifests);
   const expansions = new Map<ResourceManifest, ConsumerExpansion>();
   const sitesByRunner = new Map<ResourceDefinition, Map<unknown, ExpansionSite>>();
 
-  const expander = createConsumerExpander({
+  const expanderOf = () => createConsumerExpander({
     registry,
     ...(inputs.shapes ? { shapes: inputs.shapes } : {}),
     aliases,
@@ -151,6 +157,16 @@ export function readTemplateConsumers(inputs: TemplateConsumerInputs): TemplateC
       }),
   });
 
+  const sitesOf = (runner: ResourceDefinition): Map<unknown, ExpansionSite> => {
+    let sites = sitesByRunner.get(runner);
+    if (!sites) {
+      const reading = readExpansionSites([runner as unknown as ResourceManifest], [], registry, aliases, aliasesByModule, true);
+      sites = new Map(reading.sites.filter((s) => s.refusal === undefined).map((s) => [s.value, s]));
+      sitesByRunner.set(runner, sites);
+    }
+    return sites;
+  };
+  const expander = expanderOf();
   for (const consumer of manifests) {
     if (!isConsumer(consumer, consumerModules) || (inputs.only && !inputs.only.has(consumer))) continue;
     const definition = definitionInScope<ResourceDefinition>(
@@ -168,21 +184,18 @@ export function readTemplateConsumers(inputs: TemplateConsumerInputs): TemplateC
       ? definition
       : controllerBearingAncestor(definition, resolveDef);
     if (!runner || !holdsTemplateConstructs(runner as unknown as ResourceManifest)) continue;
-    let sites = sitesByRunner.get(runner);
-    if (!sites) {
-      const reading = readExpansionSites(
-        [runner as unknown as ResourceManifest],
-        [],
-        registry,
-        aliases,
-        aliasesByModule,
-        true,
-      );
-      sites = new Map(reading.sites.filter((s) => s.refusal === undefined).map((s) => [s.value, s]));
-      sitesByRunner.set(runner, sites);
-    }
-    expansions.set(consumer, expander.expand(consumer, runner, sites));
+    expansions.set(consumer, expander.expand(consumer, runner, sitesOf(runner)));
   }
+  // What a view's expansion records is its body entry's own to report.
+  let viewExpander: ReturnType<typeof expanderOf> | undefined;
+  const viewExpansions = new Map<ResourceManifest, Map<ResourceDefinition, ConsumerExpansion>>();
+  const viewExpansionOf = (view: ResourceManifest, runner: ResourceDefinition): ConsumerExpansion => {
+    let byRunner = viewExpansions.get(view);
+    if (!byRunner) viewExpansions.set(view, (byRunner = new Map()));
+    let expansion = byRunner.get(runner);
+    if (!expansion) byRunner.set(runner, (expansion = (viewExpander ??= expanderOf()).expand(view, runner, sitesOf(runner))));
+    return expansion;
+  };
   return {
     expansions,
     diagnostics: expander.records.diagnostics,
@@ -191,6 +204,12 @@ export function readTemplateConsumers(inputs: TemplateConsumerInputs): TemplateC
     open: expander.records.open,
     held: expander.records.held,
     targets: expander.records.targets,
+    expansionOf: (holder, runner) => {
+      const known = expansions.get(holder);
+      if (known || manifestsRead.has(holder) || !holdsTemplateConstructs(runner as unknown as ResourceManifest)) return known;
+      const expansion = viewExpansionOf(holder, runner);
+      return expansion.refused ? undefined : expansion;
+    },
     bindingOf: (holder, runner) => expander.binding(holder, runner),
   };
 }

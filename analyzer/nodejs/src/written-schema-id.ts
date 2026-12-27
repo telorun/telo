@@ -18,7 +18,7 @@
  * Browser-safe.
  */
 import type { ImportEdge, LoadedGraph, ScopedImportEdge } from "./loaded-types.js";
-import { declaredModuleName, moduleIdentitiesOf, type ModuleIdentityGraph } from "./module-identity.js";
+import { declaredModuleName, moduleIdentitiesOf, type ModuleIdentities, type ModuleIdentityGraph } from "./module-identity.js";
 
 /** What the rule reads of a graph. */
 export interface WrittenModuleGraph {
@@ -93,15 +93,18 @@ export function standaloneWrittenModule(identity: string, name: string): Written
   };
 }
 
-const graphs = new WeakMap<object, LoadedWrittenModules>();
+/** Each graph's reading, with the identity record it was made of. A graph read
+ *  while it loads holds none yet: its modules are keyed by their sources and may
+ *  still grow, so that reading is never kept. */
+const graphs = new WeakMap<object, { identities: ModuleIdentities; read: LoadedWrittenModules }>();
 
 /** What the rule reads of a loaded graph, over its module identities and its
  *  import edges. */
 export function loadedWrittenModules(graph: WrittenModuleSource): LoadedWrittenModules {
-  const known = graphs.get(graph.modules);
-  if (known) return known;
   const identities =
     graph.moduleIdentities ?? (graph.rootSource !== undefined ? moduleIdentitiesOf(graph as ModuleIdentityGraph) : undefined);
+  const known = graphs.get(graph.modules);
+  if (known && known.identities === identities) return known.read;
   const keyOf = (source: string): string | undefined =>
     identities ? identities.identityOf(source) : graph.modules.has(source) ? source : undefined;
   const names = new Map<string, string>();
@@ -144,7 +147,7 @@ export function loadedWrittenModules(graph: WrittenModuleSource): LoadedWrittenM
     },
     keyOf,
   };
-  graphs.set(graph.modules, read);
+  if (identities) graphs.set(graph.modules, { identities, read });
   return read;
 }
 

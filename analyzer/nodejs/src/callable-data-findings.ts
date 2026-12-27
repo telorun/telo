@@ -37,7 +37,9 @@ import {
   type ConditionedDeclaration,
   type ConditionedExpansion,
   type ConditionedView,
+  type ViewPlace,
   type World,
+  viewPlaceWhere,
 } from "./conditioned-expansion.js";
 import type { ConditionedNameIndex } from "./conditioned-name-index.js";
 import type { DefinitionRegistry, VaryingShapeClasses } from "./definition-registry.js";
@@ -132,7 +134,7 @@ export interface CallableDataPassInputs {
   readonly varying?: VaryingShapeClasses<Condition>;
   /** True when a forward view's value at `keys` was evaluated before it was
    *  forwarded. */
-  readonly evaluatedBefore?: (view: ConditionedView, keys: Keys) => boolean;
+  readonly evaluatedBefore?: (view: ConditionedView, place: ViewPlace) => boolean;
   readonly deadBranches: readonly DeadBranchRun[];
 }
 
@@ -269,6 +271,7 @@ class CallableData<T> {
   private readonly resources = new Map<string, ConditionedDeclaration[]>();
   private readonly unionImports = new Map<ConditionedDeclaration, UnionImport>();
   private readonly forwardViews: ReadonlySet<ConditionedDeclaration>;
+  private readonly viewNames: ReadonlySet<unknown>;
   /** Every read of what the import a walk entered a library through supplies. */
   private trailReads = 0;
 
@@ -313,6 +316,7 @@ class CallableData<T> {
     }
     this.libraryNeeds = declaredNeeds([], pass.moduleDocuments).libraries;
     this.forwardViews = new Set(union.views);
+    this.viewNames = new Set(union.views.map((view) => view.manifest.metadata?.name));
     this.reader = new CallableDataReader<T, GraphNode>(
       {
         rootModules,
@@ -677,7 +681,7 @@ class CallableData<T> {
       for (const each of this.viewsOf.get(declaration) ?? []) {
         const object = this.objectIn(each, at, moduleOf(manifest));
         if (!object) continue;
-        for (const part of this.world.split((holds) => this.ownReasonsIn(object, definition, view, holds))) {
+        for (const part of this.world.split((holds) => this.ownReasonsIn(object, definition, view && ((path) => this.evaluatedIn(view, each, parseKeys(path))), holds))) {
           for (const reason of part.value) {
             const keys = [...at, ...parseKeys(reason.at)];
             if (!this.pass.graph.homeOf(each, keys)) continue;
@@ -717,19 +721,26 @@ class CallableData<T> {
   private ownReasonsIn(
     object: Record<string, any>,
     definition: ResourceDefinition,
-    view: ConditionedView | undefined,
+    evaluatedBefore: ((path: string) => boolean) | undefined,
     holds: (condition: Condition) => boolean,
   ): OwnReason[] {
     const { defs, varying } = this.pass;
     const read = (): OwnReason[] => {
       const evalSites = governedCelEvalSites(definition, defs, this.shapesAt(holds));
       const isData = (path: string) =>
-        (view !== undefined && this.pass.evaluatedBefore?.(view, parseKeys(path)) === true) || evaluatedAsData(evalSites, path);
+        evaluatedBefore?.(path) === true || evaluatedAsData(evalSites, path);
       return [...ownRefusals(object, this.sitesOf(object as ResourceManifest), isData)].filter(
         (reason): reason is OwnReason => reason.kind === "expression" || reason.kind === "scope",
       );
     };
     return varying ? defs.withDecidedReach(varying, (condition) => holds(condition), read, holds) : read();
+  }
+
+  /** Whether the value `view`, read as `held`, holds at `keys` was evaluated
+   *  before it was forwarded. */
+  private evaluatedIn(view: ConditionedView, held: HeldView, keys: Keys): boolean {
+    const { graph, union, evaluatedBefore } = this.pass;
+    return evaluatedBefore?.(view, viewPlaceWhere(view, keys, graph.heldAtOf(held, keys).condition, union.space)) === true;
   }
 
   /** The named shapes as `holds` decides each varying one. */
@@ -779,16 +790,18 @@ class CallableData<T> {
         if (edge.edge.use.length === 0 || !edge.edge.use.every((use) => use === "dependency")) continue;
         const place = this.writtenAt(edge, id);
         if (!place) continue;
+        // A body entry's sibling, as one consumer instantiates it, is judged
+        // where that consumer wrote what it holds.
+        const base = this.baseIn(id, edge.declaration);
+        const named = readProjectionRef(place.value)?.name;
+        if (named !== undefined && this.viewNames.has(named) && this.forwardView(edge.declaration, base)?.body?.siblings.includes(pathText(place.site))) continue;
         if (!declarations.has(edge.declaration)) declarations.set(edge.declaration, declarations.size);
         const at = JSON.stringify([declarations.get(edge.declaration), place.site]);
         let site = sites.get(at);
-        if (!site) sites.set(at, (site = { declaration: edge.declaration, base: this.baseIn(id, edge.declaration), keys: place.site, reads: [] }));
+        if (!site) sites.set(at, (site = { declaration: edge.declaration, base, keys: place.site, reads: [] }));
         site.reads.push(...this.edgeReads(edge, id, place, undefined));
       }
       for (const site of sites.values()) {
-        // A body entry's sibling, as one consumer instantiates it, is judged
-        // where that consumer wrote what it holds.
-        if (this.forwardView(site.declaration, site.base)?.body?.siblings.includes(pathText(site.keys))) continue;
         for (const finding of this.reader.judge.reads(site.reads, [id])) {
           out.push({
             held: finding.held,

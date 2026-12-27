@@ -51,36 +51,31 @@ metadata: { name: sitesPage }
 path: /
 title: Sites
 children:
-  - type: composite
-    ref:
-      kind: CrawlUi.SiteList
-      api: !ref crawlApi
-      basePath: /api/crawl
-      create:
-        label: New site
-        to: { kind: Ui.OpenPage, page: !ref newSitePage, surface: { kind: Ui.Drawer, side: end } }
-      press:
-        label: Open the site
-        to: { kind: Ui.Navigate, href: { path: !ref sitePage, pathParams: { site: !cel "row.name" } } }
+  - kind: CrawlUi.SiteList
+    api: !ref crawlApi
+    basePath: /api/crawl
+    create:
+      label: New site
+      to: { kind: Ui.OpenPage, page: !ref newSitePage, surface: { kind: Ui.Drawer, side: end } }
+    press:
+      label: Open the site
+      to: { kind: Ui.Navigate, href: { path: !ref sitePage, pathParams: { site: !cel "row.name" } } }
 ---
 kind: Ui.Page
 metadata: { name: newSitePage }
 path: /new-site
 title: New site
 children:
-  - type: composite
-    ref: { kind: CrawlUi.SiteCreate, api: !ref crawlApi, basePath: /api/crawl }
+  - { kind: CrawlUi.SiteCreate, api: !ref crawlApi, basePath: /api/crawl }
 ---
 kind: Ui.Page
 metadata: { name: sitePage }
 path: /sites/{site}
 title: Site
 children:
-  - type: composite
-    ref:
-      kind: CrawlUi.SiteDetail
-      api: !ref crawlApi
-      basePath: /api/crawl
+  - kind: CrawlUi.SiteDetail
+    api: !ref crawlApi
+    basePath: /api/crawl
 ```
 
 Hold all three pages in the application's router. `SiteDetail` reads the

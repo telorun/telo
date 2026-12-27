@@ -1,12 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { producedNode, type EvaluatedNode } from "../src/delivered-nodes.js";
+import { StackController, TextController } from "../src/index.js";
 import { filledNode } from "../src/fill-marking.js";
-
-const accepting = { validate() {}, isValid: () => true };
-
-/** A page's nodes for a request, as `RequestNodes.deliver` produces them. */
-const delivered = (nodes: EvaluatedNode[]) =>
-  nodes.map((node) => producedNode(node, () => undefined, accepting, () => {})).filter((node) => node !== undefined).map(filledNode);
+import { prepareElements } from "../src/prepared-elements.js";
+import { elementHost, perRequest } from "./element-host.js";
 
 describe("filling", () => {
   it("marks every node between a filling node and the page, and none beside it", () => {
@@ -17,12 +13,12 @@ describe("filling", () => {
       content: { ...chat, fill: true },
       fill: false,
     };
-    const [heading, placed] = delivered([{ type: "text", text: "Title", fill: false }, { type: "stack", children: [split], fill: false }]);
-    expect(heading).toMatchObject({ fill: false });
-    expect(placed).toMatchObject({
+    const heading = { type: "text", text: "Title", fill: false };
+    expect(filledNode({ type: "stack", children: [heading, split], fill: false })).toMatchObject({
       type: "stack",
       fill: true,
       children: [
+        { type: "text", fill: false },
         {
           type: "split",
           fill: true,
@@ -49,8 +45,14 @@ describe("filling", () => {
     expect(filledNode(form)).toMatchObject({ fill: false, onSubmit: { result: { fill: true }, failure: { fill: false } }, autosave: null });
   });
 
-  it("marks nothing for a filling node a condition leaves out", () => {
-    const [stack] = delivered([{ type: "stack", children: [{ type: "text", text: "Gone", fill: true, when: false }, { type: "text", text: "Kept", fill: false }], fill: false }]);
-    expect(stack).toEqual({ type: "stack", children: [{ type: "text", text: "Kept", fill: false }], fill: false });
+  it("marks nothing for a filling element a condition leaves out", async () => {
+    const { ctx } = elementHost();
+    const text = (name: string, fields: Record<string, unknown>) => TextController.create({ kind: "Ui.Text", metadata: { name }, text: name, ...fields } as never, ctx);
+    const children = [await text("Gone", { fill: true, when: perRequest(() => false) }), await text("Kept", {})];
+    const stack = await StackController.create({ kind: "Ui.Stack", metadata: { name: "stack" }, children } as never, ctx);
+    const elements = await prepareElements([stack], { at: "/children", roots: {}, where: "the page" }, ctx);
+    expect(await elements.deliver({ request: { headers: {} } })).toEqual([
+      { type: "stack", children: [{ type: "text", text: "Kept", fill: false }], press: null, fill: false },
+    ]);
   });
 });

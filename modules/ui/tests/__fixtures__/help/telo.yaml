@@ -1,5 +1,5 @@
 # Panes declared outside `ui`: a navigation pane extending `Ui.NavigationPane`
-# in merge form, which inherits its navigation rules with none of its own, and
+# in merge form, whose entries are checked by the rules of their own kinds, and
 # a pane answering how many times it was invoked — placed with no change to `ui`.
 kind: Telo.Library
 metadata:

@@ -135,7 +135,8 @@ describe("a form's onSubmit", () => {
     await rendered.click(rendered.part("submit"));
     expect(texts(within(rendered, "mutation-result", "list-heading"))).toEqual(["Files"]);
     await rendered.enter(rendered.part("input"), "2026-10");
-    expect(texts(within(rendered, "mutation-result", "value"))).toEqual(["2026-10", "2026-09"]);
+    // After the report's own cells.
+    expect(texts(within(rendered, "mutation-result", "value")).slice(-2)).toEqual(["2026-10", "2026-09"]);
     respond = () => new Promise<Response>(() => {});
     await rendered.click(rendered.part("submit"));
     expect(rendered.parts("mutation-result")).toEqual([]);

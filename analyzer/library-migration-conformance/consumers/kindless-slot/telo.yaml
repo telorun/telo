@@ -1,0 +1,33 @@
+kind: Telo.Application
+metadata: { name: Kindless }
+lang: en
+imports: { S: ../__fixtures__/slate, St: ../__fixtures__/stamp }
+variables: { wide: { env: WIDE, type: boolean, default: true } }
+targets: []
+---
+kind: S.Page
+metadata: { name: home }
+path: /
+children:
+  - { type: composite, ref: { kind: S.Data, source: { path: /api/inline }, content: { type: text, text: Inline } } }
+  - type: stack
+    children:
+      - { type: composite, ref: { kind: S.Data, source: { path: /api/nested }, content: { type: text, text: Nested } } }
+  - type: composite
+    ref: !if
+      if: !cel "variables.wide"
+      then: { kind: S.Data, source: { path: /api/wide }, content: { type: text, text: Wide } }
+      else: { kind: S.Data, source: { path: /api/narrow }, content: { type: text, text: Narrow } }
+  - { kind: S.Data, source: { path: /api/direct }, content: { type: text, text: Direct } }
+  - { type: composite, ref: { kind: St.Seal, label: Foreign } }
+---
+kind: S.Data
+metadata: { name: named }
+source: { path: /api/named }
+content: { type: text, text: Named }
+---
+kind: S.Page
+metadata: { name: namedPage }
+path: /named
+children:
+  - { type: composite, ref: !ref named }

@@ -24,9 +24,9 @@ path: /
 title: Home
 query: { tag: { type: string } }
 children:
-  - { type: link, text: Docs, to: { kind: Ui.Navigate, href: /docs } }
-  - { type: link, text: Archive, to: { kind: Ui.Navigate, href: { path: !ref archive } } }
-  - type: link
+  - { kind: Ui.Link, text: Docs, to: { kind: Ui.Navigate, href: /docs } }
+  - { kind: Ui.Link, text: Archive, to: { kind: Ui.Navigate, href: { path: !ref archive } } }
+  - kind: Ui.Link
     text: Item
     to:
       kind: Ui.Navigate
@@ -34,21 +34,23 @@ children:
         path: "/items/{id}"
         pathParams: { id: 7 }
         queryParams: { tag: !cel "query.tag", page: 2, flag: true, labels: [a, b] }
-  - type: menu
+  - kind: Ui.Menu
     text: Go
     items:
-      - { type: link, text: Archive, to: { kind: Ui.Navigate, href: { path: !ref archive, queryParams: { tag: x } } } }
-  - type: query
+      - { text: Archive, to: { kind: Ui.Navigate, href: { path: !ref archive, queryParams: { tag: x } } } }
+  - kind: Ui.QueryView
     query: !ref account
     content:
-      - type: stack
+      - kind: Ui.Stack
         children:
-          - { type: value, value: !cel "data.home", to: { kind: Ui.Navigate, href: { path: !cel "data.home" } } }
-          - type: list
+          - { kind: Ui.Value, value: !cel "data.home", to: { kind: Ui.Navigate, href: { path: !cel "data.home" } } }
+          - kind: Ui.List
             rows: !cel "data.items"
             columns:
-              - value: !cel "row.name"
-                to: { kind: Ui.Navigate, href: { path: "/items/{id}", pathParams: { id: !cel "row.id" }, queryParams: { from: !cel "query.tag" } } }
+              - content:
+                  kind: Ui.Value
+                  value: !cel "row.name"
+                  to: { kind: Ui.Navigate, href: { path: "/items/{id}", pathParams: { id: !cel "row.id" }, queryParams: { from: !cel "query.tag" } } }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Account }
@@ -144,12 +146,15 @@ steps:
               row: { type: object, properties: { id: { type: integer }, name: { type: string, title: Name } } }
               columns:
                 - header: { text: Name, context: null, lang: und, computed: false }
-                  value: { expression: row.name, chain: { root: row, path: [name] } }
-                  present: { type: string }
-                  labels: []
-                  to:
-                    type: navigate
-                    href:
-                      path: { value: "/items/{id}" }
-                      pathParams: { id: { expression: row.id, chain: { root: row, path: [id] } } }
-                      queryParams: { from: { expression: query.tag, chain: { root: query, path: [tag] } } }
+                  content:
+                    type: value
+                    fill: false
+                    value: { expression: row.name, chain: { root: row, path: [name] } }
+                    present: { type: string }
+                    labels: []
+                    to:
+                      type: navigate
+                      href:
+                        path: { value: "/items/{id}" }
+                        pathParams: { id: { expression: row.id, chain: { root: row, path: [id] } } }
+                        queryParams: { from: { expression: query.tag, chain: { root: query, path: [tag] } } }

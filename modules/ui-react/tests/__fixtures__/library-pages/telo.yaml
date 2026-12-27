@@ -26,18 +26,16 @@ router:
   layout:
     kind: Ui.PageLayout
     header:
-      - type: pane
-        ref:
-          kind: Ui.Navbar
-          navigation:
-            items:
-              - type: page
-                page: !ref home
-              - type: group
-                text: Shipped
-                items:
-                  - type: page
-                    page: !ref Lib.reports
+      - kind: Ui.Navbar
+        navigation:
+          items:
+            - kind: Ui.NavigationPage
+              page: !ref home
+            - kind: Ui.NavigationGroup
+              text: Shipped
+              items:
+                - kind: Ui.NavigationPage
+                  page: !ref Lib.reports
   pages:
     - !ref home
     - !ref Lib.reports

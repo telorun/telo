@@ -13,6 +13,8 @@ import * as surfaces from "../src/surface-controllers.js";
 import * as ChatController from "../src/chat-controller.js";
 import * as SplitViewController from "../src/split-view-controller.js";
 import { asideFrame } from "../src/aside.js";
+import { StackController, TextController } from "../src/index.js";
+import { elementHost } from "./element-host.js";
 import { NavbarController, NavigationColumnController } from "../src/navigation-panes.js";
 import { IconButtonController } from "../src/button-display.js";
 import * as CollectionSourceController from "../src/collection-source.js";
@@ -42,13 +44,16 @@ function defaultsOf(schema: Schema): Schema {
   return defaults;
 }
 
-const ctx = { resolveRef: (value: unknown) => value, lookupSchema: () => undefined } as unknown as ResourceContext;
+const { ctx } = elementHost();
 const resource = (config: Schema = {}) => ({ kind: "Ui.Fixture", metadata: { name: "fixture" }, ...config }) as never;
 const provided = async (controller: { create: (...args: any[]) => Promise<any> }, config?: Schema): Promise<Schema> =>
   (await controller.create(resource(config), ctx)).provide();
-/** What a composite answers its holder, which calls it with no arguments. */
-const drawn = async (controller: { create: (...args: any[]) => Promise<any> }, config?: Schema): Promise<Schema> =>
-  (await controller.create(resource(config), ctx)).invoke({});
+/** What an element answers its holder, called with no request. */
+const drawn = async (controller: { create: (...args: any[]) => Promise<any> }, config?: Schema): Promise<Schema> => {
+  const element = await controller.create(resource(config), ctx);
+  await element.init?.(ctx);
+  return element.invoke({});
+};
 
 const facts = (filters: Schema[] = [], model: Schema = { type: "object", properties: {} }) => ({
   model,
@@ -97,14 +102,14 @@ describe("a default the manifest declares", () => {
   });
 
   it("is what a filter bar carries for a policy member, a field member and a state member left out", async () => {
-    const bar = (policy?: Schema) =>
+    const bar = async (policy?: Schema) =>
       drawn(FiltersController, {
         source: source(
           "/api/todos",
           facts([{ property: "text", operator: "contains" }], { type: "object", properties: { text: { type: "string" } } }),
         ),
         fields: [{ property: "text", operator: "contains", pinned: undefined, control: undefined, values: undefined, default: undefined }],
-        content: { type: "text", text: "Todos" },
+        content: await TextController.create(resource({ text: "Todos" }), ctx),
         policy,
       });
     const policy = defaultsOf(declared("FilterPolicy"));
@@ -217,7 +222,7 @@ describe("a default the manifest declares", () => {
   });
 
   it("is what an aside carries for a member left out, in a split view as in a layout", async () => {
-    const empty = { type: "stack", children: [] };
+    const empty = await StackController.create(resource({ children: [] }), ctx);
     const { collapse } = defaultsOf(declared("Aside"));
     const written = { label: "Filters", content: empty, collapse: {} };
     const filled = (await asideFrame(written, ctx, "the owner", "aside")).frame;
@@ -230,7 +235,7 @@ describe("a default the manifest declares", () => {
     expect(filled.toggle).toEqual({ type: "icon", icon: null, label: "hidden", size: null });
     expect(filled.compact).toBeNull();
     const { node } = await drawn(SplitViewController, { aside: written, content: empty });
-    expect(node.aside).toEqual({ ...filled, actions: [], content: { ...empty, press: null, fill: false } });
+    expect(node.aside).toEqual({ ...filled, actions: [], content: { type: "stack", children: [], press: null, fill: false } });
   });
 
   it("is what a listing carries for a member left out", async () => {
@@ -322,17 +327,10 @@ describe("a default the manifest declares", () => {
   });
 
   it("is what a navigation bar answers for a member left out: no sides, and a menu bar in the header", async () => {
-    const delivering = {
-      ...ctx,
-      createTypeValidator: () => ({ validate: () => {}, isValid: () => true }),
-      expandValue: (value: unknown) => value,
-    } as unknown as ResourceContext;
-    const bar = await NavbarController.create(resource({ navigation: { items: [] }, start: undefined, end: undefined, placement: undefined }), delivering);
-    const { node } = await (bar as unknown as { invoke(inputs: object): Promise<{ node: Schema }> }).invoke({});
+    const { node } = await drawn(NavbarController, { navigation: { items: [] }, start: undefined, end: undefined, placement: undefined });
     const { start, end } = defaultsOf(declared("Navbar"));
     expect({ start: node.start, end: node.end }).toEqual({ start, end });
     expect(node.placement).toEqual(await provided(navigation.HeaderNavigationController));
-    const column = await NavigationColumnController.create(resource({ navigation: { items: [] }, state: undefined }), delivering);
-    expect((await (column as unknown as { invoke(inputs: object): Promise<{ node: Schema }> }).invoke({})).node.state).toBeNull();
+    expect((await drawn(NavigationColumnController, { navigation: { items: [] }, state: undefined })).node.state).toBeNull();
   });
 });

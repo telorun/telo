@@ -1,0 +1,47 @@
+# As `app.yaml`, beside a choice nothing there reads.
+kind: Telo.Application
+metadata: { name: ThroughChoice }
+imports: { Acme: ../kinds, Decks: ../forwarded/kinds, Calls: ../called/kinds, Rests: ./kinds, Bodies: ./telo.yaml }
+variables: { framed: { env: FRAMED, type: boolean, default: true } }
+---
+kind: Acme.Page
+metadata: { name: accepted }
+content:
+  kind: Acme.Stack
+  children:
+    - { kind: Rests.Inline, title: !cel "tasks[0].id" }
+    - { kind: Rests.Named, title: !cel "tasks[0].id" }
+    - { kind: Rests.Based, title: !cel "tasks[0].id" }
+    - { kind: Rests.Twice, title: !cel "tasks[0].id" }
+    - kind: Acme.Table
+      data: !cel "tasks"
+      columns: [{ child: { kind: Rests.Inline, title: !cel "row.id" } }, { child: { kind: Rests.Twice, title: !cel "row.id" } }]
+---
+kind: Acme.Page
+metadata: { name: misread }
+content:
+  kind: Acme.Stack
+  children:
+    - { kind: Rests.Inline, title: !cel "tasks[0].titel" }
+    - { kind: Rests.Named, title: !cel "tosks[0].id" }
+    - { kind: Rests.Based, title: !cel "tasks[0].titel" }
+    - { kind: Rests.Twice, title: !cel "tosks[0].id" }
+---
+kind: Acme.Page
+metadata: { name: fenced }
+content:
+  kind: Acme.Stack
+  children:
+    - { kind: Rests.Fenced, text: !cel "tasks[0].id", child: { kind: Acme.Label } }
+    - { kind: Rests.Fenced, child: { kind: Acme.Label, text: !cel "tasks[0].id" } }
+---
+kind: Calls.Page
+metadata: { name: called }
+children:
+  - { kind: Rests.Around, child: { kind: Calls.Text, text: !cel "request.user" } }
+  - { kind: Rests.Omitted, text: !cel "request.user" }
+  - { kind: Rests.Doubled, text: !cel "request.user" }
+---
+kind: Calls.Text
+metadata: { name: apart }
+text: !if { if: !cel "variables.framed", then: a, else: b }

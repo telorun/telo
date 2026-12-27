@@ -22,9 +22,9 @@ router:
       title: Home
       query: { tab: { type: string } }
       children:
-        - type: text
+        - kind: Ui.Text
           text: Local
           visible: !cel "request.ip == '127.0.0.1'"
-        - type: text
+        - kind: Ui.Text
           text: Tabbed
           when: !cel "query.tab == 'one'"

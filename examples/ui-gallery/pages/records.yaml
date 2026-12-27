@@ -4,142 +4,125 @@
 kind: Ui.View
 metadata: { name: recordsPage }
 content:
-  type: stack
+  kind: Ui.Stack
   children:
     # ---- A relation, shown by name ----
-    - { type: text, text: Posts and their authors, style: heading }
-    - type: text
+    - { kind: Ui.Text, text: Posts and their authors, style: heading }
+    - kind: Ui.Text
       style: muted
       text: >-
         Each post names its author by key. The author column shows the author's name instead, read in one
         request for every author on the page, and the bar's author filter offers every author by name. The
         create and edit forms pick the author from a list of authors, searched by name.
-    - type: composite
-      ref: &postsAndAuthors
-        kind: Ui.Filters
+    - &postsAndAuthors
+      kind: Ui.Filters
+      source: !ref postsSource
+      fields:
+        - { property: title, operator: contains }
+        - { property: authorId, operator: eq }
+        - { property: status, operator: eq }
+      content:
+        kind: Ui.Listing
         source: !ref postsSource
-        fields:
-          - { property: title, operator: contains }
-          - { property: authorId, operator: eq }
-          - { property: status, operator: eq }
-        content:
-          type: composite
-          ref:
-            kind: Ui.Listing
-            source: !ref postsSource
-            model: !ref Post
-            pageSize: 5
-            create: { to: { kind: Ui.OpenPage, page: !ref newPostPage } }
-            edit: { to: { kind: Ui.OpenPage, page: !ref postEditPage, pathParams: { id: !cel "row.id" } } }
-            delete: true
-            layout:
-              kind: Ui.TableLayout
-              columns:
-                - title
-                - authorId
-                - status
-                - publishedOn
-    - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: records.yaml, anchor: postsAndAuthors } } }
+        model: !ref Post
+        pageSize: 5
+        create: { to: { kind: Ui.OpenPage, page: !ref newPostPage } }
+        edit: { to: { kind: Ui.OpenPage, page: !ref postEditPage, pathParams: { id: !cel "row.id" } } }
+        delete: true
+        layout: { kind: Ui.TableLayout, columns: [title, authorId, status, publishedOn] }
+    - { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: records.yaml, anchor: postsAndAuthors } }
 
     # ---- Only the values present, as cards ----
-    - { type: text, text: Only the authors with posts, style: heading }
-    - type: text
+    - { kind: Ui.Text, text: Only the authors with posts, style: heading }
+    - kind: Ui.Text
       style: muted
       text: >-
         These filters offer only the authors and the statuses present among the posts the other filters
         leave, each with how many posts it has. The posts are drawn as cards, and as a list below the
         breakpoint, loading more as you reach the end.
-    - type: composite
-      ref: &presentValues
-        kind: Ui.Filters
+    - &presentValues
+      kind: Ui.Filters
+      source: !ref postsSource
+      fields:
+        - { property: authorId, operator: eq, values: present }
+        - { property: status, operator: eq, values: present }
+      content:
+        kind: Ui.Listing
         source: !ref postsSource
-        fields:
-          - { property: authorId, operator: eq, values: present }
-          - { property: status, operator: eq, values: present }
-        content:
-          type: composite
-          ref:
-            kind: Ui.Listing
-            source: !ref postsSource
-            model: !ref Post
-            pageSize: 4
-            paging: scroll
-            layout:
-              kind: Ui.CardLayout
-              size: sm
-              content:
-                type: stack
-                children:
-                  - { type: value, value: !cel "row.title" }
-                  - { type: value, value: !cel "row.authorId" }
-            compact:
-              kind: Ui.ListLayout
-              content:
-                type: stack
-                children:
-                  - { type: value, value: !cel "row.title" }
-                  - { type: value, value: !cel "row.authorId" }
-    - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: records.yaml, anchor: presentValues } } }
+        model: !ref Post
+        pageSize: 4
+        paging: scroll
+        layout:
+          kind: Ui.CardLayout
+          size: sm
+          content:
+            kind: Ui.Stack
+            children:
+              - { kind: Ui.Value, value: !cel "row.title" }
+              - { kind: Ui.Value, value: !cel "row.authorId" }
+        compact:
+          kind: Ui.ListLayout
+          content:
+            kind: Ui.Stack
+            children:
+              - { kind: Ui.Value, value: !cel "row.title" }
+              - { kind: Ui.Value, value: !cel "row.authorId" }
+    - { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: records.yaml, anchor: presentValues } }
 
     # ---- The authors ----
-    - { type: text, text: The authors, style: heading }
-    - type: text
+    - { kind: Ui.Text, text: The authors, style: heading }
+    - kind: Ui.Text
       style: muted
       text: >-
         The authors' own screen, generated from their collection. It reads the same address the posts' author
         filter and picker read, so an author added here is offered there at once.
-    - type: composite
-      ref: &authorsScreen { kind: CrudUi.Admin, source: !ref authorsSource }
-    - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: records.yaml, anchor: authorsScreen } } }
+    - &authorsScreen { kind: CrudUi.Admin, source: !ref authorsSource }
+    - { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: records.yaml, anchor: authorsScreen } }
 
     # ---- Records that open in place ----
-    - { type: text, text: Records that open in place, style: heading }
-    - type: text
+    - { kind: Ui.Text, text: Records that open in place, style: heading }
+    - kind: Ui.Text
       style: muted
       text: >-
         Pressing a card opens the post in a drawer at the end of the page, and the drawer is part of the
         address, so it reopens on reload and Back closes it. The card's own link goes to the post's full page,
         and the menu opens the first post in a dialog.
-    - type: composite
-      ref: &openInPlace
-        kind: Ui.View
-        content:
-          type: stack
-          children:
-            - type: menu
-              text: Quick look
-              items:
-                - type: link
-                  text: The first post
-                  to:
-                    kind: Ui.OpenPage
-                    page: !ref postRecord
-                    pathParams: { id: 1 }
-                    surface: { kind: Ui.Dialog }
-            - type: composite
-              ref:
-                kind: Ui.Listing
-                source: !ref postsSource
-                model: !ref Post
-                pageSize: 3
-                press:
-                  to:
-                    kind: Ui.OpenPage
-                    page: !ref postRecord
-                    pathParams: { id: !cel "row.id" }
-                    surface: { kind: Ui.Drawer, side: end, address: { name: post } }
-                  label: { text: "Open {$title}", values: { title: !cel "row.title" } }
-                layout:
-                  kind: Ui.CardLayout
-                  size: sm
-                  content:
-                    type: stack
-                    children:
-                      - { type: value, value: !cel "row.title" }
-                      - type: link
-                        text: Full page
-                        to: { kind: Ui.Navigate, href: { path: !ref postRecord, pathParams: { id: !cel "row.id" } } }
-    - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: records.yaml, anchor: openInPlace } } }
+    - &openInPlace
+      kind: Ui.View
+      content:
+        kind: Ui.Stack
+        children:
+          - kind: Ui.Menu
+            text: Quick look
+            items:
+              - text: The first post
+                to:
+                  kind: Ui.OpenPage
+                  page: !ref postRecord
+                  pathParams: { id: 1 }
+                  surface: { kind: Ui.Dialog }
+          - kind: Ui.Listing
+            source: !ref postsSource
+            model: !ref Post
+            pageSize: 3
+            press:
+              to:
+                kind: Ui.OpenPage
+                page: !ref postRecord
+                pathParams: { id: !cel "row.id" }
+                surface: { kind: Ui.Drawer, side: end, address: { name: post } }
+              label: { text: "Open {$title}", values: { title: !cel "row.title" } }
+            layout:
+              kind: Ui.CardLayout
+              size: sm
+              content:
+                kind: Ui.Stack
+                children:
+                  - { kind: Ui.Value, value: !cel "row.title" }
+                  - kind: Ui.Link
+                    text: Full page
+                    to: { kind: Ui.Navigate, href: { path: !ref postRecord, pathParams: { id: !cel "row.id" } } }
+    - { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: records.yaml, anchor: openInPlace } }
 ---
 # The pages that write a post, opened by every listing of posts: the author is
 # picked from the authors, as the posts source's relation says. The create page
@@ -152,31 +135,27 @@ query:
   title: { type: string, minLength: 1 }
   status: { type: string, enum: [draft, review, published] }
 children:
-  - type: composite
-    ref:
-      kind: Ui.Form
-      model: !ref PostDraft
-      record: { source: !ref postsSource }
-      initialValues: !cel "query"
-      afterSubmit: again
+  - kind: Ui.Form
+    model: !ref PostDraft
+    record: { source: !ref postsSource }
+    initialValues: !cel "query"
+    afterSubmit: again
 ---
 kind: Ui.Page
 metadata: { name: postEditPage }
 path: /records/posts/{id}
 title: Edit post
 children:
-  - type: query
+  - kind: Ui.QueryView
     query:
       kind: Ui.Query
       model: !ref Post
       url: { path: "/api/posts/{id}", pathParams: { id: !cel "params.id" } }
     content:
-      - type: composite
-        ref:
-          kind: Ui.Form
-          model: !ref PostDraft
-          record: { source: !ref postsSource, key: !cel "data.id" }
-          initialValues: !cel "data"
+      - kind: Ui.Form
+        model: !ref PostDraft
+        record: { source: !ref postsSource, key: !cel "data.id" }
+        initialValues: !cel "data"
 ---
 # The page every application lists at /records, placing the view.
 kind: Ui.Page
@@ -184,7 +163,7 @@ metadata: { name: recordsScreen }
 path: /records
 title: Related records
 children:
-  - { type: composite, ref: !ref recordsPage }
+  - !ref recordsPage
 ---
 # One post by the key in its address: the page a card opens in a drawer, the
 # menu opens in a dialog, and its own link reaches in full.
@@ -193,7 +172,7 @@ metadata: { name: postRecord }
 path: /records/{id}
 title: Post
 children:
-  - type: query
+  - kind: Ui.QueryView
     query:
       kind: Ui.Query
       model: !ref Post
@@ -201,18 +180,18 @@ children:
         path: "/api/posts/{id}"
         pathParams: { id: !cel "params.id" }
     content:
-      - type: stack
+      - kind: Ui.Stack
         children:
-          - type: text
+          - kind: Ui.Text
             style: heading
             text:
               text: "{$title}"
               values:
                 title: !cel "data.title"
-          - type: value
+          - kind: Ui.Value
             value: !cel "data.status"
-          - type: value
+          - kind: Ui.Value
             value: !cel "data.publishedOn"
-          - type: value
+          - kind: Ui.Value
             value: !cel "data.body"
-          - { type: link, text: All records, to: { kind: Ui.Navigate, href: /records } }
+          - { kind: Ui.Link, text: All records, to: { kind: Ui.Navigate, href: /records } }

@@ -3,15 +3,13 @@ import { isComponentExport } from "./component-export-controller.js";
 import { mergeAssets, type AssetFile, type SpecNode } from "./composite.js";
 import { layoutProblems, type GroupingConfig, type ReadKeys, type SpanConfig } from "./layout-fit.js";
 import type { LayoutInputs, LayoutInstance } from "./listing-layout.js";
-import { modelShape, propertiesOf } from "./model-schema.js";
-import { resolveNode, type AuthoredNode } from "./node-resolution.js";
+import { propertiesOf } from "./model-schema.js";
+import { resolveElements } from "./prepared-elements.js";
 import { readPlan } from "./read-plan.js";
-import { NOTHING } from "./request-failure.js";
+import { memberNode, NOTHING } from "./request-failure.js";
 import type { Binding } from "./row-binding.js";
-import { pendingMutationCall, providedMutationCalls, type MutationCallConfig } from "./mutation-calls.js";
-import { filledNode } from "./fill-marking.js";
+import { deliveredCall, preparedCall, type MutationCallConfig } from "./mutation-calls.js";
 import { inlineFields } from "./inline-fields.js";
-import { mintedChain } from "./row-binding.js";
 
 /** What a layout draws, `reads` aside, and the files a browser loads for it. */
 interface Drawn {
@@ -46,33 +44,31 @@ function layoutController<R extends RuntimeResource>(kind: string, keysOf: (reso
 
 /** The node drawn per record, over `row`: the one written, else the record's
  *  values, one per model property but the collection's key. */
-async function recordContent(written: AuthoredNode | null | undefined, inputs: LayoutInputs, ctx: ResourceContext, owner: string) {
-  const tree: AuthoredNode = written ?? {
-    type: "stack",
-    children: propertiesOf(inputs.model)
-      .filter(([name]) => name !== inputs.collection.key)
-      .map(([name]): AuthoredNode => ({ type: "value", value: mintedChain("row", [name]) })),
-  };
-  const row = modelShape(inputs.model, { ctx, owner }, "model");
-  const resolved = await resolveNode(tree, ctx, `${owner} content`, { row });
-  return { node: filledNode(resolved?.node ?? NOTHING), assets: resolved?.assets ?? [] };
+async function recordContent(written: unknown, inputs: LayoutInputs, ctx: ResourceContext, owner: string): Promise<{ node: SpecNode; assets: AssetFile[] }> {
+  const roots = { row: inputs.model };
+  if (written != null) {
+    const { nodes, assets } = await resolveElements(written, { at: "/content", roots, where: `${owner} content` }, ctx);
+    return { node: nodes[0] ?? NOTHING, assets };
+  }
+  const values = propertiesOf(inputs.model).filter(([name]) => name !== inputs.collection.key);
+  return { node: { type: "stack", children: values.map(([name]) => memberNode("row", name, roots, { ctx, owner })), press: null, fill: false }, assets: [] };
 }
 
 /** A move as a renderer receives it, its mutation provided; nothing when none is declared. */
-async function recordMove(move: MutationCallConfig | null | undefined, ctx: ResourceContext, owner: string) {
+async function recordMove(move: MutationCallConfig | null | undefined, inputs: LayoutInputs, ctx: ResourceContext, owner: string) {
   if (move == null) return { assets: [] as AssetFile[][] };
-  const { entries, assets } = await providedMutationCalls([pendingMutationCall(move, ctx, owner, "move", "move")]);
-  return { move: entries[0], assets };
+  const { written, answer, assets } = await preparedCall(move, { owner, where: "move", at: "/move", roots: { row: inputs.model } }, "move", ctx);
+  return { move: deliveredCall(written, answer), assets: [assets] };
 }
 
-type ContentResource = RuntimeResource & { content?: AuthoredNode | null; fields?: unknown[] | null };
+type ContentResource = RuntimeResource & { content?: unknown; fields?: unknown[] | null };
 type MovingResource = ContentResource & { move?: MutationCallConfig | null };
 
 /** `fields`, `content` and `move`, as every layout drawing records with them carries them. */
 async function drawnRecords(type: string, resource: MovingResource, inputs: LayoutInputs, ctx: ResourceContext, owner: string, own: Record<string, unknown> = {}): Promise<Drawn> {
   const fields = await inlineFields((resource.fields ?? []).map((entry, index) => ({ at: `fields[${index}]`, entry })), inputs, ctx, owner);
   const content = await recordContent(resource.content, inputs, ctx, owner);
-  const { move, assets } = await recordMove(resource.move, ctx, owner);
+  const { move, assets } = await recordMove(resource.move, inputs, ctx, owner);
   return { spec: { type, ...own, fields, content: content.node, ...(move ? { move } : {}) }, assets: [content.assets, ...assets] };
 }
 
@@ -124,7 +120,7 @@ export const ComponentLayoutController = layoutController<ComponentLayoutResourc
     const { assets, ...exported } = await ctx
       .resolveRef(resource.component, isComponentExport, () => `'component' of ${owner}`, "Ui.ComponentExport")
       .provide();
-    const moved = await recordMove(resource.move, ctx, owner);
+    const moved = await recordMove(resource.move, inputs, ctx, owner);
     return {
       spec: { type: "component", ...exported, props: resource.props ?? {}, ...(moved.move ? { move: moved.move } : {}) },
       assets: [assets, ...moved.assets],

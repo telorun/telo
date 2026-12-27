@@ -38,7 +38,7 @@ schema:
 kind: Ui.View
 metadata: { name: account }
 content:
-  type: query
+  kind: Ui.QueryView
   query:
     kind: Ui.Query
     model: !ref Account
@@ -50,31 +50,35 @@ content:
         fixed: 1
     reloadOn: [focus, unauthorized]
   content:
-    - type: stack
+    - kind: Ui.Stack
       children:
-        - type: value
+        - kind: Ui.Value
           value: !cel "data.email"
           visible: !cel "data.authorized"
-        - type: text
+        - kind: Ui.Text
           text: Never
           when: !cel "module.version == '0.0.0'"
-        - type: list
+        - kind: Ui.List
           heading: Files
           rows: !cel "data.files"
           columns:
-            - value: !cel "row.name"
+            - content:
+                kind: Ui.Value
+                value: !cel "row.name"
             - header: Open
-              value: !cel "row.url"
+              content:
+                kind: Ui.Value
+                value: !cel "row.url"
               visible: !cel "data.authorized"
-        - type: value
+        - kind: Ui.Value
           value: !cel "query.signin"
   failure:
-    - type: value
+    - kind: Ui.Value
       value: !cel "error.message"
 ---
 kind: Ui.View
 metadata: { name: plain }
-content: { type: query, query: { kind: Ui.Query, model: { kind: Telo.JsonSchema, schema: { type: object } }, url: { path: /api/plain } }, content: [{ type: text, text: Ready }] }
+content: { kind: Ui.QueryView, query: { kind: Ui.Query, model: { kind: Telo.JsonSchema, schema: { type: object } }, url: { path: /api/plain } }, content: [{ kind: Ui.Text, text: Ready }] }
 ---
 kind: Ui.Form
 metadata: { name: note }
@@ -129,7 +133,7 @@ steps:
         type: query
         fill: false
         query:
-          id: UiDataTest/account/content/query
+          id: UiDataTest/account_content/query
           form: null
           schema:
             type: object
@@ -172,13 +176,19 @@ steps:
                 row: { type: object, properties: { name: { type: string, title: Name }, url: { type: string, format: uri-reference, title: Link } } }
                 columns:
                   - header: { text: Name, context: null, lang: und, computed: false }
-                    value: { expression: row.name, chain: { root: row, path: [name] } }
-                    present: { type: string }
-                    labels: []
+                    content:
+                      type: value
+                      fill: false
+                      value: { expression: row.name, chain: { root: row, path: [name] } }
+                      present: { type: string }
+                      labels: []
                   - header: { text: Open, context: null, lang: und, computed: false }
-                    value: { expression: row.url, chain: { root: row, path: [url] } }
-                    present: { type: string, format: uri-reference }
-                    labels: []
+                    content:
+                      type: value
+                      fill: false
+                      value: { expression: row.url, chain: { root: row, path: [url] } }
+                      present: { type: string, format: uri-reference }
+                      labels: []
                     visible: { expression: "data.authorized", chain: { root: data, path: [authorized] } }
               - type: value
                 fill: false
@@ -204,7 +214,7 @@ steps:
         type: query
         fill: false
         query:
-          id: UiDataTest/plain/content/query
+          id: UiDataTest/plain_content/query
           form: null
           schema: { type: object }
           method: GET

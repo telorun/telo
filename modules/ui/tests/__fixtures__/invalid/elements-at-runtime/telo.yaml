@@ -1,0 +1,32 @@
+# Accepted by `telo check`, refused at start: each resource holds what cannot be drawn before a request.
+kind: Telo.Application
+metadata: { name: UiDeferredElements, version: 1.0.0, description: Test fixture whose views hold elements that cannot be drawn when they are resolved. }
+lang: en
+imports: { Ui: ../../../../, Kit: { source: ../../elements, variables: { greeting: Welcome } } }
+targets: [{ name: once, invoke: !ref meter }]
+---
+kind: Kit.Meter
+metadata: { name: meter }
+---
+kind: Ui.View
+metadata: { name: summary }
+content: { kind: Ui.Text, metadata: { name: address }, text: !interpolate "${{ resources.meter.status.count }}" }
+---
+kind: Ui.View
+metadata: { name: boxed }
+content: { kind: Kit.Section, title: Meter, children: [{ kind: Ui.Text, text: !interpolate "${{ resources.meter.status.count }}" }] }
+---
+kind: Ui.Page
+metadata: { name: summaryPage }
+path: /summary
+children: [!ref summary]
+---
+kind: Ui.Page
+metadata: { name: boxedPage }
+path: /boxed
+children: [!ref boxed]
+---
+kind: Ui.Page
+metadata: { name: mappedPage }
+path: /mapped
+children: [{ kind: Kit.Section, title: Mapped, children: [{ kind: Kit.Mapped }] }]

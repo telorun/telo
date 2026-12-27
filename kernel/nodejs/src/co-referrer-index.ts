@@ -12,7 +12,7 @@ import { authoredDeclarationOf, declarationScopeOf } from "./declaration-scope.j
 import type { EvaluationContext } from "./evaluation-context.js";
 import { declarationOfInstance } from "./instance-declaration.js";
 import type { ModuleContext } from "./module-context.js";
-import { templateBodyOf } from "./template-body-contexts.js";
+import { bodiesOf } from "./template-body-contexts.js";
 
 /** A module-scope declaration as the index holds it: the context it is
  *  registered in — where its references resolve — its name there, and its
@@ -76,8 +76,9 @@ export class CoReferrerIndex {
       }
       const out: IndexedDeclaration[] = own.map(([name, manifest]) => ({ context, name, manifest }));
       for (const [name] of own) {
-        const body = templateBodyOf(context.resourceInstances.get(name)?.instance);
-        if (body) out.push(...declarationsOf(body as unknown as EvaluationContext, false));
+        for (const body of bodiesOf(context.resourceInstances.get(name)?.instance)) {
+          out.push(...declarationsOf(body as unknown as EvaluationContext, false));
+        }
       }
       return out;
     };

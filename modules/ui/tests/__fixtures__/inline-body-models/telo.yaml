@@ -43,10 +43,17 @@ resources:
           model: !ref DayRow
           value: !path "row.day"
           label: !cel "row.day"
-          source:
-            kind: Ui.CollectionSource
+          endpoint:
+            kind: Ui.CollectionEndpoint
+            collection:
+              kind: DataModel.Collection
+              model: !ref DayRow
+              key: day
+              query:
+                filters:
+                  - { property: day, operator: in }
+                sort: []
             basePath: /api/days
-            collection: { kind: DataModel.Collection, model: !ref DayRow, key: day, query: { filters: [{ property: day, operator: in }], sort: [] } }
     onSubmit:
       mutation: { kind: Ui.Mutation, inputModel: { kind: Self.StampedNote }, url: /api/notes }
       inputs: { text: !cel "values.text", day: !cel "values.day" }
@@ -66,10 +73,17 @@ resources:
             model: !ref DayRow
             value: !path "row.day"
             label: !cel "row.day"
-            source:
-              kind: Ui.CollectionSource
+            endpoint:
+              kind: Ui.CollectionEndpoint
+              collection:
+                kind: DataModel.Collection
+                model: !ref DayRow
+                key: day
+                query:
+                  filters:
+                    - { property: day, operator: in }
+                  sort: []
               basePath: !cel "'/api/books/' + book.key + '/days'"
-              collection: { kind: DataModel.Collection, model: !ref DayRow, key: day, query: { filters: [{ property: day, operator: in }], sort: [] } }
       onSubmit:
         mutation:
           kind: Ui.Mutation
@@ -79,11 +93,11 @@ resources:
   - kind: Ui.View
     metadata: { name: view }
     content:
-      type: stack
+      kind: Ui.Stack
       children:
-        - { type: composite, ref: !ref noteForm }
+        - !ref noteForm
         - !for-each
           in: !cel "self.books"
           as: book
-          emit: { type: composite, ref: !ref "bookForms[book.key]" }
+          emit: !ref "bookForms[book.key]"
 invoke: !ref view

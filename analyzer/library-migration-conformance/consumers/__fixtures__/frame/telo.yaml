@@ -1,0 +1,53 @@
+kind: Telo.Library
+metadata: { name: Frame }
+lang: en
+exports: { kinds: [Page, Element, Label, Card], resources: [Node] }
+migrations:
+  FRAME_WRAPPER_DROPPED:
+    reason: A wrapper around an element is the element.
+    rules:
+      - rewrite: Self.Node
+        match: { type: object, required: [type, ref], properties: { kind: false, type: { const: wrapper } } }
+        remove: [/type]
+        move: { /ref: "" }
+  FRAME_LABEL_RENAMED:
+    severity: info
+    reason: A label's caption is its text.
+    rules:
+      - { rewrite: Self.Label, match: { type: object, required: [caption] }, move: { /caption: /text } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Node }
+schema: { x-telo-ref: { kind: Self.Element, use: dependency } }
+---
+kind: Telo.Abstract
+metadata: { name: Element }
+extends: Telo.Operation
+---
+kind: Telo.Definition
+metadata: { name: Label }
+extends: Self.Element
+controllers: [pkg:npm/acme@1.0.0]
+schema: { type: object, additionalProperties: false, properties: { text: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Card }
+extends: Self.Element
+controllers: [pkg:npm/acme@1.0.0]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    items: { type: array, items: { $ref: "telo://Self/Node" } }
+---
+kind: Telo.Definition
+metadata: { name: Page }
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    path: { type: string }
+    body: { $ref: "telo://Self/Node" }
+    children: { type: array, items: { $ref: "telo://Self/Node" } }

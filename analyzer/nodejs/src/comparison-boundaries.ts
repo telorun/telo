@@ -20,16 +20,17 @@
 import { comparisonJudgeFor } from "./comparison-judge.js";
 import { nodeAtPointer } from "./named-shape-reader.js";
 import { schemaBoundaries, type SchemaBoundary } from "./schema-boundaries.js";
-import type {
-  AlternativeProbe,
-  CompatibilityConflict,
-  CompatibilityRoles,
-  CompatJudgement,
-  CompatOrder,
-  CompatSide,
-  DeferredPair,
-  PairSide,
-  UnionTerm,
+import {
+  unionConflict,
+  type AlternativeProbe,
+  type CompatibilityConflict,
+  type CompatibilityRoles,
+  type CompatJudgement,
+  type CompatOrder,
+  type CompatSide,
+  type DeferredPair,
+  type PairSide,
+  type UnionTerm,
 } from "./schema-compat.js";
 import { schemaReferenceParts } from "./schema-reference.js";
 import type { BoundaryFill, CarveContext, CarveTextReading, SchemaCarveSummary } from "./schema-carve.js";
@@ -111,6 +112,8 @@ export interface PairReading {
   readonly references?: SchemaComparison["references"];
   /** The comparison's target refuses a member a closed object does not name. */
   readonly refusesUndeclared?: true;
+  /** Every value the comparison's source admits has to be taken. */
+  readonly everySourceValue?: true;
 }
 
 export interface SchemaBoundaryLeaf {
@@ -168,6 +171,7 @@ export function boundaryPlanJudge(judging: BoundaryJudging): {
         ...(comparison.fragments ? { fragments: comparison.fragments } : {}),
         ...(comparison.references ? { references: comparison.references } : {}),
         ...(comparison.options?.targetRefusesUndeclared ? { refusesUndeclared: true as const } : {}),
+        ...(comparison.options?.everySourceValue ? { everySourceValue: true as const } : {}),
       };
       const { source, target } = schemaComparisonSides(comparison);
       const judgement = comparisonJudgeFor(registry).schemas(
@@ -427,13 +431,14 @@ export function resolvedConflicts(judgement: Probe, resolve: PairResolver): Comp
 }
 
 function unionConflicts(union: UnionTerm, resolve: PairResolver): CompatibilityConflict[] {
-  const reasons: string[] = [];
+  const found: CompatibilityConflict[][] = [];
   for (const alternative of union.alternatives) {
-    const found = resolvedConflicts(alternative.fails ? alternative.probe : alternative, resolve);
-    if (found.length === 0) return [];
-    reasons.push(...found.map((conflict) => conflict.message));
+    const conflicts = resolvedConflicts(alternative.fails ? alternative.probe : alternative, resolve);
+    if (conflicts.length === 0) return [];
+    found.push(conflicts);
   }
-  return [{ message: `${union.path}: no alternative matches — ${[...new Set(reasons)].join("; ")}`, beneathTypeArgument: union.beneathTypeArgument }];
+  const conflict = unionConflict(union, found);
+  return conflict ? [conflict] : [];
 }
 
 /** The side a deferred pair's `side` compares in the class `schema` of the
@@ -463,6 +468,7 @@ export function judgePairSubVerdict(
   return comparisonJudgeFor(registry).schemas(source, target, deferringReading(reading, registry, stops, stopsText), reading.roles, {
     targetFillsDefaults: pair.fillsDefaults,
     ...(reading.refusesUndeclared ? { targetRefusesUndeclared: true } : {}),
+    ...(reading.everySourceValue ? { everySourceValue: true } : {}),
     beneathTypeArgument: pair.beneathTypeArgument,
     path: pair.path,
   });

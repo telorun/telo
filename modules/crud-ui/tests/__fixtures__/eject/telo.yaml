@@ -85,29 +85,25 @@ metadata: { name: newTaskPage }
 path: /tasks/new
 title: New task
 children:
-  - type: composite
-    ref:
-      kind: Ui.Form
-      model: !ref Task
-      record: { source: !ref tasksSource }
+  - kind: Ui.Form
+    model: !ref Task
+    record: { source: !ref tasksSource }
 ---
 kind: Ui.Page
 metadata: { name: taskPage }
 path: /tasks/{id}
 title: Task
 children:
-  - type: query
+  - kind: Ui.QueryView
     query:
       kind: Ui.Query
       model: !ref TaskRecord
       url: { path: "/api/tasks/{id}", pathParams: { id: !cel "params.id" } }
     content:
-      - type: composite
-        ref:
-          kind: Ui.Form
-          model: !ref Task
-          record: { source: !ref tasksSource, key: !cel "data.id" }
-          initialValues: !cel "data"
+      - kind: Ui.Form
+        model: !ref Task
+        record: { source: !ref tasksSource, key: !cel "data.id" }
+        initialValues: !cel "data"
 ---
 kind: Ui.Listing
 metadata: { name: plainListing }
@@ -118,7 +114,7 @@ delete: true
 kind: Ui.Filters
 metadata: { name: plainFilters }
 source: !ref tasksSource
-content: { type: composite, ref: !ref plainListing }
+content: !ref plainListing
 ---
 # The listing in `docs/admin.md`, character for character: what the
 # `CrudUi.Admin` under its Presentation heading expands into.
@@ -144,7 +140,7 @@ layout:
 compact:
   kind: Ui.CardLayout
   size: sm
-  content: { type: value, value: !cel "row.text" }
+  content: { kind: Ui.Value, value: !cel "row.text" }
 ---
 kind: Ui.Filters
 metadata: { name: taskFilters }
@@ -152,7 +148,7 @@ source: !ref tasksSource
 policy:
   placement: { kind: Ui.AbovePlacement, show: chosen, summary: chips }
   state: { key: tasks, address: true, store: { kind: Ui.LocalStore } }
-content: { type: composite, ref: !ref taskListing }
+content: !ref taskListing
 ---
 # One drawer for two openers: the generated create and the hand-written one.
 kind: Ui.Drawer
@@ -178,71 +174,64 @@ mounts:
             path: /
             title: Tasks
             children:
-              - type: composite
-                ref: { kind: CrudUi.Admin, source: !ref tasksSource }
+              - { kind: CrudUi.Admin, source: !ref tasksSource }
           # The declaration under Presentation in `docs/admin.md`.
           - kind: Ui.Page
             path: /shown
             title: Tasks
             children:
-              - type: composite
-                ref:
-                  kind: CrudUi.Admin
-                  source: !ref tasksSource
-                  filters:
-                    policy:
-                      placement: { kind: Ui.AbovePlacement, show: chosen, summary: chips }
-                      state: { key: tasks, address: true, store: { kind: Ui.LocalStore } }
-                  create:
-                    to: { kind: Ui.OpenPage, page: !ref newTaskPage, surface: { kind: Ui.Drawer, side: end } }
-                  edit:
-                    to:
-                      kind: Ui.OpenPage
-                      page: !ref taskPage
-                      pathParams: { id: !cel "row.id" }
-                      surface: { kind: Ui.Panel, address: { name: task } }
-                  paging: more
-                  layout:
-                    kind: Ui.TableLayout
-                    columns:
-                      - text
-                      - { kind: Ui.ValueColumn, header: Due, value: !cel "row.dueOn" }
-                  compact:
-                    kind: Ui.CardLayout
-                    size: sm
-                    content: { type: value, value: !cel "row.text" }
+              - kind: CrudUi.Admin
+                source: !ref tasksSource
+                filters:
+                  policy:
+                    placement: { kind: Ui.AbovePlacement, show: chosen, summary: chips }
+                    state: { key: tasks, address: true, store: { kind: Ui.LocalStore } }
+                create:
+                  to: { kind: Ui.OpenPage, page: !ref newTaskPage, surface: { kind: Ui.Drawer, side: end } }
+                edit:
+                  to:
+                    kind: Ui.OpenPage
+                    page: !ref taskPage
+                    pathParams: { id: !cel "row.id" }
+                    surface: { kind: Ui.Panel, address: { name: task } }
+                paging: more
+                layout:
+                  kind: Ui.TableLayout
+                  columns:
+                    - text
+                    - { kind: Ui.ValueColumn, header: Due, value: !cel "row.dueOn" }
+                compact:
+                  kind: Ui.CardLayout
+                  size: sm
+                  content: { kind: Ui.Value, value: !cel "row.text" }
           - kind: Ui.Page
             path: /one
             title: Tasks
             children:
-              - type: composite
-                ref:
-                  kind: CrudUi.Admin
-                  source: !ref tasksSource
-                  create: { to: { kind: Ui.OpenPage, page: !ref newTaskPage } }
+              - kind: CrudUi.Admin
+                source: !ref tasksSource
+                create: { to: { kind: Ui.OpenPage, page: !ref newTaskPage } }
           - kind: Ui.Page
             path: /all
             title: Tasks
             children:
-              - type: composite
-                ref:
-                  kind: CrudUi.Admin
-                  source: !ref tasksSource
-                  filters:
-                    policy:
-                      placement: { kind: Ui.CollapsiblePlacement, open: true, show: chosen, controls: chips, summary: chips }
-                      apply: button
-                      state: { key: tasks, address: true, store: { kind: Ui.LocalStore } }
-                  create:
-                    to: { kind: Ui.OpenPage, page: !ref newTaskPage, surface: !ref sharedDrawer }
-                    label: New task
-                  edit:
-                    to:
-                      kind: Ui.OpenPage
-                      page: !ref taskPage
-                      pathParams: { id: !cel "row.id" }
-                      surface: { kind: Ui.Panel, side: start, address: { name: task } }
-                    label: Open task
+              - kind: CrudUi.Admin
+                source: !ref tasksSource
+                filters:
+                  policy:
+                    placement: { kind: Ui.CollapsiblePlacement, open: true, show: chosen, controls: chips, summary: chips }
+                    apply: button
+                    state: { key: tasks, address: true, store: { kind: Ui.LocalStore } }
+                create:
+                  to: { kind: Ui.OpenPage, page: !ref newTaskPage, surface: !ref sharedDrawer }
+                  label: New task
+                edit:
+                  to:
+                    kind: Ui.OpenPage
+                    page: !ref taskPage
+                    pathParams: { id: !cel "row.id" }
+                    surface: { kind: Ui.Panel, side: start, address: { name: task } }
+                  label: Open task
   - path: /written
     mount:
       kind: UiReact.App
@@ -257,54 +246,46 @@ mounts:
             path: /
             title: Tasks
             children:
-              - { type: composite, ref: !ref plainFilters }
+              - !ref plainFilters
           - kind: Ui.Page
             path: /shown
             title: Tasks
             children:
-              - { type: composite, ref: !ref taskFilters }
+              - !ref taskFilters
           - kind: Ui.Page
             path: /one
             title: Tasks
             children:
-              - type: composite
-                ref:
-                  kind: Ui.Filters
+              - kind: Ui.Filters
+                source: !ref tasksSource
+                content:
+                  kind: Ui.Listing
                   source: !ref tasksSource
-                  content:
-                    type: composite
-                    ref:
-                      kind: Ui.Listing
-                      source: !ref tasksSource
-                      model: !ref TaskRow
-                      create: { to: { kind: Ui.OpenPage, page: !ref newTaskPage } }
-                      delete: true
+                  model: !ref TaskRow
+                  create: { to: { kind: Ui.OpenPage, page: !ref newTaskPage } }
+                  delete: true
           - kind: Ui.Page
             path: /all
             title: Tasks
             children:
-              - type: composite
-                ref:
-                  kind: Ui.Filters
+              - kind: Ui.Filters
+                source: !ref tasksSource
+                policy:
+                  placement: { kind: Ui.CollapsiblePlacement, open: true, show: chosen, controls: chips, summary: chips }
+                  apply: button
+                  state: { key: tasks, address: true, store: { kind: Ui.LocalStore } }
+                content:
+                  kind: Ui.Listing
                   source: !ref tasksSource
-                  policy:
-                    placement: { kind: Ui.CollapsiblePlacement, open: true, show: chosen, controls: chips, summary: chips }
-                    apply: button
-                    state: { key: tasks, address: true, store: { kind: Ui.LocalStore } }
-                  content:
-                    type: composite
-                    ref:
-                      kind: Ui.Listing
-                      source: !ref tasksSource
-                      model: !ref TaskRow
-                      create:
-                        to: { kind: Ui.OpenPage, page: !ref newTaskPage, surface: !ref sharedDrawer }
-                        label: New task
-                      edit:
-                        to:
-                          kind: Ui.OpenPage
-                          page: !ref taskPage
-                          pathParams: { id: !cel "row.id" }
-                          surface: { kind: Ui.Panel, side: start, address: { name: task } }
-                        label: Open task
-                      delete: true
+                  model: !ref TaskRow
+                  create:
+                    to: { kind: Ui.OpenPage, page: !ref newTaskPage, surface: !ref sharedDrawer }
+                    label: New task
+                  edit:
+                    to:
+                      kind: Ui.OpenPage
+                      page: !ref taskPage
+                      pathParams: { id: !cel "row.id" }
+                      surface: { kind: Ui.Panel, side: start, address: { name: task } }
+                    label: Open task
+                  delete: true

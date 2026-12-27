@@ -1,7 +1,7 @@
 ---
 status: draft
 priority: low
-depends-on: []
+depends-on: [2026-12-25-ui-nodes-as-kinds.md]
 packages: [modules/ui, modules/ui-react, modules/ui-react-radix, modules/ui-react-conformance, examples/ui-showcase, apps/hub, apps/authoring-agent, docs]
 ---
 
@@ -9,7 +9,7 @@ packages: [modules/ui, modules/ui-react, modules/ui-react-radix, modules/ui-reac
 
 ## Problem
 
-A page lays out content with `box`, `stack` and `columns`. `columns` puts its children side by side at equal widths and wraps them; there is no width, gap or alignment key, by design. So a dashboard cannot say "the chart is two thirds, the totals a third", nor "three summary tiles, then a full-width table", without a custom component. On a narrow screen `columns` wraps by content size, so where a child lands depends on its text.
+A page lays out content with `Ui.Box`, `Ui.Stack` and `Ui.Columns`. `Ui.Columns` puts its children side by side at equal widths and wraps them; there is no width, gap or alignment key, by design. So a dashboard cannot say "the chart is two thirds, the totals a third", nor "three summary tiles, then a full-width table", without a custom component. On a narrow screen `Ui.Columns` wraps by content size, so where a child lands depends on its text.
 
 Home Assistant's sections view is a grid in which each card declares its size in grid units and the grid reflows on narrow screens. That is also the shape a visual editor needs: resizing a card changes one number, reordering changes the list order.
 
@@ -19,12 +19,12 @@ None.
 
 ## Solution
 
-**A `grid` node.** `{ type: grid, cells }`, `cells` at least one, each cell a closed object `{ content, columns?, compactColumns? }`:
+**A `Ui.Grid` element.** `{ kind: Ui.Grid, cells }`, `cells` at least one, each cell a closed object `{ content, columns?, compactColumns? }`:
 
 - The grid is twelve tracks wide at every width. `columns` (an integer 1–12, default 12) is how many tracks a cell spans; cells fill rows in list order and wrap to a new row when the next does not fit, so a row whose spans do not reach twelve leaves its remainder empty and never pulls a later cell back.
 - `compactColumns` (an integer 1–12, default 12) is the span below `compactBelow`, the only other state: by default every cell stacks on a narrow screen, and an author keeps two tiles side by side with `compactColumns: 6`. The two spans are independent — a cell may be wider when compact.
 - A row is as tall as its tallest cell and every cell in it stretches to that height; the cell's content does not stretch, so a tile's own frame (a card, a box with a style) is what a theme makes fill the cell.
-- `content` is any node, a composite or another grid included. `style`, `when` and `shown` apply to the grid as to every node. A cell is not a node: a conditional cell is a cell whose `content` carries `when` or `shown`. A cell whose content is not delivered (`when` false, or a composite delivering nothing) is not emitted at all; one whose content is hidden by `shown` is not laid out while hidden. Either way it takes no track, and the cells after it move up.
+- `content` is any element, a composite or another grid included. `style`, `when` and `shown` apply to the grid as to every node. A cell is not a node: a conditional cell is a cell whose `content` carries `when` or `shown`. A cell whose content is not delivered (`when` false, or a composite delivering nothing) is not emitted at all; one whose content is hidden by `shown` is not laid out while hidden. Either way it takes no track, and the cells after it move up.
 - There is no placement, order or position key: the order cells are written in is the order they are drawn, read and reached by keyboard. The grid is layout and carries no ARIA role — it is not a data grid, and `role="grid"` would promise keyboard navigation it does not have.
 - The gap between cells is the `space.*` scale, applied by the renderer: no gap key, consistent with "spacing is not a field".
 
@@ -57,12 +57,12 @@ Bookkeeping: docs (`nodes.md`, `ui-react` `styling.md`); the part list and its r
 ## Example after the change
 
 ```yaml
-- type: grid
+- kind: Ui.Grid
   cells:
-    - { columns: 4, compactColumns: 6, content: { type: composite, ref: !ref openCount } }
-    - { columns: 4, compactColumns: 6, content: { type: composite, ref: !ref overdueCount } }
-    - { columns: 4, content: { type: composite, ref: !ref doneThisWeek } }
-    - { columns: 8, content: { type: composite, ref: !ref throughputChart } }
-    - { columns: 4, content: { type: composite, ref: !ref recentActivity } }
-    - { content: { type: composite, ref: !ref taskTable } }
+    - { columns: 4, compactColumns: 6, content: !ref openCount }
+    - { columns: 4, compactColumns: 6, content: !ref overdueCount }
+    - { columns: 4, content: !ref doneThisWeek }
+    - { columns: 8, content: !ref throughputChart }
+    - { columns: 4, content: !ref recentActivity }
+    - { content: !ref taskTable }
 ```

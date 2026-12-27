@@ -1,5 +1,5 @@
 import { durationMs, RuntimeError, type ResourceContext, type ResourceInstance, type RuntimeResource } from "@telorun/sdk";
-import { mergeAssets, type AssetFile, type Provided, type SpecNode } from "./composite.js";
+import { mergeAssets, ResolvedOnce, type AssetFile, type Resolved, type SpecNode } from "./composite.js";
 import { sourceAt } from "./collection-source.js";
 import { effectsAt } from "./effect.js";
 import { enablementRules } from "./enablement.js";
@@ -11,7 +11,6 @@ import { queryId } from "./query-controller.js";
 import type { Binding } from "./row-binding.js";
 import { uiText } from "./spec-texts.js";
 import { stateSpec, type StateConfig } from "./state-record.js";
-import { filledProvided } from "./fill-marking.js";
 import { assertWriteShape } from "./write-shape.js";
 
 /** How long typing must pause before an autosave write is sent, when none is written. */
@@ -34,13 +33,15 @@ type FormResource = RuntimeResource & {
   size?: string | null;
 };
 
-class Form implements ResourceInstance {
+class Form extends ResolvedOnce {
   constructor(
     private readonly resource: FormResource,
     private readonly ctx: ResourceContext,
-  ) {}
+  ) {
+    super();
+  }
 
-  async invoke(): Promise<Provided> {
+  protected async resolve(): Promise<Resolved> {
     const owner = `Ui.Form '${this.resource.metadata.name}'`;
     const { record, onSubmit, autosave } = this.resource;
     const schema = modelSchema(this.resource.model, this.ctx, owner);
@@ -126,7 +127,7 @@ class Form implements ResourceInstance {
       clearAnswerOn: this.resource.clearAnswerOn ?? [],
       size: this.resource.size ?? null,
     };
-    return filledProvided({ node, assets: mergeAssets(...assets) });
+    return { node, assets: mergeAssets(...assets) };
   }
 }
 

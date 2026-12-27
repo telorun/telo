@@ -4,10 +4,11 @@ metadata:
   version: 1.0.0
   description: |
     A pane is resolved where the tree placing it is: in a page's children it is
-    invoked per request with the request, inside a composite once, with none,
-    however often the page is invoked. A navigation pane of another module
+    invoked once with no request, for its files, and per request with the
+    request, inside a composite once, with none, however often the page is
+    invoked. A navigation pane of another module
     extending `Ui.NavigationPane` delivers its entries per request through
-    `@telorun/ui` and inherits the navigation rules; a pane reading `request`
+    `@telorun/ui`, its entries checked by the navigation rules of their kinds; a pane reading `request`
     inside a composite — guarded or not — and a view reading `params.id` in a
     layout region are refused before anything runs, naming the composite or the
     layout that withholds the binding and why.
@@ -26,31 +27,29 @@ metadata: { name: atCreation }
 ---
 kind: Ui.View
 metadata: { name: holder }
-content: { type: pane, ref: !ref atCreation }
+content: !ref atCreation
 ---
 kind: Ui.Page
 metadata: { name: home }
 path: /
 title: Home
 children:
-  - { type: text, text: Welcome, style: title }
-  - { type: pane, ref: !ref perRequest }
-  - { type: composite, ref: !ref holder }
-  - type: pane
-    ref:
-      kind: Help.Links
-      heading: Need a hand?
-      navigation:
-        items:
-          - { type: link, text: Status, to: { kind: Ui.Navigate, href: "https://status.acme.test" } }
-          - { type: page, page: !ref reports, text: Reading reports, when: !cel "'x-role' in request.headers" }
+  - { kind: Ui.Text, text: Welcome, style: title }
+  - !ref perRequest
+  - !ref holder
+  - kind: Help.Links
+    heading: Need a hand?
+    navigation:
+      items:
+        - { kind: Ui.NavigationLink, text: Status, to: { kind: Ui.Navigate, href: "https://status.acme.test" } }
+        - { kind: Ui.NavigationPage, page: !ref reports, text: Reading reports, when: !cel "'x-role' in request.headers" }
 ---
 kind: Ui.Page
 metadata: { name: reports }
 path: /reports
 title: Reports
 children:
-  - { type: text, text: Reports, style: title }
+  - { kind: Ui.Text, text: Reports, style: title }
 ---
 kind: Telo.Sequence
 metadata: { name: check }
@@ -67,7 +66,7 @@ steps:
       actual: !cel "steps.first.result.children"
       expected:
         - { type: text, fill: false, style: title, text: { text: Welcome, context: null, lang: en, computed: false } }
-        - { type: text, fill: false, text: { text: invoked 1 for a request, context: null, lang: und, computed: false } }
+        - { type: text, fill: false, text: { text: invoked 2 for a request, context: null, lang: und, computed: false } }
         - { type: text, fill: false, text: { text: invoked 1, context: null, lang: und, computed: false } }
         - type: stack
           fill: false
@@ -86,7 +85,7 @@ steps:
     inputs:
       actual: !cel "[steps.second.result.children[1], steps.second.result.children[2], steps.second.result.children[3]]"
       expected:
-        - { type: text, fill: false, text: { text: invoked 2 for a request, context: null, lang: und, computed: false } }
+        - { type: text, fill: false, text: { text: invoked 3 for a request, context: null, lang: und, computed: false } }
         - { type: text, fill: false, text: { text: invoked 1, context: null, lang: und, computed: false } }
         - type: stack
           fill: false
@@ -108,7 +107,7 @@ source: ./__fixtures__/invalid/panes/telo.yaml
 expect:
   errors:
     - code: RESOURCE_RULE_VIOLATED
-      message: "Help.Links/home_children_2_ref at 'children[2].ref.navigation.items[0]': names a page with no title and gives no text of its own"
+      message: "Ui.Page/home: names a page with no title and gives no text of its own"
     - code: CEL_UNKNOWN_IDENTIFIER
       message: "Ui.View/editLink: !cel: 'params' is not available here — Ui.PageLayout/layout withholds it: a layout region is drawn on pages with different path variables and query parameters, so it reads none. Read them in the page that declares them."
     - code: CEL_UNKNOWN_IDENTIFIER
@@ -127,4 +126,4 @@ steps:
     invoke: { kind: Assert.Equals }
     inputs:
       actual: !cel "sort(steps.check.result.reported.map(l, l.split(':')[0]))"
-      expected: ["CEL_UNKNOWN_IDENTIFIER Ui.Page/home", "CEL_UNKNOWN_IDENTIFIER Ui.SplitView/sections", "CEL_UNKNOWN_IDENTIFIER Ui.View/editLink", "RESOURCE_RULE_VIOLATED Help.Links/home_children_2_ref at 'children[2].ref.navigation.items[0]'"]
+      expected: ["CEL_UNKNOWN_IDENTIFIER Ui.Page/home", "CEL_UNKNOWN_IDENTIFIER Ui.SplitView/sections", "CEL_UNKNOWN_IDENTIFIER Ui.View/editLink", "RESOURCE_RULE_VIOLATED Ui.Page/home"]

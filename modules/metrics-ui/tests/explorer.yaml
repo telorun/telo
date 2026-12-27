@@ -22,7 +22,7 @@ path: /metrics
 title: Metrics
 query: { from: { type: string, format: date-time }, to: { type: string, format: date-time } }
 children:
-  - { type: composite, ref: !ref explorer }
+  - !ref explorer
 ---
 kind: Telo.Sequence
 metadata: { name: main }

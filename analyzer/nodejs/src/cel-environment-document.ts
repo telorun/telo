@@ -15,23 +15,10 @@
 import { catalogFunctionSupply, catalogKnownLibraries, type CatalogLibraryEntry } from "@telorun/cel";
 import type { ResourceManifest } from "@telorun/sdk";
 import { CEL_EVAL_MODES } from "./eval-mode.js";
+import { KERNEL_ROOTS } from "./kernel-roots.js";
 import { declaredDocument } from "./referenced-shape.js";
 
 export const CEL_ENVIRONMENT_KIND = "Telo.CelEnvironment";
-
-/** The roots the kernel binds that an environment may not declare, and that no
- *  delegated site reads — `variables` aside, which the kernel writes in. */
-export const KERNEL_ROOTS: readonly string[] = [
-  "variables",
-  "secrets",
-  "resources",
-  "ports",
-  "request",
-  "inputs",
-  "steps",
-  "self",
-  "module",
-];
 
 /** True when `doc` declares an evaluation environment. */
 export function isCelEnvironmentDoc(doc: { kind?: unknown } | undefined): boolean {

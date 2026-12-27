@@ -9,8 +9,8 @@
  *
  * An item DEPENDS on member `q` when an expression — a `!cel`, a hole of an
  * `!interpolate`, a `!path` — written in the item, or in a resource it reaches
- * whose binding is forwarded from it (`x-telo-context-from-referrer`), reads `q`
- * off the binding. Items depending on
+ * whose binding is forwarded from it (`x-telo-context-from-referrer`, by name or
+ * by `"*"`), reads `q` off the binding. Items depending on
  * each other in a cycle (one on itself included) can never be entered in turn,
  * so each read forming such a dependency is `CONTEXT_FILL_CYCLE`: computed over
  * the binding flow, strongly connected components found once per binding
@@ -23,6 +23,7 @@ import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { isTaggedSentinel } from "@telorun/templating";
 import { accessChains, readSourcesOf } from "./cel-access-chains.js";
 import { readFromReferrer } from "./context-from-referrer.js";
+import { undeclaredRootsAt } from "./context-undeclared-roots.js";
 import type { NamedShapeLookup } from "./eval-paths.js";
 import { contextChainAt, extractContextsFromSchema } from "./validate-cel-context.js";
 import { resolveScopeValues } from "./value-schema-slot.js";
@@ -140,14 +141,17 @@ export function contextFillCycles(owner: ResourceManifest, host: FillCycleHost, 
     }
     return found;
   };
-  const ownersAt = (m: ResourceManifest, path: string): Map<string, unknown> => {
+  /** The bindings in scope at `path` of `m`, and whether any other name there
+   *  is read from the resource's placements. */
+  const scopeAt = (m: ResourceManifest, path: string): { owners: Map<string, unknown>; inherits: boolean } => {
     const owners = new Map<string, unknown>();
-    for (const region of contextChainAt(regionsOf(m), path)) {
+    const chain = contextChainAt(regionsOf(m), path);
+    for (const region of chain) {
       for (const [name, binding] of Object.entries((region.schema.properties ?? {}) as Record<string, unknown>)) {
         owners.set(name, binding);
       }
     }
-    return owners;
+    return { owners, inherits: undeclaredRootsAt(chain)?.inherits === true };
   };
   const targetOf = (m: ResourceManifest, path: string): ResourceManifest | undefined => {
     return host.edgesFrom(m).find((edge) => edge.path === path)?.to;
@@ -174,11 +178,14 @@ export function contextFillCycles(owner: ResourceManifest, host: FillCycleHost, 
           prefix: string,
           value: unknown,
           carriers: (name: string, holder: unknown) => boolean,
+          /** The names carrying the origin's record at the slot placing `m`. */
+          incoming: ReadonlySet<string>,
           seen: Set<ResourceManifest>,
         ): void => {
+          const carries = ({ owners, inherits }: ReturnType<typeof scopeAt>, name: string): boolean =>
+            owners.has(name) ? carriers(name, owners.get(name)) : inherits && incoming.has(name);
           for (const read of memberReads(value, prefix)) {
-            const holder = ownersAt(m, read.path).get(read.root);
-            if (!carriers(read.root, holder)) continue;
+            if (!carries(scopeAt(m, read.path), read.root)) continue;
             reads.push({ item, member: read.member, manifest: m, path: read.path, chain: read.text });
           }
           for (const edge of host.edgesFrom(m)) {
@@ -187,9 +194,8 @@ export function contextFillCycles(owner: ResourceManifest, host: FillCycleHost, 
             const node = { manifest: edge.to };
             // The names the referent's bindings forward: those in scope at the
             // slot that carry the origin's record.
-            const forwarded = new Set(
-              [...ownersAt(m, edge.path)].filter(([name, holder]) => carriers(name, holder)).map(([name]) => name),
-            );
+            const scope = scopeAt(m, edge.path);
+            const forwarded = new Set([...scope.owners.keys(), ...incoming].filter((name) => carries(scope, name)));
             if (forwarded.size === 0) continue;
             readsIn(
               item,
@@ -200,6 +206,7 @@ export function contextFillCycles(owner: ResourceManifest, host: FillCycleHost, 
                 const from = readFromReferrer(holder);
                 return from?.length === 1 && forwarded.has(from[0]!);
               },
+              forwarded,
               new Set([...seen, node.manifest]),
             );
           }
@@ -211,6 +218,7 @@ export function contextFillCycles(owner: ResourceManifest, host: FillCycleHost, 
             `${listPath}[${i}]`,
             item,
             (name, holder) => name === binding && readItemFills(holder) !== undefined,
+            new Set(),
             new Set([owner]),
           ),
         );

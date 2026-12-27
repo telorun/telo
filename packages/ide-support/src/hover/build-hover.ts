@@ -13,7 +13,7 @@ import type { HoverResult } from "../types.js";
 import { chainAt } from "../cel-chain.js";
 import { describeFunction, functionSignature, moduleCallAt } from "../cel/module-calls.js";
 import { macroAt } from "../cel/macro-calls.js";
-import { celSymbolAt } from "../cel/symbols.js";
+import { celSymbolAt, describeBinder } from "../cel/symbols.js";
 import { describeKnownValue, knownValuesOf } from "../completions/known-value-offers.js";
 import { docIdentity } from "../doc-identity.js";
 import { policyHover, retryHover } from "./retry-hover.js";
@@ -193,6 +193,8 @@ function hoverForCel(
 
   const lines = [symbol.type ? `**${symbol.name}**: \`${symbol.type}\`` : `**${symbol.name}**`];
   if (symbol.description) lines.push("", symbol.description);
+  const binder = describeBinder(symbol);
+  if (binder) lines.push("", binder);
   const chainText = parts.join(".");
   if (chainText !== symbol.name) lines.push("", `\`${chainText}\``);
   return { contents: lines.join("\n") };

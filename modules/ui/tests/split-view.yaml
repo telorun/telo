@@ -19,8 +19,8 @@ targets:
 ---
 kind: Ui.SplitView
 metadata: { name: plain }
-aside: { label: Filters, content: { type: text, text: Aside } }
-content: { type: text, text: Content }
+aside: { label: Filters, content: { kind: Ui.Text, text: Aside } }
+content: { kind: Ui.Text, text: Content }
 ---
 kind: Ui.SplitView
 metadata: { name: written }
@@ -35,9 +35,9 @@ aside:
     state: { key: conversations, store: { kind: Ui.SessionStore } }
   compact: { kind: Ui.Dialog, size: sm }
   actions:
-    - { type: link, text: New, to: { kind: Ui.Navigate, href: /new }, button: { kind: Ui.TextButton } }
-  content: { type: stack, children: [{ type: text, text: Aside }] }
-content: { type: text, text: Content }
+    - { text: New, to: { kind: Ui.Navigate, href: /new }, button: { kind: Ui.TextButton } }
+  content: { kind: Ui.Stack, children: [{ kind: Ui.Text, text: Aside }] }
+content: { kind: Ui.Text, text: Content }
 ---
 kind: Telo.Sequence
 metadata: { name: check }
@@ -106,7 +106,7 @@ expect:
 kind: Assert.Manifest
 metadata: { name: actionRefusedAtRuntime }
 source: ./__fixtures__/invalid/split-actions-at-runtime/telo.yaml
-expect: { errors: [{ code: SCHEMA_VIOLATION, message: "Ui.SplitView/actionNotAButton: /aside/actions/0 is missing required property 'button'" }, { code: SCHEMA_VIOLATION, message: "Ui.SplitView/actionNotAButton: /aside/actions/0/type must be equal to constant" }], runFails: "Resource does not match schema for kind Ui.SplitView" }
+expect: { errors: [{ code: SCHEMA_VIOLATION, message: "Ui.SplitView/actionNotAButton: /aside/actions/0 is missing required property 'button'" }, { code: SCHEMA_VIOLATION, message: "Ui.SplitView/actionNotAButton: /aside/actions/0 must NOT have additional properties ('kind' is not allowed)" }], runFails: "Resource does not match schema for kind Ui.SplitView" }
 ---
 kind: Assert.Manifest
 metadata: { name: barKeyRefused }

@@ -11,12 +11,12 @@ imports: { Ui: ../../../../ }
 ---
 kind: Ui.View
 metadata: { name: noValues }
-content: { type: text, text: "Hello {$name}" }
+content: { kind: Ui.Text, text: "Hello {$name}" }
 ---
 kind: Ui.View
 metadata: { name: partlyBound }
 content:
-  type: query
+  kind: Ui.QueryView
   query:
     kind: Ui.Query
     model:
@@ -24,7 +24,7 @@ content:
       schema: { type: object, required: [count], properties: { count: { type: integer } } }
     url: { path: /api/invoices }
   content:
-    - type: text
+    - kind: Ui.Text
       text:
         text: "{$count} of {$total} invoices"
         values: { count: !cel "data.count" }

@@ -1,0 +1,38 @@
+kind: Telo.Application
+metadata: { name: Shop }
+lang: en
+imports: { F: ../__fixtures__/frame, B: ../__fixtures__/badge }
+variables: { pick: { env: PICK, type: boolean, default: true } }
+targets: []
+---
+kind: F.Label
+metadata: { name: title }
+text: Welcome
+---
+kind: F.Page
+metadata: { name: home }
+path: /
+# the page body
+body:
+  type: wrapper
+  ref: !ref title
+children:
+  - { type: wrapper, ref: !ref title }
+  - type: wrapper
+    ref:
+      # a caption
+      kind: F.Label
+      caption: Block
+  - { type: wrapper, ref: { kind: B.Mark, label: Flow } }
+  - type: wrapper
+    ref: !if
+      if: !cel "variables.pick"
+      then: { kind: F.Label, caption: Chosen }
+      else: !ref title
+  - { kind: F.Label, text: Plain }
+---
+kind: F.Page
+metadata: { name: failing }
+path: /failing
+children:
+  - { type: wrapper, ref: !ref title, extra: 1 }

@@ -41,6 +41,27 @@
       "file": "declaration-positions/telo.yaml",
       "path": "with[0]",
       "message": "A box is a panel."
+    },
+    {
+      "code": "UI_BOX_REPLACED",
+      "severity": 4,
+      "file": "declaration-positions/telo.yaml",
+      "path": "base.panel",
+      "message": "A box is a panel."
+    },
+    {
+      "code": "UI_LINK_HREF_MOVED",
+      "severity": 2,
+      "file": "declaration-positions/telo.yaml",
+      "path": "base.children[0]",
+      "message": "A link's destination is a navigation effect."
+    },
+    {
+      "code": "UI_NAVIGATE_HREF_RENAMED",
+      "severity": 3,
+      "file": "declaration-positions/telo.yaml",
+      "path": "base.children[0]",
+      "message": "Every destination names where it goes as its address."
     }
   ],
   "migrated": {
@@ -123,6 +144,40 @@
         "extra": {
           "kind": "U.Box",
           "label": "Open"
+        }
+      },
+      "5": {
+        "kind": "Telo.Definition",
+        "metadata": {
+          "name": "Mapped"
+        },
+        "extends": "U.Page",
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "title": {
+              "type": "string"
+            }
+          }
+        },
+        "base": {
+          "panel": {
+            "kind": "U.Panel",
+            "title": "!cel self.title"
+          },
+          "children": [
+            {
+              "type": "link",
+              "text": "Out",
+              "to": {
+                "kind": "U.Navigate",
+                "address": {
+                  "path": "/out"
+                }
+              }
+            }
+          ]
         }
       }
     }

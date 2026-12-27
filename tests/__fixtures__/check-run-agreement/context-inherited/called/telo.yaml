@@ -1,0 +1,28 @@
+# What a page's caller sends follows each call into a templated kind, unguarded
+# where its consumer writes it; a kind's own body reads it guarded, null where it
+# is called with none.
+kind: Telo.Application
+metadata: { name: CalledApp, version: 1.0.0 }
+imports: { Calls: ./kinds, Assert: ../../../../../modules/assert }
+targets: [!ref main]
+---
+kind: Calls.Draw
+metadata: { name: page }
+piece:
+  kind: Calls.Row
+  children: [{ kind: Calls.Card, child: { kind: Calls.Text, text: !cel "request.user" } }, !ref noted]
+---
+kind: Calls.Noted
+metadata: { name: noted }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - { name: ada, invoke: !ref page, inputs: { user: ada } }
+  - { name: ben, invoke: !ref page, inputs: { user: ben } }
+  - { name: none, invoke: { kind: Calls.Prepare, piece: !ref noted } }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.ada.result.words, steps.ben.result.words, steps.none.result.words]"
+      expected: [[ada, ada], [ben, ben], [nobody]]

@@ -116,12 +116,10 @@ parameters:
   product: { type: string }
 visitor: { issue: /api/visitor }
 content:
-  - type: composite
-    ref:
-      kind: Ui.Chat
-      source: { kind: Ui.ConversationSource, conversation: !ref conversation, basePath: /api/chat }
-      conversation: { state: { key: support, store: { kind: Ui.LocalStore } } }
-      context: { product: !cel "parameters.product" }
+  - kind: Ui.Chat
+    source: { kind: Ui.ConversationSource, conversation: !ref conversation, basePath: /api/chat }
+    conversation: { state: { key: support, store: { kind: Ui.LocalStore } } }
+    context: { product: !cel "parameters.product" }
 ---
 kind: UiEmbed.Launcher
 metadata: { name: supportWidget }

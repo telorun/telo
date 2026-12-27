@@ -20,12 +20,10 @@ router:
   layout:
     kind: Ui.PageLayout
     header:
-      - type: pane
-        ref:
-          kind: Ui.Navbar
-          navigation:
-            items:
-              - { type: page, page: !ref home, icon: { kind: UiLucide.Icon, name: house } }
+      - kind: Ui.Navbar
+        navigation:
+          items:
+            - { kind: Ui.NavigationPage, page: !ref home, icon: { kind: UiLucide.Icon, name: house } }
   pages:
     - kind: Ui.Page
       metadata: { name: home }

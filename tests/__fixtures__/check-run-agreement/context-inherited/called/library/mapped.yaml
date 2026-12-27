@@ -1,0 +1,19 @@
+# Draws what a library's mappings write in the slot of their parent.
+kind: Telo.Application
+metadata: { name: MappedLibraryApp, version: 1.0.0 }
+imports: { Calls: ../kinds, Library: ./mapped, Assert: ../../../../../../modules/assert }
+targets: [!ref main]
+---
+kind: Calls.Prepare
+metadata: { name: page }
+piece:
+  kind: Calls.Row
+  children: [{ kind: Library.Misread }, { kind: Library.Beneath }]
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - { name: page, invoke: !ref page }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.page.result.words", expected: [nobody, nobody] }

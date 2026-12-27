@@ -1,0 +1,16 @@
+kind: Telo.Library
+metadata: { name: Badge }
+lang: en
+imports: { Frame: ../frame }
+exports: { kinds: [Mark] }
+migrations:
+  BADGE_MARK_RENAMED:
+    reason: A mark's label is its text.
+    rules:
+      - { rewrite: Self.Mark, match: { type: object, required: [label] }, move: { /label: /text } }
+---
+kind: Telo.Definition
+metadata: { name: Mark }
+extends: Frame.Element
+controllers: [pkg:npm/acme@1.0.0]
+schema: { type: object, additionalProperties: false, properties: { text: { type: string } } }

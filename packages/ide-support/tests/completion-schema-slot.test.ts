@@ -102,6 +102,20 @@ describe("buildCompletions — JSON Schema slots", () => {
     ]);
   });
 
+  it("offers what says of every other root on a context's additionalProperties", async () => {
+    const labels = await completeAt([
+      ...DEFINITION_DOC,
+      "schema:",
+      "  type: object",
+      "  x-telo-context:",
+      "    type: object",
+      "    additionalProperties:",
+      "      x-telo-context-from-referrer: \"*\"",
+      "      ",
+    ]);
+    expect([...labels].sort()).toEqual(["x-telo-context-eval", "x-telo-context-partial", "x-telo-context-withheld"]);
+  });
+
   it("offers the caught-member mark on a member of a binding, at any depth", async () => {
     const labels = await completeAt([
       ...DEFINITION_DOC,

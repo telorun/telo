@@ -1,0 +1,68 @@
+kind: Telo.Application
+metadata:
+  name: UiVariableCompositesTest
+  version: 1.0.0
+  description: |
+    A library's composites hold other elements by the library's own variable,
+    which the application feeds from one of its own: in a list, in a single
+    slot, by reference, and beside the same element drawn unconditionally. What
+    the application writes in them reads the data where they stand, at either
+    value of the variable. A view is placed by the application's own choice.
+lang: en
+imports:
+  Ui: ../
+  Shown: { source: ./__fixtures__/variable-composites, variables: { banner: !cel "variables.banner" } }
+  Hidden: { source: ./__fixtures__/variable-composites, variables: { banner: !cel "!variables.banner" } }
+  Probe: ./__fixtures__/probe
+  Assert: ../../assert
+variables: { banner: { env: UI_TEST_BANNER, type: boolean, default: true } }
+targets:
+  - !ref main
+---
+kind: Telo.JsonSchema
+metadata: { name: Person }
+schema: { type: object, required: [name], properties: { name: { type: string } } }
+---
+kind: Ui.View
+metadata: { name: large }
+content: { kind: Ui.Value, value: !cel "data.name", style: title }
+---
+kind: Ui.View
+metadata: { name: small }
+content: { kind: Ui.Value, value: !cel "data.name" }
+---
+kind: Ui.Page
+metadata: { name: page }
+path: /
+title: Welcome
+children:
+  - kind: Ui.QueryView
+    query: { kind: Ui.Query, model: !ref Person, url: /api/person }
+    content:
+      - { kind: Shown.Welcome, person: !cel "data.name" }
+      - { kind: Hidden.Welcome, person: !cel "data.name" }
+      - { kind: Shown.Framed, child: { kind: Ui.Value, value: !cel "data.name" } }
+      - { kind: Hidden.Framed, child: { kind: Ui.Value, value: !cel "data.name" } }
+      - !if { if: !cel "variables.banner", then: !ref large, else: !ref small }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: page
+    invoke: { kind: Probe.Invoke, target: !ref page }
+    inputs: { request: { headers: {} } }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        shown: !cel "steps.page.result.children[0].content[0].children.map(n, n.type == 'text' ? string(n.text.text) : string(n.value.expression))"
+        hidden: !cel "steps.page.result.children[0].content[1].children.map(n, n.type == 'text' ? string(n.text.text) : string(n.value.expression))"
+        shownFrame: !cel "steps.page.result.children[0].content[2].children.map(c, (c.type == 'stack' ? c.children : [c]).map(n, n.type == 'text' ? string(n.text.text) : string(n.value.expression)))"
+        hiddenFrame: !cel "steps.page.result.children[0].content[3].children.map(c, (c.type == 'stack' ? c.children : [c]).map(n, n.type == 'text' ? string(n.text.text) : string(n.value.expression)))"
+        view: !cel "steps.page.result.children[0].content[4].style"
+      expected:
+        shown: [data.name, Welcome, Banner]
+        hidden: [Welcome, data.name]
+        shownFrame: [[Banner], [data.name]]
+        hiddenFrame: [[data.name], [data.name]]
+        view: title

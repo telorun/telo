@@ -42,9 +42,9 @@ kind: Ui.Chat
 metadata: { name: written }
 source: !ref source
 header:
-  - type: bar
-    start: [{ type: value, value: !cel "conversation != null ? conversation.title : null", style: heading }]
-    end: [{ type: command, command: !path "chat.stop", text: Stop, button: { kind: Ui.IconButton } }]
+  - kind: Ui.Bar
+    start: [{ kind: Ui.Value, value: !cel "conversation != null ? conversation.title : null", style: heading }]
+    end: [{ kind: Ui.CommandButton, command: !path "chat.stop", text: Stop, button: { kind: Ui.IconButton } }]
 placeholder: Ask anything
 starters: [Summarise this, { prompt: Explain that, onChoose: fill }, { prompt: Say hi }]
 show: { usage: false }

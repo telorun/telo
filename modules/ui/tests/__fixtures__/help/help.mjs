@@ -1,17 +1,22 @@
-import { deliveredNavigation, preparedNavigation } from "@telorun/ui";
+import { navigationFor, preparedNavigation } from "@telorun/ui";
 
 const words = (text) => ({ text, context: null, lang: "und", computed: false });
 
 // A heading over a column, the tree prepared and delivered as `ui`'s own
-// navigation panes do, its glyphs' files published as its reading.
+// navigation panes do: its entries read the request of the page placing it, so
+// it is prepared once and delivered per request.
 export const Links = {
   async create(resource, ctx) {
-    const navigation = await preparedNavigation(resource.navigation, ctx, `Help.Links '${resource.metadata.name}'`);
-    return {
-      async invoke({ request }) {
-        const items = deliveredNavigation(ctx.expandValue(navigation.items, { request: request ?? null }));
-        return {
-          node: {
+    const owner = `Help.Links '${resource.metadata.name}'`;
+    const prepareElement = async () => {
+      const navigation = await preparedNavigation(resource.navigation, ctx, owner);
+      return {
+        perRequest: navigation.entries.perRequest,
+        headerReads: navigation.entries.headerReads,
+        assets: navigation.assets,
+        deliver: async ({ request }, context) => {
+          const { items } = await navigationFor(navigation, request, ctx, owner, context);
+          return {
             type: "stack",
             press: null,
             fill: false,
@@ -19,10 +24,16 @@ export const Links = {
               { type: "text", text: resource.heading, style: "subheading", fill: false },
               { type: "navigation-column", navigation: { items }, state: null, size: null, fill: false },
             ],
-          },
-        };
+          };
+        },
+      };
+    };
+    return {
+      prepareElement,
+      async invoke({ request }, context) {
+        const { deliver, assets } = await prepareElement();
+        return { node: await deliver({ request: request ?? null }, context), assets };
       },
-      snapshot: () => ({ assets: navigation.assets }),
     };
   },
 };

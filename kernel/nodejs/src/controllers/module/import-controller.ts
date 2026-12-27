@@ -228,7 +228,7 @@ export async function create(
     choices,
     needPath,
     { variables: dimensionInputs.variables, secrets: dimensionInputs.secrets, needs: presence },
-    analyzer,
+    ctx.libraryAnalysisHost(),
   );
   const moduleManifest = libraryDocumentOf(manifests);
 

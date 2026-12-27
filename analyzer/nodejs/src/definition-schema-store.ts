@@ -385,9 +385,12 @@ export class DefinitionSchemaStore {
 
   /** Marks `ids` as shapes some configuration varies, until
    *  {@link releaseWithheldShapes}: outside a run, reading one is an internal
-   *  error rather than an answer. */
+   *  error rather than an answer, and one announced alone is forgotten. */
   withholdShapes(ids: Iterable<string>): void {
-    for (const id of ids) this.withheld.add(id);
+    for (const id of ids) {
+      this.withheld.add(id);
+      if (!this.registeredSchemaIds.has(id)) this.namedShapes.delete(id);
+    }
     this.onShapesChanged({ kind: "shared" });
   }
 

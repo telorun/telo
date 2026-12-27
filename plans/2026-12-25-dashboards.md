@@ -224,7 +224,7 @@ A name the dataset does not declare is refused where it is written. A panel's ow
 **Panels** take a `name`, `title` and `description`.
 
 - `ChartPanel` holds a `query`, a `chart`, `overlays`, and `to`, a `Ui` destination over the pressed `row` that opens a page, or an address as `Ui.Navigate` accepts one.
-- `TextPanel` holds Markdown, drawn as `ui`'s `markdown` node draws it, never raw HTML.
+- `TextPanel` holds Markdown, drawn as `ui`'s `Ui.Markdown` draws it, never raw HTML.
 - `CompositePanel` places any `Ui.Composite`, such as a listing. Dashboard filters do not reach it; a composite that should follow a parameter reads it from the page's `query`.
 - `SectionPanel` groups cells under a foldable title, and `TabsPanel` under tabs. Content that is folded or not chosen is not read.
 - `RepeatPanel` draws its panel once per value of a dimension, up to a `limit`, filtered to that value and reading it as `repeat.<dimension>`. Repeats nest: every enclosing one filters the queries on its dataset, and `repeat.<dimension>` is the nearest repeat's. Values come in ascending order; past `limit` the panel says that only the first ones are shown, and with none it shows its empty state.
@@ -949,14 +949,12 @@ router:
       path: /
       title: Operations
       children:
-        - type: composite
-          ref: { kind: DashboardUi.View, catalog: !ref catalog, basePath: /api/analytics, dashboard: operations }
+        - { kind: DashboardUi.View, catalog: !ref catalog, basePath: /api/analytics, dashboard: operations }
     - kind: Ui.Page
       path: /edit/{dashboard}
       title: Edit
       children:
-        - type: composite
-          ref: { kind: DashboardUi.Editor, catalog: !ref catalog, basePath: /api/analytics, dashboard: !cel "params.dashboard" }
+        - { kind: DashboardUi.Editor, catalog: !ref catalog, basePath: /api/analytics, dashboard: !cel "params.dashboard" }
 ---
 kind: Http.Server
 metadata: { name: server }
@@ -1320,8 +1318,7 @@ router:
       path: /
       title: Journeys
       children:
-        - type: composite
-          ref: { kind: DashboardUi.View, catalog: !ref catalog, basePath: /api/analytics, dashboard: journeys }
+        - { kind: DashboardUi.View, catalog: !ref catalog, basePath: /api/analytics, dashboard: journeys }
 ---
 kind: Http.Server
 metadata: { name: server }
@@ -1450,7 +1447,7 @@ exports: { resources: [cpuView] }
 kind: Ui.View
 metadata: { name: cpuView }
 content:
-  type: query
+  kind: Ui.QueryView
   query:
     kind: Ui.Query
     model:
@@ -1477,15 +1474,13 @@ content:
     query: { from: { type: string, format: date-time }, to: { type: string, format: date-time } }
     url: { path: /api/cpu, queryParams: { from: !cel "query.from", to: !cel "query.to" } }
   content:
-    - type: composite
-      ref:
-        kind: Ui.TimeSeriesChart
-        series: !cel "data.series"
-        label: !cel "series.labels.host"
-        mode: area
-        stacked: true
-        format: percent
-        zoom: { from: from, to: to }
+    - kind: Ui.TimeSeriesChart
+      series: !cel "data.series"
+      label: !cel "series.labels.host"
+      mode: area
+      stacked: true
+      format: percent
+      zoom: { from: from, to: to }
 ```
 
 **After**, the view's chart is a plot, and the rest of the file is as it was:
@@ -1499,7 +1494,7 @@ exports: { resources: [cpuView] }
 kind: Ui.View
 metadata: { name: cpuView }
 content:
-  type: query
+  kind: Ui.QueryView
   query:
     kind: Ui.Query
     model:
@@ -1526,35 +1521,33 @@ content:
     query: { from: { type: string, format: date-time }, to: { type: string, format: date-time } }
     url: { path: /api/cpu, queryParams: { from: !cel "query.from", to: !cel "query.to" } }
   content:
-    - type: composite
-      ref:
-        kind: Ui.Chart
-        model:
-          kind: Telo.JsonSchema
-          schema:
-            type: object
-            required: [host, time, value]
-            additionalProperties: false
-            properties: { host: { type: string }, time: { type: string, format: date-time }, value: { type: number } }
-        rows: !cel "flatten(data.series.map(s, s.points.map(p, {'host': s.labels.host, 'time': p.time, 'value': p.value})))"
-        chart:
-          kind: Visualization.Plot
-          scales: { y: { kind: Visualization.LinearScale, format: { unit: percent } } }
-          marks:
-            - { kind: Visualization.AreaMark, x: !cel "row.time", y: !cel "row.value", color: !cel "row.host" }
-          selections:
-            - { kind: Visualization.IntervalSelection, channel: x, from: from, to: to }
-        # New here: each host's latest point, drawn over the areas.
-        overlays:
-          - model:
-              kind: Telo.JsonSchema
-              schema:
-                type: object
-                required: [time, value]
-                additionalProperties: false
-                properties: { time: { type: string, format: date-time }, value: { type: number } }
-            rows: !cel "data.series.filter(s, size(s.points) > 0).map(s, {'time': s.points[size(s.points) - 1].time, 'value': s.points[size(s.points) - 1].value})"
-            marks: [{ kind: Visualization.PointMark, x: !cel "row.time", y: !cel "row.value" }]
+    - kind: Ui.Chart
+      model:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [host, time, value]
+          additionalProperties: false
+          properties: { host: { type: string }, time: { type: string, format: date-time }, value: { type: number } }
+      rows: !cel "flatten(data.series.map(s, s.points.map(p, {'host': s.labels.host, 'time': p.time, 'value': p.value})))"
+      chart:
+        kind: Visualization.Plot
+        scales: { y: { kind: Visualization.LinearScale, format: { unit: percent } } }
+        marks:
+          - { kind: Visualization.AreaMark, x: !cel "row.time", y: !cel "row.value", color: !cel "row.host" }
+        selections:
+          - { kind: Visualization.IntervalSelection, channel: x, from: from, to: to }
+      # New here: each host's latest point, drawn over the areas.
+      overlays:
+        - model:
+            kind: Telo.JsonSchema
+            schema:
+              type: object
+              required: [time, value]
+              additionalProperties: false
+              properties: { time: { type: string, format: date-time }, value: { type: number } }
+          rows: !cel "data.series.filter(s, size(s.points) > 0).map(s, {'time': s.points[size(s.points) - 1].time, 'value': s.points[size(s.points) - 1].value})"
+          marks: [{ kind: Visualization.PointMark, x: !cel "row.time", y: !cel "row.value" }]
 ```
 
 **Before**, a donut as SVG:

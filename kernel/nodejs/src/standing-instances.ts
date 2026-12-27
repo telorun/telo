@@ -10,7 +10,7 @@ import { holderOf, type Holder } from "./holder.js";
 import { outermostDeclarationOf } from "./instance-declaration.js";
 import { roleOfInstance } from "./instance-entry-point.js";
 import { ModuleContext } from "./module-context.js";
-import { templateBodyOf } from "./template-body-contexts.js";
+import { bodiesOf } from "./template-body-contexts.js";
 
 export interface StandingInstance {
   readonly context: ModuleContext;
@@ -52,6 +52,7 @@ export function wasStarted(instance: ResourceInstance): boolean {
  *  initializes, it was started, or it holds one that does or was. */
 export function standsAlone(instance: ResourceInstance): boolean {
   if (acquiresAtInitOf(roleOfInstance(instance)) || wasStarted(instance)) return true;
-  const body: EvaluationContext | undefined = templateBodyOf(instance) as EvaluationContext | undefined;
-  return body !== undefined && [...body.resourceInstances.values()].some((held) => standsAlone(held.instance));
+  return bodiesOf(instance).some((body) =>
+    [...(body as unknown as EvaluationContext).resourceInstances.values()].some((held) => standsAlone(held.instance)),
+  );
 }

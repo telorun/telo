@@ -47,12 +47,10 @@ router:
   layout:
     kind: Ui.PageLayout
     header:
-      - type: pane
-        ref:
-          kind: Ui.Navbar
-          navigation:
-            items:
-              - { type: page, page: !ref home, icon: !ref homeIcon }
+      - kind: Ui.Navbar
+        navigation:
+          items:
+            - { kind: Ui.NavigationPage, page: !ref home, icon: !ref homeIcon }
   pages:
     - kind: Ui.Page
       metadata: { name: home }

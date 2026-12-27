@@ -12,6 +12,6 @@ metadata: { name: actionNotAButton }
 aside:
   label: Conversations
   actions:
-    - { type: text, text: New }
-  content: { type: text, text: Aside }
-content: { type: text, text: Content }
+    - { kind: Ui.Text, text: New }
+  content: { kind: Ui.Text, text: Aside }
+content: { kind: Ui.Text, text: Content }

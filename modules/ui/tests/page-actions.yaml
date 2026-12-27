@@ -60,7 +60,7 @@ kind: Ui.Page
 metadata: { name: plan }
 path: /plans/{id}
 children:
-  - type: query
+  - kind: Ui.QueryView
     query:
       kind: Ui.Query
       model: !ref PlanDetail
@@ -68,9 +68,9 @@ children:
         path: "/api/plans/{id}"
         pathParams: { id: !cel "params.id" }
     content:
-      - type: stack
+      - kind: Ui.Stack
         children:
-          - type: button
+          - kind: Ui.Button
             action:
               mutation:
                 kind: Ui.Mutation
@@ -94,18 +94,20 @@ children:
                     type: object
                     required: [author]
                     properties: { author: { type: string, title: Your name } }
-          - type: list
+          - kind: Ui.List
             rows: !cel "data.lines"
             rowStyle:
               by: !cel "row.op"
               cases: { added: success, removed: danger }
             columns:
-              - value: !cel "row.text"
+              - content:
+                  kind: Ui.Value
+                  value: !cel "row.text"
                 style:
                   by: !cel "row.op"
                   cases: { context: muted }
                   default: strong
-          - type: button
+          - kind: Ui.Button
             action:
               mutation: !ref decide
               inputs:
@@ -117,7 +119,7 @@ children:
                 note: !cel "prompt.note"
               label: Decide
               prompt: !ref decisionPrompt
-          - type: button
+          - kind: Ui.Button
             action:
               mutation: !ref decide
               inputs:

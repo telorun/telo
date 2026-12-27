@@ -1,0 +1,31 @@
+kind: Telo.Library
+metadata: { name: Acme }
+exports: { kinds: [Label, Frame] }
+---
+kind: Telo.Abstract
+metadata: { name: Element }
+extends: Telo.Component
+---
+kind: Telo.Definition
+metadata: { name: Label }
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Label]
+schema:
+  type: object
+  additionalProperties: false
+  required: [text]
+  properties:
+    text:
+      type: string
+      x-telo-eval: runtime
+      x-telo-context: { type: object, properties: { request: { type: object, additionalProperties: false, properties: { lang: { type: string } } } } }
+---
+kind: Telo.Definition
+metadata: { name: Frame }
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Frame]
+schema:
+  type: object
+  additionalProperties: false
+  required: [children]
+  properties: { children: { type: array, items: { x-telo-ref: { kind: Self.Element, use: call } } } }

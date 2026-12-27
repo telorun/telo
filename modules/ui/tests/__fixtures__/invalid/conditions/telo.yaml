@@ -12,43 +12,43 @@ imports: { Ui: ../../../../ }
 ---
 kind: Ui.View
 metadata: { name: reservedQuery }
-content: { type: query, query: { kind: Ui.Query, model: { kind: Telo.JsonSchema, schema: { type: object } }, query: { _teloOpen: { type: string } }, url: { path: /api/auth } }, content: [{ type: text, text: Signed in }] }
+content: { kind: Ui.QueryView, query: { kind: Ui.Query, model: { kind: Telo.JsonSchema, schema: { type: object } }, query: { _teloOpen: { type: string } }, url: { path: /api/auth } }, content: [{ kind: Ui.Text, text: Signed in }] }
 ---
 kind: Ui.View
 metadata: { name: dataOutsideReader }
 content:
-  type: value
+  kind: Ui.Value
   value: !cel "data.x"
 ---
 kind: Ui.View
 metadata: { name: valuesOutsideForm }
 content:
-  type: value
+  kind: Ui.Value
   value: !cel "values.x"
 ---
 kind: Ui.View
 metadata: { name: undeclaredQuery }
 content:
-  type: query
+  kind: Ui.QueryView
   query:
     kind: Ui.Query
     model: { kind: Telo.JsonSchema, schema: { type: object } }
     query: { signin: { type: string } }
     url: { path: /api/auth }
   content:
-    - type: value
+    - kind: Ui.Value
       value: !cel "query.signn"
   loading:
-    - type: value
+    - kind: Ui.Value
       value: !cel "query.sgnin"
   failure:
-    - type: value
+    - kind: Ui.Value
       value: !cel "query.signi"
 ---
 kind: Ui.View
 metadata: { name: evaluatedData }
 content:
-  type: query
+  kind: Ui.QueryView
   query:
     kind: Ui.Query
     model:
@@ -56,5 +56,5 @@ content:
       schema: { type: object, properties: { x: { type: string } } }
     url: { path: /api/x }
   content:
-    - type: text
+    - kind: Ui.Text
       text: !cel "data.x"

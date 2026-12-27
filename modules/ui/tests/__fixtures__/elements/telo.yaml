@@ -1,0 +1,270 @@
+# Elements declared outside `ui`, each placed with no change to it: controllers
+# implementing `invoke` alone and one `prepareElement` beside it, kinds with
+# `base:`, and templates, some reading the request themselves and some drawing
+# what their user writes in them.
+kind: Telo.Library
+metadata:
+  name: Kit
+  version: 1.0.0
+  description: >-
+    Test fixture: a notice and a banner greeting a person, frames, sections
+    and bars drawn around what they are given, ratings and counters read from
+    the data in scope, and a desk, a sign, a greeting, a masthead and a note
+    that follow the request they are drawn for.
+lang: en
+variables: { greeting: { type: string } }
+imports: { Ui: ../../../ }
+exports: { kinds: [Notice, Banner, Frame, Rating, Tally, ClosedTally, OwnTally, Meter, Reading, Mapped, Card, Stars, Desk, Sign, Greeting, Masthead, Section, Chapter, Menubar, Lobby], resources: [staffNote, gauge] }
+---
+# A template body is `invoke` alone; it reads this module's `variables`.
+kind: Telo.Definition
+metadata:
+  name: Notice
+  description: Greets a person in the words its module is configured with.
+extends: Ui.Element
+schema:
+  type: object
+  additionalProperties: false
+  required: [person]
+  properties: { person: { type: string } }
+resources:
+  - kind: Ui.View
+    metadata: { name: view }
+    content: { kind: Ui.Text, text: !interpolate "${{ variables.greeting }} ${{ self.person }}" }
+invoke: !ref view
+---
+# A view is resolved once, and takes the request the pane is handed all the same.
+kind: Telo.Definition
+metadata: { name: Banner, description: Announces something above a page. }
+extends: Ui.Pane
+schema:
+  type: object
+  additionalProperties: false
+  required: [message]
+  properties: { message: { type: string } }
+resources:
+  - { kind: Ui.View, metadata: { name: view }, content: { kind: Ui.Text, text: !cel "self.message" } }
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata:
+  name: Frame
+  description: Draws other elements under a badge saying whether they depend on the request.
+extends: Ui.Element
+controllers: [pkg:telo/local/js?path=./elements.mjs#Frame]
+schema:
+  type: object
+  additionalProperties: false
+  required: [children]
+  properties: { children: { type: array, items: { $ref: "telo://Ui/Node" } } }
+---
+kind: Telo.Definition
+metadata: { name: Rating, description: Draws a score read from the data in scope. }
+extends: Ui.Composite
+controllers: [pkg:telo/local/js?path=./elements.mjs#Rating]
+schema:
+  type: object
+  additionalProperties: false
+  required: [score]
+  properties: { score: { x-telo-eval: { mode: delegated, environment: Ui.Renderer }, type: number } }
+---
+# Its controller says nothing of other deliveries, so it is called once.
+kind: Telo.Definition
+metadata: { name: Tally, description: Draws how often it was called. }
+extends: Ui.Composite
+controllers: [pkg:telo/local/js?path=./elements.mjs#Tally]
+schema: { type: object, additionalProperties: false }
+---
+# An input contract of its own, closed and taking no `request`.
+kind: Telo.Definition
+metadata: { name: ClosedTally, description: Draws how often it was called with the roots of its place. }
+extends: Ui.Composite
+controllers: [pkg:telo/local/js?path=./elements.mjs#Tally]
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, properties: { roots: { type: object } } } }
+schema: { type: object, additionalProperties: false }
+---
+# An output contract of its own, saying nothing of other deliveries: called for each request.
+kind: Telo.Definition
+metadata: { name: OwnTally, description: Draws how often it was called for any request. }
+extends: Ui.Composite
+controllers: [pkg:telo/local/js?path=./elements.mjs#Tally]
+outputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { node: { $ref: "telo://Ui/SpecNode" }, assets: { type: array, items: { type: object } } } } }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Meter, description: Counts its calls and reports the count. Reports nothing before the first. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./elements.mjs#Meter]
+schema: { type: object, additionalProperties: false }
+status: { type: object, additionalProperties: false, properties: { count: { type: integer } } }
+---
+kind: Self.Meter
+metadata: { name: gauge }
+---
+# Drawn by a request only: nothing is reported when its holder is prepared.
+kind: Telo.Definition
+metadata: { name: Reading, description: Draws what the gauge reports. }
+extends: Ui.Composite
+schema: { type: object, additionalProperties: false }
+resources: [{ kind: Ui.Text, metadata: { name: root }, text: !interpolate "${{ resources.gauge.status.count }}" }]
+invoke: !ref root
+---
+# Its `inputs:` reads the request it is first called without.
+kind: Telo.Definition
+metadata: { name: Mapped, description: Greets whoever the request names, as its own template says. }
+extends: Ui.Element
+schema: { type: object, additionalProperties: false }
+resources: [{ kind: Self.Greeting, metadata: { name: root } }]
+invoke: !ref root
+inputs: { request: !cel "inputs.request" }
+---
+kind: Telo.Definition
+metadata: { name: Card, description: Stacks an element under a title. }
+extends: Ui.Stack
+schema:
+  type: object
+  additionalProperties: false
+  required: [title, content]
+  properties:
+    title: { x-telo-eval: { mode: delegated, environment: Ui.Renderer }, type: string }
+    content: { $ref: "telo://Ui/Node" }
+base: { children: [{ kind: Ui.Value, value: !cel "self.title" }, !cel "self.content"] }
+---
+kind: Telo.Definition
+metadata: { name: Stars, description: Draws a number of stars read from the data in scope. }
+extends: Self.Rating
+schema:
+  type: object
+  additionalProperties: false
+  required: [stars]
+  properties:
+    stars: { x-telo-eval: { mode: delegated, environment: Ui.Renderer }, type: number }
+    source: { x-telo-eval: accessor }
+    note: { x-telo-eval: runtime, type: string }
+base: { score: !cel "self.stars" }
+---
+# Nothing in this library places the body's elements, so each guards the request it reads.
+kind: Telo.Definition
+metadata: { name: Desk, description: Greets a person and shows staff the room they are drawn for. }
+extends: Ui.Pane
+schema:
+  type: object
+  additionalProperties: false
+  required: [person]
+  properties: { person: { type: string } }
+resources:
+  - kind: Ui.Stack
+    metadata: { name: root }
+    when: !cel "request != null && !('x-closed' in request.headers)"
+    children:
+      - { kind: Ui.Text, text: !cel "self.person" }
+      - { kind: Ui.Placement, element: { kind: Ui.Text, text: !cel "request == null ? '' : request.headers['x-role']" }, when: !cel "request != null && 'x-role' in request.headers" }
+      - kind: Ui.Link
+        text: Keys
+        to: { kind: Ui.Navigate, href: /keys }
+        button: { kind: Ui.IconButton, icon: { kind: Ui.FileIcon, file: !module-path ./desk.svg } }
+        when: !cel "request != null && 'x-role' in request.headers"
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Sign, description: Leads staff to their room. }
+extends: Ui.Element
+schema: { type: object, additionalProperties: false }
+resources:
+  - kind: Ui.Link
+    metadata: { name: root }
+    text: Staff room
+    to: { kind: Ui.Navigate, href: /staff }
+    button: { kind: Ui.IconButton, icon: { kind: Ui.FileIcon, file: !module-path ./sign.svg } }
+    when: !cel "request != null && 'x-role' in request.headers"
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Greeting, description: Greets whoever the request names. }
+extends: Ui.Pane
+schema: { type: object, additionalProperties: false }
+resources:
+  - { kind: Ui.Text, metadata: { name: root }, text: !cel "request == null ? 'Hello' : 'Hello ' + request.headers['x-name']" }
+invoke: !ref root
+---
+# Not exported: `ui`'s stack under a mapping alone, which binds no request of its own.
+kind: Telo.Definition
+metadata: { name: Panel, description: Stacks an element under a heading. }
+extends: Ui.Stack
+schema:
+  type: object
+  additionalProperties: false
+  required: [content]
+  properties: { content: { $ref: "telo://Ui/Node" } }
+base: { children: [{ kind: Ui.Text, text: Lobby }, !cel "self.content"] }
+---
+kind: Telo.Definition
+metadata: { name: Lobby, description: Greets whoever the request names under a heading. }
+extends: Ui.Pane
+schema: { type: object, additionalProperties: false }
+resources:
+  - kind: Self.Panel
+    metadata: { name: root }
+    content: { kind: Ui.Text, text: !cel "request == null ? 'Hello' : 'Hello ' + request.headers['x-name']" }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Masthead, description: Draws a bar of links whose staff entry others do not see. }
+extends: Ui.Pane
+schema: { type: object, additionalProperties: false }
+resources:
+  - kind: Ui.Navbar
+    metadata: { name: bar }
+    title: Kit
+    navigation:
+      items:
+        - kind: Ui.NavigationLink
+          text: Staff
+          to: { kind: Ui.Navigate, href: /staff }
+          icon: { kind: Ui.FileIcon, file: !module-path ./masthead.svg }
+          when: !cel "request != null && 'x-role' in request.headers"
+invoke: !ref bar
+---
+# Its user's elements read the request of the page with no guard, though it is also called with none.
+kind: Telo.Definition
+metadata: { name: Section, description: Draws other elements under a title. }
+extends: Ui.Element
+schema:
+  type: object
+  additionalProperties: false
+  required: [title, children]
+  properties: { title: { type: string }, children: { type: array, items: { $ref: "telo://Ui/Node" } } }
+resources:
+  - kind: Ui.Stack
+    metadata: { name: root }
+    children:
+      - { kind: Ui.Text, text: !cel "self.title", style: heading }
+      - { kind: Ui.Box, children: !cel "self.children" }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Chapter, description: Draws other elements as a section of its own. }
+extends: Ui.Element
+schema:
+  type: object
+  additionalProperties: false
+  required: [children]
+  properties: { children: { type: array, items: { $ref: "telo://Ui/Node" } } }
+resources: [{ kind: Self.Section, metadata: { name: root }, title: Chapter, children: !cel "self.children" }]
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Menubar, description: Draws the entries it is given as a bar. }
+extends: Ui.Element
+schema:
+  type: object
+  additionalProperties: false
+  required: [items]
+  properties: { items: { type: array, items: { $ref: "telo://Ui/NavigationItem" } } }
+resources: [{ kind: Ui.Navbar, metadata: { name: root }, navigation: { items: !cel "self.items" } }]
+invoke: !ref root
+---
+kind: Ui.Text
+metadata: { name: staffNote }
+text: Staff note
+when: !cel "request != null && 'x-role' in request.headers"

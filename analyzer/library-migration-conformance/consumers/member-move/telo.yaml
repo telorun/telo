@@ -1,0 +1,15 @@
+kind: Telo.Application
+metadata: { name: Shelved }
+lang: en
+imports: { S: ../__fixtures__/shelf }
+targets: []
+---
+kind: S.Page
+metadata: { name: home }
+children:
+  - type: placed
+    ref: { kind: S.Label, text: Fine }
+  - type: placed
+    ref:
+      kind: S.Label
+      caption: Misspelt

@@ -1,0 +1,5 @@
+kind: Telo.Application
+metadata: { name: SameNamedExports }
+imports:
+  First: { source: ./first, variables: { compact: true } }
+  Second: { source: ./second, variables: { compact: true } }

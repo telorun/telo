@@ -10,7 +10,7 @@ metadata:
     zoomable chart and in a table, browse label names and each metric's type, help
     and unit, and follow exemplars to the trace that recorded them. A JSON API over
     any metric source serves the page, and a field edits a stored expression as text.
-requires: { telo: ">=0.150.0" }
+requires: { telo: ">=unreleased" }
 imports: { Metrics: ../metrics, Ui: ../ui, Http: ../http-server }
 exports: { kinds: [ParseExpression, PrintExpression, ExpressionField, Api, Explorer] }
 ---
@@ -465,10 +465,10 @@ resources:
   - kind: Ui.View
     metadata: { name: view }
     content:
-      type: stack
+      kind: Ui.Stack
       children:
-        - { type: composite, ref: !ref form }
-        - type: query
+        - !ref form
+        - kind: Ui.QueryView
           query:
             kind: Ui.Query
             form: !ref form
@@ -478,29 +478,27 @@ resources:
               path: !cel "self.basePath + '/range'"
               queryParams: { expr: !cel "form.expression", step: !cel "form.step", from: !cel "query.from", to: !cel "query.to" }
           content:
-            - type: composite
-              ref:
-                kind: Ui.TimeSeriesChart
-                series: !cel "data.series"
-                from: !cel "query.from"
-                to: !cel "query.to"
-                zoom: { from: from, to: to }
-            - type: list
+            - kind: Ui.TimeSeriesChart
+              series: !cel "data.series"
+              from: !cel "query.from"
+              to: !cel "query.to"
+              zoom: { from: from, to: to }
+            - kind: Ui.List
               heading: Latest values
               rows: !cel "data.series"
               columns:
-                - { header: Series, value: !cel "string(row.labels)" }
-                - { header: Value, value: !cel "size(row.points) > 0 ? string(row.points[size(row.points) - 1].value) : ''" }
-        - type: columns
+                - { header: Series, content: { kind: Ui.Value, value: !cel "string(row.labels)" } }
+                - { header: Value, content: { kind: Ui.Value, value: !cel "size(row.points) > 0 ? string(row.points[size(row.points) - 1].value) : ''" } }
+        - kind: Ui.Columns
           children:
-            - type: query
+            - kind: Ui.QueryView
               query:
                 kind: Ui.Query
                 model: !ref LabelNamesAnswer
                 url: !cel "self.basePath + '/labels'"
               content:
-                - { type: list, heading: Labels, rows: !cel "data.names", columns: [{ header: Name, value: !cel "row" }] }
-            - type: query
+                - { kind: Ui.List, heading: Labels, rows: !cel "data.names", columns: [{ header: Name, content: { kind: Ui.Value, value: !cel "row" } }] }
+            - kind: Ui.QueryView
               query:
                 kind: Ui.Query
                 form: !ref form
@@ -509,22 +507,22 @@ resources:
                   path: !cel "self.basePath + '/label-values'"
                   queryParams: { label: !cel "form.label" }
               content:
-                - { type: list, heading: Values, rows: !cel "data.values", columns: [{ header: Value, value: !cel "row" }] }
-        - type: query
+                - { kind: Ui.List, heading: Values, rows: !cel "data.values", columns: [{ header: Value, content: { kind: Ui.Value, value: !cel "row" } }] }
+        - kind: Ui.QueryView
           query:
             kind: Ui.Query
             model: !ref MetadataAnswer
             url: !cel "self.basePath + '/metadata'"
           content:
-            - type: list
+            - kind: Ui.List
               heading: Metrics
               rows: !cel "data.metrics"
               columns:
-                - { header: Name, value: !cel "row.name" }
-                - { header: Type, value: !cel "row.type" }
-                - { header: Help, value: !cel "row.help" }
-                - { header: Unit, value: !cel "row.unit" }
-        - type: query
+                - { header: Name, content: { kind: Ui.Value, value: !cel "row.name" } }
+                - { header: Type, content: { kind: Ui.Value, value: !cel "row.type" } }
+                - { header: Help, content: { kind: Ui.Value, value: !cel "row.help" } }
+                - { header: Unit, content: { kind: Ui.Value, value: !cel "row.unit" } }
+        - kind: Ui.QueryView
           query:
             kind: Ui.Query
             form: !ref form
@@ -534,13 +532,13 @@ resources:
               path: !cel "self.basePath + '/exemplars'"
               queryParams: { expr: !cel "form.expression", from: !cel "query.from", to: !cel "query.to", traceUrl: !cel "self.traceUrl" }
           content:
-            - type: list
+            - kind: Ui.List
               heading: Exemplars
               rows: !cel "data.exemplars"
               columns:
-                - { header: Series, value: !cel "row.series" }
-                - { header: Value, value: !cel "string(row.value)" }
-                - { type: time, header: Time, value: !cel "row.time" }
-                - { header: Trace id, value: !cel "row.traceId" }
-                - { header: Trace, value: !cel "row.traceHref" }
+                - { header: Series, content: { kind: Ui.Value, value: !cel "row.series" } }
+                - { header: Value, content: { kind: Ui.Value, value: !cel "string(row.value)" } }
+                - { header: Time, content: { kind: Ui.Time, value: !cel "row.time" } }
+                - { header: Trace id, content: { kind: Ui.Value, value: !cel "row.traceId" } }
+                - { header: Trace, content: { kind: Ui.Value, value: !cel "row.traceHref" } }
 invoke: !ref view

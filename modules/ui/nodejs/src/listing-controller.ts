@@ -1,16 +1,16 @@
 import { RuntimeError, type ResourceContext, type ResourceInstance, type RuntimeResource } from "@telorun/sdk";
-import { mergeAssets, type AssetFile, type Provided, type SpecNode } from "./composite.js";
+import { mergeAssets, ResolvedOnce, type AssetFile, type Resolved, type SpecNode } from "./composite.js";
+import type { RootSchemas } from "./element.js";
 import { namedForm } from "./query-controller.js";
 import { sourceAt } from "./collection-source.js";
 import { closeSchema, modelSchema, type JsonSchema } from "./model-schema.js";
-import { resolveNode, type AuthoredNode } from "./node-resolution.js";
+import { resolveElements } from "./prepared-elements.js";
 import type { Binding, StyleRule } from "./row-binding.js";
-import { pendingMutationCall, providedMutationCalls, type MutationCallConfig } from "./mutation-calls.js";
+import { resolvedCalls, type MutationCallConfig } from "./mutation-calls.js";
 import { uiText } from "./spec-texts.js";
 import { isLayout, type LayoutAnswer, type LayoutInputs } from "./listing-layout.js";
 import { tableLayout } from "./table-layout.js";
 import { effectsAt, type EffectSpec } from "./effect.js";
-import { filledProvided } from "./fill-marking.js";
 import { reloadEveryOf } from "./timed-reload.js";
 import { defaultedPressSpec, pressSpec, type PressConfig } from "./press.js";
 
@@ -32,18 +32,20 @@ type ListingResource = RuntimeResource & {
   delete?: boolean | { onSuccess?: unknown[] | null; onFailure?: unknown[] | null } | null;
   rowActions?: MutationCallConfig[] | null;
   press?: PressConfig | null;
-  empty?: AuthoredNode | null;
+  empty?: unknown;
   layout?: unknown;
   compact?: unknown;
   /** A `Telo.Duration`, decoded by the kernel. */
   reloadEvery?: unknown;
 };
 
-class Listing implements ResourceInstance {
+class Listing extends ResolvedOnce {
   constructor(
     private readonly resource: ListingResource,
     private readonly ctx: ResourceContext,
-  ) {}
+  ) {
+    super();
+  }
 
   /** The layout at a slot, called with the listing's inputs; an omitted
    *  `layout` is the table with every default, as `{ kind: Ui.TableLayout }`. */
@@ -62,7 +64,7 @@ class Listing implements ResourceInstance {
     return answer;
   }
 
-  async invoke(): Promise<Provided> {
+  protected async resolve(roots: RootSchemas): Promise<Resolved> {
     const resource = this.resource;
     const owner = `Ui.Listing '${resource.metadata.name}'`;
     const schema = modelSchema(resource.model, this.ctx, owner);
@@ -105,8 +107,9 @@ class Listing implements ResourceInstance {
     const layout = (await this.layout("layout", inputs, owner))!;
     const compact = await this.layout("compact", inputs, owner);
     assets.push(layout.assets, compact?.assets ?? []);
-    const pending = (resource.rowActions ?? []).map((entry, index) => pendingMutationCall(entry, this.ctx, owner, `rowActions[${index}]`, "call"));
-    const { entries: rowActions, assets: actionAssets } = await providedMutationCalls(pending);
+    const query: JsonSchema = { type: "object", properties: resource.query ?? {}, additionalProperties: false };
+    const place = { owner, where: "rowActions", at: "/rowActions", roots: { ...roots, query, row: schema } };
+    const { entries: rowActions, assets: actionAssets } = await resolvedCalls(resource.rowActions ?? [], place, this.ctx);
     assets.push(...actionAssets);
     const create = await defaultedPressSpec(resource.create, "create", this.ctx, owner, "create");
     const edit = await defaultedPressSpec(resource.edit, "edit", this.ctx, owner, "edit");
@@ -119,8 +122,8 @@ class Listing implements ResourceInstance {
             onSuccess: await effectsAt(deletion === true ? [] : deletion.onSuccess, "success", this.ctx, owner, "delete.onSuccess"),
             onFailure: await effectsAt(deletion === true ? [] : deletion.onFailure, "danger", this.ctx, owner, "delete.onFailure"),
           };
-    const written = resource.empty == null ? undefined : await resolveNode(resource.empty, this.ctx, `${owner} empty`);
-    if (written) assets.push(written.assets);
+    const empty = await resolveElements(resource.empty, { at: "/empty", roots, where: `${owner} empty` }, this.ctx);
+    assets.push(empty.assets);
     const node: SpecNode = {
       type: "listing",
       schema,
@@ -144,14 +147,14 @@ class Listing implements ResourceInstance {
       rowActions,
       rowActionsDisplay: resource.rowActionsDisplay ?? null,
       relations,
-      empty: written?.node ?? { type: "text", text: uiText("noRows") },
+      empty: empty.nodes[0] ?? { type: "text", text: uiText("noRows") },
       layout: layout.spec!,
       ...(compact ? { compact: compact.spec! } : {}),
       press,
       size: resource.size ?? null,
       ...reloadEveryOf(resource.reloadEvery),
     };
-    return filledProvided({ node, assets: mergeAssets(...assets) });
+    return { node, assets: mergeAssets(...assets) };
   }
 }
 

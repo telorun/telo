@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import reportRequest from "../../tests/__fixtures__/mutation/report-request.json" with { type: "json" };
 import { HostStore } from "../src/browser/host.js";
 import { render, type Rendered } from "./harness.js";
-import { address, buttonOf, call, formNode, literals, navigateTo, openPageAt, promptOf, reportResult, reportSchema } from "./spec-nodes.js";
+import { address, buttonOf, call, formNode, listColumn, literals, navigateTo, openPageAt, promptOf, reportResult, reportSchema } from "./spec-nodes.js";
 import { boundTo } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
@@ -246,7 +246,7 @@ describe("a call's prompt", () => {
     inputs: { id: row("id"), note: boundTo("prompt", "note") },
     prompt: promptOf(rejectSchema, ["note"]),
   });
-  const list = { type: "list", rowActionsDisplay: "auto", rows: { value: [{ id: 1 }, { id: 2 }] }, columns: [{ header: "Id", value: row("id"), present: { type: "integer" } }], rowActions: [reject] };
+  const list = { type: "list", rowActionsDisplay: "auto", rows: { value: [{ id: 1 }, { id: 2 }] }, columns: [listColumn("Id", { value: row("id"), present: { type: "integer" } })], rowActions: [reject] };
   const dialog = () => document.querySelector<HTMLElement>('[data-surface="confirmation"]');
   const confirm = (r: Rendered) => r.click(dialog()!.querySelector('[data-telo-part="submit"]')!);
 
@@ -275,7 +275,7 @@ describe("one mutation run from several places", () => {
   const archive = (inputs: Record<string, unknown>, over: Record<string, unknown> = {}) =>
     call("/api/archive", "Archive", schema, { inputs, result: { type: "value", value: input("name") }, failure: { type: "value", value: boundTo("error", "code") }, ...over });
   const places = (over: Record<string, unknown> = {}) => ({
-    list: { type: "list", rowActionsDisplay: "auto", rows: { value: [{ name: "from-row" }] }, columns: [{ header: "Name", value: row("name"), present: { type: "string" } }], rowActions: [archive({ name: row("name") }, over)] },
+    list: { type: "list", rowActionsDisplay: "auto", rows: { value: [{ name: "from-row" }] }, columns: [listColumn("Name", { value: row("name"), present: { type: "string" } })], rowActions: [archive({ name: row("name") }, over)] },
     button: buttonOf(archive({ name: { value: "from-button" } }, over)),
   });
   const showing = (over: Record<string, unknown>, answers: Record<string, () => Response | Promise<Response>> = {}) =>

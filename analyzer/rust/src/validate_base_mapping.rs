@@ -4,6 +4,8 @@
 //! parent schema does not declare) and `BASE_SCHEMA_MISMATCH` (a CEL-free value violating the
 //! parent field's schema). A CEL-bearing value is skipped but counts as present. The entry's own
 //! kind documents only; an unresolved `extends:` is `validate_extends`'.
+//! The kind of a declaration the mapping writes inline is not judged here: normalization, which
+//! draws it out of the mapping, owes it to 3d-18.
 //!
 //! A parent whose effective schema is synthesized is not judged against, since the fields it
 //! derives are not known here: one descending from a need type (3e-20) or from a keyed translations

@@ -1,0 +1,82 @@
+kind: Telo.Library
+metadata: { name: Slate }
+lang: en
+exports: { kinds: [Query, View, QueryView, Text, Stack, Page, Element], resources: [Node] }
+migrations:
+  SLATE_DATA_REPLACED:
+    reason: A read is a query, and what is drawn over its answer belongs to the node that places it.
+    rules:
+      - rewrite: Self.Data
+        match: { type: object, required: [source, content] }
+        move: { /source: /url }
+        remove: [/content, /loading, /failure]
+        set: { kind: Self.Query }
+      - rewrite: Self.Node
+        match: { type: object, required: [type, ref], properties: { kind: false, type: { const: composite }, ref: { type: object } } }
+        resolve: { data: { at: /ref, before: Self.Data } }
+        move: { /ref: /query }
+        copy: { data#/content: /content/0 }
+        set: { type: query }
+      - rewrite: Self.Data
+        match: { type: object, required: [source, content] }
+        move: { /source: /content/query/url, /content: /content/content/0 }
+        set: { kind: Self.View, content: { type: query, query: { kind: Self.Query } } }
+  SLATE_NODE_IS_KIND:
+    reason: A node is written as a kind.
+    rules:
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: text } } }, remove: [/type], set: { kind: Self.Text } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: query } } }, remove: [/type], set: { kind: Self.QueryView } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: stack } } }, remove: [/type], set: { kind: Self.Stack } }
+      - { rewrite: Self.Node, match: { type: object, required: [type, ref], properties: { kind: false, type: { const: composite } } }, remove: [/type], move: { /ref: "" } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Node }
+schema: { x-telo-ref: { kind: Self.Element, use: dependency } }
+---
+kind: Telo.Abstract
+metadata: { name: Element }
+extends: Telo.Operation
+---
+kind: Telo.Definition
+metadata: { name: Query }
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
+schema: { type: object, additionalProperties: false, properties: { url: { type: object, properties: { path: { type: string } } } } }
+---
+kind: Telo.Definition
+metadata: { name: Text }
+extends: Self.Element
+controllers: [pkg:npm/acme@1.0.0]
+schema: { type: object, additionalProperties: false, properties: { text: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Stack }
+extends: Self.Element
+controllers: [pkg:npm/acme@1.0.0]
+schema: { type: object, additionalProperties: false, properties: { children: { type: array, items: { $ref: "telo://Self/Node" } } } }
+---
+kind: Telo.Definition
+metadata: { name: QueryView }
+extends: Self.Element
+controllers: [pkg:npm/acme@1.0.0]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    query: { x-telo-ref: { kind: Self.Query, use: dependency } }
+    content: { type: array, items: { $ref: "telo://Self/Node" } }
+---
+kind: Telo.Definition
+metadata: { name: View }
+extends: Self.Element
+controllers: [pkg:npm/acme@1.0.0]
+schema: { type: object, additionalProperties: false, properties: { content: { $ref: "telo://Self/Node" } } }
+---
+kind: Telo.Definition
+metadata: { name: Page }
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
+schema:
+  type: object
+  additionalProperties: false
+  properties: { path: { type: string }, children: { type: array, items: { $ref: "telo://Self/Node" } } }

@@ -23,7 +23,7 @@ kind: Ui.Page
 metadata: { name: report }
 path: /report
 children:
-  - type: query
+  - kind: Ui.QueryView
     query:
       kind: Ui.Query
       model: !ref ReportAnswer
@@ -33,7 +33,7 @@ children:
         model: !ref ReportRequest
         body: { period: { from: "2026-11-01", to: "2026-11-15" } }
     content: []
-  - type: query
+  - kind: Ui.QueryView
     query:
       kind: Ui.Query
       model: !ref ReportAnswer
@@ -42,7 +42,7 @@ children:
         model: !ref ReportRequest
         body: { perod: { from: "2026-11-01", to: "2026-11-15" } }
     content: []
-  - type: query
+  - kind: Ui.QueryView
     query:
       kind: Ui.Query
       model: !ref ReportAnswer
@@ -52,14 +52,14 @@ children:
         model: !ref ReportRequest
         body: { period: { from: !cel "query.from", to: !cel "query.to" } }
     content: []
-  - type: query
+  - kind: Ui.QueryView
     query:
       kind: Ui.Query
       model: !ref ReportAnswer
       query: { from: { type: string, format: time } }
       url: /api/report
     content: []
-  - type: query
+  - kind: Ui.QueryView
     query:
       kind: Ui.Query
       model: !ref ReportAnswer
@@ -69,6 +69,6 @@ children:
         model: !ref ReportRequest
         body: { period: { from: !cel "query.from + 'T00:00'", to: "2026-11-15" } }
     content: []
-  - type: query
+  - kind: Ui.QueryView
     query: !ref ReportAnswer
     content: []

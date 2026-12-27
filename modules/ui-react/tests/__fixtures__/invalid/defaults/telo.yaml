@@ -8,7 +8,7 @@ kind: Ui.Page
 metadata: { name: home }
 path: /
 title: Home
-children: [{ type: text, text: Home }]
+children: [{ kind: Ui.Text, text: Home }]
 ---
 kind: UiReact.App
 metadata: { name: elementTypo }

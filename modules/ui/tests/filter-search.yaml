@@ -53,7 +53,7 @@ fields: [{ property: status, operator: in }]
 presets:
   - { label: Everything, values: [] }
   - { label: Back, search: back, values: [{ property: status, operator: in, value: [draft] }] }
-content: { type: text, text: Posts }
+content: { kind: Ui.Text, text: Posts }
 ---
 kind: Ui.Filters
 metadata: { name: table }
@@ -62,7 +62,7 @@ search: { pinned: true }
 policy:
   placement: { kind: Ui.AsidePlacement, show: chosen, controls: chips, compact: { kind: Ui.CollapsiblePlacement } }
 fields: [{ property: status, operator: in }]
-content: { type: text, text: Posts }
+content: { kind: Ui.Text, text: Posts }
 ---
 kind: Ui.Filters
 metadata: { name: releases }
@@ -70,18 +70,18 @@ source: !ref posts
 search: { default: release }
 policy: { placement: { kind: Ui.SearchBoxPlacement }, apply: button }
 fields: [{ property: status, operator: in }]
-content: { type: text, text: Posts }
+content: { kind: Ui.Text, text: Posts }
 ---
 kind: Ui.Filters
 metadata: { name: everything }
 source: !ref posts
-content: { type: text, text: Posts }
+content: { kind: Ui.Text, text: Posts }
 ---
 kind: Ui.Filters
 metadata: { name: listed }
 source: !ref posts
 fields: [{ property: title, operator: contains }]
-content: { type: text, text: Posts }
+content: { kind: Ui.Text, text: Posts }
 ---
 kind: Telo.Sequence
 metadata: { name: main }

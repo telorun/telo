@@ -24,6 +24,9 @@
  * on the binding (the context reader follows that `$ref`). This file is the one
  * reader of the value and its strict half.
  *
+ * On the `additionalProperties` of an `x-telo-context` it is about every root
+ * the region does not declare (`context-undeclared-roots.ts`).
+ *
  * Browser-safe: no Node built-ins.
  */
 import { CONTEXT_EVAL } from "./context-eval.js";
@@ -33,6 +36,13 @@ import { CONTEXT_REF_FROM } from "./context-ref-from.js";
 import { schemaReferenceParts } from "./schema-reference.js";
 
 export const CONTEXT_WITHHELD = "x-telo-context-withheld";
+
+/** Marks a node withheld by where the resource stands, beside its reason: by
+ *  what calls it (`call`), by a barrier on the way to it (`barrier`), by a
+ *  holder handing no such root on at the site's eval mode (`mode`), by a place
+ *  on the way binding none and handing none on (`lacking`), or by a chain of
+ *  placements ending with none (`placement`). Never written by an author. */
+export const WITHHELD_BY = "xTeloWithheldBy";
 
 type Schema = Record<string, any>;
 
@@ -45,6 +55,7 @@ const BESIDE: ReadonlySet<string> = new Set([
   CONTEXT_EVAL,
   CONTEXT_FROM_REFERRER,
   CONTEXT_PARTIAL,
+  WITHHELD_BY,
   "title",
   "description",
 ]);
@@ -75,6 +86,17 @@ export function withheldOnly(node: Schema): Schema {
 export interface WithheldNode {
   readonly location: readonly string[];
   readonly reason: string;
+  /** Set where no region declares it withheld: what the resource's place does
+   *  ({@link WITHHELD_BY}). */
+  readonly by?: "call" | "barrier" | "mode" | "placement" | "lacking";
+}
+
+/** What of its place withholds `node`, or one it wraps: nothing, for one a
+ *  region declares withheld. */
+export function withheldBy(node: unknown): WithheldNode["by"] {
+  if (!isSchema(node)) return undefined;
+  if (node[WITHHELD_BY] !== undefined) return node[WITHHELD_BY];
+  return Array.isArray(node.anyOf) ? node.anyOf.map(withheldBy).find((by) => by !== undefined) : undefined;
 }
 
 /** Every withheld node of a resolved context, outermost first; nothing beneath
@@ -90,7 +112,8 @@ export function withheldNodes(
     if (!isSchema(node)) return;
     const reason = withheldReason(node);
     if (reason !== undefined) {
-      out.push({ location, reason });
+      const by = withheldBy(node);
+      out.push({ location, reason, ...(by ? { by } : {}) });
       return;
     }
     if (!isSchema(node.properties)) return;
@@ -130,8 +153,8 @@ export function withheldMessage(node: WithheldNode, holder: string | undefined):
 }
 
 /**
- * `context` — an `x-telo-context` as written — with each binding or member
- * whose `$ref` names a withheld node read as that node, the binding's own keys
+ * `context` — an `x-telo-context` as written — with each binding or member, and
+ * its `additionalProperties`, whose `$ref` names a withheld node read as that node, the binding's own keys
  * kept over it, so the mark is in the context wherever it is read. `resolve`
  * follows a `$ref` from the document the context is written in. Copied only on
  * the way to a rewritten node; `context` itself where none is.
@@ -157,13 +180,15 @@ export function withWithheldReferencesRead(
     }
     return properties ? { ...node, properties } : node;
   };
-  if (!isSchema(context.properties)) return context;
+  const undeclared = isSchema(context.additionalProperties) ? read(context.additionalProperties) : context.additionalProperties;
+  const readContext = undeclared === context.additionalProperties ? context : { ...context, additionalProperties: undeclared };
+  if (!isSchema(context.properties)) return readContext;
   let properties: Schema | undefined;
   for (const [name, binding] of Object.entries(context.properties as Schema)) {
     const next = read(binding);
     if (next !== binding) (properties ??= { ...(context.properties as Schema) })[name] = next;
   }
-  return properties ? { ...context, properties } : context;
+  return properties ? { ...readContext, properties } : readContext;
 }
 
 /** Whether `ref` points at an entry of a document's `$defs` / `definitions` —
@@ -180,7 +205,8 @@ export type WithheldProblem =
 /**
  * Why the mark on `node` is malformed or misplaced, or undefined. `where` names
  * it as the diagnostic does; `placed` says the node is a binding, a member
- * beneath one, or a `$defs` entry a binding may name.
+ * beneath one, the `additionalProperties` of an `x-telo-context`, or a `$defs`
+ * entry one of them may name.
  */
 export function withheldProblem(node: Schema, where: string, placed: boolean): WithheldProblem | undefined {
   const value = node[CONTEXT_WITHHELD];
@@ -195,7 +221,7 @@ export function withheldProblem(node: Schema, where: string, placed: boolean): W
       code: "CONTEXT_WITHHELD_INVALID",
       message:
         `'${where}' is read only on a binding — a property of an 'x-telo-context' — or a member beneath ` +
-        `one, so here it withholds nothing.`,
+        `one, or on the 'additionalProperties' of an 'x-telo-context', so here it withholds nothing.`,
     };
   }
   if (CONTEXT_REF_FROM in node) {

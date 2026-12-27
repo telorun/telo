@@ -2,7 +2,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, type Page, type Rendered } from "./harness.js";
-import { address, buttonOf, call, listingNode, navigateTo, queryNode, reportForm, reportSchema, todos } from "./spec-nodes.js";
+import { address, buttonOf, call, listColumn, listingNode, navigateTo, queryNode, reportForm, reportSchema, todos } from "./spec-nodes.js";
 import { boundTo, equalsTo, expressionOf, rule } from "./delegated-support.js";
 
 let rendered: Rendered | undefined;
@@ -510,7 +510,7 @@ describe("a call's enabled condition", () => {
             {
               type: "list",
               rows: boundTo("data", "files"),
-              columns: [{ header: "Name", value: boundTo("row", "name"), present: { type: "string" } }],
+              columns: [listColumn("Name", { value: boundTo("row", "name"), present: { type: "string" } })],
               rowActions: [remove],
             },
           ],
@@ -539,7 +539,7 @@ describe("a call's enabled condition", () => {
             {
               type: "list",
               rows: boundTo("data", "files"),
-              columns: [{ header: "Name", value: boundTo("row", "name") }],
+              columns: [listColumn("Name", { value: boundTo("row", "name") })],
               rowActions: [remove],
             },
           ],

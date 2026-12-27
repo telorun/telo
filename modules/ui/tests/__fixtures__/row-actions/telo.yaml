@@ -65,13 +65,13 @@ rowActions:
   - mutation: !ref removeAndShow
     inputs: { count: !cel "row.count" }
     label: Remove
-    result: { type: value, value: !cel "result.receipt", text: Receipt }
+    result: { kind: Ui.Value, value: !cel "result.receipt", text: Receipt }
     enabled: { condition: !cel "row.count != null && row.count >= 1", message: Nothing to remove. }
 ---
 kind: Ui.View
 metadata: { name: listed }
 content:
-  type: query
+  kind: Ui.QueryView
   query:
     kind: Ui.Query
     model:
@@ -82,11 +82,11 @@ content:
           todos: { type: array, items: !ref Todo }
     url: { path: /api/todos }
   content:
-    - type: list
+    - kind: Ui.List
       rows: !cel "data.todos"
-      columns: [{ value: !cel "row.text" }]
+      columns: [{ content: { kind: Ui.Value, value: !cel "row.text" } }]
       rowActions:
         - mutation: !ref removeAndShow
           inputs: { count: !cel "row.count" }
           label: Remove
-          result: { type: value, value: !cel "result.receipt", text: Receipt }
+          result: { kind: Ui.Value, value: !cel "result.receipt", text: Receipt }

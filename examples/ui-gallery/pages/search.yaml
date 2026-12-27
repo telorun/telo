@@ -8,72 +8,63 @@ kind: Ui.Listing
 metadata: { name: searchPostTable }
 source: !ref postsSource
 model: !ref Post
-layout:
-  kind: Ui.TableLayout
-  columns:
-    - title
-    - authorId
-    - status
-    - publishedOn
+layout: { kind: Ui.TableLayout, columns: [title, authorId, status, publishedOn] }
 ---
 kind: Ui.Page
 metadata: { name: searchScreen }
 path: /search
 title: Search posts
 children:
-  - type: composite
-    ref: &searchBox
-      kind: Ui.Filters
-      source: !ref postsSource
-      search: {}
-      policy:
-        placement: { kind: Ui.SearchBoxPlacement, placeholder: "Search posts, or filter by author, status or date" }
-        state: { key: posts, address: true }
-      fields:
-        - { property: title, operator: contains }
-        - { property: authorId, operator: eq, values: present }
-        - { property: status, operator: in }
-        - { kind: Ui.DateRangeFilter, property: publishedOn, presets: !ref dateShortcuts }
-      presets:
-        - { label: Everything, values: [] }
-        - { label: Drafts about releases, search: release, values: [{ property: status, operator: in, value: [draft] }] }
-      content: { type: composite, ref: !ref searchPostTable }
-  - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: search.yaml, anchor: searchBox } } }
+  - &searchBox
+    kind: Ui.Filters
+    source: !ref postsSource
+    search: {}
+    policy:
+      placement: { kind: Ui.SearchBoxPlacement, placeholder: "Search posts, or filter by author, status or date" }
+      state: { key: posts, address: true }
+    fields:
+      - { property: title, operator: contains }
+      - { property: authorId, operator: eq, values: present }
+      - { property: status, operator: in }
+      - { kind: Ui.DateRangeFilter, property: publishedOn, presets: !ref dateShortcuts }
+    presets:
+      - { label: Everything, values: [] }
+      - { label: Drafts about releases, search: release, values: [{ property: status, operator: in, value: [draft] }] }
+    content: !ref searchPostTable
+  - { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: search.yaml, anchor: searchBox } }
 ---
 kind: Ui.Page
 metadata: { name: searchBesideScreen }
 path: /search-beside
 title: Posts beside their filters
 children:
-  - type: composite
-    ref: &searchBeside
-      kind: Ui.Filters
-      source: !ref postsSource
-      search: { pinned: true }
-      policy:
-        # The folded bar on a narrow screen keeps `show` and `controls` from here.
-        placement: { kind: Ui.AsidePlacement, show: chosen, controls: chips, compact: { kind: Ui.CollapsiblePlacement } }
-        state: { key: posts, address: true }
-      fields:
-        - { property: title, operator: contains }
-        - { property: authorId, operator: eq, values: present }
-        - { property: status, operator: in }
-        - { kind: Ui.DateRangeFilter, property: publishedOn, presets: !ref dateShortcuts }
-      content: { type: composite, ref: !ref searchPostTable }
-  - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: search.yaml, anchor: searchBeside } } }
+  - &searchBeside
+    kind: Ui.Filters
+    source: !ref postsSource
+    search: { pinned: true }
+    policy:
+      # The folded bar on a narrow screen keeps `show` and `controls` from here.
+      placement: { kind: Ui.AsidePlacement, show: chosen, controls: chips, compact: { kind: Ui.CollapsiblePlacement } }
+      state: { key: posts, address: true }
+    fields:
+      - { property: title, operator: contains }
+      - { property: authorId, operator: eq, values: present }
+      - { property: status, operator: in }
+      - { kind: Ui.DateRangeFilter, property: publishedOn, presets: !ref dateShortcuts }
+    content: !ref searchPostTable
+  - { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: search.yaml, anchor: searchBeside } }
 ---
 kind: Ui.Page
 metadata: { name: searchReleasesScreen }
 path: /search-releases
 title: Release posts
 children:
-  - type: composite
-    ref: &searchDefault
-      kind: Ui.Filters
-      source: !ref postsSource
-      # Opens searching for "release"; changes wait for the Apply button.
-      search: { default: release }
-      policy: { placement: { kind: Ui.SearchBoxPlacement }, apply: button }
-      fields: [{ property: status, operator: in }]
-      content: { type: composite, ref: !ref searchPostTable }
-  - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: search.yaml, anchor: searchDefault } } }
+  - &searchDefault
+    kind: Ui.Filters
+    source: !ref postsSource
+    # Opens searching for "release"; changes wait for the Apply button.
+    search: { default: release }
+    policy: { placement: { kind: Ui.SearchBoxPlacement }, apply: button }
+    fields: [{ property: status, operator: in }]
+    content: !ref searchPostTable
+  - { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: search.yaml, anchor: searchDefault } }

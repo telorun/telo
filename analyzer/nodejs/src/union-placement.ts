@@ -169,6 +169,7 @@ function unionViews(world: Omit<UnionWorld, "placement">): ViewPlacing {
         ...(reportedAs ? { reportedAs } : {}),
         body: view.body,
         dispatches: view.dispatches,
+        ...(view.invoked ? { invoked: true as const } : {}),
       };
     },
   };

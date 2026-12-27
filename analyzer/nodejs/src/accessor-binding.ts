@@ -30,11 +30,12 @@ import {
 } from "@telorun/templating";
 import { accessChains } from "./cel-access-chains.js";
 import { buildCelEnvironment } from "./cel-environment.js";
+import { admitsRoot, type RootsInScope } from "./context-undeclared-roots.js";
 import { setOwnProperty } from "./own-property.js";
 import type { DiagnosticFix } from "./types.js";
 import {
-  accessorBindingNamesAt,
   accessorFieldAt,
+  accessorRootsAt,
   accessorSiteAt,
   type AccessorSite,
   type CelEvalSites,
@@ -65,8 +66,8 @@ export interface AccessorField {
   /** The segments reaching `path` from the resource root. */
   keys: (string | number)[];
   value: unknown;
-  /** The names a chain written here may start at, read at `path`. */
-  bindings: readonly string[];
+  /** The roots a chain written here may start at, read at `path`. */
+  roots: RootsInScope;
 }
 
 /** A tag as either half holds one: the analyzer's sentinel, or the compiled
@@ -91,10 +92,10 @@ function isLiteralTag(value: unknown, tag: { engine: string; source: string }): 
   return !isCompiledValue(compiled) && !isTaggedSentinel(compiled);
 }
 
-function describeBindings(bindings: readonly string[]): string {
-  return bindings.length > 0
-    ? bindings.map((name) => `'${name}'`).join(", ")
-    : "none — no x-telo-context binding here exists at an accessor";
+function describeRoots(roots: RootsInScope): string {
+  const named = roots.names.map((name) => `'${name}'`);
+  if (roots.inherits) named.push("any root bound where the resource is placed");
+  return named.length > 0 ? named.join(", ") : "none — no x-telo-context binding here exists at an accessor";
 }
 
 function isPlainObject(node: unknown): node is Record<string, unknown> {
@@ -114,7 +115,7 @@ export function accessorFields(
     if (path !== "") {
       const site = accessorFieldAt(sites, path);
       if (site) {
-        if (node !== undefined) out.push({ site, path, keys, value: node, bindings: accessorBindingNamesAt(sites, path) });
+        if (node !== undefined) out.push({ site, path, keys, value: node, roots: accessorRootsAt(sites, path) });
         return;
       }
     }
@@ -162,14 +163,14 @@ export function accessorProblems(
   field: AccessorField,
   resolvedEarlier: (tag: AccessorTag) => boolean = () => false,
 ): AccessorProblem[] {
-  const { path, value, bindings } = field;
+  const { path, value, roots } = field;
   const isLiteral = (node: unknown, tag: AccessorTag) =>
     isLiteralTag(node, tag) || resolvedEarlier(tag);
   const tag = tagOf(value);
   if (tag && !isLiteral(value, tag)) {
     const chain = tag.engine === PATH_ENGINE ? pathChainOfSource(tag.source) : undefined;
     if (!chain) {
-      const fix = tag.engine === PATH_ENGINE ? undefined : pathFix(tag, bindings);
+      const fix = tag.engine === PATH_ENGINE ? undefined : pathFix(tag, roots);
       return [
         {
           path,
@@ -177,20 +178,20 @@ export function accessorProblems(
             `'${path}: !${tag.engine} "${tag.source}"' is not a plain chain. An accessor field ` +
             `names a value for its consumer to resolve and is never evaluated, so it holds a ` +
             `'!path' — a name and the members read from it, rooted at one of the field's ` +
-            `bindings (${describeBindings(bindings)}) — or a literal value. A call, an operator or ` +
+            `bindings (${describeRoots(roots)}) — or a literal value. A call, an operator or ` +
             `interpolation has nothing to run it.${fix ? ` Write '!path "${fix.replacement}"'.` : ""}`,
           ...(fix ? { fix } : {}),
         },
       ];
     }
-    if (bindings.includes(chain.root)) return [];
+    if (admitsRoot(roots, chain.root, "accessor")) return [];
     return [
       {
         path,
         unboundRoot: chain.root,
         message:
           `'${path}: !path "${tag.source}"' is not a plain chain the field can name: it starts ` +
-          `at '${chain.root}', which the field's context does not declare at an accessor (${describeBindings(bindings)}). ` +
+          `at '${chain.root}', which the field's context does not declare at an accessor (${describeRoots(roots)}). ` +
           `An accessor field is never evaluated, so a chain there starts at one of its own bindings.`,
       },
     ];
@@ -239,12 +240,12 @@ export function readsOnlySelf(tag: AccessorTag): boolean {
 }
 
 /** The expression `tag` is written with as a `!path`, where it holds exactly one
- *  and that one is a plain chain rooted at one of `bindings`. */
-function pathFix(tag: AccessorTag, bindings: readonly string[]): DiagnosticFix | undefined {
+ *  and that one is a plain chain starting at one of `roots`. */
+function pathFix(tag: AccessorTag, roots: RootsInScope): DiagnosticFix | undefined {
   const expressions = celExpressionsOf(tag.engine, tag.source);
   const source = expressions.length === 1 ? expressions[0]!.trim() : undefined;
   const chain = source === undefined ? undefined : pathChainOfSource(source);
-  if (source === undefined || !chain || !bindings.includes(chain.root)) return undefined;
+  if (source === undefined || !chain || !admitsRoot(roots, chain.root, "accessor")) return undefined;
   // Text beside a hole is more than the value the hole names.
   const alone = tag.source.trim();
   if (alone !== source && !(alone.startsWith("${{") && alone.slice(3).trimStart().startsWith(source) && alone.endsWith("}}"))) {

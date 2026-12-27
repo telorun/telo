@@ -135,7 +135,7 @@ edit:
   to: { kind: Ui.Navigate, href: { path: "/todos/{id}", pathParams: { id: !cel "row.id" } } }
   label: Change
 delete: true
-empty: { type: text, text: Nothing to do }
+empty: { kind: Ui.Text, text: Nothing to do }
 layout:
   kind: Ui.TableLayout
   columns:

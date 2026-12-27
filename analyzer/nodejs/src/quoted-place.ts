@@ -148,8 +148,27 @@ function pathOf(d: AnalysisDiagnostic): string | undefined {
 }
 
 /**
- * `d` labelled by the declaration it is now reported at: the `<kind>/<name>: `
- * its message opens with, and its first quote opens with, names `to` instead of
+ * `text`, where it opens with the label `<kind>/<name>` of `from` — its kind as
+ * written, then its canonical name where they differ — followed by what is said
+ * of it (`: `) or of a place of it (` at '`), opening with `label` instead.
+ */
+export function labelledAs(text: string, from: { readonly kind: string; readonly name: string }, label: string): string {
+  if (!text.startsWith(from.kind)) return text;
+  let at = from.kind.length;
+  if (text.startsWith(" (", at)) {
+    const close = text.indexOf(")", at);
+    if (close < 0) return text;
+    at = close + 1;
+  }
+  const end = at + 1 + from.name.length;
+  if (!text.startsWith(`/${from.name}`, at) || !(text.startsWith(": ", end) || text.startsWith(" at '", end))) return text;
+  return `${label}${text.slice(end)}`;
+}
+
+/**
+ * `d` labelled by the declaration it is now reported at: the label its
+ * message opens with, and its first quote opens with ({@link labelledAs}), names
+ * `to` instead of
  * the declaration the passes judged — an extraction's generated name never
  * reaches a message.
  */
@@ -162,23 +181,7 @@ export function relabelled(
 ): AnalysisDiagnostic {
   if (from.kind === undefined || from.name === undefined || to.kind === undefined || to.name === undefined) return d;
   if (from.kind === to.kind && from.name === to.name) return d;
-  const now = `${toKindLabel}/${to.name}: `;
-  // A label names its kind as written, then its canonical name where they differ.
-  const labelEnd = (text: string): number | undefined => {
-    if (!text.startsWith(from.kind!)) return undefined;
-    let at = from.kind!.length;
-    if (text.startsWith(" (", at)) {
-      const close = text.indexOf(")", at);
-      if (close < 0) return undefined;
-      at = close + 1;
-    }
-    const rest = `/${from.name}: `;
-    return text.startsWith(rest, at) ? at + rest.length : undefined;
-  };
-  const swap = (text: string) => {
-    const end = labelEnd(text);
-    return end === undefined ? text : `${now}${text.slice(end)}`;
-  };
+  const swap = (text: string) => labelledAs(text, { kind: from.kind!, name: from.name! }, `${toKindLabel}/${to.name}`);
   const quotes = quotedPlacesOf(d);
   return {
     ...d,

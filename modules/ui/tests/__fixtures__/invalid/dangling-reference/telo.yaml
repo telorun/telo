@@ -24,10 +24,12 @@ onSubmit:
   inputs: {}
   label: Generate
   result:
-    type: list
+    kind: Ui.List
     rows: !cel "result.files"
     columns:
-      - value: !cel "row.url"
+      - content:
+          kind: Ui.Value
+          value: !cel "row.url"
 ---
 kind: Probe.Read
 metadata: { name: read }

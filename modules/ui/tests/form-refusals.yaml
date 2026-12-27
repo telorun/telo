@@ -54,7 +54,7 @@ expect:
     - { code: REFERENCE_KIND_MISMATCH, message: "Ui.Query/wrongKind: reference at 'form' → 'Telo.JsonSchema'" }
     - { code: REFERENCE_KIND_MISMATCH, message: "Ui.Listing/listingWrongKind: reference at 'form' → 'Telo.JsonSchema'" }
     - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.Listing/listingFormless: !cel: 'form' is not available here: the listing names no form in `form`." }
-    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.View/nestedFormless: !cel: 'form' is not available here: the query names no form in `form`." }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Ui.View/nestedFormless: !cel: 'form' is not available here — the inline Ui.QueryView withholds it: the query names no form in `form`." }
 ---
 kind: Assert.Manifest
 metadata: { name: submitFieldUnknownAtRuntime }

@@ -33,7 +33,7 @@ compact: { kind: Ui.CardLayout }
   across the whole record — a list item, a card, a board card, a calendar or
   timeline event, a tree item — except `Ui.TableLayout`, which draws it across
   [the row's first cell](#uitablelayout).
-- A **gallery** is `Ui.CardLayout` with an `image` node in its `content`; a
+- A **gallery** is `Ui.CardLayout` with a `Ui.Image` in its `content`; a
   **feed** is `Ui.ListLayout`; **master/detail** is any layout with an `edit`
   press opening its page in a [`Ui.Panel`](surfaces.md), the record opening beside the list.
 - **A map and a chart are not built-ins.** A map needs a geographic value type
@@ -70,8 +70,8 @@ it, and a layout's own `inputType` types them.
 
 - **`content`** — one [node](nodes.md) tree drawn per record, over `row`,
   `query` and `params`; the same key on every layout drawing records with it. Omitted, a
-  stack of the record's values, one `value` node per model property but the
-  collection's key, in declaration order. A `value` node over `row.<property>`
+  stack of the record's values, one value per model property but the
+  collection's key, in declaration order. A `Ui.Value` over `row.<property>`
   where the source presents that property's relation shows the related
   record's label.
 - **`groups`** — a `Ui.Grouping`, `{ property, values }`: one read per value of
@@ -114,7 +114,7 @@ layout:
     inputs:
       id: !cel "row.id"
       status: !cel "to.status"
-    failure: { type: text, text: Not moved. }
+    failure: { kind: Ui.Text, text: Not moved. }
 ```
 
 - It is never a replace through the edit page's form, which would lose one of two
@@ -152,7 +152,7 @@ An entry is a `Ui.InlineEdit`:
 ```yaml
 layout:
   kind: Ui.CardLayout
-  content: { type: value, value: !cel "row.title" }
+  content: { kind: Ui.Value, value: !cel "row.title" }
   fields:
     - blocked
     - { kind: Ui.PickerField, property: assigneeEmail, options: !ref teamOptions }
@@ -303,7 +303,7 @@ A record is one line: its content takes the room and the record's actions (butto
 ## `Ui.CardLayout`
 
 Records as a grid of cards, each drawn with `content`. A gallery is a card
-layout whose content holds an `image` node.
+layout whose content holds a `Ui.Image`.
 
 | Field | | |
 | --- | --- | --- |
@@ -367,7 +367,7 @@ expanded. A level always loads more, whatever the listing's `paging` says.
 layout:
   kind: Ui.TreeLayout
   parent: managerId          # employees.managerId → employees
-  content: { type: value, value: !cel "row.name" }
+  content: { kind: Ui.Value, value: !cel "row.name" }
 ```
 
 ## `Ui.ComponentLayout`

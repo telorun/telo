@@ -16,7 +16,7 @@ expect:
   errors:
     - { code: RESOURCE_RULE_VIOLATED, message: "body entry `ruleForms['metrics']`, field `fields[2].fields[0]`" }
     - { code: RESOURCE_RULE_VIOLATED, message: "body entry `ruleCreateForms['metrics']`, field `fields[2].fields[0]`" }
-  runFails: "[RESOURCE_RULE_VIOLATED] AlertRulesUi.Admin/rules: `AlertRulesUi.Admin` body entry `ruleForms['metrics']`, field `fields[2].fields[0]`: Ui.ObjectField/rules_ruleForms__metrics___fields_2 at 'fields[2].fields[0]': lists a property no control can enter."
+  runFails: "[RESOURCE_RULE_VIOLATED] AlertRulesUi.Admin/rules: `AlertRulesUi.Admin` body entry `ruleForms['metrics']`, field `fields[2].fields[0]`: the Ui.Form entry 'ruleForms['metrics']' at 'fields[2].fields[0]': lists a property no control can enter."
 ---
 kind: Assert.Manifest
 metadata: { name: sourceUnknown }

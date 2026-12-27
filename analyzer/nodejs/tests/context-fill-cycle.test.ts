@@ -75,6 +75,22 @@ schema:
         properties:
           values: { x-telo-context-from-referrer: values, x-telo-context-eval: delegated }
       additionalProperties: { x-telo-eval: { mode: delegated, environment: Self.Painter } }
+---
+kind: Telo.Definition
+metadata:
+  name: Guarded
+extends: Self.Options
+controllers:
+  - pkg:telo/local/js?path=./x.mjs#X
+schema:
+  type: object
+  x-telo-context:
+    type: object
+    additionalProperties:
+      x-telo-context-from-referrer: "*"
+      x-telo-context-withheld: read where it is placed.
+  properties:
+    when: { x-telo-eval: { mode: delegated, environment: Self.Painter } }
 `;
 
 const source = (files: Record<string, string>): ManifestSource => ({
@@ -149,6 +165,25 @@ fields:
     ).toEqual([
       ["CONTEXT_FILL_CYCLE", "fields[0].shown.at"],
       ["CONTEXT_FILL_CYCLE", "fields[1].options.filters.sheet"],
+    ]);
+  });
+
+  it("follows a binding an inheriting kind reads without naming it", async () => {
+    expect(
+      await cycles(`kind: App.Form
+metadata: { name: f }
+model: !ref M
+fields:
+  - kind: App.Field
+    property: sheet
+    shown: { at: !cel "values.title" }
+  - kind: App.Field
+    property: title
+    options: { kind: App.Guarded, when: !cel "values.sheet" }
+`),
+    ).toEqual([
+      ["CONTEXT_FILL_CYCLE", "fields[0].shown.at"],
+      ["CONTEXT_FILL_CYCLE", "fields[1].options.when"],
     ]);
   });
 

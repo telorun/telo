@@ -62,7 +62,7 @@ kind: Ui.Page
 metadata: { name: projectPage }
 path: /projects/{id}
 title: Project
-children: [{ type: text, text: Project }]
+children: [{ kind: Ui.Text, text: Project }]
 ---
 kind: Ui.Listing
 metadata: { name: projects }
@@ -117,7 +117,7 @@ model: !ref Project
 kind: Ui.View
 metadata: { name: archiveButton }
 content:
-  type: button
+  kind: Ui.Button
   action:
     mutation: !ref archiveProject
     inputs: { id: !cel "params.id" }

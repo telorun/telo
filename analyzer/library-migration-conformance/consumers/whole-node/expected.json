@@ -1,0 +1,103 @@
+{
+  "diagnostics": [
+    {
+      "code": "BADGE_MARK_RENAMED",
+      "severity": 2,
+      "file": "whole-node/telo.yaml",
+      "path": "children[2]",
+      "message": "A mark's label is its text."
+    },
+    {
+      "code": "FRAME_LABEL_RENAMED",
+      "severity": 3,
+      "file": "whole-node/telo.yaml",
+      "path": "children[1]",
+      "message": "A label's caption is its text."
+    },
+    {
+      "code": "FRAME_LABEL_RENAMED",
+      "severity": 3,
+      "file": "whole-node/telo.yaml",
+      "path": "children[3]",
+      "message": "A label's caption is its text."
+    },
+    {
+      "code": "FRAME_WRAPPER_DROPPED",
+      "severity": 2,
+      "file": "whole-node/telo.yaml",
+      "path": "body",
+      "message": "A wrapper around an element is the element."
+    },
+    {
+      "code": "FRAME_WRAPPER_DROPPED",
+      "severity": 2,
+      "file": "whole-node/telo.yaml",
+      "path": "children[0]",
+      "message": "A wrapper around an element is the element."
+    },
+    {
+      "code": "FRAME_WRAPPER_DROPPED",
+      "severity": 2,
+      "file": "whole-node/telo.yaml",
+      "path": "children[1]",
+      "message": "A wrapper around an element is the element."
+    },
+    {
+      "code": "FRAME_WRAPPER_DROPPED",
+      "severity": 2,
+      "file": "whole-node/telo.yaml",
+      "path": "children[2]",
+      "message": "A wrapper around an element is the element."
+    },
+    {
+      "code": "FRAME_WRAPPER_DROPPED",
+      "severity": 2,
+      "file": "whole-node/telo.yaml",
+      "path": "children[3]",
+      "message": "A wrapper around an element is the element."
+    },
+    {
+      "code": "MIGRATION_FAILED",
+      "severity": 1,
+      "file": "whole-node/telo.yaml",
+      "path": "children[0]",
+      "message": "The migration FRAME_WRAPPER_DROPPED of Frame could not be applied: /extra is neither removed nor moved, so replacing the node by /ref would drop it; add it to `remove:` of migrations.FRAME_WRAPPER_DROPPED.rules[0]."
+    }
+  ],
+  "migrated": {
+    "whole-node/telo.yaml": {
+      "2": {
+        "kind": "F.Page",
+        "metadata": {
+          "name": "home"
+        },
+        "path": "/",
+        "body": "!ref title",
+        "children": [
+          "!ref title",
+          {
+            "kind": "F.Label",
+            "text": "Block"
+          },
+          {
+            "kind": "B.Mark",
+            "text": "Flow"
+          },
+          {
+            "__expand": "if",
+            "if": "!cel variables.pick",
+            "then": {
+              "kind": "F.Label",
+              "text": "Chosen"
+            },
+            "else": "!ref title"
+          },
+          {
+            "kind": "F.Label",
+            "text": "Plain"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,46 @@
+# Composites whose own variable decides what their stack and their slots hold,
+# and where each draws the value it is given.
+kind: Telo.Library
+metadata:
+  name: Welcomes
+  version: 1.0.0
+  description: Test fixture, a welcome and a frame around it that an application shows with a banner or without one.
+lang: en
+variables: { banner: { type: boolean, default: true } }
+imports: { Ui: ../../../ }
+exports: { kinds: [Welcome, Framed] }
+---
+kind: Telo.Definition
+metadata: { name: Welcome, description: Greets by a value of the data in scope. }
+extends: Ui.Composite
+schema:
+  type: object
+  additionalProperties: false
+  required: [person]
+  properties: { person: { type: string, x-telo-eval: { mode: delegated, environment: Ui.Renderer } } }
+resources:
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      kind: Ui.Stack
+      children:
+        - !if { if: !cel "variables.banner", then: { kind: Ui.Value, value: !cel "self.person" } }
+        - { kind: Ui.Text, text: Welcome }
+        - !if { if: !cel "variables.banner", then: !ref notice, else: { kind: Ui.Value, value: !cel "self.person" } }
+  - { kind: Ui.Text, metadata: { name: notice }, text: Banner }
+invoke: !ref view
+---
+kind: Telo.Definition
+metadata: { name: Framed, description: Draws an element beside a banner or beneath one. }
+extends: Ui.Composite
+schema: { type: object, additionalProperties: false, required: [child], properties: { child: { $ref: "telo://Ui/Node" } } }
+resources:
+  - kind: Ui.View
+    metadata: { name: view }
+    content:
+      kind: Ui.Stack
+      children:
+        - kind: Ui.Stack
+          children: [!if { if: !cel "variables.banner", then: { kind: Ui.Text, text: Banner }, else: !cel "self.child" }]
+        - !cel "self.child"
+invoke: !ref view

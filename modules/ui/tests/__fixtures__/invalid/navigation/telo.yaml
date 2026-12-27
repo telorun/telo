@@ -1,6 +1,6 @@
-# A compact placement handed a compact of its own, a tab bar showing more tabs
-# than fit, a placement that is not compact named where a compact one goes, and
-# a navigation bar and a navigation column with no navigation.
+# A compact placement handed a compact of its own, a tab bar showing more tabs than fit, a placement
+# that is not compact named where a compact one goes, a navigation bar and a navigation column with no
+# navigation, entries reading a root nothing binds, and one nothing places reading `request` unguarded.
 kind: Telo.Application
 metadata: { name: UiInvalidNavigationApp, version: 1.0.0 }
 imports: { Ui: ../../../../ }
@@ -27,3 +27,29 @@ title: Acme
 ---
 kind: Ui.NavigationColumn
 metadata: { name: columnWithoutNavigation }
+---
+kind: Ui.Page
+metadata: { name: home }
+path: /
+title: Home
+children: []
+---
+kind: Ui.Navbar
+metadata: { name: misspelledRoot }
+navigation:
+  items:
+    - kind: Ui.NavigationGroup
+      text: More
+      items: [{ kind: Ui.NavigationPage, page: !ref home, when: !cel "reqest != null" }]
+---
+kind: Ui.NavigationLink
+metadata: { name: unplaced }
+text: Docs
+to: { kind: Ui.Navigate, href: /docs }
+when: !cel "params.section == 'docs'"
+---
+kind: Ui.NavigationLink
+metadata: { name: unguardedRequest }
+text: Docs
+to: { kind: Ui.Navigate, href: /docs }
+when: !cel "'x-role' in request.headers"

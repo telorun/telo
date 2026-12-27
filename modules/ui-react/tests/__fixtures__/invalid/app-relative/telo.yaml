@@ -27,4 +27,4 @@ router:
       path: /
       title: Home
       children:
-        - { type: link, text: Elsewhere, to: { kind: Ui.Navigate, href: //evil.example/x } }
+        - { kind: Ui.Link, text: Elsewhere, to: { kind: Ui.Navigate, href: //evil.example/x } }

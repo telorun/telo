@@ -132,7 +132,7 @@ rowActions:
 kind: Ui.View
 metadata: { name: listRowActions }
 content:
-  type: query
+  kind: Ui.QueryView
   query:
     kind: Ui.Query
     model:
@@ -143,9 +143,9 @@ content:
           todos: { type: array, items: !ref Todo }
     url: { path: /api/todos }
   content:
-    - type: list
+    - kind: Ui.List
       rows: !cel "data.todos"
-      columns: [{ value: !cel "row.name" }]
+      columns: [{ content: { kind: Ui.Value, value: !cel "row.name" } }]
       rowActions:
         - mutation: !ref archive
           inputs: { id: !cel "row.id", status: !cel "values.folder" }
@@ -322,12 +322,12 @@ rowActions:
   - mutation: !ref unanswered
     inputs: { id: !cel "row.id" }
     label: Check
-    result: { type: value, value: !cel "result.receipt" }
+    result: { kind: Ui.Value, value: !cel "result.receipt" }
 ---
 kind: Ui.View
 metadata: { name: flatButton }
 content:
-  type: button
+  kind: Ui.Button
   mutation: !ref unanswered
   inputs: { id: !cel "query.id" }
   label: Check
@@ -335,11 +335,11 @@ content:
 kind: Ui.View
 metadata: { name: queryFailureInput }
 content:
-  type: query
+  kind: Ui.QueryView
   query: { kind: Ui.Query, model: !ref Todo, url: /api/todo }
   content: []
   failure:
-    - { type: value, value: !cel "input.id" }
+    - { kind: Ui.Value, value: !cel "input.id" }
 ---
 kind: Ui.Listing
 metadata: { name: resultReadsRequest }
@@ -349,4 +349,4 @@ rowActions:
   - mutation: !ref unanswered
     inputs: { id: !cel "row.id" }
     label: Check
-    result: { type: value, value: !cel "row.id", when: !cel "request.ip == 'x'" }
+    result: { kind: Ui.Value, value: !cel "row.id", when: !cel "request.ip == 'x'" }

@@ -1,12 +1,12 @@
-import { canonicalTypeSchemaId, RuntimeError, type ResourceContext } from "@telorun/sdk";
+import { RuntimeError, type ResourceContext } from "@telorun/sdk";
 import { effectsAt, type EffectSpec, type MutationPressSpec, type ToastSpec } from "./effect.js";
 import { mergeAssets, type AssetFile, type SpecNode } from "./composite.js";
-import { filledNode } from "./fill-marking.js";
+import type { RootSchemas } from "./element.js";
 import { isMutation, type MutationSpec } from "./mutation-controller.js";
-import { modelShape, type JsonSchema } from "./model-schema.js";
-import { nodeLists, resolveNode, type AuthoredNode } from "./node-resolution.js";
+import type { JsonSchema } from "./model-schema.js";
+import { resolveElements } from "./prepared-elements.js";
 import { isPrompt, type PromptSpec } from "./prompt-controller.js";
-import { DEFAULT_FAILURE, NOTHING } from "./request-failure.js";
+import { failureNode, NOTHING, REQUEST_ERROR } from "./request-failure.js";
 import { enablementRules, type EnablementConfig } from "./enablement.js";
 import { mintedChain, rootsRead, type Binding } from "./row-binding.js";
 
@@ -20,8 +20,8 @@ export interface MutationCallConfig {
   enabled?: EnablementConfig | null;
   onSuccess?: unknown[] | null;
   onFailure?: unknown[] | null;
-  result?: AuthoredNode | null;
-  failure?: AuthoredNode | null;
+  result?: unknown;
+  failure?: unknown;
 }
 
 /** Which closed shape a holder writes: a call has a label and a result, a move neither. */
@@ -37,57 +37,29 @@ export interface AnsweredCall {
   failure: SpecNode;
 }
 
-interface ProvidedAnswer {
-  node: AnsweredCall;
+/** Where a call is written. */
+export interface CallPlace {
+  /** The resource writing it, as what is refused names it. */
+  owner: string;
+  /** The member holding it (`rowActions[0]`), as what is refused names it. */
+  where: string;
+  /** That member's JSON Pointer in the owner's own declaration. */
+  at: string;
+  /** The roots its trees read beside its own. */
+  roots: RootSchemas;
+}
+
+/** A call as its holder delivers it. */
+export interface PreparedCall {
+  /** The members beside its answer, a text among them computed as the holder's own fields are. */
+  written: Record<string, unknown>;
+  /** What was provided once, whatever the request. */
+  answer: AnsweredCall;
   assets: AssetFile[];
 }
 
-/** A call as a renderer receives it, its mutation, prompt, effects and trees
- *  still to be provided by whoever places it. */
-export interface PendingMutationCall {
-  call: { provide(): Promise<ProvidedAnswer> };
-  inputs: Record<string, Binding>;
-  label?: unknown;
-  confirm?: unknown;
-  enabled?: EnablementConfig;
-}
-
-/** The members of a call that stay beside its provided answer. */
-const KEPT_MEMBERS = ["inputs", "label", "confirm", "enabled"] as const;
-
-type NodeLike = { type: string; [key: string]: unknown };
-
-/** A `markdown` node's annotations, where it has them. */
-const annotationsOf = (node: NodeLike): Record<string, unknown> | undefined =>
-  node.type === "markdown" && node.annotations !== null && typeof node.annotations === "object"
-    ? (node.annotations as Record<string, unknown>)
-    : undefined;
-
-/** The calls a node holds, in order: a `list` node's `rowActions`, a `button`
- *  node's `action`, a `markdown` node's `annotations.action`. */
-export function mutationCallsOf(node: NodeLike): Record<string, unknown>[] {
-  if (node.type === "list") return Array.isArray(node.rowActions) ? (node.rowActions as Record<string, unknown>[]) : [];
-  const annotations = annotationsOf(node);
-  if (annotations) return annotations.action == null ? [] : [annotations.action as Record<string, unknown>];
-  if (node.type === "button") return node.action == null ? [] : [node.action as Record<string, unknown>];
-  return [];
-}
-
-/** Where in a node each of its calls is written, for what is refused. */
-export function mutationCallPlaces(node: NodeLike): string[] {
-  if (node.type === "button") return ["action"];
-  if (node.type === "markdown") return ["annotations.action"];
-  return mutationCallsOf(node).map((_, index) => `rowActions[${index}]`);
-}
-
-/** `node` with its calls replaced by `entries`, in the order {@link mutationCallsOf} reads them. */
-export function withMutationCalls<T extends NodeLike>(node: T, entries: Record<string, unknown>[]): T {
-  if (node.type === "list") return { ...node, rowActions: entries };
-  const annotations = annotationsOf(node);
-  if (annotations) return { ...node, annotations: { ...annotations, action: entries[0] } };
-  if (node.type === "button") return { ...node, action: entries[0] };
-  return node;
-}
+/** A call as a renderer receives it. */
+export const deliveredCall = (written: Record<string, unknown>, answer: AnsweredCall): Record<string, unknown> => ({ ...written, ...answer });
 
 /** Why the inputs cannot make a record of the mutation's input model: a key a
  *  closed model does not declare, a required input left unbound, a fixed value
@@ -124,84 +96,73 @@ function callInputProblems(schema: JsonSchema, inputs: Record<string, Binding>, 
   return problems;
 }
 
-/** `node` with the `when` of every node, tab and menu item it holds evaluated:
- *  a call's trees are resolved once, so each decides delivery here, reading
- *  what exists at creation. */
-function withWhensEvaluated<T extends { [key: string]: unknown }>(node: T, ctx: ResourceContext): T {
-  const out: Record<string, unknown> = { ...node };
-  if (node.when !== undefined) out.when = ctx.expandValue(node.when, { request: null });
-  const each = (items: unknown) => (items as T[]).map((item) => withWhensEvaluated(item, ctx));
-  for (const list of nodeLists(node as unknown as { type: string })) if (Array.isArray(node[list])) out[list] = each(node[list]);
-  for (const member of ["tabs", "items"]) if (Array.isArray(node[member])) out[member] = each(node[member]);
-  return out as T;
+const NO_ANSWER: JsonSchema = { type: "object", properties: {}, additionalProperties: false };
+
+/** The trees drawn of a write's answer: the ones written, a failure's default else, each once. */
+async function answerTrees(
+  entry: { result?: unknown; failure?: unknown },
+  { owner, where, at, roots }: CallPlace,
+  spec: MutationSpec,
+  ctx: ResourceContext,
+): Promise<{ result?: SpecNode; failure: SpecNode; assets: AssetFile[] }> {
+  const over = { ...roots, input: spec.schema };
+  const drawn = async (value: unknown, member: "result" | "failure", bound: RootSchemas) => {
+    const { nodes, assets } = await resolveElements(value, { at: `${at}/${member}`, roots: bound, where: `${owner} ${where}.${member}` }, ctx);
+    return { node: nodes[0] ?? NOTHING, assets };
+  };
+  const result = entry.result == null ? undefined : await drawn(entry.result, "result", { ...over, result: spec.answer ?? NO_ANSWER });
+  const failing = { ...over, error: REQUEST_ERROR };
+  const failure = entry.failure == null ? { node: failureNode(failing, { ctx, owner }), assets: [] } : await drawn(entry.failure, "failure", failing);
+  return { ...(result ? { result: result.node } : {}), failure: failure.node, assets: mergeAssets(result?.assets ?? [], failure.assets) };
 }
 
 /**
  * A call held to its mutation: the inputs make a record of its input model, and
- * its prompt, effects and trees are resolved. `owner` names the resource or node
- * writing it, `where` the entry within it.
+ * its prompt, effects and trees are resolved.
  */
-export function pendingMutationCall(
-  entry: MutationCallConfig,
-  ctx: ResourceContext,
-  owner: string,
-  where: string | undefined,
-  shape: CallShape,
-): PendingMutationCall {
-  const at = (member: string) => (where === undefined ? member : `${where}.${member}`);
-  const mutation = ctx.resolveRef(entry.mutation, isMutation, () => `'${at("mutation")}' of ${owner}`, "Ui.Mutation");
+export async function preparedCall(entry: MutationCallConfig, place: CallPlace, shape: CallShape, ctx: ResourceContext): Promise<PreparedCall> {
+  const { owner, where } = place;
+  const mutation = ctx.resolveRef(entry.mutation, isMutation, () => `'${where}.mutation' of ${owner}`, "Ui.Mutation");
   const spec = mutation.spec();
-  const prompt = entry.prompt == null ? null : ctx.resolveRef(entry.prompt, isPrompt, () => `'${at("prompt")}' of ${owner}`, "Ui.Prompt");
+  const prompt = entry.prompt == null ? null : ctx.resolveRef(entry.prompt, isPrompt, () => `'${where}.prompt' of ${owner}`, "Ui.Prompt");
   const problems = callInputProblems(spec.schema, entry.inputs, prompt !== null, ctx);
   if (problems.length > 0) {
     throw new RuntimeError(
       "ERR_UI_MUTATION_CALL_INPUTS_INVALID",
-      `${owner}: '${at("inputs")}' cannot make a record of the mutation's input model: ${problems.join("; ")}.`,
+      `${owner}: '${where}.inputs' cannot make a record of the mutation's input model: ${problems.join("; ")}.`,
     );
   }
-  const reader = { ctx, owner };
-  const call = {
-    async provide(): Promise<ProvidedAnswer> {
-      const input = modelShape(spec.schema, reader, "inputModel");
-      const result = modelShape(
-        spec.answer ?? { type: "object", properties: {}, additionalProperties: false },
-        reader,
-        "outputModel",
-      );
-      const error = modelShape({ $ref: canonicalTypeSchemaId("Ui", "RequestError") }, reader, "failure");
-      const drawn =
-        shape === "move" || entry.result == null
-          ? undefined
-          : ((await resolveNode(withWhensEvaluated(entry.result, ctx), ctx, `${owner} ${at("result")}`, { result, input })) ?? {
-              node: NOTHING,
-              assets: [],
-            });
-      const failure = (await resolveNode(
-        withWhensEvaluated(entry.failure ?? DEFAULT_FAILURE, ctx),
-        ctx,
-        `${owner} ${at("failure")}`,
-        { error, input },
-      )) ?? { node: NOTHING, assets: [] };
-      const onSuccess = await effectsAt(entry.onSuccess, "success", ctx, owner, at("onSuccess"));
-      const onFailure = await effectsAt(entry.onFailure, "danger", ctx, owner, at("onFailure"));
-      const node: AnsweredCall = {
-        mutation: spec,
-        prompt: prompt === null ? null : await prompt.invoke({}),
-        onSuccess,
-        onFailure,
-        ...(drawn ? { result: filledNode(drawn.node ?? NOTHING) } : {}),
-        failure: filledNode(failure.node ?? NOTHING),
-      };
-      return { node, assets: mergeAssets(drawn?.assets ?? [], failure.assets) };
-    },
-  };
+  // A move draws no success: the record in its new place is it.
+  const { assets, ...trees } = await answerTrees(shape === "move" ? { failure: entry.failure } : entry, place, spec, ctx);
   return {
-    call,
-    inputs: entry.inputs,
-    ...(shape === "call" && entry.label != null ? { label: entry.label } : {}),
-    ...(entry.confirm != null ? { confirm: entry.confirm } : {}),
-    ...(entry.enabled != null ? { enabled: enablementRules(entry.enabled) } : {}),
+    written: {
+      inputs: entry.inputs,
+      ...(shape === "call" && entry.label != null ? { label: entry.label } : {}),
+      ...(entry.confirm != null ? { confirm: entry.confirm } : {}),
+      ...(entry.enabled != null ? { enabled: enablementRules(entry.enabled) } : {}),
+    },
+    answer: {
+      mutation: spec,
+      prompt: prompt === null ? null : await prompt.invoke({}),
+      onSuccess: await effectsAt(entry.onSuccess, "success", ctx, owner, `${where}.onSuccess`),
+      onFailure: await effectsAt(entry.onFailure, "danger", ctx, owner, `${where}.onFailure`),
+      ...trees,
+    },
+    assets,
   };
+}
+
+/** Calls written one after another under `place`, as a holder resolved once delivers them, with the files their trees need. */
+export async function resolvedCalls(
+  entries: readonly MutationCallConfig[],
+  place: CallPlace,
+  ctx: ResourceContext,
+): Promise<{ entries: Record<string, unknown>[]; assets: AssetFile[][] }> {
+  const calls: PreparedCall[] = [];
+  for (const [index, entry] of entries.entries()) {
+    calls.push(await preparedCall(entry, { ...place, where: `${place.where}[${index}]`, at: `${place.at}/${index}` }, "call", ctx));
+  }
+  return { entries: calls.map(({ written, answer }) => deliveredCall(written, answer)), assets: calls.map(({ assets }) => assets) };
 }
 
 /** What a toast's `call` does on failure when none is written: one `danger`
@@ -248,29 +209,6 @@ export async function mutationPressSpec(entry: MutationPressConfig, ctx: Resourc
   };
 }
 
-/** A call as a renderer receives it: what it kept beside the answer provided for it. */
-export function placedMutationCall(
-  entry: Partial<Pick<PendingMutationCall, (typeof KEPT_MEMBERS)[number]>> & { call?: unknown },
-  answered: unknown,
-): Record<string, unknown> {
-  const { call, ...kept } = entry;
-  return { ...kept, ...(answered as Record<string, unknown>) };
-}
-
-/** Calls provided, and the files their trees need. */
-export async function providedMutationCalls(
-  pending: PendingMutationCall[],
-): Promise<{ entries: Record<string, unknown>[]; assets: AssetFile[][] }> {
-  const entries: Record<string, unknown>[] = [];
-  const assets: AssetFile[][] = [];
-  for (const entry of pending) {
-    const provided = await entry.call.provide();
-    assets.push(provided.assets);
-    entries.push(placedMutationCall(entry, provided.node));
-  }
-  return { entries, assets };
-}
-
 /** What a form's `onSubmit` or `autosave` is as written. */
 export interface FormWriteConfig {
   mutation: unknown;
@@ -279,8 +217,8 @@ export interface FormWriteConfig {
   confirm?: unknown;
   enabled?: EnablementConfig | null;
   debounce?: unknown;
-  result?: AuthoredNode | null;
-  failure?: AuthoredNode | null;
+  result?: unknown;
+  failure?: unknown;
 }
 
 /** A form's write, its mutation spec and its trees provided; the members that
@@ -314,30 +252,10 @@ export async function formWrite(
       `${owner}: '${where}.inputs' cannot make a record of the mutation's input model: ${problems.join("; ")}.`,
     );
   }
-  const reader = { ctx, owner };
-  const input = modelShape(spec.schema, reader, "inputModel");
-  const held = modelShape(values, reader, "model");
-  const result = modelShape(spec.answer ?? { type: "object", properties: {}, additionalProperties: false }, reader, "outputModel");
-  const error = modelShape({ $ref: canonicalTypeSchemaId("Ui", "RequestError") }, reader, "failure");
-  const drawn =
-    entry.result == null
-      ? undefined
-      : ((await resolveNode(withWhensEvaluated(entry.result, ctx), ctx, `${owner} ${where}.result`, {
-          result,
-          input,
-          values: held,
-        })) ?? { node: NOTHING, assets: [] });
-  const failure = (await resolveNode(
-    withWhensEvaluated(entry.failure ?? DEFAULT_FAILURE, ctx),
-    ctx,
-    `${owner} ${where}.failure`,
-    { error, input, values: held },
-  )) ?? { node: NOTHING, assets: [] };
   return {
     mutation: spec,
     inputs: entry.inputs,
-    ...(drawn ? { result: filledNode(drawn.node ?? NOTHING) } : {}),
-    failure: filledNode(failure.node ?? NOTHING),
-    assets: mergeAssets(drawn?.assets ?? [], failure.assets),
+    // The answers are drawn over their own roots, never the ones around the form.
+    ...(await answerTrees(entry, { owner, where, at: `/${where}`, roots: { values } }, spec, ctx)),
   };
 }

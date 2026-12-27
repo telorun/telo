@@ -1,0 +1,14 @@
+# A frame draws only its own name, wherever a kind holds what its consumer writes
+# in one.
+kind: Telo.Application
+metadata: { name: InheritedHeldRefusedApp, version: 1.0.0 }
+imports: { Inh: ../../kinds, Holds: ../holds }
+---
+kind: Inh.Board
+metadata: { name: board }
+child:
+  kind: Inh.Stack
+  children:
+    - { kind: Holds.Enclosed, body: { kind: Inh.Label, text: !cel "row.title" } }
+    - { kind: Holds.Mapped, body: { kind: Inh.Label, text: !cel "row.id" } }
+    - { kind: Holds.Handed, body: { kind: Inh.Label, text: !cel "tasks[0]" } }

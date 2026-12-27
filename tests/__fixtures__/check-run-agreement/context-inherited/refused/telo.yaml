@@ -1,0 +1,24 @@
+# A misspelled root, one a frame hides, a wrong member, one bound at one of two
+# placements, and one read by an element nothing places.
+kind: Telo.Application
+metadata: { name: InheritedRefusedApp, version: 1.0.0 }
+imports: { Inh: ../kinds }
+---
+kind: Inh.Label
+metadata: { name: shared }
+text: !cel "name"
+---
+kind: Inh.Board
+metadata: { name: board }
+child:
+  kind: Inh.Stack
+  children:
+    - { kind: Inh.Label, text: !cel "rwo.title" }
+    - { kind: Inh.Label, text: !cel "row.titel" }
+    - { kind: Inh.Frame, child: { kind: Inh.Label, text: !cel "row.title" } }
+    - { kind: Inh.Frame, child: !ref shared }
+    - !ref shared
+---
+kind: Inh.Label
+metadata: { name: unplaced }
+text: !cel "row.title"

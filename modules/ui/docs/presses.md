@@ -7,10 +7,10 @@ navigation entry, a call's success and a pressed region — a card, a
 listing's record, a group of nodes.
 
 ```yaml
-- type: link
+- kind: Ui.Link
   text: Full page
   to: { kind: Ui.Navigate, href: { path: !ref postPage, pathParams: { id: !cel "row.id" } } }
-- type: link
+- kind: Ui.Link
   text: About the author
   to: { kind: Ui.OpenPage, page: !ref authorPage, pathParams: { id: !cel "data.authorId" } }
 ```
@@ -79,46 +79,47 @@ unknown kind is.
 
 | Where | Reads |
 | --- | --- |
-| a [`link`](nodes.md) node, a [`menu`](nodes.md#menus) item | the roots of the tree it is in |
-| a [`value`](nodes.md#values-and-lists) node | the roots of the tree it is in |
-| a [`list`](nodes.md#values-and-lists) column | `row`, and the roots the list is drawn under |
+| a [`Ui.Link`](nodes.md), a [menu item](nodes.md#menus) | the roots of the tree it is in |
+| a [`Ui.Value`](nodes.md#values-and-lists), a [`Ui.Time`](nodes.md#times) | the roots of the tree it is in |
+| a node in a [`Ui.List`](nodes.md#values-and-lists) column | `row`, and the roots the list is drawn under |
 | a [`Ui.TableLayout`](listing-layouts.md#uitablelayout) column | `row` and `params` |
 | a [relation](collection-source.md#relations) | `row`, the related record |
 | an [option source](field-kinds.md#option-sources) | `row`, the option's record |
 | a [navigation](navigation.md#entries--uinavigationitem) `link` entry | nothing: every value is fixed |
 | a call's or form's [`onSuccess`](mutation.md#after-a-success) and `onFailure`, as an [effect](#effects) | `result` and `input` in `onSuccess`, `error` and `input` in `onFailure`; a form's, `values` and `result` or `error`; a listing's `delete`, `row` (and `error`) |
-| a [press](#presses) on a `box`, `stack` or `columns` node | the roots of the tree it is in |
+| a [press](#presses) on a `Ui.Box`, `Ui.Stack` or `Ui.Columns` | the roots of the tree it is in |
 | a [`Ui.Listing`'s press](listing.md#pressing-a-record), `edit` | `row`, `query` and `params` |
 | a [`Ui.Listing`'s `create`](listing.md#create-and-edit) | `values`, `query` and `params` |
 
 ### The roots a destination reads
 
 A destination's delegated values — `href`, `pathParams`, `queryParams` — read the
-roots bound where its `to` is written (`row`, `data`, `query`, `params`,
-`values`, `result`, `input`, `form`), each typed as that place types it: a misspelt
-member is `CEL_UNKNOWN_FIELD`. A root the place does not bind is
-`CEL_UNKNOWN_IDENTIFIER`, naming the resource holding the `to`:
+roots bound where its `to` is written, whichever that place binds, each typed as
+that place types it: a misspelt member is `CEL_UNKNOWN_FIELD`. A root the place
+does not bind is
+`CEL_UNKNOWN_IDENTIFIER`:
 
 ```text
-'row' is not available here — Ui.Page/homePage withholds it: a destination reads only the roots bound where it is written
+'row' is not available here: an effect reads only the roots bound where it is written.
 ```
 
-`Ui.Destination` declares the roots once, at its schema's root, and a kind
-extending it without `base:` — `Ui.Navigate`, `Ui.OpenPage`, a destination kind
-of your own — inherits them and declares none. A kind extending one with
-`base:` has a schema of its own, and declares them again if its fields read any.
+`Ui.Effect` says so once, at its schema's root
+([`x-telo-context-from-referrer: "*"`](https://telo.run/docs/extend/referrer-typed-bindings)),
+and a kind extending it — `Ui.Navigate`, `Ui.OpenPage`, `Ui.Toast`, a destination
+kind of your own, with `base:` or without — inherits it and declares nothing. A
+field of a `base:` kind that reads one is marked delegated.
 
 ## A link, or a pressed region
 
 A site drawing one text — a link, a menu item, a value, a column, a related
 record's label, an option, a navigation entry — takes `to` directly and is
-named by that text. A region holding several things — a `box`, `stack` or
-`columns` node, a listing's record — takes `press`, which holds the `to` and
-the `label` naming the press. A pressed `badge`, `image`, `svg` or `time` is a
-`box` with `press` around it, and a pressed text is a `link`.
+named by that text. A region holding several things — a `Ui.Box`, `Ui.Stack` or
+`Ui.Columns`, a listing's record — takes `press`, which holds the `to` and
+the `label` naming the press. A pressed badge, image or SVG is a
+`Ui.Box` with `press` around it, and a pressed text is a `Ui.Link`.
 
 Running a mutation is never a destination: it stays a
-[`button` node](nodes.md#buttons), a row action or another
+[`Ui.Button`](nodes.md#buttons), a row action or another
 [call](mutation.md#calls), whose answer and failure are drawn at its button — a
 pressed card, a success or a link has no such place.
 
@@ -136,14 +137,14 @@ A listing's [`create` and `edit`](listing.md#create-and-edit) are presses whose
 `create` and `edit` when it is left out — typed from `Ui.Press` itself.
 
 ```yaml
-- type: box
+- kind: Ui.Box
   press:
     to: { kind: Ui.OpenPage, page: !ref helpPage, queryParams: { topic: getting-started } }
     label: Getting started
   children:
-    - { type: badge, text: New }
-    - { type: text, style: heading, text: Getting started }
-    - { type: text, text: Five minutes to your first project. }
+    - { kind: Ui.Badge, text: New }
+    - { kind: Ui.Text, style: heading, text: Getting started }
+    - { kind: Ui.Text, text: Five minutes to your first project. }
 ```
 
 The name belongs to the press, never to what the region draws: nothing is
@@ -159,10 +160,10 @@ press:
 ```
 
 `label`'s values read the roots of the place holding the press — `row` in a
-listing's, `data` inside a query node — typed as that place types them, and
+listing's, `data` inside a query view — typed as that place types them, and
 `to` the roots bound where it is written, as every destination does. A press
 with no `label` is `SCHEMA_VIOLATION`, a misspelt value `CEL_UNKNOWN_FIELD`,
-and `press` on a node other than a `box`, `stack` or `columns` is
+and `press` on anything but a `Ui.Box`, `Ui.Stack` or `Ui.Columns` is
 `SCHEMA_VIOLATION`.
 
 The links, buttons and controls inside a pressed region stay targets of their

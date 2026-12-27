@@ -6,38 +6,28 @@ import { useOutcomeKey } from "./outcome-key.js";
 import { extendRoots, type Roots } from "./scope.js";
 import { useTextNode, ValueError } from "./value-error.js";
 import type { JsonSchema } from "./validation.js";
-import { resolveDestination, type DestinationWire } from "./destination.js";
 import { useViewer } from "./current-location.js";
-import { anyLeadsHere, columnLeads } from "./record-selection.js";
+import { anyLeadsHere, drawnLeads } from "./record-selection.js";
 import type { MutationCallSpec } from "./mutation-call.js";
+import { Node, type SpecNode } from "./nodes.js";
+import { RelatedContext } from "./related-labels.js";
 import { RecordLinkContext, RootsContext } from "./renderer-context.js";
 import { useMutationCalls, type MutationCalls } from "./mutation-calls.js";
 import { useRowActionsDisplay, type ActionsSetting } from "./row-actions-display.js";
-import { useSay, useText, type ValueLabel, type WireText } from "./texts.js";
-import { TimeValue } from "./time-value.js";
-import { usePresentValue, type Presentation } from "./presented-text.js";
-import { Presented, ValueLink } from "./value-cell.js";
+import { useSay, type WireText } from "./texts.js";
 
-/** A column of a list: a value, presented as its schema says, or a date or a date-time drawn as a `time` node draws one. */
+/** A column of a list: its header, and the node each of its cells draws over the row. */
 export interface ListColumn {
-  type?: "time";
   header: WireText;
-  value: Binding;
-  present?: Presentation;
-  labels?: ValueLabel[];
+  content: SpecNode;
   visible?: Binding;
-  to?: DestinationWire;
-  /** A time column's: relative to now, or absolute. */
-  relative?: boolean;
-  /** A time column's own zone; the delivered one when absent. */
-  timeZone?: Binding;
   style?: StyleRule;
 }
 
 /**
- * The rows of a list one answer holds, drawn as a table's grid is, a column per
- * value. A column whose condition does not hold over the roots in scope is
- * left out; a cell reads its row as `row`. `rowStyle` styles each row and a
+ * The rows of a list one answer holds, drawn as a table's grid is, each
+ * column's cells drawing its node. A column whose condition does not hold over
+ * the roots in scope is left out; a cell reads its row as `row`. `rowStyle` styles each row and a
  * column's `style` each of its cells, both over `row`. Each row offers the list's row
  * actions over `row` and the roots in scope; their answers last as long as the
  * rows they were pressed on.
@@ -70,7 +60,8 @@ export function ListView({
   const say = useSay();
   // The frame draws the rows, the headers and which columns are shown; each row draws its own cells.
   const frameReads = useMemo(() => clockBindings([rows, columns.map((column) => [column.visible, column.header])]), [rows, columns]);
-  const cellReads = useMemo(() => clockBindings([rowStyle, columns.map(({ visible, header, ...cell }) => cell)]), [rowStyle, columns]);
+  // A cell's node is a place of its own; the row reads where it leads, for whether it is selected.
+  const cellReads = useMemo(() => clockBindings([rowStyle, columns.map(({ style, content }) => [style, content.to])]), [rowStyle, columns]);
   useClockOutcomes(frameReads, roots);
   const read = evaluate(rows, roots);
   const rowsKey = useOutcomeKey(read);
@@ -129,9 +120,9 @@ export function ListView({
 }
 
 /**
- * One row of a list, a place of its own: its cells and its style are
- * evaluated here, over the row, so a tick that changes one row's outcomes
- * redraws that row alone.
+ * One row of a list, a place of its own: its style and its cells'
+ * styles are evaluated here, over the row, so a tick that changes one row's
+ * outcomes redraws that row alone.
  */
 function ListRow({
   row,
@@ -153,36 +144,26 @@ function ListRow({
   actions?: { calls: MutationCalls; display: ReturnType<typeof useRowActionsDisplay> };
 }) {
   const viewer = useViewer();
-  const presentValue = usePresentValue();
   const scope = extendRoots(roots, { row }, { row: rowSchema });
   useClockOutcomes(reads, scope);
   return (
     <tr
       data-telo-part="table-row"
       data-style={styleAttribute(ruleStyle(rowStyle, scope))}
-      data-selected={anyLeadsHere(columnLeads(shown, scope, "'list' column to"), viewer) ? "true" : undefined}
+      data-selected={anyLeadsHere(shown.flatMap((column) => drawnLeads(column.content, scope, {})), viewer) ? "true" : undefined}
     >
-      {shown.map((column, cell) => {
-        const value = evaluate(column.value, scope);
-        const read = value.kind === "value" ? value.value : undefined;
-        const to = resolveDestination(column.to, scope, "'list' column to");
-        const zone = column.timeZone === undefined ? undefined : evaluate(column.timeZone, scope);
-        return (
-          <td key={cell} data-telo-part="table-cell" data-style={styleAttribute(ruleStyle(column.style, scope))}>
-            <RecordLinkContext.Provider value={true}>
-              {value.kind === "failure" || zone?.kind === "failure" ? (
-                <ValueError />
-              ) : column.type === "time" ? (
-                <ValueLink to={to} naming={presentValue(read, column.present)}>
-                  <TimeValue value={read} relative={column.relative === true} timeZone={zone?.kind === "value" && typeof zone.value === "string" ? zone.value : undefined} />
-                </ValueLink>
-              ) : (
-                <Presented value={read} present={column.present} labels={column.labels} to={to} />
-              )}
-            </RecordLinkContext.Provider>
-          </td>
-        );
-      })}
+      {/* A listing's relations label its own records, never the rows of a list beneath it. */}
+      <RelatedContext.Provider value={undefined}>
+        <RootsContext.Provider value={scope}>
+          <RecordLinkContext.Provider value="values">
+            {shown.map((column, cell) => (
+              <td key={cell} data-telo-part="table-cell" data-style={styleAttribute(ruleStyle(column.style, scope))}>
+                <Node node={column.content} />
+              </td>
+            ))}
+          </RecordLinkContext.Provider>
+        </RootsContext.Provider>
+      </RelatedContext.Provider>
       {actions && (
         <td data-telo-part="row-actions" data-display={actions.display.display} ref={actions.display.area}>
           {actions.display.display === "menu" ? actions.calls.menuCell(row as Record<string, unknown>, String(index)) : actions.calls.cell(row as Record<string, unknown>, String(index))}

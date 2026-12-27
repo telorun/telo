@@ -171,6 +171,21 @@ export function withLibraryMigrationsApplied(
     const anchor = at ? outcome.rewritten.find((pointer) => matches(pointer, at)) : undefined;
     if (anchor && at && at.path.length > anchor.path.length) {
       const original = outcome.originals.get(anchor.file)?.[anchor.document];
+      // What a rule moved up out of a node is reported where the author wrote it.
+      let path = at.path;
+      const order = new Map(outcome.relocated.map((move, i) => [move, i] as const));
+      // Outer moves first; of equal depth the later rule's, which left its result in the earlier one's place.
+      for (const move of [...outcome.relocated].sort((x, y) => x.at.length - y.at.length || order.get(y)! - order.get(x)!)) {
+        if (move.file === anchor.file && move.document === anchor.document && path.length >= move.at.length && startsWith(path, move.at)) {
+          path = [...move.from, ...path.slice(move.at.length)];
+        }
+      }
+      if (path !== at.path) {
+        let held = path.length;
+        while (held > anchor.path.length && valueAt(original, path.slice(0, held)) === undefined) held--;
+        out.push({ ...d, data: { ...(d.data as object), path: renderValuePath(path.slice(0, Math.max(held, anchor.path.length))) } });
+        continue;
+      }
       if (valueAt(original, at.path) === undefined) {
         out.push({ ...d, data: { ...(d.data as object), path: renderValuePath(anchor.path) } });
         continue;

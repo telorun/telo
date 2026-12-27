@@ -227,16 +227,8 @@ function filled(spec: Json, defaults: ApplicationDefaults | null | undefined): J
     const show = isObject(out.show) ? { ...out.show } : {};
     if (unset(show.count)) show.count = resolvedMember("listing", "show.count", null, defaults);
     out.show = show;
-  } else if (type === "list") {
-    fill("rowActionsDisplay", "list");
-    if (Array.isArray(out.columns)) {
-      out.columns = out.columns.map((column: unknown) =>
-        isObject(column) && column.type === "time" && unset(column.relative)
-          ? { ...column, relative: resolvedMember("time", "relative", null, defaults) }
-          : column,
-      );
-    }
-  } else if (type === "time") fill("relative", "time");
+  } else if (type === "list") fill("rowActionsDisplay", "list");
+  else if (type === "time") fill("relative", "time");
   else if (type === "chat" && isObject(out.buttons)) {
     // A chat draws its button displays itself, so they follow its step.
     const step = isStep(out.size) ? out.size : undefined;

@@ -1,0 +1,17 @@
+# What a mapping writes in the slot of its parent, read there.
+kind: Telo.Library
+metadata: { name: MappedLibrary, version: 1.0.0, description: Fixture library whose mapping writes a piece misreading its slot. }
+imports: { Calls: ../../kinds }
+exports: { kinds: [Misread, Beneath] }
+---
+kind: Telo.Definition
+metadata: { name: Misread, description: Draws who it is drawn for. }
+extends: Calls.Row
+schema: { type: object, additionalProperties: false }
+base: { children: [{ kind: Calls.Text, text: !cel "request == null ? 'nobody' : request.usr" }] }
+---
+kind: Telo.Definition
+metadata: { name: Beneath, description: Draws a piece for no request it is told of. }
+extends: Calls.Row
+schema: { type: object, additionalProperties: false }
+base: { children: [{ kind: Calls.Omitting, child: { kind: Calls.Text, text: !cel "request == null ? 'nobody' : request.user" } }] }

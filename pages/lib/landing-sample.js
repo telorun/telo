@@ -286,8 +286,7 @@ router:
       path: /
       title: Todos
       children:
-        - type: composite
-          ref: { kind: CrudUi.Admin, source: !ref TodosSource }
+        - { kind: CrudUi.Admin, source: !ref TodosSource }
 ---
 kind: Http.Server
 metadata: { name: Server }

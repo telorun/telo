@@ -58,7 +58,7 @@ kind: Ui.Page
 metadata: { name: todoPage }
 path: /todos/{id}
 title: Todo
-children: [{ type: text, text: Todo }]
+children: [{ kind: Ui.Text, text: Todo }]
 ---
 kind: Ui.OpenPage
 metadata: { name: formAsSurface }

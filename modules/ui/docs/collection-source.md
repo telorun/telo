@@ -67,7 +67,7 @@ An entry is a `Ui.Relation`:
 
 From one relation:
 
-- a [listing](listing.md#related-records) column, or a `value` node, over
+- a [listing](listing.md#related-records) column, or a `Ui.Value`, over
   `row.<property>` shows the related record's label instead of its key;
 - a [filter bar](filters.md#related-records-and-present-values) field over the property offers
   the related records, by label;

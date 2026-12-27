@@ -69,7 +69,7 @@ source: !ref todos
 fields:
   - { property: text, operator: contains }
   - { property: text, operator: eq }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Ui.Panel
 metadata: { name: compactAddressed }
@@ -83,17 +83,17 @@ kind: Ui.SplitView
 metadata: { name: splitCompactAddressed }
 aside:
   label: Conversations
-  content: { type: text, text: Aside }
+  content: { kind: Ui.Text, text: Aside }
   compact: { kind: Ui.Drawer, address: { name: aside } }
-content: { type: text, text: Content }
+content: { kind: Ui.Text, text: Content }
 ---
 kind: Ui.SplitView
 metadata: { name: splitCompactNested }
 aside:
   label: Conversations
-  content: { type: text, text: Aside }
+  content: { kind: Ui.Text, text: Aside }
   compact: { kind: Ui.Drawer, compact: { kind: Ui.Dialog } }
-content: { type: text, text: Content }
+content: { kind: Ui.Text, text: Content }
 ---
 kind: Ui.CollectionSource
 metadata: { name: flags }
@@ -114,7 +114,7 @@ metadata: { name: filterValuesNotFaceted }
 source: !ref flags
 fields:
   - { property: isDone, operator: eq, values: present }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 # Options whose value is text, for an integer property.
 kind: Ui.Filters
@@ -129,7 +129,7 @@ fields:
       value: !path "row.text"
       label: !cel "row.text"
       endpoint: { kind: Ui.CollectionEndpoint, collection: !ref todoValues, basePath: /api/todos }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: DataModel.Collection
 metadata: { name: todoValues }
@@ -150,7 +150,7 @@ kind: Ui.Filters
 metadata: { name: searchUndeclared }
 source: !ref flags
 search: {}
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: presetSearchUnset }
@@ -159,7 +159,7 @@ fields:
   - { property: isDone, operator: eq }
 presets:
   - { label: Back, search: back, values: [] }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: filterDuplicate }
@@ -167,21 +167,21 @@ source: !ref flags
 fields:
   - { property: text, operator: contains }
   - { property: text, operator: contains }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: filterDefaultInvalid }
 source: !ref flags
 fields:
   - { property: isDone, operator: eq, default: "yes" }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: filterControlUnsupported }
 source: !ref flags
 fields:
   - { property: count, operator: gte, control: toggle }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: presetUnknownFilter }
@@ -192,7 +192,7 @@ presets:
   - label: Big
     values:
       - { property: count, operator: gte, value: 3 }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: presetValueInvalid }
@@ -203,7 +203,7 @@ presets:
   - label: Done
     values:
       - { property: isDone, operator: eq, value: [true] }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Ui.CollectionSource
 metadata: { name: reviews }
@@ -237,14 +237,14 @@ presets:
   - label: Waiting a day or more
     values:
       - { property: state, operator: in, value: { unit: day, offset: -1 } }
-content: { type: text, text: Reviews }
+content: { kind: Ui.Text, text: Reviews }
 ---
 kind: Ui.Filters
 metadata: { name: defaultRelativeInvalid }
 source: !ref reviews
 fields:
   - { property: revisedAt, operator: in, default: { unit: day, offset: -1 } }
-content: { type: text, text: Reviews }
+content: { kind: Ui.Text, text: Reviews }
 ---
 kind: Ui.Filters
 metadata: { name: presetLabelDuplicate }
@@ -256,7 +256,7 @@ presets:
   - label: Done
     values:
       - { property: isDone, operator: eq, value: false }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 # A switch is on or holds nothing, over a property that says it is a boolean.
 kind: Telo.JsonSchema
@@ -289,21 +289,21 @@ metadata: { name: toggleOverText }
 source: !ref loose
 fields:
   - { property: note, operator: eq, control: toggle }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: toggleUntyped }
 source: !ref loose
 fields:
   - { property: anything, operator: eq, control: toggle }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: toggleDefaultOff }
 source: !ref loose
 fields:
   - { property: isDone, operator: eq, control: toggle, default: false }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: togglePresetOff }
@@ -314,7 +314,7 @@ presets:
   - label: Open
     values:
       - { property: isDone, operator: eq, value: false }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Report }
@@ -416,7 +416,7 @@ rowActions:
 kind: Ui.View
 metadata: { name: listRowActionInputs }
 content:
-  type: query
+  kind: Ui.QueryView
   query:
     kind: Ui.Query
     model:
@@ -427,9 +427,9 @@ content:
           todos: { type: array, items: !ref Todo }
     url: { path: /api/todos }
   content:
-    - type: list
+    - kind: Ui.List
       rows: !cel "data.todos"
-      columns: [{ value: !cel "row.text" }]
+      columns: [{ content: { kind: Ui.Value, value: !cel "row.text" } }]
       rowActions:
         - mutation: !ref remove
           inputs: { total: !cel "row.count", note: 5 }

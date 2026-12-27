@@ -11,7 +11,8 @@
  * Browser-safe: no Node built-ins.
  */
 import type { CelEnvironment } from "@telorun/cel";
-import { KERNEL_ROOTS, type CelEnvironmentShape } from "./cel-environment-document.js";
+import type { CelEnvironmentShape } from "./cel-environment-document.js";
+import { KERNEL_ROOTS } from "./kernel-roots.js";
 import { chainForwardIn } from "./cel-schema-node.js";
 import { CONTEXT_WITHHELD } from "./context-withheld.js";
 import { plainFormSchema, schemaOfPlainType, UNSPELLED_REFERENCE, unspelledValueType } from "./plain-form-schema.js";

@@ -15,6 +15,7 @@ import {
   valueTypeOf,
   valueTypePlaceholder,
 } from "@telorun/sdk";
+import { carrying, lacking, refusedByUnion, type Witness } from "./admitted-witness.js";
 import { canonicalJson } from "./canonical-json.js";
 import { inheritSchemaPlace } from "./schema-provenance.js";
 import { composeStoodIn, memberForbidden, memberSlotSchema, memberSlotSchemas, membersSlotOf } from "./members-value-slot.js";
@@ -37,6 +38,9 @@ export interface CompatibilityConflict {
   /** True when the conflict sits beneath a type argument of a value type both
    *  sides name; a union's takes the union's own position. */
   beneathTypeArgument: boolean;
+  /** The admitted values it refuses, where every one has to be taken
+   *  (`everySourceValue`). */
+  refuses?: Witness;
 }
 
 /** How an issue names the two sides — the value produced, and the slot it must
@@ -54,11 +58,18 @@ export interface CompatibilityOptions {
    *  member whose own schema declares a `default` is never missing. Off for a
    *  contract no validator fills, such as an ancestor's `outputType`. */
   targetFillsDefaults?: boolean;
-  /** The target is the schema the value is validated against as a whole (an
-   *  input contract), so a member a closed object does not name is refused.
-   *  Off where a value is read through the target, whose reader ignores a
-   *  member it does not name. */
+  /** The target is the schema the value is validated against as a whole (a
+   *  contract), so a member the source always carries is refused where a closed
+   *  object does not name it, and where the target types it otherwise though it
+   *  requires none. Off where a value is read through the target, whose reader
+   *  ignores a member it does not name. */
   targetRefusesUndeclared?: boolean;
+  /** The source is the contract a value is held to before it reaches the target
+   *  unchanged, and every value it admits has to be taken: a member it names may
+   *  be present though it requires none, and one it leaves optional with no
+   *  `default` may be absent. A union target refuses where one admitted value is
+   *  refused by every alternative. Off where the source is one value's own shape. */
+  everySourceValue?: boolean;
 }
 
 /** The alternatives a union node declares, or undefined when it is not one.
@@ -188,6 +199,8 @@ export interface DeferredPair {
  *  alternative does. */
 export interface UnionTerm {
   readonly path: string;
+  /** Names the source's union among those met at its path. */
+  readonly source: string;
   readonly beneathTypeArgument: boolean;
   /** Where among its scope's conflicts it is met. */
   readonly order: CompatOrder;
@@ -215,8 +228,8 @@ export interface AlternativeProbe {
 }
 
 export type UnionAlternative =
-  | { readonly fails: true; readonly reasons: readonly string[]; readonly probe: AlternativeProbe }
-  | { readonly fails: false; readonly pairs: readonly DeferredPair[]; readonly unions: readonly UnionTerm[] };
+  | { readonly fails: true; readonly source: number; readonly reasons: readonly string[]; readonly probe: AlternativeProbe }
+  | { readonly fails: false; readonly source: number; readonly pairs: readonly DeferredPair[]; readonly unions: readonly UnionTerm[] };
 
 /**
  * A comparison judged as far as its own content goes: the conflicts it finds
@@ -238,6 +251,7 @@ interface JudgeScope {
   readonly deferred: DeferredPair[];
   readonly under: readonly UnionTerm[];
   readonly refusesUndeclared: boolean;
+  readonly everySourceValue: boolean;
 }
 
 /** The comparison of {@link checkSchemaCompatibility}, read through `lookup`. */
@@ -261,6 +275,7 @@ export function judgeSchemaCompatibility(
     deferred: [],
     under: [],
     refusesUndeclared: options.targetRefusesUndeclared === true,
+    everySourceValue: options.everySourceValue === true,
   };
   compare(source, target, options.path ?? "", scope, lookup, new Set(), undefined, roles, options.beneathTypeArgument === true, options.targetFillsDefaults === true);
   return scope;
@@ -358,9 +373,14 @@ function compare(
   beneathTypeArgument: boolean,
   fillsDefaults: boolean,
 ): void {
+  // What a type argument holds is no member of the value: only what holds the
+  // type is.
+  const place = beneathTypeArgument ? path.slice(0, path.indexOf("<")) : path;
   const issues = {
-    push: (message: string) => scope.conflicts.push({ message, beneathTypeArgument }),
+    push: (message: string, refuses: Witness = carrying(place)) =>
+      scope.conflicts.push({ message, beneathTypeArgument, ...(scope.everySourceValue ? { refuses } : {}) }),
   };
+  const member = (field: string, held: (path: string) => Witness): Witness => (beneathTypeArgument ? carrying(place) : held(`${path}/${field}`));
   if (!rawSource.node || !rawTarget.node || typeof rawSource.node !== "object" || typeof rawTarget.node !== "object") {
     return;
   }
@@ -408,10 +428,9 @@ function compare(
   if (sourceBranches || targetBranches) {
     const lefts = sourceBranches ?? [sourceSide];
     const rights = targetBranches ?? [targetSide];
-    const union: UnionTerm = { path: path || "/", beneathTypeArgument, order: orderIn(scope), alternatives: [] };
-    const reasons: string[] = [];
+    const union: UnionTerm = { path: path || "/", source: sourceSide.at, beneathTypeArgument, order: orderIn(scope), alternatives: [] };
     const kept: DeferredPair[] = [];
-    for (const left of lefts) {
+    for (const [index, left] of lefts.entries()) {
       for (const right of rights) {
         const probe: JudgeScope = {
           conflicts: [],
@@ -420,6 +439,7 @@ function compare(
           deferred: [],
           under: [...scope.under, union],
           refusesUndeclared: scope.refusesUndeclared,
+          everySourceValue: scope.everySourceValue,
         };
         // A fresh `seen` per probe: a pair rejected on one branch must not mark
         // a reference pair visited for the next, which would silently pass it.
@@ -427,18 +447,18 @@ function compare(
         if (probe.conflicts.length > 0) {
           // An alternative failing on its own depends on nothing.
           const own = probe.conflicts.map((conflict) => conflict.message);
-          reasons.push(...own);
-          union.alternatives.push({ fails: true, reasons: own, probe });
+          union.alternatives.push({ fails: true, source: index, reasons: own, probe });
           continue;
         }
         if (probe.pairs.length === 0 && probe.unions.length === 0) return;
-        union.alternatives.push({ fails: false, pairs: probe.pairs, unions: probe.unions });
+        union.alternatives.push({ fails: false, source: index, pairs: probe.pairs, unions: probe.unions });
         kept.push(...probe.deferred);
       }
     }
     const deferredWithin = (alternative: UnionAlternative) => alternative.fails && (alternative.probe.pairs.length > 0 || alternative.probe.unions.length > 0);
     if (union.alternatives.every((alternative) => alternative.fails) && !(lookup.deferFailedUnions && union.alternatives.some(deferredWithin))) {
-      issues.push(`${path || "/"}: no alternative matches — ${[...new Set(reasons)].join("; ")}`);
+      const conflict = unionConflict(union, union.alternatives.map((alternative) => (alternative.fails ? alternative.probe.conflicts : [])));
+      if (conflict) scope.conflicts.push(conflict);
       return;
     }
     scope.unions.push(union);
@@ -582,7 +602,7 @@ function compare(
     compare(
       beneath(sourceSide, source.items as Record<string, any>, "items"),
       beneath(targetSide, target.items as Record<string, any>, "items"),
-      `${path}[]`,
+      scope.everySourceValue && source.maxItems === 1 ? `${path}[0]` : `${path}[]`,
       scope,
       lookup,
       seen,
@@ -600,12 +620,22 @@ function compare(
   // `false` schema, or — where the target refuses what it does not name — by a
   // closed object naming no such member.
   const closed = scope.refusesUndeclared && target.additionalProperties === false && target.patternProperties === undefined;
-  for (const field of Array.isArray(source.required) ? (source.required as unknown[]) : []) {
-    if (typeof field === "string" && (targetProps[field] === false || (closed && !Object.hasOwn(targetProps, field)))) {
-      issues.push(`${path}/${field}: always present in ${roles.source} but not allowed by ${roles.target}`);
+  const sourceRequired = (Array.isArray(source.required) ? (source.required as unknown[]) : []).filter((field): field is string => typeof field === "string");
+  // A type argument's value is held to no contract, so only what it always is
+  // decides it.
+  const everyValue = scope.everySourceValue && !beneathTypeArgument;
+  const carried = everyValue
+    ? [...new Set([...sourceRequired, ...Object.keys(sourceProps).filter((field) => sourceProps[field] !== false)])]
+    : sourceRequired;
+  for (const field of carried) {
+    if (targetProps[field] === false || (closed && !Object.hasOwn(targetProps, field))) {
+      issues.push(`${path}/${field}: ${everyValue ? "named in" : "always present in"} ${roles.source} but not allowed by ${roles.target}`, member(field, carrying));
     }
   }
-  for (const field of targetRequired) {
+  const optional = scope.refusesUndeclared
+    ? carried.filter((field) => field in sourceProps && Object.hasOwn(targetProps, field) && !targetRequired.includes(field))
+    : [];
+  for (const field of [...targetRequired, ...optional]) {
     if (!(field in sourceProps)) {
       // Only when the source describes an object at all: a schema with no
       // `properties` is saying nothing about its shape, not saying it is empty.
@@ -613,11 +643,20 @@ function compare(
       // A member whose own schema declares a default is filled before the value
       // is validated, so its absence is no conflict.
       if (fillsDefaults && declaresOwnDefault(targetProps[field])) continue;
-      issues.push(`${path}/${field}: required by ${roles.target} but missing from ${roles.source}`);
+      issues.push(`${path}/${field}: required by ${roles.target} but missing from ${roles.source}`, member(field, lacking));
       continue;
     }
     const srcProp = sourceProps[field];
     const tgtProp = targetProps[field];
+    if (
+      everyValue &&
+      targetRequired.includes(field) &&
+      !sourceRequired.includes(field) &&
+      !declaresOwnDefault(srcProp) &&
+      !(fillsDefaults && declaresOwnDefault(tgtProp))
+    ) {
+      issues.push(`${path}/${field}: required by ${roles.target} but optional in ${roles.source}`, member(field, lacking));
+    }
     if (tgtProp && srcProp) {
       compare(
         beneath(sourceSide, srcProp, "properties", field),
@@ -633,6 +672,22 @@ function compare(
       );
     }
   }
+}
+
+/** The conflict a union is, each of its alternatives failing with the conflicts
+ *  `found` holds beside it — none where every admitted value has to be taken and
+ *  no single one is refused by them all. */
+export function unionConflict(union: UnionTerm, found: readonly (readonly CompatibilityConflict[])[]): CompatibilityConflict | undefined {
+  const conflicts = found.flat();
+  const message = `${union.path}: no alternative matches — ${[...new Set(conflicts.map((conflict) => conflict.message))].join("; ")}`;
+  if (conflicts.every((conflict) => !conflict.refuses)) return { message, beneathTypeArgument: union.beneathTypeArgument };
+  const path = union.path === "/" ? "" : union.path;
+  const refuses = refusedByUnion(
+    union.alternatives.map(({ source }, index) => ({ source, refuses: found[index]!.map((conflict) => conflict.refuses ?? carrying(path)) })),
+    path,
+    union.source,
+  );
+  return refuses && { message, beneathTypeArgument: union.beneathTypeArgument, refuses };
 }
 
 /** Whether `source` / `target` is a pair `lookup` defers — a named shape on

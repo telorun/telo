@@ -1,0 +1,100 @@
+kind: Telo.Application
+metadata: { name: ChosenInline }
+imports:
+  Assert: ../../../../modules/assert
+  Parts: ./kinds
+  Grouped: { source: ./lib, variables: { grouped: true } }
+  Alone: { source: ./lib, variables: { grouped: false } }
+targets: [!ref main]
+---
+# A choice's branch holds a declaration at every place one may stand: in a list
+# beside a written one, beneath another choice's, and in an emitted item.
+kind: Telo.Definition
+metadata: { name: Panel }
+extends: Parts.Part
+schema:
+  type: object
+  additionalProperties: false
+  required: [open, names]
+  properties:
+    open: { type: boolean }
+    names: { type: object, additionalProperties: { type: object, required: [loud], properties: { loud: { type: boolean } } } }
+resources:
+  - kind: Parts.Group
+    metadata: { name: panel }
+    parts:
+      - !if { if: !cel "!self.open", then: { kind: Parts.Leaf, text: closed } }
+      - { kind: Parts.Leaf, text: written }
+      - !if
+        if: !cel "self.open"
+        then:
+          kind: Parts.Group
+          parts:
+            - !if { if: !cel "self.open", then: { kind: Parts.Leaf, metadata: { name: inner }, text: nested }, else: { kind: Parts.Leaf, text: hidden } }
+        else: { kind: Parts.Leaf, text: folded }
+      - !for-each
+        in: !cel "self.names"
+        as: person
+        emit:
+          kind: Parts.Group
+          parts:
+            - !if { if: !cel "person.value.loud", then: { kind: Parts.Leaf, text: LOUD }, else: { kind: Parts.Leaf, text: !cel "person.key" } }
+invoke: !ref panel
+---
+# A group whose parts a mapping hands on, one forwarded and one it names itself.
+kind: Telo.Definition
+metadata: { name: Pair }
+extends: Parts.Group
+schema:
+  type: object
+  additionalProperties: false
+  required: [first]
+  properties: { first: { x-telo-ref: { kind: Parts.Part, use: call } } }
+base: { parts: [!cel "self.first", !ref shared] }
+---
+kind: Telo.Definition
+metadata: { name: Ends }
+extends: Self.Pair
+schema:
+  type: object
+  additionalProperties: false
+  required: [ends]
+  properties: { ends: { type: object, required: [left], properties: { left: { x-telo-ref: { kind: Parts.Part, use: call } } } } }
+base: { first: !cel "self.ends.left" }
+---
+kind: Parts.Leaf
+metadata: { name: shared }
+text: shared
+---
+kind: Self.Panel
+metadata: { name: panel }
+open: true
+names: { ann: { loud: false }, bob: { loud: true } }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - { name: panel, invoke: !ref panel }
+  - { name: pair, invoke: { kind: Self.Pair, first: { kind: Parts.Leaf, text: first } } }
+  - { name: ends, invoke: { kind: Self.Ends, ends: { left: { kind: Parts.Leaf, text: left } } } }
+  - { name: grouped, invoke: !ref Grouped.holder }
+  - { name: alone, invoke: !ref Alone.holder }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        panel: !cel "steps.panel.result"
+        pair: !cel "steps.pair.result"
+        ends: !cel "steps.ends.result"
+        grouped: !cel "steps.grouped.result"
+        alone: !cel "steps.alone.result"
+      expected:
+        panel:
+          - { kind: Leaf, said: written }
+          - { kind: Group, said: [{ kind: Leaf, said: nested }] }
+          - { kind: Group, said: [{ kind: Leaf, said: ann }] }
+          - { kind: Group, said: [{ kind: Leaf, said: LOUD }] }
+        pair: [{ kind: Leaf, said: first }, { kind: Leaf, said: shared }]
+        ends: [{ kind: Leaf, said: left }, { kind: Leaf, said: shared }]
+        grouped: [{ kind: Group, said: [{ kind: Leaf, said: held }] }]
+        alone: [{ kind: Leaf, said: alone }]

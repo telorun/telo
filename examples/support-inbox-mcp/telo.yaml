@@ -248,13 +248,11 @@ router:
   layout:
     kind: Ui.PageLayout
     header:
-      - type: pane
-        ref:
-          kind: Ui.Navbar
-          title: Support inbox
-          navigation:
-            items:
-              - { type: page, page: !ref inboxPage }
+      - kind: Ui.Navbar
+        title: Support inbox
+        navigation:
+          items:
+            - { kind: Ui.NavigationPage, page: !ref inboxPage }
   pages:
     - kind: Ui.Page
       metadata: { name: inboxPage }
@@ -262,25 +260,25 @@ router:
       width: contained
       title: Inbox
       children:
-        - { type: text, text: Support tickets, style: title }
-        - type: query
+        - { kind: Ui.Text, text: Support tickets, style: title }
+        - kind: Ui.QueryView
           query:
             kind: Ui.Query
             model: !ref Inbox
             reloadOn: [focus]
             url: /api/tickets/inbox
           content:
-            - type: list
+            - kind: Ui.List
               rows: !cel "data.tickets"
               columns:
                 - header: "#"
-                  value: !cel "row.id"
+                  content: { kind: Ui.Value, value: !cel "row.id" }
                 - header: Subject
-                  value: !cel "row.subject"
+                  content: { kind: Ui.Value, value: !cel "row.subject" }
                 - header: Details
-                  value: !cel "row.body"
+                  content: { kind: Ui.Value, value: !cel "row.body" }
                 - header: Status
-                  value: !cel "row.status"
+                  content: { kind: Ui.Value, value: !cel "row.status" }
               rowActions:
                 - mutation:
                     kind: Ui.Mutation
@@ -291,7 +289,7 @@ router:
                   inputs:
                     id: !cel "row.id"
                   label: Close
-                  result: { type: badge, style: success, text: Closed }
+                  result: { kind: Ui.Badge, style: success, text: Closed }
                   confirm: Close this ticket?
                   enabled:
                     condition: !cel "row.status == 'open'"

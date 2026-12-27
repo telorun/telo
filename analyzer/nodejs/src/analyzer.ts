@@ -63,7 +63,10 @@ import {
   type DefResolver,
   ancestorChain,
   effectiveContractField,
+  holdsMappingResources,
   kindRole,
+  MAPPING_ROOT,
+  mappingPlaceOf,
   resolveParent,
 } from "./extends-resolution.js";
 import {
@@ -360,7 +363,7 @@ import {
   resolveTypeFieldToSchema,
 } from "./validate-cel-context.js";
 import {
-  accessorBindingNamesAt,
+  accessorRootsAt,
   accessorFieldAt,
   celEvalModeAt,
   celEvalSites,
@@ -457,6 +460,7 @@ import { DecidedInputAgreement, DecidedInputSplit } from "./decided-input-split.
 import { namedShapeReferenceFinding, namedShapeReferenceSites, shapesNamedIn } from "./named-shape-references.js";
 import { schemaCompileFindings } from "./schema-compile-findings.js";
 import { moduleInputCycleDiagnostics, schemaInPlaceCycleFindings } from "./schema-in-place-cycle-findings.js";
+import { withDrawnMapping } from "./mapping-body.js";
 import { validateBaseMapping } from "./validate-base-mapping.js";
 import {
   leftoverInputsSchemaFindings,
@@ -505,7 +509,7 @@ import {
   validateTemplateBodyReferenceForms,
   type FormSite,
 } from "./validate-reference-forms.js";
-import { Placement, provenanceOf, type CarriedCover } from "./placement.js";
+import { foundAt, Placement, provenanceOf, type CarriedCover } from "./placement.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { isInjectedDeclaration, readSuppliedResources } from "./resource-input.js";
 import type { ModuleDocuments } from "./module-documents.js";
@@ -543,6 +547,7 @@ import { bodyDeclarationRequests, bodyEntryDeclarations } from "./template-body-
 import { nearestName, withinSuggestionDistance } from "./nearest-name.js";
 import { forEachStep, stepBodiesOf } from "./step-bodies.js";
 import { valueAtSlotPlan, valueBranchOutcomeOf } from "./reference-field-map.js";
+import { templateHandOversAt, type AnsweringSlot, type TemplateHandOver } from "./template-answer.js";
 import { dispatchTargetOf, templateBodies } from "./template-body.js";
 import {
   conditionedViewShownAs,
@@ -581,6 +586,7 @@ import {
   placedViews,
   type BuiltView,
   selfForwardPath,
+  linksWhere,
   templateForwardsOf,
   type TemplateForwardViews,
 } from "./template-forward.js";
@@ -672,8 +678,11 @@ import {
   meet,
   relocatorOf,
   takenAt,
+  witnessDecider,
+  type ChoiceDecider,
   type ChoiceStep,
   type ConditionedView,
+  type ViewPlace,
   type ViewCrossing,
   type Holding,
   type ConditionedDeclaration,
@@ -682,6 +691,7 @@ import {
   type Projected,
   World,
   viewChainOf,
+  worldText,
 } from "./conditioned-expansion.js";
 import {
   answersName,
@@ -691,6 +701,7 @@ import {
   doorReferrers,
   doorResolution,
   DoorRefusal,
+  holdingBeyond,
   holdsChoice,
   holdsContentOf,
   narrowingAt,
@@ -702,7 +713,8 @@ import {
   type DoorLayers,
   type DoorScope,
 } from "./key-door.js";
-import { viewsCarrying } from "./forward-view-referrers.js";
+import { UnionReferrers, type CarryingView, type ReferringPlace } from "./forward-view-referrers.js";
+import { referredIdentity } from "./referred-identity.js";
 import { compareCodePoints, FindingOrder } from "./finding-order.js";
 import {
   analysisOrder,
@@ -712,6 +724,7 @@ import {
   rankForwardViews,
   templateKeyOf,
   templateVariantsOf,
+  type DeclarationPart,
   type RegionPart,
   type TemplateVariantOf,
 } from "./key-parts.js";
@@ -720,7 +733,8 @@ import { SiteContexts } from "./site-contexts.js";
 import { ConditionedNameIndex } from "./conditioned-name-index.js";
 import { declarationOf, listResolution, namesResolution, resolveReferenceOutcome } from "./reference-resolution.js";
 import { NOT_AN_INPUT, resourceInputBinding } from "./resource-input-binding.js";
-import { listRequests, type DeclarationRequests, type ReferringSlot } from "./declaration-requests.js";
+import { listRequests, type DeclarationRequests, type EntryHolder, type ForwardEntry, type ReferringSlot } from "./declaration-requests.js";
+import { entryCallBy } from "./entry-call.js";
 import { derivedShapeOf } from "./derived-shape.js";
 import { derivedShapeReader, derivedShapeSynthesis, isDerivedShapeCandidate } from "./derived-shape-reader.js";
 import { namedShapeReading } from "./named-shape-reading.js";
@@ -755,6 +769,7 @@ import {
   type TemplateDefinitions,
 } from "./template-definition-check.js";
 import { emittedInlineName, parseKeys, pathText, TEMPLATE_BODY_FIELDS } from "./template-expansion.js";
+import type { BodyAs } from "./placed-through-body.js";
 import { readTemplateConsumers, type TemplateConsumers } from "./template-consumers.js";
 import { consumerExpansionPass, type HeldEntryImport, type HeldRefusal, type LibraryExpansion, type NestedConsumer } from "./consumer-expansion-findings.js";
 import { consumerBody, reportLabel } from "./template-consumer-expansion.js";
@@ -795,15 +810,18 @@ import {
   type CarveContext,
   type SchemaCarveSummary,
 } from "./schema-carve.js";
-import { CelJudge, emptyCelFactMaps, replayCelFacts, type CelFactMaps, type CelSiteFacts } from "./cel-judge.js";
+import { CelJudge, copiedFinding, emptyCelFactMaps, foundUnplaced, replayCelFacts, type CelFactMaps, type CelSiteFacts } from "./cel-judge.js";
 import { celSiteName, isBodySiteId } from "./cel-site-name.js";
 import {
   solveCelSites,
   type CelOccurrenceFacts,
   type CelSiteVerdict,
+  type CelRegion,
   type KeyCoverage,
   type KeyRequest,
   type EmptyKeyRequest,
+  type SharedKeyRequest,
+  type SharedRelationKeyRequest,
   type EmptyOwnKeyRequest,
   type EmptyRelationKeyRequest,
   type RelationSite,
@@ -1207,6 +1225,13 @@ function keysPointer(keys: readonly (string | number)[]): string {
   return keys.map((key) => `/${String(key).replace(/~/g, "~0").replace(/\//g, "~1")}`).join("");
 }
 
+/** What `judge` finds at `manifest`, each finding naming it. */
+function eachFoundAt(manifest: ResourceManifest, judge: (found: AnalysisDiagnostic[]) => void): AnalysisDiagnostic[] {
+  const found: AnalysisDiagnostic[] = [];
+  judge(found);
+  return found.map((d) => copiedFinding(d, foundAt(d, manifest)));
+}
+
 /** The code of a probe placement moves to find where a place is written. */
 const PLACEMENT_PROBE = "PLACEMENT_PROBE";
 
@@ -1222,7 +1247,39 @@ function placedSiteName(at: AnalysisDiagnostic): string | undefined {
 
 /** Whether a forward view's place, at union keys, holds a value its upstream
  *  evaluated before forwarding it: no expression of the view there. */
-type ViewEvaluation = (view: ConditionedView, unionKeys: readonly (string | number)[]) => boolean;
+type ViewEvaluation = (view: ConditionedView, place: ViewPlace) => boolean;
+
+/** The bodies declarations written in other bodies run, as `witness` decides
+ *  their choices, and in `read` every dimension deciding one that was asked for. */
+function nestedBodiesAt(setup: KeySetup, witness: World, shapes: NamedShapeLookup): { readonly bodyAs: BodyAs; readonly read: ReadonlySet<string> } {
+  const { space } = setup.union;
+  const read = new Set<string>();
+  const consumers = readTemplateConsumers({
+    manifests: [],
+    names: namesResolution([]),
+    registry: setup.defs,
+    shapes,
+    aliases: setup.aliases,
+    aliasesByModule: setup.aliasesByModule,
+    rootModules: new Set(setup.rootModules),
+    decidedValue: (holder, source) => {
+      const outcomes = setup.choices.valueOutcomes(holder, source, space);
+      for (const { condition } of outcomes ?? []) for (const key of space.readBy(condition)) read.add(key);
+      return outcomes?.find(({ condition }) => space.holds(condition, witness.assignment));
+    },
+  });
+  return { read, bodyAs: (entry, runner) => consumers.expansionOf(entry, runner)?.expansion.definition as ResourceDefinition | undefined };
+}
+
+/** The findings of one CEL site as its verdict holds them, each placed. */
+function celVerdictOf(
+  found: readonly AnalysisDiagnostic[],
+  placed: (found: AnalysisDiagnostic[]) => AnalysisDiagnostic[],
+): Pick<CelSiteVerdict, "diagnostics" | "unplaced"> {
+  const unplaced = found.filter(foundUnplaced);
+  if (unplaced.length === 0) return { diagnostics: placed([...found]) };
+  return { diagnostics: placed(found.filter((d) => !foundUnplaced(d))), unplaced: placed(unplaced) };
+}
 
 /** The entry's consumers expanded over every configuration at once, the
  *  consumers written inside a declaration of the union, and the expansion read
@@ -1353,6 +1410,9 @@ interface KeySetup {
   readonly varying: VaryingShapeClasses<Condition> | undefined;
   /** Each declaration normalized once per distinct content and outcomes. */
   readonly parts: KeyParts;
+  /** What references a declaration through what is written inline and what is
+   *  forwarded: the reader the key solver classes by too. */
+  readonly referrers: UnionReferrers;
   /** The union's declarations by name, in union order. */
   readonly byName: ReadonlyMap<string, readonly ConditionedDeclaration[]>;
   readonly moduleDocuments: readonly ConditionedDeclaration[];
@@ -1901,48 +1961,66 @@ function siblingGroupOf(views: readonly ConditionedView[], view: ConditionedView
   return siblingGroups.get(view) ?? new Set([view]);
 }
 
-/** The views of `view`'s consumer beside it that a relation key judging a site
- *  of `view` reads: every one a chain of references aimed between them joins
- *  it to, either way, and one referencing a declaration whose referrers its
- *  classes read. */
-function siblingViewsRead(setup: KeySetup, view: ConditionedView, coverage: KeyCoverage): ConditionedView[] {
-  const views = setup.viewsByUpstream.get(view.upstream) ?? [];
-  const held = new Set(siblingGroupOf(views, view));
-  if (coverage.referrers.size > 0) {
-    const referencing = viewsReferencing(views);
-    for (const name of coverage.referrers) for (const other of referencing.get(name) ?? []) held.add(other);
+/** `group` and, for each of its references a template further out aimed and a
+ *  body forwarded on, the view named there with its own group. */
+function withForwardedTargets(setup: KeySetup, group: ReadonlySet<ConditionedView>): Set<ConditionedView> {
+  const held = new Set(group);
+  // A set iterates what is added to it on the way.
+  for (const each of held) {
+    const names = referenceNamesOfView(each);
+    if (names.size === 0) continue;
+    for (let outer = each.upstream; setup.views.has(outer); outer = (outer as ConditionedView).upstream) {
+      const views = setup.viewsByUpstream.get((outer as ConditionedView).upstream) ?? [];
+      for (const target of views) {
+        if (held.has(target) || !names.has(target.manifest.metadata!.name as string)) continue;
+        for (const member of siblingGroupOf(views, target)) held.add(member);
+      }
+    }
   }
-  held.delete(view);
-  if (held.size === 0) return [];
-  const order = viewOrder(views);
+  return held;
+}
+
+/** The views a relation key judging sites of the views `judged` reads, those
+ *  among them: every one beside each a chain of references aimed between them
+ *  joins it to, either way, what a reference forwarded through the templates
+ *  further out names, and one referencing a declaration whose referrers its
+ *  classes read. */
+function siblingViewsRead(setup: KeySetup, judged: readonly ConditionedView[], coverage: KeyCoverage): ConditionedView[] {
+  const upstreams = new Set(judged.map((view) => view.upstream));
+  const groups = new Set(judged.map((view) => siblingGroupOf(setup.viewsByUpstream.get(view.upstream) ?? [], view)));
+  const held = withForwardedTargets(setup, new Set([...groups].flatMap((group) => [...group])));
+  if (coverage.referrers.size > 0) {
+    for (const upstream of upstreams) {
+      const referencing = viewsReferencing(setup.viewsByUpstream.get(upstream) ?? []);
+      for (const name of coverage.referrers) for (const other of referencing.get(name) ?? []) held.add(other);
+    }
+  }
+  const order = viewOrder(setup.union.views);
   return [...held].sort((a, b) => order.get(a)! - order.get(b)!);
 }
 
 /**
  * What a key's door reads of a declaration's referrers beyond the references
- * its layers write ({@link DoorForwards}), over what the key normalized: the
- * declaration a drawn-out one was written in, found among the key's parts and
- * regions, and the union's forward views carrying a referrer's reference
- * forward ({@link viewsCarrying}), each held as a region. A view the key does
- * not hold is unanswered, unless the key builds its group's views itself.
+ * its layers write ({@link DoorForwards}), over what the key normalized: each
+ * place the one relation names ({@link UnionReferrers}, which the key's classes
+ * were read by), answered as the manifest the key holds there. One it does not
+ * hold is refused, naming the declaration, unless the key builds its group's
+ * views itself.
  */
 function keyDoorForwards(
   setup: KeySetup,
   witness: World,
+  site: string,
   /** The key's parts and regions. */
   own: readonly DoorPart[],
   /** The shared layer's parts, read after the key's own. */
   sharedParts: readonly DoorPart[],
   built: ReturnType<typeof buildTemplateForwardViews> | undefined,
 ): DoorForwards {
-  const builtViews = built !== undefined;
   const local = doorPartIndex(setup, own);
   const shared = sharedDoorPartIndex(setup, sharedParts);
   const declarationOf = {
     get: (m: ResourceManifest) => local.declarationOf.get(m) ?? shared.declarationOf.get(m),
-  };
-  const viewRegion = {
-    get: (view: ConditionedDeclaration) => local.viewRegion.get(view) ?? shared.viewRegion.get(view),
   };
   const named = (name: string): readonly ResourceManifest[] => {
     const mine = local.named(name);
@@ -1955,8 +2033,14 @@ function keyDoorForwards(
     if (!origin?.parentName) return undefined;
     return named(origin.parentName).find((each) => each.kind === origin.parentKind && moduleOf(each) === moduleOf(m));
   };
+  type HeldPlace = { declaration: ConditionedDeclaration; within: (string | number)[] };
+  const places = new Map<ResourceManifest, HeldPlace | undefined>();
   /** The declaration of the union `m` stands for, and where in it. */
-  const placeOf = (m: ResourceManifest): { declaration: ConditionedDeclaration; within: (string | number)[] } | undefined => {
+  const placeOf = (m: ResourceManifest): HeldPlace | undefined => {
+    if (!places.has(m)) places.set(m, readPlaceOf(m));
+    return places.get(m);
+  };
+  const readPlaceOf = (m: ResourceManifest): HeldPlace | undefined => {
     const within: (string | number)[] = [];
     let current = m;
     for (;;) {
@@ -1974,6 +2058,31 @@ function keyDoorForwards(
       current = parent;
     }
   };
+  /** The declarations of `target` the key holds, by where each is written in it. */
+  const placesOf = new Map<ConditionedDeclaration, Map<string, ResourceManifest>>();
+  const heldIn = (target: ConditionedDeclaration): Map<string, ResourceManifest> => {
+    let known = placesOf.get(target);
+    if (known) return known;
+    placesOf.set(target, (known = new Map()));
+    for (const manifest of [...local.manifestsOf(target), ...shared.manifestsOf(target)]) {
+      const place = placeOf(manifest);
+      if (place?.declaration === target && !known.has(pathText(place.within))) known.set(pathText(place.within), manifest);
+    }
+    return known;
+  };
+  /** The slots of `place`, each on the manifest the key holds there. */
+  const heldAt = ({ target, within, slots }: ReferringPlace): ReferringSlot[] => {
+    const manifest = heldIn(target).get(pathText(within));
+    if (!manifest) {
+      const inner = within.length === 0 ? "" : ` at '${pathText(within)}'`;
+      throw new DoorRefusal(site, `for what '${String(target.manifest.metadata?.name)}'${inner} references`, [target]);
+    }
+    return slots.map((slot) => ({ manifest, path: pathText(slot.slice(within.length)) }));
+  };
+  const heldViews = (views: readonly CarryingView[]): ReferringSlot[] =>
+    views.flatMap((carrying) =>
+      "undeclared" in carrying || (built !== undefined && heldIn(carrying.view).size === 0) ? [] : carrying.referring.flatMap(heldAt),
+    );
   const viewOf = {
     get: (m: ResourceManifest): ConditionedView | undefined => {
       const mine = local.viewOf.get(m);
@@ -1984,31 +2093,47 @@ function keyDoorForwards(
   };
   return {
     parentOf,
+    consumerSlotOf: (m) => {
+      const at = placeOf(m);
+      if (!at || at.within.length === 0) return undefined;
+      const parent = parentOf(m);
+      const within = (parent && placeOf(parent)?.within) ?? [];
+      const place = setup.referrers.consumerSlot(at.declaration, within, at.within, witness);
+      return place && heldAt(place)[0];
+    },
     entryOf: (m) => {
       const entry = built?.entryOf(m);
-      if (entry) return { entryKind: entry.entryKind, entryName: entry.entryName, consumer: entry.root };
+      if (entry) {
+        // One of a template further out, which the key builds no view of, says whether it is called.
+        const held = placeOf(m)?.declaration;
+        const called = () => (held && setup.views.has(held) ? setup.referrers.isCalled(held as ConditionedView, witness).called : built!.isCalled(m));
+        return forwardEntry(entry, entry.root, entryHolderIn(built!, entry.upstream), TAKES_EVERY, called);
+      }
       const view = viewOf.get(m);
       if (!view) return undefined;
       // A consumer written inside a declaration is reported where that one is.
-      return { entryKind: view.entryKind, entryName: view.entryName, consumer: (view.consumer.declaredIn ?? view.consumer).manifest };
+      const consumer = (view.consumer.declaredIn ?? view.consumer).manifest;
+      return forwardEntry(view, consumer, holderOfView(view), witnessDecider(setup.union.space, witness), () => setup.referrers.isCalled(view, witness).called);
+    },
+    forwardedFrom: (m, path) => {
+      const known = built?.forwardedFrom(m, path);
+      if (known) return known;
+      const at = placeOf(m);
+      if (!at) return undefined;
+      const place = setup.referrers.upstreamPlace(at.declaration, at.within, [...at.within, ...parseKeys(path)], witness);
+      return place && heldAt(place)[0];
     },
     viewsOf: (referrer, path) => {
       const at = placeOf(referrer);
-      if (!at) return [];
-      const out: ReferringSlot[] = [];
-      for (const { view, carried } of viewsCarrying(setup.union, at.declaration, at.within, [[...at.within, ...parseKeys(path)]], witness)) {
-        if (!setup.parts.presentAt(view, witness)) continue;
-        const region = viewRegion.get(view);
-        if (!region) {
-          if (builtViews) continue;
-          return undefined;
-        }
-        for (const unionKeys of carried) {
-          const place = placeByUnionKeys(setup.union, view, unionKeys, witness);
-          if (place.present) out.push({ manifest: region, path: pathText(place.at) });
-        }
-      }
-      return out;
+      return at ? heldViews(setup.referrers.viewsCarrying(at.declaration, at.within, [[...at.within, ...parseKeys(path)]], witness)) : [];
+    },
+    isConsumersOwn: (m) => {
+      const at = placeOf(m);
+      return at !== undefined && setup.referrers.holdsConsumersOwn(at.declaration, at.within, witness);
+    },
+    viewsAimedAt: (m) => {
+      const at = placeOf(m);
+      return at && at.within.length === 0 ? heldViews(setup.referrers.viewsAimedAt(at.declaration, witness)) : [];
     },
   };
 }
@@ -2021,6 +2146,8 @@ interface DoorPartIndex {
   /** Each view's region: the first manifest of the first part of it. */
   readonly viewRegion: ReadonlyMap<ConditionedDeclaration, ResourceManifest>;
   readonly viewOf: ReadonlyMap<ResourceManifest, ConditionedView>;
+  /** The manifests standing for `declaration`, in the parts' order. */
+  manifestsOf(declaration: ConditionedDeclaration): readonly ResourceManifest[];
   /** The manifests named `name`, in the parts' order. */
   named(name: string): readonly ResourceManifest[];
 }
@@ -2028,8 +2155,15 @@ interface DoorPartIndex {
 function doorPartIndex(setup: KeySetup, parts: readonly DoorPart[]): DoorPartIndex {
   const declarationOf = new Map<ResourceManifest, ConditionedDeclaration>();
   const viewRegion = new Map<ConditionedDeclaration, ResourceManifest>();
+  const manifestsOf = new Map<ConditionedDeclaration, ResourceManifest[]>();
   for (const part of parts) {
-    for (const m of part.manifests) if (!declarationOf.has(m)) declarationOf.set(m, part.declaration);
+    for (const m of part.manifests) {
+      if (declarationOf.has(m)) continue;
+      declarationOf.set(m, part.declaration);
+      const list = manifestsOf.get(part.declaration);
+      if (list) list.push(m);
+      else manifestsOf.set(part.declaration, [m]);
+    }
     if (setup.views.has(part.declaration) && part.manifests[0] && !viewRegion.has(part.declaration)) viewRegion.set(part.declaration, part.manifests[0]);
   }
   const viewOf = new Map<ResourceManifest, ConditionedView>();
@@ -2037,6 +2171,7 @@ function doorPartIndex(setup: KeySetup, parts: readonly DoorPart[]): DoorPartInd
   let byName: Map<string, ResourceManifest[]> | undefined;
   return {
     declarationOf,
+    manifestsOf: (declaration) => manifestsOf.get(declaration) ?? [],
     viewRegion,
     viewOf,
     named: (name) => {
@@ -2117,6 +2252,97 @@ function keySelection(
   return { declarations, byName, wholeByName };
 }
 
+/** Decides nothing: every element of one configuration is there. */
+const TAKES_EVERY: ChoiceDecider = { taken: () => true };
+
+/** `view` as its analysis names it: held by `holder`, called where `decide` says. */
+function forwardEntry(
+  view: Pick<ConditionedView, "entryKind" | "entryName" | "call" | "body">,
+  consumer: ResourceManifest,
+  holder: EntryHolder,
+  decide: ChoiceDecider,
+  called: () => boolean,
+): ForwardEntry {
+  const call = entryCallBy(view.call, decide);
+  return {
+    entryKind: view.entryKind,
+    entryName: view.entryName,
+    consumer,
+    holder,
+    ...(call ? { call } : {}),
+    called,
+    dependencyWrote: (path) => view.body?.writer.at(path).dependency === true,
+  };
+}
+
+/** The holder of an entry in one configuration's views. */
+function entryHolderIn(views: TemplateForwardViews, manifest: ResourceManifest): EntryHolder {
+  const entry = views.entryOf(manifest);
+  return { manifest, ...(entry ? { entry } : isGeneratedDeclaration(manifest) ? { inline: true as const } : {}) };
+}
+
+/** The holder of the entry `view` stands for, over the union. */
+function holderOfView({ upstream }: ConditionedView): EntryHolder {
+  const { manifest } = upstream;
+  if ("entryName" in upstream) return { manifest, entry: upstream as ConditionedView };
+  return { manifest, ...(upstream.declaredIn && !isScopeMemberDeclaration(manifest) ? { inline: true as const } : {}) };
+}
+
+/** A key's verdict, what it read beyond the key's classes held whole and named
+ *  by it ({@link holdingBeyond}). */
+function judgedBeyond<V extends object>(
+  setup: KeySetup,
+  family: "cel" | "relation" | "own",
+  site: string,
+  coverage: KeyCoverage,
+  judge: (coverage: KeyCoverage, beyond: ReadonlySet<ConditionedDeclaration>) => V,
+): V {
+  const { result, beyond } = holdingBeyond(
+    coverage,
+    (name) => setup.byName.get(name) ?? [],
+    (declaration) => setup.views.has(declaration),
+    judge,
+  );
+  if (beyond.length === 0) return result;
+  for (const declaration of beyond) reportKeyCost({ kind: "read-beyond", family, site, declaration });
+  return { ...result, beyond };
+}
+
+/** `region` holding its declaration whole. */
+const wholeRegionOf =
+  (region: (witness: World) => CelRegion) =>
+  (witness: World): CelRegion => {
+    const read = region(witness);
+    return { ...read, roots: [...read.roots, []] };
+  };
+
+/** What `expressions` read of their roots: the steps — a step they cannot reach
+ *  is typed open, its target never asked for; undefined where they read `steps`
+ *  whole — and the inputs, which a key's classes narrow. */
+function rootsReadBy(expressions: readonly { readonly engine: string; readonly source: string }[]): {
+  readonly stepsRead: Set<string> | undefined;
+  readonly inputsRead: { readonly whole: Set<string>; readonly entries: Set<string> };
+} {
+  let stepsRead: Set<string> | undefined = new Set();
+  const inputsRead = { whole: new Set<string>(), entries: new Set<string>() };
+  for (const { engine, source } of expressions) {
+    for (const expression of readSourcesOf(engine, source)) {
+      const parsed = parseCelSource(expression);
+      for (const chain of parsed ? extractAccessChains(parsed.root) : []) {
+        const [head, name] = chain;
+        if (head === "variables" || head === "secrets" || head === "resources") {
+          if (name === undefined || name === INDEX_SEGMENT) inputsRead.whole.add(head);
+          else inputsRead.entries.add(`${head}.${name}`);
+        }
+        if (head !== "steps" || !stepsRead) continue;
+        if (chain.length < 2 || name === INDEX_SEGMENT) stepsRead = undefined;
+        else stepsRead.add(name!);
+      }
+    }
+  }
+  return { stepsRead, inputsRead };
+}
+
 /** Whether a manifest of a key's normalization is an analysis-only view. */
 const keyViews = new WeakMap<KeyNormalization, (m: ResourceManifest) => boolean>();
 function viewsOf(normalized: KeyNormalization): (m: ResourceManifest) => boolean {
@@ -2142,6 +2368,16 @@ function reportDoorNodes(family: "cel" | "schema" | "relation", site: string, no
     wholeByName: normalized.wholeByName.length,
     wholeByNameReads: normalized.wholeByName,
   });
+}
+
+/** The nodes of an environment `sites` share: what it normalized is the first's,
+ *  and each other's key adds nothing to it. */
+function reportSharedDoorNodes(family: "cel" | "relation", sites: readonly string[], normalized: KeyNormalization): void {
+  if (!observingKeyCosts()) return;
+  reportDoorNodes(family, sites[0]!, normalized);
+  for (const site of sites.slice(1)) {
+    reportKeyCost({ kind: "door-nodes", family, site, nodes: 0, byNameNodes: 0, byNameExtent: 0, wholeByName: 0, wholeByNameReads: [] });
+  }
 }
 
 /** Every literal an import supplies, held to the entry its library declares. */
@@ -2447,13 +2683,16 @@ function kindPointerReach(
   };
 }
 const TEMPLATE_DOCUMENTS: ReadonlySet<string> = new Set(["Telo.Definition"]);
+type TemplateEntryPoint = "inputs" | "result" | AnsweringSlot;
 
 /** What each relation of a template definition's entry points reads beside
  *  its anchor: the dispatch target and the body naming it, or the contract
- *  its `result:` is mapped onto. */
+ *  its `result:` — or, with none, its target's answer — must meet. */
 const TEMPLATE_TARGET_READS: Readonly<Record<string, readonly (readonly string[])[]>> = {
   inputs: [["invoke"], ["provide"], ["resources"]],
   result: [["invoke"], ["provide"], ["outputType"], ["extends"]],
+  invoke: [["result"], ["inputs"], ["resources"], ["outputType"], ["inputType"], ["extends"]],
+  provide: [["result"], ["resources"], ["outputType"], ["extends"]],
 };
 
 /** The definition the manifest walk resolves a named declaration's kind to,
@@ -2972,21 +3211,27 @@ function dispatchTarget(
 }
 
 /**
- * What a template definition's top-level `inputs:` reads depending on what
- * its dispatch slots and body hold: the body entry dispatched — found by the
- * one reader the template call site finds it with — read for its input
- * contract under its kind, beneath the entry.
+ * What a template definition's entry points read depending on what its
+ * dispatch slots and body hold: the body entry dispatched — found by the
+ * one reader the template call site finds it with — read for its `directions`
+ * contracts under its kind, beneath the entry.
  */
-function templateDispatchRead(identity: DeclarationIdentity, scope: ContractScopes): DependentRead {
+function templateDispatchRead(
+  identity: DeclarationIdentity,
+  scope: ContractScopes,
+  directions: readonly ContractDirection[] = ["inputType"],
+  /** The one slot asked, where the reader's anchor is it. */
+  anchored?: { readonly slot: AnsweringSlot; readonly value: unknown },
+): DependentRead {
+  const slots: readonly AnsweringSlot[] = anchored ? [anchored.slot] : ["invoke", "provide"];
   return (place): DependentReads => {
     const md: Record<string, any> = {
       kind: identity.kind,
       metadata: identity.metadata,
-      invoke: place(["invoke"]),
-      provide: place(["provide"]),
+      ...Object.fromEntries(slots.map((slot) => [slot, anchored ? anchored.value : place([slot])])),
       resources: place(["resources"]),
     };
-    for (const slot of ["invoke", "provide"] as const) {
+    for (const slot of slots) {
       const target = dispatchTargetOf(md, slot);
       if (!target?.entry) continue;
       const index = (md.resources as unknown[]).indexOf(target.entry);
@@ -2995,17 +3240,16 @@ function templateDispatchRead(identity: DeclarationIdentity, scope: ContractScop
         rootModules: scope.rootModules as Set<string>,
         libraries: scope.libraries,
       }).in(target.kind, identity.metadata.module as string | undefined);
-      const kindContract = definition ? effectiveContractField(definition, rootDefResolver(scope), "inputType") : undefined;
-      return declaredReads(
+      const reads = directions.flatMap((direction) =>
         contractReads(
-          "inputType",
-          target.entry,
-          kindContract,
+          direction,
+          target.entry!,
+          definition ? effectiveContractField(definition, rootDefResolver(scope), direction) : undefined,
           definition as Record<string, any> | undefined,
           scope.defs.effectiveKindOf(definition)?.projectionDeclarer,
         ),
-        ["resources", index],
       );
+      return declaredReads(reads, ["resources", index]);
     }
     return { places: [] };
   };
@@ -4711,7 +4955,7 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
       if (!site) return [];
       // A chain rooted at a name the field does not bind is left to the
       // expression's own verdict.
-      return accessorProblems({ site, path, keys: [...instance.anchor], value, bindings: accessorBindingNamesAt(sites, path) })
+      return accessorProblems({ site, path, keys: [...instance.anchor], value, roots: accessorRootsAt(sites, path) })
         .filter((problem) => problem.unboundRoot === undefined)
         .map((problem) => {
           const found = relationFindingAt(identity, "ACCESSOR_NOT_PLAIN_CHAIN", problem.message, problem.path);
@@ -4947,14 +5191,29 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
   },
   // A template definition's entry points against the contracts they meet.
   templateTargets: {
-    instances: (region) => fieldInstances(region, TEMPLATE_DOCUMENTS, ["inputs", "result"]),
+    // What a slot hands on unchanged is judged for the entry's own modules: a
+    // dependency's is its own check's, so a published kind keeps loading.
+    instances: (region, scope) =>
+      fieldInstances(region, TEMPLATE_DOCUMENTS, isEntryIdentity(region.identity, scope.rootModules) ? ["inputs", "result", "invoke", "provide"] : ["inputs", "result"]),
     // `inputs:` reads the dispatched entry's input contract, found through
-    // its dispatch slots; `result:` the named shapes its output contract names.
-    reads: (instance, region, scope) =>
-      instance.anchor[0] === "inputs"
-        ? { places: TEMPLATE_TARGET_READS.inputs!, dependent: templateDispatchRead(region.identity, scope) }
-        : { places: TEMPLATE_TARGET_READS.result!, targets: [identityTarget(["outputType"])] },
-    judge: (instance, input) => templateTargetChecks(instance.anchor[0] as "inputs" | "result", input),
+    // its dispatch slots; `result:` the named shapes its output contract names;
+    // a dispatch slot the kind's contracts and the dispatched entry's own.
+    reads: (instance, region, scope) => {
+      const entry = instance.anchor[0] as TemplateEntryPoint;
+      const places = TEMPLATE_TARGET_READS[entry]!;
+      if (entry === "inputs") return { places, dependent: templateDispatchRead(region.identity, scope) };
+      if (entry === "result") return { places, targets: [identityTarget(["outputType"])] };
+      const directions: ContractDirection[] = entry === "invoke" ? ["outputType", "inputType"] : ["outputType"];
+      return {
+        places,
+        targets: directions.map((direction) => identityTarget([direction])),
+        dependent: templateDispatchRead(region.identity, scope, directions, { slot: entry, value: region.valueAt([entry]) }),
+      };
+    },
+    judge: (instance, input) => {
+      const entry = instance.anchor[0] as TemplateEntryPoint;
+      return entry === "inputs" || entry === "result" ? templateTargetChecks(entry, input) : templateHandOverChecks(entry, input);
+    },
   },
   // A template body's splice against the mapping it emits into: each
   // representative entry a `...` splice emits, held to every value a key of
@@ -5091,6 +5350,15 @@ function instancesIn(
   return out;
 }
 
+/** What placement is asked for the `i`th own finding, of `m`: where it was
+ *  judged, and where it says it is. One naming no resource, a declaration
+ *  written without a name, is `m`'s all the same. */
+function ownFindingProbes(m: ResourceManifest, { diagnostic, judgedAt }: OwnFinding, i: number): AnalysisDiagnostic[] {
+  const data = diagnostic.data as Record<string, unknown> & { path?: string };
+  const resource = { kind: m.kind, name: m.metadata?.name };
+  return [judgedAt, data.path ?? ""].map((path) => ({ ...diagnostic, code: `${PLACEMENT_PROBE}:${i}`, data: { resource, ...data, path } as DiagnosticData }));
+}
+
 /** Where the place at `keys` of a lifted template definition normalized with
  *  its body as `variant` decides it (`normalized`) is written: an entry inline
  *  normalization drew out of another followed back to it. */
@@ -5098,16 +5366,34 @@ function writtenBodyKeys(normalized: ResourceManifest, variant: DefinitionProjec
   return parseKeys(variant.expansion.relocate(pathText(projectedBodyKeys(normalized, keys))));
 }
 
+const indexedEntries = new WeakMap<readonly unknown[], ReadonlyMap<string, number>>();
+/** The index of the first entry of each name among a normalized body's. */
+function entryIndexes(entries: readonly unknown[]): ReadonlyMap<string, number> {
+  let known = indexedEntries.get(entries);
+  if (!known) {
+    const out = new Map<string, number>();
+    entries.forEach((entry, i) => {
+      const name = (entry as { metadata?: { name?: unknown } } | null)?.metadata?.name;
+      if (typeof name === "string" && !out.has(name)) out.set(name, i);
+    });
+    indexedEntries.set(entries, (known = out));
+  }
+  return known;
+}
+
 /** Where the place at `keys` of a normalized template document stands in the
  *  document as projected: an entry inline normalization drew out of another
  *  followed back to its place in that entry, as {@link positionsOf} places a
- *  declaration drawn out of a top-level one. Any other place is its own. */
+ *  declaration drawn out of a top-level one, and one of a `base:` mapping at its
+ *  place in it. Any other place is its own. */
 function projectedBodyKeys(holder: unknown, keys: readonly (string | number)[]): readonly (string | number)[] {
   const document = holder as { kind?: unknown; resources?: unknown } | null;
   if (!document || typeof document.kind !== "string" || !TEMPLATE_DOCUMENTS.has(document.kind)) return keys;
   const entries = document.resources;
   let at = keys;
   for (let depth = 0; Array.isArray(entries) && at[0] === "resources" && typeof at[1] === "number" && depth < entries.length; depth++) {
+    const inMapping = mappingPlaceOf(entries[at[1]]);
+    if (inMapping !== undefined) return [...parseKeys(inMapping), ...at.slice(2)];
     const origin = (
       entries[at[1]] as
         | { metadata?: { xTeloOrigin?: { parentName?: unknown; keysFromParent?: readonly (string | number)[]; pathFromParent?: unknown } } }
@@ -5115,23 +5401,51 @@ function projectedBodyKeys(holder: unknown, keys: readonly (string | number)[]):
     )?.metadata?.xTeloOrigin;
     const fromParent = origin?.keysFromParent ?? (typeof origin?.pathFromParent === "string" ? parseKeys(origin.pathFromParent) : undefined);
     if (typeof origin?.parentName !== "string" || !fromParent) break;
-    const parent = entries.findIndex((entry) => (entry as { metadata?: { name?: unknown } } | null)?.metadata?.name === origin.parentName);
-    if (parent < 0) break;
+    const parent = entryIndexes(entries).get(origin.parentName);
+    if (parent === undefined) break;
     at = ["resources", parent, ...fromParent, ...at.slice(2)];
   }
   return at;
 }
 
-/** Every instance of `group` a lifted template definition's body holds at
+/** Where the place at `keys` of the manifest holding `found` stands in its
+ *  declaration as projected, whichever part of it was normalized with it. */
+function writtenPlaceIn(found: ReturnType<typeof instancesIn>[number], keys: readonly (string | number)[]): readonly (string | number)[] {
+  return [...found.position, ...projectedBodyKeys(found.manifest, keys)];
+}
+
+/** Every instance of `group` a lifted template definition's body — or the
+ *  `base:` mapping of a definition holding inline declarations — holds at
  *  `witness`, by where its anchor is written: found in the definition
  *  normalized whole, its body as the witness decides it. */
-function liftedBodyInstances(setup: KeySetup, group: string, declaration: ConditionedDeclaration, witness: World) {
+function liftedBodyInstances(setup: KeySetup, group: string, declaration: ConditionedDeclaration, witness: World): LiftedInstances {
   const part = setup.parts.regionsAt(declaration, [[]], witness);
-  const variant = setup.parts.bodyOf(declaration.manifest, witness);
+  let byGroup = liftedInstances.get(part);
+  if (!byGroup) liftedInstances.set(part, (byGroup = new Map()));
+  const key = `${group}\0${worldText(witness)}`;
+  let known = byGroup.get(key);
+  if (!known) byGroup.set(key, (known = readLiftedInstances(setup, group, declaration, witness, part)));
+  return known;
+}
+
+interface LiftedInstances {
+  readonly part: RegionPart;
+  /** Where each instance's anchor is written, in the reader's order. */
+  readonly anchors: readonly (readonly (string | number)[])[];
+  /** The first instance written at each place, by its text. */
+  readonly byAnchor: ReadonlyMap<string, ReturnType<typeof instancesIn>[number]>;
+}
+
+/** The instances of each group a lifted body's normalization holds, by it, at
+ *  each world it is read at. */
+const liftedInstances = new WeakMap<RegionPart, Map<string, LiftedInstances>>();
+
+function readLiftedInstances(setup: KeySetup, group: string, declaration: ConditionedDeclaration, witness: World, part: RegionPart): LiftedInstances {
+  const variant = setup.parts.lifted(declaration.manifest) ? setup.parts.bodyOf(declaration.manifest, witness) : undefined;
   const definition = part.manifests[0]!;
   // What a body subject reads beside its region: the body as written and the
   // loops its places stand in.
-  if (setup.templates && !bodyFactsOf.has(definition)) {
+  if (variant && setup.templates && !bodyFactsOf.has(definition)) {
     const written = writtenBodyEntryNames(setup.templates.readingOf(declaration.manifest), setup);
     bodyFactsOf.set(definition, {
       written,
@@ -5141,11 +5455,19 @@ function liftedBodyInstances(setup: KeySetup, group: string, declaration: Condit
   const found = withCensusShapes(setup, () =>
     reachAt(setup, witness, () =>
       instancesIn(readerOf(group), part.manifests, [], keyReaderScope(setup)).filter(
-        (each) => each.manifest === definition && TEMPLATE_BODY_FIELDS.includes(String(each.anchor[0])),
+        (each) =>
+          each.manifest === definition &&
+          (TEMPLATE_BODY_FIELDS.includes(String(each.anchor[0])) || inMappingBody(setup, declaration, each.anchor)),
       ),
     ),
   );
-  return { part, instances: found.map((each) => ({ each, written: writtenBodyKeys(definition, variant, each.anchor) })) };
+  const anchors = found.map((each) => (variant ? writtenBodyKeys(definition, variant, each.anchor) : each.anchor));
+  const byAnchor = new Map<string, (typeof found)[number]>();
+  found.forEach((each, i) => {
+    const text = pathText(anchors[i]!);
+    if (!byAnchor.has(text)) byAnchor.set(text, each);
+  });
+  return { part, anchors, byAnchor };
 }
 
 /** Whether a relation anchor at `keys` of `declaration` is in the body of a
@@ -5159,17 +5481,26 @@ function inUnreadBody(setup: KeySetup, declaration: ConditionedDeclaration, keys
 }
 
 /** Whether a relation anchor at `keys` of `declaration` is in a lifted
- *  template body: found and judged in the definition whole. */
+ *  template body, or in a mapping read as one: found and judged in the
+ *  definition whole. */
 function inLiftedBody(setup: KeySetup, declaration: ConditionedDeclaration, keys: readonly (string | number)[]): boolean {
-  return setup.parts.lifted(declaration.manifest) && TEMPLATE_BODY_FIELDS.includes(String(keys[0]));
+  if (TEMPLATE_BODY_FIELDS.includes(String(keys[0]))) return setup.parts.lifted(declaration.manifest);
+  return inMappingBody(setup, declaration, keys);
+}
+
+/** Whether `keys` of `declaration` lies in the `base:` mapping of a definition
+ *  holding inline declarations, which normalization reads as a body. */
+function inMappingBody({ defs, aliases, aliasesByModule }: KeySetup, { manifest }: ConditionedDeclaration, keys: readonly (string | number)[]): boolean {
+  if (keys[0] !== MAPPING_ROOT || manifest.kind !== "Telo.Definition") return false;
+  return holdsMappingResources(withDrawnMapping(manifest as unknown as ResourceDefinition, { defs, aliases, aliasesByModule }));
 }
 
 /** The instance of `group` a lifted template body holds at `written` at
  *  `witness`, with the whole it is found in — an internal error where the
  *  reader no longer reports it there. */
 function liftedBodyInstance(setup: KeySetup, group: string, declaration: ConditionedDeclaration, written: readonly (string | number)[], witness: World, site: string) {
-  const { part, instances } = liftedBodyInstances(setup, group, declaration, witness);
-  const found = instances.find((each) => pathText(each.written) === pathText(written))?.each;
+  const { part, byAnchor } = liftedBodyInstances(setup, group, declaration, witness);
+  const found = byAnchor.get(pathText(written));
   if (!found) throw new Error(`internal: the ${group} reader lost the anchor of ${site} at '${pathText(written)}'.`);
   return { part, found };
 }
@@ -5187,6 +5518,8 @@ function quietLeaf(leaf: BoundaryLeaf): boolean {
 /** What the expressions of the manifests a relation door holds were typed
  *  as, once per holding: every instance judged in them reads the same. */
 const heldFactMaps = new WeakMap<object, CelFactMaps>();
+/** Where each manifest a relation door holds stands, once per holding. */
+const heldPositions = new WeakMap<object, ReturnType<typeof positionsOf>>();
 
 function instanceAtRoot(group: string, part: RegionPart, site: string, scope: RelationReaderScope) {
   const found = instancesIn(readerOf(group), part.manifests, part.at, scope).find(
@@ -5194,6 +5527,34 @@ function instanceAtRoot(group: string, part: RegionPart, site: string, scope: Re
   );
   if (!found) throw new Error(`internal: the ${group} reader lost the anchor of ${site} at '${pathText(part.at)}'.`);
   return found;
+}
+
+/** The instances a group's reader finds in each part held whole, by anchor. */
+const wholeInstances = new WeakMap<DeclarationPart, Map<string, Map<string, ReturnType<typeof instancesIn>[number]>>>();
+
+/** The instance of `group` anchored at `unionKeys` of `declaration`, found in it
+ *  whole — an internal error where the reader no longer reports it there. */
+function instanceInWhole(
+  setup: KeySetup,
+  group: string,
+  declaration: ConditionedDeclaration,
+  unionKeys: readonly (string | number)[],
+  witness: World,
+  site: string,
+): ReturnType<typeof instancesIn>[number] {
+  const part = setup.parts.partAt(declaration, witness);
+  let byGroup = wholeInstances.get(part);
+  if (!byGroup) wholeInstances.set(part, (byGroup = new Map()));
+  let byAnchor = byGroup.get(group);
+  if (!byAnchor) {
+    byGroup.set(group, (byAnchor = new Map()));
+    const found = withCensusShapes(setup, () => reachAt(setup, witness, () => instancesIn(readerOf(group), part.manifests, [], keyReaderScope(setup))));
+    for (const each of found) byAnchor.set(pathText(each.anchor), each);
+  }
+  const at = placeByUnionKeys(setup.union, declaration, unionKeys, witness);
+  const found = at.present ? byAnchor.get(pathText(at.at)) : undefined;
+  if (!found) throw new Error(`internal: the ${group} reader lost the anchor of ${site} at '${pathText(unionKeys)}'.`);
+  return { ...found, region: relationRegionOf(found.manifest, found.instance.anchor) };
 }
 
 function identityOf(manifest: ResourceManifest): DeclarationIdentity {
@@ -5597,6 +5958,45 @@ function templateTargetChecks(
   });
 }
 
+/** What one hand-over of a template definition's dispatch slot breaks, and what
+ *  to write instead. */
+function handOverSentence(slot: AnsweringSlot, md: Record<string, any>, handOver: TemplateHandOver, conflicts: string, kinds: ReturnType<typeof kindScopeOf>): string {
+  const target = `${printWrittenKind(handOver.kind, kinds)} '${handOver.name}'`;
+  const owner = printWrittenKind(contractOwnerLabel(md, handOver.contract), kinds);
+  return handOver.of === "answer"
+    ? `${slot} hands on the answer of ${target}, which does not satisfy ${owner}'s contract: ${conflicts}. ` +
+        `Write 'result:' to map it onto the contract.`
+    : `${slot} hands the inputs ${owner}'s contract admits on to ${target}, which does not take them all: ${conflicts}. ` +
+        `Write 'inputs:' with the members '${handOver.name}' takes, or dispatch to a target that takes them.`;
+}
+
+/** A template definition's dispatch slot: what it hands on unchanged — the
+ *  answer with no `result:`, the caller's inputs with no `inputs:` — against the
+ *  contract each meets, every conflict in one finding. */
+function templateHandOverChecks(slot: AnsweringSlot, { identity, value, door }: RelationRuleInput): Judgement<RelationFinding[]> {
+  const { defs, aliases, aliasesByModule, rootModules, libraries } = door;
+  const md: Record<string, any> = { kind: identity.kind, metadata: identity.metadata, [slot]: value };
+  for (const [field] of TEMPLATE_TARGET_READS[slot]!) {
+    const read = door.place([field!]);
+    if (read !== undefined) md[field!] = read;
+  }
+  return withConditions((conditions) => {
+    const handOvers = templateHandOversAt(md, slot, { defs, aliases, aliasesByModule, rootModules, libraries, types: door.requests, conditions, resolveTarget: () => undefined });
+    if (handOvers.length === 0) return [];
+    return declared(
+      handOvers.map((handOver) => handOver.comparison),
+      (verdicts) => {
+        const sentences = handOvers.flatMap((handOver, index) => {
+          const verdict = verdicts[index]!;
+          const conflicts = verdict.verdict === "refuses" ? (verdict.conflicts ?? []) : [];
+          return conflicts.length === 0 ? [] : [handOverSentence(slot, md, handOver, conflicts.map((conflict) => conflict.message).join("; "), kindScopeOf(identity))];
+        });
+        return sentences.length === 0 ? [] : [relationFindingAt(identity, "TEMPLATE_TARGET_MISMATCH", sentences.join(" "), slot)];
+      },
+    );
+  });
+}
+
 /**
  * A splice's representative entry against the mapping it emits into: the value
  * held to every value schema a key of the mapping takes, read off the body
@@ -5731,7 +6131,7 @@ function templateForwardChecks(instance: RelationInstance, { identity, value, do
   } as ResourceManifest;
   const self = selfForwardPath(value);
   if (!self) return [];
-  const forward = { at: instance.anchor.slice(2), self, route: [] };
+  const forward = { at: instance.anchor.slice(2), self, route: [], options: [] };
   const comparison = templateForwardComparison(definition, entry, index, forward, door.defs, door.aliases, door.aliasesByModule, door.rootModules);
   if (!comparison) return [];
   return declared(
@@ -7183,18 +7583,19 @@ export interface StaticAnalyzerOptions {
 }
 
 /**
- * The body entry a finding about a template definition as written is at, and
- * its place in the entry by union keys — each option of a choice it passes
- * left out, as a forward view's places are — or undefined off every literally
- * named entry.
+ * Where a finding about a template definition as written is in its body, from
+ * the entry it is at — by its name, or its `resources:` item under none — or in
+ * its `base:` mapping, by union keys: each option of a choice it passes left
+ * out, as a forward view's places are. Undefined anywhere else.
  */
-function writtenBodyEntryPlace(definition: ResourceManifest, path: string): { entry: string; path: string } | undefined {
+function writtenBodyPlace(definition: ResourceManifest, path: string): string | undefined {
   const keys = parseConcretePath(path);
-  const entries = (definition as { resources?: unknown }).resources;
-  if (!keys || keys[0] !== "resources" || typeof keys[1] !== "number" || !Array.isArray(entries)) return undefined;
-  let node: unknown = entries[keys[1]];
-  let at = 2;
-  let entry: string | undefined;
+  const { resources: entries, base } = definition as { resources?: unknown; base?: unknown };
+  const mapped = keys?.[0] === "base" && !Array.isArray(entries);
+  if (!keys || (!mapped && (keys[0] !== "resources" || typeof keys[1] !== "number" || !Array.isArray(entries)))) return undefined;
+  let node: unknown = mapped ? base : (entries as unknown[])[keys[1] as number];
+  let at = mapped ? 1 : 2;
+  let entry: string | undefined = mapped ? "base" : undefined;
   const inner: (string | number)[] = [];
   for (;;) {
     if (entry === undefined && inner.length === 0) {
@@ -7223,7 +7624,7 @@ function writtenBodyEntryPlace(definition: ResourceManifest, path: string): { en
     node = node !== null && typeof node === "object" ? (node as Record<string | number, unknown>)[key] : undefined;
     at++;
   }
-  return entry === undefined || at < keys.length ? undefined : { entry, path: pathText(inner) };
+  return at < keys.length ? undefined : joinConcretePath(entry ?? pathText(keys.slice(0, 2)), pathText(inner));
 }
 
 /**
@@ -7244,37 +7645,36 @@ function definitionBodyCovers(
     const meta = definition.metadata as { name?: unknown; source?: unknown } | undefined;
     written.set(coverKey("Telo.Definition", meta?.name, meta?.source), definition);
   }
-  const held = new Map<string, { writtenBy: { name: unknown; source: unknown }; entry: string; code: string; path: string; condition: Condition }>();
+  const held = new Map<string, { writtenBy: { name: unknown; source: unknown }; place: string; code: string; condition: Condition }>();
   for (const { diagnostic, condition } of findings) {
     // A rule verdict's carrier is no finding: what it decides covers by itself.
     if (condition === FALSE || diagnostic.code === RESOURCE_RULE_REPORT) continue;
     const data = diagnostic.data as { resource?: { kind?: unknown; name?: unknown }; filePath?: unknown; path?: unknown } | undefined;
     if (data?.resource?.kind !== "Telo.Definition" || typeof data.path !== "string") continue;
     const definition = written.get(coverKey("Telo.Definition", data.resource.name, data.filePath));
-    const place = definition && writtenBodyEntryPlace(definition, data.path);
-    if (!place) continue;
-    const key = JSON.stringify([data.resource.name, data.filePath, place.entry, String(diagnostic.code), place.path]);
+    const place = definition && writtenBodyPlace(definition, data.path);
+    if (place === undefined) continue;
+    const key = JSON.stringify([data.resource.name, data.filePath, place, String(diagnostic.code)]);
     const known = held.get(key);
     if (known) known.condition = space.or(known.condition, condition);
     else {
       held.set(key, {
         writtenBy: { name: data.resource.name, source: data.filePath },
-        entry: place.entry,
+        place,
         code: String(diagnostic.code),
-        path: place.path,
         condition,
       });
     }
   }
-  return [...held.values()].map(({ writtenBy, entry, code, path, condition }) => {
+  return [...held.values()].map(({ writtenBy, place, code, condition }) => {
     const byView = new Map<ViewBinding | undefined, Condition>();
     return {
-      declarations: [bodyEntryCoverKey(writtenBy, entry)],
+      declarations: [bodyEntryCoverKey({ writtenBy, place })],
       covers: (d: AnalysisDiagnostic) => {
-        const body = provenanceOf(d)?.bodyEntry;
-        if (!body || String(d.code) !== code || body.path !== path) return FALSE;
-        let where = byView.get(body.binding);
-        if (where === undefined) byView.set(body.binding, (where = composedThrough(condition, body.binding, space)));
+        const written = provenanceOf(d)?.bodyEntry?.found;
+        if (!written || String(d.code) !== code) return FALSE;
+        let where = byView.get(written.binding);
+        if (where === undefined) byView.set(written.binding, (where = composedThrough(condition, written.binding, space)));
         return where;
       },
     };
@@ -7852,6 +8252,8 @@ export class StaticAnalyzer {
             bodyUnits,
             judgeKey: (request) => this.judgeKey(keySetup!, request),
             judgeEmptyKey: (request) => this.judgeEmptyKey(keySetup!, request),
+            judgeSharedKey: (request) => this.judgeSharedKey(keySetup!, request),
+            releaseRegions: (declaration) => keySetup!.parts.releaseRegions(declaration),
             ownSchemas: {
               rootOf: (value, within) => {
                 const definition = definitionOf(value, within);
@@ -7874,17 +8276,9 @@ export class StaticAnalyzer {
                   (definition !== undefined && isCallableKind(definition, registeredDefinition))
                 );
               },
-              nestedPlacesOf: (declaration) => {
-                const started = observingKeyCosts() ? performance.now() : undefined;
-                // Read through the conditioned reach: a slot a varying named
-                // shape declares holds its declaration only where it is a slot.
-                const places = nestedPlacesOf(union, declaration, (projected, witness) => keySetup!.parts.nestedAt(projected, witness));
-                if (started !== undefined) {
-                  reportKeyCost({ kind: "nested-places", enumerations: places.enumerations, milliseconds: performance.now() - started });
-                }
-                return places;
-              },
+              nestedPlacesOf: (declaration) => keySetup!.referrers.nestedPlacesOf(declaration),
             },
+            referrers: keySetup!.referrers,
             judgeOwnKey: (request) => this.judgeOwnKey(keySetup!, request),
             judgeEmptyOwnKey: (request) => this.judgeEmptyOwnKey(keySetup!, request),
             readsBeyondPresence: (request) => readsBeyondPresence(keySetup!, request),
@@ -7907,23 +8301,25 @@ export class StaticAnalyzer {
             slotCutsAt: (declaration, witness) => slotCutsAt(keySetup!, declaration, witness),
             holdsCutPoint: (declaration) => keySetup!.parts.holdsCutPoint(declaration),
             bodyAnchorsAt: (group, declaration, witness) =>
-              liftedBodyInstances(keySetup!, group, declaration, witness).instances.map((each) => each.written),
+              liftedBodyInstances(keySetup!, group, declaration, witness).anchors,
             writtenBodyKeysAt: (declaration, keys, witness) =>
               writtenBodyKeys(
                 keySetup!.parts.regionsAt(declaration, [[]], witness).manifests[0]!,
                 keySetup!.parts.bodyOf(declaration.manifest, witness),
                 keys,
               ),
-            relationReads: (group, declaration, unionKeys, witness, carved) => {
+            relationReads: (group, declaration, unionKeys, witness, carved, whole) => {
               const label = `${declaration.manifest.kind}/${declaration.manifest.metadata?.name}`;
-              const lifted = inLiftedBody(keySetup!, declaration, unionKeys)
-                ? liftedBodyInstance(keySetup!, group, declaration, unionKeys, witness, label)
-                : undefined;
-              const part = lifted?.part ?? keySetup!.parts.regionsAt(declaration, [unionKeys], witness, carved);
+              const instance = (): ReturnType<typeof instancesIn>[number] => {
+                if (inLiftedBody(keySetup!, declaration, unionKeys)) return liftedBodyInstance(keySetup!, group, declaration, unionKeys, witness, label).found;
+                if (whole) return instanceInWhole(keySetup!, group, declaration, unionKeys, witness, label);
+                const part = keySetup!.parts.regionsAt(declaration, [unionKeys], witness, carved);
+                return withCensusShapes(keySetup!, () => reachAt(keySetup!, witness, () => instanceAtRoot(group, part, label, keyReaderScope(keySetup!))));
+              };
+              const found = instance();
               return withCensusShapes(keySetup!, () => reachAt(keySetup!, witness, () => {
-                const found = lifted?.found ?? instanceAtRoot(group, part, label, keyReaderScope(keySetup!));
                 const reads = readerOf(group).reads(found.instance, found.region, keyReaderScope(keySetup!));
-                const at = (keys: readonly (string | number)[]) => [...found.position, ...keys];
+                const at = (keys: readonly (string | number)[]) => writtenPlaceIn(found, keys);
                 const shifted = (found: DependentReads): DependentReads => ({
                   places: found.places.map(at),
                   ...(found.targets ? { targets: found.targets.map((target) => ({ ...target, at: at(target.at) })) } : {}),
@@ -7939,6 +8335,7 @@ export class StaticAnalyzer {
             },
             judgeRelationKey: (request) => this.judgeRelationKey(keySetup!, request),
             judgeEmptyRelationKey: (request) => this.judgeEmptyRelationKey(keySetup!, request),
+            judgeSharedRelationKey: (request) => this.judgeSharedRelationKey(keySetup!, request),
             judgeRelationSubVerdict: (request) => this.judgeRelationSubVerdict(keySetup!, request),
             judgeRelationPairSubVerdict: (request) => this.judgeRelationPairSubVerdict(keySetup!, request),
           }));
@@ -9068,6 +9465,7 @@ export class StaticAnalyzer {
       true,
       choices.unreachable,
     );
+    this.announceUnionShapes(union, registry, libraries);
     drawOutNamedInlines(union, namedInlineScopeOf(registry));
     for (const definition of templates?.definitions ?? []) union.addBody(templates!.readingOf(definition));
     const nested = this.liftedNestedConsumers(union, registry);
@@ -9088,6 +9486,31 @@ export class StaticAnalyzer {
         libraries: held.libraries,
       },
     };
+  }
+
+  /**
+   * The named shapes `union` declares, announced before what stands at a slot
+   * one of them declares is enumerated, as a run announces its own; one a choice
+   * varies with every option of it, and only until it is classed
+   * (`withholdShapes`).
+   */
+  private announceUnionShapes(union: ConditionedExpansion, registry: AnalysisRegistry, libraries: AnalysisOptions["moduleDocuments"]): void {
+    const ctx = registry._context();
+    const defs = ctx.definitions!;
+    const aliases = ctx.aliases!;
+    const aliasesByModule = ctx.aliasesByModule ?? new Map<string, AliasResolver>();
+    const manifests = union.declarations.map((d) => d.manifest);
+    const rootModules = new Set(manifests.filter((m) => isModuleKind(m.kind)).map((m) => moduleIdentityOfDocument(m) as string));
+    const declared = namedShapesAmong(manifests, defs, aliases, aliasesByModule).map((m) => everyOptionOf(m) as ResourceManifest);
+    const shapeOf = viewShapeLookup({ defs, aliases, aliasesByModule, rootModules }, () => declared, { moduleDocuments: libraries });
+    for (const m of declared) {
+      const module = (m.metadata as { module?: unknown } | undefined)?.module;
+      if (isReExportedCopy(m) || typeof module !== "string" || typeof m.metadata?.name !== "string") continue;
+      if (!m.schema || typeof m.schema !== "object") continue;
+      const id = canonicalTypeSchemaId(module, m.metadata.name);
+      const schema = shapeOf(id);
+      if (schema) defs.announceNamedShape(id, schema);
+    }
   }
 
   /**
@@ -9490,7 +9913,7 @@ export class StaticAnalyzer {
       shapes,
       aliases,
       scopes: { aliasesByModule, rootModules },
-      bodyOf: (consumer) => consumerBody(consumers.expansions.get(consumer)),
+      bodyOf: (consumer, runner) => consumerBody(consumers.expansionOf(consumer, runner)),
       bindingOf: consumers.bindingOf,
       taken: new Set(
         [...manifests, ...nested.map((d) => d.manifest)].flatMap((m) => (typeof m.metadata?.name === "string" ? [m.metadata.name] : [])),
@@ -9547,8 +9970,11 @@ export class StaticAnalyzer {
         entryKind: view.entryKind,
         entryName: view.entryName,
         crossed: view.crossed.map(heldCrossing),
+        links: view.links,
         body: view.body,
         dispatches: view.dispatches,
+        ...(view.invoked ? { invoked: true as const } : {}),
+        ...(view.call ? { call: view.call } : {}),
         ...(view.root.unreachable ? { unreachable: true as const } : {}),
       };
       held.set(view.manifest, conditioned);
@@ -9558,17 +9984,19 @@ export class StaticAnalyzer {
     // A view's place holds a value its upstream evaluated before forwarding it
     // where the upstream's kind marks the path it came from compile-eval — at
     // any template further out.
-    const evaluatedBefore = (view: ConditionedView, unionKeys: readonly (string | number)[]): boolean => {
+    const evaluatedBefore = (view: ConditionedView, place: ViewPlace): boolean => {
+      const { unionKeys, moved, condition } = place;
       const path = formatPath(unionKeys);
       // A place with no written place in the consumer's world — an expression
       // the body wrote — is typed by the definition's own check.
-      if (view.body?.noPlace.has(path)) return true;
-      const link = linksOf.get(view)?.links.find((l) => l.at === path || path.startsWith(`${l.at}.`) || path.startsWith(`${l.at}[`));
+      if (!moved && view.body?.noPlace.has(path)) return true;
+      const links = linksWhere(view.links, (holding) => condition === FALSE || space.and(holding.condition, condition) !== FALSE);
+      const link = links.find((l) => l.at === path || path.startsWith(`${l.at}.`) || path.startsWith(`${l.at}[`));
       if (!link) return false;
       const upstreamPath = link.from + path.slice(link.at.length);
       if (celEvalModeAt(built.sites.get(view.upstream.manifest) ?? NO_CEL_EVAL_SITES, upstreamPath) === "compile") return true;
       const outer = view.upstream as ConditionedView;
-      return linksOf.has(outer) && evaluatedBefore(outer, parseKeys(upstreamPath));
+      return linksOf.has(outer) && evaluatedBefore(outer, { ...place, unionKeys: parseKeys(upstreamPath) });
     };
     return { evaluated: evaluatedBefore, consumers, expandIn: expandLifted, libraries: expandLibraries };
   }
@@ -9758,6 +10186,16 @@ export class StaticAnalyzer {
       censusShape,
       varying,
       parts,
+      referrers: new UnionReferrers(union, (declaration) => {
+        const started = observingKeyCosts() ? performance.now() : undefined;
+        // Read through the conditioned reach: a slot a varying named shape
+        // declares holds its declaration only where it is a slot.
+        const places = nestedPlacesOf(union, declaration, (projected, witness) => parts.nestedAt(projected, witness));
+        if (started !== undefined) {
+          reportKeyCost({ kind: "nested-places", enumerations: places.enumerations, milliseconds: performance.now() - started });
+        }
+        return places;
+      }),
       byName,
       moduleDocuments,
       moduleBases: (witness) => {
@@ -9903,7 +10341,11 @@ export class StaticAnalyzer {
     const ownPart = scope.own ? parts.find((part) => part.declaration === scope.own) : undefined;
     // The site's own declaration, what extraction drew out of it, and its scope
     // members, at any depth.
-    const group = new Set<ResourceManifest>(ownRegion?.manifests ?? ownPart?.manifests ?? []);
+    const group = new Set<ResourceManifest>(
+      scope.together
+        ? parts.filter((part) => scope.together!.has(part.declaration)).flatMap((part) => part.manifests)
+        : (ownRegion?.manifests ?? ownPart?.manifests ?? []),
+    );
     const groupManifests: ResourceManifest[] = ownRegion ? [...ownRegion.manifests] : own.filter((m) => group.has(m));
     const layered = (list: readonly ResourceManifest[]): DoorLayers => ({
       own: list,
@@ -9914,11 +10356,18 @@ export class StaticAnalyzer {
     // What extraction drew out of a region, and its scope members, are read by
     // name — the members in the scope declaring them — where its declaration is
     // not held whole; a declaration reached by name is found by its own name
-    // too, as the regions held of it.
+    // too, as the regions held of it — the site's own, where a reference it
+    // reads, or one of a declaration referencing it, resolves to it, as the
+    // site's region.
+    const namesItself = ({ declaration }: RegionPart): boolean => {
+      const name = declaration.manifest.metadata?.name;
+      if (declaration !== scope.region || typeof name !== "string" || byName.has(declaration)) return false;
+      return scope.coverage.outcomes.has(name) || scope.coverage.referrers.has(referredIdentity(name, []));
+    };
     const regionMembers = [
       ...regions
         .filter((region) => !selected.has(region.declaration))
-        .flatMap((region) => region.manifests.filter((m) => m !== region.projection.value)),
+        .flatMap((region) => region.manifests.filter((m) => m !== region.projection.value || namesItself(region))),
       ...byNameParts.flatMap((part) => part.manifests),
     ];
     const before = layered(regionMembers.length === 0 ? own : [...own, ...regionMembers].sort(analysisOrder));
@@ -9951,7 +10400,7 @@ export class StaticAnalyzer {
             defs,
             aliases,
             { aliasesByModule, rootModules },
-            (consumer) => consumerBody(consumers?.expansions.get(consumer)),
+            (consumer, runner) => consumerBody(consumers?.expansionOf(consumer, runner)),
             consumers?.bindingOf,
             viewShapes,
           );
@@ -9969,12 +10418,12 @@ export class StaticAnalyzer {
     // A part normalized whole moves its declaration's positions where a region
     // of the same declaration would. A forward view's region is placed by its
     // projection's place map, at its consumer, once every other move is made.
-    const viewRegions = [...held, ...parts]
-      .filter((region) => setup.views.has(region.declaration))
-      .sort((a, b) => setup.union.views.indexOf(a.declaration as ConditionedView) - setup.union.views.indexOf(b.declaration as ConditionedView));
+    const orderOf = (region: { readonly declaration: ConditionedDeclaration }): number =>
+      viewOrder(setup.union.views).get(region.declaration as ConditionedView)!;
+    const viewRegions = [...held, ...parts].filter((region) => setup.views.has(region.declaration)).sort((a, b) => orderOf(a) - orderOf(b));
     const layout = new Map<ResourceManifest, readonly number[]>();
     for (const region of viewRegions) {
-      const order = setup.union.views.indexOf(region.declaration as ConditionedView);
+      const order = orderOf(region);
       region.manifests.forEach((m, i) => layout.set(m, i === 0 ? [0, order] : [1, order, i - 1]));
     }
     const relocate = relocatorOf(
@@ -9993,7 +10442,7 @@ export class StaticAnalyzer {
             name: within.manifest.metadata?.name as string,
           })
         : setup.union.placeOf(consumer).resource;
-      const consumerPlaces = setup.union.project(consumer, witness.assignment, witness.forcing).places;
+      const consumerPlaces = cache.placesAt(consumer, witness);
       const rootPlaces = within
         ? { ...consumerPlaces, mappings: [{ from: [], to: view.consumer.at }, ...consumerPlaces.mappings] }
         : consumerPlaces;
@@ -10004,7 +10453,7 @@ export class StaticAnalyzer {
         entryName: view.entryName,
         root: consumer,
         ...(reportedAs ? { reportedAs } : {}),
-        places: setup.union.project(view.manifest, witness.assignment, witness.forcing).places,
+        places: cache.placesAt(view.manifest, witness),
         rootPlaces,
         ...(view.body ? { body: view.body } : {}),
         // Where the consumer's root is written, as a run places its own.
@@ -10062,7 +10511,7 @@ export class StaticAnalyzer {
         }
       }
     }
-    const forwards = keyDoorForwards(setup, witness, [...regions, ...held, ...parts], shared.parts, forwardViews);
+    const forwards = keyDoorForwards(setup, witness, scope.site, [...regions, ...held, ...parts], shared.parts, forwardViews);
     return {
       allManifests,
       layers,
@@ -10102,13 +10551,14 @@ export class StaticAnalyzer {
     for (const m of manifests) {
       const meta = m.metadata as { name?: unknown; source?: unknown } | undefined;
       walkOwnCelExpressions(m, "", (source, path, engine) => {
-        probes.push({
+        const probe: AnalysisDiagnostic = {
           severity: DiagnosticSeverity.Hint,
           code: `${PLACEMENT_PROBE}:${probed.length}`,
           source: SOURCE,
           message: "",
           data: { resource: { kind: m.kind, name: meta?.name as string }, filePath: meta?.source as string | undefined, path },
-        });
+        };
+        probes.push(foundAt(probe, m));
         probed.push({ m, path, engine, source });
       });
     }
@@ -10205,7 +10655,11 @@ export class StaticAnalyzer {
     reportAnalysisRun("door");
     const started = observingKeyCosts() ? performance.now() : undefined;
     try {
-      return reachAt(setup, request.witness, () => this.judgeKeyIn(setup, request));
+      return reachAt(setup, request.witness, () =>
+        judgedBeyond(setup, "cel", request.site, request.coverage, (coverage, beyond) =>
+          this.judgeKeyIn(setup, { ...request, coverage, ...(request.region && beyond.has(request.declaration) ? { region: wholeRegionOf(request.region) } : {}) }),
+        ),
+      );
     } finally {
       if (started !== undefined) reportKeyCost({ kind: "door", family: "cel", site: request.site, milliseconds: performance.now() - started });
     }
@@ -10235,7 +10689,7 @@ export class StaticAnalyzer {
       witness,
       coverage,
       care: setup.careAt(witness),
-      ...(part ? {} : { own: request.declaration }),
+      ...(part ? { region: request.declaration } : { own: request.declaration }),
     };
     const selection = keySelection(setup, request.declaration, coverage);
     const normalized = this.normalizeKey(
@@ -10266,40 +10720,11 @@ export class StaticAnalyzer {
     const siteHolders = holdersOf(request.site);
     // The steps the site reads: a step it cannot reach is typed open, its
     // target never asked for. The inputs it reads: what its classes narrow.
-    let stepsRead: Set<string> | undefined = new Set();
-    const inputsRead = { whole: new Set<string>(), entries: new Set<string>() };
-    for (const { engine, source } of expressionsOf(request.site)) {
-      for (const expression of readSourcesOf(engine, source)) {
-        const parsed = parseCelSource(expression);
-        for (const chain of parsed ? extractAccessChains(parsed.root) : []) {
-          const [head, name] = chain;
-          if (head === "variables" || head === "secrets" || head === "resources") {
-            if (name === undefined || name === INDEX_SEGMENT) inputsRead.whole.add(head);
-            else inputsRead.entries.add(`${head}.${name}`);
-          }
-          if (head !== "steps" || !stepsRead) continue;
-          if (chain.length < 2 || name === INDEX_SEGMENT) stepsRead = undefined;
-          else stepsRead.add(name!);
-        }
-      }
-    }
-    // A body site's `resources` record lists the body as written — every entry
-    // some way of deciding it declares — but an entry the site reads, which is
-    // there exactly where its key's class says.
-    const bodyHolder =
-      isBodySiteId(request.site) && setup.templates?.definitions.includes(request.declaration.manifest)
-        ? request.declaration.manifest
-        : undefined;
-    const mayHold = (definition: ResourceManifest): ReadonlyMap<string, string | undefined> | undefined => {
-      if (!bodyHolder || templateKeyOf(definition) !== templateKeyOf(bodyHolder) || inputsRead.whole.has("resources")) return undefined;
-      const may = new Map<string, string | undefined>(mayBodyEntries(setup.templates!.readingOf(bodyHolder), setup));
-      for (const read of inputsRead.entries) if (read.startsWith("resources.") && may.has(read.slice(10))) may.set(read.slice(10), undefined);
-      return may;
-    };
-    const { celJudge, split, inputSplit, readShapes } = this.celKeyEnvironment(setup, scope, normalized, {
+    const { stepsRead, inputsRead } = rootsReadBy(expressionsOf(request.site));
+    const { celJudge, split, splitInputs: splitInputsOf, readShapes } = this.celKeyEnvironment(setup, scope, normalized, {
       groupManifests,
       inputsRead,
-      mayHold,
+      mayHold: this.bodyEntriesFor(setup, request.site, request.declaration, inputsRead),
       ...(stepsRead ? { stepsRead } : {}),
       ...(stepNames ? { stepNamesAt: (m: ResourceManifest) => (siteHolders.has(m) ? stepNames : undefined) } : {}),
       observed: coverage.observed,
@@ -10318,7 +10743,7 @@ export class StaticAnalyzer {
           const m = e.source as unknown as ResourceManifest;
           if (forwardViews?.defersCel(e.source, e.path) || e.engineName === REF_ENGINE) return;
           if (siteOf(m, e.path) !== request.site) return;
-          celJudge.judge(e, "site", found, { site: request.site, key: request.key });
+          found.push(...eachFoundAt(m, (at) => celJudge.judge(e, "site", at, { site: request.site, key: request.key })));
           // Where the run meets this occurrence: the manifest it stands in.
           facts.push({ layout: normalized.layout.get(m) ?? [], ...celJudge.factsAt(m, e.path, e.expr) });
           if (!isKindExample(m, e.path)) expressions.push({ engine: e.engineName, source: e.expr, module: m });
@@ -10329,37 +10754,144 @@ export class StaticAnalyzer {
     if (facts.length === 0) {
       throw new Error(`internal: the CEL site ${request.site} is missing from its key's environment.`);
     }
-    const diagnostics = normalized.placed(found);
-    // A read the key does not cover is a refusal, whatever the verdict: a call
-    // to a function, or a read of a declared `resources` entry — a member or
-    // the whole value — whose content no class of the key holds.
+    this.refuseUncoveredReads(setup, scope, expressions);
+    const splitOn = split.discriminating();
+    const splitInputs = splitInputsOf();
+    return {
+      ...celVerdictOf(found, normalized.placed),
+      facts,
+      ...(splitOn.length > 0 ? { split: splitOn } : {}),
+      ...(splitInputs.length > 0 ? { splitInputs } : {}),
+    };
+  }
+
+  /** What a body site's `resources` record lists of `declaration`'s body: the
+   *  body as written — every entry some way of deciding it declares — but an
+   *  entry the site reads, which is there exactly where its key's class says. */
+  private bodyEntriesFor(
+    setup: KeySetup,
+    site: string,
+    { manifest }: ConditionedDeclaration,
+    inputsRead: ReturnType<typeof rootsReadBy>["inputsRead"],
+  ): (definition: ResourceManifest) => ReadonlyMap<string, string | undefined> | undefined {
+    const holder = isBodySiteId(site) && setup.templates?.definitions.includes(manifest) ? manifest : undefined;
+    return (definition) => {
+      if (!holder || templateKeyOf(definition) !== templateKeyOf(holder) || inputsRead.whole.has("resources")) return undefined;
+      const may = new Map<string, string | undefined>(mayBodyEntries(setup.templates!.readingOf(holder), setup));
+      for (const read of inputsRead.entries) if (read.startsWith("resources.") && may.has(read.slice(10))) may.set(read.slice(10), undefined);
+      return may;
+    };
+  }
+
+  /** A read the key does not cover is a refusal, whatever the verdict: a call
+   *  to a function, or a read of a declared `resources` entry — a member or
+   *  the whole value — whose content no class of the key holds. */
+  private refuseUncoveredReads(
+    setup: KeySetup,
+    scope: DoorScope,
+    expressions: readonly { engine: string; source: string; module: ResourceManifest }[],
+  ): void {
     for (const { engine, source, module } of expressions) {
-      const names = moduleCallNamesOf(moduleCallNames, module);
+      const names = moduleCallNamesOf(setup.moduleCallNames, module);
       for (const expression of readSourcesOf(engine, source)) {
         const parsed = parseCelSource(expression, names);
         if (!parsed) continue;
         for (const call of qualifiedCallsOf(parsed.root)) {
           const callee = call.slice(call.indexOf(".") + 1);
-          if (!answersName(scope, callee)) throw new DoorRefusal(request.site, `for the function '${call}'`);
+          if (!answersName(scope, callee)) throw new DoorRefusal(scope.site, `for the function '${call}'`, setup.names.declarationsNamed(callee));
         }
         for (const chain of extractAccessChains(parsed.root)) {
           if (chain[0] !== "resources") continue;
           const read = chain[1] === undefined || chain[1] === INDEX_SEGMENT ? [...setup.names.names()] : [chain[1]];
           for (const name of read) {
             if (setup.names.declarationsNamed(name).length === 0 || holdsContentOf(scope, name)) continue;
-            throw new DoorRefusal(request.site, `for the content of 'resources.${name}'`);
+            throw new DoorRefusal(scope.site, `for the content of 'resources.${name}'`, setup.names.declarationsNamed(name));
           }
         }
       }
     }
-    const splitOn = split.discriminating();
-    const splitInputs = inputSplit?.dimensions() ?? [];
-    return {
-      diagnostics,
-      facts,
-      ...(splitOn.length > 0 ? { split: splitOn } : {}),
-      ...(splitInputs.length > 0 ? { splitInputs } : {}),
+  }
+
+  /**
+   * The sites of one declaration, of one template body or of one consumer's
+   * forward views, whose keys hold in the same configurations, judged in one environment over what those keys
+   * cover together: every class there is the same throughout, so each site's verdict
+   * is what its own environment gives. None where some read is covered by none
+   * of them, or splits: each site is then judged alone.
+   */
+  private judgeSharedKey(setup: KeySetup, request: SharedKeyRequest): ReadonlyMap<string, CelSiteVerdict> | undefined {
+    reportAnalysisRun("door");
+    try {
+      return reachAt(setup, request.witness, () => this.judgeSharedKeyIn(setup, request));
+    } catch (error) {
+      if (error instanceof DoorRefusal) return undefined;
+      throw error;
+    }
+  }
+
+  private judgeSharedKeyIn(setup: KeySetup, request: SharedKeyRequest): ReadonlyMap<string, CelSiteVerdict> | undefined {
+    const { defs, aliases, aliasesByModule, rootModules } = setup;
+    const { declaration, witness, coverage } = request;
+    const scope: DoorScope = {
+      site: request.sites[0]!,
+      union: setup.union,
+      names: setup.names,
+      witness,
+      coverage,
+      care: setup.careAt(witness),
+      ...(request.views ? { together: request.views } : { own: declaration }),
     };
+    const selection = keySelection(setup, declaration, coverage);
+    const declarations = request.views ? [...request.views, ...selection.declarations.slice(1)] : selection.declarations;
+    // A body's site is judged as its own key judges it.
+    const views = isBodySiteId(scope.site) ? "group" : "none";
+    const normalized = this.normalizeKey(setup, scope, declarations, views, [], undefined, selection.byName, selection.wholeByName);
+    if (observingKeyCosts()) {
+      reportSharedDoorNodes("cel", request.sites, normalized);
+      reportKeyCost({ kind: "cel", site: scope.site, nodes: normalized.nodes });
+    }
+    const groupManifests = [...normalized.groupManifests];
+    const celManifests = [...groupManifests, ...scopedImportsHeldBy(normalized.scopeMembers.all, groupManifests)];
+    const { siteOf, expressionsOf } = this.siteIdsOf(celManifests, normalized.placed);
+    const { stepsRead, inputsRead } = rootsReadBy(request.sites.flatMap(expressionsOf));
+    const { celJudge, split, splitInputs: splitInputsOf, readShapes } = this.celKeyEnvironment(setup, scope, normalized, {
+      groupManifests,
+      inputsRead,
+      mayHold: this.bodyEntriesFor(setup, scope.site, declaration, inputsRead),
+      ...(stepsRead ? { stepsRead } : {}),
+      observed: coverage.observed,
+      declaration: declaration.manifest,
+    });
+    const judged = new Map<string, { found: AnalysisDiagnostic[]; facts: CelOccurrenceFacts[] }>(
+      request.sites.map((site) => [site, { found: [], facts: [] }]),
+    );
+    const expressions: { engine: string; source: string; module: ResourceManifest }[] = [];
+    visitManifest(
+      celManifests,
+      defs,
+      {
+        onResourceEnter: (e) => celJudge.enterResource(e.source, e.definition as unknown as ResourceDefinition | undefined),
+        onCel: (e) => {
+          const m = e.source as unknown as ResourceManifest;
+          if (normalized.forwardViews?.defersCel(e.source, e.path) || e.engineName === REF_ENGINE) return;
+          const site = siteOf(m, e.path);
+          const held = site === undefined ? undefined : judged.get(site);
+          if (!held) return;
+          held.found.push(...eachFoundAt(m, (at) => celJudge.judge(e, "site", at, { site: site!, key: request.key })));
+          held.facts.push({ layout: normalized.layout.get(m) ?? [], ...celJudge.factsAt(m, e.path, e.expr) });
+          if (!isKindExample(m, e.path)) expressions.push({ engine: e.engineName, source: e.expr, module: m });
+        },
+      },
+      { aliases, aliasesByModule, rootModules, shapes: readShapes },
+    );
+    this.refuseUncoveredReads(setup, scope, expressions);
+    if (split.discriminating().length > 0 || splitInputsOf().length > 0) return undefined;
+    const out = new Map<string, CelSiteVerdict>();
+    for (const [site, { found, facts }] of judged) {
+      if (facts.length === 0) throw new Error(`internal: the CEL site ${site} is missing from the environment its declaration's sites share.`);
+      out.set(site, { ...celVerdictOf(found, normalized.placed), facts });
+    }
+    return out;
   }
 
   /**
@@ -10384,9 +10916,12 @@ export class StaticAnalyzer {
       coverage: { names: new Set(), wholeReads: new Map(), named: new Set(), outcomes: new Set(), parts: new Map(), referrers: new Set(), presence: false },
       care: setup.careAt(witness),
     };
-    // Every declaration, as a check with no choice holds it.
-    const normalized = this.normalizeKey(setup, scope, setup.union.declarations, "none");
-    const celManifests = [...normalized.allManifests, ...scopedImportsHeldBy(normalized.scopeMembers.all, normalized.allManifests)];
+    // Every declaration and forward view, as a check with no choice holds
+    // them; a view's sites hold keys of their own.
+    const normalized = this.normalizeKey(setup, scope, [...setup.union.declarations, ...setup.union.views], "none");
+    const isView = viewsOf(normalized);
+    const declared = normalized.allManifests.filter((m) => !isView(m));
+    const celManifests = [...declared, ...scopedImportsHeldBy(normalized.scopeMembers.all, declared)];
     const { siteOf } = this.siteIdsOf(celManifests, normalized.placed);
     const { celJudge, split, readShapes } = this.celKeyEnvironment(setup, scope, normalized, {
       groupManifests: celManifests,
@@ -10407,7 +10942,7 @@ export class StaticAnalyzer {
           const site = siteOf(m, e.path);
           const held = site === undefined ? undefined : judged.get(site);
           if (!held) return;
-          celJudge.judge(e, "site", held.found, { site: site!, key: EMPTY_KEY_SITE });
+          held.found.push(...eachFoundAt(m, (found) => celJudge.judge(e, "site", found, { site: site!, key: EMPTY_KEY_SITE })));
           held.facts.push({ layout: normalized.layout.get(m) ?? [], ...celJudge.factsAt(m, e.path, e.expr) });
         },
       },
@@ -10421,7 +10956,7 @@ export class StaticAnalyzer {
       if (facts.length === 0) throw new Error(`internal: the CEL site ${site} is missing from the empty key's environment.`);
       // Each site holds one key, the empty one, normalizing nothing of its own.
       if (observingKeyCosts()) reportKeyCost({ kind: "cel", site, nodes: 0 });
-      out.set(site, { diagnostics: normalized.placed(found), facts });
+      out.set(site, { ...celVerdictOf(found, normalized.placed), facts });
     }
     return out;
   }
@@ -10446,7 +10981,13 @@ export class StaticAnalyzer {
       readonly observed: boolean | undefined;
       readonly declaration?: ResourceManifest;
     },
-  ): { celJudge: CelJudge; split: BoundarySplit; inputSplit: DecidedInputSplit | undefined; readShapes: NamedShapeLookup } {
+  ): {
+    celJudge: CelJudge;
+    split: BoundarySplit;
+    /** The dimensions the verdict holds only at the witness's values of. */
+    splitInputs: () => readonly string[];
+    readShapes: NamedShapeLookup;
+  } {
     const { union, defs, aliases, aliasesByModule, rootModules, libraries, moduleCallNames, options } = setup;
     const { witness } = scope;
     const { scopeMembers, templateVariants, forwardViews } = normalized;
@@ -10647,6 +11188,7 @@ export class StaticAnalyzer {
         setup.throwsSites,
       ));
     let observedStateContextMemo: Record<string, any> | null | undefined;
+    const nested = setup.templated ? nestedBodiesAt(setup, witness, readShapes) : undefined;
     const celScope = new CelScopeResolver({
       celEnv: this.celEnv,
       defs,
@@ -10684,6 +11226,7 @@ export class StaticAnalyzer {
       typedEnvironments: setup.typedEnvironments,
       siteContexts: setup.siteContexts,
       varyingShapeAnswer,
+      ...(nested ? { bodyAs: nested.bodyAs } : {}),
     });
     const celJudge = new CelJudge({
       celScope,
@@ -10719,7 +11262,7 @@ export class StaticAnalyzer {
         inputSplit?.read(dependencies);
       },
     });
-    return { celJudge, split, inputSplit, readShapes };
+    return { celJudge, split, splitInputs: () => [...new Set([...(inputSplit?.dimensions() ?? []), ...(nested?.read ?? [])])], readShapes };
   }
 
   /**
@@ -10734,7 +11277,11 @@ export class StaticAnalyzer {
     reportAnalysisRun("own");
     const started = observingKeyCosts() ? performance.now() : undefined;
     try {
-      return reachAt(setup, request.witness, () => this.judgeRelationKeyIn(setup, request));
+      return reachAt(setup, request.witness, () =>
+        judgedBeyond(setup, "relation", request.site.id, request.coverage, (coverage, beyond) =>
+          this.judgeRelationKeyIn(setup, { ...request, coverage }, beyond.has(request.site.declaration)),
+        ),
+      );
     } finally {
       if (started !== undefined) {
         reportKeyCost({ kind: "door", family: "relation", site: request.site.id, milliseconds: performance.now() - started });
@@ -10742,8 +11289,12 @@ export class StaticAnalyzer {
     }
   }
 
-  private judgeRelationKeyIn(setup: KeySetup, request: RelationKeyRequest): RelationVerdict {
-    const { site, witness, coverage, reads, roots, carved } = request;
+  /** With `whole`, the site's declaration is held whole: its door answers any
+   *  place of it, declared by the reader or not. */
+  private judgeRelationKeyIn(setup: KeySetup, request: RelationKeyRequest, whole: boolean): RelationVerdict {
+    const { site, witness, coverage, reads } = request;
+    const roots = whole ? [...request.roots, []] : request.roots;
+    const carved = whole ? [] : request.carved;
     const { defs, aliases, aliasesByModule, rootModules, libraries } = setup;
     const reader = readerOf(site.group);
     if (isRelationStage(site.group)) reportRelationStage(site.group);
@@ -10770,13 +11321,14 @@ export class StaticAnalyzer {
       witness,
       coverage,
       care: setup.careAt(witness),
+      region: site.declaration,
     };
     // The site's own declaration only where a class covers it by name. A
     // view's reference to a sibling entry is aimed at that sibling's view for
     // the same consumer, which its door holds beside it.
     const selection = keySelection(setup, site.declaration, coverage);
     const siblings = setup.views.has(site.declaration)
-      ? siblingViewsRead(setup, site.declaration as ConditionedView, coverage)
+      ? siblingViewsRead(setup, [site.declaration as ConditionedView], coverage).filter((view) => view !== site.declaration)
       : [];
     const normalized = this.normalizeKey(
       setup,
@@ -10802,12 +11354,12 @@ export class StaticAnalyzer {
     );
     const door = this.relationDoorOf(
       setup,
-      site.id,
+      site,
       witness,
       requests,
       found,
       { manifests: part.manifests, placed: normalized.placed, celFactsAt: request.celFactsAt },
-      reads,
+      whole ? undefined : reads,
     );
     const value = valueAtKeys(found.manifest, found.instance.anchor);
     // Each comparison's carves, by its ordinal: the summary each answers at
@@ -10911,7 +11463,7 @@ export class StaticAnalyzer {
       coverage: { names: new Set(), wholeReads: new Map(), named: new Set(), outcomes: new Set(), parts: new Map(), referrers: new Set(), presence: false },
       care: setup.careAt(witness),
     };
-    const normalized = this.normalizeKey(setup, scope, setup.union.declarations, "none");
+    const normalized = this.normalizeKey(setup, scope, [...setup.union.declarations, ...setup.union.views], "none");
     const requests = doorRequests(
       normalized.layers,
       scope,
@@ -10923,7 +11475,6 @@ export class StaticAnalyzer {
       keyDerivedShapes(setup),
       normalized.forwards,
     );
-    const readerScope = keyReaderScope(setup);
     const byDeclaration = new Map<ConditionedDeclaration, RelationSite[]>();
     for (const site of request.sites) byDeclaration.set(site.declaration, [...(byDeclaration.get(site.declaration) ?? []), site]);
     const out = new Map<string, readonly AnalysisDiagnostic[]>();
@@ -10934,41 +11485,126 @@ export class StaticAnalyzer {
         placed: normalized.placed,
         celFactsAt: (id: string) => request.celFactsAt(id, declaration),
       };
-      const instances = new Map<string, Map<string, ReturnType<typeof instancesIn>[number]>>();
-      const instanceOf = (site: RelationSite) => {
-        let byAnchor = instances.get(site.group);
-        if (!byAnchor) {
-          byAnchor = new Map();
-          for (const each of withCensusShapes(setup, () => instancesIn(readerOf(site.group), part.manifests, [], readerScope))) {
-            byAnchor.set(pathText(each.anchor), each);
-          }
-          instances.set(site.group, byAnchor);
-        }
-        const at = placeByUnionKeys(setup.union, declaration, site.unionKeys, witness);
-        const found = at.present ? byAnchor.get(pathText(at.at)) : undefined;
-        if (!found) throw new Error(`internal: the ${site.group} reader lost the anchor of ${site.id} at '${pathText(site.unionKeys)}'.`);
-        return found;
-      };
       for (const site of sites) {
-        if (isRelationStage(site.group)) reportRelationStage(site.group);
-        const found = instanceOf(site);
-        const door = this.relationDoorOf(setup, site.id, witness, requests, found, held, undefined);
-        const boundary = boundaryPlanJudge({ registry: defs, stops: () => false, stopsText: "[]", carves: newCarveContext(undefined), tables: new Map() });
-        const findings = resolveJudgement(
-          readerOf(site.group).judge(found.instance, {
-            identity: found.region.identity,
-            anchor: found.instance.anchor,
-            value: valueAtKeys(found.manifest, found.instance.anchor),
-            door,
-          }),
-          boundary.judge,
-          defs,
-        );
-        // A comparison leaving something to phrase beneath it keeps the site's
-        // own key.
-        if (!boundary.leaves.every(quietLeaf)) continue;
-        if (observingKeyCosts()) reportKeyCost({ kind: "relation", site: site.id, nodes: 0 });
-        out.set(site.id, normalized.placed(findings.map((each) => each.diagnostic)));
+        const instance = instanceInWhole(setup, site.group, site.declaration, site.unionKeys, witness, site.id);
+        const found = this.judgedInWhole(setup, site, instance, witness, requests, held, undefined);
+        if (found) out.set(site.id, normalized.placed(found));
+      }
+    }
+    return out;
+  }
+
+  /** What the instance `found` of `site` finds, judged in its declaration whole; none
+   *  where a comparison leaves something to phrase beneath it, which keeps the
+   *  site's own key. With `reads`, only what its reader declares is read. */
+  private judgedInWhole(
+    setup: KeySetup,
+    site: RelationSite,
+    found: ReturnType<typeof instancesIn>[number],
+    witness: World,
+    requests: DeclarationRequests,
+    held: Parameters<StaticAnalyzer["relationDoorOf"]>[5],
+    reads: RelationReads | undefined,
+  ): AnalysisDiagnostic[] | undefined {
+    const { defs } = setup;
+    if (isRelationStage(site.group)) reportRelationStage(site.group);
+    const door = this.relationDoorOf(setup, site, witness, requests, found, held, reads);
+    const boundary = boundaryPlanJudge({ registry: defs, stops: () => false, stopsText: "[]", carves: newCarveContext(undefined), tables: new Map() });
+    const findings = resolveJudgement(
+      readerOf(site.group).judge(found.instance, {
+        identity: found.region.identity,
+        anchor: found.instance.anchor,
+        value: valueAtKeys(found.manifest, found.instance.anchor),
+        door,
+      }),
+      boundary.judge,
+      defs,
+    );
+    if (!boundary.leaves.every(quietLeaf)) return undefined;
+    if (observingKeyCosts()) reportKeyCost({ kind: "relation", site: site.id, nodes: 0 });
+    return findings.map((each) => each.diagnostic);
+  }
+
+  /**
+   * The relation sites of one declaration, of one template body or of one
+   * consumer's forward views, whose keys hold in the same configurations, each
+   * judged in its declaration whole over what those keys cover together
+   * ({@link judgeSharedKey}); each site's verdict by its id, but one reading
+   * what none of them covers, or keeping its own key.
+   */
+  private judgeSharedRelationKey(setup: KeySetup, request: SharedRelationKeyRequest): ReadonlyMap<string, readonly AnalysisDiagnostic[]> {
+    reportAnalysisRun("own");
+    // A site in a body normalization reads whole is judged in that body's own part.
+    const inBody = (site: RelationSite) => !setup.views.has(site.declaration) && inLiftedBody(setup, site.declaration, site.unionKeys);
+    const parts = [request.sites.filter(({ site }) => inBody(site)), request.sites.filter(({ site }) => !inBody(site))];
+    return reachAt(
+      setup,
+      request.witness,
+      () => new Map(parts.flatMap((sites, i) => (sites.length === 0 ? [] : [...this.judgeSharedRelationKeyIn(setup, { ...request, sites }, i === 0)]))),
+    );
+  }
+
+  private judgeSharedRelationKeyIn(setup: KeySetup, request: SharedRelationKeyRequest, inBody: boolean): ReadonlyMap<string, readonly AnalysisDiagnostic[]> {
+    const { defs, aliases, aliasesByModule } = setup;
+    const { witness, coverage } = request;
+    const { declaration } = request.sites[0]!.site;
+    const views = setup.views.has(declaration) ? [...new Set(request.sites.map(({ site }) => site.declaration as ConditionedView))] : undefined;
+    // A lifted body's sites are judged in the definition as the witness decides it.
+    const body = inBody ? setup.parts.regionsAt(declaration, [[]], witness) : undefined;
+    const scope: DoorScope = {
+      site: request.sites[0]!.site.id,
+      union: setup.union,
+      names: setup.names,
+      witness,
+      coverage,
+      care: setup.careAt(witness),
+      ...(views
+        ? { together: new Set(views) }
+        : body
+          ? { region: declaration }
+          : { own: declaration }),
+    };
+    const selection = keySelection(setup, declaration, coverage);
+    const covered = selection.declarations.slice(1);
+    const normalized = this.normalizeKey(
+      setup,
+      scope,
+      views ? [...covered, ...siblingViewsRead(setup, views, coverage)] : body ? covered : selection.declarations,
+      "none",
+      body ? [body] : [],
+      undefined,
+      selection.byName,
+      selection.wholeByName,
+    );
+    reportSharedDoorNodes("relation", request.sites.map(({ site }) => site.id), normalized);
+    const requests = doorRequests(
+      normalized.layers,
+      scope,
+      doorReferrers(defs, { aliases, aliasesByModule }),
+      setup.moduleDocumentsVary,
+      normalized.moduleDocuments,
+      viewsOf(normalized),
+      defs.derivedShapeLookup,
+      keyDerivedShapes(setup),
+      normalized.forwards,
+    );
+    const heldOf = new Map<ConditionedDeclaration, Parameters<StaticAnalyzer["relationDoorOf"]>[5]>();
+    const out = new Map<string, readonly AnalysisDiagnostic[]>();
+    for (const { site, reads } of request.sites) {
+      let held = heldOf.get(site.declaration);
+      if (!held) {
+        const { manifests } = body ?? setup.parts.partAt(site.declaration, witness);
+        held = { manifests, placed: normalized.placed, celFactsAt: (id) => request.celFactsAt(id, site.declaration) };
+        heldOf.set(site.declaration, held);
+      }
+      try {
+        const instance = body
+          ? liftedBodyInstance(setup, site.group, site.declaration, site.unionKeys, witness, site.id).found
+          : instanceInWhole(setup, site.group, site.declaration, site.unionKeys, witness, site.id);
+        const found = this.judgedInWhole(setup, site, instance, witness, requests, held, reads);
+        if (found) out.set(site.id, normalized.placed(found));
+      } catch (error) {
+        if (!(error instanceof DoorRefusal)) throw error;
       }
     }
     return out;
@@ -10977,12 +11613,13 @@ export class StaticAnalyzer {
   /**
    * The door a relation instance is judged through: what its environment's
    * requests answer, and the places, facts and steps of the manifests holding
-   * it. With `reads`, only what its reader declares; without, everything — the
-   * empty key's, which holds every declaration whole.
+   * it. With `reads`, only what its reader declares, a request beyond it naming
+   * the site's declaration, which answers it held whole; without, everything —
+   * the empty key's, or a key's holding that declaration whole.
    */
   private relationDoorOf(
     setup: KeySetup,
-    site: string,
+    site: RelationSite,
     witness: World,
     requests: DeclarationRequests,
     found: ReturnType<typeof instancesIn>[number],
@@ -10996,8 +11633,13 @@ export class StaticAnalyzer {
     const { defs, aliases, aliasesByModule, rootModules, libraries } = setup;
     const readerScope = keyReaderScope(setup);
     const declared = reads && new Set(reads.places.map((keys) => pathText(keys)));
-    const positions = positionsOf(held.manifests);
+    let positions = heldPositions.get(held);
+    if (!positions) heldPositions.set(held, (positions = positionsOf(held.manifests)));
     const holding = (keys: readonly (string | number)[]) => manifestHolding(positions, [...found.position, ...keys]);
+    const writtenAt = (keys: readonly (string | number)[]) => writtenPlaceIn(found, keys);
+    const undeclared = (request: string): never => {
+      throw new DoorRefusal(site.id, `${request}, which its reader does not declare`, [site.declaration]);
+    };
     // What the expressions of the part were typed as, by their keys at the witness.
     const factsOfPart = (): CelFactMaps => {
       const known = heldFactMaps.get(held);
@@ -11032,7 +11674,7 @@ export class StaticAnalyzer {
     const read = (keys: readonly (string | number)[]) =>
       !reads ||
       isAtOrAbove(found.instance.anchor, keys) ||
-      reads.places.some((place) => isAtOrAbove(place, [...found.position, ...keys]));
+      reads.places.some((place) => isAtOrAbove(place, writtenAt(keys)));
     // The union's one function index: each callee's class — which the key
     // holds up front — selected where the witness holds.
     const callables = setup.functions.at({
@@ -11054,9 +11696,7 @@ export class StaticAnalyzer {
       moduleCallNames: setup.moduleCallNames,
       moduleLoaded: (module) => loadedModulesOfUnion(setup.union).has(module),
       resolveTarget: (reference, keys) => {
-        if (reads && !reads.scopes) {
-          throw new DoorRefusal(site, `for what the reference at '${pathText([...found.position, ...keys])}' names, which its reader does not declare`);
-        }
+        if (reads && !reads.scopes) undeclared(`for what the reference at '${pathText(writtenAt(keys))}' names`);
         return callSiteContext(
           found.manifest as Record<string, any>,
           requests,
@@ -11067,17 +11707,15 @@ export class StaticAnalyzer {
         ).resolveTarget(reference, pathText(keys));
       },
       resolveFrom: (holder, reference, path) => {
-        if (reads && !reads.scopes) {
-          throw new DoorRefusal(site, `for what the reference at '${path}' names, which its reader does not declare`);
-        }
+        if (reads && !reads.scopes) undeclared(`for what the reference at '${path}' names`);
         return callSiteContext(holder, requests, defs, aliases, { aliasesByModule, rootModules: new Set(rootModules), libraries }, NO_CONDITIONS).resolveTarget(
           reference,
           path,
         );
       },
       place: (keys) => {
-        const inHolder = [...found.position, ...keys];
-        if (declared && !declared.has(pathText(inHolder))) throw new DoorRefusal(site, `for the place '${pathText(inHolder)}', which its reader does not declare`);
+        const written = pathText(writtenAt(keys));
+        if (declared && !declared.has(written)) undeclared(`for the place '${written}'`);
         const at = holding(keys);
         return at ? valueAtKeys(at.manifest, at.keys) : undefined;
       },
@@ -11085,7 +11723,7 @@ export class StaticAnalyzer {
       callables,
       functions: (caller) => callables.dispatchFor(caller),
       enclosing: () => {
-        if (reads && !reads.enclosing) throw new DoorRefusal(site, "for what encloses its anchor, which its reader does not declare");
+        if (reads && !reads.enclosing) undeclared("for what encloses its anchor");
         return enclosingOf(found.manifest, found.instance.anchor);
       },
       narrowing: narrowingAt(setup.choices, witness),
@@ -11098,14 +11736,12 @@ export class StaticAnalyzer {
       declaringFile: (resource) => declaringFileOf(resource, (name) => requests.names.inModule(name, (resource.metadata as { module?: string }).module)),
       childApplication: (file, source) => childApplicationOf(setup.options?.applicationSources ?? {}, file, source),
       facts: (keys) => {
-        if ((reads && !reads.facts) || !read(keys)) {
-          throw new DoorRefusal(site, `for what the expression at '${pathText([...found.position, ...keys])}' was typed as, which its reader does not declare`);
-        }
+        if ((reads && !reads.facts) || !read(keys)) undeclared(`for what the expression at '${pathText(writtenAt(keys))}' was typed as`);
         const at = holding(keys);
         return at ? relationFactsIn(factsOfPart(), at.manifest, pathText(at.keys)) : undefined;
       },
       steps: () => {
-        if (reads && !reads.steps) throw new DoorRefusal(site, "for the step results, which its reader does not declare");
+        if (reads && !reads.steps) undeclared("for the step results");
         const effective = defs.effectiveSchemaOf(
           definitionInScope(defs, found.manifest.kind, found.manifest.metadata, aliases, aliasesByModule),
         ) as Record<string, any> | undefined;
@@ -11234,7 +11870,11 @@ export class StaticAnalyzer {
     reportAnalysisRun("own");
     const started = observingKeyCosts() && !request.focus?.discover ? performance.now() : undefined;
     try {
-      return reachAt(setup, request.witness, () => this.judgeOwnKeyIn(setup, request));
+      return reachAt(setup, request.witness, () =>
+        judgedBeyond(setup, "own", request.site.id, request.coverage, (coverage, beyond) =>
+          this.judgeOwnKeyIn(setup, { ...request, coverage, ...(beyond.has(request.site.declaration) ? { reads: [...request.reads, []] } : {}) }),
+        ),
+      );
     } finally {
       if (started !== undefined) {
         const milliseconds = performance.now() - started;
@@ -11378,12 +12018,7 @@ export class StaticAnalyzer {
         return found;
       });
       const origins = originsOf([...group, ...scopedImports], normalized.placed, normalized.views);
-      const probes: AnalysisDiagnostic[] = [];
-      raw.forEach(({ finding }, i) => {
-        for (const path of [finding.judgedAt, (finding.diagnostic.data as { path?: string }).path ?? ""]) {
-          probes.push({ ...finding.diagnostic, code: `${PLACEMENT_PROBE}:${i}`, data: { ...(finding.diagnostic.data as Record<string, unknown>), path } });
-        }
-      });
+      const probes = raw.flatMap(({ m, finding }, i) => ownFindingProbes(m, finding, i));
       const siteOf = new Map<number, string | undefined>();
       const identity = JSON.stringify(JSON.parse(sites[0]!.id).slice(0, 3));
       for (const at of normalized.placed(probes)) {
@@ -11466,7 +12101,7 @@ export class StaticAnalyzer {
       witness,
       coverage,
       care: setup.careAt(witness),
-      ...(region ? {} : { own: site.declaration }),
+      ...(region ? { region: site.declaration } : { own: site.declaration }),
     };
     const selection = keySelection(setup, site.declaration, coverage);
     const normalized = this.normalizeKey(
@@ -11682,16 +12317,7 @@ export class StaticAnalyzer {
       }
       return best?.site;
     };
-    const probes: AnalysisDiagnostic[] = [];
-    raw.forEach(({ finding }, i) => {
-      for (const path of [finding.judgedAt, (finding.diagnostic.data as { path?: string }).path ?? ""]) {
-        probes.push({
-          ...finding.diagnostic,
-          code: `${PLACEMENT_PROBE}:${i}`,
-          data: { ...(finding.diagnostic.data as Record<string, unknown>), path },
-        });
-      }
-    });
+    const probes = raw.flatMap(({ m, finding }, i) => ownFindingProbes(m, finding, i));
     // A finding whose place no placement keeps (a view's own content) is
     // dropped where it is placed, and belongs to no site.
     const siteOf = new Map<number, string | undefined>();
@@ -12648,7 +13274,7 @@ export class StaticAnalyzer {
           defs,
           aliases,
           { aliasesByModule, rootModules },
-          (consumer) => consumerBody(consumers?.expansions.get(consumer)),
+          (consumer, runner) => consumerBody(consumers?.expansionOf(consumer, runner)),
           consumers?.bindingOf,
           viewShapes,
         );
@@ -12682,8 +13308,9 @@ export class StaticAnalyzer {
       derivedShapes: defs.derivedShapeLookup,
       forwardEntryOf: (m) => {
         const entry = forwardViews?.entryOf(m);
-        return entry && { entryKind: entry.entryKind, entryName: entry.entryName, consumer: entry.root };
+        return entry && forwardEntry(entry, entry.root, entryHolderIn(forwardViews!, entry.upstream), TAKES_EVERY, () => forwardViews!.isCalled(m));
       },
+      forwardedFrom: (m, path) => forwardViews?.forwardedFrom(m, path),
     });
     // What every module call names — this configuration's one function index,
     // every condition TRUE, read by the call typing, the call diagnostics, the
@@ -13790,7 +14417,9 @@ export class StaticAnalyzer {
           relationGroupFindings("browserExports", m);
           relationGroupFindings("computedRefSlots", m);
         },
-        onCel: (e) => readingFor(e.source, e.path, () => celJudge.judge(e, "all", diagnostics)),
+        onCel: (e) => readingFor(e.source, e.path, () => {
+          diagnostics.push(...eachFoundAt(e.source as unknown as ResourceManifest, (found) => celJudge.judge(e, "all", found)));
+        }),
       };
     const walkOptions = { aliases, aliasesByModule, rootModules };
     const walk = (skip?: (m: ResourceManifest) => boolean): void => {
@@ -13952,7 +14581,7 @@ export class StaticAnalyzer {
       reportDocumentStage("extends");
       pushIn("kindDocuments", ...validateExtends(allManifests, defs, aliases, rootModules));
       reportDocumentStage("baseMapping");
-      pushIn("kindDocuments", ...validateBaseMapping(allManifests, defs, aliases, rootModules));
+      pushIn("kindDocuments", ...validateBaseMapping(allManifests, defs, aliases, aliasesByModule, rootModules));
     }
     // What each reference slot's target is wired to: judged per slot, once per key.
     for (const m of allManifests) relationGroupFindings("slotWiring", m as ResourceManifest);

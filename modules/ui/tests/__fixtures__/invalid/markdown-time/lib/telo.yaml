@@ -15,4 +15,4 @@ schema: { type: object, required: [title], properties: { title: { type: string }
 ---
 kind: Ui.View
 metadata: { name: timeNoFormat }
-content: { type: query, query: { kind: Ui.Query, model: !ref Plan, url: /api/plan }, content: [{ type: time, value: !cel "data.title" }] }
+content: { kind: Ui.QueryView, query: { kind: Ui.Query, model: !ref Plan, url: /api/plan }, content: [{ kind: Ui.Time, value: !cel "data.title" }] }

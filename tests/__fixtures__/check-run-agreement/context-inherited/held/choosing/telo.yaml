@@ -1,0 +1,17 @@
+kind: Telo.Library
+metadata: { name: InheritedChoosing, version: 1.0.0, description: Fixture library holding a kind that chooses in its body. }
+imports: { Inh: ../../kinds }
+exports: { kinds: [Optional] }
+---
+kind: Telo.Definition
+metadata: { name: Optional, description: Provides a label where it is open. }
+extends: Inh.Element
+schema:
+  type: object
+  additionalProperties: false
+  properties: { open: { type: boolean } }
+resources:
+  - kind: Inh.Stack
+    metadata: { name: top }
+    children: [!if { if: !cel "self.open", then: { kind: Inh.Label, text: open } }]
+provide: !ref top

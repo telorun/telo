@@ -1,0 +1,13 @@
+kind: Telo.Library
+metadata: { name: ChosenLibrary }
+imports: { Parts: ../kinds }
+variables: { grouped: { type: boolean } }
+exports: { resources: [holder] }
+---
+kind: Parts.Group
+metadata: { name: holder }
+parts:
+  - !if
+    if: !cel "variables.grouped"
+    then: { kind: Parts.Group, parts: [{ kind: Parts.Leaf, text: held }] }
+    else: { kind: Parts.Leaf, text: alone }

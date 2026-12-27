@@ -6,15 +6,12 @@ metadata:
   description: >-
     Test fixture exporting a page an application lists and names in its
     navigation as its own.
-imports:
-  Ui: ../../../../../ui
-exports:
-  resources: [reports]
+imports: { Ui: ../../../../../ui }
+exports: { resources: [reports] }
 ---
 kind: Ui.Page
-metadata:
-  name: reports
+metadata: { name: reports }
 path: /reports
 title: Reports
 children:
-  - { type: text, text: Shipped by a library }
+  - { kind: Ui.Text, text: Shipped by a library }

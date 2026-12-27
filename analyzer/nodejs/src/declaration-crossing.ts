@@ -1,11 +1,13 @@
-import type { ResourceManifest } from "@telorun/sdk";
+import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import type { AliasResolver } from "./alias-resolver.js";
 import { listRequests } from "./declaration-requests.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
+import { ancestorChain, controllerBearingAncestor, hasOwnControllerOrTemplate, type DefResolver } from "./extends-resolution.js";
 import { parseExportEntry } from "./flatten-for-analyzer.js";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
-import type { ModuleDocuments } from "./module-documents.js";
-import { moduleAliasScope } from "./module-alias-scope.js";
+import type { LibraryInstanceDocuments, LibraryInstances, ModuleDocuments } from "./module-documents.js";
+import { definitionInScope, moduleAliasScope } from "./module-alias-scope.js";
+import { withDrawnMapping } from "./mapping-body.js";
 import { isModuleKind } from "./module-kinds.js";
 import { namedShapeReading } from "./named-shape-reading.js";
 import { namedShapesAmong, viewShapeLookup } from "./configured-named-shapes.js";
@@ -29,7 +31,7 @@ import {
 import { readTemplateConsumers } from "./template-consumers.js";
 import { holdsTemplateConstructs } from "./template-definition-check.js";
 import { consumerBody } from "./template-consumer-expansion.js";
-import { buildTemplateForwardViews, formatPath, referenceBoundTo, type TemplateForwardViews } from "./template-forward.js";
+import { buildTemplateForwardViews, formatPath, referenceBoundTo, selfForwardPath, type TemplateForwardViews } from "./template-forward.js";
 import { printedKindOf } from "./kind-spelling.js";
 import { moduleIdentityOfDocument } from "./module-identity.js";
 
@@ -45,8 +47,8 @@ import { moduleIdentityOfDocument } from "./module-identity.js";
  * (`boundReference`), which every reader resolves through `referenceLookup`.
  *
  * It runs over the load's flattened set and, for each imported library
- * instance a hop enters, that library's own documents — each population
- * normalized, its scope members collected and its template consumers' forward
+ * instance a hop enters, that library's own documents — as the instance runs
+ * them, where the host says so — each population normalized, its scope members collected and its template consumers' forward
  * views built, as the analysis builds them.
  *
  * Browser-safe: no Node built-ins.
@@ -104,6 +106,15 @@ interface Population {
   readonly views: TemplateForwardViews;
 }
 
+/** One `base:` mapping of a kind's chain. */
+interface BaseMapping {
+  readonly definition: ResourceDefinition;
+  readonly base: unknown;
+  /** A stand-in for the document writing it: what its references are resolved
+   *  from. */
+  readonly writer: ResourceManifest;
+}
+
 type Key = string | number;
 
 export class DeclarationCrossing {
@@ -122,8 +133,10 @@ export class DeclarationCrossing {
      *  declarations and what each import forwards. */
     private readonly manifests: readonly ResourceManifest[],
     private readonly scope: CrossingScope,
-    /** Every imported library's own documents, as its instances run them. */
+    /** Every imported library's own documents, as written. */
     libraries: readonly ModuleDocuments[],
+    /** Those of each instance whose choices its host decided. */
+    private readonly instances: LibraryInstances = new Map(),
   ) {
     const roots = new Set<string>();
     for (const m of manifests) {
@@ -150,7 +163,92 @@ export class DeclarationCrossing {
    */
   cross(start: ResourceManifest, pointer: string): CrossingAnswer {
     const keys = pointerKeys(pointer);
-    if (typeof keys === "string") return { kind: "malformed", reason: keys };
+    return typeof keys === "string" ? { kind: "malformed", reason: keys } : this.walk(start, keys);
+  }
+
+  /**
+   * What `pointer` reaches, relative to the configuration the controller
+   * of `start` receives — or of the declaration `start` holds at `prefix`:
+   * the declaration itself, or, for a kind inheriting its controller through
+   * `base:`, what each mapping on the way makes of it. A key the mapping
+   * forwards from `self` goes on in the declaration below it, a reference it
+   * writes is resolved where the mapping is written.
+   */
+  crossReceived(start: ResourceManifest, prefix: readonly string[], pointer: string): CrossingAnswer {
+    const asked = pointerKeys(pointer);
+    if (typeof asked === "string") return { kind: "malformed", reason: asked };
+    const holder = prefix.reduce<unknown>((at, key) => (at as Record<string, unknown> | undefined)?.[key], this.held(start)) as ResourceManifest;
+    let keys: readonly string[] = asked;
+    for (const mapping of this.baseMappings(holder)) {
+      const mapped = throughMapping(mapping.base, keys);
+      if (!mapped) return { kind: "nothing" };
+      if ("self" in mapped) {
+        keys = mapped.self;
+        continue;
+      }
+      const target =
+        ("drawn" in mapped ? this.bodyEntry(holder, [mapped.reference.name], mapping.definition) : undefined) ??
+        this.resolveWritten(mapped.reference, mapping.writer, []);
+      if (!target) return { kind: "nothing" };
+      return mapped.rest.length > 0 ? this.walk(target, mapped.rest) : this.reachedAt(target);
+    }
+    return this.walk(start, [...prefix, ...keys]);
+  }
+
+  /** The `base:` mappings between `declaration` and the controller creating it,
+   *  the controller's own first. */
+  private baseMappings(declaration: ResourceManifest): BaseMapping[] {
+    const { defs, aliases, aliasesByModule } = this.scope;
+    const resolve: DefResolver = (kind, from) =>
+      definitionInScope<ResourceDefinition>(defs, kind, from?.metadata, aliases, aliasesByModule);
+    const definition = resolve(declaration.kind, declaration as unknown as ResourceDefinition);
+    if (!definition || hasOwnControllerOrTemplate(definition)) return [];
+    const controlling = controllerBearingAncestor(definition, resolve);
+    const out: BaseMapping[] = [];
+    let spelled = { kind: declaration.kind, module: writerModuleOf(declaration), path: importPathOf(declaration) };
+    for (const def of [definition, ...ancestorChain(definition, resolve)]) {
+      if (def === controlling) break;
+      const module = def.metadata.module;
+      const path = this.instanceReached(spelled, module);
+      const { base, extends: parent } = withDrawnMapping(def, this.scope) as { base?: unknown; extends?: string };
+      if (base !== undefined) {
+        const writer = {
+          kind: def.kind,
+          metadata: { name: def.metadata.name, module, ...(path ? { importPath: [...path] } : {}) },
+        } as unknown as ResourceManifest;
+        this.owner.set(writer, this.instanceOf(module, path) ?? this.entry());
+        out.unshift({ definition: def, base, writer });
+      }
+      spelled = { kind: parent ?? "", module, path };
+    }
+    return out;
+  }
+
+  /** The path of the instance of `module` a kind written `kind` in the instance
+   *  `from` is of: that instance, or the one its alias imports. */
+  private instanceReached(
+    from: { kind: string; module: string | undefined; path: readonly string[] | undefined },
+    module: string | undefined,
+  ): readonly string[] | undefined {
+    if (module === from.module) return from.path;
+    const alias = from.kind.slice(0, from.kind.indexOf("."));
+    const table = moduleAliasScope({ module: from.module }, this.scope.aliases, this.scope.aliasesByModule);
+    return table?.moduleForAlias(alias) === module ? [...(from.path ?? []), alias] : undefined;
+  }
+
+  private reachedAt(declaration: ResourceManifest): CrossingAnswer {
+    return {
+      kind: "reached",
+      reference: referenceBoundTo(
+        declaration as ResourceManifest & { metadata: { name: string } },
+        this.scope.aliases,
+        this.scope.aliasesByModule,
+      ),
+      declaration,
+    };
+  }
+
+  private walk(start: ResourceManifest, keys: readonly string[]): CrossingAnswer {
     let writer = this.held(start);
     let keysInWriter: Key[] = [];
     let data: unknown = this.read(writer);
@@ -193,12 +291,7 @@ export class DeclarationCrossing {
     }
     const reference = value === undefined || value === null ? undefined : referenceNameOf(value);
     const reached = reference ? this.resolveWritten(reference, writer, keysInWriter) : undefined;
-    if (!reached || typeof reached.metadata?.name !== "string") return { kind: "nothing" };
-    return {
-      kind: "reached",
-      reference: referenceBoundTo(reached as ResourceManifest & { metadata: { name: string } }, this.scope.aliases, this.scope.aliasesByModule),
-      declaration: reached,
-    };
+    return reached && typeof reached.metadata?.name === "string" ? this.reachedAt(reached) : { kind: "nothing" };
   }
 
   /** The declaration a bound reference names, among every declaration the
@@ -216,13 +309,15 @@ export class DeclarationCrossing {
   /**
    * The declaration of record of the body entry `entries` names — its forward
    * view for `consumer`, a module's own declaration, followed one nested
-   * template per name — or undefined where `consumer` makes no such view.
+   * template per name — or undefined where `consumer` makes no such view. With
+   * `mapper`, a definition of its kind's chain, the first is what that
+   * definition's `base:` writes inline.
    */
-  bodyEntry(consumer: ResourceManifest, entries: readonly string[]): ResourceManifest | undefined {
+  bodyEntry(consumer: ResourceManifest, entries: readonly string[], mapper?: ResourceDefinition): ResourceManifest | undefined {
     let holder = this.held(consumer);
     const population = this.populationOf(holder);
-    for (const entry of entries) {
-      const view = population.views.viewFor(holder, entry);
+    for (const [depth, entry] of entries.entries()) {
+      const view = population.views.viewFor(holder, entry, depth === 0 ? mapper : undefined);
       if (!view) return undefined;
       holder = view;
     }
@@ -255,7 +350,7 @@ export class DeclarationCrossing {
       ...(importPath !== undefined ? { importPath: [...importPath] } : {}),
       declaration: held,
       ...(consumer ? { consumer } : {}),
-      ...(own ? { entry: { kind: held.kind, name: own.entryName } } : {}),
+      ...(own ? { entry: { kind: held.kind, name: own.mapped?.name ?? own.entryName } } : {}),
     };
   }
 
@@ -298,18 +393,32 @@ export class DeclarationCrossing {
   private library(module: string, importPath: readonly string[] | undefined): Population | undefined {
     const documents = this.documents.get(module);
     if (!documents) return undefined;
-    const path = this.instanced.has(module) ? importPath : undefined;
+    const running = this.runBy(module, importPath);
+    const path = running?.importPath ?? (this.instanced.has(module) ? importPath : undefined);
     const key = `${module}\0${(path ?? []).join("\u0001")}`;
     const known = this.libraries.get(key);
     if (known) return known;
+    const written = running?.manifests ?? documents.manifests;
     const stamped = path
-      ? documents.manifests.map(
+      ? written.map(
           (m) => ({ ...m, metadata: { ...m.metadata, importPath: [...path] } }) as unknown as ResourceManifest,
         )
-      : documents.manifests;
-    const population = this.build(stamped, module, path, new Set([module]), this.manifests);
+      : written;
+    // A module the load holds as one instance is judged as one.
+    const judgedAt = this.instanced.has(module) ? path : undefined;
+    const population = this.build(stamped, module, judgedAt, new Set([module]), this.manifests);
     this.libraries.set(key, population);
     return population;
+  }
+
+  /** What the instance of `module` at `importPath` runs: the one there, else
+   *  the only one. */
+  private runBy(module: string, importPath: readonly string[] | undefined): LibraryInstanceDocuments | undefined {
+    const running = this.instances.get(module) ?? [];
+    return (
+      running.find((each) => importPath !== undefined && sameKeys(each.importPath, importPath)) ??
+      (running.length === 1 ? running[0] : undefined)
+    );
   }
 
   /** One instance's declarations, as the analysis reads them: inline
@@ -350,7 +459,7 @@ export class DeclarationCrossing {
       defs,
       aliases,
       { aliasesByModule, rootModules },
-      (consumer) => consumerBody(consumers?.expansions.get(consumer)),
+      (consumer, runner) => consumerBody(consumers?.expansionOf(consumer, runner)),
       consumers?.bindingOf,
       shapes,
     );
@@ -485,6 +594,25 @@ function referenceNameOf(value: unknown): ReferenceName | undefined {
   const sentinel = refSentinelTarget(value);
   if (!sentinel) return undefined;
   return sentinel.alias === undefined ? { name: sentinel.name } : { name: sentinel.name, alias: sentinel.alias };
+}
+
+/** What a `base:` mapping makes of `keys`, read in the configuration it builds:
+ *  the keys below `self` a bare forward reads, or a reference the mapping
+ *  writes and the keys past it — `drawn` for one an inline declaration of the
+ *  mapping left there; undefined where it holds neither. */
+function throughMapping(
+  base: unknown,
+  keys: readonly string[],
+): { self: string[] } | { reference: ReferenceName; rest: readonly string[]; drawn?: true } | undefined {
+  let at = base;
+  for (let i = 0; ; i++) {
+    const forwarded = selfForwardPath(at);
+    if (forwarded) return { self: [...forwarded, ...keys.slice(i)] };
+    const reference = referenceNameOf(at);
+    if (reference) return { reference, rest: keys.slice(i), ...(isResolvedReference(at) ? { drawn: true as const } : {}) };
+    if (i === keys.length || at === null || typeof at !== "object" || !Object.hasOwn(at, keys[i]!)) return undefined;
+    at = (at as Record<string, unknown>)[keys[i]!];
+  }
 }
 
 /** Plain data a key is read off: a mapping as written. */

@@ -11,7 +11,7 @@ schema: { type: object, required: [seq], properties: { seq: { type: integer } } 
 ---
 kind: Ui.View
 metadata: { name: planTitle }
-content: { type: value, value: !cel "params.id" }
+content: { kind: Ui.Value, value: !cel "params.id" }
 ---
 kind: Ui.Listing
 metadata: { name: commands }
@@ -31,30 +31,30 @@ kind: Ui.Page
 metadata: { name: plan }
 path: /plans/{id}
 children:
-  - { type: value, value: !cel "params.id" }
-  - { type: value, value: !cel "params.nope" }
-  - { type: composite, ref: !ref planTitle }
+  - { kind: Ui.Value, value: !cel "params.id" }
+  - { kind: Ui.Value, value: !cel "params.nope" }
+  - !ref planTitle
 ---
 kind: Ui.Page
 metadata: { name: inbox }
 path: /
 children:
-  - { type: value, value: !cel "params.id" }
-  - { type: composite, ref: !ref planTitle }
-  - { type: composite, ref: !ref Lib.planId }
-  - { type: link, text: Plan, to: { kind: Ui.Navigate, href: { path: !ref plan } } }
+  - { kind: Ui.Value, value: !cel "params.id" }
+  - !ref planTitle
+  - !ref Lib.planId
+  - { kind: Ui.Link, text: Plan, to: { kind: Ui.Navigate, href: { path: !ref plan } } }
 ---
 kind: Ui.Page
 metadata: { name: runner }
 path: /runners/{name}
 children:
-  - { type: composite, ref: !ref commands }
+  - !ref commands
 ---
 kind: Ui.Page
 metadata: { name: runners }
 path: /runners
 children:
-  - { type: composite, ref: !ref commands }
+  - !ref commands
 ---
 kind: Ui.Page
 metadata: { name: textBeside }

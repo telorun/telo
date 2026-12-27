@@ -64,7 +64,7 @@ export function ValueLink({
 }): ReactNode {
   const store = useHostStore();
   const { prefix, pages } = useContext(RendererContext);
-  const ofRecord = useContext(RecordLinkContext);
+  const ofRecord = useContext(RecordLinkContext) !== undefined;
   const at = to?.address ?? address;
   const href = at === undefined ? undefined : linkAddress(store, at);
   if (href === undefined) return plain ?? children;

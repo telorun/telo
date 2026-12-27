@@ -128,7 +128,7 @@ source: !ref tasks
 fields:
   - { property: text, operator: contains }
 policy: { state: { key: tasks, address: true, fields: [count] } }
-content: { type: text, text: Tasks }
+content: { kind: Ui.Text, text: Tasks }
 ---
 kind: Ui.Form
 metadata: { name: inputControl }

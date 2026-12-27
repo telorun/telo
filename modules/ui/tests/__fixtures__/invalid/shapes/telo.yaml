@@ -11,27 +11,27 @@ imports:
 ---
 kind: Ui.View
 metadata: { name: misspelled }
-content: { type: stak, children: [] }
+content: { kind: Ui.Stak, children: [] }
 ---
 kind: Ui.View
 metadata: { name: strayKey }
 content:
-  type: stack
+  kind: Ui.Stack
   children:
-    - { type: text, text: Title, gap: 3 }
+    - { kind: Ui.Text, text: Title, gap: 3 }
 ---
 kind: Ui.View
 metadata: { name: offsiteLink }
-content: { type: link, text: Elsewhere, to: { kind: Ui.Navigate, href: //evil.example/x } }
+content: { kind: Ui.Link, text: Elsewhere, to: { kind: Ui.Navigate, href: //evil.example/x } }
 ---
 kind: Ui.View
 metadata: { name: offsiteItem }
 content:
-  type: menu
+  kind: Ui.Menu
   text: Choose
   items:
-    - { type: link, text: Here, to: { kind: Ui.Navigate, href: /here } }
-    - { type: link, text: Elsewhere, to: { kind: Ui.Navigate, href: //evil.example/x } }
+    - { text: Here, to: { kind: Ui.Navigate, href: /here } }
+    - { text: Elsewhere, to: { kind: Ui.Navigate, href: //evil.example/x } }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Todo }

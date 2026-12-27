@@ -177,7 +177,7 @@ model: !ref Draft
 onSubmit:
   mutation: !ref generate
   inputs: {}
-  result: { type: value, value: !cel "result.titel" }
+  result: { kind: Ui.Value, value: !cel "result.titel" }
 ---
 kind: Ui.Action
 metadata: { name: removedKind }
@@ -235,12 +235,12 @@ url: /api/other
 kind: Ui.View
 metadata: { name: nestedFormless }
 content:
-  type: query
+  kind: Ui.QueryView
   query: !ref followed
   content:
-    - type: value
+    - kind: Ui.Value
       value: !cel "form.team"
-    - type: query
+    - kind: Ui.QueryView
       query: !ref unfollowed
       content:
-        - { type: value, value: !cel "form.team" }
+        - { kind: Ui.Value, value: !cel "form.team" }

@@ -25,4 +25,4 @@ mounts:
             path: /
             title: Clock
             children:
-              - { type: time, value: "2026-11-05T23:30:00Z" }
+              - { kind: Ui.Time, value: "2026-11-05T23:30:00Z" }

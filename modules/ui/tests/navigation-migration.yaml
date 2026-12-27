@@ -1,0 +1,98 @@
+kind: Telo.Application
+metadata:
+  name: UiNavigationMigrationTest
+  version: 1.0.0
+  description: |
+    Navigation trees written with entries told apart by `type` load with one
+    warning per rewritten entry and serve what the same trees written as kinds
+    serve: every entry type, groups nested, a menu naming a router that holds
+    entries too, and a tree written in a kind's `base:` and in a template body.
+    An entry holding a key no spelling took is refused.
+lang: en
+imports:
+  Legacy: ./__fixtures__/manifest-migrations/ui-navigation-item-is-kind/legacy
+  Current: ./__fixtures__/manifest-migrations/ui-navigation-item-is-kind/current
+  Probe: ./__fixtures__/probe
+  Assert: ../../assert
+targets:
+  - !ref warned
+  - !ref unknownKey
+  - !ref main
+---
+kind: Assert.Manifest
+metadata: { name: warned }
+source: ./__fixtures__/manifest-migrations/ui-navigation-item-is-kind/legacy/telo.yaml
+expect:
+  errors: []
+  warnings:
+    - { code: UI_NAVIGATION_ITEM_IS_KIND }
+---
+kind: Assert.Manifest
+metadata: { name: unknownKey }
+source: ./__fixtures__/manifest-migrations/ui-navigation-item-is-kind/unknown-key/telo.yaml
+expect:
+  errors: [{ code: SCHEMA_VIOLATION, message: "'colour' is not allowed" }]
+  runFails: Manifest validation failed
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: legacyColumn
+    invoke: { kind: Probe.Invoke, target: !ref Legacy.legacyColumn }
+    inputs: { request: { headers: { x-role: admin } } }
+  - name: currentColumn
+    invoke: { kind: Probe.Invoke, target: !ref Current.currentColumn }
+    inputs: { request: { headers: { x-role: admin } } }
+  - name: legacyBased
+    invoke: { kind: Probe.Invoke, target: !ref Legacy.legacyBased }
+    inputs: { request: { headers: {} } }
+  - name: currentBased
+    invoke: { kind: Probe.Invoke, target: !ref Current.currentBased }
+    inputs: { request: { headers: {} } }
+  - name: legacyTemplated
+    invoke: { kind: Probe.Invoke, target: !ref Legacy.legacyTemplated }
+    inputs: {}
+  - name: currentTemplated
+    invoke: { kind: Probe.Invoke, target: !ref Current.currentTemplated }
+    inputs: {}
+  # Each page entry holds the handle of the page's declaration, which differs by library.
+  - name: sameColumn
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        top: !cel "steps.legacyColumn.result.node.navigation.items.map(e, [e.type, e.key, e.text.text])"
+        reports: !cel "steps.legacyColumn.result.node.navigation.items[1].items.map(e, [e.type, e.key, e.text.text])"
+        to: !cel "steps.legacyColumn.result.node.navigation.items[2].to"
+        account: !cel "steps.legacyColumn.result.node.navigation.items[3].items.map(e, [e.type, e.key, e.text.text])"
+        archive: !cel "steps.legacyColumn.result.node.navigation.items[1].items[1].items"
+      expected:
+        top: !cel "steps.currentColumn.result.node.navigation.items.map(e, [e.type, e.key, e.text.text])"
+        reports: !cel "steps.currentColumn.result.node.navigation.items[1].items.map(e, [e.type, e.key, e.text.text])"
+        to: !cel "steps.currentColumn.result.node.navigation.items[2].to"
+        account: !cel "steps.currentColumn.result.node.navigation.items[3].items.map(e, [e.type, e.key, e.text.text])"
+        archive: !cel "steps.currentColumn.result.node.navigation.items[1].items[1].items"
+  - name: sameBased
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.legacyBased.result.node.navigation.items.map(e, [e.type, e.key, e.text.text])"
+      expected: !cel "steps.currentBased.result.node.navigation.items.map(e, [e.type, e.key, e.text.text])"
+  - name: sameTemplated
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.legacyTemplated.result.node.navigation.items.map(e, [e.type, e.key, e.text.text])"
+      expected: !cel "steps.currentTemplated.result.node.navigation.items.map(e, [e.type, e.key, e.text.text])"
+  - name: served
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        keys: !cel "steps.legacyColumn.result.node.navigation.items.map(e, e.key)"
+        reports: !cel "steps.legacyColumn.result.node.navigation.items[1].items.map(e, e.key)"
+        archive: !cel "steps.legacyColumn.result.node.navigation.items[1].items[1].items.map(e, e.key)"
+        account: !cel "steps.legacyColumn.result.node.navigation.items[3].items.map(e, [e.key, e.type])"
+        withheld: !cel "steps.legacyBased.result.node.navigation.items.map(e, e.key)"
+      expected:
+        keys: [home, reports, docs, account]
+        reports: [reports/monthly, reports/archive]
+        archive: [reports/archive/older]
+        account: [[account/profile, page], [account/help, link]]
+        withheld: [home, reports, account]

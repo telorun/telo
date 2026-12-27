@@ -10,13 +10,13 @@ schema: { type: object, properties: { worker: { type: [string, "null"] } } }
 kind: Ui.View
 metadata: { name: nullableLink }
 content:
-  type: query
+  kind: Ui.QueryView
   query:
     kind: Ui.Query
     model: !ref Record
     url: /api/record
   content:
-    - type: link
+    - kind: Ui.Link
       text: Worker
       to:
         kind: Ui.Navigate

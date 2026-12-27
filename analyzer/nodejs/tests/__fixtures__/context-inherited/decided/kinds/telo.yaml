@@ -1,0 +1,158 @@
+# Bodies whose choices the library's `flag` decides, which the application
+# feeds: what each option holds, and where it places what it is given, is its
+# own.
+kind: Telo.Library
+metadata: { name: Decided }
+imports: { Acme: ../../kinds, Calls: ../../called/kinds }
+variables: { flag: { type: boolean, default: true } }
+exports: { kinds: [Entries, Carded, Outer, Reached, Swapped, Twice, Doubled, Spare, Rescued, Resting] }
+---
+# One item per option of a list, and one no option but its own holds.
+kind: Telo.Definition
+metadata: { name: Entries }
+extends: Acme.Element
+schema: { type: object, properties: { text: { type: string, x-telo-eval: { mode: delegated, environment: Acme.Painter } } } }
+resources:
+  - kind: Acme.Stack
+    metadata: { name: root }
+    children:
+      - !if { if: !cel "variables.flag", then: { kind: Acme.Label, text: !cel "self.text" }, else: { kind: Acme.Label, text: plain } }
+      - !if { if: !cel "variables.flag", then: { kind: Acme.Stack, children: [{ kind: Acme.Label, text: !cel "self.text" }] } }
+      - { kind: Acme.Label, text: last }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Carded }
+extends: Acme.Element
+schema: { type: object, properties: { child: { x-telo-ref: { kind: Acme.Element, use: dependency } } } }
+resources:
+  - { kind: Acme.Stack, metadata: { name: root }, children: [!cel "self.child"] }
+invoke: !ref root
+---
+# A reference in one option and what a consumer writes in the other, in the
+# body of a kind another body holds.
+kind: Telo.Definition
+metadata: { name: Inner }
+extends: Acme.Element
+schema: { type: object, properties: { child: { x-telo-ref: { kind: Acme.Element, use: dependency } } } }
+resources:
+  - kind: Acme.Stack
+    metadata: { name: root }
+    children:
+      - { kind: Acme.Panel, child: !if { if: !cel "variables.flag", then: !ref plain, else: !cel "self.child" } }
+      - { kind: Acme.Label, text: last }
+  - { kind: Acme.Label, metadata: { name: plain }, text: plain }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Outer }
+extends: Acme.Element
+schema: { type: object, properties: { text: { type: string, x-telo-eval: { mode: delegated, environment: Acme.Painter } } } }
+resources:
+  - { kind: Acme.Stack, metadata: { name: root }, children: [{ kind: Self.Inner, child: { kind: Acme.Label, text: !cel "self.text" } }] }
+invoke: !ref root
+---
+# What stands in a branch reads the root an element of that branch binds.
+kind: Telo.Definition
+metadata: { name: Framed }
+extends: Acme.Element
+schema: { type: object, properties: { text: { type: string, x-telo-eval: { mode: delegated, environment: Acme.Painter } } } }
+resources:
+  - kind: Acme.Panel
+    metadata: { name: root }
+    drawn: !if
+      if: !cel "variables.flag"
+      then: { kind: Acme.Table, data: !cel "[{'id': 'a'}]", columns: [{ child: { kind: Acme.Label, text: !cel "self.text" } }] }
+      else: { kind: Acme.Label, text: plain }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Reached }
+extends: Acme.Element
+schema: { type: object }
+resources:
+  - { kind: Acme.Table, metadata: { name: root }, data: !cel "[{'id': 'a'}]", columns: [{ child: { kind: Self.Framed, text: !cel "row.id" } }] }
+invoke: !ref root
+---
+# Two options at one written slot, one of them handing on what it is given.
+kind: Telo.Definition
+metadata: { name: Swapped }
+extends: Acme.Element
+schema: { type: object, properties: { text: { type: string, x-telo-eval: { mode: delegated, environment: Acme.Painter } } } }
+resources:
+  - kind: Acme.Panel
+    metadata: { name: root }
+    drawn: !if { if: !cel "variables.flag", then: { kind: Acme.Label, text: !cel "panel.name" }, else: { kind: Acme.Label, text: !cel "self.text" } }
+invoke: !ref root
+---
+# One value handed to two places, one of them through a choice.
+kind: Telo.Definition
+metadata: { name: Twice }
+extends: Acme.Element
+schema: { type: object, properties: { child: { x-telo-ref: { kind: Acme.Element, use: dependency } } } }
+resources:
+  - kind: Acme.Stack
+    metadata: { name: root }
+    children:
+      - { kind: Acme.Panel, child: !if { if: !cel "variables.flag", then: { kind: Acme.Label, text: plain }, else: !cel "self.child" } }
+      - !cel "self.child"
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Doubled }
+extends: Acme.Element
+schema: { type: object, properties: { child: { x-telo-ref: { kind: Acme.Element, use: dependency } } } }
+resources:
+  - kind: Acme.Stack
+    metadata: { name: root }
+    children:
+      - { kind: Self.Carded, child: !if { if: !cel "variables.flag", then: !cel "self.child", else: { kind: Acme.Label, text: plain } } }
+      - !cel "self.child"
+invoke: !ref root
+---
+# An entry one option alone references, stopping every root.
+kind: Telo.Definition
+metadata: { name: Spare }
+extends: Acme.Element
+schema: { type: object, properties: { child: { x-telo-ref: { kind: Acme.Element, use: dependency } } } }
+resources:
+  - { kind: Acme.Stack, metadata: { name: root }, children: [!cel "self.child", !if { if: !cel "variables.flag", then: !ref fenced }] }
+  - { kind: Acme.Fence, metadata: { name: fenced }, child: { kind: Self.Carded, child: !cel "self.child" } }
+invoke: !ref root
+---
+# The fence is called only where it holds no `named`.
+kind: Telo.Definition
+metadata: { name: Rescued }
+extends: Acme.Element
+schema: { type: object }
+resources:
+  - kind: Acme.Panel
+    metadata: { name: root }
+    child: { kind: Acme.Stack, children: [!if { if: !cel "variables.flag", then: !ref fenced }, !ref named] }
+  - kind: Acme.Fence
+    metadata: { name: fenced }
+    child: !if { if: !cel "variables.flag", then: { kind: Acme.Label, text: plain }, else: !ref named }
+  - { kind: Acme.Label, metadata: { name: named }, text: !cel "panel.name" }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Silent }
+extends: Calls.Piece
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
+schema: { type: object, properties: { text: { type: string, x-telo-eval: runtime } } }
+resources:
+  - { kind: Calls.Text, metadata: { name: root }, text: !cel "self.text" }
+invoke: !ref root
+inputs: {}
+---
+# One option calls an entry of a kind called without `request`.
+kind: Telo.Definition
+metadata: { name: Resting }
+extends: Calls.Piece
+schema: { type: object, properties: { text: { type: string, x-telo-eval: runtime } } }
+resources:
+  - kind: Calls.Row
+    metadata: { name: root }
+    children: [{ kind: Calls.Text, text: !cel "self.text" }, !if { if: !cel "variables.flag", then: !ref silent }]
+  - { kind: Self.Silent, metadata: { name: silent }, text: !cel "self.text" }
+invoke: !ref root

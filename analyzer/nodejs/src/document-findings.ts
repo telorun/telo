@@ -99,7 +99,7 @@ export const KIND_STAGES: readonly KindStage[] = [
   },
   { name: "schemaInPlaceCycle", read: (kinds, scope) => schemaInPlaceCycleFindings(kinds, scope) },
   { name: "extends", run: (kinds, { defs, aliases, rootModules }) => validateExtends([...kinds], defs, aliases, rootModules) },
-  { name: "baseMapping", run: (kinds, { defs, aliases, rootModules }) => validateBaseMapping([...kinds], defs, aliases, rootModules) },
+  { name: "baseMapping", run: (kinds, { defs, aliases, aliasesByModule, rootModules }) => validateBaseMapping([...kinds], defs, aliases, aliasesByModule, rootModules) },
   { name: "kindImplementation", run: (kinds, { defs, aliases, rootModules }) => validateKindImplementation([...kinds], defs, aliases, rootModules) },
   {
     name: "observedStateMapping",

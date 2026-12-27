@@ -57,25 +57,25 @@ router:
   layout:
     kind: Ui.PageLayout
     header:
-      - type: query
+      - kind: Ui.QueryView
         query: !ref account
         loading: []
         failure: []
-        content: [{ type: value, value: !cel "data.email", style: muted }]
+        content: [{ kind: Ui.Value, value: !cel "data.email", style: muted }]
   pages:
     - kind: Ui.Page
       path: /report
       title: Report
       children:
-        - type: query
+        - kind: Ui.QueryView
           query: !ref account
           loading: []
           content:
-            - type: text
+            - kind: Ui.Text
               style: warning
               text: Sign in to see the report.
               visible: !cel "!data.authorized"
-        - type: query
+        - kind: Ui.QueryView
           query:
             kind: Ui.Query
             model: !ref ReportAnswer
@@ -91,18 +91,18 @@ router:
                 period: { from: !cel "query.from", to: !cel "query.to" }
                 projects: !cel "query.project"
             reloadEvery: 1m
-          loading: [{ type: text, text: Adding up the hours…, style: muted }]
+          loading: [{ kind: Ui.Text, text: Adding up the hours…, style: muted }]
           failure:
-            - type: text
+            - kind: Ui.Text
               style: warning
               text: { text: "The report could not be read: {$message}", values: { message: !cel "error.message" } }
           content:
-            - type: text
+            - kind: Ui.Text
               style: heading
               text: { text: "{$hours} hours", values: { hours: !cel "data.totalHours" } }
-            - type: list
+            - kind: Ui.List
               rows: !cel "data.items"
-              columns: [{ header: Project, value: !cel "row.name" }, { header: Hours, value: !cel "row.hours" }]
+              columns: [{ header: Project, content: { kind: Ui.Value, value: !cel "row.name" } }, { header: Hours, content: { kind: Ui.Value, value: !cel "row.hours" } }]
 ---
 kind: Http.Server
 metadata: { name: server }

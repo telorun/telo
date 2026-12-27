@@ -229,17 +229,17 @@ url: /api/reports
 A button runs it and draws the answer:
 
 ```yaml
-- type: button
+- kind: Ui.Button
   action:
     mutation: !ref generate
     inputs: { month: !cel "params.month" }
     label: Generate
     result:
-      type: list
+      kind: Ui.List
       rows: !cel "result.files"
       columns:
-        - value: !cel "row.name"
-        - value: !cel "row.url"
+        - content: { kind: Ui.Value, value: !cel "row.name" }
+        - content: { kind: Ui.Value, value: !cel "row.url" }
 ```
 
 ## From bound inputs

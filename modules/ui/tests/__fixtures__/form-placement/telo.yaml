@@ -63,24 +63,21 @@ metadata: { name: rules }
 path: /rules
 title: Rules
 children:
-  - type: composite
-    ref: !ref picker
-  - type: query
+  - !ref picker
+  - kind: Ui.QueryView
     query: !ref ruleQuery
     content:
-      - type: composite
-        ref:
-          kind: Ui.Form
-          model: !ref Edit
-          onSubmit:
-            mutation: !ref saveRule
-            inputs:
-              group: !cel "form.group"
-              rule: !cel "form.rule"
-              threshold: !cel "values.threshold"
-              previous: !cel "data.threshold"
-      - { type: link, text: Open, to: { kind: Ui.Navigate, href: { path: "/rules/{rule}", pathParams: { rule: !cel "form.rule" } } } }
-      - type: button
+      - kind: Ui.Form
+        model: !ref Edit
+        onSubmit:
+          mutation: !ref saveRule
+          inputs:
+            group: !cel "form.group"
+            rule: !cel "form.rule"
+            threshold: !cel "values.threshold"
+            previous: !cel "data.threshold"
+      - { kind: Ui.Link, text: Open, to: { kind: Ui.Navigate, href: { path: "/rules/{rule}", pathParams: { rule: !cel "form.rule" } } } }
+      - kind: Ui.Button
         action:
           mutation: !ref saveRule
           inputs: { group: !cel "form.group", rule: !cel "form.rule", threshold: !cel "data.threshold", previous: !cel "data.threshold" }
@@ -88,20 +85,16 @@ children:
           onSuccess:
             - kind: Ui.Toast
               text: { text: "Saved {$rule}", values: { rule: !cel "form.rule" } }
-      - type: composite
-        ref:
-          kind: Ui.Form
-          model: !ref Edit
-          autosave:
-            mutation: !ref saveRule
-            inputs:
-              group: !cel "form.group"
-              rule: !cel "form.rule"
-              threshold: !cel "values.threshold"
-              previous: !cel "data.threshold"
-      - type: composite
-        ref:
-          kind: Ui.Form
-          model: !ref Edit
-          record: { source: !ref ruleSource, key: !cel "form.rule" }
-          initialValues: !cel "{'threshold': data.threshold}"
+      - kind: Ui.Form
+        model: !ref Edit
+        autosave:
+          mutation: !ref saveRule
+          inputs:
+            group: !cel "form.group"
+            rule: !cel "form.rule"
+            threshold: !cel "values.threshold"
+            previous: !cel "data.threshold"
+      - kind: Ui.Form
+        model: !ref Edit
+        record: { source: !ref ruleSource, key: !cel "form.rule" }
+        initialValues: !cel "{'threshold': data.threshold}"

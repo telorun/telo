@@ -120,20 +120,21 @@ fn rendered_text(quotes: &[QuotedPlace]) -> String {
     out
 }
 
-/// `relabelled`: `d` labelled by the declaration it is now reported at — the `<kind>/<name>: `
-/// its message and its first quote open with names `to` instead of `from`.
+/// `relabelled`: `d` labelled by the declaration it is now reported at — the `<kind>/<name>: `,
+/// or `<kind>/<name> at '` before a place of it, its message and its first quote open with names
+/// `to` instead of `from`.
 fn relabelled(mut d: AnalysisDiagnostic, from: &DiagnosticResource, to: &DiagnosticResource, to_kind_label: &str) -> AnalysisDiagnostic {
     if from == to {
         return d;
     }
-    let now = format!("{to_kind_label}/{}: ", to.name);
+    let now = format!("{to_kind_label}/{}", to.name);
     let label_end = |text: &str| -> Option<usize> {
         let mut at = text.strip_prefix(from.kind.as_str()).map(|_| from.kind.len())?;
         if text[at..].starts_with(" (") {
             at = at + text[at..].find(')')? + 1;
         }
-        let rest = format!("/{}: ", from.name);
-        text[at..].starts_with(&rest).then_some(at + rest.len())
+        let after = text[at..].strip_prefix('/')?.strip_prefix(from.name.as_str())?;
+        (after.starts_with(": ") || after.starts_with(" at '")).then_some(text.len() - after.len())
     };
     let swap = |text: &str| match label_end(text) {
         Some(end) => format!("{now}{}", &text[end..]),

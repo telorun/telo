@@ -71,17 +71,23 @@ onSubmit:
   inputs: { month: !cel "values.month" }
   label: Generate
   result:
-    type: stack
+    kind: Ui.Stack
     children:
-      - type: list
+      - kind: Ui.List
         heading: Files
         rows: !cel "result.files"
         columns:
-          - value: !cel "row.name"
+          - content:
+              kind: Ui.Value
+              value: !cel "row.name"
           - header: Link
-            value: !cel "row.url"
-          - value: !cel "result.summary.total"
-          - { header: Kind, value: report }
+            content:
+              kind: Ui.Value
+              value: !cel "row.url"
+          - content:
+              kind: Ui.Value
+              value: !cel "result.summary.total"
+          - { header: Kind, content: { kind: Ui.Value, value: report } }
         rowActions:
           - mutation: !ref archiveFile
             inputs:
@@ -93,10 +99,10 @@ onSubmit:
             enabled:
               condition: !cel "row.url != null"
               message: Not stored yet.
-      - type: value
+      - kind: Ui.Value
         value: !cel "values.month"
   failure:
-    type: value
+    kind: Ui.Value
     value: !cel "error.message"
 onSuccess:
   - { kind: Ui.Navigate, href: { path: !cel "result.location" } }
@@ -140,7 +146,7 @@ autosave:
   mutation: !ref saveDraft
   inputs: { id: "1", title: !cel "values.title" }
   debounce: 1s
-  result: { type: text, text: Saved }
+  result: { kind: Ui.Text, text: Saved }
 ---
 kind: Ui.Mutation
 metadata: { name: archiveFile }
@@ -168,9 +174,9 @@ record:
 kind: Ui.View
 metadata: { name: page }
 content:
-  type: stack
+  kind: Ui.Stack
   children:
-    - { type: composite, ref: !ref generate, style: strong }
+    - { kind: Ui.Placement, element: !ref generate, style: strong }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Todo }
@@ -373,10 +379,10 @@ steps:
                   rows: { expression: result.files, chain: { root: result, path: [files] } }
                   row: { type: object, properties: { name: { type: string, title: File }, url: { type: string, format: uri-reference } } }
                   columns:
-                    - { header: { text: File, context: null, lang: und, computed: false }, value: { expression: row.name, chain: { root: row, path: [name] } }, present: { type: string }, labels: [] }
-                    - { header: { text: Link, context: null, lang: und, computed: false }, value: { expression: row.url, chain: { root: row, path: [url] } }, present: { type: string, format: uri-reference }, labels: [] }
-                    - { header: { text: Total, context: null, lang: und, computed: false }, value: { expression: result.summary.total, chain: { root: result, path: [summary, total] } }, present: { type: integer }, labels: [] }
-                    - { header: { text: Kind, context: null, lang: und, computed: false }, value: { value: report }, labels: [] }
+                    - { header: { text: File, context: null, lang: und, computed: false }, content: { type: value, fill: false, value: { expression: row.name, chain: { root: row, path: [name] } }, present: { type: string }, labels: [] } }
+                    - { header: { text: Link, context: null, lang: und, computed: false }, content: { type: value, fill: false, value: { expression: row.url, chain: { root: row, path: [url] } }, present: { type: string, format: uri-reference }, labels: [] } }
+                    - { header: { text: Total, context: null, lang: und, computed: false }, content: { type: value, fill: false, value: { expression: result.summary.total, chain: { root: result, path: [summary, total] } }, present: { type: integer }, labels: [] } }
+                    - { header: { text: Kind, context: null, lang: und, computed: false }, content: { type: value, fill: false, value: { value: report }, labels: [] } }
                   rowActions:
                     - mutation:
                         id: UiFormTest/archiveFile

@@ -5,245 +5,242 @@
 kind: Ui.View
 metadata: { name: conditionsPage }
 content:
-  type: stack
+  kind: Ui.Stack
   children:
     # Every demonstration but the button reads one project's summary, and the
     # query parameters this query declares.
-    - type: composite
-      ref: &conditionsReader
-        kind: Ui.View
-        content:
-          type: query
+    - &conditionsReader
+      kind: Ui.View
+      content:
+        kind: Ui.QueryView
+        query:
+          kind: Ui.Query
+          model: !ref ProjectSummary
+          # The query parameters the page's links set: a string, a list of
+          # strings for a key given more than once, and a string held to a
+          # pattern.
           query:
-            kind: Ui.Query
-            model: !ref ProjectSummary
-            # The query parameters the page's links set: a string, a list of
-            # strings for a key given more than once, and a string held to a
-            # pattern.
-            query:
-              mode: { type: string, enum: [ compact, detailed ] }
-              tag: { type: array, items: { type: string } }
-              ticket: { type: string, pattern: "^[A-Z]{2,4}-[0-9]+$" }
-            url: { path: /api/project-summary, queryParams: { code: TEL-42 } }
-          content:
-            - type: stack
-              children:
-                # ---- when and visible ----
-                - { type: text, text: Delivered and drawn, style: heading }
-                - type: text
-                  style: muted
-                  text: A node's when decides on the server whether it is delivered; its visible decides in the browser whether a delivered node is drawn.
-                - type: stack
-                  children:
-                    - type: text
-                      text: Never delivered — this node is not in the page document.
-                      when: false
-                    - type: text
-                      style: muted
-                      text: "Delivered and never drawn: the status is not paused, so the browser holds this out of sight."
-                      visible: !cel "data.status == 'paused'"
-                    - type: text
-                      style: success
-                      text: Delivered by its when and drawn by its visible.
-                      when: true
-                      visible: !cel "data.memberCount >= 1"
-                    - type: text
-                      style: muted
-                      text: A placement's condition around a composite whose node has one of its own is wrapped in a box, and both must hold.
-                    - type: composite
-                      visible: true
-                      ref:
-                        kind: Ui.View
-                        content:
-                          type: text
-                          style: success
-                          text: Both conditions hold.
-                          visible: !cel "clock.now > timestamp('2020-01-01T00:00:00Z')"
-                    - type: text
-                      style: muted
-                      text: A view whose content is switched off by its own when provides no node, so the composite placing it is left out.
-                    - type: composite
-                      ref: { kind: Ui.View, content: { type: text, text: Never provided., when: false } }
-                # ---- Expressions ----
-                - { type: text, text: What a condition can say, style: heading }
-                - type: text
-                  style: muted
-                  text: "A condition is a CEL expression the browser evaluates. Each line below is drawn because its expression holds over the summary of project TEL-42 this page read: status active, four members, velocity 2.5, tags design and web, its lead a manager, a null note and no codename."
-                - type: stack
-                  children:
-                    - type: text
-                      style: success
-                      text: "comparison: the status is active."
-                      visible: !cel "data.status == 'active'"
-                    - type: text
-                      style: success
-                      text: "membership: the status is active or paused."
-                      visible: !cel "data.status in ['active', 'paused']"
-                    - type: text
-                      style: success
-                      text: "negation: the status is not paused."
-                      visible: !cel "data.status != 'paused'"
-                    - type: text
-                      style: success
-                      text: "a range joined by &&: between 1 and 10 people work on it."
-                      visible: !cel "data.memberCount >= 1 && data.memberCount <= 10"
-                    - type: text
-                      style: success
-                      text: "a choice joined by ||: the code starts with TEL or OPS."
-                      visible: !cel "data.code.startsWith('TEL-') || data.code.startsWith('OPS-')"
-                    - type: text
-                      style: success
-                      text: "arithmetic: an even number of people work on it."
-                      visible: !cel "data.memberCount % 2 == 0"
-                    - type: text
-                      style: success
-                      text: "has: the lead has an e-mail."
-                      visible: !cel "has(data.lead.email)"
-                    - type: text
-                      style: success
-                      text: "a member of a member: the lead is a manager."
-                      visible: !cel "data.lead.role == 'manager'"
-                    - type: text
-                      style: success
-                      text: "all: every tag has at least two letters."
-                      visible: !cel "data.tags.all(t, size(t) >= 2)"
-                    - type: text
-                      style: success
-                      text: "exists: one of the tags is web."
-                      visible: !cel "data.tags.exists(t, t == 'web')"
-                    - type: text
-                      style: success
-                      text: "size: there are at least two tags."
-                      visible: !cel "size(data.tags) >= 2"
-                    - type: text
-                      style: success
-                      text: "size of a text: the code has between three and ten characters."
-                      visible: !cel "size(data.code) >= 3 && size(data.code) <= 10"
-                    - type: text
-                      style: success
-                      text: "matches: the code is letters, a dash and digits."
-                      visible: !cel "data.code.matches('^[A-Z]+-[0-9]+$')"
-                    - type: text
-                      style: success
-                      text: "a number against bounds: the velocity is between 2 and 3."
-                      visible: !cel "data.velocity > 2.0 && data.velocity < 3.0"
-                    - type: text
-                      style: success
-                      text: "a conditional: the velocity is high for a team of four."
-                      visible: !cel "data.memberCount == 4 ? data.velocity >= 2.0 : data.velocity >= 1.0"
-                # ---- Missing against null ----
-                - { type: text, text: Missing and null, style: heading }
-                - type: text
-                  style: muted
-                  text: Null is a present value, and has tells a missing member from one. A plain read of a missing member holds nothing and draws nothing; inside a larger expression it is a failure, which is not drawn either and is logged once to the console.
-                - type: stack
-                  children:
-                    - type: text
-                      style: success
-                      text: The note is present and null.
-                      visible: !cel "data.note == null"
-                    - type: text
-                      style: danger
-                      text: "Never drawn: reading a missing codename inside a comparison is a failure."
-                      visible: !cel "data.codename == 'none'"
-                    - type: text
-                      style: success
-                      text: The project has no codename, tested with has.
-                      visible: !cel "!has(data.codename)"
-                # ---- Query parameters ----
-                - { type: text, text: Query parameters, style: heading }
-                - type: text
-                  style: muted
-                  text: This reader declares mode, a list of tag values and a ticket held to a pattern. A parameter the address leaves out, a single one given twice or a value its declaration refuses counts as missing.
-                - type: stack
-                  children:
-                    - type: columns
-                      children:
-                        - type: link
-                          text: Mode detailed
-                          to: { kind: Ui.Navigate, href: /conditions?mode=detailed }
-                        - type: link
-                          text: Two tags
-                          to: { kind: Ui.Navigate, href: /conditions?tag=red&tag=blue }
-                        - type: link
-                          text: A valid ticket
-                          to: { kind: Ui.Navigate, href: /conditions?ticket=OPS-7 }
-                        - type: link
-                          text: A refused ticket
-                          to: { kind: Ui.Navigate, href: /conditions?ticket=nope }
-                        - type: link
-                          text: Mode given twice
-                          to: { kind: Ui.Navigate, href: /conditions?mode=detailed&mode=compact }
-                        - type: link
-                          text: Clear the query
-                          to: { kind: Ui.Navigate, href: /conditions }
-                    - type: text
-                      style: success
-                      text: mode is detailed.
-                      visible: !cel "has(query.mode) && query.mode == 'detailed'"
-                    - type: text
-                      style: success
-                      text: There are two tag values or more.
-                      visible: !cel "has(query.tag) && size(query.tag) >= 2"
-                    - type: text
-                      style: success
-                      text: The ticket matches its pattern.
-                      visible: !cel "has(query.ticket)"
-                    - type: text
-                      style: muted
-                      text: No ticket, or one its pattern refuses.
-                      visible: !cel "!has(query.ticket)"
-                    - type: value
-                      value: !cel "query.ticket"
-                # ---- The clock and the viewer's zone ----
-                - { type: text, text: Time, style: heading }
-                - type: text
-                  style: muted
-                  text: A page reads the current time from clock.now, which the renderer keeps up to date, and the viewer's zone and language from locale. Today is dateIn(clock.now, locale.timeZone), so it changes at the viewer's midnight.
-                - type: stack
-                  children:
-                    - type: text
-                      text:
-                        text: "Today is {$today}, in {$zone}."
-                        values:
-                          today: !cel "dateIn(clock.now, locale.timeZone)"
-                          zone: !cel "locale.timeZone"
-    - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: conditions.yaml, anchor: conditionsReader } } }
+            mode: { type: string, enum: [ compact, detailed ] }
+            tag: { type: array, items: { type: string } }
+            ticket: { type: string, pattern: "^[A-Z]{2,4}-[0-9]+$" }
+          url: { path: /api/project-summary, queryParams: { code: TEL-42 } }
+        content:
+          - kind: Ui.Stack
+            children:
+              # ---- when and visible ----
+              - { kind: Ui.Text, text: Delivered and drawn, style: heading }
+              - kind: Ui.Text
+                style: muted
+                text: A node's when decides on the server whether it is delivered; its visible decides in the browser whether a delivered node is drawn.
+              - kind: Ui.Stack
+                children:
+                  - kind: Ui.Text
+                    text: Never delivered — this node is not in the page document.
+                    when: false
+                  - kind: Ui.Text
+                    style: muted
+                    text: "Delivered and never drawn: the status is not paused, so the browser holds this out of sight."
+                    visible: !cel "data.status == 'paused'"
+                  - kind: Ui.Text
+                    style: success
+                    text: Delivered by its when and drawn by its visible.
+                    when: true
+                    visible: !cel "data.memberCount >= 1"
+                  - kind: Ui.Text
+                    style: muted
+                    text: A placement's condition around a composite whose node has one of its own is wrapped in a box, and both must hold.
+                  - kind: Ui.Placement
+                    visible: true
+                    element:
+                      kind: Ui.View
+                      content:
+                        kind: Ui.Text
+                        style: success
+                        text: Both conditions hold.
+                        visible: !cel "clock.now > timestamp('2020-01-01T00:00:00Z')"
+                  - kind: Ui.Text
+                    style: muted
+                    text: A view whose content is switched off by its own when provides no node, so the composite placing it is left out.
+                  - { kind: Ui.View, content: { kind: Ui.Text, text: Never provided., when: false } }
+              # ---- Expressions ----
+              - { kind: Ui.Text, text: What a condition can say, style: heading }
+              - kind: Ui.Text
+                style: muted
+                text: "A condition is a CEL expression the browser evaluates. Each line below is drawn because its expression holds over the summary of project TEL-42 this page read: status active, four members, velocity 2.5, tags design and web, its lead a manager, a null note and no codename."
+              - kind: Ui.Stack
+                children:
+                  - kind: Ui.Text
+                    style: success
+                    text: "comparison: the status is active."
+                    visible: !cel "data.status == 'active'"
+                  - kind: Ui.Text
+                    style: success
+                    text: "membership: the status is active or paused."
+                    visible: !cel "data.status in ['active', 'paused']"
+                  - kind: Ui.Text
+                    style: success
+                    text: "negation: the status is not paused."
+                    visible: !cel "data.status != 'paused'"
+                  - kind: Ui.Text
+                    style: success
+                    text: "a range joined by &&: between 1 and 10 people work on it."
+                    visible: !cel "data.memberCount >= 1 && data.memberCount <= 10"
+                  - kind: Ui.Text
+                    style: success
+                    text: "a choice joined by ||: the code starts with TEL or OPS."
+                    visible: !cel "data.code.startsWith('TEL-') || data.code.startsWith('OPS-')"
+                  - kind: Ui.Text
+                    style: success
+                    text: "arithmetic: an even number of people work on it."
+                    visible: !cel "data.memberCount % 2 == 0"
+                  - kind: Ui.Text
+                    style: success
+                    text: "has: the lead has an e-mail."
+                    visible: !cel "has(data.lead.email)"
+                  - kind: Ui.Text
+                    style: success
+                    text: "a member of a member: the lead is a manager."
+                    visible: !cel "data.lead.role == 'manager'"
+                  - kind: Ui.Text
+                    style: success
+                    text: "all: every tag has at least two letters."
+                    visible: !cel "data.tags.all(t, size(t) >= 2)"
+                  - kind: Ui.Text
+                    style: success
+                    text: "exists: one of the tags is web."
+                    visible: !cel "data.tags.exists(t, t == 'web')"
+                  - kind: Ui.Text
+                    style: success
+                    text: "size: there are at least two tags."
+                    visible: !cel "size(data.tags) >= 2"
+                  - kind: Ui.Text
+                    style: success
+                    text: "size of a text: the code has between three and ten characters."
+                    visible: !cel "size(data.code) >= 3 && size(data.code) <= 10"
+                  - kind: Ui.Text
+                    style: success
+                    text: "matches: the code is letters, a dash and digits."
+                    visible: !cel "data.code.matches('^[A-Z]+-[0-9]+$')"
+                  - kind: Ui.Text
+                    style: success
+                    text: "a number against bounds: the velocity is between 2 and 3."
+                    visible: !cel "data.velocity > 2.0 && data.velocity < 3.0"
+                  - kind: Ui.Text
+                    style: success
+                    text: "a conditional: the velocity is high for a team of four."
+                    visible: !cel "data.memberCount == 4 ? data.velocity >= 2.0 : data.velocity >= 1.0"
+              # ---- Missing against null ----
+              - { kind: Ui.Text, text: Missing and null, style: heading }
+              - kind: Ui.Text
+                style: muted
+                text: Null is a present value, and has tells a missing member from one. A plain read of a missing member holds nothing and draws nothing; inside a larger expression it is a failure, which is not drawn either and is logged once to the console.
+              - kind: Ui.Stack
+                children:
+                  - kind: Ui.Text
+                    style: success
+                    text: The note is present and null.
+                    visible: !cel "data.note == null"
+                  - kind: Ui.Text
+                    style: danger
+                    text: "Never drawn: reading a missing codename inside a comparison is a failure."
+                    visible: !cel "data.codename == 'none'"
+                  - kind: Ui.Text
+                    style: success
+                    text: The project has no codename, tested with has.
+                    visible: !cel "!has(data.codename)"
+              # ---- Query parameters ----
+              - { kind: Ui.Text, text: Query parameters, style: heading }
+              - kind: Ui.Text
+                style: muted
+                text: This reader declares mode, a list of tag values and a ticket held to a pattern. A parameter the address leaves out, a single one given twice or a value its declaration refuses counts as missing.
+              - kind: Ui.Stack
+                children:
+                  - kind: Ui.Columns
+                    children:
+                      - kind: Ui.Link
+                        text: Mode detailed
+                        to: { kind: Ui.Navigate, href: /conditions?mode=detailed }
+                      - kind: Ui.Link
+                        text: Two tags
+                        to: { kind: Ui.Navigate, href: /conditions?tag=red&tag=blue }
+                      - kind: Ui.Link
+                        text: A valid ticket
+                        to: { kind: Ui.Navigate, href: /conditions?ticket=OPS-7 }
+                      - kind: Ui.Link
+                        text: A refused ticket
+                        to: { kind: Ui.Navigate, href: /conditions?ticket=nope }
+                      - kind: Ui.Link
+                        text: Mode given twice
+                        to: { kind: Ui.Navigate, href: /conditions?mode=detailed&mode=compact }
+                      - kind: Ui.Link
+                        text: Clear the query
+                        to: { kind: Ui.Navigate, href: /conditions }
+                  - kind: Ui.Text
+                    style: success
+                    text: mode is detailed.
+                    visible: !cel "has(query.mode) && query.mode == 'detailed'"
+                  - kind: Ui.Text
+                    style: success
+                    text: There are two tag values or more.
+                    visible: !cel "has(query.tag) && size(query.tag) >= 2"
+                  - kind: Ui.Text
+                    style: success
+                    text: The ticket matches its pattern.
+                    visible: !cel "has(query.ticket)"
+                  - kind: Ui.Text
+                    style: muted
+                    text: No ticket, or one its pattern refuses.
+                    visible: !cel "!has(query.ticket)"
+                  - kind: Ui.Value
+                    value: !cel "query.ticket"
+              # ---- The clock and the viewer's zone ----
+              - { kind: Ui.Text, text: Time, style: heading }
+              - kind: Ui.Text
+                style: muted
+                text: A page reads the current time from clock.now, which the renderer keeps up to date, and the viewer's zone and language from locale. Today is dateIn(clock.now, locale.timeZone), so it changes at the viewer's midnight.
+              - kind: Ui.Stack
+                children:
+                  - kind: Ui.Text
+                    text:
+                      text: "Today is {$today}, in {$zone}."
+                      values:
+                        today: !cel "dateIn(clock.now, locale.timeZone)"
+                        zone: !cel "locale.timeZone"
+    - { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: conditions.yaml, anchor: conditionsReader } }
 
     # ---- An enabled button ----
-    - { type: text, text: Enablement, style: heading }
-    - type: text
+    - { kind: Ui.Text, text: Enablement, style: heading }
+    - kind: Ui.Text
       style: muted
       text: The button can be pressed only while every rule of its enabled holds over what the form holds. While one fails, the first failing rule says why in a tooltip on the button, which stays focusable. A tag the project already has is refused, and the lines above read the summary again after a tag is added.
-    - type: composite
-      ref: &enablement
-        kind: Ui.Form
-        model: !ref NewTag
-        onSubmit:
-          mutation:
-            kind: Ui.Mutation
-            inputModel: !ref NewTag
-            outputModel: !ref TagAnswer
-            url: /api/tags
-            invalidates: [ /api/project-summary ]
-          inputs: { tag: !cel "values.tag" }
-          label: Tag TEL-42
-          enabled:
-            - condition: !cel "has(values.tag) && size(values.tag) >= 3"
-              message: Type a tag of three letters or more.
-            - condition: !cel "has(values.tag) && values.tag == values.tag.lowerAscii()"
-              message: Write the tag in lower case.
-          result:
-            type: text
-            style: success
+    - &enablement
+      kind: Ui.Form
+      model: !ref NewTag
+      onSubmit:
+        mutation:
+          kind: Ui.Mutation
+          inputModel: !ref NewTag
+          outputModel: !ref TagAnswer
+          url: /api/tags
+          invalidates: [ /api/project-summary ]
+        inputs: { tag: !cel "values.tag" }
+        label: Tag TEL-42
+        enabled:
+          - condition: !cel "has(values.tag) && size(values.tag) >= 3"
+            message: Type a tag of three letters or more.
+          - condition: !cel "has(values.tag) && values.tag == values.tag.lowerAscii()"
+            message: Write the tag in lower case.
+        result:
+          kind: Ui.Text
+          style: success
+          text:
             text:
-              text:
-                plural: count
-                cases:
-                  one: "Tagged {$tag}: TEL-42 has {$count} tag now."
-                  other: "Tagged {$tag}: TEL-42 has {$count} tags now."
-              values: { tag: !cel "result.tag", count: !cel "result.count" }
-    - { type: composite, ref: { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: conditions.yaml, anchor: enablement } } }
+              plural: count
+              cases:
+                one: "Tagged {$tag}: TEL-42 has {$count} tag now."
+                other: "Tagged {$tag}: TEL-42 has {$count} tags now."
+            values: { tag: !cel "result.tag", count: !cel "result.count" }
+    - { kind: Ui.Component, component: !ref Components.sourceSnippet, props: { file: conditions.yaml, anchor: enablement } }
 ---
 # The page every application lists at /conditions, placing the view.
 kind: Ui.Page
@@ -251,4 +248,4 @@ metadata: { name: conditionsScreen }
 path: /conditions
 title: Conditions
 children:
-  - { type: composite, ref: !ref conditionsPage }
+  - !ref conditionsPage

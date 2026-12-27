@@ -545,10 +545,23 @@ const PACKAGE_FIXTURES = [
   "analyzer/nodejs/tests/__fixtures__/resource-rule-co-declared/choice.yaml",
   "analyzer/nodejs/tests/__fixtures__/resource-rule-reachable/choice.yaml",
   "analyzer/nodejs/tests/__fixtures__/context-withheld/destination/choice.yaml",
+  "analyzer/nodejs/tests/__fixtures__/context-inherited/choice.yaml",
+  "analyzer/nodejs/tests/__fixtures__/context-inherited/forwarded/choice.yaml",
+  "analyzer/nodejs/tests/__fixtures__/context-inherited/held/choice.yaml",
+  "analyzer/nodejs/tests/__fixtures__/context-inherited/held/library-choice.yaml",
+  "analyzer/nodejs/tests/__fixtures__/context-inherited/called/choice.yaml",
+  "analyzer/nodejs/tests/__fixtures__/context-inherited/called/chosen.yaml",
+  "analyzer/nodejs/tests/__fixtures__/context-inherited/called/library-chosen.yaml",
+  "analyzer/nodejs/tests/__fixtures__/context-inherited/called/nested.yaml",
+  "analyzer/nodejs/tests/__fixtures__/context-inherited/through/choice.yaml",
+  "analyzer/nodejs/tests/__fixtures__/context-inherited/decided/telo.yaml",
   "analyzer/nodejs/tests/__fixtures__/text-choice/literal.yaml",
   "analyzer/nodejs/tests/__fixtures__/forward-omitted-choice/choice.yaml",
   "analyzer/nodejs/tests/__fixtures__/repeat-safety/choice.yaml",
   "analyzer/nodejs/tests/__fixtures__/repeat-safety/body-targets.yaml",
+  "analyzer/nodejs/tests/__fixtures__/mapped-declarations/telo.yaml",
+  "analyzer/nodejs/tests/__fixtures__/same-named-exports/telo.yaml",
+  "analyzer/nodejs/tests/__fixtures__/self-naming-choice/telo.yaml",
 ];
 
 describe("each fixture projects as its configurations", () => {

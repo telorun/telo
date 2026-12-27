@@ -199,6 +199,9 @@ export type KeyCost =
       readonly text: string;
       readonly role: "live" | "dead" | "whole-care";
     }
+  /** A declaration a key's judgement read that no class of the key covers,
+   *  held whole beside it: what its classes should have foreseen. */
+  | { readonly kind: "read-beyond"; readonly family: "cel" | "relation" | "own"; readonly site: string; readonly declaration: object }
   /** A CEL key's own extent at its witness, counted from the union as
    *  written: reported just before that key is judged. */
   | { readonly kind: "cel-extent"; readonly site: string; readonly nodes: number }

@@ -10,11 +10,13 @@
 // addresses its own entries exactly as a component's are addressed.
 export { entryAssets, type AssetRef } from "./browser-entry-assets.js";
 export type { AssetFile } from "./composite.js";
-// What presents the values a page's own `value` and `list` nodes name, where
-// each `to` it holds goes, what a composite's placement contributes to the node it provided, and which of a
-// menu's items are delivered — so a renderer's page tree reads exactly as a
-// composite's does.
-export { deliveredMenu, placed, presented, withDestinations, type AuthoredNode, type RootShapes } from "./node-resolution.js";
+// What an element of any module implements — `invoke` alone, or `prepareElement`
+// beside it as the fast path — and what a holder of elements prepares them with.
+export type { Delivery, ElementAnswer, ElementInputs, ElementInstance, ElementPlacement, ElementRequest, PreparedElement } from "./element.js";
+export { prepareElements, type PreparedElements } from "./prepared-elements.js";
+// The same for a navigation entry and a holder of entries.
+export type { EntryAnswer, EntryInstance, EntryPlacement, PreparedEntry } from "./navigation-entry.js";
+export { prepareEntries, type PreparedEntries } from "./prepared-entries.js";
 // Where a press goes, as a renderer receives it.
 export { destinationAt, isDestination, type DestinationSpec } from "./destination.js";
 // What follows an answer, as a renderer receives it: a destination, a toast or the closing of a surface.
@@ -24,7 +26,6 @@ export { isQuery, type BodyBinding, type QueryInstance, type QuerySpec } from ".
 // What pressing a region or a listing's record does, as a renderer receives it.
 export type { PressSpec } from "./press.js";
 export { modelShape, type Shape, type ShapeReader } from "./model-schema.js";
-export { placedMutationCall } from "./mutation-calls.js";
 // An address or request target as a renderer receives it, with every default
 // filled, and the one way a renderer expands it (`conformance/addresses.json`).
 export { addressSpec, type AddressConfig } from "./address-spec.js";
@@ -56,14 +57,14 @@ export {
 } from "./listing-requests.js";
 // What a renderer's controller hosts pages with: the pages and layouts it
 // invokes per request, nodes of its own prepared and delivered the same way,
-// the request headers they read, and what a pane is invoked with and answers.
+// the request headers they read, and what a pane is.
 // A served document holds no `location`: the one reader takes it out and answers where each expression is written.
 export { separateLocations, type ExpressionLocation, type SeparatedLocations } from "./delivered-locations.js";
-export { errorNode, RequestNodes, type EvaluatedNode } from "./delivered-nodes.js";
+export { errorNode } from "./node-judge.js";
 export { headerReads, unionReads, type HeaderReads } from "./request-header-reads.js";
 export { isPage, type PageDocument, type PageInputs, type PageInstance, type PageReading, type PageRequest } from "./page-controller.js";
 export { isPageLayout, type PageLayoutDocument, type PageLayoutInputs, type PageLayoutInstance } from "./page-layout.js";
-export { isPane, paneAssets, type AssetsReading, type PaneAnswer, type PaneInputs, type PaneInstance, type PaneRequest } from "./pane.js";
+export { isPane, type AssetsReading, type PaneInstance } from "./pane.js";
 export { asideFrame, keptState, type AsideConfig, type AsideFrame, type AsideSpec, type KeptState } from "./aside.js";
 // The one reader of the application's defaults: every size chain, the page width chain, every other
 // member's chain and the pass replacing what a controller left `null`.
@@ -88,7 +89,6 @@ export { pagePathVariables, pageRouteKey } from "./page-path.js";
 // every default filled and every glyph's file in `assets`, then delivered per
 // request; the runtime twins of the navigation rules are raised here.
 export {
-  deliveredNavigation,
   drawnNavigation,
   isRouter,
   navigationFor,
@@ -188,11 +188,27 @@ export { type KeyedText } from "./spec-texts.js";
 // renderer spelling them in CSS, a check that a theme gives each a value.
 export { DESIGN_TOKENS, type DesignTokenName } from "./design-tokens-controller.js";
 
+export { BarController, BoxController, ColumnsController, PlacementController, StackController, TabsController } from "./layout-elements.js";
+export {
+  BadgeController,
+  CommandButtonController,
+  ImageController,
+  LinkController,
+  MenuController,
+  SvgController,
+  TextController,
+  TimeController,
+  ValueController,
+} from "./content-elements.js";
+export { ButtonController, MarkdownController } from "./action-elements.js";
+export { ListController } from "./list-element.js";
+export { QueryViewController } from "./query-view.js";
 export * as ViewController from "./view-controller.js";
 export * as PageController from "./page-controller.js";
 export * as PageLayoutController from "./page-layout.js";
 export * as PageRouterController from "./page-router.js";
 export { NavbarController, NavigationColumnController } from "./navigation-panes.js";
+export { NavigationGroupController, NavigationLinkController, NavigationMenuController, NavigationPageController } from "./navigation-entries.js";
 export * as QueryController from "./query-controller.js";
 export * as CollectionEndpointController from "./collection-endpoint.js";
 export * as CollectionSourceController from "./collection-source.js";

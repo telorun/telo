@@ -33,7 +33,7 @@ expect:
     - code: SCHEMA_VIOLATION
       message: "Ui.Page/homePage: /children/6 must NOT have additional properties ('press' is not allowed)"
     - code: CEL_UNKNOWN_IDENTIFIER
-      message: "Ui.Page/homePage: !cel: 'row' is not available here — Ui.Page/homePage withholds it: a destination reads only the roots bound where it is written"
+      message: "Ui.Page/homePage: !cel: 'row' is not available here — Ui.Page/homePage withholds it: an element reads only the roots bound where it is placed"
     - code: CEL_UNKNOWN_FIELD
       message: "Ui.Page/homePage: !cel: 'data.titel' is not defined (available: id, title)"
     - code: CEL_UNKNOWN_FIELD

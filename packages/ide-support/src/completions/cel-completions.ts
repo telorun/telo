@@ -19,7 +19,7 @@ import {
   receiverMacros,
 } from "../cel/macros.js";
 import { describeFunction, functionSignature } from "../cel/module-calls.js";
-import { celFunctions, celMemberSymbols, celRootSymbols, type CelSymbol } from "../cel/symbols.js";
+import { celFunctions, celMemberSymbols, celRootSymbols, describeBinder, type CelSymbol } from "../cel/symbols.js";
 
 /** The resource a cursor's document addresses. */
 export interface CelCompletionTarget {
@@ -41,7 +41,7 @@ function toResult(symbol: CelSymbol, replaceRange?: ReplaceRange): CompletionRes
     label: symbol.name,
     kind: "property",
     detail: symbol.type,
-    documentation: symbol.description,
+    documentation: [symbol.description, describeBinder(symbol)].filter(Boolean).join("\n\n") || undefined,
     replaceRange,
   };
 }

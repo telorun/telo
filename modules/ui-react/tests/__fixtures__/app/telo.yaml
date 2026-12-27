@@ -113,26 +113,24 @@ metadata: { name: newTodoPage }
 path: /todos/new
 title: New todo
 children:
-  - { type: composite, ref: !ref todoForm }
+  - !ref todoForm
 ---
 kind: Ui.Page
 metadata: { name: todoPage }
 path: /todos/{id}
 title: Todo
 children:
-  - type: query
+  - kind: Ui.QueryView
     query:
       kind: Ui.Query
       model: !ref Todo
       url: { path: "/api/todos/{id}", pathParams: { id: !cel "params.id" } }
     content:
-      - type: composite
-        ref:
-          kind: Ui.Form
-          model: !ref TodoInput
-          record: { key: !cel "data.id", source: !ref todoSource }
-          initialValues: !cel "data"
-          fields: [text, isDone, priority, status, dueOn, notes]
+      - kind: Ui.Form
+        model: !ref TodoInput
+        record: { key: !cel "data.id", source: !ref todoSource }
+        initialValues: !cel "data"
+        fields: [text, isDone, priority, status, dueOn, notes]
 ---
 kind: Ui.Listing
 metadata: { name: todos }
@@ -173,8 +171,7 @@ source: !ref todoSource
 kind: Ui.Filters
 metadata: { name: todoFilters }
 content:
-  type: composite
-  ref: !ref todos
+  !ref todos
 source: !ref todoSource
 ---
 # The whole row model, with nothing listed.
@@ -237,109 +234,95 @@ router:
       path: /
       title: Todos
       children:
-        - { type: composite, ref: !ref todoFilters }
+        - !ref todoFilters
     - kind: Ui.Page
       path: /done
       title: Done
       children:
-        - { type: text, text: Finished work, style: heading }
-        - type: composite
-          ref:
-            kind: Ui.Listing
-            model: !ref Todo
-            filters: { isDone: true }
-            layout: { kind: Ui.TableLayout, columns: [text, dueOn] }
-            source: !ref todoSource
+        - { kind: Ui.Text, text: Finished work, style: heading }
+        - kind: Ui.Listing
+          model: !ref Todo
+          filters: { isDone: true }
+          layout: { kind: Ui.TableLayout, columns: [text, dueOn] }
+          source: !ref todoSource
     - kind: Ui.Page
       path: /all
       title: All columns
       width: contained
       children:
-        - { type: composite, ref: !ref allColumns }
+        - !ref allColumns
     - kind: Ui.Page
       path: /variants
       title: Variants
       children:
-        - type: composite
-          ref: !ref internalColumns
+        - kind: Ui.Placement
+          element: !ref internalColumns
           when: !cel "'x-role' in request.headers && request.headers['x-role'] == 'staff'"
-        - type: composite
-          ref: !ref publicColumns
+        - kind: Ui.Placement
+          element: !ref publicColumns
           when: !cel "!('x-role' in request.headers && request.headers['x-role'] == 'staff')"
     - kind: Ui.Page
       path: /new
       title: New todo
       children:
-        - { type: composite, ref: !ref todoForm, style: strong }
+        - { kind: Ui.Placement, element: !ref todoForm, style: strong }
     - kind: Ui.Page
       path: /components
       title: Components
       children:
-        - type: columns
+        - kind: Ui.Columns
           children:
-            - type: composite
-              ref: { kind: Ui.Component, component: !ref Widgets.hostProbe, props: { basePath: /api/notes } }
-            - type: composite
-              ref: { kind: Ui.Component, component: !ref Widgets.counter, props: { step: 2 } }
-        - type: composite
-          ref: { kind: Ui.Component, component: !ref Widgets.future }
-        - type: composite
-          ref: { kind: Ui.Component, component: !ref Widgets.unsupplied }
-        - type: composite
-          ref:
-            kind: Ui.Listing
-            model: !ref Note
-            layout: { kind: Ui.TableLayout, columns: [text] }
-            source:
-              kind: Ui.CollectionSource
-              collection:
-                kind: DataModel.Collection
-                model: !ref Note
-                query:
-                  filters: []
-                  sort:
-                    - { property: text }
-              basePath: /api/notes
+            - { kind: Ui.Component, component: !ref Widgets.hostProbe, props: { basePath: /api/notes } }
+            - { kind: Ui.Component, component: !ref Widgets.counter, props: { step: 2 } }
+        - { kind: Ui.Component, component: !ref Widgets.future }
+        - { kind: Ui.Component, component: !ref Widgets.unsupplied }
+        - kind: Ui.Listing
+          model: !ref Note
+          layout: { kind: Ui.TableLayout, columns: [text] }
+          source:
+            kind: Ui.CollectionSource
+            collection:
+              kind: DataModel.Collection
+              model: !ref Note
+              query:
+                filters: []
+                sort:
+                  - { property: text }
+            basePath: /api/notes
     - kind: Ui.Page
       path: /layouts
       title: Layouts
       children:
-        - type: composite
-          ref: { kind: Ui.Listing, model: !ref Todo, layout: { kind: Widgets.RecordStrip, title: Todos }, source: !ref todoSource }
-        - type: composite
-          ref:
-            kind: Ui.Listing
-            model: !ref Todo
-            layout:
-              kind: Ui.ComponentLayout
-              component: !ref Widgets.recordStrip
-              props:
-                title: Tasks
-                text: !cel "row.text"
-            source: !ref todoSource
-        - type: composite
-          ref:
-            kind: Ui.Listing
-            model: !ref Todo
-            layout: { kind: Ui.ComponentLayout, component: !ref Widgets.misbuiltStrip }
-            source: !ref todoSource
+        - { kind: Ui.Listing, model: !ref Todo, layout: { kind: Widgets.RecordStrip, title: Todos }, source: !ref todoSource }
+        - kind: Ui.Listing
+          model: !ref Todo
+          layout:
+            kind: Ui.ComponentLayout
+            component: !ref Widgets.recordStrip
+            props:
+              title: Tasks
+              text: !cel "row.text"
+          source: !ref todoSource
+        - kind: Ui.Listing
+          model: !ref Todo
+          layout: { kind: Ui.ComponentLayout, component: !ref Widgets.misbuiltStrip }
+          source: !ref todoSource
     - kind: Ui.Page
       path: /gallery
       title: Gallery
       children:
-        - type: composite
-          ref: { kind: Views.Banner, heading: From a library, caption: Placed as one section }
-        - type: stack
+        - { kind: Views.Banner, heading: From a library, caption: Placed as one section }
+        - kind: Ui.Stack
           children:
-            - { type: text, text: A subheading, style: subheading }
-            - type: box
+            - { kind: Ui.Text, text: A subheading, style: subheading }
+            - kind: Ui.Box
               children:
-                - { type: badge, text: !cel "'from ' + request.ip", style: [accent, strong] }
-            - { type: link, text: Back to todos, to: { kind: Ui.Navigate, href: / } }
-            - { type: link, text: Telo, to: { kind: Ui.Navigate, href: "https://telo.run" } }
-            - { type: image, src: /files/logo.svg, alt: Logo }
-            - { type: svg, markup: "<svg xmlns='http://www.w3.org/2000/svg' width='40' height='12'><rect width='40' height='12' fill='#1f8a4c'/></svg>", alt: A green bar }
-            - { type: text, text: !cel "'unsafe'", style: !cel "'x-style' in request.headers ? request.headers['x-style'] : 'muted'" }
+                - { kind: Ui.Badge, text: !cel "'from ' + request.ip", style: [accent, strong] }
+            - { kind: Ui.Link, text: Back to todos, to: { kind: Ui.Navigate, href: / } }
+            - { kind: Ui.Link, text: Telo, to: { kind: Ui.Navigate, href: "https://telo.run" } }
+            - { kind: Ui.Image, src: /files/logo.svg, alt: Logo }
+            - { kind: Ui.Svg, markup: "<svg xmlns='http://www.w3.org/2000/svg' width='40' height='12'><rect width='40' height='12' fill='#1f8a4c'/></svg>", alt: A green bar }
+            - { kind: Ui.Text, text: !cel "'unsafe'", style: !cel "'x-style' in request.headers ? request.headers['x-style'] : 'muted'" }
     - !ref newTodoPage
     - !ref todoPage
 ---
@@ -355,17 +338,17 @@ router:
       path: /
       title: Home
       children:
-        - { type: text, text: Nothing else }
+        - { kind: Ui.Text, text: Nothing else }
     - kind: Ui.Page
       path: /branded
       title: Branded
       children:
-        - { type: text, text: Welcome, visible: !cel "variables.brand == 'Acme'" }
+        - { kind: Ui.Text, text: Welcome, visible: !cel "variables.brand == 'Acme'" }
     - kind: Ui.Page
       path: /internal
       title: Internal
       children:
-        - { type: text, text: Internal, visible: !cel "variables.internalNote != ''" }
+        - { kind: Ui.Text, text: Internal, visible: !cel "variables.internalNote != ''" }
 ---
 # Full-width pages, with a not-found page of its own.
 kind: UiReact.App
@@ -381,13 +364,13 @@ router:
       path: /
       title: Home
       children:
-        - { type: text, text: Across the screen }
+        - { kind: Ui.Text, text: Across the screen }
     - kind: Ui.Page
       metadata: { name: nothingHere }
       path: /nothing
       title: Nothing here
       children:
-        - { type: text, text: Nothing here, style: title }
+        - { kind: Ui.Text, text: Nothing here, style: title }
 ---
 # A look of its own: a stylesheet, token defaults and a control set drawing
 # the box control in place of the built-in.
@@ -408,7 +391,7 @@ router:
       path: /
       title: New todo
       children:
-        - { type: composite, ref: !ref todoForm }
+        - !ref todoForm
 ---
 kind: Http.Server
 metadata: { name: server }

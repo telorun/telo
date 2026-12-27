@@ -89,13 +89,13 @@ query:
 kind: Ui.Filters
 metadata: { name: plain }
 source: !ref todos
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: declaredAbove }
 source: !ref todos
 policy: { placement: { kind: Ui.AbovePlacement } }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: written }
@@ -122,13 +122,13 @@ policy:
     key: todos
     address: true
     store: !ref tab
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: stored }
 source: !ref todos
 policy: { state: { key: kept, store: { kind: Ui.LocalStore } } }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: nullable }
@@ -142,7 +142,7 @@ presets:
     values:
       - { property: archived, operator: eq, value: true }
       - { property: rank, operator: absent, value: true }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Telo.Sequence
 metadata: { name: main }

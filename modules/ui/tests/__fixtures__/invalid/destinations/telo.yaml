@@ -11,7 +11,7 @@ kind: Ui.Page
 metadata: { name: authorPage }
 path: /authors/{id}
 title: Author
-children: [{ type: text, text: Author }]
+children: [{ kind: Ui.Text, text: Author }]
 ---
 kind: Ui.Page
 metadata: { name: homePage }
@@ -19,39 +19,37 @@ path: /
 title: Home
 children:
   # PATH_PARAMETER_UNBOUND — `/authors/{id}` needs `id`.
-  - { type: link, text: Newest author, to: { kind: Ui.OpenPage, page: !ref authorPage } }
+  - { kind: Ui.Link, text: Newest author, to: { kind: Ui.OpenPage, page: !ref authorPage } }
   # REFERENCE_KIND_MISMATCH — `page` names a Ui.Page.
-  - { type: link, text: Authors, to: { kind: Ui.OpenPage, page: !ref Author } }
+  - { kind: Ui.Link, text: Authors, to: { kind: Ui.OpenPage, page: !ref Author } }
   # CEL_UNKNOWN_IDENTIFIER — a page's own nodes bind no `row`.
-  - { type: link, text: First author, to: { kind: Ui.OpenPage, page: !ref authorPage, pathParams: { id: !cel "row.id" } } }
+  - { kind: Ui.Link, text: First author, to: { kind: Ui.OpenPage, page: !ref authorPage, pathParams: { id: !cel "row.id" } } }
   # REFERENCE_KIND_MISMATCH — `to` holds a Ui.Destination.
-  - { type: link, text: Close, to: { kind: Ui.Dialog } }
+  - { kind: Ui.Link, text: Close, to: { kind: Ui.Dialog } }
   # REFERENCE_KIND_MISMATCH — a page opens in a surface.
-  - type: link
+  - kind: Ui.Link
     text: Ada in a destination
     to: { kind: Ui.OpenPage, page: !ref authorPage, pathParams: { id: ada }, surface: { kind: Ui.Navigate, href: / } }
   # KIND_NOT_EXPORTED — closing is no destination.
-  - { type: link, text: Done, to: { kind: Ui.Close } }
+  - { kind: Ui.Link, text: Done, to: { kind: Ui.Close } }
   # SCHEMA_VIOLATION — `href` is gone from `value`.
-  - type: query
+  - kind: Ui.QueryView
     query:
       kind: Ui.Query
       model: !ref Author
       url: /api/authors/ada
     content:
-      - type: value
+      - kind: Ui.Value
         value: !cel "data.id"
         href:
           path: !ref authorPage
           pathParams: { id: ada }
   # SCHEMA_VIOLATION — `href` is gone from `link`.
-  - { type: link, text: Authors, href: /authors }
+  - { kind: Ui.Link, text: Authors, href: /authors }
   # SCHEMA_VIOLATION — `onSuccess` is a list of effects, `navigate` is gone.
-  - type: composite
-    ref:
-      kind: Ui.Form
-      model: !ref Author
-      onSubmit:
-        mutation: { kind: Ui.Mutation, inputModel: { kind: Telo.JsonSchema, schema: { type: object, properties: {} } }, url: /api/authors }
-        inputs: {}
-      onSuccess: { navigate: / }
+  - kind: Ui.Form
+    model: !ref Author
+    onSubmit:
+      mutation: { kind: Ui.Mutation, inputModel: { kind: Telo.JsonSchema, schema: { type: object, properties: {} } }, url: /api/authors }
+      inputs: {}
+    onSuccess: { navigate: / }

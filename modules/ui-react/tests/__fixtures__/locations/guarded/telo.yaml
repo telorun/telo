@@ -24,7 +24,7 @@ path: /
 title: Home
 query: { mode: { type: string } }
 children:
-  - type: text
+  - kind: Ui.Text
     text: Closed
     visible: !cel "query.mode == 'open'"
 ---
@@ -34,7 +34,7 @@ title: Closed
 theme: !ref UiReact.defaultTheme
 router:
   kind: Ui.PageRouter
-  layout: { kind: Ui.PageLayout, footer: [{ type: text, text: Footer }] }
+  layout: { kind: Ui.PageLayout, footer: [{ kind: Ui.Text, text: Footer }] }
   pages:
     - !ref home
 ---

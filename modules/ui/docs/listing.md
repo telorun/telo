@@ -139,7 +139,7 @@ than the one that lacked the room by at least what it lacked.
 ## The selected record
 
 A record whose press, or a link its layout draws, leads to where the viewer
-is — the listing's `press`, a column's `to`, a `link` node in a layout's
+is — the listing's `press`, a column's `to`, a link in a layout's
 `content`, a value the model calls a `uri` — is the selected record: its
 element carries `data-selected="true"` (in a table, its row) and the layout
 contract's `selected` is true; a component layout's `selected` reports the

@@ -412,10 +412,25 @@ with no referrer, or one whose scope lacks the path, the node keeps its own
 keywords. `x-telo-context-withheld: "<reason>"` beside it makes that reading a
 refusal: the node is typed where a referrer binds the path, and every read of it
 is `CEL_UNKNOWN_IDENTIFIER` / `CEL_UNKNOWN_FIELD`, naming the referrer and the
-reason, where none does. Inside a templated kind's body an entry's referrers are the entries referencing it (inline, nested or by `!ref`), so a chart or a destination in a composite's body reads the `data` / `row` its holder binds. An `x-telo-context` at a kind's schema root names its
+reason, where none does. A kind that stands inside many holders reads every root
+they bind with `additionalProperties: { x-telo-context-from-referrer: "*",
+x-telo-context-withheld: "<reason>" }` on its root `x-telo-context` (or its
+abstract's): any root nothing at the site binds is typed from each placement,
+through every holder carrying `"*"`, and refused where a placement binds none or
+nothing places the resource; the kernel's own roots (`variables`, `resources`,
+`steps`, …) never travel. `x-telo-context-withheld` alone there refuses every root
+the region does not declare. Inside a templated kind's body an entry's referrers are the entries referencing it (inline, nested or by `!ref`), so a chart or a destination in a composite's body reads the `data` / `row` its holder binds. An `x-telo-context` at a kind's schema root names its
 bindings at every CEL site of the resource and marks no field as evaluated;
 children extending the kind without `base:` inherit it, their own root context
-added over it by binding name.
+added over it by binding name; a `base:` child inherits its `additionalProperties`
+(`"*"` or a barrier) alone, unless it writes its own. A field evaluated at
+creation (no `x-telo-eval` on a `base:` kind) reads no root bound by placement:
+mark it `runtime` or delegated. A root named like an input is withheld, per call,
+in a kind called without that input and in everything inside it: its nearest
+closed `inputType` omits a member an ancestor's names, or its `inputs:` does not
+hand it on — a template dispatching with `invoke:` writes no `inputs:`, which hands
+on all it is called with. The entry `invoke:` names is also refused what its kind
+withholds, guarded or not, at the definition.
 `x-telo-context-from-path-template: "<relative pointer>"` (`0/path`) types a
 binding as the variables of the path template the resource holds there — one
 required string per `{name}` segment, closed, so a variable the template lacks
@@ -1014,7 +1029,7 @@ the model accepts media. `Ui.Chat` draws NO conversation list: it takes `show`
 `header` (nodes above the transcript over two roots: `conversation`, the
 open `Conversation.ConversationSummary` or null for a new one, and `chat`, the
 commands `exportTranscript`, `copyTranscript`, `stop`, `newConversation` run by
-`command` nodes; omitted, a `bar` holding the export command; `[]`, none),
+`Ui.CommandButton`s; omitted, a `Ui.Bar` holding the export command; `[]`, none),
 `composer: { actions: inside | outside }` (default `inside`, the attach and send
 buttons in the message box's frame) and `buttons` (copy, edit, regenerate,
 attach, send, stop), each a `Ui.TextButton` or a
@@ -1027,7 +1042,7 @@ link or back switches without cancelling a running turn; omitted, the choice
 lives in memory), and `invalidates: [<request target>]` over `conversation.id`
 re-reads readers of a path when a send is admitted and a turn ends. The list of
 conversations is COMPOSED: a `Ui.SplitView` whose `aside` is `{ label, size, collapse, actions, content }`: `actions` holds, under the toggle's bar, a
-button `link` to the page (New conversation) and `content` a `Ui.Listing` over a `Ui.CollectionSource` for
+button `Ui.AsideAction` to the page (New conversation) and `content` a `Ui.Listing` over a `Ui.CollectionSource` for
 `Conversation.conversations` (`model: !ref Conversation.ConversationSummary`,
 `delete: true`, rows linking with `queryParams: { conversation: !cel "row.id" }`,
 a `badge` shown over `row.running`, rename and archive as `PATCH` row
@@ -2891,7 +2906,9 @@ migrations:
   current schema (require a key, or pin a `const` / `enum` the current schema
   refuses), or `telo check` of the library reports `MIGRATION_MATCH_OVERLAPS_SCHEMA`.
 - A rule writes only what changes: `remove`, `move`, `copy` (pointers, positional),
-  `set` (literals only, no tags); everything else is kept. A `kind:` in `set:`
+  `set` (literals only, no tags); everything else is kept. `move: { /ref: "" }`
+  replaces the whole node by that member (every other member in `remove`, no
+  `set` / `copy` / second `move`), which is how a dropped wrapper disappears. A `kind:` in `set:`
   is written `Self.<Kind>` and lands in the importer's alias, which is how a kind
   is renamed at its declarations.
 - It reaches consumers under any alias, in their own files, reported at their line;
@@ -5947,14 +5964,40 @@ Where to start:
     column, filter, form field, `Ui.Prompt` and every composite (`Ui.View`,
     `Ui.Listing`, `Ui.Form`, …) — is a `Telo.Component`: name it only where a
     `ui` or renderer slot holds it, never at a step, a target or a route. A
-    composite kind of your own is `extends: Ui.Composite` with
-    `invoke: !ref <view>` over its `resources:` (never `provide:`).
+    node is a kind too: the nodes of a page, a layout region, a tab, a query
+    view or a list cell are **elements** — `Ui.Text`, `Ui.Box`, `Ui.Stack`,
+    `Ui.Columns`, `Ui.Badge`, `Ui.Link`, `Ui.Menu`, `Ui.Tabs`, `Ui.Image`,
+    `Ui.Svg`, `Ui.Value`, `Ui.Time`, `Ui.Markdown`, `Ui.List`, `Ui.Button`,
+    `Ui.Bar`, `Ui.CommandButton`, `Ui.QueryView`, a `Ui.Listing`, a `Ui.Form`,
+    a navbar or a kind of another module, written inline or by `!ref`, in any
+    node slot; none is data told apart by `type:` (that spelling is rewritten at
+    load with `UI_NODE_IS_KIND`, by `telo migrate`). Only the node kinds take
+    `style`, `when`, `visible` and `fill` (`style` not `Ui.Tabs`); any other
+    element is wrapped in `{ kind: Ui.Placement, element, style?, when?,
+    visible?, fill? }` to take them. An element reads every root bound where
+    it is placed (`data`, `row`, `params`, …) with nothing declared
+    (`x-telo-context-from-referrer: "*"` on `Ui.Element`), so a library exports a
+    KIND, never an instance, where an element reads such a root. An element kind
+    of your own is `extends: Ui.Element`; `invoke` is its whole contract. A
+    template names an element of its `resources:` (`invoke: !ref <stack>`, a
+    `Ui.Stack` and not a `Ui.View` where it draws the user's `children`, which
+    may read `request`) and nothing more. A controller is called with
+    `{ request?, roots? }`, first with no `request`, and answers `{ node?,
+    assets?, delivery?, reason? }`: `static` when the answer is the same on every
+    delivery, so it is called once; left out, it is called again for each request;
+    `deferred` with a `reason` when it cannot be drawn yet. Write no `inputs:` in
+    such a template: `inputs.request` is absent on the first call. A composite kind is
+    `extends: Ui.Composite` with `invoke: !ref <view>` over its `resources:`
+    (never `provide:`), reading no `request` and `static` unless it says otherwise.
+    What a resource reports in its `status` is drawn by an element of a page or a
+    layout region; in a `Ui.View`, resolved before any target starts, it is
+    `ERR_UI_DELIVERY_DEFERRED`.
   - `ui` is the vocabulary of a screen, with no browser code in it:
     `Ui.Listing` (the records of a collection, paged and sortable, with create
     and edit presses and delete), `Ui.Form` (an object property is entered by a
     `Ui.ObjectField` as a nested record over its own `model` and `fields`, a list or a map of records by a `Ui.RepeaterField` (`model` the row shape, `fields`, `groups` as on an object field; rows added, removed and moved, a map's rows also entering a key checked against `propertyNames`, each row sent whole with the members no nested field enters kept as read; a repeater may sit in a row), a map by a `Ui.KeyValueField` as key–value rows, a file or several by a `Ui.FileField` — `display: button | dropzone`, `mediaTypes` (`text/csv`, `image/*`; never `.csv`) and `maxBytes` checked in the browser, one file or a list by the model's property being a byte stream (`x-telo-type: { name: Telo.Stream, of: Telo.Bytes }`) or an array of them, never a `multiple` key; a file dropped anywhere on the window reaches the page's field; a `Ui.Mutation` whose input holds a file is sent as `multipart/form-data` automatically (one part per file, named by the property), a file is never kept in the address or a `state` store and never sits in `pathParams` / `queryParams`, a nested file is `SCHEMA_NOT_SERIALIZABLE`, the route's `maxBodyBytes` and the decoder's limits are set by hand at least as high as the field's), `Ui.Filters` (a filter bar over the listings
     inside it), `Ui.Mutation` (a write declared once — a request to a route — run from a
-    button, a row, an annotation, a layout's `move` or a form), `Ui.Query` (a declared read, drawn by `query` nodes) and `Ui.View` (a
+    button, a row, an annotation, a layout's `move` or a form), `Ui.Query` (a declared read, drawn by `Ui.QueryView`) and `Ui.View` (a
     node tree placed wherever it is needed), each reading `Telo.JsonSchema`
     shapes. A request target is an ADDRESS: a literal string, or
     `{ path, pathParams, queryParams }` — `path` a template whose `{name}`
@@ -5972,22 +6015,22 @@ Where to start:
     `address: { name: post }` keeps it in the address as
     `_telo.open.post=<app-relative address>`, so a reload reopens it.
     "In place of the page" is `Ui.Navigate`.
-    `to` sits on a `link` node, a menu item, a `value` node, `list` and
-    `Ui.TableLayout` columns, a relation, `Ui.CollectionOptions`, a navigation
-    `link` entry and each entry of an `onSuccess` effect list; `href` at
+    `to` sits on a `Ui.Link`, a menu item, a `Ui.Value` or `Ui.Time`, a list
+    column's content and `Ui.TableLayout` columns, a relation,
+    `Ui.CollectionOptions`, a `Ui.NavigationLink` and each entry of an `onSuccess` effect list; `href` at
     those sites is refused. A region holding several
-    things — a `box`, `stack` or `columns` node, a `Ui.Listing`'s records, a
+    things — a `Ui.Box`, `Ui.Stack` or `Ui.Columns`, a `Ui.Listing`'s records, a
     `CrudUi.Admin`'s rows — takes `press: { to, label }`, `label` a required
     text naming it (`{ text: "Open {$title}", values: { title: !cel
-    "row.title" } }`); a pressed badge is a `box` with `press`, a pressed text
-    a `link`. A listing with no `press` opens its `edit` page when a record is pressed.
+    "row.title" } }`); a pressed badge is a `Ui.Box` with `press`, a pressed text
+    a `Ui.Link`. A listing with no `press` opens its `edit` page when a record is pressed.
     A destination reads only the roots bound where its `to` is written (`row`
     on a page's own `link` is refused) and is never per-request CEL — two
-    `link` nodes with `when` instead. Running a mutation is never a
-    destination: it stays a `button` node or a row action.
+    `Ui.Link`s with `when` instead. Running a mutation is never a
+    destination: it stays a `Ui.Button` or a row action.
     **What a page decides in the browser is real CEL** (a delegated field,
-    evaluated by `Ui.Renderer`): `visible`, an enablement `condition`, a `value`,
-    `time` or `markdown` value, a column `value`, `rows`, `props`, a style
+    evaluated by `Ui.Renderer`): `visible`, an enablement `condition`, a `Ui.Value`,
+    `Ui.Time` or `Ui.Markdown` value, `rows`, `props`, a style
     `by`, a text's `values`, address `pathParams` / `queryParams`, a call's
     `inputs`, a query `input.body`. `telo check` types it: pure catalog functions and
     `json`, `base64Encode`, `base64Decode` pass; hashes, `hmac`, `joinPath`,
@@ -5995,8 +6038,10 @@ Where to start:
     and `secrets`, `resources`, `request` are `CEL_UNKNOWN_IDENTIFIER`. The
     current time is `clock.now`, today `dateIn(clock.now, locale.timeZone)`, the
     viewer's language `locale.lang`; a page reading them redraws only when the
-    result changes. A column's `header` is optional: a plain chain takes its member's title,
-    any other value draws a blank header. A value that fails to evaluate draws a quiet
+    result changes. A list column is `{ header?, content, visible?, style? }`, `content` any
+    element over `row` (a value, time, badge, link, button or another module's
+    kind); `header` is optional: a plain chain takes its member's title, any
+    other content draws a blank header. A value that fails to evaluate draws a quiet
     `Unavailable`; one that is null or a missing chain draws nothing. Only what
     NAMES a place is `!path`: an option source's `value`, a `command`, and
     `Queue.GroupBy`. `enabled` on a call, a `Ui.Move` and a form's `onSubmit` is
@@ -6028,7 +6073,7 @@ Where to start:
     `input?` — `{ method?: QUERY | POST, model, body }`, `body` a
     literal, or a map or list holding `!cel` over `query` / `params`, sent as the JSON body; `QUERY`
     by default, `POST` when an intermediary does not forward `QUERY`, the route
-    declared with the same method). A `query` node `{ type: query, query,
+    declared with the same method). A `Ui.QueryView` `{ query,
     content, loading?, failure? }` draws it: `query` a `!ref` or one inline (a
     query one node draws is written inline, one several draw gets a name and
     is shared — one read for the header and the page), `content` / `loading` /
@@ -6040,14 +6085,14 @@ Where to start:
     `format: date` or `date-time`.  An `Http.Api` route takes `method: QUERY` (OpenAPI 3.2).
     `Ui.SplitView` (a composite) draws an `aside` beside `content`, the aside being
     the `Ui.Aside` shape a layout's `aside` is too: `{ actions?, content }`
-    (`actions`: `link` nodes with `button`, drawn under the toggle's bar and kept
+    (`actions`: `Ui.AsideAction` entries, `{ text, to, button, style?, when?, visible? }`, drawn under the toggle's bar and kept
     as stacked glyphs in the folded rail) plus `side`,
     `size` (`sm` | `md` | `lg`), a required `label`, `collapse: {
     collapsed?, state: { key, store } }` and `compact` (default a `Ui.Drawer`
     below the breakpoint), `frame` (`flush` default, attached to the content, or
     `framed`) and `toggle` (a `Ui.IconButton`, default, or `Ui.TextButton`) —
     all inside `aside`; the aside stays mounted and starts no request while
-    hidden. A `link` node takes
+    hidden. A `Ui.Link` takes
     `button` (a `Ui.TextButton` / `Ui.IconButton`) to draw as a button, and a
     link or press leading where the viewer is (the current address, `_telo*`
     parameters aside, or the page open over it) is `aria-current="page"`, its
@@ -6059,8 +6104,8 @@ Where to start:
     with drag-to-zoom, legend toggles and a readout; `zoom: { from, to }` names
     two page query parameters the zoom is written to and the page reads back as
     `query`. A
-    `bar` node lays out `start`, `center` (kept centred) and `end` node lists;
-    a `command` node (`command: !path "<root>.<command>"`, `text`, `button?`) is a
+    `Ui.Bar` lays out `start`, `center` (kept centred) and `end` node lists;
+    a `Ui.CommandButton` (`command: !path "<root>.<command>"`, `text`, `button?`) is a
     button running a command the place it is in binds (a `Ui.Command`
     `{ offered, enabled }`: not drawn unless offered, disabled unless enabled).
     `fill: true` on any node (not a menu item) stretches it to the bottom of the
@@ -6154,21 +6199,21 @@ Where to start:
     `{ path, pathParams }` over `params` / `query`. `Ui.Query` and `Ui.Listing`
     take `reloadEvery` (a duration, at least `5s`): a timer read that keeps
     loaded pages, scroll and open forms, skipped while the document is hidden or
-    a read is in flight. A `markdown` node (`value`, a `!cel` string)
+    a read is in flight. A `Ui.Markdown` (`value`, a `!cel` string)
     draws CommonMark, never inserting raw HTML; `annotations: { rows, line,
     count?, action }` puts a control, running the `action` (a `Ui.MutationCall`
     over `row`), on the block holding each item's source `line` the server
-    names, with `count` as a badge. A `time` node (`value` a `!cel` giving a
-    `date` / `date-time` string, `relative?`) and a `list` column
-    `{ type: time, value, relative? }` draw a time, relative ("3 hours ago")
-    with `relative: true`. A `list` takes
+    names, with `count` as a badge. A `Ui.Time` (`value` a `!cel` giving a
+    `date` / `date-time` string, `relative?`), alone or as a `Ui.List` column's
+    `content`, draws a time, relative ("3 hours ago")
+    with `relative: true`. A `Ui.List` takes
     `rowStyle` and each column `style`. A date or date-time filter's `default`
     and a preset's value may be relative, `{ unit, offset }` (the address keeps
     `now-1day`; `eq`, `gt`, `gte`, `lt`, `lte`). A write is run by a CALL, a closed
     shape per holder: `Ui.MutationCall` is `{ mutation, inputs, label,
     confirm?, prompt?, enabled?, onSuccess?, onFailure?, result?, failure? }` — the entry of
-    `rowActions` and `annotations.action`, and the `action` of a `button` node
-    (`{ type: button, action, button? }`; `inputs: {}` for a mutation that takes
+    `rowActions` and `annotations.action`, and the `action` of a `Ui.Button`
+    (`{ action, button? }`; `inputs: {}` for a mutation that takes
     nothing); `mutation` a `!ref` or one inline, `inputs` reading `row`, `params`,
     `query`, `data` and `prompt`, every required input bound; `label` the
     button's accessible name; `result` and `failure` node trees drawn where it
@@ -6222,27 +6267,32 @@ Where to start:
     router), `mounts` (`{ path, router }` placing another router under a literal
     prefix, to any depth; `/` adds nothing to its pages' addresses), `layout`
     (the `Ui.PageLayout` drawn around everything in it: `width?`, `header?`,
-    `footer?`, `aside?`) and `navigation` (the menu a `type: menu` entry draws).
+    `footer?`, `aside?`) and `navigation` (the menu a `Ui.NavigationMenu` entry draws).
     A router writes `pages`, `mounts` or both. Layouts nest: an inner router's
     layout is drawn whole where the outer one draws the page. Pages sharing
     chrome stand in one router; a page with other chrome, such as a bare sign-in
     page, stands in a router of its own (a router with no `layout`, or one
     mounted at `/` beside the chrome's). A page draws only its own children (its
     `title` is the document title and navigation text, never a heading: put `{
-    type: text, style: title }`, the one `h1`, first). A layout's regions read
-    `request` and withhold `params` / `query`. A `pane` node
-    `{ type: pane, ref }` places a `Ui.Pane` (a piece of chrome answering one
-    node, invoked per request in a page or layout region and once inside a
-    composite, whose regions withhold `request`, so what reads it goes in a
-    page's children or a layout region): `Ui.Navbar` (`title?`, `start?`,
+    kind: Ui.Text, style: title }`, the one `h1`, first). A layout's regions read
+    `request` and withhold `params` / `query`. A `Ui.Pane` is an element
+    naming a piece of chrome: it follows the request in a page or layout region
+    and is drawn once, with none, inside a composite, whose regions withhold
+    `request`, so what reads it goes in a page's children or a layout region. A pane kind of your own may be a template:
+    `extends: Ui.Pane`, `resources:` and `invoke: !ref <element>` and nothing
+    more, icons and other files in its body included; what reads `request` in a
+    template body guards it, `request != null && …`): `Ui.Navbar` (`title?`, `start?`,
     `end?`, a required `navigation`, `placement?` — `Ui.HeaderNavigation`, the
     default, `Ui.OverlayNavigation`'s menu button and drawer, or
     `Ui.TabBarNavigation`) and `Ui.NavigationColumn` (`navigation`, `state?`, a
     column that folds to a rail of icons inside an aside). A `navigation` is
-    `{ items }` — `{ type: page, page: !ref … }`, `{ type: link, text, to }`,
-    groups, and `{ type: menu, text, router: !ref … }`, which draws the
-    `navigation` of another router (a library's feature brings its own menu) —
-    naming pages and routers by `!ref`, never by path, never derived. A page is
+    `{ items }` of navigation entries, each a kind under `Ui.NavigationEntry`:
+    `Ui.NavigationPage { page: !ref … }`, `Ui.NavigationLink { text, to }`,
+    `Ui.NavigationGroup`, and `Ui.NavigationMenu { text, router: !ref … }`,
+    which draws the `navigation` of another router (a library's feature brings
+    its own menu); an entry of your own extends `Ui.NavigationEntry` and
+    implements `invoke`. Entries name pages and routers by `!ref`, never by path,
+    and are never derived. A page is
     served exactly when a router the application reaches holds it; a link never
     publishes one. A link, a navigation entry or a `Ui.OpenPage` naming a page no
     router holds is `UI_PAGE_UNROUTED`, one naming an unmounted router
@@ -6272,7 +6322,7 @@ Where to start:
   - **Sizes and defaults — change the look in this order and stop at the
     first that does the job.** (1) The element's own key: `size` (`xs` | `sm` |
     `md` | `lg` | `xl`, a `Ui.Size`) on a button display (`Ui.TextButton`,
-    `Ui.IconButton`), the `badge`, `menu`, `tabs`, `list` and `markdown` nodes,
+    `Ui.IconButton`), the `Ui.Badge`, `Ui.Menu`, `Ui.Tabs`, `Ui.List` and `Ui.Markdown` nodes,
     `Ui.Form`, `Ui.Prompt`, `Ui.Filters`, `Ui.Listing`, `Ui.Chat` and a
     navigation pane (`CrudUi.Admin` forwards it) — how big what the element
     draws itself is, never the nodes written inside it; a surface's, aside's
@@ -6296,7 +6346,7 @@ Where to start:
     all three), never to make one kind of element bigger. (4) A stylesheet, only for what no key or
     token expresses, with tokens and no literal lengths or colours.
   - **A record's screens are pages, never openers.** An edit screen is a
-    `Ui.Page` at the item's address holding a `query` node and, in its
+    `Ui.Page` at the item's address holding a `Ui.QueryView` and, in its
     `content`, a `Ui.Form` with `record: { source, key: !cel "data.id" }`
     (`key` a plain chain over where the form sits, its type held to the
     collection's key property: `params.id` is a string) and `initialValues:
@@ -6311,7 +6361,7 @@ Where to start:
     a board column proposes, `{}` from the listing's own button), carried to the
     create page by `queryParams` and read there as `initialValues: !cel
     "query"` — so the page's `query` declares every property the model
-    requires. A `button`, a related record's label or a call's `onSuccess` effect
+    requires. A `Ui.Button`, a related record's label or a call's `onSuccess` effect
     opens the same page the same way; an old `create: { form: … }` opener or
     `Ui.PageSurface` is refused. Example:
 
@@ -6321,18 +6371,16 @@ Where to start:
     path: /tasks/{id}
     title: Task
     children:
-      - type: query
+      - kind: Ui.QueryView
         query:
           kind: Ui.Query
           model: !ref Task
           url: { path: "/api/tasks/{id}", pathParams: { id: !cel "params.id" } }
         content:
-          - type: composite
-            ref:
-              kind: Ui.Form
-              model: !ref NewTask
-              record: { source: !ref tasksSource, key: !cel "data.id" }
-              initialValues: !cel "data"
+          - kind: Ui.Form
+            model: !ref NewTask
+            record: { source: !ref tasksSource, key: !cel "data.id" }
+            initialValues: !cel "data"
     ---
     kind: Ui.Page
     metadata: { name: newTaskPage }
@@ -6342,13 +6390,11 @@ Where to start:
       title: { type: string, minLength: 1 }
       status: { type: string, enum: [open, done] }
     children:
-      - type: composite
-        ref:
-          kind: Ui.Form
-          model: !ref NewTask
-          record: { source: !ref tasksSource }
-          initialValues: !cel "query"
-          afterSubmit: again
+      - kind: Ui.Form
+        model: !ref NewTask
+        record: { source: !ref tasksSource }
+        initialValues: !cel "query"
+        afterSubmit: again
     ---
     kind: Ui.Listing
     metadata: { name: taskList }

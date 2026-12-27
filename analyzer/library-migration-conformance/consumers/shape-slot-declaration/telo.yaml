@@ -1,0 +1,34 @@
+kind: Telo.Application
+metadata: { name: Slots }
+lang: en
+imports: { F: ../__fixtures__/frame }
+targets: []
+---
+kind: F.Page
+metadata: { name: plain }
+body: { kind: F.Label, caption: Body }
+children:
+  - { kind: F.Label, caption: Listed }
+  - { type: wrapper, ref: { kind: F.Label, caption: Moved } }
+  - kind: F.Card
+    items: [{ kind: F.Label, caption: Nested }]
+---
+kind: F.Page
+metadata: { name: wrapped }
+body: { type: wrapper, ref: { kind: F.Label, caption: Moved body } }
+---
+kind: Telo.Definition
+metadata: { name: Templated }
+extends: Telo.Operation
+resources:
+  - kind: F.Page
+    metadata: { name: inner }
+    children: [{ kind: F.Label, caption: Body entry }]
+invoke: !ref inner
+---
+kind: Telo.Definition
+metadata: { name: Mapped }
+extends: F.Page
+schema: { type: object, additionalProperties: false, properties: { title: { type: string } } }
+base:
+  children: [{ kind: F.Label, caption: Mapped }]

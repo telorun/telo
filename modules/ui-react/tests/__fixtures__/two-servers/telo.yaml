@@ -20,7 +20,7 @@ router:
       path: /
       title: Home
       children:
-        - { type: text, text: Served twice }
+        - { kind: Ui.Text, text: Served twice }
 ---
 kind: Http.Server
 metadata: { name: first }

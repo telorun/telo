@@ -1,0 +1,30 @@
+# `legacy.yaml` as `telo migrate` writes it.
+kind: Telo.Library
+metadata: { name: Placements, version: 1.0.0, description: "Test fixture placing a removed kind in every way it was placed." }
+imports: { Ui: ../../../../../ }
+variables: { wide: { type: boolean } }
+exports: { resources: [page] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Account }
+schema: { type: object, required: [email], properties: { email: { type: string } } }
+---
+kind: Ui.View
+metadata: { name: account }
+content:
+  kind: Ui.QueryView
+  query: { kind: Ui.Query, model: !ref Account, url: /api/me, reloadOn: [focus] }
+  loading: [{ kind: Ui.Text, text: Loading }]
+  content: [{ kind: Ui.Text, text: Signed in }]
+---
+kind: Ui.Page
+metadata: { name: page }
+path: /
+children:
+  - { kind: Ui.QueryView, query: { kind: Ui.Query, model: !ref Account, url: /api/me }, style: muted, content: [{ kind: Ui.Text, text: Signed in }] }
+  - { kind: Ui.QueryView, query: { kind: Ui.Query, model: !ref Account, url: /api/me }, when: !cel "true", content: [{ kind: Ui.Text, text: Signed in }] }
+  - { kind: Ui.QueryView, query: { kind: Ui.Query, model: !ref Account, url: /api/me }, visible: !cel "true", content: [{ kind: Ui.Text, text: Signed in }] }
+  - { kind: Ui.QueryView, query: { kind: Ui.Query, model: !ref Account, url: /api/me }, fill: true, content: [{ kind: Ui.Text, text: Signed in }] }
+  - !ref account
+  - !if { if: !cel "variables.wide", then: { kind: Ui.View, content: { kind: Ui.QueryView, query: { kind: Ui.Query, model: !ref Account, url: /api/me }, content: [{ kind: Ui.Text, text: Signed in }] } }, else: !ref account }
+  - { kind: Ui.View, content: { kind: Ui.QueryView, query: { kind: Ui.Query, model: !ref Account, url: /api/me }, content: [{ kind: Ui.Text, text: Signed in }] } }

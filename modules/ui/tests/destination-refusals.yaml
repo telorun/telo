@@ -27,20 +27,20 @@ expect:
     - code: SCHEMA_VIOLATION
       message: "Ui.Page/homePage: /children/6/content/0 must NOT have additional properties ('href' is not allowed)"
     - code: SCHEMA_VIOLATION
-      message: "Ui.Page/homePage: /children/8/ref/onSuccess must be array"
+      message: "Ui.Page/homePage: /children/8/onSuccess must be array"
     - code: PATH_PARAMETER_UNBOUND
       message: "Ui.Page/homePage: the template 'path: /authors/{id}' of 'authorPage' (named at 'page') reads '{id}', which 'pathParams' does not bind. Add 'id' to 'pathParams'."
     - code: REFERENCE_KIND_MISMATCH
       message: "Ui.Page/homePage: reference at 'children[5].to' → 'Ui.Close' (role 'Telo.Provider') does not implement 'Ui.Destination' (known implementations: Ui.Navigate, Ui.OpenPage)"
     - code: CEL_UNKNOWN_IDENTIFIER
-      message: "Ui.Page/homePage: !cel: 'row' is not available here — Ui.Page/homePage withholds it: a destination reads only the roots bound where it is written"
+      message: "Ui.Page/homePage: !cel: 'row' is not available here — Ui.Page/homePage withholds it: an element reads only the roots bound where it is placed"
     - code: REFERENCE_KIND_MISMATCH
       message: "Ui.Page/homePage: reference at 'children[3].to' → 'Ui.Dialog' (role 'Telo.Provider') does not implement 'Ui.Destination'"
     - code: REFERENCE_KIND_MISMATCH
       message: "Ui.Page/homePage: reference at 'children[1].to.page' → 'Telo.JsonSchema' does not match required 'Ui.Page'"
     - code: REFERENCE_KIND_MISMATCH
       message: "Ui.Page/homePage: reference at 'children[4].to.surface' → 'Ui.Navigate' (role 'Telo.Provider') does not implement 'Ui.Surface'"
-  runFails: "'row' is not available here — Ui.Page/homePage withholds it: a destination reads only the roots bound where it is written"
+  runFails: "'row' is not available here — Ui.Page/homePage withholds it: an element reads only the roots bound where it is placed"
 ---
 kind: Assert.Manifest
 metadata: { name: roots }
@@ -54,5 +54,5 @@ expect:
     - code: CEL_UNKNOWN_FIELD
       message: "Ui.Listing/people: !cel: 'row.idd' is not defined (available: id, name)"
     - code: CEL_UNKNOWN_IDENTIFIER
-      message: "Ui.Page/home: !cel: 'row' is not available here — Ui.Page/home withholds it: a destination reads only the roots bound where it is written"
+      message: "Ui.Page/home: !cel: 'row' is not available here — Ui.Page/home withholds it: an element reads only the roots bound where it is placed"
   runFails: "'row.idd' is not defined (available: id)"

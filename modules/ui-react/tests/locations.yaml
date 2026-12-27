@@ -146,16 +146,16 @@ steps:
           type: application/json; charset=utf-8
           body:
             locations:
-              - { expression: "query.mode != \"quiet\"", location: { module: UiReactLocationsApp, file: telo.yaml, line: 52, column: 21 } }
+              - { expression: "query.mode != \"quiet\"", location: { module: UiReactLocationsApp, file: telo.yaml, line: 50, column: 19 } }
               - { expression: "query.mode == \"own\"", location: { module: UiReactLocationsApp, file: telo.yaml, line: 47, column: 19 } }
-              - { expression: result.location, location: { module: UiReactLocationsApp, file: telo.yaml, line: 37, column: 38 } }
+              - { expression: result.location, location: { module: UiReactLocationsApp, file: telo.yaml, line: 37, column: 41 } }
               - { expression: values.location, location: { module: UiReactLocationsApp, file: telo.yaml, line: 35, column: 28 } }
         # Three comment lines above the page's nodes move what is written below them.
         moved:
           locations:
-            - { expression: "query.mode != \"quiet\"", location: { module: UiReactLocationsApp, file: telo.yaml, line: 55, column: 21 } }
+            - { expression: "query.mode != \"quiet\"", location: { module: UiReactLocationsApp, file: telo.yaml, line: 53, column: 19 } }
             - { expression: "query.mode == \"own\"", location: { module: UiReactLocationsApp, file: telo.yaml, line: 50, column: 19 } }
-            - { expression: result.location, location: { module: UiReactLocationsApp, file: telo.yaml, line: 37, column: 38 } }
+            - { expression: result.location, location: { module: UiReactLocationsApp, file: telo.yaml, line: 37, column: 41 } }
             - { expression: values.location, location: { module: UiReactLocationsApp, file: telo.yaml, line: 35, column: 28 } }
         partial:
           locations:
@@ -167,10 +167,10 @@ steps:
             - { expression: "query.mode == \"partial\"", location: { module: UiReactLocationsApp, file: partial.yaml, line: 9, column: 19 } }
         layout:
           locations:
-            - { expression: "locale.lang != \"xx\"", location: { module: UiReactLocationsApp, file: telo.yaml, line: 63, column: 56 } }
+            - { expression: "locale.lang != \"xx\"", location: { module: UiReactLocationsApp, file: telo.yaml, line: 61, column: 59 } }
         movedLayout:
           locations:
-            - { expression: "locale.lang != \"xx\"", location: { module: UiReactLocationsApp, file: telo.yaml, line: 66, column: 56 } }
+            - { expression: "locale.lang != \"xx\"", location: { module: UiReactLocationsApp, file: telo.yaml, line: 64, column: 59 } }
         notFound: { status: 200, body: { locations: [] } }
         noLayout: { status: 404, body: { type: about:blank, title: Not Found, status: 404 } }
   # The mount refuses a caller before any route answers: the locations are refused as the document is.

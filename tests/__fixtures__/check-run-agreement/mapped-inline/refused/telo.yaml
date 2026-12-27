@@ -1,0 +1,13 @@
+kind: Telo.Application
+metadata: { name: MappedInlineRefused }
+imports: { Parts: ../../chosen-inline/kinds }
+---
+kind: Telo.Definition
+metadata: { name: Card }
+extends: Parts.Group
+schema: { type: object, additionalProperties: false, required: [title], properties: { title: { type: string } } }
+base:
+  parts:
+    - { kind: Telo.Value, value: one }
+    - { kind: Parts.Missing }
+    - { kind: Parts.Group, parts: [{ kind: Parts.Leaf, text: 5 }, { kind: Parts.Leaf, text: !cel "self.tilte" }, !ref absent] }

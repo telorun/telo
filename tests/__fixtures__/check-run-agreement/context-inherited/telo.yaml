@@ -1,0 +1,34 @@
+# Every read of a root bound where the element is placed boots, inline and by
+# reference, and reaches the controller as written.
+kind: Telo.Application
+metadata: { name: InheritedApp, version: 1.0.0 }
+imports: { Inh: ./kinds, Assert: ../../../../modules/assert }
+targets: [!ref main]
+---
+kind: Inh.Label
+metadata: { name: shared }
+text: !cel "row.title"
+at: !path "row.id"
+---
+kind: Inh.Board
+metadata: { name: board }
+child:
+  kind: Inh.Stack
+  children:
+    - !ref shared
+    - { kind: Inh.Label, text: !cel "tasks[0] + locale.lang" }
+    - { kind: Inh.Frame, child: { kind: Inh.Label, text: !cel "name" } }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: board
+    invoke: { kind: Inh.Read, source: !ref board }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.board.result.drawn.children"
+      expected:
+        - { text: row.title, at: { root: row, path: [id] } }
+        - { text: "tasks[0] + locale.lang" }
+        - { text: name }

@@ -10,7 +10,7 @@ import { reachOfNode, reachOfSchema, type Pattern, type SchemaReach } from "./re
 import { isResolvedReference } from "./resolved-reference.js";
 import { resolveSchemaReference, schemaReferenceParts } from "./schema-reference.js";
 import { readRequiresZone } from "./zone-slot.js";
-import { loadedWrittenModules, writtenModuleIdentity, writtenModuleOf } from "./written-schema-id.js";
+import { loadedWrittenModules, writtenModuleIdentity, writtenModuleOf, type LoadedWrittenModules } from "./written-schema-id.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 
 /**
@@ -286,6 +286,7 @@ class ReexportReader {
 
   /** The graph, reading each library's re-exports through this reader's memo. */
   private readonly graph: LoadedKindScope;
+  private writtenModules: LoadedWrittenModules | undefined;
 
   constructor(graph: LoadedKindScope) {
     this.graph = { modules: graph.modules, importEdges: graph.importEdges, reexportsOf: (mod) => this.of(mod) };
@@ -651,7 +652,7 @@ class ReexportReader {
     if (authored) return this.shapeOwnedBy(mod, authored.authority, authored.typeName);
     const canonical = parseCanonicalTypeSchemaId(id);
     if (!canonical) return undefined;
-    const written = loadedWrittenModules(this.graph);
+    const written = (this.writtenModules ??= loadedWrittenModules(this.graph));
     const key = writtenModuleIdentity(writtenModuleOf(canonical.moduleName, written.keyOf(mod.owner.source), written.graph));
     const source = key === undefined ? undefined : written.graph.sourceOf(key);
     const declaring = source === undefined ? undefined : this.graph.modules.get(source);

@@ -1,0 +1,53 @@
+{
+  "diagnostics": [
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "telo.yaml",
+      "path": "migrations.FRAME_COPIED_WHOLE.rules[0].copy./ref",
+      "message": "Telo.Library/Frame: /migrations/FRAME_COPIED_WHOLE/rules/0/copy//ref must match pattern \"^(?:/(?:[^~/]|~[01])*)+$\""
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "telo.yaml",
+      "path": "migrations.FRAME_WITH_COPY.rules[0].copy",
+      "message": "Telo.Library/Frame: /migrations/FRAME_WITH_COPY/rules/0/copy matches a shape that is not allowed here"
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "telo.yaml",
+      "path": "migrations.FRAME_WITH_COPY.rules[0].move./ref",
+      "message": "Telo.Library/Frame: /migrations/FRAME_WITH_COPY/rules/0/move//ref must match pattern \"^/\""
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "telo.yaml",
+      "path": "migrations.FRAME_WITH_SET.rules[0].move./ref",
+      "message": "Telo.Library/Frame: /migrations/FRAME_WITH_SET/rules/0/move//ref must match pattern \"^/\""
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "telo.yaml",
+      "path": "migrations.FRAME_WITH_SET.rules[0].set",
+      "message": "Telo.Library/Frame: /migrations/FRAME_WITH_SET/rules/0/set matches a shape that is not allowed here"
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "telo.yaml",
+      "path": "migrations.FRAME_WITH_TWO_MOVES.rules[0].move",
+      "message": "Telo.Library/Frame: /migrations/FRAME_WITH_TWO_MOVES/rules/0/move must NOT have more than 1 properties"
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "telo.yaml",
+      "path": "migrations.FRAME_WITH_TWO_MOVES.rules[0].move./ref",
+      "message": "Telo.Library/Frame: /migrations/FRAME_WITH_TWO_MOVES/rules/0/move//ref must match pattern \"^/\""
+    }
+  ]
+}

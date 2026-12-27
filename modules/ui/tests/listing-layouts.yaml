@@ -134,10 +134,10 @@ layout:
   kind: Ui.BoardLayout
   groups: { property: status }
   content:
-    type: stack
+    kind: Ui.Stack
     children:
-      - { type: value, value: !cel "row.title", style: strong }
-      - { type: value, value: !cel "row.assigneeId" }
+      - { kind: Ui.Value, value: !cel "row.title", style: strong }
+      - { kind: Ui.Value, value: !cel "row.assigneeId" }
   move:
     mutation:
       kind: Ui.Mutation
@@ -176,7 +176,7 @@ model: !ref Employee
 layout:
   kind: Ui.TreeLayout
   parent: managerId
-  content: { type: value, value: !cel "row.name" }
+  content: { kind: Ui.Value, value: !cel "row.name" }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Booking }

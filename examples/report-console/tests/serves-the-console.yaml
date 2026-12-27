@@ -332,7 +332,7 @@ steps:
     inputs:
       actual:
         rows: !cel "steps.nodes.result.files.rows"
-        columns: !cel "steps.nodes.result.files.columns.map(c, [c.header.message[0], c.value, c.present, 'visible' in c ? c.visible : null])"
+        columns: !cel "steps.nodes.result.files.columns.map(c, [c.header.message[0], c.content.value, c.content.present, 'visible' in c ? c.visible : null])"
         rowActions: !cel >-
           steps.nodes.result.files.rowActions.map(r, {
             'path': r.mutation.url.path.value, 'label': r.label.message[0],

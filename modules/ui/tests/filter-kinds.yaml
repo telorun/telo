@@ -41,71 +41,67 @@ kind: Ui.Page
 metadata: { name: time }
 path: /
 children:
-  - type: composite
-    ref:
-      kind: Ui.Filters
-      source:
-        kind: Ui.CollectionSource
-        basePath: /api/time-entries
-        collection:
-          kind: DataModel.Collection
-          model:
-            kind: Telo.JsonSchema
-            schema:
-              type: object
-              required: [id]
-              properties:
-                id: { type: string }
-                startedAt: { type: string, format: date-time, title: Started }
-                tag: { type: string, enum: [billable, internal] }
-          query:
-            filters:
-              - { property: startedAt, operator: gte }
-              - { property: startedAt, operator: lt }
-              - { property: startedAt, operator: absent }
-              - { property: tag, operator: in }
-            sort: []
-      fields:
-        - !ref started
-        - { property: startedAt, operator: absent }
-        - { property: tag, operator: in }
-      presets:
-        - label: Billing review
-          values:
-            - { property: startedAt, value: lastMonth }
-            - { property: tag, operator: in, value: [billable] }
-      policy: { placement: { kind: Ui.CollapsiblePlacement } }
-      content: { type: text, text: Time }
-  - type: composite
-    ref:
-      kind: Ui.Filters
-      source:
-        kind: Ui.CollectionSource
-        basePath: /api/tasks
-        collection:
-          kind: DataModel.Collection
-          model:
-            kind: Telo.JsonSchema
-            schema:
-              type: object
-              required: [id]
-              properties:
-                id: { type: string }
-                dueOn: { type: string, format: date, title: Due }
-                doneOn: { type: string, format: date, title: Done }
-          query:
-            filters:
-              - { property: dueOn, operator: gte }
-              - { property: dueOn, operator: lte }
-              - { property: doneOn, operator: gte }
-              - { property: doneOn, operator: lte }
-            sort: []
-      fields:
-        - { kind: Ui.DateRangeFilter, property: dueOn }
-        - { kind: Weeks.WeekFilter, property: doneOn }
-      presets:
-        - { label: Done last week, values: [{ property: doneOn, value: lastWeek }] }
-      content: { type: text, text: Tasks }
+  - kind: Ui.Filters
+    source:
+      kind: Ui.CollectionSource
+      basePath: /api/time-entries
+      collection:
+        kind: DataModel.Collection
+        model:
+          kind: Telo.JsonSchema
+          schema:
+            type: object
+            required: [id]
+            properties:
+              id: { type: string }
+              startedAt: { type: string, format: date-time, title: Started }
+              tag: { type: string, enum: [billable, internal] }
+        query:
+          filters:
+            - { property: startedAt, operator: gte }
+            - { property: startedAt, operator: lt }
+            - { property: startedAt, operator: absent }
+            - { property: tag, operator: in }
+          sort: []
+    fields:
+      - !ref started
+      - { property: startedAt, operator: absent }
+      - { property: tag, operator: in }
+    presets:
+      - label: Billing review
+        values:
+          - { property: startedAt, value: lastMonth }
+          - { property: tag, operator: in, value: [billable] }
+    policy: { placement: { kind: Ui.CollapsiblePlacement } }
+    content: { kind: Ui.Text, text: Time }
+  - kind: Ui.Filters
+    source:
+      kind: Ui.CollectionSource
+      basePath: /api/tasks
+      collection:
+        kind: DataModel.Collection
+        model:
+          kind: Telo.JsonSchema
+          schema:
+            type: object
+            required: [id]
+            properties:
+              id: { type: string }
+              dueOn: { type: string, format: date, title: Due }
+              doneOn: { type: string, format: date, title: Done }
+        query:
+          filters:
+            - { property: dueOn, operator: gte }
+            - { property: dueOn, operator: lte }
+            - { property: doneOn, operator: gte }
+            - { property: doneOn, operator: lte }
+          sort: []
+    fields:
+      - { kind: Ui.DateRangeFilter, property: dueOn }
+      - { kind: Weeks.WeekFilter, property: doneOn }
+    presets:
+      - { label: Done last week, values: [{ property: doneOn, value: lastWeek }] }
+    content: { kind: Ui.Text, text: Tasks }
 ---
 kind: Telo.Sequence
 metadata: { name: main }

@@ -33,7 +33,7 @@ Http.Server (:8140)
                  └── /projects  Projects: a listing of one sheet's projects
 ```
 
-Follow one report. The **sign-in gate** is a `query` node over `/api/auth` that draws the banner or the console by `data.authorized`; the Projects page draws the same named query, so there is one read for both. It reads again when the window regains focus and whenever a request inside it answers 401, so an ended session swaps the form for the banner while the form keeps what was entered. The `Ui.Form`'s `onSubmit` runs a `Ui.Mutation` posting to `/api/generate`:
+Follow one report. The **sign-in gate** is a `Ui.QueryView` over `/api/auth` that draws the banner or the console by `data.authorized`; the Projects page draws the same named query, so there is one read for both. It reads again when the window regains focus and whenever a request inside it answers 401, so an ended session swaps the form for the banner while the form keeps what was entered. The `Ui.Form`'s `onSubmit` runs a `Ui.Mutation` posting to `/api/generate`:
 
 - the timesheet and upload folder are pickers over the Drive listing, each choice linked to its file and remembered in the browser (`state`), labelled again from the Drive when the page opens;
 - the period is a date range with presets, starting at last month; the API refuses one that ends before it starts;

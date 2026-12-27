@@ -27,13 +27,13 @@ kind: Ui.Filters
 metadata: { name: keepsNothing }
 source: !ref todos
 policy: { state: { key: todos } }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: addressOff }
 source: !ref todos
 policy: { state: { key: todos, address: false } }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Ui.OverlayPlacement
 metadata: { name: overlayInPanel }
@@ -56,13 +56,13 @@ metadata: { name: searchOperator }
 source: !ref todos
 fields:
   - { operator: search }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Ui.Filters
 metadata: { name: policyShow }
 source: !ref todos
 policy: { show: chosen }
-content: { type: text, text: Todos }
+content: { kind: Ui.Text, text: Todos }
 ---
 kind: Ui.SearchBoxPlacement
 metadata: { name: searchBoxSummary }

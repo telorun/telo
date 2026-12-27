@@ -1,0 +1,15 @@
+# As `telo.yaml`, beside a choice nothing there reads.
+kind: Telo.Application
+metadata: { name: InheritedHeldChoiceApp, version: 1.0.0 }
+imports: { Inh: ../../kinds, Holds: ../holds }
+variables: { big: { type: boolean, env: BIG, default: false } }
+---
+kind: Inh.Board
+metadata: { name: board }
+child:
+  kind: Inh.Stack
+  children:
+    - { kind: Holds.Enclosed, body: { kind: Inh.Label, text: !cel "row.title" } }
+    - { kind: Holds.Mapped, body: { kind: Inh.Label, text: !cel "row.id" } }
+    - { kind: Holds.Handed, body: { kind: Inh.Label, text: !cel "tasks[0]" } }
+    - { kind: Inh.Label, text: !if { if: !cel "variables.big", then: a, else: b } }

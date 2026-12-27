@@ -1,0 +1,15 @@
+# The library declares two kinds its own check refuses; every call made here is
+# one their targets take.
+kind: Telo.Application
+metadata: { name: TemplateHandedDependency, version: 1.0.0 }
+imports: { Handed: ./lib, Assert: ../../../../modules/assert }
+targets: [!ref go]
+---
+kind: Telo.Sequence
+metadata: { name: go }
+steps:
+  - { name: a, invoke: { kind: Handed.Answered } }
+  - { name: b, invoke: { kind: Handed.Passed }, inputs: { x: hi } }
+  - name: same
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "[steps.a.result, steps.b.result]", expected: [{ x: hi }, { x: hi }] }

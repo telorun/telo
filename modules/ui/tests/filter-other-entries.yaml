@@ -45,22 +45,19 @@ kind: Ui.Page
 metadata: { name: page }
 path: /
 children:
-  - type: composite
-    ref: { kind: Ui.Filters, source: !ref tasks, fields: ["*"], content: { type: text, text: Tasks } }
-  - type: composite
-    ref:
-      kind: Ui.Filters
-      source: !ref tasks
-      fields:
-        - { property: status, operator: eq, pinned: true }
-        - "*"
-        - { kind: Ui.DateRangeFilter, property: dueOn }
-      presets:
-        - { label: Open, values: [{ property: title, operator: contains, value: a }] }
-      policy:
-        placement: { kind: Ui.CollapsiblePlacement }
-        state: { key: tasks, address: true, fields: [title, search] }
-      content: { type: text, text: Tasks }
+  - { kind: Ui.Filters, source: !ref tasks, fields: ["*"], content: { kind: Ui.Text, text: Tasks } }
+  - kind: Ui.Filters
+    source: !ref tasks
+    fields:
+      - { property: status, operator: eq, pinned: true }
+      - "*"
+      - { kind: Ui.DateRangeFilter, property: dueOn }
+    presets:
+      - { label: Open, values: [{ property: title, operator: contains, value: a }] }
+    policy:
+      placement: { kind: Ui.CollapsiblePlacement }
+      state: { key: tasks, address: true, fields: [title, search] }
+    content: { kind: Ui.Text, text: Tasks }
 ---
 kind: Telo.Sequence
 metadata: { name: main }

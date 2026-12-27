@@ -260,11 +260,11 @@ mounts:
             title: Control room
             width: contained
             children:
-              - { type: text, text: Deliveries, style: title }
-              - { type: text, text: "Send a signed order as a provider would, replay it, or send one signed with the wrong key. Replaying is answered `replayed` and creates no second order.", style: muted }
-              - type: columns
+              - { kind: Ui.Text, text: Deliveries, style: title }
+              - { kind: Ui.Text, text: "Send a signed order as a provider would, replay it, or send one signed with the wrong key. Replaying is answered `replayed` and creates no second order.", style: muted }
+              - kind: Ui.Columns
                 children:
-                  - type: button
+                  - kind: Ui.Button
                     action:
                       mutation:
                         kind: Ui.Mutation
@@ -275,9 +275,9 @@ mounts:
                       inputs: {}
                       label: Send a signed order
                       result:
-                        type: text
+                        kind: Ui.Text
                         text: { text: "Reply {$status}: {$state}", values: { status: !cel "string(result.status)", state: !cel "result.state" } }
-                  - type: button
+                  - kind: Ui.Button
                     action:
                       mutation:
                         kind: Ui.Mutation
@@ -288,9 +288,9 @@ mounts:
                       inputs: {}
                       label: Send a forged order
                       result:
-                        type: text
+                        kind: Ui.Text
                         text: { text: "Reply {$status}: {$state}", values: { status: !cel "string(result.status)", state: !cel "result.state" } }
-              - type: query
+              - kind: Ui.QueryView
                 query:
                   kind: Ui.Query
                   model:
@@ -327,23 +327,23 @@ mounts:
                   reloadEvery: 5s
                   url: /api/board
                 content:
-                  - type: columns
+                  - kind: Ui.Columns
                     children:
-                      - { type: text, text: { text: "Orders received: {$n}", values: { n: !cel "data.counts.orders" } }, style: strong }
-                      - { type: text, text: { text: "Awaiting fulfilment: {$n}", values: { n: !cel "data.counts.pending" } }, style: strong }
-                      - { type: text, text: { text: "Deliveries sent: {$n}", values: { n: !cel "data.counts.sent" } }, style: strong }
-                  - { type: text, text: Orders received, style: title }
-                  - type: list
+                      - { kind: Ui.Text, text: { text: "Orders received: {$n}", values: { n: !cel "data.counts.orders" } }, style: strong }
+                      - { kind: Ui.Text, text: { text: "Awaiting fulfilment: {$n}", values: { n: !cel "data.counts.pending" } }, style: strong }
+                      - { kind: Ui.Text, text: { text: "Deliveries sent: {$n}", values: { n: !cel "data.counts.sent" } }, style: strong }
+                  - { kind: Ui.Text, text: Orders received, style: title }
+                  - kind: Ui.List
                     rows: !cel "data.orders"
                     columns:
                       - header: Order
-                        value: !cel "row.orderId"
+                        content: { kind: Ui.Value, value: !cel "row.orderId" }
                       - header: Amount (cents)
-                        value: !cel "string(row.amountCents)"
+                        content: { kind: Ui.Value, value: !cel "string(row.amountCents)" }
                       - header: Currency
-                        value: !cel "row.currency"
+                        content: { kind: Ui.Value, value: !cel "row.currency" }
                       - header: Fulfilment
-                        value: !cel "row.fulfilment"
+                        content: { kind: Ui.Value, value: !cel "row.fulfilment" }
                     rowActions:
                       - mutation:
                           kind: Ui.Mutation
@@ -355,18 +355,18 @@ mounts:
                           invalidates: [/api/board]
                         inputs: { orderId: !cel "row.orderId" }
                         label: Replay
-                  - { type: text, text: Deliveries sent, style: title }
-                  - type: list
+                  - { kind: Ui.Text, text: Deliveries sent, style: title }
+                  - kind: Ui.List
                     rows: !cel "data.sent"
                     columns:
                       - header: Sent
-                        value: !cel "string(row.id)"
+                        content: { kind: Ui.Value, value: !cel "string(row.id)" }
                       - header: Order
-                        value: !cel "row.orderId"
+                        content: { kind: Ui.Value, value: !cel "row.orderId" }
                       - header: Reply
-                        value: !cel "string(row.status)"
+                        content: { kind: Ui.Value, value: !cel "string(row.status)" }
                       - header: State
-                        value: !cel "row.state"
+                        content: { kind: Ui.Value, value: !cel "row.state" }
     authentication: { anonymous: allow }
 ---
 kind: Http.Api

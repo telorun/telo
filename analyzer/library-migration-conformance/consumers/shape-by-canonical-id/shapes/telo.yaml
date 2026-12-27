@@ -1,0 +1,29 @@
+kind: Telo.Library
+metadata: { name: Shapes }
+lang: en
+exports: { kinds: [Store, Page], resources: [Node] }
+migrations:
+  SHAPES_HREF_RENAMED:
+    reason: A link's address is its target.
+    rules:
+      - { rewrite: Self.Node, match: { type: object, required: [href] }, move: { /href: /to } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Node }
+schema:
+  type: object
+  additionalProperties: false
+  properties: { to: { type: string }, children: { type: array, items: { $ref: "telo:Shapes/Node" } } }
+---
+kind: Telo.Abstract
+metadata: { name: Store }
+extends: Telo.Provider
+---
+kind: Telo.Definition
+metadata: { name: Page }
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
+schema:
+  type: object
+  additionalProperties: false
+  properties: { store: { x-telo-ref: { kind: Self.Store, use: dependency } }, body: { $ref: "telo:Shapes/Node" } }

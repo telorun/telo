@@ -3310,12 +3310,17 @@ const fileSource: ManifestSource = {
   resolveRelative: (base, relative) => resolve(dirname(base), relative),
 };
 
-/** `text` loaded as `tests/__generated__/<name>`, with every module it imports. */
-export async function loadGenerated(name: string, text: string) {
+/** `text` loaded as `tests/__generated__/<name>`, with every module it imports —
+ *  `library` the one it imports as `./own`. */
+export async function loadGenerated(name: string, text: string, library?: string) {
   const entry = join(GENERATED, name);
+  const own = join(GENERATED, "own");
   const source: ManifestSource = {
     supports: fileSource.supports,
-    read: async (url) => (url === entry ? { text, source: entry } : fileSource.read(url)),
+    read: async (url) => {
+      if (url === entry) return { text, source: entry };
+      return library !== undefined && url === own ? { text: library, source: join(own, "telo.yaml") } : fileSource.read(url);
+    },
     resolveRelative: fileSource.resolveRelative,
   };
   const graph = await new Loader([source]).loadGraph(entry, { desugarImports: true });

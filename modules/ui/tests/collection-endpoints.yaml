@@ -174,12 +174,12 @@ model: !ref Post
 kind: Ui.Filters
 metadata: { name: literalFilters }
 source: !ref literalPosts
-content: { type: text, text: Posts }
+content: { kind: Ui.Text, text: Posts }
 ---
 kind: Ui.Filters
 metadata: { name: endpointFilters }
 source: !ref endpointPosts
-content: { type: text, text: Posts }
+content: { kind: Ui.Text, text: Posts }
 ---
 kind: Ui.Form
 metadata: { name: literalForm }

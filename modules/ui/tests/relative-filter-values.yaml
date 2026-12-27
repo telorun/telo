@@ -13,40 +13,38 @@ kind: Ui.Page
 metadata: { name: inbox }
 path: /
 children:
-  - type: composite
-    ref:
-      kind: Ui.Filters
-      source:
-        kind: Ui.CollectionSource
-        basePath: /api/plans
-        collection:
-          kind: DataModel.Collection
-          model:
-            kind: Telo.JsonSchema
-            schema:
-              type: object
-              required: [id]
-              properties:
-                id: { type: string }
-                state: { type: string, enum: [submitted, revised] }
-                revisedAt: { type: string, format: date-time }
-                dueOn: { type: string, format: date }
-          query:
-            filters:
-              - { property: state, operator: in }
-              - { property: revisedAt, operator: lte }
-              - { property: dueOn, operator: gte }
-            sort: []
-      fields:
-        - { property: state, operator: in }
-        - { property: revisedAt, operator: lte }
-        - { property: dueOn, operator: gte, default: { unit: week, offset: 0 } }
-      presets:
-        - label: Waiting a day or more
-          values:
-            - { property: state, operator: in, value: [submitted, revised] }
-            - { property: revisedAt, operator: lte, value: { unit: day, offset: -1 } }
-      content: { type: text, text: Plans }
+  - kind: Ui.Filters
+    source:
+      kind: Ui.CollectionSource
+      basePath: /api/plans
+      collection:
+        kind: DataModel.Collection
+        model:
+          kind: Telo.JsonSchema
+          schema:
+            type: object
+            required: [id]
+            properties:
+              id: { type: string }
+              state: { type: string, enum: [submitted, revised] }
+              revisedAt: { type: string, format: date-time }
+              dueOn: { type: string, format: date }
+        query:
+          filters:
+            - { property: state, operator: in }
+            - { property: revisedAt, operator: lte }
+            - { property: dueOn, operator: gte }
+          sort: []
+    fields:
+      - { property: state, operator: in }
+      - { property: revisedAt, operator: lte }
+      - { property: dueOn, operator: gte, default: { unit: week, offset: 0 } }
+    presets:
+      - label: Waiting a day or more
+        values:
+          - { property: state, operator: in, value: [submitted, revised] }
+          - { property: revisedAt, operator: lte, value: { unit: day, offset: -1 } }
+    content: { kind: Ui.Text, text: Plans }
 ---
 kind: Telo.Sequence
 metadata: { name: main }

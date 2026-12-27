@@ -112,12 +112,16 @@ onSubmit:
     recipients: !cel "values.recipients"
   label: Generate
   result:
-    type: list
+    kind: Ui.List
     heading: Files
     rows: !cel "result.files"
     columns:
-      - value: !cel "row.name"
-      - value: !cel "row.url"
+      - content:
+          kind: Ui.Value
+          value: !cel "row.name"
+      - content:
+          kind: Ui.Value
+          value: !cel "row.url"
 ---
 kind: Ui.Listing
 metadata: { name: todos }
@@ -131,7 +135,7 @@ rowActions:
     label: Archive
     confirm: Archive this task?
     enabled: { condition: !cel "size(row.text) >= 1", message: Name it first. }
-    result: { type: value, value: !cel "result.archived" }
+    result: { kind: Ui.Value, value: !cel "result.archived" }
 source:
   kind: Ui.CollectionSource
   collection:
@@ -152,13 +156,13 @@ router:
       title: Reports
       query: { months: { type: array, items: { type: string } } }
       children:
-        - { type: composite, ref: !ref reportForm }
-        - { type: composite, ref: !ref todos }
-        - type: list
+        - !ref reportForm
+        - !ref todos
+        - kind: Ui.List
           heading: Months
           rows: !cel "query.months"
           columns:
-            - { header: Month, value: !cel "row" }
+            - { header: Month, content: { kind: Ui.Value, value: !cel "row" } }
           rowActions:
             - mutation: !ref generate
               inputs:

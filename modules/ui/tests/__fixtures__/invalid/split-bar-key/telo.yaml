@@ -9,5 +9,5 @@ exports: { resources: [barKey] }
 ---
 kind: Ui.SplitView
 metadata: { name: barKey }
-aside: { label: Conversations, bar: [], content: { type: text, text: Aside } }
-content: { type: text, text: Content }
+aside: { label: Conversations, bar: [], content: { kind: Ui.Text, text: Aside } }
+content: { kind: Ui.Text, text: Content }

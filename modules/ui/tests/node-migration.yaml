@@ -1,0 +1,145 @@
+kind: Telo.Application
+metadata:
+  name: UiNodeMigrationTest
+  version: 1.0.0
+  description: |
+    Pages written with nodes told apart by `type` load, with one warning per
+    rewritten node, and serve the document of the pages written with kinds:
+    every node, the columns of a list, menu items, aside actions, a composite
+    under every combination of `style`, `when`, `visible` and `fill`, named,
+    written inline, chosen, written in a kind's `base:`, and of another
+    library's kind migrated in turn. An inline element of a kind with a migration of
+    its own, `Ui.Data` or another library's, is migrated where it stands: beneath each
+    key a placed composite took, chosen, and written as a kind. A node holding a key
+    no spelling took is refused.
+imports:
+  Legacy: { source: ./__fixtures__/manifest-migrations/ui-node-is-kind/legacy, variables: { compact: true } }
+  Current: { source: ./__fixtures__/manifest-migrations/ui-node-is-kind/current, variables: { compact: true } }
+  Probe: ./__fixtures__/probe
+  Assert: ../../assert
+targets:
+  - !ref warned
+  - !ref unknownKey
+  - !ref main
+---
+kind: Assert.Manifest
+metadata: { name: warned }
+source: ./__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml
+expect:
+  errors: []
+  warnings:
+    - { code: UI_NODE_IS_KIND }
+    - { code: GAUGE_LABEL_IS_CAPTION }
+    - { code: UI_DATA_REPLACED }
+---
+kind: Assert.Manifest
+metadata: { name: unknownKey }
+source: ./__fixtures__/manifest-migrations/ui-node-is-kind/unknown-key/telo.yaml
+expect:
+  errors: [{ code: MIGRATION_FAILED, message: /colour is neither removed nor moved }]
+  runFails: ERR_MIGRATION_FAILED
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: legacyNodes
+    invoke: { kind: Probe.Invoke, target: !ref Legacy.legacyNodes }
+    inputs: { request: { headers: { x-role: admin } } }
+  - name: currentNodes
+    invoke: { kind: Probe.Invoke, target: !ref Current.currentNodes }
+    inputs: { request: { headers: { x-role: admin } } }
+  - name: legacyPlacements
+    invoke: { kind: Probe.Invoke, target: !ref Legacy.legacyPlacements }
+    inputs: { request: { headers: { x-role: admin } } }
+  - name: currentPlacements
+    invoke: { kind: Probe.Invoke, target: !ref Current.currentPlacements }
+    inputs: { request: { headers: { x-role: admin } } }
+  - name: legacyMapped
+    invoke: { kind: Probe.Invoke, target: !ref Legacy.legacyMapped }
+    inputs: { request: { headers: {} } }
+  - name: currentMapped
+    invoke: { kind: Probe.Invoke, target: !ref Current.currentMapped }
+    inputs: { request: { headers: {} } }
+  - name: legacyData
+    invoke: { kind: Probe.Invoke, target: !ref Legacy.legacyData }
+    inputs: { request: { headers: { x-role: admin } } }
+  - name: currentData
+    invoke: { kind: Probe.Invoke, target: !ref Current.currentData }
+    inputs: { request: { headers: { x-role: admin } } }
+  # A query and a mutation carry the id of the library declaring them, the one thing that differs.
+  - name: sameNodes
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        others: !cel "steps.legacyNodes.result.children.filter(c, !(c.type in ['button', 'query']))"
+        content: !cel "steps.legacyNodes.result.children[12].content"
+        press: !cel "steps.legacyNodes.result.children[7].action.label"
+      expected:
+        others: !cel "steps.currentNodes.result.children.filter(c, !(c.type in ['button', 'query']))"
+        content: !cel "steps.currentNodes.result.children[12].content"
+        press: !cel "steps.currentNodes.result.children[7].action.label"
+  - name: samePlacements
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.legacyPlacements.result.children", expected: !cel "steps.currentPlacements.result.children" }
+  - name: sameMapped
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.legacyMapped.result.children[0], steps.legacyMapped.result.children[1], steps.legacyMapped.result.children[2].content]"
+      expected: !cel "[steps.currentMapped.result.children[0], steps.currentMapped.result.children[1], steps.currentMapped.result.children[2].content]"
+  - name: servedMapped
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        banners: !cel "steps.legacyMapped.result.children.filter(c, c.type == 'stack').map(c, [c.children[0].text.text, c.children[1].children[0].text.text, c.children[1].children[1].type])"
+        rows: !cel "steps.legacyMapped.result.children[2].content.map(c, c.type)"
+        column: !cel "steps.legacyMapped.result.children[2].content[1].columns[0].content.value.expression"
+        end: !cel "steps.legacyMapped.result.children[2].content[2].text.text"
+      expected:
+        banners: [[One, By One, navbar], [Two, By Two, navbar]]
+        rows: [value, list, text]
+        column: row.name
+        end: End
+  - name: sameData
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.legacyData.result.children.map(c, sort(c.map(k, k != 'query', k + json(c[k]))) + (c.type == 'query' ? [json(c.query.url)] : []))"
+      expected: !cel "steps.currentData.result.children.map(c, sort(c.map(k, k != 'query', k + json(c[k]))) + (c.type == 'query' ? [json(c.query.url)] : []))"
+  - name: servedData
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.legacyData.result.children.map(c, [c.type, has(c.style) ? c.style : '', has(c.visible) ? c.visible.expression : '', string(c.fill), c.type == 'query' ? c.content[0].value.expression : c.text.text])"
+      expected:
+        - [query, "", "", "false", data.name]
+        - [query, muted, "", "false", data.name]
+        - [query, "", 'query.q == "x"', "false", data.name]
+        - [query, "", "", "false", data.name]
+        - [query, "", "", "true", data.name]
+        - [query, "", "", "false", data.name]
+        - [query, muted, "", "false", data.name]
+        - [query, "", "", "false", data.name]
+        - [query, "", "", "false", data.name]
+        - [text, "", "", "false", Load]
+  - name: served
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        nodes: !cel "steps.legacyNodes.result.children.map(c, c.type)"
+        columns: !cel "steps.legacyNodes.result.children[12].content[2].columns.map(c, [c.header.text, c.content.type])"
+        chosen: !cel "[steps.legacyNodes.result.children[16].text.text, steps.legacyNodes.result.children[17].text.text]"
+        placements: !cel "steps.legacyPlacements.result.children.map(c, [c.type, string(c.fill), has(c.visible) ? c.visible.expression : ''])"
+        styles: !cel "steps.legacyPlacements.result.children.map(c, c.style)"
+      expected:
+        nodes: [text, badge, link, menu, tabs, image, svg, button, bar, box, stack, columns, query, split, navbar, text, text, text]
+        columns: [[Name, value], [Plain, value], [At, time]]
+        chosen: [Summary, Narrow]
+        placements:
+          - [text, "false", ""]
+          - [text, "false", ""]
+          - [text, "true", ""]
+          - [text, "false", 'query.q == "x"']
+          - [text, "true", ""]
+          - [text, "false", 'query.q == "x"']
+          - [text, "true", 'query.q == "x"']
+          - [text, "true", 'query.q == "x"']
+          - [text, "false", ""]
+        styles: [strong, [strong, muted], strong, strong, [strong, muted], [strong, muted], strong, [strong, muted], [strong, muted]]

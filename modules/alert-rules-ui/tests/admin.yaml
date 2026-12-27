@@ -46,7 +46,7 @@ metadata: { name: rulesPage }
 path: /rules
 title: Rules
 children:
-  - { type: composite, ref: !ref rules }
+  - !ref rules
 ---
 kind: Telo.Sequence
 metadata: { name: main }

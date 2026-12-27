@@ -1,0 +1,267 @@
+kind: Telo.Application
+metadata:
+  name: UiElementsTest
+  version: 1.0.0
+  description: |
+    Elements of another module stand in a page, a tab and a query view with no
+    change to `ui`: one implementing `invoke` alone, reading the variables of
+    its own module, and one holding elements of its own through
+    `prepareElements`. A list cell holds any element over `row` — a badge,
+    another module's composite — a column whose cell is not delivered is left
+    out, and a column with no header takes the title the model gives the value
+    its cell draws. A kind written over another element's configuration, or over
+    a composite's, reads the roots bound where it is placed and declares nothing.
+    The body of a templated pane, an element a body places in a kind written over
+    another's configuration, and an instance a library exports, read the request
+    the page is drawn for. So do the elements and entries a template is
+    given, guarded or not, through another template and through a function,
+    beside ones always drawn. A pane inside a composite draws what it does with
+    no request, a composite is called once whatever input it takes unless its
+    own output says nothing of other deliveries, and one drawn by a template
+    takes a request. What a resource reports later, and the time, are drawn as
+    they are for each request, by an element placed directly, through a template
+    and through a composite written as one.
+lang: en
+imports:
+  Ui: ../
+  Kit: { source: ./__fixtures__/elements, variables: { greeting: Welcome } }
+  Probe: ./__fixtures__/probe
+  Assert: ../../assert
+targets:
+  - !ref main
+---
+kind: Telo.JsonSchema
+metadata: { name: Review }
+schema:
+  type: object
+  required: [author, score]
+  properties: { author: { type: string, title: Author }, score: { type: number }, at: { type: string, format: date, title: Written } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Product }
+schema:
+  type: object
+  required: [name, reviews]
+  properties: { name: { type: string }, reviews: { type: array, items: { $ref: "telo://Self/Review" } } }
+---
+kind: Ui.Page
+metadata: { name: staffPage }
+path: /staff
+children:
+  - { kind: Kit.Desk, person: Ada }
+  - !ref Kit.staffNote
+---
+kind: Telo.Function
+metadata: { name: isStaff, description: Whether a request is made by staff. }
+params: [{ name: request, schema: { type: object, required: [headers], properties: { headers: { type: object, additionalProperties: { type: string } } } } }]
+returns: { schema: { type: boolean } }
+body: !cel "'x-role' in request.headers"
+---
+kind: Ui.Page
+metadata: { name: teamPage }
+path: /team
+children:
+  - kind: Kit.Section
+    title: Team
+    children:
+      - { kind: Ui.Text, text: Rota }
+      - { kind: Ui.Text, text: Unguarded, when: !cel "'x-role' in request.headers" }
+      - { kind: Ui.Text, text: Guarded, when: !cel "request != null && 'x-role' in request.headers" }
+      - { kind: Ui.Text, text: Called, when: !cel "Self.isStaff(request)" }
+  - kind: Kit.Chapter
+    children: [{ kind: Ui.Text, text: Rota }, { kind: Ui.Text, text: Unguarded, when: !cel "'x-role' in request.headers" }]
+  - kind: Kit.Menubar
+    items:
+      - { kind: Ui.NavigationLink, text: Home, to: { kind: Ui.Navigate, href: / } }
+      - { kind: Ui.NavigationLink, text: Staff, to: { kind: Ui.Navigate, href: /staff }, when: !cel "'x-role' in request.headers" }
+---
+kind: Ui.Page
+metadata: { name: greetingPage }
+path: /greeting
+children: [{ kind: Kit.Greeting }, { kind: Ui.View, content: { kind: Kit.Greeting } }, { kind: Kit.Tally }, { kind: Kit.ClosedTally }, { kind: Kit.OwnTally }]
+---
+kind: Ui.Page
+metadata: { name: lobbyPage }
+path: /lobby
+children: [{ kind: Kit.Lobby }]
+---
+kind: Kit.Meter
+metadata: { name: meter }
+---
+kind: Ui.Page
+metadata: { name: readingPage }
+path: /reading
+children:
+  - { kind: Ui.Text, text: !interpolate "${{ resources.meter.status.count }}" }
+  - kind: Kit.Section
+    title: Meter
+    children:
+      - { kind: Ui.Text, text: !interpolate "${{ resources.meter.status.count }}" }
+      - { kind: Ui.Text, text: !cel "string(clock.now)" }
+  - { kind: Kit.Reading }
+---
+kind: Ui.Page
+metadata: { name: page }
+path: /
+title: Elements
+children:
+  - { kind: Kit.Notice, person: Ada }
+  - kind: Kit.Frame
+    children: [{ kind: Kit.Notice, person: Grace }, { kind: Ui.Text, text: Staff, when: !cel "'x-role' in request.headers" }]
+  - kind: Ui.Tabs
+    tabs:
+      - text: Team
+        children:
+          - { kind: Kit.Notice, person: Alan }
+          - { kind: Kit.Frame, children: [{ kind: Kit.Notice, person: Kurt }] }
+  - kind: Ui.QueryView
+    query: { kind: Ui.Query, model: !ref Product, url: /api/product }
+    content:
+      - { kind: Kit.Notice, person: Emmy }
+      - { kind: Kit.Frame, children: [{ kind: Ui.Value, value: !cel "data.name" }] }
+      - kind: Ui.List
+        rows: !cel "data.reviews"
+        columns:
+          - content: { kind: Ui.Value, value: !cel "row.author" }
+          - content: { kind: Ui.Time, value: !cel "row.at" }
+          - header: By
+            content: { kind: Ui.Badge, text: { text: "{$name}", values: { name: !cel "row.author" } } }
+          - header: Score
+            content: { kind: Kit.Rating, score: !cel "row.score" }
+          - header: Staff
+            content: { kind: Ui.Value, value: !cel "data.name + row.author", when: !cel "'x-role' in request.headers" }
+      - { kind: Kit.Card, title: !cel "data.name", content: { kind: Ui.Value, value: !cel "data.reviews[0].author" } }
+      - kind: Ui.List
+        rows: !cel "data.reviews"
+        columns: [{ header: Stars, content: { kind: Kit.Stars, stars: !cel "row.score", source: !path "row.author" } }]
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: anyone
+    invoke: { kind: Probe.Invoke, target: !ref page }
+    inputs: { request: { headers: {} } }
+  - name: staff
+    invoke: { kind: Probe.Invoke, target: !ref page }
+    inputs: { request: { headers: { x-role: admin } } }
+  - name: placed
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        page: !cel "steps.anyone.result.children[0].text.text"
+        frame: !cel "steps.anyone.result.children[1].children.map(c, c.text.text)"
+        framedForStaff: !cel "steps.staff.result.children[1].children.map(c, c.text.text)"
+        tab: !cel "steps.anyone.result.children[2].tabs[0].children.map(c, c.type == 'stack' ? c.children.map(e, e.text.text) : [c.text.text])"
+        query: !cel "steps.anyone.result.children[3].content[0].text.text"
+        framedValue: !cel "steps.anyone.result.children[3].content[1].children[1].value.expression"
+      expected:
+        page: Welcome Ada
+        frame: [per request, Welcome Grace]
+        framedForStaff: [per request, Welcome Grace, Staff]
+        tab: [[Welcome Alan], [once, Welcome Kurt]]
+        query: Welcome Emmy
+        framedValue: data.name
+  - name: cells
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        anyone: !cel "steps.anyone.result.children[3].content[2].columns.map(c, [c.header.text, c.content.type])"
+        staff: !cel "steps.staff.result.children[3].content[2].columns.map(c, c.header.text)"
+        badge: !cel "steps.anyone.result.children[3].content[2].columns[2].content.text.values.name.expression"
+        composite: !cel "steps.anyone.result.children[3].content[2].columns[3].content.value.expression"
+      expected:
+        anyone: [[Author, value], [Written, time], [By, badge], [Score, value]]
+        staff: [Author, Written, By, Score, Staff]
+        badge: row.author
+        composite: row.score
+  - name: mapped
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        card: !cel "steps.anyone.result.children[3].content[3].children.map(c, c.value.expression)"
+        stars: !cel "steps.anyone.result.children[3].content[4].columns[0].content.value.expression"
+      expected: { card: [data.name, "data.reviews[0].author"], stars: row.score }
+  - name: noRole
+    invoke: { kind: Probe.Invoke, target: !ref staffPage }
+    inputs: { request: { headers: {} } }
+  - name: admin
+    invoke: { kind: Probe.Invoke, target: !ref staffPage }
+    inputs: { request: { headers: { x-role: admin } } }
+  - name: closed
+    invoke: { kind: Probe.Invoke, target: !ref staffPage }
+    inputs: { request: { headers: { x-role: admin, x-closed: "1" } } }
+  - name: requested
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        noRole: !cel "steps.noRole.result.children.map(c, c.type == 'stack' ? c.children.map(e, e.text.text) : [c.text.text])"
+        admin: !cel "steps.admin.result.children.map(c, c.type == 'stack' ? c.children.map(e, e.text.text) : [c.text.text])"
+        closed: !cel "steps.closed.result.children.map(c, c.type)"
+      expected: { noRole: [[Ada]], admin: [[Ada, admin, Keys], [Staff note]], closed: [text] }
+  - name: teamAnyone
+    invoke: { kind: Probe.Invoke, target: !ref teamPage }
+    inputs: { request: { headers: {} } }
+  - name: teamStaff
+    invoke: { kind: Probe.Invoke, target: !ref teamPage }
+    inputs: { request: { headers: { x-role: admin } } }
+  - name: given
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        section: !cel "[steps.teamAnyone.result, steps.teamStaff.result].map(r, r.children[0].children[1].children.map(c, c.text.text))"
+        nested: !cel "[steps.teamAnyone.result, steps.teamStaff.result].map(r, r.children[1].children[1].children.map(c, c.text.text))"
+        entries: !cel "[steps.teamAnyone.result, steps.teamStaff.result].map(r, r.children[2].navigation.items.map(i, i.text.text))"
+      expected:
+        section: [[Rota], [Rota, Unguarded, Guarded, Called]]
+        nested: [[Rota], [Rota, Unguarded]]
+        entries: [[Home], [Home, Staff]]
+  - name: greetedAda
+    invoke: { kind: Probe.Invoke, target: !ref greetingPage }
+    inputs: { request: { headers: { x-name: Ada } } }
+  - name: greetedGrace
+    invoke: { kind: Probe.Invoke, target: !ref greetingPage }
+    inputs: { request: { headers: { x-name: Grace } } }
+  - name: once
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.greetedAda.result, steps.greetedGrace.result].map(r, r.children.map(c, c.text.text))"
+      expected: [[Hello Ada, Hello, called 1, called 1, called 2], [Hello Grace, Hello, called 1, called 1, called 3]]
+  - name: lobbyAda
+    invoke: { kind: Probe.Invoke, target: !ref lobbyPage }
+    inputs: { request: { headers: { x-name: Ada } } }
+  - name: lobbyGrace
+    invoke: { kind: Probe.Invoke, target: !ref lobbyPage }
+    inputs: { request: { headers: { x-name: Grace } } }
+  - name: beneathMapping
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.lobbyAda.result, steps.lobbyGrace.result].map(r, r.children[0].children.map(c, c.text.text))"
+      expected: [[Lobby, Hello Ada], [Lobby, Hello Grace]]
+  - { name: meterOnce, invoke: !ref meter }
+  - { name: gaugeOnce, invoke: !ref Kit.gauge }
+  - name: readOnce
+    invoke: { kind: Probe.Invoke, target: !ref readingPage }
+    inputs: { request: { headers: {} } }
+  - { name: meterTwice, invoke: !ref meter }
+  - { name: gaugeTwice, invoke: !ref Kit.gauge }
+  - name: readTwice
+    invoke: { kind: Probe.Invoke, target: !ref readingPage }
+    inputs: { request: { headers: {} } }
+  - name: reported
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        read: !cel "[steps.readOnce.result, steps.readTwice.result].map(r, [r.children[0].text.text, r.children[1].children[1].children[0].text.text, r.children[2].text.text])"
+        timeMoved: !cel "steps.readOnce.result.children[1].children[1].children[1].text.text != steps.readTwice.result.children[1].children[1].children[1].text.text"
+      expected: { read: [["1", "1", "1"], ["2", "2", "2"]], timeMoved: true }
+  - name: element
+    invoke: { kind: Probe.Invoke, target: { kind: Kit.Notice, person: Ada } }
+    inputs: { request: { headers: {} } }
+  - name: pane
+    invoke: { kind: Probe.Invoke, target: { kind: Kit.Banner, message: Closed today } }
+    inputs: { request: { headers: {} } }
+  - name: overView
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "[steps.element.result, steps.pane.result].map(r, [r.node.text.text, r.delivery])"
+      expected: [[Welcome Ada, static], [Closed today, static]]

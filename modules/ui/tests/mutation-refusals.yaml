@@ -41,7 +41,7 @@ expect:
     - code: CEL_UNKNOWN_FIELD
       message: "Ui.Listing/queryTypo: !cel: 'query.statuss' is not defined (available: status)"
     - code: CEL_UNKNOWN_IDENTIFIER
-      message: "Ui.View/listRowActions: !cel: unknown identifier 'values' — nothing by that name is in scope here."
+      message: "Ui.View/listRowActions: !cel: 'values' is not available here — Ui.View/listRowActions withholds it: a composite reads only the roots bound where it is placed"
     - code: CONTRACT_INPUTS_MISMATCH
       message: "Ui.View/listRowActions: inputs at 'content.content[0].rowActions[1].inputs' do not satisfy archive's declared inputType: / is missing required property 'id'"
     - code: SCHEMA_VIOLATION
@@ -72,12 +72,12 @@ expect:
       message: "Ui.View/flatButton: /content must NOT have additional properties ('label' is not allowed)"
     - code: SCHEMA_VIOLATION
       message: "Ui.View/flatButton: /content must NOT have additional properties ('mutation' is not allowed)"
+    - code: CEL_IN_NON_EVAL_FIELD
+      message: "Ui.View/flatButton: CEL at 'content.inputs.id' is never evaluated"
     - code: CEL_UNKNOWN_IDENTIFIER
-      message: "Ui.View/flatButton: !cel: unknown identifier 'query' — nothing by that name is in scope here."
+      message: "Ui.View/queryFailureInput: !cel: 'input' is not available here — Ui.View/queryFailureInput withholds it: a composite reads only the roots bound where it is placed"
     - code: CEL_UNKNOWN_IDENTIFIER
-      message: "Ui.View/queryFailureInput: !cel: unknown identifier 'input' — nothing by that name is in scope here."
-    - code: CEL_UNKNOWN_IDENTIFIER
-      message: "Ui.Listing/resultReadsRequest: !cel: 'request' is not available here: a call's trees are resolved once, at creation, with no request. Read what the request holds in the page that places the call."
+      message: "Ui.Listing/resultReadsRequest: !cel: 'request' is not available here — Ui.Listing/resultReadsRequest withholds it: a call's trees are resolved once, at creation, with no request. Read what the request holds in the page that places the call."
 ---
 # A table and a list each offer a row a call that draws an answer, bound from
 # the row: nothing is reported, and no rule is skipped.

@@ -24,4 +24,4 @@ mounts:
             path: /
             title: Invoices
             children:
-              - { type: text, text: Unpaid invoices }
+              - { kind: Ui.Text, text: Unpaid invoices }

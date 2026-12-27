@@ -1,0 +1,96 @@
+# Elements read the roots bound where they are placed: their abstract says so
+# once. A board binds `row` and `tasks` at its child, a stack passes both on,
+# and what a frame draws reads its own roots alone.
+kind: Telo.Library
+metadata:
+  name: InheritedKinds
+  version: 1.0.0
+  description: Fixture library whose elements read the bindings of whatever holds them.
+exports: { kinds: [Element, Label, Stack, Board, Frame, Read], resources: [Painter] }
+---
+kind: Telo.CelEnvironment
+metadata: { name: Painter }
+context:
+  type: object
+  properties: { locale: { $ref: "telo://manifest#/$defs/Locale" } }
+---
+kind: Telo.Abstract
+metadata: { name: Element, description: Provides what it draws. }
+extends: Telo.Provider
+outputType: { kind: Telo.JsonSchema, schema: { type: object } }
+schema:
+  type: object
+  x-telo-context:
+    type: object
+    additionalProperties:
+      x-telo-context-from-referrer: "*"
+      x-telo-context-withheld: an element reads only the roots bound where it is placed.
+---
+kind: Telo.Definition
+metadata: { name: Label, description: Provides its text and the value it names as it received them. }
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./probe.mjs#Label]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    text: { type: string, x-telo-eval: { mode: delegated, environment: Self.Painter } }
+    at: { x-telo-eval: accessor }
+---
+kind: Telo.Definition
+metadata: { name: Stack, description: Provides what each of its children provides. }
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./probe.mjs#Stack]
+schema:
+  type: object
+  additionalProperties: false
+  required: [children]
+  properties: { children: { type: array, items: { x-telo-ref: { kind: Self.Element, use: call } } } }
+---
+kind: Telo.Definition
+metadata: { name: Board, description: Provides what its child draws over a row and a list of tasks. }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./probe.mjs#Holder]
+schema:
+  type: object
+  additionalProperties: false
+  required: [child]
+  properties:
+    child:
+      x-telo-ref: { kind: Self.Element, use: call }
+      x-telo-context:
+        type: object
+        properties:
+          row:
+            x-telo-context-eval: [delegated, accessor]
+            type: object
+            properties: { id: { type: string }, title: { type: string } }
+            required: [id, title]
+            additionalProperties: false
+          tasks: { x-telo-context-eval: [delegated, accessor], type: array, items: { type: string } }
+---
+kind: Telo.Definition
+metadata: { name: Frame, description: Provides what its child draws over the name of the frame. }
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./probe.mjs#Holder]
+schema:
+  type: object
+  additionalProperties: false
+  required: [child]
+  properties:
+    child:
+      x-telo-ref: { kind: Self.Element, use: call }
+      x-telo-context:
+        type: object
+        additionalProperties: { x-telo-context-withheld: a frame draws only its own name. }
+        properties: { name: { x-telo-context-eval: [delegated, accessor], type: string } }
+---
+kind: Telo.Definition
+metadata: { name: Read, description: Returns what the value source it holds provides. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./probe.mjs#Read]
+schema:
+  type: object
+  required: [source]
+  additionalProperties: false
+  properties: { source: { x-telo-ref: { kind: Telo.Provider, use: call } } }

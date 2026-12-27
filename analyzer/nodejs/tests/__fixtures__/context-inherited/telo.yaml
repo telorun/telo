@@ -1,0 +1,120 @@
+# One page of accepted reads, then a page or element per refused one.
+kind: Telo.Application
+metadata: { name: ContextInherited }
+imports: { Acme: ./kinds }
+variables: { site: { env: SITE, type: string, default: home } }
+---
+# Every read holds: through stacks, inline and by reference, past a panel that
+# passes on what it does not bind, a row typed from a collection another root
+# holds, the environment's own binding and the element's own module's values.
+kind: Acme.Page
+metadata: { name: accepted }
+content:
+  kind: Acme.Stack
+  children:
+    - !ref nested
+    - { kind: Acme.Label, text: !cel "locale", title: !cel "request.path + variables.site", at: !path "tasks" }
+    - kind: Acme.Label
+      action: { log: !cel "request.body" }
+    - kind: Acme.Table
+      data: !cel "tasks"
+      columns:
+        - child: { kind: Acme.Label, text: !cel "row.id", at: !path "row.done" }
+        - child:
+            kind: Acme.Panel
+            child: { kind: Acme.Label, text: !cel "panel.name + row.id + tasks[0].id", title: !cel "panel.name" }
+    - { kind: Acme.Quiet, at: !path "tasks" }
+---
+kind: Acme.Stack
+metadata: { name: nested }
+children: [!ref reader]
+---
+kind: Acme.Label
+metadata: { name: reader }
+text: !cel "tasks[0].id"
+---
+# A wrong member of an inherited root, a misspelled root, one bound nowhere and
+# one bound for other modes, each at its own line.
+kind: Acme.Page
+metadata: { name: refused }
+content:
+  kind: Acme.Stack
+  children:
+    - { kind: Acme.Label, text: !cel "tasks[0].titel" }
+    - { kind: Acme.Label, text: !cel "taks[0].id" }
+    - { kind: Acme.Label, title: !cel "elsewhere", at: !path "tosks" }
+    - { kind: Acme.Label, title: !cel "tasks[0].id" }
+    - { kind: Acme.Label, action: { log: !cel "request.path" } }
+    - { kind: Acme.Label, caption: !cel "request.path" }
+    - { kind: Acme.Table, data: !cel "tasks", columns: [{ child: { kind: Acme.Label, text: !cel "row.titel" } }] }
+    - { kind: Acme.Quiet, text: !cel "tasks[0].id" }
+---
+# A root of the kernel's, or of an evaluator the holder delegates to, never travels.
+kind: Acme.Page
+metadata: { name: kernel }
+content:
+  kind: Acme.Panel
+  child: { kind: Acme.Label, title: !cel "locale", text: !cel "request.path" }
+---
+# A drawn panel hides what its page binds, the roots it passes on included.
+kind: Acme.Page
+metadata: { name: barrier }
+content:
+  kind: Acme.Panel
+  drawn:
+    kind: Acme.Stack
+    children:
+      - { kind: Acme.Label, text: !cel "panel.name" }
+      - { kind: Acme.Label, text: !cel "tasks[0].id" }
+---
+# A fence is no element: nothing travels past it.
+kind: Acme.Page
+metadata: { name: fenced }
+content: { kind: Acme.Fence, child: { kind: Acme.Label, text: !cel "tasks[0].id" } }
+---
+# Placed where `panel` is bound and where it is not, through a stack too.
+kind: Acme.Label
+metadata: { name: shared }
+text: !cel "panel.name"
+---
+kind: Acme.Page
+metadata: { name: bound }
+content: { kind: Acme.Panel, child: !ref shared }
+---
+kind: Acme.Page
+metadata: { name: unbound }
+content: { kind: Acme.Stack, children: [!ref shared] }
+---
+kind: Acme.Label
+metadata: { name: unplaced }
+text: !cel "tasks[0].id"
+at: !path "tasks"
+---
+# Some members of an inherited root, so each may be missing.
+kind: Acme.Page
+metadata: { name: partial }
+content:
+  kind: Acme.Panel
+  child: { kind: Acme.Loose, text: !cel "panel.name.trim()" }
+---
+# The library's own element, at a slot binding what it reads and at one that does not.
+kind: Acme.Page
+metadata: { name: imports }
+content:
+  kind: Acme.Stack
+  children:
+    - { kind: Acme.Panel, child: !ref Acme.badge }
+    - !ref Acme.badge
+---
+# Two stacks holding each other: the page binds what either reads.
+kind: Acme.Stack
+metadata: { name: first }
+children: [!ref second, { kind: Acme.Label, text: !cel "tasks[0].id" }]
+---
+kind: Acme.Stack
+metadata: { name: second }
+children: [!ref first, { kind: Acme.Label, text: !cel "nowhere" }]
+---
+kind: Acme.Page
+metadata: { name: looped }
+content: !ref first

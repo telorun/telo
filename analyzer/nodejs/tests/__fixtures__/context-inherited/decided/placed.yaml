@@ -1,0 +1,54 @@
+# Which of its declarations an application places its own variable decides: one
+# is refused only for the configurations placing it, unless none does.
+kind: Telo.Application
+metadata: { name: ContextInheritedPlaced }
+imports: { Acme: ../kinds, Decided: { source: ./kinds, variables: { flag: !cel "variables.flag" } } }
+variables: { flag: { env: FLAG, type: boolean, default: true } }
+---
+kind: Acme.Page
+metadata: { name: home }
+content: { kind: Acme.Panel, child: !if { if: !cel "variables.flag", then: !ref big, else: !ref small } }
+---
+kind: Acme.Label
+metadata: { name: big }
+text: !cel "tasks[0].id + panel.name"
+---
+kind: Acme.Label
+metadata: { name: small }
+text: !cel "tasks[0].id + panel.nmae"
+---
+kind: Acme.Label
+metadata: { name: stray }
+text: !cel "panel.name"
+---
+# Spare references its fence only where this places nothing in it.
+kind: Acme.Page
+metadata: { name: spared }
+content: !if
+  if: !cel "variables.flag"
+  then: { kind: Acme.Label, text: plain }
+  else: { kind: Decided.Spare, child: { kind: Acme.Label, text: !cel "tasks[0].id" } }
+---
+# One value handed to two places, through a kind only one option gives it.
+kind: Acme.Page
+metadata: { name: doubled }
+content: { kind: Acme.Panel, child: { kind: Decided.Doubled, child: { kind: Acme.Label, text: !cel "panel.name" } } }
+---
+# Two tables naming one row's root, one of them of other rows.
+kind: Acme.Label
+metadata: { name: shared }
+text: !cel "row.id"
+---
+kind: Acme.Table
+metadata: { name: tasked }
+data: !cel "tasks"
+columns: [{ child: !ref shared }]
+---
+kind: Acme.Table
+metadata: { name: numbered }
+data: !cel "tasks.map(task, {'id': 1})"
+columns: [{ child: !ref shared }]
+---
+kind: Acme.Page
+metadata: { name: tables }
+content: { kind: Acme.Stack, children: [!ref tasked, !ref numbered] }

@@ -21,7 +21,7 @@ metadata: { name: rulesPage }
 path: /rules
 title: Rules
 children:
-  - { type: composite, ref: !ref rulesAdmin }
+  - !ref rulesAdmin
 ```
 
 From top to bottom:

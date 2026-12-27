@@ -17,12 +17,12 @@ targets: [!ref check]
 kind: Ui.View
 metadata: { name: queried }
 content:
-  type: query
+  kind: Ui.QueryView
   query: { kind: Ui.Query, model: { kind: Telo.JsonSchema, schema: { type: object, properties: { items: { type: array, items: { type: object, properties: { a: { type: integer }, b: { type: integer } } } } } } }, url: { path: /api/items } }
   content:
-    - type: list
+    - kind: Ui.List
       rows: !cel "data.items"
-      columns: [{ value: !cel "row.a + row.b" }]
+      columns: [{ content: { kind: Ui.Value, value: !cel "row.a + row.b" } }]
 ---
 kind: Ui.Form
 metadata: { name: answered }
@@ -36,23 +36,23 @@ onSubmit:
   inputs: {}
   label: Run
   result:
-    type: list
+    kind: Ui.List
     rows: !cel "result.items"
-    columns: [{ value: !cel "row.a * 2" }]
+    columns: [{ content: { kind: Ui.Value, value: !cel "row.a * 2" } }]
 ---
 kind: Ui.PageLayout
 metadata: { name: layout }
 footer:
-  - type: list
+  - kind: Ui.List
     rows: !cel "[1, 2]"
-    columns: [{ value: !cel "row + 1" }]
+    columns: [{ content: { kind: Ui.Value, value: !cel "row + 1" } }]
 ---
 kind: Slot.Holder
 metadata: { name: held }
 node:
-  type: list
+  kind: Ui.List
   rows: !cel "[1, 2]"
-  columns: [{ value: !cel "row + 1" }]
+  columns: [{ content: { kind: Ui.Value, value: !cel "row + 1" } }]
 ---
 kind: Telo.Sequence
 metadata: { name: check }
@@ -68,5 +68,5 @@ steps:
         queried: !cel "steps.queried.result.node.content[0].columns"
         answered: !cel "steps.answered.result.node.onSubmit.result.columns"
       expected:
-        queried: [{ header: { text: "", context: null, lang: und, computed: false }, value: { expression: "row.a + row.b" }, labels: [] }]
-        answered: [{ header: { text: "", context: null, lang: und, computed: false }, value: { expression: "row.a * 2" }, labels: [] }]
+        queried: [{ header: { text: "", context: null, lang: und, computed: false }, content: { type: value, fill: false, value: { expression: "row.a + row.b" }, labels: [] } }]
+        answered: [{ header: { text: "", context: null, lang: und, computed: false }, content: { type: value, fill: false, value: { expression: "row.a * 2" }, labels: [] } }]

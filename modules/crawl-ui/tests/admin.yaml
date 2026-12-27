@@ -67,7 +67,7 @@ metadata: { name: newSitePage }
 path: /new-site
 title: New site
 children:
-  - { type: composite, ref: !ref create }
+  - !ref create
 ---
 kind: Telo.Sequence
 metadata: { name: main }

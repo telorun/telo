@@ -1,0 +1,76 @@
+# Each kind hands on its target's answer with no `result:`, and that answer
+# cannot be the one its contract promises: a required member never declared, a
+# member always present that the contract does not allow, and one of another
+# type only where `variables.verbose` is true.
+kind: Telo.Application
+metadata: { name: TemplateAnswer, version: 1.0.0 }
+variables: { verbose: { type: boolean, env: VERBOSE, default: false } }
+---
+kind: Telo.Abstract
+metadata: { name: Greeting }
+extends: Telo.Operation
+outputType:
+  type: object
+  additionalProperties: false
+  required: [text]
+  properties: { text: { type: string } }
+---
+kind: Telo.Abstract
+metadata: { name: Label }
+extends: Telo.Provider
+outputType:
+  type: object
+  additionalProperties: false
+  required: [text]
+  properties: { text: { type: string } }
+---
+kind: Telo.Definition
+metadata: { name: Unnamed }
+extends: Self.Greeting
+schema: { type: object }
+resources:
+  - kind: Telo.Value
+    metadata: { name: source }
+    outputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, properties: { words: { type: string } } }
+    value: { words: hello }
+invoke: !ref source
+---
+kind: Telo.Definition
+metadata: { name: Crowded }
+extends: Self.Label
+schema: { type: object }
+resources:
+  - kind: Telo.Value
+    metadata: { name: source }
+    outputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        required: [text, color]
+        properties: { text: { type: string }, color: { type: string } }
+    value: { text: hello, color: red }
+provide: !ref source
+---
+kind: Telo.Definition
+metadata: { name: Counted }
+extends: Self.Greeting
+schema: { type: object }
+resources:
+  - !if
+    metadata: { name: source }
+    if: !cel "variables.verbose"
+    then:
+      kind: Telo.Value
+      outputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [text], properties: { text: { type: integer } } }
+      value: { text: 1 }
+    else:
+      kind: Telo.Value
+      outputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, required: [text], properties: { text: { type: string } } }
+      value: { text: hello }
+invoke: !ref source

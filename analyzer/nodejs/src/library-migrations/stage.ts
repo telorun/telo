@@ -11,7 +11,8 @@
  * of the module declaring the document. A named shape is a candidate where a
  * current schema types a position by it; inside a value of a library's own type,
  * a position no schema types is a legacy position, where a map whose `kind:`
- * names the library's own type is a declaration of it.
+ * names the library's own type is a declaration of it, including the members of a
+ * value with no `kind:` standing at a reference slot.
  *
  * Each candidate is brought to a fixpoint bottom-up (`Chained migrations`), its
  * converged result validated against its type's current schema, and the result
@@ -37,7 +38,7 @@ import { reachedModuleSources } from "../module-origin.js";
 import { templateBodyEntries } from "../template-body.js";
 import { refSentinelTarget } from "../ref-sentinel-target.js";
 import { schemaReferenceParts } from "../schema-reference.js";
-import { kindRole } from "../extends-resolution.js";
+import { kindRole, MAPPING_ROOT } from "../extends-resolution.js";
 import { resolveModuleReferences, type ResolvedModuleReference } from "./reference-resolution.js";
 import { foldTypeExtends } from "../validate-cel-context.js";
 import { renderValuePath, schemaReachGate, walkValueSchema, type ValuePath } from "../value-schema-walk.js";
@@ -55,6 +56,7 @@ import {
 } from "./declaration.js";
 import {
   encodeMigratedNode,
+  MigrationProvenance,
   migrationTextDigest,
   migrationTreeIndex,
   applyLibraryMigrationRecord,
@@ -111,6 +113,17 @@ export interface LibraryMigrationOutcome {
   readonly failed: readonly MigrationTreePointer[];
   /** Every hand-over that held, as the group write-back writes whole or not at all. */
   readonly handOvers: readonly LibraryHandOver[];
+  /** Every node a rule replaced by one of its members: what stands at `at` in
+   *  the migrated tree was written at `from` in the author's. */
+  readonly relocated: readonly MigrationRelocation[];
+}
+
+/** A node replaced by one of its members. */
+export interface MigrationRelocation {
+  readonly file: string;
+  readonly document: number;
+  readonly at: ValuePath;
+  readonly from: ValuePath;
 }
 
 /** A referent whose hand-over fired, with every node that takes over what it drops. */
@@ -200,16 +213,19 @@ function valueAt(value: unknown, path: ValuePath): unknown {
 }
 
 /** `value` with `replacement` at `path`; containers on the path new. */
-function replacedAt(value: unknown, path: ValuePath, replacement: unknown): unknown {
+function replacedAt(value: unknown, path: ValuePath, replacement: unknown, derived: MigrationProvenance): unknown {
   if (path.length === 0) return replacement;
   const [head, ...rest] = path as [string | number, ...(string | number)[]];
   if (Array.isArray(value)) {
     const copy = [...value];
-    copy[head as number] = replacedAt(copy[head as number], rest, replacement);
+    derived.derive(copy, value);
+    copy[head as number] = replacedAt(copy[head as number], rest, replacement, derived);
     return copy;
   }
   const map = value as Record<string, unknown>;
-  return { ...map, [head]: replacedAt(map[head], rest, replacement) };
+  const copy = { ...map, [head]: replacedAt(map[head], rest, replacement, derived) };
+  derived.derive(copy, map);
+  return copy;
 }
 
 /** The branch bodies an expansion construct stands for at its position. */
@@ -250,6 +266,8 @@ interface Candidate extends TypeTarget {
   readonly path: ValuePath;
   /** A declaration of a kind, rather than a value of a named shape. */
   readonly declaration: boolean;
+  /** A value of a named shape that a declaration of a migrating kind may stand at. */
+  readonly alsoDeclaration?: boolean;
 }
 
 /** Why a node could not be migrated. */
@@ -534,9 +552,16 @@ class ModuleStage {
     return [...found.values()];
   }
 
+  /** Candidates are keyed by place. A shape's and a declaration's at one place stay one candidate:
+   *  the shape's, which then runs the rules of the declaration standing there too. */
   private add(found: Map<string, Candidate>, candidate: Candidate): void {
     const key = pathKey(candidate.path);
-    if (!found.has(key)) found.set(key, candidate);
+    const existing = found.get(key);
+    if (!existing) found.set(key, candidate);
+    else if (existing.declaration !== candidate.declaration) {
+      const shape = existing.declaration ? candidate : existing;
+      found.set(key, { ...shape, alsoDeclaration: true });
+    }
   }
 
   private declaration(value: unknown, path: ValuePath, found: Map<string, Candidate>, owned: { path: ValuePath; library: MigratingLibrary }[] = []): void {
@@ -631,6 +656,15 @@ class ModuleStage {
       if (seen.has(key)) continue;
       seen.add(key);
       this.declaration(entry.value, entry.path, found, own);
+      // A node with no `kind:` at a reference slot is no declaration, so none of its members is typed:
+      // each is a legacy position of the library whose value it stands in.
+      const owner = own.filter((o) => startsWithPath(entry.path, o.path)).sort((x, y) => y.path.length - x.path.length)[0];
+      if (!owner) continue;
+      for (const standing of standingValues(entry.value, entry.path)) {
+        const node = standing.value;
+        if (!isMigrationMap(node) || typeof node.kind === "string") continue;
+        for (const [member, child] of Object.entries(node)) this.legacy(child, [...standing.path, member], owner.library, found);
+      }
     }
   }
 
@@ -745,6 +779,7 @@ class ModulePass {
   readonly attemptedReads = new Set<string>();
   readonly keptReads: BeforeRead[] = [];
   readonly failureCause = new Map<string, string>();
+  readonly relocations: MigrationRelocation[] = [];
   private readonly steps = new WeakMap<object, RewriteStep>();
   private readonly documents = new Map<string, DocumentState>();
   private readonly stack: string[] = [];
@@ -756,6 +791,7 @@ class ModulePass {
     private readonly mod: LoadedModule,
     private readonly libraries: ReadonlyMap<string, MigratingLibrary>,
     private readonly blocked: BlockedHandOvers,
+    readonly derived: MigrationProvenance,
   ) {}
 
   run(): void {
@@ -800,7 +836,7 @@ class ModulePass {
         for (const read of outcome.reads) this.keptReads.push(read);
         for (const attempt of outcome.attempts) this.committed.set(attempt.key, attempt);
         if (outcome.value !== at) {
-          working = replacedAt(working, candidate.path, outcome.value);
+          working = replacedAt(working, candidate.path, outcome.value, this.derived);
           changed.push(candidate.path);
         }
       } catch (error) {
@@ -955,8 +991,20 @@ class ModulePass {
     path: ValuePath,
     value: unknown,
     initial: TypeTarget,
-    declaration: boolean,
+    declared: boolean,
   ): NodeOutcome {
+    let declaration = declared;
+    // The shape's rules converge first; then the declaration standing there is read by its kind's.
+    const alsoDeclaration = (initial as Candidate).alsoDeclaration === true;
+    let declarationHere = alsoDeclaration;
+    // Set once a rule replaced the node by a member that is no declaration of a
+    // migrating library: no rule of the node's old type reads it any more.
+    let replaced = false;
+    // Where the content standing at this node was written, within the node as found.
+    let relocatedFrom: string[] | undefined;
+    let shapeBranches = false;
+    let shapeJudged: { target: TypeTarget; declaration: boolean } | undefined;
+    let checkConverged = false;
     const firedRules = new Set<MigrationRule>();
     const firedHere: LibraryMigration[] = [];
     const fired: { library: MigratingLibrary; migration: LibraryMigration }[] = [];
@@ -967,7 +1015,7 @@ class ModulePass {
     let target = initial;
     let last: { migration: LibraryMigration; rule: MigrationRule } | undefined;
     const rulesFor = (t: TypeTarget) =>
-      this.stage.ruleTargets(t).flatMap((migration) =>
+      replaced ? [] : this.stage.ruleTargets(t).flatMap((migration) =>
         migration.rules.filter((rule) => rule.rewrite === t.type).map((rule) => ({ migration, rule })),
       );
     const withheld = (migration: LibraryMigration, rule: MigrationRule, t: TypeTarget) =>
@@ -982,7 +1030,22 @@ class ModulePass {
           break;
         }
       }
-      if (!next) break;
+      if (!next) {
+        // A shape's rules are followed by those of the declaration standing there, written or given its kind by a rule.
+        if ((declarationHere || !declaration) && !replaced && isMigrationMap(current) && typeof current.kind === "string") {
+          declarationHere = false;
+          const identity = this.stage.kindIdentity(current.kind);
+          const owner = identity ? this.libraries.get(identity.module) : undefined;
+          if (identity && owner) {
+            // What the shape's rules made is judged against the shape; the kind's schema judges it in analysis.
+            if (!declaration && !alsoDeclaration) shapeJudged = { target, declaration };
+            target = { library: owner, type: identity.name };
+            declaration = true;
+            continue;
+          }
+        }
+        break;
+      }
       const input = current;
       const library = target.library;
       const applied = applyMigrationRule(
@@ -990,6 +1053,7 @@ class ModulePass {
         next.rule,
         (written) => this.stage.spellKind(library, written, file.source),
         next.bindings,
+        this.derived,
       );
       if ("failure" in applied) throw new NodeFailure(library, next.migration.code, applied.failure);
       firedRules.add(next.rule);
@@ -1014,6 +1078,57 @@ class ModulePass {
       }
       last = next;
       current = applied.value;
+      // A member moved to another place is read there where it was written.
+      for (const move of applied.moves ?? []) {
+        this.relocations.push({
+          file: file.source,
+          document,
+          at: [...path, ...move.to.map((segment) => (/^(0|[1-9][0-9]*)$/.test(segment) ? Number(segment) : segment))],
+          from: [...path, ...move.from],
+        });
+      }
+      if (applied.wholeNodeFrom) {
+        relocatedFrom = [...(relocatedFrom ?? []), ...applied.wholeNodeFrom];
+        checkConverged = false;
+        const root = this.stage.declarationCandidates(current, []).find((c) => c.path.length === 0);
+        if (root) {
+          replaced = false;
+          target = { library: root.library, type: root.type };
+          declaration = true;
+        } else if (!declaration) {
+          // What stands there now is read by the shape's rules again, a level of its own: a wrapper in a wrapper unwraps fully.
+          // Each move leaves a member of the node it replaces, so this ends.
+          replaced = false;
+          firedRules.clear();
+          shapeBranches = isExpansionSentinel(current);
+        } else replaced = true;
+        // The moved value was migrated where it was written; what stands in it is walked in turn.
+        for (const candidate of this.stage.declarationCandidates(current, []).filter((c) => c.path.length > 0).sort((a, b) => b.path.length - a.path.length)) {
+          const at = valueAt(current, candidate.path);
+          if (at === undefined || (at !== null && typeof at === "object" && this.settled.has(at))) continue;
+          const outcome = this.fixpoint(file, document, [...path, ...candidate.path], at, candidate, candidate.declaration);
+          for (const f of outcome.fired) if (!fired.some((g) => g.migration === f.migration)) fired.push(f);
+          reads.push(...outcome.reads);
+          attempts.push(...outcome.attempts);
+          if (outcome.value !== at) current = replacedAt(current, candidate.path, outcome.value, this.derived);
+        }
+        if (shapeBranches) {
+          // A choice now stands where the node did: each of its branches is read by the shape's rules as a node of its own.
+          const branches = standingValues(current, []).filter((b) => b.path.length > 0).sort((a, b) => b.path.length - a.path.length);
+          for (const branch of branches) {
+            const at = valueAt(current, branch.path);
+            if (!isMigrationMap(at) || this.settled.has(at)) continue;
+            const outcome = this.fixpoint(file, document, [...path, ...branch.path], at, { library: target.library, type: target.type }, false);
+            for (const f of outcome.fired) if (!fired.some((g) => g.migration === f.migration)) fired.push(f);
+            reads.push(...outcome.reads);
+            attempts.push(...outcome.attempts);
+            if (outcome.value !== at) current = replacedAt(current, branch.path, outcome.value, this.derived);
+          }
+          shapeBranches = false;
+        }
+        continue;
+      }
+      checkConverged = true;
       if (declaration && isMigrationMap(current) && typeof current.kind === "string") {
         const identity = this.stage.kindIdentity(current.kind);
         const owner = identity ? this.libraries.get(identity.module) : undefined;
@@ -1034,7 +1149,7 @@ class ModulePass {
         for (const f of outcome.fired) if (!fired.some((g) => g.migration === f.migration)) fired.push(f);
         reads.push(...outcome.reads);
         attempts.push(...outcome.attempts);
-        if (outcome.value !== at) current = replacedAt(current, candidate.path, outcome.value);
+        if (outcome.value !== at) current = replacedAt(current, candidate.path, outcome.value, this.derived);
       }
       this.remember(current, input, next);
     }
@@ -1058,11 +1173,12 @@ class ModulePass {
       }
       throw new NodeFailure(target.library, migration.code, cause);
     }
-    if (fired.length > 0) {
-      const problem = validateConverged(this.stage, current, target, declaration);
+    if (fired.length > 0 && checkConverged) {
+      const problem = validateConverged(this.stage, current, shapeJudged?.target ?? target, shapeJudged?.declaration ?? declaration);
       if (problem) throw new NodeFailure(target.library, fired[fired.length - 1]!.migration.code, problem);
     }
     if (current !== null && typeof current === "object") this.settled.add(current);
+    if (relocatedFrom) this.relocations.push({ file: file.source, document, at: path, from: [...path, ...relocatedFrom] });
     return { value: current, fired, reads, attempts };
   }
 
@@ -1262,6 +1378,7 @@ function retypeKindOnlyDeclarations(
   libraries: ReadonlyMap<string, MigratingLibrary>,
   findings: LibraryMigrationFinding[],
   failed: MigrationTreePointer[],
+  derived: MigrationProvenance,
 ): { file: LoadedFile; document: number; paths: ValuePath[]; working: unknown } | undefined {
   const file = mod.owner;
   const document = file.manifests.findIndex((m) => m?.kind === "Telo.Library");
@@ -1305,7 +1422,9 @@ function retypeKindOnlyDeclarations(
       for (const migration of [...new Set(replacement.by.map((b) => b.migration))]) {
         report({ code: migration.code, severity: migration.severity, message: migration.reason });
       }
-      working = replacedAt(working, path, { ...entry, kind: (spelled as { kind: string }).kind });
+      const retyped = { ...entry, kind: (spelled as { kind: string }).kind };
+      derived.derive(retyped, entry);
+      working = replacedAt(working, path, retyped, derived);
       paths.push(path);
     }
   }
@@ -1323,12 +1442,14 @@ function migrateModule(
   rewritten: MigrationTreePointer[],
   failed: MigrationTreePointer[],
   handOvers: LibraryHandOver[],
+  relocated: MigrationRelocation[],
 ): ModuleMigrationRecord | undefined {
   const stage = new ModuleStage(graph, mod, libraries, defs);
   const blocked = new Map<string, string>();
+  const derived: MigrationProvenance = new MigrationProvenance();
   let pass: ModulePass;
   for (;;) {
-    pass = new ModulePass(stage, mod, libraries, blocked);
+    pass = new ModulePass(stage, mod, libraries, blocked, derived);
     pass.run();
     const failing = judgeHandOvers(stage, pass, mod);
     if (failing.size === 0) break;
@@ -1337,9 +1458,10 @@ function migrateModule(
   const firstFinding = findings.length;
   findings.push(...pass.findings);
   failed.push(...pass.failed);
+  relocated.push(...pass.relocations);
   handOvers.push(...heldHandOvers(stage, pass, mod));
   const changed = [...pass.changed];
-  const retyped = retypeKindOnlyDeclarations(stage, mod, libraries, findings, failed);
+  const retyped = retypeKindOnlyDeclarations(stage, mod, libraries, findings, failed, derived);
   if (retyped) changed.push(retyped);
 
   const index = migrationTreeIndex(filesOf(mod).map((file) => [file.source, file.manifests]));
@@ -1349,7 +1471,7 @@ function migrateModule(
     const outermost = paths.filter((path) => !paths.some((other) => other !== path && other.length < path.length && startsWithPath(path, other)));
     for (const path of outermost) {
       const anchor = { file: file.source, document, path };
-      entries.push({ anchor, node: encodeMigratedNode(valueAt(working, path), index, read) });
+      entries.push({ anchor, node: encodeMigratedNode(valueAt(working, path), index, read, derived) });
       rewritten.push(anchor);
       read.add(file.source);
     }
@@ -1406,6 +1528,12 @@ function documentCandidates(stage: ModuleStage, doc: ResourceManifest): Candidat
     const targets = (doc as Record<string, unknown>).targets;
     if (Array.isArray(targets)) {
       targets.forEach((item, i) => out.push(...stage.declarationCandidates(item, ["targets", i])));
+    }
+    // What a mapping holds, read as the parent kind's configuration it builds.
+    const { base, extends: parent } = doc as unknown as { base?: unknown; extends?: unknown };
+    if (isMigrationMap(base) && typeof parent === "string") {
+      const configuration = stage.declarationCandidates({ ...base, kind: parent }, [MAPPING_ROOT]);
+      out.push(...configuration.filter((candidate) => candidate.path.length > 1));
     }
     return out;
   }
@@ -1482,14 +1610,15 @@ export function runLibraryMigrationStage(
   const rewritten: MigrationTreePointer[] = [];
   const failed: MigrationTreePointer[] = [];
   const handOvers: LibraryHandOver[] = [];
+  const relocated: MigrationRelocation[] = [];
   for (const mod of postOrder(graph)) {
     if (!pending.originals.has(mod.owner.source)) continue;
-    const record = migrateModule(graph, mod, pending.libraries, defs, findings, rewritten, failed, handOvers);
+    const record = migrateModule(graph, mod, pending.libraries, defs, findings, rewritten, failed, handOvers, relocated);
     if (!record) continue;
     records.set(mod.owner.source, record);
     const documents = new Map(filesOf(mod).map((file) => [file.source, file.manifests as unknown[]]));
     applyLibraryMigrationRecord(record, (file) => documents.get(file));
   }
   findings.sort((a, b) => SEVERITY_ORDER(a.at.file, b.at.file) || a.at.document - b.at.document);
-  return { records, findings, originals: pending.originals, rewritten, failed, handOvers };
+  return { records, findings, originals: pending.originals, rewritten, failed, handOvers, relocated };
 }

@@ -1,0 +1,55 @@
+# A screen binds `data` in its body; a stack and a value read what their place binds.
+kind: Telo.Library
+metadata: { name: Acme }
+exports: { kinds: [Element, Screen, Stack, Value] }
+---
+kind: Telo.Abstract
+metadata: { name: Element }
+extends: Telo.Component
+---
+kind: Telo.Definition
+metadata: { name: Value }
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties:
+    value:
+      x-telo-eval: runtime
+      x-telo-context:
+        type: object
+        additionalProperties:
+          x-telo-context-from-referrer: "*"
+          x-telo-context-withheld: a value reads only the roots bound where it is placed.
+---
+kind: Telo.Definition
+metadata: { name: Stack }
+extends: Self.Element
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties:
+    content: { $ref: "#/$defs/Node" }
+    children: { type: array, items: { $ref: "#/$defs/Node" } }
+  $defs:
+    Node:
+      x-telo-ref: { kind: Self.Element, use: call }
+      x-telo-context:
+        type: object
+        additionalProperties:
+          x-telo-context-from-referrer: "*"
+          x-telo-context-withheld: a stack reads only the roots bound where it is placed.
+---
+kind: Telo.Definition
+metadata: { name: Screen }
+extends: Telo.Component
+controllers: [pkg:telo/local/js?path=./x.mjs#X]
+schema:
+  type: object
+  properties:
+    body:
+      x-telo-ref: { kind: Self.Element, use: call }
+      x-telo-context:
+        type: object
+        properties:
+          data: { x-telo-context-eval: runtime, type: object, properties: { name: { type: string } }, additionalProperties: false }

@@ -77,7 +77,14 @@ import {
   pathChainOfSource,
   plainChainOf,
 } from "@telorun/templating";
+import { droppedInputReason, droppedInputsOf, omittedInputReason, takesInput, withheldPerCall, type DroppedInput, type InputContractScope } from "./dropped-inputs.js";
+import { entryCallOf, reachesCall, rootContextSays } from "./entry-call.js";
+import { ROOT_CONTEXT_ANNOTATION } from "./root-context-inheritance.js";
 import { bindingExistsAt, bindingsAbsentAt, CONTEXT_EVAL, unmarkedBindingsAbsentAtCompile } from "./context-eval.js";
+import { inheritsRoot, undeclaredRootsAt, undeclaredRootWithheld } from "./context-undeclared-roots.js";
+import { DeclarationLabels } from "./declaration-label.js";
+import { isGeneratedDeclaration } from "./generated-name.js";
+import { isTypeLevelName } from "./identifier-name.js";
 import { CLOCK_ROOT, clockInScope, clockRootSchema, createdPerScopeRun } from "./clock-root.js";
 import { pathTemplateParams, readFromPathTemplate, valueFromHolder } from "./context-from-path-template.js";
 import { fromReferrerOwnKeywords, readFromReferrer } from "./context-from-referrer.js";
@@ -90,7 +97,7 @@ import {
   type DataToken,
 } from "./context-nullable-when.js";
 import { entryPointOf, takesCallInputs } from "./role-roster.js";
-import { type ContractDirection } from "./extends-resolution.js";
+import { MAPPING_ROOT, mappingPlaceOf, type ContractDirection } from "./extends-resolution.js";
 import {
   analyzerContractScope,
   PERMISSIVE_CONTRACT,
@@ -115,7 +122,10 @@ import { declaredDocument } from "./referenced-shape.js";
 import { gatherPropertySchemas, resolveLocalRef, walkStepArray } from "./schema-walk.js";
 import { readStepSlot, type StepSlot } from "./step-slot.js";
 import { withCanonicalBodySchemaIds, withCanonicalRefSentinels } from "./resolve-schema-type-refs.js";
-import { withheldReason } from "./context-withheld.js";
+import { CONTEXT_WITHHELD, WITHHELD_BY, withheldBy, withheldReason } from "./context-withheld.js";
+import { isEntryOwned } from "./entry-ownership.js";
+import { placesThroughBody, type BodyAs } from "./placed-through-body.js";
+import { parseKeys, pathText } from "./template-expansion.js";
 import { valueDerivedContract } from "./value-derived-contract.js";
 import {
   computedProducers,
@@ -131,7 +141,8 @@ import {
   type StepFact,
   type StepResultAlternative,
 } from "./step-result-inference.js";
-import { bodyForPath, bodyReferrersOf, pathBelowBody, scopeBelowBody, templateBodies, withTemplateSelf } from "./template-body.js";
+import { bodyForPath, bodyReferrersOf, pathBelowBody, scopeBelowBody, templateBodies, withTemplateSelf, type TemplateBody } from "./template-body.js";
+import { dispatchedEntries } from "./template-dispatches.js";
 import { selfViewOf } from "./template-self-view.js";
 import { withCaughtData } from "./caught-member.js";
 import { readingFor } from "./read-ledger.js";
@@ -150,7 +161,7 @@ import {
   resolveContextAnnotations,
   type MatchedContext,
 } from "./validate-cel-context.js";
-import { printedKindOf } from "./kind-spelling.js";
+import { printedKindOf, printKindFor } from "./kind-spelling.js";
 
 /** A rule's condition, or a hole of its `!interpolate` message: CEL over the rule's bindings. */
 const RULE_EXPRESSION_PATH = /x-telo-(resource|referrer)-rules\[\d+\]\.(condition|message)$/;
@@ -639,6 +650,9 @@ export interface CelScope {
   /** Bindings named at the site that hold no value there, beside the ones its
    *  regions withhold: what the withheld-read check refuses every read of. */
   withheldBindings?: ReadonlySet<string>;
+  /** The roots read from the placements of the resource (`"*"`), each with the
+   *  kinds binding it, as the file spells them; absent where there is none. */
+  inheritedRoots?: ReadonlyMap<string, readonly string[]>;
   /** The environment the site's expression is delegated to, by name; absent at
    *  a site the kernel evaluates. */
   delegatedTo?: string;
@@ -712,6 +726,9 @@ export interface CelScopeInputs {
    *  it — undefined for one no configuration varies. Absent, every shape is
    *  the same wherever the resolver reads it. */
   varyingShapeAnswer?: (id: string) => Record<string, any> | undefined;
+  /** The body a declaration another body writes runs, as this resolver's key
+   *  decides it. Absent, every such body is read as written. */
+  bodyAs?: BodyAs;
 }
 
 /**
@@ -719,15 +736,52 @@ export interface CelScopeInputs {
  * referrer`) are typed at a site: each such binding's type, and the referrers
  * that give it. A site whose referrers all agree has one.
  */
-export interface ReferrerVariant {
-  /** Each node its referrers type, keyed by its location in the context — the
-   *  binding, then each member beneath it, joined by {@link LOCATION_SEPARATOR}. */
-  readonly bindings: Readonly<Record<string, Record<string, any>>>;
+export interface ReferrerVariant extends SiteTyping {
   /** Who gives this typing: `label` the resource whose scope declares it (the
    *  outermost of a chain), `manifest` / `path` the slot referencing the
    *  resource directly, `via` the referrers typing that slot's scope in turn —
    *  the next link out of the chain, absent where the scope typed it itself. */
   readonly referrers: ReadonlyArray<ReferrerLink>;
+  /** What the same referrers give each site of the resource this one is typed
+   *  through — the collection a `row` is an element of, a step whose result it
+   *  reads — by {@link siteKey}, where such a site inherits a root. */
+  readonly through?: ReadonlyMap<string, SiteTyping>;
+  /** The roots read through `"*"` whose chain of placements ends at a resource
+   *  nothing references. */
+  readonly unplaced?: ReadonlySet<string>;
+  /** The chain of what types it ended at a resource nothing references: the
+   *  resource is part of nothing that is drawn. */
+  readonly drawnNowhere?: true;
+  /** Set where only the body of the kind holding the resource, or a field of
+   *  it, gives this typing: what that body hands on, read where it places it. */
+  readonly handedOn?: true;
+}
+
+/** What the placements of a resource make of one site's context. */
+export interface SiteTyping {
+  /** Each node its referrers type, keyed by its location in the context — the
+   *  binding, then each member beneath it, joined by {@link LOCATION_SEPARATOR}. */
+  readonly bindings: Readonly<Record<string, Record<string, any>>>;
+  /** Who gives each root read through `"*"` its reading in `bindings`: the
+   *  resource whose region binds it, or the one no root travels past. */
+  readonly inherited?: Readonly<Record<string, readonly RootSource[]>>;
+  /** The same for each node typed by name, and for a node beneath one whose
+   *  reading came from further out, by location. */
+  readonly named?: Readonly<Record<string, readonly RootSource[]>>;
+  /** The roots read at the site that nothing binds and no placement was asked
+   *  for, or none references the resource, each as it is withheld. */
+  readonly unbound?: Readonly<Record<string, Record<string, any>>>;
+  /** The site's own resource, for each node its kind is called without, by
+   *  location: nothing referencing it gives that reading. */
+  readonly dropped?: Readonly<Record<string, readonly RootSource[]>>;
+}
+
+/** A resource giving an inherited root its reading, as a message names it. */
+export interface RootSource {
+  readonly label: string;
+  readonly kind: string;
+  /** The entry's own modules wrote a slot on the way from the resource to it. */
+  readonly application?: true;
 }
 
 /** One slot referencing a resource, and the referrers its own typing came from. */
@@ -744,25 +798,183 @@ type ReferrerSubject =
   | { readonly manifest: ResourceManifest }
   | { readonly entry: ResourceManifest; readonly definition: ResourceManifest };
 
-/** Joins the steps of a context node's location in {@link ReferrerVariant.bindings}. */
-export const LOCATION_SEPARATOR = "\u0000";
-
-/** What the referrers of one resource give one node: its type, or nothing
- *  where their scope lacks the node's path. */
-interface ReferrerTyping {
-  readonly schema?: Record<string, any>;
-  readonly referrers: ReferrerVariant["referrers"];
+/** One slot referencing a resource: the resource holding it, a resolver entered
+ *  on that resource, and the site the slot is. */
+interface ReferrerSite {
+  readonly referrer: ResourceManifest;
+  readonly slot: string;
+  readonly sub: CelScopeResolver;
+  readonly siteAt: (mode: CelEvalMode | undefined, reads: SiteReads | undefined) => CelSiteRef;
+  /** Where the kind holding the slot places what it is given: read for what the
+   *  calls on the way withhold alone. */
+  readonly through?: true;
 }
 
-/** What the resolvers of one analysis share: the types each resource's
- *  referrers give a node, and which are being computed. */
+/** Whether a place giving `demand` the reading `schema` leaves its root out,
+ *  whatever stands further out: a binding read by name keeps its own keywords
+ *  where a place on the way only lacks it. */
+const leavesOut = (demand: Pick<Demand, "inherited" | "from">, schema: Record<string, any> | undefined): boolean => {
+  if (schema === undefined) return demand.inherited && !isTypeLevelName(demand.from[0]!);
+  const by = withheldBy(schema);
+  return withheldReason(schema) !== undefined && by !== "placement" && (by !== "lacking" || demand.inherited);
+};
+
+/** What a place says nothing of. */
+const SAYS_NOTHING: Reading = { schema: {}, sources: [] };
+
+/** What a chain leaves open: its end, where nothing binds or withholds it. */
+const OPEN: Reading = { sources: [], unplaced: true };
+
+/** Joins the steps of a context node's location in {@link SiteTyping.bindings}. */
+export const LOCATION_SEPARATOR = "\u0000";
+
+/** The names an expression reads: its roots, and the steps read through
+ *  `steps` — every one, for a read of it whole. */
+export interface SiteReads {
+  readonly roots: ReadonlySet<string>;
+  readonly steps: ReadonlySet<string> | "all";
+}
+
+/** What the expressions `sources` of one site read. */
+export function siteReadsOf(sources: readonly string[], moduleNames?: ReadonlySet<string>): SiteReads {
+  const roots = new Set<string>();
+  const steps = new Set<string>();
+  let whole = false;
+  for (const source of sources) {
+    const parsed = parseCelSource(source, moduleNames);
+    if (!parsed) continue;
+    for (const root of rootReferences(parsed.root)) roots.add(root);
+    if (!roots.has("steps")) continue;
+    for (const chain of extractAccessChains(parsed.root)) {
+      if (chain[0] !== "steps") continue;
+      if (chain.length < 2 || chain[1] === INDEX_SEGMENT) whole = true;
+      else steps.add(chain[1]!);
+    }
+  }
+  return { roots, steps: whole ? "all" : steps };
+}
+
+const NO_STEPS: ReadonlySet<string> = new Set();
+
+/** One node typed from the slots referencing the resource, at one site. */
+interface TypedNode {
+  /** Its location in the site's context, joined by {@link LOCATION_SEPARATOR}. */
+  readonly location: string;
+  /** The path through the referrer's scope. */
+  readonly from: readonly string[];
+  readonly mode: CelEvalMode | undefined;
+  /** What it is where no referrer types it. */
+  readonly own: Record<string, any>;
+  /** Read through `"*"`: only a root a region binds types it. */
+  readonly inherited: boolean;
+  /** An inherited node some of whose members its placement binds. */
+  readonly partial: boolean;
+  /** Read each time the resource is called: what no call binds is withheld. */
+  readonly perCall: boolean;
+}
+
+/** One site with the nodes its placements type. */
+interface TypedSite {
+  readonly site: CelSiteRef;
+  readonly nodes: readonly TypedNode[];
+  readonly unbound: Readonly<Record<string, Record<string, any>>>;
+  /** The nodes the resource's own contract leaves without a value, by
+   *  location, whatever references it. */
+  readonly dropped: Readonly<Record<string, Record<string, any>>>;
+  /** Each node or root its kind is called without, by the resource itself. */
+  readonly droppedBy: Readonly<Record<string, readonly RootSource[]>>;
+}
+
+/** What one referrer gives one path of its scope. */
+interface Reading {
+  /** Absent where its scope lacks the path. */
+  readonly schema?: Record<string, any>;
+  readonly sources: readonly RootSource[];
+  /** Who gives a member beneath the path its reading, by its location beneath
+   *  it, where another resource does. */
+  readonly beneath?: Readonly<Record<string, readonly RootSource[]>>;
+  /** The chain ended at a resource nothing references. */
+  readonly unplaced?: true;
+}
+
+/** One distinct set of readings, and the referrers that give it. */
+interface Placement {
+  readonly readings: ReadonlyMap<string, Reading>;
+  readonly referrers: ReferrerLink[];
+  /** {@link ReferrerVariant.handedOn}. */
+  readonly handedOn?: true;
+}
+
+/** What a site's typed nodes ask a referrer for. */
+type Demand = Pick<TypedNode, "from" | "mode" | "inherited" | "perCall">;
+
+const demandKey = ({ from, mode, inherited, perCall }: Demand): string =>
+  `${inherited ? "*" : ""}${perCall ? "" : "."}${mode ?? ""}\0${from.join("/")}`;
+
+/** A site of one resource: its eval mode and where it is. */
+const siteKey = (site: Pick<CelSiteRef, "path" | "mode">): string => `${site.mode ?? ""}\0${site.path}`;
+
+/** The typings of several sites of one resource that one placement gives. */
+interface JointTyping {
+  readonly typings: ReadonlyMap<string, SiteTyping>;
+  readonly referrers: readonly ReferrerLink[];
+  /** The nodes, by {@link siteKey} and location, whose chain ended at a resource
+   *  nothing references. */
+  readonly unplaced: ReadonlySet<string>;
+  /** Those whose chain ended so in the body a forward view stands in, before
+   *  the consumer that wrote the site was read. */
+  readonly forwarded: ReadonlySet<string>;
+  /** {@link ReferrerVariant.handedOn}. */
+  readonly handedOn?: true;
+}
+
+/** What the consumer that wrote sites of a forward view gives them, by
+ *  {@link siteKey} and {@link demandKey}, under one placement of it. */
+interface ConsumerPlacement {
+  readonly readings: ReadonlyMap<string, ReadonlyMap<string, Reading>>;
+  readonly referrers: readonly ReferrerLink[];
+  /** {@link ReferrerVariant.handedOn}. */
+  readonly handedOn?: true;
+}
+
+/** Whether `site` is evaluated each time the resource is called. */
+const isPerCall = ({ mode, createdOnce }: Pick<CelSiteRef, "mode" | "createdOnce">): boolean => !createdOnce && (mode === undefined || mode === "runtime");
+
+/** The site the slot at `path` of `source` is at a mode, under `regions`. */
+function slotSite(source: ResourceManifest, path: string, regions: MatchedContext[]): ReferrerSite["siteAt"] {
+  const innermost = regions[regions.length - 1];
+  return (mode, reads) => ({
+    source,
+    path,
+    ...(innermost ? { contextSchema: innermost.schema, matchedScope: innermost.scope } : {}),
+    contexts: regions,
+    ...(mode !== undefined ? { mode } : {}),
+    ...(reads ? { reads } : {}),
+  });
+}
+
+/** What the resolvers of one analysis share: what each resource's referrers
+ *  give the nodes asked of them, and which are being computed. */
 interface ReferrerTypeIndex {
-  readonly types: WeakMap<ResourceManifest, Map<string, ReferrerTyping[]>>;
+  readonly placements: WeakMap<ResourceManifest, Map<string, readonly Placement[]>>;
+  /** Results computed while a chain led back to a resource being typed, kept
+   *  until the outermost computation ends. */
+  readonly partial: Map<string, readonly Placement[]>;
   readonly inProgress: Set<string>;
+  /** How often a chain led back to a resource being typed. */
+  loops: number;
   readonly ids: WeakMap<ResourceManifest, number>;
   /** Each template body entry as a referrer names it: its kind canonical and
    *  its module the defining one's. */
   readonly entries: WeakMap<ResourceManifest, ResourceManifest>;
+  /** What each kind's contract drops ({@link droppedInputsOf}). */
+  readonly dropped: Map<ResourceDefinition, ReadonlyMap<string, DroppedInput>>;
+  /** A resolver entered on each referrer and each body a value is read through. */
+  readonly entered: WeakMap<ResourceManifest, CelScopeResolver>;
+  /** What references each entry of a body, by the entry's name. */
+  readonly bodyReferrers: WeakMap<ResourceManifest, ReturnType<typeof bodyReferrersOf>>;
+  /** The context each kind declares at its schema root. */
+  readonly rootContexts: Map<ResourceDefinition, Record<string, any> | undefined>;
   next: number;
 }
 
@@ -841,6 +1053,12 @@ export interface CelSiteRef {
    *  `runtime` stays. At a `delegated` one nothing the kernel binds is in scope
    *  but `variables`, and the environment's own bindings are. */
   mode?: CelEvalMode;
+  /** The site is evaluated when its resource is created — a template body
+   *  entry's included, whose `mode` is unknown: `"*"` is read at `compile`. */
+  createdOnce?: true;
+  /** What the expression at the site reads, which says which roots `"*"` is
+   *  asked for; absent, every root a placement binds. */
+  reads?: SiteReads;
   /** How the bindings typed from the resource's referrers are typed here —
    *  one of {@link CelScopeResolver.siteVariants}. Absent, the first. */
   variant?: ReferrerVariant;
@@ -865,6 +1083,13 @@ const GLOBALS_TYPED_FROM_MODULE: ReadonlySet<string> = new Set(["ports", "module
  *  inlined for the readers placing the site. */
 const engineContexts = new WeakMap<Record<string, any>, Record<string, any>>();
 
+/** The roots a derived context holds that no region declares and nothing else
+ *  binds at its site. */
+const undeclaredRootsOfContext = new WeakMap<Record<string, any>, ReadonlySet<string>>();
+
+/** The roots a context reads from the placements, each with the kinds binding it. */
+const inheritedRootsOf = new WeakMap<Record<string, any>, ReadonlyMap<string, readonly string[]>>();
+
 /** The one resolver of each analysis's named-shape lookup, and the one reading
  *  every shape in its plain form. */
 const resolvers = new WeakMap<object, import("@telorun/cel").SchemaTypeResolver>();
@@ -880,6 +1105,7 @@ export class CelScopeResolver {
   private readonly siteContexts: SiteContexts;
   /** How a context annotation's subpath crosses reference slots, built on first use. */
   private crossingHost: ValueSchemaHost | undefined;
+  private contractScope: InputContractScope | undefined;
 
   /** Per-resource state, replaced at each `enterResource`. */
   private stepContext: Record<string, any> | undefined;
@@ -902,6 +1128,7 @@ export class CelScopeResolver {
     sites: CelEvalSites;
     /** The entry's kind's author schema, inheritance folded. */
     schema: Record<string, any> | undefined;
+    definition: ResourceDefinition | undefined;
   }> = [];
   /** The current resource's kind's author schema, inheritance folded — what a
    *  `x-telo-context-nullable-when` rule reads defaults from. */
@@ -912,10 +1139,13 @@ export class CelScopeResolver {
   private kindSites: CelEvalSites = celEvalSites(undefined);
   /** Element-from-item targets being typed, so a pointer leading back is untyped. */
   private readonly itemsInProgress = new Set<string>();
-  /** The resource entered last. */
+  /** The resource entered last, and its kind. */
   private current: ResourceManifest | undefined;
+  private currentDefinition: ResourceDefinition | undefined;
   /** Per step context: its computed producers' facts and read groups. */
   private readonly stepFacts = new WeakMap<object, StepFacts>();
+  /** The same, by the placement typing the producers' own sites. */
+  private readonly placedStepFacts = new WeakMap<object, WeakMap<object, StepFacts>>();
   /** The input contract a step body's `inputs` is typed from, when the
    *  resource or its kind declares one. */
   private inputsSchema: Record<string, any> | undefined;
@@ -936,10 +1166,14 @@ export class CelScopeResolver {
     shared?: ReferrerTypeIndex,
   ) {
     this.referrerTypes = shared ?? {
-      types: new WeakMap(),
+      placements: new WeakMap(),
+      partial: new Map(),
       inProgress: new Set(),
+      loops: 0,
       ids: new WeakMap(),
       entries: new WeakMap(),
+      dropped: new Map(),
+      entered: new WeakMap(), bodyReferrers: new WeakMap(), rootContexts: new Map(),
       next: 0,
     };
     this.typedEnvironments = inputs.typedEnvironments ?? new TypedEnvironments();
@@ -964,65 +1198,427 @@ export class CelScopeResolver {
    * binding nothing references keeps the keywords it declares.
    */
   siteVariants(site: CelSiteRef): ReferrerVariant[] {
-    const chain: ReadonlyArray<{ schema: Record<string, any> | undefined }> =
-      site.contexts && site.contexts.length > 0
-        ? site.contexts
-        : site.contextSchema
-          ? [{ schema: site.contextSchema }]
-          : [];
-    const owners = new Map<string, unknown>();
-    for (const region of chain) {
-      const properties = region.schema?.properties;
-      if (!properties || typeof properties !== "object") continue;
-      for (const [name, binding] of Object.entries(properties as Record<string, unknown>)) owners.set(name, binding);
-    }
-    // Every node typed from the referrers: a binding, or a member beneath one.
-    const typedNodes: Array<{ location: string; from: readonly string[]; own: Record<string, any> }> = [];
-    const collect = (node: unknown, location: readonly string[]): void => {
-      if (!node || typeof node !== "object" || Array.isArray(node)) return;
-      const from = readFromReferrer(node);
-      if (from !== undefined) {
-        typedNodes.push({ location: location.join(LOCATION_SEPARATOR), from, own: fromReferrerOwnKeywords(node as Record<string, any>) });
-        return;
+    const own = siteKey(site);
+    return this.jointTypings([site], false).map(({ typings, referrers, unplaced, handedOn }) => {
+      const typing = typings.get(own)!;
+      const through = [...typings].filter(([key]) => key !== own);
+      const ended = Object.keys({ ...typing.inherited, ...typing.unbound }).filter((root) => unplaced.has(`${own}\0${root}`));
+      return {
+        ...typing,
+        referrers,
+        ...(through.length > 0 ? { through: new Map(through) } : {}),
+        ...(ended.length > 0 ? { unplaced: new Set(ended) } : {}),
+        ...([...unplaced].some((each) => each.startsWith(`${own}\0`)) ? { drawnNowhere: true as const } : {}),
+        ...(handedOn ? { handedOn } : {}),
+      };
+    });
+  }
+
+  /**
+   * The typings of `requested` — sites of one resource, and of one body entry
+   * inside a template body — under each placement of it, one per distinct
+   * combination. `nested` says a referrer's own typing is asked for: one whose
+   * every chain leads back to a resource being typed gives nothing.
+   */
+  private jointTypings(requested: readonly CelSiteRef[], nested: boolean): JointTyping[] {
+    const sites = this.typedSitesOf(requested);
+    // Nothing outside its body ever places a body entry, so its chain has no
+    // open end.
+    const inBody = this.bodyAt(requested[0]!) !== undefined;
+    const demands = new Map<string, Demand>();
+    for (const { nodes } of sites.values()) for (const node of nodes) demands.set(demandKey(node), node);
+    /** The typings where `placement` gives the readings, or nothing does —
+     *  `consumer` those it leaves open. */
+    const typedBy = (placement: Placement | undefined, consumer?: ConsumerPlacement): JointTyping => {
+      const unplaced = new Set<string>();
+      const forwarded = new Set<string>();
+      const typings = new Map<string, SiteTyping>();
+      for (const [key, { nodes, unbound, dropped, droppedBy }] of sites) {
+        const bindings: Record<string, Record<string, any>> = { ...dropped };
+        const inherited: Record<string, readonly RootSource[]> = {};
+        const named: Record<string, readonly RootSource[]> = {};
+        const absent = { ...unbound };
+        for (const node of nodes) {
+          const own = placement?.readings.get(demandKey(node));
+          const given = consumer?.readings.get(key)?.get(demandKey(node));
+          const reading = given ?? own;
+          if (given) forwarded.add(`${key}\0${node.location}`);
+          if (!inBody && ((!placement && !given) || reading?.unplaced)) unplaced.add(`${key}\0${node.location}`);
+          if (!node.inherited) {
+            if (!placement && !given) continue;
+            // Where the chain ends with nothing binding or withholding it, it
+            // keeps its own keywords, as where nothing references the resource.
+            const typed = ["placement", "lacking"].includes(withheldBy(reading?.schema) ?? "") ? undefined : reading?.schema;
+            bindings[node.location] = typed ?? node.own;
+            named[node.location] = reading?.sources ?? [];
+            for (const [member, sources] of Object.entries(reading?.beneath ?? {})) {
+              named[`${node.location}${LOCATION_SEPARATOR}${member}`] = sources;
+            }
+            continue;
+          }
+          // A type-level name nothing binds is a module's or a kind's, which
+          // the expression's own verdict words.
+          if (reading?.schema === undefined && isTypeLevelName(node.location)) continue;
+          if (!placement && !given) {
+            absent[node.location] = node.own;
+            continue;
+          }
+          const typed = reading?.schema;
+          bindings[node.location] = typed === undefined ? (reading?.unplaced ? node.own : { ...node.own, [WITHHELD_BY]: "lacking" }) : node.partial ? partialObject(typed, withNull) : typed;
+          inherited[node.location] = reading?.sources ?? [];
+        }
+        typings.set(key, {
+          bindings,
+          ...(Object.keys(inherited).length > 0 ? { inherited } : {}),
+          ...(Object.keys(named).length > 0 ? { named } : {}),
+          ...(Object.keys(absent).length > 0 ? { unbound: absent } : {}),
+          ...(Object.keys(droppedBy).length > 0 ? { dropped: droppedBy } : {}),
+        });
       }
-      const properties = (node as { properties?: unknown }).properties;
-      if (!properties || typeof properties !== "object") return;
-      for (const [key, child] of Object.entries(properties as Record<string, unknown>)) collect(child, [...location, key]);
+      const referrers = consumer && consumer.referrers.length > 0 ? consumer.referrers : (placement?.referrers ?? []);
+      return { typings, referrers, unplaced, forwarded, ...(placement?.handedOn || consumer?.handedOn ? { handedOn: true as const } : {}) };
     };
-    for (const [name, binding] of owners) {
-      if (bindingExistsAt(binding, site.mode)) collect(binding, [name]);
+    if (demands.size === 0) return [typedBy(undefined)];
+    const { placements, looped } = this.placementsOf(this.referentOf(requested[0]!), [...demands.values()]);
+    if (placements.length === 0 && looped && nested) return [];
+    /** Every typing `placement` gives, the sites a consumer wrote reading what
+     *  it leaves open where the consumer places them. */
+    const typingsBy = (placement: Placement | undefined): JointTyping[] => {
+      const consumers = inBody ? [] : this.consumerPlacements(sites, placement);
+      return consumers.length === 0 ? [typedBy(placement)] : consumers.map((consumer) => typedBy(placement, consumer));
+    };
+    const every = placements.length === 0 ? typingsBy(undefined) : placements.flatMap(typingsBy);
+    // Read once per site: a slot asked for its scope answers for what it is given.
+    if (inBody && !nested) every.push(...this.placedThroughBody(requested[0]!, sites, every).map((each) => typedBy(undefined, each)));
+    if (every.length === 1) return every;
+    const distinct = new Map<string, Omit<JointTyping, "typings" | "referrers"> & { typing: JointTyping; referrers: ReferrerLink[]; sources: Map<string, NodeSources> }>();
+    for (const typing of every) {
+      const json = stableJson([...typing.typings].map(([key, each]) => [key, each.bindings, each.unbound ?? null]));
+      const known = distinct.get(json);
+      if (!known) {
+        const sources = new Map([...typing.typings].map(([key, { inherited, named }]) => [key, { inherited, named }] as const));
+        const { unplaced, forwarded, handedOn } = typing;
+        distinct.set(json, { typing, referrers: [...typing.referrers], unplaced, forwarded, sources, ...(handedOn ? { handedOn } : {}) });
+        continue;
+      }
+      known.referrers.push(...typing.referrers);
+      distinct.set(json, {
+        ...known,
+        unplaced: new Set([...known.unplaced].filter((each) => typing.unplaced.has(each))),
+        forwarded: new Set([...known.forwarded].filter((each) => typing.forwarded.has(each))),
+        handedOn: known.handedOn && typing.handedOn,
+      });
+      for (const [key, each] of typing.typings) {
+        const held = known.sources.get(key)!;
+        known.sources.set(key, { inherited: joinedSources(held.inherited, each.inherited), named: joinedSources(held.named, each.named) });
+      }
     }
-    // What each referrer — a slot, and the outermost scope of its chain — gives
-    // every node it types; a referrer whose scope lacks the path gives the
-    // node's own keywords.
-    type Referrer = ReferrerVariant["referrers"][number];
-    const byReferrer = new Map<string, { referrer: Referrer; bindings: Record<string, Record<string, any>> }>();
-    // A site inside a template body belongs to that entry, whose referrers are
-    // the body's slots naming it.
-    const body =
-      typedNodes.length > 0 && this.current === site.source && this.bodyScopes.length > 0
-        ? bodyForPath(this.bodyScopes, site.path)
-        : undefined;
-    const referent: ReferrerSubject = body ? { entry: body.entry, definition: site.source } : { manifest: site.source };
-    for (const { location, from, own } of typedNodes) {
-      for (const typed of this.typesFromReferrers(referent, from, site.mode)) {
-        for (const referrer of typed.referrers) {
-          const key = `${this.referrerId(referrer.manifest)}\0${referrer.path}\0${referrer.label}`;
-          let entry = byReferrer.get(key);
-          if (!entry) byReferrer.set(key, (entry = { referrer, bindings: {} }));
-          entry.bindings[location] = typed.schema ?? own;
+    return [...distinct.values()].map(({ typing, referrers, unplaced, forwarded, handedOn, sources }) => ({
+      referrers,
+      unplaced,
+      forwarded,
+      ...(handedOn ? { handedOn } : {}),
+      typings: new Map(
+        [...typing.typings].map(([key, each]) => {
+          const { inherited, named } = sources.get(key)!;
+          return [key, { ...each, ...(inherited ? { inherited } : {}), ...(named ? { named } : {}) }] as const;
+        }),
+      ),
+    }));
+  }
+
+  /**
+   * What the consumer that wrote sites of a forward view gives each of their
+   * nodes `placement` leaves open — its chain ended in the view's body — read
+   * as at the slots where the consumer wrote them, one per placement of the
+   * consumer; none where nothing is open.
+   */
+  private consumerPlacements(sites: ReadonlyMap<string, TypedSite>, placement: Placement | undefined): ConsumerPlacement[] {
+    const { declarations, definitionOf, defs, shapes } = this.inputs;
+    if (!declarations.forwardedFrom) return [];
+    let consumer: { manifest: ResourceManifest; regions: ReturnType<typeof extractContextsFromSchema>; sub: CelScopeResolver } | undefined;
+    const asked: { key: string; asked: Demand[]; site: CelSiteRef }[] = [];
+    for (const [key, { site, nodes }] of sites) {
+      const open = nodes.filter((node) => !placement || placement.readings.get(demandKey(node))?.unplaced);
+      if (open.length === 0) continue;
+      const slot = declarations.forwardedFrom(site.source, site.path);
+      if (!slot) continue;
+      if (consumer?.manifest !== slot.manifest) {
+        const definition = definitionOf?.(slot.manifest);
+        const authorSchema = defs.effectiveSchemaOf(definition) as Record<string, any> | undefined;
+        if (!authorSchema) continue;
+        const sub = readingFor(slot.manifest, "", () => this.enteredOn(slot.manifest));
+        consumer = { manifest: slot.manifest, regions: extractContextsFromSchema(authorSchema, shapes), sub };
+      }
+      const siteAt = slotSite(slot.manifest, slot.path, contextChainAt(consumer.regions, slot.path));
+      asked.push({ key, asked: open, site: siteAt(site.mode, { roots: new Set(open.map(({ from }) => from[0]!)), steps: NO_STEPS }) });
+    }
+    if (!consumer) return [];
+    const { manifest, sub } = consumer;
+    const source = this.sourceOf(manifest);
+    return sub.jointTypings(asked.map(({ site }) => site), true).map((joint) => ({
+      readings: new Map(
+        asked.map((each) => {
+          const readings = sub.readingsOf(joint, each.site, each.asked, source);
+          return [each.key, this.applicationWrote(manifest, each.site.path) ? new Map([...readings].map(([key, reading]) => [key, placedByApplication(reading)])) : readings];
+        }),
+      ),
+      referrers: joint.referrers,
+    }));
+  }
+
+  /**
+   * What the kind of the body entry `site` belongs to leaves out of the
+   * expression there, read at every place its own body, or one nested in it,
+   * hands that field to: once per place and typing leaving out a node none of
+   * `typed` already refuses. Nothing else a place says travels back.
+   */
+  private placedThroughBody(site: CelSiteRef, sites: ReadonlyMap<string, TypedSite>, typed: readonly JointTyping[]): ConsumerPlacement[] {
+    const body = this.bodyAt(site);
+    if (!body?.definition || site.createdOnce) return [];
+    const key = siteKey(site);
+    const nodes = sites.get(key)!.nodes.filter(
+      ({ location }) => !typed.some(({ typings }) => withheldReason(typings.get(key)!.bindings[location] ?? typings.get(key)!.unbound?.[location]) !== undefined),
+    );
+    if (nodes.length === 0) return [];
+    const out: ConsumerPlacement[] = [];
+    for (const place of this.placesIn(body.definition, this.entryAsReferrer(body.entry, site.source), site.path.slice(body.prefix.length + 1))) {
+      const { site: at, mode } = place;
+      if (mode === null) continue;
+      const asked = nodes.map((node) => ({ node, demand: { from: node.from, inherited: node.inherited, mode, perCall: isPerCall({ mode }) } }));
+      const slot = at.siteAt(mode, { roots: new Set(nodes.map(({ from }) => from[0]!)), steps: NO_STEPS });
+      for (const joint of at.sub.jointTypings([slot], true)) {
+        const given = at.sub.readingsOf(joint, slot, asked.map(({ demand }) => demand), this.sourceOf(at.referrer));
+        const readings = new Map<string, Reading>();
+        for (const { node, demand } of asked) {
+          const { schema, sources } = given.get(demandKey(demand))!;
+          if (schema !== undefined && !leavesOut({ ...demand, inherited: true }, schema)) continue;
+          if (schema === undefined && isTypeLevelName(node.location)) continue;
+          const reason =
+            mode === "compile"
+              ? `'${at.slot}' is evaluated once, when the resource is created, and a root bound where it is placed has no value then.`
+              : (withheldReason(schema) ?? withheldReason(node.own) ?? `nothing at '${at.slot}' binds it.`);
+          readings.set(demandKey(node), { schema: { [CONTEXT_WITHHELD]: reason, [WITHHELD_BY]: withheldBy(schema) ?? "call" }, sources });
+        }
+        if (readings.size === 0) continue;
+        const silent = ({ nodes: each }: TypedSite) => each.map((node) => [demandKey(node), SAYS_NOTHING] as const);
+        out.push({
+          readings: new Map([...sites].map(([each, held]) => [each, new Map([...silent(held), ...(each === key ? readings : [])])])),
+          referrers: linkedTo(at, this.referrerLabel(at.referrer), joint),
+          handedOn: true,
+        });
+      }
+    }
+    return out;
+  }
+
+  /** Every place the body of `definition`, the kind of `entry`, or one nested in
+   *  it, hands the value at `path` of it to, with when it is evaluated there. */
+  private placesIn(definition: ResourceDefinition, entry: ResourceManifest, path: string): { readonly site: ReferrerSite; readonly mode: CelEvalMode | null }[] {
+    const { defs, aliases, scopes } = this.inputs;
+    const scope = { defs, aliases, aliasesByModule: scopes.aliasesByModule as Map<string, AliasResolver> };
+    return placesThroughBody(definition, entry, parseKeys(path), scope, scopes, this.inputs.bodyAs).flatMap((place) => {
+      const body = place.body as unknown as ResourceManifest;
+      const sub = this.enteredOn(body);
+      const site = sub.bodySiteAt(body, place.prefix, place.path);
+      const sites = sub.bodyScopes.find(({ prefix }) => prefix === place.prefix)?.sites;
+      return site && sites ? [{ site, mode: celEvalModeAt(sites, place.path) }] : [];
+    });
+  }
+
+  /** The declaration `site` stands in — a template body's entry, inside its
+   *  definition: its kind as a message names it, and how many leading keys of
+   *  the site's path lead to it. */
+  siteHolderOf(site: CelSiteRef): { readonly kind: string; readonly keys: number } {
+    const body = this.bodyAt(site);
+    return body
+      ? { kind: printedKindOf(this.entryAsReferrer(body.entry, site.source)), keys: tokensOfPath(body.prefix).length }
+      : { kind: printedKindOf(site.source), keys: 0 };
+  }
+
+  /** Whether `site` stands in a declaration a `base:` mapping writes inline. */
+  isMappedInline(site: CelSiteRef): boolean {
+    const place = mappingPlaceOf(this.bodyAt(site)?.entry);
+    return place !== undefined && place !== MAPPING_ROOT;
+  }
+
+  /** The resource `site` belongs to: the body entry inside a template body,
+   *  whose referrers are the body's slots naming it. */
+  private referentOf(site: CelSiteRef): ReferrerSubject {
+    const body = this.bodyAt(site);
+    return body ? { entry: body.entry, definition: site.source } : { manifest: site.source };
+  }
+
+  private bodyAt(site: CelSiteRef): CelScopeResolver["bodyScopes"][number] | undefined {
+    return this.current === site.source && this.bodyScopes.length > 0 ? bodyForPath(this.bodyScopes, site.path) : undefined;
+  }
+
+  /** `requested` and every site their contexts are typed through that inherits
+   *  a root, each with the nodes its placements type. */
+  private typedSitesOf(requested: readonly CelSiteRef[]): Map<string, TypedSite> {
+    const out = new Map<string, TypedSite>();
+    const queue = [...requested];
+    for (let site = queue.shift(); site; site = queue.shift()) {
+      const key = siteKey(site);
+      if (out.has(key)) continue;
+      const regions = regionsOf(site);
+      const owners = new Map<string, unknown>();
+      for (const region of regions) {
+        const properties = region.schema?.properties;
+        if (!properties || typeof properties !== "object") continue;
+        for (const [name, binding] of Object.entries(properties as Record<string, unknown>)) owners.set(name, binding);
+      }
+      // Every node typed from the referrers: a binding, or a member beneath one.
+      const nodes: TypedNode[] = [];
+      const { mode } = site;
+      const perCall = isPerCall(site);
+      const droppedAt = perCall ? this.droppedReader(site) : undefined;
+      const dropped: Record<string, Record<string, any>> = {};
+      const droppedBy: Record<string, readonly RootSource[]> = {};
+      const own = () => {
+        const body = this.bodyAt(site);
+        return [this.sourceOf(body ? this.entryAsReferrer(body.entry, site.source) : site.source)];
+      };
+      /** `location` without a value, its kind called with none. */
+      const drop = (into: Record<string, Record<string, any>>, location: string, reason: string): void => {
+        into[location] = withheldPerCall(reason);
+        droppedBy[location] = own();
+      };
+      const collect = (node: unknown, location: readonly string[]): void => {
+        if (!node || typeof node !== "object" || Array.isArray(node)) return;
+        const from = readFromReferrer(node);
+        if (from !== undefined) {
+          const reason = droppedAt?.(from[0]!);
+          if (reason !== undefined) {
+            drop(dropped, location.join(LOCATION_SEPARATOR), reason);
+            return;
+          }
+          const own = fromReferrerOwnKeywords(node as Record<string, any>);
+          nodes.push({ location: location.join(LOCATION_SEPARATOR), from, mode, own, inherited: false, partial: false, perCall });
+          return;
+        }
+        const properties = (node as { properties?: unknown }).properties;
+        if (!properties || typeof properties !== "object") return;
+        for (const [key, child] of Object.entries(properties as Record<string, unknown>)) collect(child, [...location, key]);
+      };
+      for (const [name, binding] of owners) {
+        if (!bindingExistsAt(binding, mode)) continue;
+        // One the regions withhold says why itself.
+        const reason = withheldReason(binding) === undefined ? droppedAt?.(name, binding) : undefined;
+        if (reason === undefined) collect(binding, [name]);
+        else drop(dropped, name, reason);
+      }
+      // And every root it reads that no region declares.
+      const unbound: Record<string, Record<string, any>> = {};
+      const undeclared = isParameterScope(site.contextSchema) ? undefined : undeclaredRootsAt(regions);
+      if (undeclared) {
+        const asked = site.createdOnce ? "compile" : mode;
+        const names = site.reads?.roots ?? (undeclared.inherits ? this.rootsOfPlacements(this.referentOf(site), asked, new Set()) : []);
+        for (const name of names) {
+          if (owners.has(name) || (KERNEL_GLOBAL_NAMES as readonly string[]).includes(name) || this.inputs.celEnv.hasVariable(name)) continue;
+          if (undeclared.inherits && inheritsRoot(name, asked) && bindingExistsAt(undeclared.node, asked)) {
+            const reason = droppedAt?.(name);
+            if (reason !== undefined) drop(unbound, name, reason);
+            else nodes.push({ location: name, from: [name], mode, own: undeclaredRootWithheld(undeclared, true), inherited: true, partial: isPartial(undeclared.node), perCall });
+          } else unbound[name] = undeclaredRootWithheld(undeclared, false);
         }
       }
+      out.set(key, { site, nodes, unbound, dropped, droppedBy });
+      for (const through of this.sitesTyping(site, regions)) {
+        if (undeclaredRootsAt(regionsOf(through))?.inherits) queue.push(through);
+      }
     }
-    if (byReferrer.size === 0) return [{ bindings: {}, referrers: [] }];
-    const variants = new Map<string, { bindings: Record<string, Record<string, any>>; referrers: Referrer[] }>();
-    for (const { referrer, bindings } of byReferrer.values()) {
-      const json = stableJson(bindings);
-      let variant = variants.get(json);
-      if (!variant) variants.set(json, (variant = { bindings, referrers: [] }));
-      variant.referrers.push(referrer);
+    return out;
+  }
+
+  /** What the contracts of the kinds here are read through. */
+  private get inputContracts(): InputContractScope {
+    const { defs, aliases, scopes, declarations, shapes } = this.inputs;
+    return (this.contractScope ??= { defs, contracts: analyzerContractScope(defs, aliases, scopes, declarations, judgeWithoutShapes), shapes });
+  }
+
+  /** The inputs the contract of `definition` leaves out of an ancestor's. */
+  private droppedOf(definition: ResourceDefinition | undefined): ReadonlyMap<string, DroppedInput> | undefined {
+    if (!definition) return undefined;
+    const known = this.referrerTypes.dropped;
+    let found = known.get(definition);
+    if (!found) known.set(definition, (found = droppedInputsOf(definition, this.inputContracts)));
+    return found.size > 0 ? found : undefined;
+  }
+
+  /** Why a call of `site`'s kind binds no root of a name — `binding` what a
+   *  region there declares under it, which the kind leaving the input out, or
+   *  one below it, may bind itself — or undefined; absent where its contract
+   *  leaves nothing out. */
+  private droppedReader(site: CelSiteRef): ((name: string, binding?: unknown) => string | undefined) | undefined {
+    const body = this.bodyAt(site);
+    const dropped = this.droppedOf(body ? body.definition : this.current === site.source ? this.currentDefinition : undefined);
+    if (!dropped || (!body && !this.isCalled(site.source))) return undefined;
+    return (name, binding) => {
+      const input = dropped.get(name);
+      if (!input || (binding !== undefined && this.bindsItself(input, name, binding))) return undefined;
+      return droppedInputReason(name, input, printKindFor(site.source, canonicalKind(input.namedBy)));
+    };
+  }
+
+  /** Whether a definition at or below the one leaving `name` out writes `binding`. */
+  private bindsItself(input: DroppedInput, name: string, binding: unknown): boolean {
+    const text = stableJson(binding);
+    return input.below.some(({ schema }) =>
+      schema !== undefined &&
+      extractContextsFromSchema(schema as Record<string, any>, this.inputs.shapes).some(({ schema: region }) => {
+        const own = region.properties?.[name];
+        return own !== undefined && stableJson(own) === text;
+      }),
+    );
+  }
+
+  /** The sites of the same resource whose expressions type what `site` reads:
+   *  the collection each element binding names, and each computed step result. */
+  private sitesTyping(
+    site: CelSiteRef,
+    regions: ReadonlyArray<{ scope?: string; schema: Record<string, any> | undefined }>,
+  ): CelSiteRef[] {
+    if (this.current !== site.source) return [];
+    const body = this.bodyAt(site);
+    const out: CelSiteRef[] = [];
+    for (const [name, { pointer, scope }] of itemBindings(regions)) {
+      if (scope === undefined || (site.reads && !site.reads.roots.has(name))) continue;
+      const target = this.itemSite(site, scope, pointer, body);
+      if (target) out.push(target.site);
     }
-    return [...variants.values()];
+    const stepContext = body ? body.stepContext : this.stepContext;
+    if (!stepContext || site.mode === "delegated" || (site.reads && !site.reads.roots.has("steps"))) return out;
+    const state = this.stepFactsOf(stepContext, undefined);
+    const read = site.reads?.steps ?? "all";
+    for (const producer of state.producers) {
+      if (read === "all" || read.has(producer.name)) out.push(this.producerSite(producer, body));
+    }
+    return out;
+  }
+
+  /** Every root the placements of `subject` bind at a site of `mode`, through
+   *  each holder reading its own through `"*"`. */
+  private rootsOfPlacements(subject: ReferrerSubject, mode: CelEvalMode | undefined, seen: Set<ResourceManifest>): Set<string> {
+    const out = new Set<string>();
+    const m = "entry" in subject ? subject.entry : subject.manifest;
+    if (seen.has(m)) return out;
+    seen.add(m);
+    for (const { sub, siteAt, through } of this.referrerSites(subject)) {
+      if (through) continue;
+      const slot = siteAt(mode, undefined);
+      const dropped = isPerCall(slot) ? sub.droppedReader(slot) : undefined;
+      const regions = regionsOf(slot);
+      const declared = new Map<string, unknown>();
+      for (const region of regions) for (const [name, binding] of Object.entries(region.schema?.properties ?? {})) declared.set(name, binding);
+      for (const [name, binding] of declared) {
+        if (inheritsRoot(name, mode) && bindingExistsAt(binding, mode) && dropped?.(name, binding) === undefined) out.add(name);
+      }
+      const undeclared = undeclaredRootsAt(regions);
+      if (!undeclared?.inherits || !bindingExistsAt(undeclared.node, mode)) continue;
+      for (const name of sub.rootsOfPlacements(sub.referentOf(slot), mode, seen)) if (!declared.has(name) && dropped?.(name) === undefined) out.add(name);
+    }
+    return out;
   }
 
   /** A body entry of `definition` as a referrer: declared in the defining
@@ -1049,122 +1645,370 @@ export class CelScopeResolver {
     return id;
   }
 
-  /** The types the resources referencing `subject` give the node `path` names
-   *  at their referencing slots, read at `mode`, one per distinct type —
-   *  `schema` undefined for the referrers whose scope lacks it. */
-  private typesFromReferrers(
+  /**
+   * What the resources referencing `subject` give the nodes `demands` ask for,
+   * read at their referencing slots, one per distinct set of readings.
+   * `looped` says some chain led back to a resource being typed, which adds
+   * nothing.
+   */
+  private placementsOf(
     subject: ReferrerSubject,
-    path: readonly string[],
-    mode: CelEvalMode | undefined,
-  ): ReferrerTyping[] {
+    demands: readonly Demand[],
+  ): { readonly placements: readonly Placement[]; readonly looped: boolean } {
     const index = this.referrerTypes;
     const m = "entry" in subject ? subject.entry : subject.manifest;
-    const name = `${mode ?? ""}\0${path.join("/")}`;
-    let byName = index.types.get(m);
-    const known = byName?.get(name);
-    if (known) return known;
+    const name = demands.map(demandKey).sort().join("\u0001");
     const key = `${this.referrerId(m)}\0${name}`;
-    // A chain leading back to a resource being typed adds nothing.
-    if (index.inProgress.has(key)) return [];
+    let byName = index.placements.get(m);
+    const known = byName?.get(name) ?? index.partial.get(key);
+    if (known) return { placements: known, looped: index.partial.has(key) };
+    if (index.inProgress.has(key)) {
+      index.loops++;
+      return { placements: [], looped: true };
+    }
+    const loops = index.loops;
     index.inProgress.add(key);
     try {
-      const distinct = new Map<string, ReferrerTyping & { referrers: ReferrerVariant["referrers"][number][] }>();
-      for (const { referrer, slot, sub, site } of this.referrerSites(subject, mode)) {
-        const label = `${printedKindOf(referrer)}/${String(referrer.metadata?.name ?? "")}`;
-        for (const variant of sub.siteVariants(site)) {
-          let schema: unknown = sub.resolveContextFor({ ...site, variant }, false);
-          for (const step of path) {
-            const properties = schema && typeof schema === "object" ? (schema as Record<string, any>).properties : undefined;
-            schema = properties && typeof properties === "object" ? properties[step] : undefined;
+      const distinct = new Map<string, Placement>();
+      /** What one slot, or the kind holding it, withholds already: said once,
+       *  by the outermost that does. */
+      let withheld = new Set<string>();
+      const sites = this.referrerSites(subject);
+      // A holder nothing calls says nothing beside one something does, and alone
+      // only what it binds.
+      const calling = "manifest" in subject ? sites.filter(({ referrer }) => this.isCalled(referrer)) : sites;
+      const uncalled = calling.length === 0;
+      for (const site of uncalled ? sites : calling) {
+        if (!site.through) withheld = new Set();
+        for (const { readings: given, referrers } of this.readingsAt(subject, demands, site, withheld)) {
+          const readings = uncalled
+            ? new Map(demands.map((demand) => {
+                const reading = given.get(demandKey(demand))!;
+                return [demandKey(demand), leavesOut(demand, reading.schema) ? OPEN : reading] as const;
+              }))
+            : given;
+          for (const demand of demands) {
+            const reading = readings.get(demandKey(demand))!;
+            if (!reading.unplaced && leavesOut(demand, reading.schema)) withheld.add(demandKey(demand));
           }
-          const typed = schema && typeof schema === "object" && !Array.isArray(schema) ? (schema as Record<string, any>) : undefined;
-          const json = typed ? stableJson(typed) : "";
-          let entry = distinct.get(json);
-          if (!entry) distinct.set(json, (entry = { ...(typed ? { schema: typed } : {}), referrers: [] }));
-          if (variant.referrers.length === 0) {
-            entry.referrers.push({ manifest: referrer, path: slot, label });
+          const json = stableJson([...readings].map(([each, { schema, unplaced }]) => [each, schema ?? null, unplaced ?? false]));
+          const held = distinct.get(json);
+          if (!held) {
+            distinct.set(json, { readings, referrers: [...referrers], ...(site.through ? { handedOn: true as const } : {}) });
             continue;
           }
-          for (const each of new Set(variant.referrers.map((r) => r.label))) {
-            const via = variant.referrers.filter((r) => r.label === each);
-            entry.referrers.push({ manifest: referrer, path: slot, label: each, via });
-          }
+          held.referrers.push(...referrers);
+          distinct.set(json, {
+            ...(held.handedOn && site.through ? { handedOn: true as const } : {}),
+            referrers: held.referrers,
+            readings: new Map([...held.readings].map(([each, reading]) => [each, { ...reading, sources: mergedSources(reading.sources, readings.get(each)!.sources) }])),
+          });
         }
       }
+      const call = this.placedByCall(subject, demands);
+      if (call) distinct.set("call", call);
       const out = [...distinct.values()];
-      if (!byName) index.types.set(m, (byName = new Map()));
-      byName.set(name, out);
-      return out;
+      const looped = index.loops !== loops;
+      // A result cut short by a loop is exact only for the resource the
+      // computation started at.
+      if (looped && index.inProgress.size > 1) index.partial.set(key, out);
+      else {
+        if (!byName) index.placements.set(m, (byName = new Map()));
+        byName.set(name, out);
+      }
+      return { placements: out, looped };
     } finally {
       index.inProgress.delete(key);
+      if (index.inProgress.size === 0) index.partial.clear();
     }
+  }
+
+  /** Whether `m` places anything: false for what stands in a body entry nothing
+   *  ever calls, whatever it writes. */
+  private isCalled(m: ResourceManifest): boolean {
+    const { declarations } = this.inputs;
+    for (let holder: ResourceManifest | undefined = m; holder; holder = declarations.writtenIn?.(holder)?.manifest) {
+      const entry = declarations.forwardEntryOf?.(holder);
+      if (entry) return entry.called();
+    }
+    return true;
+  }
+
+  /**
+   * What the call `subject` is an entry for ({@link EntryCall}) withholds of
+   * `demands`, or undefined where it is no such entry or withholds none of them.
+   * Every other demand stays open: its chain ends in the body.
+   */
+  private placedByCall(subject: ReferrerSubject, demands: readonly Demand[]): Placement | undefined {
+    const { declarations } = this.inputs;
+    const view = "manifest" in subject ? declarations.forwardEntryOf?.(subject.manifest) : undefined;
+    const call = "manifest" in subject ? view?.call : entryCallOf(subject.definition, subject.entry);
+    if (!call || ("manifest" in subject && !this.isCalled(subject.manifest))) return undefined;
+    const holder = "manifest" in subject ? view!.holder.manifest : subject.definition;
+    const entry = "manifest" in subject ? subject.manifest : subject.entry;
+    const root = this.rootContextOf(call.definition);
+    const reasonFor = ({ from, mode, perCall }: Demand): string | undefined => {
+      const name = from[0]!;
+      const says = rootContextSays(root, name, mode);
+      if (typeof says === "object") return says.withheld;
+      if (perCall) {
+        // A member the template computes and hands on itself is there.
+        const input = call.given?.has(name) ? undefined : this.droppedOf(call.definition)?.get(name);
+        if (input && !(says === "bound" && this.bindsItself(input, name, root!.properties[name]))) {
+          return droppedInputReason(name, input, printKindFor(holder, canonicalKind(input.namedBy)));
+        }
+        const definition = call.given && !call.given.has(name) ? this.definitionOfEntry(subject) : undefined;
+        if (definition && takesInput(definition, name, this.inputContracts)) {
+          return omittedInputReason(name, view?.entryName ?? String(entry.metadata?.name), printKindFor(holder, canonicalKind(definition)));
+        }
+      }
+      // A barrier hides every root the kind does not bind; what a consumer
+      // forwards into the entry is read where the consumer writes it.
+      if (says !== undefined || view) return undefined;
+      const undeclared = undeclaredRootsAt([{ schema: root }]);
+      return undeclared && !undeclared.inherits && bindingExistsAt(undeclared.node, mode) ? withheldReason(undeclared.node) : undefined;
+    };
+    const source: RootSource =
+      "manifest" in subject
+        ? { label: new DeclarationLabels(declarations).entryHolderLabel(view!.holder), kind: printedKindOf(holder) }
+        : { label: printKindFor(holder, canonicalKind(call.definition)), kind: printKindFor(holder, canonicalKind(call.definition)) };
+    const readings = new Map<string, Reading>();
+    let withholds = false;
+    for (const demand of demands) {
+      const reason = reasonFor(demand);
+      withholds ||= reason !== undefined;
+      readings.set(
+        demandKey(demand),
+        reason === undefined ? OPEN : { schema: { [CONTEXT_WITHHELD]: reason, [WITHHELD_BY]: "call" }, sources: [source] },
+      );
+    }
+    return withholds ? { readings, referrers: [{ manifest: holder, path: "invoke", label: source.label }] } : undefined;
+  }
+
+  /** The context `definition` declares at its schema root, inheritance folded. */
+  private rootContextOf(definition: ResourceDefinition): Record<string, any> | undefined {
+    const known = this.referrerTypes.rootContexts;
+    if (!known.has(definition)) {
+      const schema = this.inputs.defs.effectiveSchemaOf(definition) as Record<string, any> | undefined;
+      const holds = schema?.[ROOT_CONTEXT_ANNOTATION] !== undefined;
+      known.set(definition, holds ? extractContextsFromSchema(schema!, this.inputs.shapes).find(({ scope }) => scope === "$")?.schema : undefined);
+    }
+    return known.get(definition);
+  }
+
+  /** The kind of `subject`. */
+  private definitionOfEntry(subject: ReferrerSubject): ResourceDefinition | undefined {
+    if ("manifest" in subject) return this.inputs.definitionOf?.(subject.manifest);
+    const { defs, aliases, scopes } = this.inputs;
+    const { entry, definition } = subject;
+    return templateBodies(definition, defs, aliases, scopes).find((body) => body.manifest === entry || body.manifest.metadata?.name === entry.metadata?.name)?.definition;
+  }
+
+  /** What one slot of `referrer` gives `demands`, once per way its own
+   *  placements type its scope. */
+  private *readingsAt(
+    subject: ReferrerSubject,
+    demands: readonly Demand[],
+    { referrer, slot, sub, siteAt, through }: ReferrerSite,
+    withheld: ReadonlySet<string>,
+  ): Generator<{ readings: Map<string, Reading>; referrers: ReferrerLink[] }> {
+    const byMode = new Map<CelEvalMode | undefined, Demand[]>();
+    for (const demand of demands) byMode.set(demand.mode, [...(byMode.get(demand.mode) ?? []), demand]);
+    const sites = [...byMode].map(([mode, asked]) => ({
+      asked,
+      site: siteAt(mode, { roots: new Set(asked.map(({ from }) => from[0]!)), steps: NO_STEPS }),
+    }));
+    const source = this.sourceOf(referrer);
+    const { label } = source;
+    const consumerPlaced = "manifest" in subject && this.placedByConsumer(subject.manifest, referrer, slot);
+    const byApplication = "manifest" in subject ? this.applicationWrote(referrer, slot) : this.ownsModuleOf(subject.definition);
+    for (const joint of sub.jointTypings(sites.map(({ site }) => site), true)) {
+      const readings = new Map<string, Reading>();
+      for (const { asked, site } of sites) {
+        const given = sub.readingsOf(joint, site, asked, source, consumerPlaced);
+        for (const demand of asked) {
+          const key = demandKey(demand);
+          const reading = given.get(key)!;
+          if (through && (withheld.has(key) || !leavesOut(demand, reading.schema))) readings.set(key, SAYS_NOTHING);
+          else readings.set(key, byApplication ? placedByApplication(reading) : reading);
+        }
+      }
+      // One saying nothing of any node is no placement of its own.
+      if ([...readings.values()].every((reading) => reading.sources.length === 0)) continue;
+      yield { readings, referrers: linkedTo({ referrer, slot }, label, joint) };
+    }
+  }
+
+  /** What the scope at `site` — a site of the resource entered — gives
+   *  `asked`, typed as `joint` does. `consumerPlaced`, a node read from the
+   *  consumer that wrote the site says nothing. */
+  private readingsOf(
+    joint: JointTyping,
+    site: CelSiteRef,
+    asked: readonly Demand[],
+    source: RootSource,
+    consumerPlaced = false,
+  ): Map<string, Reading> {
+    const readings = new Map<string, Reading>();
+    const key = siteKey(site);
+    const typing = joint.typings.get(key)!;
+    const declared = new Set(regionsOf(site).flatMap((region) => Object.keys(region.schema?.properties ?? {})));
+    const context = this.resolveContextFor({ ...site, variant: { ...typing, referrers: joint.referrers, through: joint.typings } }, false);
+    for (const demand of asked) {
+      const root = demand.from[0]!;
+      // The typed node the path runs through, at or above the one asked for.
+      const typedIn = (nodes: ReadonlySet<string>) =>
+        demand.from.some((_, i) => nodes.has(`${key}\0${demand.from.slice(0, i + 1).join(LOCATION_SEPARATOR)}`));
+      if (consumerPlaced && typedIn(joint.forwarded)) {
+        readings.set(demandKey(demand), SAYS_NOTHING);
+        continue;
+      }
+      const unplaced = typedIn(joint.unplaced) ? { unplaced: true as const } : {};
+      if (!demand.inherited || declared.has(root)) {
+        let schema: unknown = context;
+        for (const step of demand.from) {
+          const properties = schema && typeof schema === "object" ? (schema as Record<string, any>).properties : undefined;
+          schema = properties && typeof properties === "object" ? properties[step] : undefined;
+        }
+        const typed = schema && typeof schema === "object" && !Array.isArray(schema) ? { schema: schema as Record<string, any> } : {};
+        readings.set(demandKey(demand), { ...typed, ...readingSources(typing, demand.from, source), ...unplaced });
+        continue;
+      }
+      // Only what the regions bind travels: read as the site's own placements
+      // type it, or withheld where it says so.
+      const passed = typing.bindings[root] ?? typing.unbound?.[root];
+      readings.set(demandKey(demand), {
+        ...(passed ? { schema: passed } : {}),
+        sources: typing.inherited?.[root] ?? [source],
+        ...unplaced,
+      });
+    }
+    return readings;
+  }
+
+  /** Whether the consumer that wrote `slot` of the forward view `referrer`
+   *  references `m` itself: its own slot says what `m` reads. */
+  private placedByConsumer(m: ResourceManifest, referrer: ResourceManifest, slot: string): boolean {
+    const { declarations } = this.inputs;
+    const from = declarations.forwardedFrom?.(referrer, slot);
+    return !!from && declarations.referrersOf(m).some((each) => each.manifest === from.manifest && each.path === from.path);
+  }
+
+  /** Whether `m` is declared in the entry's own modules. */
+  private ownsModuleOf(m: ResourceManifest): boolean {
+    return isEntryOwned(m, this.inputs.scopes.rootModules);
+  }
+
+  /** Whether the entry's own modules wrote what `m` holds at `path`: a view
+   *  stands in its consumer's module, and holds what its body wrote too. */
+  private applicationWrote(m: ResourceManifest, path: string): boolean {
+    const { declarations } = this.inputs;
+    if (!this.ownsModuleOf(m)) return false;
+    const { holder, keys } = new DeclarationLabels(declarations).writtenAt(m);
+    return declarations.forwardEntryOf?.(holder)?.dependencyWrote(joinConcretePath(pathText(keys), path)) !== true;
+  }
+
+  /** `referrer` as what gives a root its reading. */
+  private sourceOf(referrer: ResourceManifest): RootSource {
+    return { label: this.referrerLabel(referrer), kind: new DeclarationLabels(this.inputs.declarations).kindOf(referrer) };
+  }
+
+  /** How a message names a referrer: never by a name the analysis generated. */
+  private referrerLabel(referrer: ResourceManifest): string {
+    const labels = new DeclarationLabels(this.inputs.declarations);
+    return isGeneratedDeclaration(referrer) ? `the inline ${labels.kindOf(referrer)}` : labels.holderLabel(referrer);
+  }
+
+  /** How a message reported at `reportedAt` names `m`: an inline declaration by
+   *  where it is written, never by a name the analysis generated. */
+  labelOf(m: ResourceManifest, reportedAt: ResourceManifest): string {
+    return new DeclarationLabels(this.inputs.declarations).label(m, reportedAt).text;
   }
 
   /**
    * Each slot referencing `subject`, with a resolver entered on the resource
-   * holding it and the site the slot is, read at `mode`: a declaration's
+   * holding it and the site the slot is at a mode: a declaration's
    * referrers from the call graph; a template body entry's, the slots of its
    * sibling entries naming it, read inside the definition as the body's own
    * sites are.
    */
-  private referrerSites(
-    subject: ReferrerSubject,
-    mode: CelEvalMode | undefined,
-  ): Array<{ referrer: ResourceManifest; slot: string; sub: CelScopeResolver; site: CelSiteRef }> {
+  private referrerSites(subject: ReferrerSubject): ReferrerSite[] {
     const { defs, aliases, scopes } = this.inputs;
-    const out: Array<{ referrer: ResourceManifest; slot: string; sub: CelScopeResolver; site: CelSiteRef }> = [];
-    const siteAt = (
-      source: ResourceManifest,
-      path: string,
-      regions: MatchedContext[],
-    ): CelSiteRef => {
-      const innermost = regions[regions.length - 1];
-      return {
-        source,
-        path,
-        ...(innermost ? { contextSchema: innermost.schema, matchedScope: innermost.scope } : {}),
-        contexts: regions,
-        ...(mode !== undefined ? { mode } : {}),
-      };
-    };
+    const out: ReferrerSite[] = [];
     if ("manifest" in subject) {
       for (const { manifest: referrer, path: slot } of this.inputs.declarations.referrersOf(subject.manifest)) {
         const definition = this.inputs.definitionOf?.(referrer);
         const authorSchema = defs.effectiveSchemaOf(definition) as Record<string, any> | undefined;
         if (!authorSchema) continue;
-        const sub = new CelScopeResolver(this.inputs, this.referrerTypes);
-        readingFor(referrer, "", () => sub.enterResource(referrer, definition));
+        const sub = readingFor(referrer, "", () => this.enteredOn(referrer));
         const regions = contextChainAt(extractContextsFromSchema(authorSchema, this.inputs.shapes), slot);
-        out.push({ referrer, slot, sub, site: siteAt(referrer, slot, regions) });
+        out.push({ referrer, slot, sub, siteAt: slotSite(referrer, slot, regions) });
       }
       return out;
     }
     const name = subject.entry.metadata?.name;
     if (typeof name !== "string") return out;
     const { definition } = subject;
-    const referring = bodyReferrersOf(definition, name, defs, aliases, scopes);
-    if (referring.length === 0) return out;
-    const sub = new CelScopeResolver(this.inputs, this.referrerTypes);
-    sub.enterResource(definition, this.inputs.definitionOf?.(definition));
+    const index = this.referrerTypes.bodyReferrers;
+    let byName = index.get(definition);
+    if (!byName) index.set(definition, (byName = bodyReferrersOf(definition, defs, aliases, scopes)));
+    const every = byName.get(name) ?? [];
+    if (every.length === 0) return out;
+    // One the body never calls places nothing, beside one it does.
+    const called = every.length > 1 ? every.filter(({ body }) => this.callsBodyEntry(definition, body, byName!)) : every;
+    const referring = called.length > 0 ? called : every;
+    const sub = this.enteredOn(definition);
     for (const { body: holder, path } of referring) {
-      const scope = sub.bodyScopes.find((b) => b.prefix === holder.prefix);
-      if (!scope) continue;
-      // The regions the body's own site there is read under: the definition's,
-      // then the entry kind's rebased under the entry, `self` merged in.
-      const full = joinConcretePath(scope.prefix, path);
-      const regions = contextChainAt(
-        [
-          ...sub.kindContexts,
-          ...scope.contexts.map((ctx) => ({
-            scope: `${scope.scopePrefix}${ctx.scope.slice(1)}`,
-            schema: withTemplateSelf(ctx.schema),
-          })),
-        ],
-        full,
-      );
-      out.push({ referrer: this.entryAsReferrer(scope.entry, definition), slot: path, sub, site: siteAt(definition, full, regions) });
+      const site = sub.bodySiteAt(definition, holder.prefix, path);
+      if (!site) continue;
+      out.push(site);
+      if (!holder.definition) continue;
+      for (const place of this.placesIn(holder.definition, this.entryAsReferrer(holder.manifest, definition), path)) out.push({ ...place.site, through: true });
     }
     return out;
+  }
+
+  /** Whether the body of `definition` ever calls the entry `body` ({@link reachesCall}). */
+  private callsBodyEntry(definition: ResourceManifest, body: TemplateBody, referrers: ReturnType<typeof bodyReferrersOf>): boolean {
+    const dispatches = dispatchedEntries(definition as unknown as Record<string, unknown>);
+    return reachesCall(body, ({ manifest, definition: kind }) => {
+      const name = manifest.metadata?.name;
+      if (typeof name !== "string" || mappingPlaceOf(manifest) !== undefined || dispatches.has(name) || entryPointOf(this.inputs.defs.effectiveKindOf(kind)?.role) !== "invoke") return "called";
+      return (referrers.get(name) ?? []).map((each) => each.body);
+    });
+  }
+
+  /** A resolver entered on `manifest`: a referrer, or a definition a value is
+   *  read through. */
+  private enteredOn(manifest: ResourceManifest): CelScopeResolver {
+    const known = this.referrerTypes.entered;
+    let sub = known.get(manifest);
+    if (!sub) {
+      known.set(manifest, (sub = new CelScopeResolver(this.inputs, this.referrerTypes)));
+      sub.enterResource(manifest, this.inputs.definitionOf?.(manifest));
+    }
+    return sub;
+  }
+
+  /** The slot at `path` of the entry at `prefix` of `definition`, the definition
+   *  this resolver is entered on. */
+  private bodySiteAt(definition: ResourceManifest, prefix: string, path: string): ReferrerSite | undefined {
+    const scope = this.bodyScopes.find((b) => b.prefix === prefix);
+    if (!scope) return undefined;
+    // The regions the body's own site there is read under: the definition's,
+    // then the entry kind's rebased under the entry, `self` merged in.
+    const full = joinConcretePath(scope.prefix, path);
+    const regions = contextChainAt(
+      [
+        ...this.kindContexts,
+        ...scope.contexts.map((ctx) => ({
+          scope: `${scope.scopePrefix}${ctx.scope.slice(1)}`,
+          schema: withTemplateSelf(ctx.schema),
+        })),
+      ],
+      full,
+    );
+    return { referrer: this.entryAsReferrer(scope.entry, definition), slot: path, sub: this, siteAt: slotSite(definition, full, regions) };
   }
 
   /** The `steps` context schema for the current resource, or undefined when it
@@ -1192,6 +2036,7 @@ export class CelScopeResolver {
   enterResource(m: ResourceManifest, definition: ResourceDefinition | undefined): void {
     const { declarations, defs, aliases, scopes, shapes } = this.inputs;
     this.current = m;
+    this.currentDefinition = definition;
     this.invocationContext = (m.metadata as any)?.xTeloInvocationContext as
       | Record<string, any>
       | undefined;
@@ -1300,6 +2145,7 @@ export class CelScopeResolver {
         contexts: bodySchema ? extractContextsFromSchema(bodySchema, shapes) : [],
         sites: celEvalSites(bodySchema, shapes),
         schema: bodySchema,
+        definition: body.definition,
       };
     });
   }
@@ -1439,9 +2285,11 @@ export class CelScopeResolver {
     });
 
     const assumptions = parameterScope || delegatedTo ? undefined : this.assumptionsAt(site, env);
+    const inheritedRoots = contextSchema ? inheritedRootsOf.get(contextSchema) : undefined;
     return {
       env,
       contextSchema: scopeContext,
+      ...(inheritedRoots ? { inheritedRoots } : {}),
       // A kind document's site with no declared context reads the observed-state
       // fallback, which declares nothing the site's own scope binds.
       rootsDeclared: !isKindDocument(m) || (contextSchema !== null && contextSchema !== this.inputs.observedStateContext),
@@ -1596,6 +2444,7 @@ export class CelScopeResolver {
     const { path } = site;
     const m = site.source;
     const delegated = site.mode === "delegated" && !parameterScope;
+    const variant = site.variant ?? this.siteVariants(site)[0];
     let matched: Record<string, any> | undefined = delegated
       ? (site.contextSchema ?? { type: "object", properties: {}, additionalProperties: true })
       : (site.contextSchema ?? this.invocationContext);
@@ -1640,7 +2489,7 @@ export class CelScopeResolver {
           ...(argumentsBound ? { inputs: { type: "object", additionalProperties: true } } : {}),
           ...(base.properties ?? {}),
           ...(argumentsBound && declaredInputs ? { inputs: declaredInputs } : {}),
-          steps: this.stepsAt(stepContext, localPath, inBody),
+          steps: this.stepsAt(stepContext, localPath, inBody, variant),
         },
       };
     }
@@ -1778,15 +2627,15 @@ export class CelScopeResolver {
       resolved = { ...resolved, properties: { ...inherited, ...(resolved.properties ?? {}) } };
     }
     resolved = this.withItemElements(
-      site,
+      { ...site, ...(variant ? { variant } : {}) },
       [...outer, { scope: site.matchedScope, schema: declaredInnermost }],
       resolved,
       body,
     );
     // A node its referrers type takes the type this site's variant gives it.
-    const variant = site.variant ?? this.siteVariants(site)[0];
     if (variant) {
       for (const [location, schema] of Object.entries(variant.bindings)) {
+        if (variant.inherited?.[location]) continue;
         resolved = replacedAt(resolved, location.split(LOCATION_SEPARATOR), () => schema);
       }
     }
@@ -1840,6 +2689,30 @@ export class CelScopeResolver {
       for (const location of nullables) out = replacedAt(out, location, withNull);
       return out;
     };
+    // A root the regions do not declare is what the placements make of it,
+    // wherever nothing else binds the name at the site.
+    const undeclared = parameterScope || !variant ? undefined : undeclaredReadings(variant);
+    const withUndeclared = (schema: Record<string, any>) => {
+      const properties = (schema.properties ?? {}) as Record<string, any>;
+      const added = Object.entries(undeclared ?? {}).filter(([name]) => !Object.hasOwn(properties, name));
+      if (added.length === 0) return schema;
+      const out = { ...schema, properties: { ...properties, ...Object.fromEntries(added) } };
+      undeclaredRootsOfContext.set(out, new Set(added.map(([name]) => name)));
+      return out;
+    };
+    /** `placed`, remembered with who binds the roots it inherits there. */
+    const remembered = (placed: Record<string, any>) => {
+      const held = undeclaredRootsOfContext.get(placed);
+      const roots = Object.entries(variant?.inherited ?? {}).filter(
+        ([name]) => held?.has(name) && withheldReason(placed.properties?.[name]) === undefined,
+      );
+      if (roots.length === 0) return placed;
+      const out = { ...placed };
+      const engine = engineContexts.get(placed);
+      if (engine) engineContexts.set(out, engine);
+      inheritedRootsOf.set(out, new Map(roots.map(([name, sources]) => [name, [...new Set(sources.map((each) => each.kind))]])));
+      return out;
+    };
     // Each form is derived once per distinct context, never per site: the
     // kernel globals it holds list every resource of the set. A named shape
     // reads alike in every key but one some configuration varies, which the
@@ -1850,25 +2723,27 @@ export class CelScopeResolver {
     if (delegated) {
       const variables = kernelGlobals.forResource(m, path).properties?.variables as Record<string, any> | undefined;
       const delegation = this.delegationAt(path);
-      return this.siteContexts.derive(
-        ["delegated", resolved, partials, nullables, delegation.name, delegation.shape, variables, loops, this.varyingShapeAnswers(resolved, delegation.shape, variables, loops)],
+      const read = (schema: Record<string, any>) => delegatedContext(marked(schema), delegation, variables, shapes, loops);
+      const placed = this.siteContexts.derive(
+        ["delegated", resolved, partials, nullables, delegation.name, delegation.shape, variables, loops, undeclared, this.varyingShapeAnswers(resolved, delegation.shape, variables, loops, undeclared)],
         () => {
-          const read = (schema: Record<string, any>) => delegatedContext(marked(schema), delegation, variables, shapes, loops);
-          const placed = read(expand(resolved));
-          engineContexts.set(placed, read(resolved));
+          const placed = withUndeclared(read(expand(resolved)));
+          engineContexts.set(placed, withUndeclared(read(resolved)));
           return placed;
         },
       );
+      return remembered(placed);
     }
     const globalsMerged = parameterScope ? resolved : mergeKernelGlobalsIntoContext(resolved, kernelGlobals.forResource(m, path));
     const merged = perCall ? withClock(globalsMerged) : globalsMerged;
-    return this.siteContexts.derive([merged, partials, nullables, this.varyingShapeAnswers(merged)], () => {
-      const placed = marked(expand(merged));
+    const placed = this.siteContexts.derive([merged, partials, nullables, undeclared, this.varyingShapeAnswers(merged, undeclared)], () => {
+      const placed = withUndeclared(marked(expand(merged)));
       // The engine reads the context with its references intact, through the
       // environment's resolver.
-      engineContexts.set(placed, marked(merged));
+      engineContexts.set(placed, withUndeclared(marked(merged)));
       return placed;
     });
+    return remembered(placed);
   }
 
   /**
@@ -1963,8 +2838,9 @@ export class CelScopeResolver {
     stepContext: Record<string, any>,
     localPath: string,
     body: CelScopeResolver["bodyScopes"][number] | undefined,
+    variant?: ReferrerVariant,
   ): Record<string, any> {
-    const state = this.stepFactsOf(stepContext);
+    const state = this.stepFactsOf(stepContext, variant);
     const view = stepContextAt(stepContext, localPath);
     const producer = state.producers.find((each) => each.at === localPath);
     const key = producer ? producer.at : "";
@@ -1972,7 +2848,7 @@ export class CelScopeResolver {
     if (!byKey) state.views.set(view, (byKey = new Map()));
     const known = byKey.get(key);
     if (known) return known;
-    const fact = (other: ComputedProducer) => this.stepFact(stepContext, other, body);
+    const fact = (other: ComputedProducer) => this.stepFact(stepContext, other, body, variant);
     const group = producer ? state.groupOf.get(producer.at)! : undefined;
     const settled = producer
       ? stepContextWithFacts(view, state.readsOf.get(producer.at), (other) => (group!.has(other.at) ? OPEN_FACT : fact(other)))
@@ -1997,8 +2873,9 @@ export class CelScopeResolver {
     stepContext: Record<string, any>,
     producer: ComputedProducer,
     body: CelScopeResolver["bodyScopes"][number] | undefined,
+    variant: ReferrerVariant | undefined,
   ): StepFact {
-    const state = this.stepFactsOf(stepContext);
+    const state = this.stepFactsOf(stepContext, variant);
     const known = state.facts.get(producer.at);
     if (known !== undefined) return known;
     if (state.inProgress.has(producer.at)) {
@@ -2007,18 +2884,7 @@ export class CelScopeResolver {
     state.inProgress.add(producer.at);
     try {
       reportKeyCost({ kind: "step-result-probe", body: stepContext, producer: producer.at });
-      const regions = contextChainAt(body ? body.contexts : this.kindContexts, producer.at).map((ctx) =>
-        body ? { ...ctx, scope: `${body.scopePrefix}${ctx.scope.slice(1)}` } : ctx,
-      );
-      const innermost = regions[regions.length - 1];
-      const path = body ? joinConcretePath(body.prefix, producer.at) : producer.at;
-      const scope = this.scopeFor({
-        source: this.current!,
-        path,
-        ...(innermost ? { contextSchema: innermost.schema, matchedScope: innermost.scope } : {}),
-        contexts: regions,
-        mode: celEvalModeAt(body ? body.sites : this.kindSites, producer.at) ?? undefined,
-      });
+      const scope = this.scopeFor(typedThrough(this.producerSite(producer, body), variant));
       const analyzed = defaultRegistry().get(producer.engine)?.analyze(producer.source, {
         celEnv: scope.env,
         moduleNames: scope.moduleNames,
@@ -2036,10 +2902,43 @@ export class CelScopeResolver {
     }
   }
 
+  /** The site a computed step result is written at, reading what it reads. */
+  private producerSite(producer: ComputedProducer, body: CelScopeResolver["bodyScopes"][number] | undefined): CelSiteRef {
+    return this.ownSite(producer.at, body, siteReadsOf(celExpressionsOf(producer.engine, producer.source)));
+  }
+
+  /** The site at `at` of the current resource — of `body`, inside one — whose
+   *  expression reads `reads`. */
+  private ownSite(
+    at: string,
+    body: CelScopeResolver["bodyScopes"][number] | undefined,
+    reads: SiteReads,
+  ): CelSiteRef {
+    const regions = contextChainAt(body ? body.contexts : this.kindContexts, at).map((ctx) =>
+      body ? { ...ctx, scope: `${body.scopePrefix}${ctx.scope.slice(1)}` } : ctx,
+    );
+    const innermost = regions[regions.length - 1];
+    return {
+      source: this.current!,
+      path: body ? joinConcretePath(body.prefix, at) : at,
+      ...(innermost ? { contextSchema: innermost.schema, matchedScope: innermost.scope } : {}),
+      contexts: regions,
+      mode: celEvalModeAt(body ? body.sites : this.kindSites, at) ?? undefined,
+      reads,
+    };
+  }
+
   /** The computed producers of a step context, the steps each reads and the
-   *  strongly connected group of step reads each belongs to. */
-  private stepFactsOf(stepContext: Record<string, any>): StepFacts {
-    const known = this.stepFacts.get(stepContext);
+   *  strongly connected group of step reads each belongs to — apart for each
+   *  placement typing a producer's own site. */
+  private stepFactsOf(stepContext: Record<string, any>, variant: ReferrerVariant | undefined): StepFacts {
+    let store = this.stepFacts;
+    if (variant?.through) {
+      const placed = this.placedStepFacts.get(variant.through);
+      if (placed) store = placed;
+      else this.placedStepFacts.set(variant.through, (store = new WeakMap()));
+    }
+    const known = store.get(stepContext);
     if (known) return known;
     const producers = computedProducers(stepContext);
     const readsOf = new Map<string, ReadonlySet<string> | undefined>();
@@ -2062,7 +2961,7 @@ export class CelScopeResolver {
       inProgress: new Set(),
       views: new WeakMap(),
     };
-    this.stepFacts.set(stepContext, state);
+    store.set(stepContext, state);
     return state;
   }
 
@@ -2076,17 +2975,9 @@ export class CelScopeResolver {
     resolved: Record<string, any>,
     body: CelScopeResolver["bodyScopes"][number] | undefined,
   ): Record<string, any> {
-    const owners = new Map<string, { pointer: unknown; scope: string | undefined }>();
-    for (const region of regions) {
-      const properties = region.schema?.properties;
-      if (!properties || typeof properties !== "object") continue;
-      for (const [name, binding] of Object.entries(properties as Record<string, any>)) {
-        owners.set(name, { pointer: binding?.[ELEMENT_FROM_ITEM], scope: region.scope });
-      }
-    }
     let properties: Record<string, any> | undefined;
-    for (const [name, { pointer, scope }] of owners) {
-      if (pointer === undefined || scope === undefined || !resolved.properties || !(name in resolved.properties)) continue;
+    for (const [name, { pointer, scope }] of itemBindings(regions)) {
+      if (scope === undefined || !resolved.properties || !(name in resolved.properties)) continue;
       const next: Record<string, any> = properties ?? { ...resolved.properties };
       next[name] = this.itemElementAt(site, scope, pointer, body) ?? {};
       properties = next;
@@ -2094,22 +2985,21 @@ export class CelScopeResolver {
     return properties ? { ...resolved, properties } : resolved;
   }
 
-  /** The element of the collection the chain at the field `pointer` names
-   *  holds, typed as at that field's own site — or undefined. */
-  private itemElementAt(
+  /** The site of the field `pointed` names from the region at `scope`, with the
+   *  chain written there or the expression computing its collection. */
+  private itemSite(
     site: CelSiteRef,
     scope: string,
     pointed: unknown,
     body: CelScopeResolver["bodyScopes"][number] | undefined,
-  ): Record<string, any> | undefined {
+  ): { readonly site: CelSiteRef; readonly chain?: string; readonly computed?: string } | undefined {
     const pointer = readRelativePointer(pointed);
     if (!pointer) return undefined;
-    const m = site.source;
     const localPath = body ? pathBelowBody(site.path, body.prefix) : site.path;
     const localScope = body
       ? scopeBelowBody(scope, body.scopePrefix)
       : scope;
-    const root = body ? body.manifest : (m as Record<string, any>);
+    const root = body ? body.manifest : (site.source as Record<string, any>);
     if (!localScope) return undefined;
     const target = itemTargetPath(localPath, localScope, root, pointer);
     if (target === undefined) return undefined;
@@ -2123,29 +3013,103 @@ export class CelScopeResolver {
         ? written.source.trim()
         : undefined;
     if (chain === undefined && computed === undefined) return undefined;
-    const full = body ? joinConcretePath(body.prefix, target) : target;
-    if (this.itemsInProgress.has(full)) return undefined;
-    const regions = contextChainAt(body ? body.contexts : this.kindContexts, target).map((ctx) =>
-      body ? { ...ctx, scope: `${body.scopePrefix}${ctx.scope.slice(1)}` } : ctx,
-    );
-    const innermost = regions[regions.length - 1];
-    this.itemsInProgress.add(full);
+    return {
+      site: this.ownSite(target, body, siteReadsOf([(chain ?? computed)!])),
+      ...(chain !== undefined ? { chain } : { computed: computed! }),
+    };
+  }
+
+  /** The element of the collection the chain at the field `pointer` names
+   *  holds, typed as at that field's own site — or undefined. */
+  private itemElementAt(
+    site: CelSiteRef,
+    scope: string,
+    pointed: unknown,
+    body: CelScopeResolver["bodyScopes"][number] | undefined,
+  ): Record<string, any> | undefined {
+    const target = this.itemSite(site, scope, pointed, body);
+    if (!target || this.itemsInProgress.has(target.site.path)) return undefined;
+    this.itemsInProgress.add(target.site.path);
     try {
       // The chain is read by the engine in the environment of its own site,
       // and its collection is the node the engine read the result from.
-      const scope = this.scopeFor({
-        source: m,
-        path: full,
-        ...(innermost ? { contextSchema: innermost.schema, matchedScope: innermost.scope } : {}),
-        contexts: regions,
-        mode,
-      });
-      return chain !== undefined ? elementOfCollection(scope.chainSchema(chain)) : computedElementSchema(scope.env, computed!);
+      const scope = this.scopeFor(typedThrough(target.site, site.variant));
+      return target.chain !== undefined
+        ? elementOfCollection(scope.chainSchema(target.chain))
+        : computedElementSchema(scope.env, target.computed!);
     } finally {
-      this.itemsInProgress.delete(full);
+      this.itemsInProgress.delete(target.site.path);
     }
   }
 
+}
+
+function canonicalKind({ metadata: { name, module } }: ResourceDefinition): string {
+  return module ? `${module}.${name}` : name;
+}
+
+/** The regions in force at `site`, outermost first. */
+function regionsOf(site: CelSiteRef): ReadonlyArray<{ scope?: string; schema: Record<string, any> | undefined }> {
+  if (site.contexts && site.contexts.length > 0) return site.contexts;
+  return site.contextSchema ? [{ ...(site.matchedScope !== undefined ? { scope: site.matchedScope } : {}), schema: site.contextSchema }] : [];
+}
+
+/** Every binding the innermost region declaring it types as the element of the
+ *  collection an `x-telo-context-element-from-item` pointer names. */
+function itemBindings(
+  regions: ReadonlyArray<{ scope?: string | undefined; schema: Record<string, any> | undefined }>,
+): Map<string, { pointer: unknown; scope: string | undefined }> {
+  const owners = new Map<string, { pointer: unknown; scope: string | undefined }>();
+  for (const region of regions) {
+    const properties = region.schema?.properties;
+    if (!properties || typeof properties !== "object") continue;
+    for (const [name, binding] of Object.entries(properties as Record<string, any>)) {
+      owners.set(name, { pointer: binding?.[ELEMENT_FROM_ITEM], scope: region.scope });
+    }
+  }
+  for (const [name, { pointer }] of owners) if (pointer === undefined) owners.delete(name);
+  return owners;
+}
+
+/** `site` typed as the placement `variant` types the sites it is read through. */
+function typedThrough(site: CelSiteRef, variant: ReferrerVariant | undefined): CelSiteRef {
+  const typing = variant?.through?.get(siteKey(site));
+  return typing ? { ...site, variant: { ...typing, referrers: variant!.referrers, through: variant!.through! } } : site;
+}
+
+/** Every root of `typing` the regions do not declare, as the site reads it. */
+function undeclaredReadings(typing: SiteTyping): Record<string, Record<string, any>> | undefined {
+  if (!typing.inherited && !typing.unbound) return undefined;
+  const out: Record<string, Record<string, any>> = { ...typing.unbound };
+  for (const name of Object.keys(typing.inherited ?? {})) out[name] = typing.bindings[name]!;
+  return out;
+}
+
+function mergedSources(a: readonly RootSource[], b: readonly RootSource[]): readonly RootSource[] {
+  const extra = b.filter((each) => !a.some((held) => held.label === each.label && held.kind === each.kind && held.application === each.application));
+  return extra.length === 0 ? a : [...a, ...extra];
+}
+
+/** The links from the slot `slot` of `referrer`, named `label`, out through what
+ *  types its own scope in `joint`: one per resource named there. */
+function linkedTo({ referrer, slot }: Pick<ReferrerSite, "referrer" | "slot">, label: string, joint: JointTyping): ReferrerLink[] {
+  if (joint.referrers.length === 0) return [{ manifest: referrer, path: slot, label }];
+  return [...new Set(joint.referrers.map((r) => r.label))].map((each) => ({
+    manifest: referrer,
+    path: slot,
+    label: each,
+    via: joint.referrers.filter((r) => r.label === each),
+  }));
+}
+
+/** `reading` through a slot the entry's own modules wrote. */
+function placedByApplication({ sources, beneath, ...reading }: Reading): Reading {
+  const placed = (each: readonly RootSource[]) => each.map((source): RootSource => ({ ...source, application: true }));
+  return {
+    ...reading,
+    sources: placed(sources),
+    ...(beneath ? { beneath: Object.fromEntries(Object.entries(beneath).map(([location, each]) => [location, placed(each)])) } : {}),
+  };
 }
 
 /** The expression a plain `!cel` member chain, or a `!path`, holds, or undefined. */
@@ -2153,6 +3117,52 @@ function plainChainSource(value: unknown): string | undefined {
   if (isPathSentinel(value)) return pathChainOfSource(value.source) ? value.source.trim() : undefined;
   const source = isTaggedSentinel(value) && value.engine === CEL_ENGINE ? value.source.trim() : undefined;
   return source !== undefined && /^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/.test(source) ? source : undefined;
+}
+
+type NodeSources = Pick<SiteTyping, "inherited" | "named">;
+
+/** {@link mergedSources} of two typings alike but for who gives them, by
+ *  location: a location only one of them names is its alone. */
+function joinedSources(
+  a: Readonly<Record<string, readonly RootSource[]>> | undefined,
+  b: Readonly<Record<string, readonly RootSource[]>> | undefined,
+): Readonly<Record<string, readonly RootSource[]>> | undefined {
+  if (!a || !b) return a ?? b;
+  const out = { ...a };
+  for (const [location, sources] of Object.entries(b)) out[location] = out[location] ? mergedSources(out[location]!, sources) : sources;
+  return out;
+}
+
+/** Who gives the node at `path` of a scope typed as `typing` its reading, and
+ *  each member beneath it another resource does: the resource typing the node
+ *  or the one it stands beneath, else `holder`, whose own scope declares it. */
+function readingSources(
+  typing: SiteTyping,
+  path: readonly string[],
+  holder: RootSource,
+): Pick<Reading, "sources" | "beneath"> {
+  const at = path.join(LOCATION_SEPARATOR);
+  const beneath = Object.entries(typing.named ?? {}).flatMap(([location, sources]) =>
+    location.startsWith(`${at}${LOCATION_SEPARATOR}`) ? [[location.slice(at.length + 1), sources] as const] : [],
+  );
+  const sources = sourcesAt(typing, path) ?? [];
+  return {
+    sources: sources.length > 0 ? sources : [holder],
+    ...(beneath.length > 0 ? { beneath: Object.fromEntries(beneath) } : {}),
+  };
+}
+
+/** Who gives the node at `path` of a site typed as `typing` its reading: the
+ *  sources of the deepest typed node on the way to it, the resource itself where
+ *  its kind is called without it, or undefined where the site's own region
+ *  declares it. */
+export function sourcesAt(typing: SiteTyping, path: readonly string[]): readonly RootSource[] | undefined {
+  for (let length = path.length; length > 0; length--) {
+    const at = path.slice(0, length).join(LOCATION_SEPARATOR);
+    const found = typing.dropped?.[at] ?? typing.named?.[at];
+    if (found) return found;
+  }
+  return typing.inherited?.[path[0]!];
 }
 
 /** What one step context's computed producers are, read and typed as. */

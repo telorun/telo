@@ -7,8 +7,8 @@
 //! where Node places it — in the scope array of a region its slot lies in, else where its owner
 //! is — and carries `metadata.xTeloOrigin` (and `xTeloInvocationContext`) as Node writes them.
 //!
-//! Over one configuration of the entry's own declarations: the template-body-entry queue is owed
-//! to 3d-18, the normalization over the classes of varying shapes and the cut points to 3e-19,
+//! Over one configuration of the entry's own declarations: the template-body-entry queue, and with
+//! it what a `base:` mapping writes inline, is owed to 3d-18, the normalization over the classes of varying shapes and the cut points to 3e-19,
 //! and the reporting of a stamp written on a nested declaration with them. An extraction out of a
 //! dependency's forwarded declaration is that dependency's code: stamped `forwardedInternal`, with
 //! the declaring library's `moduleGlobals` and the module instance's `importPath` its holder

@@ -1,7 +1,7 @@
 # Conditions
 
 What a page shows can depend on data the browser holds — a record a
-[`query` node](nodes.md#the-query-node)'s read, a query parameter in the address,
+[query view](nodes.md#query-views)'s read, a query parameter in the address,
 what a form holds now. A **condition** says so as a boolean CEL expression, and
 the renderer evaluates it in the browser. `telo check` types it before the
 application runs.
@@ -21,7 +21,7 @@ Two keys, two moments:
 
 Both may sit on one node. `when` never reads a browser root, and `visible` never
 reads `request` — `telo check` refuses either (`CEL_UNKNOWN_IDENTIFIER`). The key
-is `visible` everywhere a node, a form field, a field group or a `list` column
+is `visible` everywhere a node, a form field, a field group or a list column
 can be hidden; a `shown` key is a `SCHEMA_VIOLATION`.
 
 Content whose `visible` does not hold stays mounted, out of sight: a form keeps
@@ -128,14 +128,15 @@ pinned by the rows in [`conformance/match.json`](../conformance/match.json).
 
 ## Roots
 
-A root is in scope only where the resource being written binds it. A composite
-placed by `!ref` — or inline, which is extracted into a resource of its own —
-sees only the roots its own kind binds, never those of the tree it is placed in.
+A root is in scope inside what binds it, and in every [element](elements.md)
+placed there, inline or by `!ref`, at any depth: a table named by `!ref` in a
+query view's `content` reads that view's `data`. A tree drawn over roots of its
+own — a form's answer — reads those alone.
 
 | Root | Where |
 | --- | --- |
-| `data` | inside a [`query` node](nodes.md#the-query-node)'s `children`, typed from the query's `model` |
-| `error` | inside a query node's or a [call's](mutation.md#the-answer) `failure`: a `Ui.RequestError` |
+| `data` | inside a [query view](nodes.md#query-views)'s `content`, typed from the query's `model` |
+| `error` | inside a query view's or a [call's](mutation.md#the-answer) `failure`: a `Ui.RequestError` |
 | `result` | inside a call's `result` and `onSuccess`, a form's `onSubmit` / `autosave` `result` and its `onSuccess`, and a mutation's `invalidates`: the answer, typed from `outputModel` |
 | `input` | inside a mutation's `url` and `invalidates` and a call's `result`, `failure` and `onSuccess`: the record sent, typed from `inputModel` |
 | `prompt` | at a call's `inputs`, where the call has a `prompt`: what was entered, typed from the prompt's `model` |
@@ -143,13 +144,13 @@ sees only the roots its own kind binds, never those of the tree it is placed in.
 | `query` | wherever the resource or the page declares `query:` (a page, a query, a listing's row actions); with none declared it is closed and empty |
 | `params` | where a page path declares variables |
 | `values` | a form's field `visible`, its `onSubmit.enabled`, `inputs`, `result` and `failure` and its `autosave`'s, and its `onSuccess`, typed from the model |
-| `row` | a `list` node's column and row actions, a listing's row actions and layouts; typed as an element of what the list's `rows` names, or from the listing's model |
+| `row` | a list's cells and row actions, a listing's row actions and layouts; typed as an element of what the list's `rows` names, or from the listing's model |
 | `conversation`, `chat` | a chat's `header` |
 | `clock`, `locale` | every delegated site, whatever else is in scope |
 
-A root is read only by a delegated value — a condition, a `value` or `list` node,
+A root is read only by a delegated value — a condition, a `Ui.Value` or `Ui.List`,
 a query's `url` — and never by an expression the server evaluates: `!cel "data.x"`
-in a `text` is `CEL_UNKNOWN_IDENTIFIER`.
+in a `Ui.Text`'s `text` is `CEL_UNKNOWN_IDENTIFIER`.
 
 ## Query parameters
 

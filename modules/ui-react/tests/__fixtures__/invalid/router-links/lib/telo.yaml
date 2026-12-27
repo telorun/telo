@@ -24,7 +24,7 @@ router:
     - kind: Ui.Page
       path: /
       title: Home
-      children: [{ type: link, text: Elsewhere, to: { kind: Ui.Navigate, href: { path: !ref elsewhere } } }]
+      children: [{ kind: Ui.Link, text: Elsewhere, to: { kind: Ui.Navigate, href: { path: !ref elsewhere } } }]
 ---
 kind: Ui.PageRouter
 metadata: { name: plain }
@@ -39,9 +39,7 @@ router:
   layout:
     kind: Ui.PageLayout
     header:
-      - type: pane
-        ref:
-          kind: Ui.Navbar
-          title: No menu
-          navigation: { items: [{ type: menu, text: Plain, router: !ref plain }] }
+      - kind: Ui.Navbar
+        title: No menu
+        navigation: { items: [{ kind: Ui.NavigationMenu, text: Plain, router: !ref plain }] }
   mounts: [{ path: /plain, router: !ref plain }]

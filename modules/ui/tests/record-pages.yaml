@@ -62,44 +62,38 @@ metadata: { name: taskPage }
 path: /tasks/{id}
 title: Task
 children:
-  - type: query
+  - kind: Ui.QueryView
     query:
       kind: Ui.Query
       model: !ref Task
       url: { path: "/api/tasks/{id}", pathParams: { id: !cel "params.id" } }
     content:
-      - type: composite
-        ref:
-          kind: Ui.Form
-          model: !ref TaskInput
-          record: { source: !ref tasksSource, key: !cel "data.id" }
-          initialValues: !cel "data"
-          unsaved: discard
-          afterSubmit: keep
+      - kind: Ui.Form
+        model: !ref TaskInput
+        record: { source: !ref tasksSource, key: !cel "data.id" }
+        initialValues: !cel "data"
+        unsaved: discard
+        afterSubmit: keep
 ---
 kind: Ui.Page
 metadata: { name: docPage }
 path: /docs/{slug}
 title: Doc
 children:
-  - type: composite
-    ref:
-      kind: Ui.Form
-      model: !ref TaskInput
-      record: { source: !ref docsSource, key: !cel "params.slug" }
-      initialValues: !cel "params"
+  - kind: Ui.Form
+    model: !ref TaskInput
+    record: { source: !ref docsSource, key: !cel "params.slug" }
+    initialValues: !cel "params"
 ---
 kind: Ui.Page
 metadata: { name: newTaskPage }
 path: /tasks/new
 title: New task
 children:
-  - type: composite
-    ref:
-      kind: Ui.Form
-      model: !ref TaskInput
-      record: { source: !ref tasksSource }
-      afterSubmit: again
+  - kind: Ui.Form
+    model: !ref TaskInput
+    record: { source: !ref tasksSource }
+    afterSubmit: again
 ---
 kind: Telo.Sequence
 metadata: { name: main }
@@ -143,9 +137,9 @@ source: ./__fixtures__/invalid/record-key/telo.yaml
 expect:
   errors:
     - code: CEL_TYPE_ERROR
-      message: "Ui.Page/pathParameter: CEL at 'children[0].ref.record.key' reads 'params.id', declared 'string', but the field expects 'integer'."
+      message: "Ui.Page/pathParameter: CEL at 'children[0].record.key' reads 'params.id', declared 'string', but the field expects 'integer'."
     - code: CEL_UNKNOWN_IDENTIFIER
-      message: "Ui.Page/outsideQuery: !cel: 'data' is not available here — Ui.Page/outsideQuery withholds it: a form reads only the roots bound where it is placed"
+      message: "Ui.Page/outsideQuery: !cel: 'data' is not available here — Ui.Page/outsideQuery withholds it: a composite reads only the roots bound where it is placed"
 ---
 kind: Assert.Manifest
 metadata: { name: keyLiteral }
@@ -153,5 +147,5 @@ source: ./__fixtures__/invalid/record-key-literal/telo.yaml
 expect:
   errors:
     - code: SCHEMA_VIOLATION
-      message: "Ui.Page/stringLiteral: `children[0].ref.record.key` does not satisfy the type declared at `children[0].ref.{ from: /record/source/collection/model, member: /key }`: / must be integer"
+      message: "Ui.Page/stringLiteral: `children[0].record.key` does not satisfy the type declared at `children[0].{ from: /record/source/collection/model, member: /key }`: / must be integer"
   runFails: "must be integer"

@@ -1,0 +1,32 @@
+kind: Telo.Library
+metadata: { name: Frame }
+lang: en
+migrations:
+  FRAME_WRAPPER_DROPPED:
+    reason: A wrapper around an element is the element.
+    rules:
+      - { rewrite: Self.Node, match: { type: object, required: [type, ref], properties: { kind: false, type: { const: wrapper } } }, remove: [/type], move: { /ref: "" } }
+  FRAME_WITH_SET:
+    reason: A wrapper is replaced and rewritten.
+    rules:
+      - { rewrite: Self.Node, match: { type: object, required: [kind1, ref] }, move: { /ref: "" }, set: { a: 1 } }
+  FRAME_WITH_COPY:
+    reason: A wrapper is replaced and copied from.
+    rules:
+      - { rewrite: Self.Node, match: { type: object, required: [kind2, ref] }, move: { /ref: "" }, copy: { /a: /b } }
+  FRAME_WITH_TWO_MOVES:
+    reason: A wrapper is replaced and moved from twice.
+    rules:
+      - { rewrite: Self.Node, match: { type: object, required: [kind3, ref] }, move: { /ref: "", /a: /b } }
+  FRAME_COPIED_WHOLE:
+    reason: A copy cannot replace the node.
+    rules:
+      - { rewrite: Self.Node, match: { type: object, required: [kind4, ref] }, copy: { /ref: "" } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Node }
+schema: { x-telo-ref: { kind: Self.Element, use: dependency } }
+---
+kind: Telo.Abstract
+metadata: { name: Element }
+extends: Telo.Operation

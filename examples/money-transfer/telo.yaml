@@ -245,8 +245,8 @@ mounts:
             title: Bank
             width: contained
             children:
-              - { type: text, text: Balances, style: title }
-              - type: query
+              - { kind: Ui.Text, text: Balances, style: title }
+              - kind: Ui.QueryView
                 query:
                   kind: Ui.Query
                   model:
@@ -268,47 +268,45 @@ mounts:
                   reloadEvery: 5s
                   url: /api/accounts
                 content:
-                  - type: list
+                  - kind: Ui.List
                     rows: !cel "data.rows"
                     columns:
                       - header: Account
-                        value: !cel "string(row.id)"
+                        content: { kind: Ui.Value, value: !cel "string(row.id)" }
                       - header: Owner
-                        value: !cel "row.owner"
+                        content: { kind: Ui.Value, value: !cel "row.owner" }
                       - header: Balance in cents
-                        value: !cel "string(row.balanceCents)"
-              - { type: text, text: Transfer, style: title }
-              - { type: text, text: "A transfer larger than the sender's balance is refused and no balance changes.", style: muted }
-              - type: composite
-                ref:
-                  kind: Ui.Form
-                  model: !ref Transfer
-                  fields:
-                    - { kind: Ui.ChoiceField, property: from, options: !ref accountChoices, control: select }
-                    - { kind: Ui.ChoiceField, property: to, options: !ref accountChoices, control: select }
-                    - amountCents
-                  onSubmit:
-                    mutation:
-                      kind: Ui.Mutation
-                      inputModel: !ref Transfer
-                      outputModel:
-                        kind: Telo.JsonSchema
-                        schema:
-                          type: object
-                          required: [ok, movedCents]
-                          properties: { ok: { type: boolean }, movedCents: { type: integer } }
-                      url: /api/transfers
-                      invalidates: [/api/accounts]
-                    inputs: { from: !cel "values.from", to: !cel "values.to", amountCents: !cel "values.amountCents" }
-                    label: Transfer
-                    result:
-                      type: text
-                      text: { text: "Moved {$cents} cents.", values: { cents: !cel "result.movedCents" } }
-                      style: strong
-                    failure:
-                      type: text
-                      text: { text: "Refused: {$reason}", values: { reason: !cel "error.message" } }
-                      style: strong
+                        content: { kind: Ui.Value, value: !cel "string(row.balanceCents)" }
+              - { kind: Ui.Text, text: Transfer, style: title }
+              - { kind: Ui.Text, text: "A transfer larger than the sender's balance is refused and no balance changes.", style: muted }
+              - kind: Ui.Form
+                model: !ref Transfer
+                fields:
+                  - { kind: Ui.ChoiceField, property: from, options: !ref accountChoices, control: select }
+                  - { kind: Ui.ChoiceField, property: to, options: !ref accountChoices, control: select }
+                  - amountCents
+                onSubmit:
+                  mutation:
+                    kind: Ui.Mutation
+                    inputModel: !ref Transfer
+                    outputModel:
+                      kind: Telo.JsonSchema
+                      schema:
+                        type: object
+                        required: [ok, movedCents]
+                        properties: { ok: { type: boolean }, movedCents: { type: integer } }
+                    url: /api/transfers
+                    invalidates: [/api/accounts]
+                  inputs: { from: !cel "values.from", to: !cel "values.to", amountCents: !cel "values.amountCents" }
+                  label: Transfer
+                  result:
+                    kind: Ui.Text
+                    text: { text: "Moved {$cents} cents.", values: { cents: !cel "result.movedCents" } }
+                    style: strong
+                  failure:
+                    kind: Ui.Text
+                    text: { text: "Refused: {$reason}", values: { reason: !cel "error.message" } }
+                    style: strong
 ---
 kind: Telo.OpenUrl
 metadata: { name: openUi }

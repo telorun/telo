@@ -16,18 +16,18 @@ kind: Ui.Page
 metadata: { name: postPage }
 path: /posts/{id}
 title: Post
-children: [{ type: text, text: Post }]
+children: [{ kind: Ui.Text, text: Post }]
 ---
 kind: Ui.View
 metadata: { name: links }
 content:
-  type: stack
+  kind: Ui.Stack
   children:
-    - { type: link, text: Docs, to: { kind: Ui.Navigate, href: /docs } }
-    - { type: link, text: Hello, to: { kind: Ui.Navigate, href: { path: !ref postPage, pathParams: { id: hello } } } }
-    - { type: link, text: Hello here, to: { kind: Ui.OpenPage, page: !ref postPage, pathParams: { id: hello } } }
-    - { type: link, text: Hello in a dialog, to: { kind: Ui.OpenPage, page: !ref postPage, pathParams: { id: hello }, surface: { kind: Ui.Dialog } } }
-    - type: link
+    - { kind: Ui.Link, text: Docs, to: { kind: Ui.Navigate, href: /docs } }
+    - { kind: Ui.Link, text: Hello, to: { kind: Ui.Navigate, href: { path: !ref postPage, pathParams: { id: hello } } } }
+    - { kind: Ui.Link, text: Hello here, to: { kind: Ui.OpenPage, page: !ref postPage, pathParams: { id: hello } } }
+    - { kind: Ui.Link, text: Hello in a dialog, to: { kind: Ui.OpenPage, page: !ref postPage, pathParams: { id: hello }, surface: { kind: Ui.Dialog } } }
+    - kind: Ui.Link
       text: Hello in a drawer
       to:
         kind: Ui.OpenPage

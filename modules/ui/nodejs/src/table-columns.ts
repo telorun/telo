@@ -1,10 +1,10 @@
 import type { ResourceContext, ResourceInstance, RuntimeResource, TextRecord } from "@telorun/sdk";
-import { isComposite } from "./composite.js";
 import { destinationAt } from "./destination.js";
 import { inlineFields } from "./inline-fields.js";
 import type { LayoutInputs } from "./listing-layout.js";
 import { modelShape } from "./model-schema.js";
 import { mintedChain, type Binding, type StyleRule } from "./row-binding.js";
+import { resolveElements } from "./prepared-elements.js";
 import { NOTHING } from "./request-failure.js";
 import { schemaText } from "./spec-texts.js";
 import { valueColumn, type TableColumnAnswer, type TableColumnInstance } from "./table-layout.js";
@@ -44,10 +44,10 @@ export const ValueColumnController = columnController<ColumnResource & { value: 
 export const ComponentColumnController = columnController<ColumnResource & { cell: unknown }>(
   "ComponentColumn",
   async (resource, inputs, ctx, owner) => {
-    const provided = await ctx.resolveRef(resource.cell, isComposite, () => `'cell' of ${owner}`, "Ui.Composite").invoke({});
+    const { nodes, assets } = await resolveElements(resource.cell, { at: "/cell", roots: { row: inputs.model }, where: `${owner} cell` }, ctx);
     return {
-      spec: { type: "component", header: resource.header ?? schemaText("", null), labels: [], cell: provided.node ?? NOTHING, ...styled(resource) },
-      assets: provided.assets,
+      spec: { type: "component", header: resource.header ?? schemaText("", null), labels: [], cell: nodes[0] ?? NOTHING, ...styled(resource) },
+      assets,
     };
   },
 );

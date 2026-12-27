@@ -9,7 +9,7 @@ integrity pin) come from the [hub](https://hub.telo.run) (`get_kinds`);
 snippets write `<ref>@<version>#<pin>`. A `Telo.*` kind and every schema
 fragment is built in: import nothing; `get_kinds` returns it at the `telo` you pass. Never write a `JS.Script`: compose a kind
 from existing kinds, specialize one, or give new runtime behaviour a
-controller in a module of its own.
+controller in its own module.
 
 ## Library or application
 
@@ -17,12 +17,12 @@ controller in a module of its own.
   environment (`env:` / `arg:` on its `variables`, `secrets`, `ports`), owns
   `targets:`, and is **never imported**.
 - A **`Telo.Library`** is loaded only by an importer. It has no `targets:`,
-  reads no environment (`env:` in a library is `LIBRARY_ENV_KEY_REJECTED`) and is given every value by its importer.
+  reads no environment (`env:` in a library is `LIBRARY_ENV_KEY_REJECTED`) and gets every value from its importer.
 
 Keep behaviour in libraries and the application thin wiring.
 
-A **starter** is a manifest copied once, then the user's; a **blueprint** a
-whole-application library, updated by bumping the import; a **template** only
+A **starter** is a manifest copied once; a **blueprint** a whole-application
+library, updated by bumping the import; a **template** only
 a definition's body (below).
 
 A blueprint serving HTTP requires `authentication` (`$ref: "telo://Http/Authentication"`)
@@ -65,6 +65,12 @@ shapes the composition and needs nothing back, export a kind whose body
 `invoke:`s a `Ui.PageRouter` holding them; an importer mounts it in one
 `mounts` entry. Link its own pages by `!ref` (its front page included, never by
 the router's name), never a literal `href`, which takes no mount prefix.
+
+**A screen part** is a kind `extends: Ui.Element` (a templated one `invoke:`s a
+`Ui.Stack`; a `base:` kind sits over a built-in element). It stands in any node
+slot, beside the built-in nodes, with no wrapper; `invoke` alone is its whole
+contract, in any language. Export a kind, never an instance, where it reads a
+root its placement binds (`data`, `row`): each placement is typed on its own.
 
 **Singletons.** Inside the library, your own kinds, exported or not, are `Self.<Kind>`. Declare the
 instance as `kind: Self.<Kind>`, export the instance, withhold the kind:
@@ -139,22 +145,22 @@ inputs:
 Handlers run inside the emitter's call and join its transaction: a failing
 handler rolls the library's writes back, and the emit fails with
 `ERR_DOMAIN_EVENT_HANDLER_FAILED` (`data: { event, handler }`). Keep external
-I/O out of handlers; after-commit work is an outbox enqueue. Never declare a handler in a `with:` scope. Generic over a store?
+I/O out of handlers; after-commit work is an outbox enqueue. No handler in a `with:` scope. Generic over a store?
 Key your zone on it; its kind enlists the connection
-(`x-telo-zone-enlists: /connection`), so handlers' writes join it.
+(`x-telo-zone-enlists: /connection`).
 
 An event a contract library declares for its implementations to announce
-needs it `lifecycle: shared`, or each import has its own event.
-The implementing kind announces from its template body (an inline
-`Domain.Emit` at its controller's `use: call` slot). `telo check` warns at a handler no emit names.
+needs `lifecycle: shared`, or each import has its own. The implementing kind
+announces from its template body (an inline `Domain.Emit` at its controller's
+`use: call` slot); `telo check` warns at a handler no emit names.
 
 ## Calls not safe to repeat
 
 A kind whose repeat has a second effect (a send, a charge) declares
-`x-telo-violates-zone: { repeated: <reason> }` at its schema root, so `telo check`
+`x-telo-violates-zone: { repeated: <reason> }` at its schema root: `telo check`
 refuses it under a retry, a queue consumer or a durable body. On `inputType`, mark
 the provider's key `x-telo-idempotent-input: true`, a safe value
-`{ enum: [GET], defaultAt: /method }` (every fallback field).
+`{ enum: [GET], defaultAt: /method }`.
 Mark a `throws` code `retryable: true` only when nothing took effect: a plain
 `retry:` on the call then repeats just it. `retryable: false`, on any kind, marks a
 failure every repeat would meet again: retries stop at once.
@@ -211,22 +217,22 @@ result:
 ```
 
 - **`self`** is the instance's configuration, typed from `schema:`, in scope
-  throughout the body; a field the instance leaves out reads as its schema
+  in the body; a field the instance leaves out reads as its schema
   `default:`. `self.name` is your kind's `name` field; the resource's name is
-  `self.metadata.name`. `inputs` (the caller's arguments) is in scope in the top-level
+  `self.metadata.name`. `inputs` (caller's arguments) is in scope in the top-level
   `inputs:` of an operation or a task; `result` (typed from the target's
   `outputType`) in `result:`.
 - **A `pattern:` is RE2** (no lookaround): exclude with `not:`. A field
   holding JSON Schema `$ref`s `telo://manifest#/$defs/JsonSchema7`; a path
   template field declares `format: path-template`.
 - **Each `resources:` entry is an ordinary declaration of its own kind.**
-  A name that kind binds is in scope where it binds it — `inputs` inside a `Telo.Sequence`'s steps (its
-  own `inputType`, never the template's), `item` in an iteration, `request`
-  in an `Http.Api` route, `error` in a `catch:`.
+  A name that kind binds is in scope where it binds it — `inputs` inside a
+  `Telo.Sequence`'s steps (its `inputType`), `item` in an iteration,
+  `request` in a route, `error` in a `catch:`.
 - **Name every entry with a literal** and name the dispatch target with a
-  `!ref` to it (`invoke: !ref query`); literal names never collide across
-  instances. A name computed from `self`, or a bare string or `{ kind, name }`
-  at a dispatch slot, is deprecated, and a `!ref` naming no entry is
+  `!ref` to it (`invoke: !ref query`). A name computed from `self`, or a bare
+  string or `{ kind, name }` at a dispatch slot, is deprecated, and a `!ref`
+  naming no entry is
   `TEMPLATE_DISPATCH_UNKNOWN`. A reference inside an entry names a sibling
   entry or a resource of the declaring module.
 - **A consumer's list or map becomes many entries with `!for-each`** (`in:` a
@@ -242,8 +248,8 @@ result:
   `!cel "self.<path>"`** — one slot (`connection: !cel "self.connection"`) or
   a whole value holding several (`routes: !cel "self.routes"`). Never build
   such a value with an expression (`self.items.map(…)`): CEL values are data,
-  the reference is lost, and it is `REF_SLOT_COMPUTED`. Declare the field on
-  your kind already shaped as the entry expects and forward it whole. A bare
+  the reference is lost (`REF_SLOT_COMPUTED`). Declare the field already
+  shaped as the entry expects and forward it whole. A bare
   path may continue past one of your reference slots into what the resource
   it names was declared with (`!cel "self.model.schemas.list"`), never into a
   member of its instance.
@@ -251,7 +257,7 @@ result:
   entry kind's schema, reference slots and CEL contexts, and reported on the
   importer's own line. So your `schema:` declares only what your kind adds, never
   the entry's constraints or context blocks; it keeps every **reference slot** (`x-telo-ref`) beneath a
-  forwarded value, so the reference resolves where the importer wrote it. A contradiction is `TEMPLATE_FORWARD_INCOMPATIBLE`.
+  forwarded value. A contradiction is `TEMPLATE_FORWARD_INCOMPATIBLE`.
 - **Starting several things.** A service or task kind (no other) lists them in
   `targets: [!ref migrate, !ref server]`, started in order, never beside `run:`.
 - `provide:` invokes its target with `inputs:`; a provider target takes none.
@@ -314,10 +320,10 @@ base:
 - **Without `base:`** the child is a pure extension: its surface is the
   parent's schema merged with its own, the whole configuration goes to the
   parent, and the fields it adds are published beside the parent's reading.
-  A parent with a closed schema cannot take an added field
-  (`EXTENDS_CLOSED_PARENT_ADDS_FIELD`) — use `base:`.
-- **Forward a reference bare**: `client: !cel "self.client"`; any wrapping of
-  it fails.
+  A closed parent cannot take an added field
+  (`EXTENDS_CLOSED_PARENT_ADDS_FIELD`): use `base:`.
+- **Forward a reference bare**: `client: !cel "self.client"`; any wrapping
+  fails.
 - **Never `base:` beside a body** (`resources:`, `controllers:`, a dispatch
   verb): `BASE_WITH_TEMPLATE_BODY`.
 - **A signature of your own.** `inputType` / `outputType` resolve to the
@@ -377,26 +383,23 @@ throws:
   only REQUIRED string or number properties of the code's `data` schema
   (`displayMessage: "The channel refused {$to}."` with `data: { type: object,
   required: [to], properties: { to: { type: string } } }`). Every failure
-  under that code leaving the kind carries it as `error.displayMessage`; data
-  the schema refuses is refused, so it always formats.
+  under that code leaving the kind carries it as `error.displayMessage`.
 - A kind that renders failures through a catch list (`x-telo-outcome-list:
   catches`) marks, in that list's `x-telo-context`, which members carry the
   caught code and data: `code: { type: string, x-telo-caught-member: code }`
-  and `data: { type: object, x-telo-caught-member: data }`, under whatever
-  bindings it offers. A `when:` comparing a marked code chain with code
+  and `data: { type: object, x-telo-caught-member: data }`. A `when:` comparing a marked code chain with code
   literals proves coverage, and every marked data member is typed inside each
   entry from the codes it matches; a list marking no code proves nothing.
 - A feature that must reach every running instance (a cache to drop, a
   configuration to reload) is not a transport of your own: publish on
   a `Broadcast.Channel` and subscribe with `Broadcast.Subscription`. A backend
   is its own module implementing the `@telorun/broadcast` interface (`settings`,
-  `publish`, `subscribe`), recognised by those methods alone.
-- Use an abstract only for several implementations or a backend the importer
-  chooses. To reuse one controller under a
-  friendlier schema, specialize the concrete kind instead.
-- A store kept in the application's SQL database splits three ways: a generic
-  module (the abstract store and the operations), a `<name>-sql` module (the
-  engine-neutral abstract over `Sql.Connection`, the rules and the shared
+  `publish`, `subscribe`).
+- Use an abstract only for several implementations or an importer-chosen
+  backend. For a friendlier schema, specialize the concrete kind.
+- A store in the app's SQL database splits three ways: a generic
+  module (the abstract store and operations), a `<name>-sql` module (the
+  engine-neutral abstract over `Sql.Connection`, the rules and shared
   controllers, importing no engine) and one module per engine
   (`<name>-postgres`, `<name>-sqlite`) holding only concrete kinds that narrow
   each slot to that engine's kinds. The store's table is a kind the author
@@ -407,18 +410,23 @@ throws:
   table (two claiming one `name`) is a referrer rule on EACH engine's table kind,
   `coReferrers:` binding the other stores reaching it through `table`.
 - When the shared resource is another module's (a key/value store), the
-  claimant checks itself: a RESOURCE rule with `coReferrers: /store` binds the
-  others of its kind naming the same store
-  (`!coReferrers.exists(o, o.name == self.name)`), twinned in its controller.
+  claimant's own RESOURCE rule with `coReferrers: /store` binds the others of
+  its kind naming it (`!coReferrers.exists(o, o.name == self.name)`), twinned in its controller.
 - A rule's binding is read narrowly: an unread member can't fail it.
-- A mount kind that refuses callers itself (a login wall) declares its codes:
+- A mount kind that refuses callers itself declares its codes:
   `x-telo-raises: [<CODE>…]` on the field raising them, `x-telo-catches-for:
   { slot, raises: [<CODE>…] }` on each catch list rendering them, each in
   `throws.codes`. A catch-all there is typed by them; no handler owes coverage.
 - A referenced kind types a binding or member from each referrer:
   `x-telo-context-from-referrer: <binding>[/<member>]`, with
   `x-telo-context-withheld: <reason>` beside it to refuse a read no referrer
-  binds. A root `x-telo-context` is in scope at every field, inherited without
+  binds. A kind placed in many holders reads every root they bind:
+  `additionalProperties: { x-telo-context-from-referrer: "*",
+  x-telo-context-withheld: <reason> }` on its abstract's root `x-telo-context`.
+  Export the kind, never an instance reading a root it does not bind.
+  A kind called without an input an ancestor's `inputType` names (its contract
+  or `inputs:` omits it) withholds that root in itself and all it holds.
+  A root `x-telo-context` is in scope at every field, inherited without
   `base:`. `x-telo-context-from-path-template: "0/path"` types one as a path's
   variables; `x-telo-context-nullable-when: { at, matches, absent }` makes it
   nullable where the holder's field passes the schema `matches`.
@@ -434,30 +442,27 @@ throws:
   holds with `x-telo-synthesized-schema` (`from`, `pick` / `omit`, `add`,
   `merge`, `either`, `cases`, `stringify`); a contract node `x-telo-value-schema-from:
   /expr` is typed from it, and `x-telo-property-name-of` holds a name to it.
-- A rule's `kinds:` lists kinds `satisfies(<bound declaration>, kinds.<n>)` asks
-  about, extending kinds included.
+- A rule's `kinds:` lists kinds `satisfies(<bound declaration>, kinds.<n>)`
+  asks about, extending kinds included.
 - To reuse a closed shape's members, point at them
   (`$ref: "telo://Self/Bound#/properties/inputs"`); never copy annotations.
 - A verifier backed by an authorization server declares `issuer`, typed from
-  `Auth.Issuer`. The key is reserved: a transport reads it from the reading to
-  derive discovery metadata, so write it there alone.
-- A credential source needing the body publishes `readsBody`, and the transport
-  buffers it first. Single-use links and codes are `one-time`'s; a library hiding
-  whether an account exists issues for every subject. Per-client guessing limits
-  are the mount's `authentication.throttle`: a verifier never sees the client.
+  `Auth.Issuer`: a reserved key a transport reads for discovery metadata.
+- A credential source needing the body publishes `readsBody`. Single-use links
+  and codes are `one-time`'s; a library hiding whether an account exists issues
+  for every subject. Per-client guessing limits are the mount's
+  `authentication.throttle`.
 
 ## The importer contract
 
-A library's inputs are its public contract. State each one with a `type`, a
-`description`, and a `default` only where one is right for every
-importer.
+A library's inputs are its public contract. Give each a `type`, a
+`description`, and a `default` only where one is right for every importer.
 
 - **`variables` / `secrets`** — JSON Schema entries, no `env:`. A credential
   is a `secret`; a base URL, a limit or a name is a `variable`. Anything an
   importer would want to point elsewhere (a vendor's base URL, a token) is an
-  input from the start — a URL written into a request cannot be tested. What an
-  importer supplies is checked against the entry at the import, statically and when
-  it initializes, so declare each entry's real type (`type: integer`,
+  input from the start. What it supplies is checked against the entry at the
+  import, statically and at init, so declare each entry's real type (`type: integer`,
   `x-telo-type: Telo.Url`); text in a value type's encoding is decoded first.
 - **`resources`** — instances the library **borrows** from its importer,
   constrained by kind only:
@@ -475,9 +480,8 @@ importer.
 
   Inside, `!ref connection` and `resources.connection.<field>` work as for a
   local resource. The importer supplies `resources: { connection: !ref db }`
-  at its import; the library never tears it down or exports it. Use this
-  whenever two libraries share one instance: each importing a third gets
-  its own copy of it.
+  at its import; the library never tears it down or exports it. Use it
+  when two libraries share one instance.
   Mark an entry `optional: true` when the library can offer a default of its
   own: `resources.<input>` is then nullable, the default is a declaration-position
   `!if` on `resources.<input> == null`, and `!ref <input>` is legal only in a branch
@@ -490,10 +494,10 @@ importer.
   Prefer a need over `variables` / `secrets` here: it is typed, an importer that does not use it writes nothing, and a sensitive
   field is redacted wherever it reaches. Inside, read it by field —
   `resources.databaseAccess.url` — or hand it whole to a slot taking its need
-  type (`!ref databaseAccess`). The
-  importer supplies it whole (`needs: { databaseAccess: !ref <its own need or
+  type (`!ref databaseAccess`). The importer
+  supplies it whole (`needs: { databaseAccess: !ref <its own need or
   fulfilment> }`) or field by field (`needs: { databaseAccess: { url: … } }`);
-  one nobody supplies bubbles up to the application, read from the environment at load (`TELO_NEED_<PATH>__<FIELD>`, or the name an application need's `env:` binds); a required one with none set is
+  one nobody supplies reaches the application, read from the environment at load (`TELO_NEED_<PATH>__<FIELD>`, or the name an application need's `env:` binds); a required one with none set is
   `ERR_NEED_UNMET`. A need type is a `Telo.NeedType` document (`fields`,
   `required`, `parameters`) exported through `exports.kinds`, named for what
   it hands over — `<Thing>Access` for the address and credentials
@@ -510,10 +514,9 @@ importer.
   directory forwarded to two needs is `NEED_DIRECTORY_FORWARDED_TWICE`. Never name a router like a need: they share one
   namespace.
 - **`lifecycle`** — `isolated` (the default) gives every import declaration
-  its own instantiation: right for a library whose instances are the
+  its own instantiation: for a library whose instances are the
   importer's (a client, a formatter). `shared` gives the application
-  one instantiation every import, at any depth, resolves to:
-  right for a library that **owns** something several others need. Every
+  one instantiation every import at any depth resolves to: for a library that **owns** something several others need. Every
   import of a shared library must then agree on configuration and needs (`SHARED_LIBRARY_CONFLICT`).
 
 ## A library's own texts — by key

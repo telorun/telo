@@ -171,8 +171,8 @@ export {
   type CelEnvironmentShape,
 } from "./cel-environment-document.js";
 export {
-  accessorBindingNamesAt,
   accessorFieldAt,
+  accessorRootsAt,
   accessorSiteAt,
   buildAccessorSites,
   buildEvalPaths,
@@ -182,9 +182,9 @@ export {
   evalPathOfScope,
   scopeOfEvalPath,
   declaredEvalMode,
-  delegatedBindingNamesAt,
   delegatedEnvironmentOf,
   delegatedFieldAt,
+  delegatedRootsAt,
   delegatedSiteAt,
   declaresCelRegion,
   evalAnnotationOf,
@@ -425,6 +425,9 @@ export {
   effectiveContractField,
   effectiveStatusSchema,
   hasOwnControllerOrTemplate,
+  holdsMappingResources,
+  MAPPING_ROOT,
+  mappingPlaceOf,
   kindRole,
   isInheritedDelegation,
   mappingFieldFor,
@@ -776,7 +779,7 @@ export {
 } from "./template-expansion.js";
 export { holdsTemplateConstructs } from "./template-definition-check.js";
 export { bootEntryStepName, normalizeInlineResources } from "./normalize-inline-resources.js";
-export { isGeneratedDeclaration } from "./generated-name.js";
+export { isGeneratedDeclaration, writtenInlineName } from "./generated-name.js";
 export {
   bodyEntryStamps,
   METADATA_RESERVED_FIELD,
@@ -1186,7 +1189,7 @@ export type {
   ZoneExportRequirements,
   ZoneRequirementSpec,
 } from "./resolve-zone-requirements.js";
-export type { ModuleDocuments } from "./module-documents.js";
+export type { LibraryInstanceDocuments, LibraryInstances, ModuleDocuments } from "./module-documents.js";
 export { validateZoneSlotDeclarations, zoneEnlistsHopIssues } from "./validate-zone-slots.js";
 export {
   RESOURCE_RULES_ANNOTATION,
@@ -1761,7 +1764,8 @@ export type { FunctionParameter, ResolvedFunction } from "./module-function-inde
 export { renderChain, type CallableFlags } from "./callable-flags.js";
 export { CelScopeQuery } from "./cel-scope-query.js";
 export { withheldReason } from "./context-withheld.js";
-export type { CelScopeQueryContext, ContextDeclarationSite } from "./cel-scope-query.js";
+export type { CelScopeQueryContext, ContextDeclarationSite, PlacedSite } from "./cel-scope-query.js";
+export type { RootsInScope } from "./context-undeclared-roots.js";
 // The pairing of a registry and the manifests it analyzed — the one seam a host
 // threads for every question that needs both.
 export { ManifestAnalysis } from "./manifest-analysis.js";

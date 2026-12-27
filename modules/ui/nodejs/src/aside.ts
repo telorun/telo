@@ -1,6 +1,13 @@
-import { RuntimeError, type ResourceContext } from "@telorun/sdk";
+import { RuntimeError, type InvokeContext, type ResourceContext } from "@telorun/sdk";
 import { buttonSpec, providedButton, type ButtonDisplay, type ButtonSpec } from "./button-display.js";
-import type { AssetFile, SpecNode } from "./composite.js";
+import { mergeAssets, type AssetFile, type SpecNode } from "./composite.js";
+import { deferredBy } from "./delivery-deferred.js";
+import { destinationAt, type DestinationSpec } from "./destination.js";
+import type { ElementBindings, ElementPlacement } from "./element.js";
+import { withoutAbsent, type PlacedFields } from "./element-controller.js";
+import { prepareElements } from "./prepared-elements.js";
+import { NOTHING } from "./request-failure.js";
+import { RequestValues } from "./request-values.js";
 import { isStateStore, type StateStoreSpec } from "./state-store.js";
 import { isSurface, type SurfaceSpec } from "./surface-spec.js";
 
@@ -13,9 +20,12 @@ export interface AsideConfig {
   label: unknown;
   collapse?: { collapsed?: boolean | null; state?: KeptStateConfig | null } | null;
   compact?: unknown;
-  actions?: unknown[] | null;
+  actions?: AsideActionConfig[] | null;
   content: unknown;
 }
+
+/** A `Ui.AsideAction` as written. */
+type AsideActionConfig = Omit<PlacedFields, "fill"> & { text: unknown; to: unknown; button: unknown };
 
 /** Where a piece of chrome keeps what the viewer chose, as written. */
 export interface KeptStateConfig {
@@ -81,6 +91,42 @@ export async function asideFrame(aside: AsideConfig, ctx: ResourceContext, owner
       compact: await compactSurface(aside.compact, ctx, owner, at),
     },
     assets: toggle.assets,
+  };
+}
+
+/** An aside prepared once, with everything it holds. */
+export interface PreparedAside {
+  assets: AssetFile[];
+  /** Its content's node is judged; its actions are left to whoever judges what holds the aside. */
+  deliver(bindings: ElementBindings, context?: InvokeContext): Promise<AsideSpec>;
+}
+
+/** The aside a split view and a page layout both hold, written under `aside`: its frame filled, its actions and content delivered with the holder's. */
+export async function prepareAside(aside: AsideConfig, { roots, where: owner }: ElementPlacement, ctx: ResourceContext): Promise<PreparedAside> {
+  const { frame, assets } = await asideFrame(aside, ctx, owner, "aside");
+  const links: { to: DestinationSpec; button: ButtonSpec }[] = [];
+  for (const [index, { to, button }] of (aside.actions ?? []).entries()) {
+    const at = `aside.actions[${index}]`;
+    const display = await buttonSpec(await providedButton(button, ctx, () => `'${at}.button' of ${owner}`), owner, `${at}.button.icon`);
+    assets.push(...display.assets);
+    links.push({ to: await destinationAt(to, ctx, () => `'${at}.to' of ${owner}`), button: display.spec });
+  }
+  const written = new RequestValues((aside.actions ?? []).map(({ to, button, ...fields }) => fields), ctx);
+  const content = await prepareElements(aside.content, { at: "/aside/content", roots, where: `${owner} aside.content` }, ctx);
+  const computed = ({ request }: ElementBindings) => {
+    try {
+      return written.for(request);
+    } catch (error) {
+      throw deferredBy(error, `'aside.actions' of ${owner}`);
+    }
+  };
+  return {
+    assets: mergeAssets(assets, content.assets),
+    async deliver(bindings, context) {
+      const actions = computed(bindings).flatMap(({ when, ...fields }, index) => (when === false ? [] : [{ type: "link", ...withoutAbsent(fields), ...links[index]!, fill: false }]));
+      const [held] = await content.deliver(bindings, context);
+      return { ...frame, actions, content: held ?? NOTHING };
+    },
   };
 }
 

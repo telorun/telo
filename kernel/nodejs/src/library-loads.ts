@@ -102,8 +102,9 @@ export class LibraryLoads {
 
   private async load({ url, moduleName, context, inputs }: LibraryInstance, alias: string): Promise<LibraryLoad> {
     const scope = await resolveLibraryScope(url, moduleName, this.host);
-    refuseMalformedLibrary(scope, this.host.libraryAnalysisHost(), alias, moduleName);
-    const { manifests, view } = libraryDeclarations(scope, libraryChoices(scope, context.needPath), context.needPath, inputs, this.analyzer);
+    const analysisHost = this.host.libraryAnalysisHost();
+    refuseMalformedLibrary(scope, analysisHost, alias, moduleName);
+    const { manifests, view } = libraryDeclarations(scope, libraryChoices(scope, context.needPath), context.needPath, inputs, analysisHost);
     const document = manifests.find((manifest) => isModuleKind(manifest.kind))!;
     const omitted = readResourceInputs(document).filter((input) => input.optional && inputs.needs?.get(input.name) === null);
     refuseOmittedInputs(this.analyzer, manifests, scope.registry, new Set(omitted.map(({ name }) => name)), alias, moduleName);

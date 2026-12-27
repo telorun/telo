@@ -13,9 +13,9 @@ metadata:
     own at `_telo/ui/layout`, evaluated for each request: it answers `no-cache`,
     varies by the whole request, is revalidated by its digest, and a navbar
     entry gated on a header appears once the header is sent — a digest produced
-    for another header never answers `304`. A page holding a pane varies by the
-    whole request, one without does not, and an unknown layout id is the
-    reserved prefix's 404 problem.
+    for another header never answers `304`. A page whose entries read a header
+    varies by that header, one reading none does not vary, and an unknown layout
+    id is the reserved prefix's 404 problem.
 imports: { App: ../../app, HttpClient: ../../http-client, Assert: ../../assert }
 targets:
   - !ref test
@@ -164,6 +164,6 @@ steps:
         pages:
           homeKeys: [bundle, children, digest, path, query, specVersion, title, width]
           homeVaries: false
-          reportsVary: "*"
+          reportsVary: X-Role
         nowhere: { status: 404, vary: false, children: [text, link], layouts: true, bodyKeys: [children, layouts, query, status, title, type, width] }
         notFoundAtOwnAddress: 200

@@ -1,0 +1,44 @@
+units:
+  analyzer: Added
+body: >-
+  `x-telo-context-from-referrer: "*"` reads every root bound where a resource is placed,
+  and a library migration can replace a node by one of its members.
+
+
+  - `x-telo-context-from-referrer: "*"` is written on the `additionalProperties` of an
+  `x-telo-context`, beside a mandatory `x-telo-context-withheld`; anything else is
+  `CONTEXT_FROM_REFERRER_INVALID`.
+
+  - `x-telo-context-withheld` alone there refuses every root the region does not
+  declare, those a region enclosing it binds included.
+
+  - A kind with `base:` inherits either from its parent's root `x-telo-context`, unless
+  it writes an `additionalProperties` of its own there.
+
+  - A field evaluated at creation that reads a root bound by placement is refused naming
+  the field and the `x-telo-eval` its kind has to declare.
+
+  - Breaking: a root named like an input is refused in a kind called without it — by its
+  closed `inputType`, or by `inputs:` leaving it out — and in what it holds; take the
+  input and hand it on.
+
+  - Breaking: the entry a template's `invoke:` names is refused what its kind withholds,
+  a guarded read included; drop the read.
+
+  - A library whose own documents these rules refuse is refused by its own check, and
+  named at its import as a warning once published; an application importing it still
+  starts.
+
+  - Breaking: `accessorBindingNamesAt` / `delegatedBindingNamesAt` are now
+  `accessorRootsAt` / `delegatedRootsAt`; read `.names` for the list.
+
+  - Breaking: a template handing on, with no `result:` or `inputs:`, an answer or inputs
+  the other side's contract does not take is now `TEMPLATE_TARGET_MISMATCH`; write
+  `result:` or `inputs:`.
+
+  - A library migration rule `move: { /ref: "" }` with `remove:` replaces the node by
+  that member, and a member neither removed nor moved is `MIGRATION_FAILED`.
+
+  - `telo migrate` keeps the comments, quote styles and layout of everything a library
+  migration leaves unchanged, at any nesting depth, and a renamed key stays where the
+  old one stood with its comments.

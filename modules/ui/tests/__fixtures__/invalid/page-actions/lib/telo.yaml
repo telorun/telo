@@ -44,13 +44,13 @@ url: /api/decisions
 kind: Ui.View
 metadata: { name: authorUnprompted }
 content:
-  type: query
+  kind: Ui.QueryView
   query:
     kind: Ui.Query
     model: !ref PlanDetail
     url: /api/plan
   content:
-    - type: button
+    - kind: Ui.Button
       action:
         mutation: !ref decide
         inputs: { revision: !cel "data.plan.latestRevision.seq", hash: !cel "data.plan.latestRevision.hash" }
@@ -59,13 +59,13 @@ content:
 kind: Ui.View
 metadata: { name: hashMisspelled }
 content:
-  type: query
+  kind: Ui.QueryView
   query:
     kind: Ui.Query
     model: !ref PlanDetail
     url: /api/plan
   content:
-    - type: button
+    - kind: Ui.Button
       action:
         mutation: !ref decide
         inputs: { revision: !cel "data.plan.latestRevision.seq", hsh: !cel "data.plan.latestRevision.hash", author: !cel "prompt.author" }
@@ -92,13 +92,13 @@ fields: [author]
 kind: Ui.View
 metadata: { name: revisionTypo }
 content:
-  type: query
+  kind: Ui.QueryView
   query:
     kind: Ui.Query
     model: !ref PlanDetail
     url: /api/plan
   content:
-    - type: button
+    - kind: Ui.Button
       action:
         mutation: !ref decide
         inputs:

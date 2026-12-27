@@ -1,12 +1,14 @@
-import { appendConcreteKey } from "@telorun/sdk";
+import { appendConcreteKey, joinConcretePath } from "@telorun/sdk";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { declareInScopeOf } from "./scope-members.js";
-import { CEL_ENGINE, isRefSentinel, isTaggedSentinel } from "@telorun/templating";
+import { CEL_ENGINE, isRefSentinel, isTaggedSentinel, makeTaggedSentinel } from "@telorun/templating";
 import { moduleScopedDefResolver, type AliasResolver } from "./alias-resolver.js";
 import {
   Alternatives,
   EVERYWHERE,
   expandUnion,
+  completeNode,
+  isEverywhere,
   heldNode,
   holdingOf,
   isAlternatives,
@@ -28,8 +30,14 @@ import { celEvalModeAt, kindCelEvalSites, NO_CEL_EVAL_SITES, type CelEvalSites }
 import {
   controllerBearingAncestor,
   hasOwnControllerOrTemplate,
+  holdsMappingResources,
+  MAPPING_ROOT,
+  mappingPlaceOf,
   type DefResolver,
 } from "./extends-resolution.js";
+import { reachesCall, type HeldEntryCall } from "./entry-call.js";
+import { mappingDefinitions } from "./mapping-body.js";
+import { isEntryOwned } from "./entry-ownership.js";
 import { isForwardedDeclaration } from "./forwarded-declaration.js";
 import { definitionInScope, moduleAliasScope } from "./module-alias-scope.js";
 import { isModuleKind } from "./module-kinds.js";
@@ -43,6 +51,7 @@ import { ConditionSpace, FALSE, TRUE } from "./presence-condition.js";
 import { isInjectedDeclaration } from "./resource-input.js";
 import type { ScopeSite } from "./scope-address.js";
 import { declaringScopeOf } from "./scope-members.js";
+import { entryPointOf } from "./role-roster.js";
 import { bodyDispatches } from "./template-dispatches.js";
 import { hoistedTemplateBody, isConsumerForward, parseKeys, type ConsumerForward } from "./template-expansion.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
@@ -134,6 +143,7 @@ export interface TemplateForward {
   readonly consumer?: ConsumerForward["__templateForward"];
   /** The options of a lifted body taken on the way, outermost first. */
   readonly route: readonly ForwardRoute[];
+  readonly options: readonly AlternativeOption[];
 }
 
 /** The `self` path a value forwards verbatim, indexing nothing, in any
@@ -149,35 +159,35 @@ export function selfForwardPath(value: unknown): string[] | undefined {
  *  lifted body choice decides is read in each of its options. */
 export function templateForwardsOf(entry: unknown): TemplateForward[] {
   const out: TemplateForward[] = [];
-  const visit = (value: unknown, at: Segment[], route: ForwardRoute[]): void => {
+  const visit = (value: unknown, at: Segment[], route: ForwardRoute[], options: readonly AlternativeOption[]): void => {
     if (isAlternatives(value)) {
       value.options.forEach((option, index) => {
-        if (option.present) visit(option.value, at, [...route, { depth: at.length, index }]);
+        if (option.present) visit(option.value, at, [...route, { depth: at.length, index }], [...options, option]);
       });
       return;
     }
     if (at.length > 0 && isConsumerForward(value)) {
       const forward = value.__templateForward;
-      out.push(forward.self ? { at, self: forward.keys, route } : { at, self: [], consumer: forward, route });
+      out.push(forward.self ? { at, self: forward.keys, route, options } : { at, self: [], consumer: forward, route, options });
       return;
     }
     const self = at.length > 0 ? selfForwardPath(value) : undefined;
     if (self) {
-      out.push({ at, self, route });
+      out.push({ at, self, route, options });
       return;
     }
     if (isOpaque(value)) return;
     if (Array.isArray(value)) {
-      value.forEach((item, i) => visit(item, [...at, i], route));
+      value.forEach((item, i) => visit(item, [...at, i], route, options));
       return;
     }
     if (!value || typeof value !== "object") return;
     for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
       if (at.length === 0 && (key === "kind" || key === "metadata")) continue;
-      visit(child, [...at, key], route);
+      visit(child, [...at, key], route, options);
     }
   };
-  visit(entry, [], []);
+  visit(entry, [], [], []);
   return out;
 }
 
@@ -218,7 +228,23 @@ export interface ForwardedEntry {
   readonly body: ViewBody;
   /** Where the body dispatches the entry. */
   readonly dispatches: readonly BodyDispatch[];
+  /** Set for an entry whose kind is entered only by being called. */
+  readonly invoked?: true;
+  /** The call handing the entry what its upstream was called with, if any is. */
+  readonly call?: HeldEntryCall;
+  /** For what a `base:` mapping wrote inline, which goes by its place
+   *  ({@link entryName}): that mapping's definition, and the name the entry is
+   *  created under. */
+  readonly mapped?: MappedEntry;
 }
+
+/** What a `base:` mapping wrote inline, as a body entry. */
+export interface MappedEntry {
+  readonly mapper: ResourceDefinition;
+  readonly name: string;
+}
+
+const NO_PLACES: ReadonlySet<string> = new Set();
 
 /** The views a configuration's analysis carries, and the questions asked of
  *  them. */
@@ -234,6 +260,11 @@ export class TemplateForwardViews {
   readonly drawnFor = new Map<ResourceManifest, ResourceManifest>();
   private readonly outgoing = new Map<ResourceManifest, ForwardedEntry[]>();
   private readonly sites = new Map<ResourceManifest, CelEvalSites>();
+  /** The first {@link drawnNamed} extractions, by name. */
+  private readonly drawnByName = new Map<string, ResourceManifest[]>();
+  private drawnNamed = 0;
+  /** Where each view's declarations were drawn out, of the first `count` extractions. */
+  private drawnPlaces: { readonly count: number; readonly places: ReadonlyMap<ResourceManifest, ReadonlySet<string>> } | undefined;
   /** Each holder with a view, and the definition whose body it expands — its
    *  own, or the controller-bearing ancestor's it runs. */
   private readonly runners = new Map<ResourceManifest, ResourceDefinition>();
@@ -273,9 +304,15 @@ export class TemplateForwardViews {
     return [...this.byView].map(([view, entry]) => [view, entry.root] as const);
   }
 
-  /** The view of the body entry named `entryName` that `holder` forwards into. */
-  viewFor(holder: ResourceManifest, entryName: string): ResourceManifest | undefined {
-    return this.outgoing.get(holder)?.find((entry) => entry.entryName === entryName)?.view;
+  /** The view of the body entry named `entryName` that `holder` forwards into —
+   *  of what the `base:` of `mapper` writes inline, where one is given: two
+   *  mappings of one chain, and the body beneath them, each name their own. */
+  viewFor(holder: ResourceManifest, entryName: string, mapper?: ResourceDefinition): ResourceManifest | undefined {
+    const writer = mapper && canonicalKindOf(mapper);
+    return this.outgoing.get(holder)?.find(
+      ({ mapped, entryName: shown }) =>
+        (mapped?.name ?? shown) === entryName && (mapped && canonicalKindOf(mapped.mapper)) === writer,
+    )?.view;
   }
 
   /** What `view` is a view of: undefined for any other declaration. */
@@ -283,12 +320,104 @@ export class TemplateForwardViews {
     return this.byView.get(view);
   }
 
+  /** Whether anything ever calls `view` ({@link reachesCall}). */
+  isCalled(view: ResourceManifest): boolean {
+    let known = this.called.get(view);
+    if (known === undefined) {
+      known = reachesCall(view, (each) => {
+        const entry = this.byView.get(each);
+        if (!entry?.invoked) return "called";
+        return [...(entry.call || entry.dispatches.length > 0 ? [entry.upstream] : []), ...this.viewsReferencing(each)];
+      });
+      this.called.set(view, known);
+    }
+    return known;
+  }
+
+  private readonly called = new WeakMap<ResourceManifest, boolean>();
+  private referencing: { readonly count: number; readonly byName: ReadonlyMap<string, ReadonlySet<ResourceManifest>> } | undefined;
+
+  /** The views holding a reference to `view`, in themselves or in what was drawn out of them. */
+  private viewsReferencing(view: ResourceManifest): Iterable<ResourceManifest> {
+    const count = this.manifests.length + this.extractions.length;
+    if (this.referencing?.count !== count) {
+      const byName = new Map<string, Set<ResourceManifest>>();
+      const visit = (value: unknown, holder: ResourceManifest): void => {
+        if (value === null || typeof value !== "object") return;
+        if (isResolvedReference(value)) {
+          const known = byName.get(value.name);
+          if (known) known.add(holder);
+          else byName.set(value.name, new Set([holder]));
+        } else for (const each of Object.values(value)) visit(each, holder);
+      };
+      for (const each of this.manifests) visit(each, each);
+      for (const each of this.extractions) {
+        const holder = this.viewHolding(each)?.view;
+        if (holder) visit(each, holder);
+      }
+      this.referencing = { count, byName };
+    }
+    return this.referencing.byName.get(view.metadata!.name as string) ?? [];
+  }
+
+  /** Where the declaration a view was built from writes the value at `path` of
+   *  `m`: the view, or a declaration drawn out of it. For a value that came to
+   *  the view inside the declaration a body further out wrote around it, where
+   *  that body's own consumer writes it (`DeclarationRequests.forwardedFrom`). */
+  forwardedFrom(m: ResourceManifest, path: string): { manifest: ResourceManifest; path: string } | undefined {
+    return this.forwardedAround(m, path, []);
+  }
+
+  /** {@link forwardedFrom} of the value at `path` of `m`, held by the
+   *  declaration at `within` of it. */
+  private forwardedAround(m: ResourceManifest, path: string, within: readonly Segment[]): { manifest: ResourceManifest; path: string } | undefined {
+    const holding = this.viewHolding(m);
+    const entry = holding && this.byView.get(holding.view);
+    if (!entry) return undefined;
+    const at = formatPath([...holding.at, ...parseKeys(path)]);
+    const inline = formatPath([...holding.at, ...within]);
+    const from = upstreamPathOf(entry.links, at, inline);
+    if (from !== undefined) return { manifest: entry.upstream, path: from };
+    const moved = movedWith(entry.links, at, inline);
+    return moved && this.forwardedAround(entry.upstream, moved.path, parseKeys(moved.within));
+  }
+
+  /** The view `m` is, or was drawn out of, and where in it. */
+  private viewHolding(m: ResourceManifest): { readonly view: ResourceManifest; readonly at: readonly Segment[] } | undefined {
+    const at: Segment[] = [];
+    let holder = m;
+    while (!this.byView.has(holder)) {
+      if (!this.drawnFor.has(holder)) return undefined;
+      const origin = (holder.metadata as { xTeloOrigin?: { parentName?: string; keysFromParent?: Segment[] } } | undefined)?.xTeloOrigin;
+      const parent = origin?.parentName === undefined ? undefined : this.drawnIn(origin.parentName, holder);
+      if (!parent) return undefined;
+      at.unshift(...(origin!.keysFromParent ?? []));
+      holder = parent;
+    }
+    return { view: holder, at };
+  }
+
+  /** The view, or the declaration drawn out of the same consumer's, named `name`. */
+  private drawnIn(name: string, drawn: ResourceManifest): ResourceManifest | undefined {
+    const root = this.drawnFor.get(drawn);
+    const known = this.byName.get(name);
+    if (known) return known.view;
+    for (; this.drawnNamed < this.extractions.length; this.drawnNamed++) {
+      const each = this.extractions[this.drawnNamed]!;
+      const named = String(each.metadata?.name);
+      const list = this.drawnByName.get(named);
+      if (list) list.push(each);
+      else this.drawnByName.set(named, [each]);
+    }
+    return this.drawnByName.get(name)?.find((m) => this.drawnFor.get(m) === root);
+  }
+
   /** The definition whose body wrote the value `view` holds at `path` — none
    *  for a place its consumer's forward moves there, or for no view. */
   bodyWriterAt(view: ResourceManifest, path: string): ResourceManifest | undefined {
     const entry = this.byView.get(view);
     if (!entry || forwardPointOf(entry.places, path)) return undefined;
-    return this.runners.get(entry.upstream) as unknown as ResourceManifest | undefined;
+    return (entry.mapped?.mapper ?? this.runners.get(entry.upstream)) as unknown as ResourceManifest | undefined;
   }
 
   /** True when the body wrote the value `view` holds at `path` whole — no
@@ -332,6 +461,8 @@ export class TemplateForwardViews {
    * Whether the CEL at `path` on `manifest` is checked by another resource: a
    * value `manifest`'s kind forwards without evaluating (the entry evaluates it),
    * or a value a view holds that its consumer already evaluated at compile time.
+   * What a view hands on inside an inline declaration is judged in the view
+   * further in that draws the declaration out too, whatever evaluates it.
    */
   defersCel(manifest: ResourceManifest, path: string): boolean {
     const forwards = this.outgoing.get(manifest);
@@ -341,7 +472,37 @@ export class TemplateForwardViews {
     ) {
       return true;
     }
-    return this.evaluatedBefore(manifest, path);
+    if (this.evaluatedBefore(manifest, path)) return true;
+    const drawn = this.drawnFor.has(manifest) ? this.viewHolding(manifest) : undefined;
+    return drawn !== undefined && drawn.at.length > 0 && this.drawnFurtherIn(drawn.view, formatPath(drawn.at));
+  }
+
+  /** Whether a view built from `view`, or from one built from it, draws out the
+   *  declaration `view` holds at `at`. */
+  private drawnFurtherIn(view: ResourceManifest, at: string): boolean {
+    return this.entriesOf(view).some((entry) =>
+      entry.links.some((link) => {
+        if (link.crossed || !covers(link.from, at)) return false;
+        const there = `${link.at}${at.slice(link.from.length)}`;
+        return this.drawnAt(entry.view).has(there) || this.drawnFurtherIn(entry.view, there);
+      }),
+    );
+  }
+
+  /** Where declarations were drawn out of `view`, once every one was. */
+  private drawnAt(view: ResourceManifest): ReadonlySet<string> {
+    if (this.drawnPlaces?.count !== this.extractions.length) {
+      const places = new Map<ResourceManifest, Set<string>>();
+      for (const declared of this.extractions) {
+        const found = this.viewHolding(declared);
+        if (!found) continue;
+        const known = places.get(found.view);
+        if (known) known.add(formatPath(found.at));
+        else places.set(found.view, new Set([formatPath(found.at)]));
+      }
+      this.drawnPlaces = { count: this.extractions.length, places };
+    }
+    return this.drawnPlaces.places.get(view) ?? NO_PLACES;
   }
 
   private evaluatedUpstream(entry: ForwardedEntry, path: string): boolean {
@@ -402,7 +563,7 @@ export function buildTemplateForwardViews(
   scopes: { aliasesByModule: Map<string, AliasResolver>; rootModules: ReadonlySet<string> },
   /** The body a consumer's kind runs, as that consumer expands it — a body
    *  holding an expansion construct; absent, the body as written. */
-  bodyOf?: (consumer: ResourceManifest) => ConsumerBody | undefined,
+  bodyOf?: (consumer: ResourceManifest, runner: ResourceDefinition) => ConsumerBody | undefined,
   /** What a holder gives its runner's body: its views' binding. */
   bindingOf?: (holder: ResourceManifest, runner: ResourceDefinition) => ViewBinding,
   /** The named shapes a schema `$ref` names; the registry's when absent. */
@@ -452,6 +613,9 @@ export function buildTemplateForwardViews(
       places: projected.places,
       body: view.body,
       dispatches: view.dispatches,
+      ...(view.invoked ? { invoked: true as const } : {}),
+      ...(view.call ? { call: view.call } : {}),
+      ...(view.mapped ? { mapped: view.mapped } : {}),
     });
   }
   for (const [manifest, sites] of built.sites) views.addHolder(settled.get(manifest) ?? manifest, sites);
@@ -593,9 +757,87 @@ function covers(prefix: string, path: string): boolean {
 
 /** A node the view holds at `at` is what its upstream declaration wrote at
  *  `from` — the CEL deferral reads these, in the upstream's own paths. */
-interface ForwardLink {
+export interface ForwardLink {
   readonly at: string;
   readonly from: string;
+  /** Set where the forward read on across the reference at `from`. */
+  readonly crossed?: true;
+  /** Where the body's choices place it at `at`: two branches may hand
+   *  different values on to one place. Absent, wherever the view holds. */
+  readonly holding?: Holding;
+}
+
+/** The links of `links` holding where `held` says. */
+export function linksWhere(links: readonly ForwardLink[], held: (holding: Holding) => boolean): readonly ForwardLink[] {
+  return links.some((link) => link.holding) ? links.filter((link) => !link.holding || held(link.holding)) : links;
+}
+
+/** The upstream path of the value at `path` of a view: through the innermost
+ *  link leading to it, the reference itself where that link crosses one. None
+ *  for a value the body wrote, or one forwarded with the declaration at
+ *  `within`. */
+export function upstreamPathOf(links: readonly ForwardLink[], path: string, within: string): string | undefined {
+  let found: ForwardLink | undefined;
+  for (const link of links) {
+    if (!covers(link.at, path) || (within !== "" && covers(link.at, within))) continue;
+    if (!found || link.at.length > found.at.length) found = link;
+  }
+  if (!found) return undefined;
+  if (found.crossed) return found.from;
+  const rest = path.slice(found.at.length);
+  return found.from === "" ? rest.replace(/^\./, "") : found.at === "" && rest !== "" && !rest.startsWith("[") ? `${found.from}.${rest}` : found.from + rest;
+}
+
+/** Where the upstream holds the value at `path` of a view, and the declaration
+ *  at `within` a link moved there around it: none for one the body wrote. */
+export function movedWith(links: readonly ForwardLink[], path: string, within: string): { readonly path: string; readonly within: string } | undefined {
+  if (within === "") return undefined;
+  const from = upstreamPathOf(links, path, "");
+  const holder = upstreamPathOf(links, within, "");
+  return from === undefined || holder === undefined ? undefined : { path: from, within: holder };
+}
+
+/** What a template body wrote, as its own check finds it. */
+export interface WrittenInBody {
+  /** The definition whose body, or `base:` mapping, wrote it. */
+  readonly writtenBy: { readonly name: unknown; readonly source: unknown };
+  /** Where, from the entry the body names, or from its `base:`. */
+  readonly place: string;
+  /** What the consumer gives that definition's own dimensions. */
+  readonly binding?: ViewBinding;
+  /** The definition is a dependency's: its own check judges what it wrote. */
+  readonly dependency: boolean;
+  /** Read in an entry that goes by its place: one the body, or a mapping, wrote
+   *  inline under no name. */
+  readonly byPlace: boolean;
+}
+
+/** Who wrote the places of a view its consumer wrote none of: the body holding
+ *  the entry, or one further out that forwarded the value into it. */
+export class ViewWriter {
+  constructor(
+    private readonly own: Omit<WrittenInBody, "place"> & { readonly entry: string },
+    private readonly links: readonly ForwardLink[],
+    private readonly upstream: ViewWriter | undefined,
+  ) {}
+
+  get byPlace(): boolean {
+    return this.own.byPlace;
+  }
+
+  /** What wrote the value the view holds at `path`. */
+  at(path: string): WrittenInBody {
+    const from = upstreamPathOf(this.links, path, "");
+    if (from !== undefined && this.upstream) return { ...this.upstream.at(from), byPlace: this.own.byPlace };
+    // One the consumer's own value leads to is no dependency's.
+    return { ...this.here(path), ...(from === undefined ? {} : { dependency: false }) };
+  }
+
+  /** The view's own entry at `path`, whatever wrote the value it holds there. */
+  here(path: string): WrittenInBody {
+    const { entry, ...own } = this.own;
+    return { ...own, place: joinConcretePath(entry, path) };
+  }
 }
 
 /** A reference a forward read across: where it stands in the declaration
@@ -633,6 +875,12 @@ export interface BuiltView {
   readonly body: ViewBody;
   /** Where the body dispatches the entry. */
   readonly dispatches: readonly BodyDispatch[];
+  /** Set for an entry whose kind is entered only by being called. */
+  readonly invoked?: true;
+  /** The call handing the entry what its upstream was called with, if any is. */
+  readonly call?: HeldEntryCall;
+  /** Set on what a `base:` mapping wrote inline. */
+  readonly mapped?: MappedEntry;
 }
 
 /** What one build read and made. */
@@ -689,7 +937,7 @@ export interface ForwardViewInput {
   readonly scopes: { aliasesByModule: Map<string, AliasResolver>; rootModules: ReadonlySet<string> };
   /** The body a consumer's kind runs, as that consumer expands it — a body
    *  holding an expansion construct; absent, the body as written. */
-  readonly bodyOf?: (consumer: ResourceManifest) => ConsumerBody | undefined;
+  readonly bodyOf?: (consumer: ResourceManifest, runner: ResourceDefinition) => ConsumerBody | undefined;
   /** What a holder — a consumer, or a view one template further out — gives
    *  the expressions its runner's body reads: its views' binding. */
   readonly bindingOf?: (holder: ResourceManifest, runner: ResourceDefinition) => ViewBinding;
@@ -709,13 +957,62 @@ interface Holder {
   /** The templated definitions already expanded above this one — a body whose
    *  entry is a kind on this chain would expand forever. */
   readonly chain: ReadonlySet<ResourceDefinition>;
+  /** The definition whose `base:` mapping reads this declaration's `self`,
+   *  where its views are of what that mapping writes inline. */
+  readonly mapper?: ResourceDefinition;
+  /** The views of what the mappings read so far write inline. */
+  readonly drawn?: DrawnEntries;
+  /** For a view, who wrote what it holds. */
+  readonly writer?: ViewWriter;
+}
+
+/** A reference to the view of each declaration a holder's `base:` mappings
+ *  write inline, by the mapping and the name it is created under. */
+class DrawnEntries {
+  private readonly views = new Map<ResourceDefinition, Map<string, ResolvedReference>>();
+  /** The mapping holding each reference left where a declaration stood. */
+  private readonly writers = new Map<ResolvedReference, ResourceDefinition>();
+
+  constructor(mappers: readonly ResourceDefinition[]) {
+    for (const mapper of mappers) {
+      if (!holdsMappingResources(mapper)) continue;
+      readBaseMapping((mapper as { base?: unknown }).base, {
+        forward: () => undefined,
+        opaque: () => undefined,
+        drawn: (reference) => void this.writers.set(reference, mapper),
+      });
+    }
+  }
+
+  set(mapper: ResourceDefinition, name: string, view: ResolvedReference): void {
+    const held = this.views.get(mapper);
+    if (held) held.set(name, view);
+    else this.views.set(mapper, new Map([[name, view]]));
+  }
+
+  /** The view of what stood at `reference` of a mapping. */
+  at(reference: ResolvedReference): ResolvedReference | undefined {
+    const mapper = this.writers.get(reference);
+    return mapper && this.views.get(mapper)?.get(reference.name);
+  }
+}
+
+/** A body a holder's instance creates the entries of. */
+interface HeldBody {
+  readonly holder: Holder;
+  readonly runner: ResourceDefinition;
+  readonly body: ResourceManifest;
+  /** The mapping between the holder's own values and the body's `self`. */
+  readonly base: unknown;
+  readonly emitted: ConsumerBody["emitted"];
+  readonly incomplete: boolean;
 }
 
 /** A forwarded value placed in a view: its node, and the links into its
  *  upstream's own paths. */
 interface Sourced {
   readonly node: Alternatives;
-  readonly links: readonly { at: Segment[]; from: Segment[] }[];
+  readonly links: readonly { at: Segment[]; from: Segment[]; crossed?: true }[];
   readonly crossed?: readonly ForwardCrossed[];
 }
 
@@ -766,55 +1063,108 @@ export function buildForwardViews(input: ForwardViewInput): BuiltViews {
   }
 
   for (let i = 0; i < queue.length; i++) {
-    const holder = queue[i]!;
+    for (const held of bodiesOf(queue[i]!)) viewsOf(held);
+  }
+  return { views, runners, sites };
+
+  /** What each `base:` mapping between `holder` and the kind it runs writes
+   *  inline — read over what the mappings before it build — and that kind's body. */
+  function bodiesOf(holder: Holder): HeldBody[] {
+    const out: HeldBody[] = [];
+    const scope = { defs: registry, aliases, aliasesByModule: scopes.aliasesByModule };
+    const mappers = mappingDefinitions(holder.definition, resolveDef, scope);
+    const drawn = new DrawnEntries(mappers);
+    let above: unknown;
+    for (const mapper of mappers) {
+      if (holdsMappingResources(mapper)) {
+        out.push({ holder: { ...holder, mapper, drawn }, runner: mapper, body: mapper as unknown as ResourceManifest, base: above, emitted: [], incomplete: false });
+      }
+      const { base } = mapper as { base?: unknown };
+      above = above === undefined ? base : composedBase(above, base);
+    }
     const runner = templateRunnerOf(holder.definition, resolveDef);
-    if (!runner) continue;
-    const expanded = holder.isView ? undefined : input.bodyOf?.(holder.manifest);
-    const body = expanded?.definition ?? hoistedTemplateBody(runner as unknown as ResourceManifest);
-    const entries = forwardedEntries(holder, runner, input, body, expanded?.emitted ?? []);
-    if (entries.length === 0) continue;
+    if (runner) {
+      const own = out.length > 0 ? above : (holder.definition as { base?: unknown }).base;
+      const mapped = runner !== holder.definition && own != null;
+      const expanded = mapped ? undefined : input.bodyOf?.(holder.manifest, runner);
+      out.push({
+        holder: { ...holder, drawn },
+        runner,
+        body: expanded?.definition ?? hoistedTemplateBody(runner as unknown as ResourceManifest),
+        base: runner === holder.definition ? undefined : own,
+        emitted: expanded?.emitted ?? [],
+        incomplete: expanded?.refused === true,
+      });
+    }
+    return out;
+  }
+
+  function viewsOf({ holder, runner, body, base, emitted, incomplete }: HeldBody): void {
+    const entries = forwardedEntries(holder, runner, input, body, emitted, base);
+    if (entries.length === 0) return;
     const dispatches = bodyDispatches(body as unknown as Record<string, unknown>, space);
-    runners.set(holder.manifest, runner);
+    if (!holder.mapper) runners.set(holder.manifest, runner);
     sites.set(holder.manifest, kindCelEvalSites(holder.definition, registry, registry.shapeLookup));
-    const binding = input.bindingOf?.(holder.manifest, runner);
+    /** What calls `entry` with what the holder was called with. */
+    const callOf = (entry: BuiltEntry): { call?: HeldEntryCall } => {
+      if (holder.mapper) return entry.shown === MAPPING_ROOT ? { call: { definition: runner } } : {};
+      const calls = (dispatches.get(entry.name) ?? []).filter(({ key }) => key === "invoke");
+      return calls.length === 0 ? {} : { call: { definition: runner, dispatches: calls, inputs: (body as { inputs?: unknown }).inputs } };
+    };
+    const binding = holder.mapper ? undefined : input.bindingOf?.(holder.manifest, runner);
     const instances = entries.flatMap((entry) => {
       const holding = meet(space, holder.holding, entry.holding);
       if (holding.condition === FALSE && !holder.root.unreachable) return [];
-      return [{ entry, holding, name: nameFor(`${holder.manifest.metadata!.name as string}→${entry.name}`, holding) }];
+      return [{ entry, holding, name: nameFor(`${holder.manifest.metadata!.name as string}→${entry.shown}`, holding) }];
     });
     // A reference to a sibling names that sibling's view for the same consumer,
     // where both hold.
     for (const { entry, holding } of instances) {
       for (const reference of entry.siblings) {
         const candidates = instances.filter((other) => other.entry.name === reference.sibling);
-        const target =
-          candidates.find((other) => space.and(other.holding.condition, holding.condition) !== FALSE) ?? candidates[0];
+        const held = space.and(holding.condition, reference.holding.condition);
+        const target = candidates.find((other) => space.and(other.holding.condition, held) !== FALSE) ?? candidates[0];
         if (target) reference.aim(canonicalKindOf(target.entry.definition), target.name);
         else reference.keep();
       }
     }
     for (const { entry, holding, name } of instances) {
+      if (holder.mapper) holder.drawn?.set(holder.mapper, entry.name, resolvedReference(canonicalKindOf(entry.definition), name));
       const view = { ...entry.body, metadata: viewMetadata(holder.root.manifest, name) } as unknown as ResourceManifest;
       union.hold(view as unknown as object);
+      const writtenBy = { name: runner.metadata?.name, source: (runner.metadata as { source?: unknown } | undefined)?.source };
+      const writer = new ViewWriter(
+        {
+          writtenBy,
+          entry: entry.shown,
+          ...(binding ? { binding } : {}),
+          dependency: !isEntryOwned(runner, scopes.rootModules),
+          byPlace: entry.byPlace || holder.mapper !== undefined || holder.writer?.byPlace === true,
+        },
+        entry.links,
+        holder.writer,
+      );
       views.push({
         manifest: view,
         holding,
         root: holder.root,
         upstream: holder.manifest,
         entryKind: entry.printedKind,
-        entryName: entry.name,
+        entryName: entry.shown,
         links: entry.links,
         crossed: entry.crossed,
         definition: entry.definition,
         body: {
           holderKind: holder.manifest.kind,
-          writtenBy: { name: runner.metadata?.name, source: (runner.metadata as { source?: unknown } | undefined)?.source },
-          incomplete: expanded?.refused === true,
+          writer,
+          incomplete,
           noPlace: new NoWrittenPlace(entry.expressions, entry.references),
           siblings: entry.siblings.map((reference) => reference.at),
-          ...(binding ? { binding } : {}),
         },
         dispatches: dispatches.get(entry.name) ?? [],
+        ...(entryPointOf(registry.effectiveKindOf(entry.definition)?.role) === "invoke" ? { invoked: true as const } : {}),
+        ...callOf(entry),
+        ...(holder.mapper ? { mapped: { mapper: holder.mapper, name: entry.name } } : {}),
       });
       sites.set(view, kindCelEvalSites(entry.definition, registry, registry.shapeLookup));
       if (!holder.chain.has(entry.definition)) {
@@ -824,12 +1174,12 @@ export function buildForwardViews(input: ForwardViewInput): BuiltViews {
           root: holder.root,
           holding,
           isView: true,
+          writer,
           chain: new Set([...holder.chain, entry.definition]),
         });
       }
     }
   }
-  return { views, runners, sites };
 }
 
 /** A resource of the entry's own modules, as the per-resource checks select one. */
@@ -848,6 +1198,10 @@ interface BuiltEntry {
   /** The kind as the consumer's file reads it, for a message. */
   readonly printedKind: string;
   readonly name: string;
+  /** How a message names it: its name, or where a `base:` mapping holds it. */
+  readonly shown: string;
+  /** It goes by its place: the body wrote it inline, under no name. */
+  readonly byPlace: boolean;
   readonly links: ForwardLink[];
   readonly crossed: ForwardCrossed[];
   /** Where the body declares the entry. */
@@ -873,6 +1227,8 @@ interface SiblingReference {
   readonly sibling: string;
   /** Where the view holds it, by union keys. */
   readonly at: string;
+  /** Where the body's choices write it there. */
+  readonly holding: Holding;
   /** Aim it at the view `name` of `kind`. */
   aim(kind: string, name: string): void;
   /** No sibling has a view: the reference as written. */
@@ -889,6 +1245,37 @@ export function templateRunnerOf(
   return hasOwnControllerOrTemplate(definition)
     ? definition
     : controllerBearingAncestor(definition, resolveDef);
+}
+
+const bodyReadHolders = new WeakMap<object, boolean>();
+
+/** Whether `value` holds an expression or a reference at any depth, in any
+ *  option: what a body placing it reads. */
+function holdsBodyRead(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const known = bodyReadHolders.get(value);
+  if (known !== undefined) return known;
+  const holds = isAlternatives(value)
+    ? value.options.some((option) => option.present && holdsBodyRead(option.value))
+    : isTaggedSentinel(value) || Boolean((value as { __compiled?: unknown }).__compiled) || isResolvedReference(value) || Object.values(value).some(holdsBodyRead);
+  bodyReadHolders.set(value, holds);
+  return holds;
+}
+
+/** Whether what is written in `record`, a declaration a body writes inline, is
+ *  read where a body or a `base:` mapping of its kind places it. */
+function handsOn(record: Readonly<Record<string, unknown>>, writtenIn: { readonly module: string | undefined }, input: ForwardViewInput): boolean {
+  const { registry, aliases, scopes } = input;
+  if (typeof record.kind !== "string") return false;
+  const definition = definitionInScope<ResourceDefinition>(registry, record.kind, writtenIn, aliases, scopes.aliasesByModule);
+  if (definition?.kind !== "Telo.Definition") return false;
+  const resolveDef = moduleScopedDefResolver<ResourceDefinition>(registry, aliases, scopes);
+  const holdsEntries = (each: ResourceDefinition | undefined) => Array.isArray((each as { resources?: unknown } | undefined)?.resources);
+  return (
+    (holdsEntries(templateRunnerOf(definition, resolveDef)) ||
+      mappingDefinitions(definition, resolveDef, { defs: registry, aliases, aliasesByModule: scopes.aliasesByModule }).some(holdsMappingResources)) &&
+    holdsBodyRead(record)
+  );
 }
 
 /** Every `resources:` entry of `body`, each where the body declares it: an
@@ -921,10 +1308,10 @@ function forwardedEntries(
   body: ResourceManifest,
   /** Where each item a repeat of the body emitted stands in it. */
   emitted: ConsumerBody["emitted"],
+  /** The mapping between the holder's own values and the body's `self`. */
+  base: unknown,
 ): BuiltEntry[] {
   const { registry, aliases, scopes, union } = input;
-  const definition = holder.definition;
-  const base = runner === definition ? undefined : (definition as { base?: unknown }).base;
   const runnerScope = moduleAliasScope(runner.metadata, aliases, scopes.aliasesByModule);
   const canonicalInRunner = (kind: string): string => runnerScope?.resolveKind(kind) ?? kind;
   // A nested kind is written through the alias scope of the module that
@@ -938,7 +1325,7 @@ function forwardedEntries(
     defs: registry,
     aliases,
     aliasesByModule: scopes.aliasesByModule,
-  }, emitted).map((entry) => ({
+  }, emitted, (record) => handsOn(record, { module: definingModule }, input)).map((entry) => ({
     ...entry,
     manifest: withCanonicalBodySchemaIds(entry.manifest, definingModule, bodyScope),
   }));
@@ -988,17 +1375,26 @@ function forwardedEntries(
       const kept = expressions.indexOf(at);
       if (kept >= 0) expressions.splice(kept, 1);
       crossed.push(...(source.crossed ?? []));
+      const holding = forward.options.reduce((held, option) => meet(union.space, held, holdingOf(option)), EVERYWHERE);
       for (const link of source.links) {
-        links.push({ at: formatPath([...forward.at, ...link.at]), from: formatPath(link.from) });
+        links.push({
+          at: formatPath([...forward.at, ...link.at]),
+          from: formatPath(link.from),
+          ...(link.crossed ? { crossed: true as const } : {}),
+          ...(isEverywhere(holding) ? {} : { holding }),
+        });
       }
     }
     const entryName = entry.manifest.metadata?.name;
+    const name = typeof entryName === "string" ? entryName : `resources[${entry.index}]`;
     out.push({
       body: view,
       definition: entryDefinition,
       writtenKind: written,
       printedKind: printedKindFor(holder.root.manifest, { kind: written, metadata: body.metadata }),
-      name: typeof entryName === "string" ? entryName : `resources[${entry.index}]`,
+      name,
+      shown: mappingPlaceOf(entry.manifest) ?? name,
+      byPlace: entry.place !== undefined,
       links,
       crossed,
       holding: entry.holding,
@@ -1046,13 +1442,14 @@ function instantiatedEntry(
     }
     return isResolvedReference(value) && value.alias === undefined && siblingNames.has(value.name) ? value.name : undefined;
   };
-  const copy = (value: unknown, keys: readonly Segment[], set: (v: unknown) => void): unknown => {
+  const copy = (value: unknown, keys: readonly Segment[], set: (v: unknown) => void, holding: Holding): unknown => {
     const sibling = siblingOf(value);
     if (sibling !== undefined) {
       const reference = resolvedReference("", "");
       siblings.push({
         sibling,
         at: formatPath(keys),
+        holding,
         aim: (k, name) => {
           reference.kind = k;
           reference.name = name;
@@ -1064,7 +1461,7 @@ function instantiatedEntry(
     if (isAlternatives(value)) {
       const options = value.options.map((option) => {
         const own = { ...option } as { present: boolean; value?: unknown };
-        if (option.present) own.value = copy(option.value, keys, (v) => (own.value = v));
+        if (option.present) own.value = copy(option.value, keys, (v) => (own.value = v), meet(union.space, holding, holdingOf(option)));
         return own as AlternativeOption;
       });
       return new Alternatives(options);
@@ -1087,14 +1484,14 @@ function instantiatedEntry(
     }
     if (Array.isArray(value)) {
       const items: unknown[] = [];
-      value.forEach((item, i) => (items[i] = copy(item, [...keys, i], (v) => (items[i] = v))));
+      value.forEach((item, i) => (items[i] = copy(item, [...keys, i], (v) => (items[i] = v), holding)));
       union.hold(items);
       return inheritSchemaPlace(items, value);
     }
     if (isLiteralRecord(value)) {
       const record: Record<string, unknown> = {};
       for (const [key, field] of Object.entries(value as Record<string, unknown>)) {
-        record[key] = copy(field, [...keys, key], (v) => (record[key] = v));
+        record[key] = copy(field, [...keys, key], (v) => (record[key] = v), holding);
       }
       // An inline declaration's kind is written through the defining module's
       // aliases; the view is read in the consumer's.
@@ -1108,7 +1505,7 @@ function instantiatedEntry(
   const view: Record<string, unknown> = { kind };
   for (const [key, field] of Object.entries(entry as unknown as Record<string, unknown>)) {
     if (key === "kind" || key === "metadata") continue;
-    view[key] = copy(field, [key], (v) => (view[key] = v));
+    view[key] = copy(field, [key], (v) => (view[key] = v), EVERYWHERE);
   }
   union.hold(view);
   return { view, expressions, references, foreign, siblings };
@@ -1279,7 +1676,7 @@ function forwardNode(reached: readonly Reached[], space: ConditionSpace): Altern
     });
   };
   for (const r of reached) add(r, r.node, r.holding, r.written, r.exact);
-  return options.some((option) => option.present) ? new Alternatives(options) : undefined;
+  return options.some((option) => option.present) ? completeNode(options, EVERYWHERE, space) : undefined;
 }
 
 /**
@@ -1436,7 +1833,7 @@ function fromSelf(
   if (!node) return unknown ? undefined : ABSENT;
   return {
     node,
-    links: [{ at: [], from: crossedAt ?? [...self] }],
+    links: [{ at: [], from: crossedAt ?? [...self], ...(crossedAt ? { crossed: true as const } : {}) }],
     crossed: [...crossed.values()].flatMap((byPlace) => [...byPlace.values()]),
   };
 }
@@ -1465,7 +1862,7 @@ function holdsHeld(value: unknown): boolean {
 
 /** Each view input's readers, by the definition holding the body and whether
  *  `self` is that holder's own configuration or a `base:` mapping over it. */
-const selfDefaultReaders = new WeakMap<ForwardViewInput, Map<ResourceDefinition, { own?: SchemaDefaults; mapped?: SchemaDefaults }>>();
+const selfDefaultReaders = new WeakMap<ForwardViewInput, Map<ResourceDefinition, Map<ResourceDefinition | undefined, { own?: SchemaDefaults; mapped?: SchemaDefaults }>>>();
 
 /**
  * What fills `self` with the `default:` values the schema of the body `holder`
@@ -1480,12 +1877,14 @@ const selfDefaultReaders = new WeakMap<ForwardViewInput, Map<ResourceDefinition,
 function selfDefaults(holder: Holder, input: ForwardViewInput, mapped = false): SchemaDefaults {
   let byDefinition = selfDefaultReaders.get(input);
   if (!byDefinition) selfDefaultReaders.set(input, (byDefinition = new Map()));
-  let readers = byDefinition.get(holder.definition);
-  if (!readers) byDefinition.set(holder.definition, (readers = {}));
+  let byMapper = byDefinition.get(holder.definition);
+  if (!byMapper) byDefinition.set(holder.definition, (byMapper = new Map()));
+  let readers = byMapper.get(holder.mapper);
+  if (!readers) byMapper.set(holder.mapper, (readers = {}));
   const known = mapped ? readers.mapped : readers.own;
   if (known) return known;
   const resolveDef = moduleScopedDefResolver<ResourceDefinition>(input.registry, input.aliases, input.scopes);
-  const runner = templateRunnerOf(holder.definition, resolveDef);
+  const runner = holder.mapper ?? templateRunnerOf(holder.definition, resolveDef);
   const schema = (input.registry.effectiveSchemaOf(runner) ?? {}) as Record<string, any>;
   const external = input.shapes ?? input.registry.shapeLookup;
   let sites: CelEvalSites | undefined;
@@ -1613,12 +2012,19 @@ function throughBase(
   for (let i = 0; i < self.length; i++) {
     const forwarded = selfForwardPath(node);
     if (forwarded) return fromSelf(holder, [...forwarded, ...self.slice(i)], input, { at: self.slice(0, i), from: forwarded.length });
-    if (!isPlainObject(node)) return undefined;
+    if (!isPlainObject(node) || isResolvedReference(node)) return undefined;
     node = (node as Record<string, unknown>)[self[i]!];
     if (node === undefined) return undefined;
   }
   const forwarded = selfForwardPath(node);
   if (forwarded) return fromSelf(holder, forwarded, input, { at: self, from: forwarded.length });
+  let drawn = false;
+  /** The view of a declaration the mapping writes inline. */
+  const drawnAt = (value: ResolvedReference): ResolvedReference | undefined => {
+    const view = holder.drawn?.at(value);
+    if (view) drawn = true;
+    return view;
+  };
   const links: { at: Segment[]; from: Segment[] }[] = [];
   const value = readBaseMapping(node, {
     forward: (path, at) => {
@@ -1630,9 +2036,10 @@ function throughBase(
       return forwardNode(reached, union.space);
     },
     opaque: () => undefined,
+    drawn: drawnAt,
     hold: (container) => union.hold(container),
   });
-  if (links.length === 0) return undefined;
+  if (links.length === 0 && !drawn) return undefined;
   // What the mapping builds is the body's `self`, its defaults filled.
   const filled = self.length > 0 ? selfDefaults(holder, input, true).fill(value, self) : value;
   if (holdsHeld(filled)) return undefined;
@@ -1645,6 +2052,9 @@ export interface BaseMappingReading {
   forward(path: string[], at: Segment[]): unknown;
   /** What an expression, a reference or an embed stands for. */
   opaque(value: unknown, at: Segment[]): unknown;
+  /** What the reference left where the mapping writes a declaration inline
+   *  stands for, in a mapping read with them drawn out. */
+  drawn?(value: ResolvedReference): unknown;
   /** Each list and map the reading builds. */
   hold?(container: object): void;
 }
@@ -1660,6 +2070,7 @@ export interface BaseMappingReading {
 export function readBaseMapping(node: unknown, reading: BaseMappingReading, at: Segment[] = []): unknown {
   const path = selfForwardPath(node);
   if (path) return reading.forward(path, at);
+  if (reading.drawn && isResolvedReference(node)) return reading.drawn(node);
   if (isOpaque(node)) return reading.opaque(node, at);
   if (Array.isArray(node)) {
     const items = node.map((item, i) => readBaseMapping(item, reading, [...at, i]) ?? {});
@@ -1676,6 +2087,26 @@ export function readBaseMapping(node: unknown, reading: BaseMappingReading, at: 
     return out;
   }
   return node;
+}
+
+/** What `inner` maps, where the `self` it reads is what `outer` builds: each
+ *  verbatim forward replaced by what `outer` writes there, one member of a
+ *  forward of its own included. What `outer` writes nothing at stays absent. */
+function composedBase(outer: unknown, inner: unknown): unknown {
+  return readBaseMapping(inner, {
+    forward: (path) => {
+      let node = outer;
+      for (let i = 0; i < path.length; i++) {
+        const forwarded = selfForwardPath(node);
+        if (forwarded) return makeTaggedSentinel(CEL_ENGINE, ["self", ...forwarded, ...path.slice(i)].join("."));
+        if (!isPlainObject(node)) return undefined;
+        node = (node as Record<string, unknown>)[path[i]!];
+      }
+      return node;
+    },
+    opaque: (value) => value,
+    drawn: (value) => value,
+  });
 }
 
 /** `path` read down `holder` with no reference followed, each way a choice

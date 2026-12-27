@@ -2,6 +2,7 @@ import type {
   AnalysisDiagnostic,
   LoadedGraph,
   AnalysisRegistry,
+  LibraryInstanceDocuments,
   LoadedModule,
   RegisteredGraph,
   StaticAnalyzer,
@@ -32,6 +33,8 @@ export interface LibraryAnalysisHost {
   loadedGraph: LoadedGraph | undefined;
   /** Each library this load read, by its resolved URL. */
   libraries: Map<string, LibraryEntry>;
+  /** What each library instance whose choices its inputs decided runs, by module. */
+  libraryInstances: Map<string, LibraryInstanceDocuments[]>;
   /** An import target as the loader read it — what the import's identity is
    *  judged on — with its expressions adopted like any loaded module's. */
   loadModule(url: string, options?: LoadOptions): Promise<LoadedModule>;

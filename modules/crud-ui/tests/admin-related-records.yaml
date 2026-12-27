@@ -113,7 +113,7 @@ source: !ref postsSource
 layout:
   kind: Ui.BoardLayout
   groups: { property: status }
-  content: { type: value, value: !cel "row.title" }
+  content: { kind: Ui.Value, value: !cel "row.title" }
   move:
     mutation:
       kind: Ui.Mutation

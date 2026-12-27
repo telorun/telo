@@ -31,13 +31,11 @@ metadata: { name: pathParameter }
 path: /tasks/{id}
 title: Task
 children:
-  - type: composite
-    ref: { kind: Ui.Form, model: !ref Task, record: { source: !ref tasksSource, key: !cel "params.id" } }
+  - { kind: Ui.Form, model: !ref Task, record: { source: !ref tasksSource, key: !cel "params.id" } }
 ---
 kind: Ui.Page
 metadata: { name: outsideQuery }
 path: /tasks
 title: Tasks
 children:
-  - type: composite
-    ref: { kind: Ui.Form, model: !ref Task, record: { source: !ref tasksSource, key: !cel "data.id" } }
+  - { kind: Ui.Form, model: !ref Task, record: { source: !ref tasksSource, key: !cel "data.id" } }

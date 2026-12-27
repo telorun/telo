@@ -1,0 +1,25 @@
+# What a consumer writes inline into a templated element reads what the board
+# binds, a library choosing in the body of a kind nothing here places.
+kind: Telo.Application
+metadata: { name: InheritedHeldApp, version: 1.0.0 }
+imports: { Inh: ../kinds, Holds: ./holds, Choosing: ./choosing, Assert: ../../../../../modules/assert }
+targets: [!ref main]
+---
+kind: Inh.Board
+metadata: { name: board }
+child:
+  kind: Inh.Stack
+  children:
+    - { kind: Holds.Pass, body: { kind: Inh.Label, text: !cel "row.title" } }
+    - { kind: Holds.Pass, body: { kind: Inh.Stack, children: [{ kind: Inh.Label, text: !cel "tasks[0]" }] } }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: board
+    invoke: { kind: Inh.Read, source: !ref board }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.board.result.drawn.children.map(c, c.children)"
+      expected: [[{ text: row.title }], [{ children: [{ text: "tasks[0]" }] }]]

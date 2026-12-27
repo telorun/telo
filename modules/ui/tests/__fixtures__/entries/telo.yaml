@@ -1,0 +1,70 @@
+# Navigation entries declared outside `ui`, each placed with no change to it: one implementing
+# `invoke` alone and called once, one `invoke` alone called per request, one `prepareEntry`
+# beside it, and one written as a template.
+kind: Telo.Library
+metadata:
+  name: Entries
+  version: 1.0.0
+  description: >-
+    Test fixture: a navigation link answered once, a link shown to staff only,
+    one prepared once and delivered per request, and one shown to members.
+lang: en
+imports: { Ui: ../../../ }
+exports: { kinds: [Notice, Gate, Seasonal, Members] }
+---
+kind: Telo.Definition
+metadata:
+  name: Notice
+  description: Answers a link to an address, whatever the request.
+extends: Ui.NavigationEntry
+controllers: [pkg:telo/local/js?path=./entries.mjs#Notice]
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [path, label]
+  properties: { path: { type: string }, label: { type: string } }
+---
+kind: Telo.Definition
+metadata:
+  name: Gate
+  description: Answers a link to an address for staff, and nothing for anyone else.
+extends: Ui.NavigationEntry
+controllers: [pkg:telo/local/js?path=./entries.mjs#Gate]
+schema:
+  type: object
+  additionalProperties: false
+  required: [path, label]
+  properties: { path: { type: string }, label: { type: string } }
+---
+kind: Telo.Definition
+metadata:
+  name: Seasonal
+  description: Answers a link to an address for staff, and nothing for anyone else, preparing once.
+extends: Ui.NavigationEntry
+controllers: [pkg:telo/local/js?path=./entries.mjs#Seasonal]
+schema:
+  type: object
+  additionalProperties: false
+  required: [path, label]
+  properties: { path: { type: string }, label: { type: string } }
+---
+kind: Telo.Definition
+metadata: { name: Members, description: Answers a link to an address for anyone the request names a member. }
+extends: Ui.NavigationEntry
+schema:
+  type: object
+  additionalProperties: false
+  required: [path]
+  properties: { path: { type: string } }
+resources:
+  - kind: Ui.NavigationGroup
+    metadata: { name: group }
+    text: Members
+    items:
+      - kind: Ui.NavigationLink
+        text: Area
+        to: { kind: Ui.Navigate, href: !cel "self.path" }
+        icon: { kind: Ui.FileIcon, file: !module-path ./members.svg }
+        when: !cel "request != null && 'x-member' in request.headers"
+invoke: !ref group

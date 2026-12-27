@@ -1,0 +1,61 @@
+kind: Telo.Library
+metadata: { name: Relay }
+lang: en
+exports: { kinds: [Page, Element, Label, Frame, Stack], resources: [Node] }
+migrations:
+  RELAY_NODE_IS_KIND:
+    reason: A node is written as a kind.
+    rules:
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: text } } }, remove: [/type], set: { kind: Self.Label } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: stack } } }, remove: [/type], set: { kind: Self.Stack } }
+      - { rewrite: Self.Node, match: { type: object, required: [type], properties: { kind: false, type: { const: tag } } }, remove: [/type], set: { kind: Self.Tag } }
+      - rewrite: Self.Node
+        match: { type: object, required: [type, caption], properties: { kind: false, type: { const: framed } } }
+        remove: [/type]
+        move: { /caption: /content/caption }
+        set: { kind: Self.Frame, content: { kind: Self.Label } }
+  RELAY_WRAPPER_DROPPED:
+    reason: A wrapper is the node it holds.
+    rules:
+      - { rewrite: Self.Node, match: { type: object, required: [type, ref], properties: { kind: false, type: { const: wrapper } } }, remove: [/type], move: { /ref: "" } }
+  RELAY_TAG_IS_LABEL:
+    reason: A tag is a label.
+    rules:
+      - { rewrite: Self.Tag, match: { type: object, required: [caption] }, set: { kind: Self.Label } }
+  RELAY_LABEL_RENAMED:
+    reason: A label's look is its style and its caption its text.
+    rules:
+      - { rewrite: Self.Label, match: { type: object, required: [look] }, move: { /look: /style } }
+      - { rewrite: Self.Label, match: { type: object, required: [caption] }, move: { /caption: /text } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Node }
+schema: { x-telo-ref: { kind: Self.Element, use: dependency } }
+---
+kind: Telo.Abstract
+metadata: { name: Element }
+extends: Telo.Operation
+---
+kind: Telo.Definition
+metadata: { name: Label }
+extends: Self.Element
+controllers: [pkg:npm/acme@1.0.0]
+schema: { type: object, additionalProperties: false, properties: { text: { type: string }, style: { type: string } } }
+---
+kind: Telo.Definition
+metadata: { name: Frame }
+extends: Self.Element
+controllers: [pkg:npm/acme@1.0.0]
+schema: { type: object, additionalProperties: false, properties: { content: { $ref: "telo://Self/Node" } } }
+---
+kind: Telo.Definition
+metadata: { name: Stack }
+extends: Self.Element
+controllers: [pkg:npm/acme@1.0.0]
+schema: { type: object, additionalProperties: false, properties: { children: { type: array, items: { $ref: "telo://Self/Node" } } } }
+---
+kind: Telo.Definition
+metadata: { name: Page }
+extends: Telo.Operation
+controllers: [pkg:npm/acme@1.0.0]
+schema: { type: object, additionalProperties: false, properties: { children: { type: array, items: { $ref: "telo://Self/Node" } } } }

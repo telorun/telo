@@ -1,0 +1,12 @@
+# A key no spelling of a node ever took is refused, never dropped.
+kind: Telo.Application
+metadata: { name: UnknownKey }
+imports: { Ui: ../../../../../ }
+---
+kind: Ui.View
+metadata: { name: summary }
+content: { type: text, text: Summary }
+---
+kind: Ui.View
+metadata: { name: unknownKey }
+content: { type: composite, ref: !ref summary, colour: red }

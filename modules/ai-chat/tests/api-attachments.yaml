@@ -157,10 +157,8 @@ router:
       path: /
       title: Assistant
       children:
-        - type: composite
-          ref:
-            kind: Ui.Chat
-            source: { kind: Ui.ConversationSource, conversation: !ref textChat, basePath: /api/text }
+        - kind: Ui.Chat
+          source: { kind: Ui.ConversationSource, conversation: !ref textChat, basePath: /api/text }
 ---
 kind: UiReact.App
 metadata: { name: mediaApp }
@@ -173,10 +171,8 @@ router:
       path: /
       title: Assistant
       children:
-        - type: composite
-          ref:
-            kind: Ui.Chat
-            source: { kind: Ui.ConversationSource, conversation: !ref mediaChat, basePath: /api/media }
+        - kind: Ui.Chat
+          source: { kind: Ui.ConversationSource, conversation: !ref mediaChat, basePath: /api/media }
 ---
 kind: Telo.Sequence
 metadata: { name: test }

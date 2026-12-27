@@ -12,30 +12,30 @@ schema: { type: object, required: [totalHours], properties: { totalHours: { type
 ---
 kind: Ui.View
 metadata: { name: placed }
-content: { type: value, value: !cel "params.slug" }
+content: { kind: Ui.Value, value: !cel "params.slug" }
 ---
 kind: Ui.Page
 metadata: { name: report }
 path: /report/{id}
 children:
-  - type: query
+  - kind: Ui.QueryView
     query: { kind: Ui.Query, model: !ref ReportAnswer, url: /api/report }
-    content: [{ type: value, value: !cel "data.totalHuors" }]
-  - type: query
+    content: [{ kind: Ui.Value, value: !cel "data.totalHuors" }]
+  - kind: Ui.QueryView
     query: { kind: Ui.Query, model: !ref Account, url: /api/account }
-    content: [{ type: value, value: !cel "data.nmae" }]
-  - type: query
+    content: [{ kind: Ui.Value, value: !cel "data.nmae" }]
+  - kind: Ui.QueryView
     query: { kind: Ui.Query, model: !ref ReportAnswer, url: /api/report }
     content:
-      - type: box
+      - kind: Ui.Box
         children:
-          - type: query
+          - kind: Ui.QueryView
             query: { kind: Ui.Query, model: !ref Account, url: /api/account }
-            content: [{ type: value, value: !cel "data.nmae" }]
-  - type: query
+            content: [{ kind: Ui.Value, value: !cel "data.nmae" }]
+  - kind: Ui.QueryView
     query: { kind: Ui.Query, model: !ref Account, url: /api/account }
     content: []
-    failure: [{ type: value, value: !cel "error.mesage" }]
-  - type: query
+    failure: [{ kind: Ui.Value, value: !cel "error.mesage" }]
+  - kind: Ui.QueryView
     query: { kind: Ui.Query, model: !ref Account, url: /api/account }
-    content: [{ type: composite, ref: !ref placed }]
+    content: [!ref placed]

@@ -93,7 +93,7 @@ describe("telo migrate over library migrations", () => {
     expect(second.status).toBe(0);
   });
 
-  it("renders a renamed key fresh, drops its comment and names it, keeping the moved value", async () => {
+  it("writes a renamed key where the old one stood, keeping its comment and the moved value", async () => {
     const dir = consumer("rename-under-any-alias", {
       "telo.yaml": [
         "kind: Telo.Application",
@@ -113,6 +113,7 @@ describe("telo migrate over library migrations", () => {
       ].join("\n"),
     });
     const { stderr } = await run([dir]);
+    expect(stderr).not.toContain("comment dropped");
     expect(read(dir)).toBe(
       [
         "kind: Telo.Application",
@@ -125,12 +126,12 @@ describe("telo migrate over library migrations", () => {
         "metadata: { name: schema } # the schema",
         "tables:",
         "  - users # first",
+        "# Backfill before `name` becomes NOT NULL.",
         "prepare:",
         "  20260501_backfill_names: { statement: \"UPDATE users SET name = '' WHERE name IS NULL\" }",
         "",
       ].join("\n"),
     );
-    expect(stderr).toContain("telo.yaml:11:1  comment dropped: # Backfill before `name` becomes NOT NULL.");
   });
 
   it("keeps the unchanged commented entries of a node byte for byte", async () => {
@@ -152,8 +153,7 @@ describe("telo migrate over library migrations", () => {
     });
     await run([dir]);
     const text = read(dir);
-    expect(text).toContain(`\n${keep.join("\n")}\nq: 2\n`);
-    expect(text).not.toContain("# moved");
+    expect(text).toContain(`\nq: 2 # moved\n${keep.join("\n")}\n`);
   });
 
   it("writes the other nodes, leaves a failing node as written and exits 1 with the same output twice", async () => {
@@ -174,7 +174,7 @@ describe("telo migrate over library migrations", () => {
     expect(second.json.failed).toEqual(first.json.failed);
   });
 
-  it("withholds a hand-over group with an anchored member and writes the others", async () => {
+  it("writes a hand-over group whose member carries an anchor, the anchor kept", async () => {
     const dir = consumer("hand-over-account");
     const original = read(dir);
     fs.writeFileSync(
@@ -186,19 +186,15 @@ describe("telo migrate over library migrations", () => {
     );
     const { json, status } = await run([dir], "json");
     const text = read(dir);
-    expect(status).toBe(1);
-    expect(json.ok).toBe(false);
-    expect(json.unwritable).toBe(1);
-    expect(json.files[0].unwritable[0]).toMatchObject({ migration: "VIEWS_DATA_REPLACED", path: "/pages/1/children/0" });
-    expect(json.files[0].unwritable[0].reason).toMatch(
-      /^the hand-over of `me` \(.*telo\.yaml:7:1\) has an unwritable member — .*telo\.yaml:\d+:16 holds the anchor `settingsNode`\. Remove the anchor and run again\.$/,
-    );
-    expect(text).toContain("kind: V.Data\nmetadata: { name: me }");
-    expect(text).toContain("&settingsNode { type: composite, ref: !ref me }");
+    expect(status).toBe(0);
+    expect(json.ok).toBe(true);
+    expect(json.unwritable).toBe(0);
+    expect(text).toContain("&settingsNode { type: query");
     expect(text).toContain("kind: V.Query\nmetadata: { name: orders }");
+    expect(text).not.toContain("kind: V.Data");
   });
 
-  it("reports a node holding an alias unwritable and leaves it unchanged", async () => {
+  it("writes a node reading an alias, the alias kept, and a second run reports nothing", async () => {
     const dir = consumer("alias", {
       "telo.yaml": [
         "kind: Telo.Application",
@@ -215,12 +211,10 @@ describe("telo migrate over library migrations", () => {
         "",
       ].join("\n"),
     });
-    const before = read(dir);
-    const { json, status } = await run([dir], "json");
-    expect(status).toBe(1);
-    expect(json.ok).toBe(false);
-    expect(json.files[0].unwritable[0].reason).toContain("holds an alias `*p`");
-    expect(read(dir)).toBe(before);
+    const { status } = await run([dir], "json");
+    expect(status).toBe(0);
+    expect(read(dir)).toContain("  - { type: link, text: Authors, to: { kind: U.Navigate, address: { path: *p } } }\n");
+    expect((await run([dir])).stdout).toContain("Nothing to migrate");
   });
 
   it("repairs a library named as a path, never through the consumer, in either order", async () => {
@@ -269,5 +263,92 @@ describe("telo migrate over library migrations", () => {
     expect(json.status).toBe(1);
     expect(json.json.ok).toBe(false);
     expect(json.json.files[0].unwritable[0].reason).toContain("sits in a block scalar, which cannot carry the edit. Fix it by hand.");
+  });
+
+  it("replaces a wrapper by the member it holds in block and flow style, keeping its comments and tags", async () => {
+    const dir = consumer("whole-node", {
+      "telo.yaml": [
+        "kind: Telo.Application",
+        "metadata: { name: Shop }",
+        "lang: en",
+        "imports: { F: ../__fixtures__/frame, B: ../__fixtures__/badge }",
+        "variables: { pick: { env: PICK, type: boolean, default: true } }",
+        "targets: []",
+        "---",
+        "kind: F.Label",
+        "metadata: { name: title }",
+        "text: Welcome",
+        "---",
+        "kind: F.Page",
+        "metadata: { name: home }",
+        "path: /",
+        "# the page body",
+        "body:",
+        "  # a block wrapper",
+        "  type: wrapper # drop me",
+        "  ref:",
+        "    # keep me",
+        "    kind: F.Card",
+        "    items:",
+        "      - kind: F.Label # first",
+        "        text: One",
+        "      - { kind: F.Label, text: Two }",
+        "children:",
+        "  - { type: wrapper, ref: !ref title }",
+        "  - type: wrapper",
+        "    ref:",
+        "      kind: F.Label",
+        "      caption: Block",
+        "  - { type: wrapper, ref: { kind: B.Mark, label: Flow } }",
+        "  - type: wrapper",
+        "    ref: !if",
+        "      if: !cel \"variables.pick\"",
+        "      then: { kind: F.Label, caption: Chosen }",
+        "      else: !ref title",
+        "  - kind: F.Card",
+        "    items:",
+        "      - type: wrapper",
+        "        ref:",
+        "          kind: F.Card",
+        "          items:",
+        "            - { type: wrapper, ref: !ref title }",
+        "",
+      ].join("\n"),
+    });
+    const first = await run([dir]);
+    expect(first.status).toBe(0);
+    expect(read(dir).split("---\n")[2]).toBe(
+      [
+        "kind: F.Page",
+        "metadata: { name: home }",
+        "path: /",
+        "# the page body",
+        "body:",
+        "  # a block wrapper",
+        "  # keep me",
+        "  kind: F.Card",
+        "  items:",
+        "    - kind: F.Label # first",
+        "      text: One",
+        "    - { kind: F.Label, text: Two }",
+        "children:",
+        "  - !ref title",
+        "  - kind: F.Label",
+        "    text: Block",
+        "  - { kind: B.Mark, text: Flow }",
+        "  - !if",
+        "    if: !cel \"variables.pick\"",
+        "    then: { kind: F.Label, text: Chosen }",
+        "    else: !ref title",
+        "  - kind: F.Card",
+        "    items:",
+        "      - kind: F.Card",
+        "        items:",
+        "          - !ref title",
+        "",
+      ].join("\n"),
+    );
+    const second = await run([dir]);
+    expect(second.stdout).toContain("Nothing to migrate");
   });
 });

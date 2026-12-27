@@ -1,5 +1,356 @@
 {
   "blueprints/agent-app/telo.yaml": [],
+  "modules/ui/tests/__fixtures__/manifest-migrations/ui-data-replaced/placements/current.yaml": [],
+  "modules/ui/tests/__fixtures__/manifest-migrations/ui-data-replaced/placements/legacy.yaml": [
+    {
+      "code": "UNDEFINED_KIND",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-data-replaced/placements/legacy.yaml",
+      "path": "kind",
+      "message": "No Telo.Definition found for kind 'Ui.Data': module 'Ui' declares no kind 'Data'. It was removed: Ui.Data is replaced by a Ui.QueryView over a Ui.Query; run `telo migrate`"
+    },
+    {
+      "code": "UNDEFINED_KIND",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-data-replaced/placements/legacy.yaml",
+      "path": "children[6].kind",
+      "message": "No Telo.Definition found for kind 'Ui.Data': module 'Ui' declares no kind 'Data'. It was removed: Ui.Data is replaced by a Ui.QueryView over a Ui.Query; run `telo migrate`"
+    }
+  ],
+  "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/current/telo.yaml": [],
+  "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml": [
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "content",
+      "message": "Ui.View/summary: the value at 'content' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "end[0]",
+      "message": "Ui.Navbar/bar: the value at 'end[0]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[0]",
+      "message": "Ui.Page/legacyNodes: the value at 'children[0]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[1]",
+      "message": "Ui.Page/legacyNodes: the value at 'children[1]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[2]",
+      "message": "Ui.Page/legacyNodes: the value at 'children[2]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[3]",
+      "message": "Ui.Page/legacyNodes: the value at 'children[3]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[4]",
+      "message": "Ui.Page/legacyNodes: the value at 'children[4]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[5]",
+      "message": "Ui.Page/legacyNodes: the value at 'children[5]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[6]",
+      "message": "Ui.Page/legacyNodes: the value at 'children[6]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[7]",
+      "message": "Ui.Page/legacyNodes: the value at 'children[7]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[8]",
+      "message": "Ui.Page/legacyNodes: the value at 'children[8]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[9]",
+      "message": "Ui.Page/legacyNodes: the value at 'children[9]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[10]",
+      "message": "Ui.Page/legacyNodes: the value at 'children[10]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[11]",
+      "message": "Ui.Page/legacyNodes: the value at 'children[11]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[12]",
+      "message": "Ui.Page/legacyNodes: the value at 'children[12]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[12].content[0].value",
+      "message": "Ui.Page/legacyNodes: !cel: unknown identifier 'data' — nothing by that name is in scope here."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[12].content[1].value",
+      "message": "Ui.Page/legacyNodes: !cel: unknown identifier 'data' — nothing by that name is in scope here."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[12].content[2].rows",
+      "message": "Ui.Page/legacyNodes: !cel: unknown identifier 'data' — nothing by that name is in scope here."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[12].content[2].columns[0].value",
+      "message": "Ui.Page/legacyNodes: !cel: unknown identifier 'row' — nothing by that name is in scope here."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[12].content[2].columns[1].value",
+      "message": "Ui.Page/legacyNodes: !cel: unknown identifier 'row' — nothing by that name is in scope here."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[12].content[2].columns[1].visible",
+      "message": "Ui.Page/legacyNodes: !cel: unknown identifier 'data' — nothing by that name is in scope here."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[12].content[2].columns[2].value",
+      "message": "Ui.Page/legacyNodes: !cel: unknown identifier 'row' — nothing by that name is in scope here."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[12].content[2].columns[2].timeZone",
+      "message": "Ui.Page/legacyNodes: !cel: unknown identifier 'row' — nothing by that name is in scope here."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[12].content[2].columns[2].style.by",
+      "message": "Ui.Page/legacyNodes: !cel: unknown identifier 'row' — nothing by that name is in scope here."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[12].content[3].value",
+      "message": "Ui.Page/legacyNodes: !cel: unknown identifier 'data' — nothing by that name is in scope here."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[3].visible",
+      "message": "Ui.Page/legacyPlacements: !cel: unknown identifier 'query' — nothing by that name is in scope here."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[5].visible",
+      "message": "Ui.Page/legacyPlacements: !cel: unknown identifier 'query' — nothing by that name is in scope here."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[6].visible",
+      "message": "Ui.Page/legacyPlacements: !cel: unknown identifier 'query' — nothing by that name is in scope here."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[7].visible",
+      "message": "Ui.Page/legacyPlacements: !cel: unknown identifier 'query' — nothing by that name is in scope here."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[9].visible",
+      "message": "Ui.Page/legacyPlacements: !cel: unknown identifier 'query' — nothing by that name is in scope here."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "base.content[0].value",
+      "message": "Telo.Definition/Rows: !cel: unknown identifier 'data' — nothing by that name is in scope here."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "base.content[1].rows",
+      "message": "Telo.Definition/Rows: !cel: unknown identifier 'data' — nothing by that name is in scope here."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "base.content[1].columns[0].content.value",
+      "message": "Telo.Definition/Rows: !cel: unknown identifier 'row' — nothing by that name is in scope here."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[0]",
+      "message": "Ui.Page/legacyMapped: `Self.Banner (Legacy.Banner)` body entry `base`, field `children[0]`: the value at 'children[0]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[0]",
+      "message": "Ui.Page/legacyMapped: `Self.Banner (Legacy.Banner)` body entry `base`, field `children[1]`: the value at 'children[1]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[1]",
+      "message": "Ui.Page/legacyMapped: `Self.Banner (Legacy.Banner)` body entry `base`, field `children[0]`: the value at 'children[0]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[1]",
+      "message": "Ui.Page/legacyMapped: `Self.Banner (Legacy.Banner)` body entry `base`, field `children[1]`: the value at 'children[1]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[2]",
+      "message": "Ui.Page/legacyMapped: `Self.Rows (Legacy.Rows)` body entry `base`, field `content[0]`: the value at 'content[0]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[2]",
+      "message": "Ui.Page/legacyMapped: `Self.Rows (Legacy.Rows)` body entry `base`, field `content[1]`: the value at 'content[1]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "INVALID_REFERENCE",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[2]",
+      "message": "Ui.Page/legacyMapped: `Self.Rows (Legacy.Rows)` body entry `base`, field `content[2]`: the value at 'content[2]' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Ui.Element; or an inline declaration { kind: <a kind extending Ui.Element>, … }."
+    },
+    {
+      "code": "UNDEFINED_KIND",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "kind",
+      "message": "No Telo.Definition found for kind 'Ui.Data': module 'Ui' declares no kind 'Data'. It was removed: Ui.Data is replaced by a Ui.QueryView over a Ui.Query; run `telo migrate`"
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "content.value",
+      "message": "Ui.Data/loaded: !cel: unknown identifier 'data' — nothing by that name is in scope here."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[2].visible",
+      "message": "Ui.Page/legacyData: !cel: unknown identifier 'query' — nothing by that name is in scope here."
+    },
+    {
+      "code": "UNDEFINED_KIND",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[9].kind",
+      "message": "No Telo.Definition found for kind 'Ui.Data': module 'Ui' declares no kind 'Data'. It was removed: Ui.Data is replaced by a Ui.QueryView over a Ui.Query; run `telo migrate`"
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[9].content.value",
+      "message": "Ui.Page/legacyData: !cel: unknown identifier 'data' — nothing by that name is in scope here."
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[10]",
+      "message": "Ui.Page/legacyData: /children/10 must NOT have additional properties ('label' is not allowed)"
+    },
+    {
+      "code": "SCHEMA_VIOLATION",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/manifest-migrations/ui-node-is-kind/legacy/telo.yaml",
+      "path": "children[10].caption",
+      "message": "Ui.Page/legacyData: /children/10 is missing required property 'caption'"
+    }
+  ],
+  "modules/ui/tests/__fixtures__/variable-composites/telo.yaml": [],
+  "modules/ui/tests/variable-composites.yaml": [],
   "tests/__fixtures__/check-run-agreement/callable-data/template-lifted/telo.yaml": [
     {
       "code": "CALLABLE_REFERENCE_NOT_DATA",
@@ -9,6 +360,8 @@
       "message": "Telo.Definition/LateHeld: the Kinds.Peek (CallableDataKinds.Peek) entry 'peekLate': holds 'late' at 'target' as data, but it holds `!cel` at 'greeting', evaluated after it is created, so its configuration is not data yet. A native function receives each dependency's configuration once, at creation: write a literal there, or an expression in a field its kind evaluates at creation. (when self.peek is true)"
     }
   ],
+  "tests/__fixtures__/check-run-agreement/chosen-inline/lib/telo.yaml": [],
+  "tests/__fixtures__/check-run-agreement/chosen-inline/telo.yaml": [],
   "tests/__fixtures__/check-run-agreement/clock-branch-condition.yaml": [
     {
       "code": "CEL_UNKNOWN_IDENTIFIER",
@@ -157,6 +510,29 @@
           "variables.mode": "named"
         }
       ]
+    }
+  ],
+  "tests/__fixtures__/check-run-agreement/context-inherited/held/refused/choice.yaml": [
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/context-inherited/held/refused/choice.yaml",
+      "path": "child.children[0].body.text",
+      "message": "Inh.Board (InheritedKinds.Board)/board: !cel: 'row' is not available here — the inline Inh.Frame (InheritedKinds.Frame) withholds it: a frame draws only its own name."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/context-inherited/held/refused/choice.yaml",
+      "path": "child.children[1].body.text",
+      "message": "Inh.Board (InheritedKinds.Board)/board: !cel: 'row' is not available here — the Inh.Frame (InheritedKinds.Frame) entry 'base.children[0]' withholds it: a frame draws only its own name."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/context-inherited/held/refused/choice.yaml",
+      "path": "child.children[2].body.text",
+      "message": "Inh.Board (InheritedKinds.Board)/board: !cel: 'tasks' is not available here — the Inh.Frame (InheritedKinds.Frame) entry 'base' withholds it: a frame draws only its own name."
     }
   ],
   "tests/__fixtures__/check-run-agreement/expansion/branch-position/telo.yaml": [
@@ -410,36 +786,32 @@
       ]
     }
   ],
-  "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-field/lib/telo.yaml": [
+  "tests/__fixtures__/check-run-agreement/template-answer/refused.yaml": [
     {
-      "code": "CEL_UNKNOWN_FIELD",
+      "code": "TEMPLATE_TARGET_MISMATCH",
       "severity": 1,
-      "file": "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-field/lib/telo.yaml",
-      "path": "resources[0].value.if",
-      "message": "Telo.Definition/Chosen: !cel: 'self.region' is not defined (available: kind, metadata)"
+      "file": "tests/__fixtures__/check-run-agreement/template-answer/refused.yaml",
+      "path": "invoke",
+      "message": "Telo.Definition/Unnamed: invoke hands on the answer of Telo.Value 'source', which does not satisfy Self.Greeting (TemplateAnswer.Greeting)'s contract: /text: required by the contract but missing from the answer of 'source'. Write 'result:' to map it onto the contract."
     },
     {
-      "code": "CEL_UNKNOWN_FIELD",
+      "code": "TEMPLATE_TARGET_MISMATCH",
       "severity": 1,
-      "file": "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-field/lib/telo.yaml",
-      "path": "resources[0].value.....key",
-      "message": "Telo.Definition/Keyed: !cel: 'self.region' is not defined (available: rows, kind, metadata)"
-    }
-  ],
-  "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-name/lib/telo.yaml": [
-    {
-      "code": "CEL_UNKNOWN_FIELD",
-      "severity": 1,
-      "file": "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-name/lib/telo.yaml",
-      "path": "resources[0].value.if",
-      "message": "Telo.Definition/Chosen: !cel: 'self.name' is not defined (available: kind, metadata). `self` holds the fields this kind declares. The resource's own name is `self.metadata.name`."
+      "file": "tests/__fixtures__/check-run-agreement/template-answer/refused.yaml",
+      "path": "provide",
+      "message": "Telo.Definition/Crowded: provide hands on the answer of Telo.Value 'source', which does not satisfy Self.Label (TemplateAnswer.Label)'s contract: /color: always present in the answer of 'source' but not allowed by the contract. Write 'result:' to map it onto the contract."
     },
     {
-      "code": "CEL_UNKNOWN_FIELD",
+      "code": "TEMPLATE_TARGET_MISMATCH",
       "severity": 1,
-      "file": "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-name/lib/telo.yaml",
-      "path": "resources[0].value.....key",
-      "message": "Telo.Definition/Keyed: !cel: 'self.name' is not defined (available: rows, kind, metadata). `self` holds the fields this kind declares. The resource's own name is `self.metadata.name`."
+      "file": "tests/__fixtures__/check-run-agreement/template-answer/refused.yaml",
+      "path": "invoke",
+      "message": "Telo.Definition/Counted: invoke hands on the answer of Telo.Value 'source', which does not satisfy Self.Greeting (TemplateAnswer.Greeting)'s contract: /text: type mismatch — the answer of 'source' is 'integer', the contract expects 'string'. Write 'result:' to map it onto the contract. (when variables.verbose is true)",
+      "configurations": [
+        {
+          "variables.verbose": true
+        }
+      ]
     }
   ],
   "tests/__fixtures__/check-run-agreement/template-init/both-lib/telo.yaml": [],
@@ -7081,7 +7453,6 @@
   "tests/template-declared-integers.yaml": [],
   "tests/template-expansion-servers.yaml": [],
   "tests/template-expansion.yaml": [],
-  "tests/template-self-name.yaml": [],
   "analyzer/nodejs/tests/__generated__/configuration-cost-isolated-0.yaml": [
     {
       "code": "UNUSED_DECLARATION",
@@ -7426,6 +7797,39 @@
       "path": "steps[2].else.else.value",
       "message": "Telo.Sequence/sequence: !cel: 'steps.p.result.c' is not defined (available: a) (in a branch no configuration takes)",
       "configurations": []
+    }
+  ],
+  "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-field/lib/telo.yaml": [
+    {
+      "code": "CEL_UNKNOWN_FIELD",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-field/lib/telo.yaml",
+      "path": "resources[0].value.if",
+      "message": "Telo.Definition/Chosen: !cel: 'self.region' is not defined (available: kind, metadata)"
+    },
+    {
+      "code": "CEL_UNKNOWN_FIELD",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-field/lib/telo.yaml",
+      "path": "resources[0].value.....key",
+      "message": "Telo.Definition/Keyed: !cel: 'self.region' is not defined (available: rows, kind, metadata)"
+    }
+  ],
+  "tests/template-self-name.yaml": [],
+  "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-name/lib/telo.yaml": [
+    {
+      "code": "CEL_UNKNOWN_FIELD",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-name/lib/telo.yaml",
+      "path": "resources[0].value.if",
+      "message": "Telo.Definition/Chosen: !cel: 'self.name' is not defined (available: kind, metadata). `self` holds the fields this kind declares. The resource's own name is `self.metadata.name`."
+    },
+    {
+      "code": "CEL_UNKNOWN_FIELD",
+      "severity": 1,
+      "file": "tests/__fixtures__/check-run-agreement/self-name-undeclared/deciding-name/lib/telo.yaml",
+      "path": "resources[0].value.....key",
+      "message": "Telo.Definition/Keyed: !cel: 'self.name' is not defined (available: rows, kind, metadata). `self` holds the fields this kind declares. The resource's own name is `self.metadata.name`."
     }
   ]
 }

@@ -1,0 +1,13 @@
+# Both branches write a step of one name, so which of them ran is not told by the step.
+kind: Telo.Application
+metadata: { name: FailureUndecided }
+imports: { Assert: ../../../../../modules/assert }
+targets: [!ref compare]
+---
+kind: Telo.Sequence
+metadata: { name: compare }
+steps:
+  - !if
+    if: !cel "false"
+    then: { name: matches, invoke: { kind: Assert.Equals }, inputs: { actual: 2, expected: 2 } }
+    else: { name: matches, invoke: { kind: Assert.Equals }, inputs: { actual: 2, expected: 3 } }

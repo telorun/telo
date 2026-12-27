@@ -1,0 +1,45 @@
+# What it writes stands behind a barrier that hides the request.
+kind: Telo.Library
+metadata: { name: PlacedLibrary, version: 1.0.0, description: Fixture library drawing a piece behind a kind that hides every root around it. }
+imports: { Calls: ../../kinds }
+exports: { kinds: [Boxed, Drawn] }
+---
+kind: Telo.Definition
+metadata: { name: Fenced, description: Draws a piece reading no root from around it. }
+extends: Calls.Row
+schema:
+  type: object
+  x-telo-context:
+    type: object
+    additionalProperties: { x-telo-context-withheld: a fenced piece reads no root from around it. }
+  additionalProperties: false
+  required: [child]
+  properties: { child: { x-telo-ref: { kind: Calls.Piece, use: call } } }
+base: { children: [!cel "self.child"] }
+---
+# Says nothing of undeclared roots itself: its parent's barrier is its own.
+kind: Telo.Definition
+metadata: { name: Framed, description: Draws one fenced piece. }
+extends: Self.Fenced
+schema:
+  type: object
+  additionalProperties: false
+  required: [body]
+  properties: { body: { x-telo-ref: { kind: Calls.Piece, use: call } } }
+base: { child: !cel "self.body" }
+---
+kind: Telo.Definition
+metadata: { name: Boxed, description: Draws who it is drawn for. }
+extends: Calls.Piece
+schema: { type: object, additionalProperties: false }
+resources:
+  - { kind: Self.Fenced, metadata: { name: root }, child: { kind: Calls.Text, text: !cel "request == null ? 'nobody' : request.user" } }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Drawn, description: Draws who it is drawn for. }
+extends: Calls.Piece
+schema: { type: object, additionalProperties: false }
+resources:
+  - { kind: Self.Framed, metadata: { name: root }, body: { kind: Calls.Text, text: !cel "request == null ? 'nobody' : request.user" } }
+invoke: !ref root

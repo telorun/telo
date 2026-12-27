@@ -1,0 +1,28 @@
+# Pages linked to while a choice stands in them: by themselves, inline and on their
+# own, and by another page.
+kind: Telo.Application
+metadata: { name: SelfNaming }
+variables: { v: { env: V, type: string, enum: [a, b], default: a } }
+imports: { Acme: ./kinds }
+---
+kind: Acme.Book
+metadata: { name: book }
+pages:
+  - kind: Acme.Page
+    metadata: { name: inner }
+    path: !if { if: !cel "variables.v == 'a'", then: "/{id}", else: / }
+    children:
+      - { kind: Acme.Link, to: !ref inner, pathParams: { id: "1" } }
+      - !if { if: !cel "variables.v == 'a'", then: { kind: Acme.Label, text: x }, else: { kind: Acme.Label, text: y } }
+---
+kind: Acme.Page
+metadata: { name: outer }
+path: !if { if: !cel "variables.v == 'a'", then: "/{id}", else: / }
+children:
+  - { kind: Acme.Link, to: !ref outer, pathParams: { id: "1" } }
+  - !if { if: !cel "variables.v == 'a'", then: { kind: Acme.Label, text: x }, else: { kind: Acme.Label, text: y } }
+---
+kind: Acme.Page
+metadata: { name: other }
+path: /
+children: [{ kind: Acme.Link, to: !ref outer, pathParams: { id: "1" } }]

@@ -1,10 +1,12 @@
 import type { InvokeContext, ResourceContext, ResourceInstance, RuntimeResource } from "@telorun/sdk";
-import { asideFrame, type AsideConfig, type AsideFrame, type AsideSpec } from "./aside.js";
-import { mergeAssets, type AssetFile, type SpecNode } from "./composite.js";
-import { RequestNodes } from "./delivered-nodes.js";
-import type { AssetsReading, PaneRequest } from "./pane.js";
+import { prepareAside, type AsideConfig, type AsideSpec, type PreparedAside } from "./aside.js";
+import { mergeAssets, type SpecNode } from "./composite.js";
+import { NO_ROOTS } from "./element.js";
+import type { ElementRequest } from "./element.js";
+import type { AssetsReading } from "./pane.js";
 import { resolvedPageWidth, type ApplicationDefaults, type PageWidth } from "./application-defaults.js";
-import { NOTHING } from "./request-failure.js";
+import type { NodeJudge } from "./node-judge.js";
+import { nodeJudge, prepareElements, type PreparedElements } from "./prepared-elements.js";
 
 type PageLayoutResource = RuntimeResource & {
   width?: PageWidth | null;
@@ -15,7 +17,7 @@ type PageLayoutResource = RuntimeResource & {
 
 /** What a layout is invoked with. */
 export interface PageLayoutInputs {
-  request: PaneRequest;
+  request: ElementRequest;
   /** The application's defaults, read for the width the layout declares none of. */
   defaults?: ApplicationDefaults | null;
 }
@@ -42,54 +44,49 @@ export function isPageLayout(candidate: unknown): candidate is PageLayoutInstanc
   return typeof layout?.invoke === "function" && typeof layout.snapshot === "function";
 }
 
-/** An aside prepared once: its frame filled, what it holds delivered per request. */
-interface PreparedAside {
-  frame: AsideFrame;
-  actions: RequestNodes;
-  content: RequestNodes;
-}
-
 /** Three regions around a page, prepared once and delivered per request. */
 class PageLayout implements PageLayoutInstance {
+  /** Set by `init()`, which every use follows. */
+  private header!: PreparedElements;
+  private footer!: PreparedElements;
+  private aside: PreparedAside | undefined;
+  /** Judges the aside's actions, which no node holds. */
+  private readonly actions: NodeJudge;
+
   constructor(
-    private readonly width: PageWidth | undefined,
-    private readonly header: RequestNodes,
-    private readonly aside: PreparedAside | undefined,
-    private readonly footer: RequestNodes,
-    private readonly assets: AssetFile[],
-  ) {}
+    private readonly resource: PageLayoutResource,
+    private readonly ctx: ResourceContext,
+  ) {
+    this.actions = nodeJudge(ctx, `Ui.PageLayout '${resource.metadata.name}' aside.actions`);
+  }
+
+  async init(): Promise<void> {
+    const { metadata, header, aside, footer } = this.resource;
+    const owner = `Ui.PageLayout '${metadata.name}'`;
+    this.header = await prepareElements(header, { at: "/header", roots: NO_ROOTS, where: `${owner} header` }, this.ctx);
+    this.footer = await prepareElements(footer, { at: "/footer", roots: NO_ROOTS, where: `${owner} footer` }, this.ctx);
+    if (aside != null) this.aside = await prepareAside(aside, { roots: NO_ROOTS, where: owner }, this.ctx);
+  }
 
   async invoke({ request, defaults }: PageLayoutInputs, context?: InvokeContext): Promise<PageLayoutDocument> {
     const [header, aside, footer] = await Promise.all([
-      this.header.deliver(request, context),
-      this.aside && this.deliveredAside(this.aside, request, context),
-      this.footer.deliver(request, context),
+      this.header.deliver({ request }, context),
+      this.aside?.deliver({ request }, context),
+      this.footer.deliver({ request }, context),
     ]);
-    return { width: resolvedPageWidth(this.width, defaults), header, ...(aside === undefined ? {} : { aside }), footer };
-  }
-
-  private async deliveredAside({ frame, actions, content }: PreparedAside, request: PaneRequest, context?: InvokeContext): Promise<AsideSpec> {
-    const [drawn, held] = await Promise.all([actions.deliver(request, context), content.deliver(request, context)]);
-    return { ...frame, actions: drawn, content: held[0] ?? NOTHING };
+    return {
+      width: resolvedPageWidth(this.resource.width ?? undefined, defaults),
+      header,
+      ...(aside === undefined ? {} : { aside: { ...aside, actions: aside.actions.map((action) => this.actions.settle(action)) } }),
+      footer,
+    };
   }
 
   snapshot(): Required<AssetsReading> {
-    return { assets: this.assets };
+    return { assets: mergeAssets(this.header.assets, this.footer.assets, this.aside?.assets ?? []) };
   }
 }
 
 export async function create(resource: PageLayoutResource, ctx: ResourceContext): Promise<PageLayoutInstance> {
-  const owner = `Ui.PageLayout '${resource.metadata.name}'`;
-  const header = await RequestNodes.prepare(resource.header ?? [], {}, ctx, `${owner} header`);
-  const footer = await RequestNodes.prepare(resource.footer ?? [], {}, ctx, `${owner} footer`);
-  let aside: PreparedAside | undefined;
-  const assets: AssetFile[][] = [header.assets, footer.assets];
-  if (resource.aside != null) {
-    const { frame, assets: toggle } = await asideFrame(resource.aside, ctx, owner, "aside");
-    const actions = await RequestNodes.prepare(resource.aside.actions ?? [], {}, ctx, `${owner} aside.actions`);
-    const content = await RequestNodes.prepare([resource.aside.content], {}, ctx, `${owner} aside.content`);
-    aside = { frame, actions, content };
-    assets.push(toggle, actions.assets, content.assets);
-  }
-  return new PageLayout(resource.width ?? undefined, header, aside, footer, mergeAssets(...assets));
+  return new PageLayout(resource, ctx);
 }

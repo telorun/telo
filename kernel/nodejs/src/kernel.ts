@@ -50,6 +50,7 @@ import {
   callableBodyField,
   isCallableKind,
   hasOwnControllerOrTemplate,
+  holdsMappingResources,
   isInheritedDelegation,
   controllerBearingAncestor,
   ancestorChain,
@@ -235,7 +236,6 @@ import {
   mappedTargets,
   plainJsonProblem,
   PreparedDeclarations,
-  recordPointer,
   readReferenceMapping,
   readStandIns,
   valueAt,
@@ -422,6 +422,8 @@ import {
   type InheritedLayer,
   type SelfForward,
 } from "./inherited-mapping.js";
+import { createMappedDeclarations, undoMappedDeclarations } from "./mapped-declarations.js";
+import { recordMappedBodies, type MappedConsumer } from "./template-body-contexts.js";
 import { attemptSlotsOf, clearingReader, type AttemptedCall, type ConfigurationLevel } from "./attempt-dispatch.js";
 import {
   declaringContextOf,
@@ -1311,6 +1313,7 @@ export class Kernel implements IKernel {
       loadTimeDocuments: state.loadTimeDocuments,
       loadedGraph: state.graph,
       libraries: state.libraries,
+      libraryInstances: state.libraryInstances,
       loadModule: (url, options) => this.loadAdoptedModule(url, options),
       loadLibrary: async (url) => {
         const graph = await this.loader.loadGraph(url, { desugarImports: true, migrate: true });
@@ -4581,22 +4584,20 @@ export class Kernel implements IKernel {
     const load = state.analysis;
     if (!load) throwInvalidState("heldLoad", "load() has not been called");
     const analyzer = this.analyzer;
-    let analysis: ManifestAnalysis | undefined;
+    const analysisOfState = (): ManifestAnalysis =>
+      state.manifestAnalysis ?? throwInvalidState("heldLoad", "the load is no longer held");
     return {
       get reads() {
         return analyzer.readsOf(load);
       },
       signatures: signaturesOf(state.declarations),
       contractOf: (read) => {
-        analysis ??= state.registry.analysisOf(load.manifests);
+        const analysis = analysisOfState();
         const record = read.callerIn(analysis.crossing);
         const answer = record && this.contractAt(analysis, record, read.pointer, state.registry);
         return answer && "contract" in answer ? answer.contract : undefined;
       },
-      surelyStarted: (started) => {
-        analysis ??= state.registry.analysisOf(load.manifests);
-        return analysis.surelyStarted(started);
-      },
+      surelyStarted: (started) => analysisOfState().surelyStarted(started),
     };
   }
 
@@ -4690,7 +4691,7 @@ export class Kernel implements IKernel {
     const standIns = readStandIns(label, (options as PrepareDeclarationOptions | undefined)?.standIns, mapping);
     const load = this.loaded.analysis;
     if (!load) throw new RuntimeError("ERR_FATAL", `${label}: no load's analysis is held to judge a declaration against.`);
-    const crossing = this.registry.analysisOf(load.manifests).crossing;
+    const { crossing } = this.loaded.manifestAnalysis!;
     const record = caller.declaration
       ? callerRecord(crossing, caller.context, caller.declaration, (context) => (findEnclosingModule(context) ?? this.rootContext).needPath)
       : undefined;
@@ -4884,9 +4885,8 @@ export class Kernel implements IKernel {
     if (typeof pointer !== "string") {
       throw new RuntimeError("ERR_INVALID_VALUE", `${label}: a reference site is named by a JSON Pointer string.`);
     }
-    const load = this.loaded.analysis;
-    if (!load) throw new RuntimeError("ERR_FATAL", `${label}: no load's analysis is held to read a contract from.`);
-    const analysis = this.registry.analysisOf(load.manifests);
+    const analysis = this.loaded.manifestAnalysis;
+    if (!analysis) throw new RuntimeError("ERR_FATAL", `${label}: no load's analysis is held to read a contract from.`);
     const record = callerRecord(analysis.crossing, caller.context, caller.declaration, (context) =>
       (findEnclosingModule(context) ?? this.rootContext).needPath,
     );
@@ -4915,7 +4915,7 @@ export class Kernel implements IKernel {
   ):
     | { readonly contract: ReferenceContract; readonly target: ResourceManifest }
     | { readonly code: string; readonly message: string } {
-    const answer = analysis.crossing.cross(record.start, recordPointer(record, pointer));
+    const answer = analysis.crossing.crossReceived(record.start, record.prefix, pointer);
     if (answer.kind === "malformed") {
       return { code: "ERR_INVALID_VALUE", message: `'${pointer}': ${answer.reason}.` };
     }
@@ -5187,8 +5187,10 @@ export class Kernel implements IKernel {
     /** Set for the configuration an inherited `base:` mapping built: the module
      *  that wrote the mapping, whose aliases spell its kind, and the kind of the
      *  declared resource. Such a configuration is part of the declared
-     *  resource's creation, never a resource of its own. */
-    mappedBy?: { writer: ModuleContext; declaredKind: string },
+     *  resource's creation, never a resource of its own. `bodies` hold what each
+     *  mapping so far writes inline, which the declared resource's teardown
+     *  takes down. */
+    mappedBy?: { writer: ModuleContext; declaredKind: string; consumer: Omit<MappedConsumer, "mapper">; bodies: readonly EvaluationContext[] },
   ): Promise<{
     instance: ResourceInstance;
     ctx: ResourceContext;
@@ -5196,6 +5198,7 @@ export class Kernel implements IKernel {
     received: ResourceManifest;
     /** What the kind received at each level of its chain, outermost first. */
     levels: readonly ConfigurationLevel[];
+    bodies: readonly EvaluationContext[];
   } | null> {
     const kind = resource.kind;
     const nested = mappedBy !== undefined;
@@ -5699,17 +5702,38 @@ export class Kernel implements IKernel {
     // the controller understands into this kind's, nearest the controller first.
     let mappingLayers: InheritedLayer[] = [];
     let levels: readonly ConfigurationLevel[] = definition ? [{ definition, configuration: received }] : [];
+    let bodies = mappedBy?.bodies ?? [];
     if (mapper) {
       // The mapping builds the configuration the ancestor's controller receives;
       // that pass creates the one instance, in this same owning context.
-      const mapped = await this.mappedConfiguration(evalContext, kindModule, processedResource, definition!, mapper);
+      const declaredKind = mappedBy?.declaredKind ?? resolvedKind;
+      const consumer = mappedBy?.consumer ?? { declaration: processedResource, context: evalContext as EvaluationContext };
+      const mapped = await this.mappedConfiguration(evalContext, kindModule, processedResource, definition!, mapper, (self) =>
+        createMappedDeclarations(
+          mapper,
+          self,
+          kindModule,
+          processedResource,
+          this.createResourceContext(moduleCtx, processedResource, evalContext.ownerPrefix, evalContext, declaredKind) as ResourceContextImpl,
+          consumer,
+        ),
+      );
       if (!mapped) return null;
+      const own = mapped.drawn ? [mapped.drawn] : [];
       const created = await this._createInstance(evalContext, mapped.resource, {
         writer: mapped.writer,
-        declaredKind: mappedBy?.declaredKind ?? resolvedKind,
+        declaredKind,
+        consumer,
+        bodies: [...bodies, ...own],
+      }).catch(async (error) => {
+        await undoMappedDeclarations(own, error);
+        throw error;
       });
-      if (!created) return null;
-      ({ ctx, instance } = created);
+      if (!created) {
+        await undoMappedDeclarations(own);
+        return null;
+      }
+      ({ ctx, instance, bodies } = created);
       recordReceivedConfiguration(processedResource, created.received);
       levels = [...levels, ...created.levels];
       mappingLayers = mapped.layers;
@@ -5725,6 +5749,9 @@ export class Kernel implements IKernel {
         // controller's own files are found through.
         mappedBy?.declaredKind ?? resolvedKind,
       );
+      for (const body of bodies) {
+        (ctx as ResourceContextImpl).effects.register("the mapping's own declarations", () => body.teardownResources());
+      }
       if (settledTexts?.late) (ctx as ResourceContextImpl).bindLateTexts(settledTexts.late);
       this.bindSynthesizedSchemas(ctx as ResourceContextImpl, processedResource, holder);
       // A mapped configuration spells its kind in the module that wrote the
@@ -5789,6 +5816,7 @@ export class Kernel implements IKernel {
       );
       recordInstanceDeclaration(instance, processedResource);
       recordOutermostDeclaration(instance, processedResource);
+      recordMappedBodies(instance, bodies);
       recordDeclarationScope(processedResource, evalContext, resource);
       // Stamp the DECLARATION SITE here rather than at Phase-5 injection, because
       // this is the only point where the instance and the context that declared it
@@ -5874,7 +5902,7 @@ export class Kernel implements IKernel {
     // how the kernel dispatches: a kind entered any other way takes no inputs.
     const runtimeRole = this.registry.effectiveKindOf(definition)?.role;
     if (!runtime.length || entryPointOf(runtimeRole) !== "invoke") {
-      return { instance, ctx, resource: processedResource, received, levels };
+      return { instance, ctx, resource: processedResource, received, levels, bodies };
     }
 
     // Override invoke in-place so all lifecycle methods (init/invoke/teardown/snapshot)
@@ -5884,7 +5912,7 @@ export class Kernel implements IKernel {
     // chain — class-declared methods remain reachable.
     refuseMissingEntryPoint(instance, "invoke", runtimeRole!, resourceLabel, false);
     expandInvokedInputs(instance, evalContext, runtime);
-    return { instance, ctx, resource: processedResource, received, levels };
+    return { instance, ctx, resource: processedResource, received, levels, bodies };
   }
 
   /** What resolving a module call reads from the kernel. */
@@ -6395,7 +6423,8 @@ export class Kernel implements IKernel {
    * evaluated in the scope of the module that wrote the mapping: an expression
    * resolves now, a bare `self.<path>` hands on what the declaration holds there,
    * an expression the step engine evaluates later stays bound to that scope, and
-   * a reference the mapping writes becomes the live instance it names there.
+   * a reference the mapping writes becomes the live instance it names there, and
+   * a declaration it writes inline the one `createDrawn` creates for it.
    * Null while a reference the declared resource holds is not created yet.
    */
   private async mappedConfiguration(
@@ -6404,7 +6433,8 @@ export class Kernel implements IKernel {
     declared: ResourceManifest,
     definition: ResourceDefinition,
     mapper: ResourceDefinition,
-  ): Promise<{ resource: ResourceManifest; writer: ModuleContext; layers: InheritedLayer[] } | null> {
+    createDrawn: (self: Record<string, unknown>) => Promise<EvaluationContext>,
+  ): Promise<{ resource: ResourceManifest; writer: ModuleContext; layers: InheritedLayer[]; drawn: EvaluationContext | undefined } | null> {
     const self = this.inheritedSelf(evalContext, kindModule, declared);
     if (!self) return null;
     const writer = definitionScopeOf(kindModule, declared.kind, mapper, declared.metadata?.name);
@@ -6430,11 +6460,18 @@ export class Kernel implements IKernel {
       [],
       declaredViewPaths(mapperSchema, this.analysisViewOf(kindModule, declared.kind).shapeLookup),
     ) as Record<string, unknown>;
-    const mapped = expandMapping(
-      base,
-      { context: writer, bindings: { self: celSelf }, forward, owner: mappingOwner(mapper), kept },
-      "base",
-    ) as Record<string, unknown>;
+    const drawn = holdsMappingResources(mapper) ? await createDrawn(self) : undefined;
+    let mapped: Record<string, unknown>;
+    try {
+      mapped = expandMapping(
+        base,
+        { context: writer, bindings: { self: celSelf }, forward, owner: mappingOwner(mapper), kept, ...(drawn ? { drawn } : {}) },
+        "base",
+      ) as Record<string, unknown>;
+    } catch (error) {
+      if (drawn) await undoMappedDeclarations([drawn], error);
+      throw error;
+    }
     const resource = {
       kind: (mapper as { extends?: string }).extends!,
       metadata: { ...declared.metadata },
@@ -6449,6 +6486,7 @@ export class Kernel implements IKernel {
       resource,
       writer,
       layers: this.inheritedLayers(evalContext, kindModule, declared, definition, mapper, self),
+      drawn,
     };
   }
 

@@ -1,7 +1,7 @@
 # UI
 
-A vocabulary for user interfaces written as data. A page is a tree of nodes —
-layout, text, links, images — and of **composites**: a listing of a REST
+A vocabulary for user interfaces written as data. A page is a tree of nodes:
+layout, text, links, images, and **composites** — a listing of a REST
 collection's records, a form over a data model, a button that runs a mutation and
 draws its answer, a filter bar, a custom component. This
 module holds the vocabulary and the controllers that resolve it; it ships no
@@ -45,20 +45,23 @@ turns what it produces into a web application.
   query can send a record — a period with two dates and a few options — as a
   `QUERY` (or `POST`) body composed from the page's address, checked by
   `telo check` against the model the route declares, and it reads again when
-  that body changes. `Ui.Data` is replaced by a `query` node over a query;
-  `telo migrate` rewrites it.
+  that body changes. A `Ui.QueryView` draws the answer.
 - **Pages keyed by an ID.** A page's path may hold variables (`/plans/{id}`),
   read anywhere on the page as `params` — by its queries, its listings'
   sources and the views it places, a library's included — and a read of a
   variable the placing page lacks is refused by `telo check`. Queries and
   listings can also read again on a timer (`reloadEvery`), keeping what is
   loaded and drawn.
-- **Mutations bound to what is on screen.** A `button` node runs a mutation with
+- **Any piece stands anywhere.** A text, a table, a form, a navigation bar and
+  another module's component are [elements](docs/elements.md) placed the same
+  way, each reading the data bound where it stands, so a list's cell can hold a
+  badge, a link or a component of your own.
+- **Mutations bound to what is on screen.** A `Ui.Button` runs a mutation with
   inputs taken from the page's variables and the data it reads, a `Ui.Prompt` asking
   the person for the rest — an input the mutation requires that is neither bound
-  nor read from the prompt is refused by `telo check`. A `markdown` node draws text the page
-  reads with such a control on each item the server names in it, and a `time`
-  node draws a date relative to now ("3 hours ago") or in the viewer's own
+  nor read from the prompt is refused by `telo check`. A `Ui.Markdown` draws text the page
+  reads with such a control on each item the server names in it, and a `Ui.Time`
+  draws a date relative to now ("3 hours ago") or in the viewer's own
   zone. Filter defaults and presets may be relative to now (a day ago, this
   week), counted in the delivered zone on the page's server clock.
 - **Date ranges with shared presets.** A date range field in a form and a date
@@ -116,7 +119,7 @@ turns what it produces into a web application.
   before deploy.
 - **A write is declared once and run from anywhere.** A `Ui.Mutation` is the
   request — the record it takes, the route, the reads it invalidates, whether
-  its calls run in order — and draws nothing; a row, a `button`, a markdown
+  its calls run in order — and draws nothing; a row, a button, a markdown
   annotation, a layout's move and a form each run it, asking first with a
   `Ui.Prompt` where the person must enter something.
 - **An operation's answer is drawn as content.** A call draws a success as its
@@ -161,7 +164,7 @@ turns what it produces into a web application.
 | [`Ui.FileIcon`](docs/icons.md#uifileicon) | An icon drawn from an image file of your own, in the colour of the text beside it. |
 | [`Ui.Icon`](docs/icons.md#uiicon) | The contract every icon provides through: the one image file its glyph is drawn from. |
 | [`Ui.View`](docs/view.md) | One node tree, placed wherever it is needed. |
-| [`Ui.Query`](docs/query.md) | A declared read that draws nothing: the shape of an answer, its address, an optional structured request body (`QUERY` or `POST`) built from the page's parameters, and when it is read again. A [`query` node](docs/nodes.md#the-query-node) draws one query's answer — a sign-in gate, an account panel, a report — and nodes drawing the same query share one read. |
+| [`Ui.Query`](docs/query.md) | A declared read that draws nothing: the shape of an answer, its address, an optional structured request body (`QUERY` or `POST`) built from the page's parameters, and when it is read again. A [`Ui.QueryView`](docs/nodes.md#query-views) draws one query's answer — a sign-in gate, an account panel, a report — and nodes drawing the same query share one read. |
 | [`Ui.Listing`](docs/listing.md) | A collection's records read page by page, sorted, labelled, opened, acted on and deleted, drawn by a layout. |
 | [`Ui.TableLayout`](docs/listing-layouts.md#uitablelayout) | A listing drawn as a data grid. |
 | [`Ui.TableColumn`, `Ui.ValueColumn`, `Ui.ComponentColumn`, `Ui.FieldColumn`](docs/listing-layouts.md#uitablelayout) | The contract every table column answers through, and the three columns of `ui`: a value, a component drawn per row, and a property edited in place. |
@@ -178,7 +181,7 @@ turns what it produces into a web application.
 | [`Ui.SplitView`](docs/split-view.md) | A fold-out side panel beside the main content: an aside that folds away, remembers the choice, and opens in a drawer or dialog on a narrow screen. |
 | [`Ui.TimeSeriesChart`](docs/time-series-chart.md) | An interactive time-series chart: lines or areas over a range, drag to zoom, legend toggles and a hover readout, with gaps kept as gaps and the zoom optionally written to the page address. |
 | [`Ui.Form`](docs/form.md) | A form over a data model: a collection's record editor, a form running a mutation on submit or as its values settle, or a free-standing one whose values queries and listings follow. |
-| [`Ui.Mutation`](docs/mutation.md) | A write declared once — the record it takes, the request, the reads it invalidates, parallel or serial calls — and run from a row, a `button`, an annotation, a layout's move or a form. |
+| [`Ui.Mutation`](docs/mutation.md) | A write declared once — the record it takes, the request, the reads it invalidates — and run from a row, a button, an annotation, a layout's move or a form. |
 | [`Ui.Prompt`](docs/mutation.md#asking-first) | The dialog a call opens to ask for entries before its write runs, read by the call's inputs as `prompt`. |
 | [`Ui.Effect`](docs/presses.md#effects) | The contract of what happens once a write answers; `Ui.Destination`, `Ui.Toast` and `Ui.Close` are effects. |
 | [`Ui.Toast`, `Ui.Close`](docs/toasts.md) | A notification posted once a write answers — with a link and an Undo or Retry button, announced and translated — and the closing of the surface the write was pressed in. |
@@ -203,12 +206,18 @@ turns what it produces into a web application.
 | [`Ui.DesignTokens`](docs/design-tokens.md) | The brand: colours, radii, spacing, shadows, type sizes, control heights, typefaces and a page's measure and inset by name, read by any renderer's theme. |
 | [`Ui.Size`](docs/sizes.md) | The five steps, `xs` to `xl`, a control is drawn at, written as `size` on the elements that draw controls. |
 | [`Ui.Defaults`](docs/defaults.md) | What an application sets for the presentation members an element leaves out: the application-wide control step and one entry per element. |
-| [`Ui.Composite`](docs/composite.md) | The contract of a piece of interface with its own configuration, placed by a `composite` node. |
+| [`Ui.Element`](docs/elements.md) | The contract of anything that can stand in a node tree, from this module or another. |
+| [`Ui.Placement`](docs/elements.md#placing-an-element-uiplacement) | Places an element under a style, a condition or `fill` it does not take itself. |
+| [`Ui.Box`, `Ui.Stack`, `Ui.Columns`, `Ui.Bar`, `Ui.Tabs`](docs/nodes.md) | Layout: a group, its children one under another or side by side, a bar of three regions, content under tabs. |
+| [`Ui.Text`, `Ui.Badge`, `Ui.Link`, `Ui.Menu`, `Ui.Image`, `Ui.Svg`, `Ui.Markdown`](docs/nodes.md) | Content written in the manifest or read as Markdown. |
+| [`Ui.Value`, `Ui.Time`, `Ui.List`, `Ui.QueryView`](docs/nodes.md#values-and-lists) | Data on the page: one value, a date or a time, the rows of a list, and the answer of a query the others read. |
+| [`Ui.Button`, `Ui.CommandButton`](docs/nodes.md#buttons) | A button running a mutation, and one running a command of the place it is in. |
+| [`Ui.Composite`](docs/composite.md) | The contract of a piece of interface with its own configuration, resolved once. |
 | [`Ui.Translations`](docs/texts.md#uis-own-texts) | A translation of `ui`'s own texts — loading, save, a pager's range, each validation message — into one language, by key; `ui` exports one per language it ships (`Ui.germanTranslations`, `Ui.polishTranslations`, …). |
 
-A navigation tree, `Ui.Navigation` with its `Ui.NavigationItem` entries, the
+A navigation tree, `Ui.Navigation` with its entries (`Ui.NavigationPage`, `Ui.NavigationLink`, `Ui.NavigationGroup`, `Ui.NavigationMenu`, or a `Ui.NavigationEntry` of another module), the
 panes drawing one and the defaults `ui` fills are in [Navigation](docs/navigation.md);
-the pane contract — where a pane is resolved, its `assets` reading, the
+the pane contract — where a pane is resolved, the files it lists, the
 `request` it reads — in [Panes](docs/pane.md); the fold-out column a split view
 and a layout share, `Ui.Aside`, in [Ui.SplitView](docs/split-view.md#the-aside);
 the routers holding an application's pages and mounting one another,
@@ -284,6 +293,5 @@ metadata: { name: newTodoPage }
 path: /todos/new
 title: New task
 children:
-  - type: composite
-    ref: { kind: Ui.Form, model: !ref TodoInput, record: { source: !ref todosSource } }
+  - { kind: Ui.Form, model: !ref TodoInput, record: { source: !ref todosSource } }
 ```

@@ -15,4 +15,4 @@ metadata: { name: read }
 source:
   kind: Ui.Chat
   source: { kind: Ui.ConversationSource, conversation: !ref conversation, basePath: /api/chat }
-  header: [{ type: command, command: { offered: true, enabled: true }, text: Export }]
+  header: [{ kind: Ui.CommandButton, command: { offered: true, enabled: true }, text: Export }]

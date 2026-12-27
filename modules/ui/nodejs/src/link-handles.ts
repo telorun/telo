@@ -1,5 +1,5 @@
 import { isTextRecord, RuntimeError } from "@telorun/sdk";
-import { errorNode } from "./delivered-nodes.js";
+import { errorNode } from "./node-judge.js";
 import { isLiteralLeaf, isPlainObject } from "./delivered-locations.js";
 
 /** Where an application serves a declaration: its address, or why it has none, worded to follow "the link 'text' ". */

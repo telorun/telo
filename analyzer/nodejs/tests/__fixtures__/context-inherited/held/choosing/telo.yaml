@@ -1,0 +1,15 @@
+# A kind choosing in its body, which nothing importing it need place.
+kind: Telo.Library
+metadata: { name: Choosing }
+imports: { Acme: ../../kinds }
+exports: { kinds: [Optional] }
+---
+kind: Telo.Definition
+metadata: { name: Optional }
+extends: Acme.Element
+schema: { type: object, properties: { open: { type: boolean } } }
+resources:
+  - kind: Acme.Stack
+    metadata: { name: top }
+    children: [!if { if: !cel "self.open", then: { kind: Acme.Label, text: open } }]
+invoke: !ref top

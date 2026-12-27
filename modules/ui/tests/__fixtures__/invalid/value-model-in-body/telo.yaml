@@ -32,7 +32,7 @@ resources:
       - { kind: Ui.ParsedTextField, property: at, valueModel: !ref Point, parse: !cel "self.basePath + '/parse'", format: /format }
   - kind: Ui.View
     metadata: { name: view }
-    content: { type: composite, ref: !ref direct }
+    content: !ref direct
 invoke: !ref view
 ---
 kind: Telo.Definition
@@ -47,5 +47,5 @@ resources:
       - { kind: Ui.ParsedTextField, property: at, valueModel: !ref Size, parse: !cel "self.basePath + '/parse'", format: /format }
   - kind: Ui.View
     metadata: { name: view }
-    content: { type: composite, ref: !ref direct }
+    content: !ref direct
 invoke: !ref view

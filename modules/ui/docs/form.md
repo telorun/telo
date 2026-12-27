@@ -107,7 +107,7 @@ input field's `auto` control fits exactly what a property name can enter.
 `record.source` names the [`Ui.CollectionSource`](collection-source.md) written to — its `basePath`
 is where, its relations how related records are offered. `record.key` says
 which stored record the form edits: an expression yielding that record's key value (a plain chain, to be read as the key),
-over the roots where the form is placed — `data.id` inside a query node,
+over the roots where the form is placed — `data.id` inside a query view,
 `params.id` on a page whose path variable is the key. Its type is held to the
 collection's key property: `params.id` is a string, so over a collection keyed
 by an integer it is `CEL_TYPE_ERROR`, and a literal of another type is
@@ -142,22 +142,20 @@ Both are refused again when the form is first read (`ERR_UI_WRITE_UNDECLARED`,
 
 ## What it starts from
 
-An edit page reads the record with a [`query`](query.md) node at the item's
-address and places the form among its children with `initialValues` over
+An edit page reads the record with a [query view](nodes.md#query-views) at the item's
+address and places the form in its `content` with `initialValues` over
 `data`; its `ETag` is the validator the form's `PATCH` carries, kept while the
 query is mounted and sent while it is shown.
 
 ```yaml
 children:
-  - type: query
+  - kind: Ui.QueryView
     query: { kind: Ui.Query, model: !ref Task, url: { path: "/api/tasks/{id}", pathParams: { id: !cel "params.id" } } }
     content:
-      - type: composite
-        ref:
-          kind: Ui.Form
-          model: !ref TaskInput
-          record: { source: !ref tasksSource, key: !cel "data.id" }
-          initialValues: !cel "data"
+      - kind: Ui.Form
+        model: !ref TaskInput
+        record: { source: !ref tasksSource, key: !cel "data.id" }
+        initialValues: !cel "data"
 ```
 
 A form starts from `initialValues` when it is drawn, and the address and its
@@ -252,7 +250,7 @@ against `inputModel` as a call's is: a binding it does not take, or a required
 input left out, is `CONTRACT_INPUTS_MISMATCH`, one of another type
 `CEL_TYPE_ERROR`.
 
-The form's own `values` shadows an outer `values`. Inside a query node an edit
+The form's own `values` shadows an outer `values`. Inside a query view an edit
 form saves to the address its query read, from the record that query follows:
 
 ```yaml
@@ -449,15 +447,15 @@ placed anywhere else, as an HTML `<input form="…">` or `<output for="…">` na
 a form elsewhere in the document. A [`Ui.Query`](query.md#following-a-form) or a
 [`Ui.Listing`](listing.md#following-a-form) names it with `form: !ref <form>`;
 the `form` root then reads the form's record in that query's `url` and
-`input.body`, in the trees of every `query` node drawing it, and in a listing's
+`input.body`, in the trees of every query view drawing it, and in a listing's
 `filters` and row actions. The form's `model` types it, so `form.perod` is
 `CEL_UNKNOWN_FIELD`.
 
 ```yaml
-- type: columns
+- kind: Ui.Columns
   children:
-    - { type: composite, ref: !ref previewForm }
-    - type: query
+    - !ref previewForm
+    - kind: Ui.QueryView
       query:
         kind: Ui.Query
         form: !ref previewForm
@@ -467,7 +465,7 @@ the `form` root then reads the form's record in that query's `url` and
           model: !ref PreviewRequest
           body: { period: !cel "form.period", columns: !cel "form.columns" }
       content:
-        - { type: list, rows: !cel "data.items", columns: [{ header: Name, value: !cel "row.name" }] }
+        - { kind: Ui.List, rows: !cel "data.items", columns: [{ header: Name, content: { kind: Ui.Value, value: !cel "row.name" } }] }
 ```
 
 `form` is the form's record once it has **settled** (the [settle rule](https://hub.telo.run/module/oci/ghcr.io/telorun/ui-react/))
@@ -501,10 +499,10 @@ until the form is valid again.
 
 A page that saves a draft as it is typed and publishes it on request:
 
-1. A pressed `POST` call — a [`button`](nodes.md#buttons) over a mutation whose
+1. A pressed `POST` call — a [`Ui.Button`](nodes.md#buttons) over a mutation whose
    `outputModel` holds `id` — creates the draft, and its `onSuccess` goes to the
    editor's address built from `result.id`.
-2. The editor reads the draft with a [`query`](query.md) node, whose content
+2. The editor reads the draft with a [query view](nodes.md#query-views), whose content
    places a `Ui.Form` with `initialValues: !cel "data"`, a `PUT` `autosave` whose
    mutation's `inputModel` is loose (a title may be empty while drafting) and an
    `onSubmit` Publish whose mutation's `inputModel` is strict.

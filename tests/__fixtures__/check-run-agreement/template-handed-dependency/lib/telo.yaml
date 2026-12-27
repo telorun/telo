@@ -1,0 +1,29 @@
+# `Answered` hands on an answer naming no `x`, `Passed` a `more` its target does not
+# take, though the calls the application makes meet neither.
+kind: Telo.Library
+metadata: { name: HandedLib, version: 1.0.0 }
+exports: { kinds: [Answered, Passed] }
+---
+kind: Telo.Definition
+metadata: { name: Answered }
+extends: Telo.Operation
+schema: { type: object }
+outputType: { kind: Telo.JsonSchema, schema: { type: object, required: [x], properties: { x: { type: string } } } }
+resources:
+  - kind: Telo.Value
+    metadata: { name: root }
+    outputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { y: { type: string } } } }
+    value: { x: hi }
+invoke: !ref root
+---
+kind: Telo.Definition
+metadata: { name: Passed }
+extends: Telo.Operation
+schema: { type: object }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { x: { type: string }, more: { type: string } } } }
+resources:
+  - kind: Telo.Value
+    metadata: { name: root }
+    inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, properties: { x: { type: string } } } }
+    value: !cel "inputs"
+invoke: !ref root

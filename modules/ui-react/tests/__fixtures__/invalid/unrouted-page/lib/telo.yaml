@@ -1,6 +1,7 @@
 # Page references the application does not list, written in a navbar, a link,
-# a page a link opens, a navigation column, another module's pane and a
-# library's navbar.
+# a page a link opens under a placement, a navigation column, another module's pane, a
+# library's navbar, a group of entries, an entry named by reference and the navigation
+# of a router a menu draws.
 kind: Telo.Library
 metadata:
   name: UiReactUnroutedPage
@@ -20,13 +21,11 @@ metadata: { name: home }
 path: /
 title: Home
 children:
-  - type: pane
-    ref:
-      kind: Help.Links
-      heading: Need a hand?
-      navigation:
-        items:
-          - { type: page, page: !ref third }
+  - kind: Help.Links
+    heading: Need a hand?
+    navigation:
+      items:
+        - { kind: Ui.NavigationPage, page: !ref third }
 ---
 kind: Ui.Page
 metadata: { name: second }
@@ -58,6 +57,41 @@ path: /sixth
 title: Sixth
 children: []
 ---
+kind: Ui.Page
+metadata: { name: seventh }
+path: /seventh
+title: Seventh
+children: []
+---
+kind: Ui.Page
+metadata: { name: eighth }
+path: /eighth
+title: Eighth
+children: []
+---
+kind: Ui.Page
+metadata: { name: ninth }
+path: /ninth
+title: Ninth
+children: []
+---
+kind: Ui.Page
+metadata: { name: extraHome }
+path: /
+title: Extras
+children: []
+---
+kind: Ui.NavigationPage
+metadata: { name: ninthEntry }
+page: !ref ninth
+---
+kind: Ui.PageRouter
+metadata: { name: extras }
+pages: [!ref extraHome]
+navigation:
+  items:
+    - { kind: Ui.NavigationPage, page: !ref eighth }
+---
 kind: UiReact.App
 metadata: { name: draft }
 title: Draft
@@ -67,24 +101,28 @@ router:
   layout:
     kind: Ui.PageLayout
     header:
-      - type: pane
-        ref:
-          kind: Ui.Navbar
-          title: Draft
-          navigation:
-            items:
-              - { type: page, page: !ref second }
-      - { type: pane, ref: !ref Docs.nav }
+      - kind: Ui.Navbar
+        title: Draft
+        navigation:
+          items:
+            - { kind: Ui.NavigationPage, page: !ref second }
+            - kind: Ui.NavigationGroup
+              text: More
+              items: [{ kind: Ui.NavigationPage, page: !ref seventh }]
+            - !ref ninthEntry
+            - { kind: Ui.NavigationMenu, text: Extras, router: !ref extras }
+      - !ref Docs.nav
     aside:
       label: Shortcuts
       content:
-        type: pane
-        ref:
-          kind: Ui.NavigationColumn
-          navigation:
-            items:
-              - { type: page, page: !ref fourth }
+        kind: Ui.NavigationColumn
+        navigation:
+          items:
+            - { kind: Ui.NavigationPage, page: !ref fourth }
     footer:
-      - { type: link, text: Fifth, to: { kind: Ui.Navigate, href: { path: !ref fifth } } }
-      - { type: link, text: Sixth, to: { kind: Ui.OpenPage, page: !ref sixth } }
+      - { kind: Ui.Link, text: Fifth, to: { kind: Ui.Navigate, href: { path: !ref fifth } } }
+      - kind: Ui.Placement
+        style: muted
+        element: { kind: Ui.Box, children: [{ kind: Ui.Link, text: Sixth, to: { kind: Ui.OpenPage, page: !ref sixth } }] }
   pages: [!ref home, !ref Docs.listed]
+  mounts: [{ path: /extras, router: !ref extras }]

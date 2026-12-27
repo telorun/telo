@@ -1,6 +1,6 @@
 # The explorer
 
-`MetricsUi.Explorer` is a `Ui.Composite`: place it as a page child with `type: composite`.
+`MetricsUi.Explorer` is a `Ui.Composite`: place it as a page child.
 
 ```yaml
 kind: Ui.Page
@@ -8,8 +8,7 @@ metadata: { name: metricsPage }
 path: /metrics
 title: Metrics
 children:
-  - type: composite
-    ref: { kind: MetricsUi.Explorer, basePath: /api/metrics, traceUrl: "/traces/{traceId}" }
+  - { kind: MetricsUi.Explorer, basePath: /api/metrics, traceUrl: "/traces/{traceId}" }
 ```
 
 | Key | |

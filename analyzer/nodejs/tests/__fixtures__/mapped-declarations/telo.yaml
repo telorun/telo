@@ -1,0 +1,24 @@
+kind: Telo.Application
+metadata: { name: MappedDeclarations }
+imports: { Parts: ../../../../../tests/__fixtures__/check-run-agreement/chosen-inline/kinds }
+variables: { wide: { env: WIDE, type: boolean, default: true } }
+---
+!if
+metadata: { name: chosen }
+if: !cel "variables.wide"
+then: { kind: Self.Card, title: wide }
+else: { kind: Self.Card, title: narrow }
+---
+kind: Parts.Leaf
+metadata: { name: shared }
+text: shared
+---
+kind: Telo.Definition
+metadata: { name: Card }
+extends: Parts.Group
+schema: { type: object, additionalProperties: false, required: [title], properties: { title: { type: string } } }
+base:
+  parts:
+    - { kind: Parts.Leaf, text: !cel "self.title" }
+    - !ref shared
+    - { kind: Parts.Group, parts: [!ref shared, { kind: Parts.Leaf, text: !cel "self.tilte + '!'" }, !ref absent] }

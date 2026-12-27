@@ -217,14 +217,12 @@ mounts:
         layout:
           kind: Ui.PageLayout
           header:
-            - type: pane
-              ref:
-                kind: Ui.Navbar
-                title: Expense approvals
-                navigation:
-                  items:
-                    - { type: page, page: !ref controlRoomPage }
-                    - { type: page, page: !ref newExpensePage }
+            - kind: Ui.Navbar
+              title: Expense approvals
+              navigation:
+                items:
+                  - { kind: Ui.NavigationPage, page: !ref controlRoomPage }
+                  - { kind: Ui.NavigationPage, page: !ref newExpensePage }
         pages:
         - kind: Ui.Page
           metadata: { name: controlRoomPage }
@@ -232,9 +230,9 @@ mounts:
           title: Control room
           width: contained
           children:
-            - { type: text, text: Expense runs, style: title }
-            - { type: text, text: "A large expense parks on its approval and holds nothing while it waits. After a restart, 'from the record' counts the steps a run did not run again.", style: muted }
-            - type: query
+            - { kind: Ui.Text, text: Expense runs, style: title }
+            - { kind: Ui.Text, text: "A large expense parks on its approval and holds nothing while it waits. After a restart, 'from the record' counts the steps a run did not run again.", style: muted }
+            - kind: Ui.QueryView
               query:
                 kind: Ui.Query
                 model:
@@ -261,19 +259,19 @@ mounts:
                 reloadEvery: 5s
                 url: /api/expenses
               content:
-                - type: list
+                - kind: Ui.List
                   rows: !cel "data.expenses"
                   columns:
                     - header: Expense
-                      value: !cel "row.employee + ': ' + row.reason"
+                      content: { kind: Ui.Value, value: !cel "row.employee + ': ' + row.reason" }
                     - header: Cents
-                      value: !cel "string(row.amountCents)"
+                      content: { kind: Ui.Value, value: !cel "string(row.amountCents)" }
                     - header: Status
-                      value: !cel "row.status"
+                      content: { kind: Ui.Value, value: !cel "row.status" }
                     - header: Steps
-                      value: !cel "row.steps"
+                      content: { kind: Ui.Value, value: !cel "row.steps" }
                     - header: From the record
-                      value: !cel "string(row.fromRecord)"
+                      content: { kind: Ui.Value, value: !cel "string(row.fromRecord)" }
                   rowActions:
                     # Offered on a run's row only while it is parked on the wait.
                     - mutation:
@@ -305,15 +303,15 @@ mounts:
                               approvedBy: { type: string, title: Approved by }
                               note: { type: string, title: Note }
                       result:
-                        type: stack
+                        kind: Ui.Stack
                         children:
-                          - { type: text, text: Approved. The run continues and pays., style: success, visible: !cel "result.delivered" }
-                          - { type: text, text: Nobody is waiting on this expense any more., style: warning, visible: !cel "!result.delivered" }
+                          - { kind: Ui.Text, text: Approved. The run continues and pays., style: success, visible: !cel "result.delivered" }
+                          - { kind: Ui.Text, text: Nobody is waiting on this expense any more., style: warning, visible: !cel "!result.delivered" }
                       enabled:
                         condition: !cel "row.status == 'parked'"
                         message: Waiting for the run to reach its approval step.
-            - { type: text, text: Payments made, style: title }
-            - type: query
+            - { kind: Ui.Text, text: Payments made, style: title }
+            - kind: Ui.QueryView
               query:
                 kind: Ui.Query
                 model:
@@ -335,42 +333,40 @@ mounts:
                 reloadEvery: 5s
                 url: /api/payments
               content:
-                - type: list
+                - kind: Ui.List
                   rows: !cel "data.payments"
                   columns:
                     - header: Expense
-                      value: !cel "row.run"
+                      content: { kind: Ui.Value, value: !cel "row.run" }
                     - header: Cents
-                      value: !cel "string(row.amountCents)"
+                      content: { kind: Ui.Value, value: !cel "string(row.amountCents)" }
                     - header: Paid at
-                      value: !cel "row.paidAt"
+                      content: { kind: Ui.Value, value: !cel "row.paidAt" }
         - kind: Ui.Page
           metadata: { name: newExpensePage }
           path: /new
           title: New expense
           width: contained
           children:
-            - { type: text, text: Submit an expense, style: title }
-            - { type: text, text: "Under the threshold the rule approves it and it is paid at once; above it the run waits for a person.", style: muted }
-            - type: composite
-              ref:
-                kind: Ui.Form
-                model: !ref NewExpense
-                onSubmit:
-                  mutation:
-                    kind: Ui.Mutation
-                    inputModel: !ref NewExpense
-                    outputModel:
-                      kind: Telo.JsonSchema
-                      schema:
-                        type: object
-                        required: [runId, status, token]
-                        properties: { runId: { type: string }, status: { type: string }, token: { type: string } }
-                    url: /api/expenses
-                  inputs: { employee: !cel "values.employee", amountCents: !cel "values.amountCents", reason: !cel "values.reason" }
-                  label: Submit expense
-                onSuccess:
-                  - { kind: Ui.Navigate, href: { path: / } }
+            - { kind: Ui.Text, text: Submit an expense, style: title }
+            - { kind: Ui.Text, text: "Under the threshold the rule approves it and it is paid at once; above it the run waits for a person.", style: muted }
+            - kind: Ui.Form
+              model: !ref NewExpense
+              onSubmit:
+                mutation:
+                  kind: Ui.Mutation
+                  inputModel: !ref NewExpense
+                  outputModel:
+                    kind: Telo.JsonSchema
+                    schema:
+                      type: object
+                      required: [runId, status, token]
+                      properties: { runId: { type: string }, status: { type: string }, token: { type: string } }
+                  url: /api/expenses
+                inputs: { employee: !cel "values.employee", amountCents: !cel "values.amountCents", reason: !cel "values.reason" }
+                label: Submit expense
+              onSuccess:
+                - { kind: Ui.Navigate, href: { path: / } }
 ---
 kind: Http.Api
 metadata: { name: routes }

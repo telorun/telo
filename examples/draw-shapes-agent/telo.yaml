@@ -406,13 +406,11 @@ router:
   layout:
     kind: Ui.PageLayout
     header:
-      - type: pane
-        ref:
-          kind: Ui.Navbar
-          title: Draw shapes
-          navigation:
-            items:
-              - { type: page, page: !ref drawPage }
+      - kind: Ui.Navbar
+        title: Draw shapes
+        navigation:
+          items:
+            - { kind: Ui.NavigationPage, page: !ref drawPage }
   pages:
     - kind: Ui.Page
       metadata: { name: drawPage }
@@ -420,26 +418,24 @@ router:
       title: Draw
       width: contained
       children:
-        - { type: text, text: Describe a layout, style: title }
-        - { type: text, text: "For example: a red square top-left and a blue circle centered. The agent draws, reviews its own picture and redraws until it matches.", style: muted }
-        - type: composite
-          ref:
-            kind: Ui.Form
-            model: !ref DrawingRequest
-            onSubmit:
-              # The agent converges over several model calls, so a press takes a while.
-              mutation:
-                kind: Ui.Mutation
-                inputModel: !ref DrawingRequest
-                outputModel: !ref Drawing
-                url: /v1/drawings
-              inputs: { prompt: !cel "values.prompt" }
-              label: Draw
-              result:
-                type: stack
-                children:
-                  - { type: value, value: !cel "result.summary" }
-                  - { type: value, value: !cel "result.url", text: Open the drawing }
+        - { kind: Ui.Text, text: Describe a layout, style: title }
+        - { kind: Ui.Text, text: "For example: a red square top-left and a blue circle centered. The agent draws, reviews its own picture and redraws until it matches.", style: muted }
+        - kind: Ui.Form
+          model: !ref DrawingRequest
+          onSubmit:
+            # The agent converges over several model calls, so a press takes a while.
+            mutation:
+              kind: Ui.Mutation
+              inputModel: !ref DrawingRequest
+              outputModel: !ref Drawing
+              url: /v1/drawings
+            inputs: { prompt: !cel "values.prompt" }
+            label: Draw
+            result:
+              kind: Ui.Stack
+              children:
+                - { kind: Ui.Value, value: !cel "result.summary" }
+                - { kind: Ui.Value, value: !cel "result.url", text: Open the drawing }
 ---
 kind: Telo.OpenUrl
 metadata: { name: openUi }

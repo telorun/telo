@@ -15,26 +15,24 @@ metadata: { name: home }
 path: /
 title: Home
 children:
-  - { type: text, text: Welcome, style: title }
+  - { kind: Ui.Text, text: Welcome, style: title }
 ---
 kind: Ui.Page
 metadata: { name: reports }
 path: /reports
 title: Reports
 children:
-  - type: pane
-    ref:
-      kind: Ui.NavigationColumn
-      navigation:
-        items:
-          - { type: link, text: Summary, to: { kind: Ui.Navigate, href: "/reports?section=summary" } }
+  - kind: Ui.NavigationColumn
+    navigation:
+      items:
+        - { kind: Ui.NavigationLink, text: Summary, to: { kind: Ui.Navigate, href: "/reports?section=summary" }, when: !cel "'x-role' in request.headers" }
 ---
 kind: Ui.Page
 metadata: { name: signIn }
 path: /sign-in
 title: Sign in
 children:
-  - { type: text, text: Sign in, style: title }
+  - { kind: Ui.Text, text: Sign in, style: title }
 ---
 kind: Ui.Page
 metadata: { name: first }
@@ -51,24 +49,22 @@ children: []
 kind: Ui.PageLayout
 metadata: { name: chrome }
 header:
-  - type: pane
-    ref:
-      kind: Ui.Navbar
-      title: Acme
-      navigation:
-        items:
-          - { type: page, page: !ref home }
-          - { type: link, text: Staff, to: { kind: Ui.Navigate, href: /staff }, when: !cel "'x-role' in request.headers" }
+  - kind: Ui.Navbar
+    title: Acme
+    navigation:
+      items:
+        - { kind: Ui.NavigationPage, page: !ref home }
+        - { kind: Ui.NavigationLink, text: Staff, to: { kind: Ui.Navigate, href: /staff }, when: !cel "'x-role' in request.headers" }
 footer:
-  - { type: text, text: Acme Corporation, style: muted }
+  - { kind: Ui.Text, text: Acme Corporation, style: muted }
 ---
 kind: Ui.Page
 metadata: { name: missing }
 path: /missing
 title: Missing
 children:
-  - { type: text, text: Nothing here, style: title }
-  - { type: link, text: Back to the start, to: { kind: Ui.Navigate, href: { path: !ref home } } }
+  - { kind: Ui.Text, text: Nothing here, style: title }
+  - { kind: Ui.Link, text: Back to the start, to: { kind: Ui.Navigate, href: { path: !ref home } } }
 ---
 kind: Ui.Page
 metadata: { name: bare }
@@ -92,9 +88,9 @@ router:
         pages: [!ref home, !ref reports]
         mounts:
           - path: /
-            router: { kind: Ui.PageRouter, layout: { kind: Ui.PageLayout, footer: [{ type: text, text: One }] }, pages: [!ref first] }
+            router: { kind: Ui.PageRouter, layout: { kind: Ui.PageLayout, footer: [{ kind: Ui.Text, text: One }] }, pages: [!ref first] }
           - path: /
-            router: { kind: Ui.PageRouter, layout: { kind: Ui.PageLayout, footer: [{ type: text, text: One }] }, pages: [!ref second] }
+            router: { kind: Ui.PageRouter, layout: { kind: Ui.PageLayout, footer: [{ kind: Ui.Text, text: One }] }, pages: [!ref second] }
     - path: /
       router: { kind: Ui.PageRouter, layout: !ref chrome, pages: [!ref missing] }
     - path: /

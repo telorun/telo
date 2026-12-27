@@ -26,16 +26,14 @@ router:
   layout:
     kind: Ui.PageLayout
     header:
-      - type: pane
-        ref:
-          kind: Ui.Navbar
-          title: Placements
-          navigation:
-            items:
-              - type: page
-                page: !ref home
-                icon: { kind: Ui.FileIcon, file: !module-path ./glyph.svg }
-          placement: { kind: Ui.HeaderNavigation, compact: { kind: Lib.ThreeTabs } }
+      - kind: Ui.Navbar
+        title: Placements
+        navigation:
+          items:
+            - kind: Ui.NavigationPage
+              page: !ref home
+              icon: { kind: Ui.FileIcon, file: !module-path ./glyph.svg }
+        placement: { kind: Ui.HeaderNavigation, compact: { kind: Lib.ThreeTabs } }
   pages:
     - !ref home
 ---
