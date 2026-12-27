@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { StaticAnalyzer } from "../src/analyzer.js";
+import { DefinitionRegistry } from "../src/definition-registry.js";
 import { collectFilePositions } from "../src/diagnostic-location.js";
 import { collectModuleDocuments, flattenForAnalyzer } from "../src/flatten-for-analyzer.js";
 import { Loader } from "../src/manifest-loader.js";
@@ -437,26 +438,58 @@ handler: articles
   });
 });
 
-it("a long chain of references that closes nowhere is judged, or refused in Telo's words where the validator cannot follow it", async () => {
-  const links = 300;
-  const long = (link: (to: string) => string) => {
-    const defs = Array.from({ length: links }, (_, i) => `D${i}: ${link(`#/$defs/D${i + 1}`)}`).join(", ");
-    return app(`kind: Telo.Definition
+describe("a long chain of references that closes nowhere", () => {
+  /** Per form: a link to the next node, a value the chain refuses, and what is said of it. */
+  const FORMS: Record<string, [link: (to: string) => object, label: object, path: string, refusal: string]> = {
+    "a node holding only a $ref": [($ref) => ({ $ref }), { size: "x" }, "label.size", "/label/size must be integer"],
+    allOf: [($ref) => ({ allOf: [{ $ref }] }), { size: "x" }, "label.size", "/label/size must be integer"],
+    "allOf beside a type": [
+      ($ref) => ({ type: "object", allOf: [{ $ref }] }),
+      { size: "x" },
+      "label.size",
+      "/label/size must be integer",
+    ],
+    "a property": [
+      ($ref) => ({ type: "object", properties: { next: { $ref } } }),
+      { next: { next: 5 } },
+      "label.next.next",
+      "/label/next/next must be object",
+    ],
+  };
+  const chain = (form: string, links: number) => ({
+    type: "object",
+    properties: { label: { $ref: "#/$defs/D0" } },
+    $defs: Object.fromEntries([
+      ...Array.from({ length: links }, (_, i) => [`D${i}`, FORMS[form]![0](`#/$defs/D${i + 1}`)]),
+      [`D${links}`, { type: "object", properties: { size: { type: "integer" } } }],
+    ]),
+  });
+
+  it.each(Object.keys(FORMS))("is judged by what it holds, at 200 links through %s", async (form) => {
+    const [, label, path, refusal] = FORMS[form]!;
+    expect(
+      await check(
+        app(`kind: Telo.Definition
 metadata: { name: Long }
 extends: Telo.Provider
 controllers: ["pkg:telo/local/js?path=./x.mjs"]
-schema: { type: object, properties: { label: { $ref: "#/$defs/D0" } }, $defs: { ${defs}, D${links}: { type: string } } }
+schema: ${JSON.stringify(chain(form, 200))}
 ---
 kind: Self.Long
 metadata: { name: long }
-label: 5
-`);
-  };
-  // Where a compile gives up is the engine's own bound, and it moves as the engine warms up: the
-  // declaration's compile may fail where the later one judging the value succeeds.
-  const judged = ["SCHEMA_VIOLATION", "label", "Self.Long (App.Long)/long: /label must be string"];
-  const refused = ["SCHEMA_COMPILE_ERROR", "schema", `Telo.Definition/Long: definition schema failed to compile: ${TOO_DEEP}`];
-  const answers = [[judged], [refused], [refused, judged]];
-  expect(answers).toContainEqual(await check(long((to) => `{ $ref: "${to}" }`)));
-  expect(answers).toContainEqual(await check(long((to) => `{ allOf: [{ $ref: "${to}" }] }`)));
+label: ${JSON.stringify(label)}
+`),
+      ),
+    ).toEqual([["SCHEMA_VIOLATION", path, `Self.Long (App.Long)/long: ${refusal}`]]);
+  });
+
+  // Asked of the registry alone: the analysis's own walks still nest once per link.
+  it.each(Object.keys(FORMS))("is judged by what it holds, at 1,000 links through %s", (form) => {
+    const [, label, path, refusal] = FORMS[form]!;
+    const registry = new DefinitionRegistry();
+    const schema = chain(form, 1_000);
+    expect(registry.schemaCompileError(schema)).toBeUndefined();
+    const judged = registry.validateResourceConfig({ label }, schema);
+    expect(judged.finished && judged.issues.map((issue) => [issue.path, issue.message])).toEqual([[path, refusal]]);
+  });
 });

@@ -29,8 +29,31 @@ use crate::validate_resource_rules::{Place, RuleShapeLookup};
 
 /// The named shapes of a loaded graph, by the module declaring them.
 pub struct NamedShapes<'g> {
-    /// Each loaded module by its identity, with the name it carries.
-    modules: HashMap<&'g str, (&'g str, &'g LoadedModule)>,
+    /// Each loaded module by its identity.
+    modules: HashMap<&'g str, ShapeModule<'g>>,
+}
+
+struct ShapeModule<'g> {
+    /// The name it carries.
+    name: &'g str,
+    /// Each shape's schema by name, `None` for one that is not read.
+    shapes: HashMap<&'g str, Option<&'g Value>>,
+}
+
+impl<'g> ShapeModule<'g> {
+    fn new(name: &'g str, loaded: &'g LoadedModule) -> Self {
+        let mut shapes: HashMap<&'g str, Option<&'g Value>> = HashMap::new();
+        let documents = loaded.files().flat_map(|file| file.documents());
+        for document in documents.filter(|document| kind_of(document) == Some(JSON_SCHEMA)) {
+            let Some(name) = name_of(document) else { continue };
+            shapes.entry(name).and_modify(|twice| *twice = None).or_insert(Some(document));
+        }
+        for shape in shapes.values_mut() {
+            let document = shape.filter(|document| document.get("extends").is_none() && !holds_expansion(document));
+            *shape = document.and_then(|document| document.get("schema")).filter(|schema| schema.is_object());
+        }
+        ShapeModule { name, shapes }
+    }
 }
 
 impl<'g> NamedShapes<'g> {
@@ -44,26 +67,17 @@ impl<'g> NamedShapes<'g> {
 
     /// The named shapes `modules` declare, each with its identity and name.
     pub fn of_modules(loaded: impl IntoIterator<Item = (&'g str, &'g str, &'g LoadedModule)>) -> Self {
-        NamedShapes { modules: loaded.into_iter().map(|(identity, name, module)| (identity, (name, module))).collect() }
+        NamedShapes { modules: loaded.into_iter().map(|(identity, name, module)| (identity, ShapeModule::new(name, module))).collect() }
     }
 
     /// The name module `module` writes for itself.
     fn name_of(&self, module: &str) -> Option<&'g str> {
-        self.modules.get(module).map(|(name, _)| *name)
+        self.modules.get(module).map(|module| module.name)
     }
 
     /// The schema the shape `name` declared in `module` is.
     pub fn shape(&self, module: &str, name: &str) -> Option<&'g Value> {
-        let (_, loaded) = self.modules.get(module)?;
-        let mut found = loaded
-            .files()
-            .flat_map(|file| file.documents())
-            .filter(|document| kind_of(document) == Some(JSON_SCHEMA) && name_of(document) == Some(name));
-        let document = found.next()?;
-        if found.next().is_some() || document.get("extends").is_some() || holds_expansion(document) {
-            return None;
-        }
-        document.get("schema").filter(|schema| schema.is_object())
+        *self.modules.get(module)?.shapes.get(name)?
     }
 
     /// What a non-local `$ref` written in `module` names: the node and the document its own

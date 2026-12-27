@@ -1,0 +1,25 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_NESTING_EXCEEDED",
+      "source": "telo-analyzer",
+      "message": "Telo.Library/DeepInputLib: 'variables.tree' cannot be validated — it is nested deeper than the 100 levels a validation follows: nest it less deeply.",
+      "data": {
+        "filePath": "lib/telo.yaml",
+        "path": "variables.tree"
+      },
+      "range": {
+        "start": {
+          "line": 3,
+          "character": 8
+        },
+        "end": {
+          "line": 3,
+          "character": 2013
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_SCHEMA_NESTING_EXCEEDED] lib/telo.yaml: Telo.Library/DeepInputLib: 'variables.tree' cannot be validated — it is nested deeper than the 100 levels a validation follows: nest it less deeply.\n  [ERR_SCHEMA_NESTING_EXCEEDED] Telo.Library/DeepInputLib: 'variables.tree' cannot be validated — it is nested deeper than the 100 levels a validation follows: nest it less deeply."
+}

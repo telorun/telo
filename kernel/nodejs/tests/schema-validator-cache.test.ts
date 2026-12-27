@@ -5,7 +5,7 @@ import * as path from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TELO_FORMATS } from "@telorun/analyzer";
 import { NOOP_LOGGER } from "@telorun/sdk";
-import { formatVocabularyDigest, SchemaValidator, VALIDATOR_RUNTIME_TAG } from "../src/schema-validator.js";
+import { formatVocabularyDigest, SchemaValidationError, SchemaValidator, VALIDATOR_RUNTIME_TAG } from "../src/schema-validator.js";
 
 let workdir: string;
 
@@ -423,5 +423,81 @@ describe("SchemaValidator disk cache", () => {
     const reader = new SchemaValidator();
     reader.setCacheDir(workdir);
     expect(reader.compile(schema).isValid({ lists: [["a"], []] })).toBe(false);
+  });
+
+  describe("a schema whose types refer to each other", () => {
+    const shapes = {
+      "telo:Probe/Folder": {
+        type: "object",
+        properties: { size: { type: "integer" }, entries: { type: "array", items: { $ref: "telo:Probe/Entry" } } },
+      },
+      "telo:Probe/Entry": {
+        anyOf: [{ $ref: "telo:Probe/Folder" }, { type: "object", required: ["target"], properties: { target: { $ref: "telo:Probe/Folder" } } }],
+      },
+    };
+    const contract = {
+      type: "object",
+      properties: { root: { $ref: "telo:Probe/Folder" }, tree: { $ref: "#/$defs/Tree" } },
+      $defs: {
+        Tree: { type: "object", properties: { left: { $ref: "#/$defs/Node" }, right: { $ref: "#/$defs/Node" } } },
+        Node: { type: "object", required: ["label"], properties: { label: { type: "string" }, below: { $ref: "#/$defs/Tree" } } },
+      },
+    };
+    const values = [
+      { root: { size: 1, entries: [{ size: 2, entries: [] }, { target: { size: 3 } }] }, tree: { left: { label: "a", below: {} } } },
+      { root: { size: "x" } },
+      { root: { entries: [{ size: 1 }, { size: "x", target: { entries: [{ size: "y" }] } }] } },
+      { tree: { left: { label: "a", below: { right: { label: "b", below: { left: {} } } } } } },
+      { tree: { right: { label: 3 } } },
+    ];
+    const validatorOver = (dir: string | undefined): SchemaValidator => {
+      const validator = new SchemaValidator();
+      validator.setCacheDir(dir);
+      for (const [id, shape] of Object.entries(shapes)) validator.addSchema(id, shape);
+      return validator;
+    };
+    const answers = (validator: SchemaValidator) => {
+      const compiled = validator.compile(contract);
+      return values.map((value) => {
+        try {
+          compiled.validate(structuredClone(value));
+          return "valid";
+        } catch (error) {
+          return error instanceof SchemaValidationError ? { findings: error.findings, issues: error.issues, message: error.message } : error;
+        }
+      });
+    };
+
+    it("answers alike read back from disk and compiled in memory, error records included", async () => {
+      const compiled = answers(validatorOver(undefined));
+      expect(compiled.map((answer) => answer === "valid")).toEqual([true, false, false, false, false]);
+      expect(answers(validatorOver(workdir))).toEqual(compiled);
+      const [file] = await fs.readdir(workdir);
+
+      // The copy on disk is marked, so an answer carrying the mark was read from it.
+      const cachePath = path.join(workdir, file!);
+      const body = (await fs.readFile(cachePath, "utf-8")).replace(/^.*\n/, "").replaceAll('message:"must', 'message:"on disk must');
+      await fs.writeFile(cachePath, `// sha256:${createHash("sha256").update(body).digest("hex")}\n${body}`);
+      const readBack = JSON.stringify(answers(validatorOver(workdir)));
+      expect(readBack).toContain("on disk must");
+      expect(JSON.parse(readBack.replaceAll("on disk must", "must"))).toEqual(JSON.parse(JSON.stringify(compiled)));
+    });
+  });
+
+  it("does not serve a validator cached before references were compiled ahead of their schema", async () => {
+    const schema = { type: "object", properties: { size: { type: "integer" } } };
+    const fileOf = (runtime: string) =>
+      `${createHash("sha256")
+        .update(JSON.stringify({ runtime, schema, references: "compiled", referenced: [] }))
+        .digest("hex")
+        .slice(0, 32)}.cjs`;
+    const previous = fileOf(VALIDATOR_RUNTIME_TAG.replace(/\+references@\d+/, ""));
+    const body = "module.exports = () => true;\n";
+    await fs.writeFile(path.join(workdir, previous), `// sha256:${createHash("sha256").update(body).digest("hex")}\n${body}`);
+
+    const validator = new SchemaValidator();
+    validator.setCacheDir(workdir);
+    expect(validator.compile(schema).isValid({ size: "x" })).toBe(false);
+    expect((await fs.readdir(workdir)).sort()).toEqual([previous, fileOf(VALIDATOR_RUNTIME_TAG)].sort());
   });
 });

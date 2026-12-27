@@ -10,6 +10,7 @@
 import { canonicalTypeSchemaId } from "@telorun/sdk";
 import type { DeclarationRequests } from "./declaration-requests.js";
 import type { SchemaSynthesis } from "./synthesized-schema.js";
+import { schemaNestsPastValueDepth } from "./value-depth.js";
 
 /** The shape `declaration` stands for under its kind's synthesizing root, or
  *  undefined where the root carries no `x-telo-synthesized-schema`. */
@@ -34,7 +35,7 @@ export function declaredShapeOf(
   requests: Pick<DeclarationRequests, "derivedShapes" | "derivedShapeOf">,
 ): Record<string, any> | undefined {
   if (!declaration) return undefined;
-  const own = declaration.schema;
+  const own = writtenShapeSchema(declaration.schema);
   if (own && typeof own === "object" && !Array.isArray(own)) return own as Record<string, any>;
   if (own !== undefined) return undefined;
   const metadata = declaration.metadata as { module?: unknown; name?: unknown } | undefined;
@@ -42,4 +43,23 @@ export function declaredShapeOf(
   if (metadata.name === undefined) return requests.derivedShapeOf?.(declaration);
   if (typeof metadata.name !== "string") return undefined;
   return requests.derivedShapes?.(canonicalTypeSchemaId(metadata.module, metadata.name)) ?? requests.derivedShapeOf?.(declaration);
+}
+
+/** Each written shape schema as {@link writtenShapeSchema} reads it, measured once. */
+const measured = new WeakMap<object, unknown>();
+
+/**
+ * The schema a shape declaration writes at its `schema:`, or the empty schema
+ * when that nests past the depth a validation follows, counted from the
+ * declaration's root: such a shape stays declared, its own validation is its one
+ * report, and no walk recurses over it. A top-level declaration's was measured at
+ * registration (`shape-schema-depth-refusal.ts`), so this is for one declared
+ * inside another. Every reader that folds, announces or resolves a shape's schema
+ * reads it here.
+ */
+export function writtenShapeSchema(written: unknown): unknown {
+  if (!written || typeof written !== "object") return written;
+  let read = measured.get(written);
+  if (!read) measured.set(written, (read = schemaNestsPastValueDepth(written, { landed: 2, written: 0 }) ? {} : written));
+  return read;
 }

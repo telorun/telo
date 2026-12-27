@@ -1,6 +1,7 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import { isModuleKind } from "./module-kinds.js";
 import type { ModuleDocuments } from "./module-documents.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 import { fileCoverKey } from "./finishing-pipeline.js";
 import type { CarriedCover } from "./placement.js";
 import type { AnalysisDiagnostic, DiagnosticData } from "./types.js";
@@ -107,6 +108,28 @@ export function gateRefusals(
     if (!RUNTIME_GATE_CODES.has(String(d.code))) return undefined;
     const files = filesOfUnreadableModules(manifests, [d]);
     return files.size === 0 ? undefined : [coverOfFiles(files)];
+  };
+}
+
+/** Every file of `manifests` declaring something in `module`. */
+export function filesOfModule(manifests: readonly ResourceManifest[], module: string | undefined): ReadonlySet<string> {
+  const files = new Set<string>();
+  for (const m of manifests) {
+    const source = (m.metadata as { source?: unknown } | undefined)?.source;
+    if (typeof source === "string" && moduleIdentityOfDocument(m) === module) files.add(source);
+  }
+  return files;
+}
+
+/** The refusal of a declaration a whole module is read through — a named shape
+ *  read as the empty schema: every other finding in the module's `files` holds
+ *  only where it does not, except a gate's and another such refusal. */
+export function moduleReadThroughRefusal(files: ReadonlySet<string>): CarriedCover {
+  const { keys, covers } = coverOfFiles(files);
+  return {
+    keys,
+    readThrough: true,
+    covers: (d, provenance) => covers(d, provenance) && !provenance?.refuses?.some((refusal) => refusal.readThrough),
   };
 }
 

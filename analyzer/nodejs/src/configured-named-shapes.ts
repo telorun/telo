@@ -10,6 +10,7 @@ import { canonicalShapeSchema, withCanonicalRefSentinels } from "./resolve-schem
 import { withCanonicalAnnotationKinds } from "./resolve-schema-ref-kinds.js";
 import type { NamedShapeLookup } from "./schema-reference.js";
 import { listRequests } from "./declaration-requests.js";
+import { writtenShapeSchema } from "./derived-shape.js";
 import { derivedShapeReader } from "./derived-shape-reader.js";
 import { SYNTHESIZED_SCHEMA } from "./synthesized-schema.js";
 
@@ -79,7 +80,7 @@ export function configuredNamedShapes(
     const module = (m.metadata as { module?: unknown } | undefined)?.module;
     const name = m.metadata?.name;
     if (typeof module !== "string" || typeof name !== "string") continue;
-    const written = m.schema;
+    const written = writtenShapeSchema(m.schema);
     if (written === undefined) {
       if (!derivesAtRoot(m, module, scope)) continue;
     } else if (!written || typeof written !== "object") continue;
@@ -134,7 +135,7 @@ export function libraryNamedShapes(
     for (const doc of library.manifests) {
       const name = doc.metadata?.name;
       if (typeof name !== "string" || typeof doc.kind !== "string") continue;
-      const written = doc.schema;
+      const written = writtenShapeSchema(doc.schema);
       if (written !== undefined && (!written || typeof written !== "object")) continue;
       const definition = defs.resolve(scope.resolveKind(doc.kind) ?? doc.kind);
       if (kindRole(definition, (k) => defs.resolve(k)) !== "Telo.Type") continue;

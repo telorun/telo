@@ -111,6 +111,7 @@ fn partials() {
             overrides: Default::default(),
             module_identities: Default::default(),
             parse_diagnostics: Vec::new(),
+            deep_shape_diagnostics: Vec::new(),
             version_diagnostics: Vec::new(),
             migration_diagnostics: Vec::new(),
             module_file_diagnostics: Vec::new(),

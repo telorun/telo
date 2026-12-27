@@ -133,4 +133,27 @@ describe("assembleGraphDiagnostics", () => {
     // The parse diagnostic itself is retained in the surfaced set.
     expect(diagnostics.some((d) => d.code === "MANIFEST_PARSE_FAILED")).toBe(true);
   });
+
+  it("holds back every module reaching one that did not load as written, at any distance, and no other", async () => {
+    const library = (name: string, rest = "") => `kind: Telo.Library\nmetadata: { name: ${name}, version: 1.0.0 }\n${rest}`;
+    const files = {
+      "/ws/telo.yaml": `${appNoImport()}imports: { Mid: ./mid, Fine: ./fine }\ninclude: [./part.yaml]\n`,
+      "/ws/part.yaml": "",
+      // Reaches the broken library through a scoped import alone.
+      "/ws/mid/telo.yaml": library(
+        "Mid",
+        "---\nkind: Telo.Sequence\nmetadata: { name: run }\nwith:\n  - { kind: Telo.Import, metadata: { name: Inner }, source: ../broken }\nsteps: []\n",
+      ),
+      "/ws/broken/telo.yaml": library("Broken", "include: [./part.yaml]\n"),
+      "/ws/broken/part.yaml": "a: 1\na: 2\n",
+      "/ws/fine/telo.yaml": library("Fine"),
+    };
+    const graph = await new Loader([inMemorySource(files)]).loadGraph("/ws/telo.yaml", { desugarImports: true, migrate: true });
+    expect(graph.parseDiagnostics.map((d) => (d.data as { filePath: string }).filePath)).toEqual(["/ws/broken/part.yaml"]);
+    const { suppressed } = assembleGraphDiagnostics(
+      graph,
+      Object.keys(files).map((filePath) => ({ severity: DiagnosticSeverity.Error, code: "FOUND", message: filePath, data: { filePath } })),
+    );
+    expect(suppressed.map((d) => d.message).sort()).toEqual(Object.keys(files).filter((file) => file !== "/ws/fine/telo.yaml").sort());
+  });
 });

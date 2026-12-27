@@ -24,6 +24,7 @@ use crate::module_alias_scope::{declaring_module_scope, definition_in_scope};
 use crate::named_shape_extends::{FoldedNamedShapes, NamedShapeDeclaration};
 use crate::resolve_schema_type_refs::canonical_named_shape_schema;
 use crate::types::{kind_of, name_of};
+use crate::value_depth::{schema_nests_past_value_depth, WrittenLevel};
 
 /// What reading the named shapes of one configuration needs of its scope.
 pub struct ConfiguredShapeScope<'s, 'd> {
@@ -34,7 +35,26 @@ pub struct ConfiguredShapeScope<'s, 'd> {
 }
 
 /// The role that makes a kind's resources named shapes.
-const TYPE_ROLE: &str = "Telo.Type";
+pub const TYPE_ROLE: &str = "Telo.Type";
+
+/// The schema a shape declaration writes at its `schema:`, or the empty schema when that nests
+/// past the depth a validation follows, counted from the declaration's root (`writtenShapeSchema`):
+/// such a shape stays declared and says nothing of the values held to it, and the declaration's own
+/// validation is the one report. A top-level declaration's was measured at load
+/// (`shape_schema_depth_refusal`), so this is for one declared inside another.
+fn written_shape_schema(schema: &Value) -> std::borrow::Cow<'_, Value> {
+    if shape_schema_past_depth(schema) {
+        std::borrow::Cow::Owned(Value::Object(Default::default()))
+    } else {
+        std::borrow::Cow::Borrowed(schema)
+    }
+}
+
+/// Whether the schema a shape declaration writes at its `schema:` nests past the depth a validation
+/// follows.
+pub fn shape_schema_past_depth(schema: &Value) -> bool {
+    schema_nests_past_value_depth(schema, WrittenLevel { landed: 2, written: 0 }, &[])
+}
 
 /// Whether `m`, declared in `module`, declares a named shape: a resource whose kind's
 /// role is `Telo.Type`.
@@ -49,6 +69,7 @@ pub fn declares_named_shape(m: &Value, module: Option<&str>, scope: &ConfiguredS
 pub fn configured_shape_declaration(m: &Value, module: &str, scope: &ConfiguredShapeScope) -> Option<NamedShapeDeclaration> {
     let name = name_of(m)?;
     let schema = m.get("schema").filter(|schema| schema.is_object() || schema.is_array())?;
+    let schema = &*written_shape_schema(schema);
     let module_scope = declaring_module_scope(Some(module), scope.aliases, scope.aliases_by_module, scope.root_modules);
     Some(NamedShapeDeclaration {
         module: module.to_string(),
@@ -60,8 +81,11 @@ pub fn configured_shape_declaration(m: &Value, module: &str, scope: &ConfiguredS
 
 /// The named shapes `declarations` hold — each already canonical — folded with `libraries`'
 /// shapes beside, a declaration of an id winning over a library's.
-pub fn configured_named_shapes(declarations: &[NamedShapeDeclaration], libraries: &[NamedShapeDeclaration]) -> FoldedNamedShapes {
-    FoldedNamedShapes::new(declarations.iter().chain(libraries).cloned())
+pub fn configured_named_shapes<'d>(
+    declarations: impl IntoIterator<Item = &'d NamedShapeDeclaration>,
+    libraries: &'d [NamedShapeDeclaration],
+) -> FoldedNamedShapes<'d> {
+    FoldedNamedShapes::new(declarations.into_iter().chain(libraries))
 }
 
 /// Each imported library's own named shapes, read from its full documents, with what of them
@@ -90,6 +114,7 @@ pub fn library_named_shapes(graph: &LoadedGraph, scope: &ConfiguredShapeScope) -
             }
             let (Some(name), Some(kind)) = (name_of(doc), kind_of(doc)) else { continue };
             let Some(schema) = doc.get("schema").filter(|schema| schema.is_object() || schema.is_array()) else { continue };
+            let schema = &*written_shape_schema(schema);
             let canonical = library_scope.resolve_kind(kind).unwrap_or_else(|| kind.to_string());
             if role_of(scope.defs.resolve(&canonical), scope.defs).as_deref() != Some(TYPE_ROLE) {
                 continue;

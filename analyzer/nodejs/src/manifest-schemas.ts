@@ -425,9 +425,6 @@ type RootPatterns = readonly (readonly RootSegment[])[];
  * — a position whose declared schema is a schema fragment (`JsonSchema7` /
  * `KindSchema`), directly or as a union branch, reached through the kind's
  * properties, its lists' items, its maps' values and the fragments it names.
- * Today: a definition's and an abstract's `schema`, `status`, `params[*].schema`
- * and `returns.schema`; a function's `params[*].schema` and `returns.schema`; a
- * named shape's `schema`; a need type's `parameters` and every `fields` value.
  *
  * DERIVED once from the entries' data, so a slot a built-in gains becomes a root
  * with no change here.
@@ -534,6 +531,13 @@ function leadsTo(pattern: readonly RootSegment[], path: readonly (string | numbe
     if (segment === "*") return typeof at === "string";
     return segment === at;
   });
+}
+
+/** The positions at which a document of the built-in `kind` holds a JSON Schema,
+ *  as the built-in entries declare them: each a path of keys, `[*]` for any list
+ *  index and `*` for any map key. Empty for a kind the built-ins do not declare. */
+export function builtinSchemaPositions(kind: string): readonly (readonly string[])[] {
+  return DOCUMENT_ROOTS.get(kind) ?? [];
 }
 
 /** How many leading keys of `path`, in a document of `kind`, lead to the author-written schema

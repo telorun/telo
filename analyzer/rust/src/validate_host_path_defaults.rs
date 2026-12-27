@@ -11,6 +11,8 @@
 //!
 //! Entry-module-scoped: a dependency's kinds, shapes and inputs are its own verdict's.
 
+use std::borrow::Cow;
+use std::collections::HashSet;
 use std::convert::Infallible;
 
 use serde_json::Value;
@@ -25,9 +27,9 @@ use crate::manifest_schemas::is_hoisted_fragment_def_key;
 use crate::named_shape_reader::NamedShapeReader;
 use crate::plain_literal_decoding::walk_text_leaves_in;
 use crate::quoted_place::with_quoted_path;
-use crate::schema_compat::{fitting_union_branches, resolve_ref_in, ExternalSchemaResolver};
+use crate::schema_compat::{fitting_union_branches_with, resolve_ref_in, ExternalSchemaResolver, ScalarFits};
 use crate::schema_defaults::SchemaPart;
-use crate::schema_reference::ReachedShapes;
+use crate::schema_reference::{count_walk_steps, ComposedSchema, ComposedSchemas, OpenNodes, ReachedShapes};
 use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
 use crate::validate_extends::KindDocument;
 use crate::validate_input_defaults::{canonical_in_module, InputDefaultsScope};
@@ -146,7 +148,7 @@ fn relative_host_paths(part: SchemaPart, external: &ExternalSchemaResolver<'_>) 
         part.schema,
         part.root,
         &mut |slot, text, pointer, root| {
-            if let Some(value_type) = Some(text).filter(|text| !is_absolute_host_path(text)).and_then(|text| host_path_for(slot, root, text, external, &mut Vec::new())) {
+            if let Some(value_type) = Some(text).filter(|text| !is_absolute_host_path(text)).and_then(|text| host_path_for(slot, root, text, external)) {
                 out.push(RelativeHostPath { keys: keys_at(written, pointer), text: text.to_string(), value_type });
             }
             Ok(())
@@ -156,29 +158,56 @@ fn relative_host_paths(part: SchemaPart, external: &ExternalSchemaResolver<'_>) 
     out
 }
 
+/// What tells a node met on the way from another: where it stands, or for one a union composed what
+/// it says, since each way there composes it again.
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum MetNode {
+    Written(*const Value),
+    Composed(String, *const Value),
+}
+
 /// The host-path type `text` is refused by at `node`: the node's own, or that of the union
-/// branches the text may be written against, where each is a host path.
-fn host_path_for<'s>(node: &Value, root: &Value, text: &str, external: &ExternalSchemaResolver<'s>, met: &mut Vec<*const Value>) -> Option<&'static ValueType> {
-    let (node, root) = resolve_ref_in(node, root, Some(external));
-    if host_anchor_of(node).is_some() {
-        return value_type_of(node);
+/// branches the text may be written against, where each is a host path and none closes on itself.
+fn host_path_for(node: &Value, root: &Value, text: &str, external: &ExternalSchemaResolver<'_>) -> Option<&'static ValueType> {
+    enum Step<'a> {
+        Visit { node: &'a Value, root: &'a Value, composed: bool },
+        Leave(MetNode),
     }
-    if met.contains(&(node as *const Value)) {
-        return None;
-    }
-    met.push(node);
+    let first = ComposedSchema::default();
+    let schemas = ComposedSchemas::from(&first);
     let written = Value::String(text.to_string());
-    let branches = fitting_union_branches(node, &written, root, Some(external)).unwrap_or_default();
+    let mut fits = ScalarFits::default();
     let mut found = None;
-    for branch in &branches {
-        let each = host_path_for(branch, root, text, external, met);
-        if each.is_none() {
-            met.pop();
+    let mut open: OpenNodes<MetNode> = OpenNodes::new();
+    let mut read: HashSet<(MetNode, *const Value)> = HashSet::new();
+    let mut pending = vec![Step::Visit { node, root, composed: false }];
+    while let Some(step) = pending.pop() {
+        count_walk_steps(1);
+        let (written_node, root, composed) = match step {
+            Step::Visit { node, root, composed } => (node, root, composed),
+            Step::Leave(met) => {
+                open.leave(&met);
+                continue;
+            }
+        };
+        let (node, root) = resolve_ref_in(written_node, root, Some(external));
+        if host_anchor_of(node).is_some() {
+            let own = value_type_of(node)?;
+            found = found.or(Some(own));
+            continue;
+        }
+        let met = if composed && std::ptr::eq(node, written_node) { MetNode::Composed(node.to_string(), root) } else { MetNode::Written(node) };
+        if open.enter(met.clone(), ()).is_some() {
             return None;
         }
-        found = found.or(each);
+        if !read.insert((met.clone(), root)) {
+            open.leave(&met);
+            continue;
+        }
+        pending.push(Step::Leave(met));
+        let branches = fitting_union_branches_with(node, &written, root, Some(external), &mut fits).filter(|branches| !branches.is_empty())?;
+        pending.extend(branches.into_iter().rev().map(|branch| Step::Visit { composed: matches!(branch, Cow::Owned(_)), node: schemas.hold(branch), root }));
     }
-    met.pop();
     found
 }
 
@@ -271,6 +300,13 @@ fn keys_at(value: &Value, pointer: &str) -> Vec<ConcretePathKey> {
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
+
+    #[test]
+    fn a_union_closing_on_itself_is_no_host_path() {
+        let schema = serde_json::json!({ "anyOf": [{ "x-telo-type": "Telo.HostPath" }, { "$ref": "#" }] });
+        assert!(super::host_path_for(&schema["anyOf"][0], &schema, "./x", &|_| None).is_some());
+        assert!(super::host_path_for(&schema, &schema, "./x", &|_| None).is_none());
+    }
 
     use crate::types::{DiagnosticSeverity, LoadError, ManifestSource, ReadManifest};
     use crate::{analyze, load_graph, ManifestLoader};

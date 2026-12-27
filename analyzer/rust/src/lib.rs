@@ -56,12 +56,16 @@
 //! inline integrity — lives here for the same reason it lives in the Node
 //! analyzer: every reader of a published module must agree on it.
 
-// The in-memory source of this crate's own tests is the runners' under `tests/`.
+// The in-memory source and the reference chains of this crate's own tests are the runners' under
+// `tests/`.
 #[cfg(test)]
 extern crate self as telo_analyzer;
 #[cfg(test)]
 #[path = "../tests/in_memory_manifest_source/mod.rs"]
 mod in_memory_manifest_source;
+#[cfg(test)]
+#[path = "../tests/reference_chains/mod.rs"]
+mod reference_chains;
 
 pub mod ajv_core;
 pub mod ajv_equal;
@@ -124,6 +128,9 @@ pub mod dependency_verdicts;
 pub mod diagnostic_identity;
 pub mod diagnostic_location;
 pub mod document_findings;
+pub mod document_kind_refusal;
+pub mod document_name_refusal;
+pub mod document_schema_depth_refusal;
 pub mod entry_diagnostics;
 pub mod entry_ownership;
 pub mod export_duplicates;
@@ -254,6 +261,7 @@ pub mod schema_validation;
 pub mod schema_walk;
 pub mod scope_address;
 pub mod scope_annotation;
+pub mod shape_schema_depth_refusal;
 pub mod source_entries;
 pub mod sources;
 pub mod stand_in_findings;

@@ -19,9 +19,19 @@
 //! activations — each holding its keyword's loop variables at the subschema it waits on —
 //! beside a stack of the values they judge (a member or item is taken out of its holder
 //! while its subschema runs and put back when it returns) and a stack of running calls.
-//! [`MAX_NESTING`], counted on that stack, is the only bound on depth; an error's
-//! parameters and message text are built on work lists too.
+//! Two things end a walk that would not end by itself, and neither counts the references
+//! followed:
+//!
+//! - the same function entered again over the same held value, nothing filled or removed since:
+//!   a schema recursing in place. One count over the whole walk says it, compared with the latest
+//!   of the function's entries open there, since only the value held or what is beneath it can
+//!   change while it is held. No configuration both fills and removes, so the changes run out;
+//! - more than [`MAX_VALUE_LEVELS`] members and items held one inside another, which only a
+//!   default creating itself reaches.
+//!
+//! An error's parameters and message text are built on work lists too.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde_json::Value as Json;
@@ -30,6 +40,7 @@ use telorun_cel_value::{es_number, PropertyMap};
 
 use crate::ajv_equal::{deep_equal, strict_equal};
 use crate::schema_opaque_value::{JsObject, JsValue};
+use crate::schema_reference::count_walk_steps;
 use crate::value_type_keyword::TeloTypeCheck;
 
 /// The JSON types a schema's `type` names.
@@ -230,13 +241,13 @@ enum Stop {
     All,
 }
 
-/// How deep a validation's subschemas may nest — a schema referencing itself over the
-/// same value nests without end, which overflows JavaScript's stack as a `RangeError`.
-/// Counted on the walk's own stack of node activations.
-pub(crate) const MAX_NESTING: usize = 1000;
+/// How many value levels a walk may descend through members and items. A written value nests at
+/// most a tenth as deep, so what passes it is a default that keeps creating members, over which
+/// JavaScript's stack overflows as a `RangeError`.
+pub(crate) const MAX_VALUE_LEVELS: usize = 1000;
 
-/// Why a schema that nests without end does not compile, or a validation nesting past
-/// [`MAX_NESTING`] does not finish.
+/// Why a schema that nests without end does not compile, or a validation that would never end
+/// does not finish.
 pub const NESTING_OVERFLOW: &str = "it nests past what this engine can follow: nest it less deeply.";
 
 struct Location {
@@ -255,7 +266,10 @@ impl Location {
 
 /// One running compiled function: its errors, and where in the value it is.
 struct Call {
+    /// Every error recorded so far, its callers' before its own; the innermost call holds them.
     errors: Vec<SchemaError>,
+    /// How many of them are its callers'.
+    outer: usize,
     location: Location,
 }
 
@@ -284,8 +298,9 @@ enum Origin<'p> {
     /// An item of the array held beneath, taken out while its subschema runs.
     Item(usize),
     /// A value of the walk's own — an inherited member, a property name, a value type's
-    /// member — dropped when its node returns.
-    Own,
+    /// member — dropped when its node returns, and the count of changes when it was made, which
+    /// those made in it do not outlast.
+    Own { changes: usize },
 }
 
 /// A value some node on the walk judges. A node judging the value its parent judges
@@ -362,8 +377,9 @@ struct Activation<'p> {
     count: usize,
     at: At,
     running: Option<Running<'p>>,
-    /// The root node of a compiled function: its return ends the call.
-    call_root: bool,
+    /// The compiled function this is the root node of, its return ending the call, and the count
+    /// of changes at its entry over the same value this one is inside, where there is one.
+    function: Option<(usize, Option<usize>)>,
     /// Whether it holds a value of its own on the held stack.
     holds_data: bool,
     /// The length of the instance path before its segment.
@@ -376,6 +392,11 @@ struct Activation<'p> {
 struct Walk<'p> {
     held: Vec<Held<'p>>,
     calls: Vec<Call>,
+    /// Each running function with the held value it runs over, and the count of changes when it was
+    /// last entered there.
+    open: HashMap<(usize, usize), usize>,
+    /// How many members and items were filled or removed.
+    changes: usize,
 }
 
 impl<'p> Walk<'p> {
@@ -386,6 +407,12 @@ impl<'p> Walk<'p> {
     /// Undo what entering `activation` did: its held value returned where it came from,
     /// its path segment and property name removed.
     fn leave(&mut self, activation: &Activation<'p>) {
+        if let Some((function, outer)) = activation.function {
+            match outer {
+                Some(changes) => self.open.insert((function, activation.data), changes),
+                None => self.open.remove(&(function, activation.data)),
+            };
+        }
         if activation.holds_data {
             let Held { value, origin } = self.held.pop().expect("an activation's held value");
             let beneath = &mut self.held.last_mut().expect("a held value beneath").value;
@@ -399,7 +426,8 @@ impl<'p> Walk<'p> {
                     let JsValue::Array(items) = beneath else { unreachable!("an item taken out of an array") };
                     items[index] = value;
                 }
-                Origin::Own | Origin::Root => {}
+                Origin::Own { changes } => self.changes = changes,
+                Origin::Root => {}
             }
         }
         let call = self.call();
@@ -448,7 +476,7 @@ impl<'p> Runner<'p> {
     /// heap, so no depth of nesting reaches the native stack.
     pub fn call(&self, id: usize, data: &mut JsValue, instance_path: &str) -> Result<Vec<SchemaError>, &'static str> {
         let value = std::mem::replace(data, JsValue::Undefined);
-        let mut walk = Walk { held: vec![Held { value, origin: Origin::Root }], calls: Vec::new() };
+        let mut walk = Walk { held: vec![Held { value, origin: Origin::Root }], calls: Vec::new(), open: HashMap::new(), changes: 0 };
         let answer = self.walk(&mut walk, id, instance_path);
         *data = walk.held.pop().expect("the validated value").value;
         answer
@@ -461,19 +489,24 @@ impl<'p> Runner<'p> {
         loop {
             signal = match signal {
                 Signal::Open(id) => {
-                    if activations.len() >= MAX_NESTING {
+                    count_walk_steps(1);
+                    let data = activations.last().map_or(0, |activation| activation.data);
+                    let entered = walk.open.insert((id, data), walk.changes);
+                    if entered == Some(walk.changes) {
                         return Err(self.overflow(walk, &mut activations));
                     }
-                    let function = &functions[id];
-                    let path = walk.calls.last().map_or_else(|| instance_path.to_string(), |call| call.location.path.clone());
-                    walk.calls.push(Call { errors: Vec::new(), location: Location { path, property_name: None } });
-                    let data = activations.last().map_or(0, |activation| activation.data);
-                    activations.push(Activation::new(&function.root, data, true));
+                    let (errors, path) = match walk.calls.last_mut() {
+                        Some(caller) => (std::mem::take(&mut caller.errors), caller.location.path.clone()),
+                        None => (Vec::new(), instance_path.to_string()),
+                    };
+                    let outer = errors.len();
+                    walk.calls.push(Call { errors, outer, location: Location { path, property_name: None } });
+                    activations.push(Activation::new(&functions[id].root, data, Some((id, entered))));
                     let top = activations.last_mut().expect("the activation just entered");
                     Signal::Asked(self.step(walk, top, None))
                 }
                 Signal::Enter(child) => {
-                    if activations.len() >= MAX_NESTING {
+                    if matches!(child.target, Target::Member(_) | Target::Item(_)) && walk.held.len() > MAX_VALUE_LEVELS {
                         return Err(self.overflow(walk, &mut activations));
                     }
                     let parent = activations.last().expect("a subschema has a parent").data;
@@ -495,7 +528,7 @@ impl<'p> Runner<'p> {
                 Signal::Asked(Ok(Step::Done(answer))) => {
                     let done = activations.pop().expect("the activation answering");
                     walk.leave(&done);
-                    if done.call_root {
+                    if done.function.is_some() {
                         match self.close(walk, None) {
                             Some(valid) => Signal::Resume(valid),
                             None => return Ok(walk.calls.pop().expect("the outermost call").errors),
@@ -509,7 +542,7 @@ impl<'p> Runner<'p> {
                     loop {
                         let done = activations.pop().expect("a call's root activation");
                         walk.leave(&done);
-                        if done.call_root {
+                        if done.function.is_some() {
                             break;
                         }
                     }
@@ -522,21 +555,21 @@ impl<'p> Runner<'p> {
         }
     }
 
-    /// End the innermost call, its errors those it returns. An inner call's errors join
-    /// its caller's, which is handed whether it recorded none; the outermost call stays for
-    /// the walk to answer with, and `None` says so.
+    /// End the innermost call, its errors those it returns. An inner call hands every error
+    /// back to its caller with whether it recorded none; the outermost call stays for the walk
+    /// to answer with, and `None` says so.
     fn close(&self, walk: &mut Walk<'p>, stop: Option<Stop>) -> Option<bool> {
         if let Some(Stop::One(error)) = stop {
             let call = walk.call();
-            call.errors.clear();
+            call.errors.truncate(call.outer);
             call.errors.push(error);
         }
         if walk.calls.len() == 1 {
             return None;
         }
-        let errors = walk.calls.pop().expect("the call closing").errors;
-        let valid = errors.is_empty();
-        walk.call().errors.extend(errors);
+        let Call { errors, outer, .. } = walk.calls.pop().expect("the call closing");
+        let valid = errors.len() == outer;
+        walk.call().errors = errors;
         Some(valid)
     }
 
@@ -545,7 +578,7 @@ impl<'p> Runner<'p> {
     fn overflow(&self, walk: &mut Walk<'p>, activations: &mut Vec<Activation<'p>>) -> &'static str {
         while let Some(done) = activations.pop() {
             walk.leave(&done);
-            if done.call_root {
+            if done.function.is_some() {
                 walk.calls.pop();
             }
         }
@@ -556,7 +589,7 @@ impl<'p> Runner<'p> {
     /// run (an item of a value that is no array).
     fn enter(&self, walk: &mut Walk<'p>, child: Child<'p>, parent: usize) -> Option<Activation<'p>> {
         debug_assert_eq!(parent, walk.held.len() - 1, "a subschema's parent judges the value held last");
-        let mut activation = Activation::new(child.node, parent, false);
+        let mut activation = Activation::new(child.node, parent, None);
         let held = match child.target {
             Target::Same => None,
             Target::Member(key) => {
@@ -564,7 +597,7 @@ impl<'p> Runner<'p> {
                 let beneath = &mut walk.held[parent].value;
                 Some(match beneath.own_members_mut().and_then(|own| own.get_mut(key.as_str())) {
                     Some(own) => Held { value: std::mem::replace(own, JsValue::Undefined), origin: Origin::Member(key) },
-                    None => Held { value: beneath.member(key.as_str()).cloned().unwrap_or(JsValue::Undefined), origin: Origin::Own },
+                    None => Held { value: beneath.member(key.as_str()).cloned().unwrap_or(JsValue::Undefined), origin: Origin::Own { changes: walk.changes } },
                 })
             }
             Target::Item(index) => {
@@ -575,7 +608,7 @@ impl<'p> Runner<'p> {
                 path.push_str(&format!("/{index}"));
                 Some(Held { value, origin: Origin::Item(index) })
             }
-            Target::Value(value) => Some(Held { value, origin: Origin::Own }),
+            Target::Value(value) => Some(Held { value, origin: Origin::Own { changes: walk.changes } }),
         };
         if let Some(held) = held {
             walk.held.push(held);
@@ -590,14 +623,14 @@ impl<'p> Runner<'p> {
 }
 
 impl<'p> Activation<'p> {
-    fn new(node: &'p Node, data: usize, call_root: bool) -> Self {
+    fn new(node: &'p Node, data: usize, function: Option<(usize, Option<usize>)>) -> Self {
         Activation {
             node,
             data,
             count: 0,
             at: At::RefOnly,
             running: None,
-            call_root,
+            function,
             holds_data: false,
             path_mark: None,
             outer_name: None,
@@ -817,7 +850,7 @@ impl<'p> Runner<'p> {
         let rules: &'p Rules = match &node.body {
             Body::Valid => return Ok(Step::Done(true)),
             Body::False { err_path, top, flags } => {
-                let Walk { held, calls } = walk;
+                let Walk { held, calls, .. } = walk;
                 let call = calls.last_mut().expect("a node runs inside a call");
                 let count = call.errors.len();
                 self.false_schema(node, err_path, *top, *flags, &held[activation.data].value, call)?;
@@ -829,7 +862,7 @@ impl<'p> Runner<'p> {
         let mut cursor = match answer {
             Some(answer) => Cursor::Run(Some(answer)),
             None => {
-                let Walk { held, calls } = &mut *walk;
+                let Walk { held, calls, .. } = &mut *walk;
                 let call = calls.last_mut().expect("a node runs inside a call");
                 let data = &held[activation.data].value;
                 activation.count = call.errors.len();
@@ -876,7 +909,7 @@ impl<'p> Runner<'p> {
                 Cursor::EnterGroup(group) => match rules.groups.get(group) {
                     None => Cursor::Finish,
                     Some(rule_group) => {
-                        let Walk { held, calls } = &mut *walk;
+                        let Walk { held, calls, changes, .. } = &mut *walk;
                         let call = calls.last_mut().expect("a node runs inside a call");
                         let data = &mut held[activation.data].value;
                         match rule_group.ty {
@@ -887,7 +920,7 @@ impl<'p> Runner<'p> {
                                 Cursor::AfterGroup(group)
                             }
                             _ => {
-                                assign_defaults(&rule_group.defaults, data);
+                                *changes += assign_defaults(&rule_group.defaults, data);
                                 match rule_group.keywords.first() {
                                     Some(first) => Cursor::Begin(At::Keyword { group, index: 0 }, first),
                                     None => Cursor::AfterGroup(group),
@@ -915,7 +948,7 @@ impl<'p> Runner<'p> {
     fn keyword(&self, walk: &mut Walk<'p>, data: usize, node: &'p Node, rules: &'p Rules, run: &mut Running<'p>, answer: Option<bool>) -> Result<Step<'p>, Stop> {
         let keyword: &'p Keyword = run.keyword;
         let all = rules.flags.all_errors;
-        let Walk { held, calls } = walk;
+        let Walk { held, calls, changes, .. } = walk;
         let call = calls.last_mut().expect("a keyword runs inside a call");
         let data = &mut held[data].value;
         if answer.is_none() {
@@ -1174,9 +1207,8 @@ impl<'p> Runner<'p> {
                     if !defined {
                         match code {
                             AdditionalCode::Remove => {
-                                if let Some(own) = data.own_members_mut() {
-                                    own.remove(key);
-                                }
+                                let removed = data.own_members_mut().and_then(|own| own.remove(key));
+                                *changes += usize::from(removed.is_some());
                             }
                             AdditionalCode::False => {
                                 let params = serde_json::json!({ "additionalProperty": &**key });
@@ -1490,13 +1522,16 @@ impl<'p> Runner<'p> {
     }
 }
 
-fn assign_defaults(defaults: &[(DefaultAt, JsValue)], data: &mut JsValue) {
+/// Fills each default `data` leaves out, answering how many it filled.
+fn assign_defaults(defaults: &[(DefaultAt, JsValue)], data: &mut JsValue) -> usize {
+    let mut filled = 0;
     for (at, value) in defaults {
         match at {
             DefaultAt::Key(key) => {
                 if data.is_object() && !data.has_member(key) {
                     if let Some(own) = data.own_members_mut() {
                         own.insert(key, value.clone());
+                        filled += 1;
                     }
                 }
             }
@@ -1507,9 +1542,11 @@ fn assign_defaults(defaults: &[(DefaultAt, JsValue)], data: &mut JsValue) {
                             items.resize(*i + 1, JsValue::Undefined);
                         }
                         items[*i] = value.clone();
+                        filled += 1;
                     }
                 }
             }
         }
     }
+    filled
 }

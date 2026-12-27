@@ -257,3 +257,76 @@ pub fn expand_manifest_fragments(schema: &serde_json::Value) -> serde_json::Valu
         other => other.clone(),
     }
 }
+
+/// The fragments that describe author-written JSON Schema (`SCHEMA_FRAGMENTS`).
+const SCHEMA_FRAGMENTS: [&str; 2] = ["JsonSchema7", "KindSchema"];
+
+fn declares_schema_fragment(node: &serde_json::Value) -> bool {
+    if fragment_name_of(node).is_some_and(|name| SCHEMA_FRAGMENTS.contains(&name)) {
+        return true;
+    }
+    ["anyOf", "oneOf"].iter().any(|key| {
+        node.get(*key).and_then(serde_json::Value::as_array).is_some_and(|branches| branches.iter().any(declares_schema_fragment))
+    })
+}
+
+/// `collectSchemaPositions`: the positions below `node` whose declared schema is a schema
+/// fragment — a key, `[*]` for any list index and `*` for any map key.
+fn collect_schema_positions(
+    node: &serde_json::Value,
+    path: &[String],
+    entered: &std::collections::HashSet<String>,
+    out: &mut Vec<Vec<String>>,
+) {
+    if !node.is_object() {
+        return;
+    }
+    if !path.is_empty() && declares_schema_fragment(node) {
+        out.push(path.to_vec());
+        return;
+    }
+    if let Some(name) = fragment_name_of(node).filter(|name| !entered.contains(*name)) {
+        if let Some(body) = manifest_fragment(&format!("{FRAGMENT_PREFIX}{name}")) {
+            let mut entered = entered.clone();
+            entered.insert(name.to_string());
+            collect_schema_positions(body, path, &entered, out);
+        }
+    }
+    for key in ["anyOf", "oneOf", "allOf"] {
+        for branch in node.get(key).and_then(serde_json::Value::as_array).into_iter().flatten() {
+            collect_schema_positions(branch, path, entered, out);
+        }
+    }
+    if let Some(properties) = node.get("properties").and_then(serde_json::Value::as_object) {
+        for (key, child) in properties {
+            collect_schema_positions(child, &[path, &[key.clone()]].concat(), entered, out);
+        }
+    }
+    if let Some(items) = node.get("items").filter(|items| items.is_object()) {
+        collect_schema_positions(items, &[path, &["[*]".to_string()]].concat(), entered, out);
+    }
+    if let Some(values) = node.get("additionalProperties").filter(|values| values.is_object()) {
+        collect_schema_positions(values, &[path, &["*".to_string()]].concat(), entered, out);
+    }
+}
+
+/// `builtinSchemaPositions`: where a document of the built-in `kind` holds a JSON Schema, as the
+/// built-in entries declare it (`DOCUMENT_ROOTS`); none for any other kind.
+pub fn builtin_schema_positions(kind: &str) -> &'static [Vec<String>] {
+    static POSITIONS: OnceLock<std::collections::HashMap<String, Vec<Vec<String>>>> = OnceLock::new();
+    POSITIONS
+        .get_or_init(|| {
+            let mut out = std::collections::HashMap::new();
+            for entry in crate::builtins::builtin_entries() {
+                let Some(schema) = entry.data.get("schema").filter(|_| entry.kind == "Telo.Definition") else { continue };
+                let mut positions = Vec::new();
+                collect_schema_positions(schema, &[], &std::collections::HashSet::new(), &mut positions);
+                if !positions.is_empty() {
+                    out.insert(entry.name.clone(), positions);
+                }
+            }
+            out
+        })
+        .get(kind)
+        .map_or(&[], Vec::as_slice)
+}

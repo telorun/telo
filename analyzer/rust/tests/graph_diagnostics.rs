@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use serde_json::{json, Value};
 use telo_analyzer::{
     analyze, analyze_loaded_graph, assemble_graph_diagnostics, DependencyAnalysisOptions, load_graph, locate_diagnostic, unapplied_library_migrations, LoadError,
-    ManifestLoader, ManifestSource, ReadManifest,
+    AnalysisDiagnostic, DiagnosticData, ManifestLoader, ManifestSource, ReadManifest,
 };
 
 /// Files by absolute path; a directory reads its `telo.yaml`.
@@ -279,4 +279,82 @@ fn a_shape_chain_through_a_module_sharing_a_name_closes_no_cycle() {
     let graph = load_graph(&loader, "/ws/app/telo.yaml").expect("graph loads");
     let found = analyze_loaded_graph(&graph, &DependencyAnalysisOptions { store: None, memo: None }).diagnostics;
     assert_eq!(found, vec![], "a library's own verdict, not only the entry's");
+}
+
+/// A schema `levels` mappings deep.
+fn nest(levels: usize) -> String {
+    (1..levels).fold("{ type: string }".to_string(), |value, _| format!("{{ if: true, then: {value} }}"))
+}
+
+/// Every module reaching one that did not load as written — here through an import and, below it, a
+/// scoped import — has its findings held back, in every file; a module reaching none keeps its own.
+#[test]
+fn what_reaches_a_module_that_did_not_load_as_written_is_held_back_at_any_distance() {
+    let library = |name: &str, rest: &str| format!("kind: Telo.Library\nmetadata: {{ name: {name}, version: 1.0.0 }}\n{rest}");
+    let mid = "---\nkind: Telo.Sequence\nmetadata: { name: run }\nwith:\n  - { kind: Telo.Import, metadata: { name: Inner }, source: ../broken }\nsteps: []\n";
+    let files: Vec<(&str, String)> = vec![
+        ("/ws/telo.yaml", "kind: Telo.Application\nmetadata: { name: App, version: 1.0.0 }\nimports: { Mid: ./mid, Fine: ./fine }\ninclude: [./part.yaml]\n".to_string()),
+        ("/ws/part.yaml", String::new()),
+        ("/ws/mid/telo.yaml", library("Mid", mid)),
+        ("/ws/broken/telo.yaml", library("Broken", "include: [./part.yaml]\n")),
+        ("/ws/broken/part.yaml", "a: 1\na: 2\n".to_string()),
+        ("/ws/fine/telo.yaml", library("Fine", "")),
+    ];
+    let loader = ManifestLoader::new(vec![Box::new(MemorySource(files.iter().map(|(path, text)| (path.to_string(), text.clone())).collect()))]);
+    let graph = load_graph(&loader, "/ws/telo.yaml").expect("graph loads");
+    let found = files
+        .iter()
+        .map(|(file, _)| AnalysisDiagnostic::error("FOUND", *file, DiagnosticData { file_path: Some(file.to_string()), ..Default::default() }))
+        .collect();
+    let mut held: Vec<String> = assemble_graph_diagnostics(&graph, found).suppressed.into_iter().map(|d| d.message).collect();
+    held.sort();
+    assert_eq!(held, ["/ws/broken/part.yaml", "/ws/broken/telo.yaml", "/ws/mid/telo.yaml", "/ws/part.yaml", "/ws/telo.yaml"]);
+}
+
+#[test]
+fn a_named_shape_declared_in_a_scope_and_nested_too_deep_is_the_one_finding_of_its_module() {
+    let text = format!(
+        "kind: Telo.Application\nmetadata: {{ name: Acme, version: 1.0.0 }}\n---\nkind: Telo.Definition\nmetadata: {{ name: Shape }}\nextends: Telo.Type\nschema: {{ type: object, properties: {{ schema: {{ type: object }} }} }}\n---\nkind: Telo.Sequence\nmetadata: {{ name: run }}\nwith:\n  - kind: Self.Shape\n    metadata: {{ name: Tree }}\n    schema: {}\n  - kind: Telo.Value\n    metadata: {{ name: answer }}\n    inputType: {{ kind: Telo.JsonSchema, schema: {{ $ref: \"telo://Self/Tree\" }} }}\n    value: 1\nsteps:\n  - {{ name: a, invoke: !ref answer, inputs: {{ x: 1 }} }}\n---\nkind: Telo.Definition\nmetadata: {{ name: Box }}\nextends: Nowhere.Box\nschema: {{ type: object }}\n",
+        nest(100)
+    );
+    let found = check(&[("/ws/telo.yaml", &text)], "/ws/telo.yaml");
+    let codes: Vec<(&str, &str)> = found
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|d| (d["code"].as_str().unwrap(), d["message"].as_str().unwrap().split(" cannot").next().unwrap()))
+        .collect();
+    assert_eq!(codes, [("SCHEMA_NESTING_EXCEEDED", "Self.Shape (Acme.Shape)/Tree: the resource")]);
+}
+
+/// A module writing a choice has no analyzed set here (3e-19), so the shape's own report is owed; what
+/// it holds back in Node is held back all the same.
+#[test]
+fn a_named_shape_nested_too_deep_beside_a_choice_holds_back_the_other_findings_of_its_module() {
+    let app = |body: &str| {
+        let text = format!(
+            "kind: Telo.Application\nmetadata: {{ name: Acme, version: 1.0.0 }}\nvariables: {{ flag: {{ type: boolean, env: FLAG, default: false }} }}\n---\n{body}---\nkind: Telo.Definition\nmetadata: {{ name: Box }}\nextends: Nowhere.Box\nschema: {{ type: object }}\n---\nkind: Telo.Value\nmetadata: {{ name: chosen }}\nvalue: !if {{ if: !cel variables.flag, then: 1, else: 2 }}\n"
+        );
+        let found = check(&[("/ws/telo.yaml", &text)], "/ws/telo.yaml");
+        found.as_array().expect("a list").iter().map(|d| d["code"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+    };
+    let scope = |member: &str| format!("kind: Telo.Sequence\nmetadata: {{ name: run }}\nwith:\n  - {member}\nsteps: []\n");
+    let shape = |schema: &str| format!("{{ kind: Telo.JsonSchema, metadata: {{ name: Tree }}, schema: {schema} }}");
+    let deep = nest(100);
+    let held: [(&str, String); 4] = [
+        ("a scope member", scope(&shape(&deep))),
+        ("an option of a scope member's schema", scope(&shape(&format!("!if {{ if: !cel variables.flag, then: {deep}, else: {{ type: string }} }}")))),
+        ("an option of a scope", scope(&format!("!if {{ if: !cel variables.flag, then: {} }}", shape(&deep)))),
+        ("an inline declaration", format!("kind: Telo.Value\nmetadata: {{ name: answer }}\ninputType: {}\nvalue: 1\n", shape(&deep))),
+    ];
+    for (case, body) in held {
+        assert_eq!(app(&body), [] as [&str; 0], "{case}");
+    }
+    let body_entry = format!(
+        "kind: Telo.Definition\nmetadata: {{ name: Tpl }}\nextends: Telo.Operation\nschema: {{ type: object }}\nresources:\n  - {}\n  - {{ kind: Telo.Value, metadata: {{ name: v }}, value: 1 }}\ninvoke: !ref v\n",
+        shape(&deep)
+    );
+    for (case, body) in [("a shape within the limit", scope(&shape(&nest(99)))), ("a template body's entry", body_entry)] {
+        assert_eq!(app(&body), ["EXTENDS_MALFORMED"], "{case}");
+    }
 }

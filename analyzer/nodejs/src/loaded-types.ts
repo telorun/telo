@@ -214,7 +214,8 @@ export interface LoadedGraph {
    *  (CLI, editor, VS Code) and treated as fatal by the kernel.
    *  Also the refusal of an entry the loader cannot read as a module at all —
    *  a `Telo.Builtins` archive (`UNDEFINED_KIND`) — which is fatal for the same
-   *  reason and holds back the same cascade. */
+   *  reason and holds back the same cascade, and, once the graph is registered,
+   *  each named shape it refused (`shape-schema-depth-refusal.ts`). */
   parseDiagnostics: AnalysisDiagnostic[];
   /** Errors that did not abort the graph load, each an import a loaded file
    *  writes (e.g. one whose target failed to fetch). */

@@ -15,7 +15,7 @@
 //!
 //! Every schema is read with its manifest fragments expanded, as Node's loader expands it.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -31,7 +31,7 @@ use crate::kind_declaration::{Definition, Synthesized};
 use crate::manifest_schemas::expanded_for_reach;
 use crate::module_alias_scope::module_alias_scope;
 use crate::named_shape_reader::{NamedShapeReader, ShapeAnswer, Unread};
-use crate::reach_sites::{reach_sites, site_ref_entry};
+use crate::reach_sites::{drives_sites, reach_sites, site_ref_entry};
 use crate::reference_field_map::SlotValueBranches;
 use crate::step_slot::StepSlot;
 use crate::value_schema_walk::PathSegment;
@@ -99,6 +99,14 @@ pub type ReferenceSites = Result<Vec<Site>, ReachUnread>;
 struct Document {
     schema: Rc<Value>,
     module: Option<String>,
+    /// Whether a resource of it can hold a site, told once for all of them.
+    drives: OnceCell<bool>,
+}
+
+impl Document {
+    fn new(schema: &Value, module: Option<String>) -> Self {
+        Document { schema: Rc::new(expanded_for_reach(schema)), module, drives: OnceCell::new() }
+    }
 }
 
 enum KindDocument {
@@ -124,6 +132,15 @@ enum DocumentKey {
 struct Documents {
     kinds: HashMap<String, KindDocument>,
     shapes: HashMap<String, ShapeDocument>,
+    /// Each schema held, by where it stands, with the module it is written in: what
+    /// `telo://Self/<Type>` names there, and whose alias table names the rest.
+    held: HashMap<*const Value, (Rc<Value>, Option<String>)>,
+}
+
+impl Documents {
+    fn hold(&mut self, document: &Document) {
+        self.held.insert(Rc::as_ptr(&document.schema), (document.schema.clone(), document.module.clone()));
+    }
 }
 
 /// The reach of one analysis: the registry, the alias tables and the named shapes it reads.
@@ -180,24 +197,31 @@ impl<'w, 'd> DefinitionReferenceReach<'w, 'd> {
         }
     }
 
+    /// Reads the documents missed, and every shape one of them names on the way, so a reach asks
+    /// again once for a chain of them.
     fn fill(&self, misses: Vec<DocumentKey>) {
         let mut documents = self.documents.borrow_mut();
-        for miss in misses {
+        let mut pending = misses;
+        while let Some(miss) = pending.pop() {
             match miss {
                 DocumentKey::Kind(key) => {
                     let document = self.kind_document(&key);
+                    if let KindDocument::Schema(document) = &document {
+                        documents.hold(document);
+                    }
                     documents.kinds.insert(key, document);
                 }
+                DocumentKey::Shape(id) if documents.shapes.contains_key(&id) => {}
                 DocumentKey::Shape(id) => {
                     let document = match self.shapes.answer(&id) {
-                        ShapeAnswer::Present(classes) => match classes.first() {
-                            Some(class) => ShapeDocument::Present(Document {
-                                schema: Rc::new(expanded_for_reach(&class.schema)),
-                                module: parse_canonical_type_schema_id(&id).map(|(module, _)| module.to_string()),
-                            }),
-                            None => ShapeDocument::Absent,
-                        },
-                        ShapeAnswer::Absent => ShapeDocument::Absent,
+                        ShapeAnswer::Present([class, ..]) => {
+                            pending.extend(self.shapes.edges(&class.schema).into_iter().map(|edge| DocumentKey::Shape(edge.target)));
+                            let module = parse_canonical_type_schema_id(&id).map(|(module, _)| module.to_string());
+                            let document = Document::new(&class.schema, module);
+                            documents.hold(&document);
+                            ShapeDocument::Present(document)
+                        }
+                        ShapeAnswer::Present([]) | ShapeAnswer::Absent => ShapeDocument::Absent,
                         ShapeAnswer::NotRead(why) => ShapeDocument::NotRead(why),
                     };
                     documents.shapes.insert(id, document);
@@ -214,7 +238,7 @@ impl<'w, 'd> DefinitionReferenceReach<'w, 'd> {
             return KindDocument::Synthesized(why);
         }
         match self.defs.effective_schema_of(definition) {
-            Some(schema) => KindDocument::Schema(Document { schema: Rc::new(expanded_for_reach(&schema)), module }),
+            Some(schema) => KindDocument::Schema(Document::new(&schema, module)),
             None => KindDocument::None { module },
         }
     }
@@ -228,26 +252,14 @@ impl<'w, 'd> DefinitionReferenceReach<'w, 'd> {
             }
             Some(KindDocument::Synthesized(why)) => return Err(ReachUnread::SynthesizedKind(*why)),
             Some(KindDocument::None { module }) => (&empty, module.clone()),
+            Some(KindDocument::Schema(document)) if !document.drives.get_or_init(|| drives_sites(&document.schema)) => return Ok(Vec::new()),
             Some(KindDocument::Schema(document)) => (&*document.schema, document.module.clone()),
         };
-        // The module each document reached is written in: what `telo://Self/<Type>` names there,
-        // and whose alias table names the rest.
-        let mut modules: Vec<(*const Value, Option<String>)> = vec![(root as *const Value, root_module)];
-        let mut held: Vec<&Rc<Value>> = Vec::new();
-        for document in documents.kinds.values() {
-            if let KindDocument::Schema(document) = document {
-                modules.push((Rc::as_ptr(&document.schema), document.module.clone()));
-                held.push(&document.schema);
-            }
-        }
-        for document in documents.shapes.values() {
-            if let ShapeDocument::Present(document) = document {
-                modules.push((Rc::as_ptr(&document.schema), document.module.clone()));
-                held.push(&document.schema);
-            }
-        }
         let module_of = |document: &Value| -> Option<Option<String>> {
-            modules.iter().find(|(at, _)| std::ptr::eq(*at, document)).map(|(_, module)| module.clone())
+            if std::ptr::eq(document, root) {
+                return Some(root_module.clone());
+            }
+            documents.held.get(&(document as *const Value)).map(|(_, module)| module.clone())
         };
         let unread: RefCell<Option<ReachUnread>> = RefCell::new(None);
         let schema_from = |expression: &Value, document: &Value| -> Option<(&Value, &Value)> {
@@ -296,7 +308,7 @@ impl<'w, 'd> DefinitionReferenceReach<'w, 'd> {
             return Err(why);
         }
         let document_of = |at: &Value| -> Rc<Value> {
-            held.iter().find(|held| std::ptr::eq(Rc::as_ptr(held), at)).map(|held| Rc::clone(held)).unwrap_or_else(|| Rc::new(at.clone()))
+            documents.held.get(&(at as *const Value)).map(|(held, _)| held.clone()).unwrap_or_else(|| Rc::new(at.clone()))
         };
         let mut out = Vec::with_capacity(sites.len());
         for site in sites {

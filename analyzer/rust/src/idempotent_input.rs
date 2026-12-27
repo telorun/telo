@@ -14,11 +14,13 @@
 
 use std::collections::{HashMap, HashSet};
 
+use indexmap::IndexMap;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::known_values::{pointer_segments, pointer_targets, KindPointerReach};
 use crate::schema_compat::{resolve_ref_in, ExternalSchemaResolver};
+use crate::schema_reference::count_walk_steps;
 use crate::value_schema_walk::{render_value_path, PathSegment};
 
 pub const IDEMPOTENT_INPUT_ANNOTATION: &str = "x-telo-idempotent-input";
@@ -116,31 +118,19 @@ type Part<'a> = (&'a Value, &'a Value);
 /// The nodes `node` is, each with the document its local references resolve against: itself,
 /// what its `$ref` names and its `allOf` parts — never a union's branch.
 fn parts_of<'a>(node: &'a Value, root: &'a Value, external: Option<&ExternalSchemaResolver<'a>>) -> Vec<Part<'a>> {
-    fn visit<'a>(
-        each: &'a Value,
-        document: &'a Value,
-        external: Option<&ExternalSchemaResolver<'a>>,
-        seen: &mut HashSet<*const Value>,
-        out: &mut Vec<Part<'a>>,
-    ) {
-        if !each.is_object() || !seen.insert(each as *const Value) {
-            return;
+    let mut out = Vec::new();
+    let mut seen: HashSet<*const Value> = HashSet::new();
+    let mut pending = vec![(node, root)];
+    while let Some((each, document)) = pending.pop() {
+        count_walk_steps(1);
+        if !each.is_object() || !seen.insert(each) {
+            continue;
         }
         out.push((each, document));
-        if each.get("$ref").is_some_and(Value::is_string) {
-            let (target, target_root) = resolve_ref_in(each, document, external);
-            if !std::ptr::eq(target, each) {
-                visit(target, target_root, external, seen, out);
-            }
-        }
-        if let Some(parts) = each.get("allOf").and_then(Value::as_array) {
-            for part in parts {
-                visit(part, document, external, seen, out);
-            }
-        }
+        // What its reference names is read before its `allOf` parts.
+        pending.extend(each.get("allOf").and_then(Value::as_array).into_iter().flatten().rev().map(|part| (part, document)));
+        pending.push(resolve_ref_in(each, document, external));
     }
-    let mut out = Vec::new();
-    visit(node, root, external, &mut HashSet::new(), &mut out);
     out
 }
 
@@ -150,16 +140,12 @@ fn members_of<'a>(
     node: &'a Value,
     root: &'a Value,
     external: Option<&ExternalSchemaResolver<'a>>,
-) -> Vec<(&'a str, Vec<Part<'a>>)> {
-    let mut out: Vec<(&'a str, Vec<Part<'a>>)> = Vec::new();
+) -> IndexMap<&'a str, Vec<Part<'a>>> {
+    let mut out: IndexMap<&'a str, Vec<Part<'a>>> = IndexMap::new();
     for (part, document) in parts_of(node, root, external) {
         let Some(properties) = part.get("properties").and_then(Value::as_object) else { continue };
         for (name, child) in properties {
-            let found = parts_of(child, document, external);
-            match out.iter_mut().find(|(each, _)| *each == name.as_str()) {
-                Some((_, parts)) => parts.extend(found),
-                None => out.push((name.as_str(), found)),
-            }
+            out.entry(name.as_str()).or_default().extend(parts_of(child, document, external));
         }
     }
     out

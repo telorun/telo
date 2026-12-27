@@ -16,6 +16,7 @@
 use std::collections::HashMap;
 
 use serde_json::Value;
+use telorun_sdk_core::manifest_path::join_concrete_path;
 
 use crate::assemble_analyzed_set::UnreadHolder;
 use crate::definition_reference_reach::DefinitionReferenceReach;
@@ -275,14 +276,7 @@ impl ScopeMemberIndex for ScopeMembers<'_> {
         let mut current = Some(member);
         let mut root = &member.holder;
         while let Some(each) = current {
-            let place = format!("{}[{}]", each.scope_path, each.index);
-            path = if path.is_empty() {
-                place
-            } else if path.starts_with('[') {
-                format!("{place}{path}")
-            } else {
-                format!("{place}.{path}")
-            };
+            path = join_concrete_path(&format!("{}[{}]", each.scope_path, each.index), &path);
             root = &each.holder;
             current = self.by_place.get(&each.holder).copied();
         }

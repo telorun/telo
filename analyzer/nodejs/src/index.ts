@@ -31,6 +31,7 @@ export {
   type LoadRefusalHost,
   type NeedFinding,
   type NeedRefusal,
+  parseFindingsRefusal,
 } from "./load-refusal.js";
 export { runtimeCodeOf } from "./load-refusal-code.js";
 export { PORT_LISTENER_UNDECLARED, undeclaredListenerPortsIn } from "./validate-port-listeners.js";
@@ -1087,6 +1088,7 @@ export { isWithinSlot, stepValueSlotPaths, stepValueSlots } from "./step-bodies.
 export { readDeprecation } from "./deprecation.js";
 export type { Deprecation } from "./deprecation.js";
 export { ARRAY_APPLICATOR_KEYWORDS_VERSION } from "./array-applicator-keywords.js";
+export { SCHEMA_REFERENCE_COMPILE_VERSION } from "./schema-reference-compile.js";
 export {
   ANNOTATION_KEYWORDS,
   hostPathRelativeMessage,

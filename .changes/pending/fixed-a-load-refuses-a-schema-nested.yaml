@@ -1,0 +1,16 @@
+units:
+  kernel: Fixed
+body: >-
+  A load refuses a schema nested past 100 levels at that schema, and a chain of
+  references no longer makes a schema fail to compile.
+
+
+  - A schema that nests too deep refuses the load with `ERR_SCHEMA_NESTING_EXCEEDED`,
+  naming the schema.
+
+  - A chain or ring of references no longer makes a schema fail to compile because of
+  its length.
+
+  - Named shapes extending each other in a cycle read alike whichever is read first.
+
+  - The Rust kernel no longer aborts on a long chain of references.

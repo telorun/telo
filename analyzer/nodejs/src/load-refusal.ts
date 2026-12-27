@@ -45,7 +45,8 @@ export interface LoadRefusalHost {
   /** Between the parse group and the version conflicts: the module artifacts. */
   buildModuleArtifacts(): void;
   /** After the module-file group: registers the graph and returns its flattened
-   *  manifests and the entry's module document. */
+   *  manifests and the entry's module document. A named shape nested past the depth a
+   *  validation follows joins the graph's parse findings there. */
   register(): { manifests: readonly ResourceManifest[]; rootModuleDocument: ResourceManifest | undefined };
   /** After the root-module group: the analysis of the registered graph. */
   analyze(): readonly AnalysisDiagnostic[] | Promise<readonly AnalysisDiagnostic[]>;
@@ -59,11 +60,12 @@ const MIGRATION_FAILED = "MIGRATION_FAILED";
  * The refusal of a load of `graph` from `entryUrl`, or `undefined` when it
  * loads, by the first group that refuses, in order: (1) the import failures;
  * (2) the parse and coded loader findings; the module artifacts are built;
- * (3) the version conflicts; (4) the module-file findings; (5) an entry that is
- * a library; the analysis runs; a failed library migration; (6) the metadata
- * stamps; (7) the validations that could not finish; (8) the analysis's
- * need-table findings, as their twins; (9) the bind findings, as their twins;
- * each of the last five beside every other error the analysis found; (10) the
+ * (3) the version conflicts; (4) the module-file findings; the graph is
+ * registered; (5) the named shapes registration refused; (6) an entry that is
+ * a library; the analysis runs; a failed library migration; (7) the metadata
+ * stamps; (8) the validations that could not finish; (9) the analysis's
+ * need-table findings, as their twins; (10) the bind findings, as their twins;
+ * each of the last five beside every other error the analysis found; (11) the
  * analysis's errors.
  */
 export async function loadRefusal(
@@ -73,7 +75,8 @@ export async function loadRefusal(
 ): Promise<LoadRefusal | undefined> {
   if (graph.errors.length > 0) return importFailureRefusal(graph.errors, graph.entry.owner.source);
   // A YAML parse failure yields a mangled tree: fatal before any controller sees it.
-  if (graph.parseDiagnostics.length > 0) return fileFindingsRefusal(graph, graph.parseDiagnostics);
+  const unparsed = parseFindingsRefusal(graph);
+  if (unparsed) return unparsed;
   host.buildModuleArtifacts();
   // A same-major hoist is advisory; an incompatible major would silently run the wrong one.
   const conflicts = graph.versionDiagnostics.filter((d) => d.code === "MODULE_VERSION_CONFLICT");
@@ -86,6 +89,8 @@ export async function loadRefusal(
   }
   if (graph.moduleFileDiagnostics.length > 0) return fileFindingsRefusal(graph, graph.moduleFileDiagnostics);
   const { manifests, rootModuleDocument } = host.register();
+  const deepShapes = parseFindingsRefusal(graph);
+  if (deepShapes) return deepShapes;
   if (rootModuleDocument?.kind === "Telo.Library") {
     return {
       code: MANIFEST_VALIDATION_FAILED,
@@ -204,6 +209,24 @@ function ownCodeRefusal(
     carried: [
       ...sorted.map((diagnostic) => ({ diagnostic, code: runtimeCodeOf(String(diagnostic.code)) })),
       ...others.map((diagnostic) => ({ diagnostic })),
+    ],
+  };
+}
+
+/** The refusal of `graph`'s parse findings, none when it has none: a schema nested
+ *  past the depth a validation follows is raised under its own runtime code, beside
+ *  every other finding. Also what a library no load walked is refused with. */
+export function parseFindingsRefusal(graph: LoadedGraph): LoadRefusal | undefined {
+  const diagnostics = graph.parseDiagnostics;
+  if (diagnostics.length === 0) return undefined;
+  const deep = diagnostics.filter((d) => d.code === SCHEMA_NESTING_EXCEEDED);
+  if (deep.length === 0) return fileFindingsRefusal(graph, diagnostics);
+  return {
+    code: runtimeCodeOf(SCHEMA_NESTING_EXCEEDED),
+    message: deep.map((d) => `${located(graph, d)}${d.message}`).join("\n"),
+    carried: [
+      ...deep.map((diagnostic) => ({ diagnostic, code: runtimeCodeOf(SCHEMA_NESTING_EXCEEDED) })),
+      ...diagnostics.filter((d) => d.code !== SCHEMA_NESTING_EXCEEDED).map((diagnostic) => ({ diagnostic })),
     ],
   };
 }

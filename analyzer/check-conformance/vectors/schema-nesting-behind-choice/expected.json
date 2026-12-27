@@ -1,0 +1,25 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_NESTING_EXCEEDED",
+      "source": "telo-analyzer",
+      "message": "Telo.JsonSchema/Tree: 'schema' cannot be validated — it is nested deeper than the 100 levels a validation follows: nest it less deeply.",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 8,
+          "character": 12
+        },
+        "end": {
+          "line": 8,
+          "character": 2069
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_SCHEMA_NESTING_EXCEEDED] telo.yaml: Telo.JsonSchema/Tree: 'schema' cannot be validated — it is nested deeper than the 100 levels a validation follows: nest it less deeply.\n  [ERR_SCHEMA_NESTING_EXCEEDED] Telo.JsonSchema/Tree: 'schema' cannot be validated — it is nested deeper than the 100 levels a validation follows: nest it less deeply."
+}

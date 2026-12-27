@@ -1,0 +1,25 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_NESTING_EXCEEDED",
+      "source": "telo-analyzer",
+      "message": "Self.Shape (DeepShapeApp.Shape)/Tree: 'schema' cannot be validated — it is nested deeper than the 100 levels a validation follows: nest it less deeply.",
+      "data": {
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 13,
+          "character": 8
+        },
+        "end": {
+          "line": 13,
+          "character": 2091
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_SCHEMA_NESTING_EXCEEDED] telo.yaml: Self.Shape (DeepShapeApp.Shape)/Tree: 'schema' cannot be validated — it is nested deeper than the 100 levels a validation follows: nest it less deeply.\n  [ERR_SCHEMA_NESTING_EXCEEDED] Self.Shape (DeepShapeApp.Shape)/Tree: 'schema' cannot be validated — it is nested deeper than the 100 levels a validation follows: nest it less deeply."
+}

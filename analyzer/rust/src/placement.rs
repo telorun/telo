@@ -23,6 +23,9 @@ pub struct CarriedCover {
     /// The written places it covers (`finishing_pipeline::cover_key`, `file_cover_key`);
     /// absent, the refusal's own declaration.
     pub keys: Option<Vec<String>>,
+    /// The refusal of a declaration a whole module is read through
+    /// (`requires_gate::module_read_through_refusal`), which covers no other one of its kind.
+    pub read_through: bool,
     pub covers: Rc<CoverTest>,
 }
 

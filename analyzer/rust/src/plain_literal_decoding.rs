@@ -12,7 +12,7 @@ use telorun_cel_value::CelValue;
 
 use crate::schema_compat::{substitute_cel_fields, ExternalSchemaResolver};
 use crate::stand_in_findings::StandIns;
-use crate::value_type_defaults::{decode_plain_literal_in, expand_for, item_parts, member_parts, slot_of, Part};
+use crate::value_type_defaults::{decode_plain_literal_in, item_parts, member_parts, parts_for, slot_of, Part};
 
 /// `substituteDecodedCelFields`: `value` as the kernel reads it at a site it decodes — its
 /// plain-encoded literals decoded, then each tag stood in for by a value of the type it will be —
@@ -60,7 +60,7 @@ fn walk<E>(node: &Value, raw: &[Part<'_>], pointer: &str, leaf: &mut TextLeaf<'_
     if !matches!(node, Value::String(_) | Value::Array(_) | Value::Object(_)) {
         return Ok(());
     }
-    let parts: Vec<Part<'_>> = raw.iter().flat_map(|part| expand_for(node, part, external)).collect();
+    let parts = parts_for(node, raw, external);
     if let Value::String(text) = node {
         let slot = slot_of(&parts);
         return leaf(&slot.schema, text, pointer, slot.root);

@@ -47,6 +47,8 @@ export interface OwnCheckWorld {
   /** The documents of the libraries the module documents carry, whose text keys
    *  are judged with them. */
   readonly libraryModules: ReadonlySet<string>;
+  /** Every file declaring something in `module`. */
+  readonly moduleFiles: (module: string | undefined) => ReadonlySet<string>;
   /** The scoped `Telo.Import` a kind's alias names, which names no module: its
    *  place, or — where which one is present varies — the alias, decided where
    *  the finding is emitted. */

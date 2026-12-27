@@ -187,11 +187,33 @@ pub fn hold_undecided(
     (kept, holds)
 }
 
+/// Every file of `manifests` declaring something in `module`, by identity.
+pub fn files_of_module(manifests: &[SourcedDocument], module: Option<&str>) -> HashSet<String> {
+    let of = |m: &&SourcedDocument| {
+        let own_name = || kind_of(m.manifest).filter(|kind| is_module_document(kind)).and_then(|_| name_of(m.manifest));
+        !m.source.is_empty() && m.module.or_else(own_name) == module
+    };
+    manifests.iter().filter(of).map(|m| m.source.to_string()).collect()
+}
+
+/// The refusal of a declaration a whole module is read through — a named shape read as the empty
+/// schema (`moduleReadThroughRefusal`): every other finding in the module's `files` holds only where
+/// it does not, except a gate's and another such refusal.
+pub fn module_read_through_refusal(files: HashSet<String>) -> CarriedCover {
+    let CarriedCover { keys, covers, .. } = cover_of_files(files);
+    CarriedCover {
+        keys,
+        read_through: true,
+        covers: Rc::new(move |d, provenance| covers(d, provenance) && !provenance.refuses.iter().any(|refusal| refusal.read_through)),
+    }
+}
+
 fn cover_of_files(files: HashSet<String>) -> CarriedCover {
     let mut keys: Vec<String> = files.iter().map(|file| file_cover_key(Some(file))).collect();
     keys.sort();
     CarriedCover {
         keys: Some(keys),
+        read_through: false,
         covers: Rc::new(move |d, provenance| {
             !is_runtime_gate(d) && provenance.file.as_deref().is_some_and(|file| files.contains(file))
         }),

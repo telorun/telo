@@ -132,11 +132,13 @@ fn sibling_annotations(
     shapes: &NamedShapeReader,
     defs: &DefinitionRegistry,
     reach: &ImportReach,
+    kinds: &mut KindSchemas,
 ) {
     let Some(schema) = schema.filter(|schema| schema.is_object()) else { return };
-    let kinds = KindSchemas::reached(defs, shapes, &[schema]);
+    kinds.reach(defs, shapes, schema);
+    let kinds: &KindSchemas = kinds;
     let name = format!("'{}'", m.get("metadata").and_then(|metadata| metadata.get("name")).map(js_string).unwrap_or_else(|| "undefined".into()));
-    let follow: &FollowSibling = &|node, document, segments| path_ends(shapes, &kinds, node, document, segments);
+    let follow: &FollowSibling = &|node, document, segments| path_ends(shapes, kinds, node, document, segments);
     let mut by_text: IndexMap<(&'static str, String, String), String> = IndexMap::new();
     for problem in completed_when_problems(schema, &name, "schema", follow) {
         by_text.entry((COMPLETED_WHEN_CODE, problem.path, problem.message)).or_insert(problem.slot_path);
@@ -177,6 +179,7 @@ pub fn kind_annotation_findings(graph: &LoadedGraph, kinds: &[KindDocument], sco
     let exact: &DefResolver = &|kind: &str| defs.resolve(kind);
     let mut out = Vec::new();
     let mut judged = HashSet::new();
+    let mut read = KindSchemas::default();
     for document in kinds {
         let m = document.manifest;
         if !matches!(kind_of(m), Some(DEFINITION_KIND | ABSTRACT_KIND)) {
@@ -216,7 +219,7 @@ pub fn kind_annotation_findings(graph: &LoadedGraph, kinds: &[KindDocument], sco
             out.push(with_quoted_path(kind_document_problem_diagnostic(m, module, Some(document.source), &problem, &reach), &problem.path));
         }
         let schema = canonical_kind_schema(m.get("schema"), module, scope);
-        sibling_annotations(&mut out, m, module, Some(document.source), schema.as_ref(), scope.shapes, scope.defs, &reach);
+        sibling_annotations(&mut out, m, module, Some(document.source), schema.as_ref(), scope.shapes, scope.defs, &reach, &mut read);
 
         let Some(Some(schema)) = own_effective_schema(own) else { continue };
         let resolve: &DefResolver = &|kind: &str| resolve_in(kind, module);
@@ -248,7 +251,7 @@ pub fn kind_annotation_findings(graph: &LoadedGraph, kinds: &[KindDocument], sco
                 continue;
             }
             let schema = canonical_in(declaration.manifest.get("schema"), module, scope);
-            sibling_annotations(&mut out, declaration.manifest, Some(module), declaration.source, schema.as_ref(), scope.shapes, scope.defs, &reach);
+            sibling_annotations(&mut out, declaration.manifest, Some(module), declaration.source, schema.as_ref(), scope.shapes, scope.defs, &reach, &mut read);
         }
     }
 
@@ -281,7 +284,7 @@ pub fn kind_annotation_findings(graph: &LoadedGraph, kinds: &[KindDocument], sco
                 }
                 judged.insert(key);
                 let schema = canonical_in(m.get("schema"), identity, scope);
-                sibling_annotations(&mut out, m, Some(identity), Some(&file.source), schema.as_ref(), scope.shapes, scope.defs, &reach);
+                sibling_annotations(&mut out, m, Some(identity), Some(&file.source), schema.as_ref(), scope.shapes, scope.defs, &reach, &mut read);
             }
         }
     }

@@ -18,7 +18,7 @@ use crate::manifest_navigation::{property_schemas, resolve_schema_pointer};
 use crate::definition_registry::DefinitionRegistry;
 use crate::named_shape_reader::{NamedShapeReader, ShapeAnswer};
 use telorun_sdk_core::parse_canonical_type_schema_id;
-use crate::schema_reference::{follow_schema_references, schema_reference_parts};
+use crate::schema_reference::{count_walk_steps, follow_schema_references, schema_reference_parts};
 
 /// The kinds' schemas a walk from some documents may follow, by id, each read through the schema
 /// store; an id whose kind's schema is not derived here is not read.
@@ -26,13 +26,22 @@ use crate::schema_reference::{follow_schema_references, schema_reference_parts};
 pub struct KindSchemas {
     schemas: HashMap<String, Value>,
     not_read: HashSet<String>,
+    seen: HashSet<String>,
 }
 
 impl KindSchemas {
-    /// The kind schemas `roots` reach through their references, the named shapes' classes and
-    /// the kind schemas they reach in turn.
+    /// [`reach`](Self::reach) of each of `roots`.
     pub fn reached(defs: &DefinitionRegistry, shapes: &NamedShapeReader, roots: &[&Value]) -> Self {
+        let mut out = KindSchemas::default();
+        roots.iter().for_each(|root| out.reach(defs, shapes, root));
+        out
+    }
+
+    /// Adds the kind schemas `root` reaches through its references, the named shapes' classes and
+    /// the kind schemas they reach in turn, those another root reached read already.
+    pub fn reach(&mut self, defs: &DefinitionRegistry, shapes: &NamedShapeReader, root: &Value) {
         fn references(node: &Value, out: &mut Vec<String>) {
+            count_walk_steps(1);
             match node {
                 Value::Array(items) => items.iter().for_each(|item| references(item, out)),
                 Value::Object(map) => {
@@ -44,46 +53,42 @@ impl KindSchemas {
                 _ => {}
             }
         }
-        let mut out = KindSchemas::default();
         let mut pending: Vec<String> = Vec::new();
-        for root in roots {
-            references(root, &mut pending);
-        }
-        let mut seen: HashSet<String> = HashSet::new();
+        references(root, &mut pending);
         while let Some(id) = pending.pop() {
-            if !seen.insert(id.clone()) || parse_canonical_type_schema_id(&id).is_none() {
+            if self.seen.contains(&id) || parse_canonical_type_schema_id(&id).is_none() {
                 continue;
             }
+            self.seen.insert(id.clone());
             if shapes.is_shape_id(&id) {
                 match shapes.answer(&id) {
                     ShapeAnswer::Present(classes) => classes.iter().for_each(|class| references(&class.schema, &mut pending)),
                     ShapeAnswer::Absent => {}
                     ShapeAnswer::NotRead(_) => {
-                        out.not_read.insert(id);
+                        self.not_read.insert(id);
                     }
                 }
                 continue;
             }
             if defs.is_not_derived_kind_id(&id) {
-                out.not_read.insert(id);
+                self.not_read.insert(id);
                 continue;
             }
             if let Some(schema) = defs.schema_for_id(&id) {
                 references(&schema, &mut pending);
-                out.schemas.insert(id, schema);
+                self.schemas.insert(id, schema);
             }
         }
-        out
     }
 }
 
 /// A path continued inside a named shape: the shape, the pointer into it and the property names
-/// still to follow.
-#[derive(Clone)]
+/// still to follow — those from `from` on.
+#[derive(Clone, PartialEq, Eq, Hash)]
 struct PathAt {
     target: String,
     pointer: String,
-    rest: Vec<String>,
+    from: usize,
 }
 
 enum PathStep<'a> {
@@ -107,9 +112,8 @@ pub fn path_ends<'a>(
     segments: &[String],
 ) -> Option<Vec<Option<&'a Value>>> {
     let lookup = |id: &str| if shapes.is_shape_id(id) { None } else { kinds.schemas.get(id) };
-    let step = |from: &'a Value, within: Option<&'a Value>, path: &[String]| -> PathStep<'a> {
-        let (mut current, mut doc) = (from, within);
-        let mut rest = path.to_vec();
+    let step = |node: &'a Value, within: Option<&'a Value>, mut from: usize| -> PathStep<'a> {
+        let (mut current, mut doc) = (node, within);
         loop {
             let (followed, followed_document) = follow_schema_references(current, doc, Some(&lookup));
             current = followed;
@@ -121,7 +125,7 @@ pub fn path_ends<'a>(
                         return PathStep::Into(PathAt {
                             target: shape.to_string(),
                             pointer: parts.pointer.to_string(),
-                            rest,
+                            from,
                         });
                     }
                     // A kind's id resolves through the store; any other id is not read here.
@@ -130,12 +134,13 @@ pub fn path_ends<'a>(
                     }
                 }
             }
-            let Some(first) = rest.first() else { return PathStep::End(Some(current)) };
+            count_walk_steps(1);
+            let Some(first) = segments.get(from) else { return PathStep::End(Some(current)) };
             let next = property_schemas(current).into_iter().find(|(key, _)| key == first).map(|(_, next)| next);
             match next.filter(|next| next.is_object()) {
                 Some(next) => {
                     current = next;
-                    rest.remove(0);
+                    from += 1;
                 }
                 None => return PathStep::End(None),
             }
@@ -145,20 +150,20 @@ pub fn path_ends<'a>(
     // resolves to nothing does: an end that is no schema node here, read as present.
     let class_step = |schema: &'a Value, place: &PathAt| -> PathStep<'a> {
         match resolve_schema_pointer(schema, &place.pointer).filter(|inner| inner.is_object()) {
-            Some(inner) => step(inner, Some(schema), &place.rest),
-            None if place.rest.is_empty() => PathStep::End(Some(&DANGLING)),
+            Some(inner) => step(inner, Some(schema), place.from),
+            None if place.from == segments.len() => PathStep::End(Some(&DANGLING)),
             None => PathStep::End(None),
         }
     };
     let mut ends = Vec::new();
-    let mut pending = match step(node, document, segments) {
+    let mut pending = match step(node, document, 0) {
         PathStep::End(end) => return Some(vec![end]),
         PathStep::Unread => return None,
         PathStep::Into(place) => vec![place],
     };
-    let mut visited: HashSet<(String, String, Vec<String>)> = HashSet::new();
+    let mut visited: HashSet<PathAt> = HashSet::new();
     while let Some(place) = pending.pop() {
-        if !visited.insert((place.target.clone(), place.pointer.clone(), place.rest.clone())) {
+        if !visited.insert(place.clone()) {
             continue;
         }
         let classes = match shapes.answer(&place.target) {

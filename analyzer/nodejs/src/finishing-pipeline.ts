@@ -190,6 +190,8 @@ export function finishFindings(findings: readonly PlacedFinding[], options: Fini
       const data = finding.diagnostic.data as { resource?: { kind?: unknown; name?: unknown }; filePath?: unknown } | undefined;
       const own = [coverKey(data?.resource?.kind, data?.resource?.name, data?.filePath)];
       for (const each of carried) {
+        // A view's report gives way to its definition's, so it covers nothing.
+        if (each.readThrough && isMoved(finding)) continue;
         // In a dead branch's world it covers wholly.
         const where = finding.dead ? TRUE : finding.condition;
         index({

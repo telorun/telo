@@ -1,7 +1,9 @@
 //! A rule's pointers. A PARTIAL twin of `../../nodejs/src/resource-rule.ts`: the JSON Pointer
-//! segments a `resolve:` / `resolveInputs:` pointer names (`pointerSegments`) and their dotted
-//! spelling (`pointerToPath`), and the steps of an `in:` pointer with its `*` and repeated groups (`parseRulePointer`). The rules themselves,
-//! their reading and their evaluation have no twin here.
+//! segments a `resolve:` / `resolveInputs:` pointer names (`pointerSegments`) and their concrete
+//! path (`pointerToPath`), and the steps of an `in:` pointer with its `*` and repeated groups
+//! (`parseRulePointer`). The rules themselves, their reading and their evaluation have no twin here.
+
+use telorun_sdk_core::manifest_path::{concrete_path_of, ConcretePathKey};
 
 /// The deepest a group nests in an `in:` pointer this reader follows; a deeper one is read as no
 /// pointer rather than recursed into without bound.
@@ -17,19 +19,11 @@ pub fn pointer_segments(pointer: &str) -> Option<Vec<String>> {
     Some(rest.split('/').map(|segment| segment.replace("~1", "/").replace("~0", "~")).collect())
 }
 
-/// A JSON Pointer as the dotted path diagnostics use: a numeric segment an index (`a[0]`).
+/// A JSON Pointer as the concrete path diagnostics use: a numeric segment an index (`a[0]`).
 pub fn pointer_to_path(pointer: &str) -> String {
-    let mut out = String::new();
-    for segment in pointer_segments(pointer).unwrap_or_default() {
-        if !segment.is_empty() && segment.bytes().all(|b| b.is_ascii_digit()) {
-            out = format!("{out}[{segment}]");
-        } else if out.is_empty() {
-            out = segment;
-        } else {
-            out = format!("{out}.{segment}");
-        }
-    }
-    out
+    let index = |segment: &str| segment.bytes().all(|b| b.is_ascii_digit()).then(|| segment.parse().ok()).flatten();
+    let key = |segment: String| index(&segment).map_or_else(|| ConcretePathKey::Key(segment), ConcretePathKey::Index);
+    concrete_path_of(&pointer_segments(pointer).unwrap_or_default().into_iter().map(key).collect::<Vec<_>>())
 }
 
 /// One step of a rule's `in:` pointer: a key, `*` (every item of a list or value of a map), or a
@@ -121,5 +115,11 @@ mod tests {
         }
         assert_eq!(pointer_segments("/a~0/b~1c"), Some(vec!["a~".to_string(), "b/c".to_string()]));
         assert_eq!(pointer_segments("model"), None);
+    }
+
+    #[test]
+    fn a_pointer_quotes_a_key_a_path_would_read_otherwise() {
+        let paths = ["/a/x.y/0", "//[z", "/a//b", "/9a/007", "/"].map(pointer_to_path);
+        assert_eq!(paths, [r#"a["x.y"][0]"#, r#"[""]["[z"]"#, r#"a[""].b"#, "9a[7]", ""]);
     }
 }

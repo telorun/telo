@@ -7,11 +7,15 @@
 //! call here, and the target's contract is `invocation_contract`'s. `slotInputsPath` and
 //! `stepItemsOf` are also what own-value positions read (`own_value_positions`).
 
+use std::collections::HashMap;
+
 use serde_json::{Map, Value};
 use telo_templating::is_tagged_sentinel;
 
 use crate::argument_map_default::step_argument_field;
+use crate::reach_sites::{places_of_patterns, ValuePlaces};
 use crate::reference_reach::{reach_of_schema, PatternSegment};
+use crate::schema_reference::PathId;
 use crate::schema_walk::{resolve_local_ref, walk_step_array};
 use crate::step_slot::{is_step_slot, STEP_FRAGMENT};
 use crate::manifest_schemas::MANIFEST_SCHEMA_URI;
@@ -34,12 +38,26 @@ pub struct CallSite<'v> {
 /// schema being `schema`.
 pub fn slot_call_sites<'v>(manifest: &'v Value, schema: &Value) -> Vec<CallSite<'v>> {
     let mut out = Vec::new();
-    for reach in reach_of_schema(schema).paths {
-        let Some(pointer) = reach.inputs.as_deref() else { continue };
-        for (path, invoke) in concrete_sites(manifest, &reach.pattern) {
+    let reach = reach_of_schema(schema);
+    let pointers: HashMap<PathId, (usize, &str)> =
+        reach.paths.iter().enumerate().filter_map(|(index, at)| Some((at.pattern, (index, at.inputs.as_deref()?)))).collect();
+    if pointers.is_empty() {
+        return out;
+    }
+    let mut places = ValuePlaces::of(manifest);
+    let found = places_of_patterns(&reach.patterns, &reach.patterns.beneath(), PathId::ROOT, PathId::ROOT, &mut |at, _, segment| {
+        written_places(&mut places, at, segment)
+    });
+    let mut slots: Vec<(usize, &str, Vec<PathId>)> =
+        found.into_iter().filter_map(|(pattern, at)| pointers.get(&pattern).map(|(index, pointer)| (*index, *pointer, at))).collect();
+    slots.sort_by_key(|(index, ..)| *index);
+    for (_, pointer, at) in slots {
+        for at in at {
+            let invoke = places.value(at);
             if !invoke.is_object() {
                 continue;
             }
+            let path = places.path(at);
             let Some(inputs_path) = slot_inputs_path(&path, pointer) else { continue };
             if let Some(values) = argument_map(navigate(manifest, &inputs_path)) {
                 out.push(CallSite { inputs_path, values, invoke, reference: path });
@@ -147,39 +165,24 @@ fn navigate<'v>(value: &'v Value, path: &[PathSegment]) -> Option<&'v Value> {
     })
 }
 
-/// Each place of `manifest` a reach pattern names, with the value there.
-fn concrete_sites<'v>(manifest: &'v Value, pattern: &[PatternSegment]) -> Vec<(Vec<PathSegment>, &'v Value)> {
-    let mut sites = vec![(Vec::new(), manifest)];
-    for segment in pattern {
-        let mut next = Vec::new();
-        for (path, value) in sites {
-            if is_tagged_sentinel(value) {
-                continue;
-            }
-            match (segment, value) {
-                (PatternSegment::Key(key), Value::Object(map)) => {
-                    if let Some(child) = map.get(key) {
-                        next.push((extended(&path, PathSegment::Key(key.clone())), child));
-                    }
-                }
-                (PatternSegment::Items, Value::Array(items)) => {
-                    next.extend(items.iter().enumerate().map(|(index, item)| (extended(&path, PathSegment::Index(index)), item)));
-                }
-                (PatternSegment::MapValues, Value::Object(map)) => {
-                    next.extend(map.iter().map(|(key, member)| (extended(&path, PathSegment::Key(key.clone())), member)));
-                }
-                _ => {}
-            }
-        }
-        sites = next;
+/// The places a pattern's segment leads to from `at`, none from a value written as a tag.
+fn written_places(places: &mut ValuePlaces, at: PathId, segment: &PatternSegment) -> Vec<PathId> {
+    let value = places.value(at);
+    if is_tagged_sentinel(value) {
+        return Vec::new();
     }
-    sites
-}
-
-fn extended(path: &[PathSegment], segment: PathSegment) -> Vec<PathSegment> {
-    let mut out = path.to_vec();
-    out.push(segment);
-    out
+    match (segment, value) {
+        (PatternSegment::Key(key), Value::Object(map)) => {
+            map.get(key).map(|child| places.beneath(at, PathSegment::Key(key.clone()), child)).into_iter().collect()
+        }
+        (PatternSegment::Items, Value::Array(items)) => {
+            items.iter().enumerate().map(|(index, item)| places.beneath(at, PathSegment::Index(index), item)).collect()
+        }
+        (PatternSegment::MapValues, Value::Object(map)) => {
+            map.iter().map(|(key, member)| places.beneath(at, PathSegment::Key(key.clone()), member)).collect()
+        }
+        _ => Vec::new(),
+    }
 }
 
 #[cfg(test)]

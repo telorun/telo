@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 
 use serde_json::Value;
+use telorun_sdk_core::manifest_path::join_concrete_path;
 
 use crate::kind_spelling::printed_kind_in;
 use crate::placement::{ExtractionPlace, FindingPlace, OriginIndex, WrittenInside};
@@ -95,8 +96,7 @@ impl OriginIndex for SyntheticOrigins<'_> {
         let mut root = resource.clone();
         let mut rerouted = false;
         while let Some(hop) = origin {
-            accumulated =
-                if accumulated.is_empty() { hop.path_from_parent.to_string() } else { format!("{}.{accumulated}", hop.path_from_parent) };
+            accumulated = join_concrete_path(hop.path_from_parent, &accumulated);
             root = DiagnosticResource { kind: hop.parent_kind.to_string(), name: hop.parent_name.to_string() };
             rerouted = true;
             current = self.holder(hop.parent_kind, hop.parent_name, current);
@@ -237,4 +237,25 @@ fn format_segments(segments: &[Segment]) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// A finding at a key a path writes in quotes joins the place its declaration was written at
+    /// with no dot between.
+    #[test]
+    fn a_quoted_key_follows_the_place_of_the_extraction() {
+        let origin = json!({ "parentKind": "Acme.Holder", "parentName": "holder", "pathFromParent": "part", "keysFromParent": ["part"] });
+        let roots = [
+            json!({ "kind": "Acme.Holder", "metadata": { "name": "holder" } }),
+            json!({ "kind": "Acme.Leaf", "metadata": { "name": "leaf", "xTeloOrigin": origin } }),
+        ];
+        let resource = DiagnosticResource { kind: "Acme.Leaf".into(), name: "leaf".into() };
+        let at = FindingPlace { resource: Some(&resource), file_path: None, path: Some(r#"["x.y"]"#) };
+        let place = SyntheticOrigins::new(&roots).extraction_place(&at).expect("the holder's place");
+        assert_eq!((place.inside.resource.name.as_str(), place.inside.path.as_str()), ("holder", r#"part["x.y"]"#));
+    }
 }

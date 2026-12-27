@@ -11,10 +11,13 @@
 //! first, decoded, and the validator finds each member present — every one, so an `if` is judged
 //! on the value as the validator would have filled it. A schema declaring none is left to the
 //! validator whole.
+//!
+//! What a value's nodes say through their references and `allOf` members is read on a work list, so
+//! a walk here nests only as deep as the value.
 
 use std::borrow::Cow;
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasher, RandomState};
 
 use serde_json::{Map, Value};
 use telo_templating::is_tagged_sentinel;
@@ -24,56 +27,37 @@ use telorun_sdk_core::value_type::{is_instance_slot, value_type_of};
 
 use crate::members_value_slot::{members_slot_of, settles_at, MembersSlot};
 use crate::schema_compat::{collected_property, resolve_ref_in, select_union_branch, ExternalSchemaResolver};
-use crate::schema_defaults::{schema_defaults, SchemaDefaultsOptions, SchemaPart};
+use crate::schema_defaults::{schema_defaults, LeadsToMarked, SchemaDefaultsOptions, SchemaPart};
 use crate::schema_opaque_value::is_safe_integer;
-use crate::schema_reference::resolve_schema_reference;
+use crate::schema_reference::{count_walk_steps, resolve_schema_reference};
 
 /// Whether `schema` declares a default of a value type held as an instance at a position the
 /// default rule fills — read once per schema, so a caller holding the answer pays nothing per
 /// value.
 pub fn declares_value_type_default(schema: &Value, external: Option<&ExternalSchemaResolver<'_>>) -> bool {
-    let answers = RefCell::new(HashMap::new());
+    let answers = LeadsToMarked::default();
     let holds_instance = |part: SchemaPart<'_>| holds_instance(part, external, &answers);
     schema_defaults(schema, SchemaDefaultsOptions { external, admits: Some(&holds_instance), ..Default::default() }).fills_any()
 }
 
 /// Whether a node's subtree holds a value type held as an instance, anywhere a decoding walk
 /// reaches: a default there has something to decode. Remembered per node in `answers`.
-fn holds_instance<'s: 'a, 'a>(
-    start: SchemaPart<'a>,
-    external: Option<&ExternalSchemaResolver<'s>>,
-    answers: &RefCell<HashMap<*const Value, bool>>,
-) -> bool {
-    if let Some(known) = answers.borrow().get(&(start.schema as *const Value)) {
-        return *known;
-    }
-    let mut seen: HashSet<*const Value> = HashSet::new();
-    let mut pending = vec![start];
-    let mut reached = false;
-    while let Some(part) = pending.pop().filter(|_| !reached) {
-        if !seen.insert(part.schema) {
-            continue;
-        }
-        if let Some(answered) = answers.borrow().get(&(part.schema as *const Value)) {
-            reached = *answered;
-            continue;
-        }
+fn holds_instance<'s: 'a, 'a>(start: SchemaPart<'a>, external: Option<&ExternalSchemaResolver<'s>>, answers: &LeadsToMarked) -> bool {
+    answers.answer(start, |part, next| {
         let s = part.schema;
         if is_instance_slot(s) {
-            reached = true;
-            continue;
+            return true;
         }
         let maps = ["properties", "patternProperties", "dependencies"].iter().filter_map(|key| s.get(key)?.as_object()).flat_map(Map::values);
         let lists = ["items", "allOf", "anyOf", "oneOf"].iter().filter_map(|key| s.get(key)?.as_array()).flatten();
         let singles = ["items", "additionalItems", "additionalProperties", "then", "else"].iter().filter_map(|key| s.get(key));
-        pending.extend(maps.chain(lists).chain(singles).filter(|child| child.is_object()).map(|schema| SchemaPart { schema, root: part.root }));
+        next.extend(maps.chain(lists).chain(singles).filter(|child| child.is_object()).map(|schema| SchemaPart { schema, root: part.root }));
         let (schema, root) = resolve_ref_in(s, part.root, external);
         if !std::ptr::eq(schema, s) {
-            pending.push(SchemaPart { schema, root });
+            next.push(SchemaPart { schema, root });
         }
-    }
-    answers.borrow_mut().insert(start.schema, reached);
-    reached
+        false
+    })
 }
 
 /// A schema node with the document its references resolve against; owned where a union's branch
@@ -108,34 +92,68 @@ fn entered<'s: 'a, 'a>(schema: Cow<'a, Value>, root: &'a Value, external: Option
     }
 }
 
-pub(crate) fn expand_for<'s: 'a, 'a>(node: &Value, raw: &'a Part<'_>, external: Option<&ExternalSchemaResolver<'s>>) -> Vec<Part<'a>> {
+fn expand_for<'s: 'a, 'a>(node: &Value, raw: &'a Part<'_>, external: Option<&ExternalSchemaResolver<'s>>) -> Vec<Part<'a>> {
     let (schema, root) = resolve_ref_in(&raw.schema, raw.root, external);
     let here = entered(select_union_branch(schema, node, root, external), root, external);
-    let mut met = vec![Part::of(schema, root), here.clone()];
-    conjuncts(here.clone(), node, external, &mut met).unwrap_or_else(|| vec![here])
+    conjuncts(Part::of(schema, root), here.clone(), node, external).unwrap_or_else(|| vec![here])
 }
 
-/// Whether two parts are one schema node of one document; a merged branch is told by its content.
-fn same_node(a: &Part<'_>, b: &Part<'_>) -> bool {
-    std::ptr::eq(a.root, b.root)
-        && match (&a.schema, &b.schema) {
-            (Cow::Borrowed(a), Cow::Borrowed(b)) => std::ptr::eq(*a, *b),
-            (a, b) => a == b,
+/// What `raw` say of `node`, each once: a part said again adds nothing, every reader taking the
+/// first that answers it.
+pub(crate) fn parts_for<'s: 'a, 'a>(node: &Value, raw: &'a [Part<'_>], external: Option<&ExternalSchemaResolver<'s>>) -> Vec<Part<'a>> {
+    let mut met = MetParts::default();
+    raw.iter().flat_map(|part| expand_for(node, part, external)).filter(|part| met.first_time(part)).collect()
+}
+
+/// The parts read at one value. A node of a document is told by its address, a merged branch by its
+/// content — and so is any node set against one.
+#[derive(Default)]
+struct MetParts<'a> {
+    nodes: HashSet<(*const Value, *const Value)>,
+    /// The nodes no merged branch has been set against yet.
+    unread: Vec<Part<'a>>,
+    /// The other parts, by their document and content.
+    by_content: HashMap<(*const Value, u64), Vec<Part<'a>>>,
+    hasher: RandomState,
+    holds_merged: bool,
+}
+
+impl<'a> MetParts<'a> {
+    /// Adds `part`; whether it was not met before.
+    fn first_time(&mut self, part: &Part<'a>) -> bool {
+        count_walk_steps(1);
+        let merged = matches!(part.schema, Cow::Owned(_));
+        if !merged && !self.nodes.insert((part.root, &*part.schema)) {
+            return false;
         }
+        if !merged && !self.holds_merged {
+            self.unread.push(part.clone());
+            return true;
+        }
+        self.holds_merged = true;
+        for known in std::mem::take(&mut self.unread) {
+            self.by_content.entry((known.root, self.hasher.hash_one(&*known.schema))).or_default().push(known);
+        }
+        let alike = self.by_content.entry((part.root, self.hasher.hash_one(&*part.schema))).or_default();
+        let met = alike.iter().any(|known| (merged || matches!(known.schema, Cow::Owned(_))) && known.schema == part.schema);
+        if !met {
+            alike.push(part.clone());
+        }
+        !met
+    }
 }
 
-/// `schemaConjuncts`: a node and each `allOf` member, recursively, every member read in its
-/// parent's context through its references and union — or `None` when a member cannot be read.
-/// One of `met`, those read at this value already, says nothing more of it: what ends the reading
-/// of a schema recursing in place, refused where it is declared.
-fn conjuncts<'s: 'a, 'a>(part: Part<'a>, node: &Value, external: Option<&ExternalSchemaResolver<'s>>, met: &mut Vec<Part<'a>>) -> Option<Vec<Part<'a>>> {
-    let root = part.root;
-    let members: Vec<Cow<'a, Value>> = match &part.schema {
-        Cow::Borrowed(schema) => schema.get("allOf").and_then(Value::as_array).into_iter().flatten().map(Cow::Borrowed).collect(),
-        Cow::Owned(schema) => schema.get("allOf").and_then(Value::as_array).into_iter().flatten().cloned().map(Cow::Owned).collect(),
-    };
-    let mut out = vec![part];
-    for member in members {
+/// `schemaConjuncts`: `here` — what `written` is for `node` — and each `allOf` member, theirs
+/// included, every member read in its parent's context through its references and union — or
+/// `None` when a member cannot be read. One read at this value already says nothing more of it:
+/// what ends the reading of a schema recursing in place, refused where it is declared.
+fn conjuncts<'s: 'a, 'a>(written: Part<'a>, here: Part<'a>, node: &Value, external: Option<&ExternalSchemaResolver<'s>>) -> Option<Vec<Part<'a>>> {
+    let mut met = MetParts::default();
+    met.first_time(&written);
+    met.first_time(&here);
+    let mut pending = members_of(&here);
+    let mut out = vec![here];
+    while let Some((member, root)) = pending.pop() {
         if !member.is_object() {
             return None;
         }
@@ -143,17 +161,32 @@ fn conjuncts<'s: 'a, 'a>(part: Part<'a>, node: &Value, external: Option<&Externa
         if read.schema.get("$ref").is_some_and(Value::is_string) {
             return None;
         }
-        if met.iter().any(|known| same_node(known, &read)) {
+        if !met.first_time(&read) {
             continue;
         }
-        met.push(read.clone());
         let branch = match read.schema {
             Cow::Borrowed(schema) => select_union_branch(schema, node, read.root, external),
             Cow::Owned(schema) => Cow::Owned(select_union_branch(&schema, node, read.root, external).into_owned()),
         };
-        out.extend(conjuncts(entered(branch, read.root, external), node, external, met)?);
+        let part = entered(branch, read.root, external);
+        pending.extend(members_of(&part));
+        out.push(part);
     }
     Some(out)
+}
+
+/// The `allOf` members of `part` with the document they are written in, the first last.
+fn members_of<'a>(part: &Part<'a>) -> Vec<(Cow<'a, Value>, &'a Value)> {
+    match &part.schema {
+        Cow::Borrowed(schema) => {
+            let members = schema.get("allOf").and_then(Value::as_array).into_iter().flatten();
+            members.rev().map(|member| (Cow::Borrowed(member), part.root)).collect()
+        }
+        Cow::Owned(schema) => {
+            let members = schema.get("allOf").and_then(Value::as_array).into_iter().flatten();
+            members.rev().map(|member| (Cow::Owned(member.clone()), part.root)).collect()
+        }
+    }
 }
 
 fn decode_text(schema: &Value, text: &str) -> CelValue {
@@ -238,7 +271,7 @@ pub(crate) fn member_parts<'p>(parts: &'p [Part<'_>], key: &str) -> Vec<Part<'p>
 }
 
 fn decode_plain_literals(node: &Value, raw: &[Part<'_>], external: Option<&ExternalSchemaResolver<'_>>) -> CelValue {
-    let parts: Vec<Part<'_>> = raw.iter().flat_map(|part| expand_for(node, part, external)).collect();
+    let parts = parts_for(node, raw, external);
     let slot = slot_of(&parts);
     match node {
         Value::String(text) => return decode_text(&slot.schema, text),
@@ -293,7 +326,7 @@ fn walk_members(
     pointer: &str,
     settle: &mut dyn FnMut(&Value, &MembersSlot, &CelValue, &str) -> CelValue,
 ) -> CelValue {
-    let parts: Vec<Part<'_>> = raw.iter().flat_map(|part| expand_for(written, part, None)).collect();
+    let parts = parts_for(written, raw, None);
     let slot = slot_of(&parts);
     if let Some(members) = members_slot_of(&slot.schema).filter(|members| settles_at(members, value)) {
         return settle(&slot.schema, &members, value, pointer);
@@ -355,6 +388,30 @@ pub(crate) fn plain(node: &Value) -> CelValue {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// A member two `allOf` members give one definition is read against it once, so a value nested
+    /// through it costs what its levels do.
+    #[test]
+    fn a_member_said_twice_is_read_once() {
+        let next = json!({ "$ref": "#" });
+        let schema = json!({ "allOf": [
+            { "properties": { "next": next, "at": { "x-telo-type": "Telo.Duration" } } },
+            { "properties": { "next": next } }
+        ] });
+        let read = |levels: usize| {
+            let value = (0..levels).fold(json!({ "at": "5s" }), |value, _| json!({ "next": value }));
+            let before = crate::schema_reference::walk_steps();
+            let mut decoded = decode_plain_literal(&value, &schema);
+            for key in std::iter::repeat_n("next", levels).chain(["at"]) {
+                let CelValue::Record(record) = &decoded else { panic!("a record") };
+                decoded = record.get(key).cloned().expect("the member written");
+            }
+            assert!(matches!(decoded, CelValue::Duration(_)));
+            crate::schema_reference::walk_steps() - before
+        };
+        let counted = [16, 32, 64].map(read);
+        assert!(counted.windows(2).all(|pair| 2 * pair[1] <= 5 * pair[0]), "{counted:?}");
+    }
 
     /// A schema recursing in place is refused where it is declared.
     #[test]

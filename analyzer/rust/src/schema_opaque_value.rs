@@ -237,6 +237,15 @@ impl JsObject {
         Self::default()
     }
 
+    /// What inserting each of `members`, no key twice, makes.
+    pub fn of_distinct<'k>(members: impl IntoIterator<Item = (&'k str, JsValue)>) -> Self {
+        let mut entries: Vec<(Arc<str>, JsValue)> = members.into_iter().map(|(key, value)| (Arc::from(key), value)).collect();
+        if entries.iter().any(|(key, _)| is_array_index(key).is_some()) {
+            entries.sort_by_key(|(key, _)| is_array_index(key).map_or((true, 0), |index| (false, index)));
+        }
+        JsObject { entries }
+    }
+
     pub fn len(&self) -> usize {
         self.entries.len()
     }
@@ -435,11 +444,7 @@ pub fn schema_view(value: &CelValue) -> JsValue {
             }
             Step::Object(keys) => {
                 let items = done.split_off(done.len() - keys.len());
-                let mut object = JsObject::new();
-                for (key, item) in keys.into_iter().zip(items) {
-                    object.insert(key, item);
-                }
-                done.push(JsValue::Object(object));
+                done.push(JsValue::Object(JsObject::of_distinct(keys.into_iter().zip(items))));
             }
         }
     }

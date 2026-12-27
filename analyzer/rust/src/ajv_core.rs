@@ -10,7 +10,7 @@
 //! options leave defaults, member removal and formats out.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
 use telorun_cel::{read_json_text, JsonValue};
 
@@ -78,10 +78,13 @@ struct Env {
     validate: Option<usize>,
 }
 
-/// A compiled schema: its functions and the one it starts in.
+/// The functions of one instance, only added to: each validator reads those it calls from it.
+type Functions = Arc<RwLock<Vec<Arc<Function>>>>;
+
+/// A compiled schema: its instance's functions and the one it starts in.
 #[derive(Clone)]
 pub struct Validator {
-    functions: Arc<Vec<Arc<Function>>>,
+    functions: Functions,
     root: usize,
     verbose: bool,
 }
@@ -91,7 +94,8 @@ impl Validator {
     /// configuration says — answering the errors recorded, none when valid, or
     /// [`NESTING_OVERFLOW`] where a schema nests without end, over which AJV's code throws.
     pub fn validate(&self, data: &mut JsValue) -> Result<Vec<SchemaError>, String> {
-        let runner = Runner { functions: &self.functions, verbose: self.verbose };
+        let functions = self.functions.read().expect("the functions are held");
+        let runner = Runner { functions: &functions, verbose: self.verbose };
         runner.call(self.root, data, "").map_err(str::to_string)
     }
 }
@@ -103,10 +107,10 @@ pub struct Ajv {
     envs: Vec<Env>,
     schemas: HashMap<String, usize>,
     refs: HashMap<String, Registered>,
-    cache: Vec<(Arc<JsonValue>, usize)>,
+    cache: HashMap<usize, (Arc<JsonValue>, usize)>,
     /// The compile under way.
     compilation: Option<Compilation>,
-    functions: Vec<Arc<Function>>,
+    functions: Functions,
     /// The schema id the last compile could not resolve — a `MissingRefError`'s
     /// `missingSchema`.
     missing_schema: Option<String>,
@@ -323,9 +327,9 @@ impl Ajv {
             envs: Vec::new(),
             schemas: HashMap::new(),
             refs: HashMap::new(),
-            cache: Vec::new(),
+            cache: HashMap::new(),
             compilation: None,
-            functions: Vec::new(),
+            functions: Functions::default(),
             missing_schema: None,
         };
         ajv.add_schema_with(draft_07(), Some(DRAFT_07_ID), true, false).expect("the draft-07 meta-schema registers");
@@ -410,14 +414,14 @@ impl Ajv {
         if !matches!(&*schema, JsonValue::Object(_) | JsonValue::Bool(_)) {
             return Err("schema must be object or boolean".into());
         }
-        if let Some((_, env)) = self.cache.iter().find(|(held, _)| Arc::ptr_eq(held, &schema)) {
+        if let Some((_, env)) = self.cache.get(&(Arc::as_ptr(&schema) as usize)) {
             return Ok(*env);
         }
         let base_id = normalize_id_value(get(&schema, "$id"), base_id)?;
         let local_refs = self.schema_refs(&schema, &base_id)?;
         let env = self.envs.len();
         self.envs.push(Env { schema: schema.clone(), root: env, base_id: base_id.clone(), local_refs, refs: HashMap::new(), meta, validate: None });
-        self.cache.push((schema.clone(), env));
+        self.cache.insert(Arc::as_ptr(&schema) as usize, (schema.clone(), env));
         if add && !base_id.starts_with('#') {
             if !base_id.is_empty() {
                 self.check_unique(&base_id)?;
@@ -560,8 +564,7 @@ impl Ajv {
     /// `removeSchema(key)`: the environment `key` names leaves the cache, and `key` both tables.
     pub(crate) fn remove_schema(&mut self, key: &str) {
         if let Some(env) = self.registered_env(key) {
-            let schema = self.envs[env].schema.clone();
-            self.cache.retain(|(held, _)| !Arc::ptr_eq(held, &schema));
+            self.cache.remove(&(Arc::as_ptr(&self.envs[env].schema) as usize));
         }
         self.schemas.remove(key);
         self.refs.remove(key);
@@ -636,7 +639,7 @@ impl Ajv {
     }
 
     fn validator(&self, function: usize) -> Validator {
-        Validator { functions: Arc::new(self.functions.clone()), root: function, verbose: self.opts.verbose }
+        Validator { functions: self.functions.clone(), root: function, verbose: self.opts.verbose }
     }
 
     /// `compile(schema)`.
@@ -703,12 +706,13 @@ impl Ajv {
         let Env { schema, root, base_id, .. } = &self.envs[env];
         let key = (Arc::as_ptr(schema) as usize, *root, base_id.clone());
         full_path(&self.envs[*root].base_id, true)?;
-        let function = self.functions.len();
+        let mut functions = self.functions.write().expect("the functions are held");
+        let function = functions.len();
         let compilation = self.compilation.as_mut().expect("the compile under way");
         let function = match compilation.functions.get(&key) {
             Some(known) => *known,
             None => {
-                self.functions.push(Arc::new(Function { root: Node { schema: schema.clone(), body: Body::Valid } }));
+                functions.push(Arc::new(Function { root: Node { schema: schema.clone(), body: Body::Valid } }));
                 compilation.functions.insert(key, function);
                 compilation.of_function.insert(function, compilation.schemas.len());
                 compilation.schemas.push(CompiledEnv { env, reaches: Vec::new(), failure: None });
@@ -735,7 +739,7 @@ impl Ajv {
             flags: Flags { all_errors: self.current_options().all_errors, composite: false, create_errors: true },
         };
         let root = function_code(self, it)?;
-        self.functions[function] = Arc::new(Function { root });
+        self.functions.write().expect("the functions are held")[function] = Arc::new(Function { root });
         Ok(())
     }
 

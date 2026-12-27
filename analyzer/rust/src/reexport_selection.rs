@@ -282,14 +282,12 @@ fn template_locals(document: &Value) -> HashSet<&str> {
         .unwrap_or_default()
 }
 
-/// A named shape's schema, the document its pointers and local `$ref`s resolve against.
-fn shape_schema_of<'g>(shape: &Shape<'g>) -> Option<&'g Value> {
-    shape
-        .owner
-        .files()
-        .flat_map(|file| file.documents())
-        .filter(|document| !is_kind_doc(document) && !is_module_doc(document) && name_of(document) == Some(shape.name.as_str()))
-        .find_map(|document| document.get("schema").filter(|schema| schema.is_object()))
+/// A named shape a reach hands off to: its reference as written in `module`, and whether every
+/// value on the way there is one.
+struct NamedShape<'g> {
+    module: &'g LoadedModule,
+    reference: String,
+    single: bool,
 }
 
 /// What every library of one graph re-exports, each read once.
@@ -300,6 +298,8 @@ pub struct ReexportReader<'g> {
     chains: HashMap<String, Rc<Vec<KindNode<'g>>>>,
     slots: HashMap<String, Rc<Vec<SlotKind<'g>>>>,
     zones: HashMap<String, Rc<Vec<KindNode<'g>>>>,
+    /// Per module read, its shape and instance documents by name.
+    declared: HashMap<&'g str, HashMap<&'g str, Vec<&'g Value>>>,
     /// The written-id rule's reading of the graph, read on the first written id.
     written: Option<LoadedWrittenModules>,
 }
@@ -313,6 +313,7 @@ impl<'g> ReexportReader<'g> {
             chains: HashMap::new(),
             slots: HashMap::new(),
             zones: HashMap::new(),
+            declared: HashMap::new(),
             written: None,
         }
     }
@@ -583,6 +584,26 @@ impl<'g> ReexportReader<'g> {
             .collect()
     }
 
+    /// The documents a shape's name stands for in the module declaring it, in written order.
+    fn documents_of(&mut self, shape: &Shape<'g>) -> &[&'g Value] {
+        let module = shape.owner;
+        let by_name = self.declared.entry(&module.owner.source).or_insert_with(|| {
+            let mut by_name: HashMap<&'g str, Vec<&'g Value>> = HashMap::new();
+            for document in module.files().flat_map(|file| file.documents()).filter(|document| !is_kind_doc(document) && !is_module_doc(document)) {
+                if let Some(name) = name_of(document) {
+                    by_name.entry(name).or_default().push(document);
+                }
+            }
+            by_name
+        });
+        by_name.get(shape.name.as_str()).map(Vec::as_slice).unwrap_or_default()
+    }
+
+    /// A named shape's schema, the document its pointers and local `$ref`s resolve against.
+    fn shape_schema_of(&mut self, shape: &Shape<'g>) -> Option<&'g Value> {
+        self.documents_of(shape).iter().find_map(|document| document.get("schema").filter(|schema| schema.is_object()))
+    }
+
     /// The kind `written`, spelled in `module`, resolves to; `None` for a built-in or nothing.
     fn resolve(&mut self, module: &'g LoadedModule, written: &str) -> Option<KindNode<'g>> {
         if written.starts_with("Telo.") {
@@ -626,37 +647,50 @@ impl<'g> ReexportReader<'g> {
             return known.clone();
         }
         let mut out = Vec::new();
+        // The shapes to enter, the next last: each once per singleness.
+        let mut pending: Vec<NamedShape<'g>> = Vec::new();
         let mut entered: HashSet<String> = HashSet::new();
+        let mut kinds: HashMap<(&'g str, String), Option<KindNode<'g>>> = HashMap::new();
         for declaring in self.chain_of(node).iter() {
             let Some(schema) = declaring.document.get("schema").filter(|schema| schema.is_object()) else { continue };
-            self.add_slots(&mut out, declaring.module, &reach_of_schema(schema), true, &mut entered);
+            self.add_slots(&mut out, &mut pending, &mut kinds, declaring.module, &reach_of_schema(schema), true);
+            while let Some(NamedShape { module, reference, single }) = pending.pop() {
+                let parts = schema_reference_parts(&reference);
+                let Some(named) = parts.shape.and_then(|id| self.shape_of_id(module, id)) else { continue };
+                let Some(schema) = self.shape_schema_of(&named) else { continue };
+                if !entered.insert(format!("{}\0{}\0{single}", named.key(), parts.pointer)) {
+                    continue;
+                }
+                let Some(target) = resolve_schema_pointer(schema, parts.pointer).filter(|target| target.is_object()) else { continue };
+                self.add_slots(&mut out, &mut pending, &mut kinds, named.owner, &reach_of_node(schema, target), single);
+            }
         }
         let out = Rc::new(out);
         self.slots.insert(node.key.clone(), out.clone());
         out
     }
 
-    /// The slots of one reach read in `module`, single only where `single` holds on the way in;
-    /// each named shape a stop names is entered once per singleness.
-    fn add_slots(&mut self, out: &mut Vec<SlotKind<'g>>, module: &'g LoadedModule, reach: &SchemaReach, single: bool, entered: &mut HashSet<String>) {
+    /// The slots of one reach read in `module`, single only where `single` holds on the way in, each
+    /// kind resolved once in `kinds`, and the named shapes its stops name put before those pending.
+    fn add_slots(
+        &mut self,
+        out: &mut Vec<SlotKind<'g>>,
+        pending: &mut Vec<NamedShape<'g>>,
+        kinds: &mut HashMap<(&'g str, String), Option<KindNode<'g>>>,
+        module: &'g LoadedModule,
+        reach: &SchemaReach,
+        single: bool,
+    ) {
         for path in &reach.paths {
-            let one = single && path.single_valued();
+            let one = single && path.single_valued;
             for kind in path.refs.iter().flat_map(|entry| &entry.kinds) {
-                out.push(SlotKind { node: self.resolve(module, kind), single: one });
+                let node = kinds.entry((&module.owner.source, kind.clone())).or_insert_with(|| self.resolve(module, kind)).clone();
+                out.push(SlotKind { node, single: one });
             }
         }
-        for stop in &reach.stops {
-            let one = single && stop.single_valued();
-            for reference in &stop.shapes {
-                let parts = schema_reference_parts(reference);
-                let Some(named) = parts.shape.and_then(|id| self.shape_of_id(module, id)) else { continue };
-                let Some(schema) = shape_schema_of(&named) else { continue };
-                if !entered.insert(format!("{}\0{}\0{one}", named.key(), parts.pointer)) {
-                    continue;
-                }
-                let Some(target) = resolve_schema_pointer(schema, parts.pointer).filter(|target| target.is_object()) else { continue };
-                self.add_slots(out, named.owner, &reach_of_node(schema, target), one, entered);
-            }
+        for stop in reach.stops.iter().rev() {
+            let single = single && stop.single_valued;
+            pending.extend(stop.shapes.iter().rev().map(|reference| NamedShape { module, reference: reference.clone(), single }));
         }
     }
 
@@ -733,10 +767,7 @@ impl<'g> ReexportReader<'g> {
     fn shapes_named_by_shape(&mut self, shape: &Shape<'g>) -> Vec<Shape<'g>> {
         let mut out = Vec::new();
         let none = HashSet::new();
-        for document in shape.owner.files().flat_map(|file| file.documents()) {
-            if is_kind_doc(document) || is_module_doc(document) || name_of(document) != Some(shape.name.as_str()) {
-                continue;
-            }
+        for document in self.documents_of(shape).to_vec() {
             let Some(map) = document.as_object() else { continue };
             for value in map.iter().filter(|(key, _)| !matches!(key.as_str(), "kind" | "metadata")).map(|(_, value)| value) {
                 self.add_names(shape.owner, Some(value), &none, &mut out);

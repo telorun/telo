@@ -105,6 +105,59 @@ describe("a loader releasing its parses", () => {
     expect(files.map(derived)).toEqual(before);
   });
 
+  it("refuses the same schemas in a file parsed again, each read as the empty one in the graph alone", async () => {
+    let deep = "{ type: string }";
+    for (let level = 1; level < 100; level++) deep = `{ if: true, then: ${deep} }`;
+    const text = `kind: Telo.Library
+metadata: { name: Acme }
+---
+kind: Telo.Definition
+metadata: { name: Shape }
+extends: Telo.Type
+schema: { type: object, properties: { schema: { type: object } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Parcel }
+schema: ${deep}
+---
+kind: Self.Shape
+metadata: { name: Tree }
+schema: ${deep}
+`;
+    const loader = new Loader([{ ...source, read: async (url: string) => ({ text, source: url }) }]);
+    const load = async () => {
+      const graph = await loader.loadGraph("/acme/telo.yaml", { desugarImports: true, migrate: true });
+      registerLoadedGraph(graph, new AnalysisRegistry());
+      return graph;
+    };
+    const read = (graph: Awaited<ReturnType<typeof load>>) => ({
+      ...derived(graph.entry.owner),
+      schemas: graph.entry.owner.manifests.slice(2).map((manifest) => (manifest as { schema?: unknown }).schema),
+      refused: graph.parseDiagnostics.map((d) => [d.code, d.range?.start.line, d.message.slice(0, d.message.indexOf(" cannot"))]),
+    });
+    const graph = await load();
+    const before = read(graph);
+    expect([before.schemas, before.refused]).toEqual([
+      [{}, {}],
+      [
+        ["SCHEMA_NESTING_EXCEEDED", 10, "Telo.JsonSchema/Parcel: 'schema'"],
+        ["SCHEMA_NESTING_EXCEEDED", 14, "Self.Shape (Acme.Shape)/Tree: 'schema'"],
+      ],
+    ]);
+
+    const parses = parsesOf(graph.entry.owner);
+    loader.releaseParses();
+    await expect.poll(() => alive(parses)).toBe(0);
+    expect(read(graph)).toEqual(before);
+    expect(read(await load())).toEqual(before);
+    // The kind of the second is known only to the graph: its file keeps what it writes.
+    const written = await loader.loadFile("/acme/telo.yaml");
+    expect(written.manifests.slice(2)).toEqual([
+      { kind: "Telo.JsonSchema", metadata: { name: "Parcel" }, schema: {} },
+      written.documents[3]!.toJS(),
+    ]);
+  });
+
   it("keeps one read while it holds, and none read once it released", async () => {
     const loader = new Loader([source]);
     const words = async () => {

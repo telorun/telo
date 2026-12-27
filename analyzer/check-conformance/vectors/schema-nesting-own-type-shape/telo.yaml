@@ -1,0 +1,30 @@
+# A shape of a module's own type kind nested past the 100 levels a validation follows, whose
+# kind the loader cannot know: refused at its schema once the kinds are registered. A kind
+# pointing into it and a closed shape extending it, each with a value, draw nothing.
+kind: Telo.Application
+metadata: { name: DeepShapeApp, version: 1.0.0 }
+---
+kind: Telo.Definition
+metadata: { name: Shape }
+extends: Telo.Type
+schema: { type: object, properties: { extends: { type: string }, schema: { type: object } } }
+---
+kind: Self.Shape
+metadata: { name: Tree }
+schema: { type: object, $defs: { Leaf: { type: string } }, properties: { a: { type: integer } }, if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { if: true, then: { type: string } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } } }
+---
+kind: Self.Shape
+metadata: { name: Child }
+extends: Tree
+schema: { type: object, additionalProperties: false, properties: { b: { type: integer } } }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-holder?local_path=./rust#holder"]
+schema: { type: object, properties: { leaf: { $ref: "telo://Self/Tree#/$defs/Leaf" }, child: { $ref: "telo://Self/Child" } } }
+---
+kind: Self.Holder
+metadata: { name: holder }
+leaf: 5
+child: { a: 1, b: 2 }

@@ -26,6 +26,17 @@ fn entry_positions(holder: &Value, at: &[&str]) -> Vec<Vec<String>> {
     out
 }
 
+/// `inputEntryOwnValues`: the values validated on their own inside the schema a document of `kind`
+/// holds at `position` — the `default:` of a module's input entry.
+pub fn input_entry_own_values(kind: &str, position: &[String]) -> Vec<Vec<String>> {
+    match position {
+        [block, _] if matches!(kind, "Telo.Application" | "Telo.Library") && INPUT_BLOCKS.contains(&block.as_str()) => {
+            vec![vec!["default".to_string()]]
+        }
+        _ => Vec::new(),
+    }
+}
+
 /// `moduleInputValuePositions`: each `variables:` / `secrets:` entry's `default:` of an
 /// Application or Library, and each value an import supplies — in an `imports:` entry's
 /// object form or on a `Telo.Import`.

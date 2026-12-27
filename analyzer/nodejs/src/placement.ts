@@ -59,6 +59,9 @@ export interface BodyEntryPlace {
 export interface CarriedCover {
   /** The written places it covers; absent, the refusal's own declaration. */
   readonly keys?: readonly string[];
+  /** The refusal of a declaration a whole module is read through
+   *  (`moduleReadThroughRefusal`), which covers no other one of its kind. */
+  readonly readThrough?: true;
   covers(diagnostic: AnalysisDiagnostic, provenance: Provenance | undefined): boolean;
 }
 
@@ -102,6 +105,15 @@ export function foundAt(d: AnalysisDiagnostic, manifest: ResourceManifest): Anal
 /** The manifest `d` was found at, when it names one. */
 export function manifestFoundAt(d: AnalysisDiagnostic): ResourceManifest | undefined {
   return (d as { [FOUND_AT]?: ResourceManifest })[FOUND_AT];
+}
+
+/** The refusals a raw finding is, whatever world it is placed in. Stripped by
+ *  placement. */
+const REFUSES: unique symbol = Symbol("telo.analyzer.refuses");
+
+/** `d`, being the refusals `covers`. */
+export function refusing(d: AnalysisDiagnostic, covers: readonly CarriedCover[]): AnalysisDiagnostic {
+  return { ...d, [REFUSES]: covers } as AnalysisDiagnostic;
 }
 
 /** Where a declaration written inside another stands: the declaration of the
@@ -193,6 +205,7 @@ export class Placement {
       const form = world.forms?.(diagnostic);
       const refuses = [
         ...(provenance.refuses ?? []),
+        ...((diagnostic as { [REFUSES]?: readonly CarriedCover[] })[REFUSES] ?? []),
         ...(world.refusals?.(diagnostic, file) ?? []),
         ...(form?.refuses !== undefined ? [formCover(form.refuses)] : []),
       ];
@@ -216,9 +229,10 @@ export class Placement {
     if (world.expansion) tracked = mapped(tracked, (list) => relocatedRendering(list, (each) => world.expansion!(each, read)));
     if (world.writtenViews) tracked = throughViews(world.writtenViews, tracked, read);
     return tracked.map(({ diagnostic, provenance }) => {
-      const out = { ...diagnostic, [PROVENANCE]: provenance } as AnalysisDiagnostic & { [ABOUT]?: string; [FOUND_AT]?: ResourceManifest };
+      const out = { ...diagnostic, [PROVENANCE]: provenance } as AnalysisDiagnostic & { [ABOUT]?: string; [FOUND_AT]?: ResourceManifest; [REFUSES]?: unknown };
       if (ABOUT in out) delete out[ABOUT];
       if (FOUND_AT in out) delete out[FOUND_AT];
+      if (REFUSES in out) delete out[REFUSES];
       return out;
     });
   }

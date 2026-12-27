@@ -1,5 +1,6 @@
 //! JSON Schema validation, as Telo configures it: one options factory and its seven
-//! named configurations. Mirrors `../../nodejs/src/schema-validation.ts` (`createAjv`,
+//! named configurations — Node's eighth, `standalone`, writes a validator cache no Rust
+//! host keeps. Mirrors `../../nodejs/src/schema-validation.ts` (`createAjv`,
 //! `schemaPatternRefusalIn`, the compile wrapper); AJV's own behaviour is the flat
 //! `ajv_*` files, the value a validation reads is `schema_opaque_value`'s view, and a
 //! schema declaring a value type's default has every default filled decoded first
@@ -23,8 +24,8 @@
 //!
 //! A validation answers three ways — valid, invalid, or an error: it could not finish. An
 //! entry point refuses a value nested past the shared limit unvalidated
-//! ([`value_depth_exceeded_error`]); the engine's own bound (`MAX_NESTING`, as AJV's code
-//! throws) is the backstop. No caller reads the error as invalid: each reports
+//! ([`value_depth_exceeded_error`]); the engine's own stop (`ajv_runtime`, where AJV's
+//! code throws) is the backstop. No caller reads the error as invalid: each reports
 //! `SCHEMA_NESTING_EXCEEDED` where its mismatch would go, worded by
 //! [`schema_nesting_exceeded_message`] for the [`ValidationUnfinished`] the error stands for.
 //!
@@ -49,6 +50,7 @@ use crate::schema_defaults::{schema_defaults, SchemaDefaultsOptions, SchemaPart}
 use crate::schema_if_judgement::SchemaIfJudgement;
 use crate::schema_opaque_value::{schema_view, value_of_view, value_of_view_keeping_holes, JsValue};
 use crate::schema_pattern::schema_pattern_refusal;
+use crate::schema_reference::ReachedShapes;
 use crate::schema_error_report::{schema_issues, SchemaIssue};
 use crate::schema_findings_judge::{judge_schema_findings, SchemaJudgment};
 use crate::schema_node_validator::{NodeValidatorOptions, SchemaNodeValidator};
@@ -591,40 +593,14 @@ pub fn validate_against_schema_with_shapes(
     shape_of: &dyn Fn(&str) -> Option<Value>,
     replaced: &dyn Fn(&[FilledDefault]) -> Vec<(Vec<ConcretePathKey>, CelValue)>,
 ) -> Result<Vec<SchemaIssue>, String> {
-    fn visit(node: &Value, shape_of: &dyn Fn(&str) -> Option<Value>, reached: &mut indexmap::IndexMap<String, Value>, unresolved: &mut bool) {
-        match node {
-            Value::Array(items) => items.iter().for_each(|item| visit(item, shape_of, reached, unresolved)),
-            Value::Object(map) => {
-                for (key, value) in map {
-                    if key == "$ref" {
-                        let Some(reference) = value.as_str() else { continue };
-                        let id = reference.split('#').next().unwrap_or_default();
-                        if telorun_sdk_core::parse_canonical_type_schema_id(id).is_none() || reached.contains_key(id) {
-                            continue;
-                        }
-                        let Some(shape) = shape_of(id) else {
-                            *unresolved = true;
-                            continue;
-                        };
-                        reached.insert(id.to_string(), shape.clone());
-                        visit(&shape, shape_of, reached, unresolved);
-                    } else if !key.starts_with("x-telo-") {
-                        visit(value, shape_of, reached, unresolved);
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    let mut reached = indexmap::IndexMap::new();
-    let mut unresolved = false;
-    visit(schema, shape_of, &mut reached, &mut unresolved);
-    if unresolved || crate::schema_in_place_cycle::recurses_in_place(schema, &|id| reached.get(id).cloned()) {
+    let reached = ReachedShapes::of(schema, shape_of);
+    let Some(shapes) = reached.ids().map(|id| Some((id, reached.shape(id)?))).collect::<Option<Vec<_>>>() else { return Ok(Vec::new()) };
+    if crate::schema_in_place_cycle::recurses_in_place(schema, &|id| reached.shape(id).cloned()) {
         return Ok(Vec::new());
     }
     check_value_depth(data)?;
     let mut host = SchemaValidation::new(SchemaValidationConfiguration::Analysis);
-    for (id, shape) in &reached {
+    for (id, shape) in &shapes {
         // A shape that does not register is its author's, reported where it is declared.
         if host.add_json(json_value_of(&expand_manifest_fragments(shape)), id, false).is_err() {
             return Ok(Vec::new());
@@ -641,14 +617,15 @@ pub fn validate_against_schema_with_shapes(
         });
         judge.decide(part, value)
     };
-    let external = |id: &str| reached.get(id).or_else(|| manifest_document(id));
+    let external = |id: &str| reached.shape(id).or_else(|| manifest_document(id));
+    let id_of: HashMap<*const Value, &str> = shapes.iter().map(|(id, shape)| (*shape as *const Value, *id)).collect();
     let filled = std::cell::RefCell::new(Vec::new());
     let options = SchemaDefaultsOptions { external: Some(&external), decide: Some(&decide), ..Default::default() };
     let mut view = schema_defaults(
         schema,
         SchemaDefaultsOptions {
             filled: Some(&|keys, part| {
-                let shape = reached.iter().find(|(_, shape)| std::ptr::eq(*shape, part.root)).map(|(id, _)| id.as_str());
+                let shape = id_of.get(&(part.root as *const Value)).copied();
                 filled.borrow_mut().push(FilledDefault { keys, part, shape });
             }),
             ..options
@@ -700,11 +677,47 @@ mod tests {
         );
     }
 
+    /// A walk entering a function again over one value ends because its changes run out, each
+    /// configuration making one kind of them.
+    #[test]
+    fn no_configuration_both_fills_and_removes() {
+        let schema = serde_json::json!({
+            "allOf": [{ "properties": { "a": { "default": 1 } } }, { "additionalProperties": false, "properties": { "a": {} } }]
+        });
+        for name in SCHEMA_VALIDATION_CONFIGURATIONS {
+            let mut validation = SchemaValidation::new(SchemaValidationConfiguration::read(name).expect("a named configuration"));
+            let compiled = validation.compile(&schema).expect("the schema compiles");
+            let answer = compiled.validate(&cel_value_of(&serde_json::json!({ "b": 2 }))).expect("the validation finishes");
+            let CelValue::Record(value) = answer.value else { panic!("a record") };
+            assert!(
+                value.get("a").is_none() || value.get("b").is_some(),
+                "'{name}' both fills defaults and removes members: an in-place walk could fill and remove one member forever, so ajv_runtime's repeat rule would not end it"
+            );
+        }
+    }
+
+    /// Nothing filled or removed since a function was entered over a value ends the walk entering
+    /// it again there — what was removed from a copy the walk made for itself included.
+    #[test]
+    fn a_function_entered_again_over_an_unchanged_value_does_not_finish() {
+        let unfilled = serde_json::json!({ "if": { "required": ["a"] }, "else": { "allOf": [{ "properties": { "a": {} } }, { "$ref": "#" }] } });
+        let mut primary = SchemaValidation::new(SchemaValidationConfiguration::Primary);
+        let compiled = primary.compile(&unfilled).expect("the schema compiles");
+        assert_eq!(compiled.validate(&cel_value_of(&serde_json::json!({}))).err().as_deref(), Some(NESTING_OVERFLOW));
+
+        let member = serde_json::json!({ "name": "Telo.Url", "query": { "additionalProperties": false } });
+        let mut removing = SchemaValidation::new(SchemaValidationConfiguration::SchemaValidate);
+        let compiled = removing.compile(&serde_json::json!({ "allOf": [{ "x-telo-type": member }, { "$ref": "#" }] })).expect("the schema compiles");
+        let url = crate::value_type_defaults::decode_plain_literal(&"acme://a?b=1".into(), &serde_json::json!({ "x-telo-type": "Telo.Url" }));
+        assert!(matches!(url, CelValue::Host(_)));
+        assert_eq!(compiled.validate(&url).err().as_deref(), Some(NESTING_OVERFLOW));
+    }
+
     /// References naming the next one down compile and validate on a small stack, however many;
     /// ones closing on themselves do not compile.
     #[test]
     fn a_long_chain_of_references_is_followed_on_the_heap() {
-        const LINKS: usize = 2_000;
+        const LINKS: usize = 10_000;
         let chain = |links: usize, last: &str, link: &dyn Fn(String) -> Value| {
             let mut defs: serde_json::Map<String, Value> = (0..links).map(|i| (format!("D{i}"), link(format!("#/$defs/D{}", i + 1)))).collect();
             defs.insert(format!("D{links}"), serde_json::from_str(last).expect("a schema"));
@@ -721,9 +734,8 @@ mod tests {
                     let number = CelValue::Double(1.0);
                     let compiled = validation.compile(&chain(LINKS, text, &bare)).expect("the schema compiles");
                     assert!(!compiled.validate(&number).expect("the validation finishes").valid);
-                    let compiled = validation.compile(&chain(300, text, &within)).expect("the schema compiles");
+                    let compiled = validation.compile(&chain(LINKS, text, &within)).expect("the schema compiles");
                     assert!(!compiled.validate(&number).expect("the validation finishes").valid);
-                    validation.compile(&chain(LINKS, text, &within)).expect("the schema compiles");
                     let missing = validation.compile(&chain(LINKS, r##"{ "$ref": "#/$defs/Gone" }"##, &within)).err();
                     assert_eq!(missing.as_deref(), Some("can't resolve reference #/$defs/Gone from id #"));
                     let closed = validation.compile(&chain(LINKS, r##"{ "$ref": "#/$defs/D0" }"##, &bare)).err();
