@@ -1,0 +1,43 @@
+kind: Telo.Application
+metadata: { name: RefusedDestinations, version: 1.0.0 }
+imports: { Reader: ./reader }
+---
+kind: Reader.Feeds
+metadata: { name: empty }
+egress: []
+---
+kind: Reader.Feeds
+metadata: { name: url }
+egress: ["https://api.acme.example"]
+---
+kind: Reader.Feeds
+metadata: { name: path }
+egress: ["api.acme.example/path"]
+---
+kind: Reader.Feeds
+metadata: { name: bareWildcard }
+egress: ["*"]
+---
+kind: Reader.Feeds
+metadata: { name: suffixWithPort }
+egress: ["*.acme.internal:80"]
+---
+kind: Reader.Feeds
+metadata: { name: portZero }
+egress: ["api.acme.example:0"]
+---
+kind: Reader.Feeds
+metadata: { name: portTooHigh }
+egress: ["api.acme.example:65536"]
+---
+kind: Reader.Feeds
+metadata: { name: rangeTooLong }
+egress: ["10.0.0.0/33"]
+---
+kind: Reader.Feeds
+metadata: { name: notAnAddress }
+egress: ["10.0.0.300"]
+---
+kind: Reader.Feeds
+metadata: { name: zone }
+egress: ["fe80::1%eth0"]

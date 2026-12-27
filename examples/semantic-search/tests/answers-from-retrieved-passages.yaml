@@ -8,7 +8,9 @@ metadata:
     topic axes by keyword and answers with the context it was given, so a search
     returns the passage on the question's topic first, and an answer carries that
     passage in its prompt and names it as a source. It also answers only the
-    example's key.
+    example's key. With an allowance of four requests, a question over the length
+    limit is a 400 that still counts, and the next request is a 429 with
+    `Retry-After` whatever it asks.
 imports:
   App: ../../../modules/app
   Server: ../../../modules/http-server
@@ -86,7 +88,9 @@ with:
   - kind: App.Instance
     metadata: { name: search }
     source: ../telo.yaml
-    variables: { openaiBaseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1" }
+    variables:
+      openaiBaseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
+      requestLimit: 4
     secrets: { openaiApiKey: test-key }
     ports: { http: 0 }
 targets: [!ref stub, !ref search]
@@ -100,6 +104,14 @@ steps:
   - name: answered
     invoke: { kind: HttpClient.Request, method: GET }
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.search.status.ports.http }}/ask", query: { q: how do i roll back a bad release } }
+  - name: tooLong
+    invoke: { kind: HttpClient.Request, method: GET, throwOnHttpError: false }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.search.status.ports.http }}/ask"
+      query: { q: !cel "range(301).map(i, 'a').join('')" }
+  - name: spent
+    invoke: { kind: HttpClient.Request, method: GET, throwOnHttpError: false }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.search.status.ports.http }}/search", query: { q: database migrations } }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
@@ -110,6 +122,9 @@ steps:
         status: !cel "steps.answered.result.status"
         promptCarriesPassage: !cel "steps.answered.result.body.answer.contains('redeploy the previous tag') && steps.answered.result.body.answer.contains('Question: how do i roll back a bad release')"
         source: !cel "steps.answered.result.body.sources[0].id"
+        tooLong: !cel "steps.tooLong.result.status"
+        spent: !cel "steps.spent.result.status"
+        retryAfter: !cel "int(steps.spent.result.headers['retry-after']) > 0"
       expected:
         rollbackFirst: releases
         rollbackScore: 1.0
@@ -117,3 +132,6 @@ steps:
         status: 200
         promptCarriesPassage: true
         source: releases
+        tooLong: 400
+        spent: 429
+        retryAfter: true

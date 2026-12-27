@@ -1,0 +1,137 @@
+# A host with `egress` connects its browser to nothing the list does not admit, however a
+# page is led there: by a redirect, a name, an image, a script or a WebSocket. A second
+# site on this machine counts what reached it, none first and all once its range is listed.
+kind: Telo.Application
+metadata: { name: PlaywrightLocalKeepsToItsEgress, version: 1.0.0, description: Pages reach only the destinations their host may connect to. }
+imports: { Pw: ../../, App: ../../../app, HttpClient: ../../../http-client, Assert: ../../../assert }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: visit }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [egress, page, port]
+    properties:
+      egress: { type: array, items: { type: string } }
+      page: { type: string, description: The admitted site. }
+      port: { type: integer, description: "The other site's, on the same address." }
+with:
+  - { kind: Pw.Host, metadata: { name: browser }, engine: chromium, executable: chrome, egress: !cel "inputs.egress" }
+  - { kind: Pw.Session, metadata: { name: shop }, host: !ref browser }
+  - { kind: Pw.Navigate, metadata: { name: navigate }, host: !ref browser }
+  - { kind: Pw.Evaluate, metadata: { name: evaluate }, host: !ref browser }
+steps:
+  - name: page
+    invoke: !ref navigate
+    inputs: { session: !cel "resources.shop.status.session", url: !cel "inputs.page" }
+  # `/knock` is no image and speaks no WebSocket, so these end alike either way; the count tells.
+  - name: image
+    invoke: !ref evaluate
+    inputs:
+      session: !cel "resources.shop.status.session"
+      function: !interpolate "() => new Promise((done) => { const image = new Image(); image.onload = image.onerror = () => done('ended'); image.src = 'http://127.0.0.1:${{ inputs.port }}/knock?image'; })"
+  - name: socket
+    invoke: !ref evaluate
+    inputs:
+      session: !cel "resources.shop.status.session"
+      function: !interpolate "() => new Promise((done) => { const socket = new WebSocket('ws://127.0.0.1:${{ inputs.port }}/knock'); socket.onopen = socket.onerror = () => done('ended'); })"
+  - name: fetched
+    invoke: !ref evaluate
+    inputs:
+      session: !cel "resources.shop.status.session"
+      function: !interpolate "() => fetch('http://127.0.0.1:${{ inputs.port }}/knock', { mode: 'no-cors' }).then(() => 'sent', () => 'refused')"
+  - { name: redirect, value: [] }
+  - name: redirecting
+    try:
+      - name: redirected
+        invoke: !ref navigate
+        inputs: { session: !cel "resources.shop.status.session", url: !interpolate "${{ inputs.page }}/away?to=http://127.0.0.1:${{ inputs.port }}/next" }
+      - { name: redirect, value: !cel "[steps.redirected.result.title]" }
+    catch:
+      - { name: redirect, value: !cel "[error.code, error.data.url, error.data.host]" }
+  - { name: name, value: [] }
+  - name: naming
+    try:
+      - name: named
+        invoke: !ref navigate
+        inputs: { session: !cel "resources.shop.status.session", url: !interpolate "http://intranet.localhost:${{ inputs.port }}/next" }
+      - { name: name, value: !cel "[steps.named.result.title]" }
+    catch:
+      - { name: name, value: !cel "[error.code, error.data.url, error.data.host]" }
+  - name: knocks
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ inputs.port }}/hits/knock" }
+outputs:
+  page: !cel "steps.page.result.title"
+  fetched: !cel "steps.fetched.result.value"
+  redirect: !cel "steps.redirect.result"
+  name: !cel "steps.name.result"
+  knocks: !cel "steps.knocks.result.body.times"
+---
+# An origin is judged before the address; an allowed one is judged by its address still.
+kind: Telo.Sequence
+metadata: { name: judge }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [allowed, other], properties: { allowed: { type: string }, other: { type: string } } }
+with:
+  - { kind: Pw.Host, metadata: { name: browser }, engine: chromium, executable: chrome, allowedOrigins: [!cel "inputs.allowed"], egress: [public] }
+  - { kind: Pw.Session, metadata: { name: shop }, host: !ref browser }
+  - { kind: Pw.Navigate, metadata: { name: navigate }, host: !ref browser }
+steps:
+  - { name: other, value: loaded }
+  - name: toOther
+    try:
+      - { name: otherCall, invoke: !ref navigate, inputs: { session: !cel "resources.shop.status.session", url: !cel "inputs.other" } }
+    catch:
+      - { name: other, value: !cel "error.code" }
+  - { name: allowed, value: loaded }
+  - name: toAllowed
+    try:
+      - { name: allowedCall, invoke: !ref navigate, inputs: { session: !cel "resources.shop.status.session", url: !cel "inputs.allowed" } }
+    catch:
+      - { name: allowed, value: !cel "error.code" }
+outputs: { other: !cel "steps.other.result", allowed: !cel "steps.allowed.result" }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - { kind: App.Instance, metadata: { name: site }, source: ../__fixtures__/site/telo.yaml, ports: { http: 0 } }
+  - { kind: App.Instance, metadata: { name: internal }, source: ../__fixtures__/site/telo.yaml, ports: { http: 0 } }
+targets: [!ref site, !ref internal]
+steps:
+  - name: refused
+    invoke: !ref visit
+    inputs:
+      egress: [public, !interpolate "127.0.0.1:${{ resources.site.status.ports.http }}"]
+      page: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}"
+      port: !cel "resources.internal.status.ports.http"
+  - name: admitted
+    invoke: !ref visit
+    inputs:
+      egress: [127.0.0.0/8, "::1"]
+      page: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}"
+      port: !cel "resources.internal.status.ports.http"
+  - name: judged
+    invoke: !ref judge
+    inputs:
+      allowed: !interpolate "http://127.0.0.1:${{ resources.site.status.ports.http }}"
+      other: !interpolate "http://localhost:${{ resources.site.status.ports.http }}"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        refused: !cel "steps.refused.result"
+        admitted: !cel "steps.admitted.result"
+        judged: !cel "steps.judged.result"
+      expected:
+        refused:
+          page: Shop
+          fetched: refused
+          redirect: [ERR_PLAYWRIGHT_EGRESS_DENIED, !interpolate "http://127.0.0.1:${{ resources.internal.status.ports.http }}/next", 127.0.0.1]
+          name: [ERR_PLAYWRIGHT_EGRESS_DENIED, !interpolate "http://intranet.localhost:${{ resources.internal.status.ports.http }}/next", intranet.localhost]
+          knocks: 0
+        admitted: { page: Shop, fetched: sent, redirect: [Next], name: [Next], knocks: 3 }
+        judged: { other: ERR_PLAYWRIGHT_ORIGIN_REFUSED, allowed: ERR_PLAYWRIGHT_EGRESS_DENIED }

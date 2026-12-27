@@ -4,13 +4,13 @@ import * as http from "node:http";
 import type { AddressInfo } from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
+import { DestinationList, guardedFetch } from "@telorun/egress-policy";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   blobDigest,
   dockerCredentials,
-  EgressDeniedError,
-  egressGuard,
+  fetchRequest,
   OciClient,
   OciDigestMismatchError,
   OciUnreachableError,
@@ -330,12 +330,34 @@ describe("OciClient schemes", () => {
     ]);
   });
 
-  it("refuses a loopback registry under TELO_EGRESS=public-only before asking it", async () => {
-    let asked = false;
-    const egress = egressGuard(() => ({ TELO_EGRESS: "public-only" }));
-    const oci = asking("localhost:5000", async () => ((asked = true), new Response("{}")), { egress });
-    await expect(oci.pullManifest("1")).rejects.toBeInstanceOf(EgressDeniedError);
-    expect(asked).toBe(false);
+  it("refuses a loopback registry under the process's TELO_EGRESS=public-only before asking it", async () => {
+    answer = () => ({ status: 200, body: "{}" });
+    process.env.TELO_EGRESS = "public-only";
+    try {
+      await expect(asking(host, undefined).pullManifest("1")).rejects.toMatchObject({ name: "EgressDeniedError" });
+      expect(seen).toEqual([]);
+    } finally {
+      delete process.env.TELO_EGRESS;
+    }
+  });
+
+  it("refuses a blob redirected to an address its egress policy does not admit, connecting to none of it", async () => {
+    let connections = 0;
+    const storage = http.createServer((_req, res) => res.end(BLOB)).on("connection", () => connections++);
+    await new Promise<void>((resolve) => storage.listen(0, "127.0.0.1", resolve));
+    try {
+      const { port } = storage.address() as AddressInfo;
+      answer = () => ({ status: 307, headers: { location: `http://127.0.0.1:${port}/blob` } });
+      const request = fetchRequest(guardedFetch(DestinationList.of([host])));
+      await expect(asking(host, request).pullBlob(blobDigest(BLOB))).rejects.toMatchObject({
+        name: "EgressDeniedError",
+        address: "127.0.0.1",
+      });
+      expect(seen).toHaveLength(1);
+      expect(connections).toBe(0);
+    } finally {
+      storage.close();
+    }
   });
 
   it("follows a redirect to HTTPS or to a loopback host and refuses one to plain HTTP elsewhere", async () => {

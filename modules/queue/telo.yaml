@@ -13,7 +13,7 @@ metadata:
     delayed delivery and dead-lettering, so work survives crashes and restarts.
     Delivery is at-least-once; messages can be deduplicated, looked up,
     cancelled and requeued by id, and handled in order per group.
-requires: { telo: ">=0.150.0" }
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.147.0" }
     reason: A worker's polls, waits and timeouts run on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
@@ -180,10 +180,12 @@ throws:
         required: [id]
         properties: { id: { type: string, description: The id that is taken. } }
     ERR_QUEUE_GROUP_INVALID:
+      retryable: false
       description: >-
         The queue groups its messages, and the message's group member is absent
         or not a string. Terminal: nothing was stored.
     ERR_QUEUE_STORE_ABI_UNSUPPORTED:
+      retryable: false
       description: >-
         The queue's storage implements another generation of the store contract
         than this module reads. Terminal: the backend needs a version matching
@@ -202,6 +204,7 @@ throws:
             items: { type: string }
             description: The generations this module reads.
     ERR_QUEUE_STORE_INCONSISTENT:
+      retryable: false
       description: >-
         The queue's storage answered in a way its contract rules out. Terminal:
         re-issuing the call cannot help; the storage needs attention.
@@ -286,6 +289,7 @@ throws:
             description: The position of the refused message in `messages`.
           id: { type: string, description: The id that is taken. }
     ERR_QUEUE_GROUP_INVALID:
+      retryable: false
       description: >-
         The queue groups its messages, and a message's group member is absent
         or not a string. Terminal: nothing of the batch was stored.
@@ -297,6 +301,7 @@ throws:
             type: integer
             description: The position of the refused message in `messages`.
     ERR_QUEUE_STORE_ABI_UNSUPPORTED:
+      retryable: false
       description: >-
         The queue's storage implements another generation of the store contract
         than this module reads. Terminal: the backend needs a version matching
@@ -315,6 +320,7 @@ throws:
             items: { type: string }
             description: The generations this module reads.
     ERR_QUEUE_STORE_INCONSISTENT:
+      retryable: false
       description: >-
         The queue's storage answered in a way its contract rules out. Terminal:
         re-issuing the call cannot help; the storage needs attention.
@@ -517,9 +523,10 @@ schema:
       description: >-
         How a failed attempt is re-attempted: `attempts` re-attempts after the
         first, each made visible again after the backoff, or after the duration
-        `retryAfter` yields. A code in `nonRetryable`, a contract violation, an
-        exhausted budget or a failure after a send that may have gone out, with
-        no guard completed around it, dead-letters the message under that failure.
+        `retryAfter` yields. A code in `nonRetryable` or one its kind says a repeat
+        cannot change, a contract violation, an exhausted budget or a failure after
+        a send that may have gone out, with no guard completed around it,
+        dead-letters the message under that failure.
         `telo check` refuses an unguarded send inside a sequence here;
         `attempts: 0` turns retrying off.
       $ref: telo://manifest#/$defs/RetryPolicy
@@ -536,9 +543,9 @@ schema:
       title: On dead
       description: >-
         What runs before a message is marked dead, at least once: a message is
-        marked dead once this returned. A failed run is repeated, unless something
-        it sent may have gone out with no guard completed around it: the message
-        is then marked dead. `message` is null when the stored body no longer has the queue's `messageType`.
+        marked dead once this returned. A failed run is repeated, unless a repeat
+        would fail the same way or something it sent may have gone out with no guard
+        completed around it: the message is then marked dead. `message` is null when the stored body no longer has the queue's `messageType`.
       type: object
       additionalProperties: false
       required: [invoke]
@@ -616,6 +623,7 @@ controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/
 throws:
   codes:
     ERR_QUEUE_STORE_ABI_UNSUPPORTED:
+      retryable: false
       description: >-
         The queue's storage implements another generation of the store contract
         than this module reads. Terminal: the backend needs a version matching
@@ -652,6 +660,7 @@ controllers: [pkg:telo/local/js?path=./nodejs/queue.mjs&local_path=./nodejs/src/
 throws:
   codes:
     ERR_QUEUE_STORE_ABI_UNSUPPORTED:
+      retryable: false
       description: >-
         The queue's storage implements another generation of the store contract
         than this module reads. Terminal: the backend needs a version matching
@@ -710,6 +719,7 @@ throws:
   codes:
     ERR_QUEUE_UNAVAILABLE: { description: The queue's storage could not be reached or failed. }
     ERR_QUEUE_STORE_ABI_UNSUPPORTED:
+      retryable: false
       description: >-
         The queue's storage implements another generation of the store contract
         than this module reads. Terminal: the backend needs a version matching
@@ -728,6 +738,7 @@ throws:
             items: { type: string }
             description: The generations this module reads.
     ERR_QUEUE_STORE_INCONSISTENT:
+      retryable: false
       description: >-
         The queue's storage answered in a way its contract rules out. Terminal:
         re-issuing the call cannot help; the storage needs attention.
@@ -796,6 +807,7 @@ throws:
   codes:
     ERR_QUEUE_UNAVAILABLE: { description: The queue's storage could not be reached or failed. }
     ERR_QUEUE_STORE_ABI_UNSUPPORTED:
+      retryable: false
       description: >-
         The queue's storage implements another generation of the store contract
         than this module reads. Terminal: the backend needs a version matching
@@ -814,6 +826,7 @@ throws:
             items: { type: string }
             description: The generations this module reads.
     ERR_QUEUE_STORE_INCONSISTENT:
+      retryable: false
       description: >-
         The queue's storage answered in a way its contract rules out. Terminal:
         re-issuing the call cannot help; the storage needs attention.
@@ -888,6 +901,7 @@ throws:
   codes:
     ERR_QUEUE_UNAVAILABLE: { description: The queue's storage could not be reached or failed. }
     ERR_QUEUE_STORE_ABI_UNSUPPORTED:
+      retryable: false
       description: >-
         The queue's storage implements another generation of the store contract
         than this module reads. Terminal: the backend needs a version matching
@@ -906,6 +920,7 @@ throws:
             items: { type: string }
             description: The generations this module reads.
     ERR_QUEUE_STORE_INCONSISTENT:
+      retryable: false
       description: >-
         The queue's storage answered in a way its contract rules out. Terminal:
         re-issuing the call cannot help; the storage needs attention.
@@ -988,6 +1003,7 @@ throws:
   codes:
     ERR_QUEUE_UNAVAILABLE: { description: The queue's storage could not be reached or failed. }
     ERR_QUEUE_STORE_ABI_UNSUPPORTED:
+      retryable: false
       description: >-
         The queue's storage implements another generation of the store contract
         than this module reads. Terminal: the backend needs a version matching
@@ -1006,6 +1022,7 @@ throws:
             items: { type: string }
             description: The generations this module reads.
     ERR_QUEUE_STORE_INCONSISTENT:
+      retryable: false
       description: >-
         The queue's storage answered in a way its contract rules out. Terminal:
         re-issuing the call cannot help; the storage needs attention.
@@ -1065,6 +1082,7 @@ throws:
   codes:
     ERR_QUEUE_UNAVAILABLE: { description: The queue's storage could not be reached or failed. }
     ERR_QUEUE_STORE_ABI_UNSUPPORTED:
+      retryable: false
       description: >-
         The queue's storage implements another generation of the store contract
         than this module reads. Terminal: the backend needs a version matching
@@ -1083,6 +1101,7 @@ throws:
             items: { type: string }
             description: The generations this module reads.
     ERR_QUEUE_STORE_INCONSISTENT:
+      retryable: false
       description: >-
         The queue's storage answered in a way its contract rules out. Terminal:
         re-issuing the call cannot help; the storage needs attention.

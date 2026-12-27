@@ -18,7 +18,9 @@ url: /
 
 Every request is sent through the client, so its address, credential (re-asked
 once on a `401`), headers, TLS, proxy, timeout, redirect limit and retry policy
-apply; `url` is an absolute URL or a path joined to the client's `baseUrl`.
+apply; `url` is a path joined to the client's `baseUrl` or an absolute URL, which gets
+the credential and headers only on that `baseUrl`'s origin or one of the client's
+`credentialOrigins`.
 
 - Posting alerts answers each alert's id as its fingerprint. An alert is its labels, so posting it
   again updates it: the client's `retry` covers every failure of a post.

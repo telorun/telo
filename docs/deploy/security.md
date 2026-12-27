@@ -104,11 +104,51 @@ so the fetch path can be restricted:
 TELO_EGRESS=public-only telo install ./manifest.yaml
 ```
 
-With `public-only`, any fetch to a host that is — or resolves to — a private,
-loopback, or link-local address is refused. This is an SSRF guard on **module
-resolution**, not a general network policy: it does not constrain what a running
-controller does with a socket. For that, use your own network policy
-(Kubernetes `NetworkPolicy`, a firewall, an egress proxy).
+With `public-only`, Telo judges the address each module fetch connects to, and
+refuses it when it is private, loopback or link-local. Every redirect hop is
+judged the same way, and a name that resolves to such an address is refused
+like the address itself.
+
+- It covers **module resolution** only: manifests, layers, registry calls and the files a module's `sources:` name.
+- It ignores `HTTP_PROXY` and `HTTPS_PROXY`. With the guard on, connections are
+  direct, so a proxy cannot be used to reach what the guard refuses.
+- It does **not bind controllers**. A running controller opens sockets as it
+  likes. What an app connects to is set on its clients, below.
+
+Two things cannot be known from the address alone. A network-specific NAT64
+prefix looks like a public address, and so does the host's own public address.
+Telo cannot tell either from the rest of the internet, so a network-level
+policy (Kubernetes `NetworkPolicy`, a firewall) is still the outer boundary.
+
+## What a running app connects to
+
+A URL from a user, a model or a scraped page can name anything the app can
+reach: a cloud metadata endpoint, `localhost`, a database on a private network.
+A client that fetches such URLs lists the destinations it may connect to:
+
+```yaml
+kind: Http.Client
+metadata: { name: reader }
+egress: [public]
+```
+
+`egress: [public]` goes on the `Http.Client` that takes URLs from users, models
+or scraped pages, and on the `Pw.Host` of a browser that opens them. The check
+runs when the connection opens, on the address actually dialled, and again on
+every redirect. A name that resolves to a private address is refused, however
+harmless it looks.
+
+- With a proxy, the proxy enforces. Telo cannot see where the proxy sends the
+  request, so configure the proxy to refuse private addresses.
+- A client with no `egress` connects anywhere. Set it on each client that
+  handles untrusted URLs; there is no application-wide switch.
+- Still block private ranges at the network. `egress` is a second line, and it
+  guards only the clients that list it.
+- A credential goes only to its client's own origins (`baseUrl` and
+  `credentialOrigins`). A redirect to another origin is sent without it.
+
+[Handling untrusted input](/learn/untrusted-input) shows the whole picture for
+an app that takes text or URLs from strangers.
 
 ## Secrets
 
@@ -184,8 +224,11 @@ that exist today.
 3. **Gate CI on `telo check`** run with the same CLI version as the image ([Upgrades & version skew](/deploy/upgrades#the-habit-upgrade-and-check-inside-the-target-image)); it resolves imports and verifies pins.
 4. **Prove nothing is fetched at run time**: run the built image with `docker run --network none` and the real environment. A pre-warmed cache boots; a missing controller or manifest fails the step.
 5. **Refuse private-network module fetches** in the build with `TELO_EGRESS=public-only` ([Egress control](#egress-control)).
-6. **Run unprivileged on a read-only filesystem** with dropped capabilities ([Running unprivileged](/deploy/production#running-unprivileged)).
-7. **Scan the final image** with your scanner; Telo does not scan module dependencies.
+6. **Set `egress: [public]`** on every `Http.Client` and `Pw.Host` that takes URLs from users, models or scraped pages ([What a running app connects to](#what-a-running-app-connects-to)), and block private ranges at the network too.
+7. **Protect open paid endpoints.** A public route that reaches a paid model needs `authentication:` or a `RateLimit.Guard`, and limits on tokens ([Handling untrusted input](/learn/untrusted-input)).
+8. **Never give a secret a default.** A secret with no `default:` fails the load when it is missing, instead of running with a value anyone can read.
+9. **Run unprivileged on a read-only filesystem** with dropped capabilities ([Running unprivileged](/deploy/production#running-unprivileged)).
+10. **Scan the final image** with your scanner; Telo does not scan module dependencies.
 
 ## Licence for self-hosting
 
@@ -194,6 +237,7 @@ Self-hosting Telo to run your own products is permitted; offering Telo itself as
 ## See also
 
 - [Running in production](/deploy/production) — lifecycle, signals, unprivileged runs, state.
+- [Handling untrusted input](/learn/untrusted-input) — signed webhooks, paid routes, outbound addresses, prompt injection.
 - [Environment variables](/reference/environment-variables) — every variable the runtime reads.
 - [Docker image](/deploy/docker) — cache warming and image variants.
 - [Module system](/reference/kernel/modules) — refs, transports, and how

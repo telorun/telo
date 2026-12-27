@@ -28,11 +28,11 @@ Nothing else is needed. The orders, the reports and the latest CSV file live in 
 
 ## How it works
 
-One sequence, `buildReport`, is the job. `Schedule.Cron` calls it with the trigger `schedule`, a boot target calls it with `boot` and the `POST /api/reports` route calls it with `manual`. The job queries the orders, rolls them up with `Collection.GroupBy`, writes a CSV file with `Fs.FileWrite` and inserts a row into `reports` holding the time, the trigger and the CSV text.
+One sequence, `buildReport`, is the job. `Schedule.Cron` calls it with the trigger `schedule`, a boot target calls it with `boot` and the `POST /api/reports` route calls it with `manual`. The job queries the orders, rolls them up with `Collection.GroupBy`, writes the rows as CSV with `Csv.format` (quoting and spreadsheet-formula defusing included) into a file with `Fs.FileWrite` and inserts a row into `reports` holding the time, the trigger and the CSV text.
 
 The rollup is written in the manifest: `key:` names the group and `aggregate:` reduces each group's rows with CEL, so the shape of the report is readable where it is built rather than in a `GROUP BY` or a script. The same rollup works over rows from an HTTP API or a CSV file.
 
-The page reads one route, `GET /api/reports`. It counts and lists the rows of `reports` and parses the latest one's CSV back into rows, so what you see is what was stored. It reads the database, not the process, so a report built by the schedule shows up on the next refresh.
+The page reads one route, `GET /api/reports`. It counts and lists the rows of `reports` and reads the latest one's CSV back into rows with `Csv.parse`, so what you see is what was stored. It reads the database, not the process, so a report built by the schedule shows up on the next refresh.
 
 ## Change it
 

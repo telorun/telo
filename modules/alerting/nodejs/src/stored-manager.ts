@@ -1,4 +1,4 @@
-import type { InvokeContext } from "@telorun/sdk";
+import { failsAgain, type InvokeContext } from "@telorun/sdk";
 import { alertIdOf, fingerprintOf, groupIdOf, newSilenceId, notificationIdOf } from "./alert-identity.js";
 import { timestampOf } from "./instants.js";
 import { labelsMatch, matcherMatches, silenceMatchersProblem } from "./label-matcher.js";
@@ -544,7 +544,7 @@ export class StoredManager implements AlertingManager, NotificationLog {
       const code = typeof e.code === "string" ? e.code : "ERR_EXECUTION_FAILED";
       return {
         entry,
-        outcome: { ok: false, terminal: code === INTEGRATION_NOT_FOUND, error: { code, message: typeof e.message === "string" ? e.message : String(error) } },
+        outcome: { ok: false, terminal: code === INTEGRATION_NOT_FOUND || failsAgain(error), error: { code, message: typeof e.message === "string" ? e.message : String(error) } },
       };
     }
   }

@@ -25,7 +25,7 @@ use crate::bundle::staged_directory::{replace_directory, set_mode, write_link, D
 use crate::bundle::staged_entry::{check_staged_entry, StagedEntryState};
 use crate::bundle::tar::{read_archive_entries, ArchiveEntry};
 use crate::cache_entries::temporary_name;
-use telorun_oci_client::{assert_public_egress, localhost_agent, resolve_location};
+use telorun_oci_client::{resolve_location, EgressAgent, EgressRefusal};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(5 * 60);
@@ -84,7 +84,7 @@ fn fetch_archive(url: &str, mirror: Option<&SourceMirror>) -> Result<Vec<u8>, St
         Some(mirror) => format!("{url} through the source mirror {}", mirror.base),
         None => url.to_string(),
     };
-    let agent = localhost_agent(
+    let agent = EgressAgent::new(
         Agent::config_builder()
             .http_status_as_error(false)
             .max_redirects(0)
@@ -94,14 +94,15 @@ fn fetch_archive(url: &str, mirror: Option<&SourceMirror>) -> Result<Vec<u8>, St
     );
     let mut current = mirror.map_or_else(|| url.to_string(), |mirror| mirror.request_for(url));
     for hop in 0..=MAX_REDIRECTS {
-        assert_public_egress(&current).map_err(|err| {
-            let request = if mirror.is_some() { &asked } else { &current };
-            StagingError::Fetch(format!("the archive request {request} was refused: {err}"))
+        let mut response = agent.get(&current).call().map_err(|err| {
+            StagingError::Fetch(match EgressRefusal::of(&err) {
+                Some(refusal) => {
+                    let request = if mirror.is_some() { &asked } else { &current };
+                    format!("the archive request {request} was refused: {refusal}")
+                }
+                None => format!("could not fetch the archive {asked}: {err}"),
+            })
         })?;
-        let mut response = agent
-            .get(&current)
-            .call()
-            .map_err(|err| StagingError::Fetch(format!("could not fetch the archive {asked}: {err}")))?;
         let status = response.status();
         let location = status
             .is_redirection()

@@ -1,0 +1,40 @@
+kind: Telo.Application
+metadata: { name: AcceptedEgress, version: 1.0.0 }
+imports: { Http: ../../../ }
+---
+# No list admits every destination.
+kind: Http.Client
+metadata: { name: open }
+baseUrl: http://127.0.0.1:8080
+---
+kind: Http.Client
+metadata: { name: publicHost }
+baseUrl: https://api.acme.example
+egress: [public]
+---
+# What a name resolves to is known only at the connection.
+kind: Http.Client
+metadata: { name: internalName }
+baseUrl: https://db.acme.internal
+egress: [public]
+---
+kind: Http.Client
+metadata: { name: named }
+baseUrl: http://localhost:8080
+egress: [public, "LOCALHOST:8080"]
+---
+kind: Http.Client
+metadata: { name: defaultPort }
+baseUrl: https://app.localhost./x
+egress: ["app.localhost:443"]
+---
+kind: Http.Client
+metadata: { name: beneath }
+baseUrl: http://app.localhost
+egress: ["*.localhost"]
+---
+# Any address or range entry leaves the verdict to the connection.
+kind: Http.Client
+metadata: { name: ranged }
+baseUrl: http://127.0.0.1:8080
+egress: [public, 10.0.0.0/8]

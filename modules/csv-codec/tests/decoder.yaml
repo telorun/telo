@@ -1,0 +1,83 @@
+kind: Telo.Application
+metadata:
+  name: CsvDecoderTest
+  version: 1.0.0
+  description: |
+    What `Csv.Decoder` reads: records keyed by the first record or by declared
+    columns, a quoted cell holding a delimiter, a quote and a line break, the byte
+    order mark, and a full round trip through `Csv.Encoder`.
+imports: { Csv: ../, Stream: ../../stream, Assert: ../../assert }
+targets:
+  - !ref headerNamesColumns
+  - !ref declaredColumns
+  - !ref roundTrip
+---
+kind: Telo.Sequence
+metadata: { name: headerNamesColumns }
+steps:
+  - name: source
+    inputs:
+      items:
+        - "\uFEFFname;note\r\n\r\nAnn;\"a;"
+        - "\"\"b\"\"\nc\"\r\nBob;'=x\n"
+    invoke: { kind: Stream.Of }
+  - name: decode
+    inputs: { input: !cel "steps.source.result.output" }
+    invoke: { kind: Csv.Decoder, delimiter: ";" }
+  - name: collect
+    inputs: { input: !cel "steps.decode.result.records" }
+    invoke: { kind: Stream.Collect }
+  - name: assertRecords
+    inputs:
+      actual: !cel "steps.collect.result.items"
+      expected:
+        - { name: Ann, note: "a;\"b\"\nc" }
+        - { name: Bob, note: "'=x" }
+    invoke: { kind: Assert.Equals }
+---
+kind: Telo.Sequence
+metadata: { name: declaredColumns }
+steps:
+  - name: source
+    inputs: { items: ["id,total\r\n1,-5\r\n"] }
+    invoke: { kind: Stream.Of }
+  - name: decode
+    inputs: { input: !cel "steps.source.result.output" }
+    invoke: { kind: Csv.Decoder, columns: [a, b] }
+  - name: collect
+    inputs: { input: !cel "steps.decode.result.records" }
+    invoke: { kind: Stream.Collect }
+  - name: assertFirstIsData
+    inputs:
+      actual: !cel "steps.collect.result.items"
+      expected:
+        - { a: id, b: total }
+        - { a: "1", b: "-5" }
+    invoke: { kind: Assert.Equals }
+---
+kind: Telo.Sequence
+metadata: { name: roundTrip }
+steps:
+  - name: source
+    inputs:
+      items:
+        - { name: "a,b \"c\"\r\nd", note: "x" }
+        - { name: "=SUM(1)", note: "" }
+    invoke: { kind: Stream.Of }
+  - name: encode
+    inputs: { input: !cel "steps.source.result.output" }
+    invoke: { kind: Csv.Encoder, columns: [name, note] }
+  - name: decode
+    inputs: { input: !cel "steps.encode.result.output" }
+    invoke: { kind: Csv.Decoder }
+  - name: collect
+    inputs: { input: !cel "steps.decode.result.records" }
+    invoke: { kind: Stream.Collect }
+  - name: assertSurvives
+    inputs:
+      actual: !cel "steps.collect.result.items"
+      expected:
+        - { name: "a,b \"c\"\r\nd", note: x }
+        # Reading never strips the apostrophe: it may be data.
+        - { name: "'=SUM(1)", note: "" }
+    invoke: { kind: Assert.Equals }

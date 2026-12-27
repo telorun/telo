@@ -1,5 +1,6 @@
 import { DEFAULT_MANIFEST_FILENAME, type ManifestSource } from "../types.js";
 import {
+  globalFetch,
   ManifestNotFoundError,
   manifestFetchFailureOf,
   splitIntegrity,
@@ -17,6 +18,9 @@ export function httpManifestUrl(ref: string): string | undefined {
 }
 
 export class HttpSource implements ManifestSource {
+  /** `fetchImpl` sends every request; the global `fetch` when absent. */
+  constructor(private readonly fetchImpl: typeof fetch = globalFetch) {}
+
   supports(url: string): boolean {
     return url.startsWith("http://") || url.startsWith("https://");
   }
@@ -25,7 +29,7 @@ export class HttpSource implements ManifestSource {
     const { integrity } = splitIntegrity(url);
     const fetchUrl = httpManifestUrl(url) ?? url;
     try {
-      const { text } = await verifiedFetch(fetchUrl, integrity, fetchUrl);
+      const { text } = await verifiedFetch(fetchUrl, integrity, fetchUrl, this.fetchImpl);
       return { text, source: fetchUrl };
     } catch (error) {
       throw httpReadFailure(error, fetchUrl);
@@ -41,7 +45,7 @@ export class HttpSource implements ManifestSource {
    *  a ranged read of a compressed response is not decodable. */
   async entryAt(base: string, relative: string): Promise<"file" | undefined> {
     const url = this.locate(base, relative);
-    const response = await fetch(url, { method: "HEAD" });
+    const response = await this.fetchImpl(url, { method: "HEAD" });
     if (response.status === 404) return undefined;
     if (response.ok) return "file";
     // A server that refuses HEAD is asked for the file's first byte instead.
@@ -54,7 +58,7 @@ export class HttpSource implements ManifestSource {
   async readHead(base: string, relative: string, length: number): Promise<Uint8Array | undefined> {
     const url = this.locate(base, relative);
     // `identity`: a partial compressed body cannot be decoded, and the head is read as stored.
-    const response = await fetch(url, {
+    const response = await this.fetchImpl(url, {
       headers: { Range: `bytes=0-${Math.max(length, 1) - 1}`, "Accept-Encoding": "identity" },
     });
     if (response.status === 404) {

@@ -8,23 +8,26 @@ metadata:
     no server, route, database or tool loop to write — only the model, what the
     assistant is told, and the one tool it may use.
 
-    Set your OpenAI key in a sibling `.env.local`:
+    Set your OpenAI key, and a token of your own that callers must send (at
+    least 16 characters: `openssl rand -hex 32`), in a sibling `.env.local`:
         OPENAI_API_KEY=sk-...
+        ASSISTANT_TOKEN=...
 
-    Run, then:
-        curl -s -XPOST localhost:8854/conversations/c1/messages -H 'content-type: application/json' \
-          -d '{"message":"Where is my order A-1001?"}'
-        curl -s localhost:8854/conversations/c1/messages
+    Run, then, with the same token in your shell:
+        curl -s -XPOST localhost:8854/conversations/c1/messages -H "authorization: Bearer $ASSISTANT_TOKEN" \
+          -H 'content-type: application/json' -d '{"message":"Where is my order A-1001?"}'
+        curl -s localhost:8854/conversations/c1/messages -H "authorization: Bearer $ASSISTANT_TOKEN"
 requires:
   # A host-path variable declaring `entry:` needs 0.121.0.
   telo: ">=0.121.0"
 imports:
   AgentApp: ..
-  # Published, like the modules the blueprint itself imports: importing the
-  # local copies of these beside the blueprint's published `ai` is refused with
-  # DUPLICATE_IMPORT_ALIAS.
   OpenAI: ../../../modules/openai
   Http: ../../../modules/http-client
+  HttpServer: ../../../modules/http-server
+  AuthBearer: ../../../modules/auth-bearer
+  RateLimit: ../../../modules/rate-limit
+  CacheMemory: ../../../modules/cache-memory
 targets:
   - !ref assistant
 ports: { http: { env: PORT, protocol: http, default: 8854 } }
@@ -34,12 +37,22 @@ variables:
     type: string
     x-telo-type: { name: Telo.HostPath, entry: file }
     default: .telo/shop-conversations.sqlite
-secrets: { openaiApiKey: { env: OPENAI_API_KEY, type: string } }
+secrets:
+  openaiApiKey: { env: OPENAI_API_KEY, type: string }
+  assistantToken: { env: ASSISTANT_TOKEN, type: string, minLength: 16, description: The bearer token a caller must send. }
 ---
 kind: AgentApp.App
 metadata: { name: assistant }
 port: !cel "ports.http"
 title: Shop assistant
+authentication:
+  verifiers:
+    - verifier:
+        kind: AuthBearer.DeclaredTokens
+        tokens: [{ token: !cel "secrets.assistantToken", subject: shop }]
+      from: { kind: HttpServer.FromAuthorization, schemes: [Bearer] }
+# Counted in this process: replicas sharing one limit need a store they share.
+rateLimit: { kind: RateLimit.Guard, store: { kind: CacheMemory.Store }, limit: 20, window: 1m }
 history: !cel "variables.history"
 model:
   kind: OpenAI.ChatModel

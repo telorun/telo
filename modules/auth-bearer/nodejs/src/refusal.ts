@@ -1,6 +1,7 @@
 /** Why an access token was refused; the closed list `docs/refusals.md` documents. */
 export type RefusalReason =
   | "malformed"
+  | "unknown"
   | "algorithm"
   | "unknownKey"
   | "signature"
@@ -31,6 +32,7 @@ export interface DpopChallenge {
 // Fixed texts: a challenge says which check failed, never what the token held.
 const DESCRIPTIONS: Record<RefusalReason, string> = {
   malformed: "The access token is malformed",
+  unknown: "The access token is not one that is accepted",
   algorithm: "The access token is signed with an algorithm that is not accepted",
   unknownKey: "The access token is signed with a key that is not trusted",
   signature: "The access token signature is invalid",

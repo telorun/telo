@@ -1,0 +1,16 @@
+kind: Telo.Application
+metadata: { name: CsvLongCell, version: 1.0.0 }
+imports: { Csv: ../../, Assert: ../../../assert }
+targets: [!ref write]
+---
+kind: Telo.Sequence
+metadata: { name: write }
+steps:
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        cel.bind(a, '1111111111', cel.bind(b, a + a + a + a + a + a + a + a + a + a, cel.bind(c, b + b + b + b + b + b + b + b + b + b,
+        cel.bind(d, c + c + c + c + c + c + c + c + c + c, cel.bind(e, d + d + d + d + d + d + d + d + d + d, cel.bind(digits, e + e + e + e + e + e + e + e + e + e,
+        ['x', '.x', 'e1x'].map(end, Csv.format([{'name': '-' + digits + end}], ['name']) == 'name\r\n"\'-' + digits + end + '"\r\n')))))))
+      expected: [true, true, true]

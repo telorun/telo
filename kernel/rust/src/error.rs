@@ -23,6 +23,8 @@ pub struct KernelError {
     pub trace: FailureTrace,
     /// The host's stack; only for a failure that is not a structured refusal (a panic).
     pub host_stack: Option<String>,
+    /// Calling again with the same inputs fails the same way, as the controller said it.
+    pub unretryable: bool,
     /// The static analysis findings a load refusal carries, each as `telo check` reports
     /// it. Node's kernel converts each to a `RuntimeDiagnostic`; this one carries them whole.
     pub diagnostics: Vec<AnalysisDiagnostic>,
@@ -50,6 +52,7 @@ impl KernelError {
             display_message: None,
             trace: FailureTrace::default(),
             host_stack: None,
+            unretryable: false,
             diagnostics: Vec::new(),
         }
     }

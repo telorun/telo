@@ -1,0 +1,4 @@
+units:
+  modules/alerting: Added
+body: "A notification whose receiver fails with a code marked `retryable: false` is
+  `failed` at once instead of after 8 attempts."

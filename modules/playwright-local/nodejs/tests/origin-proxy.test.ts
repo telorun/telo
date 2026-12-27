@@ -3,6 +3,7 @@ import * as http from "node:http";
 import * as net from "node:net";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { EgressGate } from "../src/egress-gate.js";
 import { OriginProxy } from "../src/origin-proxy.js";
 import { OriginRules } from "../src/origin-rules.js";
 
@@ -16,6 +17,7 @@ let answerWith: (socket: net.Socket, received: string) => void;
 let port: number;
 let proxy: OriginProxy;
 const connections = new Set<net.Socket>();
+const anywhere = new EgressGate(undefined, NOOP_LOGGER);
 
 beforeEach(async () => {
   answerWith = (socket, received) => socket.write(received);
@@ -27,7 +29,7 @@ beforeEach(async () => {
   await new Promise<void>((resolve) => site.listen(0, "127.0.0.1", resolve));
   port = (site.address() as AddressInfo).port;
   const allowed = [`https://127.0.0.1:${port}`, `http://127.0.0.1:${port}`];
-  proxy = await OriginProxy.start(new OriginRules(allowed, undefined), NOOP_LOGGER);
+  proxy = await OriginProxy.start(new OriginRules(allowed, undefined), anywhere, NOOP_LOGGER);
 });
 
 afterEach(async () => {
@@ -146,7 +148,7 @@ describe("only the browser holding the proxy's credential", () => {
   });
 
   it("differs from one proxy to the next", async () => {
-    const other = await OriginProxy.start(new OriginRules([], undefined), NOOP_LOGGER);
+    const other = await OriginProxy.start(new OriginRules([], undefined), anywhere, NOOP_LOGGER);
     expect(other.credentials.password).not.toBe(proxy.credentials.password);
     await other.stop();
   });

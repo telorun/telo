@@ -1,0 +1,13 @@
+# Two entries whose subjects are computed and equal: the controller refuses.
+kind: Telo.Application
+metadata: { name: SubjectDuplicateApp }
+imports: { AuthBearer: ../.. }
+variables:
+  first: { env: AUTH_BEARER_TEST_FIRST_SUBJECT, type: string, default: alice }
+  second: { env: AUTH_BEARER_TEST_SECOND_SUBJECT, type: string, default: alice }
+---
+kind: AuthBearer.DeclaredTokens
+metadata: { name: tokens }
+tokens:
+  - { token: test-token-aaaaaaaa, subject: !cel "variables.first" }
+  - { token: test-token-bbbbbbbb, subject: !cel "variables.second" }

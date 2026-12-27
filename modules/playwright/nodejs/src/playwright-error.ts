@@ -19,6 +19,7 @@ export const ERR_PLAYWRIGHT_OPERATION_FAILED = "ERR_PLAYWRIGHT_OPERATION_FAILED"
 export const ERR_PLAYWRIGHT_CONTENT_TOO_LARGE = "ERR_PLAYWRIGHT_CONTENT_TOO_LARGE";
 export const ERR_PLAYWRIGHT_SNAPSHOT_REF_STALE = "ERR_PLAYWRIGHT_SNAPSHOT_REF_STALE";
 export const ERR_PLAYWRIGHT_ORIGIN_REFUSED = "ERR_PLAYWRIGHT_ORIGIN_REFUSED";
+export const ERR_PLAYWRIGHT_EGRESS_DENIED = "ERR_PLAYWRIGHT_EGRESS_DENIED";
 export const ERR_PLAYWRIGHT_RUN_CODE_DISABLED = "ERR_PLAYWRIGHT_RUN_CODE_DISABLED";
 export const ERR_PLAYWRIGHT_BROWSER_UNAVAILABLE = "ERR_PLAYWRIGHT_BROWSER_UNAVAILABLE";
 export const ERR_PLAYWRIGHT_JOURNAL_UNAVAILABLE = "ERR_PLAYWRIGHT_JOURNAL_UNAVAILABLE";
@@ -136,6 +137,16 @@ export function snapshotRefStale(session: string, target: string): InvokeError {
 
 export function originRefused(origin: string): InvokeError {
   return new InvokeError(ERR_PLAYWRIGHT_ORIGIN_REFUSED, `${origin} is not an allowed origin.`, { origin });
+}
+
+/** `url` is what the page was led to. Any credentials in it are replaced, and the address
+ *  its host resolved to is not the caller's to know. */
+export function egressDenied(url: string): InvokeError {
+  const { hostname: host } = new URL(url);
+  return new InvokeError(ERR_PLAYWRIGHT_EGRESS_DENIED, `The browser may not connect to '${host}'; the \`egress\` of its host lists the destinations it may.`, {
+    url: url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/?#]*@/i, "$1***@"),
+    host,
+  });
 }
 
 export function browserUnavailable(message: string, cause?: unknown): InvokeError {

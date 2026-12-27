@@ -99,10 +99,36 @@ export interface Validators {
   readonly lastModified?: string;
 }
 
+/** What a client refuses by its own settings, sending nothing: the reason, and what is said of the URL. Asking again changes nothing. */
+const CLIENT_REFUSALS: Readonly<Record<string, { reason: string; says(url: string, client: string): string }>> = {
+  ERR_HTTP_EGRESS_DENIED: {
+    reason: "egress",
+    says: (url, client) => `${url} is not a destination the egress of client ${client} admits.`,
+  },
+  ERR_HTTP_CREDENTIAL_ORIGINS_MISSING: {
+    reason: "credential",
+    says: (url, client) =>
+      `${url} was not requested: client ${client} names no origin to send the site's credential to. Give it a baseUrl or credentialOrigins.`,
+  },
+};
+
+/** A client's own refusal as a fetch failure of its reason; undefined for any other failure. */
+function clientRefusal(describe: string, urlText: string, client: string, err: unknown): InvokeError | undefined {
+  if (!isInvokeError(err) || !Object.hasOwn(CLIENT_REFUSALS, err.code)) return undefined;
+  const { reason, says } = CLIENT_REFUSALS[err.code]!;
+  return new InvokeError(
+    ERR_CRAWL_FETCH_FAILED,
+    `${describe}: ${says(urlText, client)}`,
+    { url: urlText, code: err.code, reason, client },
+    { cause: err },
+  );
+}
+
 /**
  * Requests `url` through `route`, its body a stream; redirects are not followed.
  * A network, timeout or proxy failure after the client's own retries is
- * `ERR_CRAWL_FETCH_FAILED`.
+ * `ERR_CRAWL_FETCH_FAILED`, and so is what the client's settings refuse: a
+ * destination (`reason: egress`), or the site's credential (`reason: credential`).
  */
 export async function fetchThrough(
   describe: string,
@@ -128,6 +154,8 @@ export async function fetchThrough(
     );
     return { url: result.url, status: Number(result.status), headers: result.headers ?? {}, body: result.body };
   } catch (err) {
+    const refusal = clientRefusal(describe, urlText, route.name, err);
+    if (refusal) throw refusal;
     if (isInvokeError(err) && FETCH_FAILURES.has(err.code)) {
       const proxy = proxyFactsOf(err);
       const through = proxy ? `proxy ${proxy.proxy} of client ${route.name}` : `client ${route.name}`;
@@ -213,9 +241,15 @@ export class RobotsReader {
         }
       },
     };
-    const rules = toPlainJson(
-      await fetchRules(observed, { url, userAgent: this.crawler.settings.userAgent }, sendOptions(this.crawler, route), invokeCtx),
-    ) as { availability?: unknown };
+    let fetched;
+    try {
+      fetched = await fetchRules(observed, { url, userAgent: this.crawler.settings.userAgent }, sendOptions(this.crawler, route), invokeCtx);
+    } catch (err) {
+      // What the client refuses is no unreachable file: it is never cached as one, so nothing re-attempts it.
+      const robotsUrl = resolveUrl(url, "/robots.txt");
+      throw clientRefusal(this.describe, robotsUrl ? writeUrlText(robotsUrl) : `${origin}/robots.txt`, route.name, err) ?? err;
+    }
+    const rules = toPlainJson(fetched) as { availability?: unknown };
     if (rules.availability === "unreachable") {
       const proxy = proxyFactsOf(failure);
       const record: RobotsUnreachable = {

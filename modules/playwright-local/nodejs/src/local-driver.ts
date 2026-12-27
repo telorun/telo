@@ -3,6 +3,7 @@ import type { ResourceContext } from "@telorun/sdk";
 import type { Browser, BrowserContext as PlaywrightContext, LaunchOptions } from "playwright-core";
 import { closeOrKill } from "./browser-closing.js";
 import { downloadedBrowser } from "./browser-download.js";
+import type { EgressGate } from "./egress-gate.js";
 import { LocalContext } from "./local-context.js";
 import { OriginProxy } from "./origin-proxy.js";
 import type { OriginRules } from "./origin-rules.js";
@@ -42,6 +43,7 @@ export class LocalDriver implements BrowserDriver {
     readonly engine: EngineName,
     private readonly source: BrowserSource,
     private readonly rules: OriginRules,
+    private readonly egress: EgressGate,
   ) {
     this.scripts = new ScriptRunner(ctx.log);
   }
@@ -104,7 +106,7 @@ export class LocalDriver implements BrowserDriver {
     try {
       signal.throwIfAborted();
       if (this.proxy) await admit(context, this.proxy.admissionUrl);
-      return await LocalContext.open(context, this.ctx, this.rules, this.scripts);
+      return await LocalContext.open(context, this.ctx, this.rules, this.egress, this.scripts);
     } catch (err) {
       await closeOrKill(this.ctx, browser, () => context.close()).catch((failure: unknown) =>
         this.ctx.log.warn("A browser context failed to close.", {}, { error: failure }),
@@ -156,7 +158,7 @@ export class LocalDriver implements BrowserDriver {
   }
 
   private async launch(): Promise<Browser> {
-    const { engine, source, rules, ctx } = this;
+    const { engine, source, rules, egress, ctx } = this;
     try {
       const library = await loadPlaywright(ctx);
       const options: LaunchOptions = {
@@ -171,8 +173,8 @@ export class LocalDriver implements BrowserDriver {
       else {
         options.executablePath = await downloadedBrowser(library, DOWNLOADED_BUILDS[engine], source.directory, ctx, this.stopped.signal);
       }
-      if (rules.restrict) {
-        this.proxy ??= await OriginProxy.start(rules, ctx.log);
+      if (rules.restrict || egress.restrict) {
+        this.proxy ??= await OriginProxy.start(rules, egress, ctx.log);
         options.proxy = { server: this.proxy.url, ...this.proxy.credentials };
         // WebRTC would reach peers beside the proxy.
         options.args = engine === "chromium" ? ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] : [];

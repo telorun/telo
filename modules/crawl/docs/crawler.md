@@ -83,7 +83,7 @@ Each crawler needs a frontier of its own; two crawlers on one queue are refused 
 | `links.selector` | `a[href], area[href]` | The elements whose `href` is a link. |
 | `links.follow` | every link | A `!cel` boolean over `link` (the normalized `Telo.Url`), `page` and `pageType`, evaluated for each link. |
 | `links.filter` / `.inputs` / `.maxFilterCalls` | — | An operation judging, per link, the links the other rules keep, given `links` and `inputs`; at most `maxFilterCalls` calls a run. See [The link filter](link-filter.md). |
-| `credential` | the client's | An `Http.Credential` the site's requests carry, in place of its client's own. |
+| `credential` | the client's | An `Http.Credential` the site's requests carry, in place of its client's own, to the origins of the site's client only; the client must name one (`baseUrl` or `credentialOrigins`), else the site fails to start with `ERR_CRAWL_CREDENTIAL_ORIGINS_MISSING` ([where it goes](routes.md#where-a-route-connects-and-what-it-carries)). |
 | `client` | `fetch.client` | The `Http.Client` the site is fetched through, with its proxy, TLS and headers. See [Routes and proxies](routes.md). |
 | `render` | — | `{ renderer, urls? }`: pages loaded by a renderer instead of the client; [below](#render). |
 | `schedule.every` | — | The time from one run's start to the next's. Omitted, a run starts only when one is asked for. |
@@ -220,7 +220,7 @@ What an entry's failure does to the entry; what a run records about it, and the 
 
 | Code | When | What happens |
 | --- | --- | --- |
-| `ERR_CRAWL_FETCH_FAILED` | A request failed with `ERR_NETWORK_UNREACHABLE`, `ERR_NETWORK_CONNECTION_LOST`, `ERR_NETWORK_TIMEOUT` or `ERR_HTTP_PROXY_FAILED` after the fetch's retries. `data`: `url`, `code`, `reason` (`proxy` for the proxy), `client`, and `proxy` / `proxyStatus` for the proxy. | Dead-lettered at once, with no second retry layer. |
+| `ERR_CRAWL_FETCH_FAILED` | A request failed with `ERR_NETWORK_UNREACHABLE`, `ERR_NETWORK_CONNECTION_LOST`, `ERR_NETWORK_TIMEOUT` or `ERR_HTTP_PROXY_FAILED` after the fetch's retries, or the client's `egress` refused the destination of a page, sitemap or robots.txt (`ERR_HTTP_EGRESS_DENIED`), or had no origin to send the site's `credential` to (`ERR_HTTP_CREDENTIAL_ORIGINS_MISSING`). `data`: `url`, `code`, `reason` (`proxy` for the proxy, `egress` for a refused destination, `credential` for a client naming no origin), `client`, and `proxy` / `proxyStatus` for the proxy. | Dead-lettered at once, with no second retry layer; a refused destination was never asked. |
 | `ERR_CRAWL_ROBOTS_UNREACHABLE` | The host's robots.txt answered a 5xx or could not be fetched, the proxy included. `data`: `origin`, `url`, `reason`, `client`, and `proxy` / `proxyStatus` for the proxy. | Re-attempted under `retry`, then dead-lettered. |
 | `ERR_CRAWL_RENDER_FAILED` | The site's renderer failed, answered no rendered page or did not answer in time, and the client got neither a file nor a redirect. `data`: `url`, `causeCode`. | Re-attempted under `retry`, then dead-lettered. |
 | `ERR_CRAWL_LINK_FILTER_FAILED` | The site's link filter failed. `data`: `url`, `causeCode`. | Dead-lettered at once; the handler's write stays, the links are not followed, and the next run works the page again. |
@@ -243,7 +243,7 @@ A dead entry belongs to its run: the next run of the site cancels the site's dea
 | `CRAWL_FRONTIER_SHARED` | `ERR_CRAWL_FRONTIER_SHARED` | Another crawler uses the same frontier. |
 | `CRAWL_USER_AGENT_TOKEN_INVALID` | `ERR_CRAWL_USER_AGENT_TOKEN_INVALID` | The user agent's first product name is not letters, `-` and `_`. |
 
-The `CRAWL_*` codes are reported as `RESOURCE_RULE_VIOLATED` naming the rule; a name or user agent computed past the check is refused by the run alone. `links.follow` and `match.when` are type-checked over `link`, `page` and `pageType` (`CEL_UNKNOWN_FIELD` for `page.titel`), a page type's extraction and handler as above, `normalize` as a `Url.Normalize`, a link filter against what it is given — `links` and `links.inputs`, never the page (`CONTRACT_SLOT_INPUTS_UNSATISFIABLE`) — and a `credential` or `client` by its kind.
+The `CRAWL_*` codes are reported as `RESOURCE_RULE_VIOLATED` naming the rule (`CRAWL_CREDENTIAL_ORIGINS_MISSING`: a site with a `credential` fetched through the crawler's default client, which names no origin; a client you name is judged at the start, as `ERR_CRAWL_CREDENTIAL_ORIGINS_MISSING`); a name or user agent computed past the check is refused by the run alone. `links.follow` and `match.when` are type-checked over `link`, `page` and `pageType` (`CEL_UNKNOWN_FIELD` for `page.titel`), a page type's extraction and handler as above, `normalize` as a `Url.Normalize`, a link filter against what it is given — `links` and `links.inputs`, never the page (`CONTRACT_SLOT_INPUTS_UNSATISFIABLE`) — and a `credential` or `client` by its kind.
 
 A frontier whose backend implements another generation of the queue store contract than the `queue` module the crawler is built against is refused when the crawler is created, with `ERR_QUEUE_STORE_ABI_UNSUPPORTED` (the `queue` module's store contract, "Recognition").
 

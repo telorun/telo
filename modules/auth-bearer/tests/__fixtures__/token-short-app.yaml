@@ -1,0 +1,9 @@
+# A short token read from the environment, which only the controller can see.
+kind: Telo.Application
+metadata: { name: TokenShortApp }
+imports: { AuthBearer: ../.. }
+secrets: { token: { env: AUTH_BEARER_TEST_SHORT, type: string, default: fifteen-letters } }
+---
+kind: AuthBearer.DeclaredTokens
+metadata: { name: tokens }
+tokens: [{ token: !cel "secrets.token", subject: alice }]

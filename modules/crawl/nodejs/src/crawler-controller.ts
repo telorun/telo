@@ -19,6 +19,7 @@ import type { PreparedSite } from "./declared-site.js";
 import { claimFrontier } from "./frontier-claims.js";
 import { msOf } from "./manifest-durations.js";
 import { resultDigest } from "./result-digest.js";
+import { takesCredential } from "./client-origins.js";
 import { CATALOG_LEASE_MS, CATALOG_RENEW_BELOW_MS, catalogJson, crawlerCatalog, type Catalog } from "./site-catalog.js";
 import { SiteConfiguration, type SiteManifest } from "./site-configuration.js";
 import type { SiteDefinition } from "./site-definition.js";
@@ -165,7 +166,10 @@ export class Crawler implements ResourceInstance, SiteRegistry {
           `${this.describe}: the frontier's message type is not Crawl.FrontierEntry.`,
         );
       }
-      this.catalog = crawlerCatalog(this.ctx, this.registryName, this.resource);
+      this.catalog = crawlerCatalog(this.ctx, this.registryName, this.resource, {
+        keys: Object.keys(this.resource.clients ?? {}).filter((key) => takesCredential(this.clientFor(key))),
+        fetch: takesCredential(this.fetchClient().client),
+      });
       const releaseFrontier = claimFrontier(this.ctx.kernelInstanceId, this.frontier, this.identity);
       if (!releaseFrontier) {
         throw new RuntimeError(

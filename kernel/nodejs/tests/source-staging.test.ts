@@ -1,4 +1,5 @@
 import { readModuleSources, type ModuleSource } from "@telorun/analyzer";
+import { DestinationList, guardedFetch } from "@telorun/egress-policy";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as http from "node:http";
@@ -179,6 +180,32 @@ describe("ensureStagedEntry", () => {
       expect(requests).toEqual([]);
     } finally {
       delete process.env.TELO_EGRESS;
+    }
+  });
+
+  it("refuses a redirect to an address the egress policy does not admit at the hop, once", async () => {
+    let connections = 0;
+    const target = http.createServer((_req, res) => res.end()).on("connection", () => connections++);
+    await new Promise<void>((resolve) => target.listen(0, "127.0.0.1", resolve));
+    const inside = `http://127.0.0.1:${(target.address() as AddressInfo).port}/lib-1.0.0.tgz`;
+    const asked: string[] = [];
+    const origin = http.createServer((req, res) => {
+      asked.push(req.url ?? "");
+      res.writeHead(302, { location: inside }).end();
+    });
+    await new Promise<void>((resolve) => origin.listen(0, "127.0.0.1", resolve));
+    const host = `127.0.0.1:${(origin.address() as AddressInfo).port}`;
+    try {
+      const archives = createArchiveReader({ fetchImpl: guardedFetch(DestinationList.of([host])), retryDelaysMs: [0, 0] });
+      const rejection = await archives(`http://${host}/lib-1.0.0.tgz`, "tar.gz").catch((err: unknown) => err);
+      expect(rejection).toBeInstanceOf(ArchiveFetchError);
+      expect((rejection as Error).message).toContain(`the archive request ${inside} was refused`);
+      expect(asked).toEqual(["/lib-1.0.0.tgz"]);
+      expect(connections).toBe(0);
+    } finally {
+      origin.closeAllConnections();
+      origin.close();
+      target.close();
     }
   });
 

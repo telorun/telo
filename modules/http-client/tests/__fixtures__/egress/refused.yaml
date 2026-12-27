@@ -1,0 +1,32 @@
+kind: Telo.Application
+metadata: { name: RefusedEgress, version: 1.0.0 }
+imports: { Http: ../../../ }
+---
+kind: Http.Client
+metadata: { name: malformed }
+egress: ["http://api.acme.example"]
+---
+kind: Http.Client
+metadata: { name: localhost }
+baseUrl: http://localhost:8080/api
+egress: [public, api.acme.example, "localhost:8081"]
+---
+kind: Http.Client
+metadata: { name: loopback }
+baseUrl: http://127.0.0.1:8080
+egress: [public]
+---
+kind: Http.Client
+metadata: { name: private }
+baseUrl: https://10.4.0.7
+egress: [public, "*.acme.internal"]
+---
+kind: Http.Client
+metadata: { name: linkLocal }
+baseUrl: http://169.254.169.254/latest
+egress: [public]
+---
+kind: Http.Client
+metadata: { name: ipv6 }
+baseUrl: http://[fd00::7]:8080
+egress: [public]

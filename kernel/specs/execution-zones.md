@@ -169,7 +169,7 @@ schema. It MUST NOT branch on any attribute name: interpreting one is entirely
 the consumer's, and a runtime that acted on `noSuspend` would be a runtime with
 an opinion about a feature it does not implement. There is one exception, the
 attempt record (`invocation-contract.md` §4.10), and it is a runtime's own feature:
-a kind whose chain violates `repeated` is one whose codes marked `retryable` count,
+a kind whose chain violates `repeated` is one whose codes marked `retryable: true` count,
 and what a slot declaring `idempotent` and not `repeated` dispatches is taken back
 from the record once its holder completed, or once the outermost `atomic` zone
 holding its key did.

@@ -2,7 +2,7 @@
 # failures took no effect, and the holders that call it.
 kind: Telo.Library
 metadata: { name: Acme, version: 1.0.0, description: Fixture kinds whose controllers answer as the test says. }
-exports: { kinds: [Send, Preset, Desk, Relay, Fire, Once, Joined, Tx, Db, Ship] }
+exports: { kinds: [Send, Read, Preset, Desk, Relay, Fire, Once, Joined, Tx, Db, Ship] }
 ---
 kind: Telo.Definition
 metadata: { name: Send, description: Sends once; a repeat may send twice. }
@@ -24,6 +24,16 @@ schema:
   properties:
     defaults: { type: object, properties: { copies: { type: integer } } }
     copies: { type: integer }
+---
+kind: Telo.Definition
+metadata: { name: Read, description: Reads a record; a repeat reads it again. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./kinds.mjs#Send]
+throws:
+  codes:
+    ERR_REFUSED: { retryable: false, description: The address is never read. }
+    ERR_AWAY: { description: The record did not answer. }
+schema: { type: object }
 ---
 # Its own field decides the copies its parent falls back to.
 kind: Telo.Definition

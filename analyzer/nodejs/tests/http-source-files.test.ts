@@ -53,6 +53,19 @@ describe("HttpSource module files", () => {
     expect(await source.entryAt(manifest, "./nohead.png")).toBe("file");
   });
 
+  it("sends every request with the fetch it is given", async () => {
+    const asked: string[] = [];
+    const given = new HttpSource((input, init) => {
+      asked.push(`${init?.method ?? "GET"} ${String(input)}`);
+      return fetch(input, init);
+    });
+    const logo = manifest.replace("telo.yaml", "logo.png");
+    await given.read(`${logo}?as=telo.yaml#sha256-x`).catch(() => undefined);
+    await given.entryAt(manifest, "./logo.png");
+    await given.readHead(manifest, "./logo.png", 4);
+    expect(asked).toEqual([`GET ${logo}?as=telo.yaml`, `HEAD ${logo}`, `GET ${logo}`]);
+  });
+
   it("locates a file beside the manifest", () => {
     expect(source.locate(manifest, "./logo.png")).toBe(manifest.replace("telo.yaml", "logo.png"));
   });

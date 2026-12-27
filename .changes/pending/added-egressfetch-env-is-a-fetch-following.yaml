@@ -1,0 +1,15 @@
+units:
+  packages/oci-client: Added
+body: >-
+  `egressFetch(env)` is a `fetch` following `TELO_EGRESS`, and `fetchRequest(fetch)`
+  makes the `request` an `OciClient` sends with.
+
+
+  - `OciClient` takes no `egress` option: pass a `request` with the policy you want, as
+  `fetchRequest(guardedFetch(list))`.
+
+  - `egressGuard`, `isPrivateAddress` and `EgressDeniedError` are gone;
+  `@telorun/egress-policy` has the last and `isPublicAddress`.
+
+  - Rust: `EgressAgent` and `EgressRefusal` replace `assert_public_egress`,
+  `is_private_address` and `EgressError`.

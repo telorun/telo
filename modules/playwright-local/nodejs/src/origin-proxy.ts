@@ -1,19 +1,27 @@
+import { egressDenialOf } from "@telorun/egress-policy";
 import type { ResourceContext } from "@telorun/sdk";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import * as http from "node:http";
 import * as net from "node:net";
 import type { AddressInfo } from "node:net";
+import type { EgressGate } from "./egress-gate.js";
 import type { OriginRules } from "./origin-rules.js";
 
 const CHALLENGE = 'Basic realm="browser"';
 /** The proxy answers this itself; `.invalid` names no host. */
 const ADMISSION_URL = "http://admission.invalid/";
 
+/** An agent asks this of itself for each connection, and takes the answer late. */
+interface ConnectingAgent {
+  createConnection: (to: { host: string; port: string | number }, opened: (err: Error | null, socket?: net.Socket) => void) => void;
+}
+
 /**
- * The way out for a browser whose pages may not reach every origin: a forward proxy on
- * the loopback address that refuses what the rules refuse. Playwright's own request
- * interception never sees a redirect, so it cannot keep a page from an address an
- * allowed one redirects to; every connection the browser opens passes here.
+ * The way out for a browser whose pages may not reach everything: a forward proxy on the
+ * loopback address that refuses the origins the rules refuse, then every connection
+ * `egress` does. Playwright's own request interception never sees a redirect, so it
+ * cannot keep a page from an address an allowed one redirects to; every connection the
+ * browser opens passes here.
  *
  * The loopback address is every local process's, so only a request carrying
  * {@link credentials}, made anew at each start and known to the browser alone, is served.
@@ -21,6 +29,7 @@ const ADMISSION_URL = "http://admission.invalid/";
 export class OriginProxy {
   private readonly agent = new http.Agent({ keepAlive: true });
   private readonly sockets = new Set<net.Socket>();
+  private readonly stopping = new AbortController();
   readonly credentials = { username: randomBytes(12).toString("base64url"), password: randomBytes(24).toString("base64url") };
   private readonly authorization = Buffer.from(
     `Basic ${Buffer.from(`${this.credentials.username}:${this.credentials.password}`).toString("base64")}`,
@@ -29,16 +38,20 @@ export class OriginProxy {
   private constructor(
     private readonly server: http.Server,
     private readonly rules: OriginRules,
+    private readonly egress: EgressGate,
     private readonly log: ResourceContext["log"],
   ) {
+    (this.agent as unknown as ConnectingAgent).createConnection = ({ host, port }, opened) => {
+      egress.connect({ host, port: Number(port) }, this.stopping.signal).then((socket) => opened(null, socket.setNoDelay(true)), opened);
+    };
     server.on("connection", (socket) => this.track(socket));
     server.on("request", (request, response) => this.forward(request, response));
     server.on("connect", (request, client, head) => this.tunnel(request, client as net.Socket, head));
   }
 
-  static async start(rules: OriginRules, log: ResourceContext["log"]): Promise<OriginProxy> {
+  static async start(rules: OriginRules, egress: EgressGate, log: ResourceContext["log"]): Promise<OriginProxy> {
     const server = http.createServer();
-    const proxy = new OriginProxy(server, rules, log);
+    const proxy = new OriginProxy(server, rules, egress, log);
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject);
       server.listen(0, "127.0.0.1", () => {
@@ -58,6 +71,7 @@ export class OriginProxy {
   }
 
   async stop(): Promise<void> {
+    this.stopping.abort();
     const closed = new Promise<void>((resolve) => this.server.close(() => resolve()));
     for (const socket of this.sockets) socket.destroy();
     this.agent.destroy();
@@ -127,18 +141,27 @@ export class OriginProxy {
     if (!target?.port || !this.rules.permitsTunnel(target.hostname, target.port)) {
       return refuseTunnel(client, "403 Forbidden");
     }
-    const upstream = net.connect({ host: target.hostname.replace(/^\[|\]$/g, ""), port: Number(target.port) });
+    const left = new AbortController();
+    // `end` is a browser hanging up, for which its half of the connection waits.
+    for (const gone of ["end", "close"]) client.on(gone, () => left.abort());
+    const destination = { host: target.hostname.replace(/^\[|\]$/g, ""), port: Number(target.port) };
+    this.egress.connect(destination, AbortSignal.any([left.signal, this.stopping.signal])).then(
+      (upstream) => this.join(client, upstream, head),
+      (err: unknown) => (egressDenialOf(err) ? refuseTunnel(client, "403 Forbidden") : client.destroy()),
+    );
+  }
+
+  private join(client: net.Socket, upstream: net.Socket, head: Buffer): void {
     this.track(upstream);
-    upstream.once("connect", () => {
-      client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-      if (head.length > 0) upstream.write(head);
-      upstream.pipe(client);
-      client.pipe(upstream);
-    });
     // Either end going takes the other with it, which is how the browser learns of it.
     upstream.on("error", () => client.destroy());
     upstream.on("close", () => client.destroy());
     client.on("close", () => upstream.destroy());
+    if (client.destroyed) return void upstream.destroy();
+    client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+    if (head.length > 0) upstream.write(head);
+    upstream.pipe(client);
+    client.pipe(upstream);
   }
 
   private authorized(request: http.IncomingMessage): boolean {

@@ -122,6 +122,14 @@
       "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_ORIGIN_REFUSED", "message": "http://169.254.169.254 is not an allowed origin.", "data": {"origin": "http://169.254.169.254"}}}
     },
     {
+      "name": "an address the host may not connect to",
+      "session": "pws_Row32xT2mZr7LbV1nCw8Yd",
+      "call": {"perform": "navigate", "inputs": {"url": "http://metadata.acme.example/latest/"}, "replay": true},
+      "request": {"method": "POST", "path": "/sessions/11ded842f9d371d529d21534d279a2ff8edf5bbeba9aacbefe841edd524c4e36/navigate", "headers": {"Playwright-Session-Id": "pws_Row32xT2mZr7LbV1nCw8Yd"}, "json": {"url": "http://metadata.acme.example/latest/", "replay": true}},
+      "response": {"status": 403, "problem": {"status": 403, "code": "ERR_PLAYWRIGHT_EGRESS_DENIED", "title": "The browser may not connect to 'metadata.acme.example'; the `egress` of its host lists the destinations it may.", "data": {"url": "http://metadata.acme.example/latest/", "host": "metadata.acme.example"}}},
+      "outcome": {"failure": {"code": "ERR_PLAYWRIGHT_EGRESS_DENIED", "message": "The browser may not connect to 'metadata.acme.example'; the `egress` of its host lists the destinations it may.", "data": {"url": "http://metadata.acme.example/latest/", "host": "metadata.acme.example"}}}
+    },
+    {
       "name": "a session nobody holds",
       "session": "pws_Row15xT2mZr7LbV1nCw8Yd",
       "call": {"close": {}},

@@ -6,8 +6,8 @@ metadata:
     Talks to the starter over a stand-in for the model provider, so no key is
     needed. The stand-in asks for a tool when the message mentions an order and
     answers from the tool's result — which is what shows the starter's two SQL
-    tools reach their tables, that each conversation keeps its own history, and
-    that an empty message is refused.
+    tools reach their tables, that each conversation keeps its own history, that
+    an empty message is refused and a caller over its message limit gets a 429.
 imports:
   App: ../../../../modules/app
   Http: ../../../../modules/http-server
@@ -25,6 +25,7 @@ targets:
 ---
 kind: HttpClient.Request
 metadata: { name: call }
+headers: { authorization: Bearer test-token-agent-svc-01 }
 ---
 kind: Telo.Sequence
 metadata: { name: test }
@@ -112,10 +113,12 @@ with:
     ports: { http: 0 }
     variables:
       model: test-model
+      # The four messages below are the allowance, so the fifth is the refused one.
+      messageLimit: 4
       openaiBaseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
       history: !cel "variables.scratchDir.joinPath('ai-agent-service-test-' + uuidv4() + '.sqlite')"
       shopFile: !cel "variables.scratchDir.joinPath('ai-agent-service-test-shop-' + uuidv4() + '.db')"
-    secrets: { openaiApiKey: not-a-real-key }
+    secrets: { openaiApiKey: not-a-real-key, assistantToken: test-token-agent-svc-01 }
 targets:
   - !ref provider
   - !ref app
@@ -144,6 +147,9 @@ steps:
   - name: empty
     invoke: !ref call
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/conversations/ada/messages", method: POST, body: { message: "" } }
+  - name: overTheLimit
+    invoke: !ref call
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/conversations/ada/messages", method: POST, body: { message: one more } }
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
@@ -154,6 +160,8 @@ steps:
         other: !cel "steps.other.result.body"
         history: !cel "steps.history.result.body.messages.map(m, m.role)"
         empty: !cel "steps.empty.result.status"
+        overTheLimit: !cel "steps.overTheLimit.result.status"
+        retryAfter: !cel "int(steps.overTheLimit.result.headers['retry-after']) > 0"
       # Each count includes the system prompt the agent sends first.
       expected:
         hello: { reply: "You said: hello (2 messages, 2 tools, model test-model)" }
@@ -162,3 +170,5 @@ steps:
         other: { reply: "You said: hi (2 messages, 2 tools, model test-model)" }
         history: [ user, assistant, user, assistant, user, assistant ]
         empty: 400
+        overTheLimit: 429
+        retryAfter: true

@@ -28,7 +28,9 @@ with:
     metadata: { name: app }
     source: ../telo.yaml
     ports: { http: 0 }
-    needs: { state: { path: !cel "variables.stateRoot.joinPath('order-webhook-redelivery')" } }
+    needs:
+      state: { path: !cel "variables.stateRoot.joinPath('order-webhook-redelivery')" }
+      webhookSecret: { key: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff }
 targets:
   - !ref app
 steps:
@@ -47,7 +49,7 @@ steps:
     invoke: { kind: Crypto.Hmac }
     inputs:
       op: sign
-      key: local-dev-secret
+      key: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
       input: !cel "steps.payload.result.body"
 
   - name: first

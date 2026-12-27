@@ -11,12 +11,12 @@ imports: { Http: ../../../../../modules/http-client }
 kind: Telo.Definition
 metadata: { name: Op }
 extends: Telo.Operation
-schema: { type: object, properties: { name: { type: string } } }
+schema: { type: object, properties: { origin: { type: string } } }
 resources:
   - { kind: Http.BearerToken, metadata: { name: cred }, token: tok }
   - kind: Http.Client
     metadata: { name: client }
-    baseUrl: !cel "self.name"
+    baseUrl: !cel "self.origin"
     credential: !ref cred
   - kind: Http.Request
     metadata: { name: req }

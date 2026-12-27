@@ -1,6 +1,6 @@
 // Signed releases: the payload, the signature, the OCI artifact, the air-gapped bundle and the
 // record of what each key signed.
-// Run: node --test scripts/tests/*.test.mjs (after building @telorun/release-signature and @telorun/oci-client)
+// Run: node --test scripts/tests/*.test.mjs (after building @telorun/release-signature, @telorun/egress-policy and @telorun/oci-client)
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

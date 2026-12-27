@@ -1,6 +1,6 @@
 # @telorun/oci-client
 
-The OCI registry client Telo's tools share: the registry challenge and token flow, Docker credentials, the `TELO_EGRESS` guard, manifests and tags, pushes, and blobs streamed against their digest. It depends on nothing. `telorun-oci-client` (`packages/oci-client/rust`) is its Rust twin, narrowed to the read half, with a blocking and an asynchronous driver.
+The OCI registry client Telo's tools share: the registry challenge and token flow, Docker credentials, the `TELO_EGRESS` guard, manifests and tags, pushes, and blobs streamed against their digest. Its one dependency is `@telorun/egress-policy`, which judges the connections the guard refuses. `telorun-oci-client` (`packages/oci-client/rust`) is its Rust twin, narrowed to the read half, with a blocking and an asynchronous driver.
 
 It knows one registry API and no Telo vocabulary beyond the `TELO_EGRESS` policy: which layer holds a module's manifest, what a pin covers and which places a pull asks are the caller's.
 
@@ -26,7 +26,7 @@ const { stream, size } = await client.openBlob(manifest.layers[0].digest);
 
 A client asks one endpoint. Without one it is the registry itself: over plain HTTP when it names this machine, over HTTPS otherwise. A **loopback registry** is `localhost`, any name under `.localhost`, an address of `127.0.0.0/8` and `[::1]`, with an optional port, in any letter case and with an optional trailing dot (the rule of `kernel/specs/localhost-names.md`); its `http://<host>[:<port>]` is the endpoint of every request, the token service it names included. No setting makes another registry plain HTTP, and `oci://10.0.0.1:5000/…` is asked over HTTPS. A module's identity stays its `oci://` ref as written, so no scheme appears in a pin or a cache key. `endpoint: { origin, prefix, namespace }` is a mirror, which keeps the scheme its origin names: requests go to `<origin>/v2/<prefix>/<repository>/…` with `ns=<namespace>` on every one, further pages of tags included.
 
-**Redirects** are followed by the client, one hop at a time, each without the authorization sent before it. A hop may lead to HTTPS, or to plain HTTP on a loopback host or from a mirror its operator named over plain HTTP; any other plain HTTP hop is refused, and more than ten hops fail the request. Under `TELO_EGRESS=public-only` a loopback registry is refused, as any private address is.
+**Redirects** are followed by the client, one hop at a time, each without the authorization sent before it. A hop may lead to HTTPS, or to plain HTTP on a loopback host or from a mirror its operator named over plain HTTP; any other plain HTTP hop is refused, and more than ten hops fail the request. Each hop is a request of its own, so an egress policy judges it as it connects; under `TELO_EGRESS=public-only` a loopback registry is refused, as any private address is.
 
 `vectors.json` holds the scheme and redirect rows the Node package (`tests/endpoint-vectors.test.ts`) and the Rust crate (`oci_endpoint.rs`) both answer.
 
@@ -44,10 +44,13 @@ A `401` is answered from the credentials of the endpoint's **own** host, so a mi
 | --- | --- |
 | `endpoint` | the registry itself |
 | `credentials` | `dockerCredentials(() => process.env)` |
-| `egress` | `egressGuard(() => process.env)`: with `TELO_EGRESS=public-only`, a host that is or resolves to a private, loopback, link-local or carrier-grade-NAT address is refused |
-| `request` | global `fetch` |
+| `request` | `fetchRequest(egressFetch(() => process.env))` |
 
 Both environment readers ask their environment per call, so a host whose `process.env` is guarded hands over the real one.
+
+`egressFetch(env)` is a `fetch` following `TELO_EGRESS`. With `public-only` every connection — to the registry, its token service, each redirect hop — is judged on the address it opens to, and one that is not public (`packages/egress-policy/README.md`) is refused before it opens, whatever its name resolved to earlier. Such a connection is direct: `HTTP_PROXY` and `HTTPS_PROXY` are not used, since a proxy would connect to an address nothing here has judged. With anything else it is the global `fetch`. The refusal is an `EgressDeniedError` naming the variable, never an `OciUnreachableError`.
+
+`request` replaces it, its egress policy included: a client that asks an address its user chose sends with a `request` of its own, and `fetchRequest(guardedFetch(list))` holds one to another list of destinations. `fetchRequest(fetch)` turns any `fetch` into a `request`.
 
 ## The Rust crate
 
@@ -59,7 +62,7 @@ Both environment readers ask their environment per call, so a host whose `proces
 | --- | --- | --- |
 | Cargo feature | `blocking`, the default | `tokio` |
 | Over | ureq | an `HttpClient` of `telorun-http-transport`, which brings TLS and the connections |
-| Egress policy | `TELO_EGRESS`, checked before every request | the `HttpClient`'s, judged on the address connected to; `egress_policy()` is `TELO_EGRESS` as one |
+| Egress policy | `TELO_EGRESS`, judged on the address connected to | the `HttpClient`'s, judged on the address connected to; `egress_policy()` is `TELO_EGRESS` as one |
 | Credentials | asked in place | asked on a blocking thread |
 | A request's deadlines | 30 s to connect, 10 min in all | 30 s to connect, 60 s idle, 10 min in all; `with_deadlines` replaces them |
 | A blob | `OciBlob`, a `Read` | `AsyncOciBlob::chunk`, pieces of at most 64 KiB |
@@ -70,6 +73,6 @@ A program that wants the asynchronous one alone takes it with `default-features 
 
 A blob of 1 GiB takes under 1 MiB of heap through either; a test holds both to it.
 
-**Localhost names.** `localhost` and every name beneath it (`registry.localhost`) resolve to `127.0.0.1` and `::1` without a resolver call, as `kernel/specs/localhost-names.md` states: in the egress guard, in `OciClient`'s requests, and through `localhost_agent(config)` — a ureq agent resolving by `LocalhostResolver` — in any other blocking client a caller builds. `localhost_addresses(host)` is the rule itself; `AsyncOciClient` gets it from `telorun-http-transport`. The Node package needs none of its own: the Node runtime answers these names in the process's lookup.
+**Localhost names.** `localhost` and every name beneath it (`registry.localhost`) resolve to `127.0.0.1` and `::1` without a resolver call, as `kernel/specs/localhost-names.md` states: in `OciClient`'s requests and through `localhost_agent(config)` — a ureq agent resolving by `LocalhostResolver` — in any other blocking client a caller builds. `localhost_addresses(host)`, from `telorun-egress-policy`, is the rule itself; `AsyncOciClient` gets it from `telorun-http-transport`. The Node package needs none of its own: the Node runtime answers these names in the process's lookup.
 
-Both check the egress policy at every redirect hop.
+**Egress.** Both judge the address of every connection, each redirect hop's included. `EgressAgent::new(config)` is what `OciClient` sends with, for any other blocking client: a ureq agent whose requests follow `TELO_EGRESS` as `egressFetch` does, its refusal read off the error by `EgressRefusal::of`. Which addresses are public is `telorun-egress-policy`'s to say.

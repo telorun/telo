@@ -1,0 +1,63 @@
+kind: Telo.Application
+metadata:
+  name: DrawShapesAgentBoundsTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/draw-shapes-agent` with an allowance of two drawings and asks
+    with prompts over the length limit, which are refused before the model is
+    reached: each is a 400, and once the allowance is spent the next request is a
+    429 with `Retry-After`. The guard counts a request before its body is read.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+variables:
+  stateRoot:
+    env: DRAW_SHAPES_EXAMPLE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets: [!ref test]
+---
+kind: HttpClient.Request
+metadata: { name: draw }
+method: POST
+throwOnHttpError: false
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    variables:
+      drawingLimit: 2
+      drawingsDir: !cel "variables.stateRoot.joinPath('drawings-bounds')"
+    secrets: { openaiApiKey: test-key }
+    ports: { http: 0 }
+targets: [!ref app]
+steps:
+  - name: tooLong
+    invoke: !ref draw
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/v1/drawings"
+      body: { prompt: !cel "range(501).map(i, 'a').join('')" }
+  - name: tooLongAgain
+    invoke: !ref draw
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/v1/drawings"
+      body: { prompt: !cel "range(501).map(i, 'a').join('')" }
+  - name: spent
+    invoke: !ref draw
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.app.status.ports.http }}/v1/drawings"
+      body: { prompt: a red square }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        tooLong: !cel "steps.tooLong.result.status"
+        tooLongAgain: !cel "steps.tooLongAgain.result.status"
+        spent: !cel "steps.spent.result.status"
+        retryAfter: !cel "int(steps.spent.result.headers['retry-after']) > 0"
+      expected: { tooLong: 400, tooLongAgain: 400, spent: 429, retryAfter: true }

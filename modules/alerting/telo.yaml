@@ -14,8 +14,8 @@ metadata:
     replicas.
 requires: { telo: ">=0.148.0" }
 restrictions:
-  - requires: { telo: ">=0.147.0" }
-    reason: The dispatcher's next pass runs on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run between passes.
+  - requires: { telo: ">=unreleased" }
+    reason: "Needs the SDK's `failsAgain`, which an older runtime lacks, so the controller fails to load; also the dispatcher's next pass runs on the kernel clock as pending work, which keeps an application running only from 0.147.0 on."
 # One instance per application, so each event is one event whichever module
 # announces it and whichever handles it.
 lifecycle: shared

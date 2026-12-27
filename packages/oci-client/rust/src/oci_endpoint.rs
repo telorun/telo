@@ -7,7 +7,8 @@
 
 use std::net::IpAddr;
 
-use crate::localhost_names::localhost_addresses;
+use telorun_egress_policy::localhost_addresses;
+
 use crate::registry_exchange::resolve_location;
 
 /// Where one registry's `/v2` API is asked: the registry itself, or a mirror of it.

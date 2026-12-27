@@ -13,7 +13,7 @@ metadata:
     own processing step, rendering script-built pages through a renderer you
     choose. Sites are declared or saved at run time, checked and
     versioned, and managed from another application.
-requires: { telo: ">=0.150.0" }
+requires: { telo: ">=unreleased" }
 lang: en
 restrictions:
   - requires: { telo: ">=0.147.0" }
@@ -203,7 +203,7 @@ throws:
         cases:
           "=407": "Proxy {$proxy} of client {$client} refused {$url} for site {$name} with 407: it did not accept the proxy credentials. Check the client's proxy.username and proxy.password, or choose another client for the site."
           "=403": "Proxy {$proxy} of client {$client} refused {$url} for site {$name} with 403. Ask the proxy's administrator to allow {$host}, add {$host} to the client's proxy.noProxy, or choose another client for the site."
-          "=0": "{$url} could not be fetched for site {$name} through client {$client} ({$reason}). Check that {$host} resolves and answers with a valid certificate, or raise the crawler's fetch.timeout; when the reason is proxy, proxy {$proxy} did not answer: check the client's proxy.url and proxy.tls, or choose another client for the site."
+          "=0": "{$url} could not be fetched for site {$name} through client {$client} ({$reason}). Check that {$host} resolves and answers with a valid certificate, or raise the crawler's fetch.timeout; when the reason is proxy, proxy {$proxy} did not answer: check the client's proxy.url and proxy.tls, or choose another client for the site; when the reason is egress, the client's egress list does not admit {$host}: add it to the list, or choose another client for the site; when the reason is credential, client {$client} names no origin to send the site's credential to: give it a baseUrl or credentialOrigins, or choose another client for the site."
           other: "Proxy {$proxy} of client {$client} answered {$proxyStatus} for {$url} of site {$name}. Retry later, or choose another client for the site."
       data:
         type: object
@@ -216,7 +216,7 @@ throws:
           host: { type: string, description: The host requested. }
           reason:
             type: string
-            enum: [name-resolution, connection-refused, connection-reset, host-unreachable, connect-timeout, tls, timeout, proxy, other]
+            enum: [name-resolution, connection-refused, connection-reset, host-unreachable, connect-timeout, tls, timeout, proxy, egress, credential, other]
             description: Why the request failed.
           client: { type: string, description: "The client the request went through: its name, its key for a saved site, or `default`." }
           proxy: { type: string, description: "The proxy's `host:port` when the proxy failed; empty otherwise." }
@@ -1514,7 +1514,9 @@ schema:
       $ref: "telo://Self/Politeness"
     credential:
       title: Credential
-      description: The credential the site's requests carry, in place of its client's.
+      description: >-
+        The credential the site's requests carry, in place of its client's, sent to
+        the origins of the client the site is fetched through only.
       x-telo-ref: { kind: Http.Credential, use: trigger.inbound }
       x-telo-provides-zone:
         noSuspend: a frontier delivery holds its lease only while this process works it, so a credential that parked would resume after the entry was redelivered
@@ -1674,6 +1676,16 @@ schema:
       condition: !cel "!coReferrers.exists(o, o.name == self.name)"
       code: CRAWL_SITE_NAME_DUPLICATE
       message: names a site another site of the same crawler names; give each a name of its own.
+    # A client that is named is asked when the site starts: its kind may build the base URL.
+    - resolve: [/crawler]
+      condition: !cel >-
+        !has(self.credential) || has(self.client)
+        || (has(self.crawler.fetch) && has(self.crawler.fetch.client))
+      code: CRAWL_CREDENTIAL_ORIGINS_MISSING
+      message: >-
+        has a credential, and is fetched through the crawler's default client, which
+        names no origin to send it to. Give the site, or the crawler's `fetch`, a
+        `client` with a `baseUrl` or `credentialOrigins`.
   examples:
     - crawler: !ref crawler
       name: shop
@@ -2267,7 +2279,7 @@ resources:
       maxDelay: !cel "self.crawler.retry.maxDelay"
       jitter: !cel "self.crawler.retry.jitter"
       retryAfter: !cel "self.crawler.retry.retryAfter"
-      # A fetch already exhausted its own retries, and a failed filter dead-letters its page at once.
+      # A fetch already exhausted its own retries (what its client refuses included), and a failed filter dead-letters its page at once.
       nonRetryable: !cel "self.crawler.retry.nonRetryable + ['ERR_CRAWL_FETCH_FAILED', 'ERR_CRAWL_LINK_FILTER_FAILED']"
     onDead:
       invoke: !ref visit
@@ -2352,7 +2364,7 @@ resources:
       maxDelay: !cel "self.crawler.retry.maxDelay"
       jitter: !cel "self.crawler.retry.jitter"
       retryAfter: !cel "self.crawler.retry.retryAfter"
-      # A fetch already exhausted its own retries, and a failed filter dead-letters its page at once.
+      # A fetch already exhausted its own retries (what its client refuses included), and a failed filter dead-letters its page at once.
       nonRetryable: !cel "self.crawler.retry.nonRetryable + ['ERR_CRAWL_FETCH_FAILED', 'ERR_CRAWL_LINK_FILTER_FAILED']"
     onDead:
       invoke: !ref visit
@@ -3335,19 +3347,20 @@ throws:
   codes:
     ERR_CRAWL_FETCH_FAILED:
       description: >-
-        A page or sitemap could not be fetched — the network or the client's proxy
-        failed, or the request timed out — after the fetch's own retries. The entry
-        is dead-lettered.
+        A page, sitemap or robots.txt could not be fetched — the network or the client's
+        proxy failed, the request timed out, or the client refused the destination
+        (`reason: egress`) or the site's credential (`reason: credential`) — after the
+        fetch's own retries. The entry is dead-lettered.
       data:
         type: object
         additionalProperties: false
         required: [url, code, reason, client]
         properties:
           url: { type: string, description: The URL that could not be fetched. }
-          code: { type: string, description: "The fetch's failure: `ERR_NETWORK_UNREACHABLE`, `ERR_NETWORK_CONNECTION_LOST`, `ERR_NETWORK_TIMEOUT` or `ERR_HTTP_PROXY_FAILED`." }
+          code: { type: string, description: "The fetch's failure: `ERR_NETWORK_UNREACHABLE`, `ERR_NETWORK_CONNECTION_LOST`, `ERR_NETWORK_TIMEOUT`, `ERR_HTTP_PROXY_FAILED` or, where the client itself refused, `ERR_HTTP_EGRESS_DENIED` or `ERR_HTTP_CREDENTIAL_ORIGINS_MISSING`." }
           reason:
             type: string
-            enum: [name-resolution, connection-refused, connection-reset, host-unreachable, connect-timeout, tls, timeout, proxy, other]
+            enum: [name-resolution, connection-refused, connection-reset, host-unreachable, connect-timeout, tls, timeout, proxy, egress, credential, other]
             description: Why the request failed.
           client: { type: string, description: "The client the request went through: its name, its key for a saved site, or `default`." }
           proxy: { type: string, description: "The proxy's `host:port`, when the proxy failed." }

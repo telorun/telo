@@ -64,7 +64,9 @@ export async function remoteHost(
     resolveRef: (value: unknown) => value,
     createCancellationSource: () => createCancellationSource(clock),
     expandValue: (value: unknown) => value,
+    effect: async (_reason: string, body: () => Promise<unknown>) => void (await body()),
   } as unknown as ResourceContext;
   const http = await HttpClientController.create({ metadata: { name: "server" }, ...client }, ctx);
+  await http.init(ctx);
   return Host.create({ kind: "Acme.Host", metadata: { name: "browser" }, client: http, timeout }, ctx);
 }

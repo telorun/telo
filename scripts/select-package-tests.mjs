@@ -50,7 +50,7 @@ const SUITES = /^(examples|starters|blueprints)\//;
 const RUST = /(^|\/)rust\/|\.rs$|(^|\/)Cargo\.(toml|lock)$|^rust-toolchain/;
 /** What a component's Node package and its crate both read: the vectors, schema and embedded files above them. */
 const TWINNED =
-  /^packages\/(application-archive|deploy-protocol|release-signature|secret-seed)\/(conformance\/|[^/]+-schema\.json$|release-[^/]+\.json$)/;
+  /^packages\/(application-archive|deploy-protocol|egress-policy|release-signature|secret-seed)\/(conformance\/|[^/]+-schema\.json$|release-[^/]+\.json$)/;
 
 /** What the memory checks start and the checks themselves. */
 const MEMORY = /^(examples\/(hello-api|todo-app)|benchmarks\/(memory|lead-intake))\//;

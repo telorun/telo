@@ -17,6 +17,7 @@ import { RuntimeError, type ResourceManifest } from "@telorun/sdk";
 import { refuseInvalidCallable, type DefinitionScopeHost } from "./callable-guard.js";
 import { refuseRoleProblems } from "./role-guard.js";
 import { refuseThrowsOutsideCeiling } from "./throws-ceiling-guard.js";
+import { refuseInvalidRetryableMarks } from "./throws-retryable-guard.js";
 import { registeredKindOf } from "./resource-definition-controller.js";
 import { refuseInvalidObserves } from "./observes-guard.js";
 import { refuseUnreportableObservedState } from "./observed-state-guard.js";
@@ -93,6 +94,7 @@ class ResourceAbstract implements ResourceInstance {
       ctx as unknown as DefinitionScopeHost,
     );
     refuseThrowsOutsideCeiling(this.resource as unknown as ResourceDefinition, resolveDef);
+    refuseInvalidRetryableMarks(this.resource as unknown as ResourceDefinition, resolveDef);
 
     // `telo check`'s twin is `VALUE_SCHEMA_FROM_INVALID`, through the same reader.
     const [valueSchemaProblem] = valueSchemaFromProblems(

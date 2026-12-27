@@ -122,7 +122,7 @@ describe("buildHover", () => {
     expect(buildHover(text, pos.line, pos.character, registry)).toBeUndefined();
   });
 
-  it("lists the codes a step's retry re-attempts for the call it makes", () => {
+  it("lists the codes a step's retry re-attempts, and never does, for the call it makes", () => {
     const sends = new AnalysisRegistry();
     sends.registerModuleIdentity("std", "test-module");
     sends.registerImport("Test", "test-module", ["Send", "Read"]);
@@ -142,6 +142,7 @@ describe("buildHover", () => {
       kind: "Telo.Definition",
       metadata: { name: "Read", module: "test-module" },
       extends: "Telo.Operation",
+      throws: { codes: { ERR_READ_AWAY: { description: "No answer." }, ERR_READ_REFUSED: { retryable: false, description: "Never read." } } },
       schema: { type: "object" },
     } as unknown as ResourceDefinition);
 
@@ -155,7 +156,10 @@ describe("buildHover", () => {
 
     const read = step("Test.Read");
     const readPos = at(read, "retry");
-    expect(buildHover(read, readPos.line, readPos.character, sends)).toBeUndefined();
+    const never = buildHover(read, readPos.line, readPos.character, sends);
+    expect(never?.contents).toContain("No retry repeats it");
+    expect(never?.contents).toContain("`ERR_READ_REFUSED`");
+    expect(never?.contents).not.toContain("ERR_READ_AWAY");
   });
 
   it("lists the codes a consumer's policy field re-attempts for its slot's target", () => {

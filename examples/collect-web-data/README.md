@@ -32,7 +32,7 @@ A proposal sends your sentence and a few of the site's pages to Anthropic. It us
 
 The app starts its crawler, [`worker.yaml`](worker.yaml), in the background. That is an application of its own, which `telo run ./examples/collect-web-data/worker.yaml` also runs alone, with no pages.
 
-The manager page asks nobody to sign in and the app listens on every network interface, so anyone who can reach the port can make it fetch any address. Run it on a machine you trust, or add a sign-in first.
+The manager page asks nobody to sign in and the app listens on every network interface, so anyone who can reach the port can make it fetch an address and ask Claude for a proposal. The crawler connects only to the public internet (`CRAWL_EGRESS` lists where else it may go, `public` by default), so an address on your own network or a metadata endpoint is refused. Starting a proposal costs a model call, so the app starts at most `PROPOSAL_LIMIT` per hour across all visitors (10 by default) and caps each reply at 4096 tokens. **Add authentication before exposing it** beyond a machine you trust.
 
 ## Try this
 
@@ -41,8 +41,9 @@ The manager page asks nobody to sign in and the app listens on every network int
 3. Add a real site: press **New site**, give name `rfc`, start address `https://www.rfc-editor.org/info/rfc9110/` (then Enter), run every `24h`, and press **Save**. Press `rfc`, open **Manage**, set **Only addresses matching** `rfc9110`, **Link depth** 1, **Pages per run** 4, and press **Save**. Press **Activate latest** on **Overview** and open **Files**: the PDF and the text of the RFC are listed. [Test](tests/lists-linked-files.yaml)
 4. Disable `hockey` from its row's actions, lower the page limit of `quotes` on its **Manage** tab and activate it, then restart the app. `hockey` stays off, `quotes` keeps your revision, and neither is added a second time. [Test](tests/keeps-your-changes.yaml)
 5. With a key set, press `quotes`, open **Propose**, choose `claude`, write `The text of each quote.` and press **Start proposal**. Once it says completed, look at **Manage** and press **Activate latest** on **Overview**. The draft keeps the site's page limit and schedule. [Test](tests/proposes-a-site.yaml)
+6. Start more proposals than the hour's allowance: the next one is answered `429` with a `Retry-After` header, whoever asks. The rest of the manager keeps working. [Test](tests/proposes-a-site.yaml)
 
-The tests crawl small copies of these pages that they serve themselves. [One more](tests/live/scrapes-the-real-sites.yaml) runs against the real sites.
+The tests crawl small copies of these pages that they serve themselves, listing their address in `CRAWL_EGRESS` beside `public`. [One more](tests/live/scrapes-the-real-sites.yaml) runs against the real sites.
 
 ## How it works
 
@@ -62,11 +63,14 @@ A site is described by its seeds, its scope, its depth and page limits and its p
 
 `CrawlUi.Api` serves the manager's routes over that remote crawler. Each screen over them is its own kind on its own page: `CrawlUi.SiteList`, `SiteCreate` and `SiteDetail`; the new-site form opens in a drawer because the press that opens its page says so. **Records** is a `CrudUi.Admin` over the table the handlers write.
 
+The proposal allowance is one `RateLimit.Guard` under a single key, run by the `/api/crawl` mount's guard before a request's body is read. It counts every `POST` except those that ask no model (saving, activating, enabling, disabling, running and previewing a site, and reading JSON), whose paths it matches whole: a request reaches the guard with its path as the client wrote it, so naming the free routes leaves no spelling of a proposal uncounted. Its counters live in the process, and the guard is not atomic across concurrent requests, so the cap is a bound, not an exact count. The crawler's fetch client lists `egress`, so every connection it opens, redirects included, is judged against the list.
+
 ## Change it
 
 - Make `books` take the price as a number: change both the field's `type` and the handler's `record`. The page shows `£51.77`, so every book then fails extraction until the field is text again.
 - Change `schedule.every` to crawl more often. A later run asks the server whether each page changed, and skips the handler for one the server says did not.
 - Propose with another provider's model: give the `CrawlAi.SiteProposer` under `proposers` in `worker.yaml` an `openai` chat model, or list a second proposer beside `claude`; each appears on the **Propose** tab.
+- Let the crawler reach a site on your network: add its host or range to `CRAWL_EGRESS`, such as `[public, intranet.acme.example]`.
 - Require a sign-in: give the `/api/crawl` and `/api/items` mounts `authentication:` and `authorization:`.
 - Keep a crawler that hangs or crashes from taking the pages with it: give the `App.Instance` `isolation: process`.
 - Move to PostgreSQL: import `crawl-postgres` and `postgres` instead of the SQLite modules, and rewrite the two SQLite expressions in the handlers, `strftime` and `json_each`.

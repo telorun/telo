@@ -25,6 +25,9 @@ A **starter** is a manifest copied once, then the user's; a **blueprint** a
 whole-application library, updated by bumping the import; a **template** only
 a definition's body (below).
 
+A blueprint serving HTTP requires `authentication` (`$ref: "telo://Http/Authentication"`)
+and forwards it to its mount, so an open one says `{ anonymous: allow }`.
+
 `include:` splits a long file into partials: one scope, no contract.
 
 ## What to export
@@ -42,9 +45,8 @@ a definition's body (below).
 | Importers should not know which backend you chose | the instance |
 | Exactly one may exist | the instance, and not the kind |
 
-**One import instead of two.** A library that configures a backend and
-exports the instance leaves its importer one import, no backend choice. A
-**backend** marks the import of each contract it implements (a module
+**One import instead of two.** A library exporting a configured backend
+instance leaves its importer one import. A **backend** marks the import of each contract it implements (a module
 whose kind `extends` an abstract) `reexport: true`:
 `imports: { Sql: { source: ../sql, reexport: true } }`. Each load
 re-exports the contract's selection, the concrete kinds that operate on,
@@ -94,7 +96,7 @@ value:
 Both lists also take `<Alias>.<name>` to re-export what an import of yours owns,
 keeping its identity. A name is exported
 once per list (`EXPORT_KIND_DUPLICATE` / `EXPORT_RESOURCE_DUPLICATE`).
-Without `exports` nothing is gated: always write one.
+Without `exports` nothing is gated: write one.
 
 ## Announcing events
 
@@ -144,8 +146,7 @@ Key your zone on it; its kind enlists the connection
 An event a contract library declares for its implementations to announce
 needs it `lifecycle: shared`, or each import has its own event.
 The implementing kind announces from its template body (an inline
-`Domain.Emit` at its controller's `use: call` slot), so the application wires
-no emit. `telo check` warns at a handler no emit names.
+`Domain.Emit` at its controller's `use: call` slot). `telo check` warns at a handler no emit names.
 
 ## Calls not safe to repeat
 
@@ -155,7 +156,8 @@ refuses it under a retry, a queue consumer or a durable body. On `inputType`, ma
 the provider's key `x-telo-idempotent-input: true`, a safe value
 `{ enum: [GET], defaultAt: /method }` (every fallback field).
 Mark a `throws` code `retryable: true` only when nothing took effect: a plain
-`retry:` on the call then repeats just it.
+`retry:` on the call then repeats just it. `retryable: false`, on any kind, marks a
+failure every repeat would meet again: retries stop at once.
 A slot that may re-run provides the zone `repeated`.
 
 ## Making a kind
@@ -258,9 +260,8 @@ result:
 
 `extends:` any kind, concrete or abstract (alias-qualified, `Self.<Kind>` for
 your own), and omit `controllers:`. The child runs the parent's controller,
-has its role (the role cannot change
-down a chain), and **is** a parent instance:
-it fits every reference slot the parent fits, transitively.
+has its role (fixed down the chain), and **is** a parent instance: it fits every
+slot the parent fits.
 
 ```yaml
 kind: Telo.Definition
@@ -315,9 +316,8 @@ base:
   parent, and the fields it adds are published beside the parent's reading.
   A parent with a closed schema cannot take an added field
   (`EXTENDS_CLOSED_PARENT_ADDS_FIELD`) — use `base:`.
-- **Forward a reference bare**: `client: !cel "self.client"`, nothing more.
-  Any wrapping of it fails, so keep reference forwarding and value-building
-  expressions in separate `base:` fields.
+- **Forward a reference bare**: `client: !cel "self.client"`; any wrapping of
+  it fails.
 - **Never `base:` beside a body** (`resources:`, `controllers:`, a dispatch
   verb): `BASE_WITH_TEMPLATE_BODY`.
 - **A signature of your own.** `inputType` / `outputType` resolve to the
@@ -391,8 +391,8 @@ throws:
   a `Broadcast.Channel` and subscribe with `Broadcast.Subscription`. A backend
   is its own module implementing the `@telorun/broadcast` interface (`settings`,
   `publish`, `subscribe`), recognised by those methods alone.
-- Use an abstract only where there will be more than one implementation, or
-  the backend is the importer's choice. To reuse one controller under a
+- Use an abstract only for several implementations or a backend the importer
+  chooses. To reuse one controller under a
   friendlier schema, specialize the concrete kind instead.
 - A store kept in the application's SQL database splits three ways: a generic
   module (the abstract store and the operations), a `<name>-sql` module (the
@@ -598,8 +598,7 @@ Declare a resource **inline at its use site** when it is held once (`invoke: { k
 ## Testing a library
 
 A library's tests live in its own `tests/` directory and **import the library
-by relative path** — `Orders: ../` — so they see exactly the exports, inputs
-and errors an importer sees:
+by relative path** — `Orders: ../` — so they see what an importer sees:
 
 ```yaml
 kind: Telo.Application

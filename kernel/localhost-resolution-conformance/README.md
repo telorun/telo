@@ -13,4 +13,4 @@ Which names a runtime answers with loopback addresses itself, frozen as data: ev
 
 - `kernel/nodejs/tests/localhost-resolution.test.ts` — the Node kernel's lookup.
 - `kernel/rust/tests/localhost_names.rs` — the Rust kernel's registry and source downloads, through `telorun-oci-client`'s resolver.
-- `packages/http-transport/src/localhost_names.rs` — `telorun-http-transport`'s connector.
+- `packages/egress-policy/nodejs/tests/egress-policy-conformance.test.ts` and `packages/egress-policy/rust/tests/egress_policy_conformance.rs` — the rule itself, which the Node kernel, `telorun-oci-client` and `telorun-http-transport` read.

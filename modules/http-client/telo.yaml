@@ -8,15 +8,16 @@ metadata:
   description: >-
     Calls HTTP APIs: any method, with query parameters, headers and a JSON or string
     body, returning the status, headers and a parsed body. Shared connection settings
-    — base URL, default headers, timeout, redirect limit, HTTP proxy — live in a
-    reusable client that individual requests inherit. Redirects are followed up to a limit,
-    bodies can be streamed and network failures retried.
-requires: { telo: ">=0.150.0" }
+    — base URL, credentials, headers, timeout, redirect limit, HTTP proxy, an allowlist
+    of destinations against server-side request forgery (SSRF) — live in a reusable
+    client. Bodies can be streamed and network failures retried.
+requires: { telo: ">=unreleased" }
 restrictions:
   - requires: { telo: ">=0.144.0" }
     reason: "Its controllers import the SDK's `ERR_NETWORK_TIMEOUT`, `readUrlText`, `writeUrlText` and `resolveUrl`, which an older runtime lacks, so the controller fails to load."
   - requires: { telo: ">=0.147.0" }
     reason: A request's timeout and retry backoff run on the kernel clock as pending work, which keeps an application running only from this release on; an older runtime ends the run mid-wait.
+imports: { Egress: ../egress }
 exports:
   kinds: [ApiKeyHeader, BasicAuth, BearerToken, Client, Credential, QueryKey, Request]
   resources: [Proxy, Tls]
@@ -154,9 +155,7 @@ schema:
     noProxy:
       title: No proxy
       type: array
-      items:
-        type: string
-        pattern: '^(\*\.[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*\.?|[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*\.?(:\d{1,5})?|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)/(3[0-2]|[12]?\d)|(([0-9A-Fa-f]{1,4}:){6}([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|::([0-9A-Fa-f]{1,4}:){5}([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|([0-9A-Fa-f]{1,4})?::([0-9A-Fa-f]{1,4}:){4}([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(([0-9A-Fa-f]{1,4}:){0,1}[0-9A-Fa-f]{1,4})?::([0-9A-Fa-f]{1,4}:){3}([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(([0-9A-Fa-f]{1,4}:){0,2}[0-9A-Fa-f]{1,4})?::([0-9A-Fa-f]{1,4}:){2}([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(([0-9A-Fa-f]{1,4}:){0,3}[0-9A-Fa-f]{1,4})?::[0-9A-Fa-f]{1,4}:([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(([0-9A-Fa-f]{1,4}:){0,4}[0-9A-Fa-f]{1,4})?::([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(([0-9A-Fa-f]{1,4}:){0,5}[0-9A-Fa-f]{1,4})?::[0-9A-Fa-f]{1,4}|(([0-9A-Fa-f]{1,4}:){0,6}[0-9A-Fa-f]{1,4})?::)(/(12[0-8]|1[01]\d|[1-9]?\d))?|\[(([0-9A-Fa-f]{1,4}:){6}([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|::([0-9A-Fa-f]{1,4}:){5}([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|([0-9A-Fa-f]{1,4})?::([0-9A-Fa-f]{1,4}:){4}([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(([0-9A-Fa-f]{1,4}:){0,1}[0-9A-Fa-f]{1,4})?::([0-9A-Fa-f]{1,4}:){3}([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(([0-9A-Fa-f]{1,4}:){0,2}[0-9A-Fa-f]{1,4})?::([0-9A-Fa-f]{1,4}:){2}([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(([0-9A-Fa-f]{1,4}:){0,3}[0-9A-Fa-f]{1,4})?::[0-9A-Fa-f]{1,4}:([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(([0-9A-Fa-f]{1,4}:){0,4}[0-9A-Fa-f]{1,4})?::([0-9A-Fa-f]{1,4}:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d))|(([0-9A-Fa-f]{1,4}:){0,5}[0-9A-Fa-f]{1,4})?::[0-9A-Fa-f]{1,4}|(([0-9A-Fa-f]{1,4}:){0,6}[0-9A-Fa-f]{1,4})?::)\](:\d{1,5})?)$'
+      items: { $ref: "telo://Egress/Destinations#/items" }
       description: >-
         Hosts reached directly: `host`, `host:port`, `*.suffix` (any depth, not the
         suffix itself), an IP address or a CIDR range. Matched against the host
@@ -378,11 +377,11 @@ kind: "Telo.Definition"
 metadata:
   name: "Client"
   description: >-
-    Holds shared HTTP connection settings — base URL, default headers such as
-    Authorization, request timeout, redirect limit, retry policy, TLS, HTTP proxy
-    and a credential — as a reusable resource that sends requests. Requests and
-    other modules send through it and inherit these defaults, resolving relative
-    paths against the base URL and merging their own headers over the client's.
+    Holds shared HTTP connection settings — base URL, default headers, request
+    timeout, redirect limit, retry policy, TLS, HTTP proxy, a credential and the
+    destinations it may connect to — as a reusable resource that sends requests.
+    Relative paths are resolved against the base URL, and the credential and headers
+    go to the client's own origins only.
 extends: Telo.Provider
 controllers: [pkg:telo/local/js?path=./nodejs/http-client.mjs&local_path=./nodejs/src/index.ts#HttpClientController]
 schema:
@@ -409,11 +408,38 @@ schema:
         The URL a request's relative `url` is joined to, with exactly one `/`
         between them whatever slashes either side carries; a request URL starting
         `http://` or `https://` ignores it.
+    credentialOrigins:
+      title: Credential origins
+      type: array
+      minItems: 1
+      items:
+        x-telo-type:
+          name: Telo.Url
+          scheme: { enum: [https, http] }
+          user: { not: {} }
+          password: { not: {} }
+          path: { enum: ["/"] }
+          query: { not: {} }
+          fragment: { not: {} }
+      description: >-
+        Origins besides `baseUrl`'s that are sent the credential and `headers`, each a
+        scheme, a host and an optional port, with no path or wildcard. A request or
+        redirect to any other origin goes without them.
+    egress:
+      title: Egress
+      $ref: "telo://Egress/Destinations"
+      description: >-
+        The only destinations this client may connect to, judged on every request and
+        redirect as the connection opens; any other is `ERR_HTTP_EGRESS_DENIED`. List
+        the `baseUrl`'s own host too. Omitted, any address is allowed.
     headers:
       title: Headers
       type: "object"
       additionalProperties: { type: "string" }
-      description: "Default headers applied to all requests (e.g., Authorization)"
+      description: >-
+        Default headers of every request to the client's origins (`baseUrl`'s and
+        `credentialOrigins`). To any other origin only `accept`, `accept-language`,
+        `content-language`, `content-type` and `user-agent` go.
     timeout:
       title: Timeout
       type: "integer"
@@ -472,10 +498,40 @@ schema:
       title: Credential
       x-telo-ref: { kind: Self.Credential, use: call }
       description: >-
-        Authenticates every request sent through this client, overriding the
-        client's default headers but not the request's own; a module sending
-        through the client may name another credential, which replaces this one.
-        A 401 response re-consults it with `forceRefresh` and resends once.
+        Authenticates every request to the client's origins (`baseUrl`'s and
+        `credentialOrigins`), overriding the client's default headers but not the
+        request's own; a module sending through the client may name another, which
+        replaces this one. A 401 re-consults it with `forceRefresh` and resends once.
+  x-telo-resource-rules:
+    # Over the entries: read as `self.baseUrl`, a computed one would be reported as unjudged.
+    - condition: !cel >-
+        (has(self.baseUrl) && !self.exists(name, value, name == 'baseUrl' && type(value) == string && !value.matches('(?i)^https?://[^/?#]'))) || has(self.credentialOrigins)
+        || (!has(self.credential) && (!has(self.headers)
+        || self.headers.all(name, lower(name) in ['accept', 'accept-language', 'content-language', 'content-type', 'user-agent'])))
+      code: HTTP_CREDENTIAL_ORIGINS_MISSING
+      message: >-
+        has a credential, or default headers that may hold one, and names no origin to
+        send them to. Set `baseUrl`, or list the servers under `credentialOrigins`.
+    # The controller reads the parsed host, so it also judges a computed entry.
+    - in: /credentialOrigins
+      condition: !cel "!(type(this) == string ? this : '//' + this.host).matches('(?i)^[^/]*//[^/?#]*([*]|%2a)')"
+      code: HTTP_CREDENTIAL_ORIGIN_WILDCARD
+      message: >-
+        holds a wildcard host, which matches no server: an entry is one exact origin.
+        List each server.
+    # Over the list, so a client without one is never reported as unjudged; one verdict, at its first entry.
+    - in: /egress
+      condition: !cel >-
+        !has(self.baseUrl) || this != self.egress[0]
+        || self.egress.exists(e, e.matches('^([0-9.]+(:[0-9]+)?|[^/]*/.*|[^:]*:[^:]*:.*)$'))
+        || cel.bind(at, regexGroups(self.baseUrl, '^http(s?)://(?:[^/?#]*@)?(localhost|[^/?#:@]*[.]localhost|(?:127|10)(?:[.][0-9]+){3}|(?:192[.]168|169[.]254|172[.](?:1[6-9]|2[0-9]|3[01]))(?:[.][0-9]+){2}|[[](?:::1|f[cd][0-9a-f]{2}:[^]]*|fe[89ab][0-9a-f]:[^]]*)[]])[.]?(?::([0-9]+))?(?:[/?#]|$)', 'i'),
+        size(at) == 0 || cel.bind(host, lower(at[1]), self.egress.exists(e, cel.bind(entry, regexReplace(lower(e), '[.](:|$)', '$1'),
+        entry == host || entry == host + ':' + (at[2] != '' ? at[2] : at[0] != '' ? '443' : '80')
+        || (entry.startsWith('*.') && host.endsWith(entry.substring(1)))))))
+      code: HTTP_EGRESS_BASE_URL_REFUSED
+      message: >-
+        holds no entry admitting `baseUrl`, whose host is this machine or a private
+        address, so every request to it is refused. Add that host to the list.
 ---
 kind: "Telo.Definition"
 metadata:
@@ -586,7 +642,21 @@ throws:
             description: The portable network reason; null when the proxy answered.
           resource: { type: [string, "null"], description: The client's name. }
           setting: { type: string, description: The client field to check. }
+    ERR_HTTP_EGRESS_DENIED:
+      retryable: false
+      description: >-
+        The client's `egress` does not admit the destination of the request or of a
+        redirect, so nothing was sent there. Terminal. The address that was refused is
+        in the client's log only.
+      data:
+        type: object
+        additionalProperties: false
+        required: [url, host]
+        properties:
+          url: { type: string, description: "The URL being requested, userinfo redacted, without what the credential added." }
+          host: { type: string, description: Its host as the URL writes it. }
     ERR_HTTP_URL_INVALID:
+      retryable: false
       description: >-
         The assembled request URL is not a URL, so nothing was sent. Terminal. Names
         the URL text with any credentials replaced.

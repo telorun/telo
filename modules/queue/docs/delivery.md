@@ -101,7 +101,9 @@ are not counted and run the handler again.
 is replayed, not repeated, so a later step's failure runs the sequence again. When
 the alert's own outcome is unknown, `onDead` is not run again: the worker logs
 `telo.retry.withheld` and marks the message dead under the failure that killed it.
-Put the alert last, so that nothing is left to run after it.
+Put the alert last, so that nothing is left to run after it. A failure of a code
+marked `retryable: false`, which running `onDead` again only repeats, is logged at
+`warn` and marks the message dead the same way.
 
 A key built from `delivery.attempt` is not a stable key. Only an addressable
 queue drops a repeated `id`, and a repeated id is dropped only while the earlier
@@ -150,14 +152,14 @@ consumes them.
 | The handler returned and `defer` yielded a duration or an instant | The message is handed back, visible again at that time, its attempt not counted and no error recorded. |
 | The handler failed, retryably, with attempts left | The message is handed back, visible again after the backoff — or after the duration `retry.retryAfter` yields for this failure. The failure is recorded as its last error. |
 | The handler failed after something it sent may have gone out and no guard completed around it | `telo.retry.withheld` is logged when budget was left, `onDead` runs, then the message is marked dead under that failure. |
-| A code in `retry.nonRetryable`, a contract violation (`ERR_INPUT_INVALID`, …), a target that does not resolve, or the last allowed attempt failed | `onDead` runs, then the message is marked dead. |
+| A code in `retry.nonRetryable`, one its kind marks `retryable: false` (`ERR_HTTP_EGRESS_DENIED`), a contract violation (`ERR_INPUT_INVALID`, …), a target that does not resolve, or the last allowed attempt failed | `onDead` runs, then the message is marked dead. |
 | The attempt ran past `timeout` | The handler is cancelled and the attempt fails with `ERR_QUEUE_TIMEOUT`, retried like any failure. |
 | A claim finds the previous claim's lease lapsed | The lapse is recorded as `ERR_QUEUE_LEASE_EXPIRED` for that attempt. If that used up the budget the handler is not run: `onDead` runs, then dead. |
 | The lease was lost while the handler ran | The handler is cancelled and nothing is settled; another consumer may deliver the message. |
 | Renewals failed or did not answer | The worker gives the message up itself: once a third of the lease is all that remains since the start of the last renewal the storage confirmed (measured on the worker's own monotonic clock), the handler is cancelled and nothing is settled — before the lease can lapse and another consumer claim the message. Each renewal is bounded by that same moment. |
 | `Queue.Cancel` was seen at a lease renewal | The handler is cancelled; the message is already settled `cancelled`. |
 | The application shuts down | Claiming stops. In-flight deliveries may finish for `shutdownGrace`; what is left is cancelled and handed back at once, its attempt not counted, and the worker then waits up to 1s more for those handlers to return before it stops — a handler that ignores its cancellation is left behind with a `warn` record. |
-| `onDead` failed | The message is handed back with a backoff, marked as dying: its next claim goes straight to `onDead` again. When something it sent may have gone out and no guard completed around it, the message is marked dead instead. |
+| `onDead` failed | The message is handed back with a backoff, marked as dying: its next claim goes straight to `onDead` again. When its failure is one marked `retryable: false`, or something it sent may have gone out and no guard completed around it, the message is marked dead instead. |
 | The stored body does not have the `messageType` | The message is dead at once with `ERR_QUEUE_MESSAGE_INVALID`; the handler is never run, and `onDead` runs with `message: null`. |
 | The queue's storage fails | The worker keeps running, backs its claims off (250ms doubling to 30s), and recovers on its own. |
 

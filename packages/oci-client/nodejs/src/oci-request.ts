@@ -1,3 +1,5 @@
+import { egressDenialOf } from "@telorun/egress-policy";
+
 /** Sends one request and answers its reply, whatever its status; rejects only when
  *  no reply was had. `purpose` tells the registry from its token service. */
 export type OciRequest = (
@@ -6,7 +8,7 @@ export type OciRequest = (
   purpose: "registry" | "token",
 ) => Promise<Response>;
 
-/** A request that reached no host. */
+/** A request that reached no host. An egress refusal is never one. */
 export class OciUnreachableError extends Error {
   constructor(
     readonly url: string,
@@ -27,11 +29,14 @@ function deepestMessage(error: unknown): string {
   return message;
 }
 
-/** Global `fetch`, its failure to reach a host told apart by type. */
-export const fetchRequest: OciRequest = async (url, init) => {
-  try {
-    return await fetch(url, init);
-  } catch (error) {
-    throw new OciUnreachableError(url, error);
-  }
-};
+/** An {@link OciRequest} sent with `fetchImpl`: a failure to reach a host is an
+ *  {@link OciUnreachableError}, an egress refusal is thrown as it is. */
+export function fetchRequest(fetchImpl: typeof fetch): OciRequest {
+  return async (url, init) => {
+    try {
+      return await fetchImpl(url, init);
+    } catch (error) {
+      throw egressDenialOf(error) ?? new OciUnreachableError(url, error);
+    }
+  };
+}

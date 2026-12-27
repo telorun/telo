@@ -1,4 +1,4 @@
-import { defaultClient } from "@telorun/http-client";
+import { defaultClient, HttpClientController } from "@telorun/http-client";
 import { HOST_CLOCK } from "@telorun/sdk";
 import { createServer, type Server } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
@@ -30,7 +30,9 @@ describe("fetchRules answered 401", () => {
       return { headers: { authorization: inputs.forceRefresh ? "Bearer fresh" : "Bearer stale" } };
     };
 
-    const rules = await fetchRules(defaultClient(ctx as never), { url: site, userAgent: "AcmeBot" }, { credential });
+    // A credential goes only to the origins its client names.
+    const client = await HttpClientController.create({ baseUrl: site }, ctx as never);
+    const rules = await fetchRules(client, { url: site, userAgent: "AcmeBot" }, { credential });
 
     expect(rules.availability).toBe("available");
     expect(rules.groups.map((group) => group.disallow)).toEqual([["/private/"]]);

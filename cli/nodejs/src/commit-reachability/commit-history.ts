@@ -7,11 +7,11 @@
  * commit by id is no proof: GitHub answers a fork network's commits through
  * every repository of the network.
  *
- * Every request follows the kernel's egress policy (`TELO_EGRESS`), and every
+ * Every request is sent under the kernel's egress policy (`TELO_EGRESS`), and every
  * answer is bounded: in bytes, per object, and in time for the whole read.
  */
 
-import { assertPublicEgress } from "@telorun/kernel";
+import { EgressDeniedError, transportFetch } from "@telorun/kernel";
 import { PackBoundError, packCommitIds, type ObjectFormat } from "./git-pack-commits.js";
 import { concatBytes, DELIM_PKT, excerpt, FLUSH_PKT, pktLine, PktLineReader, pktText, readPktLines } from "./pkt-line.js";
 
@@ -92,7 +92,7 @@ export class CommitHistoryReader {
   private readonly readBudgetMs: number;
 
   constructor(options: CommitHistoryOptions = {}) {
-    this.fetchImpl = options.fetch ?? fetch;
+    this.fetchImpl = options.fetch ?? transportFetch;
     this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.refsBytes = options.limits?.refsBytes ?? MAX_REFS_BYTES;
     this.packBytes = options.limits?.packBytes ?? MAX_PACK_BYTES;
@@ -135,7 +135,7 @@ export class CommitHistoryReader {
   }
 
   /** One request, retried on a network error, a 5xx or a 429; its answer is the
-   *  response, unread. The egress policy is applied before it goes out. */
+   *  response, unread. One the egress policy refuses is not retried. */
   private async send(
     url: string,
     init: { body?: Uint8Array; timeoutMs: number; redirect: "manual" | "error" },
@@ -143,11 +143,6 @@ export class CommitHistoryReader {
   ): Promise<Response> {
     let detail = "";
     for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-      try {
-        await assertPublicEgress(url);
-      } catch (error) {
-        throw new Refusal(`the request to ${url} was refused: ${error instanceof Error ? error.message : String(error)}`);
-      }
       try {
         const response = await this.fetchImpl(url, {
           method: init.body ? "POST" : "GET",
@@ -172,6 +167,7 @@ export class CommitHistoryReader {
         detail = `${url} answered ${status}`;
       } catch (error) {
         if (error instanceof Refusal || read.budget.aborted) throw error;
+        if (error instanceof EgressDeniedError) throw new Refusal(`the request to ${url} was refused: ${error.message}`);
         const cause = (error as { cause?: unknown }).cause;
         const causeText = cause instanceof Error ? cause.message : "";
         if (init.redirect === "error" && /redirect/i.test(causeText)) {

@@ -116,6 +116,6 @@ steps:
         titled: true
         charts: 2
         totalRow: true
-        csv: "region,channel,revenue\nAPAC,Direct,295000\nAPAC,Partner,120500\nEMEA,Direct,508000\nEMEA,Partner,233500\nNorth,Direct,412000\nNorth,Partner,168000\n"
+        csv: "region,channel,revenue\r\nAPAC,Direct,295000\r\nAPAC,Partner,120500\r\nEMEA,Direct,508000\r\nEMEA,Partner,233500\r\nNorth,Direct,412000\r\nNorth,Partner,168000\r\n"
         latestIsNewest: true
         missing: 404

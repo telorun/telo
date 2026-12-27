@@ -19,8 +19,8 @@ function kindAt(holder: AstMap, field: string, text: string, docs: AstDocument[]
 
 /**
  * Hover on a step's `retry` key: the codes the retry re-attempts for the call
- * the step makes, when its kind marks any. Read from the analyzer's effective
- * kind, so a kind that declares no hazard, or marks nothing, says nothing here.
+ * the step makes, and those it never does, when its kind marks any. Read from the
+ * analyzer's effective kind, so a kind that marks nothing says nothing here.
  */
 export function retryHover(
   step: AstMap | undefined,
@@ -30,23 +30,29 @@ export function retryHover(
 ): string | undefined {
   if (!step || !registry) return undefined;
   const kind = kindAt(step, "invoke", text, docs);
-  return kind ? repeatedAfter(kind, registry, "A retry re-attempts it") : undefined;
+  return kind ? markedCodes(kind, registry, "A retry re-attempts it") : undefined;
 }
 
-function repeatedAfter(kind: string, registry: AnalysisRegistry, subject: string): string | undefined {
-  const codes = [...(registry.effectiveKind(kind)?.retryableCodes ?? [])];
-  if (codes.length === 0) return undefined;
-  return [
-    `\`${kind}\` is not safe to repeat. ${subject} only after: ${codes.map((code) => `\`${code}\``).join(", ")}.`,
-    "",
-    "Any other failure ends the retry and is raised unchanged, unless the call carries a stable key or a safe value, which repeats every failure.",
-  ].join("\n");
+function markedCodes(kind: string, registry: AnalysisRegistry, subject: string): string | undefined {
+  const effective = registry.effectiveKind(kind);
+  const list = (codes: Iterable<string>) => [...codes].map((code) => `\`${code}\``).join(", ");
+  const repeated = list(effective?.retryableCodes ?? []);
+  const never = list(effective?.unretryableCodes ?? []);
+  const paragraphs: string[] = [];
+  if (repeated) {
+    paragraphs.push(
+      `\`${kind}\` is not safe to repeat. ${subject} only after: ${repeated}.`,
+      "Any other failure ends the retry and is raised unchanged, unless the call carries a stable key or a safe value, which repeats every other one.",
+    );
+  }
+  if (never) paragraphs.push(`Calling \`${kind}\` again fails the same way after: ${never}. No retry repeats it.`);
+  return paragraphs.length ? paragraphs.join("\n\n") : undefined;
 }
 
 /**
  * Hover on a resource's own retry policy field, when its kind ties the policy
- * to a slot (`x-telo-retry-for`) and honours the marks: the codes it re-attempts
- * for the slot's target. A target that is not itself marked says nothing here,
+ * to a slot (`x-telo-retry-for`) and honours the marks: the codes it re-attempts,
+ * and those it never does, for the slot's target. A target that is not itself marked says nothing here,
  * even where it holds marked calls: only the target's own codes are read.
  */
 export function policyHover(
@@ -64,5 +70,5 @@ export function policyHover(
   // `unless` withdraws the promise where that field is written.
   if (honors.unless && resource.entries.some((pair) => scalarString(pair.key) === honors.unless)) return undefined;
   const kind = kindAt(resource, site.retryFor.slot.slice(1), text, docs);
-  return kind ? repeatedAfter(kind, registry, `This policy re-attempts \`${site.retryFor.slot.slice(1)}\``) : undefined;
+  return kind ? markedCodes(kind, registry, `This policy re-attempts \`${site.retryFor.slot.slice(1)}\``) : undefined;
 }

@@ -1,4 +1,5 @@
 import { sha256Base64Url } from "@telorun/analyzer";
+import { DestinationList, guardedFetch } from "@telorun/egress-policy";
 import * as http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
@@ -10,10 +11,10 @@ const MANIFEST = "kind: Telo.Library\nmetadata:\n  name: Greeter\n  version: 0.9
 const servers: http.Server[] = [];
 
 /** A loopback HTTP server answering every request with `answer`; returns its origin. */
-async function serving(answer: (url: string) => { status: number; body?: string }): Promise<string> {
+async function serving(answer: (url: string) => { status: number; body?: string; location?: string }): Promise<string> {
   const server = http.createServer((req, res) => {
-    const { status, body } = answer(req.url ?? "");
-    res.writeHead(status).end(body);
+    const { status, body, location } = answer(req.url ?? "");
+    res.writeHead(status, location === undefined ? {} : { location }).end(body);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   servers.push(server);
@@ -78,6 +79,20 @@ describe("HttpTransport.checkAuthoredAnnotations", () => {
     expect(() =>
       new HttpTransport().checkAuthoredAnnotations({ "com.example.note": "x" }),
     ).toThrow(/cannot be written/);
+  });
+});
+
+describe("HttpTransport.source", () => {
+  it("refuses a redirect to an address the egress policy does not admit, as no unreachable source", async () => {
+    let connections = 0;
+    const target = await serving(() => ({ status: 200, body: MANIFEST }));
+    servers.at(-1)!.on("connection", () => connections++);
+    const origin = await serving(() => ({ status: 302, location: `${target}/telo.yaml` }));
+    const transport = new HttpTransport(guardedFetch(DestinationList.of([new URL(origin).host])));
+
+    const failure = await transport.source.read(`${origin}/acme/greeter`).catch((err: unknown) => err);
+    expect(failure).toMatchObject({ name: "EgressDeniedError", address: "127.0.0.1" });
+    expect(connections).toBe(0);
   });
 });
 

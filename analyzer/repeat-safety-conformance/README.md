@@ -1,6 +1,6 @@
 # Repeat-safety conformance vectors
 
-What the declarations behind the repeat check mean, frozen as data: every analyzer reads `vectors.json` and answers each row identically, word for word. A call is judged unsafe to repeat from five declarations — what a region states (`x-telo-provides-zone`), what a kind cannot honour (`x-telo-violates-zone`), which of its inputs make a call safe (`x-telo-idempotent-input`), after which of its failures nothing took effect (`throws.codes.<CODE>.retryable`) and which retry stops at the others (`x-telo-retry-for`) — so two analyzers reading one of them differently disagree about which manifests are refused. The check over them, and what discharges a violation, is `kernel/specs/execution-zones.md` §4.3.
+What the declarations behind the repeat check mean, frozen as data: every analyzer reads `vectors.json` and answers each row identically, word for word. A call is judged unsafe to repeat from five declarations — what a region states (`x-telo-provides-zone`), what a kind cannot honour (`x-telo-violates-zone`), which of its inputs make a call safe (`x-telo-idempotent-input`), after which of its failures nothing took effect or a repeat only fails again (`throws.codes.<CODE>.retryable`) and which retry stops at the others (`x-telo-retry-for`) — so two analyzers reading one of them differently disagree about which manifests are refused. The check over them, and what discharges a violation, is `kernel/specs/execution-zones.md` §4.3.
 
 ## Format
 
@@ -26,11 +26,13 @@ Each `marks` row reads `x-telo-idempotent-input` off an input contract:
 - `inputs` — each marked member in declaration order: `member` (a top-level member), `item` (the marked member of each item, when the mark sits on a list's items) and `mark` — `{}` for `true`, else `values` and, when written, `defaultAt` as a list of each pointer's segments, one written alone being a list of one.
 - `problems` — each malformed mark's `path` and sentence, exactly; reported as `SCHEMA_VIOLATION`. A malformed mark is no mark; one refused for the `default:` beside its `defaultAt` is read. A pointer naming no member the kind declares needs the kind, so it is pinned by each analyzer's own tests.
 
-Each `retryable` row reads the codes a kind marks `retryable: true`, along its `extends:` chain:
+Each `retryable` row reads the codes a kind marks `retryable: true` or `retryable: false`, along its `extends:` chain:
 
 - `kinds`, `read` — as in `violations`.
-- `codes` — the effective set, nearest declaration first: every code marked on the chain, empty where the chain declares no `repeated` violation.
-- `misplaced` — the codes `THROWS_RETRYABLE_INVALID` names: those the read `Telo.Definition` marks itself with no `repeated` on its chain.
+- `codes` — the codes after which nothing took effect, nearest declaration first: every one marked `true` on the chain, empty where the chain declares no `repeated` violation.
+- `unretryable` — the codes a repeat fails with again, nearest declaration first: every one marked `false` on the chain, whatever its hazard.
+- `misplaced` — the codes `THROWS_RETRYABLE_INVALID` names for want of a hazard: those the read `Telo.Definition` marks `true` itself with no `repeated` on its chain.
+- `conflicting` — the codes it names for a mark an ancestor writes the other way, each `{ code, mark, declarer }`: what the read kind writes itself, and the nearest ancestor (`<module>.<Name>`) marking it the other way. A kind that writes no mark itself has none.
 
 Each `retryFor` row reads `x-telo-retry-for` off the field `retry` of a kind named `Worker`:
 

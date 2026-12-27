@@ -13,8 +13,9 @@ import { randomBytes } from "node:crypto";
 import type { BrowserContext as PlaywrightContext, Page, Request } from "playwright-core";
 import { closeOrKill } from "./browser-closing.js";
 import { Deadline } from "./deadline.js";
+import type { EgressGate } from "./egress-gate.js";
 import { mainFrameNavigation } from "./main-frame-navigation.js";
-import { isHttpUrl, originOf, type OriginRules } from "./origin-rules.js";
+import { isHttpUrl, type OriginRules, originRefusal } from "./origin-rules.js";
 import { PageCall, type PageOperation } from "./page-operations.js";
 import type { ScriptRunner } from "./script-runner.js";
 import { listConsole, listRequests, readRequest } from "./tab-listings.js";
@@ -66,6 +67,7 @@ export class LocalContext implements BrowserContext {
     private readonly context: PlaywrightContext,
     private readonly ctx: Pick<ResourceContext, "clock" | "log">,
     private readonly rules: OriginRules,
+    private readonly egress: EgressGate,
     private readonly scripts: ScriptRunner,
   ) {
     context.on("page", (page) => this.adopt(page));
@@ -84,9 +86,10 @@ export class LocalContext implements BrowserContext {
     context: PlaywrightContext,
     ctx: Pick<ResourceContext, "clock" | "log">,
     rules: OriginRules,
+    egress: EgressGate,
     scripts: ScriptRunner,
   ): Promise<LocalContext> {
-    const opened = new LocalContext(context, ctx, rules, scripts);
+    const opened = new LocalContext(context, ctx, rules, egress, scripts);
     await context.newPage();
     return opened;
   }
@@ -118,8 +121,7 @@ export class LocalContext implements BrowserContext {
     return this.within(call, async (deadline) => {
       const named = inputs as NamedInputs;
       if (named.url !== undefined && (!isHttpUrl(named.url) || !this.rules.permits(named.url))) {
-        const origin = originOf(named.url);
-        throw new BrowserFailure({ type: "originRefused", origin }, `${origin} is not allowed.`);
+        throw originRefusal(named.url);
       }
       if (operation === "open-tab" || operation === "list-tabs") return inputs;
       const tab = this.tab(named.tab);
@@ -287,7 +289,7 @@ export class LocalContext implements BrowserContext {
   }
 
   private adopt(page: Page): void {
-    const tab = new Tab(`t${++this.created}`, page, this.rules, mainFrameNavigation(page));
+    const tab = new Tab(`t${++this.created}`, page, this.rules, this.egress, mainFrameNavigation(page));
     this.tabsInOrder.push(tab);
     this.selected ??= tab;
     const begun = [...this.early].filter(([request]) => pageOf(request) === page);

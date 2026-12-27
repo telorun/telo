@@ -150,6 +150,10 @@
           "hostStack": {
             "description": "The host's own stack text, set only for a failure that was not a structured refusal.",
             "type": "string"
+          },
+          "retryable": {
+            "description": "Present only as false: calling again with the same inputs fails the same way, so a retry raises the failure at once.",
+            "const": false
           }
         },
         "required": [

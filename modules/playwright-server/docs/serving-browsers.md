@@ -77,7 +77,8 @@ its own: the mount entry's `authentication:` and `authorization:` stand before e
   the header `Playwright-Session-Id`. A proxy that logs request headers leaves that one
   out, as it does `Authorization`.
 - **Limit where pages go.** An exposed browser reaches everything its machine does: set
-  the host's `allowedOrigins`.
+  the host's `egress`, `[public]` keeping it off this machine and its private networks, and
+  `allowedOrigins` where the sites are known.
 
 `allowRunCode` lets callers run Playwright scripts in the server's own process, with all it
 may do. It is off unless set, and `run-code` then answers

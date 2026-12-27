@@ -11,7 +11,9 @@ metadata:
     transcript, and the conversation is listed as the collection contract asks. The
     stand-ins also stand for the hub's MCP endpoint, reached through the example's
     `HUB_MCP_URL`, and check the key the example's client sends and that the model is
-    offered the example's own tools and the hub's, in one set.
+    offered the example's own tools and the hub's, in one set. With an allowance of
+    one message, the next message is a 429 with `Retry-After` and starts no turn,
+    however its address is spelled, while a turn can still be stopped and a file uploaded.
 imports:
   App: ../../../modules/app
   Server: ../../../modules/http-server
@@ -113,6 +115,7 @@ with:
     source: ../telo.yaml
     variables:
       stateDir: !cel "variables.stateRoot.joinPath('chat-' + uuidv4())"
+      messageLimit: 1
       anthropicUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
       hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
     secrets: { anthropicApiKey: test-key }
@@ -139,6 +142,34 @@ steps:
   - name: conversations
     invoke: { kind: HttpClient.Request }
     inputs: { url: !interpolate "http://127.0.0.1:${{ resources.chat.status.ports.http }}/api/chat/conversations?archived=false&sort=-updatedAt&limit=25" }
+  - name: spent
+    invoke: { kind: HttpClient.Request, method: POST, throwOnHttpError: false }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.chat.status.ports.http }}/api/chat/turns"
+      headers: { content-type: application/json }
+      body: { message: ping again, attachments: [] }
+  # Other spellings of the same route.
+  - name: spentWithQuery
+    invoke: { kind: HttpClient.Request, method: POST, throwOnHttpError: false }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.chat.status.ports.http }}/api/chat/turns?x"
+      headers: { content-type: application/json }
+      body: { message: ping again, attachments: [] }
+  - name: spentEscaped
+    invoke: { kind: HttpClient.Request, method: POST, throwOnHttpError: false }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.chat.status.ports.http }}/api/chat/turn%73"
+      headers: { content-type: application/json }
+      body: { message: ping again, attachments: [] }
+  - name: stopped
+    invoke: { kind: HttpClient.Request, method: POST, throwOnHttpError: false }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ resources.chat.status.ports.http }}/api/chat/turns/${{ steps.started.result.body.turn }}/cancel" }
+  - name: uploaded
+    invoke: { kind: HttpClient.Request, method: POST, throwOnHttpError: false }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.chat.status.ports.http }}/api/chat/attachments"
+      headers: { content-type: multipart/form-data; boundary=telo }
+      body: "--telo\r\nContent-Disposition: form-data; name=\"file\"; filename=\"note.pdf\"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.4\r\n--telo--\r\n"
   - name: check
     invoke: { kind: Assert.Equals }
     inputs:
@@ -155,6 +186,9 @@ steps:
         ended: !cel "steps.events.result.body.contains('\"reason\":\"stop\"')"
         transcript: !cel "steps.entries.result.body.rows.map(r, {'role': r.role, 'parts': r.parts})"
         listed: !cel "steps.conversations.result.body.total"
+        spent: !cel "[steps.spent.result.status, int(steps.spent.result.headers['retry-after']) > 0]"
+        respelled: !cel "[steps.spentWithQuery.result.status, steps.spentEscaped.result.status]"
+        uncounted: !cel "[steps.stopped.result.status, steps.uploaded.result.status]"
       expected:
         split: { type: split, side: start, size: sm, aside: listing, content: chat }
         newConversation: { path: { value: / }, pathParams: {}, queryParams: {} }
@@ -181,3 +215,6 @@ steps:
           - { role: assistant, parts: [{ type: text, text: pong }] }
           - { role: user, parts: [{ type: text, text: ping }] }
         listed: 1
+        spent: [429, true]
+        respelled: [429, 429]
+        uncounted: [200, 200]

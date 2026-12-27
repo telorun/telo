@@ -19,6 +19,7 @@ imports:
   Collection: ../../modules/collection
   Schedule: ../../modules/scheduler
   Fs: ../../modules/fs
+  Csv: ../../modules/csv-codec
 targets:
   - !ref migrate
   - name: firstReport
@@ -101,10 +102,8 @@ steps:
   - name: csv
     value:
       text: !cel >-
-        'region,orders,paid_cents,refunded_cents\n' +
-        steps.rollup.result.rows
-          .map(r, r.region + ',' + string(r.orders) + ',' + string(r.paidCents) + ',' + string(r.refundedCents))
-          .join('\n') + '\n'
+        Csv.format(steps.rollup.result.rows,
+          ['region', 'orders', {'property': 'paidCents', 'header': 'paid_cents'}, {'property': 'refundedCents', 'header': 'refunded_cents'}])
   - name: write
     invoke: { kind: Fs.FileWrite }
     inputs:
@@ -254,7 +253,7 @@ catches:
         body: { error: !cel "error.code", message: !cel "error.message" }
 routes:
   - request: { path: /reports, method: GET }
-    # What the page reads: the history, and the latest report's rows parsed back from its stored CSV.
+    # What the page reads: the history, and the latest report's rows parsed back from its stored CSV with `Csv.parse`.
     handler:
       kind: Telo.Sequence
       steps:
@@ -274,14 +273,12 @@ routes:
         latestAt: !cel "size(steps.latest.result.rows) > 0 ? steps.latest.result.rows[0].generated_at : ''"
         latestRows: !cel >-
           size(steps.latest.result.rows) == 0 ? [] :
-          steps.latest.result.rows[0].csv.split('\n')
-            .filter(l, l != '' && !l.startsWith('region,'))
-            .map(l, {
-              'region': l.split(',')[0],
-              'orders': int(l.split(',')[1]),
-              'paidCents': int(l.split(',')[2]),
-              'refundedCents': int(l.split(',')[3])
-            })
+          Csv.parse(steps.latest.result.rows[0].csv).map(r, {
+            'region': r.region,
+            'orders': int(r.orders),
+            'paidCents': int(r.paid_cents),
+            'refundedCents': int(r.refunded_cents)
+          })
         reports: !cel "steps.history.result.rows.map(r, {'id': r.id, 'generatedAt': r.generated_at, 'trigger': r.trigger, 'regions': r.regions, 'bytes': r.bytes})"
     inputs: {}
     returns:

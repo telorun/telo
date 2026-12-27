@@ -1,0 +1,184 @@
+kind: Telo.Application
+metadata:
+  name: CrawlEgress
+  version: 1.0.0
+  description: >-
+    A page, and a robots.txt, that the site's client refuses by its egress list
+    fail with ERR_CRAWL_FETCH_FAILED of reason egress and are dead-lettered on the
+    first delivery, whatever the crawler's retry allows; the refused server is
+    never asked.
+imports:
+  Crawl: ../
+  Stack:
+    source: ./__fixtures__/memory-stack
+    needs: { store: !ref stateDir }
+  Http: ../../http-client
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Server: ../../http-server
+  Assert: ../../assert
+variables:
+  stateRoot:
+    env: CRAWL_TEST_STATE_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports:
+  open: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  fresh: { env: TELO_TEST_PORT_FRESH, protocol: http, default: 0 }
+targets:
+  - !ref Stack.stack
+  - !ref appSchema
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: events }
+table: events
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  kind: { type: text, nullable: false }
+  detail: { type: text, nullable: false }
+---
+kind: SQLite.Schema
+metadata: { name: appSchema }
+connection: !ref db
+tables: [!ref events]
+---
+kind: Sql.Command
+metadata: { name: log }
+connection: !ref db
+---
+# Admits the public internet only, which a loopback server is not.
+kind: Http.Client
+metadata: { name: publicOnly }
+egress: [public]
+---
+kind: Crawl.Crawler
+metadata: { name: crawler }
+name: tests
+frontier: !ref Stack.frontier
+state: !ref Stack.state
+sites: !ref Stack.sites
+userAgent: TestBot
+politeness: { delay: 0s }
+fetch: { retry: { attempts: 2, initialDelay: 10ms } }
+timeout: 10s
+retry: { attempts: 3, initialDelay: 10ms }
+onDead:
+  invoke:
+    kind: Telo.Sequence
+    inputType:
+      kind: Telo.JsonSchema
+      schema:
+        type: object
+        additionalProperties: false
+        required: [code, attempt]
+        properties: { code: { type: string }, attempt: { type: integer } }
+    steps:
+      - name: record
+        invoke: !ref log
+        inputs:
+          sql: !sql "INSERT INTO events (kind, detail) VALUES ('dead', ${{ inputs.code + ' on delivery ' + string(inputs.attempt) }})"
+  inputs: { code: !cel "error.code", attempt: !cel "delivery.attempt" }
+---
+# Crawled first, through the crawler's own client: it leaves the origin's robots.txt cached for every route.
+kind: Crawl.Site
+metadata: { name: open }
+crawler: !ref crawler
+name: open
+seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.open }}/"] }
+---
+# The robots.txt is cached, so its page is what the client refuses.
+kind: Crawl.Site
+metadata: { name: pageRefused }
+crawler: !ref crawler
+name: pageRefused
+client: !ref publicOnly
+seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.open }}/"] }
+---
+# A first visit to this origin: its robots.txt is what the client refuses.
+kind: Crawl.Site
+metadata: { name: robotsRefused }
+crawler: !ref crawler
+name: robotsRefused
+client: !ref publicOnly
+seeds: { urls: [!interpolate "http://127.0.0.1:${{ ports.fresh }}/"] }
+---
+kind: Crawl.CrawlSite
+metadata: { name: crawl }
+crawler: !ref crawler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: openApi }
+    routes:
+      - request: { path: /, method: GET }
+        handler:
+          kind: Telo.Sequence
+          steps:
+            - name: record
+              invoke: !ref log
+              inputs: { sql: !sql "INSERT INTO events (kind, detail) VALUES ('requested', 'open')" }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>open</body></html>" } } }]
+  - kind: Server.Api
+    metadata: { name: freshApi }
+    routes:
+      - request: { path: /, method: GET }
+        handler:
+          kind: Telo.Sequence
+          steps:
+            - name: record
+              invoke: !ref log
+              inputs: { sql: !sql "INSERT INTO events (kind, detail) VALUES ('requested', 'fresh')" }
+        returns: [{ status: 200, content: { text/html: { body: "<html><body>fresh</body></html>" } } }]
+  - kind: Server.Server
+    metadata: { name: openServer }
+    listen: { port: !cel "ports.open" }
+    mounts: [{ path: /, mount: !ref openApi }]
+  - kind: Server.Server
+    metadata: { name: freshServer }
+    listen: { port: !cel "ports.fresh" }
+    mounts: [{ path: /, mount: !ref freshApi }]
+targets:
+  - !ref openServer
+  - !ref freshServer
+steps:
+  - { name: crawlOpen, invoke: !ref crawl, inputs: { name: open } }
+  - { name: crawlPage, invoke: !ref crawl, inputs: { name: pageRefused } }
+  - { name: crawlRobots, invoke: !ref crawl, inputs: { name: robotsRefused } }
+  - name: pageRuns
+    invoke: { kind: Crawl.ListRuns, crawler: !ref crawler }
+    inputs: { name: pageRefused }
+  - name: robotsRuns
+    invoke: { kind: Crawl.ListRuns, crawler: !ref crawler }
+    inputs: { name: robotsRefused }
+  - name: events
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT kind, detail, CAST(count(*) AS INTEGER) AS times FROM events GROUP BY kind, detail ORDER BY kind, detail" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        counts: !cel "[steps.crawlOpen.result.handled, steps.crawlPage.result.failed, steps.crawlRobots.result.failed]"
+        page: !cel "steps.pageRuns.result.runs[0].failures.map(f, [f.code, f.reason, f.pages, f.data.client])"
+        robots: !cel "steps.robotsRuns.result.runs[0].failures.map(f, [f.code, f.reason, f.pages, f.data.client])"
+        events: !cel "steps.events.result.rows"
+      expected:
+        counts: [1, 1, 1]
+        page: [[ERR_CRAWL_FETCH_FAILED, egress, 1, publicOnly]]
+        robots: [[ERR_CRAWL_FETCH_FAILED, egress, 1, publicOnly]]
+        events:
+          - { kind: dead, detail: ERR_CRAWL_FETCH_FAILED on delivery 1, times: 2 }
+          - { kind: requested, detail: open, times: 1 }
+---
+# A directory of its own per execution, for the SQLite stack's ready store.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields:
+  path: !cel "variables.stateRoot.joinPath('crawl-test-' + uuidv4())"

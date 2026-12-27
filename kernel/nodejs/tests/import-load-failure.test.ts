@@ -3,6 +3,7 @@ import { RuntimeError } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { Kernel } from "../src/kernel.js";
 import { MemorySource } from "../src/manifest-sources/memory-source.js";
+import { HttpTransport } from "../src/transports/http-transport.js";
 
 describe("an import the load refuses", () => {
   it("refuses the built-in vocabulary archive as ERR_INVALID_IMPORT_TARGET, carrying the check's diagnostic", async () => {
@@ -71,6 +72,34 @@ imports:
       code: "ERR_EGRESS_DENIED",
       diagnostics: [expect.objectContaining({ code: "IMPORT_UNRESOLVED" })],
     });
+  });
+
+  it("names TELO_EGRESS for an import it refuses, and calls no host unreachable", async () => {
+    const memory = new MemorySource();
+    memory.set(
+      "app",
+      `kind: Telo.Application
+metadata:
+  name: App
+imports:
+  Lib: http://169.254.169.254/lib
+`,
+    );
+    process.env.TELO_EGRESS = "public-only";
+    try {
+      const failure = await new Kernel({ sources: [memory, new HttpTransport().source], env: {} })
+        .load("memory://app")
+        .catch((err: unknown) => err as RuntimeError);
+      expect(failure).toMatchObject({
+        code: "ERR_IMPORT_UNRESOLVED",
+        message: expect.stringContaining("169.254.169.254 refused"),
+        diagnostics: [expect.objectContaining({ code: "IMPORT_UNRESOLVED" })],
+      });
+      expect((failure as RuntimeError).message).toContain("TELO_EGRESS=public-only");
+      expect(JSON.stringify(failure)).not.toContain("unreachable");
+    } finally {
+      delete process.env.TELO_EGRESS;
+    }
   });
 
   it("refuses a source failure as ERR_IMPORT_UNRESOLVED in Telo's words, never the transport's code", async () => {

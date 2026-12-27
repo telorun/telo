@@ -9,9 +9,9 @@ metadata:
     Run a real web browser inside the application: Chromium, Firefox or WebKit opened by
     Playwright on this machine, for scraping JavaScript pages, filling forms, screenshots
     and end-to-end checks. Downloads its browser on first use or takes an installed one,
-    limits which sites pages reach, and replays sessions after a restart.
-requires: { telo: ">=0.150.0" }
-imports: { Playwright: { source: ../playwright, reexport: true }, RecordStream: ../record-stream }
+    limits which sites and addresses pages reach, and replays sessions after a restart.
+requires: { telo: ">=unreleased" }
+imports: { Playwright: { source: ../playwright, reexport: true }, RecordStream: ../record-stream, Egress: ../egress }
 needs:
   browsers:
     kind: Telo.DurableDirectory
@@ -159,6 +159,7 @@ schema:
     timeout: { x-telo-type: Telo.Duration }
     allowedOrigins: { type: array, items: { type: string } }
     blockedOrigins: { type: array, items: { type: string } }
+    egress: { $ref: "telo://Egress/Destinations" }
 ---
 kind: Telo.JsonSchema
 metadata: { name: OriginPattern }
@@ -223,10 +224,18 @@ schema:
     timeout: { title: Timeout, x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s }, description: "How long one operation may take when it names no `timeout`; `30s` when omitted." }
     allowedOrigins: { title: Allowed origins, type: array, minItems: 1, items: { $ref: "telo://Self/OriginPattern" }, description: "The only origins pages may load anything from, redirects included; every one when omitted." }
     blockedOrigins: { title: Blocked origins, type: array, minItems: 1, items: { $ref: "telo://Self/OriginPattern" }, description: "Origins nothing is loaded from, whatever `allowedOrigins` says." }
+    egress:
+      title: Egress
+      $ref: "telo://Egress/Destinations"
+      description: >-
+        The only destinations the browser may connect to, judged on the address of every
+        connection as it opens, after the origin rules; a page led to any other fails with
+        `ERR_PLAYWRIGHT_EGRESS_DENIED`. Omitted, any address is allowed.
   examples:
     - engine: chromium
       executable: chrome
       allowedOrigins: ["https://*.example.com"]
+      egress: [public]
 base:
   declaredAs: !cel "self.kind"
   engine: !cel "self.engine"
@@ -243,3 +252,4 @@ base:
   timeout: !cel "self.timeout"
   allowedOrigins: !cel "self.allowedOrigins"
   blockedOrigins: !cel "self.blockedOrigins"
+  egress: !cel "self.egress"

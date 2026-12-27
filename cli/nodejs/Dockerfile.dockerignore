@@ -32,6 +32,7 @@
 !packages/application-archive/nodejs
 !packages/release-signature/nodejs
 !packages/deploy-protocol/nodejs
+!packages/egress-policy/nodejs
 !release/nodejs
 !release/LICENSE
 !package.json

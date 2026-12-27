@@ -55,6 +55,7 @@ release:
     - { path: packages/debug-wire, ecosystem: npm }
     - { path: packages/deploy-protocol, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }
     - { path: packages/editor-protocol, ecosystem: npm }
+    - { path: packages/egress-policy, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }
     - { path: packages/glob, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }
     - { path: packages/http-transport, ecosystem: cargo }
     - { path: packages/oci-client, ecosystem: { npm: nodejs, cargo: rust }, version: nodejs/package.json }

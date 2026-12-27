@@ -1,0 +1,17 @@
+# Anyone may use the assistant and nothing bounds how often.
+kind: Telo.Application
+metadata: { name: AnonymousUnlimited }
+imports: { AgentApp: ../.., Echo: ./echo-model.yaml }
+targets:
+  - !ref assistant
+ports: { http: { env: PORT, protocol: http, default: 0 } }
+variables:
+  history: { env: CONVERSATIONS_FILE, type: string, x-telo-type: Telo.HostPath }
+---
+kind: AgentApp.App
+metadata: { name: assistant }
+port: !cel "ports.http"
+authentication: { anonymous: allow }
+history: !cel "variables.history"
+model: { kind: Echo.Model }
+system: Answer briefly.

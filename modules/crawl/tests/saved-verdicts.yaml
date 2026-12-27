@@ -7,12 +7,16 @@ metadata:
     finds at the same site declared in a manifest — an extraction its handler
     cannot take, a handler requiring a record its page type does not extract,
     conditions reading what a link or page does not hold — each at its pointer
-    under `/site`; a key the crawler lacks is named with the keys it holds.
+    under `/site`; a key the crawler lacks is named with the keys it holds, and a credential
+    through a client naming no origin, a computed base URL that is empty included, is
+    refused at `/site/credential`, while one whose kind builds its base URL is taken.
 imports:
   Crawl: ../
   Stack:
     source: ./__fixtures__/memory-stack
     needs: { store: !ref stateDir }
+  Http: ../../http-client
+  Vendor: ./__fixtures__/vendor-client
   Assert: ../../assert
 variables:
   stateRoot:
@@ -20,6 +24,7 @@ variables:
     type: string
     x-telo-type: { name: Telo.HostPath, entry: directory }
     default: ./.telo
+  blankUrl: { env: CRAWL_TEST_UNSET_BASE_URL, type: string, default: "" }
 targets:
   - !ref Stack.stack
   - !ref extractionMismatch
@@ -63,6 +68,11 @@ sites: !ref Stack.sites
 userAgent: AcmeBot/1.0
 timeout: 10s
 retry: { attempts: 0 }
+credentials: { partner: { kind: Http.BearerToken, token: partner-token } }
+clients:
+  home: { kind: Http.Client, baseUrl: "https://acme.example" }
+  vendor: { kind: Vendor.SiteClient, port: 8080 }
+  blank: { kind: Http.Client, baseUrl: !cel "variables.blankUrl" }
 handlers:
   product:
     kind: Telo.Sequence
@@ -147,6 +157,24 @@ steps:
         value: !cel >-
           [error.code, error.data.issues.map(i, [i.pointer, i.code]),
            error.data.issues[0].message.endsWith("'post' is not a key of the crawler's handlers (product, page)")]
+  - name: credentialWithoutOrigin
+    try:
+      - name: saveCredentialWithoutOrigin
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          site: { name: shop, seeds: { urls: ["https://acme.example/"] }, credential: partner }
+    catch:
+      - { name: credentialWithoutOriginError, value: !cel "[error.code, error.data.issues.map(i, [i.pointer, i.code])]" }
+  - name: credentialThroughEmpty
+    try:
+      - name: saveCredentialThroughEmpty
+        invoke: !ref save
+        inputs:
+          actor: { kind: user, id: ada }
+          site: { name: shop, seeds: { urls: ["https://acme.example/"] }, client: blank, credential: partner }
+    catch:
+      - { name: credentialThroughEmptyError, value: !cel "[error.code, error.data.issues.map(i, [i.pointer, i.code])]" }
   - name: clean
     invoke: !ref save
     inputs:
@@ -159,6 +187,24 @@ steps:
             extract: { fields: { name: { selector: h1, type: text }, price: { selector: ".price", type: number } } }
             handler: product
           - { name: page, match: { when: "page.depth > 0" }, handler: page }
+  - name: credentialWithOrigin
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: partnered
+        seeds: { urls: ["https://acme.example/"] }
+        client: home
+        credential: partner
+  - name: credentialThroughKind
+    invoke: !ref save
+    inputs:
+      actor: { kind: user, id: ada }
+      site:
+        name: vendored
+        seeds: { urls: ["https://acme.example/"] }
+        client: vendor
+        credential: partner
   - name: verify
     invoke: { kind: Assert.Equals }
     inputs:
@@ -167,7 +213,10 @@ steps:
         requiresRecord: !cel "steps.requiresRecordError.result"
         typing: !cel "steps.typingError.result"
         unknownKey: !cel "steps.unknownKeyError.result"
+        credentialWithoutOrigin: !cel "steps.credentialWithoutOriginError.result"
+        credentialThroughEmpty: !cel "steps.credentialThroughEmptyError.result"
         clean: !cel "[steps.clean.result.revision, steps.clean.result.changed]"
+        credentialWithOrigin: !cel "[steps.credentialWithOrigin.result.changed, steps.credentialThroughKind.result.changed]"
       expected:
         mismatch: [[/site/pageTypes/0/extract, CONTRACT_INPUTS_MISMATCH, true]]
         requiresRecord: [[/site/pageTypes/0/handler, CONTRACT_SLOT_INPUTS_UNSATISFIABLE, true]]
@@ -176,7 +225,10 @@ steps:
           - [/site/links/follow, CEL_UNKNOWN_FIELD]
           - [/site/pageTypes/0/match/when, CEL_UNKNOWN_FIELD]
         unknownKey: [ERR_CRAWL_SITE_INVALID, [[/site/pageTypes/0/handler, UNRESOLVED_REFERENCE]], true]
+        credentialWithoutOrigin: [ERR_CRAWL_SITE_INVALID, [[/site/credential, CRAWL_CREDENTIAL_ORIGINS_MISSING]]]
+        credentialThroughEmpty: [ERR_CRAWL_SITE_INVALID, [[/site/credential, CRAWL_CREDENTIAL_ORIGINS_MISSING]]]
         clean: [1, true]
+        credentialWithOrigin: [true, true]
 ---
 # A directory of its own per execution, for the SQLite stack's ready store.
 kind: Telo.DurableDirectory

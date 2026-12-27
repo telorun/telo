@@ -27,7 +27,7 @@ variables:
     type: string
     x-telo-type: Telo.HostPath
     default: orders.db
-secrets: { webhookToken: { env: WEBHOOK_TOKEN, type: string, default: local-dev-token } }
+secrets: { webhookToken: { env: WEBHOOK_TOKEN, type: string, default: fixture-secret-default-1 } }
 ---
 kind: SQLite.Connection
 metadata: { name: db }

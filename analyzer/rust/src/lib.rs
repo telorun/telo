@@ -148,6 +148,7 @@ pub mod instantiable_kind;
 pub mod invocation_contract;
 pub mod keyed_translations;
 pub mod kind_annotation_findings;
+pub mod kind_contract_findings;
 pub mod kind_declaration;
 pub mod kind_name_positions;
 pub mod kind_document_problem;

@@ -7,6 +7,7 @@ The scheme is `Bearer`, or `DPoP` when the verifier requires DPoP or the token i
 | Reason | Meaning |
 | --- | --- |
 | `malformed` | Not a JWT. |
+| `unknown` | `DeclaredTokens`: the token is none of the declared ones. |
 | `algorithm` | The signing algorithm is not in `algorithms`. |
 | `unknownKey` | No trusted key matches the token's `kid` and algorithm. |
 | `signature` | The signature does not verify. |

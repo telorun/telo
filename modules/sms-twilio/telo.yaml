@@ -11,7 +11,7 @@ metadata:
     authenticated with an account SID and auth token. Reports whether a message
     was sent or queued, and tells a refused message, one that was not sent and one
     whose outcome is unknown apart.
-requires: { telo: ">=0.150.0" }
+requires: { telo: ">=unreleased" }
 imports: { Sms: { source: ../sms, reexport: true }, Http: ../http-client }
 exports: { kinds: [Transport] }
 ---

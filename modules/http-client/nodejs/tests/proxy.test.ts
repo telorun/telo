@@ -99,6 +99,7 @@ describe("a client with a proxy", () => {
     const server = await origin("https");
     const via = await proxy({ credentials: `u:${SENTINEL}` });
     const client = await through({
+      baseUrl: server.url,
       tls: trust,
       headers: { "x-client": "yes" },
       credential: { invoke: credential },

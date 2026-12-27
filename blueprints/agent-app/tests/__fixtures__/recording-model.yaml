@@ -1,0 +1,48 @@
+kind: Telo.Library
+metadata:
+  name: RecordingModel
+  version: 1.0.0
+  description: >-
+    A language model for tests: writes the conversation of every call to a table
+    `calls` and answers with how many messages it was given, so a test can read what
+    reached the model, and that nothing did.
+imports: { Ai: ../../../../modules/ai, SQLite: ../../../../modules/sqlite }
+exports: { kinds: [Model] }
+---
+kind: Telo.Definition
+metadata:
+  name: Model
+  description: Records each call in `log` and answers with the length of the conversation, the system prompt left out.
+extends: Ai.Model
+schema:
+  type: object
+  additionalProperties: false
+  required: [log]
+  properties:
+    log:
+      title: Log
+      description: The database holding the `calls (messages)` table.
+      x-telo-ref: { kind: SQLite.Connection, use: dependency }
+resources:
+  - kind: Telo.Sequence
+    metadata: { name: reply }
+    steps:
+      - name: conversation
+        value: !cel "inputs.messages.filter(m, m.role != 'system').map(m, {'role': string(m.role), 'content': string(m.content)})"
+      - name: record
+        invoke: { kind: SQLite.Command, connection: !cel "self.log" }
+        inputs:
+          sql: INSERT INTO calls (messages) VALUES (?)
+          bindings: [!cel "json(steps.conversation.result)"]
+      - name: text
+        value: !cel "'given ' + string(size(steps.conversation.result))"
+    outputs:
+      content:
+        - type: text
+          text: !cel "steps.text.result"
+      text: !cel "steps.text.result"
+      toolCalls: []
+      usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 }
+      finishReason: stop
+invoke: !ref reply
+inputs: { messages: !cel "inputs.messages" }

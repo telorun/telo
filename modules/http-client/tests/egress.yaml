@@ -1,0 +1,192 @@
+kind: Telo.Application
+metadata:
+  name: HttpClientEgressTest
+  version: 1.0.0
+  description: >-
+    A client's `egress` as a manifest writes it: a private address, however it is
+    written, and a redirect to one are refused before a connection opens, and are
+    not tried again by the request's own retry, by its step's, or by one around the
+    sequence holding it. Listing the range admits the same calls. `telo check` refuses a
+    malformed entry and a `baseUrl` no entry can admit.
+imports: { Http: ../, Server: ../../http-server, Assert: ../../assert }
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  internal: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+targets:
+  - !ref refused
+  - !ref accepted
+  - !ref test
+  - !ref reached
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/egress/refused.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "malformed: /egress/0 must match pattern" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "localhost at 'egress[0]': holds no entry admitting `baseUrl`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "loopback at 'egress[0]': holds no entry admitting `baseUrl`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "private at 'egress[0]': holds no entry admitting `baseUrl`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "linkLocal at 'egress[0]': holds no entry admitting `baseUrl`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "ipv6 at 'egress[0]': holds no entry admitting `baseUrl`" }
+---
+kind: Assert.Manifest
+metadata: { name: accepted }
+source: ./__fixtures__/egress/accepted.yaml
+expect: { errors: [], warnings: [] }
+---
+kind: Http.Client
+metadata: { name: publicOnly }
+egress: [public]
+---
+# Admits the first server and not the second, on the same address.
+kind: Http.Client
+metadata: { name: oneServer }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+egress: [public, !interpolate "127.0.0.1:${{ ports.http }}"]
+---
+kind: Http.Client
+metadata: { name: loopback }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+egress: [public, 127.0.0.0/8]
+---
+kind: Telo.Value
+metadata: { name: receiveInternal }
+value: {}
+---
+kind: Http.Request
+metadata: { name: page }
+client: !ref publicOnly
+---
+kind: Telo.Sequence
+metadata: { name: visit }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [url], properties: { url: { type: string } } } }
+steps:
+  - name: read
+    invoke: !ref page
+    inputs: { url: !cel "inputs.url" }
+---
+# Every call that reached the internal server, and every attempt of the page.
+kind: Assert.Events
+metadata: { name: reached }
+filter:
+  - { type: "receiveInternal.Invoked" }
+  - { type: "page.InvokeRejected" }
+expect:
+  - { event: receiveInternal.Invoked, times: 2 }
+  - { event: page.InvokeRejected, times: 2 }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Server.Api
+    metadata: { name: api }
+    routes:
+      - request: { path: /away, method: GET }
+        returns: [{ status: 302, headers: { Location: !interpolate "http://127.0.0.1:${{ ports.internal }}/secret" } }]
+  - kind: Server.Api
+    metadata: { name: internalApi }
+    routes:
+      - request: { path: /secret, method: GET }
+        handler: !ref receiveInternal
+        returns: [{ status: 204 }]
+      - request: { path: /mapped, method: GET }
+        returns: [{ status: 204 }]
+  - kind: Server.Server
+    metadata: { name: srv }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /, mount: !ref api }]
+  - kind: Server.Server
+    metadata: { name: internalSrv }
+    listen: { port: !cel "ports.internal" }
+    mounts: [{ path: /, mount: !ref internalApi }]
+targets:
+  - !ref srv
+  - !ref internalSrv
+steps:
+  # A second attempt of this one, or of `onStep` and `onSequence`, would wait an hour.
+  - name: literal
+    try:
+      - name: call
+        invoke: { kind: Http.Request, client: !ref publicOnly, retry: { attempts: 3, initialDelay: 1h, jitter: none } }
+        inputs: { url: !interpolate "http://127.0.0.1:${{ ports.internal }}/secret" }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_HTTP_EGRESS_DENIED. }
+    catch:
+      - name: assertLiteral
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", data: !cel "error.data" }
+          expected:
+            code: ERR_HTTP_EGRESS_DENIED
+            data: { url: !interpolate "http://127.0.0.1:${{ ports.internal }}/secret", host: 127.0.0.1 }
+  - name: mapped
+    try:
+      - name: call
+        invoke: { kind: Http.Request, client: !ref publicOnly }
+        inputs: { url: !interpolate "http://[::ffff:7f00:1]:${{ ports.internal }}/mapped" }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_HTTP_EGRESS_DENIED. }
+    catch:
+      - name: assertMapped
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_HTTP_EGRESS_DENIED }
+  - name: redirected
+    try:
+      - name: call
+        invoke: { kind: Http.Request, client: !ref oneServer }
+        inputs: { url: /away }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_HTTP_EGRESS_DENIED. }
+    catch:
+      - name: assertRedirected
+        invoke: { kind: Assert.Equals }
+        inputs:
+          actual: { code: !cel "error.code", url: !cel "error.data.url" }
+          expected: { code: ERR_HTTP_EGRESS_DENIED, url: !interpolate "http://127.0.0.1:${{ ports.internal }}/secret" }
+  - name: onStep
+    try:
+      - name: call
+        invoke: !ref page
+        inputs: { url: !interpolate "http://127.0.0.1:${{ ports.internal }}/secret" }
+        retry: { attempts: 3, initialDelay: 1h, jitter: none }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_HTTP_EGRESS_DENIED. }
+    catch:
+      - name: assertOnStep
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_HTTP_EGRESS_DENIED }
+  - name: onSequence
+    try:
+      - name: call
+        invoke: !ref visit
+        inputs: { url: !interpolate "http://127.0.0.1:${{ ports.internal }}/secret" }
+        retry: { attempts: 3, initialDelay: 1h, jitter: none }
+      - name: failIfReached
+        throw: { code: TEST_FAILED, message: Expected ERR_HTTP_EGRESS_DENIED. }
+    catch:
+      - name: assertOnSequence
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_HTTP_EGRESS_DENIED }
+
+  - name: admittedLiteral
+    invoke: { kind: Http.Request, client: !ref loopback }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.internal }}/secret" }
+  - name: admittedRedirect
+    invoke: { kind: Http.Request, client: !ref loopback }
+    inputs: { url: /away }
+  - name: assertAdmitted
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.admittedLiteral.result.status", !cel "steps.admittedRedirect.result.status"]
+      expected: [204, 204]
+  # A host without IPv4 over IPv6 sockets cannot reach the server this way, but it is not refused.
+  - name: admittedMapped
+    try:
+      - name: call
+        invoke: { kind: Http.Request, client: !ref loopback }
+        inputs: { url: !interpolate "http://[::ffff:7f00:1]:${{ ports.internal }}/mapped" }
+    catch:
+      - name: assertNotDenied
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code == 'ERR_HTTP_EGRESS_DENIED'", expected: false }

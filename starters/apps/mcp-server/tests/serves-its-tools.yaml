@@ -20,7 +20,7 @@ kind: McpClient.HttpClient
 metadata: { name: assistant }
 url: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
 clientInfo: { name: starter-test, version: 1.0.0 }
-headers: { authorization: Bearer local-dev-token }
+headers: { authorization: Bearer test-token-mcp-server-01 }
 ---
 kind: McpClient.ToolsList
 metadata: { name: listTools }
@@ -37,6 +37,7 @@ with:
     metadata: { name: app }
     source: ../telo.yaml
     ports: { http: !cel "ports.http" }
+    secrets: { apiToken: test-token-mcp-server-01 }
 targets:
   - !ref app
 steps:
@@ -89,7 +90,7 @@ steps:
     invoke:
       kind: HttpClient.Request
       method: GET
-      headers: { authorization: Bearer local-dev-token }
+      headers: { authorization: Bearer test-token-mcp-server-01 }
     inputs:
       url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/notes"
       query:

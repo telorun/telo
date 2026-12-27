@@ -7,12 +7,11 @@ import {
   type ManifestCacheCoords,
   type ManifestSource,
 } from "@telorun/analyzer";
-import { fetchOrThrow } from "@telorun/sdk";
 import { createHash } from "crypto";
 
 import type { PayloadFile } from "../bundle/files-integrity.js";
 import { encodeCachePathSegment } from "../cache-path-segment.js";
-import { assertPublicEgress } from "./egress-guard.js";
+import { egressDenialOf, transportFetch, transportFetchOrThrow } from "./egress-guard.js";
 import type {
   PayloadLayer,
   PublishBundle,
@@ -65,25 +64,22 @@ export class HttpTransport implements Transport {
   private readonly httpSource: HttpSource;
   readonly source: ManifestSource;
 
-  constructor() {
-    this.httpSource = new HttpSource();
+  /** `fetchImpl` sends every request of the transport. */
+  constructor(private readonly fetchImpl: typeof fetch = transportFetch) {
+    this.httpSource = new HttpSource(fetchImpl);
     this.source = {
       supports: (url) => this.supports(url),
       read: async (url) => {
-        // The browser-safe source does the fetch; the Node-side egress policy
-        // is enforced here, on the host the read will actually hit.
-        await assertPublicEgress(url);
-        return this.httpSource.read(url);
+        try {
+          return await this.httpSource.read(url);
+        } catch (err) {
+          // The browser-safe source reads every failed fetch as an unreachable host.
+          throw egressDenialOf(err) ?? err;
+        }
       },
       resolveRelative: (base, relative) => this.httpSource.resolveRelative(base, relative),
-      entryAt: async (base, relative) => {
-        await assertPublicEgress(this.httpSource.locate(base, relative));
-        return this.httpSource.entryAt(base, relative);
-      },
-      readHead: async (base, relative, length) => {
-        await assertPublicEgress(this.httpSource.locate(base, relative));
-        return this.httpSource.readHead(base, relative, length);
-      },
+      entryAt: (base, relative) => this.httpSource.entryAt(base, relative),
+      readHead: (base, relative, length) => this.httpSource.readHead(base, relative, length),
       locate: (base, relative) => this.httpSource.locate(base, relative),
     };
   }
@@ -150,8 +146,7 @@ export class HttpTransport implements Transport {
     // value `manifestHash` returns, but absent-is-null rather than a throw.
     const fetchUrl = this.manifestUrl(ref);
     if (!fetchUrl) return null;
-    await assertPublicEgress(fetchUrl);
-    const res = await fetchOrThrow(fetchUrl, undefined, { operation: "Module manifest read" });
+    const res = await transportFetchOrThrow(fetchUrl, undefined, { operation: "Module manifest read" }, this.fetchImpl);
     if (res.status === 404) return null;
     if (!res.ok) {
       throw new Error(`${fetchUrl} returned ${res.status} ${res.statusText}`);
@@ -167,8 +162,7 @@ export class HttpTransport implements Transport {
     if (!fetchUrl) {
       throw new Error(`cannot hash non-remote import '${ref}'`);
     }
-    await assertPublicEgress(fetchUrl);
-    const res = await fetchOrThrow(fetchUrl, undefined, { operation: "Module manifest hash" });
+    const res = await transportFetchOrThrow(fetchUrl, undefined, { operation: "Module manifest hash" }, this.fetchImpl);
     if (!res.ok) {
       throw new Error(`fetch ${fetchUrl}: ${res.status} ${res.statusText}`);
     }

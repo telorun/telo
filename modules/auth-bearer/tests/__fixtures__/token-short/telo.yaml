@@ -1,0 +1,9 @@
+# A token of 15 characters.
+kind: Telo.Library
+metadata: { name: TokenShort }
+imports: { AuthBearer: ../../.. }
+exports: { resources: [tokens] }
+---
+kind: AuthBearer.DeclaredTokens
+metadata: { name: tokens }
+tokens: [{ token: fifteen-letters, subject: alice }]

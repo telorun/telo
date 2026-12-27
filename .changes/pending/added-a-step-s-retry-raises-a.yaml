@@ -1,0 +1,7 @@
+units:
+  modules/api-key: Added
+  modules/authz: Added
+  modules/identity: Added
+  modules/session: Added
+body: A step's `retry:` raises a store's `ERR_…_STORE_INCONSISTENT` at once, since
+  calling again fails the same way.

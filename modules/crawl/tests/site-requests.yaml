@@ -77,6 +77,8 @@ frontier: !ref Stack.frontier
 state: !ref Stack.state
 sites: !ref Stack.sites
 userAgent: TestBot
+fetch:
+  client: { kind: Http.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}" }
 politeness: { delay: 0s }
 timeout: 10s
 retry: { attempts: 0 }

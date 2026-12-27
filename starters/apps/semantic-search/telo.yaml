@@ -17,6 +17,11 @@ metadata:
         nothing scores above `MIN_SCORE` it says so instead of asking the model
       - `DELETE /api/documents/{id}` removes one from the index
 
+    The page is open and every request embeds text or asks the model, so the
+    whole app shares one hourly allowance of requests (`REQUEST_LIMIT`), a
+    question or document is length-limited and an answer token-limited. Put
+    authentication in front before exposing it.
+
     Indexing and asking embed differently on purpose: `Embedding.Passage` wraps
     what you index, `Embedding.Query` what you ask. And the index never embeds —
     `VectorStoreMemory.Match` takes a vector — so the store and the embedding provider
@@ -39,6 +44,8 @@ requires: { telo: ">=0.128.0" }
 lang: en
 imports:
   Http: ../../../modules/http-server
+  RateLimit: ../../../modules/rate-limit
+  CacheMemory: ../../../modules/cache-memory
   Ui: ../../../modules/ui
   UiReact: ../../../modules/ui-react
   HttpClient: ../../../modules/http-client
@@ -70,6 +77,12 @@ variables:
     minimum: 1
     default: 512
     description: Vector length. The index refuses a vector of any other length.
+  requestLimit:
+    env: REQUEST_LIMIT
+    type: integer
+    minimum: 1
+    default: 120
+    description: How many requests to ask, search or index the whole app answers per hour, whoever sends them.
   minScore:
     env: MIN_SCORE
     type: number
@@ -101,6 +114,7 @@ kind: OpenAI.ChatModel
 metadata: { name: answerModel }
 model: !cel "variables.answerModel"
 request: !ref openaiRequest
+options: { maxTokens: 512 }
 ---
 # `dimensions` is pinned to what the embedding model produces, so a mismatched
 # vector is rejected at the write rather than silently ranked against vectors it
@@ -302,7 +316,7 @@ schema:
   type: object
   additionalProperties: false
   required: [ q ]
-  properties: { q: { type: string, title: Question, minLength: 1 } }
+  properties: { q: { type: string, title: Question, minLength: 1, maxLength: 300 } }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Matches }
@@ -350,9 +364,9 @@ schema:
   additionalProperties: false
   required: [ title, text ]
   properties:
-    id: { type: string, title: Id, minLength: 1 }
-    title: { type: string, title: Title, minLength: 1 }
-    text: { type: string, title: Text, minLength: 1 }
+    id: { type: string, title: Id, minLength: 1, maxLength: 100 }
+    title: { type: string, title: Title, minLength: 1, maxLength: 200 }
+    text: { type: string, title: Text, minLength: 1, maxLength: 5000 }
 ---
 kind: Telo.JsonSchema
 metadata: { name: Indexed }
@@ -367,6 +381,39 @@ schema:
         required: [ id ]
         properties: { id: { type: string, title: Indexed } }
 ---
+# Counted in this process: replicas sharing one allowance need a store they share.
+kind: CacheMemory.Store
+metadata: { name: counters }
+---
+kind: RateLimit.Guard
+metadata: { name: requests }
+store: !ref counters
+limit: !cel "variables.requestLimit"
+window: 1h
+---
+# The API is open, so one key serves every caller: the allowance is the app's.
+# Every POST embeds text or asks the model; a delete costs nothing.
+kind: Telo.Sequence
+metadata: { name: spendRequest }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [method], properties: { method: { type: string } } }
+steps:
+  - name: allowance
+    if: !cel "inputs.method == 'POST'"
+    then:
+      - name: spend
+        invoke: !ref requests
+        inputs: { key: requests }
+      - name: refuse
+        if: !cel "!steps.spend.result.allowed"
+        then:
+          - name: spent
+            throw:
+              code: ERR_REQUESTS_SPENT
+              displayMessage: The request allowance is spent; try again later.
+              data: { retryAfter: !cel "string(steps.spend.result.retryAfter)" }
+---
 kind: Http.Api
 metadata: { name: searchRoutes }
 routes:
@@ -378,7 +425,7 @@ routes:
           type: object
           additionalProperties: false
           required: [ q ]
-          properties: { q: { type: string, minLength: 1 } }
+          properties: { q: { type: string, minLength: 1, maxLength: 300 } }
     handler: !ref search
     inputs:
       q: !cel "request.body.q"
@@ -418,9 +465,9 @@ routes:
           additionalProperties: false
           required: [ title, text ]
           properties:
-            id: { type: string, minLength: 1 }
-            title: { type: string, minLength: 1 }
-            text: { type: string, minLength: 1 }
+            id: { type: string, minLength: 1, maxLength: 100 }
+            title: { type: string, minLength: 1, maxLength: 200 }
+            text: { type: string, minLength: 1, maxLength: 5000 }
     handler: !ref indexDocuments
     # The id is optional: left out, it is derived from the title, so adding a
     # document under a title already used replaces the one before.
@@ -574,5 +621,13 @@ openapi: { info: { title: Semantic search, version: 1.0.0 } }
 mounts:
   - path: /api
     mount: !ref searchRoutes
+    guard:
+      invoke: !ref spendRequest
+      inputs: { method: !cel "request.method" }
+      catches:
+        - when: !cel "error.code == 'ERR_REQUESTS_SPENT'"
+          status: 429
+          headers: { Retry-After: !cel "error.data.retryAfter" }
+          content: { application/problem+json: {} }
   - path: /
     mount: !ref ui

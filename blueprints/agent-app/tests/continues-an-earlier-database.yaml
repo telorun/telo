@@ -1,0 +1,157 @@
+kind: Telo.Application
+metadata:
+  name: AgentAppHistoryTest
+  version: 1.0.0
+  description: |
+    An AgentApp opening a database written before conversations had owners: its
+    messages are the anonymous owner's and an authenticated caller sees none of
+    them. The model is given at most `maxHistoryMessages` (50) of the latest
+    messages, oldest first, and never starts at a reply: of 60 stored messages it
+    receives 50, and one fewer where the oldest of the 50 is a reply.
+imports:
+  AgentApp: ..
+  AuthBearer: ../../../modules/auth-bearer
+  RateLimit: ../../../modules/rate-limit
+  CacheMemory: ../../../modules/cache-memory
+  Http: ../../../modules/http-server
+  HttpClient: ../../../modules/http-client
+  SQLite: ../../../modules/sqlite
+  Recording: ./__fixtures__/recording-model.yaml
+  Assert: ../../../modules/assert
+variables:
+  scratchDir: { env: AGENT_APP_TEST_SCRATCH_DIR, type: string, x-telo-type: Telo.HostPath, default: .telo }
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets:
+  - !ref test
+---
+kind: SQLite.Connection
+metadata: { name: calls }
+file: ":memory:"
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+throwOnHttpError: false
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: database
+    value: !cel "variables.scratchDir.joinPath('agent-app-history-' + uuidv4() + '.sqlite')"
+  - name: before
+    invoke: !ref writeWithoutOwners
+    inputs: { database: !cel "steps.database.result" }
+  - name: after
+    invoke: !ref continueIt
+    inputs: { database: !cel "steps.database.result" }
+---
+# The two migrations of blueprint 0.19.0, and the rows its app would have written.
+kind: Telo.Sequence
+metadata: { name: writeWithoutOwners }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [database], properties: { database: { x-telo-type: Telo.HostPath } } }
+with:
+  - kind: SQLite.Connection
+    metadata: { name: history }
+    file: !cel "inputs.database"
+  - kind: SQLite.Schema
+    metadata: { name: schema }
+    connection: !ref history
+    migrations:
+      0001_create_messages:
+        statement: |
+          CREATE TABLE IF NOT EXISTS messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            conversation TEXT NOT NULL,
+            role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+            content TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+          )
+      0002_index_conversation:
+        statement: CREATE INDEX IF NOT EXISTS messages_conversation ON messages (conversation, id)
+  - kind: SQLite.Command
+    metadata: { name: write }
+    connection: !ref history
+targets:
+  - !ref schema
+steps:
+  - name: short
+    invoke: !ref write
+    inputs: { sql: "INSERT INTO messages (conversation, role, content) VALUES ('short', 'user', 'm1'), ('short', 'assistant', 'm2')" }
+  # Messages m1, m2, … by turns.
+  - name: turns
+    value: |
+      WITH RECURSIVE turn(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM turn WHERE n < ?)
+      INSERT INTO messages (conversation, role, content)
+      SELECT ?, CASE n % 2 WHEN 1 THEN 'user' ELSE 'assistant' END, 'm' || n FROM turn ORDER BY n
+  # The last of the 59 was never answered, so the next message is the 60th and
+  # the latest 50 start at m11, the person's.
+  - name: unanswered
+    invoke: !ref write
+    inputs: { sql: !cel "steps.turns.result", bindings: [59, unanswered] }
+  # All 60 are answered, so the next is the 61st and the latest 50 start at m12, a reply.
+  - name: answered
+    invoke: !ref write
+    inputs: { sql: !cel "steps.turns.result", bindings: [60, answered] }
+---
+kind: Telo.Sequence
+metadata: { name: continueIt }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [database], properties: { database: { x-telo-type: Telo.HostPath } } }
+with:
+  - kind: SQLite.Schema
+    metadata: { name: callsTable }
+    connection: !ref calls
+    migrations: { 0001_calls: { statement: CREATE TABLE calls (messages TEXT NOT NULL) } }
+  - kind: AgentApp.App
+    metadata: { name: app }
+    port: !cel "ports.http"
+    history: !cel "inputs.database"
+    model: { kind: Recording.Model, log: !ref calls }
+    system: Answer briefly.
+    rateLimit: { kind: RateLimit.Guard, store: { kind: CacheMemory.Store }, limit: 10, window: 1h }
+    authentication:
+      anonymous: allow
+      verifiers:
+        - verifier: { kind: AuthBearer.DeclaredTokens, tokens: [{ token: test-token-alice-01, subject: alice }] }
+          from: { kind: Http.FromAuthorization, schemes: [Bearer] }
+targets:
+  - !ref callsTable
+  - !ref app
+steps:
+  - name: anonymous
+    invoke: !ref call
+    inputs: { url: /conversations/short/messages, method: GET }
+  - name: alice
+    invoke: !ref call
+    inputs: { url: /conversations/short/messages, method: GET, headers: { authorization: Bearer test-token-alice-01 } }
+  - name: unanswered
+    invoke: !ref call
+    inputs: { url: /conversations/unanswered/messages, method: POST, body: { message: new } }
+  - name: answered
+    invoke: !ref call
+    inputs: { url: /conversations/answered/messages, method: POST, body: { message: new } }
+  - name: given
+    invoke: { kind: SQLite.Query, connection: !ref calls }
+    inputs: { sql: SELECT messages FROM calls ORDER BY rowid }
+  - name: conversations
+    value: !cel "steps.given.result.rows.map(r, parseJson(r.messages))"
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        anonymous: !cel "steps.anonymous.result.body.messages"
+        alice: !cel "steps.alice.result.body.messages"
+        given: !cel "steps.conversations.result.map(c, {'size': size(c), 'first': c[0], 'second': c[1].content, 'last': c[size(c) - 1]})"
+      expected:
+        anonymous: [{ role: user, content: m1 }, { role: assistant, content: m2 }]
+        alice: []
+        given:
+          - { size: 50, first: { role: user, content: m11 }, second: m12, last: { role: user, content: new } }
+          - { size: 49, first: { role: user, content: m13 }, second: m14, last: { role: user, content: new } }

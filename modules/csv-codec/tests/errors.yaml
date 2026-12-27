@@ -1,0 +1,136 @@
+kind: Telo.Application
+metadata:
+  name: CsvErrorsTest
+  version: 1.0.0
+  description: |
+    Every failure code, raised as the stream is drained: a failure part-way fails
+    the stream and never ends it as a well-formed short file.
+imports: { Csv: ../, Stream: ../../stream, Assert: ../../assert }
+targets:
+  - !ref columnMissing
+  - !ref valueUnencodable
+  - !ref malformed
+  - !ref headerInvalid
+  - !ref recordTooLarge
+---
+kind: Telo.Sequence
+metadata: { name: columnMissing }
+steps:
+  - name: source
+    inputs: { items: [{ a: "1" }, { b: "2" }] }
+    invoke: { kind: Stream.Of }
+  - name: encode
+    inputs: { input: !cel "steps.source.result.output" }
+    invoke: { kind: Csv.Encoder, columns: [a] }
+  - name: attempt
+    try:
+      - name: drain
+        inputs: { input: !cel "steps.encode.result.output" }
+        invoke: { kind: Stream.Collect }
+      - { name: unreachable, throw: { code: NOT_REFUSED, message: a short file was written } }
+    catch:
+      - name: assertCode
+        inputs:
+          actual: { code: !cel "error.code", data: !cel "error.data" }
+          expected: { code: ERR_CSV_COLUMN_MISSING, data: { column: a } }
+        invoke: { kind: Assert.Equals }
+---
+kind: Telo.Sequence
+metadata: { name: valueUnencodable }
+steps:
+  - name: source
+    inputs: { items: [{ a: [1, 2] }] }
+    invoke: { kind: Stream.Of }
+  - name: encode
+    inputs: { input: !cel "steps.source.result.output" }
+    invoke: { kind: Csv.Encoder, columns: [a] }
+  - name: attempt
+    try:
+      - name: drain
+        inputs: { input: !cel "steps.encode.result.output" }
+        invoke: { kind: Stream.Collect }
+      - { name: unreachable, throw: { code: NOT_REFUSED, message: a list was written } }
+    catch:
+      - name: assertCode
+        inputs: { actual: !cel "error.code", expected: ERR_CSV_VALUE_UNENCODABLE }
+        invoke: { kind: Assert.Equals }
+---
+kind: Telo.Sequence
+metadata: { name: malformed }
+steps:
+  - name: source
+    inputs: { items: ["a,b\r\n1,2\r\n3,\"4\r\n"] }
+    invoke: { kind: Stream.Of }
+  - name: decode
+    inputs: { input: !cel "steps.source.result.output" }
+    invoke: { kind: Csv.Decoder }
+  - name: attempt
+    try:
+      - name: drain
+        inputs: { input: !cel "steps.decode.result.records" }
+        invoke: { kind: Stream.Collect }
+      - { name: unreachable, throw: { code: NOT_REFUSED, message: an unterminated quote was read } }
+    catch:
+      - name: assertUnterminated
+        inputs:
+          actual: { code: !cel "error.code", data: !cel "error.data" }
+          expected: { code: ERR_CSV_MALFORMED, data: { line: !cel "3", reason: unterminated quoted field } }
+        invoke: { kind: Assert.Equals }
+  - name: shortSource
+    inputs: { items: ["a,b\r\n1\r\n"] }
+    invoke: { kind: Stream.Of }
+  - name: shortDecode
+    inputs: { input: !cel "steps.shortSource.result.output" }
+    invoke: { kind: Csv.Decoder }
+  - name: shortAttempt
+    try:
+      - name: shortDrain
+        inputs: { input: !cel "steps.shortDecode.result.records" }
+        invoke: { kind: Stream.Collect }
+      - { name: shortUnreachable, throw: { code: NOT_REFUSED, message: a short record was read } }
+    catch:
+      - name: assertShort
+        inputs:
+          actual: { code: !cel "error.code", data: !cel "error.data" }
+          expected: { code: ERR_CSV_MALFORMED, data: { line: !cel "2", reason: "expected 2 fields, got 1" } }
+        invoke: { kind: Assert.Equals }
+---
+kind: Telo.Sequence
+metadata: { name: headerInvalid }
+steps:
+  - name: source
+    inputs: { items: ["a,a\r\n1,2\r\n"] }
+    invoke: { kind: Stream.Of }
+  - name: decode
+    inputs: { input: !cel "steps.source.result.output" }
+    invoke: { kind: Csv.Decoder }
+  - name: attempt
+    try:
+      - name: drain
+        inputs: { input: !cel "steps.decode.result.records" }
+        invoke: { kind: Stream.Collect }
+      - { name: unreachable, throw: { code: NOT_REFUSED, message: a repeated name was read } }
+    catch:
+      - name: assertCode
+        inputs: { actual: !cel "error.code", expected: ERR_CSV_HEADER_INVALID }
+        invoke: { kind: Assert.Equals }
+---
+kind: Telo.Sequence
+metadata: { name: recordTooLarge }
+steps:
+  - name: source
+    inputs: { items: ["a\r\n", "0123456789"] }
+    invoke: { kind: Stream.Of }
+  - name: decode
+    inputs: { input: !cel "steps.source.result.output" }
+    invoke: { kind: Csv.Decoder, maxRecordBytes: 8 }
+  - name: attempt
+    try:
+      - name: drain
+        inputs: { input: !cel "steps.decode.result.records" }
+        invoke: { kind: Stream.Collect }
+      - { name: unreachable, throw: { code: NOT_REFUSED, message: an oversized record was read } }
+    catch:
+      - name: assertCode
+        inputs: { actual: !cel "error.code", expected: ERR_CSV_RECORD_TOO_LARGE }
+        invoke: { kind: Assert.Equals }

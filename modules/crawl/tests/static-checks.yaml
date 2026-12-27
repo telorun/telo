@@ -3,7 +3,8 @@ metadata:
   name: CrawlStaticChecks
   version: 1.0.0
   description: >-
-    telo check refuses a site with no seeds, two sites of one crawler or two
+    telo check refuses a site with no seeds, a site's credential through the
+    crawler's default client, two sites of one crawler or two
     crawlers on one site store under one name, a user agent with no robots.txt
     token, a frontier that is not an addressable queue of Crawl.FrontierEntry or
     that another crawler shares, a normalize that is not a URL normalization, a
@@ -13,12 +14,15 @@ metadata:
     literal saved site of the wrong shape or naming a key the crawler declared
     here lacks, and a crawler another application runs handed to what crawls,
     previews or proposes;
-    the run refuses each too, and a name or user agent computed past the check
-    is refused by the run alone. A saved site's keys are not checked against a
+    the run refuses each too, and a name or user agent computed past the check,
+    or a credential through a client whose base URL turns out empty, is refused
+    by the run alone. A saved site's keys are not checked against a
     crawler another application runs.
 imports: { Assert: ../../assert }
 targets:
   - !ref seedsEmpty
+  - !ref credentialOriginsMissing
+  - !ref credentialOriginsComputed
   - !ref siteNameDuplicate
   - !ref siteNameDuplicateComputed
   - !ref crawlerNameDuplicate
@@ -53,6 +57,18 @@ expect:
   errors:
     - { code: RESOURCE_RULE_VIOLATED, message: names no seed URL or sitemap }
   runFails: names no seed URL or sitemap
+---
+kind: Assert.Manifest
+metadata: { name: credentialOriginsMissing }
+source: ./__fixtures__/credential-origins-missing.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Crawl.Site/shop: has a credential, and is fetched through the crawler's default client" }
+---
+kind: Assert.Manifest
+metadata: { name: credentialOriginsComputed }
+source: ./__fixtures__/credential-origins-computed.yaml
+expect: { runFails: ERR_CRAWL_CREDENTIAL_ORIGINS_MISSING }
 ---
 kind: Assert.Manifest
 metadata: { name: siteNameDuplicate }

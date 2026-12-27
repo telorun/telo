@@ -36,8 +36,12 @@ ports: { http: { env: PORT, protocol: http, default: 8099 } }
 needs:
   site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } }
   state: { kind: Telo.DurableDirectory }
+  # The shared secret nobody has to know: derived from the host's seed, or set as WEBHOOK_SECRET.
+  webhookSecret:
+    kind: Telo.GeneratedSecretKey
+    parameters: { bytes: 32, encoding: hex }
+    env: { key: WEBHOOK_SECRET }
 variables: { sweepEvery: { env: SWEEP_EVERY, type: string, default: "3s" } }
-secrets: { webhookSecret: { env: WEBHOOK_SECRET, type: string, default: local-dev-secret } }
 ---
 kind: SQLite.Connection
 metadata: { name: db }
@@ -181,7 +185,7 @@ steps:
     invoke: { kind: Crypto.Hmac }
     inputs:
       op: sign
-      key: !cel "inputs.forged ? 'not-the-secret' : secrets.webhookSecret"
+      key: !cel "inputs.forged ? 'not-the-secret' : resources.webhookSecret.key"
       input: !cel "steps.payload.result.body"
   - name: send
     invoke: { kind: HttpClient.Request, method: POST, throwOnHttpError: false }
@@ -235,7 +239,7 @@ mounts:
         - verifier:
             kind: AuthSignature.Verifier
             keys:
-              - { subject: orders, algorithm: hmac-sha256, secret: !cel "secrets.webhookSecret" }
+              - { subject: orders, algorithm: hmac-sha256, secret: !cel "resources.webhookSecret.key" }
           from:
             kind: Http.FromBodySignature
             scheme: Signature

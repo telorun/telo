@@ -1,7 +1,7 @@
 import { HOST_CLOCK } from "@telorun/sdk";
 import { createServer, type IncomingHttpHeaders, type RequestListener, type Server } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
-import { create as createClient } from "../src/http-client-controller.js";
+import { create as createClient, defaultClient } from "../src/http-client-controller.js";
 import { create as createRequest } from "../src/http-request-controller.js";
 
 const servers: Server[] = [];
@@ -48,7 +48,7 @@ describe("a client's send", () => {
   it("sends a per-call credential instead of the client's own", async () => {
     const server = await origin((request, response) => response.writeHead(200).end("ok"));
     const client = await createClient(
-      { credential: { invoke: async () => ({ headers: { authorization: "Bearer client" } }) } } as never,
+      { baseUrl: server.url, credential: { invoke: async () => ({ headers: { authorization: "Bearer client" } }) } } as never,
       ctx as never,
     );
 
@@ -61,11 +61,69 @@ describe("a client's send", () => {
   });
 });
 
+describe("a send's own credential", () => {
+  const credential = async () => ({ headers: { authorization: "Bearer site" } });
+
+  it("is refused through a client that names no origin", async () => {
+    const server = await origin((request, response) => response.writeHead(200).end("ok"));
+
+    await expect(defaultClient(ctx as never).send({ url: server.url }, { credential })).rejects.toMatchObject({
+      code: "ERR_HTTP_CREDENTIAL_ORIGINS_MISSING",
+    });
+
+    expect(server.served).toEqual([]);
+  });
+
+  it("goes to the client's origins only", async () => {
+    const own = await origin((request, response) => response.writeHead(200).end("ok"));
+    const other = await origin((request, response) => response.writeHead(200).end("ok"));
+    const client = await createClient({ baseUrl: own.url } as never, ctx as never);
+
+    for (const { url } of [own, other]) await client.send({ url, responseType: "text" }, { credential });
+
+    expect([own, other].map(({ served }) => served[0].authorization)).toEqual(["Bearer site", undefined]);
+  });
+});
+
+describe("a credential withheld from another origin", () => {
+  /** The records written while one request through a credentialed client is answered `status` elsewhere. */
+  async function recorded(status: number) {
+    const own = await origin((request, response) => response.writeHead(200).end());
+    const other = await origin((request, response) => response.writeHead(status).end());
+    const records: { level: string; message: string }[] = [];
+    const record = (level: string) => (message: string) => void records.push({ level, message });
+    const log = { warn: record("warn"), info: record("info"), debug: record("debug"), enabled: () => false };
+    const credential = refreshingCredential();
+    const client = await createClient({ baseUrl: own.url, credential, headers: { "x-api-key": "k" } } as never, { ...ctx, log } as never);
+    await client.send({ url: other.url, responseType: "text" });
+    return { records, asked: credential.asked, sends: other.served.length, origin: new URL(other.url).origin };
+  }
+
+  it.each([
+    [401, "info"],
+    [403, "info"],
+    [404, "debug"],
+  ])("answered %s is recorded at %s, and never asked for again", async (status, level) => {
+    const { records, asked, sends, origin: elsewhere } = await recorded(status);
+
+    expect(records).toEqual([
+      {
+        level,
+        message:
+          `The client did not send its credential or headers (x-api-key) to ${elsewhere}: ` +
+          "it is neither the origin of its 'baseUrl' nor one of its 'credentialOrigins'.",
+      },
+    ]);
+    expect(asked).toEqual([]);
+    expect(sends).toBe(1);
+  });
+});
+
 describe("Http.Request answered 401", () => {
   it("asks its client's credential once more with forceRefresh and resends once", async () => {
     const server = await origin(freshOnly);
     const credential = refreshingCredential();
-    const client = await createClient({ credential } as never, ctx as never);
+    const client = await createClient({ baseUrl: server.url, credential } as never, ctx as never);
     const request = await createRequest({ client } as never, ctx as never);
 
     const response = await request.invoke({ url: server.url, responseType: "text" });

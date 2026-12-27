@@ -1,0 +1,42 @@
+kind: Telo.Application
+metadata: { name: AcceptedCredentialOrigins, version: 1.0.0 }
+imports: { Http: ../../../ }
+variables: { vendorUrl: { env: ACME_VENDOR_URL, type: string, default: "https://api.vendor.example" } }
+---
+# Nothing here says who is asking, so it goes to any server.
+kind: Http.Client
+metadata: { name: plain }
+headers: { Accept: application/json, user-agent: acme-reader }
+---
+kind: Http.Client
+metadata: { name: listed }
+credential: { kind: Http.BearerToken, token: vendor-token }
+credentialOrigins: ["https://api.vendor.example", "http://[::1]:8080/"]
+---
+kind: Http.Client
+metadata: { name: based }
+baseUrl: https://api.vendor.example/v1
+headers: { x-api-key: vendor-key }
+credentialOrigins: ["https://files.vendor.example"]
+---
+kind: Http.Client
+metadata: { name: assembled }
+baseUrl: https://api.vendor.example
+credential: { kind: Http.BearerToken, token: vendor-token }
+credentialOrigins: [{ scheme: https, host: files.vendor.example }]
+---
+# A computed base URL hides nothing from the check, whatever its requests name.
+kind: Http.Client
+metadata: { name: computed }
+baseUrl: !cel "variables.vendorUrl"
+credential: { kind: Http.BearerToken, token: vendor-token }
+---
+kind: Http.Request
+metadata: { name: computedOwn }
+client: !ref computed
+url: /reports
+---
+kind: Http.Request
+metadata: { name: computedElsewhere }
+client: !ref computed
+url: https://files.vendor.example/report

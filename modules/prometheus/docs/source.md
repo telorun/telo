@@ -25,8 +25,9 @@ url: /
 - `client` — the `HttpClient.Client` every request is sent through; its headers,
   credential (re-asked once on a `401`), TLS, proxy, timeout, redirect limit and
   retry policy apply.
-- `url` — where the server is reached: an absolute URL, or a path joined to the
-  client's `baseUrl`. `/api/v1/…` is appended.
+- `url` — where the server is reached: a path joined to the client's `baseUrl`, or
+  an absolute URL. `/api/v1/…` is appended. The client's credential and headers go to
+  an absolute URL only on its `baseUrl`'s origin or one of its `credentialOrigins`.
 - `maxSeries`, `maxSamples` — the bounds of every metric source.
 
 ## How it reads

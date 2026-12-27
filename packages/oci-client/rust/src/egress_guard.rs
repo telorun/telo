@@ -1,148 +1,115 @@
-//! Egress policy for registry fetches, from `TELO_EGRESS`. Mirrors
-//! `../../nodejs/src/egress-guard.ts`:
-//! - unset / `open` — no restriction (the default; a developer machine);
-//! - `public-only` — refuse any host that is, or resolves to, a private,
-//!   loopback, link-local, or carrier-grade-NAT address. A localhost name is
-//!   loopback without a resolver call (`localhost_names.rs`).
-//!
-//! A guardrail, not isolation: the check-then-fetch gap is open to DNS
-//! rebinding, and network-level egress policy is the actual boundary. One
-//! difference from Node, in the stricter direction: the OCI client checks every
-//! redirect hop too, where Node checks only the URL a fetch starts at.
+//! `TELO_EGRESS`, read from the process environment at every request. Twins
+//! `../../nodejs/src/egress-guard.ts`: under `public-only` each connection, a redirect hop's
+//! included, is judged by `telorun-egress-policy` on the addresses it is about to connect to, so a
+//! name that resolves otherwise a moment later leads nowhere else. Anything else restricts nothing.
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, ToSocketAddrs};
+use telorun_egress_policy::EgressDeniedError;
 
-use crate::localhost_names::localhost_addresses;
+/// A connection `TELO_EGRESS=public-only` refused.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0} TELO_EGRESS=public-only allows connections to public addresses only.")]
+pub struct EgressRefusal(pub EgressDeniedError);
 
-#[derive(Debug, thiserror::Error)]
-pub enum EgressError {
-    #[error(
-        "Egress to '{host}' denied: it resolves to the non-public address {address} \
-         (TELO_EGRESS=public-only). Refusing to fetch from private, loopback, link-local, or CGNAT ranges."
-    )]
-    Denied { host: String, address: IpAddr },
-    #[error("Egress check for '{host}' could not resolve it (TELO_EGRESS=public-only): {detail}")]
-    Unresolvable { host: String, detail: String },
-}
-
-fn is_private_ipv4(address: Ipv4Addr) -> bool {
-    let [a, b, ..] = address.octets();
-    a == 0 // "this network"
-        || a == 10
-        || a == 127 // loopback
-        || (a == 100 && (64..=127).contains(&b)) // CGNAT 100.64/10
-        || (a == 169 && b == 254) // link-local, incl. cloud metadata
-        || (a == 172 && (16..=31).contains(&b))
-        || (a == 192 && b == 168)
-}
-
-fn is_private_ipv6(address: Ipv6Addr) -> bool {
-    if let Some(mapped) = address.to_ipv4_mapped() {
-        return is_private_ipv4(mapped);
-    }
-    let first = address.segments()[0];
-    address.is_unspecified()
-        || address.is_loopback()
-        || (first & 0xfe00) == 0xfc00 // unique-local fc00::/7
-        || (first & 0xffc0) == 0xfe80 // link-local fe80::/10
-}
-
-/// True when `address` is not publicly routable.
-pub fn is_private_address(address: IpAddr) -> bool {
-    match address {
-        IpAddr::V4(v4) => is_private_ipv4(v4),
-        IpAddr::V6(v6) => is_private_ipv6(v6),
-    }
-}
-
-/// Read per call, so the policy in force is
-/// the process's at the time of the fetch.
 pub(crate) fn policy_active() -> bool {
     std::env::var("TELO_EGRESS").is_ok_and(|value| value.eq_ignore_ascii_case("public-only"))
 }
 
-/// The host of a URL or a bare `host[:port]`, IPv6 brackets stripped.
-fn host_of(host_or_url: &str) -> &str {
-    let authority = match host_or_url.split_once("://") {
-        Some((_, rest)) => rest.split(['/', '?', '#']).next().unwrap_or(""),
-        None => host_or_url,
-    };
-    let authority = authority.rsplit_once('@').map_or(authority, |(_, host)| host);
-    if let Some(bracketed) = authority.strip_prefix('[') {
-        return bracketed.split(']').next().unwrap_or("");
-    }
-    authority.rsplit_once(':').map_or(authority, |(host, _)| host)
-}
+#[cfg(feature = "blocking")]
+pub use blocking::EgressAgent;
 
-/// Assert `host_or_url` may be fetched under the active policy. A no-op unless
-/// `TELO_EGRESS=public-only`. An IP literal is judged directly; a hostname is
-/// resolved and every address must be public. A resolution failure is an
-/// error, never a silent pass.
-pub fn assert_public_egress(host_or_url: &str) -> Result<(), EgressError> {
-    if !policy_active() {
-        return Ok(());
-    }
-    refuse_non_public(host_of(host_or_url))
-}
+#[cfg(feature = "blocking")]
+mod blocking {
+    use std::net::IpAddr;
 
-fn refuse_non_public(host: &str) -> Result<(), EgressError> {
-    if let Ok(address) = host.parse::<IpAddr>() {
-        return match is_private_address(address) {
-            true => Err(EgressError::Denied {
-                host: host.to_string(),
-                address,
-            }),
-            false => Ok(()),
-        };
+    use telorun_egress_policy::DestinationList;
+    use ureq::config::Config;
+    use ureq::http::Uri;
+    use ureq::typestate::WithoutBody;
+    use ureq::unversioned::resolver::{ResolvedSocketAddrs, Resolver};
+    use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
+    use ureq::{Agent, RequestBuilder};
+
+    use super::{policy_active, EgressRefusal};
+    use crate::localhost_names::LocalhostResolver;
+
+    /// A blocking agent whose requests follow `TELO_EGRESS`: a refused one fails with a
+    /// [`ureq::Error`] that [`EgressRefusal::of`] reads. Under `public-only` a connection is direct,
+    /// whatever proxy the environment names. A localhost name is loopback without a resolver call.
+    pub struct EgressAgent {
+        agent: Agent,
+        active: fn() -> bool,
     }
-    let addresses: Vec<IpAddr> = match localhost_addresses(host) {
-        Some(loopback) => loopback.to_vec(),
-        None => (host, 443)
-            .to_socket_addrs()
-            .map_err(|err| EgressError::Unresolvable {
-                host: host.to_string(),
-                detail: err.to_string(),
-            })?
-            .map(|socket| socket.ip())
-            .collect(),
-    };
-    for address in addresses {
-        if is_private_address(address) {
-            return Err(EgressError::Denied {
-                host: host.to_string(),
-                address,
-            });
+
+    impl EgressAgent {
+        pub fn new(config: Config) -> Self {
+            Self::judging(config, DestinationList::public(), policy_active)
+        }
+
+        /// One held to `list` while `active` answers so.
+        pub(crate) fn judging(config: Config, list: DestinationList, active: fn() -> bool) -> Self {
+            let resolver = JudgingResolver { resolver: LocalhostResolver::default(), list, active };
+            Self { agent: Agent::with_parts(config, DefaultConnector::default(), resolver), active }
+        }
+
+        pub fn get(&self, url: &str) -> RequestBuilder<WithoutBody> {
+            self.direct(self.agent.get(url))
+        }
+
+        pub fn head(&self, url: &str) -> RequestBuilder<WithoutBody> {
+            self.direct(self.agent.head(url))
+        }
+
+        /// A proxy would connect to addresses nothing here has seen.
+        fn direct(&self, request: RequestBuilder<WithoutBody>) -> RequestBuilder<WithoutBody> {
+            if (self.active)() { request.config().proxy(None).build() } else { request }
         }
     }
-    Ok(())
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn classifies_the_non_public_ranges() {
-        for private in [
-            "0.1.2.3", "10.0.0.5", "127.0.0.1", "100.64.0.1", "100.127.255.255", "169.254.169.254",
-            "172.16.0.1", "172.31.255.255", "192.168.1.1", "::", "::1", "fc00::1", "fd12::1",
-            "fe80::1", "febf::1", "::ffff:10.0.0.1",
-        ] {
-            assert!(is_private_address(private.parse().unwrap()), "{private}");
+    impl EgressRefusal {
+        /// The refusal a request of an [`EgressAgent`] failed with.
+        pub fn of(error: &ureq::Error) -> Option<&Self> {
+            match error {
+                ureq::Error::Other(cause) => cause.downcast_ref(),
+                _ => None,
+            }
         }
-        for public in ["8.8.8.8", "100.128.0.1", "172.32.0.1", "2606:4700::1111", "::ffff:8.8.8.8"] {
-            assert!(!is_private_address(public.parse().unwrap()), "{public}");
-        }
-        assert_eq!(host_of("http://127.0.0.1:5000/v2/x"), "127.0.0.1");
-        assert_eq!(host_of("https://[::1]:443/token?scope=a"), "::1");
-        assert_eq!(host_of("ghcr.io"), "ghcr.io");
     }
 
-    #[test]
-    fn judges_a_localhost_name_as_loopback_without_resolving_it() {
-        let Err(EgressError::Denied { address, .. }) = refuse_non_public("Registry.localhost.") else {
-            panic!("a localhost name is loopback");
-        };
-        assert_eq!(address, IpAddr::V4(Ipv4Addr::LOCALHOST));
+    /// The addresses it answers are the ones connected to.
+    #[derive(Debug)]
+    struct JudgingResolver {
+        resolver: LocalhostResolver,
+        list: DestinationList,
+        active: fn() -> bool,
+    }
+
+    impl Resolver for JudgingResolver {
+        fn resolve(&self, uri: &Uri, config: &Config, timeout: NextTimeout) -> Result<ResolvedSocketAddrs, ureq::Error> {
+            let resolved = self.resolver.resolve(uri, config, timeout)?;
+            if let (true, Some(first)) = ((self.active)(), resolved.first()) {
+                let addresses: Vec<IpAddr> = resolved.iter().map(|address| address.ip()).collect();
+                self.list
+                    .judge(uri.host().unwrap_or_default(), first.port(), &addresses)
+                    .map_err(|refused| ureq::Error::Other(Box::new(EgressRefusal(refused))))?;
+            }
+            Ok(resolved)
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn refuses_a_private_address_in_every_spelling_naming_the_variable() {
+            let agent = EgressAgent::judging(Agent::config_builder().build(), DestinationList::public(), || true);
+            for host in [
+                "[::ffff:169.254.169.254]", "[64:ff9b::a9fe:a9fe]", "[::7f00:1]", "2852039166", "app.localhost",
+            ] {
+                let failure = agent.get(&format!("http://{host}/")).call().unwrap_err();
+                let refusal = EgressRefusal::of(&failure).unwrap_or_else(|| panic!("{host}: {failure}"));
+                assert!(refusal.to_string().contains("TELO_EGRESS=public-only"), "{refusal}");
+            }
+        }
     }
 }

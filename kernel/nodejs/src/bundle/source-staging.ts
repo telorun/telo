@@ -19,7 +19,7 @@ import { NOOP_LOGGER, type Logger } from "@telorun/sdk";
 import { createHash, randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { assertPublicEgress } from "../transports/egress-guard.js";
+import { egressDenialOf, transportFetch } from "../transports/egress-guard.js";
 import { processSourceMirror, type SourceMirror } from "./source-mirror.js";
 import { computeDirectoryDigest, type PayloadFile } from "./files-integrity.js";
 import { describeLayerViolations, findLayerViolations } from "./layer-entry-rules.js";
@@ -80,7 +80,7 @@ function fetchFailure(url: string, err: unknown, timeoutMs: number): ArchiveFetc
 /**
  * One fetch per URL while the reader holds the archive; the caller decides its
  * life. A request is bounded in time, in response size and in decompressed size,
- * may not end at a URL a source could not name, and follows the kernel's egress
+ * may not end at a URL a source could not name, and is sent under the kernel's egress
  * policy (`TELO_EGRESS`) at every hop; with a source mirror it goes to the mirror
  * alone and no hop may leave it. A transient failure is retried
  * ({@link fetchArchive}); a failed read is never cached, so the next lookup
@@ -100,7 +100,7 @@ export function createArchiveReader(
     sourceMirror?: () => SourceMirror | undefined;
   } = {},
 ): ArchiveReader {
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl ?? transportFetch;
   const timeoutMs = options.timeoutMs ?? FETCH_TIMEOUT_MS;
   const maxBytes = options.maxBytes ?? MAX_ARCHIVE_BYTES;
   const maxExtractedBytes = options.maxExtractedBytes ?? MAX_EXTRACTED_BYTES;
@@ -176,7 +176,7 @@ export async function fetchSourceBytes(
   return fetchArchive(
     url,
     (options.sourceMirror ?? processSourceMirror)(),
-    options.fetchImpl ?? fetch,
+    options.fetchImpl ?? transportFetch,
     options.timeoutMs ?? FETCH_TIMEOUT_MS,
     options.maxBytes ?? MAX_ARCHIVE_BYTES,
     options.retryDelaysMs ?? RETRY_DELAYS_MS,
@@ -227,15 +227,14 @@ async function fetchArchiveOnce(
   let current = mirror ? mirror.requestFor(url) : url;
   for (let hops = 0; ; hops++) {
     try {
-      await assertPublicEgress(current);
-    } catch (err) {
-      throw new ArchiveFetchError(
-        `the archive request ${mirror ? asked : current} was refused: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    }
-    try {
       response = await fetchImpl(current, { signal, redirect: "manual" });
     } catch (err) {
+      const denial = egressDenialOf(err);
+      if (denial) {
+        throw new ArchiveFetchError(`the archive request ${mirror ? asked : current} was refused: ${denial.message}`, {
+          cause: denial,
+        });
+      }
       throw fetchFailure(asked, err, timeoutMs);
     }
     const location = response.headers.get("location");

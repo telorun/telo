@@ -25,6 +25,7 @@
     "yaml": "^2.8.3"
   },
   "dependencies": {
+    "@telorun/egress-policy": "workspace:*",
     "undici": "^7.30.1"
   }
 }

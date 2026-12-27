@@ -21,7 +21,7 @@ use napi::{
     Env, JsFunction, JsObject, JsTypedArray, JsUndefined, JsUnknown, NapiRaw, NapiValue, Ref, TypedArrayType, ValueType,
 };
 
-use super::{controller_error, napi_failure, NapiResourceContext};
+use super::{controller_error, napi_failure, says_unretryable, NapiResourceContext};
 use crate::effect::EffectBody;
 use crate::host_listener::backend::{ConnectionIo, DatagramClaim, StreamClaim};
 use crate::{
@@ -148,13 +148,16 @@ fn js_failure(reason: JsUnknown) -> ControllerError {
             let object: JsObject = unsafe { reason.cast() };
             let code: JsUnknown = object.get_named_property("code")?;
             let message: JsUnknown = object.get_named_property("message")?;
-            let code = if code.get_type()? == ValueType::String { text(code)? } else { "ERR_NAPI".to_string() };
+            let coded = code.get_type()? == ValueType::String;
+            let code = if coded { text(code)? } else { "ERR_NAPI".to_string() };
             let message = if message.get_type()? == ValueType::String {
                 text(message)?
             } else {
                 text(unsafe { reason.cast() })?
             };
-            return Ok(ControllerError::new(code, message));
+            let mut error = ControllerError::new(code, message);
+            error.unretryable = coded && says_unretryable(&object)?;
+            return Ok(error);
         }
         Ok(ControllerError::new("ERR_NAPI", text(unsafe { reason.cast() })?))
     };

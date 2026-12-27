@@ -20,7 +20,7 @@ code; which ones say that nothing ran, and the plain `retry:` that re-attempts a
 
 | Code | When | Again? |
 |---|---|---|
-| `ERR_PLAYWRIGHT_HOST_UNREACHABLE` | no connection to the server was made | yes, nothing ran |
+| `ERR_PLAYWRIGHT_HOST_UNREACHABLE` | no connection to the server was made | yes, nothing ran; where the client has no `baseUrl` or its own `egress` does not admit the server, it stays so until that is changed |
 | `ERR_PLAYWRIGHT_HOST_REFUSED` | the server turned the request away (`data.status`) | nothing ran, but it stays so until the credential, the address or the size of the upload is changed |
 | `ERR_PLAYWRIGHT_OUTCOME_UNKNOWN` | the connection was lost once the request may have been sent, the answer did not come in time or was no browser server's | only a step that may happen twice |
 

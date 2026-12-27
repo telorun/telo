@@ -1,0 +1,128 @@
+kind: Telo.Application
+metadata:
+  name: CsvEncoderTest
+  version: 1.0.0
+  description: |
+    What `Csv.Encoder` writes: the header, CRLF lines, quoting, the byte order mark
+    and the spreadsheet-formula defence, as the exact text a consumer reads.
+imports:
+  Csv: ../
+  PlainText: ../../plain-text-codec
+  Stream: ../../stream
+  Assert: ../../assert
+targets:
+  - !ref neutralizes
+  - !ref quotes
+  - !ref dialect
+  - !ref emptyInput
+---
+kind: Csv.Encoder
+metadata: { name: people }
+columns: [name, { property: age, header: Age }]
+---
+kind: Telo.Sequence
+metadata: { name: neutralizes }
+steps:
+  - name: source
+    inputs:
+      items:
+        - { name: "=HYPERLINK(\"http://evil\",\"x\")", age: !cel "-5" }
+        - { name: "-5", age: !cel "7" }
+        - { name: "+48123", age: !cel "7" }
+        - { name: "@sum", age: !cel "7" }
+        - { name: "|cmd", age: !cel "7" }
+        - { name: "\tindent", age: !cel "7" }
+        - { name: "＝fullwidth", age: !cel "7" }
+        - { name: "-Ann", age: !cel "7" }
+    invoke: { kind: Stream.Of }
+  - name: encode
+    inputs: { input: !cel "steps.source.result.output" }
+    invoke: !ref people
+  - name: drain
+    inputs: { input: !cel "steps.encode.result.output" }
+    invoke: { kind: PlainText.Decoder }
+  - name: assertText
+    inputs:
+      actual: !cel "steps.drain.result.text"
+      expected: "name,Age\r\n\"'=HYPERLINK(\"\"http://evil\"\",\"\"x\"\")\",-5\r\n-5,7\r\n+48123,7\r\n\"'@sum\",7\r\n\"'|cmd\",7\r\n\"'\tindent\",7\r\n\"'＝fullwidth\",7\r\n\"'-Ann\",7\r\n"
+    invoke: { kind: Assert.Equals }
+---
+kind: Telo.Sequence
+metadata: { name: quotes }
+steps:
+  - name: source
+    inputs:
+      items:
+        - { name: "a,b \"c\"\nd", age: !cel "1" }
+        - { name: null, age: true }
+    invoke: { kind: Stream.Of }
+  - name: encode
+    inputs: { input: !cel "steps.source.result.output" }
+    invoke: !ref people
+  - name: drain
+    inputs: { input: !cel "steps.encode.result.output" }
+    invoke: { kind: PlainText.Decoder }
+  - name: assertText
+    inputs:
+      actual: !cel "steps.drain.result.text"
+      expected: "name,Age\r\n\"a,b \"\"c\"\"\nd\",1\r\n,true\r\n"
+    invoke: { kind: Assert.Equals }
+---
+kind: Telo.Sequence
+metadata: { name: dialect }
+steps:
+  - name: source
+    inputs:
+      items:
+        - { "=name": "=x", n: "y" }
+    invoke: { kind: Stream.Of }
+  - name: encode
+    inputs: { input: !cel "steps.source.result.output" }
+    invoke:
+      kind: Csv.Encoder
+      columns: ["=name", n]
+      delimiter: ";"
+      quoting: all
+      byteOrderMark: true
+  - name: drain
+    inputs: { input: !cel "steps.encode.result.output" }
+    invoke: { kind: PlainText.Decoder }
+  - name: assertNeutralized
+    inputs:
+      actual: !cel "steps.drain.result.text"
+      expected: "\uFEFF\"'=name\";\"n\"\r\n\"'=x\";\"y\"\r\n"
+    invoke: { kind: Assert.Equals }
+  - name: unsafeSource
+    inputs: { items: [{ "=name": "=x", n: "y" }] }
+    invoke: { kind: Stream.Of }
+  - name: encodeUnsafe
+    inputs: { input: !cel "steps.unsafeSource.result.output" }
+    invoke:
+      kind: Csv.Encoder
+      columns: ["=name", n]
+      header: false
+      neutralizeFormulas: false
+  - name: drainUnsafe
+    inputs: { input: !cel "steps.encodeUnsafe.result.output" }
+    invoke: { kind: PlainText.Decoder }
+  - name: assertUnsafe
+    inputs:
+      actual: !cel "steps.drainUnsafe.result.text"
+      expected: "=x,y\r\n"
+    invoke: { kind: Assert.Equals }
+---
+kind: Telo.Sequence
+metadata: { name: emptyInput }
+steps:
+  - { name: source, inputs: { items: [] }, invoke: { kind: Stream.Of } }
+  - name: encode
+    inputs: { input: !cel "steps.source.result.output" }
+    invoke: !ref people
+  - name: drain
+    inputs: { input: !cel "steps.encode.result.output" }
+    invoke: { kind: PlainText.Decoder }
+  - name: assertHeaderOnly
+    inputs:
+      actual: !cel "steps.drain.result.text"
+      expected: "name,Age\r\n"
+    invoke: { kind: Assert.Equals }

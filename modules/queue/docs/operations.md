@@ -8,8 +8,9 @@ queue is refused by `telo check` (`REFERENCE_KIND_MISMATCH`). Each raises:
   or fails, with the storage's own failure as the cause;
 - `ERR_QUEUE_STORE_INCONSISTENT` (terminal) when the storage answers in a way its
   contract rules out — a broken invariant the storage reports, or an answer that
-  is no outcome. Re-issuing the call cannot help; the storage needs attention;
-- `ERR_QUEUE_STORE_ABI_UNSUPPORTED` (terminal) when the storage implements
+  is no outcome. Re-issuing the call cannot help, so no `retry:` does; the storage needs
+  attention;
+- `ERR_QUEUE_STORE_ABI_UNSUPPORTED` (terminal, never retried) when the storage implements
   another generation of the [store contract](store-contract.md#recognition) than
   this module reads, data `{ abi, supported }`. `Queue.Worker` and `Queue.Drain`
   raise it too, when they start.
@@ -35,7 +36,7 @@ Codes:
 - `ERR_QUEUE_ID_CONFLICT` — an addressable queue holds a different message under
   the id; data `{ id }`. "The same message" means the same canonical body.
 - `ERR_QUEUE_GROUP_INVALID` — the queue groups its messages (`groupBy`) and the
-  message's group member is absent or not a string. Terminal; nothing is stored.
+  message's group member is absent or not a string. Terminal, never retried; nothing is stored.
 - `ERR_QUEUE_UNAVAILABLE` here means the message may or may not be stored:
   retrying is safe on an addressable queue when the call names an id, and may
   store a second message when it does not.

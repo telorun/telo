@@ -1,0 +1,20 @@
+kind: Telo.Application
+metadata:
+  name: CsvMisconfiguredTest
+  version: 1.0.0
+  description: |
+    A misconfigured encoder or decoder is refused by `telo check`, before anything runs.
+imports: { Assert: ../../assert }
+targets: [!ref refused]
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/misconfigured/telo.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: noColumns }
+    - { code: SCHEMA_VIOLATION, message: longDelimiter }
+    - { code: SCHEMA_VIOLATION, message: quoteDelimiter }
+    - { code: SCHEMA_VIOLATION, message: unknownQuoting }
+    - { code: SCHEMA_VIOLATION, message: repeatedColumns }
+    - { code: SCHEMA_VIOLATION, message: emptyColumn }

@@ -15,6 +15,7 @@ Every operation raises codes from one list. `data` is exactly what the table nam
 | `ERR_PLAYWRIGHT_CONTENT_TOO_LARGE` | the answer is larger than `maxBytes`; a step that changed the page stands | `session`, `operation`, `maxBytes` | no |
 | `ERR_PLAYWRIGHT_SNAPSHOT_REF_STALE` | the reference is not in the tab's latest snapshot, or predates a replay | `session`, `target` | yes |
 | `ERR_PLAYWRIGHT_ORIGIN_REFUSED` | the host does not allow the address's origin | `origin` | no |
+| `ERR_PLAYWRIGHT_EGRESS_DENIED` | the page was led to a destination its host may not connect to; the address refused is in the host's log only | `url`, `host` | no |
 | `ERR_PLAYWRIGHT_RUN_CODE_DISABLED` | the host's server accepts no code to run | | yes |
 | `ERR_PLAYWRIGHT_BROWSER_UNAVAILABLE` | no browser could be started, the browser ended before the call ran, or the host is stopping | | yes |
 | `ERR_PLAYWRIGHT_SESSION_NOT_FOUND` | the id names no session of this host: never opened, closed or expired | `session` | yes |
@@ -89,7 +90,8 @@ a plain `retry:`, which repeats only the failures after which nothing ran:
 ```
 
 A step that leaves `replay` at its default is performed again after any failure the policy
-does not exclude, as before.
+does not exclude, but for `ERR_PLAYWRIGHT_ORIGIN_REFUSED` and `ERR_PLAYWRIGHT_EGRESS_DENIED`:
+the host refuses the address again, so a `retry:` raises them at once.
 
 Where something else repeats the step, `telo check` refuses `replay: false` unless the
 repeat is that step's own `retry:`: inside a queue handler (the message is delivered

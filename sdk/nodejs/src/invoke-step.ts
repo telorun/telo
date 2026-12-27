@@ -31,7 +31,7 @@ import { integerInput } from "./bigint-json.js";
 import { isCelDuration } from "./cel-value-identity.js";
 import { durationMs, tryParseDurationMs } from "./duration.js";
 import { fileStepResult, stepLabel } from "./emitted-step.js";
-import { InvokeError, strandInputPointer } from "./invoke-error.js";
+import { InvokeError, isInvokeError, strandInputPointer } from "./invoke-error.js";
 import type { Logger } from "./logger.js";
 import { RuntimeError } from "./types.js";
 import { errorTypeOf } from "./span-error-type.js";
@@ -443,6 +443,8 @@ function instanceBehind(
  *     spent on one is dead time between a typo and the diagnostic that names it,
  *     up to `attempts × maxDelay`. Nothing about a misspelled resource name gets
  *     truer after eight seconds of backoff.
+ *   - **A failure its kind says a repeat only repeats** — a code marked
+ *     `retryable: false`, carried on the failure ({@link failsAgain}).
  *
  * What the exclusions admit is re-attempted within the budget and only while
  * nothing dispatched under the attempt may have taken effect: each attempt runs
@@ -706,9 +708,20 @@ function describeProduced(value: unknown): string {
 const UNRETRYABLE_CODES = new Set(["ERR_RESOURCE_NOT_FOUND", "ERR_RESOURCE_NOT_INVOKABLE", "ERR_REF_UNRESOLVED"]);
 
 /**
+ * Whether the kind that failed with `err` says that calling again with the same
+ * inputs fails the same way (`throws.codes.<CODE>.retryable: false`). Part of
+ * {@link isRetryable}; read alone by a loop that promises at-least-once delivery,
+ * which repeats what the rest of that check ends.
+ */
+export function failsAgain(err: unknown): boolean {
+  return isInvokeError(err) && err.retryable === false;
+}
+
+/**
  * Whether re-issuing the call that failed with `err` is capable of a different
  * answer: never for a cancellation, a suspension, an ambient contract error, the
- * kernel's verdicts on the call, or a code the policy lists in `nonRetryable`.
+ * kernel's verdicts on the call, a failure its kind says a repeat only repeats
+ * ({@link failsAgain}), or a code the policy lists in `nonRetryable`.
  * Exported for every holder that runs its own loop over the shared policy.
  */
 export function isRetryable(err: unknown, nonRetryable?: readonly string[]): boolean {
@@ -717,6 +730,7 @@ export function isRetryable(err: unknown, nonRetryable?: readonly string[]): boo
   // would park again under the same policy until the budget ran out, and the
   // last attempt would propagate a park the earlier ones had already recorded.
   if (isSuspension(err)) return false;
+  if (failsAgain(err)) return false;
   const code = (err as { code?: unknown } | null | undefined)?.code;
   if (typeof code !== "string") return true;
   // The author's own exclusions, checked beside the built-in ones rather than

@@ -1342,6 +1342,12 @@ client of a committed response sees nothing else — put `Stream.Recover` after
 the last stage (`value:` over `error` — `code`, `message`, `data`,
 `displayMessage` — optional `when:`, `elementType:`); it logs the failure and
 never absorbs a cancellation.
+`csv-codec` writes and reads CSV: `Csv.Encoder { columns, delimiter?, header?, quoting?,
+byteOrderMark?, neutralizeFormulas? }` (records in, bytes out; text starting `=`, `+`,
+`-`, `@` or `|` is written with a leading `'`, on by default) and `Csv.Decoder { delimiter?,
+columns?, maxRecordBytes? }` (every value text), both `Codec` implementations; `Csv.format(rows,
+columns)` and `Csv.parse(text)` convert data in memory. Leave `neutralizeFormulas` on for a
+file a person opens.
 `Stream.Tap` hands each value to a handler (`invoke:` + `inputs:`, gated by
 `when:`) before delivering it unchanged — use it instead of
 `RecordStream.Tee` when one consumer is a per-value side effect such as
@@ -3298,8 +3304,13 @@ due; `Crawl.StartRun` (`inputs: { name }` → `{ run }`) asks for one now. A
 redirect is outcome `redirected` and its target is crawled through `scope`.
 Rule failures are `RESOURCE_RULE_VIOLATED` naming the code
 (`CRAWL_SEEDS_EMPTY`, `CRAWL_SITE_NAME_DUPLICATE`, `CRAWL_NAME_DUPLICATE`, …);
-`ERR_CRAWL_FETCH_FAILED` wraps the two network codes and a proxy failure
-(`reason: proxy`), and an unreachable robots.txt fails the page with
+`ERR_CRAWL_FETCH_FAILED` wraps the three network codes, a proxy failure
+(`reason: proxy`) and a destination the client's `egress` refuses (`reason: egress`,
+dead-lettered on the first delivery), a site's `credential` goes to its client's
+origins only (`baseUrl`, `credentialOrigins`; a client naming none fails the start with
+`ERR_CRAWL_CREDENTIAL_ORIGINS_MISSING`, no client at all is
+`CRAWL_CREDENTIAL_ORIGINS_MISSING` at check, and a saved site gets an issue at
+`/credential`), and an unreachable robots.txt fails the page with
 `ERR_CRAWL_ROBOTS_UNREACHABLE` (retried under `retry`, then dead-lettered as
 `failed`). Every slot a frontier delivery dispatches (handlers, filters,
 credentials) may not park: `Durable.Sleep` there is
@@ -3397,7 +3408,11 @@ For a page scripts build, a form that only a browser can fill, or a screenshot.
 Import ONE host module — `playwright-local` (browsers in this process:
 `Pw.Host { engine, executable? }`) or `playwright-client` (a browser server:
 `Pw.Host { client }`) — and write every operation under that alias
-(`Pw.Navigate`, `Pw.Click`, `Pw.TypeText`, `Pw.GetContent`, …). Each takes `host`
+(`Pw.Navigate`, `Pw.Click`, `Pw.TypeText`, `Pw.GetContent`, …). A local `Pw.Host`
+takes `egress: [<entry>]` (`Egress.Destinations`, as on `Http.Client`), judged where
+its browser's loopback proxy dials, after `allowedOrigins` / `blockedOrigins`; a
+page led elsewhere is `ERR_PLAYWRIGHT_EGRESS_DENIED` (`data: { url, host }`, never
+retried). Each takes `host`
 as configuration and `session` as an input; read the schemas off the hub.
 
 Hold a session with `Pw.Session` under a `Telo.Sequence`'s `with:`, and read its
@@ -3710,7 +3725,7 @@ kind whose `extends` chain declares `x-telo-violates-zone: { repeated }` (else
 `THROWS_RETRYABLE_INVALID`), throws it only
 when nothing can have left, and a kind with its own loop declares
 `x-telo-retry-for: { slot?, honorsRetryable: true | { unless: /<field> } }` and runs
-each attempt under `openAttempt()` from `@telorun/sdk`.
+each attempt under `openAttempt()` from `@telorun/sdk`. A code after which the same call always fails the same way is marked `retryable: false`, on any kind: every `retry:` raises it at once, one around a sequence and a queue consumer included. One code marked both ways along `extends` is `THROWS_RETRYABLE_INVALID`.
 
 Retries COMPOSE MULTIPLICATIVELY: a step `retry: { attempts: 3 }` around an
 Http.Request that itself declares `retry: { attempts: 3 }` is up to 16 requests,
@@ -3935,6 +3950,7 @@ before the body is parsed. A route of an `Http.Api` may override either key.
   A verifier (`Auth.Verifier`) turns the presentation into an `Auth.Principal` or a
   refusal: `AuthBearer.Jwt` (keys from `Jose.KeySet` / `Jose.RemoteKeySet`, `algorithms`
   and `audience: !cel "[resource]"` required), `AuthBearer.Introspection`,
+  `AuthBearer.DeclaredTokens` (a fixed set, `tokens: [{ token, subject, scopes? }]`, each at least 16 characters and read from `secrets:`),
   `ApiKey.Verifier`, `Session.Verifier`, `AuthBasic.Verifier`, `Auth.TrustedHeader`,
   `AuthSignature.Verifier` (the signature sources only: `keys` of `{ id?, subject,
   algorithm: hmac-sha256 | ed25519, secret | jwk }`, optional `maxSignatureAge`).
@@ -4082,6 +4098,21 @@ proxy, tunnelling `https`; a refusal is `ERR_HTTP_PROXY_FAILED` naming the
 setting to fix. A module author sends through a client with its `send(request,
 options, invokeCtx)` (`@telorun/http-client`), never its transport.
 
+`egress: [<entry>]` on an `Http.Client` (the shape `Egress.Destinations`: `public`,
+`host`, `host:port`, `*.suffix`, an address, a CIDR range) lists the only
+destinations it may connect to, judged on the address each connection dials and
+on every redirect; a refusal is `ERR_HTTP_EGRESS_DENIED` (`data: { url, host }`,
+declared `retryable: false`) and a literal `baseUrl` no entry can admit is
+`HTTP_EGRESS_BASE_URL_REFUSED`. Without `egress` a client connects anywhere. With a
+`proxy` the proxy resolves, so a name is admitted only when an entry names it or the
+list holds `public`. A credential, and any client header but five that only say what
+is asked for, go to the client's origins only (`baseUrl` and `credentialOrigins`,
+exact origins: a wildcard is `HTTP_CREDENTIAL_ORIGIN_WILDCARD`); a client with a
+credential and neither, an empty `baseUrl` included, is `HTTP_CREDENTIAL_ORIGINS_MISSING`
+(`ERR_HTTP_CREDENTIAL_ORIGINS_MISSING` at boot when computed), a `send` passing a
+`credential` to a client naming none `ERR_HTTP_CREDENTIAL_ORIGINS_MISSING`, and a
+request to another origin goes without them.
+
 Every `Http.Request` through that client is then authenticated by construction. `credential:` takes any kind extending the `Http.Credential` abstract
 (`http-client`): the request about to be sent goes in, headers or query
 parameters to merge come out — so bearer tokens, API keys and request-signing
@@ -4097,6 +4128,20 @@ client credentials. Grants are addressed by a per-call `key`, so one resource
 serves many users. Do not hand-roll consent URLs, code exchange or refresh
 logic — and never ask a user to paste a refresh token into an environment
 variable.
+
+## Untrusted input — short rules
+
+- A URL from a user, a model or a scraped page needs `egress: [public]` on the `Http.Client`
+  (and the `Pw.Host`) that opens it. Credentials go only to the client's own origins.
+- A public route reaching a paid model needs `authentication:` or a `RateLimit.Guard`, and a
+  bound on the body, the text sent on and the output tokens.
+- Never give a secret a `default:`.
+- Prompt injection cannot be prevented, only limited: the agent gets the fewest tools,
+  identity comes from the typed caller `context` and never from the model's arguments,
+  a tool that writes or sends is gated on a person, scraped text goes in a user message or
+  a tool result and never in `system`, and the output is a structured output schema.
+  `maxToolResultBytes`, `maxSteps` and `maxTokens` bound the run.
+- `AgentApp.App` requires `authentication` (the `Http.Authentication` of a mount; an open app writes `{ anonymous: allow }`) and takes `authorization`, `rateLimit` (a `RateLimit.Guard`), `maxMessageLength` (8000) and `maxHistoryMessages` (50). Allowing anonymous callers with no `rateLimit` warns `AGENT_APP_ANONYMOUS_UNLIMITED`. A conversation belongs to its caller; anonymous callers share one owner, so their ids must be unguessable.
 
 ## Sending email and SMS
 

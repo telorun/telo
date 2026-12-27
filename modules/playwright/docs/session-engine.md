@@ -88,6 +88,7 @@ Everything a driver raises is a `BrowserFailure`:
 | `{ type: operation, reason, tab }` | `ERR_PLAYWRIGHT_OPERATION_FAILED` |
 | `{ type: snapshotRefStale, target }` | `ERR_PLAYWRIGHT_SNAPSHOT_REF_STALE` |
 | `{ type: originRefused, origin }` | `ERR_PLAYWRIGHT_ORIGIN_REFUSED` |
+| `{ type: egressDenied, url }` | `ERR_PLAYWRIGHT_EGRESS_DENIED`, any userinfo in `url` replaced; raised only for the page itself |
 | `{ type: browserUnavailable }` | `ERR_PLAYWRIGHT_BROWSER_UNAVAILABLE`; during a replay, not a divergence |
 
 The first line of its message is what callers and the journal see as `cause`, so it

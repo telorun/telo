@@ -10,7 +10,7 @@ metadata:
     type, fill forms, upload files, take screenshots and accessibility snapshots, run
     JavaScript and read rendered pages. Fits web scraping, end-to-end checks, form
     automation and AI agents, against a browser in the same process or on a server.
-requires: { telo: ">=0.150.0" }
+requires: { telo: ">=unreleased" }
 imports: { RecordStream: ../record-stream }
 exports:
   kinds: [Host, OpenSession, CloseSession, Session, Navigate, NavigateBack, Click, Hover, Drag, Drop, TypeText, PressKey, FillForm, SelectOption, UploadFiles, HandleDialog, ResizeViewport, EmulateMedia, Evaluate, RunCode, WaitFor, ListTabs, OpenTab, CloseTab, SelectTab, GetContent, TakeSnapshot, FindElements, TakeScreenshot, ListConsoleMessages, ListNetworkRequests, GetNetworkRequest, RenderPage]
@@ -224,8 +224,19 @@ throws:
       description: "The snapshot reference is not in the tab's latest snapshot, or predates a replay. Take a new snapshot."
       data: { type: object, additionalProperties: false, required: [session, target], properties: { session: { type: string }, target: { type: string } } }
     ERR_PLAYWRIGHT_ORIGIN_REFUSED:
+      retryable: false
       description: "The host does not allow the address's origin."
       data: { type: object, additionalProperties: false, required: [origin], properties: { origin: { type: string } } }
+    ERR_PLAYWRIGHT_EGRESS_DENIED:
+      retryable: false
+      description: "The host may not connect to where the page was led. The address that was refused is in the host's log only."
+      data:
+        type: object
+        additionalProperties: false
+        required: [url, host]
+        properties:
+          url: { type: string, description: "The URL the page was led to, userinfo redacted." }
+          host: { type: string, description: Its host as the URL writes it. }
     ERR_PLAYWRIGHT_RUN_CODE_DISABLED: { description: "The host's server does not accept code to run." }
     ERR_PLAYWRIGHT_RESPONSE_MISSING:
       description: "The page rendered was loaded by no response, so it has no status to answer."

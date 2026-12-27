@@ -1,7 +1,7 @@
 {
   "name": "@telorun/oci-client",
   "version": "0.3.0",
-  "description": "The OCI registry client Telo's tools share: the registry challenge and token flow, Docker credentials, the public-only egress guard, manifests and tags, pushes, and blobs streamed against their digest. Dependency-free.",
+  "description": "The OCI registry client Telo's tools share: the registry challenge and token flow, Docker credentials, the public-only egress guard, manifests and tags, pushes, and blobs streamed against their digest.",
   "keywords": [
     "telo",
     "oci",
@@ -51,6 +51,9 @@
     "prepack": "cp ../LICENSE . && cp ../README.md . && node ../../../scripts/rewrite-pack-links.mjs . --readme-from ../README.md",
     "postpack": "node ../../../scripts/rewrite-pack-links.mjs . --restore && rm -f LICENSE && rm -f README.md",
     "test:integration": "TELO_DOCKER_TESTS=1 vitest run --config vitest.integration.config.ts"
+  },
+  "dependencies": {
+    "@telorun/egress-policy": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

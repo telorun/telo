@@ -18,6 +18,8 @@ imports:
   Crud: ../../modules/crud
   CrudUi: ../../modules/crud-ui
   Http: ../../modules/http-server
+  RateLimit: ../../modules/rate-limit
+  CacheMemory: ../../modules/cache-memory
   Ui: ../../modules/ui
   UiReact: ../../modules/ui-react
 targets:
@@ -38,6 +40,14 @@ variables:
   teamsUrl: { env: TEAMS_URL, type: string, x-telo-type: Telo.Url, default: "https://www.scrapethissite.com/pages/forms/" }
   # The least time between two requests to one host.
   delay: { env: CRAWL_DELAY, type: string, x-telo-type: Telo.Duration, default: 1s }
+  # Where the crawler may connect: a site's start address is typed on the page, so by default only the public internet.
+  crawlEgress: { env: CRAWL_EGRESS, type: array, items: { type: string }, default: [public] }
+  proposalLimit:
+    env: PROPOSAL_LIMIT
+    type: integer
+    minimum: 1
+    default: 10
+    description: How many site proposals, each a model call, the whole app starts per hour, whoever asks.
   # The model proposing a site's settings, and Anthropic's API or a gateway to it.
   model: { env: MODEL, type: string, default: claude-haiku-5-5 }
   anthropicUrl: { env: ANTHROPIC_BASE_URL, type: string, default: "https://api.anthropic.com/v1" }
@@ -56,6 +66,7 @@ variables:
   quotesUrl: !cel "variables.quotesUrl"
   teamsUrl: !cel "variables.teamsUrl"
   delay: !cel "variables.delay"
+  crawlEgress: !cel "variables.crawlEgress"
   model: !cel "variables.model"
   anthropicUrl: !cel "variables.anthropicUrl"
 secrets: { anthropicApiKey: !cel "secrets.anthropicApiKey" }
@@ -174,13 +185,60 @@ router:
             source: !ref itemsSource
             layout: { kind: Ui.TableLayout, columns: [site, pageType, data, url] }
 ---
+# Counted in this process: replicas sharing one allowance need a store they share.
+kind: CacheMemory.Store
+metadata: { name: counters }
+---
+kind: RateLimit.Guard
+metadata: { name: proposals }
+store: !ref counters
+limit: !cel "variables.proposalLimit"
+window: 1h
+---
+# Starting a proposal is a model call and the page is open, so one key serves every
+# visitor. Every POST is counted but those that ask no model, each matched whole: the
+# path is as the client wrote it, so another spelling of a proposal is counted too.
+kind: Telo.Sequence
+metadata: { name: spendProposal }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [method, path], properties: { method: { type: string }, path: { type: string } } }
+steps:
+  - name: allowance
+    if: !cel >-
+      inputs.method == 'POST' && !inputs.path.matches(
+        '^/api/crawl/(sites|previews|json/(parse|format)|sites/[A-Za-z0-9_.-]+/(activate|enable|disable|runs|previews))$')
+    then:
+      - name: spend
+        invoke: !ref proposals
+        inputs: { key: proposals }
+      - name: refuse
+        if: !cel "!steps.spend.result.allowed"
+        then:
+          - name: spent
+            throw:
+              code: ERR_PROPOSALS_SPENT
+              displayMessage: The proposal allowance is spent; try again later.
+              data: { retryAfter: !cel "string(steps.spend.result.retryAfter)" }
+---
 kind: Http.Server
 metadata: { name: server }
 listen:
   port: !cel "ports.http"
+# A proposal's instructions are the one free text the page sends; no body needs more.
+maxBodyBytes: 65536
 openapi: { info: { title: Collect web data, version: 1.0.0 } }
 mounts:
-  - { path: /api/crawl, mount: !ref crawlApi }
+  - path: /api/crawl
+    mount: !ref crawlApi
+    guard:
+      invoke: !ref spendProposal
+      inputs: { method: !cel "request.method", path: !cel "request.path" }
+      catches:
+        - when: !cel "error.code == 'ERR_PROPOSALS_SPENT'"
+          status: 429
+          headers: { Retry-After: !cel "error.data.retryAfter" }
+          content: { application/problem+json: {} }
   - { path: /api/items, mount: { kind: Crud.Api, connection: !ref db, plural: items, singular: item, collection: !ref items } }
   - { path: /docs, mount: { kind: Http.Reference } }
   - { path: /, mount: !ref ui }

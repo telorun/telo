@@ -1,6 +1,7 @@
 import {
   ERR_PLAYWRIGHT_BROWSER_UNAVAILABLE,
   ERR_PLAYWRIGHT_CONTENT_TOO_LARGE,
+  ERR_PLAYWRIGHT_EGRESS_DENIED,
   ERR_PLAYWRIGHT_HOST_OVERLOADED,
   ERR_PLAYWRIGHT_HOST_REFUSED,
   ERR_PLAYWRIGHT_HOST_UNREACHABLE,
@@ -38,6 +39,7 @@ const WIRE_CODES: ReadonlySet<string> = new Set([
   ERR_INPUT_INVALID,
   ERR_PLAYWRIGHT_BROWSER_UNAVAILABLE,
   ERR_PLAYWRIGHT_CONTENT_TOO_LARGE,
+  ERR_PLAYWRIGHT_EGRESS_DENIED,
   ERR_PLAYWRIGHT_HOST_OVERLOADED,
   ERR_PLAYWRIGHT_HOST_REFUSED,
   ERR_PLAYWRIGHT_HOST_UNREACHABLE,
@@ -78,6 +80,8 @@ export function transportFailure(session: string, { code, data }: { code: string
     }
     case "ERR_HTTP_URL_INVALID":
       return hostUnreachable(session, "the client's `baseUrl` is missing, or no address");
+    case "ERR_HTTP_EGRESS_DENIED":
+      return hostUnreachable(session, `the client's \`egress\` does not admit ${(data as { host: string }).host}`);
     default:
       return undefined;
   }

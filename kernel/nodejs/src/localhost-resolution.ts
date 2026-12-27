@@ -1,5 +1,8 @@
 import dns, { type LookupAddress } from "node:dns";
 import { syncBuiltinESMExports } from "node:module";
+import { isIP } from "node:net";
+
+import { localhostAddresses } from "@telorun/egress-policy";
 
 /**
  * `localhost` and every name beneath it resolve to loopback without a resolver
@@ -10,30 +13,15 @@ import { syncBuiltinESMExports } from "node:module";
  * original lookup unchanged.
  */
 
-const LOOPBACK: readonly LookupAddress[] = [
-  { address: "127.0.0.1", family: 4 },
-  { address: "::1", family: 6 },
-];
-
-const SUFFIX = ".localhost";
 const INSTALLED = Symbol.for("telo.localhostResolution");
-
-/** `localhost`, or a name ending `.localhost` with a label before it; ASCII case-insensitive, one trailing dot tolerated. */
-export function isLocalhostName(hostname: string): boolean {
-  const trimmed = hostname.endsWith(".") ? hostname.slice(0, -1) : hostname;
-  const name = trimmed.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
-  return name === "localhost" || (name.length > SUFFIX.length && name.endsWith(SUFFIX));
-}
-
-/** The loopback addresses `hostname` resolves to, in order of preference, or `undefined` when a resolver answers it. */
-export function localhostAddresses(hostname: string): readonly string[] | undefined {
-  return isLocalhostName(hostname) ? LOOPBACK.map((entry) => entry.address) : undefined;
-}
 
 type LookupOptions = { family?: unknown; all?: unknown; order?: unknown; verbatim?: unknown };
 
-/** The answers for a lookup's options, or `undefined` for options the original lookup must judge. */
-function loopbackAnswers(options: unknown): { all: boolean; answers: LookupAddress[] } | undefined {
+/** The answers for a lookup of `hostname`, or `undefined` when the original lookup must judge it: no
+ *  localhost name, or options that are not a lookup's. */
+function loopbackAnswers(hostname: unknown, options: unknown): { all: boolean; answers: LookupAddress[] } | undefined {
+  const addresses = typeof hostname === "string" ? localhostAddresses(hostname) : undefined;
+  if (!addresses) return undefined;
   let read: LookupOptions;
   if (options === undefined || options === null) read = {};
   else if (typeof options === "number") read = { family: options };
@@ -49,10 +37,11 @@ function loopbackAnswers(options: unknown): { all: boolean; answers: LookupAddre
           ? 6
           : undefined;
   if (family === undefined) return undefined;
-  const ordered = read.order === "ipv6first" ? [...LOOPBACK].reverse() : [...LOOPBACK];
+  const loopback: LookupAddress[] = addresses.map((address) => ({ address, family: isIP(address) }));
+  const ordered = read.order === "ipv6first" ? loopback.reverse() : loopback;
   return {
     all: read.all === true,
-    answers: ordered.filter((entry) => family === 0 || entry.family === family).map((entry) => ({ ...entry })),
+    answers: ordered.filter((entry) => family === 0 || entry.family === family),
   };
 }
 
@@ -64,10 +53,7 @@ export function localhostLookup(fallback: Lookup): Lookup {
     const [hostname, options, callback] = args;
     const done = typeof options === "function" ? options : callback;
     const reading = typeof options === "function" ? undefined : options;
-    const resolved =
-      typeof hostname === "string" && typeof done === "function" && isLocalhostName(hostname)
-        ? loopbackAnswers(reading)
-        : undefined;
+    const resolved = typeof done === "function" ? loopbackAnswers(hostname, reading) : undefined;
     if (!resolved) return fallback.apply(this, args);
     if (resolved.all) process.nextTick(done as Lookup, null, resolved.answers);
     else process.nextTick(done as Lookup, null, resolved.answers[0].address, resolved.answers[0].family);
@@ -79,7 +65,7 @@ export function localhostLookup(fallback: Lookup): Lookup {
 export function localhostPromiseLookup(fallback: Lookup): Lookup {
   return function lookup(this: unknown, ...args: unknown[]) {
     const [hostname, options] = args;
-    const resolved = typeof hostname === "string" && isLocalhostName(hostname) ? loopbackAnswers(options) : undefined;
+    const resolved = loopbackAnswers(hostname, options);
     if (!resolved) return fallback.apply(this, args);
     return Promise.resolve(resolved.all ? resolved.answers : resolved.answers[0]);
   };

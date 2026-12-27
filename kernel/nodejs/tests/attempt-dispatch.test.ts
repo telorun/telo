@@ -291,6 +291,29 @@ ${job("invoke: !ref inner")}`;
   });
 });
 
+describe("a failure of a code marked `retryable: false`", () => {
+  const READ = "{ kind: Acme.Read, metadata: { name: read } }";
+  const REFUSED = () => new InvokeError("ERR_REFUSED", "that address is never read");
+  const AWAY = () => new InvokeError("ERR_AWAY", "no answer");
+  const inner = (steps: string) => `${READ}\n---\nkind: Telo.Sequence\nmetadata: { name: inner }\nsteps: [${steps}]\n---\n${job("invoke: !ref inner")}`;
+
+  it("ends every retry it passes through at once", async () => {
+    // A wait on this clock never ends, so a loop that armed one would hang.
+    const step = await application(`${READ}\n---\n${job("invoke: !ref read")}`.replaceAll("initialDelay: 0s", "initialDelay: 1h"), { read: REFUSED }, { clock: new ManualClock(0) });
+    await expect(step.kernel.invoke("Telo.Sequence.job", {})).rejects.toMatchObject({ code: "ERR_REFUSED" });
+    expect(step.calls).toEqual({ read: 1 });
+    expect(await outcome(inner("{ name: b, invoke: !ref read }"), { read: REFUSED })).toEqual({ code: "ERR_REFUSED", calls: { read: 1 } });
+  });
+
+  it("leaves one raised in its place to be repeated, under its own code or another", async () => {
+    const caught = inner("{ name: b, try: [{ name: c, invoke: !ref read }], catch: [{ name: d, invoke: !ref away }] }");
+    const away = "\n---\n{ kind: Acme.Read, metadata: { name: away } }";
+    expect(await outcome(caught + away, { read: REFUSED, away: AWAY })).toEqual({ code: "ERR_AWAY", calls: { read: 3, away: 3 } });
+    const thrown = inner(`{ name: b, try: [{ name: c, invoke: !ref read }], catch: [{ name: d, throw: { code: !cel "error.code", message: again } }] }`);
+    expect(await outcome(thrown, { read: REFUSED })).toEqual({ code: "ERR_REFUSED", calls: { read: 3 } });
+  });
+});
+
 describe("a boot entry's retry", () => {
   it("follows the same record, and says on the application's log what it withheld", async () => {
     const { kernel, calls, written } = await application(SEND, { send: UNKNOWN }, { targets: `[{ invoke: !ref send, ${RETRY} }]` });

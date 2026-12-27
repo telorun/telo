@@ -30,6 +30,10 @@ export interface CatalogDocument {
   clients: string[];
   /** Absent from a catalog a build without renderers published. */
   renderers?: string[];
+  /** The keys of `clients` naming an origin to send a credential to; absent from a catalog of a build that did not say. */
+  originClients?: string[];
+  /** Whether the client a site that picks none goes through names an origin; absent as `originClients` is. */
+  fetchOrigins?: boolean;
   proposers: string[];
 }
 
@@ -37,6 +41,14 @@ export interface CatalogDocument {
 export interface Catalog {
   readonly digest: string;
   readonly document: CatalogDocument;
+}
+
+/** Which of a crawler's live clients a credential may go through. */
+export interface CredentialClients {
+  /** The keys of `clients`. */
+  readonly keys: string[];
+  /** Whether the client a site that picks none goes through is one. */
+  readonly fetch: boolean;
 }
 
 interface CrawlerMaps {
@@ -68,9 +80,9 @@ export function catalogOf(document: CatalogDocument): Catalog {
 /**
  * The catalog of a crawler: the keys of its maps, each handler's and filter's
  * contract as `telo check` reads it, the definition schema and crawl version it
- * runs. Read from the crawler's own declaration; no I/O.
+ * runs, and which of its clients take a credential. No I/O.
  */
-export function crawlerCatalog(ctx: ResourceContext, crawler: string, maps: CrawlerMaps): Catalog {
+export function crawlerCatalog(ctx: ResourceContext, crawler: string, maps: CrawlerMaps, credentialClients: CredentialClients): Catalog {
   if (typeof ctx.resolveContract !== "function") {
     throw new RuntimeError(
       "ERR_CONTROLLER_HOST_INCOMPATIBLE",
@@ -91,6 +103,8 @@ export function crawlerCatalog(ctx: ResourceContext, crawler: string, maps: Craw
     credentials: Object.keys(maps.credentials ?? {}),
     clients: Object.keys(maps.clients ?? {}),
     renderers: Object.keys(maps.renderers ?? {}),
+    originClients: credentialClients.keys,
+    fetchOrigins: credentialClients.fetch,
     proposers: Object.keys(maps.proposers ?? {}),
   });
 }
@@ -116,6 +130,8 @@ export function readCatalog(stored: StoredCatalog): Catalog | undefined {
   if (!isContracts(handlers) || !isContracts(linkFilters)) return undefined;
   if (!isKeyList(credentials) || !isKeyList(clients) || !isKeyList(proposers)) return undefined;
   if (renderers !== undefined && !isKeyList(renderers)) return undefined;
+  if (document.originClients !== undefined && !isKeyList(document.originClients)) return undefined;
+  if (document.fetchOrigins !== undefined && typeof document.fetchOrigins !== "boolean") return undefined;
   return { digest: stored.digest, document: document as unknown as CatalogDocument };
 }
 
@@ -195,6 +211,15 @@ export function standInsOf(
       }
       case "credentials":
         standIns[slot.pointer] = { kind: "Http.Credential" };
+        if (known && !credentialHasOrigin(definition, catalog)) {
+          issues.push({
+            pointer: slot.pointer,
+            code: CREDENTIAL_ORIGINS_MISSING,
+            message:
+              "the client this site is fetched through names no origin to send a credential to: " +
+              "give that client a baseUrl or credentialOrigins, or choose another client for the site",
+          });
+        }
         break;
       case "clients":
         standIns[slot.pointer] = { kind: "Http.Client" };
@@ -205,6 +230,22 @@ export function standInsOf(
     }
   }
   return { standIns, issues };
+}
+
+/** The rule a declared `Crawl.Site` states too; a saved site's issue at `/credential` carries the same code. */
+export const CREDENTIAL_ORIGINS_MISSING = "CRAWL_CREDENTIAL_ORIGINS_MISSING";
+
+/**
+ * Whether the client a definition is fetched through names an origin, read off
+ * the catalog; true for a catalog of a build that did not say or a client key it
+ * lacks, which is judged elsewhere.
+ */
+function credentialHasOrigin(definition: SiteDefinition, catalog: Catalog): boolean {
+  const { originClients, fetchOrigins, clients } = catalog.document;
+  if (typeof definition.client === "string") {
+    return originClients === undefined || !clients.includes(definition.client) || originClients.includes(definition.client);
+  }
+  return fetchOrigins === undefined || fetchOrigins;
 }
 
 /** The schema of the `record` member a handler's input contract takes, or null when it takes none. */

@@ -50,6 +50,7 @@ maxBodyBytes: 600
 fetch:
   client:
     kind: HttpClient.Client
+    baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
     credential: { kind: HttpClient.BearerToken, token: CRED-SENTINEL-7f3a }
   retry: { attempts: 0 }
 timeout: 10s

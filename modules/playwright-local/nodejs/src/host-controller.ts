@@ -10,6 +10,7 @@ import {
 } from "@telorun/playwright";
 import { isVersionedJournal } from "@telorun/record-stream";
 import { durationMs, integerInput, type InvokeContext, type ResourceContext, type ResourceInstance } from "@telorun/sdk";
+import { EgressGate } from "./egress-gate.js";
 import { type BrowserSource, LocalDriver } from "./local-driver.js";
 import { OriginRules } from "./origin-rules.js";
 import type { EngineName } from "./playwright-library.js";
@@ -33,6 +34,7 @@ interface HostResource {
   timeout?: unknown;
   allowedOrigins?: string[];
   blockedOrigins?: string[];
+  egress?: string[];
 }
 
 /** Browser sessions in browsers this process runs. */
@@ -48,7 +50,8 @@ class LocalHost implements PlaywrightHost, ResourceInstance {
     const { resource } = this;
     return ctx
       .effect("browser process", async () => {
-        const driver = new LocalDriver(ctx, resource.engine, this.source, new OriginRules(resource.allowedOrigins, resource.blockedOrigins));
+        const rules = new OriginRules(resource.allowedOrigins, resource.blockedOrigins);
+        const driver = new LocalDriver(ctx, resource.engine, this.source, rules, new EgressGate(resource.egress, ctx.log));
         return { result: driver, inverse: () => driver.stop() };
       })
       .effect("browser sessions", async (driver) => {

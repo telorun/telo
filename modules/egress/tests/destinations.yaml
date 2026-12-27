@@ -1,0 +1,33 @@
+kind: Telo.Application
+metadata:
+  name: EgressDestinationsTest
+  version: 1.0.0
+  description: >-
+    `telo check` accepts every form of destination entry at a field typed
+    `Egress.Destinations`, and refuses an empty list and an entry that names no
+    destination.
+imports: { Assert: ../../assert }
+targets:
+  - !ref accepted
+  - !ref refused
+---
+kind: Assert.Manifest
+metadata: { name: accepted }
+source: ./__fixtures__/accepted.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/refused.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "Feeds/empty: /egress must NOT have fewer than 1 items" }
+    - { code: SCHEMA_VIOLATION, message: "Feeds/url: /egress/0 must match pattern" }
+    - { code: SCHEMA_VIOLATION, message: "Feeds/path: /egress/0 must match pattern" }
+    - { code: SCHEMA_VIOLATION, message: "Feeds/bareWildcard: /egress/0 must match pattern" }
+    - { code: SCHEMA_VIOLATION, message: "Feeds/suffixWithPort: /egress/0 must match pattern" }
+    - { code: SCHEMA_VIOLATION, message: "Feeds/portZero: /egress/0 must match pattern" }
+    - { code: SCHEMA_VIOLATION, message: "Feeds/portTooHigh: /egress/0 must match pattern" }
+    - { code: SCHEMA_VIOLATION, message: "Feeds/rangeTooLong: /egress/0 must match pattern" }
+    - { code: SCHEMA_VIOLATION, message: "Feeds/notAnAddress: /egress/0 must match pattern" }
+    - { code: SCHEMA_VIOLATION, message: "Feeds/zone: /egress/0 must match pattern" }

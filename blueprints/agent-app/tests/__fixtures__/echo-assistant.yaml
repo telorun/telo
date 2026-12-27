@@ -15,6 +15,7 @@ variables:
 kind: AgentApp.App
 metadata: { name: assistant }
 port: !cel "ports.http"
+authentication: { anonymous: allow }
 history: !cel "variables.history"
 model: { kind: Echo.Model }
 system: Answer briefly.

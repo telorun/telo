@@ -11,7 +11,7 @@ metadata:
     server that speaks that API. PromQL queries, series, label and metadata
     lookups and exemplars are answered by the application's own query engine.
     One import also gives the instruments, recording, writing and every query kind.
-requires: { telo: ">=0.150.0" }
+requires: { telo: ">=unreleased" }
 imports: { Metrics: { source: ../metrics, reexport: true }, HttpClient: ../http-client }
 exports: { kinds: [QueryApi, Source] }
 ---
@@ -55,5 +55,9 @@ schema:
       x-telo-ref: { kind: HttpClient.Client, use: dependency }
     url:
       title: URL
-      description: Where the server is reached, an absolute URL or a path joined to the client's `baseUrl`; the API's `/api/v1/…` paths are appended to it.
+      description: >-
+        Where the server is reached, a path joined to the client's `baseUrl` or an
+        absolute URL; the API's `/api/v1/…` paths are appended to it. The client's
+        credential goes to an absolute URL only on its `baseUrl`'s origin or one of its
+        `credentialOrigins`.
       type: string

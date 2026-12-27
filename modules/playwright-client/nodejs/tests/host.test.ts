@@ -84,6 +84,7 @@ describe("a request that reached nobody", () => {
     ["a name that does not resolve", { baseUrl: "http://browsers.invalid" }],
     ["a port nothing listens on", { baseUrl: "http://127.0.0.1:2", retry: { attempts: 1, initialDelay: 0 } }],
     ["a client with no address", {}],
+    ["an address the client's own egress list refuses", { baseUrl: "http://127.0.0.1:2", egress: ["public"] }],
   ])("says that nothing ran: %s", async (_name, client) => {
     const host = await remoteHost(typeof client === "function" ? client() : client);
     const failure = await host.open(OPEN, UNCANCELLABLE_CONTEXT).catch((err: unknown) => err);

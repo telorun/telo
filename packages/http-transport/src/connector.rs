@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use rustls::pki_types::ServerName;
+use telorun_egress_policy::localhost_addresses;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio::time::{timeout, Duration, Instant};
@@ -13,7 +14,6 @@ use tokio_rustls::TlsConnector;
 
 use crate::bounds::CONNECT_ADDRESSES;
 use crate::egress_policy::EgressPolicy;
-use crate::localhost_names::localhost_addresses;
 use crate::tls::ClientTls;
 use crate::transport_error::{Deadline, TransportError, TransportFailure};
 

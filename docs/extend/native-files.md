@@ -466,9 +466,9 @@ and, for each entry:
   whole beside its path and renamed into place.
 
 A fetch — by `stage` or by a kernel staging on first use — follows at most ten
-redirects, each vetted before it is requested by the rule `SOURCE_URL_INSECURE`
-applies to the `url` and by `TELO_EGRESS`, and is bounded: five minutes, a
-512 MiB response and 2 GiB decompressed. With `TELO_SOURCE_MIRROR` set every fetch
+redirects, each held to the rule `SOURCE_URL_INSECURE` applies to the `url`
+before it is requested and to `TELO_EGRESS` as it connects, and is bounded: five
+minutes, a 512 MiB response and 2 GiB decompressed. With `TELO_SOURCE_MIRROR` set every fetch
 asks that mirror instead of the `url`, a redirect may not leave it, and the pins
 decide as before (a `--pin` then pins what the mirror served). Every failure names the module and,
 where one applies, the source, the entry path and the URL. Nothing is locked: a

@@ -9,6 +9,9 @@
     "build": "tsc -p tsconfig.lib.json",
     "test": "vitest run"
   },
+  "dependencies": {
+    "@telorun/egress-policy": "workspace:*"
+  },
   "devDependencies": {
     "@telorun/playwright": "workspace:*",
     "@telorun/record-stream": "workspace:*",

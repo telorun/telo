@@ -443,7 +443,7 @@ A **response** frame carries the requester's `id` and the same `type`, and its
 `payload` is an object with exactly one member:
 
 - `ok` — the response body; or
-- `error` — `{ "code": "<ERR_*>", "message": "<text>", "data": <value>, "displayMessage": <record>, "inputPointer": "<pointer>", "location": { "kind", "name", "module", "pointer" }, "frames": [ { "kind", "name", "module", "pointer", "position": { "line", "column" } } ], "droppedFramesCount": <integer>, "hostStack": "<text>" }`,
+- `error` — `{ "code": "<ERR_*>", "message": "<text>", "data": <value>, "displayMessage": <record>, "inputPointer": "<pointer>", "location": { "kind", "name", "module", "pointer" }, "frames": [ { "kind", "name", "module", "pointer", "position": { "line", "column" } } ], "droppedFramesCount": <integer>, "hostStack": "<text>", "retryable": false }`,
   every member but `code` and `message` optional. `message` is the developer's;
   `displayMessage` is the text a person is shown for the failure, as its record
   (`{ "text", "context", "lang", "computed" }`, the `TextRecord` fragment), whose
@@ -467,9 +467,14 @@ A **response** frame carries the requester's `id` and the same `type`, and its
   MUST set it when a controller's failure was not a structured refusal (a Rust
   panic, an uncoded throw) and MUST NOT set it for a coded one; a kernel keeps it
   on the failure and writes it as that entry's `host_stack`, whatever the code
-  (`kernel/specs/logging.md` §4.2).
-  `displayMessage`, `inputPointer`, `location`, `frames`, `droppedFramesCount` and
-  `hostStack` are additive members within `telo-11`, which no carrier speaks yet.
+  (`kernel/specs/logging.md` §4.2). `retryable`, present only as `false`, says that
+  calling again with the same inputs fails the same way
+  (`kernel/specs/invocation-contract.md` §4.10): a kernel sets it where the failure
+  leaves a dispatch of a kind marking the code so, a controller rethrowing a failure
+  carries it unchanged, and a retry loop reading it MUST NOT re-attempt.
+  `displayMessage`, `inputPointer`, `location`, `frames`, `droppedFramesCount`,
+  `hostStack` and `retryable` are additive members within `telo-11`, which no carrier
+  speaks yet.
   An error's `cause` is not carried.
 
 A message whose `response` in `messages/` is `null` is a **notification**: no

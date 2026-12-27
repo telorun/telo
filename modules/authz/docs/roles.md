@@ -60,4 +60,4 @@ Deleting a role leaves its assignments, which grant nothing and are still listed
 
 The operation's `store` must be one of the policy's lookups (`roles` for a role write, `assignments` for `Assign`): `AUTHZ_STORE_OUTSIDE_POLICY` at check and `ERR_AUTHZ_STORE_OUTSIDE_POLICY` at creation, because otherwise a write could be bounded against a policy that never reads the store.
 
-A store that cannot be read or written is `ERR_AUTHZ_STORE_UNAVAILABLE` (the failure as `cause`); one that answers what its [contract](./store-contract.md) rules out is `ERR_AUTHZ_STORE_INCONSISTENT`; a cursor a listing cannot read is `ERR_AUTHZ_CURSOR_INVALID`.
+A store that cannot be read or written is `ERR_AUTHZ_STORE_UNAVAILABLE` (the failure as `cause`); one that answers what its [contract](./store-contract.md) rules out is `ERR_AUTHZ_STORE_INCONSISTENT`, which no `retry:` repeats; a cursor a listing cannot read is `ERR_AUTHZ_CURSOR_INVALID`.
