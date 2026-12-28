@@ -8,6 +8,7 @@ import { followSchemaReferences, type NamedShapeLookup } from "./schema-referenc
 import { isDispatchOnlySlot, isSchemaOnlySlot, readRefSlot, type RefSlot } from "./ref-slot.js";
 import type { StepSlot } from "./step-slot.js";
 import { isShallowMember } from "./shallow-member.js";
+import { heldIndices } from "./held-items.js";
 import { ITEMS, MAP_VALUES, atReachRoot, classedExpansionsAt, declare, enclosingDeclarations, entryAlternatives, entryDeclarations, expansionsAt, holdsItems, locationIn, patternKey, patternText, reachOfSchema, refSlotOfEntry, sameSegment, samePattern, shapeLookupIn, stopEnclosing, unionMember, type Enclosing, type Pattern, type PatternSegment, type SchemaFromResolver, type SchemaReach, type ShapeResolver, type VaryingShapes } from "./reference-reach.js";
 import type { RefFieldEntry, SchemaFromFieldEntry, ScopeFieldEntry } from "./reference-field-map.js";
 
@@ -883,17 +884,17 @@ function resolveSites(start: Site, rel: Pattern, prefix: Pattern, reach: SchemaR
       for (const holder of sites) {
         if (!Array.isArray(holder.value)) continue;
         const array = holder.value;
-        array.forEach((item, i) => {
-          if (item != null) {
-            next.push({
-              value: item,
-              path: `${holder.path}[${i}]`,
-              keys: [...holder.keys, i],
-              holder: array,
-              key: i,
-            });
-          }
-        });
+        for (const i of heldIndices(array)) {
+          const item = array[i];
+          if (item == null) continue;
+          next.push({
+            value: item,
+            path: `${holder.path}[${i}]`,
+            keys: [...holder.keys, i],
+            holder: array,
+            key: i,
+          });
+        }
       }
     }
     sites = next;

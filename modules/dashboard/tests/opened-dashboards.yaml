@@ -1,0 +1,175 @@
+# A dashboard opened to be drawn: declared or saved alike, in the version asked for, with what
+# fits its catalog no longer set aside panel by panel, and each dataset asked of the viewer.
+kind: Telo.Application
+metadata: { name: OpenedDashboardsTest, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  Authz: ../../authz
+  Dashboards: ../
+  OpenedDashboards: ./__fixtures__/opened-dashboards
+  SampleData: ../../semantic-layer/tests/__fixtures__/sample-data
+  SavedStore: ./__fixtures__/saved-store
+  Visualization: ../../visualization
+targets: [!ref SavedStore.migrate, !ref opened]
+---
+kind: Dashboards.Dashboard
+metadata: { name: overview }
+name: overview
+title: Sales
+parameters: { region: { type: string }, top: { type: integer, default: 5 } }
+filters: [{ dataset: !ref SampleData.sales, dimension: region, operator: eq, parameter: region }]
+cells:
+  - panel:
+      kind: Dashboards.ChartPanel
+      name: orders
+      query: { dataset: !ref SampleData.sales, measures: [orders], limit: !cel "parameters.top != null ? parameters.top : 1" }
+      chart: { kind: Visualization.Stat, value: !cel "row.orders" }
+---
+# The catalog the dashboards were saved in.
+kind: Dashboards.Catalog
+metadata: { name: before }
+datasets: { sales: !ref SampleData.sales, costs: !ref SampleData.sales, stock: !ref SampleData.sales, campaigns: !ref SampleData.campaigns }
+store: !ref SavedStore.store
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "true" }] }
+---
+# The catalog now: `costs` is gone and `stock` has lost its measures. Bob may view, and use `sales` alone.
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+dashboards: [!ref overview]
+datasets: { sales: !ref SampleData.sales, campaigns: !ref SampleData.campaigns, stock: !ref SampleData.campaigns }
+store: !ref SavedStore.store
+policy:
+  kind: Authz.CelPolicy
+  rules: [{ when: !cel "principal == null" }, { when: !cel "action == 'dashboards.view' && resource.name != 'mixed'" }, { when: !cel "action == 'dashboards.use' && resource.key == 'sales'" }]
+---
+kind: Dashboards.SaveDashboard
+metadata: { name: save }
+catalog: !ref before
+---
+kind: OpenedDashboards.Open
+metadata: { name: open }
+catalog: !ref catalog
+---
+kind: Telo.Sequence
+metadata: { name: opened }
+steps:
+  - name: first
+    invoke: !ref save
+    inputs:
+      dashboard: north
+      principal: null
+      document: |
+        kind: Dashboards.Dashboard
+        name: north
+        title: North
+        parameters: { region: { type: string }, top: { type: integer } }
+        cells:
+          - panel: &figure
+              kind: Dashboards.ChartPanel
+              name: orders
+              query: { dataset: sales, measures: [orders], limit: !cel "parameters.top != null ? parameters.top : 1" }
+              chart: { kind: Visualization.Stat, value: !cel "row.orders" }
+          - panel:
+              kind: Dashboards.ChartPanel
+              name: names
+              query: { dataset: campaigns, dimensions: [name] }
+              chart: { kind: Visualization.Table, columns: [{ value: !cel "row.name" }] }
+          - panel: { kind: Dashboards.SectionPanel, name: more, title: More, cells: [{ panel: *figure }] }
+  - name: second
+    invoke: !ref save
+    inputs:
+      dashboard: north
+      expectedVersion: 1
+      principal: null
+      document: |
+        kind: Dashboards.Dashboard
+        name: north
+        title: North again
+        cells: [{ panel: { kind: Dashboards.TextPanel, name: note, text: A note } }]
+  - name: ageing
+    invoke: !ref save
+    inputs:
+      dashboard: ageing
+      principal: null
+      # Found one after the other: a key that is gone, then what is wrong with the rest.
+      document: |
+        kind: Dashboards.Dashboard
+        name: ageing
+        title: Ageing
+        cells:
+          - panel: { kind: Dashboards.TextPanel, name: note, text: A note }
+          - panel:
+              kind: Dashboards.ChartPanel
+              name: costs
+              query: { dataset: costs, measures: [orders] }
+              chart: { kind: Visualization.Stat, value: !cel "row.orders" }
+          - panel:
+              kind: Dashboards.SectionPanel
+              name: section
+              title: Section
+              cells:
+                - panel: { kind: Dashboards.TextPanel, name: note, text: A note }
+                - panel:
+                    kind: Dashboards.RepeatPanel
+                    name: each
+                    dataset: sales
+                    dimension: region
+                    panel:
+                      kind: Dashboards.ChartPanel
+                      name: costs
+                      query: { dataset: costs, measures: [orders] }
+                      chart: { kind: Visualization.Stat, value: !cel "row.orders" }
+                - panel:
+                    kind: Dashboards.ChartPanel
+                    name: stock
+                    query: { dataset: stock, measures: [orders, revenue] }
+                    chart: { kind: Visualization.Stat, value: 1 }
+  - name: misfit
+    invoke: !ref save
+    inputs:
+      dashboard: misfit
+      principal: null
+      # The filter reaches every panel, so nothing of it may be drawn without the filter.
+      document: |
+        kind: Dashboards.Dashboard
+        name: misfit
+        title: Misfit
+        parameters: { region: { type: string } }
+        filters: [{ dataset: costs, dimension: region, operator: eq, parameter: region }]
+        cells: [{ panel: { kind: Dashboards.TextPanel, name: note, text: A note } }]
+  - { name: mixed, invoke: !ref save, inputs: { dashboard: mixed, document: "{ kind: Dashboards.Dashboard, name: mixed, title: Mixed, cells: [] }", principal: null } }
+  - { name: declared, invoke: !ref open, inputs: { dashboard: overview, principal: null, held: [/filters/0/dataset, /cells/0/panel/query/dataset] } }
+  - { name: current, invoke: !ref open, inputs: { dashboard: north, principal: null } }
+  # A page left open at the first version goes on with it.
+  - { name: leftOpen, invoke: !ref open, inputs: { dashboard: north, version: 1, principal: !cel "SavedStore.caller('user', null, 'bob')", held: [/cells/0/panel/query/dataset, /cells/1/panel/query/dataset, /cells/2/panel/cells/0/panel/query/dataset] } }
+  - { name: aged, invoke: !ref open, inputs: { dashboard: ageing, principal: null } }
+  - { name: agedRead, invoke: { kind: Dashboards.GetDashboard, catalog: !ref catalog }, inputs: { dashboard: ageing, principal: null } }
+  - name: misfitOpened
+    try: [{ name: misfitted, invoke: !ref open, inputs: { dashboard: misfit, principal: null } }]
+    catch: [{ name: misfitted, value: !cel "error.code" }]
+  - { name: misfitRead, invoke: { kind: Dashboards.GetDashboard, catalog: !ref catalog }, inputs: { dashboard: misfit, principal: null } }
+  - name: closed
+    try: [{ name: closedTo, invoke: !ref open, inputs: { dashboard: mixed, principal: !cel "SavedStore.caller('user', null, 'bob')" } }]
+    catch: [{ name: closedTo, value: !cel "error.code" }]
+  - name: read
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        declared: !cel "steps.declared.result"
+        current: !cel "[steps.current.result.version, steps.current.result.panels]"
+        leftOpen: !cel "steps.leftOpen.result"
+        aged: !cel "[steps.aged.result.panels, steps.aged.result.failing]"
+        agedIssues: !cel "steps.agedRead.result.issues.map(i, i.pointer)"
+        misfit: !cel "[steps.misfitted.result, steps.misfitRead.result.issues.map(i, i.pointer)]"
+        closed: !cel "steps.closedTo.result"
+      expected:
+        declared: { version: null, declared: true, title: Sales, panels: [ChartPanel orders], failing: [], held: [dataset, dataset] }
+        current: [2, [TextPanel note]]
+        leftOpen: { version: 1, declared: false, title: North, panels: [ChartPanel orders, ChartPanel names, SectionPanel more], failing: [], held: [dataset, ERR_DASHBOARD_FORBIDDEN, dataset] }
+        aged:
+          - [TextPanel note, TextPanel costs, SectionPanel section]
+          - [/cells/1/panel UNRESOLVED_REFERENCE, /cells/2/panel/cells/1/panel/panel UNRESOLVED_REFERENCE, /cells/2/panel/cells/2/panel VALUE_UNKNOWN VALUE_UNKNOWN]
+        agedIssues: [/cells/1/panel/query/dataset, /cells/2/panel/cells/1/panel/panel/query/dataset, /cells/2/panel/cells/2/panel/query/measures/0, /cells/2/panel/cells/2/panel/query/measures/1]
+        misfit: [ERR_DASHBOARD_INVALID, [/filters/0/dataset]]
+        closed: ERR_DASHBOARD_FORBIDDEN

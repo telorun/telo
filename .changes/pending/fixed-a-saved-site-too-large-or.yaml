@@ -1,0 +1,15 @@
+units:
+  modules/crawl: Fixed
+body: >-
+  A saved site too large or too costly to evaluate is refused or stopped instead of
+  keeping the application busy, and a refusal says what is wrong as a full sentence.
+
+
+  - Past its cost limit, `links.follow` or `match.when` of a saved site fails its page
+  (`ERR_EVALUATION_LIMIT_EXCEEDED`).
+
+  - A site of more than 256 KiB, 30,000 values or 5,000 expressions is refused with the
+  issue `PREPARED_LIMIT_EXCEEDED`.
+
+  - The answer refusing a saved site says what is wrong at its `pointer`, without the
+  kind, name or tag that stood before it.

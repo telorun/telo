@@ -1,0 +1,19 @@
+# Three margins, and a font that names a typeface with no bytes to embed.
+kind: Telo.Application
+metadata: { name: RefusedFields, version: 1.0.0 }
+imports: { PdfMake: ../../, Font: ../../../font }
+targets: []
+---
+kind: Font.Family
+metadata: { name: websafe }
+family: Helvetica
+---
+kind: PdfMake.Document
+metadata: { name: margins }
+pageMargins: [1, 2, 3]
+content: [{ text: Margins }]
+---
+kind: PdfMake.Document
+metadata: { name: faceless }
+fonts: { Web: !ref websafe }
+content: [{ text: Faceless }]

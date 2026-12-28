@@ -1,0 +1,152 @@
+# What the typeface has no glyph for, wherever it is drawn, is answered and logged once; a node may name
+# Roboto in a branded report; and a header's table draws as `PdfMake.Document` draws it.
+kind: Telo.Application
+metadata: { name: DashboardPdfCharactersTest, version: 1.0.0 }
+lang: en
+logging:
+  level: warn
+  sinks:
+    - { kind: Telo.FileSink, destination: /tmp/telo-dashboard-pdf-characters.jsonl, flush_interval: 20ms }
+imports:
+  Assert: ../../assert
+  DashboardPdf: ../
+  Dashboards: ../../dashboard
+  Font: ../../font
+  Fs: ../../fs
+  Pdf: ../../pdf
+  PdfMake: ../../pdfmake
+  SemanticLayer: ../../semantic-layer
+  Visualization: ../../visualization
+targets: [!ref report]
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: people }
+source: { kind: Telo.Sequence, steps: [], outputs: { rows: [{ name: Sato 田中, visits: 3 }] } }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [name, visits]
+    additionalProperties: false
+    properties: { name: { type: string, title: Name }, visits: { type: [integer, "null"], title: Visits } }
+dimensions: { name: {} }
+measures: { visits: { kind: SemanticLayer.AggregateMeasure, aggregate: sum } }
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+dashboards:
+  - kind: Dashboards.Dashboard
+    name: table
+    title: Visitors
+    cells:
+      - panel:
+          kind: Dashboards.ChartPanel
+          name: visitors
+          query: { dataset: !ref people, dimensions: [name], measures: [visits] }
+          chart: { kind: Visualization.Table, columns: [{ value: !cel "row.name" }] }
+  - kind: Dashboards.Dashboard
+    name: chart
+    title: Visits
+    cells:
+      - panel:
+          kind: Dashboards.ChartPanel
+          name: visits
+          query: { dataset: !ref people, dimensions: [name], measures: [visits] }
+          chart:
+            kind: Visualization.Plot
+            marks: [{ kind: Visualization.BarMark, x: !cel "row.visits", y: !cel "row.name" }]
+  - kind: Dashboards.Dashboard
+    name: plain
+    title: "Zahlen\u202fheute"
+    cells: []
+---
+kind: Font.Family
+metadata: { name: brand }
+family: Test Sans
+faces:
+  normal: !include-bytes ./__fixtures__/fonts/TestSans-Regular.ttf
+---
+kind: DashboardPdf.Render
+metadata: { name: inRoboto }
+catalog: !ref catalog
+---
+kind: Telo.JsonSchema
+metadata: { name: HeaderRows }
+schema: { type: object, additionalProperties: false, required: [dashboard], properties: { dashboard: { type: string } } }
+---
+kind: Telo.Sequence
+metadata: { name: report }
+steps:
+  - name: before
+    invoke: { kind: Fs.File }
+    inputs: { path: /tmp/telo-dashboard-pdf-characters.jsonl }
+  - name: table
+    invoke: !ref inRoboto
+    inputs: { dashboard: table, principal: null }
+  - name: chart
+    invoke: !ref inRoboto
+    inputs: { dashboard: chart, principal: null }
+  # A character in the footer alone; the narrow no-break space of the title is none.
+  - name: footer
+    invoke: { kind: DashboardPdf.Render, catalog: !ref catalog, locale: de, footer: [{ text: 印 }] }
+    inputs: { dashboard: plain, principal: null }
+  - name: plain
+    invoke: !ref inRoboto
+    inputs: { dashboard: plain, principal: null }
+  # The brand family holds no Cyrillic, which Roboto does.
+  - name: branded
+    invoke: { kind: DashboardPdf.Render, catalog: !ref catalog, font: { family: !ref brand }, footer: [{ text: Ж }] }
+    inputs: { dashboard: plain, principal: null }
+  - name: named
+    invoke: { kind: DashboardPdf.Render, catalog: !ref catalog, font: { family: !ref brand }, footer: [{ text: Ж, font: Roboto }] }
+    inputs: { dashboard: plain, principal: null }
+  - name: header
+    invoke:
+      kind: DashboardPdf.Render
+      catalog: !ref catalog
+      header: &table
+        - layout: { headerFillColor: "#dddddd" }
+          table:
+            headerRows: 1
+            body: [[{ text: Across, colSpan: !cel "1 + 1" }, ""], [Left, Right]]
+    inputs: { dashboard: plain, principal: null }
+  - name: document
+    invoke: { kind: PdfMake.Document, header: *table, content: [{ text: Body }] }
+  - name: readHeader
+    invoke: &read { kind: Pdf.Text }
+    inputs: { data: !cel "steps.header.result.bytes" }
+  - name: readDocument
+    invoke: *read
+    inputs: { data: !cel "steps.document.result.bytes" }
+  # The sink writes after the call answers, so the file is read until the warning stands in it.
+  - name: logged
+    invoke:
+      kind: Telo.Sequence
+      inputType:
+        kind: Telo.JsonSchema
+        schema: { type: object, additionalProperties: false, required: [from], properties: { from: { type: integer } } }
+      steps:
+        - name: file
+          invoke: { kind: Fs.File }
+          inputs: { path: /tmp/telo-dashboard-pdf-characters.jsonl }
+        - name: warned
+          value: !cel >-
+            steps.file.result.content.substring(inputs.from).split("\n").filter(line, line.contains('the dashboard table'))
+        - name: once
+          invoke: { kind: Assert.Equals }
+          inputs: { actual: !cel "size(steps.warned.result)", expected: 1 }
+      outputs: { lines: !cel "steps.warned.result" }
+    inputs: { from: !cel "steps.before.result.content.size()" }
+    retry: { attempts: 3000, initialDelay: 100, factor: 1, jitter: none }
+  - name: assert
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        missing: !cel "[steps.table, steps.chart, steps.footer, steps.plain, steps.branded, steps.named].map(step, step.result.missingCharacters)"
+        warning: !cel "steps.logged.result.lines[0].contains('田 中') && steps.logged.result.lines[0].contains('Roboto')"
+        header: !cel "['Across', 'Left', 'Right'].all(word, steps.readHeader.result.text.contains(word) && steps.readDocument.result.text.contains(word))"
+      expected:
+        missing: [["田", "中"], ["田", "中"], ["印"], [], ["Ж"], []]
+        warning: true
+        header: true

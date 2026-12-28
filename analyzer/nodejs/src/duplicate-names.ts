@@ -5,6 +5,7 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import type { FindingOrder } from "./finding-order.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
+import { messageLead } from "./declaration-label.js";
 import { printedKindOf } from "./kind-spelling.js";
 import { isModuleKind } from "./module-kinds.js";
 import { moduleIdentityOfDocument } from "./module-identity.js";
@@ -167,7 +168,7 @@ export function duplicateNameDiagnostic(
     code: "DUPLICATE_RESOURCE_NAME",
     source: SOURCE,
     message:
-      `${printedKindOf(dup)}/${name}: ${describeNamed(dup, name)} collides with ` +
+      `${messageLead(dup, name)}${describeNamed(dup, name)} collides with ` +
       `${describeNamed(first, name)} declared earlier — ` +
       (dupScope
         ? `the kernel registers both under '${name}' in the '${dupScope.site.field}' scope ` +

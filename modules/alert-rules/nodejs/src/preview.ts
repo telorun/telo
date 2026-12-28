@@ -3,13 +3,15 @@ import { evaluateRule, transition, type ActiveAlert } from "./evaluation.js";
 import { isRuler, type Ruler } from "./ruler-controller.js";
 import { durationMs, timestampOf } from "./instants.js";
 import { mintedId } from "./rule-identity.js";
-import type { GroupPlan, RuleView } from "./rule-view.js";
+import type { GroupPlan, RuleView, SampleJudgement } from "./rule-view.js";
 import type { SeriesState } from "./store-contract.js";
-import { groupDefinitionOf, planOf, prepareGroup, type GroupIssue, type GroupInput, type RuleInput } from "./stored-groups.js";
+import { groupDefinitionOf, planOf, prepareGroup, SAMPLE_COST, type GroupIssue, type GroupInput, type RuleInput } from "./stored-groups.js";
 
 /** The most alerts an answer lists, and the most evaluations a range may hold. */
 const MAX_ALERTS = 500;
 const MAX_EVALUATIONS = 11_000;
+/** The cost units a rule no manifest declares may spend over one preview, beside `SAMPLE_COST` for each sample read. */
+const PREVIEW_COST = 10_000_000;
 const DEFAULT_INTERVAL = celDurationFromNanos(60_000_000_000n);
 
 interface PreviewManifest {
@@ -117,7 +119,36 @@ export const Preview = {
   },
 };
 
-async function simulate(ctx: ResourceContext, plan: GroupPlan, rule: RuleView, first: number, evaluations: number, intervalMs: number, invokeCtx: InvokeContext) {
+/** The rule, and whether its evaluations so far spent more than one preview may; asked after each. */
+function metered(rule: RuleView): { rule: RuleView; overspent(): boolean } {
+  const alerting = rule.alerting!;
+  let judgement: SampleJudgement | undefined;
+  let spent = 0;
+  let limit = PREVIEW_COST;
+  return {
+    rule: {
+      ...rule,
+      alerting: {
+        ...alerting,
+        judging(count) {
+          limit += SAMPLE_COST * count;
+          return (judgement = alerting.judging(count));
+        },
+      },
+    },
+    overspent() {
+      spent += judgement?.spent ?? 0;
+      judgement = undefined;
+      return spent > limit;
+    },
+  };
+}
+
+/** Lets other work of the process in: a source answering from memory never does. */
+const loopTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+async function simulate(ctx: ResourceContext, plan: GroupPlan, previewed: RuleView, first: number, evaluations: number, intervalMs: number, invokeCtx: InvokeContext) {
+  const { rule, overspent } = metered(previewed);
   const timing = new Map([[rule.name, rule.alerting!]]);
   const listed: Episode[] = [];
   const open = new Map<string, Episode | null>();
@@ -131,6 +162,12 @@ async function simulate(ctx: ResourceContext, plan: GroupPlan, rule: RuleView, f
     if (outcome.health === "error") {
       failed++;
       lastError = outcome.error;
+    }
+    if (overspent()) {
+      throw previewInvalid(
+        `the rule's expressions cost more than one preview may spend; it stopped after ${step + 1} of ${evaluations} evaluations. ` +
+          `Preview a shorter range, or simplify the rule.${lastError === null ? "" : ` The last failure: ${lastError}`}`,
+      );
     }
     const next = transition(series, [outcome], {
       group: plan.name,
@@ -166,7 +203,10 @@ async function simulate(ctx: ResourceContext, plan: GroupPlan, rule: RuleView, f
       }
     }
     const removed = new Set(next.remove.map((key) => key.fingerprint));
-    series = [...series.filter((state) => !removed.has(state.fingerprint) && !next.put.some((put) => put.fingerprint === state.fingerprint)), ...next.put];
+    const put = new Set(next.put.map((state) => state.fingerprint));
+    series = [...series.filter((state) => !removed.has(state.fingerprint) && !put.has(state.fingerprint)), ...next.put];
+    await loopTurn();
+    invokeCtx.cancellation.throwIfCancelled();
   }
   return {
     evaluations,

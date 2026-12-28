@@ -1,2 +1,3 @@
-# better-sqlite3 addons staged by `telo release stage` from the `sources:` block.
+# Native files staged by `telo release stage` from the `sources:` block, or built into the
+# checkout by `scripts/build-interrupt-extension.mjs --stage`.
 /native/

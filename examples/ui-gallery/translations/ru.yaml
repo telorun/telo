@@ -514,6 +514,13 @@ texts:
   - { text: "Layouts", translation: "Макеты" }
   - { text: "As cards, or a list on a narrow screen", translation: "Карточками или списком на узком экране" }
   - { text: "The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a list: a layout says how records are drawn, and everything else is the listing's own.", translation: "Публикации карточками, которые подгружаются ещё, когда вы доходите до конца. Ниже точки перелома тот же перечень становится списком: макет говорит, как рисуются записи, а всё остальное принадлежит самому перечню." }
+  - { text: "On a grid of twelve columns", translation: "На сетке из двенадцати колонок" }
+  - { text: "Each cell says how many of the twelve columns it takes. Below the breakpoint a cell takes the whole row, unless it says how many columns it keeps there.", translation: "Каждая ячейка указывает, сколько из двенадцати колонок она занимает. Ниже контрольной точки ячейка занимает всю строку, если не указано, сколько колонок она там сохраняет." }
+  - { text: "Two thirds of a row", translation: "Две трети строки" }
+  - { text: "One third of a row", translation: "Треть строки" }
+  - { text: "One half", translation: "Одна половина" }
+  - { text: "The other half", translation: "Другая половина" }
+  - { text: "A whole row", translation: "Целая строка" }
   - { text: "On a board by status", translation: "На доске по статусу" }
   - { text: "One column per status, each read and counted on its own. Drag a card to another column, or move it from its menu, to change its status; every list of posts on the page reads again.", translation: "Один столбец на статус, каждый читается и считается отдельно. Перетащите карточку в другой столбец или переместите её через её меню, чтобы изменить статус; каждый список публикаций на странице читается заново." }
   - { text: "A column's create button opens the new-post page with that column's status filled in, and the board's own button starts an empty form.", translation: "Кнопка создания в столбце открывает страницу новой публикации с уже заполненным статусом столбца, а собственная кнопка доски запускает пустую форму." }

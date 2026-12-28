@@ -1,0 +1,157 @@
+# What every engine that bounds reads and places instants in buckets promises, once. A run
+# supplies a connection to an empty database; `buckets` also takes the type its instants are
+# stored in.
+kind: Telo.Library
+metadata:
+  name: BoundedReadSuite
+  version: 1.0.0
+  description: >-
+    Test fixture: the bounded read and time bucket contracts of a SQL connection, run
+    unchanged by every engine.
+imports: { Sql: ../../.., Assert: ../../../../assert }
+resources:
+  connection: { kind: Sql.Connection, description: The connection under test. }
+variables:
+  columnType: { type: string, default: text, description: The column type the suite stores its instants in. }
+exports: { kinds: [Read], resources: [limits, buckets] }
+---
+kind: Telo.Definition
+metadata:
+  name: Read
+  description: Runs one scenario of the bounded read contract and answers what it observed.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/bounded-read-suite.mjs&local_path=./nodejs/src/index.ts#Read]
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [scenario]
+    properties:
+      scenario: { enum: [endlessCount, largeGroupBy, selectSource, readsAfterwards, writeNeverLasts, cancelledCaller, tableRead, spentLimit] }
+outputType: { kind: Telo.JsonSchema, schema: { type: object, required: [answer], properties: { answer: {} } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [connection]
+  properties: { connection: { x-telo-ref: { kind: Sql.Connection, use: dependency } } }
+---
+kind: Telo.Definition
+metadata:
+  name: Placement
+  description: Stores one set of instants and answers the bucket, the comparisons and the milliseconds the engine reads.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/bounded-read-suite.mjs&local_path=./nodejs/src/index.ts#Placement]
+outputType: { kind: Telo.JsonSchema, schema: { type: object } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [connection, columnType]
+  properties:
+    connection: { x-telo-ref: { kind: Sql.Connection, use: dependency } }
+    columnType: { type: string, x-telo-eval: compile }
+---
+kind: Self.Read
+metadata: { name: read }
+connection: !ref connection
+---
+kind: Telo.Sequence
+metadata: { name: limits }
+steps:
+  - { name: endlessCount, invoke: !ref read, inputs: { scenario: endlessCount } }
+  - { name: largeGroupBy, invoke: !ref read, inputs: { scenario: largeGroupBy } }
+  - { name: selectSource, invoke: !ref read, inputs: { scenario: selectSource } }
+  - { name: readsAfterwards, invoke: !ref read, inputs: { scenario: readsAfterwards } }
+  - { name: cancelledCaller, invoke: !ref read, inputs: { scenario: cancelledCaller } }
+  - { name: spentLimit, invoke: !ref read, inputs: { scenario: spentLimit } }
+  - name: createKept
+    invoke: { kind: Sql.Command, connection: !ref connection }
+    inputs: { sql: "CREATE TABLE kept_rows (id integer NOT NULL)" }
+  - { name: writeAlone, invoke: !ref read, inputs: { scenario: writeNeverLasts } }
+  # Inside the caller's transaction: what was written before a read that timed out is
+  # still there afterwards, and commits.
+  - name: transaction
+    invoke:
+      kind: Sql.Transaction
+      connection: !ref connection
+      steps:
+        kind: Telo.Sequence
+        steps:
+          - name: insert
+            invoke: { kind: Sql.Command, connection: !ref connection }
+            inputs: { sql: "INSERT INTO kept_rows (id) VALUES (1)" }
+          - { name: past, invoke: !ref read, inputs: { scenario: endlessCount } }
+          - { name: write, invoke: !ref read, inputs: { scenario: writeNeverLasts } }
+          - name: seen
+            invoke: { kind: Sql.Query, connection: !ref connection }
+            inputs: { sql: "SELECT id FROM kept_rows" }
+        outputs:
+          past: !cel "steps.past.result.answer"
+          write: !cel "steps.write.result.answer"
+          seen: !cel "steps.seen.result.rows"
+  - name: committed
+    invoke: { kind: Sql.Query, connection: !ref connection }
+    inputs: { sql: "SELECT id FROM kept_rows" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        endlessCount: !cel "steps.endlessCount.result.answer"
+        largeGroupBy: !cel "steps.largeGroupBy.result.answer"
+        selectSource: !cel "steps.selectSource.result.answer"
+        readsAfterwards: !cel "steps.readsAfterwards.result.answer"
+        cancelledCaller: !cel "steps.cancelledCaller.result.answer"
+        spentLimit: !cel "steps.spentLimit.result.answer"
+        writeAlone: !cel "steps.writeAlone.result.answer"
+        transaction: !cel "steps.transaction.result"
+        committed: !cel "steps.committed.result.rows"
+      expected:
+        endlessCount: { timedOut: true, rows: null, soon: true }
+        largeGroupBy: { timedOut: true, rows: null, soon: true }
+        selectSource:
+          past: { timedOut: true, rows: null, soon: true }
+          within: { timedOut: false, rows: [{ buckets: 3 }], soon: true }
+        readsAfterwards: { ended: { timedOut: true, rows: null, soon: true }, answered: 100 }
+        cancelledCaller: ERR_INVOKE_CANCELLED
+        spentLimit: { timedOut: true }
+        writeAlone: { left: 0 }
+        transaction:
+          past: { timedOut: true, rows: null, soon: true }
+          write: { left: 0 }
+          seen: [{ id: 1 }]
+        committed: [{ id: 1 }]
+---
+kind: Telo.Sequence
+metadata: { name: buckets }
+steps:
+  - name: place
+    invoke: { kind: Self.Placement, connection: !ref connection, columnType: !cel "variables.columnType" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.place.result"
+      expected:
+        # An instant on a boundary is in the later bucket, and text with no offset is UTC.
+        index:
+          beforeFirst: null
+          dateOnly: 1
+          lastMillisecond: 1
+          noOffset: 0
+          nothing: null
+          offset: 1
+          onBoundary: 1
+          onFirst: 0
+          onLast: null
+          shortDayEnds: 2
+          utc: 1
+        grouped: [[0, 2], [1, 6], [2, 1]]
+        minutes: { bound: 1, placed: [[dateOnly, 0], [offset, 30], [utc, 30]] }
+        # What is finer than a millisecond is that millisecond, in an answer and in a comparison.
+        fine:
+          - { at: "2026-03-29T00:30:00.123Z", holds: [eq, gte, lte] }
+          - { at: "2026-03-29T00:30:00.123Z", holds: [ne, lt, lte] }
+        equal: [offset, utc]
+        from: [onLast, shortDayEnds]
+        before: [beforeFirst]
+        ends: ["2026-03-27T22:59:59.999Z", "2026-03-30T22:00:00.000Z"]
+        unreadable: refused

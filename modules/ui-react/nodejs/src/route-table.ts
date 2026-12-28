@@ -1,5 +1,6 @@
 import { RuntimeError, type ResourceContext } from "@telorun/sdk";
 import {
+  heldName,
   isPageLayout,
   isRouter,
   pageRouteKey,
@@ -52,6 +53,8 @@ export class RouteTable {
   private readonly handles = new Map<string, Placed>();
   private readonly byInstance = new Map<PageInstance, string>();
   private readonly byAddress = new Map<string, { address: string }>();
+  /** The address of each page, and of each router with a page at `/`, by the name it is linked by; null for a name several of them have. */
+  private readonly named = new Map<string, string | null>();
 
   private constructor(
     private readonly ctx: ResourceContext,
@@ -68,6 +71,16 @@ export class RouteTable {
     const table = new RouteTable(ctx, owner);
     await table.walk(root, "", ROOT_PLACE, []);
     return table;
+  }
+
+  /** Where each page and router stands by its `<Module>.<name>`, null for a name several declarations have. */
+  get pageAddresses(): Record<string, string | null> {
+    return Object.fromEntries(this.named);
+  }
+
+  private name(instance: object, address: string): void {
+    const name = heldName(instance);
+    if (name !== undefined) this.named.set(name, this.named.has(name) ? null : address);
   }
 
   /** What a declaration handle names, when the application serves it. */
@@ -119,9 +132,11 @@ export class RouteTable {
       this.pages.push({ instance: page, reading, address, layouts });
       this.assets.push(...reading.assets);
       this.handles.set(this.ctx.declarationHandle!(page), { page: address });
+      this.name(page, address);
       if (reading.path === "/") mounted.front = address;
     }
     this.handles.set(this.ctx.declarationHandle!(router), { router: mounted });
+    if (mounted.front !== undefined) this.name(router, mounted.front);
     for (const [index, mount] of answer.mounts.entries()) {
       if (!isRouter(mount.router)) {
         throw new RuntimeError("ERR_REF_UNRESOLVED", `${this.owner}: 'mounts[${index}].router' of a router is no router.`);

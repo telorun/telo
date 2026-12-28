@@ -47,7 +47,9 @@ const DRIVEN_FILES = ["catalog.json", "types.json", "holes.json", "module-calls.
 const ENGINE_PROJECTED_FILES = ["catalog.json", "types.json"];
 /** The engine's own file; read here only for the file-set, surrogate and `celCode` gates. */
 const LANGUAGE_FILE = "language.json";
-const FILES = [...DRIVEN_FILES, LANGUAGE_FILE].sort();
+/** The engine's calendar vectors, which hold no expression; read here only for the file-set and surrogate gates. */
+const CIVIL_TIME_FILE = "civil-time.json";
+const FILES = [...DRIVEN_FILES, LANGUAGE_FILE, CIVIL_TIME_FILE].sort();
 const DIALECT_ROW_KEYS = new Set([
   "id",
   "tag",

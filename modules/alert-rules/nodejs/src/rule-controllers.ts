@@ -2,7 +2,7 @@ import { integerInput, type CelTimestamp, type InvokeContext, type ResourceConte
 import { alertsOf } from "./evaluation.js";
 import { durationMs } from "./instants.js";
 import { isAlertRulesStore, type AlertRulesStore } from "./store-contract.js";
-import { digestOf, readSamples, recordedSamples, type ErrorMode, type GroupPlan, type NoDataMode, type RuleView, type Sample } from "./rule-view.js";
+import { digestOf, readSamples, recordedSamples, type ErrorMode, type GroupPlan, type NoDataMode, type RuleView, type Sample, type SampleJudgement } from "./rule-view.js";
 
 interface RuleManifest {
   kind: string;
@@ -68,17 +68,20 @@ function definitionOf(resource: RuleManifest): unknown {
 export const AlertingRule = {
   async create(resource: RuleManifest, ctx: ResourceContext): Promise<DeclaredRule> {
     const describe = described(resource);
+    const judgement: SampleJudgement = {
+      holds: (sample: Sample) => {
+        if (resource.condition === undefined) return true;
+        const held = ctx.expandValue(resource.condition, { sample });
+        if (typeof held !== "boolean") throw new Error(`${describe}: 'condition' is not a boolean`);
+        return held;
+      },
+      labels: (sample: Sample) => (ctx.expandValue(resource.labels ?? {}, { sample }) as Record<string, unknown>) ?? {},
+    };
     const view: RuleView = {
       name: resource.name,
       query: querySource(resource, ctx),
       alerting: {
-        holds: (sample: Sample) => {
-          if (resource.condition === undefined) return true;
-          const held = ctx.expandValue(resource.condition, { sample });
-          if (typeof held !== "boolean") throw new Error(`${describe}: 'condition' is not a boolean`);
-          return held;
-        },
-        labels: (sample: Sample) => (ctx.expandValue(resource.labels ?? {}, { sample }) as Record<string, unknown>) ?? {},
+        judging: () => judgement,
         annotations: resource.annotations ?? {},
         forMs: durationMs(resource.for ?? 0, `${describe}: 'for'`),
         keepFiringForMs: durationMs(resource.keepFiringFor ?? 0, `${describe}: 'keepFiringFor'`),

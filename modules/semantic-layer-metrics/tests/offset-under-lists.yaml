@@ -1,0 +1,98 @@
+# A measure with an `offset` beside one without, over days picked one by one: each day has its own
+# figure and the one of the day before, and no other day gives a row. A figure read at one instant
+# is the same beside every day.
+kind: Telo.Application
+metadata: { name: MetricsDatasetOffsetUnderLists, version: 1.0.0 }
+imports:
+  Assert: ../../assert
+  Metrics: ../../metrics-sqlite
+  OtlpFixture: ../../metrics-sql/tests/__fixtures__/otlp-fixture
+  SQLite: ../../sqlite
+  SemanticLayer: ../../semantic-layer
+  SemanticLayerMetrics: ..
+targets: [!ref migrate, !ref run]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: Metrics.SeriesTable
+metadata: { name: seriesTable }
+table: metric_series
+---
+kind: Metrics.PointTable
+metadata: { name: pointTable }
+table: metric_points
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref seriesTable, !ref pointTable]
+---
+kind: Metrics.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref migrate
+series: !ref seriesTable
+points: !ref pointTable
+retention: 3650d
+---
+kind: Metrics.Gauge
+metadata: { name: level }
+name: app.level
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: levels }
+source: !ref store
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { day: { type: string, format: date }, now: { type: [number, "null"] }, dayBefore: { type: [number, "null"] }, latest: { type: [number, "null"] } }
+timeDimension: day
+dimensions: { day: {} }
+measures:
+  now: { kind: SemanticLayerMetrics.ExpressionMeasure, expr: { aggregate: sum, expr: { metric: !ref level } } }
+  dayBefore: { kind: SemanticLayerMetrics.ExpressionMeasure, expr: { aggregate: sum, expr: { metric: !ref level, offset: 24h } } }
+  # At noon on 8 March.
+  latest: { kind: SemanticLayerMetrics.ExpressionMeasure, expr: { aggregate: sum, expr: { metric: !ref level, at: 1772971200 } } }
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  # The level is 1 on 1 March, 2 on the 2nd and so on, to 8.
+  - name: load
+    invoke: { kind: OtlpFixture.Ingest, store: !ref store }
+    inputs:
+      scope: { name: MetricsDatasetOffsetUnderLists, version: 1.0.0 }
+      metrics:
+        - name: app.level
+          type: gauge
+          points: !cel "range(8).map(i, {'time': string(timestamp('2026-03-01T12:00:00Z') + duration(string(i * 24) + 'h')), 'value': double(i + 1)})"
+  - name: byDay
+    invoke: { kind: SemanticLayer.Query, dataset: !ref levels, dimensions: [day], grains: { day: day }, measures: [now, dayBefore, latest] }
+    inputs: &picked { principal: null, filters: [{ dimension: day, operator: in, value: ["2026-03-03", "2026-03-06"] }] }
+  - { name: noGrain, invoke: { kind: SemanticLayer.Query, dataset: !ref levels, dimensions: [day], measures: [now, dayBefore, latest] }, inputs: *picked }
+  - { name: alone, invoke: { kind: SemanticLayer.Query, dataset: !ref levels, dimensions: [day], measures: [dayBefore] }, inputs: *picked }
+  - name: compared
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref levels
+      dimensions: [day]
+      grains: { day: day }
+      measures: [now, dayBefore]
+      comparison: { dimension: day, offset: { unit: day, count: 1 } }
+    inputs: *picked
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        byDay: !cel "steps.byDay.result.rows"
+        noGrain: !cel "steps.noGrain.result.rows"
+        alone: !cel "steps.alone.result.rows"
+        compared: !cel "steps.compared.result"
+      expected:
+        byDay: &days [{ day: "2026-03-03", now: 3, dayBefore: 2, latest: 8 }, { day: "2026-03-06", now: 6, dayBefore: 5, latest: 8 }]
+        noGrain: *days
+        alone: [{ day: "2026-03-03", dayBefore: 2 }, { day: "2026-03-06", dayBefore: 5 }]
+        compared: { rows: [{ day: "2026-03-03", now: 3, dayBefore: 2 }, { day: "2026-03-06", now: 6, dayBefore: 5 }], previous: [{ day: "2026-03-02", now: 2, dayBefore: 1 }, { day: "2026-03-05", now: 5, dayBefore: 4 }] }

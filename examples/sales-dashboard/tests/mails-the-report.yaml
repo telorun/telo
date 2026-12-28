@@ -1,0 +1,72 @@
+kind: Telo.Application
+metadata:
+  name: SalesDashboardReportTest
+  version: 1.0.0
+  description: >-
+    Asks `examples/sales-dashboard` for its report: the stand-in mailbox receives
+    the PDF, and the PDF holds the dashboard's panels and the latest orders its
+    page shows.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Pdf: ../../../modules/pdf
+  Assert: ../../../modules/assert
+variables:
+  scratchDir:
+    env: SALES_TEST_SCRATCH_DIR
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  mailbox: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+targets: [!ref test]
+---
+kind: HttpClient.Client
+metadata: { name: api }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: !cel "ports.http", mailbox: !cel "ports.mailbox" }
+    variables:
+      dbFile: !cel "variables.scratchDir.joinPath('sales-report-' + uuidv4() + '.db')"
+      recipient: board@example.com
+targets: [!ref app]
+steps:
+  - name: send
+    invoke: { kind: HttpClient.Request, client: !ref api, method: POST }
+    inputs: { url: /api/reports }
+  - name: mailbox
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.mailbox }}/messages" }
+  - name: latest
+    invoke: { kind: HttpClient.Request, client: !ref api }
+    inputs: { url: /api/analytics/dashboards/sales-overview/panels/latestOrders/rows }
+  - name: pdf
+    invoke: { kind: HttpClient.Request, client: !ref api, responseType: bytes }
+    inputs: { url: /api/report.pdf }
+  - name: text
+    invoke: { kind: Pdf.Text }
+    inputs: { data: !cel "steps.pdf.result.body" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        sent: !cel "steps.send.result.status"
+        to: !cel "steps.mailbox.result.body.messages.map(m, m.to)"
+        attachments: !cel "steps.mailbox.result.body.messages.map(m, m.attachments.map(a, a.filename))"
+        titles: !cel "['Sales overview', 'Revenue', 'Revenue, all time', 'Revenue by region', 'Revenue by month', 'Latest orders'].filter(t, !steps.text.result.text.contains(t))"
+        orders: !cel "steps.latest.result.body.rows.filter(r, !replace(steps.text.result.text, ',', '').contains(string(r.orderId)))"
+        pages: !cel "steps.text.result.pageCount > 0 && steps.text.result.text.contains('1 / ' + string(steps.text.result.pageCount))"
+      expected:
+        sent: 201
+        to: [board@example.com]
+        attachments: [[sales-overview.pdf]]
+        titles: []
+        orders: []
+        pages: true

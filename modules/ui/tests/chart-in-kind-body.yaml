@@ -1,0 +1,60 @@
+kind: Telo.Application
+metadata:
+  name: UiChartInKindBodyTest
+  version: 1.0.0
+  description: |
+    A library's kind draws a chart written in its own body: inline, by reference and as the
+    resource chooses, each part read alike. Refused by `telo check`, at the line it is written: a
+    member the row lacks, inline and by reference, and outlines over a plot that is no map.
+imports:
+  Assert: ../../assert
+  Library: ./__fixtures__/chart-library
+  Probe: ./__fixtures__/probe
+  Ui: ../
+targets: [!ref main, !ref refused]
+---
+kind: Ui.View
+metadata: { name: drawn }
+content:
+  kind: Ui.Stack
+  children:
+    - { kind: Library.InlineLoadChart, unit: req/s }
+    - { kind: Library.LoadChart, unit: req/s }
+    - { kind: Library.ChosenLoadChart, filled: true, multiples: ["2", "3"] }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: view
+    invoke: { kind: Probe.Read, source: !ref drawn }
+  - name: inline
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.view.result.node.children[0].content[0].chart"
+      expected: &load
+        kind: Visualization.Plot
+        scales: { y: { kind: Visualization.LinearScale, title: { text: req/s, context: null, lang: und, computed: false } } }
+        marks:
+          - kind: Visualization.LineMark
+            x: { expression: row.time, chain: { root: row, path: [time] } }
+            y: { expression: row.value, chain: { root: row, path: [value] } }
+  - name: byReference
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.view.result.node.children[1].content[0].chart", expected: *load }
+  - name: chosen
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.view.result.node.children[2].content[0].chart.marks.map(m, [m.kind, m.x.expression, m.y.expression])"
+      expected:
+        - [Visualization.AreaMark, row.time, row.value]
+        - [Visualization.LineMark, row.time, 'row.value * double("2")']
+        - [Visualization.LineMark, row.time, 'row.value * double("3")']
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/chart-library/refused/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "'row.tme' is not defined" }
+    - { code: CEL_UNKNOWN_FIELD, message: "'row.valu' is not defined" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "at 'marks[0]': The mark draws the outlines of a map, and the plot is none" }

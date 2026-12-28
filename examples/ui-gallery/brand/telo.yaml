@@ -4,7 +4,7 @@ metadata:
   version: 1.0.0
   description: >-
     A complete look for declarative screens in warm paper, ink and a rust
-    accent: every part the renderer draws is styled, its brand values are
+    accent: every part the renderer draws boxes with is styled, its brand values are
     design tokens, and its choice lists, dialogs, drawers, menus and tooltips
     are drawn with Radix. The importer may ship the typeface the look names.
 # A library rather than a theme written inline at the application, so the
@@ -34,6 +34,14 @@ tokens:
   color.warning: "#b45309"
   color.success: "#3f6212"
   color.scrim: "rgb(43 33 24 / 40%)"
+  color.chart-1: "#0d30bd"
+  color.chart-2: "#9f4c01"
+  color.chart-3: "#409d83"
+  color.chart-4: "#643260"
+  color.chart-5: "#0c7391"
+  color.chart-6: "#831c09"
+  color.chart-7: "#a78300"
+  color.chart-8: "#8871d4"
   radius.xs: "2px"
   radius.sm: "3px"
   radius.md: "6px"

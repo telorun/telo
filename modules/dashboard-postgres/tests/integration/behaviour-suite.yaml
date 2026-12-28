@@ -1,0 +1,80 @@
+kind: Telo.Application
+metadata:
+  name: DashboardPostgresSuite
+  version: 1.0.0
+  description: The SQL dashboard store's behaviour suite on a real PostgreSQL, over two connections to it.
+imports:
+  Pg:
+    source: ../../../postgres/tests/__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  Suite:
+    source: ../../../dashboard-sql/tests/__fixtures__/behaviour-suite
+    resources: { connection: !ref db, store: !ref store, replica: !ref replica, missing: !ref missing }
+  DashboardPostgres: ../..
+  Postgres: ../../../postgres
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+targets: [!ref schema, !ref Suite.suite]
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref Pg.databaseAccess
+---
+kind: Postgres.Connection
+metadata: { name: otherConnection }
+access: !ref Pg.databaseAccess
+---
+kind: DashboardPostgres.DashboardTable
+metadata: { name: dashboards }
+---
+kind: DashboardPostgres.VersionTable
+metadata: { name: versions }
+---
+kind: Postgres.Schema
+metadata: { name: schema }
+connection: !ref db
+tables: [!ref dashboards, !ref versions]
+---
+kind: DashboardPostgres.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref schema
+dashboards: !ref dashboards
+versions: !ref versions
+---
+# No target: `schema` creates the same tables.
+kind: Postgres.Schema
+metadata: { name: replicaSchema }
+connection: !ref otherConnection
+tables: [!ref dashboards, !ref versions]
+---
+kind: DashboardPostgres.Store
+metadata: { name: replica }
+connection: !ref otherConnection
+schema: !ref replicaSchema
+dashboards: !ref dashboards
+versions: !ref versions
+---
+# Its schema is no target, so its tables are never created.
+kind: DashboardPostgres.DashboardTable
+metadata: { name: missingDashboards }
+table: missing_dashboards
+---
+kind: DashboardPostgres.VersionTable
+metadata: { name: missingVersions }
+table: missing_dashboard_versions
+---
+kind: Postgres.Schema
+metadata: { name: missingSchema }
+connection: !ref db
+tables: [!ref missingDashboards, !ref missingVersions]
+---
+kind: DashboardPostgres.Store
+metadata: { name: missing }
+connection: !ref db
+schema: !ref missingSchema
+dashboards: !ref missingDashboards
+versions: !ref missingVersions

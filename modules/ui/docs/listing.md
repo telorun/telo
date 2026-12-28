@@ -384,6 +384,8 @@ choice is a form with a `team` field and a listing with
 `filters: { team: !cel "form.team" }`; the listing reads each column again when
 the team changes, and reads nothing while the form has never held a valid
 record. `form` read where the listing names no form is `CEL_UNKNOWN_IDENTIFIER`.
+A period the form holds by a preset's name is asked for as it is at each read, so
+a reload of `today` after midnight reads the new day.
 The listing node carries the form's id as `form`, `null` when none. The rules are
 those of [a query that follows a form](form.md#a-query-that-follows-a-form).
 
@@ -430,7 +432,20 @@ One rule for every reload, whatever causes it:
   keeps its element, so its focus, its open inline surface, its expanded tree
   state and an open form's entered values stay. A changed record is updated in
   place, records that left the answer go, and new ones appear in order.
-- A reload that fails keeps what is drawn and shows the failure beside it.
+- A reload that fails keeps what is drawn and shows the failure beside it, unless
+  it was refused with 401, 403, 404 or 410: the viewer may no longer see the
+  records, or they are gone. They are taken off the page with their count and
+  pager until an answer comes, and a later failure of another kind does not bring
+  them back. A further page refused this way takes them off too.
+  - Each read follows this alone: one column of a board empties and the others
+    stay. The columns read from the records, or from related records, go when that
+    read is refused.
+  - What stood under a record returns with it. A question asked about one closes,
+    unless its write is already sent. A page opened in a dialog, a drawer, a
+    popover or a panel stays: its own reads say whether it may be seen.
+  - The next read starts at the first page and reads at most ten of those that were
+    loaded, and "Load more" goes on from there; a calendar and a timeline read
+    their whole period.
 - A filter or sort change is not a reload: it returns each read to its first
   page.
 
@@ -448,8 +463,7 @@ is read again, and the facet requests over its source with it.
 - A tick is skipped while a read of the listing is in flight, and is not run
   while the document is hidden; coming back to visibility reads once if an
   interval has passed. A listing hidden by `visible` reads nothing.
-- A tick that fails keeps what is drawn and shows the failure beside it; the
-  next tick tries again.
+- A tick that fails follows the same rule; the next tick tries again.
 - It is a literal: a value below `5s` is refused by `telo check`
   (`SCHEMA_VIOLATION`) and when the listing is created
   (`ERR_RESOURCE_SCHEMA_VALIDATION_FAILED`).

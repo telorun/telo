@@ -3,8 +3,8 @@ metadata:
   name: UiReactRadixConformanceTest
   version: 1.0.0
   description: |
-    The Radix theme meets the renderer's contract with nothing left out: every
-    part styled, no reserved layout property set, every design token given a
+    The Radix theme meets the renderer's contract: every part but a grid's
+    cell styled, no reserved layout property set, every design token given a
     value and read, every scene drawn with its controls, and every vector of
     its fifteen controls met. A theme of another module that takes its controls
     whole and gives them a look of its own meets it too.
@@ -23,6 +23,8 @@ steps:
     invoke:
       kind: Conformance.CheckTheme
       theme: !ref Radix.theme
+      unstyled:
+        - { part: grid-cell, reason: "a cell draws no box of its own; what it holds does" }
   - name: controls
     invoke:
       kind: Conformance.CheckControls
@@ -31,6 +33,8 @@ steps:
     invoke:
       kind: Conformance.CheckTheme
       theme: !ref Derived.theme
+      unstyled:
+        - { part: grid-cell, reason: "a cell draws no box of its own; what it holds does" }
   - name: conform
     inputs:
       actual:

@@ -91,6 +91,7 @@ name its language uses:
 | Open a nested transaction | Inside an open transaction, run the body in a savepoint and roll back to it alone on failure, rethrowing the error unchanged; no other statement on that transaction, a sibling block's included, may run between the savepoint and its release. With none open, behave as the row above. `SqlConnectionBase` implements it with `SAVEPOINT` / `ROLLBACK TO SAVEPOINT` / `RELEASE SAVEPOINT`, which SQLite and PostgreSQL share, and orders every other statement on the transaction before or after the block; a database spelling them differently overrides it. |
 | Report an open transaction | Say whether a transaction zone correlated on *this* connection has an executor open here — the nesting check. |
 | Row count | Normalize "rows affected" across drivers. |
+| Bound a read (optional) | Run one reading statement for at most a given time and end it there, or when its caller leaves. A connection that cannot simply lacks the operation, and a consumer needing it refuses the connection. See [bounded reads](nodejs-backend.md#a-connection-that-ends-a-read-at-a-limit). |
 
 Values are **always bound, never interpolated** — that is the guarantee `!sql`
 templates rest on, and it is what keeps a manifest's inline `${{ }}` parameters
@@ -128,6 +129,10 @@ the shared operations never branch on which database is behind a connection:
   (PostgreSQL SQLSTATE `42P01`; SQLite `SQLITE_ERROR` with `no such table: …`)
   and is false for every other failure. The exported
   `isMissingTable(connection, error)` delegates to it the same way.
+- **Time buckets** — optional: read an expression as an instant, place it in given
+  bucket boundaries, compare it and give its epoch milliseconds, so that every
+  engine groups the same instants alike. See
+  [time buckets](nodejs-backend.md#a-dialect-that-places-instants-in-buckets).
 
 Adding a database that differs in some further construct means adding to this
 list and answering it in every dialect. That is the point: a difference is

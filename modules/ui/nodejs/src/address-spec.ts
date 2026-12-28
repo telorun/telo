@@ -1,5 +1,6 @@
 import { getRefIdentity, refSentinelTarget, RuntimeError, type ResourceContext } from "@telorun/sdk";
 import type { AddressSpec } from "./address-expansion.js";
+import { qualifiedName } from "./declared-names.js";
 import type { Binding } from "./row-binding.js";
 
 /** An address as its author wrote it: a literal, or a path with its parameters.
@@ -40,6 +41,8 @@ export interface DeclaredPage {
   handle: string;
   /** What a refusal names: `Kind/name`. */
   name: string;
+  /** `<Module>.<name>`. */
+  page?: string;
 }
 
 /** What a link by reference is held as until the application delivers the document. */
@@ -48,10 +51,12 @@ export interface DeclarationLink {
   name?: string;
   /** Whether it names a page or a router, which a refusal says. */
   of?: "page" | "router";
+  /** The declaration's `<Module>.<name>`, by which an answer read after the page is delivered names it. */
+  page?: string;
 }
 
 interface DeclaredTarget {
-  manifest: { path?: unknown; title?: unknown; kind?: unknown; metadata?: { name?: unknown } };
+  manifest: { path?: unknown; title?: unknown; kind?: unknown; metadata?: { name?: unknown; module?: unknown } };
   handle: string;
   name: string;
 }
@@ -81,7 +86,8 @@ export function declaredPage(value: unknown, ctx: ResourceContext, where: string
   if (typeof manifest.path !== "string") {
     throw new RuntimeError("ERR_REF_UNRESOLVED", `${where}: '${name}' is no page: it has no 'path'. Point it at a Ui.Page.`);
   }
-  return { path: manifest.path, ...(manifest.title == null ? {} : { title: manifest.title }), handle, name };
+  const page = qualifiedName(manifest);
+  return { path: manifest.path, ...(manifest.title == null ? {} : { title: manifest.title }), handle, name, ...(page === undefined ? {} : { page }) };
 }
 
 /**
@@ -96,7 +102,8 @@ export function addressSpec(address: AddressConfig, ctx: ResourceContext, where:
   let path: Binding | DeclarationLink;
   if (referenceOf(reference)) {
     const { manifest, handle, name } = declaredTarget(reference, ctx, where);
-    path = { declaration: handle, name, of: typeof manifest.path === "string" ? "page" : "router" };
+    const page = qualifiedName(manifest);
+    path = { declaration: handle, name, of: typeof manifest.path === "string" ? "page" : "router", ...(page === undefined ? {} : { page }) };
   } else if (isBinding(address.path)) path = address.path;
   else path = { value: address.path };
   return { path, pathParams: { ...(address.pathParams ?? {}) }, queryParams: { ...(address.queryParams ?? {}) } } as AddressSpec;

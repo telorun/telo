@@ -47,6 +47,10 @@
           "code": {
             "type": "string"
           },
+          "rule": {
+            "description": "The code of the kind's own rule the finding is about; absent where it is about none.",
+            "type": "string"
+          },
           "message": {
             "type": "string"
           },

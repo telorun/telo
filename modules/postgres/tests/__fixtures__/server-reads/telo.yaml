@@ -1,0 +1,58 @@
+# Bounded reads as the server sees them: whether the statement of a cancelled caller ends, and
+# what a server that stops answering leaves behind.
+kind: Telo.Library
+metadata:
+  name: ServerReads
+  version: 1.0.0
+  description: >-
+    Test fixture: ends bounded reads from the outside and reports what the PostgreSQL server
+    still runs, and relays a connection that can fall silent.
+imports: { Sql: ../../../../sql }
+exports: { kinds: [Relay, CancelRunning, FallSilent] }
+---
+kind: Telo.Definition
+metadata:
+  name: Relay
+  description: Forwards a local port to a server until it is told to fall silent; bytes then stay where they are.
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/server-reads.mjs&local_path=./nodejs/src/index.ts#Relay]
+schema:
+  type: object
+  additionalProperties: false
+  required: [host, port]
+  properties: { host: { type: string }, port: { type: integer } }
+status: { type: object, properties: { port: { type: integer } } }
+---
+kind: Telo.Definition
+metadata:
+  name: CancelRunning
+  description: Cancels the caller of an endless read once the server runs it, and answers how the read ended and what the server still runs.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/server-reads.mjs&local_path=./nodejs/src/index.ts#CancelRunning]
+outputType: { kind: Telo.JsonSchema, schema: { type: object } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [connection, observer]
+  properties:
+    connection: { x-telo-ref: { kind: Sql.Connection, use: dependency } }
+    observer: { x-telo-ref: { kind: Sql.Connection, use: dependency } }
+---
+kind: Telo.Definition
+metadata:
+  name: FallSilent
+  description: Makes the relay fall silent while the server runs a bounded read, answers how the read ended, and lets the relay speak again.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/server-reads.mjs&local_path=./nodejs/src/index.ts#FallSilent]
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { callerLeaves: { type: boolean } } }
+outputType: { kind: Telo.JsonSchema, schema: { type: object } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [connection, observer, relay]
+  properties:
+    connection: { x-telo-ref: { kind: Sql.Connection, use: dependency } }
+    observer: { x-telo-ref: { kind: Sql.Connection, use: dependency } }
+    relay: { x-telo-ref: { kind: Self.Relay, use: dependency } }

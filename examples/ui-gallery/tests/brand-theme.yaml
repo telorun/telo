@@ -4,7 +4,7 @@ metadata:
   version: 1.0.0
   description: >-
     The theme the `/brand` mount of `examples/ui-gallery` draws with meets the
-    renderer's contract with nothing left out: every part styled, no reserved
+    renderer's contract: every part but a grid's cell styled, no reserved
     layout property set, every design token given a value and read, every
     scene drawn with Radix's controls, and every vector of those controls met.
 imports:
@@ -21,6 +21,8 @@ steps:
     invoke:
       kind: Conformance.CheckTheme
       theme: !ref Brand.theme
+      unstyled:
+        - { part: grid-cell, reason: "a cell draws no box of its own; what it holds does" }
   - name: conforms
     invoke: { kind: Assert.Equals }
     inputs:

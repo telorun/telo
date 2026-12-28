@@ -606,6 +606,7 @@ describe("a query on a timer", () => {
     await tick(rendered);
     await server.release(rendered, json({ type: "about:blank", title: "Unavailable", status: 503, code: "ERR_DOWN", detail: "Down." }, 503));
     expect(shownTexts(rendered, "value")).toEqual(["ada@example.com", "ERR_DOWN", "Down."]);
+    expect(rendered.part("query").getAttribute("data-state")).toBe("stale");
     await tick(rendered);
     await server.release(rendered, json({ authorized: true, email: "ada@example.com" }));
     expect(shownTexts(rendered, "value")).toEqual(["ada@example.com"]);

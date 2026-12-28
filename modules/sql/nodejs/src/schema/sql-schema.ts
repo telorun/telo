@@ -1,4 +1,5 @@
 import type { CelDuration, CelTimestamp, ResourceInstance } from "@telorun/sdk";
+import type { SqlConnection } from "../sql-connection.js";
 import type { SqlFragments } from "../sql-fragments.js";
 import type { DeclaredTable } from "./declared-schema.js";
 
@@ -13,13 +14,19 @@ export interface SqlSchema extends ResourceInstance {
   /** The qualified, quoted name of `table` in this schema's namespace, in the
    *  engine's own quoting. Throws when this schema does not list `table`. */
   qualifiedTableName(table: DeclaredTable): string;
+
+  /** The connection this schema runs on, the live instance: a consumer on
+   *  another would reach a table of the same name in another database, so it
+   *  compares this with its own and refuses a different one. */
+  readonly connection: SqlConnection;
 }
 
-/** True when an instance offers table addressing. An engine module older than
- *  the member does not, and a consumer must refuse it rather than address its
- *  tables unqualified. */
+/** True when an instance offers table addressing and names its connection. An
+ *  engine module older than either member does not, and a consumer must refuse
+ *  it rather than address its tables unqualified or in another database. */
 export function isSqlSchema(value: unknown): value is SqlSchema {
-  return typeof (value as SqlSchema | undefined)?.qualifiedTableName === "function";
+  const schema = value as SqlSchema | undefined;
+  return typeof schema?.qualifiedTableName === "function" && typeof schema.connection === "object" && schema.connection !== null;
 }
 
 /**

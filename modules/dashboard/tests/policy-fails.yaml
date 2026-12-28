@@ -1,0 +1,103 @@
+# A policy that fails decides nothing: whatever it throws, every operation answers one code of
+# its own, tells its caller nothing of the failure and has changed nothing.
+kind: Telo.Application
+metadata: { name: PolicyFails, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  Authz: ../../authz
+  Dashboards: ../
+  FailingPolicy: ./__fixtures__/failing-policy
+  Run: ../../run
+  SampleData: ../../semantic-layer/tests/__fixtures__/sample-data
+  SavedStore: ./__fixtures__/saved-store
+targets: [!ref SavedStore.migrate, !ref failing]
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+datasets: { sales: !ref SampleData.sales }
+store: !ref SavedStore.store
+policy: { kind: FailingPolicy.Policy }
+---
+# The rule reads what a dashboard as a resource has not.
+kind: Dashboards.Catalog
+metadata: { name: misreading }
+store: !ref SavedStore.store
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "resource.key == 'sales'" }] }
+---
+kind: Telo.Function
+metadata: { name: document, description: A dashboard with a title. }
+params: [{ name: name, schema: { type: string } }, { name: title, schema: { type: string } }]
+returns: { schema: { type: string } }
+body: !cel "'{ kind: Dashboards.Dashboard, name: ' + name + ', title: ' + title + ', cells: [] }'"
+---
+kind: Telo.Function
+metadata: { name: told, description: What a caller is told of a failure. }
+params: [{ name: code, schema: {} }, { name: message, schema: { type: string } }, { name: shown, schema: {} }, { name: data, schema: {} }]
+returns: { schema: { type: object } }
+body: !cel "{ 'code': code, 'tells': message.contains('secret-host'), 'shown': shown.text, 'data': data }"
+---
+kind: Run.Projection
+metadata: { name: everyOperation }
+collection: [uncoded, ERR_INPUT_INVALID, ERR_AUTHZ_DENIED, ERR_DASHBOARD_FORBIDDEN]
+steps:
+  - { name: caller, value: !cel "SavedStore.caller('user', null, item)" }
+  - name: saves
+    try: [{ name: save, invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }, inputs: { dashboard: board, document: !cel "Self.document('board', 'Two')", expectedVersion: 1, principal: !cel "steps.caller.result" } }]
+    catch: [{ name: save, value: !cel "Self.told(error.code, error.message, error.displayMessage, error.data)" }]
+  - name: removes
+    try: [{ name: remove, invoke: { kind: Dashboards.RemoveDashboard, catalog: !ref catalog }, inputs: { dashboard: board, expectedVersion: 1, principal: !cel "steps.caller.result" } }]
+    catch: [{ name: remove, value: !cel "Self.told(error.code, error.message, error.displayMessage, error.data)" }]
+  - name: restores
+    try: [{ name: restore, invoke: { kind: Dashboards.RestoreVersion, catalog: !ref catalog }, inputs: { dashboard: board, version: 1, expectedVersion: 1, principal: !cel "steps.caller.result" } }]
+    catch: [{ name: restore, value: !cel "Self.told(error.code, error.message, error.displayMessage, error.data)" }]
+  - name: lists
+    try: [{ name: list, invoke: { kind: Dashboards.ListDashboards, catalog: !ref catalog }, inputs: { principal: !cel "steps.caller.result" } }]
+    catch: [{ name: list, value: !cel "Self.told(error.code, error.message, error.displayMessage, error.data)" }]
+  - name: reads
+    try: [{ name: read, invoke: { kind: Dashboards.GetDashboard, catalog: !ref catalog }, inputs: { dashboard: board, principal: !cel "steps.caller.result" } }]
+    catch: [{ name: read, value: !cel "Self.told(error.code, error.message, error.displayMessage, error.data)" }]
+  - name: listsVersions
+    try: [{ name: versions, invoke: { kind: Dashboards.ListVersions, catalog: !ref catalog }, inputs: { dashboard: board, principal: !cel "steps.caller.result" } }]
+    catch: [{ name: versions, value: !cel "Self.told(error.code, error.message, error.displayMessage, error.data)" }]
+outputs:
+  answers: !cel "[steps.save.result, steps.remove.result, steps.restore.result, steps.list.result, steps.read.result, steps.versions.result]"
+---
+kind: Telo.Sequence
+metadata: { name: failing }
+steps:
+  - { name: board, invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }, inputs: { dashboard: board, document: !cel "Self.document('board', 'One')", principal: null } }
+  - { name: second, invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }, inputs: { dashboard: cards, document: !cel "Self.document('cards', 'One')", principal: null } }
+  - { name: third, invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }, inputs: { dashboard: desk, document: !cel "Self.document('desk', 'One')", principal: null } }
+  - { name: tries, invoke: !ref everyOperation }
+  - name: oneOfThree
+    try: [{ name: page, invoke: { kind: Dashboards.ListDashboards, catalog: !ref catalog }, inputs: { principal: !cel "SavedStore.caller('user', null, 'about:cards')" } }]
+    catch: [{ name: page, value: !cel "error.code" }]
+  # Failing for one panel, it ends the whole of what is drawn.
+  - name: sales
+    invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }
+    inputs:
+      dashboard: figures
+      principal: null
+      document: "{ kind: Dashboards.Dashboard, name: figures, title: Figures, cells: [{ panel: { kind: Dashboards.ChartPanel, name: total, query: { dataset: sales, measures: [revenue] }, chart: { kind: Visualization.Stat, value: 1 } } }] }"
+  - name: draws
+    try: [{ name: drawn, invoke: { kind: Dashboards.RenderDashboard, catalog: !ref catalog }, inputs: { dashboard: figures, principal: !cel "SavedStore.caller('user', null, 'about:sales')" } }]
+    catch: [{ name: drawn, value: !cel "error.code" }]
+  - name: denial
+    try: [{ name: denied, invoke: { kind: Dashboards.GetDashboard, catalog: !ref catalog }, inputs: { dashboard: board, principal: !cel "SavedStore.caller('user', null, 'denied')" } }]
+    catch: [{ name: denied, value: !cel "error.code" }]
+  - name: badRule
+    try: [{ name: misread, invoke: { kind: Dashboards.GetDashboard, catalog: !ref misreading }, inputs: { dashboard: board, principal: null } }]
+    catch: [{ name: misread, value: !cel "error.code" }]
+  - { name: after, invoke: { kind: Dashboards.GetDashboard, catalog: !ref catalog }, inputs: { dashboard: board, principal: null } }
+  - name: answered
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        operations: !cel "distinct(flatten(steps.tries.result.map(t, t.answers)))"
+        others: [!cel "steps.page.result", !cel "steps.drawn.result", !cel "steps.denied.result", !cel "steps.misread.result"]
+        after: [!cel "steps.after.result.version", !cel "steps.after.result.document"]
+      expected:
+        operations: [{ code: ERR_DASHBOARD_POLICY_UNAVAILABLE, tells: false, shown: Whether you may do this could not be checked. Try again later., data: null }]
+        others: [ERR_DASHBOARD_POLICY_UNAVAILABLE, ERR_DASHBOARD_POLICY_UNAVAILABLE, ERR_DASHBOARD_FORBIDDEN, ERR_DASHBOARD_POLICY_UNAVAILABLE]
+        after: [1, "{ kind: Dashboards.Dashboard, name: board, title: One, cells: [] }"]

@@ -30,6 +30,7 @@ import type { ControllerWorkReporter } from "../controller-loader.js";
 import { publishCacheDirectory } from "../cache-entries.js";
 import { cachePathForCanonical, moduleHomeForCanonical } from "../manifest-sources/local-manifest-cache-source.js";
 import type { TransportRegistry } from "../transports/transport-registry.js";
+import { ES_MODULE_SCOPE_FILE, writeEsModuleScope } from "./es-module-scope.js";
 import {
   computeFilesIntegrity,
   isPayloadLink,
@@ -149,12 +150,18 @@ export const NODE_HOSTED_FORMATS: ReadonlySet<string> = new Set(["js", "napi"]);
 /** The directory under a module's directory that holds its layer trees. */
 export const LAYER_TREES_DIRECTORY = ".trees";
 
+/** Moves when what a browser layer's tree holds beside the layer changes, so a
+ *  tree of an earlier layout is built again. */
+export const BROWSER_TREE_LAYOUT = 2;
+
 /** The name of the tree holding the layers `blobs` of the module imported as
  *  `pinnedRef` (the ref as the importer wrote it, pin included): the first 32
  *  hex of SHA-256 over the UTF-8 of the ref followed, for each distinct blob
- *  digest in ascending order, by `\n` and the digest. */
-export function layerTreeName(pinnedRef: string, blobs: readonly string[]): string {
+ *  digest in ascending order, by `\n` and the digest, and for a browser layer
+ *  by `\nlayout:` and its {@link BROWSER_TREE_LAYOUT}. */
+export function layerTreeName(pinnedRef: string, blobs: readonly string[], layout?: number): string {
   const sorted = [...new Set(blobs)].sort();
+  if (layout !== undefined) sorted.push(`layout:${layout}`);
   return createHash("sha256")
     .update([pinnedRef, ...sorted].join("\n"), "utf8")
     .digest("hex")
@@ -317,8 +324,9 @@ export class ModuleArtifact {
 
   /**
    * Materialize the `browser` layer carrying `selector` exactly, and nothing
-   * else: a browser entry is served, never imported here, and everything it
-   * loads is in its own layer.
+   * else: everything a browser entry loads is in its own layer. The tree also
+   * marks its files ES modules (`es-module-scope.ts`), since a controller may
+   * import the entry it serves.
    *
    * Returns `undefined` when the artifact ships no browser layer for this selector.
    */
@@ -430,7 +438,8 @@ export class ModuleArtifact {
   /** The tree holding exactly `set`, so another set — or a republish to other
    *  bytes — is another tree. */
   private treeDirectory(set: readonly ArtifactLayer[]): string {
-    return path.join(this.dir, LAYER_TREES_DIRECTORY, layerTreeName(this.pinnedRef, set.map((l) => l.blob)));
+    const layout = set.some((l) => l.role === "browser") ? BROWSER_TREE_LAYOUT : undefined;
+    return path.join(this.dir, LAYER_TREES_DIRECTORY, layerTreeName(this.pinnedRef, set.map((l) => l.blob), layout));
   }
 
   /**
@@ -470,9 +479,10 @@ export class ModuleArtifact {
         );
       }
     }
-    if (existsSync(tree)) {
-      return { layer: { dir: tree, files: await listPayloadFiles(tree) }, transferred: false };
-    }
+    const scoped = set.some((layer) => layer.role === "browser");
+    const shipped = async () =>
+      (await listPayloadFiles(tree)).filter((name) => !(scoped && name === ES_MODULE_SCOPE_FILE));
+    if (existsSync(tree)) return { layer: { dir: tree, files: await shipped() }, transferred: false };
 
     // The tree is not published, so this call builds it — the one point at
     // which a transfer is a fact rather than a possibility.
@@ -483,6 +493,7 @@ export class ModuleArtifact {
     const names = new Map<string, string[]>();
     await publishCacheDirectory(tree, async (partial) => {
       const realRoot = await fs.realpath(partial);
+      if (scoped) await writeEsModuleScope(partial);
       for (const layer of set) {
         const files = await this.fetchVerified(layer);
         await this.extract(partial, realRoot, files, layer);
@@ -496,7 +507,7 @@ export class ModuleArtifact {
       "telo.layer.roles": set.map((l) => l.role).join(","),
       "telo.layer.tree": tree,
     });
-    return { layer: { dir: tree, files: await listPayloadFiles(tree) }, transferred: true };
+    return { layer: { dir: tree, files: await shipped() }, transferred: true };
   }
 
   /** One layer's files, transferred and held to the index's integrity before

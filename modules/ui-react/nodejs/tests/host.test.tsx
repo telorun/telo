@@ -24,6 +24,29 @@ describe("the host object", () => {
     expect(rendered.fixture("keys").textContent).toBe(abi.hostFields.join(","));
   });
 
+  it("draws nodes for a component as a fragment's are, one that cannot be drawn saying why in its place", async () => {
+    const written = (text: string) => ({ type: "text", fill: false, text: { text, context: null, lang: "und", computed: false } });
+    rendered = await show([component("NodeCanvas", { nodes: { value: [written("Drawn"), { type: "hologram", fill: false }] } })]);
+    const canvas = rendered.fixture("canvas");
+    expect(canvas.querySelector('[data-telo-part="text"]')?.textContent).toBe("Drawn");
+    expect(canvas.querySelector('[data-telo-part="error-code"]')?.textContent).toBe("ERR_UI_NODE_INVALID");
+  });
+
+  it("asks before leaving a page whose component holds unsaved input, and not for another query of the page, until it lets go", async () => {
+    rendered = await show([component("NodeCanvas", { nodes: { value: [] } }), probe]);
+    await rendered.click(rendered.fixture("hold"));
+    await rendered.click(rendered.fixture("query"));
+    expect([window.location.search, document.querySelector('[role="alertdialog"]')]).toEqual(["?c=2", null]);
+    await rendered.click(rendered.fixture("leave"));
+    expect([window.location.pathname, document.querySelector('[role="alertdialog"]') !== null]).toEqual(["/", true]);
+    const keep = [...document.querySelectorAll('[role="alertdialog"] button')].find((button) => button.textContent === "Keep editing")!;
+    await rendered.click(keep);
+    expect(rendered.fixture("canvas").dataset.discarded).toBe("0");
+    await rendered.click(rendered.fixture("hold"));
+    await rendered.click(rendered.fixture("leave"));
+    expect(window.location.pathname).toBe("/done");
+  });
+
   it("moves within a page without fetching, and re-renders whoever reads the location", async () => {
     rendered = await show([probe]);
     expect(rendered.fixture("location").textContent).toBe("/");
@@ -175,6 +198,6 @@ describe("a hosted component", () => {
     const pills = [...document.querySelectorAll(".fixture-pill")].map((pill) => pill.textContent);
     expect(pills).toEqual(["Open", "Done", "Open"]);
     const styles = [...document.head.querySelectorAll("style[data-telo-component-style]")].map((style) => style.textContent);
-    expect(styles).toEqual(['@import url("/_telo/ui/assets/cc/components.css") layer(telo.component);']);
+    expect(styles).toEqual([`@import url("/_telo/ui/assets/${"c".repeat(64)}/components.css") layer(telo.component);`]);
   });
 });

@@ -72,7 +72,8 @@ turns what it produces into a web application.
   current week on the next visit, with arrows stepping to the next period, a
   longest allowed range, week numbers, and pins and a default each viewer
   chooses. Over a `date-time` property the filter asks for whole days from
-  midnight in the viewer's zone, half-open across a daylight-saving change.
+  midnight in the viewer's zone, half-open across a daylight-saving change, or for the
+  last minutes or hours.
 - **Pages are held by routers.** A page router lists its pages, mounts other
   routers under a prefix and draws one layout around everything in it, so a
   library's feature of several pages is one mount, and a link by reference
@@ -179,8 +180,8 @@ turns what it produces into a web application.
 | [`Ui.ConversationSource`](docs/conversation-source.md) | A conversation endpoint as the browser reaches it: the declared conversation and the URL its routes are served under. |
 | [`Ui.Chat`](docs/chat.md) | A full AI chat on a page: streamed replies, reasoning, tool calls and approvals, attachments and branches, background tasks with a Stop button, following a query parameter of the page so a listing of conversations beside it chooses the one shown. |
 | [`Ui.SplitView`](docs/split-view.md) | A fold-out side panel beside the main content: an aside that folds away, remembers the choice, and opens in a drawer or dialog on a narrow screen. |
-| [`Ui.TimeSeriesChart`](docs/time-series-chart.md) | An interactive time-series chart: lines or areas over a range, drag to zoom, legend toggles and a hover readout, with gaps kept as gaps and the zoom optionally written to the page address. |
-| [`Ui.Form`](docs/form.md) | A form over a data model: a collection's record editor, a form running a mutation on submit or as its values settle, or a free-standing one whose values queries and listings follow. |
+| [`Ui.Chart`](docs/chart.md) | An interactive chart of the rows a page reads, of any kind `visualization` declares: tooltip, legend toggles, zooming and selecting into the page address, keyboard reading, a table alternative, CSV and SVG downloads. |
+| [`Ui.Form`](docs/form.md) | A form over a data model: a collection's record editor, a form running a mutation on submit or as its values settle, or a free-standing one whose values queries and listings follow — kept in the page's own address, where it says so. |
 | [`Ui.Mutation`](docs/mutation.md) | A write declared once — the record it takes, the request, the reads it invalidates — and run from a row, a button, an annotation, a layout's move or a form. |
 | [`Ui.Prompt`](docs/mutation.md#asking-first) | The dialog a call opens to ask for entries before its write runs, read by the call's inputs as `prompt`. |
 | [`Ui.Effect`](docs/presses.md#effects) | The contract of what happens once a write answers; `Ui.Destination`, `Ui.Toast` and `Ui.Close` are effects. |
@@ -190,6 +191,7 @@ turns what it produces into a web application.
 | [`Ui.Field`](docs/field-kinds.md#uifield) | The contract every field kind answers through, judging its own fit to the model it is placed in. |
 | [`Ui.controlFits`, `Ui.fileCardinality`, `Ui.neverKept`](docs/field-kinds.md#uifield) | Functions a field kind of any module judges a property with: whether a control fits it, how many files it holds (`'one'`, `'many'` or `null`), and whether a record never keeps it. |
 | [`Ui.CollectionOptions`](docs/field-kinds.md#option-sources) | A field's options, read, searched and labelled through the collection contract. |
+| [`Ui.EndpointOptions`](docs/field-kinds.md#options-from-a-route) | A field's options, searched and paged by a route of your own. |
 | [`Ui.OptionSource`](docs/field-kinds.md#option-sources) | The contract every source of options provides through. |
 | [`Ui.Navigate`, `Ui.OpenPage`](docs/presses.md) | Where a link, a menu item, a column, a related record, an option, a navigation entry or a success effect goes: to an address, or to a page opened over the current one in a dialog or a drawer. |
 | [`Ui.Destination`](docs/presses.md#destinations) | The contract every destination provides through, reading the values bound where it is written. |
@@ -208,7 +210,7 @@ turns what it produces into a web application.
 | [`Ui.Defaults`](docs/defaults.md) | What an application sets for the presentation members an element leaves out: the application-wide control step and one entry per element. |
 | [`Ui.Element`](docs/elements.md) | The contract of anything that can stand in a node tree, from this module or another. |
 | [`Ui.Placement`](docs/elements.md#placing-an-element-uiplacement) | Places an element under a style, a condition or `fill` it does not take itself. |
-| [`Ui.Box`, `Ui.Stack`, `Ui.Columns`, `Ui.Bar`, `Ui.Tabs`](docs/nodes.md) | Layout: a group, its children one under another or side by side, a bar of three regions, content under tabs. |
+| [`Ui.Box`, `Ui.Stack`, `Ui.Columns`, `Ui.Grid`, `Ui.Bar`, `Ui.Tabs`, `Ui.Collapsible`](docs/nodes.md) | Layout: a group, its children one under another or side by side, [cells of a twelve-column grid](docs/nodes.md#grid), a bar of three regions, content under tabs, [content under a title that folds it](docs/nodes.md#collapsible-content). |
 | [`Ui.Text`, `Ui.Badge`, `Ui.Link`, `Ui.Menu`, `Ui.Image`, `Ui.Svg`, `Ui.Markdown`](docs/nodes.md) | Content written in the manifest or read as Markdown. |
 | [`Ui.Value`, `Ui.Time`, `Ui.List`, `Ui.QueryView`](docs/nodes.md#values-and-lists) | Data on the page: one value, a date or a time, the rows of a list, and the answer of a query the others read. |
 | [`Ui.Button`, `Ui.CommandButton`](docs/nodes.md#buttons) | A button running a mutation, and one running a command of the place it is in. |

@@ -1,0 +1,553 @@
+# dashboard-ui's texts in Ukrainian.
+kind: Telo.TextTranslations
+metadata: { name: ukrainianTranslations }
+lang: uk
+texts:
+  - { text: "Dashboards", translation: "Панелі" }
+  - { text: "Dashboard", translation: "Панель" }
+  - { text: "Title", translation: "Назва" }
+  - { text: "Tags", translation: "Мітки" }
+  - { text: "There are no dashboards you can open.", translation: "Немає панелей, які ви можете відкрити." }
+  - { text: "More dashboards", translation: "Більше панелей" }
+  - { text: "All dashboards", translation: "Усі панелі" }
+  - { text: "Only the first {$count} are shown.", translation: "Показано лише перші {$count}." }
+  - { text: "Dashboards cannot be reached right now. Try again later.", translation: "Панелі зараз недоступні. Спробуйте пізніше." }
+  - { text: "Whether you may do this could not be checked. Try again later.", translation: "Не вдалося перевірити, чи можна вам це робити. Спробуйте пізніше." }
+  - { text: "Undo", translation: "Скасувати дію" }
+  - { text: "Redo", translation: "Повторити" }
+  - { text: "Undone.", translation: "Дію скасовано." }
+  - { text: "Redone.", translation: "Повторено." }
+  - { text: "Preview", translation: "Попередній перегляд" }
+  - { text: "Text", translation: "Текст" }
+  - { text: "History", translation: "Історія" }
+  - { text: "Save", translation: "Зберегти" }
+  - { text: "Remove", translation: "Вилучити" }
+  - { text: "Close", translation: "Закрити" }
+  - { text: "Cancel", translation: "Скасувати" }
+  - { text: "Done", translation: "Готово" }
+  - { text: "More", translation: "Ще" }
+  - { text: "Name", translation: "Ім’я" }
+  - { text: "Time zone", translation: "Часовий пояс" }
+  - { text: "First day of the week", translation: "Перший день тижня" }
+  - { text: "Read again every", translation: "Перечитувати кожні" }
+  - { text: "Add", translation: "Додати" }
+  - { text: "The dashboard", translation: "Інформаційна панель" }
+  - { text: "Settings", translation: "Налаштування" }
+  - { text: "Dataset", translation: "Набір даних" }
+  - { text: "Charts", translation: "Діаграми" }
+  - { text: "Panels", translation: "Блоки" }
+  - { text: "Parameters", translation: "Параметри" }
+  - { text: "Controls", translation: "Елементи керування" }
+  - { text: "Filters", translation: "Фільтри" }
+  - { text: "Columns", translation: "Стовпці" }
+  - { text: "Columns on a narrow page", translation: "Стовпці на вузькій сторінці" }
+  - { text: "Stands in", translation: "Розміщено в" }
+  - { text: "The dashboard itself", translation: "Сама інформаційна панель" }
+  - { text: "Move earlier", translation: "Перемістити раніше" }
+  - { text: "Move later", translation: "Перемістити пізніше" }
+  - { text: "Narrower", translation: "Вужче" }
+  - { text: "Wider", translation: "Ширше" }
+  - { text: "Duplicate", translation: "Дублювати" }
+  - { text: "Move up", translation: "Перемістити вгору" }
+  - { text: "Add: {$list}", translation: "Додати: {$list}" }
+  - { text: "Remove {$item}", translation: "Вилучити: {$item}" }
+  - { text: "A name: {$list}", translation: "Ім’я: {$list}" }
+  - { text: "Nothing to choose from.", translation: "Немає з чого вибирати." }
+  - { text: "None", translation: "Немає" }
+  - { text: "As usual", translation: "Як зазвичай" }
+  - { text: "A fixed value", translation: "Стале значення" }
+  - { text: "An expression", translation: "Вираз" }
+  - { text: "Starts as", translation: "Початкове значення" }
+  - { text: "Let viewers filter by…", translation: "Дозволити фільтрувати за…" }
+  - { text: "Viewers can now filter by {$name}.", translation: "Тепер можна фільтрувати за полем {$name}." }
+  - { text: "Dataset filtered", translation: "Фільтрований набір даних" }
+  - { text: "Dimension filtered", translation: "Фільтрований вимір" }
+  - { text: "Comparison", translation: "Порівняння" }
+  - { text: "Parameter", translation: "Параметр" }
+  - { text: "Number", translation: "Число" }
+  - { text: "Whole number", translation: "Ціле число" }
+  - { text: "Yes or no", translation: "Так або ні" }
+  - { text: "Date and time", translation: "Дата й час" }
+  - { text: "Date", translation: "Дата" }
+  - { text: "Drop a panel here.", translation: "Перетягніть блок сюди." }
+  - { text: "{$title}, {$kind}, {$columns} of 12 columns", translation: "{$title}, {$kind}, стовпців: {$columns} із 12" }
+  - { text: "{$title}, {$kind}, repeated", translation: "{$title}, {$kind}, повторюється" }
+  - { text: "{$title} was added.", translation: "Додано: {$title}." }
+  - { text: "{$title} was moved.", translation: "Переміщено: {$title}." }
+  - { text: "{$title} was removed.", translation: "Вилучено: {$title}." }
+  - { text: "{$title} now takes {$columns} of 12 columns.", translation: "{$title}: тепер стовпців {$columns} із 12." }
+  - { text: "It cannot move further.", translation: "Далі перемістити не можна." }
+  - { text: "Opening…", translation: "Відкривається…" }
+  - { text: "The server did not answer. Your changes are kept.", translation: "Сервер не відповів. Ваші зміни збережено на сторінці." }
+  - { text: "You may not change this dashboard.", translation: "Ви не можете змінювати цю панель." }
+  - { text: "You may not create dashboards here.", translation: "Ви не можете створювати тут панелі." }
+  - { text: "The application declares this dashboard. Copy it to change it.", translation: "Цю панель оголосив застосунок. Скопіюйте її, щоб змінити." }
+  - { text: "Dashboards cannot be edited here yet: the application needs ui-react 0.28.0 or later.", translation: "Тут поки не можна редагувати панелі: застосунку потрібен ui-react 0.28.0 або новіший." }
+  - { text: "Not saved yet", translation: "Ще не збережено" }
+  - { text: "Unsaved changes", translation: "Незбережені зміни" }
+  - { text: "Saved as version {$version}.", translation: "Збережено як версію {$version}." }
+  - { text: "Nothing had changed.", translation: "Нічого не змінилося." }
+  - { text: "Not saved. What is wrong is marked where it stands.", translation: "Не збережено. Помилки позначено там, де вони є." }
+  - { text: "Somebody saved this dashboard after you opened it. Your changes are kept here and are not saved.", translation: "Хтось зберіг цю панель після того, як ви її відкрили. Ваші зміни залишилися тут і не збережені." }
+  - { text: "Save over version {$version}", translation: "Зберегти поверх версії {$version}" }
+  - { text: "Open the saved one", translation: "Відкрити збережену" }
+  - { text: "Version {$version}", translation: "Версія {$version}" }
+  - { text: "The current one", translation: "Поточна" }
+  - { text: "Take version {$version} back", translation: "Повернути версію {$version}" }
+  - { text: "Version {$version} is current again.", translation: "Версія {$version} знову поточна." }
+  - { text: "The dashboard as YAML. Take it away, or paste another one in its place.", translation: "Панель у форматі YAML. Заберіть її або вставте замість неї іншу." }
+  - { text: "Copy the text", translation: "Копіювати текст" }
+  - { text: "Copied.", translation: "Скопійовано." }
+  - { text: "Download", translation: "Завантажити" }
+  - { text: "Use this text", translation: "Використати цей текст" }
+  - { text: "This cannot be read: {$reason}", translation: "Не вдається прочитати: {$reason}" }
+  - { text: "Remove {$name}?", translation: "Вилучити {$name}?" }
+  - { text: "Every version of it is removed with it.", translation: "Разом із нею буде вилучено всі її версії." }
+  - { text: "{$name} was removed.", translation: "Вилучено: {$name}." }
+  - { text: "Figure", translation: "Показник" }
+  - { text: "Figure beside last year's", translation: "Показник поруч із торішнім" }
+  - { text: "Gauge", translation: "Шкала" }
+  - { text: "Bars", translation: "Стовпчики" }
+  - { text: "Stacked bars over time", translation: "Стовпчики з накопиченням у часі" }
+  - { text: "Bars with a target", translation: "Стовпчики з ціллю" }
+  - { text: "Line over time", translation: "Лінія в часі" }
+  - { text: "Line per group", translation: "Лінія для кожної групи" }
+  - { text: "Area over time", translation: "Область у часі" }
+  - { text: "Small charts side by side", translation: "Малі діаграми поруч" }
+  - { text: "Points", translation: "Точки" }
+  - { text: "Heat map", translation: "Теплова карта" }
+  - { text: "Numbers in a grid", translation: "Числа в сітці" }
+  - { text: "Box plot", translation: "Коробкова діаграма" }
+  - { text: "Candlesticks", translation: "Свічки" }
+  - { text: "Ring", translation: "Кільце" }
+  - { text: "Treemap", translation: "Деревна карта" }
+  - { text: "Sunburst", translation: "Сонячні промені" }
+  - { text: "Funnel", translation: "Лійка" }
+  - { text: "Flows", translation: "Потоки" }
+  - { text: "Network", translation: "Мережа" }
+  - { text: "Table", translation: "Таблиця" }
+  - { text: "Pivot table", translation: "Зведена таблиця" }
+  - { text: "Map:", translation: "Карта:" }
+  - { text: "Marks:", translation: "Позначки:" }
+  - { text: "Chart:", translation: "Діаграма:" }
+  - { text: "Note", translation: "Нотатка" }
+  - { text: "Section", translation: "Розділ" }
+  - { text: "Tabs", translation: "Вкладки" }
+  - { text: "One chart per group", translation: "Одна діаграма на групу" }
+  - { text: "New dashboard", translation: "Нова панель" }
+  - { text: "Change", translation: "Змінити" }
+  - { text: "Copy", translation: "Копіювати" }
+  - { text: "This part is drawn when the dashboard is opened.", translation: "Цю частину буде намальовано під час відкриття панелі." }
+  - { text: "Edit a dashboard", translation: "Редагування панелі" }
+  - { text: "Copy a dashboard", translation: "Копіювання панелі" }
+  - { text: "Discard unsaved changes?", translation: "Відкинути незбережені зміни?" }
+  - { text: "What you entered has not been saved.", translation: "Введене не збережено." }
+  - { text: "Discard", translation: "Відкинути" }
+  - { text: "Keep editing", translation: "Продовжити редагування" }
+  - { text: "Drop the comments in the text?", translation: "Видалити коментарі з тексту?" }
+  - { text: "This change cannot be made in the text as it stands, which is written anew without its comments.", translation: "Цю зміну не можна внести в текст як він є: його буде записано заново без коментарів." }
+  - { text: "Change it anyway", translation: "Усе одно змінити" }
+  - { text: "Not saved. What is written in these fields cannot be read yet.", translation: "Не збережено. Написане в цих полях поки не можна прочитати." }
+  - { text: "Discard what is written in {$item}", translation: "Відкинути написане в полі {$item}" }
+  - { text: "This is more than a dashboard may hold.", translation: "Це більше, ніж може містити панель." }
+  - { text: "This dashboard can only be shown as its text. Change it here until it can be read.", translation: "Цю панель можна показати лише як текст. Змінюйте його тут, доки він не стане читабельним." }
+  - { text: "Somebody removed this dashboard after you opened it. Your changes are kept here and are not saved.", translation: "Хтось видалив цю панель після того, як ви її відкрили. Ваші зміни залишаються тут і не збережені." }
+  - { text: "Save as a new dashboard", translation: "Зберегти як нову панель" }
+  - { text: "Yes", translation: "Так" }
+  - { text: "No", translation: "Ні" }
+  - { text: "Period", translation: "Період" }
+  - { text: "Last 60 minutes", translation: "Останні 60 хвилин" }
+  - { text: "Last 4 hours", translation: "Останні 4 години" }
+  - { text: "Last 24 hours", translation: "Останні 24 години" }
+  - { text: "Today", translation: "Сьогодні" }
+  - { text: "Yesterday", translation: "Учора" }
+  - { text: "Last 7 days", translation: "Останні 7 днів" }
+  - { text: "Last 30 days", translation: "Останні 30 днів" }
+  - { text: "This week", translation: "Цей тиждень" }
+  - { text: "Last week", translation: "Минулий тиждень" }
+  - { text: "This month", translation: "Цей місяць" }
+  - { text: "Last month", translation: "Минулий місяць" }
+  - { text: "This quarter", translation: "Цей квартал" }
+  - { text: "This year", translation: "Цей рік" }
+  - { text: "Last year", translation: "Минулий рік" }
+  - { text: "Chart panel", translation: "Блок діаграми" }
+  - { text: "A chart over the answer of one question to a dataset, with others drawn over it on the same axes. Follows every filter of the dashboard on its datasets but those it leaves out.", translation: "Діаграма відповіді на одне запитання до набору даних, з іншими поверх неї на тих самих осях. Слідує всім фільтрам панелі за своїми наборами даних, крім виключених." }
+  - { text: "What the panel is addressed by, unique among the panels beside it.", translation: "Ім’я блока, єдине серед сусідніх." }
+  - { text: "What the panel is headed by, over the dashboard's `parameters`.", translation: "Заголовок блока, з доступом до `parameters` панелі." }
+  - { text: "Description", translation: "Опис" }
+  - { text: "What the panel shows, for a viewer who asks.", translation: "Що показує блок, для того, хто про це запитає." }
+  - { text: "Chart", translation: "Діаграма" }
+  - { text: "How the rows are drawn, over `row`, one of them, and `previous`, the same row in the compared period or null.", translation: "Як малюються рядки, з доступом до `row`, одного з них, і `previous`, того самого рядка за порівнюваний період або null." }
+  - { text: "Overlays", translation: "Накладання" }
+  - { text: "Answers of other questions drawn over the chart on its axes. What falls outside them is not drawn.", translation: "Відповіді на інші запитання, намальовані поверх діаграми на її осях. Те, що виходить за них, не малюється." }
+  - { text: "Marks", translation: "Позначки" }
+  - { text: "The layers drawn, over `row` and `previous` of this overlay's own answer.", translation: "Шари, що малюються, з доступом до `row` і `previous` з відповіді цього накладання." }
+  - { text: "Unfiltered by", translation: "Не фільтрується за" }
+  - { text: "Parameters whose filters the panel and its overlays ignore.", translation: "Параметри, фільтри яких блок і його накладання не враховують." }
+  - { text: "To", translation: "Веде до" }
+  - { text: "Where pressing a datum leads, over its `row`.", translation: "Куди веде натискання на дані, з доступом до їхнього `row`." }
+  - { text: "Query", translation: "Запит" }
+  - { text: "Measures of a dataset grouped by dimensions. A row holds one property for each name asked for.", translation: "Міри набору даних, згруповані за вимірами. У рядку по одній властивості на кожне запитане ім’я." }
+  - { text: "The dataset asked.", translation: "Набір даних, до якого звертаються." }
+  - { text: "Dimensions", translation: "Виміри" }
+  - { text: "What the measures are grouped by, each a dimension of the dataset. Omitted, one row over everything.", translation: "За чим групуються міри, кожен — вимір набору даних. Якщо не вказано, один рядок за всім." }
+  - { text: "Measures", translation: "Міри" }
+  - { text: "The figures asked for, each a measure of the dataset. Omitted, the distinct dimension values.", translation: "Запитані показники, кожен — міра набору даних. Якщо не вказано, різні значення вимірів." }
+  - { text: "Grains", translation: "Крок часу" }
+  - { text: "How wide the buckets of a time dimension are, by its name. `auto` picks the finest giving at most 300 buckets, or the dataset's own limit where that is lower.", translation: "Ширина інтервалів виміру часу, за його іменем. `auto` вибирає найдрібніший, що дає щонайбільше 300 інтервалів, або межу набору даних, якщо вона нижча." }
+  - { text: "Which records count. All must hold.", translation: "Які записи враховуються. Мають виконуватися всі." }
+  - { text: "Sort", translation: "Сортування" }
+  - { text: "The order of the rows, by names the query asks for, the first deciding.", translation: "Порядок рядків за запитаними іменами; вирішує перше." }
+  - { text: "Property", translation: "Властивість" }
+  - { text: "A dimension or measure the query asks for.", translation: "Вимір або міра із запиту." }
+  - { text: "Direction", translation: "Напрямок" }
+  - { text: "Which end comes first.", translation: "Який кінець іде першим." }
+  - { text: "Limit", translation: "Межа" }
+  - { text: "The most rows answered. Omitted, as many as the dataset allows.", translation: "Найбільша кількість рядків у відповіді. Якщо не вказано, скільки дозволяє набір даних." }
+  - { text: "An earlier period answered beside this one, the range filtered on a time dimension moved back.", translation: "Раніший період поруч із цим: відфільтрований діапазон виміру часу, зсунутий назад." }
+  - { text: "Dimension", translation: "Вимір" }
+  - { text: "The time dimension whose filtered range is moved.", translation: "Вимір часу, відфільтрований діапазон якого зсувається." }
+  - { text: "Offset", translation: "Зсув" }
+  - { text: "How far back the compared period lies.", translation: "Наскільки раніше лежить порівнюваний період." }
+  - { text: "Unit", translation: "Одиниця" }
+  - { text: "The calendar unit counted.", translation: "Календарна одиниця, яку рахують." }
+  - { text: "Count", translation: "Кількість" }
+  - { text: "How many units.", translation: "Скільки одиниць." }
+  - { text: "Filter", translation: "Фільтр" }
+  - { text: "Keeps the records whose dimension compares with a value.", translation: "Залишає записи, вимір яких проходить порівняння зі значенням." }
+  - { text: "The dimension compared.", translation: "Порівнюваний вимір." }
+  - { text: "Operator", translation: "Оператор" }
+  - { text: "How it is compared. `contains` looks for a text in it, `in` takes a list, and `absent` keeps records holding none.", translation: "Як порівнюється. `contains` шукає в ньому текст, `in` приймає список, а `absent` залишає записи без значення." }
+  - { text: "Value", translation: "Значення" }
+  - { text: "What it is compared with, a list for `in`. Left out for `absent`.", translation: "З чим порівнюється, для `in` — список. Для `absent` не вказується." }
+  - { text: "Choice control", translation: "Поле вибору" }
+  - { text: "Chooses one of the values a dimension has, narrowed by the filters on the other parameters.", translation: "Вибирає одне зі значень виміру, обмежених фільтрами за іншими параметрами." }
+  - { text: "Label", translation: "Підпис" }
+  - { text: "What the control says. Omitted, the title of its parameter, or its name.", translation: "Що каже елемент керування. Якщо не вказано, назва його параметра або ім’я." }
+  - { text: "The parameter written.", translation: "Параметр, у який записується." }
+  - { text: "The dataset whose values are offered.", translation: "Набір даних, значення якого пропонуються." }
+  - { text: "The dimension whose values are offered.", translation: "Вимір, значення якого пропонуються." }
+  - { text: "Composite panel", translation: "Складений блок" }
+  - { text: "Any part of a user interface placed on a dashboard, such as a list of records. The dashboard's filters do not reach it.", translation: "Будь-яка частина інтерфейсу на панелі, наприклад список записів. Фільтри панелі на неї не діють." }
+  - { text: "Composite", translation: "Частина інтерфейсу" }
+  - { text: "What the panel shows.", translation: "Що показує блок." }
+  - { text: "Date range control", translation: "Вибір періоду" }
+  - { text: "Chooses a period, one of a list by name or two days, and writes its start and the instant after its end to two parameters.", translation: "Вибирає період, один зі списку або два дні, і записує його початок та момент після його кінця у два параметри." }
+  - { text: "From", translation: "Від" }
+  - { text: "The parameter written with the period's start.", translation: "Параметр, у який записується початок періоду." }
+  - { text: "The parameter written with the instant after its end.", translation: "Параметр, у який записується момент після його кінця." }
+  - { text: "Default", translation: "Типово" }
+  - { text: "The name of the period shown at first. Omitted, the presets' own, or none.", translation: "Ім’я періоду, показаного спочатку. Якщо не вказано, заданий самими періодами або жоден." }
+  - { text: "Presets", translation: "Запропоновані періоди" }
+  - { text: "The periods offered by name. Omitted, a common list.", translation: "Періоди, що пропонуються за іменем. Якщо не вказано, звичайний список." }
+  - { text: "Number control", translation: "Поле числа" }
+  - { text: "Enters a number, such as a threshold.", translation: "Приймає число, наприклад поріг." }
+  - { text: "Repeat panel", translation: "Повторюваний блок" }
+  - { text: "Draws one panel once for each value of a dimension, such as a chart per queue or per region, each filtered to its value.", translation: "Малює один блок для кожного значення виміру, наприклад діаграму для кожної черги чи регіону, з фільтром за своїм значенням." }
+  - { text: "The dataset whose values are taken.", translation: "Набір даних, з якого беруться значення." }
+  - { text: "The dimension whose values the panel is drawn for, in ascending order.", translation: "Вимір, для значень якого малюється блок, за зростанням." }
+  - { text: "The most values drawn. Past it the panel says that only the first are shown.", translation: "Найбільша кількість намальованих значень. Понад неї блок каже, що показано лише перші." }
+  - { text: "Panel", translation: "Блок" }
+  - { text: "What is drawn for each value, which it reads as `repeat.<dimension>`.", translation: "Що малюється для кожного значення, яке читається як `repeat.<dimension>`." }
+  - { text: "Cell", translation: "Клітинка" }
+  - { text: "One cell of a grid of 12 columns, with how many of them it takes on a wide and on a narrow page.", translation: "Одна клітинка сітки з 12 стовпців і скільки їх вона займає на широкій та вузькій сторінці." }
+  - { text: "Content", translation: "Вміст" }
+  - { text: "What the cell holds.", translation: "Що містить клітинка." }
+  - { text: "How many of the 12 columns the cell takes.", translation: "Скільки з 12 стовпців займає клітинка." }
+  - { text: "Compact columns", translation: "Стовпці на вузькій сторінці" }
+  - { text: "How many of the 12 columns the cell takes on a narrow page, whatever `columns` says.", translation: "Скільки з 12 стовпців займає клітинка на вузькій сторінці, хоч би що казало `columns`." }
+  - { text: "Section panel", translation: "Блок розділу" }
+  - { text: "Panels grouped under a title that folds them away. A folded section reads nothing until it is opened.", translation: "Блоки під заголовком, який їх згортає. Згорнутий розділ нічого не читає, доки його не відкриють." }
+  - { text: "Open", translation: "Відкрито" }
+  - { text: "Whether it starts unfolded.", translation: "Чи розгорнутий він спочатку." }
+  - { text: "Cells", translation: "Клітинки" }
+  - { text: "The grid of the section.", translation: "Сітка розділу." }
+  - { text: "One cell of the grid, the panel in it and how many of the 12 columns it takes.", translation: "Одна клітинка сітки, блок у ній і скільки з 12 стовпців вона займає." }
+  - { text: "What the cell shows.", translation: "Що показує клітинка." }
+  - { text: "Tabs panel", translation: "Блок вкладок" }
+  - { text: "Several grids of panels in one place, one chosen at a time by its tab. Only the chosen one is read.", translation: "Кілька сіток блоків в одному місці, які вибирають по одній вкладкою. Читається лише вибрана." }
+  - { text: "The tabs, in order.", translation: "Вкладки, за порядком." }
+  - { text: "What the tab says, over the dashboard's `parameters`.", translation: "Що каже вкладка, з доступом до `parameters` панелі." }
+  - { text: "The grid under the tab.", translation: "Сітка під вкладкою." }
+  - { text: "Text control", translation: "Поле тексту" }
+  - { text: "Enters a text, such as part of a name to search for.", translation: "Приймає текст, наприклад частину шуканого імені." }
+  - { text: "Text panel", translation: "Текстовий блок" }
+  - { text: "A note on a dashboard, written in Markdown: an explanation, a contact, a link. Its text may read the dashboard's parameters.", translation: "Нотатка на панелі в Markdown: пояснення, контакт, посилання. Її текст може читати параметри панелі." }
+  - { text: "The note as Markdown, over the dashboard's `parameters`.", translation: "Нотатка в Markdown, з доступом до `parameters` панелі." }
+  - { text: "Toggle control", translation: "Перемикач" }
+  - { text: "Switches a parameter between true and false.", translation: "Перемикає параметр між істиною та хибою." }
+  - { text: "Date range presets", translation: "Список періодів" }
+  - { text: "A shareable list of named date ranges — today, this week, last month, this quarter, a half-year, a fixed period, all time — offered by date range fields and filters alike, with the presets pinned to begin with, a default, the day a week starts on, and where each viewer's own pins and default are kept so a pin made in one control shows in every other.", translation: "Спільний список іменованих періодів — сьогодні, цей тиждень, минулий місяць, цей квартал, півріччя, заданий період, увесь час — який пропонують поля дат і фільтри, з початково закріпленими, типовим періодом, першим днем тижня та місцем, де зберігаються закріплені й типовий кожного глядача, щоб закріплене в одному полі було видно в усіх." }
+  - { text: "Items", translation: "Елементи" }
+  - { text: "The presets, in the order drawn. Each runs from the start of its `from` through the end of its `to`; an omitted bound is open.", translation: "Періоди в порядку показу. Кожен триває від початку свого `from` до кінця свого `to`; невказана межа відкрита." }
+  - { text: "What a control holds and a default names, letters and digits.", translation: "Що зберігає елемент керування і називає типове значення: літери та цифри." }
+  - { text: "How the preset is shown.", translation: "Як показується період." }
+  - { text: "The first day, or the period whose start it is.", translation: "Перший день або період, початком якого він є." }
+  - { text: "The last day, or the period whose end it is.", translation: "Останній день або період, кінцем якого він є." }
+  - { text: "The name of the preset a control starts at when nothing else chooses one.", translation: "Ім’я періоду, з якого починає елемент керування, якщо ніщо інше його не вибирає." }
+  - { text: "Initial pins", translation: "Початково закріплені" }
+  - { text: "The names of the presets pinned until a viewer changes them, drawn in `items` order. Omitted, every preset is pinned.", translation: "Імена закріплених періодів, доки глядач їх не змінить, у порядку `items`. Якщо не вказано, закріплено всі." }
+  - { text: "Week start", translation: "Початок тижня" }
+  - { text: "The day a week begins on, for a `week` bound, stepping and week numbers.", translation: "День, з якого починається тиждень, для межі `week`, переходу та номерів тижнів." }
+  - { text: "State", translation: "Стан" }
+  - { text: "Where each viewer's pins and default are kept; presets naming one `key` share them. Omitted, in memory, per control.", translation: "Де зберігаються закріплені й типовий кожного глядача; списки з однаковим `key` мають їх спільними. Якщо не вказано, у пам’яті, для кожного елемента." }
+  - { text: "Key", translation: "Ключ" }
+  - { text: "The name they are kept under, letters and digits.", translation: "Ім’я, під яким вони зберігаються: літери та цифри." }
+  - { text: "Store", translation: "Сховище" }
+  - { text: "Where they are stored between visits.", translation: "Де вони зберігаються між відвідуваннями." }
+  - { text: "Periods before the one holding now (negative) or after it.", translation: "Періоди до поточного (від’ємне) або після нього." }
+  - { text: "Navigate", translation: "Перехід" }
+  - { text: "Goes to an address: a page of the application, a path built from the record or page values in scope, or an outside https, http or mailto address. An address that does not resolve goes nowhere.", translation: "Веде за адресою: на сторінку застосунку, шляхом із доступних значень запису чи сторінки або на зовнішню адресу https, http чи mailto. Адреса, яку не можна визначити, нікуди не веде." }
+  - { text: "Address", translation: "Адреса" }
+  - { text: "Where it goes, its values read from the roots bound where it is written.", translation: "Куди вона веде; значення читаються з того, що доступне в місці запису." }
+  - { text: "Path", translation: "Шлях" }
+  - { text: "The address: a path template whose `\\{name\\}` segments `pathParams` fills, an expression over data holding a whole address, the page it leads to, or a router, meaning its page at `/`.", translation: "Адреса: шаблон шляху, сегменти `\\{name\\}` якого заповнює `pathParams`, вираз із цілою адресою, сторінка, на яку вона веде, або маршрутизатор, тобто його сторінка `/`." }
+  - { text: "Path parameters", translation: "Параметри шляху" }
+  - { text: "The value of each `\\{name\\}` segment of `path`: an expression over a root in scope, or a fixed value. One that holds nothing leaves the address unresolved.", translation: "Значення кожного сегмента `\\{name\\}` у `path`: вираз або стале значення. Порожнє залишає адресу невизначеною." }
+  - { text: "Query parameters", translation: "Параметри запиту" }
+  - { text: "Parameters appended to the address in the order written: an expression over a root in scope, or a fixed value. A list repeats its key; null and an empty list are left out.", translation: "Параметри, що додаються до адреси в указаному порядку: вираз або стале значення. Список повторює свій ключ; null і порожній список пропускаються." }
+  - { text: "Area mark", translation: "Область" }
+  - { text: "A filled area under a line, stacked or not, or between two values such as the bounds of an estimate.", translation: "Зафарбована область під лінією, з накопиченням чи без, або між двома значеннями, наприклад межами оцінки." }
+  - { text: "X", translation: "X" }
+  - { text: "The horizontal position.", translation: "Положення по горизонталі." }
+  - { text: "Y", translation: "Y" }
+  - { text: "The vertical position.", translation: "Положення по вертикалі." }
+  - { text: "Second Y", translation: "Другий Y" }
+  - { text: "The other edge of the area. Omitted, zero, or the area it is stacked on.", translation: "Інший край області. Якщо не вказано, нуль або область, на якій вона лежить." }
+  - { text: "Colour", translation: "Колір" }
+  - { text: "What tells one series from another, or the value a colour stands for.", translation: "Що відрізняє один ряд від іншого або яке значення позначає колір." }
+  - { text: "Stack", translation: "Накопичення" }
+  - { text: "How areas at one position share it: on top of each other (`zero`), as shares of the whole (`normalize`), or overlapping (`none`). Omitted, `zero` where `color` is given.", translation: "Як області ділять одне положення: одна на одній (`zero`), частками цілого (`normalize`) або внакладку (`none`). Якщо не вказано, `zero`, коли задано `color`." }
+  - { text: "Channel", translation: "Канал" }
+  - { text: "One visual property of a mark, an expression over the drawn `row` or a fixed value.", translation: "Одна видима властивість позначки: вираз над намальованим `row` або стале значення." }
+  - { text: "Band scale", translation: "Смугова шкала" }
+  - { text: "A strip per category, as bars and heatmap cells take.", translation: "Смуга на кожну категорію, як потрібно стовпчикам і клітинкам теплової карти." }
+  - { text: "The heading of the axis or legend. Omitted, the title of the property the channel reads.", translation: "Заголовок осі або легенди. Якщо не вказано, назва властивості, яку читає канал." }
+  - { text: "Domain", translation: "Область значень" }
+  - { text: "The categories, in order. Omitted, those of the data in the order they come.", translation: "Категорії, за порядком. Якщо не вказано, з даних у порядку появи." }
+  - { text: "Padding", translation: "Відступ" }
+  - { text: "The share of each step left empty, from 0 to 1.", translation: "Порожня частка кожного кроку, від 0 до 1." }
+  - { text: "Opposite side", translation: "Протилежний бік" }
+  - { text: "Whether the axis stands on the other side: at the right, or at the top.", translation: "Чи стоїть вісь з іншого боку: праворуч або вгорі." }
+  - { text: "Bar mark", translation: "Стовпчик" }
+  - { text: "Bars, growing from the category or time axis: upright, lying, stacked or side by side.", translation: "Стовпчики від осі категорій або часу: стоячі, лежачі, з накопиченням або поруч." }
+  - { text: "How bars at one position share it: on top of each other (`zero`), as shares of the whole (`normalize`), or side by side (`none`). Omitted, `zero` where `color` is given.", translation: "Як стовпчики ділять одне положення: один на одному (`zero`), частками цілого (`normalize`) або поруч (`none`). Якщо не вказано, `zero`, коли задано `color`." }
+  - { text: "Box plot mark", translation: "Позначка «коробка»" }
+  - { text: "The spread of many values per category: the middle half as a box, whiskers to the usual extremes, outliers as dots.", translation: "Розкид багатьох значень у категорії: середня половина коробкою, вуса до звичайних крайнощів, викиди точками." }
+  - { text: "Candlestick mark", translation: "Свічка" }
+  - { text: "The open, high, low and close of a price per period, the body coloured by whether it rose or fell.", translation: "Відкриття, максимум, мінімум і закриття ціни за період, колір тіла — за зростанням чи падінням." }
+  - { text: "The period.", translation: "Період." }
+  - { text: "The first price.", translation: "Перша ціна." }
+  - { text: "High", translation: "Найвища" }
+  - { text: "The highest price.", translation: "Найвища ціна." }
+  - { text: "Low", translation: "Найнижча" }
+  - { text: "The lowest price.", translation: "Найнижча ціна." }
+  - { text: "The last price.", translation: "Остання ціна." }
+  - { text: "Custom chart", translation: "Власна діаграма" }
+  - { text: "A whole chart drawn by a function a library ships, from the channels and settings given here.", translation: "Ціла діаграма, намальована функцією бібліотеки за вказаними тут каналами й налаштуваннями." }
+  - { text: "The published drawing function.", translation: "Опублікована функція малювання." }
+  - { text: "Channels", translation: "Канали" }
+  - { text: "The values the function reads of a row, by name.", translation: "Значення, які функція читає з рядка, за іменем." }
+  - { text: "Properties", translation: "Властивості" }
+  - { text: "The settings the function takes, held to what it declares.", translation: "Налаштування функції, що перевіряються за її оголошенням." }
+  - { text: "Column", translation: "Стовпець" }
+  - { text: "One value read from the row, with the heading and the number format it is shown with.", translation: "Одне значення з рядка, із заголовком і форматом числа." }
+  - { text: "What is shown, an expression over the drawn `row`.", translation: "Що показується: вираз над намальованим `row`." }
+  - { text: "Header", translation: "Заголовок" }
+  - { text: "What it is headed by. Omitted, the title of the property `value` reads, or nothing.", translation: "Його заголовок. Якщо не вказано, назва властивості, яку читає `value`, або нічого." }
+  - { text: "Format", translation: "Формат" }
+  - { text: "How a number is written. Omitted, as its measure says.", translation: "Як пишеться число. Якщо не вказано, як каже його міра." }
+  - { text: "What the number measures: `percent` takes a ratio (1 is 100 %), `bytes` a count of bytes, `duration` a number of seconds, and a currency code an amount of that currency.", translation: "Що вимірює число: `percent` приймає відношення (1 — це 100 %), `bytes` — кількість байтів, `duration` — кількість секунд, а код валюти — суму в ній." }
+  - { text: "Decimals", translation: "Знаки після коми" }
+  - { text: "How many fraction digits are written; left out, the unit and language decide.", translation: "Скільки знаків після коми пишеться; якщо не вказано, вирішують одиниця й мова." }
+  - { text: "Compact", translation: "Скорочено" }
+  - { text: "Shortens a large number, as in 1.2M.", translation: "Скорочує велике число, наприклад 1,2 млн." }
+  - { text: "Suffix", translation: "Суфікс" }
+  - { text: "A text written right after the number, its leading space included.", translation: "Текст одразу після числа, разом із його початковим пробілом." }
+  - { text: "Custom mark", translation: "Власна позначка" }
+  - { text: "A layer drawn by a function a library ships, from the channels and settings given here.", translation: "Шар, намальований функцією бібліотеки за вказаними тут каналами й налаштуваннями." }
+  - { text: "Mark", translation: "Позначка" }
+  - { text: "Diverging scale", translation: "Розбіжна шкала" }
+  - { text: "Two colours meeting at a middle value, for being above or below it: profit and loss, over and under target.", translation: "Два кольори, що сходяться в середньому значенні, для того, що вище або нижче нього: прибуток і збиток, вище й нижче цілі." }
+  - { text: "The values the scale covers, and the one where the colours meet.", translation: "Значення, які охоплює шкала, і те, де сходяться кольори." }
+  - { text: "Minimum", translation: "Мінімум" }
+  - { text: "The smallest value covered. Omitted or null, the data's own.", translation: "Найменше охоплене значення. Якщо не вказано або null, з даних." }
+  - { text: "The smallest value covered. Omitted or null, the data's own, and with bars or areas the power below it.", translation: "Найменше охоплене значення. Якщо не вказано або null, з даних, а для стовпців і областей — степінь під ним." }
+  - { text: "Midpoint", translation: "Середина" }
+  - { text: "Where the two colours meet, which the scale covers whatever its ends are. Null, at 0.", translation: "Де сходяться два кольори; шкала охоплює це значення, хоч якими будуть її кінці. Null: у 0." }
+  - { text: "Maximum", translation: "Максимум" }
+  - { text: "The largest value covered. Omitted or null, the data's own.", translation: "Найбільше охоплене значення. Якщо не вказано або null, з даних." }
+  - { text: "How its numbers are written. Omitted, as the measure says.", translation: "Як пишуться її числа. Якщо не вказано, як каже міра." }
+  - { text: "Steps of a process, one row per step in order, each with the share kept from the step before: sign-ups, checkouts, pipelines.", translation: "Кроки процесу, по рядку на крок за порядком, кожен із часткою, що лишилася від попереднього: реєстрації, покупки, продажі." }
+  - { text: "Category", translation: "Категорія" }
+  - { text: "The name of a step.", translation: "Ім’я кроку." }
+  - { text: "How many reached it.", translation: "Скільки до нього дійшло." }
+  - { text: "How the value is written. Omitted, as its measure says.", translation: "Як пишеться значення. Якщо не вказано, як каже його міра." }
+  - { text: "One value between two bounds, with bands such as behind and on track. Drawn from the first row.", translation: "Одне значення між двома межами, зі смугами на зразок «відстає» та «за планом». Малюється за першим рядком." }
+  - { text: "The value shown.", translation: "Показане значення." }
+  - { text: "The lower bound.", translation: "Нижня межа." }
+  - { text: "The upper bound.", translation: "Верхня межа." }
+  - { text: "Thresholds", translation: "Пороги" }
+  - { text: "The bands between the bounds, ascending by `from`.", translation: "Смуги між межами, за зростанням `from`." }
+  - { text: "Threshold", translation: "Поріг" }
+  - { text: "A band of values, from a bound up to the next one, with the colour and the name it is shown by.", translation: "Смуга значень від межі до наступної, з кольором та іменем, під яким її показано." }
+  - { text: "The smallest value of the band.", translation: "Найменше значення смуги." }
+  - { text: "The colour of the band.", translation: "Колір смуги." }
+  - { text: "The band's name, so colour is never its only sign.", translation: "Ім’я смуги, щоб колір ніколи не був її єдиною ознакою." }
+  - { text: "Geographic coordinates", translation: "Географічні координати" }
+  - { text: "Draws on a map: longitudes and latitudes through a projection, fitted to what is drawn.", translation: "Малює на карті: довготи й широти в проєкції, припасованій до намальованого." }
+  - { text: "Projection", translation: "Проєкція" }
+  - { text: "How the globe is laid flat: keeping directions (`mercator`), areas (`equal-earth`), or neither exactly.", translation: "Як розгортається глобус: зі збереженням напрямків (`mercator`), площ (`equal-earth`) або нічого точно." }
+  - { text: "Interval selection", translation: "Вибір діапазону" }
+  - { text: "Brushing along an axis writes the two ends of the chosen range to two parameters, as a time zoom does.", translation: "Проведення вздовж осі записує обидва кінці вибраного діапазону у два параметри, як при наближенні за часом." }
+  - { text: "The axis brushed.", translation: "Вісь, уздовж якої проводять." }
+  - { text: "The parameter written with the range's start.", translation: "Параметр, у який записується початок діапазону." }
+  - { text: "The parameter written with the range's end.", translation: "Параметр, у який записується кінець діапазону." }
+  - { text: "Line mark", translation: "Лінія" }
+  - { text: "A line through the rows of each series, in the order of its horizontal axis.", translation: "Лінія через рядки кожного ряду, у порядку його горизонтальної осі." }
+  - { text: "Linear scale", translation: "Лінійна шкала" }
+  - { text: "Equal steps for equal differences, the usual scale of numbers.", translation: "Рівні кроки для рівних різниць, звичайна шкала чисел." }
+  - { text: "The values the scale covers. Omitted, those of the data.", translation: "Значення, які охоплює шкала. Якщо не вказано, з даних." }
+  - { text: "Ticks", translation: "Поділки" }
+  - { text: "About how many ticks the axis has. Omitted, as many as fit.", translation: "Скільки приблизно поділок має вісь. Якщо не вказано, скільки вміститься." }
+  - { text: "Logarithmic scale", translation: "Логарифмічна шкала" }
+  - { text: "Equal steps for equal ratios, for values spanning several powers. It has no place for zero or below.", translation: "Рівні кроки для рівних відношень, для значень різних порядків. Нулю й меншому на ній немає місця." }
+  - { text: "Base", translation: "Основа" }
+  - { text: "The ratio between two main ticks.", translation: "Відношення двох головних поділок." }
+  - { text: "Things and the links between them, linked ones drawn close together. One picture is drawn for the same rows wherever it is shown.", translation: "Речі та зв’язки між ними, пов’язані поруч одна з одною. Ті самі рядки всюди дають ту саму картину." }
+  - { text: "Source", translation: "Джерело" }
+  - { text: "One end of a link.", translation: "Один кінець зв’язку." }
+  - { text: "Target", translation: "Ціль" }
+  - { text: "The other end.", translation: "Інший кінець." }
+  - { text: "How strong the link is. Omitted, every link is as strong.", translation: "Наскільки сильний зв’язок. Якщо не вказано, усі однаково сильні." }
+  - { text: "Ordinal scale", translation: "Порядкова шкала" }
+  - { text: "A fixed colour per category, such as a brand's own colour for each region.", translation: "Сталий колір на категорію, наприклад колір бренду для кожного регіону." }
+  - { text: "Colours", translation: "Кольори" }
+  - { text: "The colour of a category, by its value. One left out takes the next colour of the palette.", translation: "Колір категорії за її значенням. Пропущена бере наступний колір палітри." }
+  - { text: "Values crossed by two sets of categories: regions down the side, months across the top, revenue in each cell.", translation: "Значення на перетині двох наборів категорій: регіони збоку, місяці вгорі, виторг у кожній клітинці." }
+  - { text: "Rows", translation: "Рядки" }
+  - { text: "The categories down the side, outermost first.", translation: "Категорії збоку, від найзовнішньої." }
+  - { text: "The categories across the top, outermost first.", translation: "Категорії вгорі, від найзовнішньої." }
+  - { text: "Values", translation: "Значення клітинок" }
+  - { text: "What each cell shows.", translation: "Що показує кожна клітинка." }
+  - { text: "Plot", translation: "Діаграма з осями" }
+  - { text: "Layers of marks over shared axes: a bar chart with a target line, a heatmap, a pie, a map, small multiples. Marks are drawn in order, and each channel is read from the drawn row.", translation: "Шари позначок на спільних осях: стовпчики з лінією цілі, теплова карта, кругова діаграма, карта, малі діаграми. Позначки малюються за порядком, а кожен канал читається з намальованого рядка." }
+  - { text: "The layers, drawn in order.", translation: "Шари, намальовані за порядком." }
+  - { text: "Scales", translation: "Шкали" }
+  - { text: "The scale of a channel, shared by every mark. Omitted, each follows the type of its values.", translation: "Шкала каналу, спільна для всіх позначок. Якщо не вказано, за типом його значень." }
+  - { text: "The scale of the horizontal axis.", translation: "Шкала горизонтальної осі." }
+  - { text: "The scale of the vertical axis.", translation: "Шкала вертикальної осі." }
+  - { text: "The scale of the colours.", translation: "Шкала кольорів." }
+  - { text: "Size", translation: "Розмір" }
+  - { text: "The scale of the point sizes.", translation: "Шкала розмірів точок." }
+  - { text: "Coordinates", translation: "Координати" }
+  - { text: "The space the marks are drawn in. Omitted, a horizontal and a vertical axis.", translation: "Простір, у якому малюються позначки. Якщо не вказано, горизонтальна й вертикальна осі." }
+  - { text: "Facet", translation: "Розбиття" }
+  - { text: "Repeats the plot for each value of a channel, all sharing their scales.", translation: "Повторює діаграму для кожного значення каналу, усі зі спільними шкалами." }
+  - { text: "Row", translation: "Рядок" }
+  - { text: "One plot below another for each value.", translation: "Одна діаграма під іншою для кожного значення." }
+  - { text: "One plot beside another for each value.", translation: "Одна діаграма поруч з іншою для кожного значення." }
+  - { text: "Legend", translation: "Легенда" }
+  - { text: "Where the legend stands, drawn when a mark has a colour channel.", translation: "Де стоїть легенда; вона малюється, якщо позначка має канал кольору." }
+  - { text: "Selections", translation: "Виділення" }
+  - { text: "What pressing or brushing the plot chooses.", translation: "Що вибирає натискання або проведення по діаграмі." }
+  - { text: "Point mark", translation: "Точка" }
+  - { text: "A dot per row, sized and coloured by its values: scatter plots, bubble charts, the latest value of a line.", translation: "Точка на рядок, розмір і колір за її значеннями: точкові та бульбашкові діаграми, останнє значення лінії." }
+  - { text: "What the area of the dot stands for.", translation: "Що позначає площа точки." }
+  - { text: "Point scale", translation: "Точкова шкала" }
+  - { text: "An evenly spaced place per category, without a width of its own.", translation: "Рівномірно розташоване місце на категорію, без власної ширини." }
+  - { text: "Point selection", translation: "Вибір точки" }
+  - { text: "Pressing one datum writes its value to a parameter, and pressing it again clears it.", translation: "Натискання на дані записує їхнє значення в параметр, а повторне натискання очищує його." }
+  - { text: "What a pressed datum writes.", translation: "Що записують натиснуті дані." }
+  - { text: "Polar coordinates", translation: "Полярні координати" }
+  - { text: "Draws around a centre: pies and rings of slices, bars as wedges, lines as radar charts.", translation: "Малює навколо центра: круги й кільця з часток, стовпчики клинами, лінії радаром." }
+  - { text: "Inner radius", translation: "Внутрішній радіус" }
+  - { text: "How much of the radius is left empty in the middle, from 0, a pie, to 1.", translation: "Яка частина радіуса лишається порожньою всередині, від 0, круга, до 1." }
+  - { text: "Rectangle mark", translation: "Прямокутник" }
+  - { text: "A filled cell per row where a column and a line meet, coloured by its value: heatmaps, calendars.", translation: "Зафарбована клітинка на рядок там, де сходяться стовпець і ряд, у кольорі її значення: теплові карти, календарі." }
+  - { text: "Rule mark", translation: "Пряма" }
+  - { text: "A straight line across the plot: a target, a limit, a release. It stands at `x`, lies at `y`, or both.", translation: "Пряма через усю діаграму: ціль, межа, випуск. Стоїть на `x`, лежить на `y` або і те, і те." }
+  - { text: "Where an upright line stands.", translation: "Де стоїть вертикальна лінія." }
+  - { text: "Where a level line lies.", translation: "Де лежить горизонтальна лінія." }
+  - { text: "What is written at the line.", translation: "Що написано біля лінії." }
+  - { text: "How numbers in the label are written. Omitted, as their measure says.", translation: "Як пишуться числа в підписі. Якщо не вказано, як каже їхня міра." }
+  - { text: "Sankey", translation: "Діаграма потоків" }
+  - { text: "Flows between stages, each link as wide as the amount that takes it: where visitors go, where money ends up.", translation: "Потоки між етапами, кожен зв’язок завширшки з кількість, що ним проходить: куди йдуть відвідувачі, де осідають гроші." }
+  - { text: "Where a flow starts.", translation: "Де потік починається." }
+  - { text: "Where it ends.", translation: "Де він закінчується." }
+  - { text: "How wide it is.", translation: "Якої він ширини." }
+  - { text: "Sector mark", translation: "Частка круга" }
+  - { text: "Slices of a circle, each as wide as its share of the total. In polar coordinates it draws a pie or a ring.", translation: "Частки круга, кожна завширшки зі свою частину цілого. У полярних координатах виходить круг або кільце." }
+  - { text: "Angle", translation: "Кут" }
+  - { text: "How wide a slice is.", translation: "Якої ширини частка." }
+  - { text: "How the figure behind the angle is written. Omitted, as its measure says.", translation: "Як пишеться показник за кутом. Якщо не вказано, як каже його міра." }
+  - { text: "Sequential scale", translation: "Послідовна шкала" }
+  - { text: "One colour from pale to strong as the value grows, for amounts such as visits per day.", translation: "Один колір від блідого до насиченого зі зростанням значення, для кількостей на зразок відвідувань за день." }
+  - { text: "Shape mark", translation: "Фігура" }
+  - { text: "The outlines of a map, each coloured by the row naming it: sales by country, incidents by district. A row naming no outline is left to the table of values.", translation: "Контури карти, кожен у кольорі рядка, який його називає: продажі за країнами, події за районами. Рядок без контуру лишається тільки в таблиці значень." }
+  - { text: "Shapes", translation: "Фігури" }
+  - { text: "The outlines drawn.", translation: "Намальовані контури." }
+  - { text: "Which outline a row is about, as the outlines' own key names it.", translation: "Про який контур рядок, за ключем самих контурів." }
+  - { text: "Stat", translation: "Великий показник" }
+  - { text: "One figure in large type, with the change from another one, such as the same period a year ago, and the name of the band it falls in, such as healthy or too slow. Drawn from the first row.", translation: "Один показник великим шрифтом, зі зміною щодо іншого, наприклад того самого періоду рік тому, та іменем його смуги, наприклад «у нормі» або «надто повільно». Малюється за першим рядком." }
+  - { text: "The figure shown.", translation: "Показане число." }
+  - { text: "Compared to", translation: "Порівняно з" }
+  - { text: "The figure the change is counted from. Omitted, or null, no change is shown.", translation: "Число, від якого рахується зміна. Якщо не вказано або null, зміна не показується." }
+  - { text: "The bands the figure can fall in, ascending by `from`. The name of the one it is in is written under it. Omitted, no band is shown.", translation: "Смуги, у які може потрапити показник, за зростанням `from`. Ім’я його смуги пишеться під ним. Якщо не вказано, смуга не показується." }
+  - { text: "How the figure is written. Omitted, as its measure says.", translation: "Як пишеться показник. Якщо не вказано, як каже його міра." }
+  - { text: "Nested rings around a centre, each arc as long as its share of the total: a hierarchy read from the inside out.", translation: "Вкладені кільця навколо центра, кожна дуга завдовжки зі свою частку цілого: ієрархія, яку читають зсередини." }
+  - { text: "Levels", translation: "Рівні" }
+  - { text: "The hierarchy, outermost first, one channel per level.", translation: "Ієрархія, від найзовнішнього, по каналу на рівень." }
+  - { text: "The length of an arc.", translation: "Довжина дуги." }
+  - { text: "The rows themselves, one line each, with chosen columns, headings and number formats.", translation: "Самі рядки, кожен в одну лінію, з вибраними стовпцями, заголовками й форматами чисел." }
+  - { text: "The columns, in order.", translation: "Стовпці, за порядком." }
+  - { text: "Text mark", translation: "Текстова позначка" }
+  - { text: "A text per row at a position: the value above a bar, a note at a date.", translation: "Текст на рядок у заданому місці: значення над стовпчиком, примітка біля дати." }
+  - { text: "What is written at the position.", translation: "Що написано в цьому місці." }
+  - { text: "How the text is written where it is a number. Omitted, as its measure says.", translation: "Як пишеться текст, якщо це число. Якщо не вказано, як каже його міра." }
+  - { text: "Threshold scale", translation: "Порогова шкала" }
+  - { text: "A colour and a name per band of values, such as low, medium and high.", translation: "Колір та ім’я на смугу значень, наприклад низьке, середнє й високе." }
+  - { text: "The bands, ascending by `from`.", translation: "Смуги, за зростанням `from`." }
+  - { text: "Time scale", translation: "Шкала часу" }
+  - { text: "Dates and times, with ticks at whole days, weeks, months or years.", translation: "Дати й час, з поділками за цілими днями, тижнями, місяцями або роками." }
+  - { text: "The earliest instant covered. Omitted or null, the data's own.", translation: "Найраніший охоплений момент. Якщо не вказано або null, з даних." }
+  - { text: "The latest instant covered. Omitted or null, the data's own.", translation: "Найпізніший охоплений момент. Якщо не вказано або null, з даних." }
+  - { text: "Nested rectangles, each as large as its share of the total: what makes up a whole, by category and subcategory.", translation: "Вкладені прямокутники, кожен завбільшки зі свою частку цілого: з чого складається ціле, за категоріями та підкатегоріями." }
+  - { text: "The size of a rectangle.", translation: "Розмір прямокутника." }
+  - { text: "Minute", translation: "Хвилина" }
+  - { text: "Hour", translation: "Година" }
+  - { text: "Day", translation: "День" }
+  - { text: "Week", translation: "Тиждень" }
+  - { text: "Month", translation: "Місяць" }
+  - { text: "Quarter", translation: "Квартал" }
+  - { text: "Year", translation: "Рік" }
+  - { text: "Automatic", translation: "Автоматично" }
+  - { text: "Percent", translation: "Відсоток" }
+  - { text: "Bytes", translation: "Байти" }
+  - { text: "Duration", translation: "Тривалість" }
+  - { text: "Half-year", translation: "Півріччя" }
+  - { text: "Ascending", translation: "За зростанням" }
+  - { text: "Descending", translation: "За спаданням" }
+  - { text: "equals", translation: "дорівнює" }
+  - { text: "contains", translation: "містить" }
+  - { text: "is more than", translation: "більше ніж" }
+  - { text: "is at least", translation: "не менше ніж" }
+  - { text: "is less than", translation: "менше ніж" }
+  - { text: "is at most", translation: "не більше ніж" }
+  - { text: "is one of", translation: "одне з" }
+  - { text: "is absent", translation: "відсутнє" }
+  - { text: "Monday", translation: "Понеділок" }
+  - { text: "Saturday", translation: "Субота" }
+  - { text: "Sunday", translation: "Неділя" }
+  - { text: "On top of each other", translation: "Один на одному" }
+  - { text: "As shares of the whole", translation: "Частками цілого" }
+  - { text: "Not stacked", translation: "Без накопичення" }
+  - { text: "Mercator", translation: "Меркатора" }
+  - { text: "Equal Earth", translation: "Equal Earth" }
+  - { text: "Equirectangular", translation: "Рівнопроміжна" }
+  - { text: "Natural Earth", translation: "Natural Earth" }
+  - { text: "Horizontal axis", translation: "Горизонтальна вісь" }
+  - { text: "Vertical axis", translation: "Вертикальна вісь" }
+  - { text: "At the right", translation: "Праворуч" }
+  - { text: "At the bottom", translation: "Унизу" }
+  - { text: "No legend", translation: "Без легенди" }

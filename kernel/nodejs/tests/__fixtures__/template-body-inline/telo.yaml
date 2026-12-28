@@ -1,0 +1,93 @@
+# A board draws layers it only reads the declarations of. The board a body or a
+# mapping writes is evaluated whole when it is created; a layer's fields are not: `at` goes to a
+# painter unevaluated, `size` is evaluated for each row drawn.
+kind: Telo.Application
+metadata: { name: TemplateBodyInline }
+---
+kind: Telo.CelEnvironment
+metadata: { name: Painter }
+---
+kind: Telo.JsonSchema
+metadata: { name: Row }
+schema: { type: object, additionalProperties: false, properties: { time: { type: string }, size: { type: integer } } }
+---
+kind: Telo.Definition
+metadata: { name: Layer }
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./board.mjs#Layer]
+schema:
+  type: object
+  additionalProperties: false
+  required: [label, at, size]
+  x-telo-context:
+    type: object
+    additionalProperties: { x-telo-context-from-referrer: "*", x-telo-context-withheld: a layer reads what its board binds. }
+  properties:
+    label: { type: string, x-telo-eval: compile }
+    at: { x-telo-eval: { mode: delegated, environment: Self.Painter } }
+    size: { x-telo-eval: runtime }
+---
+kind: Telo.Definition
+metadata: { name: Board }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./board.mjs#Board]
+schema:
+  type: object
+  additionalProperties: false
+  required: [model, layers]
+  x-telo-eval: compile
+  properties:
+    model: { x-telo-ref: { kind: Telo.Type, use: schema } }
+    layers:
+      type: array
+      items: { x-telo-ref: { kind: Self.Layer, use: schema } }
+      x-telo-context: { type: object, properties: { row: { x-telo-context-from: model } } }
+---
+kind: Telo.Definition
+metadata: { name: Card }
+extends: Telo.Operation
+schema:
+  type: object
+  additionalProperties: false
+  required: [marks, wide]
+  properties:
+    marks: { type: array, items: { type: string } }
+    wide: { type: boolean }
+resources:
+  - { kind: Self.Layer, metadata: { name: named }, label: named, at: !cel "row.time", size: !cel "row.size" }
+  - kind: Self.Board
+    metadata: { name: board }
+    model: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, properties: { time: { type: string }, size: { type: integer } } } }
+    layers:
+      - !ref named
+      - { kind: Self.Layer, label: inline, at: !cel "row.time", size: !cel "row.size + 1" }
+      - !for-each
+        in: !cel "self.marks"
+        as: mark
+        emit: { kind: Self.Layer, label: !cel "mark.value", at: !cel "row.time", size: !cel "row.size + 2" }
+      - !if
+        if: !cel "self.wide"
+        then: { kind: Self.Layer, label: wide, at: !cel "row.time", size: !cel "row.size * 10" }
+        else: { kind: Self.Layer, label: narrow, at: !cel "row.time", size: !cel "row.size" }
+invoke: !ref board
+---
+kind: Telo.Definition
+metadata: { name: Poster }
+extends: Self.Board
+schema: { type: object, additionalProperties: false, required: [label], properties: { label: { type: string } } }
+base:
+  model: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, properties: { time: { type: string }, size: { type: integer } } } }
+  layers: [{ kind: Self.Layer, label: !cel "self.label + '!'", at: !cel "row.time", size: !cel "row.size + 1" }]
+---
+kind: Self.Poster
+metadata: { name: left }
+label: left
+---
+kind: Self.Poster
+metadata: { name: right }
+label: right
+---
+kind: Self.Card
+metadata: { name: card }
+marks: [first, second]
+wide: true

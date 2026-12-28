@@ -3,7 +3,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { ViewerContext, type Viewer } from "./current-location.js";
 import { PageHostContext } from "./destination.js";
 import { BUILT_IN, ControlsContext, loadControls, type ControlsField, type EffectiveControls } from "./effective-controls.js";
-import { HostContext, HostStore } from "./host.js";
+import { HostContext, NodeDrawingContext, HostStore } from "./host.js";
+import { DrawnNodes } from "./placed-nodes.js";
 import { anchorMove } from "./link-address.js";
 import { matchPage } from "./page-route.js";
 import { ErrorNode, Loading, Nodes, type SpecNode } from "./nodes.js";
@@ -15,10 +16,11 @@ import { FormRecords, FormRecordsContext } from "./form-records.js";
 import { fetchDocument, fetchNotFound, type NotFoundAnswer, type PageDocument } from "./page-documents.js";
 import { LayoutFrames, type LayoutDocument } from "./layout.js";
 import { documentAt, pageLocationsUrl } from "./document-locations.js";
+import type { PageAddresses } from "./page-addresses.js";
 import { queryRoot } from "./query-root.js";
 import { documentRoots } from "./scope.js";
 import { setLocale } from "./ambient-roots.js";
-import { RendererContext, RootsContext, type RendererEnvironment } from "./renderer-context.js";
+import { importModule, RendererContext, RootsContext, type RendererEnvironment } from "./renderer-context.js";
 import { Confirmation } from "./surface.js";
 import { errorSpec, type ErrorSpec } from "./ui-error.js";
 import { DEFAULT_TOASTER, ToasterHost, type ToasterPlacement } from "./toaster-host.js";
@@ -37,6 +39,8 @@ interface AppDocument {
   /** Every page the application serves, by its full address: what a move within it may reach,
    *  and the ids of the layouts it is drawn in, outermost first (none: drawn bare). */
   pages: { path: string; title?: TranslatedText; layouts: string[] }[];
+  /** Where each page and router stands by its `<Module>.<name>`: what a link answered after the page is delivered names. */
+  pageAddresses: PageAddresses;
   /** The keyed texts in the request's language, and the set the renderer's own are drawn from. */
   texts: Texts;
   stylesheets: string[];
@@ -125,7 +129,7 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
   const asking = useSyncExternalStore(store.subscribe, store.asking);
   const [app, setApp] = useState<AppDocument>();
   const compact = useCompact(app?.compactBelow);
-  const base = useEnvironment(loadModule, prefix, compact, app?.pages, app?.lang, app?.timeZone, app?.buttonSize);
+  const base = useEnvironment(loadModule, prefix, compact, app?.pages, app?.pageAddresses, app?.lang, app?.timeZone, app?.buttonSize);
   // `locale` is fixed for the life of the application document: what every site reading it sees while it is drawn.
   setLocale({ lang: app?.lang, timeZone: app?.timeZone });
   // The controls the application draws with, once its theme's sets are loaded.
@@ -377,6 +381,7 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
     <TextsContext.Provider value={texts}>
     <ControlsContext.Provider value={controls ?? BUILT_IN}>
     <HostContext.Provider value={store}>
+    <NodeDrawingContext.Provider value={DrawnNodes}>
       <RendererContext.Provider value={base}>
       <ViewerContext.Provider value={viewer}>
       <PageHostContext.Provider value={pages.outside}>
@@ -435,6 +440,7 @@ function Application({ prefix, bundle, reload = () => window.location.reload(), 
         )}
       </ViewerContext.Provider>
       </RendererContext.Provider>
+    </NodeDrawingContext.Provider>
     </HostContext.Provider>
     </ControlsContext.Provider>
     </TextsContext.Provider>
@@ -454,6 +460,7 @@ function useEnvironment(
   prefix: string,
   compact: boolean,
   declared: AppDocument["pages"] | undefined,
+  pageAddresses: PageAddresses | undefined,
   lang: string | undefined,
   timeZone: string | undefined,
   buttonSize: RendererEnvironment["buttonSize"] | undefined,
@@ -461,14 +468,15 @@ function useEnvironment(
   return useMemo(
     () => ({
       prefix,
-      loadModule: loadModule ?? ((url: string) => import(/* @vite-ignore */ url)),
+      loadModule: loadModule ?? importModule,
       compact,
       pages: (declared ?? []).map((page) => page.path),
+      pageAddresses: pageAddresses ?? {},
       lang: lang ?? "und",
       timeZone,
       buttonSize: buttonSize ?? "md",
     }),
-    [prefix, loadModule, compact, declared, lang, timeZone, buttonSize],
+    [prefix, loadModule, compact, declared, pageAddresses, lang, timeZone, buttonSize],
   );
 }
 

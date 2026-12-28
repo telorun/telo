@@ -1,0 +1,16 @@
+# A published mark naming a function its entry does not list, a published chart written
+# against another scene contract, and a mark given settings the function does not take.
+kind: Telo.Application
+metadata: { name: PublishedMarkRefusals, version: 1.0.0 }
+imports: { Assert: ../../assert }
+targets: [!ref marks]
+---
+kind: Assert.Manifest
+metadata: { name: marks }
+source: ./__fixtures__/refused/telo.yaml
+expect:
+  errors:
+    - { code: BROWSER_EXPORT_UNKNOWN, message: "Visualization.MarkExport/unlistedExport: 'export: dotes' is not an export the browser entry '@acme/current' declares" }
+    - { code: BROWSER_ENTRY_ABI_UNSUPPORTED, message: "Visualization.ChartExport/laterScene: 'entry: @acme/later' names a browser entry written against 'visualization_scene-2'" }
+    - { code: SCHEMA_VIOLATION, message: "Visualization.CustomMark/wrongProps: `props` does not satisfy the type declared at `mark.props`: / must NOT have additional properties ('width' is not allowed)" }
+    - { code: SCHEMA_VIOLATION, message: "Visualization.CustomMark/wrongProps: `props` does not satisfy the type declared at `mark.props`: /radius must be number" }

@@ -1,0 +1,271 @@
+# A shop's dashboard over its database, drawn whole for a report: a period with the year before it,
+# a region, campaigns and last year's total over the revenue chart, a map, and the latest orders.
+kind: Telo.Application
+metadata: { name: DrawnSalesTest, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  Authz: ../../authz
+  Dashboards: ../
+  SemanticLayer: ../../semantic-layer
+  SemanticLayerSql: ../../semantic-layer-sql
+  SQLite: ../../sqlite
+  Ui: ../../ui
+  Visualization: ../../visualization
+translations:
+  catalogs:
+    - kind: Telo.TextTranslations
+      lang: de
+      texts:
+        - { text: Sales overview, translation: Umsatzübersicht }
+        - { text: Latest orders, translation: Letzte Bestellungen }
+        - { text: Target, translation: Zielwert }
+targets: [!ref migrate, !ref report]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: SQLite.Table
+metadata: { name: ordersTable }
+table: orders
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  ordered_at: { type: text, nullable: false }
+  region: { type: text, nullable: false }
+  amount: { type: real, nullable: false }
+---
+kind: SQLite.Table
+metadata: { name: campaignsTable }
+table: campaigns
+columns: { name: { type: text, primaryKey: true }, starts_at: { type: text, nullable: false } }
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref ordersTable, !ref campaignsTable]
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: sales }
+connection: !ref db
+schema: !ref migrate
+table: !ref ordersTable
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [orderId, orderedAt, region, orders, revenue, averageOrder, revenueToDate]
+    additionalProperties: false
+    properties:
+      orderId: { type: integer, title: Order }
+      orderedAt: { type: string, title: Ordered, format: date-time }
+      region: { type: string, title: Region }
+      orders: { type: integer, title: Orders }
+      revenue: { type: [number, "null"], title: Revenue }
+      averageOrder: { type: [number, "null"], title: Average order }
+      revenueToDate: { type: [number, "null"], title: Revenue to date }
+timeDimension: orderedAt
+dimensions: { orderId: { field: id }, orderedAt: { field: ordered_at }, region: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount, format: { unit: EUR, decimals: 0 } }
+  averageOrder: { kind: SemanticLayer.RatioMeasure, numerator: revenue, denominator: orders }
+  revenueToDate: { kind: SemanticLayer.CumulativeMeasure, measure: revenue, over: orderedAt }
+limits: { rows: 5000, duration: 5m }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: campaigns }
+connection: !ref db
+schema: !ref migrate
+table: !ref campaignsTable
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [name, startsAt]
+    additionalProperties: false
+    properties: { name: { type: string, title: Campaign }, startsAt: { type: string, title: Starts, format: date-time } }
+dimensions: { name: {}, startsAt: { field: starts_at } }
+measures: {}
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+datasets: { sales: !ref sales, campaigns: !ref campaigns }
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "true" }] }
+dashboards:
+  - kind: Dashboards.Dashboard
+    name: sales-overview
+    title: Sales overview
+    parameters:
+      from: { type: string, format: date-time }
+      to: { type: string, format: date-time }
+      region: { type: string }
+    controls:
+      - kind: Dashboards.DateRangeControl
+        from: from
+        to: to
+        default: thisYear
+        presets:
+          kind: Ui.DateRangePresets
+          items:
+            - { name: thisMonth, label: This month, from: { period: month }, to: { period: month } }
+            - { name: thisYear, label: This year, from: { period: year }, to: { period: year } }
+      - { kind: Dashboards.ChoiceControl, parameter: region, dataset: !ref sales, dimension: region }
+    filters:
+      - { dataset: !ref sales, dimension: orderedAt, operator: gte, parameter: from }
+      - { dataset: !ref sales, dimension: orderedAt, operator: lt, parameter: to }
+      - { dataset: !ref sales, dimension: region, operator: eq, parameter: region }
+    cells:
+      - columns: 3
+        compactColumns: 6
+        panel:
+          kind: Dashboards.ChartPanel
+          name: revenue
+          title: Revenue
+          query:
+            dataset: !ref sales
+            measures: [revenue]
+            comparison: { dimension: orderedAt, offset: { unit: year, count: 1 } }
+          chart:
+            kind: Visualization.Stat
+            value: !cel "row.revenue"
+            comparedTo: !cel "previous != null ? previous.revenue : null"
+            thresholds: [{ from: 0, color: "#c92a2a", label: Behind }, { from: 750, color: "#2b8a3e", label: On track }]
+      - columns: 3
+        compactColumns: 6
+        panel:
+          kind: Dashboards.ChartPanel
+          name: allTimeRevenue
+          title: Revenue, all time
+          unfilteredBy: [from, to]
+          query: { dataset: !ref sales, measures: [revenue] }
+          chart: { kind: Visualization.Stat, value: !cel "row.revenue" }
+      - columns: 6
+        panel:
+          kind: Dashboards.ChartPanel
+          name: revenueByRegion
+          title: Revenue by region
+          unfilteredBy: [region]
+          query: { dataset: !ref sales, dimensions: [region], measures: [revenue] }
+          chart:
+            kind: Visualization.Plot
+            marks:
+              - { kind: Visualization.BarMark, x: !cel "row.revenue", y: !cel "row.region" }
+            selections:
+              - { kind: Visualization.PointSelection, value: !cel "row.region", parameter: region }
+      - columns: 12
+        panel:
+          kind: Dashboards.ChartPanel
+          name: revenueByMonth
+          title: Revenue by month
+          query:
+            dataset: !ref sales
+            dimensions: [orderedAt, region]
+            grains: { orderedAt: month }
+            measures: [revenue]
+          chart:
+            kind: Visualization.Plot
+            marks:
+              - { kind: Visualization.BarMark, x: !cel "row.orderedAt", y: !cel "row.revenue", color: !cel "row.region" }
+              - { kind: Visualization.RuleMark, y: 400, label: Target }
+            selections:
+              - { kind: Visualization.IntervalSelection, channel: x, from: from, to: to }
+          overlays:
+            - query: { dataset: !ref campaigns, dimensions: [name, startsAt] }
+              marks:
+                - { kind: Visualization.RuleMark, x: !cel "row.startsAt", label: { text: "{$name}", values: { name: !cel "row.name" } } }
+            # Last year's total over this year's regions.
+            - query:
+                dataset: !ref sales
+                dimensions: [orderedAt]
+                grains: { orderedAt: month }
+                measures: [revenue]
+                comparison: { dimension: orderedAt, offset: { unit: year, count: 1 } }
+              marks:
+                - { kind: Visualization.LineMark, x: !cel "row.orderedAt", y: !cel "previous != null ? previous.revenue : null" }
+      - columns: 12
+        panel:
+          kind: Dashboards.ChartPanel
+          name: revenueOnTheMap
+          title: Revenue on the map
+          query: { dataset: !ref sales, dimensions: [region], measures: [revenue] }
+          chart:
+            kind: Visualization.Plot
+            coordinates: { kind: Visualization.GeographicCoordinates }
+            marks: [{ kind: Visualization.ShapeMark, shapes: !ref regions, key: !cel "row.region", color: !cel "row.revenue" }]
+          overlays:
+            - query: { dataset: !ref sales, dimensions: [region] }
+              marks: [{ kind: Visualization.ShapeMark, shapes: !ref regions, key: !cel "row.region" }]
+      - columns: 12
+        panel:
+          kind: Dashboards.ChartPanel
+          name: latestOrders
+          title: Latest orders
+          query:
+            dataset: !ref sales
+            dimensions: [orderId, orderedAt, region]
+            measures: [revenue]
+            sort: [{ property: orderedAt, direction: descending }]
+            limit: 10
+          chart:
+            kind: Visualization.Table
+            columns:
+              - { value: !cel "row.orderId" }
+              - { value: !cel "row.orderedAt" }
+              - { value: !cel "row.region" }
+              - { value: !cel "row.revenue", format: { unit: EUR, decimals: 2 } }
+          to: { kind: Ui.Navigate, href: { path: "/orders/{orderId}", pathParams: { orderId: !cel "row.orderId" } } }
+---
+kind: Visualization.GeographicShapes
+metadata: { name: regions }
+key: name
+data: '{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"name":"North"},"geometry":{"type":"Polygon","coordinates":[[[14,54],[24,54],[24,50],[14,50],[14,54]]]}}]}'
+---
+kind: Telo.Sequence
+metadata: { name: report }
+steps:
+  - name: orders
+    invoke: { kind: SQLite.Command, connection: !ref db }
+    inputs:
+      sql: >-
+        INSERT INTO orders (ordered_at, region, amount) VALUES
+        ('2025-02-10T09:00:00Z', 'North', 300), ('2025-02-20T09:00:00Z', 'South', 200),
+        ('2026-01-05T09:00:00Z', 'North', 500), ('2026-02-01T09:00:00Z', 'South', 250), ('2026-02-15T09:00:00Z', 'North', 100)
+  - name: campaigns
+    invoke: { kind: SQLite.Command, connection: !ref db }
+    inputs: { sql: "INSERT INTO campaigns (name, starts_at) VALUES ('Winter sale', '2026-01-12T08:00:00Z')" }
+  - name: drawn
+    invoke: { kind: Dashboards.RenderDashboard, catalog: !ref catalog }
+    inputs: { dashboard: sales-overview, parameters: { from: "2025-12-31T23:00:00Z", to: "2026-12-31T23:00:00Z", region: North }, principal: null, timeZone: Europe/Warsaw }
+  - name: german
+    invoke: { kind: Dashboards.RenderDashboard, catalog: !ref catalog }
+    inputs: { dashboard: sales-overview, parameters: { from: "2025-12-31T23:00:00Z", to: "2026-12-31T23:00:00Z", region: North }, principal: null, timeZone: Europe/Warsaw, locale: de }
+  - name: whole
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        dashboard: !cel "[steps.drawn.result.dashboard, steps.drawn.result.title, steps.drawn.result.timeZone]"
+        places: !cel "steps.drawn.result.panels.map(p, [p.path, p.title, p.row, p.column, p.columns])"
+        # A figure and a table are as high as what they hold.
+        pictures: !cel "steps.drawn.result.panels.map(p, p.picture != null && p.failure == null ? [int(p.picture.width), int(p.picture.height)] : [])"
+        figures: !cel "steps.drawn.result.panels.filter(p, p.path in ['revenue', 'allTimeRevenue', 'revenueByRegion']).map(p, [p.rows, p.previous])"
+        # A year with orders in two months is drawn to its end, with a campaign and a target over it.
+        year: !cel "['Winter sale', 'Target', 'North', 'Dec', '2027'].map(word, steps.drawn.result.panels[3].picture.?svg.orValue('').contains(word))"
+        latest: !cel "['€500.00', '€250.00'].map(word, steps.drawn.result.panels[5].picture.?svg.orValue('').contains(word))"
+        german: !cel "[steps.german.result.title, steps.german.result.panels[5].title]"
+        germanPictures: !cel "[[3, 'Zielwert'], [3, 'Dez'], [5, '500,00\u00a0€']].map(p, steps.german.result.panels[int(p[0])].picture.?svg.orValue('').contains(string(p[1])))"
+      expected:
+        dashboard: [sales-overview, Sales overview, Europe/Warsaw]
+        places:
+          - [revenue, Revenue, 1, 1, 3]
+          - [allTimeRevenue, "Revenue, all time", 1, 4, 3]
+          - [revenueByRegion, Revenue by region, 1, 7, 6]
+          - [revenueByMonth, Revenue by month, 2, 1, 12]
+          - [revenueOnTheMap, Revenue on the map, 3, 1, 12]
+          - [latestOrders, Latest orders, 4, 1, 12]
+        pictures: [[288, 95], [288, 53], [592, 260], [1200, 260], [1200, 260], [1200, 71]]
+        figures: [[[{ revenue: 600 }], [{ revenue: 300 }]], [[{ revenue: 900 }], null], [[{ region: North, revenue: 600 }, { region: South, revenue: 250 }], null]]
+        year: [true, true, true, true, true]
+        latest: [true, false]
+        german: [Umsatzübersicht, Letzte Bestellungen]
+        germanPictures: [true, true, true]

@@ -1,0 +1,13 @@
+# An application in Japanese whose report has no family of its own: it does not start.
+kind: Telo.Application
+metadata: { name: JapaneseApplication, version: 1.0.0 }
+lang: ja
+imports: { DashboardPdf: ../../, Dashboards: ../../../dashboard }
+targets: []
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+---
+kind: DashboardPdf.Render
+metadata: { name: report }
+catalog: !ref catalog

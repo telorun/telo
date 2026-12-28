@@ -19,7 +19,7 @@ exports:
       source: ./nodejs/src/components.tsx
       abi: ui_react-1
       external: [react, react/jsx-runtime, react-dom, "@telorun/ui-react"]
-      exports: [HostProbe, Counter, StatusPill]
+      exports: [HostProbe, Counter, NodeCanvas, StatusPill]
     - specifier: "@fixture/future"
       path: ./browser/future.js
       source: ./nodejs/src/future.tsx

@@ -1,0 +1,98 @@
+# A one-shot job: it saves a dashboard for a team, lists what there is, undoes the change, draws it, reads
+# the numbers itself and removes the dashboard.
+kind: Telo.Application
+metadata: { name: DashboardJob, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  Authz: ../../authz
+  Dashboards: ../
+  DashboardSqlite: ../../dashboard-sqlite
+  SemanticLayer: ../../semantic-layer
+  SQLite: ../../sqlite
+targets:
+  - !ref migrate
+  - name: saved
+    invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }
+    inputs:
+      dashboard: team
+      principal: null
+      document: |
+        kind: Dashboards.Dashboard
+        name: team
+        title: Team
+        cells:
+          - columns: 12
+            panel:
+              kind: Dashboards.TextPanel
+              name: welcome
+              title: Welcome
+              text: Add your charts here.
+  - { name: listed, invoke: { kind: Dashboards.ListDashboards, catalog: !ref catalog }, inputs: { principal: null, limit: 50 } }
+  - { name: read, invoke: { kind: Dashboards.GetDashboard, catalog: !ref catalog }, inputs: { dashboard: team, principal: null } }
+  - { name: history, invoke: { kind: Dashboards.ListVersions, catalog: !ref catalog }, inputs: { dashboard: team, principal: null, limit: 50 } }
+  - name: restored
+    invoke: { kind: Dashboards.RestoreVersion, catalog: !ref catalog }
+    inputs: { dashboard: team, version: 1, expectedVersion: !cel "steps.saved.result.version", principal: null }
+  - { name: drawn, invoke: { kind: Dashboards.RenderDashboard, catalog: !ref catalog }, inputs: { dashboard: team, parameters: {}, principal: null, timeZone: UTC } }
+  - name: numbers
+    invoke: { kind: SemanticLayer.Query, dataset: !ref scores, dimensions: [team], measures: [score] }
+    inputs: { principal: null, timeZone: UTC, filters: [{ dimension: team, operator: eq, value: Red }] }
+  - name: removed
+    invoke: { kind: Dashboards.RemoveDashboard, catalog: !ref catalog }
+    inputs: { dashboard: team, expectedVersion: !cel "steps.restored.result.version", principal: null }
+  - name: done
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        - !cel "steps.listed.result.dashboards.map(d, d.dashboard)"
+        - !cel "[steps.read.result.version, steps.history.result.versions.size()]"
+        - !cel "steps.restored.result"
+        - !cel "[steps.drawn.result.title, steps.drawn.result.panels[0].title, steps.drawn.result.panels[0].text]"
+        - !cel "steps.numbers.result.rows"
+        - !cel "steps.removed.result"
+      expected: [[team], [1, 1], { dashboard: team, version: 1, changed: false }, [Team, Welcome, Add your charts here.], [{ team: Red, score: 7 }], { dashboard: team, version: 1 }]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: DashboardSqlite.DashboardTable
+metadata: { name: dashboardsTable }
+---
+kind: DashboardSqlite.VersionTable
+metadata: { name: versionsTable }
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref dashboardsTable, !ref versionsTable]
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: scores }
+source:
+  kind: Telo.Sequence
+  steps: []
+  outputs: { rows: [{ team: Red, points: 3 }, { team: Red, points: 4 }, { team: Blue, points: 5 }] }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [team, score]
+    additionalProperties: false
+    properties: { team: { type: string, title: Team }, score: { type: [integer, "null"], title: Score } }
+dimensions: { team: {} }
+measures:
+  score: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: points }
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+datasets: { scores: !ref scores }
+store:
+  kind: DashboardSqlite.Store
+  connection: !ref db
+  schema: !ref migrate
+  dashboards: !ref dashboardsTable
+  versions: !ref versionsTable
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "true" }] }

@@ -1,0 +1,145 @@
+# Dashboards the application declares beside those its users save: one listing, a declared name
+# standing before a saved one, and a declared one copied to be changed.
+kind: Telo.Application
+metadata: { name: DeclaredAndSaved, version: 1.0.0 }
+lang: en
+imports:
+  AcmeMarks: ../../visualization/tests/__fixtures__/acme-marks
+  Assert: ../../assert
+  Dashboards: ../
+  SampleData: ../../semantic-layer/tests/__fixtures__/sample-data
+  SavedStore: ./__fixtures__/saved-store
+  Visualization: ../../visualization
+variables: { tag: { env: DECLARED_AND_SAVED_TAG, type: string, default: sales } }
+translations:
+  catalogs:
+    - kind: Telo.TextTranslations
+      lang: de
+      texts:
+        - { text: Campaigns, translation: Kampagnen }
+        - { text: "Mine, \\{and yours\\}", translation: "Meine, \\{und deine\\}" }
+targets: [!ref SavedStore.migrate, !ref together, !ref copied]
+---
+kind: Dashboards.Dashboard
+metadata: { name: overview }
+name: overview
+title: Sales by region
+tags: [!cel "variables.tag"]
+parameters: { region: { type: string } }
+filters: [{ dataset: !ref SampleData.sales, dimension: region, operator: eq, parameter: region }]
+cells:
+  - columns: 8
+    panel:
+      kind: Dashboards.ChartPanel
+      name: orders
+      query: { dataset: !ref SampleData.sales, dimensions: [region], measures: [orders] }
+      chart:
+        kind: Visualization.Plot
+        marks: [{ kind: Visualization.CustomMark, mark: !ref AcmeMarks.lollipop, channels: { x: { value: !cel "row.region" }, y: { value: !cel "row.orders" } } }]
+  - panel: { kind: Dashboards.SectionPanel, name: notes, title: Notes, cells: [{ panel: { kind: Dashboards.TextPanel, name: note, text: "A \\{note\\}" } }] }
+---
+# It asks a dataset its catalog has no key for.
+kind: Dashboards.Dashboard
+metadata: { name: campaigns }
+name: campaigns
+title: Campaigns
+cells:
+  - panel:
+      kind: Dashboards.ChartPanel
+      name: list
+      query: { dataset: !ref SampleData.campaigns, dimensions: [name] }
+      chart: { kind: Visualization.Table, columns: [{ value: !cel "row.name" }] }
+---
+# Before the application declared any.
+kind: Dashboards.Catalog
+metadata: { name: savedAlone }
+store: !ref SavedStore.store
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+dashboards: [!ref overview, !ref campaigns]
+datasets: { sales: !ref SampleData.sales }
+marks: { lollipop: !ref AcmeMarks.lollipop }
+store: !ref SavedStore.store
+---
+kind: Dashboards.ListDashboards
+metadata: { name: list }
+catalog: !ref catalog
+---
+kind: Telo.Sequence
+metadata: { name: together }
+steps:
+  - { name: hidden, invoke: { kind: Dashboards.SaveDashboard, catalog: !ref savedAlone }, inputs: { dashboard: overview, document: "{ kind: Dashboards.Dashboard, name: overview, title: Hidden, cells: [] }", principal: !cel "SavedStore.caller('user', null, 'ada')" } }
+  - { name: own, invoke: { kind: Dashboards.SaveDashboard, catalog: !ref savedAlone }, inputs: { dashboard: mine, document: "{ kind: Dashboards.Dashboard, name: mine, title: 'Mine, \\{and yours\\}', cells: [] }", principal: !cel "SavedStore.caller('user', null, 'ada')" } }
+  - { name: first, invoke: !ref list, inputs: { principal: null, limit: 2 } }
+  - { name: rest, invoke: !ref list, inputs: { principal: null, limit: 2, cursor: !cel "steps.first.result.next" } }
+  - { name: german, invoke: !ref list, inputs: { principal: null, limit: 2, locale: de } }
+  - { name: alone, invoke: { kind: Dashboards.ListDashboards, catalog: !ref savedAlone }, inputs: { principal: null } }
+  - { name: history, invoke: { kind: Dashboards.ListVersions, catalog: !ref catalog }, inputs: { dashboard: overview, principal: null } }
+  - name: listed
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        first: !cel "steps.first.result.dashboards"
+        rest: !cel "steps.rest.result.dashboards.map(d, [d.dashboard, d.version])"
+        next: !cel "steps.rest.result.next"
+        german: !cel "steps.german.result.dashboards.map(d, d.title)"
+        withoutTheDeclaration: !cel "steps.alone.result.dashboards.map(d, [d.dashboard, d.title])"
+        versions: !cel "steps.history.result.versions"
+      expected:
+        first:
+          - { dashboard: campaigns, title: Campaigns, version: null, declared: true, owner: null, tags: [] }
+          - { dashboard: mine, title: "Mine, {and yours}", version: 1, declared: false, owner: { kind: user, issuer: null, id: ada }, tags: [] }
+        rest: [[overview, null]]
+        next: null
+        german: [Kampagnen, "Meine, {und deine}"]
+        withoutTheDeclaration: [[mine, "Mine, {and yours}"], [overview, Hidden]]
+        versions: []
+---
+kind: Dashboards.GetDashboard
+metadata: { name: get }
+catalog: !ref catalog
+---
+kind: Dashboards.SaveDashboard
+metadata: { name: save }
+catalog: !ref catalog
+---
+kind: Telo.Sequence
+metadata: { name: copied }
+steps:
+  - { name: declared, invoke: !ref get, inputs: { dashboard: overview, principal: null } }
+  - name: changedInPlace
+    try: [{ name: changed, invoke: !ref save, inputs: { dashboard: overview, document: !cel "steps.declared.result.document", principal: !cel "SavedStore.caller('user', null, 'ada')" } }]
+    catch: [{ name: changed, value: !cel "error.code" }]
+  - name: removedInPlace
+    try: [{ name: removed, invoke: { kind: Dashboards.RemoveDashboard, catalog: !ref catalog }, inputs: { dashboard: overview, expectedVersion: 1, principal: !cel "SavedStore.caller('user', null, 'ada')" } }]
+    catch: [{ name: removed, value: !cel "error.code" }]
+  - name: restoredInPlace
+    try: [{ name: restored, invoke: { kind: Dashboards.RestoreVersion, catalog: !ref catalog }, inputs: { dashboard: overview, version: 1, expectedVersion: 1, principal: !cel "SavedStore.caller('user', null, 'ada')" } }]
+    catch: [{ name: restored, value: !cel "error.code" }]
+  - name: aVersionOfIt
+    try: [{ name: version, invoke: !ref get, inputs: { dashboard: overview, version: 1, principal: null } }]
+    catch: [{ name: version, value: !cel "error.code" }]
+  # Its tag is computed, which a saved one's may not be.
+  - name: copy
+    invoke: !ref save
+    inputs:
+      dashboard: copy
+      document: !cel "replace(replace(steps.declared.result.document, 'name: overview', 'name: copy'), '- !cel \"variables.tag\"', '- sales')"
+      principal: !cel "SavedStore.caller('user', null, 'ada')"
+  - { name: readBack, invoke: !ref get, inputs: { dashboard: copy, principal: null } }
+  - { name: unkeyed, invoke: !ref get, inputs: { dashboard: campaigns, principal: null } }
+  - name: unkeyedCopy
+    try: [{ name: refused, invoke: !ref save, inputs: { dashboard: other, document: !cel "replace(steps.unkeyed.result.document, 'name: campaigns', 'name: other')", principal: !cel "SavedStore.caller('user', null, 'ada')" } }]
+    catch: [{ name: refused, value: !cel "error.code == 'ERR_DASHBOARD_INVALID' ? error.data.issues.map(i, [i.pointer, i.code]) : [[error.code]]" }]
+  - name: aCopyOnly
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        inPlace: [!cel "steps.changed.result", !cel "steps.removed.result", !cel "steps.restored.result", !cel "steps.version.result"]
+        copy: !cel "[steps.copy.result.version, steps.readBack.result.issues, steps.readBack.result.tags]"
+        unkeyed: !cel "steps.refused.result"
+      expected:
+        inPlace: [ERR_DASHBOARD_READ_ONLY, ERR_DASHBOARD_READ_ONLY, ERR_DASHBOARD_READ_ONLY, ERR_DASHBOARD_NOT_FOUND]
+        copy: [1, [], [sales]]
+        unkeyed: [[/cells/0/panel/query/dataset, INVALID_REFERENCE]]

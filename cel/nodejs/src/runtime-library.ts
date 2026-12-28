@@ -55,6 +55,7 @@ import {
   uintResult,
 } from "./integer-arithmetic.js";
 import type { CelCostBudget } from "./evaluation-cost.js";
+import { chargeCompared, chargeSearch } from "./evaluation-cost.js";
 import { MAX_UINT } from "./lexer.js";
 import { celLookup } from "./member-read.js";
 import { celMatches } from "./regular-expression.js";
@@ -259,6 +260,18 @@ export function jsonAsCelValue(parsed: unknown): CelValue {
   return out;
 }
 
+/** The text a call searches, once the search is charged. */
+export function searched(ctx: CelCallContext, a: CelValue | undefined, sought: CelValue | undefined): string {
+  chargeSearch(ctx.costBudget, text(a), text(sought));
+  return text(a);
+}
+
+/** Texts joined, the separators written between them charged first. */
+export function joined(ctx: CelCallContext, parts: readonly string[], separator: string): string {
+  ctx.costBudget?.charge(parts.length * separator.length);
+  return parts.join(separator);
+}
+
 /** An index into a string, bounded by its length; an out-of-range one is refused. */
 function boundedIndex(at: bigint, length: number, range?: SourceRange): number | CelError {
   if (at < 0n || at > BigInt(length)) {
@@ -341,7 +354,7 @@ const IMPLEMENTATIONS = new Map<string, CelImplementation>([
   ["int(google.protobuf.Timestamp)", (ctx, a) => instant(a).seconds],
   // A duration's whole seconds, truncated toward zero — no row pins it, cel-spec does.
   ["int(google.protobuf.Duration)", (ctx, a) => durationField(span(a), "getSeconds")],
-  ["matches(string, string)", (ctx, a, b) => celMatches(text(a), text(b), ctx.range)],
+  ["matches(string, string)", (ctx, a, b) => celMatches(text(a), text(b), ctx.range, ctx.costBudget)],
   ["size(string)", (ctx, a) => BigInt(characters(text(a)).length)],
   ["size(bytes)", (ctx, a) => BigInt(bytes(a).length)],
   ["size(list<A>)", (ctx, a) => BigInt(list(a).length)],
@@ -376,26 +389,26 @@ const IMPLEMENTATIONS = new Map<string, CelImplementation>([
   ["map<K, V>.size()", (ctx, a) => BigInt(sizeOfMap(a))],
   ["string.startsWith(string)", (ctx, a, b) => text(a).startsWith(text(b))],
   ["string.endsWith(string)", (ctx, a, b) => text(a).endsWith(text(b))],
-  ["string.contains(string)", (ctx, a, b) => text(a).includes(text(b))],
-  ["string.matches(string)", (ctx, a, b) => celMatches(text(a), text(b), ctx.range)],
+  ["string.contains(string)", (ctx, a, b) => searched(ctx, a, b).includes(text(b))],
+  ["string.matches(string)", (ctx, a, b) => celMatches(text(a), text(b), ctx.range, ctx.costBudget)],
   // Named for ASCII and not limited to it — see the declaration's own `spec: false` reason.
   ["string.lowerAscii()", (ctx, a) => text(a).toLowerCase()],
   ["string.upperAscii()", (ctx, a) => text(a).toUpperCase()],
   ["string.trim()", (ctx, a) => text(a).trim()],
-  ["string.indexOf(string)", (ctx, a, b) => BigInt(text(a).indexOf(text(b)))],
+  ["string.indexOf(string)", (ctx, a, b) => BigInt(searched(ctx, a, b).indexOf(text(b)))],
   [
     "string.indexOf(string, int)",
     (ctx, a, b, c) => {
       const from = boundedIndex(integer(c), text(a).length, ctx.range);
-      return typeof from === "number" ? BigInt(text(a).indexOf(text(b), from)) : from;
+      return typeof from === "number" ? BigInt(searched(ctx, a, b).indexOf(text(b), from)) : from;
     },
   ],
-  ["string.lastIndexOf(string)", (ctx, a, b) => BigInt(text(a).lastIndexOf(text(b)))],
+  ["string.lastIndexOf(string)", (ctx, a, b) => BigInt(searched(ctx, a, b).lastIndexOf(text(b)))],
   [
     "string.lastIndexOf(string, int)",
     (ctx, a, b, c) => {
       const from = boundedIndex(integer(c), text(a).length, ctx.range);
-      return typeof from === "number" ? BigInt(text(a).lastIndexOf(text(b), from)) : from;
+      return typeof from === "number" ? BigInt(searched(ctx, a, b).lastIndexOf(text(b), from)) : from;
     },
   ],
   ["string.substring(int)", (ctx, a, b) => substring(text(a), integer(b), undefined, ctx.range)],
@@ -403,10 +416,10 @@ const IMPLEMENTATIONS = new Map<string, CelImplementation>([
     "string.substring(int, int)",
     (ctx, a, b, c) => substring(text(a), integer(b), integer(c), ctx.range),
   ],
-  ["string.split(string)", (ctx, a, b) => splitText(text(a), text(b))],
-  ["string.split(string, int)", (ctx, a, b, c) => splitText(text(a), text(b), integer(c))],
+  ["string.split(string)", (ctx, a, b) => splitText(searched(ctx, a, b), text(b))],
+  ["string.split(string, int)", (ctx, a, b, c) => splitText(searched(ctx, a, b), text(b), integer(c))],
   ["list<string>.join()", (ctx, a) => list(a).join("")],
-  ["list<string>.join(string)", (ctx, a, b) => list(a).join(text(b))],
+  ["list<string>.join(string)", (ctx, a, b) => joined(ctx, list(a) as readonly string[], text(b))],
 
   // bytes members, each a compatibility member rather than CEL's
   ["bytes.string()", (ctx, a) => bytesToText(bytes(a), ctx.range)],
@@ -508,7 +521,7 @@ const IMPLEMENTATIONS = new Map<string, CelImplementation>([
       for (const held of list(b)) {
         const refused = asyncValueRefused(held);
         if (refused) return refused;
-        if (celEqual(held, value(a), constructibleOf(ctx))) return true;
+        if (celEqual(held, value(a), constructibleOf(ctx), ctx.costBudget)) return true;
       }
       return false;
     },
@@ -572,8 +585,8 @@ function sizeOfMap(value: CelValue | undefined): number {
  * would then have no implementation.
  */
 const BY_NAME = new Map<string, CelImplementation>([
-  ["==", (ctx, a, b) => celEqual(value(a), value(b), constructibleOf(ctx))],
-  ["!=", (ctx, a, b) => !celEqual(value(a), value(b), constructibleOf(ctx))],
+  ["==", (ctx, a, b) => celEqual(value(a), value(b), constructibleOf(ctx), ctx.costBudget)],
+  ["!=", (ctx, a, b) => !celEqual(value(a), value(b), constructibleOf(ctx), ctx.costBudget)],
   ["<", ordering((compared) => compared < 0)],
   ["<=", ordering((compared) => compared <= 0)],
   [">", ordering((compared) => compared > 0)],
@@ -583,6 +596,7 @@ const BY_NAME = new Map<string, CelImplementation>([
 
 function ordering(holds: (compared: number) => boolean): CelImplementation {
   return (ctx, a, b) => {
+    if (typeof a === "string" && typeof b === "string") chargeCompared(ctx.costBudget, a.length < b.length ? a : b);
     const compared = celCompare(value(a), value(b));
     // Values that do not order at all — unrelated types, or a NaN. NaN orders with
     // nothing, including itself, so every comparison against it is false.

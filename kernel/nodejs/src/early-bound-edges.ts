@@ -6,8 +6,8 @@
  */
 import { isDeepStrictEqual } from "node:util";
 import type { EarlyBoundEdge, EarlyBinding, LoadReads } from "@telorun/analyzer";
-import type { ReferenceContract } from "@telorun/sdk";
-import type { ContractRead, RuntimeReads } from "./runtime-reads.js";
+import type { DeclarationKind, ReferenceContract } from "@telorun/sdk";
+import type { ContractRead, DeclarationKindsRead, RuntimeReads } from "./runtime-reads.js";
 
 /** One load as the edges of what runs are compared against it. */
 export interface HeldLoad {
@@ -17,6 +17,9 @@ export interface HeldLoad {
   /** This load's answer to a contract question another was asked; undefined
    *  where it has none. */
   contractOf(read: ContractRead): ReferenceContract | undefined;
+  /** The kinds this load says a stored document may hold, where another was
+   *  asked; undefined where it answers none. */
+  declarationKindsOf(read: DeclarationKindsRead): readonly DeclarationKind[] | undefined;
   /** The declarations this load surely starts, given those that are started
    *  whatever it says. */
   surelyStarted(started: ReadonlySet<string>): ReadonlySet<string>;
@@ -36,6 +39,8 @@ export type RunningBinding =
   | EarlyBinding
   /** The next load answers what the holder asked at `pointer` differently. */
   | { readonly by: "contract"; readonly pointer: string }
+  /** The next load answers other kinds a stored document of `kind` may hold. */
+  | { readonly by: "kinds"; readonly kind: string }
   /** The declaration the holder was handed reads differently in the next load. */
   | { readonly by: "declaration" }
   /** The holder keeps something derived from the target that nothing derives again. */
@@ -51,7 +56,7 @@ export interface RunningEdge extends Omit<EarlyBoundEdge, "because"> {
 
 /** Whether the holder is out of date as it stands, whatever else is replaced. */
 function outdates({ because: { by } }: RunningEdge): boolean {
-  return by === "change" || by === "contract" || by === "declaration";
+  return by === "change" || by === "contract" || by === "kinds" || by === "declaration";
 }
 
 export class EarlyBoundEdges {
@@ -86,12 +91,17 @@ export function earlyBoundEdges(previous: HeldLoad, next: HeldLoad, running: Run
   for (const {
     holder: { id: holder },
     contracts,
+    kinds,
     declarations,
     reached,
   } of running.reads.entries()) {
     for (const read of contracts) {
       if (!contractMoved.has(read.target) && isDeepStrictEqual(read.answer, next.contractOf(read))) continue;
       edges.push({ holder, target: read.target, because: { by: "contract", pointer: read.pointer } });
+    }
+    for (const read of kinds) {
+      if (isDeepStrictEqual(read.answer, next.declarationKindsOf(read))) continue;
+      edges.push({ holder, because: { by: "kinds", kind: read.kind } });
     }
     for (const target of declarations) {
       const signature = previous.signatures.get(target);

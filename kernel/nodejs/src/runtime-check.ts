@@ -35,6 +35,7 @@ function toCheckDiagnostic(diagnostic: AnalysisDiagnostic, graph: LoadedGraph): 
   const range = locateDiagnostic(graph, diagnostic)?.range;
   return {
     code: String(diagnostic.code ?? ""),
+    ...(typeof stamp?.rule === "string" ? { rule: stamp.rule } : {}),
     message: diagnostic.message,
     severity: SEVERITY_NAMES[diagnostic.severity ?? 1] ?? "error",
     ...(diagnostic.source !== undefined ? { source: diagnostic.source } : {}),

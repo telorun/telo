@@ -1,0 +1,8 @@
+# The report's own words in Ukrainian.
+kind: Self.Translations
+metadata: { name: ukrainianTranslations }
+lang: uk
+messages:
+  notDrawn: "Ця частина показується лише на сторінці."
+  leftOut: "Показано лише перші {$count}."
+  rowsLeftOut: "Показано лише перші рядки: {$count} із {$total}."

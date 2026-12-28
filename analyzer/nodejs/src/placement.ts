@@ -35,6 +35,7 @@ import { isScopeMemberDeclaration } from "./scope-members.js";
 import { ownCheckAlone, readsThroughCalls } from "./own-check-finding.js";
 import { formatPath, forwardPointOf, type ForwardedEntry, type TemplateForwardViews, type WrittenInBody } from "./template-forward.js";
 import { entryLabel } from "./declaration-label.js";
+import { isJudgedDeclaration } from "./judged-declaration.js";
 import { isGeneratedDeclaration, isNamedInline } from "./generated-name.js";
 import type { FormPlace } from "./validate-reference-forms.js";
 import type { AnalysisDiagnostic } from "./types.js";
@@ -405,6 +406,11 @@ function projectedPlace(written: readonly Segment[], places: PlaceMap): readonly
   return best ? [...best.from, ...written.slice(best.to.length)] : written;
 }
 
+/** What a finding reported at a view's consumer `root` opens with, named as `reported`. */
+function rootLead(root: ResourceManifest, reported: { readonly kind: string; readonly name: string }): string {
+  return isJudgedDeclaration(root) ? "" : `${printWrittenKind(reported.kind, kindScopeOf(root))}/${reported.name}: `;
+}
+
 /** A finding about a view, as its consumer reads it: what the consumer wrote,
  *  where it is forwarded, and what the entry's check found there. */
 function forwardedMessage(d: AnalysisDiagnostic, entry: ForwardedEntry, link: PlaceMapping): AnalysisDiagnostic {
@@ -415,7 +421,7 @@ function forwardedMessage(d: AnalysisDiagnostic, entry: ForwardedEntry, link: Pl
   const reported =
     (isScopeMemberDeclaration(entry.root) ? undefined : entry.reportedAs) ?? { kind: entry.root.kind, name: entry.root.metadata?.name as string };
   const prefix =
-    `${printWrittenKind(reported.kind, kindScopeOf(entry.root))}/${reported.name}: '${formatPath(link.to)}' is forwarded into ${viewEntry} as ` +
+    `${rootLead(entry.root, reported)}'${formatPath(link.to)}' is forwarded into ${viewEntry} as ` +
     `'${formatPath(link.from)}', which checks it as its own field — `;
   const relabel = (text: string, first: boolean) => {
     const inner = first && text.startsWith(`${viewLabel}: `) ? text.slice(viewLabel.length + 2) : text;
@@ -461,7 +467,7 @@ function bodyFinding(d: AnalysisDiagnostic, entry: ForwardedEntry): AnalysisDiag
   return {
     ...d,
     message:
-      `${printWrittenKind(reported.kind, kindScopeOf(root))}/${reported.name}: \`${entry.body.holderKind === reported.kind && !isInline ? entry.body.holderKind : printWrittenKind(entry.body.holderKind, kindScopeOf(root))}\` body entry \`${entry.entryName}\`` +
+      `${rootLead(root, reported)}\`${entry.body.holderKind === reported.kind && !isInline ? entry.body.holderKind : printWrittenKind(entry.body.holderKind, kindScopeOf(root))}\` body entry \`${entry.entryName}\`` +
       `${path ? `, field \`${path}\`` : ""}: ${withoutViewNames(text.split(viewLabel).join(viewEntry), entry)}`,
     data: {
       ...data,

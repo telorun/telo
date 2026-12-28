@@ -1,0 +1,20 @@
+kind: Telo.Library
+metadata:
+  name: NamedVisits
+  version: 1.0.0
+  description: >-
+    Test fixture: a dataset sharing its answers under a fixed name, which one application may
+    hold once for each store.
+imports: { SemanticLayer: ../../.., Cache: ../../../../cache }
+resources: { store: { kind: Cache.Store, description: Where answers are kept. } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: visits }
+source: { kind: Telo.Value, value: { rows: [] } }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { branch: { type: string } } }
+dimensions: { branch: {} }
+measures: {}
+cache: { store: !ref store, ttl: 1h, name: visits }

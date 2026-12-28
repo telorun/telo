@@ -1,0 +1,126 @@
+# What a rule's expressions may cost over one preview: a rule passing its own
+# limit at every evaluation ends it with a reason, and so does one staying just
+# under; one costly evaluation is a failed one and the history is whole. A caller that
+# gives up ends the preview, which lets other work in though its source answers
+# from memory.
+kind: Telo.Application
+metadata:
+  name: AlertRulesPreviewCost
+  version: 1.0.0
+  description: The cost limit of a preview, and leaving one.
+lang: en
+imports: { AlertRules: ../, Fixture: ./__fixtures__/memory-store, Assert: ../../assert }
+targets: [!ref test]
+---
+kind: Fixture.Store
+metadata: { name: store }
+---
+kind: Fixture.Feed
+metadata: { name: feed }
+---
+# 1 at the fourth second of a minute, 0 otherwise.
+kind: Telo.Sequence
+metadata: { name: spike }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [time], properties: { time: { x-telo-type: Telo.Timestamp } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [samples]
+    properties:
+      samples:
+        type: array
+        items:
+          type: object
+          required: [labels, value]
+          properties: { labels: { type: object, required: [service], properties: { service: { type: string } } }, value: { type: integer } }
+steps:
+  - { name: second, value: !cel "inputs.time.getSeconds()" }
+outputs: { samples: !cel "[{'labels': {'service': 'a'}, 'value': steps.second.result == 4 ? 1 : 0}]" }
+---
+# Not a boot target: nothing evaluates or posts while the previews run.
+kind: AlertRules.Ruler
+metadata: { name: ruler }
+store: !ref store
+alertmanagers: [{ kind: Fixture.Inbox }]
+sources:
+  spike: !ref spike
+  memory: { kind: Fixture.FeedSource, feed: !ref feed }
+---
+kind: AlertRules.Preview
+metadata: { name: preview }
+ruler: !ref ruler
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: endless
+    try:
+      - name: endlessPreview
+        invoke: !ref preview
+        inputs:
+          rule: { type: alerting, name: Endless, source: spike, condition: "range(10000).all(a, range(10000).all(b, a + b >= 0))" }
+          start: "2026-01-01T00:00:00Z"
+          end: "2026-01-01T03:00:00Z"
+          interval: 1s
+    catch:
+      - { name: endlessRefusal, value: !cel "[error.code, error.data.reason]" }
+  - name: heavy
+    try:
+      - name: heavyPreview
+        invoke: !ref preview
+        inputs:
+          rule: { type: alerting, name: Heavy, source: spike, condition: "range(480).all(a, range(480).all(b, a + b >= 0))" }
+          start: "2026-01-01T00:00:00Z"
+          end: "2026-01-01T03:00:00Z"
+          interval: 1s
+    catch:
+      - { name: heavyRefusal, value: !cel "[error.code, error.data.reason]" }
+  - name: spiked
+    invoke: !ref preview
+    inputs:
+      rule: { type: alerting, name: Spiked, source: spike, condition: "sample.value == 0 || range(10000).all(a, range(10000).all(b, a + b >= 0))", onError: ok }
+      start: "2026-01-01T00:00:00Z"
+      end: "2026-01-01T00:00:09Z"
+      interval: 1s
+  - { name: fill, invoke: { kind: Fixture.SetFeed, feed: !ref feed }, inputs: { samples: [{ labels: { service: a }, value: 1 }] } }
+  # Run to its end, this preview is refused as the first two are.
+  - name: left
+    try:
+      - name: leftPreview
+        invoke: !ref preview
+        inputs:
+          rule: { type: alerting, name: Left, source: memory, condition: "range(480).all(a, range(480).all(b, a + b >= 0))" }
+          start: "2026-01-01T00:00:00Z"
+          end: "2026-01-01T03:00:00Z"
+          interval: 1s
+        timeout: 50
+    catch:
+      - { name: leftRefusal, value: !cel "error.code" }
+  - name: answers
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        endless: !cel "steps.endlessRefusal.result"
+        heavy: !cel "steps.heavyRefusal.result"
+        spiked: !cel >-
+          [steps.spiked.result.evaluations, steps.spiked.result.failed,
+           steps.spiked.result.alerts.map(a, [string(a.activeAt), a.resolvedAt == null ? 'active' : string(a.resolvedAt)])]
+        left: !cel "steps.leftRefusal.result"
+      expected:
+        endless:
+          - PREVIEW_INVALID
+          - >-
+            the rule's expressions cost more than one preview may spend; it stopped after 11 of 10801 evaluations.
+            Preview a shorter range, or simplify the rule. The last failure: Expression !cel
+            "range(10000).all(a, range(10000).all(b, a + b >= 0))" failed: the evaluation costs more than its budget of
+            1001000 units and was stopped
+        heavy:
+          - PREVIEW_INVALID
+          - >-
+            the rule's expressions cost more than one preview may spend; it stopped after 11 of 10801 evaluations.
+            Preview a shorter range, or simplify the rule.
+        spiked: [10, 1, [["2026-01-01T00:00:00Z", "2026-01-01T00:00:04Z"], ["2026-01-01T00:00:05Z", active]]]
+        left: ERR_STEP_TIMEOUT

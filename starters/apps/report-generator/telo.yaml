@@ -38,6 +38,7 @@ imports:
   SQLite: ../../../modules/sqlite
   Collection: ../../../modules/collection
   SvgChart: ../../../modules/svg-chart
+  Visualization: ../../../modules/visualization
   BlobFs: ../../../modules/blob-fs
   Octet: ../../../modules/octet-codec
   Csv: ../../../modules/csv-codec
@@ -139,9 +140,9 @@ schema:
         type: object
         required: [ region, channel, revenue ]
         properties:
-          region: { type: string }
-          channel: { type: string }
-          revenue: { type: number }
+          region: { type: string, title: Region }
+          channel: { type: string, title: Channel }
+          revenue: { type: number, title: Revenue }
 ---
 kind: Telo.JsonSchema
 metadata: { name: RegionTotals }
@@ -155,7 +156,7 @@ schema:
       items:
         type: object
         required: [ region, revenue ]
-        properties: { region: { type: string }, revenue: { type: number } }
+        properties: { region: { type: string, title: Region }, revenue: { type: number, title: Revenue } }
 ---
 # One row per region. A donut draws one slice per category and the orders
 # carry two rows per region, so they are rolled up first.
@@ -170,36 +171,34 @@ orderBy:
   - by: !cel "row.revenue"
     descending: true
 ---
-kind: SvgChart.Donut
+kind: SvgChart.Render
 metadata: { name: revenueByRegion }
 inputType: !ref RegionTotals
-rows: !cel "inputs.rows"
-category: !cel "row.region"
-value: !cel "row.revenue"
+rows: !path "inputs.rows"
 title: Revenue by region
 description: Share of revenue contributed by each region.
-innerRadius: 0.62
 width: 480
 height: 260
-legend: { placement: right, title: Region }
-labels: { format: "{percent}" }
+chart:
+  kind: Visualization.Plot
+  coordinates: { kind: Visualization.PolarCoordinates, innerRadius: 0.62 }
+  marks: [{ kind: Visualization.SectorMark, angle: !cel "row.revenue", color: !cel "row.region", format: { unit: USD, decimals: 0 } }]
 ---
 # The same rows, split by channel instead — one bar per (region, channel)
 # pair, stacked so each column reads as a region's total.
-kind: SvgChart.Bar
+kind: SvgChart.Render
 metadata: { name: revenueByChannel }
 inputType: !ref SalesRows
-rows: !cel "inputs.rows"
+rows: !path "inputs.rows"
 title: Revenue by channel
 description: Direct and partner revenue per region.
-x: { value: !cel "row.region", scale: band, title: Region }
-y: { value: !cel "row.revenue", title: Revenue, tickFormat: "$.2s" }
-series: !cel "row.channel"
-stacked: true
-gridlines: { y: true }
 width: 480
 height: 260
-legend: { placement: bottom, title: Channel }
+chart:
+  kind: Visualization.Plot
+  legend: bottom
+  scales: { y: { kind: Visualization.LinearScale, format: { unit: USD, compact: true } } }
+  marks: [{ kind: Visualization.BarMark, x: !cel "row.region", y: !cel "row.revenue", color: !cel "row.channel" }]
 ---
 # Files beneath one directory. Every operation names the store through this
 # one resource, so moving reports to object storage is a change to it alone.
@@ -246,11 +245,12 @@ steps:
         bytes(
           '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>' + variables.title + '</title>' +
           '<style>body{font:15px/1.5 system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem;color:#1f2937}' +
-          'h1{color:#0072B2}.charts{display:flex;flex-wrap:wrap;gap:1.5rem}table{border-collapse:collapse;margin-top:1.5rem}' +
+          'h1{color:#0072B2}.charts{display:flex;flex-wrap:wrap;gap:1.5rem}figure{margin:0}figcaption{font-weight:600}table{border-collapse:collapse;margin-top:1.5rem}' +
           'th,td{padding:.4rem 1rem;border-bottom:1px solid #d1d5db;text-align:left}td.n,th.n{text-align:right}' +
           'tfoot td{font-weight:700;color:#0072B2}</style></head><body>' +
           '<h1>' + variables.title + '</h1><p>Built ' + isoIn(clock.now, 'UTC') + '</p>' +
-          '<div class="charts">' + steps.regionChart.result.svg + steps.channelChart.result.svg + '</div>' +
+          '<div class="charts"><figure><figcaption>Revenue by region</figcaption>' + steps.regionChart.result.svg + '</figure>' +
+          '<figure><figcaption>Revenue by channel</figcaption>' + steps.channelChart.result.svg + '</figure></div>' +
           '<table><thead><tr><th>Region</th><th>Channel</th><th class="n">Revenue</th></tr></thead><tbody>' +
           steps.sales.result.rows.map(r,
             '<tr><td>' + r.region + '</td><td>' + r.channel + '</td><td class="n">$' + format(r.revenue, ',') + '</td></tr>'

@@ -1,0 +1,361 @@
+# The SQL dashboard store's behaviour, once, for every engine, through the operations on a
+# catalog. A run supplies two connections to one database, a store on each over the tables
+# `dashboards` and `dashboard_versions`, and a store whose tables were never created.
+kind: Telo.Library
+metadata:
+  name: DashboardSqlBehaviourSuite
+  version: 1.0.0
+  description: Test fixture, the saved dashboards' behaviour over one database and two connections to it, run unchanged by every engine.
+imports:
+  Sql: ../../../../sql
+  Auth: ../../../../auth
+  Authz: ../../../../authz
+  Dashboards: ../../../../dashboard
+  Run: ../../../../run
+  Assert: ../../../../assert
+resources:
+  connection: { kind: Sql.Connection, description: The connection `store` works on. }
+  store: { kind: Dashboards.Store, description: A store on `connection`. }
+  replica: { kind: Dashboards.Store, description: "Another over the same tables, on a connection of its own." }
+  missing: { kind: Dashboards.Store, description: A store whose tables do not exist. }
+exports: { resources: [suite] }
+---
+kind: Telo.Function
+metadata: { name: person, description: A signed-in person. }
+params: [{ name: subject, schema: { type: string } }]
+returns: { schema: { $ref: "telo://Auth/Principal" } }
+body: !cel >-
+  { 'subject': subject, 'issuer': null, 'kind': 'user', 'claims': {}, 'scopes': [], 'roles': [], 'permissions': [],
+    'org': null, 'amr': [], 'acr': null, 'sessionId': null, 'authenticatedAt': null, 'via': 'suite' }
+---
+kind: Telo.Function
+metadata: { name: document, description: A dashboard with a note reading `text`. }
+params: [{ name: name, schema: { type: string } }, { name: text, schema: { type: string } }]
+returns: { schema: { type: string } }
+body: !cel >-
+  '{ kind: Dashboards.Dashboard, name: ' + name + ', title: Title ' + text + ', tags: [' + text
+  + '], cells: [{ panel: { kind: Dashboards.TextPanel, name: note, text: ' + text + ' } }] }'
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+store: !ref store
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "true" }] }
+---
+kind: Dashboards.Catalog
+metadata: { name: replicaCatalog }
+store: !ref replica
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "true" }] }
+---
+kind: Dashboards.SaveDashboard
+metadata: { name: save }
+catalog: !ref catalog
+---
+kind: Dashboards.SaveDashboard
+metadata: { name: replicaSave }
+catalog: !ref replicaCatalog
+---
+kind: Dashboards.GetDashboard
+metadata: { name: get }
+catalog: !ref catalog
+---
+kind: Dashboards.RemoveDashboard
+metadata: { name: remove }
+catalog: !ref catalog
+---
+kind: Dashboards.ListVersions
+metadata: { name: versions }
+catalog: !ref catalog
+---
+kind: Dashboards.RestoreVersion
+metadata: { name: restore }
+catalog: !ref catalog
+---
+# Saves, conflicts, history and restoring, one dashboard through its life.
+kind: Telo.Sequence
+metadata: { name: history }
+steps:
+  - { name: created, invoke: !ref save, inputs: { dashboard: north, document: !cel "Self.document('north', 'one')", principal: !cel "Self.person('ada')" } }
+  - { name: createdAgain, invoke: !ref save, inputs: { dashboard: north, document: !cel "Self.document('north', 'one')", principal: !cel "Self.person('ada')" } }
+  - name: nameTaken
+    try:
+      - { name: taken, invoke: !ref save, inputs: { dashboard: north, document: !cel "Self.document('north', 'other')", principal: !cel "Self.person('bob')" } }
+    catch: [{ name: taken, value: !cel "[error.code, error.data]" }]
+  - { name: second, invoke: !ref save, inputs: { dashboard: north, document: !cel "Self.document('north', 'two')", expectedVersion: 1, principal: !cel "Self.person('bob')" } }
+  - { name: third, invoke: !ref replicaSave, inputs: { dashboard: north, document: !cel "Self.document('north', 'three')", expectedVersion: 2, principal: !cel "Self.person('bob')" } }
+  # The answer to a save was lost, and it is sent again.
+  - { name: repeated, invoke: !ref save, inputs: { dashboard: north, document: !cel "Self.document('north', 'three')", expectedVersion: 2, principal: !cel "Self.person('bob')" } }
+  - name: overAnOlderVersion
+    try:
+      - { name: stale, invoke: !ref save, inputs: { dashboard: north, document: !cel "Self.document('north', 'four')", expectedVersion: 2, principal: !cel "Self.person('ada')" } }
+    catch: [{ name: stale, value: !cel "[error.code, error.data]" }]
+  - { name: restored, invoke: !ref restore, inputs: { dashboard: north, version: 1, expectedVersion: 3, principal: !cel "Self.person('eve')" } }
+  - { name: restoredAgain, invoke: !ref restore, inputs: { dashboard: north, version: 4, expectedVersion: 4, principal: !cel "Self.person('eve')" } }
+  - name: unknownVersion
+    try:
+      - { name: unknown, invoke: !ref restore, inputs: { dashboard: north, version: 9, expectedVersion: 4, principal: !cel "Self.person('eve')" } }
+    catch: [{ name: unknown, value: !cel "error.code" }]
+  - name: saved
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        - !cel "steps.created.result"
+        - !cel "steps.createdAgain.result"
+        - !cel "steps.taken.result"
+        - !cel "steps.second.result.version"
+        - !cel "steps.third.result.version"
+        - !cel "steps.repeated.result"
+        - !cel "steps.stale.result"
+        - !cel "steps.restored.result"
+        - !cel "steps.restoredAgain.result"
+        - !cel "steps.unknown.result"
+      expected:
+        - { dashboard: north, version: 1, changed: true }
+        - { dashboard: north, version: 1, changed: false }
+        - [ERR_DASHBOARD_VERSION_CONFLICT, { dashboard: north, expected: null, current: 1 }]
+        - 2
+        - 3
+        - { dashboard: north, version: 3, changed: false }
+        - [ERR_DASHBOARD_VERSION_CONFLICT, { dashboard: north, expected: 2, current: 3 }]
+        - { dashboard: north, version: 4, changed: true }
+        - { dashboard: north, version: 4, changed: false }
+        - ERR_DASHBOARD_NOT_FOUND
+  - { name: newest, invoke: !ref versions, inputs: { dashboard: north, principal: null, limit: 2 } }
+  - { name: oldest, invoke: !ref versions, inputs: { dashboard: north, principal: null, limit: 2, cursor: !cel "steps.newest.result.next" } }
+  - { name: current, invoke: !ref get, inputs: { dashboard: north, principal: null } }
+  - { name: earlier, invoke: !ref get, inputs: { dashboard: north, version: 2, principal: null } }
+  - name: read
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        - !cel "steps.newest.result.versions.map(v, [v.version, v.actor.?id.orValue(null)])"
+        - !cel "steps.newest.result.next"
+        - !cel "steps.oldest.result.versions.map(v, [v.version, v.actor.?id.orValue(null)])"
+        - !cel "steps.oldest.result.next"
+        # A restore brings the text back under who restored it, and the owner stays.
+        - !cel "[steps.current.result.version, steps.current.result.document == Self.document('north', 'one'), steps.current.result.actor.?id.orValue(null), steps.current.result.owner]"
+        # An old version answers with the tags of today.
+        - !cel "[steps.earlier.result.version, steps.earlier.result.document == Self.document('north', 'two'), steps.earlier.result.actor.?id.orValue(null), steps.earlier.result.tags]"
+        - !cel "steps.newest.result.versions[0].savedAt == steps.current.result.savedAt"
+      expected:
+        - [[4, eve], [3, bob]]
+        - Mw
+        - [[2, bob], [1, ada]]
+        - null
+        - [4, true, eve, { kind: user, issuer: null, id: ada }]
+        - [2, true, bob, [one]]
+        - true
+---
+# A name taken up again goes on counting, so nothing written of the first dashboard reaches the second.
+kind: Telo.Sequence
+metadata: { name: removal }
+steps:
+  - { name: first, invoke: !ref save, inputs: { dashboard: south, document: !cel "Self.document('south', 'one')", principal: !cel "Self.person('ada')" } }
+  # The other replica holds it prepared.
+  - { name: opened, invoke: { kind: Dashboards.GetDashboard, catalog: !ref replicaCatalog }, inputs: { dashboard: south, principal: null } }
+  - name: notThisVersion
+    try:
+      - { name: refused, invoke: !ref remove, inputs: { dashboard: south, expectedVersion: 2, principal: null } }
+    catch: [{ name: refused, value: !cel "[error.code, error.data]" }]
+  - { name: removed, invoke: !ref remove, inputs: { dashboard: south, expectedVersion: 1, principal: null } }
+  - name: goneOnTheReplica
+    try:
+      - { name: gone, invoke: { kind: Dashboards.GetDashboard, catalog: !ref replicaCatalog }, inputs: { dashboard: south, principal: null } }
+    catch: [{ name: gone, value: !cel "error.code" }]
+  - name: goneAlready
+    try:
+      - { name: removedTwice, invoke: !ref remove, inputs: { dashboard: south, expectedVersion: 1, principal: null } }
+    catch: [{ name: removedTwice, value: !cel "error.code" }]
+  - name: overTheRemoved
+    try:
+      - { name: overRemoved, invoke: !ref save, inputs: { dashboard: south, document: !cel "Self.document('south', 'late')", expectedVersion: 1, principal: null } }
+    catch: [{ name: overRemoved, value: !cel "[error.code, error.data]" }]
+  - { name: again, invoke: !ref save, inputs: { dashboard: south, document: !cel "Self.document('south', 'one')", principal: !cel "Self.person('bob')" } }
+  - name: theFirstOne
+    try:
+      - { name: firstOne, invoke: !ref get, inputs: { dashboard: south, version: 1, principal: null } }
+    catch: [{ name: firstOne, value: !cel "error.code" }]
+  - name: anEarlierEditor
+    try:
+      - { name: earlierEditor, invoke: !ref save, inputs: { dashboard: south, document: !cel "Self.document('south', 'late')", expectedVersion: 1, principal: null } }
+    catch: [{ name: earlierEditor, value: !cel "[error.code, error.data]" }]
+  - { name: now, invoke: !ref get, inputs: { dashboard: south, principal: null } }
+  - { name: kept, invoke: !ref versions, inputs: { dashboard: south, principal: null } }
+  - name: counted
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        - !cel "steps.refused.result"
+        - !cel "steps.removed.result"
+        - !cel "[steps.gone.result, steps.removedTwice.result, steps.firstOne.result]"
+        - !cel "steps.overRemoved.result"
+        - !cel "steps.again.result"
+        - !cel "steps.earlierEditor.result"
+        - !cel "[steps.now.result.owner.?id.orValue(null), steps.kept.result.versions.map(v, v.version)]"
+      expected:
+        - [ERR_DASHBOARD_VERSION_CONFLICT, { dashboard: south, expected: 2, current: 1 }]
+        - { dashboard: south, version: 1 }
+        - [ERR_DASHBOARD_NOT_FOUND, ERR_DASHBOARD_NOT_FOUND, ERR_DASHBOARD_NOT_FOUND]
+        - [ERR_DASHBOARD_VERSION_CONFLICT, { dashboard: south, expected: 1, current: null }]
+        - { dashboard: south, version: 2, changed: true }
+        - [ERR_DASHBOARD_VERSION_CONFLICT, { dashboard: south, expected: 1, current: 2 }]
+        - [bob, [2]]
+---
+# Two connections at once, each saving a text of its own.
+kind: Run.Projection
+metadata: { name: racing }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [dashboard, expected]
+    properties: { dashboard: { type: string }, expected: { type: [integer, "null"] } }
+collection: !cel "['left', 'right']"
+concurrency: 2
+steps:
+  - name: attempt
+    try:
+      - name: which
+        if: !cel "item == 'left'"
+        then: [{ name: raced, invoke: !ref save, inputs: { dashboard: !cel "inputs.dashboard", document: !cel "Self.document(inputs.dashboard, inputs.expected == null ? item : item + 'Again')", expectedVersion: !cel "inputs.expected", principal: null } }]
+        else: [{ name: raced, invoke: !ref replicaSave, inputs: { dashboard: !cel "inputs.dashboard", document: !cel "Self.document(inputs.dashboard, inputs.expected == null ? item : item + 'Again')", expectedVersion: !cel "inputs.expected", principal: null } }]
+    catch: [{ name: raced, value: !cel "[error.code, error.data]" }]
+outputs: !cel "steps.raced.result"
+---
+kind: Telo.Sequence
+metadata: { name: races }
+steps:
+  - { name: creating, invoke: !ref racing, inputs: { dashboard: raced, expected: null } }
+  - { name: saving, invoke: !ref racing, inputs: { dashboard: raced, expected: 1 } }
+  - { name: kept, invoke: !ref versions, inputs: { dashboard: raced, principal: null } }
+  - name: oneWins
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        - !cel "steps.creating.result.exists_one(r, r == {'dashboard': 'raced', 'version': 1, 'changed': true})"
+        - !cel "steps.creating.result.exists_one(r, r == ['ERR_DASHBOARD_VERSION_CONFLICT', {'dashboard': 'raced', 'expected': null, 'current': 1}])"
+        - !cel "steps.saving.result.exists_one(r, r == {'dashboard': 'raced', 'version': 2, 'changed': true})"
+        - !cel "steps.saving.result.exists_one(r, r == ['ERR_DASHBOARD_VERSION_CONFLICT', {'dashboard': 'raced', 'expected': 1, 'current': 2}])"
+        - !cel "steps.kept.result.versions.map(v, v.version)"
+      expected: [true, true, true, true, [2, 1]]
+---
+# The second write of a save meets a row that should not be there, so the first is undone.
+kind: Telo.Sequence
+metadata: { name: halfWritten }
+steps:
+  - { name: before, invoke: !ref save, inputs: { dashboard: half, document: !cel "Self.document('half', 'one')", principal: null } }
+  - name: inTheWay
+    invoke: { kind: Sql.Command, connection: !ref connection }
+    inputs:
+      sql: >-
+        INSERT INTO dashboard_versions (dashboard_id, version, digest, document, saved_at)
+        SELECT id, 2, 'stray', 'stray', 0 FROM dashboards WHERE name = 'half'
+  - name: failing
+    try:
+      - { name: failed, invoke: !ref save, inputs: { dashboard: half, document: !cel "Self.document('half', 'two')", expectedVersion: 1, principal: null } }
+    catch: [{ name: failed, value: !cel "error.code" }]
+  - { name: after, invoke: !ref get, inputs: { dashboard: half, principal: null } }
+  - { name: outOfTheWay, invoke: { kind: Sql.Command, connection: !ref connection }, inputs: { sql: DELETE FROM dashboard_versions WHERE digest = 'stray' } }
+  - { name: retried, invoke: !ref save, inputs: { dashboard: half, document: !cel "Self.document('half', 'two')", expectedVersion: 1, principal: null } }
+  - name: undone
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.failed.result", !cel "[steps.after.result.version, steps.after.result.tags]", !cel "steps.retried.result.version"]
+      expected: [ERR_DASHBOARD_STORE_UNAVAILABLE, [1, [one]], 2]
+---
+# A save inside the caller's transaction is part of it.
+kind: Sql.Transaction
+metadata: { name: undoneByTheCaller }
+connection: !ref connection
+steps:
+  kind: Telo.Sequence
+  steps:
+    - { name: saved, invoke: !ref save, inputs: { dashboard: joined, document: !cel "Self.document('joined', 'one')", principal: null } }
+    - { name: seen, invoke: !ref get, inputs: { dashboard: joined, principal: null } }
+    - { name: undo, throw: { code: UNDONE, message: !interpolate "saw version ${{ steps.seen.result.version != null ? steps.seen.result.version : 0 }}" } }
+---
+kind: Telo.Sequence
+metadata: { name: transactions }
+steps:
+  - name: attempt
+    try: [{ name: undone, invoke: !ref undoneByTheCaller }]
+    catch: [{ name: undone, value: !cel "error.message" }]
+  - name: lookedFor
+    try: [{ name: looked, invoke: !ref get, inputs: { dashboard: joined, principal: null } }]
+    catch: [{ name: looked, value: !cel "error.code" }]
+  - name: rolledBack
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: [!cel "steps.undone.result", !cel "steps.looked.result"], expected: [saw version 1, ERR_DASHBOARD_NOT_FOUND] }
+---
+kind: Dashboards.Catalog
+metadata: { name: listedCatalog }
+store: !ref store
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "action != 'dashboards.view' || resource.tags.exists(tag, tag == 'listed')" }] }
+---
+# By name in code-point order whatever the database's language, page by page, without those the caller may not view.
+kind: Telo.Sequence
+metadata: { name: listing }
+steps:
+  - name: saving
+    invoke:
+      kind: Run.Iteration
+      collection: !cel "['alpha', 'a_b', 'Zeta', 'aB', 'a-b']"
+      steps: [{ name: one, invoke: !ref save, inputs: { dashboard: !cel "item", document: !cel "Self.document(item, 'listed')", principal: null } }]
+  - { name: first, invoke: { kind: Dashboards.ListDashboards, catalog: !ref listedCatalog }, inputs: { principal: null, limit: 2 } }
+  - { name: next, invoke: { kind: Dashboards.ListDashboards, catalog: !ref listedCatalog }, inputs: { principal: null, limit: 2, cursor: !cel "steps.first.result.next" } }
+  - { name: last, invoke: { kind: Dashboards.ListDashboards, catalog: !ref listedCatalog }, inputs: { principal: null, cursor: !cel "steps.next.result.next" } }
+  - name: listed
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        - !cel "[steps.first, steps.next, steps.last].map(page, page.result.dashboards.map(d, d.dashboard))"
+        - !cel "steps.last.result.next"
+        - !cel "steps.first.result.dashboards[0]"
+      expected:
+        - [[Zeta, a-b], [aB, a_b], [alpha]]
+        - null
+        - { dashboard: Zeta, title: Title listed, version: 1, declared: false, owner: null, tags: [listed] }
+---
+kind: Telo.Definition
+metadata: { name: KeptTitles, description: Saves one dashboard under each title and answers what the store reads back of each. }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/kept-titles.mjs#KeptTitles]
+schema: { type: object, additionalProperties: false, required: [store], properties: { store: { x-telo-ref: { kind: Dashboards.Store, use: dependency } } } }
+inputType: { type: object, additionalProperties: false, required: [titles], properties: { titles: { type: array, items: { type: object } } } }
+outputType: { type: object, additionalProperties: false, required: [kept], properties: { kept: { type: array, items: { type: array, items: { type: object } } } } }
+---
+# A title is kept whole, since its context and language say which translation is its own.
+kind: Telo.Sequence
+metadata: { name: titles }
+steps:
+  - name: saved
+    invoke: { kind: Self.KeptTitles, store: !ref store }
+    inputs:
+      titles: [&ledger { text: "Zamówienia \\{UE\\} 'i' inne", context: ledger, lang: pl, computed: false }, &plain { text: Orders, context: null, lang: und, computed: true }]
+  - { name: whole, invoke: { kind: Assert.Equals }, inputs: { actual: !cel "steps.saved.result.kept", expected: [[*ledger, *ledger], [*plain, *plain]] } }
+---
+kind: Dashboards.Catalog
+metadata: { name: missingCatalog }
+store: !ref missing
+---
+kind: Telo.Sequence
+metadata: { name: unavailable }
+steps:
+  - name: reading
+    try: [{ name: read, invoke: { kind: Dashboards.GetDashboard, catalog: !ref missingCatalog }, inputs: { dashboard: north, principal: null } }]
+    catch: [{ name: read, value: !cel "error.code" }]
+  - { name: refused, invoke: { kind: Assert.Equals }, inputs: { actual: !cel "steps.read.result", expected: ERR_DASHBOARD_STORE_UNAVAILABLE } }
+---
+kind: Telo.Sequence
+metadata: { name: suite }
+steps:
+  # A database file outlives the run before.
+  - { name: noVersions, invoke: { kind: Sql.Command, connection: !ref connection }, inputs: { sql: DELETE FROM dashboard_versions } }
+  - { name: noDashboards, invoke: { kind: Sql.Command, connection: !ref connection }, inputs: { sql: DELETE FROM dashboards } }
+  - { name: history, invoke: !ref history }
+  - { name: removal, invoke: !ref removal }
+  - { name: races, invoke: !ref races }
+  - { name: halfWritten, invoke: !ref halfWritten }
+  - { name: transactions, invoke: !ref transactions }
+  - { name: listing, invoke: !ref listing }
+  - { name: titles, invoke: !ref titles }
+  - { name: unavailable, invoke: !ref unavailable }

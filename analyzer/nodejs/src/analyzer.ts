@@ -47,6 +47,7 @@ import {
 } from "./alias-resolver.js";
 import { AnalysisRegistry } from "./analysis-registry.js";
 import { registerDefinitions, type DefinitionRegistration } from "./definition-registration.js";
+import { messageLead } from "./declaration-label.js";
 import { type KindScopes, kindScopeOf, printWrittenKind, printedKindOf, quoteKind, withKindScopes, printedModuleName, canonicalKindName } from "./kind-spelling.js";
 import { BUILTIN_VOCABULARY_KIND } from "./builtin-vocabulary.js";
 import {
@@ -135,7 +136,10 @@ import { dependencyNestedStampDiagnostics, nestedStampDiagnostic, writtenNestedS
 import { isKindDocumentOrImport } from "./system-kinds.js";
 import { resolveRefSentinels } from "./resolve-ref-sentinels.js";
 import { refConstraintIssues as refConstraintIssuesOf, type RefConstraintIssue } from "./resolve-schema-ref-kinds.js";
-import { runZoneAnalysis, type ZoneExportCache } from "./resolve-zone-requirements.js";
+import { requirementSeeds, runZoneAnalysis, type ZoneExportCache } from "./resolve-zone-requirements.js";
+import { ShownDeclaration, shownDeclaration } from "./shown-declaration.js";
+import { DeclarationReadings, placedSites, readOnce, sitesByPlace, type PlacedSites } from "./declaration-readings.js";
+import { DerivationsByLoad, once, type LoadDerivations } from "./load-derivations.js";
 import { validateDurableRegions, validateTimeVaryingReads } from "./validate-durable-regions.js";
 import { CLOCK_ROOT, clockInScope } from "./clock-root.js";
 import { dependencySitesOf, retryFieldsOf } from "./retry-budget.js";
@@ -198,6 +202,7 @@ import {
 import {
   compileRuleCondition,
   conditionCallRefusals,
+  groupByCallRefusals,
   conditionModuleCalls,
   messageCallRefusals,
   readRuleMessage,
@@ -289,7 +294,7 @@ import {
 } from "./schema-compat.js";
 import {
   SCHEMA_NESTING_EXCEEDED,
-  schemaNestingExceededMessage,
+  schemaNestingExceededSentence,
   judgeWithoutShapes,
   validateAgainstSchema,
   type SchemaValidationOutcome,
@@ -308,11 +313,14 @@ import {
   mapJudgement,
   NO_CONDITIONS,
   unfinishedOf,
+  answeredAtOnce,
   withConditions,
+  type Answers,
   type ConditionJudge,
   type Judgement,
 } from "./schema-comparison.js";
-import { answeringInOrder, judgePlan, prepared, resolveJudgement } from "./schema-judge.js";
+import { answerRead, answeringInOrder, judgePlan, prepared, resolveJudgement } from "./schema-judge.js";
+import { liftedReaderExtent } from "./reader-extent.js";
 import { fillReadingAt, placeSegments } from "./fill-reading.js";
 import {
   boundaryPlanJudge,
@@ -630,18 +638,22 @@ import { misplacedTextKeys, textKeysProblems } from "./text-keys.js";
 import { celTypeValueKind, schemaValueKind } from "./text-judgement.js";
 import { validationSchemaOf } from "./validation-schema.js";
 import { moduleLangOf } from "./module-lang.js";
-import { isJudgedDeclaration, judgedRelationFinding, relationFindingIdentity, withJudgedWithheld, withJudgementReading } from "./judged-declaration.js";
+import { JudgementRuleCost } from "./judgement-rules.js";
+import { placeEvaluatedValues } from "./evaluated-values.js";
+import { isJudgedDeclaration, judgedRelationFinding, onlyRulesJudged, relationFindingIdentity, withJudgedWithheld, withJudgementReading } from "./judged-declaration.js";
 import {
   judgedCopy,
   judgementFindings,
   judgementPopulation,
   type DeclarationFinding,
+  type DeclarationJudgement,
   type DeclarationPlacement,
   type JudgedLoad,
 } from "./declaration-judgement.js";
 import type { PreparedStandIn } from "./prepared-document.js";
 import { withJudgementValidators } from "./validator-cache.js";
 import { isForwardedDeclaration, isForwardedExport, isReExportedCopy } from "./forwarded-declaration.js";
+import { frozenSchemaCopy } from "./frozen-kind-schema.js";
 import { validateThrowsCoverage } from "./validate-throws-coverage.js";
 import { readStepSlot } from "./step-slot.js";
 import { writesNonTextKind } from "./document-kind-refusal.js";
@@ -774,7 +786,7 @@ import { emittedInlineName, parseKeys, pathText, TEMPLATE_BODY_FIELDS } from "./
 import type { BodyAs } from "./placed-through-body.js";
 import { readTemplateConsumers, type TemplateConsumers } from "./template-consumers.js";
 import { consumerExpansionPass, type HeldEntryImport, type HeldRefusal, type LibraryExpansion, type NestedConsumer } from "./consumer-expansion-findings.js";
-import { consumerBody, reportLabel } from "./template-consumer-expansion.js";
+import { consumerBody, reportLead } from "./template-consumer-expansion.js";
 import { selfForwardMarker } from "./template-consumer-expansion.js";
 import {
   ABSENT,
@@ -1804,16 +1816,16 @@ function loopBindingsAtPath(
   return undefined;
 }
 
-import { TextLanguageScope, validateTexts } from "./validate-texts.js";
+import { applicationTexts, TextLanguageScope, validateTexts } from "./validate-texts.js";
 import { textFindings } from "./text-findings.js";
 import type { TextFragment } from "./text-slot.js";
 
-/** One schema per text fragment, so the registry's per-schema validator memo
- *  compiles each once. */
+/** One schema per text fragment, frozen, so its validator is compiled once and
+ *  kept through every declaration judgement (`validator-cache.ts`). */
 const TEXT_FRAGMENT_SCHEMAS: Readonly<Record<TextFragment, Record<string, any>>> = {
-  Message: { $ref: manifestFragmentRef("Message") },
-  Text: { $ref: manifestFragmentRef("Text") },
-  TextCatalog: { $ref: manifestFragmentRef("TextCatalog") },
+  Message: frozenSchemaCopy({ $ref: manifestFragmentRef("Message") }),
+  Text: frozenSchemaCopy({ $ref: manifestFragmentRef("Text") }),
+  TextCatalog: frozenSchemaCopy({ $ref: manifestFragmentRef("TextCatalog") }),
 };
 
 const SELF_PREFIX = "Self.";
@@ -2273,6 +2285,7 @@ function forwardEntry(
     ...(call ? { call } : {}),
     called,
     dependencyWrote: (path) => view.body?.writer.at(path).dependency === true,
+    standsIn: (definition) => view.body?.writer.isOf(definition) === true,
   };
 }
 
@@ -2574,7 +2587,7 @@ function relationFindingAt(
     severity: warning ? DiagnosticSeverity.Warning : DiagnosticSeverity.Error,
     code,
     source: SOURCE,
-    message: `${printedKindOf(identity)}/${name}: ${message}`,
+    message: `${messageLead(identity, name)}${message}`,
     data: {
       resource: { kind: identity.kind, name },
       filePath: identity.metadata.source as string | undefined,
@@ -2597,7 +2610,7 @@ function nestingFindingAt(
     severity: DiagnosticSeverity.Error,
     code: SCHEMA_NESTING_EXCEEDED,
     source: SOURCE,
-    message: schemaNestingExceededMessage(`${printedKindOf(identity)}/${name}`, place, unfinished),
+    message: `${messageLead(identity, name)}${schemaNestingExceededSentence(place, unfinished)}`,
     data: { resource: { kind: identity.kind, name }, filePath: identity.metadata.source as string | undefined, path },
   };
   return { diagnostic: path ? withQuotedPath(diagnostic, path) : diagnostic, judgedAt: path };
@@ -2756,10 +2769,18 @@ function feederPlaces(site: ReachSite | undefined, anchor: readonly (string | nu
   return out;
 }
 
+/** The reference sites of `holder`, enumerated once per pass, by place. */
+function holderSites(
+  holder: ResourceManifest,
+  scope: Pick<RelationReaderScope, "defs" | "aliases" | "aliasesByModule" | "readings">,
+): PlacedSites<ReachSite> {
+  return sitesByPlace(scope.readings, holder, () => scope.defs.referenceSites(holder, scope.aliases, scope.aliasesByModule));
+}
+
 /** The reference site at `anchor` of the declaration a region holds. */
 function regionSiteAt(region: RelationRegion, anchor: readonly (string | number)[], scope: RelationReaderScope): ReachSite | undefined {
   const path = pathText(anchor);
-  return scope.defs.referenceSites(region.holder as ResourceManifest, scope.aliases, scope.aliasesByModule).find((each) => each.path === path);
+  return holderSites(region.holder as ResourceManifest, scope).at(path);
 }
 
 /** {@link anchorHolder}, with what each sibling feeding the slot at `anchor`
@@ -2772,7 +2793,7 @@ function holderWithFeeders(
 ): ResourceManifest {
   const holder = anchorHolder(identity, anchor, value);
   const path = pathText(anchor);
-  const site = door.defs.referenceSites(holder, door.aliases, door.aliasesByModule).find((each) => each.path === path);
+  const site = holderSites(holder, door).at(path);
   const feeders = feederPlaces(site, anchor)
     .map((keys) => ({ place: { at: keys, identities: new Map() }, content: door.place(keys) }))
     .filter((region) => region.content !== undefined);
@@ -2917,28 +2938,21 @@ interface DirectRelationEnvironment {
   namesIn(module: string | undefined): readonly string[];
   /** The scope each declaration judged is read in, one for its every group. */
   readonly readerScopes: WeakMap<ResourceManifest, RelationReaderScope>;
+  /** What the groups read of a declaration once: nothing rewrites one while
+   *  they are judged. */
+  readonly readings: DeclarationReadings;
 }
 
 /** What each object on the way to `anchor` of `manifest` holds beside it,
- *  shallow. `shown` keeps each object's members as shown, read once for every
- *  anchor beneath it. */
-function enclosingOf(
-  manifest: unknown,
-  anchor: readonly (string | number)[],
-  shown: Map<object, Record<string, unknown>> = new Map(),
-): EnclosingMembers[] {
+ *  shallow. */
+function enclosingOf(manifest: unknown, anchor: readonly (string | number)[]): EnclosingMembers[] {
   const out: EnclosingMembers[] = [];
   let node = manifest;
   for (let depth = 0; depth < anchor.length; depth++) {
     if (node === null || typeof node !== "object") break;
     if (!Array.isArray(node)) {
-      let all = shown.get(node);
-      if (!all) {
-        all = Object.fromEntries(Object.entries(node).map(([key, field]) => [key, shallowMember(field)]));
-        shown.set(node, all);
-      }
       const members: Record<string, unknown> = {};
-      for (const [key, member] of Object.entries(all)) if (key !== String(anchor[depth])) members[key] = member;
+      for (const [key, member] of Object.entries(node)) if (key !== String(anchor[depth])) members[key] = shallowMember(member);
       out.push({ at: anchor.slice(0, depth), members });
     }
     node = (node as Record<string | number, unknown>)[anchor[depth] as string];
@@ -2954,8 +2968,10 @@ function directReaderScope(
   libraries: LibraryDeclarations | undefined,
   moduleCallNames: ReadonlyMap<string, ReadonlySet<string>>,
   namesIn: (module: string | undefined) => readonly string[],
+  readings?: DeclarationReadings,
 ): RelationReaderScope {
   return {
+    ...(readings ? { readings } : {}),
     namesIn,
     defs: declaredScope.defs,
     aliases: declaredScope.aliases,
@@ -2980,79 +2996,100 @@ function directRelationFindings(group: RelationalGroup, m: ResourceManifest, env
   const region = relationRegionOf(m, []);
   let readerScope = env.readerScopes.get(m);
   if (!readerScope) {
-    readerScope = directReaderScope(m, env.declaredScope, libraries, env.moduleCallNames, (module) => env.namesIn(module));
+    readerScope = directReaderScope(m, env.declaredScope, libraries, env.moduleCallNames, (module) => env.namesIn(module), env.readings);
     env.readerScopes.set(m, readerScope);
   }
-  const shown = new Map<object, Record<string, unknown>>();
+  let shown: ShownDeclaration | undefined;
+  const instances = reader.instances(region, readerScope);
   const out: RelationFinding[] = [];
-  for (const instance of reader.instances(region, readerScope)) {
-    const reads = reader.reads(instance, region, readerScope);
-    const declared = reads.places.map((keys) => pathText(keys));
-    const refuse = (what: string): never => {
-      throw new Error(`internal: the ${group} rule of ${m.kind}/${m.metadata?.name} asked for ${what}, which it does not read.`);
-    };
-    const door: RelationDoor = {
-      defs,
-      aliases,
-      aliasesByModule,
-      rootModules,
-      libraries,
-      requests,
-      declared: readerScope.declared,
-      moduleNames: (identity) =>
-        moduleCallNamesOf(env.moduleCallNames, identity.metadata === m.metadata ? m : identityManifest(identity)),
-      moduleCallNames: env.moduleCallNames,
-      moduleLoaded: (module) => env.moduleLoaded(module),
-      resolveTarget: (reference, keys) => {
-        if (!reads.scopes) refuse(`what the reference at '${pathText(keys)}' names`);
-        return callSiteContext(m as Record<string, any>, requests, defs, aliases, { aliasesByModule, rootModules, libraries }, NO_CONDITIONS).resolveTarget(
-          reference,
-          pathText(keys),
-        );
-      },
-      resolveFrom: (holder, reference, path) => {
-        if (!reads.scopes) refuse(`what the reference at '${path}' names`);
-        return callSiteContext(holder, requests, defs, aliases, { aliasesByModule, rootModules, libraries }, NO_CONDITIONS).resolveTarget(reference, path);
-      },
-      place: (keys) => {
-        if (!declared.includes(pathText(keys))) refuse(`'${pathText(keys)}'`);
-        return valueAtKeys(m, keys);
-      },
-      subject: () => m,
-      get callables() {
-        return env.functions;
-      },
-      functions: (caller) => env.functions.dispatchFor(caller),
-      facts: (keys) => {
-        const within = isAtOrAbove(instance.anchor, keys) || reads.places.some((place) => isAtOrAbove(place, keys));
-        if (!reads.facts || !within) refuse(`what the expression at '${pathText(keys)}' was typed as`);
-        return relationFactsIn(env.celFacts, m, pathText(keys));
-      },
-      enclosing: () => {
-        if (!reads.enclosing) refuse("what encloses its anchor");
-        return enclosingOf(m, instance.anchor, shown);
-      },
-      get narrowing() {
-        if (!reads.narrowed) refuse("what the configuration decides of the module's inputs");
-        return env.narrowing;
-      },
-      importInputsSchema: (importDoc) => importInputsJoinSchema(importDoc, env.moduleDocuments, aliasesByModule),
-      applicationInputsSchema: (resource, authorSchema) =>
-        applicationInputsSlotSchema(resource, authorSchema, env.applicationSources, (kind) => needTypeOf(defs.resolve(kind))),
-      declaringFile: (resource) => declaringFileOf(resource, (name) => requests.names.inModule(name, (resource.metadata as { module?: string }).module)),
-      childApplication: (file, source) => childApplicationOf(env.applicationSources, file, source),
-      steps: () => {
-        if (!reads.steps) refuse("the step results");
-        const effective = defs.effectiveSchemaOf(namedDeclarationDefinition(identityOf(m), readerScope)) as Record<string, any> | undefined;
-        return effective
-          ? buildStepContextSchema(m as Record<string, any>, effective, requests, defs, aliases, { aliasesByModule, rootModules, libraries }, new Set(reads.steps))
-          : undefined;
-      },
-    };
-    const judged = readingFor(m, pathText(instance.anchor), () => {
-      const judgement = reader.judge(instance, { identity: region.identity, anchor: instance.anchor, value: valueAtKeys(m, instance.anchor), door });
-      return resolveJudgement(judgement, (plan) => judgePlan(plan, defs), defs);
-    });
+  // One door for every instance, reading as the one judged now: an instance is
+  // judged to its end before the next is read.
+  let anchor: RelationInstance["anchor"] = [];
+  let reads: RelationReads = { places: [] };
+  let declared: string[] = [];
+  const refuse = (what: string): never => {
+    throw new Error(`internal: the ${group} rule of ${m.kind}/${m.metadata?.name} asked for ${what}, which it does not read.`);
+  };
+  const door: RelationDoor = {
+    readings: env.readings,
+    defs,
+    aliases,
+    aliasesByModule,
+    rootModules,
+    libraries,
+    requests,
+    declared: readerScope.declared,
+    moduleNames: (identity) =>
+      moduleCallNamesOf(env.moduleCallNames, identity.metadata === m.metadata ? m : identityManifest(identity)),
+    moduleCallNames: env.moduleCallNames,
+    moduleLoaded: (module) => env.moduleLoaded(module),
+    resolveTarget: (reference, keys) => {
+      if (!reads.scopes) refuse(`what the reference at '${pathText(keys)}' names`);
+      return callSiteContext(m as Record<string, any>, requests, defs, aliases, { aliasesByModule, rootModules, libraries }, NO_CONDITIONS).resolveTarget(
+        reference,
+        pathText(keys),
+      );
+    },
+    resolveFrom: (holder, reference, path) => {
+      if (!reads.scopes) refuse(`what the reference at '${path}' names`);
+      return callSiteContext(holder, requests, defs, aliases, { aliasesByModule, rootModules, libraries }, NO_CONDITIONS).resolveTarget(reference, path);
+    },
+    place: (keys) => {
+      if (!declared.includes(pathText(keys))) refuse(`'${pathText(keys)}'`);
+      return valueAtKeys(m, keys);
+    },
+    subject: () => m,
+    get callables() {
+      return env.functions;
+    },
+    functions: (caller) => env.functions.dispatchFor(caller),
+    facts: (keys) => {
+      const within = isAtOrAbove(anchor, keys) || reads.places.some((place) => isAtOrAbove(place, keys));
+      if (!reads.facts || !within) refuse(`what the expression at '${pathText(keys)}' was typed as`);
+      return relationFactsIn(env.celFacts, m, pathText(keys));
+    },
+    enclosing: () => {
+      if (!reads.enclosing) refuse("what encloses its anchor");
+      return enclosingOf(m, anchor);
+    },
+    shown: () => {
+      if (!reads.enclosing) refuse("what encloses its anchor");
+      return (shown ??= shownDeclaration(
+        m as Record<string, any>,
+        instances.flatMap((each) => [each.anchor, ...reader.reads(each, region, readerScope).places]),
+      ));
+    },
+    get narrowing() {
+      if (!reads.narrowed) refuse("what the configuration decides of the module's inputs");
+      return env.narrowing;
+    },
+    importInputsSchema: (importDoc) => importInputsJoinSchema(importDoc, env.moduleDocuments, aliasesByModule),
+    applicationInputsSchema: (resource, authorSchema) =>
+      applicationInputsSlotSchema(resource, authorSchema, env.applicationSources, (kind) => needTypeOf(defs.resolve(kind))),
+    declaringFile: (resource) => declaringFileOf(resource, (name) => requests.names.inModule(name, (resource.metadata as { module?: string }).module)),
+    childApplication: (file, source) => childApplicationOf(env.applicationSources, file, source),
+    steps: () => {
+      if (!reads.steps) refuse("the step results");
+      const effective = defs.effectiveSchemaOf(namedDeclarationDefinition(identityOf(m), readerScope)) as Record<string, any> | undefined;
+      return effective
+        ? buildStepContextSchema(m as Record<string, any>, effective, requests, defs, aliases, { aliasesByModule, rootModules, libraries }, new Set(reads.steps))
+        : undefined;
+    },
+  };
+  const answers: Answers = {
+    compare: (plan) => liftedReaderExtent(() => judgePlan(plan, defs)),
+    read: (read) => liftedReaderExtent(() => answerRead(read, defs)),
+  };
+  for (const instance of instances) {
+    anchor = instance.anchor;
+    reads = reader.reads(instance, region, readerScope);
+    declared = reads.places.map((keys) => pathText(keys));
+    const judged = readingFor(m, pathText(instance.anchor), () =>
+      answeredAtOnce(answers, () => {
+        const judgement = reader.judge(instance, { identity: region.identity, anchor: instance.anchor, value: valueAtKeys(m, instance.anchor), door });
+        return resolveJudgement(judgement, (plan) => judgePlan(plan, defs), defs);
+      }),
+    );
     out.push(...judged);
   }
   return out;
@@ -3161,7 +3198,7 @@ function knownValuesTarget(
 function retryReads(referent: Referent, scope: Pick<RelationReaderScope, "defs" | "aliases" | "aliasesByModule">): ReferentPlace[] {
   const fields = retryFieldsOf(referent.schema).map((field) => ({ kind: "value" as const, keys: [field] }));
   if (fields.length === 0) return [];
-  const sites = scope.defs.referenceSites(referent.value as ResourceManifest, scope.aliases, scope.aliasesByModule);
+  const { sites } = holderSites(referent.value as ResourceManifest, scope);
   return [
     ...fields,
     ...dependencySitesOf(sites).map(({ keys }) => ({ kind: "reference" as const, keys, transitive: false, reads: () => fields })),
@@ -3352,7 +3389,20 @@ function referencesJudged(identity: DeclarationIdentity): boolean {
  *  definition, every reference site (a schema-from anchor's slots included),
  *  the scope entries written as references, and its `x-telo-schema-from`
  *  sites. */
-function referenceWalkOf(holder: ResourceManifest, scope: Pick<RelationReaderScope, "defs" | "aliases" | "aliasesByModule">) {
+function referenceWalkOf(holder: ResourceManifest, scope: ReferenceWalkScope) {
+  return readOnce(scope.readings, holder, "referenceWalk", () => {
+    const walk = readReferenceWalk(holder, scope);
+    return {
+      ...walk,
+      siteAt: placedSites(walk.sites, (site) => site.concretePath).at,
+      schemaFromAt: placedSites(walk.schemaFrom, (site) => site.concretePath).at,
+    };
+  });
+}
+
+type ReferenceWalkScope = Pick<RelationReaderScope, "defs" | "aliases" | "aliasesByModule" | "readings">;
+
+function readReferenceWalk(holder: ResourceManifest, scope: ReferenceWalkScope) {
   const out = {
     definition: undefined as ResourceDefinition | undefined,
     sites: [] as (Parameters<NonNullable<ManifestVisitor["onRef"]>>[0] & { keys: (string | number)[] })[],
@@ -3447,7 +3497,7 @@ function schemaFromDoorContext(door: RelationDoor, r: ResourceManifest): Derived
  *  abstract — and, for a value a pattern-level alternative may take, each
  *  union member's value at its own position above it. */
 function referenceSiteReads(anchor: readonly (string | number)[], region: RelationRegion, scope: RelationReaderScope): RelationReads {
-  const site = referenceWalkOf(region.holder as ResourceManifest, scope).sites.find((each) => pathText(each.keys) === pathText(anchor));
+  const site = referenceWalkOf(region.holder as ResourceManifest, scope).siteAt(pathText(anchor));
   if (!site) return { places: [], scopes: true };
   const value = site.value;
   const reference = isRefSentinel(value) || (!!value && typeof value === "object" && isResolvedReference(value as Record<string, unknown>));
@@ -3482,6 +3532,13 @@ function referenceSiteReads(anchor: readonly (string | number)[], region: Relati
     targets: [{ at: anchor, hop: "resolved", reads: READS_KIND, transitive: false }],
     ...(callableSlot ? { calls: [written.includes(".") ? written : `Self.${written}`] } : {}),
   };
+}
+
+/** The references to named shapes `holder` writes, by place. */
+function shapeSitesOf(holder: ResourceManifest, scope: ReferenceWalkScope & Pick<RelationReaderScope, "rootModules">) {
+  return readOnce(scope.readings, holder, "shapeReferences", () =>
+    placedSites(namedShapeReferenceSites(holder, scope.rootModules, scope), (site) => pathText(site.keys)),
+  );
 }
 
 /** What a key reads of a lifted template definition beside its region: the
@@ -3863,7 +3920,7 @@ function bodyFinding(
     severity: DiagnosticSeverity.Error,
     code,
     source: SOURCE,
-    message: `${printedKindOf(identity)}/${String(identity.metadata.name)}: ${message}`,
+    message: `${messageLead(identity, String(identity.metadata.name))}${message}`,
     data: {
       resource: { kind: identity.kind, name: identity.metadata.name as string },
       filePath: identity.metadata.source as string | undefined,
@@ -3933,6 +3990,10 @@ function bodyReferenceAnchors(subject: BodySubject, scope: RelationReaderScope) 
       out.push({ keys: site.keys });
       continue;
     }
+    if (isResolvedReference(site.data as Record<string, unknown>)) {
+      out.push({ keys: site.keys });
+      continue;
+    }
     if (!isTaggedSentinel(site.data)) continue;
     const target = refSentinelTarget(site.data);
     if (!target || (target.alias && target.alias !== "Self")) continue;
@@ -3976,11 +4037,28 @@ function bodyReferenceChecks(
           ],
     );
   }
-  if (!isRefSentinel(value)) return [];
-  const target = refSentinelTarget(value);
-  if (!target || (target.alias && target.alias !== "Self")) return [];
+  const kinds = [...new Set(site.refs.flatMap((ref) => ref.slot.kinds))];
+  const slots = referenceSiteScopeOf(door).callableSlots;
+  const definingScope = moduleAliasScope(identity.metadata, door.aliases, door.aliasesByModule);
+  const mismatch = (errors: readonly string[]) =>
+    errors.length === 0 ? [] : [bodyFinding(identity, door.rootModules, "REFERENCE_KIND_MISMATCH", bodyReferenceKindMessage(site.path, subject.label, errors), path)];
   const list = door.place(["resources"]);
   const siblings = bodySiblingsOf(list, subject.module);
+  // What stood here inline is an entry of its own, whose kind is judged there first.
+  if (!isRefSentinel(value)) {
+    const { name } = value as { name?: unknown };
+    const drawn = typeof name === "string" && siblings.extracted.has(name) ? (list as ResourceManifest[])[siblings.index.get(name)!] : undefined;
+    if (!drawn || bodyKindFindings(drawn, path, identity, door).length > 0) return [];
+    const mapped = mappingPlaceOf(drawn);
+    return mapJudgement(
+      referentKindErrors(drawn, drawn.kind, kinds, door.defs as DefinitionRegistry, definingScope, slots, definingScope),
+      mapped === undefined
+        ? mismatch
+        : (errors) => errors.map((error) => bodyFinding(identity, door.rootModules, "REFERENCE_KIND_MISMATCH", `the declaration at '${mapped}' → ${error}`, path)),
+    );
+  }
+  const target = refSentinelTarget(value);
+  if (!target || (target.alias && target.alias !== "Self")) return [];
   const unknown = bodyUnknownReference(
     door,
     identity,
@@ -3999,7 +4077,7 @@ function bodyReferenceChecks(
       ? [
           {
             referent: (list as ResourceManifest[])[siblingIndex]!,
-            scope: moduleAliasScope(identity.metadata, door.aliases, door.aliasesByModule),
+            scope: definingScope,
           },
         ]
       : target.indexes.length > 0 || siblings.names.includes(target.name) || siblings.dynamic
@@ -4008,18 +4086,9 @@ function bodyReferenceChecks(
             referent,
             scope: moduleAliasScope(referent.metadata, door.aliases, door.aliasesByModule),
           }));
-  const kinds = [...new Set(site.refs.flatMap((ref) => ref.slot.kinds))];
-  const slots = referenceSiteScopeOf(door).callableSlots;
   return mapJudgement(
-    joinJudgements(referents.map(({ referent, scope }) => referentKindErrors(referent, value.source, kinds, door.defs as DefinitionRegistry, scope, slots, moduleAliasScope(identity.metadata, door.aliases, door.aliasesByModule)))),
-    (verdicts) => [
-      ...unknown,
-      ...verdicts
-        .filter((errors) => errors.length > 0)
-        .map((errors) =>
-          bodyFinding(identity, door.rootModules, "REFERENCE_KIND_MISMATCH", bodyReferenceKindMessage(site.path, subject.label, errors), path),
-        ),
-    ],
+    joinJudgements(referents.map(({ referent, scope }) => referentKindErrors(referent, value.source, kinds, door.defs as DefinitionRegistry, scope, slots, definingScope))),
+    (verdicts) => [...unknown, ...verdicts.flatMap(mismatch)],
   );
 }
 
@@ -4029,7 +4098,7 @@ function bodyReferenceChecks(
 function bodyReferenceReads(instance: RelationInstance, region: RelationRegion, scope: RelationReaderScope): RelationReads {
   const subject = bodySubjectAt(region.identity, region.holder, instance.anchor)!;
   const value = region.valueAt(instance.anchor);
-  if (!isRefSentinel(value)) return bodySubjectReads({ places: [] }, subject, scope, false);
+  if (typeof value === "string") return bodySubjectReads({ places: [] }, subject, scope, false);
   const inner = instance.anchor.slice(subject.prefix.length);
   return bodySubjectReads(
     {
@@ -4173,7 +4242,7 @@ function bodyReferrerRuleReads(instance: RelationInstance, region: RelationRegio
 
 /** The conditions a kind document's rules write, each where it is written and
  *  with the code its refusal is reported under. */
-/** Each rule's condition and `!interpolate` message, with the CEL sources each evaluates. */
+/** Each rule's condition, `groupBy` and `!interpolate` message, with the CEL sources each evaluates. */
 function ruleConditionsOf(document: unknown): { anchor: (string | number)[]; sources: string[]; code: string }[] {
   const schema = (document as { schema?: unknown } | null)?.schema;
   const out: { anchor: (string | number)[]; sources: string[]; code: string }[] = [];
@@ -4184,7 +4253,7 @@ function ruleConditionsOf(document: unknown): { anchor: (string | number)[]; sou
     if (!Array.isArray(raw)) continue;
     raw.forEach((entry, index) => {
       if (!entry || typeof entry !== "object") return;
-      for (const field of ["condition", "message"] as const) {
+      for (const field of ["condition", "groupBy", "message"] as const) {
         const sources = ruleExpressionSources(field, (entry as Record<string, unknown>)[field]);
         if (sources.length > 0) out.push({ anchor: ["schema", annotation, index, field], sources, code });
       }
@@ -4193,11 +4262,11 @@ function ruleConditionsOf(document: unknown): { anchor: (string | number)[]; sou
   return out;
 }
 
-/** The CEL a rule's `condition` or `message` evaluates: the condition, or the message's holes. */
+/** The CEL a rule's field evaluates: the expression itself, or the message's holes. */
 function ruleExpressionSources(field: string | number | undefined, value: unknown): string[] {
   if (field === "message") return ruleMessageHoles(readRuleMessage(value)).map((hole) => hole.expr);
-  const condition = celSourceOf(value);
-  return condition ? [condition] : [];
+  const source = celSourceOf(value);
+  return source ? [source] : [];
 }
 
 const RULE_DOCUMENTS: ReadonlySet<string> = new Set(["Telo.Definition", "Telo.Abstract"]);
@@ -4285,10 +4354,12 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
       const subject = door.subject();
       const path = pathText(instance.anchor);
       const walk = referenceWalkOf(subject, door);
-      const site = walk.sites.find((each) => each.concretePath === path);
+      const site = walk.siteAt(path);
       if (!site) return [];
       reportConditionedPass("references");
-      const computed = computedReferencePaths(subject, walk.definition, door.defs, door.aliases, door.aliasesByModule).has(path);
+      const computed = readOnce(door.readings, subject, "computedReferences", () =>
+        computedReferencePaths(subject, walk.definition, door.defs, door.aliases, door.aliasesByModule),
+      ).has(path);
       return mapJudgement(referenceSiteDiagnostics(subject, site, computed, referenceSiteScopeOf(door)), (found) =>
         found.map((diagnostic) => ({ diagnostic: stampedIn("references", diagnostic), judgedAt: path })),
       );
@@ -4361,22 +4432,18 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
   namedShapeReferences: {
     instances: (region, scope) =>
       uniqueAnchors(
-        namedShapeReferenceSites(region.holder as ResourceManifest, scope.rootModules, scope).map((site) => site.keys),
+        shapeSitesOf(region.holder as ResourceManifest, scope).sites.map((site) => site.keys),
         region,
       ),
     reads: (instance, region, scope) => {
-      const site = namedShapeReferenceSites(region.holder as ResourceManifest, scope.rootModules, scope).find(
-        (each) => pathText(each.keys) === pathText(instance.anchor),
-      );
+      const site = shapeSitesOf(region.holder as ResourceManifest, scope).at(pathText(instance.anchor));
       // A written canonical id is answered by the graph's names alone.
       if (site?.form === "writtenId") return { places: [] };
       return { places: [], scopes: true, ...(site ? { shapes: [site.name] } : {}) };
     },
     judge: (instance, { value, door }) => {
       const subject = door.subject();
-      const site = namedShapeReferenceSites(subject, door.rootModules, door).find(
-        (each) => pathText(each.keys) === pathText(instance.anchor),
-      );
+      const site = shapeSitesOf(subject, door).at(pathText(instance.anchor));
       if (!site) return [];
       const found = namedShapeReferenceFinding(subject, site, value, {
         defs: door.defs,
@@ -4439,9 +4506,7 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
         ? uniqueAnchors(referenceWalkOf(region.holder as ResourceManifest, scope).schemaFrom.map((site) => site.keys), region)
         : [],
     reads: (instance, region, scope) => {
-      const site = referenceWalkOf(region.holder as ResourceManifest, scope).schemaFrom.find(
-        (each) => pathText(each.keys) === pathText(instance.anchor),
-      );
+      const site = referenceWalkOf(region.holder as ResourceManifest, scope).schemaFromAt(pathText(instance.anchor));
       const expression = site?.entry.schemaFrom ?? "";
       const absolute = expression.startsWith("/");
       const body = absolute ? expression.slice(1) : expression;
@@ -4462,7 +4527,7 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
     judge: (instance, { door }) => {
       const subject = door.subject();
       const path = pathText(instance.anchor);
-      const site = referenceWalkOf(subject, door).schemaFrom.find((each) => each.concretePath === path);
+      const site = referenceWalkOf(subject, door).schemaFromAt(path);
       if (!site) return [];
       reportConditionedPass("references");
       return mapJudgement(schemaFromSiteDiagnostics(subject, site, door.defs, schemaFromDoorContext(door, subject)), (found) =>
@@ -4543,7 +4608,7 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
   referenceOutputs: {
     instances: (region, scope) => {
       if (!namedDeclarationDefinition(region.identity, scope)) return [];
-      const sites = scope.defs.referenceSites(region.holder as ResourceManifest, scope.aliases, scope.aliasesByModule);
+      const { sites } = holderSites(region.holder as ResourceManifest, scope);
       const out: RelationInstance[] = [];
       const seen = new Set<string>();
       for (const site of sites) {
@@ -4575,7 +4640,7 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
     judge: (instance, { identity, value, door }) => {
       const holder = anchorHolder(identity, instance.anchor, value);
       const path = pathText(instance.anchor);
-      const site = door.defs.referenceSites(holder, door.aliases, door.aliasesByModule).find((each) => each.path === path);
+      const site = holderSites(holder, door).at(path);
       if (!site) return [];
       const resolve = (reference: Record<string, any>, at?: string) =>
         door.resolveTarget(reference, at === undefined ? instance.anchor : parseKeys(at));
@@ -4602,7 +4667,7 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
   slotHolderMembers: {
     instances: (region, scope) => {
       if (!namedDeclarationDefinition(region.identity, scope)) return [];
-      const sites = scope.defs.referenceSites(region.holder as ResourceManifest, scope.aliases, scope.aliasesByModule);
+      const { sites } = holderSites(region.holder as ResourceManifest, scope);
       return uniqueAnchors(
         sites.filter((site) => slotHolderInputs(site) !== undefined).map((site) => site.keys),
         region,
@@ -4619,7 +4684,7 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
     judge: (instance, { identity, value, door }) => {
       const holder = holderWithFeeders(identity, instance.anchor, value, door);
       const path = pathText(instance.anchor);
-      const site = door.defs.referenceSites(holder, door.aliases, door.aliasesByModule).find((each) => each.path === path);
+      const site = holderSites(holder, door).at(path);
       if (!site) return [];
       const resolve = (reference: Record<string, any>, at?: string) =>
         door.resolveTarget(reference, at === undefined ? instance.anchor : parseKeys(at));
@@ -4758,7 +4823,7 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
       const owner = door.subject();
       const referenceEdges = (m: ResourceManifest) => {
         const edges: { path: string; to: ResourceManifest }[] = [];
-        for (const site of door.defs.referenceSites(m, door.aliases, door.aliasesByModule)) {
+        for (const site of holderSites(m, door).sites) {
           const items: [unknown, string][] = Array.isArray(site.data)
             ? site.data.map((item, index) => [item, `${site.path}[${index}]`])
             : [[site.data, site.path]];
@@ -4780,7 +4845,7 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
             severity: DiagnosticSeverity.Error,
             code: "CONTEXT_FILL_CYCLE",
             source: SOURCE,
-            message: `${printedKindOf(found.manifest)}/${meta?.name as string}: ${found.message}`,
+            message: `${messageLead(found.manifest, meta?.name)}${found.message}`,
             data: { resource: { kind: found.manifest.kind, name: meta?.name as string }, filePath: meta?.source, path },
           }),
           judgedAt: path,
@@ -4795,7 +4860,7 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
       if (!namedDeclarationDefinition(region.identity, scope)) return [];
       const out: RelationInstance[] = [];
       const seen = new Set<string>();
-      for (const site of scope.defs.referenceSites(region.holder as ResourceManifest, scope.aliases, scope.aliasesByModule)) {
+      for (const site of holderSites(region.holder as ResourceManifest, scope).sites) {
         const inputsPath = slotInputsPath(site);
         if (inputsPath === undefined || !region.holds(site.keys) || seen.has(site.path)) continue;
         seen.add(site.path);
@@ -4825,7 +4890,7 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
         let site: CallSite | undefined;
         const holder = holderWithFeeders(identity, instance.anchor, value, door);
         const path = pathText(instance.anchor);
-        const reached = door.defs.referenceSites(holder, door.aliases, door.aliasesByModule).find((each) => each.path === path);
+        const reached = holderSites(holder, door).at(path);
         if (values === undefined) {
           // No map is written: judged as the default its property declares.
           site = reached && omittedSlotCallSite(reached, manifest as Record<string, any>, ctx);
@@ -5154,7 +5219,10 @@ const RELATION_READERS: RelationReaderTable = guardedReaders({
       const message = instance.anchor.at(-1) === "message" ? readRuleMessage(value) : undefined;
       const source = message ? undefined : celSourceOf(value);
       if (!message && !source) return [];
-      return (message ? messageCallRefusals(message, names, flagsOf) : conditionCallRefusals(source!, names, flagsOf)).map(
+      const refusals = message
+        ? messageCallRefusals(message, names, flagsOf)
+        : (instance.anchor.at(-1) === "groupBy" ? groupByCallRefusals : conditionCallRefusals)(source!, names, flagsOf);
+      return refusals.map(
         (message) => ({
           diagnostic: stampedIn("ruleAbsence", {
             severity: DiagnosticSeverity.Error,
@@ -5364,7 +5432,8 @@ function entryIndexes(entries: readonly unknown[]): ReadonlyMap<string, number> 
  *  document as projected: an entry inline normalization drew out of another
  *  followed back to its place in that entry, as {@link positionsOf} places a
  *  declaration drawn out of a top-level one, and one of a `base:` mapping at its
- *  place in it. Any other place is its own. */
+ *  place in it — the mapping whole for its own kind and metadata, which it does
+ *  not write. Any other place is its own. */
 function projectedBodyKeys(holder: unknown, keys: readonly (string | number)[]): readonly (string | number)[] {
   const document = holder as { kind?: unknown; resources?: unknown } | null;
   if (!document || typeof document.kind !== "string" || !TEMPLATE_DOCUMENTS.has(document.kind)) return keys;
@@ -5372,7 +5441,10 @@ function projectedBodyKeys(holder: unknown, keys: readonly (string | number)[]):
   let at = keys;
   for (let depth = 0; Array.isArray(entries) && at[0] === "resources" && typeof at[1] === "number" && depth < entries.length; depth++) {
     const inMapping = mappingPlaceOf(entries[at[1]]);
-    if (inMapping !== undefined) return [...parseKeys(inMapping), ...at.slice(2)];
+    if (inMapping !== undefined) {
+      if (inMapping === MAPPING_ROOT && (at[2] === "kind" || at[2] === "metadata")) return [MAPPING_ROOT];
+      return [...parseKeys(inMapping), ...at.slice(2)];
+    }
     const origin = (
       entries[at[1]] as
         | { metadata?: { xTeloOrigin?: { parentName?: unknown; keysFromParent?: readonly (string | number)[]; pathFromParent?: unknown } } }
@@ -6004,7 +6076,7 @@ function templateSpliceChecks(instance: RelationInstance, { identity, value, doo
           severity: DiagnosticSeverity.Error,
           code: SCHEMA_NESTING_EXCEEDED,
           source: SOURCE,
-          message: schemaNestingExceededMessage(`${printedKindOf(identity)}/${name}`, `the value a '...' splice emits at '${path}'`, unfinished),
+          message: `${messageLead(identity, name)}${schemaNestingExceededSentence(`the value a '...' splice emits at '${path}'`, unfinished)}`,
           data: { resource: { kind: identity.kind, name }, filePath: identity.metadata.source as string | undefined, path },
         };
         return [{ diagnostic, judgedAt: path }];
@@ -6032,6 +6104,37 @@ function definitionCoverOnly(diagnostic: AnalysisDiagnostic): boolean {
   return (diagnostic.data as Record<string, unknown> | undefined)?.[DEFINITION_COVER_ONLY] === true;
 }
 
+/** Why the kernel creates nothing of the kind of `declared`, a declaration the
+ *  body or mapping of `identity` writes at `path`: nothing declares it, or its
+ *  module does not import, does not export or can only extend it. */
+function bodyKindFindings(
+  declared: ResourceManifest,
+  path: string,
+  identity: DeclarationIdentity,
+  door: RelationDoor,
+): RelationFinding[] {
+  const module = identity.metadata.module as string | undefined;
+  const asked = {
+    kind: declared.kind,
+    metadata: { name: (declared.metadata?.name as string | undefined) ?? path, ...(module === undefined ? {} : { module }) },
+  } as ResourceManifest;
+  const answer = door.declared(identityOf(asked));
+  if (answer.status === "ok") return [];
+  const world = {
+    defs: door.defs as DefinitionRegistry,
+    aliases: door.aliases,
+    aliasesByModule: door.aliasesByModule,
+    rootModules: door.rootModules as Set<string>,
+    libraries: door.libraries,
+    scopedImportNamed: () => undefined,
+  };
+  const mapped = mappingPlaceOf(declared);
+  const lead = mapped === undefined || mapped === MAPPING_ROOT ? "" : `the declaration at '${mapped}': `;
+  return declarationKindFindings(world, asked, answer).map(({ code, message, data }) =>
+    bodyFinding(identity, door.rootModules, String(code), `${lead}${message}`, `${path}.kind`, (data as { fix?: DiagnosticFix } | undefined)?.fix),
+  );
+}
+
 /**
  * A template body entry against its own kind: validated as the kernel
  * validates it when the template creates it, and its accessor fields read for
@@ -6042,7 +6145,8 @@ function templateEntryFindings(instance: RelationInstance, { identity, value, do
   if (!entry || typeof entry.kind !== "string") return [];
   const canonical = moduleAliasScope(identity.metadata, door.aliases, door.aliasesByModule)?.resolveKind(entry.kind);
   const definition = door.defs.resolve(entry.kind) ?? (canonical ? door.defs.resolve(canonical) : undefined);
-  if (!definition) return [];
+  const refused = bodyKindFindings(entry, pathText(instance.anchor), identity, door);
+  if (refused.length > 0 || !definition) return refused;
   const name = identity.metadata.name as string;
   const cover = isEntryIdentity(identity, door.rootModules) ? {} : { [DEFINITION_COVER_ONLY]: true };
   const checks = templateEntryChecks(
@@ -6245,16 +6349,16 @@ function callInputFinding(m: ResourceManifest, issue: StepInputIssue): OwnFindin
         source: SOURCE,
         message:
           issue.whole
-            ? `${printedKindOf(m)}/${name}: ${issue.message}`
+            ? `${messageLead(m, name)}${issue.message}`
             : issue.code === "LIVE_VALUE_RETRIED"
-            ? `${printedKindOf(m)}/${name}: at '${issue.path}', ${issue.message}`
+            ? `${messageLead(m, name)}at '${issue.path}', ${issue.message}`
             : issue.unfinished
-              ? schemaNestingExceededMessage(`${printedKindOf(m)}/${name}`, `the inputs at '${issue.path}'`, issue.unfinished)
+              ? `${messageLead(m, name)}${schemaNestingExceededSentence(`the inputs at '${issue.path}'`, issue.unfinished)}`
             : issue.omitted
-              ? `${printedKindOf(m)}/${name}: the call at '${issue.path}' writes no 'inputs:', so ${issue.targetLabel} is sent ` +
+              ? `${messageLead(m, name)}the call at '${issue.path}' writes no 'inputs:', so ${issue.targetLabel} is sent ` +
                 `the default ${JSON.stringify(issue.omitted.default)} its argument map declares, which does not satisfy ` +
                 `its declared inputType: ${issue.message}. Write 'inputs:' at '${issue.omitted.inputsPath}' with the arguments it needs.`
-              : `${printedKindOf(m)}/${name}: inputs at '${issue.path}' do not satisfy ${issue.targetLabel}'s declared inputType: ${issue.message}`,
+              : `${messageLead(m, name)}inputs at '${issue.path}' do not satisfy ${issue.targetLabel}'s declared inputType: ${issue.message}`,
         data: {
           resource: { kind: m.kind, name: name ?? "" },
           filePath: (m.metadata as { source?: string } | undefined)?.source,
@@ -6316,7 +6420,7 @@ function bindingChecks(instance: RelationInstance, { identity, value, door }: Re
         severity: DiagnosticSeverity.Error,
         code: "BINDING_FIELD_AMBIGUOUS",
         source: SOURCE,
-        message: `${printedKindOf(m)}/${bindingsName}: the kind's schema points '${BINDINGS_ANNOTATION}' at more than one field (${celBindingSites.fields.join(", ")}). Every annotated context must name the same bindings field.`,
+        message: `${messageLead(m, bindingsName)}the kind's schema points '${BINDINGS_ANNOTATION}' at more than one field (${celBindingSites.fields.join(", ")}). Every annotated context must name the same bindings field.`,
         data: { resource: resourceRef, filePath: bindingsFile, path: celBindingSites.field },
       });
     }
@@ -6330,7 +6434,7 @@ function bindingChecks(instance: RelationInstance, { identity, value, door }: Re
           severity: DiagnosticSeverity.Error,
           code: "BINDING_CYCLE",
           source: SOURCE,
-          message: `${printedKindOf(m)}/${bindingsName}: '${celBindingSites.field}' has a cycle — ${cycle.join(" → ")}. A binding is resolved from the ones it references, so it cannot reference itself, directly or through others.`,
+          message: `${messageLead(m, bindingsName)}'${celBindingSites.field}' has a cycle — ${cycle.join(" → ")}. A binding is resolved from the ones it references, so it cannot reference itself, directly or through others.`,
           data: {
             resource: resourceRef,
             filePath: bindingsFile,
@@ -6367,10 +6471,10 @@ function bindingChecks(instance: RelationInstance, { identity, value, door }: Re
             code: "BINDING_NAME_RESERVED",
             source: SOURCE,
             message: shadows
-              ? `${printedKindOf(m)}/${bindingsName}: binding '${name}' shadows a variable already in scope here (${[...inScope].sort().join(", ")}). Rename the binding — a scope variable always wins, so this one would never be read.`
+              ? `${messageLead(m, bindingsName)}binding '${name}' shadows a variable already in scope here (${[...inScope].sort().join(", ")}). Rename the binding — a scope variable always wins, so this one would never be read.`
               : namesModule
-                ? `${printedKindOf(m)}/${bindingsName}: binding '${name}' names a module here (an imports: alias, Self, or this module's own name), so a call written '${name}.f(…)' resolves to that module's function. Rename the binding.`
-                : `${printedKindOf(m)}/${bindingsName}: binding '${name}' is a CEL keyword, so no expression can read it as a reference. Rename the binding.`,
+                ? `${messageLead(m, bindingsName)}binding '${name}' names a module here (an imports: alias, Self, or this module's own name), so a call written '${name}.f(…)' resolves to that module's function. Rename the binding.`
+                : `${messageLead(m, bindingsName)}binding '${name}' is a CEL keyword, so no expression can read it as a reference. Rename the binding.`,
             data: {
               resource: resourceRef,
               filePath: bindingsFile,
@@ -6389,7 +6493,7 @@ function bindingChecks(instance: RelationInstance, { identity, value, door }: Re
           severity: violation.severity,
           code: violation.code,
           source: SOURCE,
-          message: `${printedKindOf(m)}/${bindingsName}: ${violation.message}`,
+          message: `${messageLead(m, bindingsName)}${violation.message}`,
           data: {
             resource: resourceRef,
             filePath: bindingsFile,
@@ -6427,6 +6531,25 @@ function environmentRefusal(name: string, scope: AliasResolver, defs: Definition
 interface AccessorChainField {
   readonly keys: readonly (string | number)[];
   readonly slots: readonly Record<string, any>[];
+}
+
+/** The declaration as the instance at `anchor` shows it: as its driver holds
+ *  it for the whole group, else the way to the anchor and what each object on
+ *  it holds beside it. */
+function shownAt(
+  identity: DeclarationIdentity,
+  anchor: readonly (string | number)[],
+  value: unknown,
+  door: RelationDoor,
+): ShownDeclaration {
+  if (door.shown) return door.shown();
+  const holder = anchorHolder(identity, anchor, value) as Record<string, any>;
+  for (const { at, members } of door.enclosing()) {
+    const object = at.length === 0 ? holder : (valueAtKeys(holder, at) as Record<string, any> | undefined);
+    if (!object || Array.isArray(object)) continue;
+    for (const [key, member] of Object.entries(members)) if (!(key in object)) object[key] = member;
+  }
+  return new ShownDeclaration(holder);
 }
 
 /** Every accessor field of a declaration, and of each template-body entry it
@@ -6484,14 +6607,11 @@ function accessorFormatChecks(
   namedShape: ExternalSchemaResolver,
 ): RelationFinding[] {
   const leaf = instance.anchor;
-  const holder = anchorHolder(identity, leaf, value) as Record<string, any>;
-  for (const { at, members } of door.enclosing()) {
-    const object = at.length === 0 ? holder : (valueAtKeys(holder, at) as Record<string, any> | undefined);
-    if (!object || Array.isArray(object)) continue;
-    for (const [key, member] of Object.entries(members)) if (!(key in object)) object[key] = member;
-  }
+  const shown = shownAt(identity, leaf, value, door);
   const path = pathText(leaf);
-  const field = accessorChainFieldsOf(holder, identity, door, namedShape).find((each) => pathText(each.keys) === path);
+  const field = shown
+    .of("accessorFields", () => placedSites(accessorChainFieldsOf(shown.manifest, identity, door, namedShape), (each) => pathText(each.keys)))
+    .at(path);
   if (!field || field.slots.length === 0) return [];
   const facts = door.facts(leaf);
   const variants = facts?.variants;
@@ -6519,6 +6639,12 @@ function accessorFormatChecks(
  *  top-level `inputs:`, and the argument maps of its calls. */
 type SlotFitPhase = "own" | "template" | "calls";
 
+/** What a leaf does not fit, with the phase whose slot it is. */
+interface SlotFit {
+  readonly phase: SlotFitPhase;
+  readonly finding: RelationFinding;
+}
+
 /** The reader of one slot-fit phase: an instance per `!cel` leaf its phase
  *  may hold a slot for, judged by {@link slotFitAt} and reported only when the
  *  finding is its phase's. */
@@ -6542,9 +6668,17 @@ function slotFitReader(phase: SlotFitPhase): RelationReader {
       return uniqueAnchors(leaves, region);
     },
     reads: (instance, region, scope) => {
-      const reads = slotFitReads(region.identity, instance.anchor, region.holder as Record<string, any>, scope, {
-        stepItems: (effective) => regionStepItems(region, effective),
-      });
+      // A leaf's phases read alike.
+      const known = readOnce(scope.readings, region.holder as object, "slotFitReads", () => new Map<string, ReturnType<typeof slotFitReads>>());
+      const at = pathText(instance.anchor);
+      const holder = region.holder as Record<string, any>;
+      const reads =
+        known.get(at) ??
+        slotFitReads(region.identity, instance.anchor, holder, scope, {
+          stepItems: (effective) => regionStepItems(region, effective),
+          argumentSites: () => readOnce(scope.readings, holder, "argumentSites", () => shownArgumentSites(holder, scope)),
+        });
+      known.set(at, reads);
       return {
         places: reads.places,
         scopes: true,
@@ -6555,8 +6689,19 @@ function slotFitReader(phase: SlotFitPhase): RelationReader {
         ...(reads.dependent ? { dependent: reads.dependent } : {}),
       };
     },
-    judge: (instance, input) =>
-      mapJudgement(slotFitAt(instance, input), (found) => (found && found.phase === phase ? [found.finding] : [])),
+    judge: (instance, input) => {
+      const { door } = input;
+      // The phases of one leaf share one judgement of it.
+      const known = readOnce(door.readings, door.subject(), "slotFits", () => new Map<string, { readonly found: SlotFit | undefined }>());
+      const at = pathText(instance.anchor);
+      const ofPhase = (found: SlotFit | undefined) => (found && found.phase === phase ? [found.finding] : []);
+      const judged = known.get(at);
+      if (judged) return ofPhase(judged.found);
+      return mapJudgement(slotFitAt(instance, input), (found) => {
+        known.set(at, { found });
+        return ofPhase(found);
+      });
+    },
   };
 }
 
@@ -6620,22 +6765,28 @@ function slotFitReads(
   {
     namedShape = (ref) => scope.defs.schemaForId(ref),
     stepItems = (effective) => stepItemPlaces(holder, effective),
+    argumentSites = () => shownArgumentSites(holder, scope),
   }: {
     namedShape?: ExternalSchemaResolver;
     /** The step items of `holder`, of the kind `effective` is the schema of. */
-    stepItems?: (effective: Record<string, any>) => readonly StepItemPlace[];
+    stepItems?: (effective: Record<string, any>) => ArgumentPlaces<StepItemPlace>;
+    /** The reference sites of `holder`, one a region shows shallow included:
+     *  it is still where its value is read. */
+    argumentSites?: () => ArgumentPlaces<ReachSite>;
   },
 ): {
   places: (readonly (string | number)[])[];
   targets: RelationTarget[];
   dependent?: DependentRead;
+  /** Whether the argument map of a call holds the leaf, or may. */
+  inCall: boolean;
 } {
-  const { defs, aliases, aliasesByModule } = scope;
   const definition = namedDeclarationDefinition(identity, scope);
   const author = definition ? authorSchemaOf(definition, scope) : undefined;
   if (identity.kind === "Telo.Import" || (author && readApplicationSourceSlot(author))) {
-    return { places: [[]], targets: [] };
+    return { places: [[]], targets: [], inCall: true };
   }
+  let inCall = false;
   const places = new Map<string, readonly (string | number)[]>();
   const add = (keys: readonly (string | number)[]) => places.set(pathText(keys), keys);
   const targets: RelationTarget[] = [];
@@ -6661,33 +6812,31 @@ function slotFitReads(
       }
     }
   }
-  const effective = defs.effectiveSchemaOf(definition) as Record<string, any> | undefined;
+  const effective = scope.defs.effectiveSchemaOf(definition) as Record<string, any> | undefined;
   if (effective) {
-    for (const { item, keys: itemKeys } of stepItems(effective)) {
-      if (!isAtOrAbove([...itemKeys, item.inputsField], leaf)) continue;
+    for (const { item, keys: itemKeys } of stepItems(effective)(leaf)) {
+      inCall = true;
       add(itemKeys);
       const target = dispatchTarget(item.value[item.invokeField], [...itemKeys, item.invokeField], "inputType", scope);
       if (target) targets.push(target);
     }
   }
-  // A slot a region shows shallow is still where its value is read.
-  for (const site of defs.shownReferenceSites(holder as ResourceManifest, aliases, aliasesByModule)) {
-    const inputs = slotInputsPath(site);
-    if (inputs === undefined || !isAtOrAbove(parseKeys(inputs), leaf)) continue;
+  for (const site of argumentSites()(leaf)) {
+    inCall = true;
     add(site.keys);
     const target = dispatchTarget(valueAtKeys(holder, site.keys), site.keys, "inputType", scope);
     if (target) targets.push(target);
   }
   if (identity.kind === "Telo.Definition" && leaf[0] === "inputs") {
     for (const keys of TEMPLATE_TARGET_READS.inputs!) add(keys);
-    return { places: [...places.values()], targets, dependent: templateDispatchRead(identity, scope) };
+    return { places: [...places.values()], targets, dependent: templateDispatchRead(identity, scope), inCall };
   }
   // A definition's `observed:` is held to its `status:`, folded along `extends`.
   if (identity.kind === "Telo.Definition" && leaf[0] === OBSERVED_MAPPING_FIELD) {
     add(["status"]);
     add(["extends"]);
   }
-  return { places: [...places.values()], targets };
+  return { places: [...places.values()], targets, inCall };
 }
 
 /** A step item with where it is written, as keys. */
@@ -6696,14 +6845,50 @@ interface StepItemPlace {
   readonly keys: (string | number)[];
 }
 
-const stepItemPlaces = (holder: Record<string, any>, effective: Record<string, any>): StepItemPlace[] =>
-  stepItemsOf(holder, effective).map((item) => ({ item, keys: parseKeys(item.path) }));
+/** The places whose argument map holds a leaf, in the order they were listed. */
+type ArgumentPlaces<P> = (leaf: readonly (string | number)[]) => readonly P[];
+
+const keyBeneath = (at: string, key: string | number): string => at + JSON.stringify(String(key));
+
+/** `places` found by the leaf their argument map holds: a leaf is looked up at
+ *  each key on the way to it, never searched for among them all. */
+function argumentPlaces<P>(places: readonly P[], argumentMapOf: (place: P) => readonly (string | number)[] | undefined): ArgumentPlaces<P> {
+  const byMap = new Map<string, number[]>();
+  places.forEach((place, index) => {
+    const keys = argumentMapOf(place);
+    if (!keys) return;
+    const at = keys.reduce(keyBeneath, "");
+    const held = byMap.get(at);
+    if (held) held.push(index);
+    else byMap.set(at, [index]);
+  });
+  if (byMap.size === 0) return () => [];
+  return (leaf) => {
+    const found: number[] = [];
+    let at = "";
+    found.push(...(byMap.get(at) ?? []));
+    for (const key of leaf) found.push(...(byMap.get((at = keyBeneath(at, key))) ?? []));
+    return found.sort((a, b) => a - b).map((index) => places[index]!);
+  };
+}
+
+const stepItemPlaces = (holder: Record<string, any>, effective: Record<string, any>): ArgumentPlaces<StepItemPlace> =>
+  argumentPlaces(
+    stepItemsOf(holder, effective).map((item) => ({ item, keys: parseKeys(item.path) })),
+    ({ item, keys }) => [...keys, item.inputsField],
+  );
+
+const shownArgumentSites = (holder: Record<string, any>, { defs, aliases, aliasesByModule }: ContractScopes): ArgumentPlaces<ReachSite> =>
+  argumentPlaces(defs.shownReferenceSites(holder as ResourceManifest, aliases, aliasesByModule), (site) => {
+    const inputs = slotInputsPath(site);
+    return inputs === undefined ? undefined : parseKeys(inputs);
+  });
 
 /** The step items of each region's holder, read once for every anchor the
  *  region holds. */
-const stepItemsByRegion = new WeakMap<RelationRegion, { effective: Record<string, any>; items: StepItemPlace[] }>();
+const stepItemsByRegion = new WeakMap<RelationRegion, { effective: Record<string, any>; items: ArgumentPlaces<StepItemPlace> }>();
 
-function regionStepItems(region: RelationRegion, effective: Record<string, any>): readonly StepItemPlace[] {
+function regionStepItems(region: RelationRegion, effective: Record<string, any>): ArgumentPlaces<StepItemPlace> {
   let known = stepItemsByRegion.get(region);
   if (known?.effective !== effective) {
     known = { effective, items: stepItemPlaces(region.holder as Record<string, any>, effective) };
@@ -6741,7 +6926,7 @@ function setAtKeys(root: Record<string, any>, keys: readonly (string | number)[]
 function slotFitAt(
   instance: RelationInstance,
   input: RelationRuleInput,
-): Judgement<{ phase: SlotFitPhase; finding: RelationFinding } | undefined> {
+): Judgement<SlotFit | undefined> {
   // A named shape a slot is read across is a read its stage declares.
   return asking((ask) => withConditions((conditions) => slotFitWith(instance, input, conditions, ask.shape)));
 }
@@ -6755,28 +6940,27 @@ function slotFitWith(
   { identity, value, door }: RelationRuleInput,
   conditions: ConditionJudge,
   namedShape: ExternalSchemaResolver,
-): Judgement<{ phase: SlotFitPhase; finding: RelationFinding } | undefined> {
+): Judgement<SlotFit | undefined> {
   const { defs, aliases, aliasesByModule } = door;
   const rootModules = door.rootModules as Set<string>;
   const leaf = instance.anchor;
   const leafPath = pathText(leaf);
   // The way to the leaf, what each object on it holds beside it, and what the
   // leaf's slots read.
-  let m = anchorHolder(identity, leaf, value) as Record<string, any>;
-  for (const { at, members } of door.enclosing()) {
-    const holder = at.length === 0 ? m : (valueAtKeys(m, at) as Record<string, any> | undefined);
-    if (!holder || Array.isArray(holder)) continue;
-    for (const [key, member] of Object.entries(members)) if (!(key in holder)) holder[key] = member;
+  let shown = shownAt(identity, leaf, value, door);
+  const readBefore = door.readings?.of(door.subject(), "slotFitReads", () => new Map<string, ReturnType<typeof slotFitReads>>()).get(leafPath);
+  const { places, inCall } = readBefore ?? slotFitReads(identity, leaf, shown.manifest, door, { namedShape });
+  const read = places.map((keys) => ({ keys, value: door.place(keys) }));
+  if (!door.shown && read.length > 0) {
+    // Its sites, read above, are remembered by the object they were read over.
+    let m = { ...shown.manifest };
+    for (const { keys, value } of read) {
+      if (keys.length === 0) m = value as Record<string, any>;
+      else setAtKeys(m, keys, value);
+    }
+    shown = new ShownDeclaration(m);
   }
-  const { places } = slotFitReads(identity, leaf, m, door, { namedShape });
-  // Its sites, read above, are remembered by the object they were read over.
-  m = { ...m };
-  for (const keys of places) {
-    const read = door.place(keys);
-    if (keys.length === 0) m = read as Record<string, any>;
-    else setAtKeys(m, keys, read);
-  }
-  const manifest = m as ResourceManifest;
+  const manifest = shown.manifest as ResourceManifest;
   const name = identity.metadata.name as string;
   const resource = { kind: identity.kind, name };
   const filePath = identity.metadata.source as string | undefined;
@@ -6811,44 +6995,54 @@ function slotFitWith(
       own(manifest, schema);
       // An import's field-by-field need supply is typed by the TARGET's need
       // type, which the import's own schema cannot know.
-      const needSlots = importNeedsSlotSchema(
-        manifest,
-        (module, kind) => declaringModuleScope(module, aliases, { aliasesByModule, rootModules }).resolveKind(kind),
-        (kind) => defs.resolve(kind),
+      const needSlots = shown.of("needSlots", () =>
+        importNeedsSlotSchema(
+          manifest,
+          (module, kind) => declaringModuleScope(module, aliases, { aliasesByModule, rootModules }).resolveKind(kind),
+          (kind) => defs.resolve(kind),
+        ),
       );
       if (needSlots) own(manifest, needSlots);
       // An import's `variables:` / `secrets:` are typed by the library's
       // declared entries.
-      const inputSlots = !ownModule || rootModules.has(ownModule) ? door.importInputsSchema(manifest) : undefined;
+      const inputSlots = shown.of("inputSlots", () =>
+        !ownModule || rootModules.has(ownModule) ? door.importInputsSchema(manifest) : undefined,
+      );
       if (inputSlots) own(manifest, inputSlots);
       // A child application's inputs are typed by what the child declares.
-      const childSlots = entryScoped ? door.applicationInputsSchema(manifest, schema) : undefined;
+      const childSlots = shown.of("childSlots", () => (entryScoped ? door.applicationInputsSchema(manifest, schema) : undefined));
       if (childSlots) own(manifest, childSlots);
       // A whole-value chain to an input the configuration decides is held to
       // its slot as that literal, so its site is not judged here.
-      narrowed = withNarrowedLiterals(manifest as Record<string, unknown>, door.narrowing?.(ownModule, importPathOf(manifest))?.chains).paths;
+      narrowed = shown.of(
+        "narrowed",
+        () => withNarrowedLiterals(manifest as Record<string, unknown>, door.narrowing?.(ownModule, importPathOf(manifest))?.chains).paths,
+      );
       // An `x-telo-value-schema-from` slot's expressions, each held to the
       // type its location reaches.
-      const valueSchemaHost = valueSchemaHostOf(
-        analyzerContractScope(defs, aliases, { aliasesByModule, rootModules, libraries: door.libraries }, door.requests, conditions),
-      );
-      for (const site of valueSchemaSites(manifest, schema, { types: door.requests, valueSchemaHost })) {
-        own(site.value, site.schema, site.path);
-      }
+      const valueSites = shown.of("valueSites", () => {
+        const valueSchemaHost = valueSchemaHostOf(
+          analyzerContractScope(defs, aliases, { aliasesByModule, rootModules, libraries: door.libraries }, door.requests, conditions),
+        );
+        return argumentPlaces(valueSchemaSites(manifest, schema, { types: door.requests, valueSchemaHost }), (site) => parseKeys(site.path));
+      });
+      for (const site of valueSites(leaf)) own(site.value, site.schema, site.path);
     }
   }
 
   // A template's top-level `inputs:` against its dispatch target's contract.
   if (identity.kind === "Telo.Definition") {
-    const templateInputs = templateCallSite(manifest, {
-      defs,
-      aliases,
-      aliasesByModule,
-      rootModules,
-      types: door.requests,
-      conditions,
-      resolveTarget: () => undefined,
-    });
+    const templateInputs = shown.of("templateInputs", () =>
+      templateCallSite(manifest, {
+        defs,
+        aliases,
+        aliasesByModule,
+        rootModules,
+        types: door.requests,
+        conditions,
+        resolveTarget: () => undefined,
+      }),
+    );
     if (templateInputs?.contract) {
       joinCallSite("template", {
         path: templateInputs.path,
@@ -6876,34 +7070,50 @@ function slotFitWith(
   }
 
   // The argument maps of its calls: a reference slot's `inputs:` and a step's.
-  const calls: Judgement<StepInputIssue[]>[] = [];
-  if (typeof name === "string") {
+  // The calls themselves are judged by their own groups.
+  if (typeof name === "string" && inCall) {
     const ctx = doorCallContext(door, leaf, conditions);
-    const argumentMaps: CallSiteArguments[] = [];
     const caller = identityManifest(identity) as Record<string, any>;
-    for (const site of defs.referenceSites(manifest, aliases, aliasesByModule)) {
-      const inputs = slotInputsPath(site);
-      if (inputs === undefined || !isAtOrAbove(parseKeys(inputs), leaf)) continue;
-      const invoke = site.data;
-      const values = valueAtKeys(manifest, parseKeys(inputs));
-      if (!invoke || typeof invoke !== "object" || Array.isArray(invoke)) continue;
-      if (!values || typeof values !== "object" || Array.isArray(values)) continue;
-      const call = callSiteAt("slot", inputs, values as Record<string, any>, invoke as Record<string, any>, caller, ctx);
-      calls.push(checkCallSite(call, caller, door.requests, defs, aliases, doorScopes(door), conditions, undefined, argumentMaps));
-    }
-    const effective = defs.effectiveSchemaOf(namedDeclarationDefinition(identity, door)) as Record<string, any> | undefined;
-    for (const item of effective ? stepItemsOf(manifest, effective) : []) {
-      if (!isAtOrAbove([...parseKeys(item.path), item.inputsField], leaf)) continue;
-      const call = stepCallSiteOf(item, caller, ctx);
-      if (call) calls.push(checkCallSite(call, caller, door.requests, defs, aliases, doorScopes(door), conditions, undefined, argumentMaps));
-    }
+    const argumentMapsOf = (call: CallSite): CallSiteArguments[] => {
+      const argumentMaps: CallSiteArguments[] = [];
+      checkCallSite(call, caller, door.requests, defs, aliases, doorScopes(door), conditions, undefined, argumentMaps);
+      return argumentMaps;
+    };
+    const calls = shown.of("calls", () => {
+      const effective = defs.effectiveSchemaOf(namedDeclarationDefinition(identity, door)) as Record<string, any> | undefined;
+      return {
+        slots: argumentPlaces(defs.referenceSites(manifest, aliases, aliasesByModule), (site) => {
+          const inputs = slotInputsPath(site);
+          return inputs === undefined ? undefined : parseKeys(inputs);
+        }),
+        steps: effective ? stepItemPlaces(manifest, effective) : () => [],
+        maps: new Map<object, CallSiteArguments[]>(),
+      };
+    });
+    const mapsAt = (place: object, callOf: () => CallSite | undefined): readonly CallSiteArguments[] => {
+      let known = calls.maps.get(place);
+      if (!known) {
+        const call = callOf();
+        calls.maps.set(place, (known = call ? argumentMapsOf(call) : []));
+      }
+      return known;
+    };
+    const argumentMaps = [
+      ...calls.slots(leaf).flatMap((site) =>
+        mapsAt(site, () => {
+          const inputs = slotInputsPath(site)!;
+          const invoke = site.data;
+          const values = valueAtKeys(manifest, parseKeys(inputs));
+          if (!invoke || typeof invoke !== "object" || Array.isArray(invoke)) return undefined;
+          if (!values || typeof values !== "object" || Array.isArray(values)) return undefined;
+          return callSiteAt("slot", inputs, values as Record<string, any>, invoke as Record<string, any>, caller, ctx);
+        }),
+      ),
+      ...calls.steps(leaf).flatMap((step) => mapsAt(step, () => stepCallSiteOf(step.item, caller, ctx))),
+    ];
     for (const site of argumentMaps) joinCallSite("calls", site);
   }
-  // The calls' comparisons are judged, their verdicts unread: the expressions
-  // are joined with the slots their argument maps declare.
-  return mapJudgement(joinJudgements(calls), () =>
-    slotFitVerdict(instance, identity, value, door, slots, narrowed, callSiteSlots, namedShape),
-  );
+  return slotFitVerdict(instance, identity, value, door, slots, narrowed, callSiteSlots, namedShape);
 }
 
 /** The first slot the expression at the instance's anchor does not fit. */
@@ -6916,7 +7126,7 @@ function slotFitVerdict(
   narrowed: ReadonlySet<string>,
   callSiteSlots: ReadonlyMap<string, JoinSlot & { phase: SlotFitPhase }>,
   namedShape: ExternalSchemaResolver,
-): Judgement<{ phase: SlotFitPhase; finding: RelationFinding } | undefined> {
+): Judgement<SlotFit | undefined> {
   const leaf = instance.anchor;
   const leafPath = pathText(leaf);
   const facts = door.facts(leaf);
@@ -6961,7 +7171,7 @@ function slotFitVerdict(
           return verdict;
         });
   // Each slot in turn; the first the expression does not fit is the finding.
-  const from = (index: number): Judgement<{ phase: SlotFitPhase; finding: RelationFinding } | undefined> => {
+  const from = (index: number): Judgement<SlotFit | undefined> => {
     const unmarked = slots[index];
     if (!unmarked) return undefined;
     const slot =
@@ -7063,6 +7273,7 @@ function nestedInlineChecks(instance: RelationInstance, { identity, value, door 
         resource: { kind: identity.kind, name: identity.metadata.name as string },
         filePath: identity.metadata.source as string | undefined,
         scope: scopeResolver ?? aliases,
+        unlabelled: isJudgedDeclaration(identity),
       },
       lookup,
       door.requests,
@@ -7731,22 +7942,73 @@ export class StaticAnalyzer {
    * contract (`target-stand-in.ts`), whatever the document holds there: the
    * slot is judged against it as against a declaration of that kind holding
    * that contract, and a message names it as the target.
+   *
+   * A rule not checked to its end is an error at the document, its code in the
+   * finding's `rule`: one that failed is `…_RULE_INVALID`, one that spent its
+   * budget — or all of them theirs — `PREPARED_LIMIT_EXCEEDED`. One skipped
+   * over an expression is judged by {@link judgeEvaluatedRules}.
    */
   judgeDeclaration(
     load: JudgedLoad,
     document: ResourceManifest,
     placement: DeclarationPlacement,
-    judgement?: {
-      readonly untrusted?: boolean;
-      readonly standIns?: readonly PreparedStandIn[];
-      /** Told of each declaration whose rules the document was judged beside. */
-      readonly peer?: (declaration: ResourceManifest) => void;
-    },
+    judgement?: DeclarationJudgement,
   ): DeclarationFinding[] {
+    return this.judgedFindings(load, document, placement, judgement)!;
+  }
+
+  /**
+   * The findings of {@link judgeDeclaration} once `document` was evaluated:
+   * `found`, with the verdict of every rule it skipped judged on the values the
+   * document's creation gave its expressions. Call it with what
+   * `judgeDeclaration` was called with, when that found no error and the
+   * document was evaluated, and refuse the document on an error it answers.
+   *
+   * `evaluated` is the document as its creation evaluated it, inline
+   * declarations in place; its text records are read as their texts. An
+   * expression still in it (one evaluated per call) and a stand-in have no
+   * value, so a rule reading one stays skipped. `found` itself is answered
+   * where no rule was skipped, or no expression got a value.
+   */
+  judgeEvaluatedRules(
+    load: JudgedLoad,
+    document: ResourceManifest,
+    placement: DeclarationPlacement,
+    judgement: DeclarationJudgement | undefined,
+    found: readonly DeclarationFinding[],
+    evaluated: ResourceManifest,
+  ): readonly DeclarationFinding[] {
+    const ruleOf = (finding: DeclarationFinding) => (finding.diagnostic.data as { rule?: string } | undefined)?.rule;
+    const rules = new Set(
+      found.flatMap((finding) =>
+        finding.code === "RESOURCE_RULE_SKIPPED" || finding.code === "REFERRER_RULE_SKIPPED" ? (ruleOf(finding) ?? []) : [],
+      ),
+    );
+    if (rules.size === 0) return found;
+    const judged = this.judgedFindings(load, document, placement, judgement, { evaluated, rules });
+    if (!judged) return found;
+    const settled = (finding: DeclarationFinding): boolean => rules.has(ruleOf(finding) ?? "");
+    return [...found.filter((finding) => !settled(finding)), ...judged.filter(settled)];
+  }
+
+  /** One judgement of `document` — with `settled`, by those rules alone and on
+   *  its evaluated values, undefined where no expression of it got one. */
+  private judgedFindings(
+    load: JudgedLoad,
+    document: ResourceManifest,
+    placement: DeclarationPlacement,
+    judgement: DeclarationJudgement | undefined,
+    settled?: { readonly evaluated: ResourceManifest; readonly rules: ReadonlySet<string> },
+  ): DeclarationFinding[] | undefined {
     const { judged, generated, standIns } = judgedCopy(load, document, placement, judgement?.standIns);
+    if (settled) {
+      const defs = load.registration.registry._context().definitions!;
+      const sitesOf = (kind: string) => governedCelEvalSites(defs.resolve(kind), defs, defs.shapeLookup);
+      if (placeEvaluatedValues(judged, settled.evaluated, sitesOf) === 0) return undefined;
+    }
     const population = judgementPopulation(load, judged);
     if (judgement?.peer) for (const m of population.manifests) if (population.peer(m)) judgement.peer(m);
-    const manifests = [...population.manifests, ...standIns, judged];
+    const manifests = [...population.manifests, ...standIns, judged, ...population.standIns];
     const registration: DefinitionRegistration = load.registration.rootModules.has(placement.module)
       ? load.registration
       : { ...load.registration, rootModules: new Set([...load.registration.rootModules, placement.module]) };
@@ -7754,6 +8016,7 @@ export class StaticAnalyzer {
       moduleDocuments: load.moduleDocuments,
       ...(load.applicationSources ? { applicationSources: load.applicationSources } : {}),
     };
+    const derivations = this.loadDerivations(load, options, registration, placement);
     return withJudgementValidators(() => {
       assertManifestPositions(manifests);
       recordDocumentPlaces(judged);
@@ -7769,9 +8032,11 @@ export class StaticAnalyzer {
           untrusted: judgement?.untrusted === true,
           lang: moduleLangOf(load.manifests.find((m) => m.kind === "Telo.Application")),
           peer: population.peer,
+          ruleCost: judgement?.ruleCost ?? new JudgementRuleCost(),
+          ...(settled ? { onlyRules: settled.rules } : {}),
         };
         const found = withJudgementReading(reading, () =>
-          this.choiceFreeFindings(manifests, manifests, options, registration, undefined, true),
+          this.choiceFreeFindings(manifests, manifests, options, registration, undefined, derivations),
         );
         const findings = order.sort([...found, ...unreportedReferenceFindings(this.unresolvedReferences, found)]);
         return judgementFindings(findings, generated, standIns.map((m) => m.metadata!.name as string));
@@ -7783,15 +8048,57 @@ export class StaticAnalyzer {
     });
   }
 
+  private readonly derivationsByLoad = new DerivationsByLoad();
+  /** Each registry's documents a run registered the named shapes of. */
+  private readonly shapesRegistered = new WeakMap<AnalysisRegistry, WeakSet<ResourceManifest>>();
+
+  /** What every judgement within `load` derives from it alone. */
+  private loadDerivations(
+    load: JudgedLoad,
+    options: AnalysisOptions,
+    registration: DefinitionRegistration,
+    placement: DeclarationPlacement,
+  ): LoadDerivations {
+    const ctx = registration.registry._context();
+    const { definitions: defs, aliases, aliasesByModule } = { definitions: ctx.definitions!, aliases: ctx.aliases!, aliasesByModule: ctx.aliasesByModule! };
+    const rootModules = new Set(registration.rootModules);
+    const library = load.registration.rootModules.has(placement.module) ? undefined : placement.module;
+    return this.derivationsByLoad.of(load.manifests, library, defs.generation, () => {
+      // Every named shape the load declares, registered as a run over its set does.
+      const covered = this.shapesRegistered.get(registration.registry);
+      if (!covered || !load.manifests.every((m) => covered.has(m))) {
+        this.withinAnalysis(load.manifests, options, registration, () =>
+          this.analyzeConfiguration(load.manifests, { ...options, skipValidation: true }, registration),
+        );
+      }
+      return {
+        libraryShapes: once(() => libraryNamedShapes(options, defs, aliases, aliasesByModule, rootModules)),
+        zoneSeeds: once(() => requirementSeeds(load.moduleDocuments, defs, aliases, aliasesByModule, undefined)),
+        applicationTexts: once(() =>
+          applicationTexts({
+            manifests: assembleAnalyzedSet(load.manifests, defs, aliases, aliasesByModule).allManifests as ResourceManifest[],
+            rootModules,
+            resolveDef: moduleScopedDefResolver<ResourceDefinition>(defs, aliases, { aliasesByModule, rootModules }),
+            kinds: defs,
+            moduleDocuments: load.moduleDocuments,
+            moduleCallNames: moduleCallNamesByModule(load.manifests),
+            schemaForId: (id) => defs.schemaForId(id),
+            accepts: (fragment, value) => defs.validateResourceConfig(value, TEXT_FRAGMENT_SCHEMAS[fragment]),
+          }),
+        ),
+      };
+    });
+  }
+
   /** The findings of one run over a set no choice varies, finished; with
-   *  `judging`, a declaration judgement's. */
+   *  `judging`, a declaration judgement's over what its load derives once. */
   private choiceFreeFindings(
     manifests: ResourceManifest[],
     declarations: ResourceManifest[],
     options: AnalysisOptions | undefined,
     registration: DefinitionRegistration,
     zoneExportCache: ZoneExportCache | undefined,
-    judging: boolean,
+    judging: LoadDerivations | undefined,
   ): AnalysisDiagnostic[] {
     const run = this.analyzeConfiguration(manifests, options, registration, zoneExportCache, judging);
     if (run.loadReads) this.readsByRegistration.set(registration, run.loadReads);
@@ -7851,7 +8158,7 @@ export class StaticAnalyzer {
       !manifests.some(holdsTemplateConstructs)
     ) {
       restrictConfigurations([], within, NO_CHOICE_SPACE);
-      return this.choiceFreeFindings(manifests, declarations, options, registration, zoneExportCache, false);
+      return this.choiceFreeFindings(manifests, declarations, options, registration, zoneExportCache, undefined);
     }
     const read = inAnalysisStage("choices", () => this.readConfigurations(manifests, options, registration, written));
     const { choices } = read;
@@ -9750,7 +10057,7 @@ export class StaticAnalyzer {
                 severity: DiagnosticSeverity.Error,
                 code,
                 source: "telo-analyzer",
-                message: `${reportLabel(holder)}: ${text}`,
+                message: `${reportLead(holder)}${text}`,
                 data: {
                   resource: { kind: holder.kind, name: meta?.name },
                   ...(typeof meta?.source === "string" ? { filePath: meta.source } : {}),
@@ -12348,7 +12655,7 @@ export class StaticAnalyzer {
         severity: DiagnosticSeverity.Error,
         code,
         source: SOURCE,
-        message: `${printedKindOf(m)}/${m.metadata?.name as string}: ${message}`,
+        message: `${messageLead(m, m.metadata?.name)}${message}`,
         data: {
           resource: { kind: m.kind, name: m.metadata?.name as string },
           filePath: (m.metadata as { source?: string } | undefined)?.source,
@@ -12795,7 +13102,7 @@ export class StaticAnalyzer {
     options: AnalysisOptions | undefined,
     registration: DefinitionRegistration,
     zoneExportCache?: ZoneExportCache,
-    judging = false,
+    judging?: LoadDerivations,
   ): ConfigurationAnalysis {
     reportAnalysisRun("whole");
     const started = observingKeyCosts() ? performance.now() : undefined;
@@ -12813,10 +13120,11 @@ export class StaticAnalyzer {
     manifests: ResourceManifest[],
     options: AnalysisOptions | undefined,
     registration: DefinitionRegistration,
-    zoneExportCache?: ZoneExportCache,
-    /** Set for a declaration judgement: only the judged declaration and the
-     *  relations it takes part in are judged, and no module or kind document. */
-    judging = false,
+    zoneExportCache: ZoneExportCache | undefined,
+    /** Set for a declaration judgement, with what its load derives once: only the
+     *  judged declaration and the relations it takes part in are judged, and no
+     *  module or kind document. */
+    judging: LoadDerivations | undefined,
     /** Where this run records what its declarations read of one another. */
     recorder?: ReadRecorder,
   ): ConfigurationAnalysis {
@@ -12958,7 +13266,7 @@ export class StaticAnalyzer {
       return { ownModule, typeName: m.metadata.name as string, scope };
     };
 
-    const libraryShapes = libraryNamedShapes(options, defs, aliases, aliasesByModule, rootModules);
+    const libraryShapes = judging ? judging.libraryShapes() : libraryNamedShapes(options, defs, aliases, aliasesByModule, rootModules);
     let plainShapes: NamedShapeReader | undefined;
     /** The named shapes of this one configuration, as the union's reader reads
      *  them: each declaration in every configuration, as written here. */
@@ -12972,8 +13280,9 @@ export class StaticAnalyzer {
         scope: { defs, aliases, aliasesByModule, rootModules },
         libraries: libraryShapes,
       }));
-    /** Every named shape `set` holds with its `extends` parents folded, as the
-     *  kernel registers it — a shape the set holds before a library's own. */
+    /** Every named shape `set` holds — in a judgement, whose load registered the
+     *  others, the judged ones — with its `extends` parents folded, as the
+     *  kernel registers it: a shape the set holds before a library's own. */
     const foldedShapesOf = (
       set: readonly ResourceManifest[],
       // Registration reads each shape with its nested shape references made
@@ -12998,7 +13307,7 @@ export class StaticAnalyzer {
         })),
         ...libraryShapes,
       ]);
-      return shapes.map(({ m, shape, schema }) => ({
+      return shapes.filter(({ m }) => !judging || isJudgedDeclaration(m)).map(({ m, shape, schema }) => ({
         m,
         id: canonicalTypeSchemaId(shape.ownModule, shape.typeName),
         schema: folded(shape.ownModule, shape.typeName) ?? schema,
@@ -13056,8 +13365,8 @@ export class StaticAnalyzer {
 
     // The `callsCoReferrers` fan-out is closed-world at the assembly root: each
     // imported library's co-referrers, holders and the paths reaching them join
-    // the set as that library's code.
-    const standIns = coReferrerStandIns(manifests, options?.moduleDocuments ?? [], { defs, aliases, aliasesByModule });
+    // the set as that library's code. A judgement's set holds those it reaches.
+    const standIns = judging ? [] : coReferrerStandIns(manifests, options?.moduleDocuments ?? [], { defs, aliases, aliasesByModule });
     if (standIns.length > 0) manifests = [...manifests, ...standIns];
 
     // A stamp an author wrote on a nested declaration is refused as written, in
@@ -13065,7 +13374,7 @@ export class StaticAnalyzer {
     // judged once with the expansion's refusals, outside every run.
     if (!options?.skipValidation) {
       diagnostics.push(
-        ...nestedStampFindings(written, options?.moduleDocuments ?? [], rootModules, reach, { defs, aliases, aliasesByModule }),
+        ...nestedStampFindings(judgedOf(written), judging ? [] : (options?.moduleDocuments ?? []), rootModules, reach, { defs, aliases, aliasesByModule }),
       );
     }
 
@@ -13325,6 +13634,7 @@ export class StaticAnalyzer {
           rootModules,
           moduleDocuments: options?.moduleDocuments,
           cache: zoneExportCache,
+          ...(judging ? { seeds: judging.zoneSeeds() } : {}),
         }),
       );
 
@@ -13406,6 +13716,7 @@ export class StaticAnalyzer {
           applicationSources: options?.applicationSources ?? {},
           namesIn: bodyReachNames(() => allManifests as ResourceManifest[]),
           readerScopes: new WeakMap(),
+          readings: new DeclarationReadings(),
         })) {
           diagnostics.push(diagnostic);
         }
@@ -13558,7 +13869,7 @@ export class StaticAnalyzer {
     const derivedScope = { defs, aliases, aliasesByModule, rootModules, ...(libraries ? { libraries } : {}) };
     const derivedSynthesis = derivedShapeSynthesis(derivedScope, listRequests(allManifests));
     for (const m of allManifests as unknown as ResourceManifest[]) {
-      if (!isDerivedShapeCandidate(m, derivedScope)) continue;
+      if ((judging && !isJudgedDeclaration(m)) || !isDerivedShapeCandidate(m, derivedScope)) continue;
       const ownModule = (m.metadata as { module: string }).module;
       const typeName = m.metadata!.name as string;
       const schema = derivedShapeOf(m as unknown as Record<string, any>, derivedSynthesis);
@@ -13569,6 +13880,11 @@ export class StaticAnalyzer {
       if (!registered && !options?.skipValidation) {
         diagnostics.push(duplicateSchemaIdDiagnostic(m, ownModule, typeName));
       }
+    }
+    if (!judging) {
+      const covered = this.shapesRegistered.get(registry) ?? new WeakSet();
+      this.shapesRegistered.set(registry, covered);
+      for (const m of written) covered.add(m);
     }
 
     // A text slot at or beneath an accessor field, a malformed text, browser-export,
@@ -14119,6 +14435,7 @@ export class StaticAnalyzer {
       return;
     };
     const readerScopes: DirectRelationEnvironment["readerScopes"] = new WeakMap();
+    const readings = new DeclarationReadings();
     const relationEnvironment = (): DirectRelationEnvironment => ({
       defs,
       aliases,
@@ -14137,21 +14454,55 @@ export class StaticAnalyzer {
       applicationSources,
       namesIn: (runReachNames ??= bodyReachNames(() => allManifests as ResourceManifest[])),
       readerScopes,
+      readings,
     });
 
     // A rule condition may call a function only where the analyzer can run it:
     // judged per condition, once per key.
     for (const declarer of ownRuleDeclarers) relationGroupFindings("ruleCalls", declarer);
 
+    // Where a finding is reported: a forward view's moved to its consumer while
+    // it still names the declaration it is about, a scope member's into its
+    // holder, an inline extraction's back to the chain root so position-index
+    // lookups land on the parent doc, a choice's to the place it was written.
+    const topLevel = (allManifests as unknown as ResourceManifest[]).filter(
+      (m) => !isScopeMemberDeclaration(m),
+    );
+    const placement = new Placement({
+      ...(forwardViews ? { views: forwardViews } : {}),
+      scopeMembers,
+      origins: syntheticOrigins(topLevel),
+      forms: formPlaces(topLevel),
+      refusals: unreadableModuleRefusals(unreadableFiles),
+    });
+    const placed = (found: AnalysisDiagnostic[]): AnalysisDiagnostic[] => placement.place(found);
+
     const plainReferrerFailures = new Map<
       string,
       { m: ResourceManifest; declarer: ResourceDefinition; ruleDeclarer: string | undefined; rule: ReferrerRule; reason: string }
     >();
+    // The rules a judgement of evaluated values judges, and nothing else.
+    const onlyRules = judging ? onlyRulesJudged() : undefined;
+    /** The other declarations whose rules' sets the judged one joins. */
+    const judgePeers = (): void => {
+      for (const m of allManifests) {
+        if (isJudgedDeclaration(m) || !this.judgedPeer?.(m) || declaredDefinitionOf(m, declaredScope).status !== "ok") continue;
+        relationGroupFindings("resourceRules", m);
+        relationGroupFindings("referrerRules", m);
+      }
+    };
     // Validate each non-definition, non-system resource; its rules are this
     // configuration's.
     for (const m of judgedOf(allManifests)) {
       const filePath = (m.metadata as { source?: string } | undefined)?.source;
       const declared = declaredDefinitionOf(m, declaredScope);
+      if (onlyRules) {
+        if (declared.status === "ok") {
+          relationGroupFindings("resourceRules", m);
+          relationGroupFindings("referrerRules", m);
+        }
+        continue;
+      }
       const ownSchemaFindings = () =>
         ownGroupFindings("schema", m, () => ownSchemaChecks(ownCheckWorld, m, declared));
       // A choice nothing decides, a forwarded export and an injected input
@@ -14227,6 +14578,10 @@ export class StaticAnalyzer {
       // resource's step bodies: its kind, whether it can be instantiated, and
       // its config schema.
       relationGroupFindings("nested", m);
+    }
+    if (onlyRules) {
+      judgePeers();
+      return { diagnostics: placed(diagnostics), refusals: [], ruleReports };
     }
     for (const { m, declarer, ruleDeclarer, rule, reason } of plainReferrerFailures.values()) {
       for (const report of reportReferrerRules(
@@ -14307,21 +14662,6 @@ export class StaticAnalyzer {
     // `source` (no need to capture them); the derived step / invocation / error
     // context is the scope resolver's, read back from it where a CHECK needs the
     // same schema an expression is typed against.
-    // Where a finding is reported: a forward view's moved to its consumer while
-    // it still names the declaration it is about, a scope member's into its
-    // holder, an inline extraction's back to the chain root so position-index
-    // lookups land on the parent doc, a choice's to the place it was written.
-    const topLevel = (allManifests as unknown as ResourceManifest[]).filter(
-      (m) => !isScopeMemberDeclaration(m),
-    );
-    const placement = new Placement({
-      ...(forwardViews ? { views: forwardViews } : {}),
-      scopeMembers,
-      origins: syntheticOrigins(topLevel),
-      forms: formPlaces(topLevel),
-      refusals: unreadableModuleRefusals(unreadableFiles),
-    });
-    const placed = (found: AnalysisDiagnostic[]): AnalysisDiagnostic[] => placement.place(found);
     const celWalk: ManifestVisitor = {
         onResourceEnter: (e) => {
           const m = e.source;
@@ -14432,14 +14772,7 @@ export class StaticAnalyzer {
     for (const m of allManifests) {
       if (m.metadata?.name && m.kind) relationGroupFindings("slotFitCalls", m);
     }
-    // The other declarations whose rules' sets the judged one joins.
-    if (judging) {
-      for (const m of allManifests) {
-        if (isJudgedDeclaration(m) || !this.judgedPeer?.(m) || declaredDefinitionOf(m, declaredScope).status !== "ok") continue;
-        relationGroupFindings("resourceRules", m);
-        relationGroupFindings("referrerRules", m);
-      }
-    }
+    if (judging) judgePeers();
 
     // Validate resource references (Phase 3)
     reportConditionedPass("scopedDuplicates");
@@ -14816,6 +15149,7 @@ export class StaticAnalyzer {
               bodyWroteWhole: (manifest, path) => forwardViews.bodyWroteWhole(manifest, path),
             }
           : {}),
+        ...(judging ? { judgement: { judged: isJudgedDeclaration, application: judging.applicationTexts } } : {}),
       }),
     );
 

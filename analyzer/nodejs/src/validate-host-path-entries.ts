@@ -12,7 +12,7 @@ import {
 } from "./host-path-slot.js";
 import { foundChildrenOf, foundEntryOf, foundHeadOf, missingChildren } from "./module-file-existence.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
-import { printedKindOf } from "./kind-spelling.js";
+import { messageLead } from "./declaration-label.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -85,7 +85,7 @@ export function moduleFileEntryMismatches(
         code: "HOST_PATH_ENTRY_MISMATCH",
         source: SOURCE,
         message:
-          `${printedKindOf(manifest)}/${resource.name}: '${site.path}' takes the path of ${describeHostEntry(wanted)}, ` +
+          `${messageLead(manifest, resource.name)}'${site.path}' takes the path of ${describeHostEntry(wanted)}, ` +
           `but \`!${site.engine} ${site.source}\` names ${describeHostEntry(site.found)}.`,
         data: { resource, filePath, path: site.path },
       });
@@ -100,7 +100,7 @@ export function moduleFileEntryMismatches(
         code: "HOST_PATH_CHILD_MISSING",
         source: SOURCE,
         message:
-          `${printedKindOf(manifest)}/${resource.name}: ` +
+          `${messageLead(manifest, resource.name)}` +
           hostChildMissingFinding(
             `${site.path}: '${site.source.trim()}'`,
             missing === "file" ? missing : { missing },
@@ -125,7 +125,7 @@ export function moduleFileEntryMismatches(
       code: "HOST_PATH_CONTENT_MISMATCH",
       source: SOURCE,
       message:
-        `${printedKindOf(manifest)}/${resource.name}: ` +
+        `${messageLead(manifest, resource.name)}` +
         hostMediaTypeFinding(
           `${site.path}: '${site.source.trim()}'`,
           mismatch === "directory" ? mismatch : { mediaType: mismatch.found },

@@ -13,7 +13,8 @@ import { scopeEntryKindProblem } from "./document-kind-refusal.js";
 import { kindCelEvalSites, NO_CEL_EVAL_SITES } from "./eval-paths.js";
 import { isForwardedDeclaration, isForwardedExport } from "./forwarded-declaration.js";
 import { isKindDocument } from "./kind-declaration.js";
-import { kindScopeOf, printKind, printedKindOf, quotedKindFor, printedModuleName } from "./kind-spelling.js";
+import { messageLead } from "./declaration-label.js";
+import { kindScopeOf, printKind, quotedKindFor, printedModuleName } from "./kind-spelling.js";
 import type { RefSiteEvent } from "./manifest-visitor.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { moduleIdentityOfDocument } from "./module-identity.js";
@@ -214,7 +215,7 @@ export function referenceSiteDiagnostics(
   scope: ReferenceSiteScope,
 ): Judgement<AnalysisDiagnostic[]> {
   const { registry, aliases } = scope;
-  const resourceLabel = `${printedKindOf(r)}/${r.metadata!.name as string}`;
+  const lead = messageLead(r, r.metadata!.name);
   const resourceData = { kind: r.kind, name: r.metadata!.name as string };
   const filePath = (r.metadata as { source?: string } | undefined)?.source;
   const { value: val, concretePath, entry, within } = site;
@@ -247,7 +248,7 @@ export function referenceSiteDiagnostics(
       return [
         found(
           "UNRESOLVED_REFERENCE",
-          `${resourceLabel}: reference at '${concretePath}' → '${refName}' is not exported by module '${module === undefined ? aliasPrefix : printedModuleName(module)}' (add it to exports.resources)`,
+          `${lead}reference at '${concretePath}' → '${refName}' is not exported by module '${module === undefined ? aliasPrefix : printedModuleName(module)}' (add it to exports.resources)`,
         ),
       ];
     }
@@ -261,7 +262,7 @@ export function referenceSiteDiagnostics(
       // A scoped name out of this declaration's reach has its own diagnostic,
       // which says why; this one would say only "not found".
       if (outOfReachNames(r).has(localName)) return [];
-      return [found("UNRESOLVED_REFERENCE", `${resourceLabel}: reference at '${concretePath}' → resource '${localName}' not found`)];
+      return [found("UNRESOLVED_REFERENCE", `${lead}reference at '${concretePath}' → resource '${localName}' not found`)];
     }
     if (isStandInDeclaration(target)) return [];
     return mapJudgement(
@@ -272,7 +273,7 @@ export function referenceSiteDiagnostics(
       ),
       (kindErrors) =>
         kindErrors.length > 0
-          ? [found("REFERENCE_KIND_MISMATCH", `${resourceLabel}: reference at '${concretePath}' → ${kindErrors.join("; ")}`)]
+          ? [found("REFERENCE_KIND_MISMATCH", `${lead}reference at '${concretePath}' → ${kindErrors.join("; ")}`)]
           : [],
     );
   }
@@ -305,7 +306,7 @@ function referenceObjectDiagnostics(
   kindVerdict: (kindErrors: string[], referent: ResourceManifest | undefined, label: string) => Judgement<string[]>,
 ): Judgement<AnalysisDiagnostic[]> {
   const { registry, aliases, aliasesByModule } = scope;
-  const resourceLabel = `${printedKindOf(r)}/${r.metadata!.name as string}`;
+  const lead = messageLead(r, r.metadata!.name);
   const { concretePath, entry, within } = site;
 
   // Inline resources are extracted by Phase 2 normalization — where the slot
@@ -315,7 +316,7 @@ function referenceObjectDiagnostics(
     return [
       found(
         "INVALID_REFERENCE",
-        `${resourceLabel}: '${concretePath}' holds an inline declaration of ${refVal.kind}, but this slot only names a resource — ` +
+        `${lead}'${concretePath}' holds an inline declaration of ${refVal.kind}, but this slot only names a resource — ` +
           `declare it as its own resource and reference it with !ref <name>.`,
       ),
     ];
@@ -344,7 +345,7 @@ function referenceObjectDiagnostics(
     return [
       found(
         "INVALID_REFERENCE",
-        `${resourceLabel}: the value at '${concretePath}' is not one this slot accepts. It takes ` +
+        `${lead}the value at '${concretePath}' is not one this slot accepts. It takes ` +
           acceptedAtSlot(entry, acceptsInline(r.kind, entry), registry, moduleAliasScope(r.metadata, aliases, aliasesByModule)) +
           ".",
       ),
@@ -387,10 +388,10 @@ function referenceObjectDiagnostics(
   return mapJudgement(kindJudgement, (kindErrors) => {
     const out: AnalysisDiagnostic[] = [];
     if (kindErrors.length > 0) {
-      out.push(found("REFERENCE_KIND_MISMATCH", `${resourceLabel}: reference at '${concretePath}' → ${kindErrors.join("; ")}`));
+      out.push(found("REFERENCE_KIND_MISMATCH", `${lead}reference at '${concretePath}' → ${kindErrors.join("; ")}`));
     }
     if (!exists) {
-      out.push(found("UNRESOLVED_REFERENCE", `${resourceLabel}: reference at '${concretePath}' → resource '${refVal.name}' not found`));
+      out.push(found("UNRESOLVED_REFERENCE", `${lead}reference at '${concretePath}' → resource '${refVal.name}' not found`));
     }
     return out;
   });
@@ -401,7 +402,7 @@ export function scopeEntryDiagnostics(
   r: ResourceManifest,
   entries: readonly { readonly path: string; readonly refName: string }[],
 ): AnalysisDiagnostic[] {
-  const resourceLabel = `${printedKindOf(r)}/${r.metadata!.name as string}`;
+  const lead = messageLead(r, r.metadata!.name);
   const resourceData = { kind: r.kind, name: r.metadata!.name as string };
   const filePath = (r.metadata as { source?: string } | undefined)?.source;
   return entries.map(({ path: concretePath, refName }) => {
@@ -411,7 +412,7 @@ export function scopeEntryDiagnostics(
         severity: DiagnosticSeverity.Error,
         code: "SCOPE_ENTRY_NOT_INLINE",
         source: SOURCE,
-        message: `${resourceLabel}: scope entry at '${concretePath}' is a reference (\`!ref ${refName}\`), but a scope declares inline resource definitions (a \`kind:\` with its config). Declare the resource inline under '${scopeField}:', or reference an outer resource from a sibling field such as 'targets:'.`,
+        message: `${lead}scope entry at '${concretePath}' is a reference (\`!ref ${refName}\`), but a scope declares inline resource definitions (a \`kind:\` with its config). Declare the resource inline under '${scopeField}:', or reference an outer resource from a sibling field such as 'targets:'.`,
         data: { resource: resourceData, filePath, path: concretePath },
       },
       concretePath,
@@ -425,7 +426,7 @@ export function scopeEntryKindDiagnostics(
   r: ResourceManifest,
   entries: readonly { readonly path: string; readonly kind: unknown }[],
 ): AnalysisDiagnostic[] {
-  const resourceLabel = `${printedKindOf(r)}/${r.metadata!.name as string}`;
+  const lead = messageLead(r, r.metadata!.name);
   const resourceData = { kind: r.kind, name: r.metadata!.name as string };
   const filePath = (r.metadata as { source?: string } | undefined)?.source;
   return entries.map(({ path: entryPath, kind }) => {
@@ -435,7 +436,7 @@ export function scopeEntryKindDiagnostics(
         severity: DiagnosticSeverity.Error,
         code: "SCHEMA_VIOLATION",
         source: SOURCE,
-        message: `${resourceLabel}: at '${concretePath}', ${scopeEntryKindProblem(kind)}`,
+        message: `${lead}at '${concretePath}', ${scopeEntryKindProblem(kind)}`,
         data: { resource: resourceData, filePath, path: concretePath },
       },
       concretePath,

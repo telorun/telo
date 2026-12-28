@@ -11,13 +11,13 @@ metadata:
     workflow, observe values such as a queue depth on every collection, and keep the
     metrics in a time-series store. An undeclared attribute, a value outside its
     allowed set or a negative count is refused before the app runs.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 # One instance per application, so `PointsPurged` is one event whichever module
 # announces it and whichever handles it.
 lifecycle: shared
 imports: { DomainEvents: ../domain-events }
 exports:
-  kinds: [Instrument, ObservableInstrument, SynchronousInstrument, Counter, UpDownCounter, Histogram, Gauge, ObservableCounter, ObservableUpDownCounter, ObservableGauge, Record, Source, Store, StoreSink, Write, Query, Evaluate, EvaluateRange, Series, LabelNames, LabelValues, Metadata, Exemplars]
+  kinds: [Instrument, ObservableInstrument, SynchronousInstrument, Counter, UpDownCounter, Histogram, Gauge, ObservableCounter, ObservableUpDownCounter, ObservableGauge, Record, Source, Store, StoreSink, Write, Query, Evaluate, EvaluateRange, Series, LabelNames, LabelValues, Metadata, Exemplars, RuntimeCounter, RuntimeUpDownCounter, RuntimeHistogram]
   resources: [dispatchDuration, dispatchActive, sinkDropped, PointsPurged, Expression]
   # The store write contract a storage backend implements and the helpers it
   # may reuse. A store is recognised by its methods, never by having imported this.
@@ -455,6 +455,15 @@ metadata:
     An instrument the runtime itself records, named so a query can reference
     it; it declares the name, unit and attributes and records nothing.
 extends: Self.Instrument
+schema:
+  type: object
+  properties:
+    name:
+      title: Name
+      description: The runtime's own name for the instrument, under the reserved `telo.` prefix.
+      type: string
+      pattern: "^telo\\."
+      maxLength: 255
 ---
 kind: Telo.Definition
 metadata:
@@ -547,6 +556,13 @@ metadata:
 schema:
   $defs:
     duration: { x-telo-type: Telo.Duration }
+    range:
+      description: "How far back the samples read reach: a duration, or `window` for the span of whoever evaluates the query."
+      # `else: false` marks the second branch as not a reading of any other text,
+      # so a bad range is reported once, as a bad duration.
+      anyOf:
+        - { $ref: "#/$defs/duration" }
+        - { const: window, if: { const: window }, else: false }
     at:
       description: Evaluates at a fixed instant (Unix seconds), or at the query's `start` or `end`.
       anyOf: [{ type: number }, { enum: [start, end] }]
@@ -648,7 +664,7 @@ schema:
     - type: object
       additionalProperties: false
       required: [range, selector]
-      properties: { range: { $ref: "#/$defs/duration" }, selector: { $ref: "#/$defs/selector" } }
+      properties: { range: { $ref: "#/$defs/range" }, selector: { $ref: "#/$defs/selector" } }
       x-telo-synthesized-schema: { from: 0/selector }
     - type: object
       additionalProperties: false
@@ -751,7 +767,7 @@ schema:
       required: [subquery, range]
       properties:
         subquery: { $ref: "telo://Self/Expression" }
-        range: { $ref: "#/$defs/duration" }
+        range: { $ref: "#/$defs/range" }
         step: { $ref: "#/$defs/duration" }
         offset: { $ref: "#/$defs/duration" }
         at: { $ref: "#/$defs/at" }
@@ -811,11 +827,32 @@ schema:
     expr: { title: Expression, description: The query., $ref: "telo://Self/Expression" }
   x-telo-resource-rules:
     - in: "(/expr(/expr|/param|/left|/right|/negate|/subquery|/selector|/args|/args/*)*)*"
+      condition: !cel "!(type(this) == map && has(this.range) && dyn(this.range) == 'window')"
+      code: METRICS_RANGE_INVALID
+      message: writes `range` as `window`, and a query evaluated at one instant has no window. Write a duration.
+    - in: "(/expr(/expr|/param|/left|/right|/negate|/subquery|/selector|/args|/args/*)*)*"
       resolve: ["/expr(/expr|/param|/left|/right|/negate|/subquery|/selector|/args/*)*/metric"]
       kinds: { distribution: [Self.Histogram, Self.RuntimeHistogram] }
       condition: !cel "!(type(this) == map && has(this.component) && has(this.metric) && type(this.metric) == map) || satisfies(this.metric, kinds.distribution)"
       code: METRICS_COMPONENT_INVALID
       message: reads a bucket, count or sum of an instrument that records no distribution — `component` needs a histogram.
+    - in: "(/expr(/expr|/param|/left|/right|/negate|/subquery|/selector|/args|/args/*)*)*"
+      resolve: ["/expr(/expr|/param|/left|/right|/negate|/subquery|/selector|/args/*)*/metric"]
+      kinds: { distribution: [Self.Histogram, Self.RuntimeHistogram] }
+      condition: !cel >-
+        !(type(this) == map && has(this.metric) && type(this.metric) == map && !has(this.component))
+        || !satisfies(this.metric, kinds.distribution)
+        || ancestors.exists(a, has(a.call) && a.call in ['histogram_count', 'histogram_sum', 'histogram_avg',
+          'histogram_quantile', 'histogram_fraction', 'histogram_stddev', 'histogram_stdvar', 'count_over_time',
+          'present_over_time', 'changes', 'resets', 'absent', 'absent_over_time', 'timestamp', 'ts_of_last_over_time'])
+        || ancestors.exists(a, has(a.aggregate) && a.aggregate in ['count', 'group', 'count_values'])
+        || ancestors.exists(a, has(a.binary) && a.binary in ['and', 'unless']
+          && (a.right == this || ancestors.exists(b, b == a.right))
+          && !(a.left == this || ancestors.exists(b, b == a.left)))
+      code: METRICS_HISTOGRAM_NOT_REDUCED
+      message: >-
+        reads a histogram whole, and nothing above it turns it into a number. Read a `component`,
+        or apply a function such as `histogram_quantile` or `histogram_count`.
     - in: "(/expr(/expr|/param|/left|/right|/negate|/subquery|/selector|/args|/args/*)*)*"
       resolve: ["/expr(/expr|/param|/left|/right|/negate|/subquery|/selector|/args/*)*/metric"]
       kinds: { monotonic: [Self.Counter, Self.ObservableCounter, Self.Histogram, Self.RuntimeCounter, Self.RuntimeHistogram] }

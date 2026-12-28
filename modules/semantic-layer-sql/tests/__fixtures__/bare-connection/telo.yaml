@@ -1,0 +1,14 @@
+kind: Telo.Library
+metadata:
+  name: BareConnection
+  version: 1.0.0
+  description: >-
+    Test fixture: a connection of an engine that runs statements and cannot end one.
+imports: { Sql: ../../../../sql }
+exports: { kinds: [Connection] }
+---
+kind: Telo.Definition
+metadata: { name: Connection }
+extends: Sql.Connection
+controllers: [pkg:telo/local/js?path=./nodejs/bare-connection.mjs#Connection]
+schema: { type: object, additionalProperties: false }

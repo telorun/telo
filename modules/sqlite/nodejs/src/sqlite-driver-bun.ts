@@ -46,6 +46,12 @@ export async function openDatabase(file: string): Promise<SqliteDb> {
     busyTimeout(ms: number) {
       db.exec(`PRAGMA busy_timeout = ${ms}`);
     },
+    defineFunction(name, body) {
+      db.function(name, { deterministic: true }, body);
+    },
+    loadExtension(file: string) {
+      db.loadExtension(file);
+    },
     close() {
       db.close();
     },

@@ -28,6 +28,15 @@ describe("a listing's components", () => {
   });
 });
 
+describe("a grid's components", () => {
+  it("are replaced in each cell, its spans kept", () => {
+    const foreign = { ...component("StatusPill"), abi: "ui_react-0" };
+    const grid = { type: "grid", cells: [{ columns: 8, compactColumns: 6, content: foreign }] };
+    const hosted = withUnhostedComponentsReplaced(grid, { abis: ["ui_react-1"], layoutAbis: [layouts.generation], specifiers: ["react"] }, () => {});
+    expect(hosted.cells.map((cell: Record<string, any>) => [cell.columns, cell.compactColumns, cell.content.code])).toEqual([[8, 6, "ERR_UI_COMPONENT_ABI_UNSUPPORTED"]]);
+  });
+});
+
 describe("a call's components", () => {
   const foreign = { ...component("StatusPill"), abi: "ui_react-0" };
   const answering = call("/api/decisions", "Approve", { type: "object", properties: {} }, { result: foreign, failure: foreign });

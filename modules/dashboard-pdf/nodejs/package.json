@@ -1,0 +1,36 @@
+{
+  "name": "@telorun/dashboard-pdf-build",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "description": "Build-only package for the dashboard-pdf module's bundled controller. Never published \u2014 the controller ships inside the module artifact as a pkg:telo/local/js bundle. This package exists to declare the dependencies esbuild inlines and to TYPE-CHECK the source, which esbuild does not do.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@telorun/dashboard": "workspace:*",
+    "@telorun/font": "workspace:*",
+    "@telorun/pdfmake": "workspace:*",
+    "fontkit": "^2.0.4",
+    "mdast-util-from-markdown": "^2.0.3",
+    "mdast-util-gfm-autolink-literal": "^2.0.1",
+    "mdast-util-gfm-strikethrough": "^2.0.0",
+    "mdast-util-gfm-table": "^2.0.0",
+    "mdast-util-gfm-task-list-item": "^2.0.0",
+    "micromark-extension-gfm-autolink-literal": "^2.1.0",
+    "micromark-extension-gfm-strikethrough": "^2.1.0",
+    "micromark-extension-gfm-table": "^2.1.1",
+    "micromark-extension-gfm-task-list-item": "^2.1.0"
+  },
+  "devDependencies": {
+    "@telorun/sdk": "workspace:*",
+    "@telorun/visualization": "workspace:*",
+    "@types/mdast": "^4.0.4",
+    "@types/node": "^20.0.0",
+    "esbuild": "catalog:",
+    "typescript": "^5.0.0",
+    "vitest": "^2.1.8"
+  }
+}

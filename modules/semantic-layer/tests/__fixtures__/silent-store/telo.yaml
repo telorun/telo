@@ -1,0 +1,19 @@
+kind: Telo.Library
+metadata:
+  name: SilentStore
+  version: 1.0.0
+  description: >-
+    Test fixture: a cache store that takes a question and never answers it, as one cut off by
+    its network does.
+imports: { Cache: ../../../../cache }
+exports: { kinds: [Store] }
+---
+kind: Telo.Definition
+metadata: { name: Store, description: "Holds nothing, and never answers the calls `silent` names." }
+extends: Cache.Store
+controllers: [pkg:telo/local/js?path=./nodejs/silent-store.mjs#Store]
+schema:
+  type: object
+  additionalProperties: false
+  required: [silent]
+  properties: { silent: { description: The calls that are never answered., type: array, items: { enum: [get, set] } } }

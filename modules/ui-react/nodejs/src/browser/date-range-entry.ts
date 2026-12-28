@@ -1,14 +1,20 @@
 import {
+  daysTouched,
+  finerThanDay,
+  heldAsInstants,
   presetOpenEnded,
   presetRange,
+  presetSpan,
   presetUnavailable,
   readHeldRange,
   type Day,
   type DayRange,
   type HeldRange,
+  type InstantRange,
   type Period,
   type PresetUnavailable,
   type RangeLength,
+  type RangeMoment,
   type RequiredEnds,
   type WeekStart,
 } from "./date-ranges.js";
@@ -42,11 +48,14 @@ export interface RangeEntrySpec {
   warnLongerThan?: RangeLength;
   weekNumbers: boolean;
   surface: SurfaceSpec;
+  /** The zone its days are days of; absent, the page's. */
+  timeZone?: string;
+  /** What it holds is the page's address, the same for everyone opening it, so no viewer keeps a default. */
+  shared?: boolean;
 }
 
-/** What a control judges a preset by today: the day, and what the control allows. */
-export interface RangeJudge {
-  today: Day;
+/** What a control judges a preset by: the moment, and what the control allows. */
+export interface RangeJudge extends RangeMoment {
   maximumLength?: RangeLength;
   requires?: RequiredEnds;
 }
@@ -58,23 +67,31 @@ export const presetNamed = (entry: RangeEntrySpec, name: string): PresetSpec | u
 /** The week a control's weeks start on: its presets', else Monday's. */
 export const weekStartOf = (entry: RangeEntrySpec): WeekStart => entry.presets?.weekStart ?? "monday";
 
-/** Why a preset cannot be chosen today, or null when it can. */
+/** Why a preset cannot be chosen now, or null when it can. */
 export const unavailable = (entry: RangeEntrySpec, preset: PresetSpec, judge: RangeJudge): PresetUnavailable | null =>
-  presetUnavailable(preset, { today: judge.today, weekStart: weekStartOf(entry), maximumLength: judge.maximumLength, requires: judge.requires });
+  presetUnavailable(preset, { ...judge, weekStart: weekStartOf(entry) });
 
-/** The days a held range is today; undefined for a name the presets lack. */
-export function daysOf(entry: RangeEntrySpec, held: HeldRange, today: Day): DayRange | undefined {
+/** The days a held range is now, of one held or named in instants those it touches; undefined for a name the presets lack. */
+export function daysOf(entry: RangeEntrySpec, held: HeldRange, at: RangeMoment): DayRange | undefined {
+  if (typeof held !== "string") return heldAsInstants(held) ? daysTouched(held, at.timeZone) : held;
+  const preset = presetNamed(entry, held);
+  return preset ? presetRange(preset, at, weekStartOf(entry)) : undefined;
+}
+
+/** What a held range comes to now, its days or its two instants; undefined for a name the presets lack. */
+export function spanOf(entry: RangeEntrySpec, held: HeldRange, at: RangeMoment): DayRange | InstantRange | undefined {
   if (typeof held !== "string") return held;
   const preset = presetNamed(entry, held);
-  return preset ? presetRange(preset, today, weekStartOf(entry)) : undefined;
+  return preset ? presetSpan(preset, at, weekStartOf(entry)) : undefined;
 }
 
 /** The first preset, in the catalogue's order, whose days today are exactly `days`: the
- *  one a range held as two dates is shown as. */
-export function presetMatching(entry: RangeEntrySpec, days: DayRange | null | undefined, today: Day): PresetSpec | undefined {
+ *  one a range held as two dates is shown as. One finer than a day is days to nobody. */
+export function presetMatching(entry: RangeEntrySpec, days: DayRange | null | undefined, at: RangeMoment): PresetSpec | undefined {
   if (!days) return undefined;
   return entry.presets?.items.find((preset) => {
-    const range = presetRange(preset, today, weekStartOf(entry));
+    if (finerThanDay(preset)) return false;
+    const range = presetRange(preset, at, weekStartOf(entry));
     return range.from === days.from && range.to === days.to;
   });
 }
@@ -91,12 +108,12 @@ export function startingPreset(entry: RangeEntrySpec, viewerDefault: string | nu
   return null;
 }
 
-/** Whether a control offers "Make default": it has presets and writes no `default` of its own. */
-export const offersDefault = (entry: RangeEntrySpec): boolean => entry.presets !== null && entry.default === null;
+/** Whether a control offers "Make default": it has presets, writes no `default` of its own and holds nothing everyone shares. */
+export const offersDefault = (entry: RangeEntrySpec): boolean => entry.presets !== null && entry.default === null && entry.shared !== true;
 
-/** The text a control holds read back, held to its presets; `dropped` for a name
+/** The text a control holds read back, held to its presets, two `instants` taken where its property holds them; `dropped` for a name
  *  it lacks or no valid interval. */
-export const readHeld = (entry: RangeEntrySpec, text: string) => readHeldRange(text, presetNames(entry));
+export const readHeld = (entry: RangeEntrySpec, text: string, instants: boolean) => readHeldRange(text, presetNames(entry), instants);
 
 /** Whether a preset can never be chosen beside the control's `maximumLength`. */
 export const neverAvailable = (entry: RangeEntrySpec, preset: PresetSpec): boolean => entry.maximumLength !== undefined && presetOpenEnded(preset);

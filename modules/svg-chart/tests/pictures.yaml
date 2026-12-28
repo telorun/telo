@@ -1,0 +1,27 @@
+# An application draws a mark another library ships in small multiples, and a map, as SVG files.
+kind: Telo.Application
+metadata: { name: PicturesTest, version: 1.0.0 }
+imports: { App: ../../app, Assert: ../../assert, Fs: ../../fs }
+variables:
+  scratchDir: { env: SVG_CHART_TEST_SCRATCH_DIR, type: string, x-telo-type: { name: Telo.HostPath, entry: directory }, default: .telo }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ./__fixtures__/pictures/telo.yaml
+    variables: { outputDir: !cel "variables.scratchDir.joinPath('svg-chart-pictures')" }
+targets: [!ref app]
+steps:
+  - { name: scores, invoke: { kind: Fs.File }, inputs: { path: !cel "variables.scratchDir.joinPath('svg-chart-pictures/scores.svg')" } }
+  - { name: map, invoke: { kind: Fs.File }, inputs: { path: !cel "variables.scratchDir.joinPath('svg-chart-pictures/map.svg')" } }
+  - name: drawn
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        scores: !cel "['<title>Scores</title>', '>2025<', '>2026<', 'a6,6 0 1 0 12,0'].map(part, steps.scores.result.content.contains(part))"
+        dots: !cel "size(split(steps.scores.result.content, 'a6,6 0 1 0 12,0')) - 1"
+        map: !cel "['<title>Sales by country</title>', 'fill=\"#1696d2\"', 'fill=\"#cfe8f3\"', '>High<'].map(part, steps.map.result.content.contains(part))"
+      expected: { scores: [true, true, true, true], dots: 4, map: [true, true, true, true] }

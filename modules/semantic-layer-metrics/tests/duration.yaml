@@ -1,0 +1,121 @@
+# A question past its time over SQLite, reading or listing series: its statement is interrupted, and the connection, which runs
+# one statement at a time, serves the next within a second of the limit.
+kind: Telo.Application
+metadata: { name: MetricsDatasetDuration, version: 1.0.0 }
+imports:
+  Assert: ../../assert
+  Metrics: ../../metrics-sqlite
+  SQLite: ../../sqlite
+  SemanticLayer: ../../semantic-layer
+  SemanticLayerMetrics: ../
+targets: [!ref migrate, !ref run]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref seriesTable, !ref pointTable]
+---
+kind: Metrics.SeriesTable
+metadata: { name: seriesTable }
+table: dataset_series
+---
+kind: Metrics.PointTable
+metadata: { name: pointTable }
+table: dataset_points
+---
+kind: Metrics.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref migrate
+series: !ref seriesTable
+points: !ref pointTable
+retention: 3650d
+---
+kind: Metrics.Gauge
+metadata: { name: depth }
+name: app.queue.depth
+---
+kind: Metrics.Write
+metadata: { name: write }
+store: !ref store
+instrument: !ref depth
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: queues }
+source: !ref store
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { time: { type: string, format: date-time }, job: { type: [string, "null"] }, depth: { type: [number, "null"] } }
+timeDimension: time
+dimensions: { time: {}, job: {} }
+measures:
+  depth:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { metric: !ref depth } }
+limits: { duration: 500ms }
+---
+# The values of a label, as a filter control asks for them: a listing of series, no measure read.
+kind: SemanticLayer.Query
+metadata: { name: list }
+dataset: !ref queues
+dimensions: [job]
+filters: [{ dimension: time, operator: gte, value: "2026-03-01T08:00:00Z" }, { dimension: time, operator: lt, value: "2026-03-01T09:00:00Z" }]
+---
+kind: SemanticLayer.Query
+metadata: { name: ask }
+dataset: !ref queues
+measures: [depth]
+filters: [{ dimension: time, operator: gte, value: "2026-03-01T08:00:00Z" }, { dimension: time, operator: lt, value: "2026-03-01T09:00:00Z" }]
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - name: load
+    invoke: !ref write
+    inputs: { time: "2026-03-01T08:00:10Z", samples: [{ labels: {}, value: 3 }] }
+  # From here on a statement reading the series never ends by itself.
+  - name: rename
+    invoke: &command { kind: SQLite.Command, connection: !ref db }
+    inputs: { sql: ALTER TABLE dataset_series RENAME TO dataset_series_held }
+  - name: endless
+    invoke: *command
+    inputs:
+      sql: >-
+        CREATE VIEW dataset_series AS WITH RECURSIVE n(v) AS (SELECT 1 UNION ALL SELECT v + 1 FROM n)
+        SELECT * FROM dataset_series_held WHERE (SELECT COUNT(*) FROM n) < 0
+  - { name: before, value: !cel "clock.now" }
+  - name: past
+    try:
+      - { name: pastAsk, invoke: !ref ask, inputs: { principal: null } }
+      - { name: answered, throw: { code: ANSWERED, message: an endless question was answered } }
+    catch:
+      - name: refused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_SEMANTIC_LAYER_TIMEOUT }
+  - name: next
+    timeout: 5m
+    invoke: { kind: SQLite.Query, connection: !ref db }
+    inputs: { sql: SELECT COUNT(*) AS total FROM dataset_points }
+  - { name: after, value: !cel "clock.now" }
+  # A listing is ended at the limit as a read is.
+  - name: listing
+    try:
+      - { name: listingAsk, invoke: !ref list, inputs: { principal: null } }
+      - { name: listingAnswered, throw: { code: ANSWERED, message: an endless listing was answered } }
+    catch:
+      - name: listingRefused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_SEMANTIC_LAYER_TIMEOUT }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        served: !cel "steps.next.result.rows"
+        soon: !cel "steps.after.result - steps.before.result < duration('5m')"
+      expected: { served: [{ total: 1 }], soon: true }

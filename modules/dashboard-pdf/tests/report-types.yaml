@@ -1,0 +1,105 @@
+# A report set in a typeface of its own, the time axis of a year drawn whole where its data covers two
+# months, and a typeface with nothing to embed refused before anything runs.
+kind: Telo.Application
+metadata: { name: DashboardPdfTypesTest, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  DashboardPdf: ../
+  Dashboards: ../../dashboard
+  Font: ../../font
+  Pdf: ../../pdf
+  SemanticLayer: ../../semantic-layer
+  Visualization: ../../visualization
+targets: [!ref faceless, !ref report]
+---
+kind: Assert.Manifest
+metadata: { name: faceless }
+source: ./__fixtures__/faceless.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'DashboardPdf.Render/faceless: names a typeface with no face bytes, and a PDF embeds the type it is set in.'
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: sales }
+source:
+  kind: Telo.Sequence
+  steps: []
+  outputs:
+    rows:
+      - { time: "2025-01-10T09:00:00Z", revenue: 300 }
+      - { time: "2025-02-10T09:00:00Z", revenue: 500 }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [time, revenue]
+    additionalProperties: false
+    properties:
+      time: { type: string, title: Ordered, format: date-time }
+      revenue: { type: [number, "null"], title: Revenue }
+timeDimension: time
+dimensions: { time: {} }
+measures: { revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum } }
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+dashboards:
+  - kind: Dashboards.Dashboard
+    name: sales
+    title: Sales
+    parameters:
+      from: { type: string, format: date-time }
+      to: { type: string, format: date-time }
+    filters:
+      - { dataset: !ref sales, dimension: time, operator: gte, parameter: from }
+      - { dataset: !ref sales, dimension: time, operator: lt, parameter: to }
+    cells:
+      - columns: 12
+        panel:
+          kind: Dashboards.ChartPanel
+          name: revenueByMonth
+          title: Revenue by month
+          query: { dataset: !ref sales, dimensions: [time], grains: { time: month }, measures: [revenue] }
+          chart:
+            kind: Visualization.Plot
+            marks: [{ kind: Visualization.BarMark, x: !cel "row.time", y: !cel "row.revenue" }]
+---
+kind: Font.Family
+metadata: { name: brand }
+family: Test Sans
+faces:
+  normal: !include-bytes ./__fixtures__/fonts/TestSans-Regular.ttf
+---
+kind: Telo.Sequence
+metadata: { name: report }
+steps:
+  - name: render
+    invoke:
+      kind: DashboardPdf.Render
+      catalog: !ref catalog
+      pageSize: A3
+      pageOrientation: landscape
+      font: { family: !ref brand, size: 10 }
+    inputs: { dashboard: sales, parameters: { from: "2025-01-01T00:00:00Z", to: "2026-01-01T00:00:00Z" }, principal: null }
+  - name: read
+    invoke: { kind: Pdf.Text }
+    inputs: { data: !cel "steps.render.result.bytes" }
+  # The drawing takes a language: an English application writes German axes.
+  - name: german
+    invoke: { kind: DashboardPdf.Render, catalog: !ref catalog, pageSize: A3, pageOrientation: landscape, locale: de }
+    inputs: { dashboard: sales, parameters: { from: "2025-01-01T00:00:00Z", to: "2026-01-01T00:00:00Z" }, principal: null }
+  - name: readGerman
+    invoke: { kind: Pdf.Text }
+    inputs: { data: !cel "steps.german.result.bytes" }
+  - name: assert
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        months: !cel >-
+          ['Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].filter(month, !steps.read.result.text.contains(month))
+        pages: !cel "steps.read.result.pageCount"
+        german: !cel "['Okt', 'Dez'].filter(month, !steps.readGerman.result.text.contains(month))"
+      expected: { months: [], pages: 1, german: [] }

@@ -33,7 +33,8 @@
       "deterministic": true,
       "hostBacked": false,
       "cost": {
-        "size": "all"
+        "size": "all",
+        "deep": true
       }
     },
     {
@@ -117,7 +118,8 @@
       "deterministic": true,
       "hostBacked": false,
       "cost": {
-        "size": 0
+        "size": 0,
+        "deep": true
       }
     },
     {
@@ -350,7 +352,10 @@
       "category": "math",
       "summary": "Absolute value.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "floor",
@@ -361,7 +366,10 @@
       "category": "math",
       "summary": "Round down to an integer.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "ceil",
@@ -372,7 +380,10 @@
       "category": "math",
       "summary": "Round up to an integer.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "round",
@@ -400,7 +411,8 @@
       "deterministic": true,
       "hostBacked": false,
       "cost": {
-        "size": 0
+        "size": 0,
+        "deep": true
       }
     },
     {
@@ -414,7 +426,8 @@
       "deterministic": true,
       "hostBacked": false,
       "cost": {
-        "size": 0
+        "size": 0,
+        "deep": true
       }
     },
     {
@@ -428,7 +441,8 @@
       "deterministic": true,
       "hostBacked": false,
       "cost": {
-        "size": 0
+        "size": 0,
+        "deep": true
       }
     },
     {
@@ -442,7 +456,8 @@
       "deterministic": true,
       "hostBacked": false,
       "cost": {
-        "size": 0
+        "size": 0,
+        "deep": true
       }
     },
     {
@@ -460,7 +475,8 @@
         "version": 1
       },
       "cost": {
-        "size": 0
+        "size": 0,
+        "deep": true
       }
     },
     {
@@ -492,7 +508,8 @@
         "version": 1
       },
       "cost": {
-        "size": 0
+        "size": 0,
+        "deep": true
       }
     },
     {
@@ -762,6 +779,10 @@
           "nowIso(): string": "isoIn(_now, 'UTC')",
           "nowIso(string): string": "isoIn(_now, _0)"
         }
+      },
+      "cost": {
+        "size": "all",
+        "units": 20
       }
     },
     {
@@ -785,6 +806,10 @@
           "today(): string": "dateIn(_now, 'UTC')",
           "today(string): string": "dateIn(_now, _0)"
         }
+      },
+      "cost": {
+        "size": "all",
+        "units": 20
       }
     },
     {
@@ -840,7 +865,10 @@
       "summary": "Format a number with a d3-format specifier (`.2f`, `,.2f`, `.1%`, `.2s`).",
       "deterministic": true,
       "hostBacked": false,
-      "checksLiteralArguments": true
+      "checksLiteralArguments": true,
+      "cost": {
+        "size": 1
+      }
     },
     {
       "name": "fixed",
@@ -879,7 +907,11 @@
       "summary": "Calendar date (`YYYY-MM-DD`) of an instant, in an IANA zone (UTC by default).",
       "deterministic": true,
       "hostBacked": false,
-      "checksLiteralArguments": true
+      "checksLiteralArguments": true,
+      "cost": {
+        "size": "all",
+        "units": 20
+      }
     },
     {
       "name": "isoIn",
@@ -892,7 +924,11 @@
       "summary": "ISO-8601 rendering of an instant, in an IANA zone (UTC by default).",
       "deterministic": true,
       "hostBacked": false,
-      "checksLiteralArguments": true
+      "checksLiteralArguments": true,
+      "cost": {
+        "size": "all",
+        "units": 20
+      }
     },
     {
       "name": "startOfMonth",
@@ -905,7 +941,11 @@
       "summary": "Midnight on the 1st of the instant's month, in an IANA zone (UTC by default).",
       "deterministic": true,
       "hostBacked": false,
-      "checksLiteralArguments": true
+      "checksLiteralArguments": true,
+      "cost": {
+        "size": "all",
+        "units": 20
+      }
     },
     {
       "name": "addMonths",
@@ -918,7 +958,11 @@
       "summary": "Shift an instant by whole months in an IANA zone, clamping the day of month (Jan 31 + 1 month is Feb 28).",
       "deterministic": true,
       "hostBacked": false,
-      "checksLiteralArguments": true
+      "checksLiteralArguments": true,
+      "cost": {
+        "size": "all",
+        "units": 20
+      }
     },
     {
       "name": "compact",
@@ -960,7 +1004,8 @@
       "deterministic": true,
       "hostBacked": false,
       "cost": {
-        "size": "all"
+        "size": "all",
+        "deep": true
       }
     },
     {
@@ -1060,7 +1105,10 @@
       "category": "uuid",
       "summary": "True if the string is a valid UUID.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     },
     {
       "name": "uuidVersion",
@@ -1071,7 +1119,10 @@
       "category": "uuid",
       "summary": "The version number of a UUID.",
       "deterministic": true,
-      "hostBacked": false
+      "hostBacked": false,
+      "cost": {
+        "size": 0
+      }
     }
   ]
 }

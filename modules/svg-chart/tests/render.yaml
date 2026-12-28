@@ -1,0 +1,277 @@
+# What one call decides: the language of its words, numbers and dates, its size, and the type it is
+# measured in; charts and marks under a library's own names; and what fails a call.
+kind: Telo.Application
+metadata: { name: RenderTest, version: 1.0.0 }
+lang: en
+imports:
+  AcmeMaps: ../../visualization/tests/__fixtures__/acme-maps
+  AcmeMarks: ../../visualization/tests/__fixtures__/acme-marks
+  Assert: ../../assert
+  Font: ../../font
+  SvgChart: ../
+  Visualization: ../../visualization
+variables: { goal: { env: SVG_CHART_TEST_GOAL, type: number, default: 40 } }
+translations:
+  catalogs:
+    - kind: Telo.TextTranslations
+      lang: de
+      texts:
+        - { text: Visits by region, translation: Besuche nach Region }
+        - { text: "Goal of {$region}", translation: "Ziel für {$region}" }
+targets:
+  - !ref perCall
+  - !ref ownNames
+  - !ref ofTheCall
+  - !ref refused
+---
+kind: Telo.JsonSchema
+metadata: { name: Visits }
+schema:
+  type: object
+  additionalProperties: false
+  required: [regions]
+  properties:
+    language: { type: string, format: language-tag }
+    width: { type: integer }
+    regions:
+      type: array
+      items:
+        type: object
+        additionalProperties: false
+        required: [region, visits]
+        properties: { region: { type: string, title: Region }, visits: { type: number } }
+---
+kind: SvgChart.Render
+metadata: { name: byRegion }
+inputType: !ref Visits
+rows: !path "inputs.regions"
+chart: !ref bars
+title: Visits by region
+description: !cel "'Regions shown: ' + string(size(inputs.regions))"
+locale: !cel "inputs.?language.orValue('en')"
+width: !cel "inputs.?width.orValue(640)"
+height: 200
+---
+kind: SvgChart.Render
+metadata: { name: measured }
+inputType: !ref Visits
+rows: !path "inputs.regions"
+chart: !ref bars
+font:
+  metrics:
+    kind: Font.Measure
+    family: { kind: Font.Family, family: Test Sans, faces: { normal: !include-bytes ./__fixtures__/fonts/TestSans-Regular.ttf } }
+---
+kind: SvgChart.Render
+metadata: { name: logarithmic }
+inputType: !ref Visits
+rows: !path "inputs.regions"
+chart:
+  kind: Visualization.Plot
+  scales: { y: { kind: Visualization.LogarithmicScale } }
+  marks: [{ kind: Visualization.PointMark, x: !cel "row.region", y: !cel "row.visits" }]
+---
+kind: SvgChart.Render
+metadata: { name: failing }
+inputType: !ref Visits
+rows: !path "inputs.regions"
+chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.PointMark, x: !cel "row.region", y: !cel "int(row.region)" }] }
+---
+kind: SvgChart.Render
+metadata: { name: costly }
+inputType: !ref Visits
+rows: !path "inputs.regions"
+chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.PointMark, x: !cel "row.region", y: !cel "size(range(2000000))" }] }
+---
+kind: SvgChart.Render
+metadata: { name: lollipops }
+inputType: !ref Visits
+rows: !path "inputs.regions"
+chart: { kind: Visualization.Plot, scales: { y: { kind: AcmeMaps.UpToScale, goal: 6 } }, marks: [{ kind: AcmeMarks.LollipopMark, x: !cel "row.region", y: !cel "row.visits" }] }
+---
+kind: SvgChart.Render
+metadata: { name: regionMap }
+inputType: !ref Visits
+rows: !path "inputs.regions"
+chart: { kind: AcmeMaps.RegionMap, region: !cel "row.region" }
+overlays: [{ rows: !path "inputs.regions", marks: [{ kind: AcmeMaps.RegionMark, region: !cel "row.region", color: Reached }] }]
+---
+# The period and the target come with the call.
+kind: SvgChart.Render
+metadata: { name: load }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [target, points]
+    properties:
+      from: { type: [string, "null"], format: date-time }
+      to: { type: [string, "null"], format: date-time }
+      target: { type: integer }
+      points:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [time, load]
+          properties: { time: { type: string, format: date-time }, load: { type: number } }
+rows: !path "inputs.points"
+locale: de-DE
+chart:
+  kind: Visualization.Plot
+  scales: { x: { kind: Visualization.TimeScale, domain: { min: !cel "data.from", max: !cel "data.to" } } }
+  marks:
+    - { kind: Visualization.LineMark, x: !cel "row.time", y: !cel "row.load" }
+    - { kind: Visualization.RuleMark, y: !cel "data.target", label: { text: "Target {$target}", values: { target: !cel "data.target" } } }
+overlays:
+  - rows: !path "inputs.points"
+    marks: [{ kind: Visualization.RuleMark, y: !cel "data.target / 2", label: { text: "Half {$half}", values: { half: !cel "data.target / 2" } } }]
+---
+# A target need not be given: plain, its line is left out, and computed it fails.
+kind: Telo.JsonSchema
+metadata: { name: Target }
+schema:
+  type: object
+  additionalProperties: false
+  required: [points]
+  properties:
+    target: { type: integer }
+    points: { type: array, items: { type: object, additionalProperties: false, required: [load], properties: { load: { type: number } } } }
+---
+kind: SvgChart.Render
+metadata: { name: untargeted }
+inputType: !ref Target
+rows: !path "inputs.points"
+chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.PointMark, x: !cel "row.load", y: !cel "row.load" }, { kind: Visualization.RuleMark, y: !cel "data.target", label: Target }] }
+---
+kind: SvgChart.Render
+metadata: { name: halved }
+inputType: !ref Target
+rows: !path "inputs.points"
+chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.RuleMark, y: !cel "data.target / 2" }] }
+---
+# Beside what a row holds, a channel reads the application's variables, as an end of an axis does, and a text is joined around a value.
+kind: Visualization.Plot
+metadata: { name: bars }
+scales: { y: { kind: Visualization.LinearScale, domain: { min: 0, max: !cel "variables.goal * 100.0" } } }
+marks:
+  - { kind: Visualization.BarMark, x: !cel "row.region", y: !cel "row.visits" }
+  - { kind: Visualization.TextMark, x: !cel "row.region", y: !cel "row.visits", text: !interpolate "of ${{ row.region + '}}' }}" }
+  - { kind: Visualization.RuleMark, x: !cel "row.region", y: !cel "row.visits * 0.0 + variables.goal", label: { text: "Goal of {$region}", values: { region: !cel "row.region" } } }
+---
+kind: Telo.Sequence
+metadata: { name: perCall }
+steps:
+  - name: german
+    invoke: !ref byRegion
+    inputs: { language: de-DE, width: 500, regions: [{ region: Nord, visits: 1234.5 }] }
+  - name: plain
+    invoke: !ref byRegion
+    inputs: { regions: [{ region: North, visits: 1234.5 }] }
+  - name: figure
+    invoke:
+      kind: SvgChart.Render
+      inputType: !ref Visits
+      rows: !path "inputs.regions"
+      chart: { kind: Visualization.Stat, value: !cel "row.visits" }
+    inputs: { regions: [{ region: North, visits: 1234.5 }] }
+  - name: empty
+    invoke: !ref byRegion
+    inputs: { regions: [] }
+  - name: shown
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        german: !cel "['<title>Besuche nach Region</title><desc>Regions shown: 1</desc>', '>Ziel für Nord<', '>of Nord}}<', '>4.000<'].map(part, steps.german.result.svg.contains(part))"
+        plain: !cel "['<title>Visits by region</title>', '>Goal of North<', '>4,000<', 'font-family=\"sans-serif\"'].map(part, steps.plain.result.svg.contains(part))"
+        sizes: !cel "[steps.german.result.width, steps.german.result.height, steps.plain.result.width, steps.figure.result.height]"
+        empty: !cel "steps.empty.result.svg.contains('<rect')"
+      expected: { german: [true, true, true, true], plain: [true, true, true, true], sizes: [500, 200, 640, 53], empty: false }
+  - name: inType
+    invoke: !ref measured
+    inputs: { regions: [{ region: North, visits: 1234.5 }] }
+  - name: inThatType
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.inType.result.svg.contains('width=\"640\" height=\"360\" viewBox=\"0 0 640 360\" role=\"img\" font-family=\"Test Sans\"')"
+      expected: true
+---
+kind: Telo.Sequence
+metadata: { name: ownNames }
+steps:
+  - { name: marks, invoke: !ref lollipops, inputs: { regions: [{ region: North, visits: 3 }, { region: South, visits: 5 }] } }
+  - { name: map, invoke: !ref regionMap, inputs: { regions: [{ region: PL, visits: 3 }] } }
+  - name: drawn
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        dots: !cel "size(split(steps.marks.result.svg, 'a4,4 0 1 0 8,0')) - 1"
+        upToTheGoal: !cel "steps.marks.result.svg.contains('>6<')"
+        outlines: !cel "size(split(steps.map.result.svg, '<path')) - 1"
+        legend: !cel "steps.map.result.svg.contains('>Reached<')"
+      expected: { dots: 2, upToTheGoal: true, outlines: 3, legend: true }
+---
+kind: Telo.Sequence
+metadata: { name: ofTheCall }
+steps:
+  - { name: hour, invoke: !ref load, inputs: { from: "2026-03-01T10:00:00Z", to: "2026-03-01T11:00:00Z", target: 8, points: &points [{ time: "2026-03-01T10:00:00Z", load: 4 }, { time: "2026-03-01T10:10:00Z", load: 6 }] } }
+  - { name: day, invoke: !ref load, inputs: { from: "2026-03-01T00:00:00Z", to: "2026-03-02T00:00:00Z", target: 8, points: *points } }
+  - { name: found, invoke: !ref load, inputs: { from: null, to: null, target: 8, points: *points } }
+  - { name: open, invoke: !ref load, inputs: { target: 8, points: *points } }
+  - { name: untargeted, invoke: !ref untargeted, inputs: { points: [{ load: 4 }] } }
+  - { name: targeted, invoke: !ref untargeted, inputs: { target: 8, points: [{ load: 4 }] } }
+  - name: spans
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        hour: !cel "['>10:50<', '>18:00<', '>Target 8<', '>Half 4<'].map(part, steps.hour.result.svg.contains(part))"
+        day: !cel "['>10:50<', '>18:00<'].map(part, steps.day.result.svg.contains(part))"
+        found: !cel "['>10:50<', '>18:00<', '>10:05<'].map(part, steps.found.result.svg.contains(part))"
+        open: !cel "steps.open.result.svg == steps.found.result.svg"
+        target: !cel "[steps.untargeted.result.svg.contains('>Target<'), steps.targeted.result.svg.contains('>Target<')]"
+      expected: { hour: [true, false, true, true], day: [false, true], found: [false, false, true], open: true, target: [false, true] }
+---
+kind: Telo.Sequence
+metadata: { name: refused }
+steps:
+  - name: misplaced
+    try:
+      - { name: draw, invoke: !ref logarithmic, inputs: { regions: [{ region: North, visits: 0 }] } }
+      - { name: drawnAnyway, throw: { code: ERR_TEST_DRAWN, message: What cannot be drawn was drawn. } }
+    catch:
+      - name: mismatch
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "{'code': error.code, 'data': error.data}", expected: { code: ERR_VISUALIZATION_SCALE_MISMATCH, data: { channel: y, value: 0, scale: logarithmic } } }
+  - name: notEvaluated
+    try:
+      - { name: draw, invoke: !ref failing, inputs: { regions: [{ region: North, visits: 0 }] } }
+      - { name: drawnAnyway, throw: { code: ERR_TEST_DRAWN, message: What cannot be drawn was drawn. } }
+    catch:
+      - name: invalid
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "[error.code, string(error.message.startsWith(\"SvgChart.Render 'failing': `y` does not evaluate:\"))]", expected: [ERR_CHART_DATA_INVALID, "true"] }
+  - name: tooMuch
+    try:
+      - { name: draw, invoke: !ref costly, inputs: { regions: [{ region: North, visits: 0 }] } }
+      - { name: drawnAnyway, throw: { code: ERR_TEST_DRAWN, message: What cannot be drawn was drawn. } }
+    catch:
+      - name: overTheLimit
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "{'code': error.code, 'data': error.data}", expected: { code: ERR_VISUALIZATION_LIMIT_EXCEEDED, data: { limit: evaluation, maximum: 1001000 } } }
+  - name: noTarget
+    try:
+      - { name: draw, invoke: !ref halved, inputs: { points: [{ load: 4 }] } }
+      - { name: drawnAnyway, throw: { code: ERR_TEST_DRAWN, message: What cannot be drawn was drawn. } }
+    catch:
+      - name: targetRefused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "error.code", expected: ERR_CHART_DATA_INVALID }
+  - name: noWidth
+    try:
+      - { name: draw, invoke: !ref byRegion, inputs: { width: -1, regions: [] } }
+      - { name: drawnAnyway, throw: { code: ERR_TEST_DRAWN, message: What cannot be drawn was drawn. } }
+    catch:
+      - name: widthRefused
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: !cel "[error.code, string(error.message.contains('/width must be > 0'))]", expected: [ERR_CHART_DATA_INVALID, "true"] }

@@ -1,0 +1,5 @@
+# The report's own words in Japanese.
+kind: Self.Translations
+metadata: { name: japaneseTranslations }
+lang: ja
+messages: { notDrawn: "この部分はページ上でのみ表示されます。", leftOut: "最初の {$count} 件のみ表示しています。", rowsLeftOut: "全 {$total} 行のうち、最初の {$count} 行のみを表示しています。" }

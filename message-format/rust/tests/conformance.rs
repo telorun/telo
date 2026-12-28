@@ -128,6 +128,23 @@ fn number_value(typed: &JsonValue) -> NumberValue {
     }
 }
 
+fn decimal_style(style: &JsonValue) -> DecimalStyle {
+    let count = |key: &str| match style.get(key) {
+        Some(JsonValue::Number(number)) => Some(*number as i64),
+        _ => None,
+    };
+    let written = |key: &str| style.get(key).and_then(JsonValue::as_str).map(str::to_string);
+    DecimalStyle {
+        minimum_fraction_digits: count("minimumFractionDigits").expect("a minimum") as usize,
+        maximum_fraction_digits: count("maximumFractionDigits").expect("a maximum") as usize,
+        shift: count("shift").unwrap_or(0) as i32,
+        pattern: written("pattern"),
+        decimal: written("decimal"),
+        group: written("group"),
+        minimum_grouping_digits: count("minimumGroupingDigits").map(|digits| digits as u8),
+    }
+}
+
 fn values(map: &JsonValue) -> HashMap<String, MessageValue> {
     map.as_object().expect("values are an object").iter().map(|(name, value)| (name.clone(), message_value(value))).collect()
 }
@@ -293,6 +310,32 @@ fn the_conformance_vectors_answer_as_recorded() {
         }
     }
 
+    let decimals = read("conformance/decimals.json");
+    for row in rows(&decimals, "rows") {
+        *tally.entry("decimals").or_default() += 1;
+        let actual = match format_decimal(number_value(field(row, "value")), text(row, "lang"), &decimal_style(field(row, "style"))) {
+            Ok(written) => object(vec![(
+                "value",
+                object(vec![
+                    ("negative", JsonValue::Bool(written.negative)),
+                    ("digits", s(&written.digits)),
+                    ("text", s(&written.text)),
+                    ("minusSign", s(&written.minus_sign)),
+                ]),
+            )]),
+            Err(error) => object(vec![("error", error_json(&error))]),
+        };
+        let expected = match row.get("refusal") {
+            Some(refusal) => object(vec![("error", refusal.clone())]),
+            None => object(vec![("value", field(row, "written").clone())]),
+        };
+        expect("decimals", text(row, "id"), actual, &expected);
+    }
+    for row in rows(&decimals, "chains") {
+        *tally.entry("numberChains").or_default() += 1;
+        expect("numberChains", text(row, "id"), strings(&number_locale_chain(text(row, "tag"))), field(row, "chain"));
+    }
+
     let format = read("conformance/format.json");
     for row in rows(&format, "rows") {
         *tally.entry("format").or_default() += 1;
@@ -364,6 +407,8 @@ fn the_conformance_vectors_answer_as_recorded() {
         ("messages", 38),
         ("numbers", 81),
         ("format", 44),
+        ("decimals", 16),
+        ("numberChains", 4),
         ("categories", 15),
         ("categoryProblems", 8),
         ("unknownVariables", 9),

@@ -1386,7 +1386,7 @@ export interface ForwardedNeed {
 }
 
 /**
- * Why `ownNeed`, forwarded whole, cannot supply `need` (`subject` names the
+ * Why `ownNeed`, forwarded whole, cannot supply `need` (`lead` opens each
  * supply; `target` the module or application declaring `need`): an optional
  * need supplying a required one, or a need stating less than the one it
  * supplies — no version range or one not within the target's, fewer features, a
@@ -1395,7 +1395,7 @@ export interface ForwardedNeed {
  * `NEED_FORWARD_INCOMPATIBLE` message.
  */
 export function wholeForwardRefusals(
-  subject: string,
+  lead: string,
   key: string,
   target: string,
   source: string,
@@ -1406,7 +1406,7 @@ export function wholeForwardRefusals(
   const out: string[] = [];
   if (ownNeed.optional && !need.optional) {
     out.push(
-      `${subject}: need '${key}' is required by ${target}, and '${source}' is an optional need, ` +
+      `${lead}need '${key}' is required by ${target}, and '${source}' is an optional need, ` +
         `which may be absent. Make '${source}' required, or supply '${key}' another way.`,
     );
   }
@@ -1417,7 +1417,7 @@ export function wholeForwardRefusals(
     const stated = needVersionRange(ownNeed);
     if (!stated || !rangeWithin(stated, wanted)) {
       out.push(
-        `${subject}: need '${key}' of ${target} requires version ` +
+        `${lead}need '${key}' of ${target} requires version ` +
           `'${wanted.raw}', and '${source}' ${stated ? `states '${stated.raw}', which is not within it` : "states no version"}. ` +
           `Give '${source}' a 'version:' within '${wanted.raw}'.`,
       );
@@ -1426,7 +1426,7 @@ export function wholeForwardRefusals(
   const missing = needFeatures(need).filter((f) => !needFeatures(ownNeed).includes(f));
   if (missing.length > 0) {
     out.push(
-      `${subject}: need '${key}' of ${target} requires the features ` +
+      `${lead}need '${key}' of ${target} requires the features ` +
         `${needFeatures(need).map((f) => `'${f}'`).join(", ")}, and '${source}' does not ask for ` +
         `${missing.map((f) => `'${f}'`).join(", ")}. Add ${missing.length === 1 ? "it" : "them"} to its 'features:'.`,
     );
@@ -1438,7 +1438,7 @@ export function wholeForwardRefusals(
     );
     if (why) {
       out.push(
-        `${subject}: need '${key}' of ${target} cannot be supplied by ` +
+        `${lead}need '${key}' of ${target} cannot be supplied by ` +
           `'${source}': ${why}. Change the parameters of '${source}', or supply '${key}' another way.`,
       );
     }
@@ -1449,7 +1449,7 @@ export function wholeForwardRefusals(
     );
     if (differ) {
       out.push(
-        `${subject}: need '${key}' of ${target} states the parameters ${differ.wanted}, and ` +
+        `${lead}need '${key}' of ${target} states the parameters ${differ.wanted}, and ` +
           `'${source}' states ${differ.stated}, which differ at ${differ.names}. A need forwarded ` +
           `whole states every parameter of the need it supplies with an equal value — give ` +
           `'${source}' the same parameters, or supply '${key}' another way.`,
@@ -1606,7 +1606,7 @@ function checkSupply(
       continue;
     }
     for (const message of wholeForwardRefusals(
-      `Import '${imp.alias}'`,
+      `Import '${imp.alias}': `,
       key,
       `module '${target.name}'`,
       source,

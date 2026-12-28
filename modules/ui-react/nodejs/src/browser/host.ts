@@ -1,10 +1,11 @@
-import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
+import { createContext, createElement, useContext, useMemo, useSyncExternalStore, type ComponentType, type ReactElement } from "react";
 import type { Host, HostLocation } from "../contract/ui-react.js";
 import { Validators } from "./validators.js";
 import { WriteOrder } from "./write-order.js";
 import { changeKey, refreshCovers, type Refresh } from "./address-wire.js";
 import { openKey, openValue, withFiltersOf, withOpen } from "./open-address.js";
 import { pageKey, withOnlyPage, withPage } from "./page-key.js";
+import { FragmentAnswers } from "./fragment-answers.js";
 import { QueryReads } from "./query-reads.js";
 import type { WireText } from "./texts.js";
 import { PreferenceBoard } from "./preference-board.js";
@@ -88,6 +89,8 @@ export class HostStore {
   private readonly channels: Channels;
   /** The application's query reads, shared with a page opened over it. */
   readonly queries: QueryReads;
+  /** What the fragments of the page this store is of were answered. */
+  readonly fragments = new FragmentAnswers();
   protected readonly guards = new Set<UnsavedGuard>();
   private question?: { guards: UnsavedGuard[]; perform: () => void; settled?: (moved: boolean) => void };
   /** The index of the current history entry among those this application wrote. */
@@ -215,6 +218,12 @@ export class HostStore {
       this.guards.delete(guard);
       this.guarded();
     };
+  };
+
+  /** A component's unsaved input, held while the application stays on the path it is drawn on. */
+  readonly holdUnsaved = (discard: () => void = () => {}): (() => void) => {
+    const { path } = this.host.location;
+    return this.guard({ shows: (to) => to.path === path, discard });
   };
 
   /** What follows a form starting or ending to hold unsaved input. */
@@ -426,6 +435,8 @@ export class HostStore {
       notifyChanged: this.notifyChanged,
       onChanged: this.onChanged,
       toast: this.toast,
+      draw: drawn,
+      holdUnsaved: this.holdUnsaved,
     };
   }
 
@@ -594,6 +605,14 @@ export function useHostStore(): HostStore {
 export type ResponseWatcher = (response: Response) => void;
 
 export const ResponseWatchContext = createContext<readonly ResponseWatcher[]>([]);
+
+/** What draws nodes beneath a component, given by the application: the nodes read the host, so it cannot name them. */
+export const NodeDrawingContext = createContext<ComponentType<{ nodes: readonly unknown[] }> | undefined>(undefined);
+
+function Drawn({ nodes }: { nodes: readonly unknown[] }): ReactElement {
+  return createElement(useContext(NodeDrawingContext)!, { nodes });
+}
+const drawn = (nodes: readonly unknown[]): ReactElement => createElement(Drawn, { nodes });
 
 /** The host object; the caller re-renders when `location` changes. Its `fetch`
  *  reports each response to the readers the caller is drawn inside. */

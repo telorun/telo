@@ -7,13 +7,13 @@ import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import type { AliasResolver } from "./alias-resolver.js";
 import type { DefinitionLookup } from "./definition-registry.js";
 import type { DerivedSlotContext } from "./derived-slots.js";
-import { printedKindOf } from "./kind-spelling.js";
+import { messageLead } from "./declaration-label.js";
 import type { SchemaFromSiteEvent } from "./manifest-visitor.js";
 import { withQuotedPath } from "./quoted-place.js";
 import { declared, issuesOf, unfinishedOf, type Judgement, type ValueComparison } from "./schema-comparison.js";
 import { valueTypeRefusalCode } from "./schema-error-report.js";
 import { isSchemaFromSite, schemaFromIsKindDecidable, schemaFromSites, type SchemaFromFailure } from "./schema-from-sites.js";
-import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage } from "./schema-validation.js";
+import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededSentence } from "./schema-validation.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -79,7 +79,7 @@ export function schemaFromSiteDiagnostics(
   registry: DefinitionLookup,
   ctx: DerivedSlotContext,
 ): Judgement<{ failures: SchemaFromFailure[]; diagnostics: AnalysisDiagnostic[] }> {
-  const resourceLabel = `${printedKindOf(r)}/${r.metadata!.name as string}`;
+  const lead = messageLead(r, r.metadata!.name);
   const resourceData = { kind: r.kind, name: r.metadata!.name as string };
   const filePath = (r.metadata as { source?: string } | undefined)?.source;
   const kindDecidable = schemaFromIsKindDecidable(e.entry.schemaFrom);
@@ -115,7 +115,7 @@ export function schemaFromSiteDiagnostics(
               severity: DiagnosticSeverity.Error,
               code: SCHEMA_NESTING_EXCEEDED,
               source: SOURCE,
-              message: schemaNestingExceededMessage(resourceLabel, `'${site.path}'`, unfinished),
+              message: `${lead}${schemaNestingExceededSentence(`'${site.path}'`, unfinished)}`,
               data: { resource: resourceData, filePath, path: site.path },
             },
             site.path,
@@ -133,7 +133,7 @@ export function schemaFromSiteDiagnostics(
                 severity: DiagnosticSeverity.Error,
                 code: valueTypeRefusalCode(issue) ?? "DEPENDENT_SCHEMA_MISMATCH",
                 source: SOURCE,
-                message: `${resourceLabel}: '${site.path}' does not match ${against}: ${issue.message}`,
+                message: `${lead}'${site.path}' does not match ${against}: ${issue.message}`,
                 data: { resource: resourceData, filePath, path: site.path },
               },
               site.path,
@@ -152,7 +152,7 @@ export function schemaFromSiteDiagnostics(
               severity: DiagnosticSeverity.Error,
               code: valueTypeRefusalCode(issue) ?? "DEPENDENT_SCHEMA_MISMATCH",
               source: SOURCE,
-              message: `${resourceLabel}: '${site.path}' does not match schema from '${site.source}': ${issue.message}`,
+              message: `${lead}'${site.path}' does not match schema from '${site.source}': ${issue.message}`,
               data: {
                 resource: resourceData,
                 filePath,

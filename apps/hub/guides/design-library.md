@@ -28,12 +28,12 @@ a definition's body (below).
 A blueprint serving HTTP requires `authentication` (`$ref: "telo://Http/Authentication"`)
 and forwards it to its mount, so an open one says `{ anonymous: allow }`.
 
-`include:` splits a long file into partials: one scope, no contract.
+`include:` splits a file into partials: one scope, no contract.
 
 ## What to export
 
 - **`exports.resources` — ready-made instances.** Importers write `!ref <Alias>.<name>` and read
-  `resources.<Alias>.<name>.<field>`. Entries are plain names.
+  `resources.<Alias>.<name>.<field>`.
 - **`exports.kinds` — types the importer instantiates.** Importers write `kind: <Alias>.<Kind>`.
 - **A named shape** is exported in `exports.resources`, used as
   `$ref: "telo:<Alias>/<Shape>"`.
@@ -228,34 +228,33 @@ result:
 - **Each `resources:` entry is an ordinary declaration of its own kind.**
   A name that kind binds is in scope where it binds it — `inputs` inside a
   `Telo.Sequence`'s steps (its `inputType`), `item` in an iteration,
-  `request` in a route, `error` in a `catch:`.
+  `request` in a route, `error` in a `catch:`. A part written inline (a
+  chart's mark), here or in `base:`, is a declaration of its own; a data shape
+  is not.
 - **Name every entry with a literal** and name the dispatch target with a
   `!ref` to it (`invoke: !ref query`). A name computed from `self`, or a bare
-  string or `{ kind, name }` at a dispatch slot, is deprecated, and a `!ref`
-  naming no entry is
+  string or `{ kind, name }` there is deprecated; a `!ref` naming no entry is
   `TEMPLATE_DISPATCH_UNKNOWN`. A reference inside an entry names a sibling
   entry or a resource of the declaring module.
 - **A consumer's list or map becomes many entries with `!for-each`** (`in:` a
   bare `self.<path>` the consumer writes literally; `each.value` / `each.key` /
   `each.index` in `emit:`), and `!if` / `!switch` choose a value, an item or an
-  entry's kind from what the consumer wrote. A `!for-each` at a `resources:`
-  entry is a family — the tag carries `metadata: { name: crons }`, `emit:` is one
+  entry's kind from what the consumer wrote. A `!for-each` entry is a family — the tag carries `metadata: { name: crons }`, `emit:` is one
   unnamed declaration — and `targets: [!for-each { in: !cel "self.jobs", emit:
   !ref crons[each.key] }]` starts its members. A computed source is
-  `REPEAT_COMPUTED`. A module whose own manifest writes these tags declares
-  a `requires: telo:` floor, measured by `telo release floor`.
+  `REPEAT_COMPUTED`. A module writing these tags declares a `requires: telo:`
+  floor (`telo release floor`).
 - **A reference the instance holds reaches an entry only through a bare
   `!cel "self.<path>"`** — one slot (`connection: !cel "self.connection"`) or
   a whole value holding several (`routes: !cel "self.routes"`). Never build
-  such a value with an expression (`self.items.map(…)`): CEL values are data,
-  the reference is lost (`REF_SLOT_COMPUTED`). Declare the field already
+  such a value with an expression (`self.items.map(…)`): the reference is lost (`REF_SLOT_COMPUTED`). Declare the field already
   shaped as the entry expects and forward it whole. A bare
   path may continue past one of your reference slots into what the resource
   it names was declared with (`!cel "self.model.schemas.list"`), never into a
   member of its instance.
 - **A forwarded value is checked as the entry's own field**, against the
   entry kind's schema, reference slots and CEL contexts, and reported on the
-  importer's own line. So your `schema:` declares only what your kind adds, never
+  importer's line. So your `schema:` declares only what your kind adds, never
   the entry's constraints or context blocks; it keeps every **reference slot** (`x-telo-ref`) beneath a
   forwarded value. A contradiction is `TEMPLATE_FORWARD_INCOMPATIBLE`.
 - **Starting several things.** A service or task kind (no other) lists them in
@@ -314,7 +313,7 @@ base:
 
 - **With `base:`** — the "super(…)" mapping — the child's own `schema:` is
   the whole author surface, and `base:` builds the parent's configuration
-  from `self` once, at creation. Those own fields are construction inputs:
+  from `self` once. Those own fields are construction inputs:
   evaluated at creation without any annotation, never published, and unable
   to read observed state (`resources.x.status…`), since nothing has run.
 - **Without `base:`** the child is a pure extension: its surface is the
@@ -372,8 +371,8 @@ throws:
 
 - An implementation `extends: <Alias>.Notifier` (`Self.Notifier` in the same
   library) and is a templated kind, a specialization of a concrete kind, or a
-  controller-backed kind in another module. The contract names none of them.
-- The `throws.codes` list is a **ceiling**: a descendant that declares a
+  controller-backed kind in another module.
+- `throws.codes` is a **ceiling**: a descendant that declares a
   `throws:` list of its own may name only codes within it
   (`THROWS_NOT_SUBSTITUTABLE`), so a caller's `catches:` / `try:` written
   against the contract stays complete for any backend. Raise failures under
@@ -408,7 +407,8 @@ throws:
 - Such a table kind `extends` the ENGINE's table kind with `base:` (its schema
   accepts nothing else) and has one parent, so a rule about stores sharing one
   table (two claiming one `name`) is a referrer rule on EACH engine's table kind,
-  `coReferrers:` binding the other stores reaching it through `table`.
+  `coReferrers:` binding the other stores reaching it through `table`. A store
+  refuses a `schema` on a `connection` other than its own.
 - When the shared resource is another module's (a key/value store), the
   claimant's own RESOURCE rule with `coReferrers: /store` binds the others of
   its kind naming it (`!coReferrers.exists(o, o.name == self.name)`), twinned in its controller.

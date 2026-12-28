@@ -48,6 +48,7 @@ class PostgresSchemaResource implements SqlInstantArithmeticSchema, SqlLockSchem
     private readonly manifest: PostgresSchemaManifest,
     private readonly ctx: ResourceContext,
     private readonly driver: PostgresSchemaDriver,
+    readonly connection: SqlConnection,
   ) {}
 
   /** Everything this resource knows is learned while running, so the snapshot is
@@ -129,5 +130,5 @@ export async function create(
   if (!connection) {
     throw new Error(`Postgres.Schema "${resource.metadata.name}": missing connection`);
   }
-  return new PostgresSchemaResource(resource, ctx, new PostgresSchemaDriver(connection, ctx.clock));
+  return new PostgresSchemaResource(resource, ctx, new PostgresSchemaDriver(connection, ctx.clock), connection);
 }

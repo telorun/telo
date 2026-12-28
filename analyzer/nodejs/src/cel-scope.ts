@@ -25,7 +25,7 @@ import { emittedStepIdentity, joinConcretePath } from "@telorun/sdk";
 import { rootReferences, type CelEnvironment, type CelNode, type CheckAssumption } from "@telorun/cel";
 import { STEP_GUARD_KEPT_ROOTS, stepGuardsAt } from "./step-guards.js";
 import { unrunStepReads, type UnrunStepRead } from "./step-run-order.js";
-import { AliasResolver, type ModuleScopes } from "./alias-resolver.js";
+import { AliasResolver, moduleScopedDefResolver, type ModuleScopes } from "./alias-resolver.js";
 import { bindingContextProperties, BINDINGS_ANNOTATION } from "./cel-bindings.js";
 import {
   buildImportInputCelEnvironment,
@@ -49,6 +49,7 @@ import { reportKeyCost } from "./cel-site-judgements.js";
 import { TypedEnvironments } from "./typed-environments.js";
 import { SiteContexts } from "./site-contexts.js";
 import { DefinitionRegistry } from "./definition-registry.js";
+import { isRuleExpression, ruleBindingsAt, type RuleBinding } from "./rule-bindings.js";
 import { registerSatisfies } from "./rule-condition.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { isModuleKind } from "./module-kinds.js";
@@ -82,7 +83,8 @@ import { entryCallOf, reachesCall, rootContextSays } from "./entry-call.js";
 import { ROOT_CONTEXT_ANNOTATION } from "./root-context-inheritance.js";
 import { bindingExistsAt, bindingsAbsentAt, CONTEXT_EVAL, unmarkedBindingsAbsentAtCompile } from "./context-eval.js";
 import { inheritsRoot, undeclaredRootsAt, undeclaredRootWithheld } from "./context-undeclared-roots.js";
-import { DeclarationLabels } from "./declaration-label.js";
+import { canonicalKindOf } from "./co-referrer-slot.js";
+import { DeclarationLabels, entryLabel } from "./declaration-label.js";
 import { isGeneratedDeclaration } from "./generated-name.js";
 import { isTypeLevelName } from "./identifier-name.js";
 import { CLOCK_ROOT, clockInScope, clockRootSchema, createdPerScopeRun } from "./clock-root.js";
@@ -141,6 +143,8 @@ import {
   type StepFact,
   type StepResultAlternative,
 } from "./step-result-inference.js";
+import { kindPlacementsOf } from "./kind-placements.js";
+import { bodyDeclarationRequests, bodyEntryDeclarations } from "./template-body-lookup.js";
 import { bodyForPath, bodyReferrersOf, pathBelowBody, scopeBelowBody, templateBodies, withTemplateSelf, type TemplateBody } from "./template-body.js";
 import { dispatchedEntries } from "./template-dispatches.js";
 import { selfViewOf } from "./template-self-view.js";
@@ -148,7 +152,7 @@ import { withCaughtData } from "./caught-member.js";
 import { readingFor } from "./read-ledger.js";
 import { scopeReadAt } from "./scoped-name-resolver.js";
 import { scopeMemberNamed, scopeMemberOf } from "./scope-members.js";
-import type { DeclarationRequests } from "./declaration-requests.js";
+import type { DeclarationRequests, ForwardEntry } from "./declaration-requests.js";
 import {
   contextChainAt,
   elementOfCollection,
@@ -162,9 +166,6 @@ import {
   type MatchedContext,
 } from "./validate-cel-context.js";
 import { printedKindOf, printKindFor } from "./kind-spelling.js";
-
-/** A rule's condition, or a hole of its `!interpolate` message: CEL over the rule's bindings. */
-const RULE_EXPRESSION_PATH = /x-telo-(resource|referrer)-rules\[\d+\]\.(condition|message)$/;
 
 /** The schema typing `self` in a `Telo.Definition`'s own CEL. The author-facing
  *  schema resolves inheritance: with `base:` the child's own schema (the
@@ -653,6 +654,9 @@ export interface CelScope {
   /** The roots read from the placements of the resource (`"*"`), each with the
    *  kinds binding it, as the file spells them; absent where there is none. */
   inheritedRoots?: ReadonlyMap<string, readonly string[]>;
+  /** What a rule's expression reads beside the environment's names, for a
+   *  listing: the rule's own check judges reads of them, not the site's. */
+  ruleBindings?: readonly RuleBinding[];
   /** The environment the site's expression is delegated to, by name; absent at
    *  a site the kernel evaluates. */
   delegatedTo?: string;
@@ -808,6 +812,8 @@ interface ReferrerSite {
   /** Where the kind holding the slot places what it is given: read for what the
    *  calls on the way withhold alone. */
   readonly through?: true;
+  /** The kind whose body or mapping holds the slot, read for what it binds alone. */
+  readonly placedBy?: ResourceManifest;
 }
 
 /** Whether a place giving `demand` the reading `schema` leaves its root out,
@@ -1106,6 +1112,7 @@ export class CelScopeResolver {
   /** How a context annotation's subpath crosses reference slots, built on first use. */
   private crossingHost: ValueSchemaHost | undefined;
   private contractScope: InputContractScope | undefined;
+  private readonly bodyReadings = new WeakMap<ResourceManifest, { readonly declarations: DeclarationRequests; readonly referenceHost: ValueSchemaHost }>();
 
   /** Per-resource state, replaced at each `enterResource`. */
   private stepContext: Record<string, any> | undefined;
@@ -1120,6 +1127,9 @@ export class CelScopeResolver {
     /** The entry as the body writes it — its identity among the referrers. */
     entry: ResourceManifest;
     manifest: Record<string, any>;
+    /** The entry as the template declares it: of the defining module, whose
+     *  names and imports its references are written in. */
+    declared: Record<string, any>;
     stepContext: Record<string, any> | undefined;
     inputsSchema: Record<string, any> | undefined;
     argumentSites: CelEvalSites | undefined;
@@ -1186,6 +1196,24 @@ export class CelScopeResolver {
   get referenceHost(): ValueSchemaHost {
     const { defs, aliases, scopes, declarations } = this.inputs;
     return (this.crossingHost ??= valueSchemaHostOf(analyzerContractScope(defs, aliases, scopes, declarations, judgeWithoutShapes)));
+  }
+
+  /** How a reference an entry of `definition`'s body holds is followed: to a
+   *  sibling entry first, then as the defining module reads the name. */
+  private readingInBody(definition: ResourceManifest): { readonly declarations: DeclarationRequests; readonly referenceHost: ValueSchemaHost } {
+    const known = this.bodyReadings.get(definition);
+    if (known) return known;
+    const { defs, aliases, scopes, declarations: outer } = this.inputs;
+    const module = (definition.metadata as { module?: string } | undefined)?.module;
+    const declarations: DeclarationRequests = {
+      ...bodyDeclarationRequests(outer, bodyEntryDeclarations(definition, module), module),
+      ...(outer.derivedShapes ? { derivedShapes: outer.derivedShapes } : {}),
+      ...(outer.derivedShapeOf ? { derivedShapeOf: outer.derivedShapeOf } : {}),
+    };
+    const referenceHost = valueSchemaHostOf(analyzerContractScope(defs, aliases, scopes, declarations, judgeWithoutShapes));
+    const reading = { declarations, referenceHost };
+    this.bodyReadings.set(definition, reading);
+    return reading;
   }
 
   /**
@@ -1809,7 +1837,7 @@ export class CelScopeResolver {
   private *readingsAt(
     subject: ReferrerSubject,
     demands: readonly Demand[],
-    { referrer, slot, sub, siteAt, through }: ReferrerSite,
+    { referrer, slot, sub, siteAt, through, placedBy }: ReferrerSite,
     withheld: ReadonlySet<string>,
   ): Generator<{ readings: Map<string, Reading>; referrers: ReferrerLink[] }> {
     const byMode = new Map<CelEvalMode | undefined, Demand[]>();
@@ -1818,10 +1846,16 @@ export class CelScopeResolver {
       asked,
       site: siteAt(mode, { roots: new Set(asked.map(({ from }) => from[0]!)), steps: NO_STEPS }),
     }));
-    const source = this.sourceOf(referrer);
+    const source = placedBy && "manifest" in subject
+      ? { ...this.sourceOf(referrer), label: this.placementLabel(referrer, placedBy, subject.manifest) }
+      : this.sourceOf(referrer);
     const { label } = source;
     const consumerPlaced = "manifest" in subject && this.placedByConsumer(subject.manifest, referrer, slot);
-    const byApplication = "manifest" in subject ? this.applicationWrote(referrer, slot) : this.ownsModuleOf(subject.definition);
+    const byApplication = placedBy
+      ? this.ownsModuleOf(placedBy)
+      : "manifest" in subject
+        ? this.applicationWrote(referrer, slot)
+        : this.ownsModuleOf(subject.definition);
     for (const joint of sub.jointTypings(sites.map(({ site }) => site), true)) {
       const readings = new Map<string, Reading>();
       for (const { asked, site } of sites) {
@@ -1829,7 +1863,10 @@ export class CelScopeResolver {
         for (const demand of asked) {
           const key = demandKey(demand);
           const reading = given.get(key)!;
-          if (through && (withheld.has(key) || !leavesOut(demand, reading.schema))) readings.set(key, SAYS_NOTHING);
+          const silent = placedBy
+            ? reading.unplaced || leavesOut(demand, reading.schema)
+            : through && (withheld.has(key) || !leavesOut(demand, reading.schema));
+          if (silent) readings.set(key, SAYS_NOTHING);
           else readings.set(key, byApplication ? placedByApplication(reading) : reading);
         }
       }
@@ -1919,6 +1956,14 @@ export class CelScopeResolver {
     return isGeneratedDeclaration(referrer) ? `the inline ${labels.kindOf(referrer)}` : labels.holderLabel(referrer);
   }
 
+  /** How a message about `m` names the entry `placed` of `definition` that
+   *  references it: by the kind whose document writes the reference. */
+  private placementLabel(placed: ResourceManifest, definition: ResourceManifest, m: ResourceManifest): string {
+    const kind = printKindFor(m, canonicalKindOf(definition as unknown as ResourceDefinition));
+    if (mappingPlaceOf(placed) !== undefined) return `the \`base:\` of ${kind}`;
+    return `${isGeneratedDeclaration(placed) ? this.referrerLabel(placed) : entryLabel(new DeclarationLabels(this.inputs.declarations).kindOf(placed), String(placed.metadata?.name))} of ${kind}`;
+  }
+
   /** How a message reported at `reportedAt` names `m`: an inline declaration by
    *  where it is written, never by a name the analysis generated. */
   labelOf(m: ResourceManifest, reportedAt: ResourceManifest): string {
@@ -1944,7 +1989,7 @@ export class CelScopeResolver {
         const regions = contextChainAt(extractContextsFromSchema(authorSchema, this.inputs.shapes), slot);
         out.push({ referrer, slot, sub, siteAt: slotSite(referrer, slot, regions) });
       }
-      return out;
+      return [...out, ...this.kindPlacementsOf(subject.manifest, this.viewsHolding(out))];
     }
     const name = subject.entry.metadata?.name;
     if (typeof name !== "string") return out;
@@ -1966,6 +2011,39 @@ export class CelScopeResolver {
       for (const place of this.placesIn(holder.definition, this.entryAsReferrer(holder.manifest, definition), path)) out.push({ ...place.site, through: true });
     }
     return out;
+  }
+
+  /** The body entries whose forward views hold one of `sites`, in themselves
+   *  or in a declaration drawn out of them. */
+  private viewsHolding(sites: readonly ReferrerSite[]): ForwardEntry[] {
+    const { declarations } = this.inputs;
+    return sites.flatMap(({ referrer }) => {
+      for (let each: ResourceManifest | undefined = referrer; each; each = declarations.writtenIn?.(each)?.manifest) {
+        const entry = declarations.forwardEntryOf?.(each);
+        if (entry) return [entry];
+      }
+      return [];
+    });
+  }
+
+  /** Each slot the body or `base:` mapping of a kind names the declaration `m`
+   *  at, read inside the kind's document as an entry's own sites are. Left out
+   *  for a kind one of `views` stands for: the view, held by the set for a
+   *  resource of that kind, places `m` with what the resource gives. */
+  private kindPlacementsOf(m: ResourceManifest, views: readonly ForwardEntry[]): ReferrerSite[] {
+    const name = m.metadata?.name;
+    if (typeof name !== "string") return [];
+    const { defs, aliases, scopes, declarations } = this.inputs;
+    const scope = { defs, aliases, aliasesByModule: scopes.aliasesByModule as Map<string, AliasResolver> };
+    const resolveDef = moduleScopedDefResolver<ResourceDefinition>(defs, aliases, scopes);
+    return kindPlacementsOf(name, declarations.kindDocuments(), resolveDef, scope, scopes).flatMap(({ definition, body, path, reference }) => {
+      if (views.some((view) => view.standsIn(definition))) return [];
+      const sub = this.enteredOn(definition);
+      const site = sub.bodySiteAt(definition, body.prefix, path);
+      if (!site) return [];
+      const named = sub.readingInBody(definition).referenceHost.scope.resolveManifest(reference, site.referrer);
+      return named && "manifest" in named && named.manifest === m ? [{ ...site, placedBy: definition }] : [];
+    });
   }
 
   /** Whether the body of `definition` ever calls the entry `body` ({@link reachesCall}). */
@@ -2131,6 +2209,7 @@ export class CelScopeResolver {
         scopePrefix: body.scopePrefix,
         entry: template.manifest,
         manifest: body.manifest as Record<string, any>,
+        declared: { ...body.manifest, metadata: { ...body.manifest.metadata, module: declaringModule } },
         stepContext,
         argumentSites,
         inputsSchema: argumentSites
@@ -2264,7 +2343,7 @@ export class CelScopeResolver {
           : undefined,
       };
       // A rule's expressions call `satisfies`, the rules' own function.
-      if (kindDocument && RULE_EXPRESSION_PATH.test(site.path)) {
+      if (kindDocument && isRuleExpression(site.path)) {
         typing = { ...typing, ruleCondition: true };
         build = () => {
           const built = buildTypedCelEnvironment(celEnv, m, engineContext ?? undefined, moduleManifest, resolver);
@@ -2286,10 +2365,12 @@ export class CelScopeResolver {
 
     const assumptions = parameterScope || delegatedTo ? undefined : this.assumptionsAt(site, env);
     const inheritedRoots = contextSchema ? inheritedRootsOf.get(contextSchema) : undefined;
+    const ruleBindings = isKindDocument(m) ? ruleBindingsAt(m, site.path) : [];
     return {
       env,
       contextSchema: scopeContext,
       ...(inheritedRoots ? { inheritedRoots } : {}),
+      ...(ruleBindings.length > 0 ? { ruleBindings } : {}),
       // A kind document's site with no declared context reads the observed-state
       // fallback, which declares nothing the site's own scope binds.
       rootsDeclared: !isKindDocument(m) || (contextSchema !== null && contextSchema !== this.inputs.observedStateContext),
@@ -2559,7 +2640,8 @@ export class CelScopeResolver {
     // an annotation the rebased root would misread.
     const body = inBody;
     const localPath = body ? pathBelowBody(path, body.prefix) : path;
-    const rootManifest = body ? body.manifest : (m as Record<string, any>);
+    const rootManifest = body ? body.declared : (m as Record<string, any>);
+    const { declarations: named, referenceHost } = body ? this.readingInBody(m) : { declarations, referenceHost: this.referenceHost };
     const rootForResolver = body
       ? rootManifest
       : manifestRootForResolver(
@@ -2595,10 +2677,10 @@ export class CelScopeResolver {
           defs,
           aliases,
           aliasesByModule: scopes?.aliasesByModule,
-          declarations,
+          declarations: named,
           shapes: this.inputs.shapes,
           sitePath: localPath,
-          referenceHost: this.referenceHost,
+          referenceHost,
           ...(body ? { writtenIn: (m.metadata as { module?: string } | undefined)?.module } : {}),
         }),
         rootManifest,

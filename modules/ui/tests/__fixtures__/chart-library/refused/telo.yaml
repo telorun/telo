@@ -1,0 +1,53 @@
+# Kinds whose body draws a chart wrongly: a mark reading a member its row lacks, written inline
+# and by reference, and outlines written inline over a plot that is no map.
+kind: Telo.Library
+metadata: { name: UiRefusedChartLibrary, version: 1.0.0 }
+imports: { Ui: ../../../../, Viz: ../../../../../visualization }
+exports: { kinds: [Inline, Named, Outlined] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Point }
+schema:
+  type: object
+  required: [time, value]
+  additionalProperties: false
+  properties: { time: { type: string, format: date-time }, value: { type: number } }
+---
+kind: Viz.GeographicShapes
+metadata: { name: countries }
+data: '{"type":"FeatureCollection","features":[]}'
+key: iso
+---
+kind: Telo.Definition
+metadata: { name: Inline, description: A misspelt member read by a mark written inline. }
+extends: Ui.Composite
+schema: { type: object, additionalProperties: false, properties: {} }
+resources:
+  - kind: Ui.Chart
+    metadata: { name: chart }
+    model: !ref Point
+    rows: []
+    chart: { kind: Viz.Plot, marks: [{ kind: Viz.LineMark, x: !cel "row.tme", y: !cel "row.value" }] }
+invoke: !ref chart
+---
+kind: Telo.Definition
+metadata: { name: Named, description: A misspelt member read by a mark the plot names. }
+extends: Ui.Composite
+schema: { type: object, additionalProperties: false, properties: {} }
+resources:
+  - { kind: Viz.LineMark, metadata: { name: line }, x: !cel "row.time", y: !cel "row.valu" }
+  - { kind: Viz.Plot, metadata: { name: plot }, marks: [!ref line] }
+  - { kind: Ui.Chart, metadata: { name: chart }, model: !ref Point, rows: [], chart: !ref plot }
+invoke: !ref chart
+---
+kind: Telo.Definition
+metadata: { name: Outlined, description: Outlines drawn over a plot that is no map. }
+extends: Ui.Composite
+schema: { type: object, additionalProperties: false, properties: {} }
+resources:
+  - kind: Ui.Chart
+    metadata: { name: chart }
+    model: !ref Point
+    rows: []
+    chart: { kind: Viz.Plot, marks: [{ kind: Viz.ShapeMark, shapes: !ref countries, key: PL }] }
+invoke: !ref chart

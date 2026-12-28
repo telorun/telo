@@ -1,0 +1,223 @@
+[
+  {
+    "id": "treemap",
+    "about": "Tiles as large as their amounts, the largest first, in the tile of what they are part of. A row naming no further level counts for the branch it got to and leaves its room empty, and nothing takes no room.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "origin": {"type": "string", "title": "Origin"},
+          "landing": {"type": "string", "title": "Landing page"},
+          "visits": {"type": "integer", "title": "Visits"}
+        }
+      },
+      "rows": [
+        {"origin": "Search", "landing": "Docs", "visits": 30},
+        {"origin": "Search", "landing": "Blog", "visits": 10},
+        {"origin": "Email", "landing": "Docs", "visits": 15},
+        {"origin": "Email", "landing": null, "visits": 5},
+        {"origin": "Ads", "landing": "Blog", "visits": 0}
+      ],
+      "width": 208,
+      "height": 108,
+      "chart": {
+        "kind": "Visualization.Treemap",
+        "levels": [
+          {"expression": "row.origin", "chain": {"root": "row", "path": ["origin"]}},
+          {"expression": "row.landing", "chain": {"root": "row", "path": ["landing"]}}
+        ],
+        "value": {"expression": "row.visits", "chain": {"root": "row", "path": ["visits"]}}
+      }
+    },
+    "texts": [["Search", 600, 36], ["Docs", 600, 24], ["30", 400, 10], ["Blog", 600, 24], ["10", 400, 10], ["Email", 600, 30], ["15", 400, 10]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 4.5, "y": 4.5, "width": 132.33, "height": 99, "fill": "#111111", "opacity": 0.25, "datum": 0},
+            {"type": "text", "x": 7.5, "fill": "text", "text": "Search", "y": 14.25, "weight": 600},
+            {"type": "rectangle", "x": 8, "y": 17.5, "width": 93.75, "height": 82.5, "fill": "#111111", "datum": 1},
+            {"type": "text", "x": 11, "fill": "#ffffff", "text": "Docs", "y": 27.25, "weight": 600},
+            {"type": "text", "x": 11, "fill": "#ffffff", "text": "30", "y": 39.75},
+            {"type": "rectangle", "x": 102.75, "y": 17.5, "width": 30.58, "height": 82.5, "fill": "#111111", "datum": 2},
+            {"type": "text", "x": 105.75, "fill": "#ffffff", "text": "Blog", "y": 27.25, "weight": 600},
+            {"type": "text", "x": 105.75, "fill": "#ffffff", "text": "10", "y": 39.75},
+            {"type": "rectangle", "x": 137.83, "y": 4.5, "width": 65.67, "height": 99, "fill": "#222222", "opacity": 0.25, "datum": 3},
+            {"type": "text", "x": 140.83, "fill": "text", "text": "Email", "y": 14.25, "weight": 600},
+            {"type": "rectangle", "x": 141.33, "y": 17.5, "width": 58.67, "height": 61.63, "fill": "#222222", "datum": 4},
+            {"type": "text", "x": 144.33, "fill": "#ffffff", "text": "Docs", "y": 27.25, "weight": 600},
+            {"type": "text", "x": 144.33, "fill": "#ffffff", "text": "15", "y": 39.75}
+          ]
+        }
+      ],
+      "data": [
+        {"name": "Origin: Search, Visits: 40 (67%)", "x": 70.67, "y": 54, "rows": [0, 1], "series": "Search"},
+        {"name": "Origin: Search, Landing page: Docs, Visits: 30 (50%)", "x": 54.87, "y": 58.75, "rows": [0], "series": "Search"},
+        {"name": "Origin: Search, Landing page: Blog, Visits: 10 (17%)", "x": 118.04, "y": 58.75, "rows": [1], "series": "Search"},
+        {"name": "Origin: Email, Visits: 20 (33%)", "x": 170.67, "y": 54, "rows": [2, 3], "series": "Email"},
+        {"name": "Origin: Email, Landing page: Docs, Visits: 15 (25%)", "x": 170.67, "y": 48.31, "rows": [2], "series": "Email"}
+      ],
+      "legend": {
+        "title": "Origin",
+        "entries": [
+          {"series": "Search", "label": "Search", "color": "#111111", "value": "40", "hidden": false},
+          {"series": "Email", "label": "Email", "color": "#222222", "value": "20", "hidden": false},
+          {"series": "Ads", "label": "Ads", "color": "#333333", "value": "0", "hidden": false}
+        ],
+        "ramp": null
+      }
+    }
+  },
+  {
+    "id": "treemap-hidden-branch",
+    "about": "A hidden branch gives its room to the others, whose colours stay.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "origin": {"type": "string", "title": "Origin"},
+          "landing": {"type": "string", "title": "Landing page"},
+          "visits": {"type": "integer", "title": "Visits"}
+        }
+      },
+      "rows": [
+        {"origin": "Search", "landing": "Docs", "visits": 30},
+        {"origin": "Search", "landing": "Blog", "visits": 10},
+        {"origin": "Email", "landing": "Docs", "visits": 15},
+        {"origin": "Email", "landing": null, "visits": 5},
+        {"origin": "Ads", "landing": "Blog", "visits": 0}
+      ],
+      "width": 208,
+      "height": 108,
+      "hidden": ["Search"],
+      "chart": {
+        "kind": "Visualization.Treemap",
+        "levels": [{"expression": "row.origin", "chain": {"root": "row", "path": ["origin"]}}],
+        "value": {"expression": "row.visits", "chain": {"root": "row", "path": ["visits"]}}
+      }
+    },
+    "texts": [["Email", 600, 30], ["20", 400, 10]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 4.5, "y": 4.5, "width": 199, "height": 99, "fill": "#222222", "datum": 0},
+            {"type": "text", "x": 7.5, "fill": "#ffffff", "text": "Email", "y": 14.25, "weight": 600},
+            {"type": "text", "x": 7.5, "fill": "#ffffff", "text": "20", "y": 26.75}
+          ]
+        }
+      ],
+      "data": [{"name": "Origin: Email, Visits: 20 (100%)", "x": 104, "y": 54, "rows": [2, 3], "series": "Email"}]
+    }
+  },
+  {
+    "id": "sunburst",
+    "about": "A ring per level around the total, in the order of the rows, a branch's part without a further level left open.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "origin": {"type": "string", "title": "Origin"},
+          "landing": {"type": "string", "title": "Landing page"},
+          "visits": {"type": "integer", "title": "Visits"}
+        }
+      },
+      "rows": [
+        {"origin": "Search", "landing": "Docs", "visits": 30},
+        {"origin": "Search", "landing": "Blog", "visits": 10},
+        {"origin": "Email", "landing": "Docs", "visits": 15},
+        {"origin": "Email", "landing": null, "visits": 5},
+        {"origin": "Ads", "landing": "Blog", "visits": 0}
+      ],
+      "width": 300,
+      "height": 188,
+      "chart": {
+        "kind": "Visualization.Sunburst",
+        "levels": [
+          {"expression": "row.origin", "chain": {"root": "row", "path": ["origin"]}},
+          {"expression": "row.landing", "chain": {"root": "row", "path": ["landing"]}}
+        ],
+        "value": {"expression": "row.visits", "chain": {"root": "row", "path": ["visits"]}},
+        "format": {"suffix": " v"}
+      }
+    },
+    "texts": [
+      ["Search", 400, 30],
+      ["Docs", 400, 20],
+      ["Blog", 400, 20],
+      ["Email", 400, 25],
+      ["60 v", 600, 24],
+      ["Origin", 600, 36],
+      ["Search  40 v", 400, 60],
+      ["Email  20 v", 400, 55],
+      ["Ads  0 v", 400, 40],
+      ["+3", 400, 10]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M104.33,35A59,59 0 1 1 53.07,123.78L78.1,109.14A30,30 0 1 0 104.17,64Z", "fill": "#111111", "datum": 0},
+            {"type": "text", "text": "Search", "x": 146, "y": 118.25, "anchor": "middle", "rotate": -60, "fill": "#ffffff"},
+            {"type": "path", "d": "M104.49,5A89,89 0 0 1 104.49,183L104.33,154A60,60 0 0 0 104.33,34Z", "fill": "#111111", "datum": 1},
+            {"type": "text", "text": "Docs", "x": 175.5, "y": 94, "anchor": "middle", "rotate": 90, "fill": "#ffffff"},
+            {"type": "path", "d": "M103.51,183A89,89 0 0 1 27.17,138.93L52.21,124.29A60,60 0 0 0 103.67,154Z", "fill": "#111111", "datum": 2},
+            {"type": "text", "text": "Blog", "x": 64.75, "y": 161.98, "anchor": "middle", "rotate": 30, "fill": "#ffffff"},
+            {"type": "path", "d": "M52.74,123.22A59,59 0 0 1 103.67,35L103.83,64A30,30 0 0 0 77.94,108.86Z", "fill": "#222222", "datum": 3},
+            {"type": "text", "text": "Email", "x": 68.06, "y": 73.25, "anchor": "middle", "rotate": -60, "fill": "#ffffff"},
+            {"type": "path", "d": "M26.68,138.07A89,89 0 0 1 59.07,17.17L73.71,42.21A60,60 0 0 0 51.87,123.71Z", "fill": "#222222", "datum": 4},
+            {"type": "text", "text": "Docs", "x": 34.94, "y": 75.49, "anchor": "middle", "rotate": -75, "fill": "#ffffff"},
+            {"type": "text", "text": "60 v", "x": 104, "y": 97.5, "anchor": "middle", "weight": 600, "fill": "text"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "legend",
+          "children": [
+            {"type": "text", "text": "Origin", "x": 220, "y": 13.75, "weight": 600, "fill": "text"},
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Search",
+              "children": [
+                {"type": "rectangle", "x": 220, "y": 20.25, "width": 10, "height": 10, "fill": "#111111"},
+                {"type": "text", "text": "Search  40 v", "x": 236, "y": 28.75, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Email",
+              "children": [
+                {"type": "rectangle", "x": 220, "y": 32.75, "width": 10, "height": 10, "fill": "#222222"},
+                {"type": "text", "text": "Email  20 v", "x": 236, "y": 41.25, "fill": "text"}
+              ]
+            },
+            {
+              "type": "group",
+              "part": "legend-entry",
+              "series": "Ads",
+              "children": [
+                {"type": "rectangle", "x": 220, "y": 45.25, "width": 10, "height": 10, "fill": "#333333"},
+                {"type": "text", "text": "Ads  0 v", "x": 236, "y": 53.75, "fill": "text"}
+              ]
+            }
+          ]
+        }
+      ],
+      "data": [
+        {"name": "Origin: Search, Visits: 40 v (67%)", "x": 142.97, "y": 116.5, "rows": [0, 1], "series": "Search"},
+        {"name": "Origin: Search, Landing page: Docs, Visits: 30 v (50%)", "x": 179, "y": 94, "rows": [0], "series": "Search"},
+        {"name": "Origin: Search, Landing page: Blog, Visits: 10 v (17%)", "x": 66.5, "y": 158.95, "rows": [1], "series": "Search"},
+        {"name": "Origin: Email, Visits: 20 v (33%)", "x": 65.03, "y": 71.5, "rows": [2, 3], "series": "Email"},
+        {"name": "Origin: Email, Landing page: Docs, Visits: 15 v (25%)", "x": 31.56, "y": 74.59, "rows": [2], "series": "Email"}
+      ]
+    }
+  }
+]

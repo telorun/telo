@@ -55,6 +55,47 @@ const REF_SLOT_OBJECT: Record<string, unknown> = {
   },
 };
 
+/** What `groupBy:` is, in a rule of either family. */
+const GROUP_BY = {
+  description:
+    "Beside `in`: a CEL list of keys, evaluated per element; binds `group`, every element sharing at least one key with `this`, itself included, in written order. The way to compare a list's elements with one another, however long the list.",
+  type: "string",
+};
+
+/** One entry of `x-telo-resource-rules` — the keys `readResourceRules` reads. */
+const RESOURCE_RULE_ENTRY: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    in: {
+      description: "JSON Pointer to the collection the rule iterates, with `*` and repeated groups `(…)*`; the rule runs per element, binding `this`, `key` and `ancestors`. Absent, it runs once for the resource.",
+      type: "string",
+    },
+    condition: { description: "The CEL rule, TRUE when it holds, over `self`, `this` and the bindings the other keys add.", type: "string" },
+    code: { description: "The rule's own name, carried in the diagnostic's `data.rule`.", type: "string" },
+    message: { description: "What a violation tells the author.", type: "string" },
+    severity: { description: "`error` (default) or `warning`.", type: "string", enum: ["error", "warning"] },
+    groupBy: GROUP_BY,
+    resolve: {
+      description: "JSON Pointers to this kind's reference slots whose declarations the rule reads in place of the references, one level deep; a repeated group `(…)*` reaches every level of its own fields.",
+      type: "array",
+      items: strings,
+    },
+    coReferrers: {
+      description: "JSON Pointer to one reference slot of this kind; binds `coReferrers`, the other resources this rule judges whose slot there names the same declaration.",
+      type: "string",
+    },
+    coDeclared: { description: "Takes `true`: binds `coDeclared`, the other resources of the same module this rule judges.", type: "boolean" },
+    reachable: {
+      description: "`{ kind, use, through }`: iterates, as `this`, every declaration of that kind reached from the resource through slots of those uses. Exclusive with `in`.",
+      type: "object",
+    },
+    kinds: {
+      description: "Named lists of kinds a condition asks about with `satisfies(<declaration>, kinds.<name>)`.",
+      type: "object",
+    },
+  },
+};
+
 /** One entry of `x-telo-referrer-rules` — the keys `readReferrerRules` reads. */
 const REFERRER_RULE_ENTRY: Record<string, unknown> = {
   type: "object",
@@ -65,12 +106,12 @@ const REFERRER_RULE_ENTRY: Record<string, unknown> = {
     message: { description: "What a violation tells the author.", type: "string" },
     severity: { description: "`error` (default) or `warning`.", type: "string", enum: ["error", "warning"] },
     resolve: {
-      description: "JSON Pointers to the referrer's reference slots whose declarations `referrer` reads in place of the references, one level deep.",
+      description: "JSON Pointers to the referrer's reference slots whose declarations `referrer` reads in place of the references, one level deep; a repeated group `(…)*` reaches every level of its own fields.",
       type: "array",
       items: strings,
     },
     resolveSelf: {
-      description: "JSON Pointers to this kind's own reference slots whose declarations `self` reads in place of the references.",
+      description: "JSON Pointers to this kind's own reference slots whose declarations `self` reads in place of the references; a repeated group `(…)*` reaches every level of its own fields.",
       type: "array",
       items: strings,
     },
@@ -80,9 +121,10 @@ const REFERRER_RULE_ENTRY: Record<string, unknown> = {
       items: strings,
     },
     in: {
-      description: "JSON Pointer to a collection of the declaring resource; the rule runs per element, binding `this` and `key`. Exclusive with `peers`.",
+      description: "JSON Pointer to a collection of the declaring resource; the rule runs per element, binding `this`, `key` and `ancestors` (every object around `this`, the resource first and the nearest last, lists left out). Exclusive with `peers`.",
       type: "string",
     },
+    groupBy: GROUP_BY,
     peers: {
       description: "JSON Pointer to a collection of the referrer; binds `peers` (the other entries) and `entry`, and the rule runs once per entry.",
       type: "string",
@@ -307,8 +349,9 @@ export const TELO_SCHEMA_ANNOTATIONS: Record<
   "x-telo-resource-rules": {
     title: "Resource rules",
     description:
-      "Relationships between this kind's own fields that JSON Schema cannot state, as CEL over `self` (the resource) and `this` (the element `in:` iterates, or each declaration a `reachable:` walk finds). `condition` is TRUE when the rule holds.",
+      "Relationships between this kind's own fields that JSON Schema cannot state, as CEL over `self` (the resource) and `this` (the element `in:` iterates, or each declaration a `reachable:` walk finds); with `in:`, `ancestors` is every object around `this`, the resource first and the nearest last. `condition` is TRUE when the rule holds.",
     type: "array",
+    items: RESOURCE_RULE_ENTRY,
   },
   "x-telo-schema-projection-from": {
     title: "Schema projection from",

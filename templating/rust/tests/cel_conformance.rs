@@ -44,6 +44,9 @@ const DRIVEN_FILES: [(&str, usize); 5] =
     [("catalog.json", 235), ("types.json", 75), ("holes.json", 97), ("module-calls.json", 53), ("verdicts.json", 129)];
 /// The engine's own file; read here only for the file-set, surrogate and `celCode` gates.
 const LANGUAGE_FILE: &str = "language.json";
+/// The engine's calendar vectors, which hold no expression; read here only for the file-set and
+/// surrogate gates.
+const CIVIL_TIME_FILE: &str = "civil-time.json";
 /// The two files the engine's projection also answers, which hold no tag-only site input.
 const ENGINE_PROJECTED_FILES: [&str; 2] = ["catalog.json", "types.json"];
 /// What a `catalog.json` or `types.json` row may not carry: an input only a tag site has.
@@ -100,7 +103,7 @@ fn rows(file: &Value) -> &Vec<Value> {
 
 /// The names in `files` that the directory should not hold, and those it lacks.
 fn file_set_defects(files: &[String]) -> Vec<String> {
-    let expected: HashSet<&str> = DRIVEN_FILES.iter().map(|(name, _)| *name).chain([LANGUAGE_FILE]).collect();
+    let expected: HashSet<&str> = DRIVEN_FILES.iter().map(|(name, _)| *name).chain([LANGUAGE_FILE, CIVIL_TIME_FILE]).collect();
     let held: HashSet<&str> = files.iter().map(String::as_str).collect();
     let mut defects: Vec<String> = held.difference(&expected).map(|name| format!("unexpected file {name}")).collect();
     defects.extend(expected.difference(&held).map(|name| format!("missing file {name}")));
@@ -120,7 +123,7 @@ fn accounts_for_every_file_in_the_directory() {
 
 #[test]
 fn the_file_set_gate_fires_on_a_stray_and_on_a_missing_file() {
-    let mut files: Vec<String> = DRIVEN_FILES.iter().map(|(name, _)| name.to_string()).chain([LANGUAGE_FILE.to_string()]).collect();
+    let mut files: Vec<String> = DRIVEN_FILES.iter().map(|(name, _)| name.to_string()).chain([LANGUAGE_FILE.to_string(), CIVIL_TIME_FILE.to_string()]).collect();
     assert!(file_set_defects(&files).is_empty());
     files.retain(|name| name != "types.json");
     files.push("extra.json".into());
@@ -132,7 +135,7 @@ fn the_file_set_gate_fires_on_a_stray_and_on_a_missing_file() {
 /// escape the JSON reader refuses it.
 #[test]
 fn holds_no_string_with_an_unpaired_surrogate_in_any_file() {
-    for name in driven_names().into_iter().chain([LANGUAGE_FILE]) {
+    for name in driven_names().into_iter().chain([LANGUAGE_FILE, CIVIL_TIME_FILE]) {
         read_file(name);
     }
 }

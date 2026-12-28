@@ -1785,7 +1785,12 @@ function branchFits(
     if (Array.isArray(branch.required) && !(branch.required as string[]).every((r) => Object.hasOwn(members, r))) {
       return false;
     }
-    for (const [key, value] of Object.entries(members)) {
+    // Asked of what is declared, never of each member written: a map of many
+    // entries is entered once for each of them.
+    const pinned = new Set(declaring.flatMap((entry) => Object.keys(entry.properties)));
+    for (const key of pinned) {
+      if (!Object.hasOwn(members, key)) continue;
+      const value = members[key];
       if (!isLiteralScalar(value)) continue;
       let at: DeclaredProperties | undefined;
       for (const entry of declaring) if (isSchemaRecord(entry.properties[key])) at = entry;

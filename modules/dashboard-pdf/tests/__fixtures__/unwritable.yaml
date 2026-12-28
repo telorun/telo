@@ -1,0 +1,14 @@
+# A report in Japanese with no family of its own, which Roboto cannot write.
+kind: Telo.Application
+metadata: { name: UnwritableReport, version: 1.0.0 }
+imports: { DashboardPdf: ../../, Dashboards: ../../../dashboard }
+targets: []
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+---
+kind: DashboardPdf.Render
+metadata: { name: japanese }
+catalog: !ref catalog
+locale: ja
+pageMargins: [1, 2, 3]

@@ -1,5 +1,5 @@
 /**
- * A rule's CEL — its condition and the holes of an `!interpolate` message:
+ * A rule's CEL — its condition, its `groupBy` and the holes of an `!interpolate` message:
  * compiling it once, and refusing what cannot run at `telo check`.
  *
  * Shared by `x-telo-resource-rules` (fields of one resource) and
@@ -15,6 +15,8 @@ import {
   celFunctionCatalog,
   buildCelEnvironment,
   celEngine,
+  EACH_SEGMENT,
+  ELEMENT_SEGMENT,
   extractReadChains,
   extractValueReadChains,
   interpolateEngine,
@@ -36,7 +38,9 @@ import {
   childNodes,
   MISSING,
   isCelRecord,
+  formatType,
   type CelNode,
+  type CelType,
   type CelValue,
   celTimestampFromMillis,
   isCelTimestamp,
@@ -49,6 +53,7 @@ import { moduleNamesEnvironment, namespaceDispatchOf } from "./cel-environment.j
 import type { DiagnosticFix } from "./types.js";
 import { declarationIdentityOf } from "./rule-binding-marks.js";
 import { kindTestOf } from "./rule-kinds.js";
+import { tagSampleOf } from "./rule-tag-type.js";
 
 /**
  * The evaluation cost one rule may spend over one subject loop, in the engine's
@@ -73,7 +78,7 @@ export function exhaustedRuleBudget(err: unknown): boolean {
 /** The sentence a rule stopped by its budget is reported with, after its name. */
 export const RULE_BUDGET_EXHAUSTED =
   `exceeded its evaluation cost budget of ${RULE_COST_BUDGET} units and was stopped, so ` +
-  "coverage from here on is incomplete. Simplify the condition.";
+  "coverage from here on is incomplete. Simplify the condition, or compare the elements of a list with `groupBy`.";
 
 /**
  * Collapses an EVALUATION-TIME rule failure — a condition that threw on a
@@ -134,6 +139,8 @@ const NON_DETERMINISTIC = new Set(
  *  source can spell, so only the rewrite below reaches them. */
 const SAME_VALUE = "@telo.rule.same";
 const MEMBER_OF = "@telo.rule.in";
+/** What `type` is asked of: the value, or one of the type its tag fixes. */
+const TYPED_BY_TAG = "@telo.rule.typed";
 
 /**
  * CEL equality, except that a bound declaration is a value equal only to
@@ -200,6 +207,15 @@ export function ruleEnv(): ReturnType<typeof buildCelEnvironment> {
       },
     },
   );
+  env.registerFunction(
+    { name: TYPED_BY_TAG, form: "global", parameters: [DYN], returns: DYN },
+    {
+      implementation: (_ctx, value) => {
+        const sample = tagSampleOf(value);
+        return sample ? (sample.value as CelValue) : value!;
+      },
+    },
+  );
   registerSatisfies(env);
   sharedEnv = env;
   return env;
@@ -244,10 +260,17 @@ export function mapChildren(node: CelNode, map: (child: CelNode) => CelNode): Ce
   }
 }
 
+const isTypeCall = (node: CelNode): node is Extract<CelNode, { kind: "call" }> =>
+  node.kind === "call" && node.name === "type" && node.args.length === 1;
+
 /** The tree with every `==`, `!=` and `in` evaluated through the rule's own
- *  comparison. */
+ *  comparison, and every `type(…)` asked of what a tag fixes. */
 function comparedByRule(node: CelNode): CelNode {
   const rebuilt = mapChildren(node, comparedByRule);
+  if (isTypeCall(rebuilt)) {
+    const [asked] = rebuilt.args;
+    return { ...rebuilt, args: [{ kind: "call", name: TYPED_BY_TAG, nameRange: rebuilt.nameRange, args: [asked!], range: asked!.range }] };
+  }
   if (rebuilt.kind !== "binary" || !IDENTITY_OPERATORS.has(rebuilt.operator)) return rebuilt;
   const call: CelNode = {
     kind: "call",
@@ -272,6 +295,56 @@ function withoutComparedOperands(node: CelNode): CelNode {
   return { ...rebuilt, left: nothing(rebuilt.left), right: nothing(rebuilt.right) };
 }
 
+/** The tree with each plain chain `type(…)` asks about read as nothing — what
+ *  the condition reads beyond the types of values. */
+function withoutTypeOperands(node: CelNode): CelNode {
+  const rebuilt = mapChildren(node, withoutTypeOperands);
+  if (!isTypeCall(rebuilt) || !isPlainChain(rebuilt.args[0]!)) return rebuilt;
+  return { ...rebuilt, args: [{ kind: "literal", literal: { type: "null" }, range: rebuilt.args[0]!.range }] };
+}
+
+/** The bindings that list objects of the resource, whose count is known
+ *  whatever they hold: those around an element, and those of its group. */
+const COUNTED_BINDINGS: ReadonlySet<string> = new Set(["ancestors", "group"]);
+
+const isCounted = (node: CelNode | undefined): boolean => node?.kind === "ident" && COUNTED_BINDINGS.has(node.name);
+
+/** The tree with each `size` of a counted binding read as nothing. */
+function withoutCounts(node: CelNode): CelNode {
+  if (node.kind === "receiverCall") {
+    // A comprehension's own variable of that name is another list.
+    if (isCounted(node.args[0])) return node;
+    if (node.name === "size" && isCounted(node.receiver)) return { kind: "literal", literal: { type: "null" }, range: node.range };
+  }
+  if (node.kind === "call" && node.name === "size" && isCounted(node.args[0])) {
+    return { kind: "literal", literal: { type: "null" }, range: node.range };
+  }
+  return mapChildren(node, withoutCounts);
+}
+
+/**
+ * The chains `extract` finds in a rule's tree, `ancestors` read as what it is:
+ * objects of the resource, the first of them the resource itself. One read
+ * whole is therefore the resource read whole, once and not once per level, and
+ * a member of the one at an index is that member of any of them.
+ */
+function ruleChains(root: CelNode, extract: (root: CelNode) => readonly (readonly string[])[]): (readonly string[])[] {
+  const chains = extract(withoutCounts(root)).map((chain): readonly string[] => {
+    if (chain[0] !== "ancestors") return chain;
+    const [, element, member] = chain;
+    if (chain.length === 2 && element === EACH_SEGMENT) return chain;
+    if (member === undefined || member === ELEMENT_SEGMENT) return ["self"];
+    return ["ancestors", EACH_SEGMENT, ...chain.slice(2)];
+  });
+  return [...new Map(chains.map((chain) => [JSON.stringify(chain), chain])).values()];
+}
+
+/** The chains of `reads` that `rest`, the tree without one use of them, does not read. */
+function readOnlyThere(reads: readonly (readonly string[])[], rest: CelNode): (readonly string[])[] {
+  const beyond = new Set(ruleChains(rest, extractValueReadChains).map((chain) => JSON.stringify(chain)));
+  return reads.filter((chain) => !beyond.has(JSON.stringify(chain)));
+}
+
 export type CompiledRule =
   | {
       /** The condition's value; past `costBudget` it throws, read by {@link exhaustedRuleBudget}. */
@@ -286,6 +359,9 @@ export type CompiledRule =
        *  as the declaration `satisfies` asks about: a bound declaration there is
        *  read by identity, so what it holds is not read. */
       identityReads: readonly (readonly string[])[];
+      /** The chains of `reads` read only to ask `type(…)`: a tag that fixes its
+       *  value's type answers for a value not known yet. */
+      typeReads: readonly (readonly string[])[];
       /** The module functions it calls, as written (`Self.fits`). */
       calls: readonly string[];
       /** The condition's tree as written, for what a failed evaluation read. */
@@ -351,8 +427,7 @@ export function compileRuleCondition(
     // Equality and membership are the rule's own: a bound declaration is equal
     // only to itself.
     const program = env.compile({ ...parsed, root: comparedByRule(parsed.root) });
-    const reads = extractValueReadChains(parsed.root);
-    const beyond = new Set(extractValueReadChains(withoutComparedOperands(parsed.root)).map((chain) => JSON.stringify(chain)));
+    const reads = ruleChains(parsed.root, extractValueReadChains);
     result = {
       // The caller hands the module's dispatch table in the activation, under
       // a key outside CEL's identifier grammar, so no author can reach past
@@ -372,9 +447,10 @@ export function compileRuleCondition(
       // What the condition reads, a comprehension's iteration variable followed
       // to the member it reads on each element — so an expression in a field of
       // an element the condition never reads does not stop the rule running.
-      chains: extractReadChains(parsed.root),
+      chains: ruleChains(parsed.root, extractReadChains),
       reads,
-      identityReads: reads.filter((chain) => !beyond.has(JSON.stringify(chain))),
+      identityReads: readOnlyThere(reads, withoutComparedOperands(parsed.root)),
+      typeReads: readOnlyThere(reads, withoutTypeOperands(parsed.root)),
       calls: calledFunctions(parsed.root),
       root: parsed.root,
     };
@@ -407,12 +483,26 @@ interface RuleExpressionSite {
   readonly label: string;
   /** Why a non-deterministic call cannot stand here. */
   readonly nondeterministic: string;
+  /** Why an expression of the type `type` cannot stand here, where one cannot. */
+  readonly refusesType?: (type: CelType) => string | undefined;
 }
 
 const CONDITION_SITE: RuleExpressionSite = {
   engine: celEngine,
   label: "Rule condition",
   nondeterministic: "A check whose verdict depends on when it ran is not a check.",
+};
+
+/** Whether a value of the checked type may be a list. */
+const mayBeList = (type: CelType): boolean =>
+  type.kind === "union" ? type.members.some(mayBeList) : !["primitive", "map", "record", "optional"].includes(type.kind);
+
+const GROUP_BY_SITE: RuleExpressionSite = {
+  engine: celEngine,
+  label: "Rule 'groupBy'",
+  nondeterministic: CONDITION_SITE.nondeterministic,
+  refusesType: (type) =>
+    mayBeList(type) ? undefined : `answers '${formatType(type)}', not a list of keys. Write each key in a list, e.g. [this.name].`,
 };
 
 const MESSAGE_SITE: RuleExpressionSite = {
@@ -440,6 +530,29 @@ export function conditionRefusals(
   typed?: Readonly<Record<string, Record<string, any>>>,
 ): RuleConditionFinding[] {
   return expressionRefusals(CONDITION_SITE, condition, moduleNames, bindings, typed);
+}
+
+/** Why a rule's `groupBy` source cannot group: held to what a condition is
+ *  held to, over `bindings` (the condition's without `group`), and to
+ *  answering a list. */
+export function groupByRefusals(
+  source: string,
+  moduleNames: ReadonlySet<string> | undefined,
+  bindings: readonly string[],
+  typed?: Readonly<Record<string, Record<string, any>>>,
+): RuleConditionFinding[] {
+  return expressionRefusals(GROUP_BY_SITE, source, moduleNames, bindings, typed);
+}
+
+/** Whether {@link groupByRefusals} refuses the source: such a rule is reported
+ *  at the kind that declares it and never evaluated. */
+export function groupByRefused(
+  source: string,
+  moduleNames: ReadonlySet<string> | undefined,
+  bindings: readonly string[],
+  typed?: Readonly<Record<string, Record<string, any>>>,
+): boolean {
+  return expressionRefused(GROUP_BY_SITE, source, moduleNames, bindings, typed);
 }
 
 /** Why an `!interpolate` message's holes cannot run: each held to what a
@@ -490,6 +603,8 @@ function expressionRefusals(
       out.push({ message: `${site.label} calls '${call.name}()', which re-evaluates per call. ${site.nondeterministic}` });
     }
   }
+  const mistyped = out.length === 0 && result.checkedType !== undefined ? site.refusesType?.(result.checkedType) : undefined;
+  if (mistyped !== undefined) out.push({ message: `${site.label} ${mistyped}` });
   return out;
 }
 
@@ -581,6 +696,15 @@ export function conditionCallRefusals(
   return callRefusals(CONDITION_SITE, [condition], moduleNames, flagsOf);
 }
 
+/** {@link conditionCallRefusals} for a `groupBy`. */
+export function groupByCallRefusals(
+  source: string,
+  moduleNames: ReadonlySet<string>,
+  flagsOf: (qualified: string) => CallableFlags | undefined,
+): string[] {
+  return callRefusals(GROUP_BY_SITE, [source], moduleNames, flagsOf);
+}
+
 /** {@link conditionCallRefusals} for the holes of an `!interpolate` message. */
 export function messageCallRefusals(
   message: RuleMessage,
@@ -664,20 +788,20 @@ export function ruleMessageHoles(message: RuleMessage | undefined): readonly Int
 export type CompiledRuleProgram = Exclude<CompiledRule, { reason: string }>;
 
 /**
- * Every expression a rule evaluates, compiled: its condition, then each hole of
- * its message that compiles — what the places a rule reads are worked out
+ * Every expression a rule evaluates, compiled: its condition, then its
+ * `groupBy` and each hole of its message that compiles — what the places a rule reads are worked out
  * from. None when the condition does not compile, which the kind's own check
  * refuses: such a rule reads nothing.
  */
 export function ruleReadPrograms(
-  rule: { readonly condition: string; readonly message?: RuleMessage },
+  rule: { readonly condition: string; readonly groupBy?: string; readonly message?: RuleMessage },
   moduleNames?: ReadonlySet<string>,
 ): CompiledRuleProgram[] {
   const condition = compileRuleCondition(rule.condition, moduleNames);
   if ("reason" in condition) return [];
   const out: CompiledRuleProgram[] = [condition];
-  for (const hole of ruleMessageHoles(rule.message)) {
-    const compiled = compileRuleCondition(hole.expr, moduleNames);
+  for (const source of [...(rule.groupBy === undefined ? [] : [rule.groupBy]), ...ruleMessageHoles(rule.message).map((hole) => hole.expr)]) {
+    const compiled = compileRuleCondition(source, moduleNames);
     if (!("reason" in compiled)) out.push(compiled);
   }
   return out;

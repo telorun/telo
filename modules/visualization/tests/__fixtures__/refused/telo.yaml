@@ -1,0 +1,31 @@
+# Published functions and marks each holding one mistake.
+kind: Telo.Library
+metadata: { name: RefusedMarks, version: 1.0.0, description: Test fixture whose published marks are refused. }
+imports: { Visualization: ../../../, AcmeMarks: ../acme-marks }
+exports:
+  browser:
+    - { specifier: "@acme/current", path: ./browser/current.js, source: ./browser/src/marks.js, abi: visualization_scene-1, exports: [dots] }
+    - { specifier: "@acme/later", path: ./browser/later.js, source: ./browser/src/marks.js, abi: visualization_scene-2, exports: [dots] }
+---
+kind: Telo.JsonSchema
+metadata: { name: NoProps }
+schema: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Visualization.MarkExport
+metadata: { name: unlistedExport }
+entry: "@acme/current"
+export: dotes
+props: !ref NoProps
+---
+kind: Visualization.ChartExport
+metadata: { name: laterScene }
+entry: "@acme/later"
+export: dots
+props: !ref NoProps
+---
+# `radius` is a number, and `width` no setting of the mark.
+kind: Visualization.CustomMark
+metadata: { name: wrongProps }
+mark: !ref AcmeMarks.lollipop
+channels: { x: { value: 1 } }
+props: { radius: wide, width: 3 }

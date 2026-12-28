@@ -17,6 +17,7 @@
 import { RE2JS, RE2JSSyntaxException } from "re2js";
 import { BoundedCache } from "./bounded-cache.js";
 import { celError, type CelError } from "./cel-value.js";
+import { chargePattern, type CelCostBudget } from "./evaluation-cost.js";
 import type { SourceRange } from "./syntax-tree.js";
 
 /** How many compiled patterns one process keeps. */
@@ -88,7 +89,12 @@ export function re2Pattern(pattern: string, flags = 0): RE2Compiled {
 }
 
 /** Whether the pattern matches anywhere in the text, or why the pattern is not one. */
-export function celMatches(text: string, pattern: string, range?: SourceRange): boolean | CelError {
+export function celMatches(
+  text: string,
+  pattern: string,
+  range?: SourceRange,
+  costBudget?: CelCostBudget,
+): boolean | CelError {
   const held = re2Pattern(pattern);
   if ("refused" in held) {
     return celError(
@@ -97,5 +103,6 @@ export function celMatches(text: string, pattern: string, range?: SourceRange): 
       range,
     );
   }
+  chargePattern(costBudget, held.pattern.programSize(), text.length);
   return held.pattern.matcher(text).find();
 }

@@ -1,0 +1,553 @@
+# dashboard-ui's texts in Turkish.
+kind: Telo.TextTranslations
+metadata: { name: turkishTranslations }
+lang: tr
+texts:
+  - { text: "Dashboards", translation: "Panolar" }
+  - { text: "Dashboard", translation: "Pano" }
+  - { text: "Title", translation: "Başlık" }
+  - { text: "Tags", translation: "Etiketler" }
+  - { text: "There are no dashboards you can open.", translation: "Açabileceğiniz pano yok." }
+  - { text: "More dashboards", translation: "Diğer panolar" }
+  - { text: "All dashboards", translation: "Tüm panolar" }
+  - { text: "Only the first {$count} are shown.", translation: "Yalnızca ilk {$count} tanesi gösteriliyor." }
+  - { text: "Dashboards cannot be reached right now. Try again later.", translation: "Panolara şu anda ulaşılamıyor. Daha sonra yeniden deneyin." }
+  - { text: "Whether you may do this could not be checked. Try again later.", translation: "Bunu yapma izniniz olup olmadığı denetlenemedi. Daha sonra yeniden deneyin." }
+  - { text: "Undo", translation: "Geri al" }
+  - { text: "Redo", translation: "Yinele" }
+  - { text: "Undone.", translation: "Geri alındı." }
+  - { text: "Redone.", translation: "Yinelendi." }
+  - { text: "Preview", translation: "Önizleme" }
+  - { text: "Text", translation: "Metin" }
+  - { text: "History", translation: "Geçmiş" }
+  - { text: "Save", translation: "Kaydet" }
+  - { text: "Remove", translation: "Kaldır" }
+  - { text: "Close", translation: "Kapat" }
+  - { text: "Cancel", translation: "İptal" }
+  - { text: "Done", translation: "Bitti" }
+  - { text: "More", translation: "Daha fazla" }
+  - { text: "Name", translation: "Ad" }
+  - { text: "Time zone", translation: "Saat dilimi" }
+  - { text: "First day of the week", translation: "Haftanın ilk günü" }
+  - { text: "Read again every", translation: "Yeniden okuma aralığı" }
+  - { text: "Add", translation: "Ekle" }
+  - { text: "The dashboard", translation: "Pano" }
+  - { text: "Settings", translation: "Ayarlar" }
+  - { text: "Dataset", translation: "Veri kümesi" }
+  - { text: "Charts", translation: "Grafikler" }
+  - { text: "Panels", translation: "Paneller" }
+  - { text: "Parameters", translation: "Parametreler" }
+  - { text: "Controls", translation: "Denetimler" }
+  - { text: "Filters", translation: "Filtreler" }
+  - { text: "Columns", translation: "Sütunlar" }
+  - { text: "Columns on a narrow page", translation: "Dar sayfadaki sütunlar" }
+  - { text: "Stands in", translation: "Bulunduğu yer" }
+  - { text: "The dashboard itself", translation: "Panonun kendisi" }
+  - { text: "Move earlier", translation: "Öne taşı" }
+  - { text: "Move later", translation: "Arkaya taşı" }
+  - { text: "Narrower", translation: "Daralt" }
+  - { text: "Wider", translation: "Genişlet" }
+  - { text: "Duplicate", translation: "Çoğalt" }
+  - { text: "Move up", translation: "Yukarı taşı" }
+  - { text: "Add: {$list}", translation: "Ekle: {$list}" }
+  - { text: "Remove {$item}", translation: "Kaldır: {$item}" }
+  - { text: "A name: {$list}", translation: "Bir ad: {$list}" }
+  - { text: "Nothing to choose from.", translation: "Seçilecek bir şey yok." }
+  - { text: "None", translation: "Yok" }
+  - { text: "As usual", translation: "Her zamanki gibi" }
+  - { text: "A fixed value", translation: "Sabit bir değer" }
+  - { text: "An expression", translation: "Bir ifade" }
+  - { text: "Starts as", translation: "Başlangıç değeri" }
+  - { text: "Let viewers filter by…", translation: "Görüntüleyenler şuna göre filtrelesin…" }
+  - { text: "Viewers can now filter by {$name}.", translation: "Görüntüleyenler artık {$name} alanına göre filtreleyebilir." }
+  - { text: "Dataset filtered", translation: "Filtrelenen veri kümesi" }
+  - { text: "Dimension filtered", translation: "Filtrelenen boyut" }
+  - { text: "Comparison", translation: "Karşılaştırma" }
+  - { text: "Parameter", translation: "Parametre" }
+  - { text: "Number", translation: "Sayı" }
+  - { text: "Whole number", translation: "Tam sayı" }
+  - { text: "Yes or no", translation: "Evet veya hayır" }
+  - { text: "Date and time", translation: "Tarih ve saat" }
+  - { text: "Date", translation: "Tarih" }
+  - { text: "Drop a panel here.", translation: "Buraya bir panel bırakın." }
+  - { text: "{$title}, {$kind}, {$columns} of 12 columns", translation: "{$title}, {$kind}, 12 sütundan {$columns}" }
+  - { text: "{$title}, {$kind}, repeated", translation: "{$title}, {$kind}, yinelenen" }
+  - { text: "{$title} was added.", translation: "{$title} eklendi." }
+  - { text: "{$title} was moved.", translation: "{$title} taşındı." }
+  - { text: "{$title} was removed.", translation: "{$title} kaldırıldı." }
+  - { text: "{$title} now takes {$columns} of 12 columns.", translation: "{$title} artık 12 sütundan {$columns} sütun kaplıyor." }
+  - { text: "It cannot move further.", translation: "Daha fazla taşınamaz." }
+  - { text: "Opening…", translation: "Açılıyor…" }
+  - { text: "The server did not answer. Your changes are kept.", translation: "Sunucu yanıt vermedi. Değişiklikleriniz korunuyor." }
+  - { text: "You may not change this dashboard.", translation: "Bu panoyu değiştiremezsiniz." }
+  - { text: "You may not create dashboards here.", translation: "Burada pano oluşturamazsınız." }
+  - { text: "The application declares this dashboard. Copy it to change it.", translation: "Bu panoyu uygulama bildiriyor. Değiştirmek için kopyalayın." }
+  - { text: "Dashboards cannot be edited here yet: the application needs ui-react 0.28.0 or later.", translation: "Panolar burada henüz düzenlenemiyor: uygulamanın ui-react 0.28.0 veya sonrası bir sürüme ihtiyacı var." }
+  - { text: "Not saved yet", translation: "Henüz kaydedilmedi" }
+  - { text: "Unsaved changes", translation: "Kaydedilmemiş değişiklikler" }
+  - { text: "Saved as version {$version}.", translation: "Sürüm {$version} olarak kaydedildi." }
+  - { text: "Nothing had changed.", translation: "Hiçbir şey değişmemişti." }
+  - { text: "Not saved. What is wrong is marked where it stands.", translation: "Kaydedilmedi. Yanlış olan, bulunduğu yerde işaretlendi." }
+  - { text: "Somebody saved this dashboard after you opened it. Your changes are kept here and are not saved.", translation: "Siz açtıktan sonra biri bu panoyu kaydetti. Değişiklikleriniz burada korunuyor ve kaydedilmedi." }
+  - { text: "Save over version {$version}", translation: "Sürüm {$version} üzerine kaydet" }
+  - { text: "Open the saved one", translation: "Kaydedilmiş olanı aç" }
+  - { text: "Version {$version}", translation: "Sürüm {$version}" }
+  - { text: "The current one", translation: "Geçerli olan" }
+  - { text: "Take version {$version} back", translation: "Sürüm {$version} geri getir" }
+  - { text: "Version {$version} is current again.", translation: "Sürüm {$version} yeniden geçerli." }
+  - { text: "The dashboard as YAML. Take it away, or paste another one in its place.", translation: "YAML olarak pano. Alıp götürün veya yerine başka birini yapıştırın." }
+  - { text: "Copy the text", translation: "Metni kopyala" }
+  - { text: "Copied.", translation: "Kopyalandı." }
+  - { text: "Download", translation: "İndir" }
+  - { text: "Use this text", translation: "Bu metni kullan" }
+  - { text: "This cannot be read: {$reason}", translation: "Bu okunamıyor: {$reason}" }
+  - { text: "Remove {$name}?", translation: "{$name} kaldırılsın mı?" }
+  - { text: "Every version of it is removed with it.", translation: "Tüm sürümleri de onunla birlikte kaldırılır." }
+  - { text: "{$name} was removed.", translation: "{$name} kaldırıldı." }
+  - { text: "Figure", translation: "Rakam" }
+  - { text: "Figure beside last year's", translation: "Geçen yılla yan yana rakam" }
+  - { text: "Gauge", translation: "Gösterge" }
+  - { text: "Bars", translation: "Çubuklar" }
+  - { text: "Stacked bars over time", translation: "Zaman içinde yığılmış çubuklar" }
+  - { text: "Bars with a target", translation: "Hedefli çubuklar" }
+  - { text: "Line over time", translation: "Zaman içinde çizgi" }
+  - { text: "Line per group", translation: "Grup başına çizgi" }
+  - { text: "Area over time", translation: "Zaman içinde alan" }
+  - { text: "Small charts side by side", translation: "Yan yana küçük grafikler" }
+  - { text: "Points", translation: "Noktalar" }
+  - { text: "Heat map", translation: "Isı haritası" }
+  - { text: "Numbers in a grid", translation: "Izgarada sayılar" }
+  - { text: "Box plot", translation: "Kutu grafiği" }
+  - { text: "Candlesticks", translation: "Mum grafiği" }
+  - { text: "Ring", translation: "Halka" }
+  - { text: "Treemap", translation: "Ağaç haritası" }
+  - { text: "Sunburst", translation: "Güneş patlaması" }
+  - { text: "Funnel", translation: "Huni" }
+  - { text: "Flows", translation: "Akışlar" }
+  - { text: "Network", translation: "Ağ" }
+  - { text: "Table", translation: "Tablo" }
+  - { text: "Pivot table", translation: "Özet tablo" }
+  - { text: "Map:", translation: "Harita:" }
+  - { text: "Marks:", translation: "İşaretler:" }
+  - { text: "Chart:", translation: "Grafik:" }
+  - { text: "Note", translation: "Not" }
+  - { text: "Section", translation: "Bölüm" }
+  - { text: "Tabs", translation: "Sekmeler" }
+  - { text: "One chart per group", translation: "Grup başına bir grafik" }
+  - { text: "New dashboard", translation: "Yeni pano" }
+  - { text: "Change", translation: "Değiştir" }
+  - { text: "Copy", translation: "Kopyala" }
+  - { text: "This part is drawn when the dashboard is opened.", translation: "Bu bölüm pano açıldığında çizilir." }
+  - { text: "Edit a dashboard", translation: "Panoyu düzenle" }
+  - { text: "Copy a dashboard", translation: "Panoyu kopyala" }
+  - { text: "Discard unsaved changes?", translation: "Kaydedilmemiş değişiklikler atılsın mı?" }
+  - { text: "What you entered has not been saved.", translation: "Girdikleriniz kaydedilmedi." }
+  - { text: "Discard", translation: "Değişiklikleri at" }
+  - { text: "Keep editing", translation: "Düzenlemeye devam et" }
+  - { text: "Drop the comments in the text?", translation: "Metindeki yorumlar silinsin mi?" }
+  - { text: "This change cannot be made in the text as it stands, which is written anew without its comments.", translation: "Bu değişiklik mevcut metinde yapılamıyor; metin, yorumları olmadan yeniden yazılır." }
+  - { text: "Change it anyway", translation: "Yine de değiştir" }
+  - { text: "Not saved. What is written in these fields cannot be read yet.", translation: "Kaydedilmedi. Bu alanlara yazılanlar henüz okunamıyor." }
+  - { text: "Discard what is written in {$item}", translation: "{$item} alanına yazılanı at" }
+  - { text: "This is more than a dashboard may hold.", translation: "Bu, bir panonun içerebileceğinden fazla." }
+  - { text: "This dashboard can only be shown as its text. Change it here until it can be read.", translation: "Bu pano yalnızca metin olarak gösterilebilir. Okunabilir olana kadar burada değiştirin." }
+  - { text: "Somebody removed this dashboard after you opened it. Your changes are kept here and are not saved.", translation: "Siz açtıktan sonra biri bu panoyu kaldırdı. Değişiklikleriniz burada tutuluyor ve kaydedilmedi." }
+  - { text: "Save as a new dashboard", translation: "Yeni pano olarak kaydet" }
+  - { text: "Yes", translation: "Evet" }
+  - { text: "No", translation: "Hayır" }
+  - { text: "Period", translation: "Dönem" }
+  - { text: "Last 60 minutes", translation: "Son 60 dakika" }
+  - { text: "Last 4 hours", translation: "Son 4 saat" }
+  - { text: "Last 24 hours", translation: "Son 24 saat" }
+  - { text: "Today", translation: "Bugün" }
+  - { text: "Yesterday", translation: "Dün" }
+  - { text: "Last 7 days", translation: "Son 7 gün" }
+  - { text: "Last 30 days", translation: "Son 30 gün" }
+  - { text: "This week", translation: "Bu hafta" }
+  - { text: "Last week", translation: "Geçen hafta" }
+  - { text: "This month", translation: "Bu ay" }
+  - { text: "Last month", translation: "Geçen ay" }
+  - { text: "This quarter", translation: "Bu çeyrek" }
+  - { text: "This year", translation: "Bu yıl" }
+  - { text: "Last year", translation: "Geçen yıl" }
+  - { text: "Chart panel", translation: "Grafik paneli" }
+  - { text: "A chart over the answer of one question to a dataset, with others drawn over it on the same axes. Follows every filter of the dashboard on its datasets but those it leaves out.", translation: "Bir veri kümesine sorulan tek sorunun yanıtını gösteren grafik; başkaları aynı eksenlerde üzerine çizilebilir. Dışarıda bıraktıkları dışında, veri kümelerindeki tüm pano filtrelerini izler." }
+  - { text: "What the panel is addressed by, unique among the panels beside it.", translation: "Panelin anıldığı ad; yanındaki paneller arasında benzersizdir." }
+  - { text: "What the panel is headed by, over the dashboard's `parameters`.", translation: "Panelin başlığı; panonun `parameters` değerlerini kullanabilir." }
+  - { text: "Description", translation: "Açıklama" }
+  - { text: "What the panel shows, for a viewer who asks.", translation: "Panelin ne gösterdiği, merak eden için." }
+  - { text: "Chart", translation: "Grafik" }
+  - { text: "How the rows are drawn, over `row`, one of them, and `previous`, the same row in the compared period or null.", translation: "Satırların nasıl çizildiği; satırlardan biri olan `row` ile karşılaştırılan dönemdeki aynı satır olan `previous` (veya null) kullanılabilir." }
+  - { text: "Overlays", translation: "Üst katmanlar" }
+  - { text: "Answers of other questions drawn over the chart on its axes. What falls outside them is not drawn.", translation: "Başka soruların yanıtları, grafiğin eksenlerinde üzerine çizilir. Dışında kalan çizilmez." }
+  - { text: "Marks", translation: "İşaretler" }
+  - { text: "The layers drawn, over `row` and `previous` of this overlay's own answer.", translation: "Çizilen katmanlar; bu üst katmanın kendi yanıtındaki `row` ve `previous` kullanılabilir." }
+  - { text: "Unfiltered by", translation: "Filtrelenmeyen" }
+  - { text: "Parameters whose filters the panel and its overlays ignore.", translation: "Panelin ve üst katmanlarının filtrelerini yok saydığı parametreler." }
+  - { text: "To", translation: "Gittiği yer" }
+  - { text: "Where pressing a datum leads, over its `row`.", translation: "Bir veriye basmanın götürdüğü yer; verinin `row` satırı kullanılabilir." }
+  - { text: "Query", translation: "Sorgu" }
+  - { text: "Measures of a dataset grouped by dimensions. A row holds one property for each name asked for.", translation: "Bir veri kümesinin boyutlara göre gruplanmış ölçüleri. Satırda istenen her ad için bir özellik bulunur." }
+  - { text: "The dataset asked.", translation: "Sorulan veri kümesi." }
+  - { text: "Dimensions", translation: "Boyutlar" }
+  - { text: "What the measures are grouped by, each a dimension of the dataset. Omitted, one row over everything.", translation: "Ölçülerin neye göre gruplandığı; her biri veri kümesinin bir boyutudur. Verilmezse her şey için tek satır." }
+  - { text: "Measures", translation: "Ölçüler" }
+  - { text: "The figures asked for, each a measure of the dataset. Omitted, the distinct dimension values.", translation: "İstenen rakamlar; her biri veri kümesinin bir ölçüsüdür. Verilmezse boyutların farklı değerleri." }
+  - { text: "Grains", translation: "Zaman aralıkları" }
+  - { text: "How wide the buckets of a time dimension are, by its name. `auto` picks the finest giving at most 300 buckets, or the dataset's own limit where that is lower.", translation: "Bir zaman boyutunun aralıklarının genişliği, adına göre. `auto` en çok 300 aralık veren en ince olanı, ya da daha düşükse veri kümesinin kendi sınırını seçer." }
+  - { text: "Which records count. All must hold.", translation: "Hangi kayıtların sayılacağı. Hepsi sağlanmalıdır." }
+  - { text: "Sort", translation: "Sıralama" }
+  - { text: "The order of the rows, by names the query asks for, the first deciding.", translation: "Satırların sorguda istenen adlara göre sırası; ilki belirleyicidir." }
+  - { text: "Property", translation: "Özellik" }
+  - { text: "A dimension or measure the query asks for.", translation: "Sorgunun istediği bir boyut veya ölçü." }
+  - { text: "Direction", translation: "Yön" }
+  - { text: "Which end comes first.", translation: "Hangi ucun önce geldiği." }
+  - { text: "Limit", translation: "Sınır" }
+  - { text: "The most rows answered. Omitted, as many as the dataset allows.", translation: "Yanıtlanacak en çok satır. Verilmezse veri kümesinin izin verdiği kadar." }
+  - { text: "An earlier period answered beside this one, the range filtered on a time dimension moved back.", translation: "Bunun yanında yanıtlanan daha önceki bir dönem: bir zaman boyutunda filtrelenen aralığın geriye kaydırılmışı." }
+  - { text: "Dimension", translation: "Boyut" }
+  - { text: "The time dimension whose filtered range is moved.", translation: "Filtrelenen aralığı kaydırılan zaman boyutu." }
+  - { text: "Offset", translation: "Kaydırma" }
+  - { text: "How far back the compared period lies.", translation: "Karşılaştırılan dönemin ne kadar önce olduğu." }
+  - { text: "Unit", translation: "Birim" }
+  - { text: "The calendar unit counted.", translation: "Sayılan takvim birimi." }
+  - { text: "Count", translation: "Adet" }
+  - { text: "How many units.", translation: "Kaç birim." }
+  - { text: "Filter", translation: "Filtre" }
+  - { text: "Keeps the records whose dimension compares with a value.", translation: "Boyutu bir değerle karşılaştırmayı sağlayan kayıtları tutar." }
+  - { text: "The dimension compared.", translation: "Karşılaştırılan boyut." }
+  - { text: "Operator", translation: "İşleç" }
+  - { text: "How it is compared. `contains` looks for a text in it, `in` takes a list, and `absent` keeps records holding none.", translation: "Nasıl karşılaştırıldığı. `contains` içinde bir metin arar, `in` bir liste alır, `absent` değeri olmayan kayıtları tutar." }
+  - { text: "Value", translation: "Değer" }
+  - { text: "What it is compared with, a list for `in`. Left out for `absent`.", translation: "Neyle karşılaştırıldığı; `in` için bir liste. `absent` için verilmez." }
+  - { text: "Choice control", translation: "Seçim denetimi" }
+  - { text: "Chooses one of the values a dimension has, narrowed by the filters on the other parameters.", translation: "Bir boyutun, diğer parametrelerin filtreleriyle daraltılmış değerlerinden birini seçer." }
+  - { text: "Label", translation: "Etiket" }
+  - { text: "What the control says. Omitted, the title of its parameter, or its name.", translation: "Denetimin ne dediği. Verilmezse parametresinin başlığı veya adı." }
+  - { text: "The parameter written.", translation: "Yazılan parametre." }
+  - { text: "The dataset whose values are offered.", translation: "Değerleri sunulan veri kümesi." }
+  - { text: "The dimension whose values are offered.", translation: "Değerleri sunulan boyut." }
+  - { text: "Composite panel", translation: "Bileşik panel" }
+  - { text: "Any part of a user interface placed on a dashboard, such as a list of records. The dashboard's filters do not reach it.", translation: "Panoya konan herhangi bir arayüz parçası, örneğin bir kayıt listesi. Panonun filtreleri ona ulaşmaz." }
+  - { text: "Composite", translation: "Arayüz parçası" }
+  - { text: "What the panel shows.", translation: "Panelin gösterdiği şey." }
+  - { text: "Date range control", translation: "Dönem denetimi" }
+  - { text: "Chooses a period, one of a list by name or two days, and writes its start and the instant after its end to two parameters.", translation: "Listeden bir adla ya da iki günle bir dönem seçer; başlangıcını ve bitişinden sonraki anı iki parametreye yazar." }
+  - { text: "From", translation: "Başlangıç" }
+  - { text: "The parameter written with the period's start.", translation: "Dönemin başlangıcının yazıldığı parametre." }
+  - { text: "The parameter written with the instant after its end.", translation: "Bitişinden sonraki anın yazıldığı parametre." }
+  - { text: "Default", translation: "Varsayılan" }
+  - { text: "The name of the period shown at first. Omitted, the presets' own, or none.", translation: "İlk gösterilen dönemin adı. Verilmezse dönem listesinin kendi varsayılanı ya da hiçbiri." }
+  - { text: "Presets", translation: "Sunulan dönemler" }
+  - { text: "The periods offered by name. Omitted, a common list.", translation: "Adıyla sunulan dönemler. Verilmezse yaygın bir liste." }
+  - { text: "Number control", translation: "Sayı denetimi" }
+  - { text: "Enters a number, such as a threshold.", translation: "Eşik gibi bir sayı girilir." }
+  - { text: "Repeat panel", translation: "Yinelenen panel" }
+  - { text: "Draws one panel once for each value of a dimension, such as a chart per queue or per region, each filtered to its value.", translation: "Bir boyutun her değeri için bir panel çizer, örneğin kuyruk veya bölge başına bir grafik; her biri kendi değerine filtrelenir." }
+  - { text: "The dataset whose values are taken.", translation: "Değerlerin alındığı veri kümesi." }
+  - { text: "The dimension whose values the panel is drawn for, in ascending order.", translation: "Değerleri için panel çizilen boyut, artan sırada." }
+  - { text: "The most values drawn. Past it the panel says that only the first are shown.", translation: "Çizilen en çok değer. Aşılırsa panel yalnızca ilklerin gösterildiğini söyler." }
+  - { text: "Panel", translation: "Panel" }
+  - { text: "What is drawn for each value, which it reads as `repeat.<dimension>`.", translation: "Her değer için çizilen; değeri `repeat.<dimension>` olarak okur." }
+  - { text: "Cell", translation: "Hücre" }
+  - { text: "One cell of a grid of 12 columns, with how many of them it takes on a wide and on a narrow page.", translation: "12 sütunlu bir ızgaranın bir hücresi ve geniş ile dar sayfada kaçını kapladığı." }
+  - { text: "Content", translation: "İçerik" }
+  - { text: "What the cell holds.", translation: "Hücrenin içeriği." }
+  - { text: "How many of the 12 columns the cell takes.", translation: "Hücrenin 12 sütundan kaçını kapladığı." }
+  - { text: "Compact columns", translation: "Dar sayfada sütun" }
+  - { text: "How many of the 12 columns the cell takes on a narrow page, whatever `columns` says.", translation: "Hücrenin dar bir sayfada 12 sütundan kaçını kapladığı; `columns` ne derse desin." }
+  - { text: "Section panel", translation: "Bölüm paneli" }
+  - { text: "Panels grouped under a title that folds them away. A folded section reads nothing until it is opened.", translation: "Onları katlayan bir başlık altında toplanmış paneller. Katlı bir bölüm açılana dek hiçbir şey okumaz." }
+  - { text: "Open", translation: "Açık" }
+  - { text: "Whether it starts unfolded.", translation: "Başta açık olup olmadığı." }
+  - { text: "Cells", translation: "Hücreler" }
+  - { text: "The grid of the section.", translation: "Bölümün ızgarası." }
+  - { text: "One cell of the grid, the panel in it and how many of the 12 columns it takes.", translation: "Izgaranın bir hücresi, içindeki panel ve 12 sütundan kaçını kapladığı." }
+  - { text: "What the cell shows.", translation: "Hücrenin gösterdiği şey." }
+  - { text: "Tabs panel", translation: "Sekme paneli" }
+  - { text: "Several grids of panels in one place, one chosen at a time by its tab. Only the chosen one is read.", translation: "Tek yerde birkaç panel ızgarası; sekmesiyle her seferinde biri seçilir. Yalnızca seçilen okunur." }
+  - { text: "The tabs, in order.", translation: "Sekmeler, sırasıyla." }
+  - { text: "What the tab says, over the dashboard's `parameters`.", translation: "Sekmenin ne dediği; panonun `parameters` değerlerini kullanabilir." }
+  - { text: "The grid under the tab.", translation: "Sekmenin altındaki ızgara." }
+  - { text: "Text control", translation: "Metin denetimi" }
+  - { text: "Enters a text, such as part of a name to search for.", translation: "Aranacak bir adın parçası gibi bir metin girilir." }
+  - { text: "Text panel", translation: "Metin paneli" }
+  - { text: "A note on a dashboard, written in Markdown: an explanation, a contact, a link. Its text may read the dashboard's parameters.", translation: "Panoda Markdown ile yazılmış bir not: açıklama, iletişim, bağlantı. Metni panonun parametrelerini okuyabilir." }
+  - { text: "The note as Markdown, over the dashboard's `parameters`.", translation: "Markdown olarak not; panonun `parameters` değerlerini kullanabilir." }
+  - { text: "Toggle control", translation: "Açma kapama denetimi" }
+  - { text: "Switches a parameter between true and false.", translation: "Bir parametreyi doğru ile yanlış arasında değiştirir." }
+  - { text: "Date range presets", translation: "Dönem listesi" }
+  - { text: "A shareable list of named date ranges — today, this week, last month, this quarter, a half-year, a fixed period, all time — offered by date range fields and filters alike, with the presets pinned to begin with, a default, the day a week starts on, and where each viewer's own pins and default are kept so a pin made in one control shows in every other.", translation: "Adlandırılmış tarih aralıklarının paylaşılan listesi — bugün, bu hafta, geçen ay, bu çeyrek, bir yarıyıl, sabit bir dönem, tüm zamanlar — tarih alanlarında ve filtrelerde sunulur; başta sabitlenenler, varsayılan, haftanın başladığı gün ve her görüntüleyenin sabitledikleri ile varsayılanının saklandığı yerle birlikte, böylece bir denetimde sabitlenen hepsinde görünür." }
+  - { text: "Items", translation: "Öğeler" }
+  - { text: "The presets, in the order drawn. Each runs from the start of its `from` through the end of its `to`; an omitted bound is open.", translation: "Dönemler, çizildikleri sırayla. Her biri `from` değerinin başından `to` değerinin sonuna uzanır; verilmeyen uç açıktır." }
+  - { text: "What a control holds and a default names, letters and digits.", translation: "Denetimin tuttuğu ve varsayılanın andığı ad: harfler ve rakamlar." }
+  - { text: "How the preset is shown.", translation: "Dönemin nasıl gösterildiği." }
+  - { text: "The first day, or the period whose start it is.", translation: "İlk gün ya da başlangıcı o olan dönem." }
+  - { text: "The last day, or the period whose end it is.", translation: "Son gün ya da bitişi o olan dönem." }
+  - { text: "The name of the preset a control starts at when nothing else chooses one.", translation: "Başka bir seçim yokken denetimin başladığı dönemin adı." }
+  - { text: "Initial pins", translation: "Başta sabitlenenler" }
+  - { text: "The names of the presets pinned until a viewer changes them, drawn in `items` order. Omitted, every preset is pinned.", translation: "Görüntüleyen değiştirene dek sabitlenen dönemlerin adları, `items` sırasıyla çizilir. Verilmezse hepsi sabitlenir." }
+  - { text: "Week start", translation: "Hafta başlangıcı" }
+  - { text: "The day a week begins on, for a `week` bound, stepping and week numbers.", translation: "Haftanın başladığı gün; `week` sınırı, ilerletme ve hafta numaraları için." }
+  - { text: "State", translation: "Durum" }
+  - { text: "Where each viewer's pins and default are kept; presets naming one `key` share them. Omitted, in memory, per control.", translation: "Her görüntüleyenin sabitledikleri ile varsayılanının saklandığı yer; aynı `key` değerini kullanan listeler bunları paylaşır. Verilmezse bellekte, denetim başına." }
+  - { text: "Key", translation: "Anahtar" }
+  - { text: "The name they are kept under, letters and digits.", translation: "Saklandıkları ad: harfler ve rakamlar." }
+  - { text: "Store", translation: "Depo" }
+  - { text: "Where they are stored between visits.", translation: "Ziyaretler arasında saklandıkları yer." }
+  - { text: "Periods before the one holding now (negative) or after it.", translation: "Şu anki dönemden önceki (eksi) ya da sonraki dönemler." }
+  - { text: "Navigate", translation: "Gezinme" }
+  - { text: "Goes to an address: a page of the application, a path built from the record or page values in scope, or an outside https, http or mailto address. An address that does not resolve goes nowhere.", translation: "Bir adrese gider: uygulamanın bir sayfası, kaydın veya sayfanın değerlerinden oluşan bir yol ya da dış bir https, http veya mailto adresi. Çözülemeyen bir adres hiçbir yere gitmez." }
+  - { text: "Address", translation: "Adres" }
+  - { text: "Where it goes, its values read from the roots bound where it is written.", translation: "Gideceği yer; değerleri yazıldığı yerde bulunan verilerden okunur." }
+  - { text: "Path", translation: "Yol" }
+  - { text: "The address: a path template whose `\\{name\\}` segments `pathParams` fills, an expression over data holding a whole address, the page it leads to, or a router, meaning its page at `/`.", translation: "Adres: `\\{name\\}` bölümlerini `pathParams` değerinin doldurduğu bir yol şablonu, bütün bir adres veren bir ifade, gidilen sayfa ya da bir yönlendirici, yani onun `/` sayfası." }
+  - { text: "Path parameters", translation: "Yol parametreleri" }
+  - { text: "The value of each `\\{name\\}` segment of `path`: an expression over a root in scope, or a fixed value. One that holds nothing leaves the address unresolved.", translation: "`path` içindeki her `\\{name\\}` bölümünün değeri: bir ifade ya da sabit bir değer. Boş olan adresi çözümsüz bırakır." }
+  - { text: "Query parameters", translation: "Sorgu parametreleri" }
+  - { text: "Parameters appended to the address in the order written: an expression over a root in scope, or a fixed value. A list repeats its key; null and an empty list are left out.", translation: "Adrese yazıldıkları sırayla eklenen parametreler: bir ifade ya da sabit bir değer. Liste anahtarını yineler; null ve boş liste atlanır." }
+  - { text: "Area mark", translation: "Alan" }
+  - { text: "A filled area under a line, stacked or not, or between two values such as the bounds of an estimate.", translation: "Bir çizginin altında yığılmış ya da yığılmamış dolu alan, ya da bir tahminin sınırları gibi iki değer arası." }
+  - { text: "X", translation: "X" }
+  - { text: "The horizontal position.", translation: "Yatay konum." }
+  - { text: "Y", translation: "Y" }
+  - { text: "The vertical position.", translation: "Dikey konum." }
+  - { text: "Second Y", translation: "İkinci Y" }
+  - { text: "The other edge of the area. Omitted, zero, or the area it is stacked on.", translation: "Alanın öbür kenarı. Verilmezse sıfır ya da üzerine yığıldığı alan." }
+  - { text: "Colour", translation: "Renk" }
+  - { text: "What tells one series from another, or the value a colour stands for.", translation: "Bir seriyi ötekinden ayıran ya da bir rengin temsil ettiği değer." }
+  - { text: "Stack", translation: "Yığma" }
+  - { text: "How areas at one position share it: on top of each other (`zero`), as shares of the whole (`normalize`), or overlapping (`none`). Omitted, `zero` where `color` is given.", translation: "Alanların bir konumu nasıl paylaştığı: üst üste (`zero`), bütünün payları olarak (`normalize`) ya da örtüşerek (`none`). Verilmezse `color` varken `zero`." }
+  - { text: "Channel", translation: "Kanal" }
+  - { text: "One visual property of a mark, an expression over the drawn `row` or a fixed value.", translation: "Bir işaretin tek bir görsel özelliği: çizilen `row` üzerinde bir ifade ya da sabit bir değer." }
+  - { text: "Band scale", translation: "Bant ölçeği" }
+  - { text: "A strip per category, as bars and heatmap cells take.", translation: "Çubukların ve ısı haritası hücrelerinin gerektirdiği gibi her kategoriye bir şerit." }
+  - { text: "The heading of the axis or legend. Omitted, the title of the property the channel reads.", translation: "Eksenin ya da göstergenin başlığı. Verilmezse kanalın okuduğu özelliğin başlığı." }
+  - { text: "Domain", translation: "Değer aralığı" }
+  - { text: "The categories, in order. Omitted, those of the data in the order they come.", translation: "Kategoriler, sırasıyla. Verilmezse verideki geliş sırasıyla." }
+  - { text: "Padding", translation: "Boşluk" }
+  - { text: "The share of each step left empty, from 0 to 1.", translation: "Her adımın boş bırakılan payı, 0 ile 1 arası." }
+  - { text: "Opposite side", translation: "Karşı taraf" }
+  - { text: "Whether the axis stands on the other side: at the right, or at the top.", translation: "Eksenin öbür tarafta, sağda ya da üstte, durup durmadığı." }
+  - { text: "Bar mark", translation: "Çubuk işareti" }
+  - { text: "Bars, growing from the category or time axis: upright, lying, stacked or side by side.", translation: "Kategori ya da zaman ekseninden uzanan çubuklar: dik, yatık, yığılmış ya da yan yana." }
+  - { text: "How bars at one position share it: on top of each other (`zero`), as shares of the whole (`normalize`), or side by side (`none`). Omitted, `zero` where `color` is given.", translation: "Çubukların bir konumu nasıl paylaştığı: üst üste (`zero`), bütünün payları olarak (`normalize`) ya da yan yana (`none`). Verilmezse `color` varken `zero`." }
+  - { text: "Box plot mark", translation: "Kutu işareti" }
+  - { text: "The spread of many values per category: the middle half as a box, whiskers to the usual extremes, outliers as dots.", translation: "Kategori başına çok sayıda değerin yayılımı: orta yarı kutu, olağan uçlara dek bıyıklar, aykırılar nokta." }
+  - { text: "Candlestick mark", translation: "Mum işareti" }
+  - { text: "The open, high, low and close of a price per period, the body coloured by whether it rose or fell.", translation: "Bir fiyatın dönem başına açılış, en yüksek, en düşük ve kapanışı; gövde yükselip düşmesine göre renklenir." }
+  - { text: "The period.", translation: "Dönem." }
+  - { text: "The first price.", translation: "İlk fiyat." }
+  - { text: "High", translation: "En yüksek" }
+  - { text: "The highest price.", translation: "En yüksek fiyat." }
+  - { text: "Low", translation: "En düşük" }
+  - { text: "The lowest price.", translation: "En düşük fiyat." }
+  - { text: "The last price.", translation: "Son fiyat." }
+  - { text: "Custom chart", translation: "Özel grafik" }
+  - { text: "A whole chart drawn by a function a library ships, from the channels and settings given here.", translation: "Bir kitaplıktaki işlevin burada verilen kanal ve ayarlarla çizdiği bütün bir grafik." }
+  - { text: "The published drawing function.", translation: "Yayımlanmış çizim işlevi." }
+  - { text: "Channels", translation: "Kanallar" }
+  - { text: "The values the function reads of a row, by name.", translation: "İşlevin bir satırdan adıyla okuduğu değerler." }
+  - { text: "Properties", translation: "İşlev ayarları" }
+  - { text: "The settings the function takes, held to what it declares.", translation: "İşlevin aldığı ayarlar; bildirdiklerine göre denetlenir." }
+  - { text: "Column", translation: "Sütun" }
+  - { text: "One value read from the row, with the heading and the number format it is shown with.", translation: "Satırdan okunan bir değer, başlığı ve sayı biçimiyle." }
+  - { text: "What is shown, an expression over the drawn `row`.", translation: "Gösterilen: çizilen `row` üzerinde bir ifade." }
+  - { text: "Header", translation: "Başlık" }
+  - { text: "What it is headed by. Omitted, the title of the property `value` reads, or nothing.", translation: "Başlığı. Verilmezse `value` değerinin okuduğu özelliğin başlığı ya da hiçbiri." }
+  - { text: "Format", translation: "Biçim" }
+  - { text: "How a number is written. Omitted, as its measure says.", translation: "Bir sayının nasıl yazıldığı. Verilmezse ölçüsünün dediği gibi." }
+  - { text: "What the number measures: `percent` takes a ratio (1 is 100 %), `bytes` a count of bytes, `duration` a number of seconds, and a currency code an amount of that currency.", translation: "Sayının ne ölçtüğü: `percent` bir oran alır (1, 100 % demektir), `bytes` bayt sayısı, `duration` saniye sayısı, para birimi kodu ise o para biriminde bir tutar." }
+  - { text: "Decimals", translation: "Ondalık basamak" }
+  - { text: "How many fraction digits are written; left out, the unit and language decide.", translation: "Kaç ondalık basamak yazıldığı; verilmezse birim ve dil belirler." }
+  - { text: "Compact", translation: "Kısaltılmış" }
+  - { text: "Shortens a large number, as in 1.2M.", translation: "Büyük bir sayıyı kısaltır, 1,2 Mn gibi." }
+  - { text: "Suffix", translation: "Sonek" }
+  - { text: "A text written right after the number, its leading space included.", translation: "Sayının hemen ardına yazılan metin, başındaki boşluk dahil." }
+  - { text: "Custom mark", translation: "Özel işaret" }
+  - { text: "A layer drawn by a function a library ships, from the channels and settings given here.", translation: "Bir kitaplıktaki işlevin burada verilen kanal ve ayarlarla çizdiği katman." }
+  - { text: "Mark", translation: "İşaret" }
+  - { text: "Diverging scale", translation: "Ayrışan ölçek" }
+  - { text: "Two colours meeting at a middle value, for being above or below it: profit and loss, over and under target.", translation: "Ortadaki bir değerde buluşan iki renk; üstünde ya da altında olmak için: kâr ve zarar, hedefin üstü ve altı." }
+  - { text: "The values the scale covers, and the one where the colours meet.", translation: "Ölçeğin kapsadığı değerler ve renklerin buluştuğu değer." }
+  - { text: "Minimum", translation: "En az" }
+  - { text: "The smallest value covered. Omitted or null, the data's own.", translation: "Kapsanan en küçük değer. Verilmezse ya da null ise verinin kendisininki." }
+  - { text: "The smallest value covered. Omitted or null, the data's own, and with bars or areas the power below it.", translation: "Kapsanan en küçük değer. Verilmezse ya da null ise verinin kendisininki, çubuk veya alanlarda ise onun altındaki kuvvet." }
+  - { text: "Midpoint", translation: "Orta nokta" }
+  - { text: "Where the two colours meet, which the scale covers whatever its ends are. Null, at 0.", translation: "İki rengin buluştuğu yer; uçları ne olursa olsun ölçek bu değeri kapsar. Null ise 0." }
+  - { text: "Maximum", translation: "En çok" }
+  - { text: "The largest value covered. Omitted or null, the data's own.", translation: "Kapsanan en büyük değer. Verilmezse ya da null ise verinin kendisininki." }
+  - { text: "How its numbers are written. Omitted, as the measure says.", translation: "Sayılarının nasıl yazıldığı. Verilmezse ölçünün dediği gibi." }
+  - { text: "Steps of a process, one row per step in order, each with the share kept from the step before: sign-ups, checkouts, pipelines.", translation: "Bir sürecin adımları, sırayla adım başına bir satır, her biri öncekinden kalan payla: kayıtlar, ödemeler, satışlar." }
+  - { text: "Category", translation: "Kategori" }
+  - { text: "The name of a step.", translation: "Bir adımın adı." }
+  - { text: "How many reached it.", translation: "Kaçının ona ulaştığı." }
+  - { text: "How the value is written. Omitted, as its measure says.", translation: "Değerin nasıl yazıldığı. Verilmezse ölçüsünün dediği gibi." }
+  - { text: "One value between two bounds, with bands such as behind and on track. Drawn from the first row.", translation: "İki sınır arasında bir değer; geride ve yolunda gibi bantlarla. İlk satırdan çizilir." }
+  - { text: "The value shown.", translation: "Gösterilen değer." }
+  - { text: "The lower bound.", translation: "Alt sınır." }
+  - { text: "The upper bound.", translation: "Üst sınır." }
+  - { text: "Thresholds", translation: "Eşikler" }
+  - { text: "The bands between the bounds, ascending by `from`.", translation: "Sınırlar arasındaki bantlar, `from` değerine göre artan." }
+  - { text: "Threshold", translation: "Eşik" }
+  - { text: "A band of values, from a bound up to the next one, with the colour and the name it is shown by.", translation: "Bir sınırdan sonrakine uzanan değer bandı, gösterildiği renk ve adla." }
+  - { text: "The smallest value of the band.", translation: "Bandın en küçük değeri." }
+  - { text: "The colour of the band.", translation: "Bandın rengi." }
+  - { text: "The band's name, so colour is never its only sign.", translation: "Bandın adı; böylece renk hiçbir zaman tek belirtisi olmaz." }
+  - { text: "Geographic coordinates", translation: "Coğrafi koordinatlar" }
+  - { text: "Draws on a map: longitudes and latitudes through a projection, fitted to what is drawn.", translation: "Haritada çizer: boylam ve enlemler, çizilene uydurulan bir izdüşümle." }
+  - { text: "Projection", translation: "İzdüşüm" }
+  - { text: "How the globe is laid flat: keeping directions (`mercator`), areas (`equal-earth`), or neither exactly.", translation: "Kürenin nasıl düzleştirildiği: yönleri koruyarak (`mercator`), alanları koruyarak (`equal-earth`) ya da hiçbirini tam korumadan." }
+  - { text: "Interval selection", translation: "Aralık seçimi" }
+  - { text: "Brushing along an axis writes the two ends of the chosen range to two parameters, as a time zoom does.", translation: "Bir eksen boyunca sürüklemek, seçilen aralığın iki ucunu iki parametreye yazar; zamanda yakınlaştırma gibi." }
+  - { text: "The axis brushed.", translation: "Boyunca sürüklenen eksen." }
+  - { text: "The parameter written with the range's start.", translation: "Aralığın başlangıcının yazıldığı parametre." }
+  - { text: "The parameter written with the range's end.", translation: "Aralığın bitişinin yazıldığı parametre." }
+  - { text: "Line mark", translation: "Çizgi işareti" }
+  - { text: "A line through the rows of each series, in the order of its horizontal axis.", translation: "Her serinin satırlarından, yatay ekseninin sırasıyla geçen çizgi." }
+  - { text: "Linear scale", translation: "Doğrusal ölçek" }
+  - { text: "Equal steps for equal differences, the usual scale of numbers.", translation: "Eşit farklara eşit adımlar; sayıların olağan ölçeği." }
+  - { text: "The values the scale covers. Omitted, those of the data.", translation: "Ölçeğin kapsadığı değerler. Verilmezse verininkiler." }
+  - { text: "Ticks", translation: "Bölümler" }
+  - { text: "About how many ticks the axis has. Omitted, as many as fit.", translation: "Eksenin yaklaşık bölüm sayısı. Verilmezse sığdığı kadar." }
+  - { text: "Logarithmic scale", translation: "Logaritmik ölçek" }
+  - { text: "Equal steps for equal ratios, for values spanning several powers. It has no place for zero or below.", translation: "Eşit oranlara eşit adımlar; birkaç büyüklük basamağına yayılan değerler için. Sıfır ve altına yeri yoktur." }
+  - { text: "Base", translation: "Taban" }
+  - { text: "The ratio between two main ticks.", translation: "İki ana bölüm arasındaki oran." }
+  - { text: "Things and the links between them, linked ones drawn close together. One picture is drawn for the same rows wherever it is shown.", translation: "Şeyler ve aralarındaki bağlar; bağlı olanlar yakın çizilir. Aynı satırlar her yerde aynı resmi verir." }
+  - { text: "Source", translation: "Kaynak" }
+  - { text: "One end of a link.", translation: "Bir bağın bir ucu." }
+  - { text: "Target", translation: "Hedef" }
+  - { text: "The other end.", translation: "Öbür uç." }
+  - { text: "How strong the link is. Omitted, every link is as strong.", translation: "Bağın gücü. Verilmezse hepsi eşit güçtedir." }
+  - { text: "Ordinal scale", translation: "Sıralı ölçek" }
+  - { text: "A fixed colour per category, such as a brand's own colour for each region.", translation: "Kategori başına sabit bir renk, örneğin her bölge için bir markanın kendi rengi." }
+  - { text: "Colours", translation: "Renkler" }
+  - { text: "The colour of a category, by its value. One left out takes the next colour of the palette.", translation: "Değerine göre bir kategorinin rengi. Verilmeyen paletin sonraki rengini alır." }
+  - { text: "Values crossed by two sets of categories: regions down the side, months across the top, revenue in each cell.", translation: "İki kategori kümesinin kesiştiği değerler: yanda bölgeler, üstte aylar, her hücrede gelir." }
+  - { text: "Rows", translation: "Satırlar" }
+  - { text: "The categories down the side, outermost first.", translation: "Yandaki kategoriler, en dıştaki önce." }
+  - { text: "The categories across the top, outermost first.", translation: "Üstteki kategoriler, en dıştaki önce." }
+  - { text: "Values", translation: "Değerler" }
+  - { text: "What each cell shows.", translation: "Her hücrenin gösterdiği şey." }
+  - { text: "Plot", translation: "Eksenli grafik" }
+  - { text: "Layers of marks over shared axes: a bar chart with a target line, a heatmap, a pie, a map, small multiples. Marks are drawn in order, and each channel is read from the drawn row.", translation: "Ortak eksenlerde işaret katmanları: hedef çizgili çubuk grafik, ısı haritası, pasta, harita, küçük grafikler. İşaretler sırayla çizilir ve her kanal çizilen satırdan okunur." }
+  - { text: "The layers, drawn in order.", translation: "Katmanlar, sırayla çizilir." }
+  - { text: "Scales", translation: "Ölçekler" }
+  - { text: "The scale of a channel, shared by every mark. Omitted, each follows the type of its values.", translation: "Bir kanalın tüm işaretlerce paylaşılan ölçeği. Verilmezse değerlerinin türünü izler." }
+  - { text: "The scale of the horizontal axis.", translation: "Yatay eksenin ölçeği." }
+  - { text: "The scale of the vertical axis.", translation: "Dikey eksenin ölçeği." }
+  - { text: "The scale of the colours.", translation: "Renklerin ölçeği." }
+  - { text: "Size", translation: "Nokta boyutu" }
+  - { text: "The scale of the point sizes.", translation: "Nokta boyutlarının ölçeği." }
+  - { text: "Coordinates", translation: "Koordinatlar" }
+  - { text: "The space the marks are drawn in. Omitted, a horizontal and a vertical axis.", translation: "İşaretlerin çizildiği uzay. Verilmezse bir yatay ve bir dikey eksen." }
+  - { text: "Facet", translation: "Bölme" }
+  - { text: "Repeats the plot for each value of a channel, all sharing their scales.", translation: "Grafiği bir kanalın her değeri için yineler; hepsi ölçeklerini paylaşır." }
+  - { text: "Row", translation: "Satır" }
+  - { text: "One plot below another for each value.", translation: "Her değer için alt alta bir grafik." }
+  - { text: "One plot beside another for each value.", translation: "Her değer için yan yana bir grafik." }
+  - { text: "Legend", translation: "Gösterge kutusu" }
+  - { text: "Where the legend stands, drawn when a mark has a colour channel.", translation: "Göstergenin durduğu yer; bir işaretin renk kanalı olduğunda çizilir." }
+  - { text: "Selections", translation: "Seçimler" }
+  - { text: "What pressing or brushing the plot chooses.", translation: "Grafiğe basmanın ya da sürüklemenin seçtiği şey." }
+  - { text: "Point mark", translation: "Nokta işareti" }
+  - { text: "A dot per row, sized and coloured by its values: scatter plots, bubble charts, the latest value of a line.", translation: "Satır başına bir nokta; boyutu ve rengi değerlerinden: dağılım ve baloncuk grafikleri, bir çizginin son değeri." }
+  - { text: "What the area of the dot stands for.", translation: "Noktanın alanının temsil ettiği şey." }
+  - { text: "Point scale", translation: "Nokta ölçeği" }
+  - { text: "An evenly spaced place per category, without a width of its own.", translation: "Kategori başına eşit aralıklı bir yer; kendi genişliği yoktur." }
+  - { text: "Point selection", translation: "Nokta seçimi" }
+  - { text: "Pressing one datum writes its value to a parameter, and pressing it again clears it.", translation: "Bir veriye basmak değerini bir parametreye yazar, yeniden basmak siler." }
+  - { text: "What a pressed datum writes.", translation: "Basılan verinin yazdığı şey." }
+  - { text: "Polar coordinates", translation: "Kutupsal koordinatlar" }
+  - { text: "Draws around a centre: pies and rings of slices, bars as wedges, lines as radar charts.", translation: "Bir merkez çevresinde çizer: dilimlerden pastalar ve halkalar, kama biçimli çubuklar, radar çizgileri." }
+  - { text: "Inner radius", translation: "İç yarıçap" }
+  - { text: "How much of the radius is left empty in the middle, from 0, a pie, to 1.", translation: "Yarıçapın ortada boş bırakılan payı; 0 (pasta) ile 1 arası." }
+  - { text: "Rectangle mark", translation: "Dikdörtgen işareti" }
+  - { text: "A filled cell per row where a column and a line meet, coloured by its value: heatmaps, calendars.", translation: "Bir sütunla bir satırın buluştuğu yerde, satır başına dolu bir hücre; değerine göre renklenir: ısı haritaları, takvimler." }
+  - { text: "Rule mark", translation: "Düz çizgi işareti" }
+  - { text: "A straight line across the plot: a target, a limit, a release. It stands at `x`, lies at `y`, or both.", translation: "Grafiği boydan boya geçen düz çizgi: bir hedef, bir sınır, bir sürüm. `x` üzerinde dik, `y` üzerinde yatık ya da ikisi birden durur." }
+  - { text: "Where an upright line stands.", translation: "Dik bir çizginin durduğu yer." }
+  - { text: "Where a level line lies.", translation: "Yatık bir çizginin durduğu yer." }
+  - { text: "What is written at the line.", translation: "Çizginin yanında yazılan." }
+  - { text: "How numbers in the label are written. Omitted, as their measure says.", translation: "Etiketteki sayıların nasıl yazıldığı. Verilmezse ölçülerinin dediği gibi." }
+  - { text: "Sankey", translation: "Akış grafiği" }
+  - { text: "Flows between stages, each link as wide as the amount that takes it: where visitors go, where money ends up.", translation: "Aşamalar arası akışlar; her bağ, içinden geçen miktar kadar geniştir: ziyaretçiler nereye gider, para nerede kalır." }
+  - { text: "Where a flow starts.", translation: "Akışın başladığı yer." }
+  - { text: "Where it ends.", translation: "Akışın bittiği yer." }
+  - { text: "How wide it is.", translation: "Akışın genişliği." }
+  - { text: "Sector mark", translation: "Dilim işareti" }
+  - { text: "Slices of a circle, each as wide as its share of the total. In polar coordinates it draws a pie or a ring.", translation: "Bir dairenin dilimleri, her biri toplamdaki payı kadar geniş. Kutupsal koordinatlarda pasta ya da halka çizer." }
+  - { text: "Angle", translation: "Açı" }
+  - { text: "How wide a slice is.", translation: "Bir dilimin genişliği." }
+  - { text: "How the figure behind the angle is written. Omitted, as its measure says.", translation: "Açının ardındaki rakamın nasıl yazıldığı. Verilmezse ölçüsünün dediği gibi." }
+  - { text: "Sequential scale", translation: "Ardışık ölçek" }
+  - { text: "One colour from pale to strong as the value grows, for amounts such as visits per day.", translation: "Değer büyüdükçe soluktan koyuya giden tek renk; günlük ziyaret gibi miktarlar için." }
+  - { text: "Shape mark", translation: "Şekil işareti" }
+  - { text: "The outlines of a map, each coloured by the row naming it: sales by country, incidents by district. A row naming no outline is left to the table of values.", translation: "Bir haritanın sınır çizgileri, her biri onu anan satırla renklenir: ülkeye göre satış, semte göre olay. Sınır anmayan satır yalnızca değerler tablosunda kalır." }
+  - { text: "Shapes", translation: "Şekiller" }
+  - { text: "The outlines drawn.", translation: "Çizilen sınır çizgileri." }
+  - { text: "Which outline a row is about, as the outlines' own key names it.", translation: "Bir satırın hangi sınırla ilgili olduğu, sınırların kendi anahtarıyla." }
+  - { text: "Stat", translation: "Büyük rakam" }
+  - { text: "One figure in large type, with the change from another one, such as the same period a year ago, and the name of the band it falls in, such as healthy or too slow. Drawn from the first row.", translation: "Büyük yazıyla tek bir rakam; bir yıl önceki aynı dönem gibi başka bir rakama göre değişimi ve düştüğü bandın adıyla, iyi ya da çok yavaş gibi. İlk satırdan çizilir." }
+  - { text: "The figure shown.", translation: "Gösterilen rakam." }
+  - { text: "Compared to", translation: "Karşılaştırılan" }
+  - { text: "The figure the change is counted from. Omitted, or null, no change is shown.", translation: "Değişimin sayıldığı rakam. Verilmezse ya da null ise değişim gösterilmez." }
+  - { text: "The bands the figure can fall in, ascending by `from`. The name of the one it is in is written under it. Omitted, no band is shown.", translation: "Rakamın düşebileceği bantlar, `from` değerine göre artan. Düştüğü bandın adı altına yazılır. Verilmezse bant gösterilmez." }
+  - { text: "How the figure is written. Omitted, as its measure says.", translation: "Rakamın nasıl yazıldığı. Verilmezse ölçüsünün dediği gibi." }
+  - { text: "Nested rings around a centre, each arc as long as its share of the total: a hierarchy read from the inside out.", translation: "Bir merkez çevresinde iç içe halkalar, her yay toplamdaki payı kadar uzun: içeriden dışarıya okunan bir sıradüzen." }
+  - { text: "Levels", translation: "Düzeyler" }
+  - { text: "The hierarchy, outermost first, one channel per level.", translation: "Sıradüzen, en dıştaki önce, düzey başına bir kanal." }
+  - { text: "The length of an arc.", translation: "Bir yayın uzunluğu." }
+  - { text: "The rows themselves, one line each, with chosen columns, headings and number formats.", translation: "Satırların kendisi, her biri bir sırada; seçilen sütunlar, başlıklar ve sayı biçimleriyle." }
+  - { text: "The columns, in order.", translation: "Sütunlar, sırasıyla." }
+  - { text: "Text mark", translation: "Metin işareti" }
+  - { text: "A text per row at a position: the value above a bar, a note at a date.", translation: "Satır başına bir konumda bir metin: bir çubuğun üstündeki değer, bir tarihteki not." }
+  - { text: "What is written at the position.", translation: "Konumda yazılan." }
+  - { text: "How the text is written where it is a number. Omitted, as its measure says.", translation: "Metin bir sayıysa nasıl yazıldığı. Verilmezse ölçüsünün dediği gibi." }
+  - { text: "Threshold scale", translation: "Eşik ölçeği" }
+  - { text: "A colour and a name per band of values, such as low, medium and high.", translation: "Değer bandı başına bir renk ve bir ad; düşük, orta ve yüksek gibi." }
+  - { text: "The bands, ascending by `from`.", translation: "Bantlar, `from` değerine göre artan." }
+  - { text: "Time scale", translation: "Zaman ölçeği" }
+  - { text: "Dates and times, with ticks at whole days, weeks, months or years.", translation: "Tarihler ve saatler; tam gün, hafta, ay ya da yıllarda bölümlerle." }
+  - { text: "The earliest instant covered. Omitted or null, the data's own.", translation: "Kapsanan en erken an. Verilmezse ya da null ise verinin kendisininki." }
+  - { text: "The latest instant covered. Omitted or null, the data's own.", translation: "Kapsanan en geç an. Verilmezse ya da null ise verinin kendisininki." }
+  - { text: "Nested rectangles, each as large as its share of the total: what makes up a whole, by category and subcategory.", translation: "İç içe dikdörtgenler, her biri toplamdaki payı kadar büyük: bir bütünü oluşturanlar, kategori ve alt kategoriye göre." }
+  - { text: "The size of a rectangle.", translation: "Bir dikdörtgenin boyutu." }
+  - { text: "Minute", translation: "Dakika" }
+  - { text: "Hour", translation: "Saat" }
+  - { text: "Day", translation: "Gün" }
+  - { text: "Week", translation: "Hafta" }
+  - { text: "Month", translation: "Ay" }
+  - { text: "Quarter", translation: "Çeyrek" }
+  - { text: "Year", translation: "Yıl" }
+  - { text: "Automatic", translation: "Otomatik" }
+  - { text: "Percent", translation: "Yüzde" }
+  - { text: "Bytes", translation: "Bayt" }
+  - { text: "Duration", translation: "Süre" }
+  - { text: "Half-year", translation: "Yarıyıl" }
+  - { text: "Ascending", translation: "Artan" }
+  - { text: "Descending", translation: "Azalan" }
+  - { text: "equals", translation: "eşittir" }
+  - { text: "contains", translation: "içerir" }
+  - { text: "is more than", translation: "büyüktür" }
+  - { text: "is at least", translation: "en az" }
+  - { text: "is less than", translation: "küçüktür" }
+  - { text: "is at most", translation: "en çok" }
+  - { text: "is one of", translation: "şunlardan biri" }
+  - { text: "is absent", translation: "yok" }
+  - { text: "Monday", translation: "Pazartesi" }
+  - { text: "Saturday", translation: "Cumartesi" }
+  - { text: "Sunday", translation: "Pazar" }
+  - { text: "On top of each other", translation: "Üst üste" }
+  - { text: "As shares of the whole", translation: "Bütünün payları olarak" }
+  - { text: "Not stacked", translation: "Yığılmamış" }
+  - { text: "Mercator", translation: "Mercator" }
+  - { text: "Equal Earth", translation: "Equal Earth" }
+  - { text: "Equirectangular", translation: "Eş dikdörtgensel" }
+  - { text: "Natural Earth", translation: "Natural Earth" }
+  - { text: "Horizontal axis", translation: "Yatay eksen" }
+  - { text: "Vertical axis", translation: "Dikey eksen" }
+  - { text: "At the right", translation: "Sağda" }
+  - { text: "At the bottom", translation: "Altta" }
+  - { text: "No legend", translation: "Gösterge yok" }

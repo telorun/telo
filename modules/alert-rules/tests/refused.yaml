@@ -53,8 +53,8 @@ metadata: { name: ruleNames }
 source: ./__fixtures__/refused/rule-names.yaml
 expect:
   errors:
-    - { code: RESOURCE_RULE_VIOLATED, message: "AlertRules.RuleGroup/first at 'rules[0]': holds two rules with one name" }
-    - { code: RESOURCE_RULE_VIOLATED, message: "AlertRules.RuleGroup/first at 'rules[1]': holds two rules with one name" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "AlertRules.RuleGroup/first at 'rules[0]': The group holds two rules with one name" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "AlertRules.RuleGroup/first at 'rules[1]': The group holds two rules with one name" }
   runFails: RESOURCE_RULE_VIOLATED
 ---
 kind: Assert.Manifest
@@ -62,8 +62,8 @@ metadata: { name: groupNames }
 source: ./__fixtures__/refused/group-names-consumer.yaml
 expect:
   errors:
-    - { code: RESOURCE_RULE_VIOLATED, message: "AlertRules.RuleGroup/first: claims a group name another group on the same store claims" }
-    - { code: RESOURCE_RULE_VIOLATED, message: "AlertRules.RuleGroup/second: claims a group name another group on the same store claims" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "AlertRules.RuleGroup/first: The group claims a name another group on the same store claims" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "AlertRules.RuleGroup/second: The group claims a name another group on the same store claims" }
   runFails: 'AlertRules.RuleGroup "second" claims the group name "checks" another group on the same store claims'
 ---
 kind: Assert.Manifest

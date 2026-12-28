@@ -1,4 +1,4 @@
-export { AnalysisRegistry } from "./analysis-registry.js";
+export { AnalysisRegistry, type PreparedDocumentKind } from "./analysis-registry.js";
 export type { EffectiveKind } from "./definition-registry.js";
 export {
   listRequests,
@@ -37,7 +37,8 @@ export { runtimeCodeOf } from "./load-refusal-code.js";
 export { PORT_LISTENER_UNDECLARED, undeclaredListenerPortsIn } from "./validate-port-listeners.js";
 export { analyzeLoadedGraph, type GraphAnalysis, type GraphAnalysisOptions } from "./graph-analysis.js";
 export { registerLoadedGraph, type RegisteredGraph } from "./graph-registration.js";
-export { type DeclarationFinding, type DeclarationPlacement, type JudgedLoad } from "./declaration-judgement.js";
+export { JUDGEMENT_RULE_COST_BUDGET, JudgementRuleCost } from "./judgement-rules.js";
+export { type DeclarationFinding, type DeclarationJudgement, type DeclarationPlacement, type JudgedLoad } from "./declaration-judgement.js";
 export { JUDGED_DECLARATION_STAMP } from "./judged-declaration.js";
 export { validatorCompiles } from "./validator-cache.js";
 export {
@@ -757,6 +758,7 @@ export {
   type StandInConstruct,
 } from "./choice-reading.js";
 export { expandChoices, isStandInDeclaration, type ChoiceExpansion } from "./choice-expansion.js";
+export { isShapeReadInPlace } from "./inline-shape.js";
 export {
   describeEmitted,
   emittedIdentity,
@@ -791,11 +793,20 @@ export {
   type WrittenStampPlace,
 } from "./metadata-stamps.js";
 export {
+  PREPARED_LIMIT_EXCEEDED,
+  PREPARED_LIMITS,
+  readDeclaration,
+  type DeclarationReading,
+  type PreparedDocumentFinding,
+  type PreparedLimit,
+  type PreparedLimitName,
+} from "./declaration-text.js";
+export type { StoredTag } from "./yaml-document-value.js";
+export {
   compilePreparedDocument,
   readPreparedDocument,
   renderPointer,
   type MappedReference,
-  type PreparedDocumentFinding,
   type PreparedDocumentHost,
   type PreparedDocumentReading,
   type PreparedInline,

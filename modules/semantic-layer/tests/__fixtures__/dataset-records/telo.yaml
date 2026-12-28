@@ -1,0 +1,92 @@
+# The records the dataset suite asks for, and their models, so that every backend holds the same.
+kind: Telo.Library
+metadata:
+  name: DatasetRecords
+  version: 1.0.0
+  description: >-
+    Test fixture: the invented shop records and models every dataset backend is tested over.
+exports: { resources: [daily, Day, visits, Visit, moments, Moment] }
+---
+# One order of amount 1 at noon UTC on each day of 2023 to 2026, so a total is a number of days.
+# 10 February 2026 alone is `rare`.
+kind: Telo.Value
+metadata: { name: daily }
+value:
+  rows: !cel >-
+    range(1461)
+      .map(day, string(timestamp('2023-01-01T12:00:00Z') + duration(string(day * 24) + 'h')))
+      .map(at, {'ordered_at': at, 'kind': at.startsWith('2026-02-10') ? 'rare' : 'usual', 'amount': 1})
+---
+kind: Telo.JsonSchema
+metadata: { name: Day }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    at: { type: string, format: date-time }
+    kind: { type: string }
+    orders: { type: integer }
+    total: { type: [integer, "null"] }
+    totalToDate: { type: [integer, "null"] }
+    average: { type: [number, "null"] }
+---
+# Instants in every spelling around the hour Warsaw skips on 29 March 2026, and texts each
+# collation orders in its own way.
+kind: Telo.Value
+metadata: { name: visits }
+value:
+  rows:
+    - { id: 1, seen_at: "2026-03-28T23:30:00Z", place: Berlin, paid: true, amount: 10.5, day: "2026-03-29" }
+    - { id: 2, seen_at: "2026-03-29T01:30:00+01:00", place: berlin, paid: false, amount: 20, day: "2026-03-29" }
+    - { id: 3, seen_at: "2026-03-29T01:30:00", place: Łódź, paid: true, amount: null, day: "2026-03-29" }
+    - { id: 4, seen_at: "2026-03-29T22:30:00.000Z", place: zebra, paid: null, amount: 0.25, day: "2026-03-30" }
+    - { id: 5, seen_at: null, place: M, paid: true, amount: 4, day: null }
+    - { id: 6, seen_at: "2026-03-30T10:00:00Z", place: "～", paid: false, amount: 1, day: "2026-03-30" }
+    - { id: 7, seen_at: "2026-03-31T10:00:00Z", place: "😀", paid: true, amount: 2, day: "2026-03-31" }
+    - { id: 8, seen_at: "2026-03-31T11:00:00Z", place: null, paid: false, amount: 3, day: "2026-03-31" }
+---
+kind: Telo.JsonSchema
+metadata: { name: Visit }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    id: { type: integer }
+    at: { type: string, format: date-time }
+    place: { type: [string, "null"] }
+    paid: { type: [boolean, "null"] }
+    day: { type: [string, "null"], format: date }
+    visits: { type: integer }
+    priced: { type: integer }
+    total: { type: [number, "null"] }
+    average: { type: [number, "null"] }
+    cheapest: { type: [number, "null"] }
+    first: { type: [string, "null"], format: date-time }
+    last: { type: [string, "null"], format: date-time }
+    lastDay: { type: [string, "null"], format: date }
+    firstPlace: { type: [string, "null"] }
+    lastPlace: { type: [string, "null"] }
+    everPaid: { type: [boolean, "null"] }
+---
+# Instants finer than a millisecond, and the first and last days there are.
+kind: Telo.Value
+metadata: { name: moments }
+value:
+  rows:
+    - { id: 1, at: "2026-03-10T12:00:00.123600Z", day: "2026-03-10", region: North }
+    - { id: 2, at: "2026-03-10T12:00:00.500500Z", day: "2026-03-11", region: South }
+    - { id: 3, at: "2026-03-10T23:59:59.999700Z", day: "9999-12-31", region: South }
+    - { id: 4, at: "9999-12-31T23:59:59.999Z", day: "0001-01-01", region: null }
+    - { id: 5, at: null, day: null, region: North }
+---
+kind: Telo.JsonSchema
+metadata: { name: Moment }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    id: { type: integer }
+    at: { type: [string, "null"], format: date-time }
+    day: { type: [string, "null"], format: date }
+    region: { type: [string, "null"] }
+    held: { type: integer }

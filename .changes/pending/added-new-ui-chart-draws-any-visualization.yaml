@@ -1,0 +1,76 @@
+units:
+  modules/ui: Added
+body: >-
+  New `Ui.Chart` draws any `Visualization.Chart`, `Ui.Grid` lays cells out on twelve
+  columns, and a form can keep its values in the page's address. `Ui.TimeSeriesChart` is
+  gone.
+
+
+  - `Ui.Chart` has a tooltip, a legend hiding series, zoom and selection kept in the
+  page address, keyboard reading, a table view, and CSV and SVG downloads.
+
+  - `to` of a `Ui.Chart` opens the place of the row a bar, a point or a table line
+  stands for; a chart that also selects asks which.
+
+  - A scale of a `Ui.Chart` keeps its axis at what the page asks for: `domain: { min:
+  !cel "query.from", max: !cel "query.to" }`.
+
+  - `overlays` of a `Ui.Chart` draw rows of another source over the axes of a `Plot`.
+
+  - Instead of `Ui.TimeSeriesChart` write a `Ui.Chart` whose `chart` is a
+  `Visualization.Plot` with a `LineMark` or an `AreaMark`, one row per point.
+
+  - A `chart` node takes `to`, `domains` for the axes a declaration leaves open, and
+  `parameters`, the schema of each query parameter it may write.
+
+  - `Ui.Grid` cells take `columns` of the twelve, and `compactColumns` of them on a
+  narrow page.
+
+  - `color.chart-1` to `color.chart-8` of `Ui.DesignTokens` are the colours of the
+  series of a chart.
+
+  - A `fragment` node reads the nodes standing in its place from an address of the
+  application, after the page was delivered.
+
+  - A file in the `assets` a composite answers may give its bytes in `body` instead of a
+  `file`.
+
+  - `parameters` of a `Ui.Form` names the query parameter each value is kept in, so a
+  link holds a page's filters, and a reset button takes them back.
+
+  - `Ui.EndpointOptions` offers what a route of yours answers for what is typed, page by
+  page.
+
+  - `Ui.DateRangeField` also enters two instants, the start of the first day and of the
+  day after the last, in its `timeZone`.
+
+  - `Ui.Collapsible` folds content under its title; what starts folded is read once it
+  is opened.
+
+  - A `query` or `fragment` read again in vain keeps its last answer and says when it
+  was read, unless the viewer may no longer see it.
+
+  - Every fragment read names the application's path prefix in `Telo-Mount-Path`, and a
+  link in its answer may name a page as `path: { page }`.
+
+  - `title` and `description` of a `Ui.Chart` stand above it, the title in the row of
+  its menu; it also names the chart to assistive technology and names its downloaded
+  files.
+
+  - `period` of a `Ui.DateRangePresets` bound may be `minute` or `hour`, over properties
+  holding instants; over dates it is `UI_DATE_RANGE_PRESET_FINER_THAN_DAY`.
+
+  - A `Ui.DateRangeFilter` over a `date-time` property also reads and keeps two
+  instants, `<instant>/<instant>`.
+
+  - `chartSeries`, `chartReadout` and `chartSeriesUntitled` are gone from the texts of
+  `ui`: remove them from the `messages` of your own `Ui.Translations`.
+
+  - `failure` of a `Ui.QueryView` reads its own query's `data`, null where no answer
+  stays drawn above it; the `data` of a query around it is no longer read there.
+
+  - `parameters` over a property no field enters is refused as
+  `UI_FORM_PARAMETER_NOT_ENTERED`: list a field for it, or remove it.
+
+  - A period with a parameter for one of `from` and `to` is refused as
+  `UI_FORM_PARAMETER_RANGE_HALF`: give both one.

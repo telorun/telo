@@ -25,13 +25,14 @@ use conformance::language_replay::{
 };
 
 /// Files of the vectors this driver deliberately leaves alone, and why.
-const NOT_DRIVEN: [(&str, &str); 6] = [
+const NOT_DRIVEN: [(&str, &str); 7] = [
     ("README.md", "the format's own documentation"),
     ("catalog.json", "the function catalog, driven through the projection"),
     ("types.json", "a host's own types, driven through the projection"),
     ("holes.json", "the `${{ … }}` hole grammar, which is a tag's reading of a scalar and not CEL"),
     ("module-calls.json", "a tag engine's resolution and dispatch, through its own seams"),
     ("verdicts.json", "a tag engine's diagnostic and error vocabulary"),
+    ("civil-time.json", "the instant a wall clock names, driven by `civil_time_replay.rs`"),
 ];
 
 fn vectors() -> PathBuf {

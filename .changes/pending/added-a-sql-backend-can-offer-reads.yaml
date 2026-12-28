@@ -1,0 +1,21 @@
+units:
+  modules/sql: Added
+body: >-
+  A SQL backend can offer reads that end at a time limit, time buckets and text ordered
+  by code point, and a consumer can build on an author's `!sql` SELECT.
+
+
+  - `SqlBoundedReadConnection` adds `executeBoundedRead`; `boundsReads` tells a
+  connection that has it.
+
+  - `SqlTimeBucketDialect` adds `renderTimeBucket`, `renderInstantComparison` and
+  `renderInstantMillis`; `rendersTimeBuckets` tells a dialect that has them.
+
+  - `SqlCodePointCollationDialect` adds `renderCodePointCollation`;
+  `rendersCodePointCollation` tells a dialect that has it.
+
+  - `SqlFragments.fromTemplate` turns an `!sql` value into a statement with its holes
+  still bound.
+
+  - Breaking: `SqlSchema` requires `connection`, the connection the schema runs on; a
+  schema controller of your own answers it as a member.

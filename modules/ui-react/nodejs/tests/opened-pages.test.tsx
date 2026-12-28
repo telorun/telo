@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
 import type { SpecNode } from "../src/browser/nodes.js";
-import { HEADER_NAVIGATION, render, wireText, type Page, type Rendered } from "./harness.js";
-import { address, dialogSurface, filterField, filtersNode, listingNode, navigateTo, openPageAt, pressOpening, recordPages, todoColumns, todos } from "./spec-nodes.js";
+import { HEADER_NAVIGATION, loadFixtureComponents, render, wireText, type Page, type Rendered } from "./harness.js";
+import { address, component, dialogSurface, filterField, filtersNode, listingNode, navigateTo, openPageAt, pressOpening, recordPages, todoColumns, todos } from "./spec-nodes.js";
 
 let rendered: Rendered | undefined;
 afterEach(() => rendered?.unmount());
@@ -147,6 +147,18 @@ describe("an opened page", () => {
     await rendered.escape();
     await answer("submit");
     expect([question(), shown(), window.location.search]).toEqual([null, null, ""]);
+  });
+
+  it("asks before it closes while a component inside it holds unsaved input", async () => {
+    const holding = { title: "Post", children: [component("NodeCanvas", { nodes: { value: [] } })] };
+    rendered = await render({ path: "/", loadModule: loadFixtureComponents, pages: { ...pages, "/posts/{id}": holding } });
+    await rendered.click(press("Open hello"));
+    await rendered.click(surface()!.querySelector<HTMLElement>('[data-fixture="hold"]')!);
+    await rendered.escape();
+    const question = document.querySelector('[data-surface="confirmation"]')!;
+    expect(shown()).toMatchObject({ kind: "drawer", title: "Post" });
+    await rendered.click(question.querySelector<HTMLElement>('[data-telo-part="submit"]')!);
+    expect(shown()).toBeNull();
   });
 });
 

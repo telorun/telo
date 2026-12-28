@@ -1,3 +1,5 @@
+import type { ParameterizedSql } from "@telorun/sdk";
+
 /**
  * Statement text as literal fragments with a bound value between each pair —
  * the shape the connection's `executeTemplate` takes, which renders each gap as
@@ -7,6 +9,19 @@
 export class SqlFragments {
   private readonly parts: string[] = [""];
   private readonly bound: unknown[] = [];
+
+  /** The statement an `!sql` value holds: its text, with each hole a bound value. */
+  static fromTemplate(sql: Pick<ParameterizedSql, "fragments" | "values">): SqlFragments {
+    if (sql.fragments.length !== sql.values.length + 1) {
+      throw new RangeError(
+        `SqlFragments.fromTemplate: ${sql.values.length} values need ${sql.values.length + 1} ` +
+          `pieces of text around them, got ${sql.fragments.length}.`,
+      );
+    }
+    const statement = new SqlFragments().text(sql.fragments[0]);
+    sql.values.forEach((value, index) => statement.value(value).text(sql.fragments[index + 1]));
+    return statement;
+  }
 
   text(sql: string): this {
     this.parts[this.parts.length - 1] += sql;
@@ -46,7 +61,8 @@ export class SqlFragments {
   }
 }
 
-const COMPARISON_SQL = {
+/** The SQL spelling of each comparison operator, the same on every engine. */
+export const COMPARISON_SQL = {
   eq: "=",
   ne: "<>",
   lt: "<",

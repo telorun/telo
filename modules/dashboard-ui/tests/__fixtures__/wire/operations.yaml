@@ -1,0 +1,121 @@
+# Every example of docs/wire.md the operations application answers, for Ada, who edits, and Bob, who only looks.
+kind: Telo.Application
+metadata: { name: OperationsWire, version: 1.0.0 }
+lang: en
+imports:
+  App: ../../../../app
+  Assert: ../../../../assert
+  HttpClient: ../../../../http-client
+targets: [!ref wire]
+---
+kind: Telo.Sequence
+metadata: { name: wire }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../operations/telo.yaml
+    ports: { http: 0 }
+  - { kind: HttpClient.Client, metadata: { name: client }, throwOnHttpError: false, timeout: 300000 }
+  - { kind: HttpClient.Request, metadata: { name: call }, client: !ref client }
+targets: [!ref app]
+steps:
+  - { name: at, value: !cel "'http://127.0.0.1:' + string(resources.app.status.ports.http)" }
+  - name: panel
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/operations/panels/perQueue.eachQueue/view?parameters.queue=ord"
+      headers: {"authorization": "Basic Ym9iOnMzY3JldA=="}
+  - name: rows
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/operations/panels/perQueue.eachQueue.depth/rows?parameters.queue=ord&parameters.threshold=30&repeat=%7B%22perQueue.eachQueue%22%3A%22orders%22%7D"
+      headers: {"authorization": "Basic Ym9iOnMzY3JldA=="}
+  - name: parameters
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/operations/parameters?parameters.queue=ord"
+      headers: {"authorization": "Basic Ym9iOnMzY3JldA=="}
+  - name: misnamed
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/operations/panels/perQueue.eachQueue.depth/rows?repeat=%7B%22eachTeam%22%3A%22orders%22%7D"
+      headers: {"authorization": "Basic Ym9iOnMzY3JldA=="}
+  - name: north1
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards"
+      method: POST
+      headers: {"authorization": "Basic YWRhOnMzY3JldA==", "content-type": "application/json"}
+      body: {"document": "kind: Dashboards.Dashboard\nname: north\ntitle: North\ncells:\n  - panel: { kind: Dashboards.TextPanel, name: note, text: \"1\" }\n"}
+  - name: north2
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/north"
+      method: PUT
+      headers: {"authorization": "Basic YWRhOnMzY3JldA==", "if-match": "\"1\"", "content-type": "application/json"}
+      body: {"document": "kind: Dashboards.Dashboard\nname: north\ntitle: North\ncells:\n  - panel: { kind: Dashboards.TextPanel, name: note, text: \"2\" }\n"}
+  - name: north3
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/north"
+      method: PUT
+      headers: {"authorization": "Basic YWRhOnMzY3JldA==", "if-match": "\"2\"", "content-type": "application/json"}
+      body: {"document": "kind: Dashboards.Dashboard\nname: north\ntitle: North\ncells:\n  - panel: { kind: Dashboards.TextPanel, name: note, text: \"3\" }\n"}
+  - name: north4
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/north"
+      method: PUT
+      headers: {"authorization": "Basic YWRhOnMzY3JldA==", "if-match": "\"3\"", "content-type": "application/json"}
+      body: {"document": "kind: Dashboards.Dashboard\nname: north\ntitle: North\ncells:\n  - panel: { kind: Dashboards.TextPanel, name: note, text: \"4\" }\n"}
+  - name: forbidden
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/north"
+      method: DELETE
+      headers: {"authorization": "Basic Ym9iOnMzY3JldA==", "if-match": "\"4\""}
+  - name: versions
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/north/versions?limit=2"
+      headers: {"authorization": "Basic YWRhOnMzY3JldA=="}
+  - name: restored
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/north/versions/3/restore"
+      method: POST
+      headers: {"authorization": "Basic YWRhOnMzY3JldA==", "if-match": "\"4\""}
+  - name: answers
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        panel: [!cel "steps.panel.result.status", !cel "steps.panel.result.body"]
+        rows: [!cel "steps.rows.result.status", !cel "steps.rows.result.body"]
+        parameters: [!cel "steps.parameters.result.status", !cel "steps.parameters.result.body"]
+        misnamed: [!cel "steps.misnamed.result.status", !cel "steps.misnamed.result.body"]
+        forbidden: [!cel "steps.forbidden.result.status", !cel "steps.forbidden.result.body"]
+        versions: [!cel "steps.versions.result.status", !cel "steps.versions.result.body.next", !cel "steps.versions.result.body.versions.map(v, v.transformMap(k, m, k == 'savedAt' ? string(m).substring(0, 14) : m))"]
+        restored: [!cel "steps.restored.result.status", !cel "steps.restored.result.headers['etag']", !cel "steps.restored.result.body"]
+      expected:
+        panel: [200, {"children":[{"type":"grid","fill":false,"cells":[{"columns":6,"compactColumns":12,"content":{"type":"stack","fill":false,"press":null,"children":[{"type":"query","fill":false,"query":{"id":"Operations/catalog/operations/depth","form":null,"schema":{"type":"object","required":["timeZone","parameters","domains","rows","overlays"],"properties":{"timeZone":{"type":"string"},"parameters":{"type":"object","required":["threshold"],"properties":{"threshold":{"type":["integer","null"]}}},"domains":{"type":"object"},"rows":{"type":"array"},"overlays":{"type":"array"}}},"method":"GET","url":{"path":{"value":"/api/analytics/dashboards/operations/panels/perQueue.eachQueue.depth/rows"},"pathParams":{},"queryParams":{"parameters.queue":{"expression":"query.queue","chain":{"root":"query","path":["queue"]}},"parameters.threshold":{"expression":"query.threshold","chain":{"root":"query","path":["threshold"]}},"repeat":{"value":"{\"perQueue.eachQueue\":\"orders\"}"}}},"input":null,"query":{"queue":{"type":"string"},"threshold":{"type":"string"}},"reloadOn":[],"reloadEvery":30000},"content":[{"type":"chart","fill":false,"title":{"text":"orders","context":null,"lang":"und","computed":false},"chart":{"kind":"Visualization.Plot","marks":[{"kind":"Visualization.AreaMark","x":{"expression":"row.time","chain":{"root":"row","path":["time"]}},"y":{"expression":"row.depth","chain":{"root":"row","path":["depth"]}}},{"kind":"Visualization.RuleMark","y":{"expression":"data.parameters.threshold","chain":{"root":"data","path":["parameters","threshold"]}},"label":{"text":"Alert","context":null,"lang":"en","computed":false}}]},"row":{"type":"object","required":["time","depth"],"additionalProperties":false,"properties":{"time":{"type":"string","title":"Time","format":"date-time"},"depth":{"type":["number","null"],"title":"Waiting"}}},"domains":{"expression":"data.domains","chain":{"root":"data","path":["domains"]}},"rows":{"expression":"data.rows","chain":{"root":"data","path":["rows"]}},"overlays":[],"timeZone":{"expression":"data.timeZone","chain":{"root":"data","path":["timeZone"]}},"weekStart":"monday"}],"loading":[{"type":"text","fill":false,"text":{"text":"orders","context":null,"lang":"und","computed":false},"style":"subheading"},{"type":"text","fill":false,"text":{"set":"Ui.Translations","key":"loading"},"style":"muted"}],"failure":[{"type":"text","fill":false,"text":{"text":"orders","context":null,"lang":"und","computed":false},"style":"subheading","visible":{"expression":"data == null"}},{"type":"stack","fill":false,"press":null,"style":"danger","children":[{"type":"value","fill":false,"value":{"expression":"error.code","chain":{"root":"error","path":["code"]}},"present":{"type":"string"},"labels":[],"style":"strong"},{"type":"value","fill":false,"value":{"expression":"error.message","chain":{"root":"error","path":["message"]}},"present":{"type":"string"},"labels":[]}]}]}]}}]}]}]
+        rows: [200, {"timeZone":"Europe/Warsaw","parameters":{"threshold":30},"domains":{"time":{"min":null,"max":null}},"rows":[{"time":"2026-12-25T07:00:00Z","depth":12},{"time":"2026-12-25T07:01:00Z","depth":14}],"overlays":[]}]
+        parameters: [200, {"parameters":{"queue":"ord"}}]
+        misnamed: [400, {"type":"about:blank","title":"Bad Request","status":400,"detail":"The request is not valid.","code":"ERR_INPUT_INVALID","data":{"issues":[{"pointer":"/query/repeat/perQueue.eachQueue","keyword":"required","params":{"missingProperty":"perQueue.eachQueue"}},{"pointer":"/query/repeat/eachTeam","keyword":"additionalProperties","params":{"additionalProperty":"eachTeam"}}]}}]
+        forbidden: [403, {"type":"about:blank","title":"Forbidden","status":403,"code":"ERR_DASHBOARD_FORBIDDEN","detail":"You may not edit the dashboard north."}]
+        versions: [200, Mw, [{"version":4,"savedAt":"2026-12-25T08:","actor":{"kind":"user","issuer":null,"id":"ada"}},{"version":3,"savedAt":"2026-12-25T08:","actor":{"kind":"user","issuer":null,"id":"ada"}}]]
+        restored: [200, "\"5\"", {"dashboard":"north","version":5,"changed":true}]
+  # A declared dashboard is served as its author writes it, so its text is saved as a copy.
+  - { name: declared, invoke: !ref call, inputs: { url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/operations", headers: { authorization: "Basic YWRhOnMzY3JldA==" } } }
+  - name: copied
+    invoke: !ref call
+    inputs:
+      url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards"
+      method: POST
+      headers: { authorization: "Basic YWRhOnMzY3JldA==", content-type: application/json }
+      body: { document: !cel "replace(steps.declared.result.body.document, 'name: operations', 'name: operations-copy')" }
+  - { name: copy, invoke: !ref call, inputs: { url: !interpolate "${{ steps.at.result }}/api/analytics/dashboards/operations-copy", headers: { authorization: "Basic YWRhOnMzY3JldA==" } } }
+  - name: copies
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.copied.result.status", !cel "steps.copied.result.body", !cel "steps.copy.result.body.issues", !cel "steps.declared.result.body.document.contains('reloadEvery: 30s')"]
+      expected: [201, { dashboard: operations-copy, version: 1, changed: true }, [], true]

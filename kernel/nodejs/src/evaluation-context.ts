@@ -644,6 +644,19 @@ function compileWalker(value: unknown): Walker {
   return walker;
 }
 
+const failedExpressions = new WeakMap<Error, CompiledValue>();
+
+function failedAt<E extends Error>(compiled: CompiledValue, error: E): E {
+  failedExpressions.set(error, compiled);
+  return error;
+}
+
+/** The expression whose evaluation raised `error`, and nothing for an error raised
+ *  anywhere else. */
+export function failedExpressionOf(error: unknown): CompiledValue | undefined {
+  return error instanceof Error ? failedExpressions.get(error) : undefined;
+}
+
 /** The walkers whose subtree holds an expression: only they open an evaluation pass. */
 const evaluatingWalkers = new WeakSet<Walker>();
 
@@ -662,16 +675,16 @@ function buildWalker(value: unknown): Walker {
           ? describeObservedStateFailure(compiled.source, ctx, msg)
           : null;
         if (observed) {
-          throw new RuntimeError("ERR_OBSERVED_STATE_UNAVAILABLE", `${expr}: ${observed}`);
+          throw failedAt(compiled, new RuntimeError("ERR_OBSERVED_STATE_UNAVAILABLE", `${expr}: ${observed}`));
         }
         // A CODED failure keeps its code, its data and its class: a module
         // function's `ERR_FUNCTION_FAILED` has to reach a `try:` / `catches:` as
         // the structured error it is, and a kernel refusal raised inside an
         // expression has to stay one. Only the message learns which expression.
         if (isInvokeError(error)) {
-          throw new InvokeError(error.code, `Expression ${expr} failed: ${msg}`, error.data, {
+          throw failedAt(compiled, new InvokeError(error.code, `Expression ${expr} failed: ${msg}`, error.data, {
             cause: error,
-          });
+          }));
         }
         if (error instanceof RuntimeError) {
           const coded = new RuntimeError(
@@ -680,11 +693,11 @@ function buildWalker(value: unknown): Walker {
             error.diagnostics,
           );
           (coded as { cause?: unknown }).cause = error;
-          throw coded;
+          throw failedAt(compiled, coded);
         }
         const hint = compiled.source ? describeFailedAccess(compiled.source, ctx, msg) : null;
         const suffix = hint ? `\n  ${hint}` : "";
-        throw new Error(`Expression ${expr} failed: ${msg}${suffix}`);
+        throw failedAt(compiled, new Error(`Expression ${expr} failed: ${msg}${suffix}`));
       }
     };
   }
@@ -4155,11 +4168,15 @@ function holesIn(value: Record<string, unknown>, patterns: readonly string[]): H
       for (let i = 1; i < parts.length; i++) above.add(parts.slice(0, i).join(HOLE_SEPARATOR));
     }
   }
-  const holes = [...at];
   return {
     at,
     above,
-    under: (key) => holes.some((hole) => key.startsWith(`${hole}${HOLE_SEPARATOR}`)),
+    under: (key) => {
+      for (let end = key.indexOf(HOLE_SEPARATOR); end !== -1; end = key.indexOf(HOLE_SEPARATOR, end + 1)) {
+        if (at.has(key.slice(0, end))) return true;
+      }
+      return false;
+    },
   };
 }
 

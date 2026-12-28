@@ -1,0 +1,27 @@
+# Outlines stand on a map alone, wherever the mark and the coordinates come from, a band has a name, and a scale stands where it serves.
+kind: Telo.Application
+metadata: { name: ChartMistakes, version: 1.0.0 }
+imports: { Assert: ../../assert }
+targets: [!ref mistaken, !ref sound]
+---
+kind: Assert.Manifest
+metadata: { name: mistaken }
+source: ./__fixtures__/mistaken-charts/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "withoutCoordinates at 'marks[1]': The mark draws the outlines of a map, and the plot is none" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "round at 'marks[0]': The mark draws the outlines of a map" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "named at 'marks[0]': The mark draws the outlines of a map" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "ofAnotherModule at 'marks[0]': The mark draws the outlines of a map" }
+    - { code: SCHEMA_VIOLATION, message: "namelessBand: /thresholds/0 is missing required property 'label'" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "misplacedScales: reference at 'scales.x' → 'Visualization.OrdinalScale' does not match" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "misplacedScales: reference at 'scales.color' → 'Visualization.LinearScale' does not match" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "misplacedScales: reference at 'scales.size' → 'Visualization.BandScale' does not match" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "goalAsColour: reference at 'scales.color' → 'AcmeMaps.UpToScale' does not match" }
+    - { code: SCHEMA_VIOLATION, message: "fromZero: /domain/min must be > 0" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "datedMap: On a map `x` and `y` are in degrees" }
+---
+kind: Assert.Manifest
+metadata: { name: sound }
+source: ./__fixtures__/sound-charts/telo.yaml
+expect: { errors: [] }

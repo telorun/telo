@@ -241,7 +241,11 @@ over them included, each finding at the pointer where it is written
 (`/rules/0/source`). An inline declaration at a slot that dispatches to what it
 holds (`call`, `detached`, a trigger) is refused: what the document may call
 comes only from `references`. The answer is its `diagnostics`, each with a
-pointer into the document, and, when none is an error, a handle and the
+pointer into the document and, where it is about one of a kind's own rules, that
+rule's `code` as `rule` (`RULE_NAME_DUPLICATE` beside
+`RESOURCE_RULE_VIOLATED`), so you can tell your users which one broke, and a `message` that
+is the sentence true at that pointer, without the kind, name or tag `telo check` puts before it
+(`'row.oders' is not defined (available: orders)`); and, when none is an error, a handle and the
 document as a controller of its kind receives its own, each inline declaration
 in place, prepared by its own kind and never created: evaluate a per-call field
 — one inside an inline declaration included — through `Value.Expand` on the
@@ -249,7 +253,46 @@ handle, and send `Declaration.Release` when you drop it (your resource's
 teardown releases whatever is left). Only a malformed request is refused. In
 Node it is `ctx.prepareDeclaration(text, { references })`, answering
 `{ diagnostics, declaration }` with `declaration.manifest`,
-`declaration.expandValue(value, context)` and `declaration.release()`.
+`declaration.expandValue(value, context, budget?)` and `declaration.release()`.
+
+The document itself is bounded too, before it is judged: 256 KiB of text, 30,000
+values (every list item and mapping member), 5,000 expressions (each `!cel`, and
+each hole of an `!interpolate`) and 1,000 declarations (itself and each it writes
+inline), an alias counted at each place it stands. Past one of them it is
+`PREPARED_LIMIT_EXCEEDED`, its `data: { limit, maximum }` naming which — `bytes`,
+`values`, `expressions` or `declarations` — so you can say it in your own words.
+Nesting past 100 levels is `SCHEMA_NESTING_EXCEEDED`, and text that is not valid
+YAML is `MANIFEST_PARSE_FAILED`. All of them point at the whole document (`""`),
+so you report every mistake of your users from one list of diagnostics.
+
+A rule of your kind that could not be judged refuses the document. One that costs
+too much over it is `PREPARED_LIMIT_EXCEEDED` with `limit: rules`, and one whose
+condition fails is `RESOURCE_RULE_INVALID` or `REFERRER_RULE_INVALID`: each an
+error naming the rule as `rule`. Write a rule over a list so that it stays cheap
+[as the list grows](./resource-rules.md#budget). A rule that reads a creation-time
+expression is judged on its value; one that reads a per-call expression, or through
+a stand-in, is only reported as skipped.
+
+No expression a user wrote can keep your process busy: every evaluation of a
+document has a cost limit, 1,000,000 units unless you pass another, and one that
+passes it is stopped. A unit is one read, call or element, plus the size of what
+a function reads or builds, so an ordinary condition costs a few. While the
+document is prepared, its creation-time expressions share one such limit, and
+passing it is a diagnostic (`ERR_EVALUATION_LIMIT_EXCEEDED`). One that fails,
+such as `string(1 / 0)`, is the diagnostic `ERR_EVALUATION_FAILED` at the
+expression, and every declaration in the document is told of its own. Later, each
+`Value.Expand` on the handle has its own and fails with that code and `data: {
+limit: "evaluation", maximum }`, which you turn into your kind's own failure.
+Give one piece of work — a rule over all its samples — one limit that grows with
+its data: send `maxCost` and subtract the `cost` each answer reports. In Node,
+hand one budget to every call:
+
+```ts
+import { CelCostBudget } from "@telorun/sdk";
+
+const budget = new CelCostBudget(1_000_000 + 1_000 * samples.length);
+for (const sample of samples) declaration.expandValue(condition, { sample }, budget);
+```
 
 A document may also be judged where its targets cannot be reached — by a
 worker that stores a definition another process will run, or against a set of
@@ -265,6 +308,35 @@ the members the contract requires — exactly as against the target itself,
 each finding at the document's pointer. A rule reading through the slot sees
 the kind alone, and nothing is created or dispatched for it. In Node they are
 `ctx.resolveContract(pointer)` and `ctx.prepareDeclaration(text, { standIns })`.
+
+Your controller may need to know what a document says before it is judged: its
+name, who it belongs to, or which places it writes a reference into, which
+`references` then fills. Ask with `Declaration.Read` instead of parsing the text
+yourself. It answers the document as plain data, an alias replaced by what it
+names and a value behind a tag as `{ __tagged: true, engine, source }`, or the
+diagnostics saying why the text cannot be read. It is the reading the document is
+later judged by, so your decision and the judgement are about the same document,
+and it holds to the limits above, so no text keeps your process busy. Nothing in
+it is judged yet. In Node it is `ctx.readDeclaration(text)`, answering
+`{ diagnostics, document }` at once:
+
+```ts
+const { diagnostics, document } = ctx.readDeclaration!(text);
+if (!document) return { issues: diagnostics };
+```
+
+An editor for such documents offers the kinds one may hold. Ask for them with
+`Declaration.Kinds` rather than listing them yourself: it takes the document's
+kind (`Acme.Board`) and answers every kind the document may declare inline, at
+any depth, each with the kinds it `extends`, its `description` and its `schema`,
+from which a form is drawn. An abstract at a slot gives every kind satisfying it
+that your module can name, so importing another library that implements
+`Marks.Mark` adds its marks to the list. The kinds are written as the document
+writes them, in `extends` and at the schema's reference slots too, so a slot
+naming `Marks.Mark` offers the entries extending `Marks.Mark`. What the list
+holds is what `Declaration.Prepare` accepts: a kind it lacks is refused in the
+document. In Node it is `ctx.resolveDeclarationKinds(kind)`, answering the list
+at once.
 
 ## Serving a socket the host owns
 
@@ -359,7 +431,7 @@ fraction), `6` was `5` plus the two need messages, `7` was `6` with a child run'
 inputs carrying the child's needs and the declared display message, `8` was `7`
 with the translations lookup, `9` was `8` plus `Span.Carrier`, `10` was `9`
 plus `Ref.CoReferrers` and the three listener messages, and `11` is `10` plus the
-six meter messages, `Schema.Synthesized`, `Ref.Contract`, the two prepared-declaration
+six meter messages, `Schema.Synthesized`, `Ref.Contract`, the four prepared-declaration
 messages with their stand-ins and the listener messages' datagram form. Every handshake in the vectors states `11`, and
 `pnpm run check:controller-protocol` refuses a conformance vector whose handshake
 states another generation.

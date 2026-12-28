@@ -28,6 +28,10 @@ whatever its ecosystem provides.
 | `SqlTextListSchema` / `rendersTextListMembership` | A schema instance that also renders a test of membership in a list of texts bound as one value, and the guard a consumer matching a list of any length refuses others with. |
 | `storeDurationNanos` / `storeTimestampNanos` / `utcInstantText` / `signedSecondsText` | For an engine implementing the instant members: read the `Telo.Duration` / `Telo.Timestamp` a controller is handed, and spell either as bound text at the engine's precision. |
 | `readInt64Column` / `readTimestampColumn` | Read a 64-bit integer column and a timestamp column whatever form the engine's driver hands them over in. |
+| `SqlBoundedReadConnection` / `boundsReads` | A connection that can end a read at a time limit or when its caller leaves, and the guard a consumer needing that refuses others with. |
+| `BoundedReadLimit` | The time a bounded read has left and its caller's cancellation, for a backend implementing the interface. |
+| `SqlTimeBucketDialect` / `rendersTimeBuckets` | A dialect that places instants in bucket boundaries, and the guard a consumer grouping by time refuses others with. |
+| `bucketBoundaryNanos` / `COMPARISON_SQL` | What a dialect rendering time buckets reads its boundaries and its operators with. |
 | `SqlFragments` / `sqlComparison` / `sqlWhere` | Build the fragments-and-values argument of `executeTemplate`: statement text with a bound value in every gap, one null-aware comparison, and the `WHERE` joiner. |
 
 A backend supplies a `SqlDialect`, extends `SqlConnectionBase`, and overrides
@@ -112,6 +116,128 @@ the member existed must add it.
 `SqlConnection` interface carries no mirror of it. A consumer that binds its own
 parameters (`kv-store-sql`) reads it from the dialect.
 
+## A connection that ends a read at a limit
+
+A consumer that runs a statement somebody else decided on (a report, a chart over an
+author's own SELECT) must be able to end it. That is an optional capability of the
+connection, because an engine may have no way to stop a running statement:
+
+```ts
+interface SqlBoundedReadConnection extends SqlConnection {
+  executeBoundedRead<T>(
+    statement: SqlFragments,
+    timeoutMs: number,
+    ctx?: InvokeContext,
+  ): Promise<{ timedOut: false; rows: T[] } | { timedOut: true }>;
+}
+```
+
+- **The limit covers waiting too**: for a pool connection, a lock, or the caller's open
+  transaction. A caller running several statements under one deadline passes each the
+  time left; zero or less answers `timedOut` without running anything.
+- **A cancelled caller** gets `ERR_INVOKE_CANCELLED`. Every other failure is the
+  engine's own error.
+- **It joins the caller's open transaction**, sees its writes, and leaves it usable
+  however the read ends.
+- **Nothing it writes lasts.**
+- **Text holding an instant with no offset is UTC**, whatever the server's own time
+  zone is.
+
+A consumer tests with `boundsReads(connection)` when it is created and refuses a
+connection without the method. It never falls back to `execute`, which has no limit:
+`execute` deliberately ignores a cancellation, since the same context carries the
+statements that settle or release something after one.
+
+| | PostgreSQL | SQLite |
+| --- | --- | --- |
+| Limit passed | the server ends the statement | the statement is interrupted |
+| Caller gone | the running statement is cancelled | a read not yet started never runs; a running one ends by itself or at the limit |
+| Other requests meanwhile | served | **wait**, at most until the limit |
+
+SQLite runs inside the application, on its one thread, so the last row holds for any
+statement on it; a bounded read is what caps the wait.
+
+A backend builds a `BoundedReadLimit` from its clock, the limit and the context, and hands
+its `run` two functions: one that acquires what the read runs on, and the read itself. `run`
+gives up waiting when the limit passes or the caller leaves, and gives back unused what is
+acquired later. Ending a read that has begun is the backend's own part. The contract's
+behaviour is one suite every engine runs unchanged.
+
+## A dialect that places instants in buckets
+
+Grouping rows by day, week or month needs the same instants in the same buckets on every
+engine, across a daylight-saving change too. The consumer computes the boundaries once, and
+the engine only looks an instant up in them:
+
+```ts
+interface SqlTimeBucketDialect extends SqlDialect {
+  renderTimeBucket(expression: SqlFragments, boundaries: readonly CelTimestamp[]): SqlFragments;
+  renderInstantComparison(
+    expression: SqlFragments,
+    operator: "eq" | "ne" | "lt" | "lte" | "gt" | "gte",
+    instant: CelTimestamp,
+  ): SqlFragments;
+  renderInstantMillis(expression: SqlFragments): SqlFragments;
+}
+```
+
+- **`renderTimeBucket`** is the zero-based index of the bucket holding the instant. The
+  boundaries ascend, each starting a bucket, the last ending the last one; an instant on a
+  boundary is in the later bucket. It is `NULL` for a null value and for an instant outside
+  them. An index rather than the bucket's start, because drivers hand instants back
+  differently: the consumer computed the boundaries and writes the start itself. However many
+  boundaries there are, they are one bound value.
+- **`renderInstantComparison`** compares the instant with a bound one, for filters.
+- **`renderInstantMillis`** is the instant in integer milliseconds since the Unix epoch, read
+  with `readInt64Column`.
+
+An expression is `SqlFragments` because it may hold bound values, and may be repeated in what
+is rendered. Compute a bucket in an inner select under an alias and group by the alias:
+rendering it again in `GROUP BY` binds a second parameter, which PostgreSQL reads as a
+different expression and refuses.
+
+Differing spellings of one instant are equal: `2026-03-29T01:30:00+01:00` and
+`2026-03-29T00:30:00Z` compare as the same. A value the engine cannot read as an instant
+**fails the statement**, so no row leaves a total silently. Engines agree to the
+millisecond: an instant finer than that is the millisecond it lies in, in a bucket, a comparison
+and an answer alike, so a value read back finds its own row.
+Text with no offset is UTC inside a bounded read; elsewhere PostgreSQL reads it in the
+session's zone.
+
+| | PostgreSQL | SQLite |
+| --- | --- | --- |
+| Instant | `CAST(x AS timestamptz)` | text beginning with a date, read by `unixepoch` |
+| Lookup | `width_bucket` over a bound `timestamptz[]` | a function the connection registers, over the boundaries as JSON text |
+| Index on the column | serves a filter on a `timestamptz` column | not used: a filter by time reads the table |
+
+## A dialect that compares text by code point
+
+Text is ordered by a collation, which is the database's own choice: `berlin` comes before
+`M` in a PostgreSQL database created with `en_US`, and after it in SQLite. A consumer
+promising the same rows on every engine renders text through one more capability of the
+dialect:
+
+```ts
+interface SqlCodePointCollationDialect extends SqlDialect {
+  renderCodePointCollation(expression: SqlFragments): SqlFragments;
+}
+```
+
+The result is the expression as text that compares and sorts by code point: capitals
+before small letters, `Ł` after `Z`. Use it where order matters: in `ORDER BY`, with `<`,
+`<=`, `>` and `>=`, and inside `MIN` and `MAX`. An equality and a grouping do without it, so
+an ordinary index still serves them. A consumer tests with
+`rendersCodePointCollation(connection.dialect)` when it is created.
+
+| Engine | Rendered |
+| --- | --- |
+| PostgreSQL | `(CAST(x AS text) COLLATE "C")`, the cast for an enum, a `uuid` or a `citext` |
+| SQLite | `((x) COLLATE BINARY)` |
+
+An index serves a range over text only where its column is declared with that collation,
+`collation: C` in a `Postgres.Table`. SQLite compares the bytes it stores, so a database
+file created as UTF-16 orders characters beyond the basic plane differently.
+
 ## The schema instance addresses its tables
 
 An engine's `Schema` controller returns an instance implementing `SqlSchema`:
@@ -120,6 +246,8 @@ An engine's `Schema` controller returns an instance implementing `SqlSchema`:
 interface SqlSchema extends ResourceInstance {
   /** Required. The qualified, quoted name of a table this schema lists. */
   qualifiedTableName(table: DeclaredTable): string;
+  /** Required. The connection the schema runs on, the live instance. */
+  readonly connection: SqlConnection;
 }
 ```
 
@@ -130,6 +258,11 @@ so the member answers from the moment the instance is created, before the
 schema's pass has run. A consumer addressing a declared table resolves the
 schema instance and refuses one without the member — an engine module written
 before it existed must add it — rather than falling back to an unqualified name.
+
+`connection` is the instance the schema's own `connection` resolved to. A
+consumer with a connection of its own compares the two by instance, never by
+name, and refuses a schema on another: it would read a table of the same name in
+another database. `isSqlSchema` asks for both members.
 
 ## The schema instance renders instants
 
@@ -270,7 +403,9 @@ that argument, so a consumer never concatenates a value into statement text:
   and `append(other)` another builder's text and values in order; `fragments`
   and `boundValues` are what `executeTemplate` takes. An identifier is only ever
   written into the text, already quoted by the dialect, from a declaration; a
-  value is only ever a gap.
+  value is only ever a gap. `SqlFragments.fromTemplate(sql)` is the statement an `!sql`
+  value holds, its holes still bound, for placing an author's SELECT inside a larger
+  statement; put a line break after it, so that a trailing `--` comment swallows nothing.
 - **`sqlComparison(column, operator, value)`** — one comparison as a builder,
   over the operators `eq`, `ne`, `lt`, `lte`, `gt` and `gte`. A null value under
   `eq` renders `IS NULL` and under `ne` `IS NOT NULL`; under any other operator

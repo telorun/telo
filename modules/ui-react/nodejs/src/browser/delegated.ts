@@ -123,6 +123,11 @@ function rootsRead(binding: Binding | null | undefined): ReadonlySet<string> {
   return found;
 }
 
+/** The roots the expressions of all the values read. */
+export function readsAny(bindings: readonly Binding[]): ReadonlySet<string> {
+  return new Set(bindings.flatMap((binding) => [...rootsRead(binding)]));
+}
+
 /** Whether any expression in the value reads the root. */
 export const readsRoot = (binding: Binding | null | undefined, root: string): boolean => rootsRead(binding).has(root);
 

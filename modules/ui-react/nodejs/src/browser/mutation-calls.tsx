@@ -28,6 +28,8 @@ interface Asking {
   /** The roots the press binds beside the row: a move's `to`. */
   extra: Roots;
   busy: boolean;
+  /** It was sent: the dialog tells what came of it. */
+  sent?: boolean;
   failure?: RequestError;
 }
 
@@ -91,6 +93,8 @@ export interface MutationCalls {
   busy(key: string): boolean;
   /** Keep only the answers of these rows. */
   retain(keys: Set<string>): void;
+  /** Close the question asked about a row `gone` names, unless its call is already sent. */
+  dismiss(gone: (key: string) => boolean): void;
   /** Drop every answer. */
   clear(): void;
 }
@@ -152,7 +156,7 @@ export function useMutationCalls(
     const entry = entries[index];
     hold(key, index);
     answer(answerKey(index, key), undefined);
-    if (inDialog) setAsking({ index, row, key, extra, busy: true });
+    if (inDialog) setAsking({ index, row, key, extra, busy: true, sent: bound.ok });
     const placed = extendRoots(roots, { ...extra, row }, { row: rowSchema ?? metaOf(roots).schemas.row });
     const made = listing === undefined ? {} : { record: listing.record(key), also: [listing.basePath] };
     const env = { host, prefix, say, destinations, naming: labelOf(entry, placed), opener, placed, ...made };
@@ -173,7 +177,7 @@ export function useMutationCalls(
     }
     // A prompt shows a refusal as a form does, on its fields: the dialog draws it.
     const onFields = outcome.error.status === 400 && entry.prompt !== null;
-    setAsking({ index, row, key, extra, busy: false, ...(onFields ? {} : { failure: outcome.error }) });
+    setAsking({ index, row, key, extra, busy: false, sent: bound.ok, ...(onFields ? {} : { failure: outcome.error }) });
     return outcome;
   };
 
@@ -262,6 +266,7 @@ export function useMutationCalls(
         const kept = [...current].filter(([held]) => keys.has(held.slice(held.indexOf("\u0000") + 1)));
         return kept.length === current.size ? current : new Map(kept);
       }),
+    dismiss: (gone) => setAsking((current) => (current && !current.busy && !current.sent && gone(current.key) ? undefined : current)),
     clear: () => setAnswers((current) => (current.size === 0 ? current : new Map())),
   };
 }

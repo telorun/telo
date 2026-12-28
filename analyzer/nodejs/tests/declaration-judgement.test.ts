@@ -27,12 +27,14 @@ interface Loaded {
   manifests: ResourceManifest[];
 }
 
-async function loaded(file: string): Promise<Loaded> {
+/** `file` loaded; with `analyzed` false, as a load reading its verdict back
+ *  leaves it: registered, and judged by nothing yet. */
+async function loaded(file: string, analyzed = true): Promise<Loaded> {
   const graph = await new Loader([fileSource]).loadGraph(join(FIXTURES, file), { desugarImports: true });
   const registry = new AnalysisRegistry();
   const { registration, manifests, moduleDocuments, applicationSources } = registerLoadedGraph(graph, registry);
   const analyzer = new StaticAnalyzer();
-  analyzer.analyzeRegistered(manifests, { moduleDocuments, applicationSources }, registration);
+  if (analyzed) analyzer.analyzeRegistered(manifests, { moduleDocuments, applicationSources }, registration);
   return {
     load: { manifests, registration, moduleDocuments, applicationSources },
     crossing: registry.analysisOf(manifests).crossing,
@@ -45,6 +47,8 @@ let app: Loaded;
 let twin: Loaded;
 /** What the whole twin's analysis finds at each of its declarations. */
 const wholeFindings = new Map<string, string[]>();
+/** The message it reports at each, by name and code. */
+const wholeMessages = new Map<string, string>();
 
 /** A reference bound as the crossing binds the one `name` holds at `pointer`. */
 function boundAt(at: Loaded, name: string, pointer: string): unknown {
@@ -78,6 +82,7 @@ beforeAll(async () => {
     const name = (d.data as { resource?: { name?: string } } | undefined)?.resource?.name;
     if (!name) continue;
     wholeFindings.set(name, [...(wholeFindings.get(name) ?? []), String(d.code)].sort());
+    wholeMessages.set(`${name} ${d.code}`, d.message);
   }
 }, 120_000);
 
@@ -123,6 +128,27 @@ describe("a declaration judged alone", () => {
   });
 });
 
+describe("what a finding says", () => {
+  const messages = (declaration: ResourceManifest) =>
+    app.analyzer.judgeDeclaration(app.load, declaration, PLACEMENT).filter((f) => f.pointer !== undefined).map((f) => [f.pointer, f.message]);
+
+  it("is the sentence true at its pointer, with no kind, name or tag before it", () => {
+    const { metadata, ...unnamed } = handedIn("wordy");
+    void metadata;
+    expect(messages(handedIn("misspelled"))).toEqual([["/when", "'event.sise' is not defined (available: id, size)"]]);
+    expect(messages({ ...handedIn("misspelled"), when: "often" } as ResourceManifest)).toEqual([["/when", "/when must be boolean"]]);
+    expect(messages(handedIn("wordy"))).toEqual([["", "The name is longer than twelve characters."]]);
+    expect(messages(unnamed as ResourceManifest)).toEqual([["", "The name is longer than twelve characters."]]);
+    expect(messages(handedIn("reserved"))).toEqual([["/board", "A board reserves the name 'closed'."]]);
+  });
+
+  it("names the declaration where the whole module's analysis reports it", () => {
+    expect(wholeMessages.get("misspelled CEL_UNKNOWN_FIELD")).toBe("Acme.Job/misspelled: !cel: 'event.sise' is not defined (available: id, size)");
+    expect(wholeMessages.get("wordy RESOURCE_RULE_VIOLATED")).toBe("Acme.Job/wordy: The name is longer than twelve characters.");
+    expect(wholeMessages.get("reserved REFERRER_RULE_VIOLATED")).toBe("Acme.Job/reserved at 'board': required by Acme.Board — A board reserves the name 'closed'.");
+  });
+});
+
 describe("the relations it takes part in", () => {
   it("reports a co-referrer it clashes with at that declaration, and itself at its own", () => {
     const found = app.analyzer.judgeDeclaration(app.load, handedIn("clash"), PLACEMENT);
@@ -135,13 +161,6 @@ describe("the relations it takes part in", () => {
     expect(twin.analyzer.judgeDeclaration(twin.load, { ...handedIn("nightly", twin), metadata: { name: "fresh" }, name: "fresh" } as ResourceManifest, PLACEMENT)).toEqual([]);
     const joining = { ...handedIn("clash", twin), metadata: { name: "late" } } as ResourceManifest;
     expect(summary(twin.analyzer.judgeDeclaration(twin.load, joining, PLACEMENT))).toEqual(["RESOURCE_RULE_VIOLATED "]);
-  });
-
-  it("names a declaration that writes no name by its kind alone", () => {
-    const { metadata, ...unnamed } = handedIn("clash");
-    void metadata;
-    const own = app.analyzer.judgeDeclaration(app.load, unnamed as ResourceManifest, PLACEMENT).find((f) => f.pointer === "")!;
-    expect(own.message).toBe("Acme.Job: claims a name another job on this board claims");
   });
 
   it("reads what an expression reads under `resources` off its parsed tree, never its text", () => {
@@ -165,6 +184,15 @@ describe("the validator cache", () => {
     app.analyzer.judgeDeclaration(app.load, handedIn("wordy"), PLACEMENT);
     const before = validatorCompiles();
     app.analyzer.judgeDeclaration(app.load, { ...handedIn("wordy"), metadata: { name: "again" } } as ResourceManifest, PLACEMENT);
+    expect(validatorCompiles() - before).toBe(0);
+  });
+
+  it("compiles nothing for a second judgement of a load no analysis validated", async () => {
+    const warm = await loaded("app/telo.yaml", false);
+    const notice = (name: string) => ({ kind: "Acme.Notice", metadata: { name }, title: "Ran again" }) as ResourceManifest;
+    expect(warm.analyzer.judgeDeclaration(warm.load, notice("first"), PLACEMENT)).toEqual([]);
+    const before = validatorCompiles();
+    warm.analyzer.judgeDeclaration(warm.load, notice("second"), PLACEMENT);
     expect(validatorCompiles() - before).toBe(0);
   });
 

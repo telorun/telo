@@ -1,0 +1,79 @@
+# The dataset suite over rows an operation answers, grouped in memory.
+kind: Telo.Application
+metadata: { name: RowsDatasetConformance, version: 1.0.0 }
+imports:
+  SemanticLayer: ..
+  Records: ./__fixtures__/dataset-records
+  Suite:
+    source: ./__fixtures__/dataset-suite
+    resources: { daily: !ref daily, coarse: !ref coarse, bounded: !ref bounded, visits: !ref visits }
+  Moments: { source: ./__fixtures__/moment-suite, resources: { moments: !ref moments } }
+targets: [!ref Suite.comparisons, !ref Suite.calendar, !ref Suite.texts, !ref Suite.values, !ref Suite.limits, !ref Moments.fine, !ref Moments.edges, !ref Moments.nulCharacters]
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: daily }
+source: !ref Records.daily
+rows: !cel "result.rows"
+model: !ref Records.Day
+timeDimension: at
+dimensions: { at: { field: ordered_at }, kind: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount }
+  totalToDate: { kind: SemanticLayer.CumulativeMeasure, measure: total, over: at }
+  average: { kind: SemanticLayer.RatioMeasure, numerator: total, denominator: orders }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: coarse }
+source: !ref Records.daily
+rows: !cel "result.rows"
+model: !ref Records.Day
+timeDimension: at
+dimensions: { at: { field: ordered_at }, kind: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount }
+  totalToDate: { kind: SemanticLayer.CumulativeMeasure, measure: total, over: at }
+  average: { kind: SemanticLayer.RatioMeasure, numerator: total, denominator: orders }
+limits: { timeBuckets: 50 }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: bounded }
+source: !ref Records.daily
+rows: !cel "result.rows"
+model: !ref Records.Day
+timeDimension: at
+dimensions: { at: { field: ordered_at }, kind: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount }
+  totalToDate: { kind: SemanticLayer.CumulativeMeasure, measure: total, over: at }
+  average: { kind: SemanticLayer.RatioMeasure, numerator: total, denominator: orders }
+limits: { rows: 100 }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: visits }
+source: !ref Records.visits
+rows: !cel "result.rows"
+model: !ref Records.Visit
+dimensions: { id: {}, at: { field: seen_at }, place: {}, paid: {}, day: {} }
+measures:
+  visits: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  priced: { kind: SemanticLayer.AggregateMeasure, aggregate: count, field: amount }
+  total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount }
+  average: { kind: SemanticLayer.AggregateMeasure, aggregate: avg, field: amount }
+  cheapest: { kind: SemanticLayer.AggregateMeasure, aggregate: min, field: amount }
+  first: { kind: SemanticLayer.AggregateMeasure, aggregate: min, field: seen_at }
+  last: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: seen_at }
+  lastDay: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: day }
+  firstPlace: { kind: SemanticLayer.AggregateMeasure, aggregate: min, field: place }
+  lastPlace: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: place }
+  everPaid: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: paid }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: moments }
+source: !ref Records.moments
+rows: !cel "result.rows"
+model: !ref Records.Moment
+dimensions: { id: {}, at: {}, day: {}, region: {} }
+measures: { held: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }

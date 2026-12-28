@@ -1,0 +1,11 @@
+# The shared dataset suite over a metrics source, under a clock past the end of its records.
+kind: Telo.Application
+metadata: { name: MetricsDatasetSuiteRun, version: 1.0.0 }
+imports: { Test: ../../test }
+targets: [!ref run]
+---
+kind: Test.Suite
+metadata: { name: run }
+include: ["__fixtures__/suite/telo.yaml"]
+exclude: []
+env: { TELO_HOST_CLOCK_START: "2027-01-02T00:00:00Z" }

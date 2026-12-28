@@ -299,6 +299,15 @@ const NODE_DOCUMENT = "\u0000node";
 /** Nodes already found to write no reference, which reach nothing. */
 const referenceFree = new WeakSet<object>();
 
+/** A verdict of {@link reachesInPlaceCycle}, with each named document it read:
+ *  it stands while the lookup answers them the same. */
+interface ReachedCycle {
+  readonly root: Schema;
+  readonly named: ReadonlyMap<string, unknown>;
+  readonly cyclic: boolean;
+}
+const reachedCycles = new WeakMap<object, ReachedCycle>();
+
 /**
  * Whether `node`, written in the document `root`, reaches an in-place cycle
  * through any keyword: {@link InPlaceCycleGuard.holds} asked of one node, so a
@@ -307,13 +316,14 @@ const referenceFree = new WeakSet<object>();
  */
 export function reachesInPlaceCycle(node: Schema, root: Schema, lookup: (id: string) => unknown): boolean {
   if (referenceFree.has(node)) return false;
-  const documents = new Map<string, unknown>([
-    [NODE_DOCUMENT, node],
-    [ROOT_DOCUMENT, root],
-  ]);
+  const known = reachedCycles.get(node);
+  if (known && known.root === root && [...known.named].every(([id, document]) => lookup(id) === document)) return known.cyclic;
+  const named = new Map<string, unknown>();
   const documentOf = (id: string): unknown => {
-    if (!documents.has(id)) documents.set(id, lookup(id));
-    return documents.get(id);
+    if (id === NODE_DOCUMENT) return node;
+    if (id === ROOT_DOCUMENT) return root;
+    if (!named.has(id)) named.set(id, lookup(id));
+    return named.get(id);
   };
   const graph: InPlaceGraph = {
     documentOf,
@@ -337,7 +347,9 @@ export function reachesInPlaceCycle(node: Schema, root: Schema, lookup: (id: str
     read.add(key);
     nodes.push(...plain.nodesOf(target.document, target.pointer));
   }
-  return holdsCycle(nodes, plain);
+  const cyclic = holdsCycle(nodes, plain);
+  reachedCycles.set(node, { root, named, cyclic });
+  return cyclic;
 }
 
 /** Whether the reference graph over `nodes` holds a cycle: a depth-first walk

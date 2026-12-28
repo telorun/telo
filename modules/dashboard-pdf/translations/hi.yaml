@@ -1,0 +1,8 @@
+# The report's own words in Hindi.
+kind: Self.Translations
+metadata: { name: hindiTranslations }
+lang: hi
+messages:
+  notDrawn: "यह भाग केवल पेज पर दिखाया जाता है।"
+  leftOut: "केवल पहले {$count} दिखाए गए हैं।"
+  rowsLeftOut: "{$total} में से केवल पहली {$count} पंक्तियाँ दिखाई गई हैं।"

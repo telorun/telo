@@ -1,7 +1,9 @@
-import { errorNode } from "@telorun/ui";
+// Read by the server for the documents it delivers and by the browser for what a fragment answers, so it imports neither side.
 
 /** A node of a produced page. */
 export type SpecNode = { type: string } & Record<string, any>;
+
+const errorNode = (code: string, message: string): SpecNode => ({ type: "error", code, message, fill: false });
 
 export interface Hosted {
   /** The component ABIs this renderer implements. */
@@ -42,6 +44,9 @@ export function withUnhostedComponentsReplaced(
     }
     const next: SpecNode = { ...current };
     if (Array.isArray(current.children)) next.children = current.children.map(down);
+    if (current.type === "grid") {
+      next.cells = current.cells.map((cell: Record<string, any>) => ({ ...cell, content: down(cell.content) }));
+    }
     if (current.type === "tabs") {
       next.tabs = current.tabs.map((tab: Record<string, any>) => ({ ...tab, children: tab.children.map(down) }));
     }
@@ -100,14 +105,28 @@ export class HostedNodes {
   constructor(
     private readonly hosted: Hosted,
     private readonly report: (error: SpecNode, node: SpecNode) => void,
+    /** Whether the nodes come from elsewhere and no schema has judged them: a value that is no node, or a node whose members cannot be walked, is then replaced too. */
+    private readonly unjudged = false,
   ) {}
 
   node(node: SpecNode): SpecNode {
+    if (this.unjudged && (node === null || typeof node !== "object" || typeof node.type !== "string")) {
+      return errorNode("ERR_UI_NODE_INVALID", "A value stands here that is no node.");
+    }
     const known = this.held.get(node);
     if (known) return known;
-    const hosted = withUnhostedComponentsReplaced(node, this.hosted, this.report, (child) => this.node(child));
+    const hosted = this.replaced(node);
     this.held.set(node, hosted);
     return hosted;
+  }
+
+  private replaced(node: SpecNode): SpecNode {
+    try {
+      return withUnhostedComponentsReplaced(node, this.hosted, this.report, (child) => this.node(child));
+    } catch (error) {
+      if (!this.unjudged) throw error;
+      return errorNode("ERR_UI_NODE_INVALID", `A '${node.type}' node is malformed: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 }
 

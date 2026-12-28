@@ -1,0 +1,39 @@
+# Outlines on a map, whoever wrote either, and marks that are drawn in any coordinates.
+kind: Telo.Application
+metadata: { name: SoundCharts, version: 1.0.0 }
+imports: { Visualization: ../../../, AcmeMaps: ../acme-maps }
+targets: []
+---
+kind: Visualization.GeographicCoordinates
+metadata: { name: globe }
+projection: natural-earth
+---
+kind: Visualization.Plot
+metadata: { name: map }
+coordinates: !ref globe
+scales: { x: { kind: Visualization.LinearScale, domain: { min: -20, max: 40 } } }
+marks:
+  - { kind: AcmeMaps.RegionMark, region: PL }
+  - { kind: Visualization.PointMark, x: 21, y: 52 }
+---
+kind: Visualization.Plot
+metadata: { name: pie }
+marks: [{ kind: Visualization.SectorMark, angle: 1 }]
+---
+kind: AcmeMaps.RegionMap
+metadata: { name: regions }
+region: PL
+---
+kind: Visualization.Stat
+metadata: { name: bands }
+value: 40
+thresholds: [{ from: 0, color: "#2b8a3e", label: Healthy }]
+---
+# A library's own scale stands wherever the one it extends does.
+kind: Visualization.Plot
+metadata: { name: ownScale }
+scales:
+  x: { kind: AcmeMaps.UpToScale, goal: 40 }
+  y: { kind: AcmeMaps.UpToScale, goal: 40 }
+  size: { kind: AcmeMaps.UpToScale, goal: 40 }
+marks: [{ kind: Visualization.PointMark, x: 1, y: 2, size: 3 }]

@@ -259,7 +259,7 @@ describe("a component layout", () => {
   const Strip = (props: Record<string, any>) => { seen.layouts.push(props); return null; };
   const strip = (props: Record<string, unknown>, more: Record<string, unknown> = {}) => ({
     type: "component",
-    module: { digest: "cc", name: "layouts.js" },
+    module: { digest: "c".repeat(64), name: "layouts.js" },
     export: "Strip",
     abi: "ui_react_layouts-2",
     external: ["react"],

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as core from "../src/index.js";
-import { loadVectors } from "../conformance/load-vectors.js";
-import { runVectors } from "../conformance/vector-runner.js";
+import { loadDecimalVectors, loadVectors } from "../conformance/load-vectors.js";
+import { runDecimalVectors, runVectors } from "../conformance/vector-runner.js";
 
 /** Rows per set. A runner sees a row that disagrees and cannot see one that is gone,
  *  so the counts are pinned; `message-format/rust/tests/conformance.rs` pins the same. */
@@ -24,5 +24,11 @@ describe("the conformance vectors", () => {
     const report = runVectors(core, loadVectors());
     expect(report.failures).toEqual([]);
     expect(report.counts).toEqual(COUNTS);
+  });
+
+  it("answer the decimal rows as recorded", () => {
+    const report = runDecimalVectors(core, loadDecimalVectors());
+    expect(report.failures).toEqual([]);
+    expect(report.counts).toEqual({ decimals: 16, numberChains: 4 });
   });
 });

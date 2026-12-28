@@ -27,11 +27,19 @@ export interface ErrorSpec {
   code: string;
   message: string;
   text?: OwnText;
+  /** What the server answered with; absent when nothing did. */
+  status?: number;
 }
+
+/** Statuses saying the viewer may no longer see what was read, or that it is gone. */
+const WITHDRAWING: readonly number[] = [401, 403, 404, 410];
+
+/** Whether a read that failed with `status` takes what it read before off the page, until an answer comes. */
+export const withdraws = (status: number | undefined): boolean => status !== undefined && WITHDRAWING.includes(status);
 
 export function errorSpec(error: unknown, fallbackCode: string): ErrorSpec {
   if (error instanceof UiError) {
-    return { type: "error", code: error.code, message: error.message, ...(error.text ? { text: error.text } : {}) };
+    return { type: "error", code: error.code, message: error.message, ...(error.text ? { text: error.text } : {}), ...(error.status === undefined ? {} : { status: error.status }) };
   }
   return { type: "error", code: fallbackCode, message: error instanceof Error ? error.message : String(error) };
 }

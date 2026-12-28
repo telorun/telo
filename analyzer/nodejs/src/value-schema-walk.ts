@@ -37,6 +37,7 @@
  *
  * Browser-safe: no Node built-ins.
  */
+import { heldIndices } from "./held-items.js";
 import { appendConcreteKey, getRefIdentity } from "@telorun/sdk";
 import { readRefSlot, type RefSlot } from "./ref-slot.js";
 import { resolveSchemaReference } from "./schema-reference.js";
@@ -346,7 +347,7 @@ export function walkValueSchema(
     }
     if (Array.isArray(value)) {
       if (declared.items && typeof declared.items === "object" && !Array.isArray(declared.items)) {
-        value.forEach((item, index) => walk(declared.items, root, item, [...path, index], holder, excluded, undefined));
+        for (const index of heldIndices(value)) walk(declared.items, root, value[index], [...path, index], holder, excluded, undefined);
       }
       return;
     }

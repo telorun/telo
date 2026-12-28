@@ -5,8 +5,8 @@ metadata:
   description: >-
     Runs `examples/monitoring` with its metric above the rule's threshold and
     waits for the stand-in mailbox to receive the firing alert's email, then
-    reads the console's alert list and rule groups and opens the rules page over
-    the same run.
+    reads the console's alert list and rule groups, opens the rules page and reads
+    the dashboard's figures over the same run.
 imports:
   App: ../../../modules/app
   Timer: ../../../modules/timer
@@ -64,6 +64,21 @@ steps:
   - name: rulesPage
     invoke: { kind: HttpClient.Request, method: GET }
     inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/rules" }
+  - name: calls
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/analytics/dashboards/application/panels/calls/rows" }
+  - name: failureRate
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/analytics/dashboards/application/panels/failureRate/rows" }
+  - name: busiest
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/analytics/dashboards/application/panels/busiest/rows" }
+  - name: memory
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/api/analytics/dashboards/application/panels/memory/rows" }
+  - name: dashboardPage
+    invoke: { kind: HttpClient.Request, method: GET }
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.http }}/dashboard" }
   - name: delivered
     invoke: { kind: Assert.Equals }
     inputs:
@@ -73,6 +88,11 @@ steps:
         alerts: !cel "steps.alerts.result.body.alerts.map(a, [a.name, a.summary])"
         groups: !cel "steps.groups.result.body.groups.map(g, [g.name, g.declared, g.rules])"
         rulesPage: !cel "steps.rulesPage.result.status"
+        dashboardPage: !cel "steps.dashboardPage.result.status"
+        calls: !cel "steps.calls.result.body.rows[0].calls > 0.0"
+        failureRate: !cel "steps.failureRate.result.body.rows[0].failureRate"
+        busiest: !cel "size(steps.busiest.result.body.rows) > 0"
+        memory: !cel "steps.memory.result.body.rows.exists(r, r.memory != null && r.memory > 0.0)"
       expected:
         to: [oncall@example.com]
         subject: ["[firing] QueueBacklog"]
@@ -81,3 +101,8 @@ steps:
         groups:
           - [queue, true, 1]
         rulesPage: 200
+        dashboardPage: 200
+        calls: true
+        failureRate: 0.0
+        busiest: true
+        memory: true

@@ -1,0 +1,73 @@
+# Where a dataset's records may not come from (a table its schema does not list, a schema on
+# another connection, a connection that ends no read) and which fields its table does not
+# offer: by `telo check` where the manifest shows it, else when the application starts.
+kind: Telo.Application
+metadata: { name: SourceRefusals, version: 1.0.0 }
+imports: { Assert: ../../assert }
+targets:
+  - !ref sources
+  - !ref columns
+  - !ref acceptedColumns
+  - !ref suppliedConnection
+  - !ref schemaConnection
+  - !ref dimensionColumn
+  - !ref measureColumn
+  - !ref connection
+---
+kind: Assert.Manifest
+metadata: { name: sources }
+source: ./__fixtures__/refused/sources.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "SemanticLayerSql.TableDataset/unlisted: reads a table its `schema` does not list in `tables`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "SemanticLayerSql.TableDataset/archivedSchema: reads on another connection than its `schema`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "SemanticLayerSql.TableDataset/namesake: reads on another connection than its `schema`" }
+    - { code: SCHEMA_VIOLATION, message: "SemanticLayerSql.TableDataset/unaddressed: / is missing required property 'schema'" }
+    - { code: SCHEMA_VIOLATION, message: "SemanticLayerSql.TableDataset/tableAndSelect: / must NOT have additional properties ('select' is not allowed)" }
+    - { code: SCHEMA_VIOLATION, message: "SemanticLayerSql.SelectDataset/selectWithSchema: / must NOT have additional properties ('schema' is not allowed)" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "SemanticLayerSql.SelectDataset/selectOfCaller" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "SemanticLayerSql.SelectDataset/foreignMeasure: reference at 'measures.own' → 'SampleData.OwnMeasure'" }
+---
+kind: Assert.Manifest
+metadata: { name: columns }
+source: ./__fixtures__/refused/columns.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "SemanticLayerSql.TableDataset/wrongDimension at 'dimensions.region': reads the column 'regoin', which its table does not declare in `columns`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "SemanticLayerSql.TableDataset/unnamedDimension at 'dimensions.place': reads the column 'place', which its table does not declare in `columns`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "SemanticLayerSql.TableDataset/internalDimension at 'dimensions.note': reads the column 'note', which its table does not declare in `columns`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "SemanticLayerSql.TableDataset/wrongMeasure at 'measures.revenue': reads the column 'amout', which its table does not declare in `columns`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "SemanticLayerSql.TableDataset/unnamedMeasure at 'measures.revenue': reads the column 'revenue', which its table does not declare in `columns`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "SemanticLayerSql.TableDataset/wrongCount at 'measures.priced': reads the column 'price', which its table does not declare in `columns`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "SemanticLayerSql.TableDataset/besideExpressions at 'dimensions.region': reads the column 'regionn', which its table does not declare in `columns`" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "SemanticLayerSql.TableDataset/besideExpressions at 'measures.revenue': reads the column 'amuont', which its table does not declare in `columns`" }
+---
+kind: Assert.Manifest
+metadata: { name: acceptedColumns }
+source: ./__fixtures__/refused/accepted-columns.yaml
+expect: {}
+---
+kind: Assert.Manifest
+metadata: { name: suppliedConnection }
+source: ./__fixtures__/supplied-connection.yaml
+expect: { runs: true }
+---
+kind: Assert.Manifest
+metadata: { name: schemaConnection }
+source: ./__fixtures__/refused-at-start/schema-connection.yaml
+expect: { runFails: ERR_SEMANTIC_LAYER_SCHEMA_CONNECTION_MISMATCH }
+---
+kind: Assert.Manifest
+metadata: { name: dimensionColumn }
+source: ./__fixtures__/refused-at-start/dimension-column.yaml
+expect: { runFails: ERR_SEMANTIC_LAYER_DIMENSION_UNKNOWN_COLUMN }
+---
+kind: Assert.Manifest
+metadata: { name: measureColumn }
+source: ./__fixtures__/refused-at-start/measure-column.yaml
+expect: { runFails: ERR_SEMANTIC_LAYER_MEASURE_UNKNOWN_COLUMN }
+---
+kind: Assert.Manifest
+metadata: { name: connection }
+source: ./__fixtures__/refused/unbounded-connection.yaml
+expect: { runFails: its connection cannot end a running read here }

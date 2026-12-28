@@ -7,8 +7,9 @@
 //! this conversion of a composed document to the plain-JSON manifest tree: a tag is an
 //! engine when the registry holds it, each recognised one becomes a [`crate::sentinel`]
 //! marker object, an expansion tag's mapping loads with its marker first, and aliases
-//! expand as `yaml` expands them — an alias naming no anchor before it and aliases past
-//! its `maxAliasCount` bound refused first, in `toJS`'s order, as `yaml` throws them.
+//! expand as `yaml` expands them — an alias inside the value its own anchor names refused
+//! first, then an alias naming no anchor before it and aliases past its `maxAliasCount`
+//! bound, in `toJS`'s order, as `yaml` throws them.
 //!
 //! Node items with no twin: `stringify` / `identify`, which serve the editor's round trip —
 //! no Rust reader writes YAML back.
@@ -23,9 +24,8 @@ use crate::expansion_tags::{is_expansion_tag, EXPANSION_MARKER};
 use crate::sentinel::make_tagged_sentinel;
 use crate::yaml_composer::{NodeId, ScalarValue, YamlDocument, YamlNode, YamlNodeKind, YamlScalar, YamlTag};
 
-/// How far a document's aliases may multiply its data: `yaml`'s `maxAliasCount`. One bound
-/// with the Node loader's `MAX_ALIAS_COUNT` (`analyzer/nodejs/src/parse-loaded-file.ts`),
-/// which hands it to `yaml` by name; the two change together.
+/// How far a document's aliases may multiply its data. One bound with the Node loader's
+/// `MAX_ALIAS_COUNT` (`analyzer/nodejs/src/yaml-document-value.ts`); the two change together.
 const MAX_ALIAS_COUNT: u64 = 100;
 
 /// How deep the JSON tree may nest — the bound the Rust reader has always had. Every reader
@@ -52,12 +52,6 @@ pub enum UnsupportedConstruct {
     NonFiniteNumber { value: f64 },
     /// A tree deeper than [`MAX_DEPTH`]. Retired when no reader of the tree recurses on it.
     TreeDepth,
-    /// A document under `%YAML 1.1`, whose plain scalars `yaml` resolves by the YAML 1.1
-    /// schema. Retired when this reader resolves scalars by that schema.
-    Yaml11Schema,
-    /// An alias inside the value its own anchor names. Retired when the two loaders agree on
-    /// a refusal of a value containing itself.
-    SelfContainingAlias,
 }
 
 impl UnsupportedConstruct {
@@ -78,8 +72,6 @@ impl UnsupportedConstruct {
                 format!("number {} has no JSON representation", es_number(*value))
             }
             UnsupportedConstruct::TreeDepth => NESTING_REFUSAL.to_string(),
-            UnsupportedConstruct::Yaml11Schema => "the document is under `%YAML 1.1`, whose scalars this kernel does not read: remove the directive, or write the document in YAML 1.2".to_string(),
-            UnsupportedConstruct::SelfContainingAlias => "this alias sits inside the value its anchor names, so the value would contain itself, which a manifest tree cannot hold".to_string(),
         }
     }
 }
@@ -124,6 +116,9 @@ pub enum JsonRefusal {
     /// An alias names no anchor before it in its document — a YAML error both loaders name,
     /// at the alias's `[start, valueEnd]`.
     UnresolvedAlias { range: [usize; 2] },
+    /// An alias stands inside the value its own anchor names — a YAML error both loaders
+    /// name, at the alias's `[start, valueEnd]`, before any other alias failure.
+    SelfContainingAlias { range: [usize; 2] },
     /// The document's aliases expand past `yaml`'s bound — a YAML error both loaders name.
     AliasLimit,
 }
@@ -138,11 +133,11 @@ impl From<TagError> for JsonRefusal {
 /// rewriting recognised tags to sentinels. `None` for a document holding nothing, or null.
 pub fn document_to_json(doc: &YamlDocument) -> Result<Option<Json>, JsonRefusal> {
     let Some(root) = doc.root else { return Ok(None) };
+    if let Some(range) = self_containing_alias(doc, root) {
+        return Err(JsonRefusal::SelfContainingAlias { range });
+    }
     if let Some(refusal) = alias_failure(doc, root) {
         return Err(refusal);
-    }
-    if doc.yaml_1_1 {
-        return Err(TagError::unsupported(&doc.nodes[root], UnsupportedConstruct::Yaml11Schema).into());
     }
     let json = Converter::new(doc).convert(root)?;
     Ok(if json.is_null() { None } else { Some(json) })
@@ -168,12 +163,11 @@ struct Converter<'d> {
     built: HashMap<NodeId, Json>,
     /// How many levels each anchored node's tree holds, for an alias copying it.
     heights: HashMap<NodeId, usize>,
-    open: HashSet<NodeId>,
 }
 
 impl<'d> Converter<'d> {
     fn new(doc: &'d YamlDocument) -> Self {
-        Self { doc, built: HashMap::new(), heights: HashMap::new(), open: HashSet::new() }
+        Self { doc, built: HashMap::new(), heights: HashMap::new() }
     }
 
     fn convert(mut self, root: NodeId) -> Result<Json, JsonRefusal> {
@@ -205,7 +199,7 @@ impl<'d> Converter<'d> {
                             if depth - 1 + height > MAX_DEPTH {
                                 return Err(too_deep(node).into());
                             }
-                            values.push(self.alias(node, target)?);
+                            values.push(self.alias(target));
                             heights.push(height);
                         }
                         YamlNodeKind::Sequence { items, .. } => {
@@ -213,9 +207,6 @@ impl<'d> Converter<'d> {
                                 return Err(too_deep(node).into());
                             }
                             collection_tag(node, "a list")?;
-                            if node.anchored {
-                                self.open.insert(id);
-                            }
                             work.push(Work::CloseSequence(id, items.len()));
                             work.extend(items.iter().rev().map(|item| Work::Value(*item, depth + 1)));
                         }
@@ -224,9 +215,6 @@ impl<'d> Converter<'d> {
                                 return Err(too_deep(node).into());
                             }
                             let expansion = collection_tag(node, "a mapping")?;
-                            if node.anchored {
-                                self.open.insert(id);
-                            }
                             work.push(Work::CloseMapping(id, entries.len(), expansion));
                             for entry in entries.iter().rev() {
                                 work.push(entry.value.map_or(Work::Null, |value| Work::Value(value, depth + 1)));
@@ -285,19 +273,16 @@ impl<'d> Converter<'d> {
 
     fn close(&mut self, id: NodeId, json: &Json, height: usize) {
         if self.doc.nodes[id].anchored {
-            self.open.remove(&id);
             self.built.insert(id, json.clone());
             self.heights.insert(id, height);
         }
     }
 
-    /// An alias's value: a copy of its anchor's. Its count was held to the bound before
-    /// conversion ([`alias_failure`]).
-    fn alias(&mut self, node: &YamlNode, target: NodeId) -> Result<Json, JsonRefusal> {
-        if self.open.contains(&target) {
-            return Err(TagError::unsupported(node, UnsupportedConstruct::SelfContainingAlias).into());
-        }
-        Ok(self.built.get(&target).cloned().unwrap_or(Json::Null))
+    /// An alias's value: a copy of its anchor's. It stands outside its anchor's value, and
+    /// its count was held to the bound, before conversion ([`self_containing_alias`],
+    /// [`alias_failure`]).
+    fn alias(&self, target: NodeId) -> Json {
+        self.built.get(&target).cloned().unwrap_or(Json::Null)
     }
 
     /// A mapping key as the text the loaders key the entry by.
@@ -320,7 +305,7 @@ impl<'d> Converter<'d> {
                 json
             }
             YamlNodeKind::Alias { target } => {
-                self.alias(node, target.expect("an unresolved alias is refused before conversion"))?
+                self.alias(target.expect("an unresolved alias is refused before conversion"))
             }
             YamlNodeKind::Sequence { .. } => return Err(collection_key(node, "a list").into()),
             YamlNodeKind::Mapping { .. } => return Err(collection_key(node, "a mapping").into()),
@@ -334,6 +319,46 @@ impl<'d> Converter<'d> {
             Json::Object(_) => Err(collection_key(node, "a mapping").into()),
         }
     }
+}
+
+/// The first alias, in conversion order, standing inside the value its own anchor names.
+fn self_containing_alias(doc: &YamlDocument, root: NodeId) -> Option<[usize; 2]> {
+    enum Step {
+        Enter(NodeId),
+        Leave(NodeId),
+    }
+    let mut open: HashSet<NodeId> = HashSet::new();
+    let mut steps = vec![Step::Enter(root)];
+    while let Some(step) = steps.pop() {
+        let id = match step {
+            Step::Enter(id) => id,
+            Step::Leave(id) => {
+                open.remove(&id);
+                continue;
+            }
+        };
+        let node = &doc.nodes[id];
+        if node.anchored && matches!(node.kind, YamlNodeKind::Sequence { .. } | YamlNodeKind::Mapping { .. }) {
+            open.insert(id);
+            steps.push(Step::Leave(id));
+        }
+        match &node.kind {
+            YamlNodeKind::Scalar(_) => {}
+            YamlNodeKind::Alias { target } => {
+                if target.is_some_and(|target| open.contains(&target)) {
+                    return Some(node.range);
+                }
+            }
+            YamlNodeKind::Sequence { items, .. } => steps.extend(items.iter().rev().map(|item| Step::Enter(*item))),
+            YamlNodeKind::Mapping { entries, .. } => {
+                for entry in entries.iter().rev() {
+                    steps.extend(entry.value.map(Step::Enter));
+                    steps.push(Step::Enter(entry.key));
+                }
+            }
+        }
+    }
+    None
 }
 
 /// The alias failure `doc.toJS()` throws first, walking the tree in its order (each key

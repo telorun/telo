@@ -1,3 +1,5 @@
+import type { ReactElement } from "react";
+
 /** Where the page is, in the application's own address space. */
 export interface HostLocation {
   /** The current page's declared path, with the mount prefix removed. */
@@ -38,6 +40,19 @@ export interface Host {
    * text and link are one toast. `dismiss` takes it away.
    */
   toast(options: { text: string; tone?: "info" | "success" | "warning" | "danger"; link?: { to: string; label: string } }): { dismiss(): void };
+  /**
+   * Nodes as a `fragment` is answered them — a server's, in the viewer's
+   * language — drawn where the result is placed. A node equal to one drawn
+   * before keeps its place and what it holds; one that cannot be drawn stands
+   * as an `error` node.
+   */
+  draw(nodes: readonly unknown[]): ReactElement;
+  /**
+   * Hold input the component has not saved until the returned function is
+   * called: leaving the page, or the document, asks the user first. `discard`
+   * runs when they choose to leave.
+   */
+  holdUnsaved(discard?: () => void): () => void;
 }
 
 /**

@@ -1,0 +1,5 @@
+# The report's own words in Chinese.
+kind: Self.Translations
+metadata: { name: chineseTranslations }
+lang: zh
+messages: { notDrawn: "此部分仅在页面上显示。", leftOut: "仅显示前 {$count} 项。", rowsLeftOut: "仅显示 {$total} 行中的前 {$count} 行。" }

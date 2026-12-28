@@ -59,6 +59,11 @@ describe("the documented styling contract", () => {
 });
 
 describe("the documented component ABI", () => {
+  it("names the generation the published host module does, which a fragment's components are held to", () => {
+    const host = read("../../telo.yaml").split("- specifier: ").find((entry) => entry.startsWith('"@telorun/ui-react"\n'))!;
+    expect(/^ +abi: (\S+)$/m.exec(host)![1]).toBe(abi.generation);
+  });
+
   it("lists exactly the ABI's supplied specifiers and host fields, and embeds its declaration", () => {
     const page = read("../../docs/component-abi.md");
     expect(rows(page)).toEqual([...abi.specifiers, ...abi.hostFields]);

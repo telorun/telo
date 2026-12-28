@@ -296,8 +296,8 @@ describe("the buttons the page configures", () => {
   it("draws an icon the page supplies as a glyph served by its digest, its text the button's name and shown beside it on request", async () => {
     const buttons = {
       ...chat({ operations: ["branch"] }).buttons,
-      regenerate: { type: "icon", icon: { digest: "dd", name: "mark.svg" }, label: "hidden" },
-      edit: { type: "icon", icon: { digest: "dd", name: "mark.svg" }, label: "shown" },
+      regenerate: { type: "icon", icon: { digest: "d".repeat(64), name: "mark.svg" }, label: "hidden" },
+      edit: { type: "icon", icon: { digest: "d".repeat(64), name: "mark.svg" }, label: "shown" },
     };
     const { r } = await show(chat({ operations: ["branch"] }, { buttons }), stored);
     await go(r, "c1");
@@ -305,7 +305,7 @@ describe("the buttons the page configures", () => {
     const regenerate = r.part("chat-regenerate");
     expect(regenerate.getAttribute("aria-label")).toBe("Regenerate");
     expect(regenerate.textContent).toBe("");
-    expect(regenerate.querySelector<HTMLElement>('[data-telo-part="glyph"]')?.style.getPropertyValue("--ui-react-glyph")).toBe('url("/_telo/ui/assets/dd/mark.svg")');
+    expect(regenerate.querySelector<HTMLElement>('[data-telo-part="glyph"]')?.style.getPropertyValue("--ui-react-glyph")).toBe(`url("/_telo/ui/assets/${"d".repeat(64)}/mark.svg")`);
     const edit = r.part("chat-edit");
     expect(edit.getAttribute("aria-label")).toBeNull();
     expect(edit.textContent).toBe("Edit message");

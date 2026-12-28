@@ -1,0 +1,50 @@
+kind: Telo.Library
+metadata:
+  name: DashboardSql
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Visualization, Storage]
+  description: >-
+    Dashboards users build, kept in the application's own database: every version with who
+    saved it and when, the owner and the tags. Two people saving at once never overwrite
+    each other, and a number is never used twice for one name.
+requires: { telo: ">=unreleased" }
+imports: { Sql: ../sql, Dashboards: ../dashboard }
+exports:
+  kinds: [Store]
+  # The controller each engine module re-exports under its own Store.
+  code:
+    - { specifier: "@telorun/dashboard-sql", format: js, path: ./nodejs/dashboard-sql.mjs, source: ./nodejs/src/index.ts }
+---
+kind: Telo.Abstract
+metadata:
+  name: Store
+  description: >-
+    Dashboards kept in two tables of the application's own database, a row for each
+    dashboard and one for each of its versions. A save or a removal is one transaction,
+    which joins the caller's.
+extends: Dashboards.Store
+schema:
+  type: object
+  required: [connection, schema, dashboards, versions]
+  properties:
+    connection: { title: Connection, description: The connection the tables live on., x-telo-ref: { kind: Sql.Connection, use: dependency } }
+    schema: { title: Schema, description: The schema that lists both tables. It creates and migrates them., x-telo-ref: { kind: Sql.Schema, use: dependency } }
+    dashboards: { title: Dashboards table, description: The table of the dashboards., x-telo-ref: { kind: Sql.Table, use: dependency } }
+    versions: { title: Versions table, description: The table of their versions and documents., x-telo-ref: { kind: Sql.Table, use: dependency } }
+  x-telo-resource-rules:
+    - resolve: [/connection, /schema/connection]
+      condition: !cel "!has(self.schema.connection) || self.schema.connection == self.connection"
+      code: DASHBOARD_SCHEMA_CONNECTION_MISMATCH
+      message: >-
+        works on another connection than its `schema`, so it would look for its tables in another database. Name the
+        schema's connection, or the schema on this one.
+    - resolve: [/schema]
+      condition: !cel >-
+        !has(self.schema.tables)
+        || (self.schema.tables.exists(table, table.name == self.dashboards.name) && self.schema.tables.exists(table, table.name == self.versions.name))
+      code: DASHBOARD_TABLE_NOT_IN_SCHEMA
+      message: >-
+        keeps dashboards in a table its `schema` does not list in `tables`. The schema creates the table and knows where
+        it is; list the table there, or name the schema that does.

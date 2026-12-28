@@ -46,7 +46,8 @@ import type { ScopeSite } from "./scope-address.js";
 import { resolveReference, scopeReadAt, type ReferenceName } from "./scoped-name-resolver.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { withQuotedPath } from "./quoted-place.js";
-import { printedKindFor, printedKindOf, printedModuleName } from "./kind-spelling.js";
+import { messageLead } from "./declaration-label.js";
+import { printedKindFor, printedModuleName } from "./kind-spelling.js";
 import { moduleIdentityOfDocument } from "./module-identity.js";
 
 const SOURCE = "telo-analyzer";
@@ -284,30 +285,30 @@ function instanceSignatureHalves(
 /** A contract, signature or named shape naming a declaration that holds no
  *  named shape — the kernel's `ERR_REFERENCE_KIND_MISMATCH` says the same of a
  *  contract and a signature. */
-function notShapeMessage(label: string, at: string, source: string, found: ResourceManifest, reader: ResourceManifest): string {
+function notShapeMessage(lead: string, at: string, source: string, found: ResourceManifest, reader: ResourceManifest): string {
   return (
-    `${label}: '${at}' names '${source}', a ${printedKindFor(reader, found)}, which is not a named shape, so it ` +
+    `${lead}'${at}' names '${source}', a ${printedKindFor(reader, found)}, which is not a named shape, so it ` +
     `constrains nothing. Reference a \`Telo.JsonSchema\` or another named shape, or write the schema inline.`
   );
 }
 
 /** A schema `$ref` whose authority is neither `Self` nor an import. */
-export function unknownAuthorityMessage(label: string, ref: string, authority: string): string {
+export function unknownAuthorityMessage(lead: string, ref: string, authority: string): string {
   return (
-    `${label}: schema $ref '${ref}' — '${authority}' is not 'Self' or a ` +
+    `${lead}schema $ref '${ref}' — '${authority}' is not 'Self' or a ` +
     `Telo.Import in this module. Declare the import or correct the authority.`
   );
 }
 
 /** A schema `$ref` naming a type its module does not declare. */
-export function undeclaredShapeMessage(label: string, ref: string, module: string, typeName: string): string {
-  return `${label}: schema $ref '${ref}' resolves to module '${printedModuleName(module)}', which declares no Telo.Type named '${typeName}'.`;
+export function undeclaredShapeMessage(lead: string, ref: string, module: string, typeName: string): string {
+  return `${lead}schema $ref '${ref}' resolves to module '${printedModuleName(module)}', which declares no Telo.Type named '${typeName}'.`;
 }
 
 /** A written canonical id whose module name the written-id rule answers with
  *  two or more modules. */
 export function ambiguousModuleMessage(
-  label: string,
+  lead: string,
   ref: string,
   name: string,
   typeName: string,
@@ -316,7 +317,7 @@ export function ambiguousModuleMessage(
   const sources = candidates.map((c) => `'${c.source ?? printedModuleName(c.identity)}'`);
   const listed = sources.length === 2 ? `${sources[0]} and ${sources[1]}` : `${sources.slice(0, -1).join(", ")} and ${sources[sources.length - 1]}`;
   return (
-    `${label}: schema $ref '${ref}' names the module '${name}', and ${candidates.length} modules carry that name: ` +
+    `${lead}schema $ref '${ref}' names the module '${name}', and ${candidates.length} modules carry that name: ` +
     `${listed}. Write \`telo://<Alias>/${typeName}\` through the import of the one you mean.`
   );
 }
@@ -345,7 +346,7 @@ export function namedShapeReferenceFinding(
     moduleIdentityOfDocument(m);
   const filePath = (m.metadata as { source?: string } | undefined)?.source;
   const resource = { kind: m.kind, name };
-  const label = `${printedKindOf(m)}/${name}`;
+  const lead = messageLead(m, name);
   const within = scopeReadAt(m);
   const error = (code: string, message: string, path: string): AnalysisDiagnostic => ({
     severity: DiagnosticSeverity.Error,
@@ -368,7 +369,7 @@ export function namedShapeReferenceFinding(
     if (!written || !answer || !("ambiguous" in answer)) return undefined;
     return error(
       "SCHEMA_TYPE_REF_AMBIGUOUS",
-      ambiguousModuleMessage(label, ref, written.moduleName, written.typeName, answer.ambiguous),
+      ambiguousModuleMessage(lead, ref, written.moduleName, written.typeName, answer.ambiguous),
       site.path,
     );
   }
@@ -381,11 +382,11 @@ export function namedShapeReferenceFinding(
     const mintedModule = minted === undefined ? undefined : parseCanonicalTypeSchemaId(schemaReferenceParts(minted).shape)?.moduleName;
     const module =
       mintedModule ?? (parsed.authority === "Self" ? ownModule : moduleScope.declaringModule(parsed.authority, parsed.typeName));
-    if (!module) return error("SCHEMA_TYPE_REF_UNKNOWN_ALIAS", unknownAuthorityMessage(label, ref, parsed.authority), site.path);
+    if (!module) return error("SCHEMA_TYPE_REF_UNKNOWN_ALIAS", unknownAuthorityMessage(lead, ref, parsed.authority), site.path);
     if (scope.defs.claimsSchemaId(canonicalTypeSchemaId(module, parsed.typeName))) return undefined;
     const declared = scope.inModule(parsed.typeName, module);
     if (declared && declaresShape(declared, scope)) return undefined;
-    return error("SCHEMA_TYPE_REF_UNRESOLVED", undeclaredShapeMessage(label, ref, module, parsed.typeName), site.path);
+    return error("SCHEMA_TYPE_REF_UNRESOLVED", undeclaredShapeMessage(lead, ref, module, parsed.typeName), site.path);
   }
 
   if (site.form === "shapeRef" || site.form === "contractRef" || site.form === "signatureRef") {
@@ -406,7 +407,7 @@ export function namedShapeReferenceFinding(
       const found = shapeReferent(target, ownModule, within, moduleScope, scope);
       if (found && (declaresShape(found, scope) || (site.form === "shapeRef" && !atSchemaPosition(site.keys)))) return undefined;
       if (found) {
-        const refused = error("REFERENCE_KIND_MISMATCH", notShapeMessage(label, site.path, source, found, m), site.path);
+        const refused = error("REFERENCE_KIND_MISMATCH", notShapeMessage(lead, site.path, source, found, m), site.path);
         return site.form === "contractRef" ? refused : withQuotedPath(refused, site.path);
       }
     }
@@ -416,14 +417,14 @@ export function namedShapeReferenceFinding(
     return site.form === "shapeRef"
       ? error(
           "SCHEMA_TYPE_REF_UNRESOLVED",
-          `${label}: '${site.path}' names the type '${source}' with \`!ref\`, and nothing by ` +
+          `${lead}'${site.path}' names the type '${source}' with \`!ref\`, and nothing by ` +
             `that name is declared in scope, so nothing beneath it is validated. Declare a ` +
             `\`Telo.JsonSchema\` with that name, or correct the reference.`,
           site.path,
         )
       : error(
           "CONTRACT_TYPE_NOT_FOUND",
-          `${label}: '${site.path}' names the type '${source}' with \`!ref\`, ` +
+          `${lead}'${site.path}' names the type '${source}' with \`!ref\`, ` +
             `and nothing by that name is declared in scope. The contract cannot be enforced, so ` +
             `every call through it would fail at dispatch. Declare a \`Telo.JsonSchema\` with that ` +
             `name, or correct the reference.`,
@@ -435,10 +436,10 @@ export function namedShapeReferenceFinding(
   if (named === undefined) return undefined;
   const found = shapeReferent(isResolvedReference(value) ? value : { name: named }, ownModule, within, moduleScope, scope);
   if (found && (!isKindDocument(m) || declaresShape(found, scope))) return undefined;
-  if (found) return error("REFERENCE_KIND_MISMATCH", notShapeMessage(label, site.path, named, found, m), site.path);
+  if (found) return error("REFERENCE_KIND_MISMATCH", notShapeMessage(lead, site.path, named, found, m), site.path);
   return error(
     "CONTRACT_TYPE_NOT_FOUND",
-    `${label}: \`${site.path}\` names the type '${named}', which is not declared ` +
+    `${lead}\`${site.path}\` names the type '${named}', which is not declared ` +
       `in scope. The contract cannot be enforced, so every call through it would fail at dispatch. ` +
       `Declare a \`Telo.JsonSchema\` with that name, or inline the shape.`,
     site.path,

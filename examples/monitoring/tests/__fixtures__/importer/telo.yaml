@@ -1,0 +1,59 @@
+# An application of its own on the monitoring blueprint: the blueprint's dashboard under a path of
+# its own behind sign-in, and a catalog of its own over one of the blueprint's datasets.
+kind: Telo.Application
+metadata: { name: MonitoringImporter, version: 1.0.0 }
+imports:
+  Monitoring:
+    source: ../../../../../blueprints/monitoring
+    resources: { connection: !ref db, mail: !ref mail }
+    variables: { port: !cel "ports.console", recipient: oncall@example.com }
+  AuthBearer: ../../../../../modules/auth-bearer
+  DashboardUi: ../../../../../modules/dashboard-ui
+  Dashboards: ../../../../../modules/dashboard
+  Visualization: ../../../../../modules/visualization
+  Http: ../../../../../modules/http-server
+  SQLite: ../../../../../modules/sqlite
+  Mail: ../../../../../modules/mail
+targets: [!ref Monitoring.stack, !ref server]
+ports:
+  http: { env: PORT, protocol: http, default: 0 }
+  console: { env: CONSOLE_PORT, protocol: http, default: 0 }
+secrets: { token: { env: REPORTS_TOKEN, type: string, minLength: 16 } }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: Mail.Capture
+metadata: { name: mail }
+---
+kind: AuthBearer.DeclaredTokens
+metadata: { name: tokens }
+tokens: [{ token: !cel "secrets.token", subject: ada }]
+---
+kind: Dashboards.Catalog
+metadata: { name: own }
+datasets: { operations: !ref Monitoring.operations }
+dashboards:
+  - kind: Dashboards.Dashboard
+    name: traffic
+    title: Traffic
+    cells:
+      - panel:
+          kind: Dashboards.ChartPanel
+          name: byKind
+          title: Calls by kind
+          query: { dataset: !ref Monitoring.operations, dimensions: [resourceKind], measures: [calls] }
+          chart:
+            kind: Visualization.Plot
+            marks: [{ kind: Visualization.BarMark, x: !cel "row.calls", y: !cel "row.resourceKind" }]
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - path: /reports/api
+    mount: { kind: DashboardUi.Api, catalog: !ref Monitoring.dashboards }
+    authentication: &signedIn { verifiers: [{ verifier: !ref tokens, from: { kind: Http.FromAuthorization, schemes: [Bearer] } }] }
+  - path: /traffic/api
+    mount: { kind: DashboardUi.Api, catalog: !ref own }
+    authentication: *signedIn

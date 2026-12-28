@@ -52,7 +52,8 @@ import {
 } from "./text-judgement.js";
 import { textParameters } from "./text-schemas.js";
 import { renderValuePath } from "./text-slot.js";
-import { printKindFor, printedKindOf } from "./kind-spelling.js";
+import { messageLead } from "./declaration-label.js";
+import { printKindFor } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -81,7 +82,7 @@ export function moduleCallDiagnostics(
   if (!index.isOwned(site.manifest)) return [];
   const out: AnalysisDiagnostic[] = [];
   const { manifest, resource, filePath, path } = site;
-  const prefix = `${printedKindOf(manifest)}/${resource.name}: CEL at '${path}' calls`;
+  const prefix = `${messageLead(manifest, resource.name)}CEL at '${path}' calls`;
   const push = (code: string, message: string) =>
     out.push(
       withQuotedPath({ severity: DiagnosticSeverity.Error, code, source: SOURCE, message, data: { resource, filePath, path } }, path),
@@ -269,7 +270,7 @@ export function unboundSourceDiagnostics(
             severity: DiagnosticSeverity.Error,
             code: "FUNCTION_CALL_UNBOUND",
             source: SOURCE,
-            message: unboundCallMessage(`${printedKindOf(manifest)}/${resource.name}: CEL at '${path}' calls`, call, reason),
+            message: unboundCallMessage(`${messageLead(manifest, resource.name)}CEL at '${path}' calls`, call, reason),
             data: { resource, filePath, path },
           },
           path,

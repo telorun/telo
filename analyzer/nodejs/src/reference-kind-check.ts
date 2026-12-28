@@ -157,22 +157,6 @@ export function callableKindVerdict(
 }
 
 /**
- * Why the kind of `referent`, spelled in `scope`, does not satisfy a slot of
- * `refs`: empty where it does, and at a slot taking a function, which one of
- * another kind satisfies by its signature.
- */
-export function nominalKindErrors(
-  referent: ResourceManifest,
-  refs: readonly string[],
-  registry: DefinitionRegistry,
-  scope: AliasResolver,
-): string[] {
-  const resolve = (kind: string) => registry.resolve(kind);
-  const takesFunction = refs.some((ref) => kindRole(registry.resolve(registry.resolveRef(ref) ?? ref), resolve) === "Telo.Callable");
-  return takesFunction ? [] : checkKind(referent.kind, { refs: [...refs] }, registry, scope, false, scope);
-}
-
-/**
  * Why a reference to `referent` does not satisfy a slot of `refs`, as the
  * per-reference check words it after `reference at '<path>' → `; empty when it
  * does. `scope` spells the referent's kind — the aliases of the module that

@@ -1,0 +1,42 @@
+kind: Telo.Application
+metadata:
+  name: UiCollapsibleTest
+  version: 1.0.0
+  description: |
+    A foldable section provides its title, its content and whether it starts open, folded where
+    nothing says so, its title over the values bound around it. One of its children filling the page
+    fills the section, and a section switched off is left out.
+imports: { Ui: ../, Probe: ./__fixtures__/probe, Assert: ../../assert }
+targets: [!ref main]
+---
+kind: Ui.Page
+metadata: { name: queues }
+path: "/teams/{team}"
+title: Queues
+children:
+  - kind: Ui.Collapsible
+    text: { text: "Queues of {$team}", values: { team: !cel "params.team" } }
+    open: true
+    children: [{ kind: Ui.Text, text: Two waiting, fill: true }]
+  - { kind: Ui.Collapsible, text: Advanced, children: [{ kind: Ui.Text, text: Rarely needed }] }
+  - { kind: Ui.Collapsible, text: Nothing, when: false, children: [{ kind: Ui.Text, text: Never }] }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: page
+    invoke: { kind: Probe.Invoke, target: !ref queues }
+    inputs: { request: { headers: {} } }
+  - name: drawn
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.page.result.children.map(c, {'type': c.type, 'text': c.text, 'open': c.open, 'children': c.children.map(inner, inner.text.text), 'fill': c.fill})"
+      expected:
+        - type: collapsible
+          text:
+            text: { text: "Queues of {$team}", context: null, lang: und, computed: false }
+            values: { team: { expression: params.team, chain: { root: params, path: [team] } } }
+          open: true
+          children: [Two waiting]
+          fill: true
+        - { type: collapsible, text: { text: Advanced, context: null, lang: und, computed: false }, open: false, children: [Rarely needed], fill: false }

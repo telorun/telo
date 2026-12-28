@@ -1,0 +1,19 @@
+# A histogram read whole answers no number: something above the selector must reduce it.
+kind: Telo.Library
+metadata: { name: HistogramNotReduced, version: 1.0.0 }
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../../../.., Store: ../../memory-store }
+exports: { resources: [total] }
+---
+kind: Store.Store
+metadata: { name: store }
+retention: 30d
+---
+kind: Metrics.Histogram
+metadata: { name: latency }
+name: test.latency
+---
+kind: Metrics.Query
+metadata: { name: total }
+source: !ref store
+expr: { aggregate: sum, expr: { call: increase, args: [{ range: 300000, selector: { metric: !ref latency } }] } }

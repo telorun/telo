@@ -1,0 +1,25 @@
+kind: Telo.Library
+metadata:
+  name: EngineScenes
+  version: 1.0.0
+  description: Test fixture answering a conformance vector of the chart engine as SVG, drawn from its own input, with no manifest between.
+imports: { SvgChart: ../../../, Visualization: ../../../../visualization }
+exports: { kinds: [Vector] }
+---
+kind: Telo.Definition
+metadata: { name: Vector }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/engine-scenes.mjs#Vector]
+schema: { type: object, additionalProperties: false }
+inputType:
+  type: object
+  additionalProperties: false
+  required: [file, id]
+  properties: { file: { type: string }, id: { type: string } }
+outputType:
+  type: object
+  required: [rows, overlaid, svg]
+  properties:
+    rows: { type: array, items: { type: object, additionalProperties: true } }
+    overlaid: { type: array, items: { type: object, additionalProperties: true } }
+    svg: { type: string }

@@ -1,0 +1,77 @@
+# Questions past what their dataset answers at once: a default limit, a written one, and an overlay's own.
+kind: Telo.Application
+metadata: { name: RefusedLimits, version: 1.0.0 }
+lang: en
+imports:
+  SemanticLayer: ../../../../semantic-layer
+  Visualization: ../../../../visualization
+  Dashboards: ../../../
+  SampleData: ../../../../semantic-layer/tests/__fixtures__/sample-data
+targets: []
+---
+# Its limits are left at their defaults: 8 dimensions, 20 measures.
+kind: SampleData.RowsDataset
+metadata: { name: visits }
+rows: []
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { origin: { type: string }, landing: { type: string }, campaign: { type: string }, medium: { type: string }, device: { type: string }, browser: { type: string }, country: { type: string }, city: { type: string }, language: { type: string }, visits: { type: integer } }
+dimensions: { origin: {}, landing: {}, campaign: {}, medium: {}, device: {}, browser: {}, country: {}, city: {}, language: {} }
+measures: { visits: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+---
+kind: SampleData.RowsDataset
+metadata: { name: orders }
+rows: []
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { origin: { type: string }, orders: { type: integer }, revenue: { type: [number, "null"] } }
+dimensions: { origin: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum }
+limits: { measures: 1 }
+---
+kind: Dashboards.ChartPanel
+metadata: { name: nineDimensions }
+name: nineDimensions
+query: { dataset: !ref visits, dimensions: [origin, landing, campaign, medium, device, browser, country, city, language], measures: [visits] }
+chart: { kind: Visualization.Stat, value: !cel "row.visits" }
+---
+kind: Dashboards.ChartPanel
+metadata: { name: twoMeasures }
+name: twoMeasures
+query: { dataset: !ref orders, measures: [orders, revenue] }
+chart: { kind: Visualization.Stat, value: !cel "row.revenue" }
+---
+kind: Dashboards.ChartPanel
+metadata: { name: overlayMeasures }
+name: overlayMeasures
+query: { dataset: !ref visits, dimensions: [origin], measures: [visits] }
+chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.BarMark, x: !cel "row.origin", y: !cel "row.visits" }] }
+overlays:
+  - query: { dataset: !ref orders, dimensions: [origin], measures: [orders, revenue] }
+    marks: [{ kind: Visualization.PointMark, x: !cel "row.origin", y: !cel "row.orders" }]
+---
+kind: Dashboards.ChartPanel
+metadata: { name: elevenOverlays }
+name: elevenOverlays
+query: { dataset: !ref visits, dimensions: [origin], measures: [visits] }
+chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.BarMark, x: !cel "row.origin", y: !cel "row.visits" }] }
+overlays:
+  - &again { query: { dataset: !ref orders, dimensions: [origin], measures: [orders] }, marks: [{ kind: Visualization.PointMark, x: !cel "row.origin", y: !cel "row.orders" }] }
+  - *again
+  - *again
+  - *again
+  - *again
+  - *again
+  - *again
+  - *again
+  - *again
+  - *again
+  - *again

@@ -2,7 +2,7 @@
   "node": "v24.22.0",
   "liveHeapBytes": {
     "hello-api": 71621878,
-    "todo-app": 143977638
+    "todo-app": 155589807
   },
   "allocationPerRequestBytes": 500000
 }

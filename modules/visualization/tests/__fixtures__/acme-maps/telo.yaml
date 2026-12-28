@@ -1,0 +1,50 @@
+kind: Telo.Library
+metadata:
+  name: AcmeMaps
+  version: 1.0.0
+  description: Test fixture giving the outlines of its own regions as a mark and as a whole map, and a scale of its own.
+imports: { Visualization: ../../../ }
+exports: { kinds: [RegionMark, RegionMap, UpToScale], resources: [regions] }
+---
+kind: Visualization.GeographicShapes
+metadata: { name: regions }
+data: !include-text ./regions.geojson
+key: iso
+---
+kind: Telo.Definition
+metadata:
+  name: RegionMark
+  description: Paints the regions of Acme, each by the row naming it.
+extends: Visualization.ShapeMark
+schema:
+  type: object
+  additionalProperties: false
+  required: [region]
+  properties:
+    region: { $ref: "telo://Visualization/Channel" }
+    color: { $ref: "telo://Visualization/Channel" }
+base: { shapes: !ref regions, key: !cel "self.region", color: !cel "self.color" }
+---
+kind: Telo.Definition
+metadata:
+  name: RegionMap
+  description: The map of Acme's regions, each painted by the row naming it.
+extends: Visualization.Plot
+schema:
+  type: object
+  additionalProperties: false
+  required: [region]
+  properties: { region: { $ref: "telo://Visualization/Channel" } }
+base:
+  coordinates: { kind: Visualization.GeographicCoordinates }
+  marks: [{ kind: Visualization.ShapeMark, shapes: !ref regions, key: !cel "self.region" }]
+---
+kind: Telo.Definition
+metadata: { name: UpToScale, description: From zero up to a goal. }
+extends: Visualization.LinearScale
+schema:
+  type: object
+  additionalProperties: false
+  required: [goal]
+  properties: { goal: { type: number } }
+base: { domain: { min: 0, max: !cel "self.goal" } }

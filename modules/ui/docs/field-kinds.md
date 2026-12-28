@@ -181,20 +181,32 @@ are drawn as their labels, linked where the source gives a `to`.
 | --- | --- | --- |
 | `presets` | none | a [`Ui.DateRangePresets`](date-range-presets.md), `!ref` or inline: the named periods offered, pinned and defaulted; omitted, only dates are entered |
 | `default` | none | the name of the preset the field starts at; a field writing one offers no "Make default" |
-| `maximumLength` | none | `{ unit, count }`, `unit` one of `day`, `week`, `month`, `quarter`, `year`: the longest range that can be chosen |
+| `maximumLength` | none | `{ unit, count }`, `unit` one of `day`, `week`, `month`, `quarter`, `year`: the longest range that can be chosen; a field of a form [writing to the address](form.md#values-in-the-pages-address) refuses a longer one entered as dates too |
 | `warnLongerThan` | none | `{ unit, count }`: a longer range is shown a warning, without blocking |
+| `timeZone` | the page's zone | the zone a day begins and ends in: a name of the tz database |
 | `weekNumbers` | `false` | whether the calendar draws week numbers, each picking its week, and a range of one whole week is labelled `· W49` |
 | `surface` | a popover below the field, a drawer from the bottom on a narrow viewport | a `Ui.Overlay` the presets and the calendar open in |
 
-The property is one object of exactly `from` and `to`, each `type: string,
-format: date`. The field is a trigger showing the range, with arrows
+The property is one object of exactly `from` and `to`, both `type: string` with
+`format: date`, or both with `format: date-time`. Two dates are the first and the
+last day. Two instants are the start of the first day and the start of the day
+after the last, in the field's zone, so a query compares `>= from` and `< to`. A
+range holding an instant that is no day's edge — one brushed on a chart, or stepped
+to from a [preset of minutes or hours](date-range-presets.md#minutes-and-hours) — is
+shown with its times, and its arrows step it by its own length. Such presets are for
+two instants only.
+
+The field is a trigger showing the range, with arrows
 [stepping](date-range-presets.md#stepping) it, that opens the pinned presets,
 "All presets" with a search and a pin per entry, the two dates typed, and a
-calendar. Presets resolve against the page's server clock in the delivered
-time zone, when the form starts and when one is chosen — so midnight never moves
-what is shown or triggers an autosave. A preset is active exactly when it is
+calendar. A preset resolves against the page's server clock in the delivered time
+zone, again each time the form is submitted or saved and each time a query or a
+listing [following the form](form.md#a-query-that-follows-a-form) reads: "Last 60
+minutes" is the last hour then, "Today" the day it is. The field goes on holding
+the name, so time passing is no edit: it triggers no autosave and no question about
+unsaved input. A preset is active exactly when it is
 held, and one longer than `maximumLength`, open where the property requires
-both dates, or holding no day is
+both dates, or holding no time is
 [unavailable](date-range-presets.md#when-a-preset-cannot-be-chosen). A start
 after the end blocks the submission.
 
@@ -202,11 +214,13 @@ The field starts from the record it edits, then the address and the store, then
 the model's `default` or the field's `default`, then the viewer's own default,
 then the presets' `default`; an unknown or unavailable preset is skipped. A
 legacy field writing an inline `presets` list, `initialPreset` or `weekStart` is
-refused at its line.
+refused at its line. A field whose form writes it to the
+[page's address](form.md#values-in-the-pages-address) can be cleared, and offers no
+"Make default", since a link must show everyone the same.
 
 A filter bar narrows a list by a period with the
 [`Ui.DateRangeFilter`](filter-kinds.md#uidaterangefilter), which takes the same
-six keys; a range field is never placed in a bar.
+keys but `timeZone`; a range field is never placed in a bar.
 
 ## `Ui.ParsedTextField`
 
@@ -559,15 +573,50 @@ A form field over a property with a relation needs no option source of its
 own: the [source's relation](collection-source.md#relations) is
 one, and a picker over it is derived ([`Ui.Form`](form.md#related-records)).
 
+### Options from a route
+
+`Ui.EndpointOptions` reads them from a route of your own, for values no
+collection holds: the distinct values of a column, a search service's matches.
+
+| Key | | |
+| --- | --- | --- |
+| `url` | required | a [request target](nodes.md#addresses), over the page's `params`, the form's `values` and the `query` declared here |
+| `query` | none | the [query parameters](conditions.md#query-parameters) of the page `url` reads, as `query` |
+| `pageSize` | `25` | options per request, 1 to 100, sent as `limit` |
+
+```yaml
+kind: Ui.PickerField
+property: region
+options:
+  kind: Ui.EndpointOptions
+  model: { kind: Telo.JsonSchema, schema: { type: object, required: [value], properties: { value: { type: string } } } }
+  value: !path "row.value"
+  label: !cel "row.value"
+  query: { from: { type: string }, to: { type: string } }
+  url: { path: /api/regions, queryParams: { from: !cel "query.from", to: !cel "query.to" } }
+```
+
+| Request | Answer |
+| --- | --- |
+| `GET <url>` with `search` — what the viewer typed, left out while nothing is —, `limit`, and `cursor` for a page after the first | `{ "choices": [<a record of model>], "next": <the next page's cursor, or null> }` |
+
+`search`, `limit` and `cursor` are the field's own, so a `url` writing one is
+`UI_OPTION_PARAMETER_RESERVED`. An answer may hold no choice and still name a
+`next`: it is read on, five times in a row at most, then when the viewer asks. No
+label is ever asked for: a chosen value no page held is labelled by `label` over a
+record holding only that value, and stays chosen.
+
+### How options are read
+
 - Options are read page by page by `next` as the list scrolls, at most one page
   per scroll.
 - A search is sent after the typing pause a filter bar's `apply: typing` uses,
   or at once on Enter; an answer to an older search is discarded.
-- A chosen value with no label in hand — an edit's record, a model default, a
+- A chosen value of a collection with no label in hand — an edit's record, a model default, a
   kept value — is labelled by one request filtering `value` with `in`, in
   batches of `pageSize`; a value the request does not return is dropped.
   Labels are never kept.
-- While a filter it reads holds nothing, the source reads nothing and offers
+- While a filter it reads holds nothing, a collection's source reads nothing and offers
   nothing. When one changes, it reads again from its first page, and the chosen
   values are held to it by the same `in` lookup: values still offered are kept,
   the rest dropped.
@@ -620,10 +669,11 @@ field's place in `fields`:
 | --- | --- | --- |
 | `UI_FIELD_CONTROL_UNSUPPORTED` | input, choice and key–value fields | the control does not fit the property, or the map's values |
 | `UI_FIELD_OPTION_VALUE_MISMATCH` | choice and picker fields | the source's `value` type is not the property's (or its items') |
-| `UI_DATE_RANGE_PROPERTY_INVALID` | date range | the property is not an object of exactly `from` / `to`, each `format: date` |
+| `UI_DATE_RANGE_PROPERTY_INVALID` | date range | the property is not an object of exactly `from` / `to`, both `format: date` or both `format: date-time` |
 | `UI_DATE_RANGE_DEFAULT_CONFLICT` | date range | the field's `default` beside a model `default` on the property |
 | `UI_DATE_RANGE_PRESET_UNKNOWN` | date range | `default` names no preset its `presets` hold, or it names no `presets` |
 | `UI_DATE_RANGE_DEFAULT_UNAVAILABLE` | date range | `default` names a preset with an open end beside `maximumLength` |
+| `UI_DATE_RANGE_PRESET_FINER_THAN_DAY` | date range | its `presets` hold one of minutes or hours, and the property holds dates |
 | `UI_FIELD_VALUE_MODEL_MISMATCH` | parsed text | the property is not a reference to the shape `valueModel` names |
 | `UI_KEY_VALUE_PROPERTY_INVALID` | key–value field | the property is not a map: an object with no `properties` and an `additionalProperties` schema |
 | `UI_FIELD_MODEL_MISMATCH` | object and repeater fields | the property is not an object, or `model` does not fit it — a repeater's, the records of the list or the map |
@@ -632,6 +682,7 @@ field's place in `fields`:
 | `UI_OPTION_SEARCH_NOT_ACCEPTED` | collection options | a written `search` is not a filter pair the endpoint's collection declares |
 | `UI_OPTION_VALUE_NOT_FILTERABLE` | collection options | `value` is not `row.<property>` for a property the collection declares with `in` |
 | `UI_SOURCE_FILTER_NOT_ACCEPTED` | collection options | a `filters` key names a property the collection does not accept with `eq` |
+| `UI_OPTION_PARAMETER_RESERVED` | endpoint options | `url` writes `search`, `limit` or `cursor`, which the field sends itself |
 
 The form and prompt rules are listed on [`Ui.Form`](form.md#refused); a prompt
 is judged by them as a form is, and an object field's nested fields by the same
@@ -653,7 +704,7 @@ enumeration):
 | `input` | `property`, `label`, `description`, `labels`, `control` |
 | `choice` | `property`, `label`, `description`, `labels`, `control`, `options` |
 | `picker` | `property`, `label`, `description`, `labels`, `options`, `surface` (an overlay spec) |
-| `dateRange` | `property`, `label`, `description`, `labels`, `presets`, `default`, `maximumLength?`, `warnLongerThan?`, `weekNumbers`, `surface` (an overlay spec) |
+| `dateRange` | `property`, `label`, `description`, `labels`, `presets`, `default`, `maximumLength?`, `warnLongerThan?`, `weekNumbers`, `timeZone?`, `surface` (an overlay spec) |
 | `parsedText` | `property`, `label`, `description`, `parse`, `format` (each an [address](nodes.md#addresses) with its parameters) — drawn with the text control |
 | `object` | `property`, `label`, `description`, `labels`, `model` (the closed schema), `fields`, `groups` — the nested fields, concrete, drawn as a fieldset |
 | `repeater` | `property`, `label`, `description`, `labels`, `keyed` (`true` for a map, derived from the model, never written), `model` (the closed schema of one row), `fields`, `groups`, `present` — the nested fields, concrete, drawn once per row |
@@ -669,3 +720,7 @@ An option source is `{ type: collection, schema, value, label, hint?, to?,
 basePath, filters, pageSize, search? }`, `value` a `{ root, path }` and the rest [delegated values](conditions.md#what-a-renderer-receives), `to` a [`Ui.DestinationSpec`](presses.md#what-a-renderer-receives) and `basePath` the endpoint's literal path or its [template](collection-endpoint.md#a-templated-base-path). `search` is absent when nothing is searched, `{ type: filter, property, operator }` for a written pair — sent as `<property>.<operator>=<text>` — and `{ type: text }` where the collection declares `query.search`, the text sent as `search=<text>`. The form node carries `groups` (empty when none) and `state` — `{ key?, address,
 store, fields }`, `store` `{ type: memory }` when none is named; a call's prompt
 spec carries `groups` alone.
+
+`options` is an option source's spec, tagged on `type`: `collection` with
+`schema`, `value`, `label`, `hint?`, `to?`, `basePath`, `filters`, `pageSize` and
+`search?`, or `endpoint` with the same first five, `query`, `url` and `pageSize`.

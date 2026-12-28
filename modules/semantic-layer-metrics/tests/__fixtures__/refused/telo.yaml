@@ -1,0 +1,280 @@
+kind: Telo.Application
+metadata: { name: Refused, version: 1.0.0 }
+imports:
+  Metrics: ../../../../metrics-sqlite
+  SQLite: ../../../../sqlite
+  SemanticLayer: ../../../../semantic-layer
+  SemanticLayerMetrics: ../../..
+targets: []
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: Metrics.SeriesTable
+metadata: { name: seriesTable }
+table: s
+---
+kind: Metrics.PointTable
+metadata: { name: pointTable }
+table: p
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref seriesTable, !ref pointTable]
+---
+kind: Metrics.Store
+metadata: { name: source }
+connection: !ref db
+schema: !ref migrate
+series: !ref seriesTable
+points: !ref pointTable
+retention: 30d
+---
+kind: Metrics.Gauge
+metadata: { name: depth }
+name: app.queue.depth
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [queue], properties: { queue: { type: string } } }
+---
+kind: Metrics.Counter
+metadata: { name: placed }
+name: app.orders.placed
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [queue], properties: { queue: { type: string } } }
+---
+kind: Metrics.Histogram
+metadata: { name: latency }
+name: app.latency
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [queue], properties: { queue: { type: string } } }
+---
+kind: Metrics.Counter
+metadata: { name: other }
+name: app.other
+attributes:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [region], properties: { region: { type: string } } }
+---
+kind: Metrics.Gauge
+metadata: { name: bare }
+name: app.bare
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: selector }
+source: !ref source
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { queue: { type: [string, "null"] }, m: { type: [number, "null"] } } }
+dimensions: { queue: {} }
+measures:
+  m:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { metric: !ref depth }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: grouped }
+source: !ref source
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { queue: { type: [string, "null"] }, m: { type: [number, "null"] } } }
+dimensions: { queue: {} }
+measures:
+  m:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, by: [queue], expr: { metric: !ref depth } }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: written }
+source: !ref source
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { queue: { type: [string, "null"] }, m: { type: [number, "null"] } } }
+dimensions: { queue: {} }
+measures:
+  m:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: increase, args: [{ range: 5m, selector: { metric: !ref placed } }] } }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: subqueryWindow }
+source: !ref source
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { queue: { type: [string, "null"] }, m: { type: [number, "null"] } } }
+dimensions: { queue: {} }
+measures:
+  m:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: max_over_time, args: [{ subquery: { call: rate, args: [{ range: window, selector: { metric: !ref placed } }] }, range: window, step: 1m }] } }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: typoShallow }
+source: !ref source
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { quue: { type: [string, "null"] }, m: { type: [number, "null"] } } }
+dimensions: { quue: {} }
+measures:
+  m:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { metric: !ref depth } }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: typoDeep }
+source: !ref source
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { quue: { type: [string, "null"] }, m: { type: [number, "null"] } } }
+dimensions: { quue: {} }
+measures:
+  m:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: rate, args: [{ range: window, selector: { metric: !ref placed } }] } }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: typoBinary }
+source: !ref source
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { quue: { type: [string, "null"] }, m: { type: [number, "null"] } } }
+dimensions: { quue: {} }
+measures:
+  m:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { binary: +, left: { aggregate: sum, expr: { call: increase, args: [{ range: window, selector: { metric: !ref placed } }] } }, right: { aggregate: sum, expr: { call: max_over_time, args: [{ subquery: { call: rate, args: [{ range: window, selector: { metric: !ref placed } }] }, range: window, step: 1m }] } } }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: ratioLacking }
+source: !ref source
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { queue: { type: [string, "null"] }, errors: { type: [number, "null"] }, others: { type: [number, "null"] }, ratio: { type: [number, "null"] } } }
+dimensions: { queue: {} }
+measures:
+  errors:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: increase, args: [{ range: window, selector: { metric: !ref placed } }] } }
+  others:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: increase, args: [{ range: window, selector: { metric: !ref other } }] } }
+  ratio: { kind: SemanticLayer.RatioMeasure, numerator: errors, denominator: others }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: noAttributes }
+source: !ref source
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { queue: { type: [string, "null"] }, m: { type: [number, "null"] } } }
+dimensions: { queue: {} }
+measures:
+  m:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { metric: !ref bare } }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: addedDepth }
+source: !ref source
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { queue: { type: [string, "null"] }, m: { type: [number, "null"] }, total: { type: [number, "null"] }, time: { type: string, format: date-time } } }
+timeDimension: time
+dimensions: { time: {}, queue: {} }
+measures:
+  m:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { metric: !ref depth } }
+  total: { kind: SemanticLayer.CumulativeMeasure, measure: m, over: time }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: addedRate }
+source: !ref source
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { queue: { type: [string, "null"] }, m: { type: [number, "null"] }, total: { type: [number, "null"] }, time: { type: string, format: date-time } } }
+timeDimension: time
+dimensions: { time: {}, queue: {} }
+measures:
+  m:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: rate, args: [{ range: window, selector: { metric: !ref placed } }] } }
+  total: { kind: SemanticLayer.CumulativeMeasure, measure: m, over: time }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: addedQuantile }
+source: !ref source
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { queue: { type: [string, "null"] }, m: { type: [number, "null"] }, total: { type: [number, "null"] }, time: { type: string, format: date-time } } }
+timeDimension: time
+dimensions: { time: {}, queue: {} }
+measures:
+  m:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { call: histogram_quantile, args: [0.9, { aggregate: sum, by: [le], expr: { call: increase, args: [{ range: window, selector: { metric: !ref latency, component: bucket } }] } }] }
+  total: { kind: SemanticLayer.CumulativeMeasure, measure: m, over: time }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: bucketOfNoDistribution }
+source: !ref source
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { queue: { type: [string, "null"] }, m: { type: [number, "null"] } } }
+dimensions: {}
+measures:
+  m:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { metric: !ref Metrics.sinkDropped, component: bucket } }
+---
+kind: Metrics.Query
+metadata: { name: windowed }
+source: !ref source
+expr: { aggregate: sum, expr: { call: increase, args: [{ range: window, selector: { metric: !ref placed } }] } }
+---
+kind: Metrics.Query
+metadata: { name: sinkBuckets }
+source: !ref source
+expr: { metric: !ref Metrics.sinkDropped, component: bucket }
+---
+kind: Metrics.Query
+metadata: { name: activeRate }
+source: !ref source
+expr: { call: rate, args: [{ range: 5m, selector: { metric: !ref Metrics.dispatchActive } }] }
+---
+kind: Metrics.RuntimeCounter
+metadata: { name: ownRuntime }
+name: shop.orders
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: sqlField }
+source: !ref source
+model: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, properties: { queue: { type: [string, "null"] } } } }
+dimensions: { queue: { field: !sql "queue" } }
+measures: {}
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: histogramWhole }
+source: !ref source
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { queue: { type: [string, "null"] }, m: { type: [number, "null"] } } }
+dimensions: { queue: {} }
+measures:
+  m:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { call: increase, args: [{ range: window, selector: { metric: !ref latency } }] } }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: histogramDeep }
+source: !ref source
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { queue: { type: [string, "null"] }, m: { type: [number, "null"] } } }
+dimensions: { queue: {} }
+measures:
+  m:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { aggregate: max, expr: { aggregate: min, expr: { aggregate: avg, expr: { call: increase, args: [{ range: window, selector: { metric: !ref latency } }] } } } } }

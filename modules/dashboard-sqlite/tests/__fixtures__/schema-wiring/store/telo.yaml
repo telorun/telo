@@ -1,0 +1,13 @@
+kind: Telo.Library
+metadata: { name: DashboardStore, version: 1.0.0, description: "A store over a connection, a schema and tables the importer supplies." }
+imports: { SQLite: ../../../../../sqlite, DashboardSqlite: ../../../.. }
+resources:
+  connection: { kind: SQLite.Connection, description: The store's connection. }
+  schema: { kind: SQLite.Schema, description: The schema of the two tables. }
+  dashboards: { kind: DashboardSqlite.DashboardTable, description: The table of the dashboards. }
+  versions: { kind: DashboardSqlite.VersionTable, description: The table of their versions. }
+exports: { resources: [catalog] }
+---
+kind: DashboardSqlite.Catalog
+metadata: { name: catalog }
+store: { kind: DashboardSqlite.Store, connection: !ref connection, schema: !ref schema, dashboards: !ref dashboards, versions: !ref versions }

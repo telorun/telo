@@ -1,0 +1,19 @@
+kind: Dashboards.Dashboard
+name: north
+title: North
+tags: [regional]
+cells:
+  - columns: 12
+    panel:
+      kind: Dashboards.ChartPanel
+      name: revenueToDate
+      title: Revenue to date
+      query:
+        dataset: sales
+        dimensions: [orderedAt]
+        grains: { orderedAt: week }
+        measures: [revenueToDate]
+        filters: [{ dimension: region, operator: eq, value: North }]
+      chart:
+        kind: Visualization.Plot
+        marks: [{ kind: Visualization.LineMark, x: !cel "row.orderedAt", y: !cel "row.revenueToDate" }]

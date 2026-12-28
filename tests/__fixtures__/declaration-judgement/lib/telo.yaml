@@ -6,7 +6,7 @@ metadata:
     Test fixture for declaration judgement: jobs calling handlers and posting
     on boards, a templated job kind, and a handler the library keeps to itself.
 lang: en
-exports: { kinds: [Handler, Board, Job], resources: [libraryJob] }
+exports: { kinds: [Handler, Board, Job, Notice], resources: [libraryJob] }
 ---
 kind: Telo.Definition
 metadata: { name: Handler }
@@ -30,7 +30,7 @@ schema:
     - referrer: Self.Job
       condition: !cel "referrer.name != 'closed'"
       code: BOARD_NAME_RESERVED
-      message: posts under the name 'closed', which a board reserves
+      message: A board reserves the name 'closed'.
 ---
 kind: Telo.Definition
 metadata: { name: Relay }
@@ -40,6 +40,16 @@ schema:
   type: object
   additionalProperties: false
   properties: { target: { x-telo-ref: { kind: Self.Handler, use: call } } }
+---
+kind: Telo.Definition
+metadata: { name: Notice }
+extends: Telo.Operation
+schema:
+  type: object
+  additionalProperties: false
+  properties: { title: { $ref: "telo://manifest#/$defs/Text" } }
+resources: [{ kind: Self.Relay, metadata: { name: relay } }]
+invoke: !ref relay
 ---
 # Calls a handler with its arguments when its condition holds, and posts on a board.
 kind: Telo.Definition
@@ -70,11 +80,11 @@ schema:
   x-telo-resource-rules:
     - condition: !cel "self.name.size() <= 12"
       code: JOB_NAME_TOO_LONG
-      message: has a name longer than twelve characters
+      message: The name is longer than twelve characters.
     - coReferrers: /board
       condition: !cel "!coReferrers.exists(o, o.name == self.name)"
       code: JOB_NAME_DUPLICATE
-      message: claims a name another job on this board claims
+      message: Another job on this board claims this name.
 resources:
   - kind: Self.Relay
     metadata: { name: relay }

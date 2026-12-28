@@ -1,0 +1,8 @@
+# The report's own words in Russian.
+kind: Self.Translations
+metadata: { name: russianTranslations }
+lang: ru
+messages:
+  notDrawn: "Эта часть отображается только на странице."
+  leftOut: "Показаны только первые {$count}."
+  rowsLeftOut: "Показаны только первые строки: {$count} из {$total}."

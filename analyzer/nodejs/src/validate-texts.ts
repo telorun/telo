@@ -124,7 +124,7 @@ import {
 import { textParametersOf, type LibraryTextParameter } from "./text-parameter.js";
 import { importTextParameters } from "./import-inputs.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
-import { printedKindOf } from "./kind-spelling.js";
+import { messageLead } from "./declaration-label.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -174,6 +174,19 @@ export interface TextPassOptions {
   /** True when a template body wrote the value at `path` of `manifest` whole: its
    *  judgement is the defining module's own, made at the definition. */
   readonly bodyWroteWhole?: (manifest: ResourceManifest, path: string) => boolean;
+  /** Set for a declaration judgement: the declarations judged, and the texts
+   *  the application shows, which a judged catalog is held to. */
+  readonly judgement?: {
+    readonly judged: (manifest: ResourceManifest) => boolean;
+    readonly application: () => ApplicationTexts;
+  };
+}
+
+/** The texts each module of a set shows, and the set whose imports tell which
+ *  modules' texts a catalog translates. */
+export interface ApplicationTexts {
+  readonly manifests: readonly ResourceManifest[];
+  readonly shown: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 const isExpression = (value: unknown): boolean => isTaggedSentinel(value);
@@ -268,7 +281,7 @@ function diagnostic(
     severity,
     code,
     source: SOURCE,
-    message: `${printedKindOf(manifest)}/${manifest.metadata?.name}: ${message}`,
+    message: `${messageLead(manifest, manifest.metadata?.name)}${message}`,
     data: {
       resource: { kind: manifest.kind, name: manifest.metadata?.name },
       filePath: (manifest.metadata as { source?: string } | undefined)?.source,
@@ -1021,16 +1034,74 @@ export function textCoverage(resolveDef: DefResolver, scope: TextLanguageScope) 
   return { layerOf, missingTranslationDiagnostics, heldCoverage };
 }
 
-export function validateTexts(options: TextPassOptions): AnalysisDiagnostic[] {
-  const { manifests, rootModules, resolveDef, moduleDocuments } = options;
-  const scope = new TextLanguageScope(listRequests(manifests), rootModules, moduleDocuments);
+/** The reader of `options`' declarations, one at a time. */
+function passReader(options: TextPassOptions, scope: TextLanguageScope) {
+  const { manifests, resolveDef, moduleDocuments } = options;
   const callees = new CalleeResolver(manifests, moduleDocuments, scope, resolveDef);
-  const read = textReader({
+  return textReader({
     ...options,
     scope,
     paramsOf: (qualified, module) => callees.paramsOf(qualified, module),
     importTextParameters: (importManifest) => importTextParameters(importManifest, moduleDocuments),
   });
+}
+
+/** Every declaration of the entry's own modules and the forward views (declared
+ *  in the consumer's module), judged and enumerated; a library's, enumerated
+ *  from its full documents where the analysis holds them, else from what the
+ *  flattened set forwards of it. */
+function readEach(options: TextPassOptions, scope: TextLanguageScope, take: (found: ManifestTexts) => void): void {
+  const { manifests, moduleDocuments } = options;
+  const read = passReader(options, scope);
+  const documented = new Set(moduleDocuments.map((doc) => doc.module));
+  for (const manifest of manifests) {
+    const owned = scope.isOwned(manifest);
+    const module = scope.moduleOf(manifest);
+    if (!owned && documented.has(module)) continue;
+    take(read(manifest, module, owned));
+  }
+  for (const library of moduleDocuments) {
+    for (const manifest of library.manifests) take(read(manifest, library.module, false));
+  }
+}
+
+/** The texts the declarations of `options` show. */
+export function applicationTexts(options: TextPassOptions): ApplicationTexts {
+  const scope = new TextLanguageScope(listRequests(options.manifests), options.rootModules, options.moduleDocuments);
+  const shown = new Map<string, Set<string>>();
+  readEach(options, scope, (found) => {
+    for (const text of [...found.shown, ...found.called]) addTo(shown, text.module, text.key);
+  });
+  return { manifests: options.manifests, shown };
+}
+
+/** MESSAGE_TEXT_UNUSED: a catalog key no module of its closure shows. */
+function unusedTextDiagnostics(catalogs: readonly CatalogRead[], closure: ClosureTexts): AnalysisDiagnostic[] {
+  return catalogs.flatMap((catalog) => {
+    const texts = closure.of(catalog.module);
+    return catalog.entries.flatMap((entry) => (texts.has(entry.key) ? [] : [unusedTextDiagnostic(catalog, entry.index)]));
+  });
+}
+
+/** What the text pass finds at the judged declarations. */
+function judgedTextFindings(options: TextPassOptions, judgement: NonNullable<TextPassOptions["judgement"]>): AnalysisDiagnostic[] {
+  const { manifests, rootModules, moduleDocuments } = options;
+  const scope = new TextLanguageScope(listRequests(manifests), rootModules, moduleDocuments);
+  const read = passReader(options, scope);
+  const found = manifests.filter(judgement.judged).map((m) => read(m, scope.moduleOf(m), scope.isOwned(m)));
+  const diagnostics = found.flatMap((each) => each.findings.map((f) => f.diagnostic));
+  const catalogs = found.flatMap((each) => each.catalogs);
+  if (catalogs.length === 0) return diagnostics;
+  const application = judgement.application();
+  const shown = new Map([...application.shown].map(([module, keys]) => [module, new Set(keys)]));
+  for (const text of found.flatMap((each) => [...each.shown, ...each.called])) addTo(shown, text.module, text.key);
+  return [...diagnostics, ...unusedTextDiagnostics(catalogs, new ClosureTexts(application.manifests, scope, shown))];
+}
+
+export function validateTexts(options: TextPassOptions): AnalysisDiagnostic[] {
+  if (options.judgement) return judgedTextFindings(options, options.judgement);
+  const { manifests, rootModules, resolveDef, moduleDocuments } = options;
+  const scope = new TextLanguageScope(listRequests(manifests), rootModules, moduleDocuments);
   const coverage = textCoverage(resolveDef, scope);
 
   // The texts each module shows, and the literal `Text` values each writes — a
@@ -1046,37 +1117,16 @@ export function validateTexts(options: TextPassOptions): AnalysisDiagnostic[] {
   const diagnostics: AnalysisDiagnostic[] = [];
   const catalogs: CatalogRead[] = [];
   const called: ShownText[] = [];
-  const take = (found: ManifestTexts) => {
+  readEach(options, scope, (found) => {
     diagnostics.push(...found.findings.map((f) => f.diagnostic));
     record(found.shown);
     catalogs.push(...found.catalogs);
     called.push(...found.called);
-  };
-
-  // The entry's own manifests and the forward views (declared in the consumer's
-  // module), judged and enumerated; a library's, enumerated from its full
-  // documents where the analysis holds them, else from what the flattened set
-  // forwards of it.
-  const documented = new Set(moduleDocuments.map((doc) => doc.module));
-  for (const manifest of manifests) {
-    const owned = scope.isOwned(manifest);
-    const module = scope.moduleOf(manifest);
-    if (!owned && documented.has(module)) continue;
-    take(read(manifest, module, owned));
-  }
-  for (const library of moduleDocuments) {
-    for (const manifest of library.manifests) take(read(manifest, library.module, false));
-  }
+  });
   record(called);
 
-  // MESSAGE_TEXT_UNUSED: a catalog key no module of its closure shows.
   const closure = new ClosureTexts(manifests, scope, shown);
-  for (const catalog of catalogs) {
-    const texts = closure.of(catalog.module);
-    for (const entry of catalog.entries) {
-      if (!texts.has(entry.key)) diagnostics.push(unusedTextDiagnostic(catalog, entry.index));
-    }
-  }
+  diagnostics.push(...unusedTextDiagnostics(catalogs, closure));
 
   const application = manifests.find((m) => m.kind === "Telo.Application" && scope.isOwned(m));
   if (application) {
@@ -1219,22 +1269,43 @@ function celSourcesOf(manifest: ResourceManifest): string[] {
   return sourcesOf(manifest, []);
 }
 
+const libraryNames = new WeakMap<ModuleDocuments, ReadonlyMap<string, ResourceManifest>>();
+
+/** A library's own documents by name, its imports aside, read once per library:
+ *  the last of one name. */
+function libraryDeclarationsByName(library: ModuleDocuments): ReadonlyMap<string, ResourceManifest> {
+  let known = libraryNames.get(library);
+  if (!known) {
+    known = new Map(
+      library.manifests.flatMap((m) => (typeof m.metadata?.name === "string" && m.kind !== "Telo.Import" ? [[m.metadata.name, m] as const] : [])),
+    );
+    libraryNames.set(library, known);
+  }
+  return known;
+}
+
 /** What a qualified call names, by the calling module's own names and imports —
  *  read for the parameters it declares, never judged. */
 export class CalleeResolver {
   private readonly imports = new Map<string, string>();
   private readonly declarations = new Map<string, ResourceManifest>();
+  private indexed = false;
 
   constructor(
-    manifests: readonly ResourceManifest[],
-    documents: readonly ModuleDocuments[],
+    private readonly manifests: readonly ResourceManifest[],
+    private readonly documents: readonly ModuleDocuments[],
     private readonly scope: TextLanguageScope,
     private readonly resolveDef: DefResolver,
-  ) {
-    for (const manifest of manifests) {
+  ) {}
+
+  /** The set by module and name, read when a call is first asked about. */
+  private index(): void {
+    if (this.indexed) return;
+    this.indexed = true;
+    for (const manifest of this.manifests) {
       const name = manifest.metadata?.name;
       if (typeof name !== "string") continue;
-      const module = scope.moduleOf(manifest);
+      const module = this.scope.moduleOf(manifest);
       if (manifest.kind === "Telo.Import") {
         const target = (manifest.metadata as { resolvedModule?: unknown }).resolvedModule;
         if (typeof target === "string") this.imports.set(`${module}\0${name}`, target);
@@ -1242,24 +1313,27 @@ export class CalleeResolver {
       }
       this.declarations.set(`${module}\0${name}`, manifest);
     }
-    for (const library of documents) {
-      for (const manifest of library.manifests) {
-        const name = manifest.metadata?.name;
-        if (typeof name === "string" && manifest.kind !== "Telo.Import") {
-          this.declarations.set(`${library.module}\0${name}`, manifest);
-        }
-      }
+  }
+
+  /** The declaration `name` of `module`: a library's own document first. */
+  private declaration(module: string, name: string): ResourceManifest | undefined {
+    for (const library of this.documents) {
+      if (library.module !== module) continue;
+      const found = libraryDeclarationsByName(library).get(name);
+      if (found) return found;
     }
+    return this.declarations.get(`${module}\0${name}`);
   }
 
   paramsOf(qualified: string, module: string): readonly { name?: unknown; schema?: unknown }[] {
+    this.index();
     const dot = qualified.indexOf(".");
     const receiver = qualified.slice(0, dot);
     const name = qualified.slice(dot + 1);
     const target =
       receiver === SELF_ALIAS || receiver === module ? module : this.imports.get(`${module}\0${receiver}`);
     if (!target) return [];
-    const declaration = this.declarations.get(`${target}\0${name}`);
+    const declaration = this.declaration(target, name);
     if (!declaration || typeof declaration.kind !== "string") return [];
     const definition = this.resolveDef.in(declaration.kind, target);
     return (

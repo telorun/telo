@@ -1,0 +1,87 @@
+kind: Telo.Library
+metadata:
+  name: OpenedDashboards
+  version: 1.0.0
+  description: Test fixture opening a dashboard as whatever draws or serves one does, and answering what it finds.
+imports: { Dashboards: ../../../, Auth: ../../../../auth }
+exports: { kinds: [Offer, Open, Read] }
+---
+kind: Telo.Definition
+metadata: { name: Open }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/opened-dashboards.mjs#Open]
+schema:
+  type: object
+  additionalProperties: false
+  required: [catalog]
+  properties: { catalog: { x-telo-ref: { kind: Dashboards.Catalog, use: dependency } } }
+inputType:
+  type: object
+  additionalProperties: false
+  required: [dashboard, principal]
+  properties:
+    dashboard: { type: string }
+    version: { type: integer }
+    principal: { anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
+    held: { description: Pointers of slots whose content is asked for., type: array, items: { type: string }, default: [] }
+outputType:
+  type: object
+  required: [version, declared, title, panels, failing, held]
+  properties:
+    version: { type: [integer, "null"] }
+    declared: { type: boolean }
+    title: { type: string }
+    panels: { type: array, items: { type: string } }
+    failing: { type: array, items: { type: string } }
+    held: { type: array, items: { type: string } }
+---
+kind: Telo.Definition
+metadata: { name: Read }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/opened-dashboards.mjs#Read]
+schema:
+  type: object
+  additionalProperties: false
+  required: [catalog]
+  properties: { catalog: { x-telo-ref: { kind: Dashboards.Catalog, use: dependency } } }
+inputType:
+  type: object
+  additionalProperties: false
+  required: [principal, reads]
+  properties:
+    dashboard: { type: string }
+    document: { description: A draft opened in place of a stored dashboard., type: string }
+    principal: { anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
+    parameters: { type: object }
+    timeZone: { type: string }
+    reads: { description: "What is read, each `{ read, … }` with what that read names.", type: array, items: { type: object, required: [read] } }
+outputType:
+  type: object
+  required: [answers]
+  properties: { answers: { description: "One for each read, a failed one as its `code` and `message`.", type: array } }
+---
+kind: Telo.Definition
+metadata: { name: Offer }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/opened-dashboards.mjs#Offer]
+schema:
+  type: object
+  additionalProperties: false
+  required: [catalog]
+  properties: { catalog: { x-telo-ref: { kind: Dashboards.Catalog, use: dependency } } }
+inputType:
+  type: object
+  additionalProperties: false
+  required: [principal, dashboards]
+  properties:
+    principal: { anyOf: [{ $ref: "telo://Auth/Principal" }, { type: "null" }] }
+    dashboards: { description: Those the caller would change., type: array, items: { type: string } }
+outputType:
+  type: object
+  additionalProperties: false
+  required: [kinds, datasets, marks, mayEdit]
+  properties:
+    kinds: { type: array, items: { type: string } }
+    datasets: { type: array }
+    marks: { type: array }
+    mayEdit: { type: object, additionalProperties: { type: boolean } }

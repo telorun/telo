@@ -1,0 +1,148 @@
+# What a dashboard is refused for before anything draws it, one mistake at a time: names no
+# dataset, query or parameter has, times and periods along what is no time, an overlay with
+# no axes to share or outlines over no map, a question past its dataset's limits, controls
+# writing another type, weeks starting on two days, defaults nothing can start with, and names
+# used twice.
+kind: Telo.Application
+metadata: { name: DashboardRefusals, version: 1.0.0 }
+imports: { Assert: ../../assert }
+targets: [!ref queries, !ref limits, !ref parameters, !ref names]
+---
+kind: Assert.Manifest
+metadata: { name: queries }
+source: ./__fixtures__/refused/queries.yaml
+expect:
+  errors:
+    - code: VALUE_UNKNOWN
+      message: 'Dashboards.ChartPanel/measure: "revenu" is not one of orders, revenue, averageOrder, revenueToDate.'
+    - code: CEL_UNKNOWN_FIELD
+      message: 'Dashboards.ChartPanel/member: !cel: ''row.revenu'' is not defined (available: region, revenue)'
+    - code: CEL_NULLABLE_ACCESS
+      message: 'Dashboards.ChartPanel/compared: !cel: ''previous'' may be null — guard it (e.g. ''previous != null && …'' or ''previous == null ? … : previous.revenue'') before accessing ''.revenue'''
+    - code: SCHEMA_VIOLATION
+      message: 'Dashboards.ChartPanel/calendar: /query must NOT have additional properties (''timeZone'' is not allowed)'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.ChartPanel/sorted at ''query'': The query names a dimension or measure its dataset does not declare, or sorts by one it does not ask for'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.ChartPanel/grainOfText at ''query'': The query gives a grain to a dimension it does not group by, or to one that is no date or time'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.ChartPanel/grainUnselected at ''query'': The query gives a grain to a dimension it does not group by, or to one that is no date or time'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.ChartPanel/comparedRegion at ''query'': The query compares along ''region'', which is no date or time, so no earlier period can be found.'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.ChartPanel/comparedInstants at ''query'': The query compares along ''orderedAt'', which it groups by as single instants'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.ChartPanel/comparedInstants at ''overlays[0].query'': The query compares along ''startsAt'', which it groups by as single instants'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.ChartPanel/overlaid at ''overlays[0]'': The overlay is drawn over a chart that has no axes to share'
+    - code: CEL_UNKNOWN_FIELD
+      message: 'Dashboards.ChartPanel/overlaid: !cel: ''row.orderedAt'' is not defined (available: name, startsAt)'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.ChartPanel/overlayNames at ''overlays[0].query'': The query names a dimension or measure its dataset does not declare, or sorts by one it does not ask for'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.ChartPanel/outlines at ''overlays[0].marks[0]'': The mark draws the outlines of a map over a plot that is none'
+    - code: MESSAGE_PLACEHOLDER_UNBOUND
+      message: 'Dashboards.ChartPanel/labels: the values for the text at ''label.text'' at ''label.values'' is refused: no value is given for nme, which the message reads.'
+    - code: CEL_UNKNOWN_FIELD
+      message: 'Dashboards.ChartPanel/labels: !cel: ''row.nme'' is not defined (available: name, startsAt)'
+    - code: CEL_UNKNOWN_IDENTIFIER
+      message: 'Dashboards.ChartPanel/labels: !cel: ''row'' is not available here: ''chart.marks[2].label'' is evaluated once, when the resource is created, and a root bound where it is placed has no value then'
+    - code: CEL_UNKNOWN_IDENTIFIER
+      message: 'Dashboards.ChartPanel/bareColumn: !cel: ''row'' is not available here: ''chart.columns[0]'' is evaluated once, when the resource is created, and a root bound where it is placed has no value then'
+    - code: CEL_UNKNOWN_FIELD
+      message: 'Dashboards.RepeatPanel/repeated: !cel: ''repeat.regoin'' is not defined (available: region)'
+---
+kind: Assert.Manifest
+metadata: { name: limits }
+source: ./__fixtures__/refused/limits.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.ChartPanel/nineDimensions at ''query'': The query asks for more dimensions or measures than its dataset''s `limits` allow in one question'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.ChartPanel/twoMeasures at ''query'': The query asks for more dimensions or measures than its dataset''s `limits` allow in one question'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.ChartPanel/overlayMeasures at ''overlays[0].query'': The query asks for more dimensions or measures than its dataset''s `limits` allow in one question'
+    - code: SCHEMA_VIOLATION
+      message: 'Dashboards.ChartPanel/elevenOverlays: /overlays must NOT have more than 10 items'
+---
+kind: Assert.Manifest
+metadata: { name: parameters }
+source: ./__fixtures__/refused/parameters.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/filterDimension at ''filters[0]'': The filter names ''regoin'', which is no dimension of its dataset'
+    - code: VALUE_UNKNOWN
+      message: 'Dashboards.Dashboard/filterParameter: "regoin" is not one of region.'
+    - code: VALUE_UNKNOWN
+      message: 'Dashboards.Dashboard/filterWithoutParameters: "region" is not a known value: the map it is checked against declares no names.'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/filterType at ''filters[0]'': The filter compares ''region'' with the parameter ''most'', which is of another type'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/unknown: This part names a parameter the dashboard does not declare'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/unknown: This part names a parameter the dashboard does not declare'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/unknown: This part names a parameter the dashboard does not declare'
+    - code: CEL_UNKNOWN_FIELD
+      message: 'Dashboards.Dashboard/read: !cel: ''parameters.regoin'' is not defined (available: region)'
+    - { code: SCHEMA_VIOLATION, message: "Dashboards.Dashboard/computedTitle" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "Dashboards.Dashboard/computedTitle" }
+    - { code: MESSAGE_PLACEHOLDER_UNBOUND, message: "Dashboards.Dashboard/openTitle: the text at 'title' is refused: no value is given for region" }
+    - code: REFERRER_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/controlTypes at ''controls[0]'': required by Dashboards.ChoiceControl — The control writes values of ''region'' to the parameter ''from'', which is of another type'
+    - code: REFERRER_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/controlTypes at ''controls[1]'': required by Dashboards.DateRangeControl — The control writes instants, and a parameter it names holds none'
+    - code: REFERRER_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/controlTypes at ''controls[2]'': required by Dashboards.TextControl — The control writes a text to the parameter ''most'', which is no `string`.'
+    - code: REFERRER_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/controlTypes at ''controls[3]'': required by Dashboards.NumberControl — The control writes a number to the parameter ''region'', which is neither `number` nor `integer`.'
+    - code: REFERRER_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/controlTypes at ''controls[4]'': required by Dashboards.ToggleControl — The control writes true or false to the parameter ''many'', which is no `boolean`.'
+    - code: REFERRER_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/weeks at ''controls[0]'': required by Dashboards.DateRangeControl — The control offers periods whose weeks start on monday, and the dashboard''s start on sunday'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/periods: The control starts at the period ''thisYaer'', which it does not offer. It offers last60Minutes, last4Hours, last24Hours, today,'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/periods: The control starts at the period ''lastMonth'', which it does not offer. It offers thisYear. Name one of these, or remove `default`.'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/shared at ''controls[0]'': The control writes a parameter another control writes too'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/shared at ''controls[2]'': The control writes a parameter another control writes too'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/defaults at ''parameters.from'': The parameter ''from'' has a default that does not fit it.'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/defaults at ''parameters.many'': The parameter ''many'' has a default that does not fit it.'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/defaults at ''parameters.one'': The parameter ''one'' has a default that does not fit it.'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/defaults at ''parameters.most'': The parameter ''most'' has a default that does not fit it.'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/defaults at ''parameters.on'': The parameter ''on'' has a default that does not fit it.'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/defaults at ''parameters.day'': The parameter ''day'' has a default that does not fit it.'
+---
+kind: Assert.Manifest
+metadata: { name: names }
+source: ./__fixtures__/refused/names.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/siblings at ''cells[0]'': The cell holds ''note'' beside another panel of that name'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/siblings at ''cells[1]'': The cell holds ''note'' beside another panel of that name'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/nested at ''cells[0].panel.cells[0].panel.tabs[0].cells[0].panel.panel.cells[0]'': The cell holds ''note'' beside another panel of that name'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/nested at ''cells[0].panel.cells[0].panel.tabs[0].cells[0].panel.panel.cells[1]'': The cell holds ''note'' beside another panel of that name'
+    - code: SCHEMA_VIOLATION
+      message: 'Dashboards.Dashboard/untitled: /cells/0/panel is missing required property ''title'''
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/tabs at ''cells[0].panel.tabs[0].cells[0]'': The cell holds ''note'' beside another panel of that name'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Dashboard/tabs at ''cells[0].panel.tabs[1].cells[0]'': The cell holds ''note'' beside another panel of that name'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Catalog/catalog at ''dashboards[0]'': is named ''tabs'' like another dashboard of the catalog'
+    - code: RESOURCE_RULE_VIOLATED
+      message: 'Dashboards.Catalog/catalog at ''dashboards[1]'': is named ''tabs'' like another dashboard of the catalog'

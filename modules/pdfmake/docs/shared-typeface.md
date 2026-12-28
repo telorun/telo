@@ -18,6 +18,7 @@ metadata:
   version: 1.0.0
 imports:
   SvgChart: oci://ghcr.io/telorun/svg-chart@<version>
+  Visualization: oci://ghcr.io/telorun/visualization@<version>
   Font: oci://ghcr.io/telorun/font@<version>
   PdfMake: oci://ghcr.io/telorun/pdfmake@<version>
   Fs: oci://ghcr.io/telorun/fs@<version>
@@ -39,17 +40,29 @@ metadata: { name: buildReport }
 steps:
   - name: chart
     invoke:
-      kind: SvgChart.Donut
-      rows: !cel "inputs.rows"
-      category: !cel "row.region"
-      value: !cel "row.revenue"
+      kind: SvgChart.Render
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          required: [rows]
+          additionalProperties: false
+          properties:
+            rows:
+              type: array
+              items:
+                type: object
+                required: [region, revenue]
+                properties: { region: { type: string, title: Region }, revenue: { type: number } }
+      rows: !path "inputs.rows"
+      chart:
+        kind: Visualization.Plot
+        coordinates: { kind: Visualization.PolarCoordinates, innerRadius: 0.62 }
+        marks: [{ kind: Visualization.SectorMark, angle: !cel "row.revenue", color: !cel "row.region" }]
       title: Revenue by region
       description: Share of quarterly revenue contributed by each region.
-      innerRadius: 0.62
       width: 480
       height: 260
-      legend: { placement: right, title: Region }
-      labels: { format: "{percent}" }
       font:
         size: 11
         metrics: { kind: Font.Measure, family: !ref brand }

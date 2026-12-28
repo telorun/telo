@@ -1,0 +1,553 @@
+# dashboard-ui's texts in Hindi.
+kind: Telo.TextTranslations
+metadata: { name: hindiTranslations }
+lang: hi
+texts:
+  - { text: "Dashboards", translation: "डैशबोर्ड" }
+  - { text: "Dashboard", translation: "डैशबोर्ड" }
+  - { text: "Title", translation: "शीर्षक" }
+  - { text: "Tags", translation: "टैग" }
+  - { text: "There are no dashboards you can open.", translation: "ऐसा कोई डैशबोर्ड नहीं है जिसे आप खोल सकें।" }
+  - { text: "More dashboards", translation: "और डैशबोर्ड" }
+  - { text: "All dashboards", translation: "सभी डैशबोर्ड" }
+  - { text: "Only the first {$count} are shown.", translation: "केवल पहले {$count} दिखाए गए हैं।" }
+  - { text: "Dashboards cannot be reached right now. Try again later.", translation: "डैशबोर्ड अभी उपलब्ध नहीं हैं। बाद में फिर कोशिश करें।" }
+  - { text: "Whether you may do this could not be checked. Try again later.", translation: "यह जाँचा नहीं जा सका कि आपको इसकी अनुमति है या नहीं। बाद में फिर कोशिश करें।" }
+  - { text: "Undo", translation: "पूर्ववत करें" }
+  - { text: "Redo", translation: "फिर से करें" }
+  - { text: "Undone.", translation: "पूर्ववत किया गया।" }
+  - { text: "Redone.", translation: "फिर से किया गया।" }
+  - { text: "Preview", translation: "पूर्वावलोकन" }
+  - { text: "Text", translation: "पाठ" }
+  - { text: "History", translation: "इतिहास" }
+  - { text: "Save", translation: "सहेजें" }
+  - { text: "Remove", translation: "हटाएँ" }
+  - { text: "Close", translation: "बंद करें" }
+  - { text: "Cancel", translation: "रद्द करें" }
+  - { text: "Done", translation: "हो गया" }
+  - { text: "More", translation: "और" }
+  - { text: "Name", translation: "नाम" }
+  - { text: "Time zone", translation: "समय क्षेत्र" }
+  - { text: "First day of the week", translation: "सप्ताह का पहला दिन" }
+  - { text: "Read again every", translation: "फिर से पढ़ने का अंतराल" }
+  - { text: "Add", translation: "जोड़ें" }
+  - { text: "The dashboard", translation: "डैशबोर्ड" }
+  - { text: "Settings", translation: "सेटिंग" }
+  - { text: "Dataset", translation: "डेटासेट" }
+  - { text: "Charts", translation: "चार्ट" }
+  - { text: "Panels", translation: "पैनल" }
+  - { text: "Parameters", translation: "पैरामीटर" }
+  - { text: "Controls", translation: "नियंत्रण" }
+  - { text: "Filters", translation: "फ़िल्टर" }
+  - { text: "Columns", translation: "कॉलम" }
+  - { text: "Columns on a narrow page", translation: "संकरे पृष्ठ पर कॉलम" }
+  - { text: "Stands in", translation: "इसमें स्थित है" }
+  - { text: "The dashboard itself", translation: "स्वयं डैशबोर्ड" }
+  - { text: "Move earlier", translation: "पहले ले जाएँ" }
+  - { text: "Move later", translation: "बाद में ले जाएँ" }
+  - { text: "Narrower", translation: "संकरा करें" }
+  - { text: "Wider", translation: "चौड़ा करें" }
+  - { text: "Duplicate", translation: "प्रतिलिपि बनाएँ" }
+  - { text: "Move up", translation: "ऊपर ले जाएँ" }
+  - { text: "Add: {$list}", translation: "जोड़ें: {$list}" }
+  - { text: "Remove {$item}", translation: "{$item} हटाएँ" }
+  - { text: "A name: {$list}", translation: "एक नाम: {$list}" }
+  - { text: "Nothing to choose from.", translation: "चुनने के लिए कुछ नहीं है।" }
+  - { text: "None", translation: "कोई नहीं" }
+  - { text: "As usual", translation: "हमेशा की तरह" }
+  - { text: "A fixed value", translation: "एक स्थिर मान" }
+  - { text: "An expression", translation: "एक व्यंजक" }
+  - { text: "Starts as", translation: "आरंभिक मान" }
+  - { text: "Let viewers filter by…", translation: "दर्शकों को इससे फ़िल्टर करने दें…" }
+  - { text: "Viewers can now filter by {$name}.", translation: "दर्शक अब {$name} से फ़िल्टर कर सकते हैं।" }
+  - { text: "Dataset filtered", translation: "फ़िल्टर किया गया डेटासेट" }
+  - { text: "Dimension filtered", translation: "फ़िल्टर किया गया आयाम" }
+  - { text: "Comparison", translation: "तुलना" }
+  - { text: "Parameter", translation: "पैरामीटर" }
+  - { text: "Number", translation: "संख्या" }
+  - { text: "Whole number", translation: "पूर्ण संख्या" }
+  - { text: "Yes or no", translation: "हाँ या नहीं" }
+  - { text: "Date and time", translation: "तिथि और समय" }
+  - { text: "Date", translation: "तिथि" }
+  - { text: "Drop a panel here.", translation: "यहाँ एक पैनल छोड़ें।" }
+  - { text: "{$title}, {$kind}, {$columns} of 12 columns", translation: "{$title}, {$kind}, 12 में से {$columns} कॉलम" }
+  - { text: "{$title}, {$kind}, repeated", translation: "{$title}, {$kind}, दोहराया गया" }
+  - { text: "{$title} was added.", translation: "{$title} जोड़ा गया।" }
+  - { text: "{$title} was moved.", translation: "{$title} ले जाया गया।" }
+  - { text: "{$title} was removed.", translation: "{$title} हटाया गया।" }
+  - { text: "{$title} now takes {$columns} of 12 columns.", translation: "{$title} अब 12 में से {$columns} कॉलम लेता है।" }
+  - { text: "It cannot move further.", translation: "इसे और आगे नहीं ले जाया जा सकता।" }
+  - { text: "Opening…", translation: "खुल रहा है…" }
+  - { text: "The server did not answer. Your changes are kept.", translation: "सर्वर ने उत्तर नहीं दिया। आपके बदलाव सुरक्षित रखे गए हैं।" }
+  - { text: "You may not change this dashboard.", translation: "आप यह डैशबोर्ड नहीं बदल सकते।" }
+  - { text: "You may not create dashboards here.", translation: "आप यहाँ डैशबोर्ड नहीं बना सकते।" }
+  - { text: "The application declares this dashboard. Copy it to change it.", translation: "यह डैशबोर्ड एप्लिकेशन घोषित करता है। बदलने के लिए इसकी प्रति बनाएँ।" }
+  - { text: "Dashboards cannot be edited here yet: the application needs ui-react 0.28.0 or later.", translation: "यहाँ अभी डैशबोर्ड संपादित नहीं किए जा सकते: एप्लिकेशन को ui-react 0.28.0 या बाद का संस्करण चाहिए।" }
+  - { text: "Not saved yet", translation: "अभी तक सहेजा नहीं गया" }
+  - { text: "Unsaved changes", translation: "बिना सहेजे बदलाव" }
+  - { text: "Saved as version {$version}.", translation: "संस्करण {$version} के रूप में सहेजा गया।" }
+  - { text: "Nothing had changed.", translation: "कुछ नहीं बदला था।" }
+  - { text: "Not saved. What is wrong is marked where it stands.", translation: "सहेजा नहीं गया। जो गलत है वह अपनी जगह पर चिह्नित है।" }
+  - { text: "Somebody saved this dashboard after you opened it. Your changes are kept here and are not saved.", translation: "आपके खोलने के बाद किसी ने यह डैशबोर्ड सहेजा। आपके बदलाव यहाँ रखे गए हैं और सहेजे नहीं गए हैं।" }
+  - { text: "Save over version {$version}", translation: "संस्करण {$version} के ऊपर सहेजें" }
+  - { text: "Open the saved one", translation: "सहेजा हुआ खोलें" }
+  - { text: "Version {$version}", translation: "संस्करण {$version}" }
+  - { text: "The current one", translation: "वर्तमान" }
+  - { text: "Take version {$version} back", translation: "संस्करण {$version} वापस लाएँ" }
+  - { text: "Version {$version} is current again.", translation: "संस्करण {$version} फिर से वर्तमान है।" }
+  - { text: "The dashboard as YAML. Take it away, or paste another one in its place.", translation: "YAML के रूप में डैशबोर्ड। इसे साथ ले जाएँ, या इसकी जगह कोई दूसरा चिपकाएँ।" }
+  - { text: "Copy the text", translation: "पाठ कॉपी करें" }
+  - { text: "Copied.", translation: "कॉपी किया गया।" }
+  - { text: "Download", translation: "डाउनलोड करें" }
+  - { text: "Use this text", translation: "यह पाठ उपयोग करें" }
+  - { text: "This cannot be read: {$reason}", translation: "इसे पढ़ा नहीं जा सकता: {$reason}" }
+  - { text: "Remove {$name}?", translation: "{$name} हटाएँ?" }
+  - { text: "Every version of it is removed with it.", translation: "इसके साथ इसका हर संस्करण हट जाएगा।" }
+  - { text: "{$name} was removed.", translation: "{$name} हटाया गया।" }
+  - { text: "Figure", translation: "आँकड़ा" }
+  - { text: "Figure beside last year's", translation: "पिछले वर्ष के साथ आँकड़ा" }
+  - { text: "Gauge", translation: "गेज" }
+  - { text: "Bars", translation: "बार" }
+  - { text: "Stacked bars over time", translation: "समय के साथ स्टैक किए बार" }
+  - { text: "Bars with a target", translation: "लक्ष्य वाले बार" }
+  - { text: "Line over time", translation: "समय के साथ रेखा" }
+  - { text: "Line per group", translation: "हर समूह की रेखा" }
+  - { text: "Area over time", translation: "समय के साथ क्षेत्र" }
+  - { text: "Small charts side by side", translation: "साथ-साथ छोटे चार्ट" }
+  - { text: "Points", translation: "बिंदु" }
+  - { text: "Heat map", translation: "हीट मैप" }
+  - { text: "Numbers in a grid", translation: "ग्रिड में संख्याएँ" }
+  - { text: "Box plot", translation: "बॉक्स प्लॉट" }
+  - { text: "Candlesticks", translation: "कैंडलस्टिक" }
+  - { text: "Ring", translation: "वलय" }
+  - { text: "Treemap", translation: "ट्रीमैप" }
+  - { text: "Sunburst", translation: "सनबर्स्ट" }
+  - { text: "Funnel", translation: "फ़नल" }
+  - { text: "Flows", translation: "प्रवाह" }
+  - { text: "Network", translation: "नेटवर्क" }
+  - { text: "Table", translation: "तालिका" }
+  - { text: "Pivot table", translation: "पिवट तालिका" }
+  - { text: "Map:", translation: "नक्शा:" }
+  - { text: "Marks:", translation: "चिह्न:" }
+  - { text: "Chart:", translation: "चार्ट:" }
+  - { text: "Note", translation: "टिप्पणी" }
+  - { text: "Section", translation: "अनुभाग" }
+  - { text: "Tabs", translation: "टैब" }
+  - { text: "One chart per group", translation: "हर समूह के लिए एक चार्ट" }
+  - { text: "New dashboard", translation: "नया डैशबोर्ड" }
+  - { text: "Change", translation: "बदलें" }
+  - { text: "Copy", translation: "प्रति बनाएँ" }
+  - { text: "This part is drawn when the dashboard is opened.", translation: "यह भाग डैशबोर्ड खुलने पर बनाया जाता है।" }
+  - { text: "Edit a dashboard", translation: "डैशबोर्ड संपादित करें" }
+  - { text: "Copy a dashboard", translation: "डैशबोर्ड कॉपी करें" }
+  - { text: "Discard unsaved changes?", translation: "बिना सहेजे बदलाव छोड़ दें?" }
+  - { text: "What you entered has not been saved.", translation: "आपने जो दर्ज किया, वह सहेजा नहीं गया है।" }
+  - { text: "Discard", translation: "छोड़ें" }
+  - { text: "Keep editing", translation: "संपादन जारी रखें" }
+  - { text: "Drop the comments in the text?", translation: "टेक्स्ट की टिप्पणियाँ हटा दें?" }
+  - { text: "This change cannot be made in the text as it stands, which is written anew without its comments.", translation: "यह बदलाव मौजूदा टेक्स्ट में नहीं किया जा सकता, इसलिए उसे टिप्पणियों के बिना फिर से लिखा जाएगा।" }
+  - { text: "Change it anyway", translation: "फिर भी बदलें" }
+  - { text: "Not saved. What is written in these fields cannot be read yet.", translation: "सहेजा नहीं गया। इन फ़ील्ड में लिखा हुआ अभी पढ़ा नहीं जा सकता।" }
+  - { text: "Discard what is written in {$item}", translation: "{$item} में लिखा हुआ छोड़ें" }
+  - { text: "This is more than a dashboard may hold.", translation: "यह उससे ज़्यादा है जितना एक डैशबोर्ड में हो सकता है।" }
+  - { text: "This dashboard can only be shown as its text. Change it here until it can be read.", translation: "यह डैशबोर्ड केवल टेक्स्ट के रूप में दिखाया जा सकता है। इसे यहाँ तब तक बदलें जब तक यह पढ़ा जा सके।" }
+  - { text: "Somebody removed this dashboard after you opened it. Your changes are kept here and are not saved.", translation: "आपके खोलने के बाद किसी ने यह डैशबोर्ड हटा दिया। आपके बदलाव यहाँ रखे गए हैं और सहेजे नहीं गए हैं।" }
+  - { text: "Save as a new dashboard", translation: "नए डैशबोर्ड के रूप में सहेजें" }
+  - { text: "Yes", translation: "हाँ" }
+  - { text: "No", translation: "नहीं" }
+  - { text: "Period", translation: "अवधि" }
+  - { text: "Last 60 minutes", translation: "पिछले 60 मिनट" }
+  - { text: "Last 4 hours", translation: "पिछले 4 घंटे" }
+  - { text: "Last 24 hours", translation: "पिछले 24 घंटे" }
+  - { text: "Today", translation: "आज" }
+  - { text: "Yesterday", translation: "कल (बीता)" }
+  - { text: "Last 7 days", translation: "पिछले 7 दिन" }
+  - { text: "Last 30 days", translation: "पिछले 30 दिन" }
+  - { text: "This week", translation: "इस सप्ताह" }
+  - { text: "Last week", translation: "पिछला सप्ताह" }
+  - { text: "This month", translation: "इस महीने" }
+  - { text: "Last month", translation: "पिछला महीना" }
+  - { text: "This quarter", translation: "इस तिमाही" }
+  - { text: "This year", translation: "इस वर्ष" }
+  - { text: "Last year", translation: "पिछला वर्ष" }
+  - { text: "Chart panel", translation: "चार्ट पैनल" }
+  - { text: "A chart over the answer of one question to a dataset, with others drawn over it on the same axes. Follows every filter of the dashboard on its datasets but those it leaves out.", translation: "किसी डेटासेट से पूछे गए एक प्रश्न के उत्तर का चार्ट, जिस पर उन्हीं अक्षों पर अन्य उत्तर भी बनाए जा सकते हैं। छोड़े गए को छोड़कर अपने डेटासेट पर डैशबोर्ड के हर फ़िल्टर का पालन करता है।" }
+  - { text: "What the panel is addressed by, unique among the panels beside it.", translation: "पैनल का नाम, जो पास के पैनलों में अनोखा है।" }
+  - { text: "What the panel is headed by, over the dashboard's `parameters`.", translation: "पैनल का शीर्षक, जो डैशबोर्ड के `parameters` का उपयोग कर सकता है।" }
+  - { text: "Description", translation: "विवरण" }
+  - { text: "What the panel shows, for a viewer who asks.", translation: "पैनल क्या दिखाता है, पूछने वाले दर्शक के लिए।" }
+  - { text: "Chart", translation: "चार्ट" }
+  - { text: "How the rows are drawn, over `row`, one of them, and `previous`, the same row in the compared period or null.", translation: "पंक्तियाँ कैसे बनती हैं: उनमें से एक `row`, और तुलना की अवधि की वही पंक्ति `previous` या null।" }
+  - { text: "Overlays", translation: "ऊपरी परतें" }
+  - { text: "Answers of other questions drawn over the chart on its axes. What falls outside them is not drawn.", translation: "अन्य प्रश्नों के उत्तर, जो चार्ट के अक्षों पर ऊपर बनते हैं। बाहर पड़ने वाला भाग नहीं बनता।" }
+  - { text: "Marks", translation: "चिह्न" }
+  - { text: "The layers drawn, over `row` and `previous` of this overlay's own answer.", translation: "बनाई जाने वाली परतें, जो इस ऊपरी परत के अपने उत्तर के `row` और `previous` का उपयोग करती हैं।" }
+  - { text: "Unfiltered by", translation: "इनसे फ़िल्टर नहीं" }
+  - { text: "Parameters whose filters the panel and its overlays ignore.", translation: "वे पैरामीटर जिनके फ़िल्टर पैनल और उसकी ऊपरी परतें अनदेखा करती हैं।" }
+  - { text: "To", translation: "गंतव्य" }
+  - { text: "Where pressing a datum leads, over its `row`.", translation: "किसी डेटा को दबाने पर कहाँ जाना है, उसकी `row` के आधार पर।" }
+  - { text: "Query", translation: "क्वेरी" }
+  - { text: "Measures of a dataset grouped by dimensions. A row holds one property for each name asked for.", translation: "आयामों के अनुसार समूहित डेटासेट के माप। हर माँगे गए नाम के लिए पंक्ति में एक गुण होता है।" }
+  - { text: "The dataset asked.", translation: "जिस डेटासेट से पूछा जाता है।" }
+  - { text: "Dimensions", translation: "आयाम सूची" }
+  - { text: "What the measures are grouped by, each a dimension of the dataset. Omitted, one row over everything.", translation: "माप किसके अनुसार समूहित हैं, हर एक डेटासेट का आयाम। न देने पर सब पर एक पंक्ति।" }
+  - { text: "Measures", translation: "माप" }
+  - { text: "The figures asked for, each a measure of the dataset. Omitted, the distinct dimension values.", translation: "माँगे गए आँकड़े, हर एक डेटासेट का माप। न देने पर आयामों के अलग-अलग मान।" }
+  - { text: "Grains", translation: "समय के अंतराल" }
+  - { text: "How wide the buckets of a time dimension are, by its name. `auto` picks the finest giving at most 300 buckets, or the dataset's own limit where that is lower.", translation: "समय आयाम के अंतराल कितने चौड़े हैं, उसके नाम से। `auto` अधिकतम 300 अंतराल देने वाला सबसे बारीक चुनता है, या डेटासेट की अपनी सीमा यदि वह कम हो।" }
+  - { text: "Which records count. All must hold.", translation: "कौन से रिकॉर्ड गिने जाते हैं। सभी शर्तें पूरी होनी चाहिए।" }
+  - { text: "Sort", translation: "क्रम" }
+  - { text: "The order of the rows, by names the query asks for, the first deciding.", translation: "पंक्तियों का क्रम, क्वेरी में माँगे गए नामों से; पहला निर्णायक है।" }
+  - { text: "Property", translation: "गुण" }
+  - { text: "A dimension or measure the query asks for.", translation: "क्वेरी में माँगा गया आयाम या माप।" }
+  - { text: "Direction", translation: "दिशा" }
+  - { text: "Which end comes first.", translation: "कौन सा सिरा पहले आता है।" }
+  - { text: "Limit", translation: "सीमा" }
+  - { text: "The most rows answered. Omitted, as many as the dataset allows.", translation: "उत्तर की अधिकतम पंक्तियाँ। न देने पर जितनी डेटासेट अनुमति दे।" }
+  - { text: "An earlier period answered beside this one, the range filtered on a time dimension moved back.", translation: "इसके साथ दी गई पहले की अवधि: समय आयाम की फ़िल्टर की गई सीमा पीछे खिसकाई हुई।" }
+  - { text: "Dimension", translation: "आयाम" }
+  - { text: "The time dimension whose filtered range is moved.", translation: "वह समय आयाम जिसकी फ़िल्टर की गई सीमा खिसकाई जाती है।" }
+  - { text: "Offset", translation: "अंतर" }
+  - { text: "How far back the compared period lies.", translation: "तुलना की अवधि कितनी पहले है।" }
+  - { text: "Unit", translation: "इकाई" }
+  - { text: "The calendar unit counted.", translation: "गिनी जाने वाली कैलेंडर इकाई।" }
+  - { text: "Count", translation: "गिनती" }
+  - { text: "How many units.", translation: "कितनी इकाइयाँ।" }
+  - { text: "Filter", translation: "फ़िल्टर शर्त" }
+  - { text: "Keeps the records whose dimension compares with a value.", translation: "वे रिकॉर्ड रखता है जिनका आयाम किसी मान से तुलना पूरी करता है।" }
+  - { text: "The dimension compared.", translation: "तुलना किया जाने वाला आयाम।" }
+  - { text: "Operator", translation: "संकारक" }
+  - { text: "How it is compared. `contains` looks for a text in it, `in` takes a list, and `absent` keeps records holding none.", translation: "तुलना कैसे होती है। `contains` उसमें पाठ खोजता है, `in` एक सूची लेता है, और `absent` बिना मान वाले रिकॉर्ड रखता है।" }
+  - { text: "Value", translation: "मान" }
+  - { text: "What it is compared with, a list for `in`. Left out for `absent`.", translation: "जिससे तुलना होती है, `in` के लिए सूची। `absent` के लिए छोड़ दें।" }
+  - { text: "Choice control", translation: "चयन नियंत्रण" }
+  - { text: "Chooses one of the values a dimension has, narrowed by the filters on the other parameters.", translation: "किसी आयाम के मानों में से एक चुनता है, जो अन्य पैरामीटरों के फ़िल्टर से सीमित होते हैं।" }
+  - { text: "Label", translation: "लेबल" }
+  - { text: "What the control says. Omitted, the title of its parameter, or its name.", translation: "नियंत्रण क्या कहता है। न देने पर उसके पैरामीटर का शीर्षक या नाम।" }
+  - { text: "The parameter written.", translation: "लिखा जाने वाला पैरामीटर।" }
+  - { text: "The dataset whose values are offered.", translation: "जिस डेटासेट के मान दिए जाते हैं।" }
+  - { text: "The dimension whose values are offered.", translation: "जिस आयाम के मान दिए जाते हैं।" }
+  - { text: "Composite panel", translation: "संयुक्त पैनल" }
+  - { text: "Any part of a user interface placed on a dashboard, such as a list of records. The dashboard's filters do not reach it.", translation: "डैशबोर्ड पर रखा इंटरफ़ेस का कोई भी भाग, जैसे रिकॉर्ड की सूची। डैशबोर्ड के फ़िल्टर उस तक नहीं पहुँचते।" }
+  - { text: "Composite", translation: "इंटरफ़ेस का भाग" }
+  - { text: "What the panel shows.", translation: "पैनल क्या दिखाता है।" }
+  - { text: "Date range control", translation: "अवधि नियंत्रण" }
+  - { text: "Chooses a period, one of a list by name or two days, and writes its start and the instant after its end to two parameters.", translation: "सूची से नाम द्वारा या दो दिनों से अवधि चुनता है, और उसका आरंभ तथा अंत के बाद का क्षण दो पैरामीटरों में लिखता है।" }
+  - { text: "From", translation: "से" }
+  - { text: "The parameter written with the period's start.", translation: "वह पैरामीटर जिसमें अवधि का आरंभ लिखा जाता है।" }
+  - { text: "The parameter written with the instant after its end.", translation: "वह पैरामीटर जिसमें अंत के बाद का क्षण लिखा जाता है।" }
+  - { text: "Default", translation: "डिफ़ॉल्ट" }
+  - { text: "The name of the period shown at first. Omitted, the presets' own, or none.", translation: "पहले दिखाई गई अवधि का नाम। न देने पर अवधियों का अपना, या कोई नहीं।" }
+  - { text: "Presets", translation: "उपलब्ध अवधियाँ" }
+  - { text: "The periods offered by name. Omitted, a common list.", translation: "नाम से दी जाने वाली अवधियाँ। न देने पर एक सामान्य सूची।" }
+  - { text: "Number control", translation: "संख्या नियंत्रण" }
+  - { text: "Enters a number, such as a threshold.", translation: "कोई संख्या दर्ज करता है, जैसे सीमा मान।" }
+  - { text: "Repeat panel", translation: "दोहराया पैनल" }
+  - { text: "Draws one panel once for each value of a dimension, such as a chart per queue or per region, each filtered to its value.", translation: "आयाम के हर मान के लिए एक पैनल बनाता है, जैसे हर कतार या क्षेत्र का चार्ट, हर एक अपने मान से फ़िल्टर किया हुआ।" }
+  - { text: "The dataset whose values are taken.", translation: "जिस डेटासेट से मान लिए जाते हैं।" }
+  - { text: "The dimension whose values the panel is drawn for, in ascending order.", translation: "जिस आयाम के मानों के लिए पैनल बनता है, बढ़ते क्रम में।" }
+  - { text: "The most values drawn. Past it the panel says that only the first are shown.", translation: "बनाए जाने वाले अधिकतम मान। उससे आगे पैनल बताता है कि केवल पहले दिखाए गए हैं।" }
+  - { text: "Panel", translation: "पैनल" }
+  - { text: "What is drawn for each value, which it reads as `repeat.<dimension>`.", translation: "हर मान के लिए क्या बनता है, जिसे वह `repeat.<dimension>` के रूप में पढ़ता है।" }
+  - { text: "Cell", translation: "सेल" }
+  - { text: "One cell of a grid of 12 columns, with how many of them it takes on a wide and on a narrow page.", translation: "12 कॉलम के ग्रिड का एक सेल, और चौड़े तथा संकरे पृष्ठ पर वह कितने कॉलम लेता है।" }
+  - { text: "Content", translation: "सामग्री" }
+  - { text: "What the cell holds.", translation: "सेल में क्या है।" }
+  - { text: "How many of the 12 columns the cell takes.", translation: "सेल 12 में से कितने कॉलम लेता है।" }
+  - { text: "Compact columns", translation: "संकरे पृष्ठ के कॉलम" }
+  - { text: "How many of the 12 columns the cell takes on a narrow page, whatever `columns` says.", translation: "संकरे पृष्ठ पर सेल 12 में से कितने कॉलम लेता है, `columns` जो भी कहे।" }
+  - { text: "Section panel", translation: "अनुभाग पैनल" }
+  - { text: "Panels grouped under a title that folds them away. A folded section reads nothing until it is opened.", translation: "एक शीर्षक के नीचे समूहित पैनल, जिन्हें वह समेट देता है। समेटा हुआ अनुभाग खुलने तक कुछ नहीं पढ़ता।" }
+  - { text: "Open", translation: "खुला" }
+  - { text: "Whether it starts unfolded.", translation: "क्या वह शुरू में खुला है।" }
+  - { text: "Cells", translation: "सेल सूची" }
+  - { text: "The grid of the section.", translation: "अनुभाग का ग्रिड।" }
+  - { text: "One cell of the grid, the panel in it and how many of the 12 columns it takes.", translation: "ग्रिड का एक सेल, उसमें का पैनल और वह 12 में से कितने कॉलम लेता है।" }
+  - { text: "What the cell shows.", translation: "सेल क्या दिखाता है।" }
+  - { text: "Tabs panel", translation: "टैब पैनल" }
+  - { text: "Several grids of panels in one place, one chosen at a time by its tab. Only the chosen one is read.", translation: "एक ही जगह पैनलों के कई ग्रिड, जिनमें से टैब द्वारा एक बार में एक चुना जाता है। केवल चुना हुआ पढ़ा जाता है।" }
+  - { text: "The tabs, in order.", translation: "टैब, क्रम में।" }
+  - { text: "What the tab says, over the dashboard's `parameters`.", translation: "टैब क्या कहता है, डैशबोर्ड के `parameters` के आधार पर।" }
+  - { text: "The grid under the tab.", translation: "टैब के नीचे का ग्रिड।" }
+  - { text: "Text control", translation: "पाठ नियंत्रण" }
+  - { text: "Enters a text, such as part of a name to search for.", translation: "कोई पाठ दर्ज करता है, जैसे खोजे जाने वाले नाम का भाग।" }
+  - { text: "Text panel", translation: "पाठ पैनल" }
+  - { text: "A note on a dashboard, written in Markdown: an explanation, a contact, a link. Its text may read the dashboard's parameters.", translation: "डैशबोर्ड पर Markdown में लिखी टिप्पणी: व्याख्या, संपर्क, लिंक। उसका पाठ डैशबोर्ड के पैरामीटर पढ़ सकता है।" }
+  - { text: "The note as Markdown, over the dashboard's `parameters`.", translation: "Markdown में टिप्पणी, डैशबोर्ड के `parameters` के आधार पर।" }
+  - { text: "Toggle control", translation: "टॉगल नियंत्रण" }
+  - { text: "Switches a parameter between true and false.", translation: "पैरामीटर को सही और गलत के बीच बदलता है।" }
+  - { text: "Date range presets", translation: "अवधियों की सूची" }
+  - { text: "A shareable list of named date ranges — today, this week, last month, this quarter, a half-year, a fixed period, all time — offered by date range fields and filters alike, with the presets pinned to begin with, a default, the day a week starts on, and where each viewer's own pins and default are kept so a pin made in one control shows in every other.", translation: "नामित तिथि सीमाओं की साझा सूची — आज, यह सप्ताह, पिछला महीना, यह तिमाही, एक छमाही, निश्चित अवधि, पूरा समय — जो तिथि फ़ील्ड और फ़िल्टर दोनों में मिलती है, शुरू में पिन की गई अवधियों, डिफ़ॉल्ट, सप्ताह के पहले दिन और हर दर्शक के पिन व डिफ़ॉल्ट रखने की जगह के साथ, ताकि एक नियंत्रण में किया पिन हर दूसरे में दिखे।" }
+  - { text: "Items", translation: "आइटम" }
+  - { text: "The presets, in the order drawn. Each runs from the start of its `from` through the end of its `to`; an omitted bound is open.", translation: "अवधियाँ, बनने के क्रम में। हर एक अपने `from` की शुरुआत से अपने `to` के अंत तक चलती है; छोड़ा गया सिरा खुला है।" }
+  - { text: "What a control holds and a default names, letters and digits.", translation: "नियंत्रण क्या रखता है और डिफ़ॉल्ट किसका नाम लेता है: अक्षर और अंक।" }
+  - { text: "How the preset is shown.", translation: "अवधि कैसे दिखाई जाती है।" }
+  - { text: "The first day, or the period whose start it is.", translation: "पहला दिन, या वह अवधि जिसकी यह शुरुआत है।" }
+  - { text: "The last day, or the period whose end it is.", translation: "अंतिम दिन, या वह अवधि जिसका यह अंत है।" }
+  - { text: "The name of the preset a control starts at when nothing else chooses one.", translation: "उस अवधि का नाम जिससे नियंत्रण शुरू होता है जब और कुछ न चुना हो।" }
+  - { text: "Initial pins", translation: "शुरू में पिन किए" }
+  - { text: "The names of the presets pinned until a viewer changes them, drawn in `items` order. Omitted, every preset is pinned.", translation: "वे अवधियाँ जो दर्शक के बदलने तक पिन रहती हैं, `items` के क्रम में बनती हैं। न देने पर सभी पिन रहती हैं।" }
+  - { text: "Week start", translation: "सप्ताह का आरंभ" }
+  - { text: "The day a week begins on, for a `week` bound, stepping and week numbers.", translation: "सप्ताह किस दिन शुरू होता है: `week` सिरे, आगे बढ़ने और सप्ताह संख्या के लिए।" }
+  - { text: "State", translation: "स्थिति" }
+  - { text: "Where each viewer's pins and default are kept; presets naming one `key` share them. Omitted, in memory, per control.", translation: "हर दर्शक के पिन और डिफ़ॉल्ट कहाँ रखे जाते हैं; एक ही `key` वाली सूचियाँ उन्हें साझा करती हैं। न देने पर मेमोरी में, हर नियंत्रण के लिए।" }
+  - { text: "Key", translation: "कुंजी" }
+  - { text: "The name they are kept under, letters and digits.", translation: "जिस नाम से वे रखे जाते हैं: अक्षर और अंक।" }
+  - { text: "Store", translation: "भंडार" }
+  - { text: "Where they are stored between visits.", translation: "दो बार आने के बीच वे कहाँ रखे जाते हैं।" }
+  - { text: "Periods before the one holding now (negative) or after it.", translation: "अभी चल रही अवधि से पहले (ऋणात्मक) या बाद की अवधियाँ।" }
+  - { text: "Navigate", translation: "नेविगेशन" }
+  - { text: "Goes to an address: a page of the application, a path built from the record or page values in scope, or an outside https, http or mailto address. An address that does not resolve goes nowhere.", translation: "किसी पते पर जाता है: एप्लिकेशन का पृष्ठ, रिकॉर्ड या पृष्ठ के मानों से बना पथ, या बाहरी https, http या mailto पता। जो पता हल न हो वह कहीं नहीं ले जाता।" }
+  - { text: "Address", translation: "पता" }
+  - { text: "Where it goes, its values read from the roots bound where it is written.", translation: "कहाँ जाना है; मान वहीं उपलब्ध डेटा से पढ़े जाते हैं जहाँ यह लिखा है।" }
+  - { text: "Path", translation: "पथ" }
+  - { text: "The address: a path template whose `\\{name\\}` segments `pathParams` fills, an expression over data holding a whole address, the page it leads to, or a router, meaning its page at `/`.", translation: "पता: एक पथ साँचा जिसके `\\{name\\}` खंड `pathParams` भरता है, पूरा पता देने वाला व्यंजक, गंतव्य पृष्ठ, या राउटर, यानी `/` पर उसका पृष्ठ।" }
+  - { text: "Path parameters", translation: "पथ पैरामीटर" }
+  - { text: "The value of each `\\{name\\}` segment of `path`: an expression over a root in scope, or a fixed value. One that holds nothing leaves the address unresolved.", translation: "`path` के हर `\\{name\\}` खंड का मान: व्यंजक या स्थिर मान। खाली मान पता अनसुलझा छोड़ता है।" }
+  - { text: "Query parameters", translation: "क्वेरी पैरामीटर" }
+  - { text: "Parameters appended to the address in the order written: an expression over a root in scope, or a fixed value. A list repeats its key; null and an empty list are left out.", translation: "लिखे क्रम में पते से जोड़े गए पैरामीटर: व्यंजक या स्थिर मान। सूची अपनी कुंजी दोहराती है; null और खाली सूची छोड़ दी जाती हैं।" }
+  - { text: "Area mark", translation: "क्षेत्र चिह्न" }
+  - { text: "A filled area under a line, stacked or not, or between two values such as the bounds of an estimate.", translation: "रेखा के नीचे भरा क्षेत्र, स्टैक किया हुआ या नहीं, या दो मानों के बीच, जैसे अनुमान की सीमाएँ।" }
+  - { text: "X", translation: "X" }
+  - { text: "The horizontal position.", translation: "क्षैतिज स्थिति।" }
+  - { text: "Y", translation: "Y" }
+  - { text: "The vertical position.", translation: "ऊर्ध्वाधर स्थिति।" }
+  - { text: "Second Y", translation: "दूसरा Y" }
+  - { text: "The other edge of the area. Omitted, zero, or the area it is stacked on.", translation: "क्षेत्र का दूसरा किनारा। न देने पर शून्य, या वह क्षेत्र जिस पर यह स्टैक है।" }
+  - { text: "Colour", translation: "रंग" }
+  - { text: "What tells one series from another, or the value a colour stands for.", translation: "एक श्रृंखला को दूसरी से क्या अलग करता है, या रंग किस मान का है।" }
+  - { text: "Stack", translation: "स्टैक" }
+  - { text: "How areas at one position share it: on top of each other (`zero`), as shares of the whole (`normalize`), or overlapping (`none`). Omitted, `zero` where `color` is given.", translation: "एक स्थिति पर क्षेत्र उसे कैसे बाँटते हैं: एक के ऊपर एक (`zero`), कुल के हिस्से (`normalize`), या एक-दूसरे पर चढ़े (`none`)। न देने पर `color` होने पर `zero`।" }
+  - { text: "Channel", translation: "चैनल" }
+  - { text: "One visual property of a mark, an expression over the drawn `row` or a fixed value.", translation: "चिह्न का एक दृश्य गुण: बनाई जा रही `row` पर व्यंजक या स्थिर मान।" }
+  - { text: "Band scale", translation: "पट्टी पैमाना" }
+  - { text: "A strip per category, as bars and heatmap cells take.", translation: "हर श्रेणी की एक पट्टी, जैसी बार और हीट मैप के सेल लेते हैं।" }
+  - { text: "The heading of the axis or legend. Omitted, the title of the property the channel reads.", translation: "अक्ष या लेजेंड का शीर्षक। न देने पर चैनल जिस गुण को पढ़ता है उसका शीर्षक।" }
+  - { text: "Domain", translation: "मान सीमा" }
+  - { text: "The categories, in order. Omitted, those of the data in the order they come.", translation: "श्रेणियाँ, क्रम में। न देने पर डेटा में आने के क्रम से।" }
+  - { text: "Padding", translation: "अंतराल" }
+  - { text: "The share of each step left empty, from 0 to 1.", translation: "हर चरण का खाली छोड़ा भाग, 0 से 1 तक।" }
+  - { text: "Opposite side", translation: "विपरीत ओर" }
+  - { text: "Whether the axis stands on the other side: at the right, or at the top.", translation: "क्या अक्ष दूसरी ओर है: दाईं ओर, या ऊपर।" }
+  - { text: "Bar mark", translation: "बार चिह्न" }
+  - { text: "Bars, growing from the category or time axis: upright, lying, stacked or side by side.", translation: "श्रेणी या समय अक्ष से निकलते बार: खड़े, लेटे, स्टैक किए या साथ-साथ।" }
+  - { text: "How bars at one position share it: on top of each other (`zero`), as shares of the whole (`normalize`), or side by side (`none`). Omitted, `zero` where `color` is given.", translation: "एक स्थिति पर बार उसे कैसे बाँटते हैं: एक के ऊपर एक (`zero`), कुल के हिस्से (`normalize`), या साथ-साथ (`none`)। न देने पर `color` होने पर `zero`।" }
+  - { text: "Box plot mark", translation: "बॉक्स प्लॉट चिह्न" }
+  - { text: "The spread of many values per category: the middle half as a box, whiskers to the usual extremes, outliers as dots.", translation: "हर श्रेणी के कई मानों का फैलाव: बीच का आधा बॉक्स में, सामान्य सिरों तक रेखाएँ, असामान्य मान बिंदुओं में।" }
+  - { text: "Candlestick mark", translation: "कैंडलस्टिक चिह्न" }
+  - { text: "The open, high, low and close of a price per period, the body coloured by whether it rose or fell.", translation: "हर अवधि में मूल्य का आरंभ, उच्च, निम्न और अंत; रंग बताता है कि वह बढ़ा या घटा।" }
+  - { text: "The period.", translation: "अवधि।" }
+  - { text: "The first price.", translation: "पहला मूल्य।" }
+  - { text: "High", translation: "उच्च" }
+  - { text: "The highest price.", translation: "सबसे ऊँचा मूल्य।" }
+  - { text: "Low", translation: "निम्न" }
+  - { text: "The lowest price.", translation: "सबसे नीचा मूल्य।" }
+  - { text: "The last price.", translation: "अंतिम मूल्य।" }
+  - { text: "Custom chart", translation: "कस्टम चार्ट" }
+  - { text: "A whole chart drawn by a function a library ships, from the channels and settings given here.", translation: "लाइब्रेरी के फ़ंक्शन द्वारा यहाँ दिए चैनलों और सेटिंग से बनाया पूरा चार्ट।" }
+  - { text: "The published drawing function.", translation: "प्रकाशित चित्रण फ़ंक्शन।" }
+  - { text: "Channels", translation: "चैनल सूची" }
+  - { text: "The values the function reads of a row, by name.", translation: "वे मान जो फ़ंक्शन पंक्ति से नाम द्वारा पढ़ता है।" }
+  - { text: "Properties", translation: "गुण सूची" }
+  - { text: "The settings the function takes, held to what it declares.", translation: "फ़ंक्शन की सेटिंग, जो उसकी घोषणा के अनुसार जाँची जाती हैं।" }
+  - { text: "Column", translation: "कॉलम विवरण" }
+  - { text: "One value read from the row, with the heading and the number format it is shown with.", translation: "पंक्ति से पढ़ा एक मान, उसके शीर्षक और संख्या प्रारूप के साथ।" }
+  - { text: "What is shown, an expression over the drawn `row`.", translation: "क्या दिखाया जाता है: बनाई जा रही `row` पर व्यंजक।" }
+  - { text: "Header", translation: "शीर्ष लेख" }
+  - { text: "What it is headed by. Omitted, the title of the property `value` reads, or nothing.", translation: "इसका शीर्षक। न देने पर `value` जिस गुण को पढ़ता है उसका शीर्षक, या कुछ नहीं।" }
+  - { text: "Format", translation: "प्रारूप" }
+  - { text: "How a number is written. Omitted, as its measure says.", translation: "संख्या कैसे लिखी जाती है। न देने पर उसके माप के अनुसार।" }
+  - { text: "What the number measures: `percent` takes a ratio (1 is 100 %), `bytes` a count of bytes, `duration` a number of seconds, and a currency code an amount of that currency.", translation: "संख्या क्या मापती है: `percent` अनुपात लेता है (1 यानी 100 %), `bytes` बाइट की गिनती, `duration` सेकंड की संख्या, और मुद्रा कोड उस मुद्रा की राशि।" }
+  - { text: "Decimals", translation: "दशमलव स्थान" }
+  - { text: "How many fraction digits are written; left out, the unit and language decide.", translation: "कितने दशमलव अंक लिखे जाते हैं; न देने पर इकाई और भाषा तय करती हैं।" }
+  - { text: "Compact", translation: "संक्षिप्त" }
+  - { text: "Shortens a large number, as in 1.2M.", translation: "बड़ी संख्या छोटी करता है, जैसे 1.2M।" }
+  - { text: "Suffix", translation: "प्रत्यय" }
+  - { text: "A text written right after the number, its leading space included.", translation: "संख्या के ठीक बाद लिखा पाठ, उसके आरंभिक रिक्त स्थान सहित।" }
+  - { text: "Custom mark", translation: "कस्टम चिह्न" }
+  - { text: "A layer drawn by a function a library ships, from the channels and settings given here.", translation: "लाइब्रेरी के फ़ंक्शन द्वारा यहाँ दिए चैनलों और सेटिंग से बनाई परत।" }
+  - { text: "Mark", translation: "चिह्न नाम" }
+  - { text: "Diverging scale", translation: "अपसारी पैमाना" }
+  - { text: "Two colours meeting at a middle value, for being above or below it: profit and loss, over and under target.", translation: "बीच के मान पर मिलते दो रंग, उससे ऊपर या नीचे होने के लिए: लाभ और हानि, लक्ष्य से ऊपर और नीचे।" }
+  - { text: "The values the scale covers, and the one where the colours meet.", translation: "पैमाना जिन मानों को समेटता है, और वह जहाँ रंग मिलते हैं।" }
+  - { text: "Minimum", translation: "न्यूनतम" }
+  - { text: "The smallest value covered. Omitted or null, the data's own.", translation: "सबसे छोटा मान। न देने या null पर डेटा का अपना।" }
+  - { text: "The smallest value covered. Omitted or null, the data's own, and with bars or areas the power below it.", translation: "सबसे छोटा मान। न देने या null पर डेटा का अपना, और बार या एरिया के साथ उससे नीचे की घात।" }
+  - { text: "Midpoint", translation: "मध्य बिंदु" }
+  - { text: "Where the two colours meet, which the scale covers whatever its ends are. Null, at 0.", translation: "जहाँ दोनों रंग मिलते हैं; पैमाने के सिरे जो भी हों, यह मान उसमें शामिल रहता है। null पर 0।" }
+  - { text: "Maximum", translation: "अधिकतम" }
+  - { text: "The largest value covered. Omitted or null, the data's own.", translation: "सबसे बड़ा मान। न देने या null पर डेटा का अपना।" }
+  - { text: "How its numbers are written. Omitted, as the measure says.", translation: "इसकी संख्याएँ कैसे लिखी जाती हैं। न देने पर माप के अनुसार।" }
+  - { text: "Steps of a process, one row per step in order, each with the share kept from the step before: sign-ups, checkouts, pipelines.", translation: "प्रक्रिया के चरण, क्रम में हर चरण की एक पंक्ति, हर एक पिछले से बचे हिस्से के साथ: पंजीकरण, भुगतान, बिक्री।" }
+  - { text: "Category", translation: "श्रेणी" }
+  - { text: "The name of a step.", translation: "चरण का नाम।" }
+  - { text: "How many reached it.", translation: "कितने वहाँ तक पहुँचे।" }
+  - { text: "How the value is written. Omitted, as its measure says.", translation: "मान कैसे लिखा जाता है। न देने पर उसके माप के अनुसार।" }
+  - { text: "One value between two bounds, with bands such as behind and on track. Drawn from the first row.", translation: "दो सीमाओं के बीच एक मान, पीछे या सही राह पर जैसे खंडों के साथ। पहली पंक्ति से बनता है।" }
+  - { text: "The value shown.", translation: "दिखाया गया मान।" }
+  - { text: "The lower bound.", translation: "निचली सीमा।" }
+  - { text: "The upper bound.", translation: "ऊपरी सीमा।" }
+  - { text: "Thresholds", translation: "सीमा मान सूची" }
+  - { text: "The bands between the bounds, ascending by `from`.", translation: "सीमाओं के बीच के खंड, `from` के बढ़ते क्रम में।" }
+  - { text: "Threshold", translation: "सीमा मान" }
+  - { text: "A band of values, from a bound up to the next one, with the colour and the name it is shown by.", translation: "एक सीमा से अगली तक मानों का खंड, उसके रंग और नाम के साथ।" }
+  - { text: "The smallest value of the band.", translation: "खंड का सबसे छोटा मान।" }
+  - { text: "The colour of the band.", translation: "खंड का रंग।" }
+  - { text: "The band's name, so colour is never its only sign.", translation: "खंड का नाम, ताकि रंग ही उसका एकमात्र संकेत न हो।" }
+  - { text: "Geographic coordinates", translation: "भौगोलिक निर्देशांक" }
+  - { text: "Draws on a map: longitudes and latitudes through a projection, fitted to what is drawn.", translation: "नक्शे पर बनाता है: देशांतर और अक्षांश, बनाई चीज़ के अनुसार बैठाए प्रक्षेपण से।" }
+  - { text: "Projection", translation: "प्रक्षेपण" }
+  - { text: "How the globe is laid flat: keeping directions (`mercator`), areas (`equal-earth`), or neither exactly.", translation: "गोले को कैसे समतल किया जाता है: दिशाएँ बचाकर (`mercator`), क्षेत्रफल बचाकर (`equal-earth`), या कोई भी ठीक-ठीक नहीं।" }
+  - { text: "Interval selection", translation: "सीमा चयन" }
+  - { text: "Brushing along an axis writes the two ends of the chosen range to two parameters, as a time zoom does.", translation: "अक्ष पर खींचने से चुनी सीमा के दोनों सिरे दो पैरामीटरों में लिखे जाते हैं, जैसे समय में ज़ूम।" }
+  - { text: "The axis brushed.", translation: "जिस अक्ष पर खींचा जाता है।" }
+  - { text: "The parameter written with the range's start.", translation: "वह पैरामीटर जिसमें सीमा का आरंभ लिखा जाता है।" }
+  - { text: "The parameter written with the range's end.", translation: "वह पैरामीटर जिसमें सीमा का अंत लिखा जाता है।" }
+  - { text: "Line mark", translation: "रेखा चिह्न" }
+  - { text: "A line through the rows of each series, in the order of its horizontal axis.", translation: "हर श्रृंखला की पंक्तियों से, उसके क्षैतिज अक्ष के क्रम में गुज़रती रेखा।" }
+  - { text: "Linear scale", translation: "रैखिक पैमाना" }
+  - { text: "Equal steps for equal differences, the usual scale of numbers.", translation: "समान अंतर के लिए समान चरण, संख्याओं का सामान्य पैमाना।" }
+  - { text: "The values the scale covers. Omitted, those of the data.", translation: "पैमाना जिन मानों को समेटता है। न देने पर डेटा के।" }
+  - { text: "Ticks", translation: "निशान" }
+  - { text: "About how many ticks the axis has. Omitted, as many as fit.", translation: "अक्ष पर लगभग कितने निशान हैं। न देने पर जितने समा जाएँ।" }
+  - { text: "Logarithmic scale", translation: "लघुगणकीय पैमाना" }
+  - { text: "Equal steps for equal ratios, for values spanning several powers. It has no place for zero or below.", translation: "समान अनुपात के लिए समान चरण, कई घातों में फैले मानों के लिए। इसमें शून्य या उससे कम की जगह नहीं।" }
+  - { text: "Base", translation: "आधार" }
+  - { text: "The ratio between two main ticks.", translation: "दो मुख्य निशानों का अनुपात।" }
+  - { text: "Things and the links between them, linked ones drawn close together. One picture is drawn for the same rows wherever it is shown.", translation: "चीज़ें और उनके बीच के संबंध, जुड़ी हुई पास-पास। समान पंक्तियों से हर जगह एक ही चित्र बनता है।" }
+  - { text: "Source", translation: "स्रोत" }
+  - { text: "One end of a link.", translation: "संबंध का एक सिरा।" }
+  - { text: "Target", translation: "लक्ष्य" }
+  - { text: "The other end.", translation: "दूसरा सिरा।" }
+  - { text: "How strong the link is. Omitted, every link is as strong.", translation: "संबंध कितना मज़बूत है। न देने पर सभी बराबर मज़बूत।" }
+  - { text: "Ordinal scale", translation: "क्रमसूचक पैमाना" }
+  - { text: "A fixed colour per category, such as a brand's own colour for each region.", translation: "हर श्रेणी का स्थिर रंग, जैसे हर क्षेत्र के लिए ब्रांड का अपना रंग।" }
+  - { text: "Colours", translation: "रंग सूची" }
+  - { text: "The colour of a category, by its value. One left out takes the next colour of the palette.", translation: "श्रेणी का रंग, उसके मान से। छोड़ी गई श्रेणी पैलेट का अगला रंग लेती है।" }
+  - { text: "Values crossed by two sets of categories: regions down the side, months across the top, revenue in each cell.", translation: "दो श्रेणी समूहों के मेल पर मान: किनारे क्षेत्र, ऊपर महीने, हर सेल में आय।" }
+  - { text: "Rows", translation: "पंक्तियाँ" }
+  - { text: "The categories down the side, outermost first.", translation: "किनारे की श्रेणियाँ, सबसे बाहरी पहले।" }
+  - { text: "The categories across the top, outermost first.", translation: "ऊपर की श्रेणियाँ, सबसे बाहरी पहले।" }
+  - { text: "Values", translation: "मान सूची" }
+  - { text: "What each cell shows.", translation: "हर सेल क्या दिखाता है।" }
+  - { text: "Plot", translation: "अक्ष चार्ट" }
+  - { text: "Layers of marks over shared axes: a bar chart with a target line, a heatmap, a pie, a map, small multiples. Marks are drawn in order, and each channel is read from the drawn row.", translation: "साझा अक्षों पर चिह्नों की परतें: लक्ष्य रेखा वाला बार चार्ट, हीट मैप, पाई, नक्शा, छोटे चार्ट। चिह्न क्रम में बनते हैं और हर चैनल बनाई जा रही पंक्ति से पढ़ा जाता है।" }
+  - { text: "The layers, drawn in order.", translation: "परतें, क्रम में बनाई गईं।" }
+  - { text: "Scales", translation: "पैमाने" }
+  - { text: "The scale of a channel, shared by every mark. Omitted, each follows the type of its values.", translation: "चैनल का पैमाना, सभी चिह्नों में साझा। न देने पर मानों के प्रकार के अनुसार।" }
+  - { text: "The scale of the horizontal axis.", translation: "क्षैतिज अक्ष का पैमाना।" }
+  - { text: "The scale of the vertical axis.", translation: "ऊर्ध्वाधर अक्ष का पैमाना।" }
+  - { text: "The scale of the colours.", translation: "रंगों का पैमाना।" }
+  - { text: "Size", translation: "आकार माप" }
+  - { text: "The scale of the point sizes.", translation: "बिंदुओं के आकार का पैमाना।" }
+  - { text: "Coordinates", translation: "निर्देशांक" }
+  - { text: "The space the marks are drawn in. Omitted, a horizontal and a vertical axis.", translation: "वह स्थान जिसमें चिह्न बनते हैं। न देने पर एक क्षैतिज और एक ऊर्ध्वाधर अक्ष।" }
+  - { text: "Facet", translation: "विभाजन" }
+  - { text: "Repeats the plot for each value of a channel, all sharing their scales.", translation: "चैनल के हर मान के लिए चार्ट दोहराता है, सभी समान पैमानों पर।" }
+  - { text: "Row", translation: "पंक्ति" }
+  - { text: "One plot below another for each value.", translation: "हर मान के लिए एक के नीचे एक चार्ट।" }
+  - { text: "One plot beside another for each value.", translation: "हर मान के लिए एक के बगल में एक चार्ट।" }
+  - { text: "Legend", translation: "लेजेंड" }
+  - { text: "Where the legend stands, drawn when a mark has a colour channel.", translation: "लेजेंड कहाँ रहता है; चिह्न में रंग चैनल होने पर बनता है।" }
+  - { text: "Selections", translation: "चयन" }
+  - { text: "What pressing or brushing the plot chooses.", translation: "चार्ट पर दबाने या खींचने से क्या चुना जाता है।" }
+  - { text: "Point mark", translation: "बिंदु चिह्न" }
+  - { text: "A dot per row, sized and coloured by its values: scatter plots, bubble charts, the latest value of a line.", translation: "हर पंक्ति का एक बिंदु, आकार और रंग उसके मानों से: स्कैटर प्लॉट, बबल चार्ट, रेखा का अंतिम मान।" }
+  - { text: "What the area of the dot stands for.", translation: "बिंदु का क्षेत्रफल क्या बताता है।" }
+  - { text: "Point scale", translation: "बिंदु पैमाना" }
+  - { text: "An evenly spaced place per category, without a width of its own.", translation: "हर श्रेणी की समान दूरी पर जगह, अपनी चौड़ाई के बिना।" }
+  - { text: "Point selection", translation: "बिंदु चयन" }
+  - { text: "Pressing one datum writes its value to a parameter, and pressing it again clears it.", translation: "डेटा दबाने से उसका मान पैरामीटर में लिखा जाता है, और फिर दबाने से मिट जाता है।" }
+  - { text: "What a pressed datum writes.", translation: "दबाया गया डेटा क्या लिखता है।" }
+  - { text: "Polar coordinates", translation: "ध्रुवीय निर्देशांक" }
+  - { text: "Draws around a centre: pies and rings of slices, bars as wedges, lines as radar charts.", translation: "केंद्र के चारों ओर बनाता है: फाँकों की पाई और वलय, पच्चर जैसे बार, रडार चार्ट जैसी रेखाएँ।" }
+  - { text: "Inner radius", translation: "भीतरी त्रिज्या" }
+  - { text: "How much of the radius is left empty in the middle, from 0, a pie, to 1.", translation: "बीच में त्रिज्या का कितना भाग खाली रहता है, 0 यानी पाई से 1 तक।" }
+  - { text: "Rectangle mark", translation: "आयत चिह्न" }
+  - { text: "A filled cell per row where a column and a line meet, coloured by its value: heatmaps, calendars.", translation: "हर पंक्ति का भरा सेल, जहाँ कॉलम और कतार मिलते हैं, मान के अनुसार रंगा: हीट मैप, कैलेंडर।" }
+  - { text: "Rule mark", translation: "सीधी रेखा चिह्न" }
+  - { text: "A straight line across the plot: a target, a limit, a release. It stands at `x`, lies at `y`, or both.", translation: "चार्ट के पार सीधी रेखा: लक्ष्य, सीमा, रिलीज़। `x` पर खड़ी, `y` पर लेटी, या दोनों।" }
+  - { text: "Where an upright line stands.", translation: "खड़ी रेखा कहाँ है।" }
+  - { text: "Where a level line lies.", translation: "लेटी रेखा कहाँ है।" }
+  - { text: "What is written at the line.", translation: "रेखा के पास क्या लिखा है।" }
+  - { text: "How numbers in the label are written. Omitted, as their measure says.", translation: "लेबल की संख्याएँ कैसे लिखी जाती हैं। न देने पर उनके माप के अनुसार।" }
+  - { text: "Sankey", translation: "सैंकी चार्ट" }
+  - { text: "Flows between stages, each link as wide as the amount that takes it: where visitors go, where money ends up.", translation: "चरणों के बीच प्रवाह, हर कड़ी उतनी चौड़ी जितनी मात्रा उससे गुज़रती है: आगंतुक कहाँ जाते हैं, पैसा कहाँ पहुँचता है।" }
+  - { text: "Where a flow starts.", translation: "प्रवाह कहाँ शुरू होता है।" }
+  - { text: "Where it ends.", translation: "वह कहाँ समाप्त होता है।" }
+  - { text: "How wide it is.", translation: "वह कितना चौड़ा है।" }
+  - { text: "Sector mark", translation: "फाँक चिह्न" }
+  - { text: "Slices of a circle, each as wide as its share of the total. In polar coordinates it draws a pie or a ring.", translation: "वृत्त की फाँकें, हर एक कुल में अपने हिस्से जितनी चौड़ी। ध्रुवीय निर्देशांकों में पाई या वलय बनता है।" }
+  - { text: "Angle", translation: "कोण" }
+  - { text: "How wide a slice is.", translation: "फाँक कितनी चौड़ी है।" }
+  - { text: "How the figure behind the angle is written. Omitted, as its measure says.", translation: "कोण के पीछे का आँकड़ा कैसे लिखा जाता है। न देने पर उसके माप के अनुसार।" }
+  - { text: "Sequential scale", translation: "क्रमिक पैमाना" }
+  - { text: "One colour from pale to strong as the value grows, for amounts such as visits per day.", translation: "मान बढ़ने पर हल्के से गहरा होता एक रंग, रोज़ की विज़िट जैसी मात्राओं के लिए।" }
+  - { text: "Shape mark", translation: "आकृति चिह्न" }
+  - { text: "The outlines of a map, each coloured by the row naming it: sales by country, incidents by district. A row naming no outline is left to the table of values.", translation: "नक्शे की रूपरेखाएँ, हर एक उसका नाम लेने वाली पंक्ति से रंगी: देश के अनुसार बिक्री, ज़िले के अनुसार घटनाएँ। जो पंक्ति किसी रूपरेखा का नाम न ले वह केवल मान तालिका में रहती है।" }
+  - { text: "Shapes", translation: "आकृतियाँ" }
+  - { text: "The outlines drawn.", translation: "बनाई गई रूपरेखाएँ।" }
+  - { text: "Which outline a row is about, as the outlines' own key names it.", translation: "पंक्ति किस रूपरेखा के बारे में है, रूपरेखाओं की अपनी कुंजी के अनुसार।" }
+  - { text: "Stat", translation: "मुख्य आँकड़ा" }
+  - { text: "One figure in large type, with the change from another one, such as the same period a year ago, and the name of the band it falls in, such as healthy or too slow. Drawn from the first row.", translation: "बड़े अक्षरों में एक आँकड़ा, किसी दूसरे से बदलाव के साथ, जैसे एक साल पहले की वही अवधि, और उस खंड का नाम जिसमें वह आता है, जैसे ठीक या बहुत धीमा। पहली पंक्ति से बनता है।" }
+  - { text: "The figure shown.", translation: "दिखाया गया आँकड़ा।" }
+  - { text: "Compared to", translation: "इसकी तुलना में" }
+  - { text: "The figure the change is counted from. Omitted, or null, no change is shown.", translation: "जिस आँकड़े से बदलाव गिना जाता है। न देने या null पर कोई बदलाव नहीं दिखता।" }
+  - { text: "The bands the figure can fall in, ascending by `from`. The name of the one it is in is written under it. Omitted, no band is shown.", translation: "वे खंड जिनमें आँकड़ा आ सकता है, `from` के बढ़ते क्रम में। जिसमें वह है उसका नाम नीचे लिखा जाता है। न देने पर कोई खंड नहीं दिखता।" }
+  - { text: "How the figure is written. Omitted, as its measure says.", translation: "आँकड़ा कैसे लिखा जाता है। न देने पर उसके माप के अनुसार।" }
+  - { text: "Nested rings around a centre, each arc as long as its share of the total: a hierarchy read from the inside out.", translation: "केंद्र के चारों ओर एक के भीतर एक वलय, हर चाप कुल में अपने हिस्से जितना लंबा: भीतर से बाहर पढ़ा जाने वाला पदानुक्रम।" }
+  - { text: "Levels", translation: "स्तर" }
+  - { text: "The hierarchy, outermost first, one channel per level.", translation: "पदानुक्रम, सबसे बाहरी पहले, हर स्तर का एक चैनल।" }
+  - { text: "The length of an arc.", translation: "चाप की लंबाई।" }
+  - { text: "The rows themselves, one line each, with chosen columns, headings and number formats.", translation: "पंक्तियाँ स्वयं, हर एक एक रेखा में, चुने कॉलम, शीर्षकों और संख्या प्रारूपों के साथ।" }
+  - { text: "The columns, in order.", translation: "कॉलम, क्रम में।" }
+  - { text: "Text mark", translation: "पाठ चिह्न" }
+  - { text: "A text per row at a position: the value above a bar, a note at a date.", translation: "हर पंक्ति का किसी स्थिति पर पाठ: बार के ऊपर मान, तिथि पर टिप्पणी।" }
+  - { text: "What is written at the position.", translation: "उस स्थिति पर क्या लिखा है।" }
+  - { text: "How the text is written where it is a number. Omitted, as its measure says.", translation: "पाठ संख्या हो तो कैसे लिखा जाता है। न देने पर उसके माप के अनुसार।" }
+  - { text: "Threshold scale", translation: "सीमा मान पैमाना" }
+  - { text: "A colour and a name per band of values, such as low, medium and high.", translation: "मानों के हर खंड का रंग और नाम, जैसे कम, मध्यम और अधिक।" }
+  - { text: "The bands, ascending by `from`.", translation: "खंड, `from` के बढ़ते क्रम में।" }
+  - { text: "Time scale", translation: "समय पैमाना" }
+  - { text: "Dates and times, with ticks at whole days, weeks, months or years.", translation: "तिथियाँ और समय, पूरे दिनों, सप्ताहों, महीनों या वर्षों पर निशानों के साथ।" }
+  - { text: "The earliest instant covered. Omitted or null, the data's own.", translation: "सबसे पहला क्षण। न देने या null पर डेटा का अपना।" }
+  - { text: "The latest instant covered. Omitted or null, the data's own.", translation: "सबसे अंतिम क्षण। न देने या null पर डेटा का अपना।" }
+  - { text: "Nested rectangles, each as large as its share of the total: what makes up a whole, by category and subcategory.", translation: "एक के भीतर एक आयत, हर एक कुल में अपने हिस्से जितना बड़ा: पूरा किससे बना है, श्रेणी और उपश्रेणी के अनुसार।" }
+  - { text: "The size of a rectangle.", translation: "आयत का आकार।" }
+  - { text: "Minute", translation: "मिनट" }
+  - { text: "Hour", translation: "घंटा" }
+  - { text: "Day", translation: "दिन" }
+  - { text: "Week", translation: "सप्ताह" }
+  - { text: "Month", translation: "महीना" }
+  - { text: "Quarter", translation: "तिमाही" }
+  - { text: "Year", translation: "वर्ष" }
+  - { text: "Automatic", translation: "स्वचालित" }
+  - { text: "Percent", translation: "प्रतिशत" }
+  - { text: "Bytes", translation: "बाइट" }
+  - { text: "Duration", translation: "समयावधि" }
+  - { text: "Half-year", translation: "छमाही" }
+  - { text: "Ascending", translation: "आरोही" }
+  - { text: "Descending", translation: "अवरोही" }
+  - { text: "equals", translation: "बराबर है" }
+  - { text: "contains", translation: "शामिल है" }
+  - { text: "is more than", translation: "से अधिक है" }
+  - { text: "is at least", translation: "कम से कम है" }
+  - { text: "is less than", translation: "से कम है" }
+  - { text: "is at most", translation: "अधिकतम है" }
+  - { text: "is one of", translation: "इनमें से एक है" }
+  - { text: "is absent", translation: "अनुपस्थित है" }
+  - { text: "Monday", translation: "सोमवार" }
+  - { text: "Saturday", translation: "शनिवार" }
+  - { text: "Sunday", translation: "रविवार" }
+  - { text: "On top of each other", translation: "एक के ऊपर एक" }
+  - { text: "As shares of the whole", translation: "कुल के हिस्से के रूप में" }
+  - { text: "Not stacked", translation: "स्टैक नहीं" }
+  - { text: "Mercator", translation: "मर्केटर" }
+  - { text: "Equal Earth", translation: "Equal Earth" }
+  - { text: "Equirectangular", translation: "समआयताकार" }
+  - { text: "Natural Earth", translation: "Natural Earth" }
+  - { text: "Horizontal axis", translation: "क्षैतिज अक्ष" }
+  - { text: "Vertical axis", translation: "ऊर्ध्वाधर अक्ष" }
+  - { text: "At the right", translation: "दाईं ओर" }
+  - { text: "At the bottom", translation: "नीचे" }
+  - { text: "No legend", translation: "कोई लेजेंड नहीं" }

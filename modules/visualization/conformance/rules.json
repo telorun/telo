@@ -1,0 +1,705 @@
+[
+  {
+    "id": "lanes",
+    "about": "Labels that would cover each other stand in lanes above the plot, the last one next to it, each rule leading to its own.",
+    "input": {
+      "row": {"type": "object", "properties": {"x": {"type": "number", "title": "Step"}, "n": {"type": "number", "title": "Load"}}},
+      "rows": [{"x": 0, "n": 0}, {"x": 10, "n": 100}],
+      "height": 200,
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"x": {"kind": "Visualization.LinearScale", "ticks": 0}, "y": {"kind": "Visualization.LinearScale", "ticks": 0}},
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.x", "chain": {"root": "row", "path": ["x"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      },
+      "overlays": [
+        {
+          "row": {"type": "object", "properties": {"at": {"type": "number", "title": "At"}, "name": {"type": "string", "title": "Name"}}},
+          "rows": [{"at": 4, "name": "Winter sale"}, {"at": 5, "name": "Spring sale"}, {"at": 6, "name": "Summer sale"}, {"at": 1, "name": "Launch"}],
+          "marks": [
+            {
+              "kind": "Visualization.RuleMark",
+              "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+              "label": {"text": "{$name}", "values": {"name": {"expression": "row.name", "chain": {"root": "row", "path": ["name"]}}}}
+            }
+          ]
+        }
+      ]
+    },
+    "texts": [["Winter sale", 400, 55], ["Spring sale", 400, 55], ["Summer sale", 400, 55], ["Launch", 400, 30], ["Step", 600, 24], ["Load", 600, 24]],
+    "expected": {
+      "children": [
+        {"type": "group", "part": "marks", "children": [{"type": "path", "d": "M20.5,179.5L231,41.5", "stroke": "#111111", "strokeWidth": 2}]},
+        {
+          "type": "group",
+          "part": "overlay",
+          "children": [
+            {"type": "path", "d": "M41.55,179.5L41.55,41.5", "stroke": "text", "strokeWidth": 1.5, "datum": 2},
+            {"type": "text", "text": "Launch", "x": 41.55, "y": 38.75, "anchor": "start", "fill": "text"},
+            {"type": "path", "d": "M104.7,179.5L104.7,16.5", "stroke": "text", "strokeWidth": 1.5, "datum": 3},
+            {"type": "text", "text": "Winter sale", "x": 104.7, "y": 13.75, "anchor": "start", "fill": "text"},
+            {"type": "path", "d": "M125.75,179.5L125.75,29", "stroke": "text", "strokeWidth": 1.5, "datum": 4},
+            {"type": "text", "text": "Spring sale", "x": 125.75, "y": 26.25, "anchor": "start", "fill": "text"},
+            {"type": "path", "d": "M146.8,179.5L146.8,41.5", "stroke": "text", "strokeWidth": 1.5, "datum": 5},
+            {"type": "text", "text": "Summer sale", "x": 146.8, "y": 38.75, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {"type": "group", "part": "axis-x", "children": [{"type": "path", "d": "M20.5,179.5L231,179.5", "stroke": "axis", "strokeWidth": 1}]},
+        {"type": "group", "part": "axis-y", "children": [{"type": "path", "d": "M20.5,41.5L20.5,179.5", "stroke": "axis", "strokeWidth": 1}]},
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Step", "x": 125.75, "y": 193.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Load", "x": 13.75, "y": 110.5, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ]
+    }
+  },
+  {
+    "id": "at-the-right-edge",
+    "about": "A label that would pass the edge ends at it, and one longer than the plot is shortened.",
+    "input": {
+      "row": {"type": "object", "properties": {"x": {"type": "number", "title": "Step"}, "n": {"type": "number", "title": "Load"}}},
+      "rows": [{"x": 0, "n": 0}, {"x": 10, "n": 100}],
+      "height": 200,
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"x": {"kind": "Visualization.LinearScale", "ticks": 0}, "y": {"kind": "Visualization.LinearScale", "ticks": 0}},
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.x", "chain": {"root": "row", "path": ["x"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      },
+      "overlays": [
+        {
+          "row": {"type": "object", "properties": {"at": {"type": "number", "title": "At"}, "name": {"type": "string", "title": "Name"}}},
+          "rows": [{"at": 9.5, "name": "Clearance"}, {"at": 2, "name": "The very long name of an event no one can read whole"}],
+          "marks": [
+            {
+              "kind": "Visualization.RuleMark",
+              "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+              "label": {"text": "{$name}", "values": {"name": {"expression": "row.name", "chain": {"root": "row", "path": ["name"]}}}}
+            }
+          ]
+        }
+      ]
+    },
+    "texts": [["Clearance", 400, 45], ["The very long name of an event no one can read whole", 400, 260], ["Step", 600, 24], ["Load", 600, 24]],
+    "expected": {
+      "children": [
+        {"type": "group", "part": "marks", "children": [{"type": "path", "d": "M20.5,179.5L231,29", "stroke": "#111111", "strokeWidth": 2}]},
+        {
+          "type": "group",
+          "part": "overlay",
+          "children": [
+            {"type": "path", "d": "M62.6,179.5L62.6,16.5", "stroke": "text", "strokeWidth": 1.5, "datum": 2},
+            {"type": "text", "text": "The very long name of an event no one can…", "x": 20.5, "y": 13.75, "anchor": "start", "fill": "text"},
+            {"type": "path", "d": "M220.48,179.5L220.48,29", "stroke": "text", "strokeWidth": 1.5, "datum": 3},
+            {"type": "text", "text": "Clearance", "x": 186, "y": 26.25, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {"type": "group", "part": "axis-x", "children": [{"type": "path", "d": "M20.5,179.5L231,179.5", "stroke": "axis", "strokeWidth": 1}]},
+        {"type": "group", "part": "axis-y", "children": [{"type": "path", "d": "M20.5,29L20.5,179.5", "stroke": "axis", "strokeWidth": 1}]},
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Step", "x": 125.75, "y": 193.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Load", "x": 13.75, "y": 104.25, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ]
+    }
+  },
+  {
+    "id": "more-than-the-lanes",
+    "about": "One with no lane left is not written; it is still what its rule is called, and in the table.",
+    "input": {
+      "row": {"type": "object", "properties": {"x": {"type": "number", "title": "Step"}, "n": {"type": "number", "title": "Load"}}},
+      "rows": [{"x": 0, "n": 0}, {"x": 10, "n": 100}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"x": {"kind": "Visualization.LinearScale", "ticks": 0}, "y": {"kind": "Visualization.LinearScale", "ticks": 0}},
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.x", "chain": {"root": "row", "path": ["x"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      },
+      "overlays": [
+        {
+          "row": {"type": "object", "properties": {"at": {"type": "number", "title": "At"}, "name": {"type": "string", "title": "Name"}}},
+          "rows": [{"at": 4, "name": "Winter sale"}, {"at": 5, "name": "Spring sale"}, {"at": 6, "name": "Summer sale"}],
+          "marks": [
+            {
+              "kind": "Visualization.RuleMark",
+              "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+              "label": {"text": "{$name}", "values": {"name": {"expression": "row.name", "chain": {"root": "row", "path": ["name"]}}}}
+            }
+          ]
+        }
+      ]
+    },
+    "texts": [["Winter sale", 400, 55], ["Spring sale", 400, 55], ["Summer sale", 400, 55], ["Step", 600, 24], ["Load", 600, 24]],
+    "expected": {
+      "children": [
+        {"type": "group", "part": "marks", "children": [{"type": "path", "d": "M20.5,119.5L231,29", "stroke": "#111111", "strokeWidth": 2}]},
+        {
+          "type": "group",
+          "part": "overlay",
+          "children": [
+            {"type": "path", "d": "M104.7,119.5L104.7,29", "stroke": "text", "strokeWidth": 1.5, "datum": 2},
+            {"type": "path", "d": "M125.75,119.5L125.75,16.5", "stroke": "text", "strokeWidth": 1.5, "datum": 3},
+            {"type": "text", "text": "Spring sale", "x": 125.75, "y": 13.75, "anchor": "start", "fill": "text"},
+            {"type": "path", "d": "M146.8,119.5L146.8,29", "stroke": "text", "strokeWidth": 1.5, "datum": 4},
+            {"type": "text", "text": "Summer sale", "x": 146.8, "y": 26.25, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {"type": "group", "part": "axis-x", "children": [{"type": "path", "d": "M20.5,119.5L231,119.5", "stroke": "axis", "strokeWidth": 1}]},
+        {"type": "group", "part": "axis-y", "children": [{"type": "path", "d": "M20.5,29L20.5,119.5", "stroke": "axis", "strokeWidth": 1}]},
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Step", "x": 125.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Load", "x": 13.75, "y": 74.25, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "data": [
+        {"name": "Step: 0, Load: 0", "x": 20.5, "y": 119.5, "rows": [0]},
+        {"name": "Step: 10, Load: 100", "x": 231, "y": 29, "rows": [1]},
+        {"name": "Winter sale, At: 4", "x": 104.7, "y": 74.25, "rows": [0], "overlay": 0},
+        {"name": "Spring sale, At: 5", "x": 125.75, "y": 74.25, "rows": [1], "overlay": 0},
+        {"name": "Summer sale, At: 6", "x": 146.8, "y": 74.25, "rows": [2], "overlay": 0}
+      ],
+      "tables": [
+        {"overlay": null, "columns": [["Step", "end"], ["Load", "end"]], "rows": [["0", "0"], ["10", "100"]]},
+        {"overlay": 0, "columns": [["At", "end"], ["Name", "start"]], "rows": [["4", "Winter sale"], ["5", "Spring sale"], ["6", "Summer sale"]]}
+      ]
+    }
+  },
+  {
+    "id": "at-one-place",
+    "about": "Two rules at one place have two lanes; none crosses a text on its way.",
+    "input": {
+      "row": {"type": "object", "properties": {"x": {"type": "number", "title": "Step"}, "n": {"type": "number", "title": "Load"}}},
+      "rows": [{"x": 0, "n": 0}, {"x": 10, "n": 100}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"x": {"kind": "Visualization.LinearScale", "ticks": 0}, "y": {"kind": "Visualization.LinearScale", "ticks": 0}},
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.x", "chain": {"root": "row", "path": ["x"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      },
+      "overlays": [
+        {
+          "row": {"type": "object", "properties": {"at": {"type": "number", "title": "At"}, "name": {"type": "string", "title": "Name"}}},
+          "rows": [{"at": 5, "name": "Sale"}, {"at": 5, "name": "Fair"}],
+          "marks": [
+            {
+              "kind": "Visualization.RuleMark",
+              "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+              "label": {"text": "{$name}", "values": {"name": {"expression": "row.name", "chain": {"root": "row", "path": ["name"]}}}}
+            }
+          ]
+        }
+      ]
+    },
+    "texts": [["Sale", 400, 20], ["Fair", 400, 20], ["Step", 600, 24], ["Load", 600, 24]],
+    "expected": {
+      "children": [
+        {"type": "group", "part": "marks", "children": [{"type": "path", "d": "M20.5,119.5L231,29", "stroke": "#111111", "strokeWidth": 2}]},
+        {
+          "type": "group",
+          "part": "overlay",
+          "children": [
+            {"type": "path", "d": "M125.75,119.5L125.75,16.5", "stroke": "text", "strokeWidth": 1.5, "datum": 2},
+            {"type": "text", "text": "Sale", "x": 125.75, "y": 13.75, "anchor": "start", "fill": "text"},
+            {"type": "path", "d": "M125.75,119.5L125.75,29", "stroke": "text", "strokeWidth": 1.5, "datum": 3},
+            {"type": "text", "text": "Fair", "x": 125.75, "y": 26.25, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {"type": "group", "part": "axis-x", "children": [{"type": "path", "d": "M20.5,119.5L231,119.5", "stroke": "axis", "strokeWidth": 1}]},
+        {"type": "group", "part": "axis-y", "children": [{"type": "path", "d": "M20.5,29L20.5,119.5", "stroke": "axis", "strokeWidth": 1}]},
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Step", "x": 125.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Load", "x": 13.75, "y": 74.25, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ]
+    }
+  },
+  {
+    "id": "close-targets",
+    "about": "Labels beside the plot stand a line apart, and back inside it; one longer than a quarter of it is shortened.",
+    "input": {
+      "row": {"type": "object", "properties": {"x": {"type": "number", "title": "Step"}, "n": {"type": "number", "title": "Load"}}},
+      "rows": [{"x": 0, "n": 0}, {"x": 10, "n": 100}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"x": {"kind": "Visualization.LinearScale", "ticks": 0}, "y": {"kind": "Visualization.LinearScale", "ticks": 0}},
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.x", "chain": {"root": "row", "path": ["x"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          },
+          {"kind": "Visualization.RuleMark", "y": {"value": 100}, "label": "Best"},
+          {"kind": "Visualization.RuleMark", "y": {"value": 95}, "label": "The best of last year"},
+          {"kind": "Visualization.RuleMark", "y": {"value": 4}, "label": "Low"},
+          {"kind": "Visualization.RuleMark", "y": {"value": 0}, "label": "None"}
+        ]
+      }
+    },
+    "texts": [["Best", 400, 20], ["The best of last year", 400, 105], ["Low", 400, 15], ["None", 400, 20], ["Step", 600, 24], ["Load", 600, 24]],
+    "expected": {
+      "children": [
+        {"type": "group", "part": "marks", "children": [{"type": "path", "d": "M20.5,119.5L178.13,10.25", "stroke": "#111111", "strokeWidth": 2}]},
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M20.5,10.25L178.13,10.25", "stroke": "text", "strokeWidth": 1.5, "datum": 2},
+            {"type": "text", "text": "Best", "x": 182.13, "y": 20, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M20.5,15.71L178.13,15.71", "stroke": "text", "strokeWidth": 1.5, "datum": 3},
+            {"type": "text", "text": "The best…", "x": 182.13, "y": 32.5, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M20.5,115.13L178.13,115.13", "stroke": "text", "strokeWidth": 1.5, "datum": 4},
+            {"type": "text", "text": "Low", "x": 182.13, "y": 104.25, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M20.5,119.5L178.13,119.5", "stroke": "text", "strokeWidth": 1.5, "datum": 5},
+            {"type": "text", "text": "None", "x": 182.13, "y": 116.75, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {"type": "group", "part": "axis-x", "children": [{"type": "path", "d": "M20.5,119.5L178.13,119.5", "stroke": "axis", "strokeWidth": 1}]},
+        {"type": "group", "part": "axis-y", "children": [{"type": "path", "d": "M20.5,10.25L20.5,119.5", "stroke": "axis", "strokeWidth": 1}]},
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Step", "x": 99.31, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Load", "x": 13.75, "y": 64.88, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ]
+    }
+  },
+  {
+    "id": "more-than-the-side",
+    "about": "Where not all fit beside the plot the first ones written do.",
+    "input": {
+      "row": {"type": "object", "properties": {"x": {"type": "number", "title": "Step"}, "n": {"type": "number", "title": "Load"}}},
+      "rows": [{"x": 0, "n": 0}, {"x": 10, "n": 100}],
+      "height": 60,
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"x": {"kind": "Visualization.LinearScale", "ticks": 0}, "y": {"kind": "Visualization.LinearScale", "ticks": 0}},
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.x", "chain": {"root": "row", "path": ["x"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          },
+          {"kind": "Visualization.RuleMark", "y": {"value": 0}, "label": "One"},
+          {"kind": "Visualization.RuleMark", "y": {"value": 50}, "label": "Two"},
+          {"kind": "Visualization.RuleMark", "y": {"value": 100}, "label": "Three"},
+          {"kind": "Visualization.RuleMark", "y": {"value": 75}, "label": "Four"},
+          {"kind": "Visualization.RuleMark", "y": {"value": 25}, "label": "Five"}
+        ]
+      }
+    },
+    "texts": [["One", 400, 15], ["Two", 400, 15], ["Three", 400, 25], ["Four", 400, 20], ["Five", 400, 20], ["Step", 600, 24], ["Load", 600, 24]],
+    "expected": {
+      "children": [
+        {"type": "group", "part": "marks", "children": [{"type": "path", "d": "M20.5,39.5L207,10.25", "stroke": "#111111", "strokeWidth": 2}]},
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M20.5,39.5L207,39.5", "stroke": "text", "strokeWidth": 1.5, "datum": 2},
+            {"type": "text", "text": "One", "x": 211, "y": 36.75, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M20.5,24.88L207,24.88", "stroke": "text", "strokeWidth": 1.5, "datum": 3},
+            {"type": "text", "text": "Two", "x": 211, "y": 24.25, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [{"type": "path", "d": "M20.5,10.25L207,10.25", "stroke": "text", "strokeWidth": 1.5, "datum": 4}]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [{"type": "path", "d": "M20.5,17.56L207,17.56", "stroke": "text", "strokeWidth": 1.5, "datum": 5}]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [{"type": "path", "d": "M20.5,32.19L207,32.19", "stroke": "text", "strokeWidth": 1.5, "datum": 6}]
+        },
+        {"type": "group", "part": "axis-x", "children": [{"type": "path", "d": "M20.5,39.5L207,39.5", "stroke": "axis", "strokeWidth": 1}]},
+        {"type": "group", "part": "axis-y", "children": [{"type": "path", "d": "M20.5,10.25L20.5,39.5", "stroke": "axis", "strokeWidth": 1}]},
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Step", "x": 113.75, "y": 53.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Load", "x": 13.75, "y": 24.88, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ]
+    }
+  },
+  {
+    "id": "both-ways",
+    "about": "A rule at an `x` and a `y` is named once, above the plot.",
+    "input": {
+      "row": {"type": "object", "properties": {"x": {"type": "number", "title": "Step"}, "n": {"type": "number", "title": "Load"}}},
+      "rows": [{"x": 0, "n": 0}, {"x": 10, "n": 100}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"x": {"kind": "Visualization.LinearScale", "ticks": 0}, "y": {"kind": "Visualization.LinearScale", "ticks": 0}},
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.x", "chain": {"root": "row", "path": ["x"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          },
+          {"kind": "Visualization.RuleMark", "x": {"value": 5}, "y": {"value": 50}, "label": "Middle"}
+        ]
+      }
+    },
+    "texts": [["Middle", 400, 30], ["Step", 600, 24], ["Load", 600, 24]],
+    "expected": {
+      "children": [
+        {"type": "group", "part": "marks", "children": [{"type": "path", "d": "M20.5,119.5L231,16.5", "stroke": "#111111", "strokeWidth": 2}]},
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M20.5,68L231,68", "stroke": "text", "strokeWidth": 1.5, "datum": 2},
+            {"type": "path", "d": "M125.75,119.5L125.75,16.5", "stroke": "text", "strokeWidth": 1.5, "datum": 3},
+            {"type": "text", "text": "Middle", "x": 125.75, "y": 13.75, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {"type": "group", "part": "axis-x", "children": [{"type": "path", "d": "M20.5,119.5L231,119.5", "stroke": "axis", "strokeWidth": 1}]},
+        {"type": "group", "part": "axis-y", "children": [{"type": "path", "d": "M20.5,16.5L20.5,119.5", "stroke": "axis", "strokeWidth": 1}]},
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Step", "x": 125.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Load", "x": 13.75, "y": 68, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "data": [
+        {"name": "Step: 0, Load: 0", "x": 20.5, "y": 119.5, "rows": [0]},
+        {"name": "Step: 10, Load: 100", "x": 231, "y": 16.5, "rows": [1]},
+        {"name": "Middle, Load: 50", "x": 125.75, "y": 68, "rows": []},
+        {"name": "Middle, Step: 5", "x": 125.75, "y": 68, "rows": []}
+      ]
+    }
+  },
+  {
+    "id": "other-sides",
+    "about": "With the axes at the top and the right, the labels are below and at the left.",
+    "input": {
+      "row": {"type": "object", "properties": {"x": {"type": "number", "title": "Step"}, "n": {"type": "number", "title": "Load"}}},
+      "rows": [{"x": 0, "n": 0}, {"x": 10, "n": 100}],
+      "height": 200,
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {
+          "x": {"kind": "Visualization.LinearScale", "ticks": 0, "opposite": true},
+          "y": {"kind": "Visualization.LinearScale", "ticks": 0, "opposite": true}
+        },
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.x", "chain": {"root": "row", "path": ["x"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          },
+          {"kind": "Visualization.RuleMark", "y": {"value": 50}, "label": "Goal"}
+        ]
+      },
+      "overlays": [
+        {
+          "row": {"type": "object", "properties": {"at": {"type": "number", "title": "At"}, "name": {"type": "string", "title": "Name"}}},
+          "rows": [{"at": 4, "name": "Winter sale"}, {"at": 5, "name": "Spring sale"}],
+          "marks": [
+            {
+              "kind": "Visualization.RuleMark",
+              "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+              "label": {"text": "{$name}", "values": {"name": {"expression": "row.name", "chain": {"root": "row", "path": ["name"]}}}}
+            }
+          ]
+        }
+      ]
+    },
+    "texts": [["Goal", 400, 20], ["Winter sale", 400, 55], ["Spring sale", 400, 55], ["Step", 600, 24], ["Load", 600, 24]],
+    "expected": {
+      "children": [
+        {"type": "group", "part": "marks", "children": [{"type": "path", "d": "M28,171L219.5,20.5", "stroke": "#111111", "strokeWidth": 2}]},
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M28,95.75L219.5,95.75", "stroke": "text", "strokeWidth": 1.5, "datum": 2},
+            {"type": "text", "text": "Goal", "x": 24, "y": 99.25, "anchor": "end", "fill": "text"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "overlay",
+          "children": [
+            {"type": "path", "d": "M104.6,183.5L104.6,20.5", "stroke": "text", "strokeWidth": 1.5, "datum": 3},
+            {"type": "text", "text": "Winter sale", "x": 104.6, "y": 193.25, "anchor": "start", "fill": "text"},
+            {"type": "path", "d": "M123.75,171L123.75,20.5", "stroke": "text", "strokeWidth": 1.5, "datum": 4},
+            {"type": "text", "text": "Spring sale", "x": 123.75, "y": 180.75, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {"type": "group", "part": "axis-x", "children": [{"type": "path", "d": "M28,20.5L219.5,20.5", "stroke": "axis", "strokeWidth": 1}]},
+        {"type": "group", "part": "axis-y", "children": [{"type": "path", "d": "M219.5,20.5L219.5,171", "stroke": "axis", "strokeWidth": 1}]},
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Step", "x": 123.75, "y": 13.75, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Load", "x": 233.25, "y": 95.75, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ]
+    }
+  },
+  {
+    "id": "facets",
+    "about": "Every panel keeps the same room, whichever has a label.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"x": {"type": "number", "title": "Step"}, "n": {"type": "number", "title": "Load"}, "half": {"type": "string", "title": "Half"}}
+      },
+      "rows": [{"x": 0, "n": 0, "half": "H1"}, {"x": 10, "n": 100, "half": "H2"}],
+      "height": 200,
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"x": {"kind": "Visualization.LinearScale", "ticks": 0}, "y": {"kind": "Visualization.LinearScale", "ticks": 0}},
+        "facet": {"column": {"expression": "row.half", "chain": {"root": "row", "path": ["half"]}}},
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.x", "chain": {"root": "row", "path": ["x"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          },
+          {
+            "kind": "Visualization.RuleMark",
+            "x": {"expression": "row.x", "chain": {"root": "row", "path": ["x"]}},
+            "label": {"text": "at {$x}", "values": {"x": {"expression": "row.x", "chain": {"root": "row", "path": ["x"]}}}}
+          },
+          {"kind": "Visualization.RuleMark", "y": {"value": 50}, "label": "Goal"}
+        ]
+      }
+    },
+    "texts": [["at 0", 400, 20], ["at 10", 400, 25], ["Goal", 400, 20], ["Step", 600, 24], ["Load", 600, 24], ["H1", 600, 12], ["H2", 600, 12]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [{"type": "path", "d": "M17,179.5a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 0}]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M20.5,179.5L20.5,33", "stroke": "text", "strokeWidth": 1.5, "datum": 1},
+            {"type": "text", "text": "at 0", "x": 20.5, "y": 30.25, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M20.5,106.25L96.25,106.25", "stroke": "text", "strokeWidth": 1.5, "datum": 2},
+            {"type": "text", "text": "Goal", "x": 100.25, "y": 109.75, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [{"type": "path", "d": "M208.5,33a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 3}]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M212,179.5L212,33", "stroke": "text", "strokeWidth": 1.5, "datum": 4},
+            {"type": "text", "text": "at 10", "x": 211, "y": 30.25, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M136.25,106.25L212,106.25", "stroke": "text", "strokeWidth": 1.5, "datum": 5},
+            {"type": "text", "text": "Goal", "x": 216, "y": 109.75, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "facet",
+          "children": [{"type": "text", "text": "H1", "x": 58.38, "y": 13.75, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "facet",
+          "children": [{"type": "text", "text": "H2", "x": 174.13, "y": 13.75, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {"type": "group", "part": "axis-x", "children": [{"type": "path", "d": "M20.5,179.5L96.25,179.5", "stroke": "axis", "strokeWidth": 1}]},
+        {"type": "group", "part": "axis-y", "children": [{"type": "path", "d": "M20.5,33L20.5,179.5", "stroke": "axis", "strokeWidth": 1}]},
+        {"type": "group", "part": "axis-x", "children": [{"type": "path", "d": "M136.25,179.5L212,179.5", "stroke": "axis", "strokeWidth": 1}]},
+        {"type": "group", "part": "axis-y", "children": [{"type": "path", "d": "M136.25,33L136.25,179.5", "stroke": "axis", "strokeWidth": 1}]},
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Step", "x": 116.25, "y": 193.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Load", "x": 13.75, "y": 106.25, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ]
+    }
+  },
+  {
+    "id": "round",
+    "about": "In a circle a label stands at the end of its rule, and one that would cover another is left out.",
+    "input": {
+      "row": {"type": "object", "properties": {"team": {"type": "string", "title": "Team"}, "cost": {"type": "number", "title": "Cost"}}},
+      "rows": [{"team": "T1", "cost": 30}, {"team": "T2", "cost": 20}, {"team": "T3", "cost": 10}],
+      "height": 200,
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"y": {"kind": "Visualization.LinearScale", "ticks": 0}},
+        "coordinates": {"kind": "Visualization.PolarCoordinates"},
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}},
+            "y": {"expression": "row.cost", "chain": {"root": "row", "path": ["cost"]}}
+          },
+          {"kind": "Visualization.RuleMark", "y": {"value": 20}, "label": "Goal"},
+          {"kind": "Visualization.RuleMark", "y": {"value": 20}, "label": "Goal"}
+        ]
+      }
+    },
+    "texts": [["Goal", 400, 20], ["T1", 400, 10], ["T2", 400, 10], ["T3", 400, 10], ["Team", 600, 24], ["Cost", 600, 24]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M120,100L120,22.5", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M120,100L187.12,138.75", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M120,100L52.88,138.75", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [{"type": "path", "d": "M120,53.5L146.85,115.5L106.58,107.75Z", "stroke": "#111111", "strokeWidth": 2}]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M89,100a31,31 0 1 0 62,0a31,31 0 1 0 -62,0Z", "stroke": "text", "strokeWidth": 1.5, "datum": 3},
+            {"type": "text", "text": "Goal", "x": 120, "y": 65, "anchor": "middle", "fill": "text"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [{"type": "path", "d": "M89,100a31,31 0 1 0 62,0a31,31 0 1 0 -62,0Z", "stroke": "text", "strokeWidth": 1.5, "datum": 4}]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "text", "text": "T1", "x": 120, "y": 16.5, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "T2", "x": 192.31, "y": 148.75, "anchor": "start", "fill": "muted"},
+            {"type": "text", "text": "T3", "x": 47.69, "y": 148.75, "anchor": "end", "fill": "muted"}
+          ]
+        }
+      ],
+      "data": [
+        {"name": "Team: T1, Cost: 30", "x": 120, "y": 53.5, "rows": [0]},
+        {"name": "Team: T2, Cost: 20", "x": 146.85, "y": 115.5, "rows": [1]},
+        {"name": "Team: T3, Cost: 10", "x": 106.58, "y": 107.75, "rows": [2]},
+        {"name": "Goal, Cost: 20", "x": 120, "y": 69, "rows": []},
+        {"name": "Goal, Cost: 20", "x": 120, "y": 69, "rows": []}
+      ]
+    }
+  }
+]

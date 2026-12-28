@@ -43,6 +43,7 @@ schema:
   type: object
   additionalProperties: false
   properties: { text: { type: string }, peer: { x-telo-ref: { kind: Self.Label, use: dependency } } }
+  x-telo-resource-rules: [{ condition: !cel "self.text != 'Label'", code: LABEL_NAMED_LABEL, message: reads as its own kind }]
 ---
 kind: Telo.Definition
 metadata: { name: Read }

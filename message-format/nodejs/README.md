@@ -33,6 +33,8 @@ lookupLanguage("pl-PL", ["en", "pl"]); // "pl"
 | `unknownVariables` | `MESSAGE_PLACEHOLDER_UNKNOWN` for each name a translation reads that its source does not. |
 | `pluralCategories`, `invalidPluralCategories` | A language's CLDR categories, and `MESSAGE_PLURAL_CATEGORY_INVALID` for each case naming one it lacks. |
 | `formatNumber`, `pluralCategory`, `pluralCategoryOfDecimal` | A number's text and category in a language. |
+| `formatDecimal` | A number's magnitude and sign apart, rounded to the fraction digits asked for after an exact power-of-ten shift, for a caller placing it in a pattern of its own (a currency, a unit, a short form). |
+| `numberLocaleChain` | The tags a language's number data is looked up under, in CLDR's inheritance order, ending at `root`. |
 | `formatMessage` | The text. Refuses with `MESSAGE_PLACEHOLDER_UNBOUND` when a name the message reads has no value, on any branch. Refuses with `MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED` for a value other than a string or a number, and for a selector that is not a number. |
 | `truncationChain`, `lookupLanguage` | RFC 4647 lookup: `pl-Latn-PL` → `pl-Latn` → `pl`, case-insensitive. `null` when nothing matches, and the caller then uses its source. |
 

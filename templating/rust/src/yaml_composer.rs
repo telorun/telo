@@ -12,12 +12,13 @@
 //! What differs, each where the tag layer refuses the tree as a construct this reader
 //! cannot hold or where `yaml` itself does not answer:
 //!
-//! - a document under `%YAML 1.1` resolves its plain scalars by the core schema here;
+//! - a document under `%YAML 1.1` is read by the core schema with no merge keys, as the
+//!   Node loader has `yaml` read it;
 //! - the `!!omap`, `!!pairs` and `!!set` tags' values are not built (their errors are raised
 //!   as `yaml` raises them, `!!set`'s reading no comment on a null value);
 //! - a scalar's text holds U+FFFD where an escape writes half a surrogate pair;
-//! - nesting deep enough to overflow the JavaScript stack, which `yaml` reports as
-//!   `RESOURCE_EXHAUSTION` at the collection it reached, composes here;
+//! - a document nested past `MAX_OPEN_COLLECTIONS`, which neither loader composes, holds that
+//!   one error;
 //! - an escape past U+10FFFF in a document's root scalar, which throws out of
 //!   `parseAllDocuments`, is a `RESOURCE_EXHAUSTION` error at the scalar here, as it is
 //!   inside a collection in both.
@@ -162,8 +163,6 @@ pub struct YamlDocument {
     pub range: [usize; 2],
     /// Whether a `---` marker opens it.
     pub explicit_start: bool,
-    /// Whether it is under `%YAML 1.1`.
-    pub yaml_1_1: bool,
 }
 
 /// A stream read: every document `yaml` yields, and every error in each one's `errors`, in
@@ -173,6 +172,15 @@ pub struct YamlStream {
     pub documents: Vec<YamlDocument>,
     pub errors: Vec<YamlError>,
 }
+
+/// How many open lists and mappings a text is read into: far past what a validation
+/// follows however a value's levels are counted. One bound with the Node loader's
+/// `MAX_OPEN_COLLECTIONS` (`analyzer/nodejs/src/yaml-ast.ts`); the two change together.
+const MAX_OPEN_COLLECTIONS: usize = 400;
+
+/// The message of the one error of a document nested past [`MAX_OPEN_COLLECTIONS`]: it holds
+/// nothing, its error stands at the collection past the bound, and nothing after it is read.
+pub const NESTED_PAST_READING: &str = "Nested past what a manifest is read to";
 
 /// Read `text` as a YAML stream (`parseAllDocuments`).
 pub fn compose_yaml(text: &str) -> YamlStream {
@@ -193,13 +201,36 @@ fn compose(text: &str, max_documents: usize) -> YamlStream {
     let mut tokens = Vec::new();
     let mut state = State::Stream;
     let mut stopped = false;
+    let mut past_reading = None;
     while lexer.has_more() {
         state = lexer.step(state, &mut lexemes);
         for lexeme in lexemes.drain(..) {
             parser.next(lexeme, &mut tokens);
+            // The document stands beneath its collections, and a scalar being read above them.
+            if parser.open().len() <= MAX_OPEN_COLLECTIONS + 1 {
+                continue;
+            }
+            let innermost = &parser.arena[*parser.open().last().expect("an open collection")];
+            if matches!(innermost, Token::BlockMap { .. } | Token::BlockSeq { .. } | Token::FlowCollection { .. }) {
+                past_reading = Some(innermost.offset());
+                break;
+            }
         }
         for token in tokens.drain(..) {
             composer.next(&parser.arena, token);
+        }
+        if let Some(offset) = past_reading {
+            // The document as opened, holding none of what it nests.
+            composer.next(&parser.arena, parser.open()[0]);
+            composer.end();
+            let document = composer.done.last_mut().expect("the document past the bound");
+            document.errors = vec![RawError {
+                at: ErrorAt::Range(offset, offset + 1),
+                code: "RESOURCE_EXHAUSTION",
+                message: NESTED_PAST_READING.to_string(),
+            }];
+            stopped = true;
+            break;
         }
         if parser.is_idle() {
             parser.arena.clear();
@@ -486,7 +517,6 @@ fn compose_doc(units: Units<'_>, arena: &[Token], id: TokenId, directives: &Dire
             root: Some(root),
             range: [*offset, re],
             explicit_start,
-            yaml_1_1: directives.version_1_1,
         },
         errors: Vec::new(),
     }

@@ -1,0 +1,19 @@
+kind: Telo.Library
+metadata:
+  name: SharedTables
+  version: 1.0.0
+  description: >-
+    Test fixture: a schema and its table over a connection the importer supplies.
+imports: { SQLite: ../../../../sqlite }
+resources: { connection: { kind: SQLite.Connection, description: Where the table lives. } }
+exports: { resources: [tables, orders] }
+---
+kind: SQLite.Table
+metadata: { name: orders }
+table: orders
+columns: { region: { type: text } }
+---
+kind: SQLite.Schema
+metadata: { name: tables }
+connection: !ref connection
+tables: [!ref orders]

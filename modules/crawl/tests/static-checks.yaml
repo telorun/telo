@@ -55,15 +55,15 @@ metadata: { name: seedsEmpty }
 source: ./__fixtures__/seeds-empty.yaml
 expect:
   errors:
-    - { code: RESOURCE_RULE_VIOLATED, message: names no seed URL or sitemap }
-  runFails: names no seed URL or sitemap
+    - { code: RESOURCE_RULE_VIOLATED, message: The site names no seed URL or sitemap }
+  runFails: The site names no seed URL or sitemap
 ---
 kind: Assert.Manifest
 metadata: { name: credentialOriginsMissing }
 source: ./__fixtures__/credential-origins-missing.yaml
 expect:
   errors:
-    - { code: RESOURCE_RULE_VIOLATED, message: "Crawl.Site/shop: has a credential, and is fetched through the crawler's default client" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Crawl.Site/shop: The site has a credential, and is fetched through the crawler's default client" }
 ---
 kind: Assert.Manifest
 metadata: { name: credentialOriginsComputed }
@@ -75,9 +75,9 @@ metadata: { name: siteNameDuplicate }
 source: ./__fixtures__/site-name-duplicate.yaml
 expect:
   errors:
-    - { code: RESOURCE_RULE_VIOLATED, message: "Crawl.Site/shop: names a site another site of the same crawler names" }
-    - { code: RESOURCE_RULE_VIOLATED, message: "Crawl.Site/shopCopy: names a site another site of the same crawler names" }
-  runFails: names a site another site of the same crawler names
+    - { code: RESOURCE_RULE_VIOLATED, message: "Crawl.Site/shop: The site has a name another site of the same crawler has" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Crawl.Site/shopCopy: The site has a name another site of the same crawler has" }
+  runFails: The site has a name another site of the same crawler has
 ---
 kind: Assert.Manifest
 metadata: { name: siteNameDuplicateComputed }

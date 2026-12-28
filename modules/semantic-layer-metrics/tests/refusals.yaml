@@ -1,0 +1,83 @@
+# What a metrics dataset is refused for before anything runs: an expression that can leave several
+# series, a written duration, a dimension some metric does not declare, a depth added up over
+# time, a bucket of what has none, a histogram nothing reduces, and a window where a query has none. `accepted` is clean.
+kind: Telo.Application
+metadata: { name: MetricsDatasetRefusals, version: 1.0.0 }
+imports: { Assert: ../../assert }
+targets: [!ref refused, !ref accepted, !ref startDepth, !ref startUnbounded, !ref startHistogram]
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/refused/telo.yaml
+expect:
+  errors:
+    - code: REFERRER_RULE_VIOLATED
+      message: "SemanticLayerMetrics.Dataset/selector at 'measures.m': required by SemanticLayerMetrics.ExpressionMeasure — can leave several series in a group. Aggregate what it reads, as in `{ aggregate: sum, expr: … }`, without `by` or `without`."
+    - code: REFERRER_RULE_VIOLATED
+      message: "SemanticLayerMetrics.Dataset/grouped at 'measures.m': required by SemanticLayerMetrics.ExpressionMeasure — can leave several series in a group. Aggregate what it reads, as in `{ aggregate: sum, expr: … }`, without `by` or `without`."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SemanticLayerMetrics.Dataset/written at 'measures.m.expr.expr.args[0].range': writes a duration as `range`. Write `window`, the bucket the question asks about."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SemanticLayerMetrics.Dataset/subqueryWindow at 'measures.m.expr.expr.args[0].subquery.args[0].range': writes `range` as `window` inside a subquery, whose own steps have no window. Write a duration."
+    - code: REFERRER_RULE_VIOLATED
+      message: "the inline SemanticLayerMetrics.ExpressionMeasure at 'measures.m.expr.expr.metric': required by SemanticLayerMetrics.ExpressionMeasure where SemanticLayerMetrics.Dataset/typoShallow references it at 'measures.m' — reads a metric that does not declare the label of one of the dataset's dimensions. Every dimension is a label of every metric the measures read; put metrics with other labels in another dataset."
+    - code: REFERRER_RULE_VIOLATED
+      message: "the inline SemanticLayerMetrics.ExpressionMeasure at 'measures.m.expr.expr.args[0].selector.metric': required by SemanticLayerMetrics.ExpressionMeasure where SemanticLayerMetrics.Dataset/typoDeep references it at 'measures.m' — reads a metric that does not declare the label of one of the dataset's dimensions. Every dimension is a label of every metric the measures read; put metrics with other labels in another dataset."
+    - code: REFERRER_RULE_VIOLATED
+      message: "the inline SemanticLayerMetrics.ExpressionMeasure at 'measures.m.expr.left.expr.args[0].selector.metric': required by SemanticLayerMetrics.ExpressionMeasure where SemanticLayerMetrics.Dataset/typoBinary references it at 'measures.m' — reads a metric that does not declare the label of one of the dataset's dimensions. Every dimension is a label of every metric the measures read; put metrics with other labels in another dataset."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SemanticLayerMetrics.Dataset/typoBinary at 'measures.m.expr.right.expr.args[0].subquery.args[0].range': writes `range` as `window` inside a subquery, whose own steps have no window. Write a duration."
+    - code: REFERRER_RULE_VIOLATED
+      message: "the inline SemanticLayerMetrics.ExpressionMeasure at 'measures.m.expr.right.expr.args[0].subquery.args[0].selector.metric': required by SemanticLayerMetrics.ExpressionMeasure where SemanticLayerMetrics.Dataset/typoBinary references it at 'measures.m' — reads a metric that does not declare the label of one of the dataset's dimensions. Every dimension is a label of every metric the measures read; put metrics with other labels in another dataset."
+    - code: REFERRER_RULE_VIOLATED
+      message: "the inline SemanticLayerMetrics.ExpressionMeasure at 'measures.others.expr.expr.args[0].selector.metric': required by SemanticLayerMetrics.ExpressionMeasure where SemanticLayerMetrics.Dataset/ratioLacking references it at 'measures.others' — reads a metric that does not declare the label of one of the dataset's dimensions. Every dimension is a label of every metric the measures read; put metrics with other labels in another dataset."
+    - code: REFERRER_RULE_VIOLATED
+      message: "the inline SemanticLayerMetrics.ExpressionMeasure at 'measures.m.expr.expr.metric': required by SemanticLayerMetrics.ExpressionMeasure where SemanticLayerMetrics.Dataset/noAttributes references it at 'measures.m' — reads a metric that does not declare the label of one of the dataset's dimensions. Every dimension is a label of every metric the measures read; put metrics with other labels in another dataset."
+    - code: REFERRER_RULE_VIOLATED
+      message: "the inline SemanticLayerMetrics.ExpressionMeasure at 'measures.m.expr.expr': required by SemanticLayerMetrics.ExpressionMeasure where SemanticLayerMetrics.Dataset/addedDepth references it at 'measures.m' — is added up by a cumulative measure and answers no amount. Its values add up only as a `sum` of increases, counts or sums over the window."
+    - code: REFERRER_RULE_VIOLATED
+      message: "the inline SemanticLayerMetrics.ExpressionMeasure at 'measures.m.expr.expr': required by SemanticLayerMetrics.ExpressionMeasure where SemanticLayerMetrics.Dataset/addedRate references it at 'measures.m' — is added up by a cumulative measure and answers no amount. Its values add up only as a `sum` of increases, counts or sums over the window."
+    - code: REFERRER_RULE_VIOLATED
+      message: "the inline SemanticLayerMetrics.ExpressionMeasure at 'measures.m.expr': required by SemanticLayerMetrics.ExpressionMeasure where SemanticLayerMetrics.Dataset/addedQuantile references it at 'measures.m' — is added up by a cumulative measure and answers no amount. Its values add up only as a `sum` of increases, counts or sums over the window."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SemanticLayerMetrics.Dataset/bucketOfNoDistribution at 'measures.m.expr.expr': reads a bucket, count or sum of an instrument that records no distribution — `component` needs a histogram."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Metrics.Query/windowed at 'expr.expr.args[0]': writes `range` as `window`, and a query evaluated at one instant has no window. Write a duration."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Metrics.Query/sinkBuckets at 'expr': reads a bucket, count or sum of an instrument that records no distribution — `component` needs a histogram."
+    - code: SCHEMA_VIOLATION
+      message: "Metrics.RuntimeCounter/ownRuntime: /name must match pattern \"^telo\\.\""
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SemanticLayerMetrics.Dataset/sqlField at 'dimensions.queue': writes the field of 'queue' with `!sql`, and a metrics source is read without a database. Name a label."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SemanticLayerMetrics.Dataset/histogramWhole at 'measures.m.expr.expr.args[0].selector': reads a histogram whole, and nothing above it turns it into a number. Read a `component`, or apply a function such as `histogram_quantile` or `histogram_count`."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SemanticLayerMetrics.Dataset/histogramDeep at 'measures.m.expr.expr.expr.expr.expr.args[0].selector': reads a histogram whole, and nothing above it turns it into a number. Read a `component`, or apply a function such as `histogram_quantile` or `histogram_count`."
+  warnings:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Metrics.Query/activeRate at 'expr': applies a function to an instrument of the wrong kind — rate, irate, increase and resets read monotonic counters; delta, deriv, predict_linear and holt_winters read gauges."
+---
+kind: Assert.Manifest
+metadata: { name: accepted }
+source: ./__fixtures__/accepted/telo.yaml
+expect: {}
+# What no rule sees is refused when the application starts.
+---
+kind: Assert.Manifest
+metadata: { name: startDepth }
+source: ./__fixtures__/depth/telo.yaml
+expect: { runFails: ERR_SEMANTIC_LAYER_MEASURE_BASIS_INVALID }
+---
+kind: Assert.Manifest
+metadata: { name: startUnbounded }
+source: ./__fixtures__/refused-at-start/telo.yaml
+expect: { runFails: cannot end a running read }
+---
+kind: Assert.Manifest
+metadata: { name: startHistogram }
+source: ./__fixtures__/histogram-at-start/consumer.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "SemanticLayerMetrics.Dataset/total at 'measures.m.expr.expr.args[0].selector': reads a histogram whole"
+  runFails: ERR_METRICS_HISTOGRAM_NOT_REDUCED

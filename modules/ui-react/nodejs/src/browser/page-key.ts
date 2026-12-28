@@ -1,6 +1,7 @@
 import { isAppRelative } from "./address-wire.js";
 import type { SurfaceSpec } from "./surface.js";
-import type { WireText } from "./texts.js";
+import type { FragmentAnswers } from "./fragment-answers.js";
+import { isWireText, type WireText } from "./texts.js";
 
 /**
  * What every query key holding an opened page's address begins with. Tabs,
@@ -48,10 +49,6 @@ interface OpenPageWire {
 const isOpenPage = (value: Record<string, unknown>): value is Record<string, unknown> & OpenPageWire =>
   value.type === "openPage" && typeof value.surface === "object" && value.surface !== null && "href" in value;
 
-/** Whether a member holds a text: a message with its language, or a key of a keyed set. */
-const isWireText = (value: unknown): value is WireText =>
-  value !== null && typeof value === "object" && ("message" in value || ("set" in value && "key" in value));
-
 /** The surface a page under a name is restored into, and the text naming what declares it. */
 export interface DeclaredSurface {
   surface: SurfaceSpec;
@@ -95,9 +92,12 @@ function anchorsOf(path: readonly object[]): DeclaredSurface["anchors"] {
 /**
  * The surface the first destination opening a page under `name` declares,
  * searching each document in turn, each in tree order: every member in the
- * order the document holds it, a node before what it holds.
+ * order the document holds it, a node before what it holds, and in place of a
+ * fragment the nodes it was answered. `awaited` where nothing declares it yet
+ * and a fragment has still to answer.
  */
-export function surfaceDeclaring(name: string, documents: readonly unknown[]): DeclaredSurface | undefined {
+export function surfaceDeclaring(name: string, documents: readonly unknown[], fragments: Pick<FragmentAnswers, "of">): DeclaredSurface | "awaited" | undefined {
+  let awaited = false;
   const walk = (at: unknown, naming: WireText | undefined, document: number, path: readonly object[]): DeclaredSurface | undefined => {
     if (at === null || typeof at !== "object") return undefined;
     if (Array.isArray(at)) {
@@ -109,6 +109,11 @@ export function surfaceDeclaring(name: string, documents: readonly unknown[]): D
     }
     const held = at as Record<string, unknown>;
     if (isOpenPage(held)) return held.surface.address?.name === name ? { surface: held.surface, naming, document, anchors: anchorsOf(path) } : undefined;
+    if (held.type === "fragment") {
+      const answer = fragments.of(held);
+      if (answer === undefined) awaited = true;
+      return walk(answer, naming, document, path);
+    }
     const own = isWireText(held.label) ? held.label : isWireText(held.text) ? held.text : naming;
     for (const child of Object.values(held)) {
       const found = walk(child, own, document, [...path, held]);
@@ -120,7 +125,7 @@ export function surfaceDeclaring(name: string, documents: readonly unknown[]): D
     const found = walk(document, undefined, index, []);
     if (found) return found;
   }
-  return undefined;
+  return awaited ? "awaited" : undefined;
 }
 
 /** Whether two surfaces are one by value: the same members holding the same values, in any order. */

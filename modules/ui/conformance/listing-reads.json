@@ -582,6 +582,398 @@
           ]
         }
       ]
+    },
+    {
+      "name": "a read refused with three pages loaded reads all three again, in order from the first",
+      "listing": {
+        "basePath": "/api/posts",
+        "pageSize": 20,
+        "paging": "more",
+        "filters": [],
+        "bar": [
+          [
+            "authorId",
+            "3"
+          ]
+        ],
+        "sort": "-publishedOn"
+      },
+      "reads": {},
+      "read": {},
+      "event": "reload",
+      "refused": true,
+      "loaded": [
+        "c1",
+        "c2",
+        "c3"
+      ],
+      "answers": [
+        "r1",
+        "r2",
+        "r3"
+      ],
+      "requests": [
+        {
+          "path": "/api/posts",
+          "params": [
+            [
+              "limit",
+              "20"
+            ],
+            [
+              "sort",
+              "-publishedOn"
+            ],
+            [
+              "authorId",
+              "3"
+            ]
+          ]
+        },
+        {
+          "path": "/api/posts",
+          "params": [
+            [
+              "limit",
+              "20"
+            ],
+            [
+              "cursor",
+              "r1"
+            ],
+            [
+              "sort",
+              "-publishedOn"
+            ],
+            [
+              "authorId",
+              "3"
+            ]
+          ]
+        },
+        {
+          "path": "/api/posts",
+          "params": [
+            [
+              "limit",
+              "20"
+            ],
+            [
+              "cursor",
+              "r2"
+            ],
+            [
+              "sort",
+              "-publishedOn"
+            ],
+            [
+              "authorId",
+              "3"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a read refused with twelve pages loaded reads ten again, from the first",
+      "listing": {
+        "basePath": "/api/posts",
+        "pageSize": 20,
+        "paging": "more",
+        "filters": [],
+        "bar": [
+          [
+            "authorId",
+            "3"
+          ]
+        ],
+        "sort": "-publishedOn"
+      },
+      "reads": {},
+      "read": {},
+      "event": "reload",
+      "refused": true,
+      "loaded": [
+        "c1",
+        "c2",
+        "c3",
+        "c4",
+        "c5",
+        "c6",
+        "c7",
+        "c8",
+        "c9",
+        "c10",
+        "c11",
+        "c12"
+      ],
+      "answers": [
+        "r1",
+        "r2",
+        "r3",
+        "r4",
+        "r5",
+        "r6",
+        "r7",
+        "r8",
+        "r9",
+        "r10"
+      ],
+      "requests": [
+        {
+          "path": "/api/posts",
+          "params": [
+            [
+              "limit",
+              "20"
+            ],
+            [
+              "sort",
+              "-publishedOn"
+            ],
+            [
+              "authorId",
+              "3"
+            ]
+          ]
+        },
+        {
+          "path": "/api/posts",
+          "params": [
+            [
+              "limit",
+              "20"
+            ],
+            [
+              "cursor",
+              "r1"
+            ],
+            [
+              "sort",
+              "-publishedOn"
+            ],
+            [
+              "authorId",
+              "3"
+            ]
+          ]
+        },
+        {
+          "path": "/api/posts",
+          "params": [
+            [
+              "limit",
+              "20"
+            ],
+            [
+              "cursor",
+              "r2"
+            ],
+            [
+              "sort",
+              "-publishedOn"
+            ],
+            [
+              "authorId",
+              "3"
+            ]
+          ]
+        },
+        {
+          "path": "/api/posts",
+          "params": [
+            [
+              "limit",
+              "20"
+            ],
+            [
+              "cursor",
+              "r3"
+            ],
+            [
+              "sort",
+              "-publishedOn"
+            ],
+            [
+              "authorId",
+              "3"
+            ]
+          ]
+        },
+        {
+          "path": "/api/posts",
+          "params": [
+            [
+              "limit",
+              "20"
+            ],
+            [
+              "cursor",
+              "r4"
+            ],
+            [
+              "sort",
+              "-publishedOn"
+            ],
+            [
+              "authorId",
+              "3"
+            ]
+          ]
+        },
+        {
+          "path": "/api/posts",
+          "params": [
+            [
+              "limit",
+              "20"
+            ],
+            [
+              "cursor",
+              "r5"
+            ],
+            [
+              "sort",
+              "-publishedOn"
+            ],
+            [
+              "authorId",
+              "3"
+            ]
+          ]
+        },
+        {
+          "path": "/api/posts",
+          "params": [
+            [
+              "limit",
+              "20"
+            ],
+            [
+              "cursor",
+              "r6"
+            ],
+            [
+              "sort",
+              "-publishedOn"
+            ],
+            [
+              "authorId",
+              "3"
+            ]
+          ]
+        },
+        {
+          "path": "/api/posts",
+          "params": [
+            [
+              "limit",
+              "20"
+            ],
+            [
+              "cursor",
+              "r7"
+            ],
+            [
+              "sort",
+              "-publishedOn"
+            ],
+            [
+              "authorId",
+              "3"
+            ]
+          ]
+        },
+        {
+          "path": "/api/posts",
+          "params": [
+            [
+              "limit",
+              "20"
+            ],
+            [
+              "cursor",
+              "r8"
+            ],
+            [
+              "sort",
+              "-publishedOn"
+            ],
+            [
+              "authorId",
+              "3"
+            ]
+          ]
+        },
+        {
+          "path": "/api/posts",
+          "params": [
+            [
+              "limit",
+              "20"
+            ],
+            [
+              "cursor",
+              "r9"
+            ],
+            [
+              "sort",
+              "-publishedOn"
+            ],
+            [
+              "authorId",
+              "3"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "under pages, a read refused on its third page reads the first again",
+      "listing": {
+        "basePath": "/api/posts",
+        "pageSize": 20,
+        "paging": "pages",
+        "filters": [],
+        "bar": [
+          [
+            "authorId",
+            "3"
+          ]
+        ],
+        "sort": "-publishedOn"
+      },
+      "reads": {},
+      "read": {},
+      "event": "reload",
+      "refused": true,
+      "loaded": [
+        "c1",
+        "c2",
+        "c3"
+      ],
+      "answers": [
+        "r1"
+      ],
+      "requests": [
+        {
+          "path": "/api/posts",
+          "params": [
+            [
+              "limit",
+              "20"
+            ],
+            [
+              "sort",
+              "-publishedOn"
+            ],
+            [
+              "authorId",
+              "3"
+            ]
+          ]
+        }
+      ]
     }
   ],
   "bars": [
@@ -1337,6 +1729,123 @@
           "now-1day"
         ]
       ]
+    },
+    {
+      "name": "a preset finer than a day sends the two instants it runs between",
+      "now": "2026-12-02T10:00:30Z",
+      "timeZone": "Europe/Warsaw",
+      "device": {
+        "now": "2026-12-09T10:00:00Z",
+        "timeZone": "America/Los_Angeles"
+      },
+      "fields": [
+        {
+          "type": "dateRange",
+          "property": "startedAt",
+          "format": "date-time",
+          "presets": {
+            "items": [
+              {
+                "name": "last60Minutes",
+                "from": {
+                  "period": "minute",
+                  "offset": -59
+                },
+                "to": {
+                  "period": "minute",
+                  "offset": 0
+                }
+              }
+            ],
+            "weekStart": "monday"
+          }
+        }
+      ],
+      "holding": {
+        "startedAt.range": [
+          "last60Minutes"
+        ]
+      },
+      "params": [
+        [
+          "startedAt.gte",
+          "2026-12-02T09:01:00Z"
+        ],
+        [
+          "startedAt.lt",
+          "2026-12-02T10:01:00Z"
+        ]
+      ]
+    },
+    {
+      "name": "two instants held are sent as they are",
+      "now": "2026-12-02T10:00:30Z",
+      "timeZone": "Europe/Warsaw",
+      "device": {
+        "now": "2026-12-09T10:00:00Z",
+        "timeZone": "America/Los_Angeles"
+      },
+      "fields": [
+        {
+          "type": "dateRange",
+          "property": "startedAt",
+          "format": "date-time",
+          "presets": {
+            "items": [
+              {
+                "name": "last60Minutes",
+                "from": {
+                  "period": "minute",
+                  "offset": -59
+                },
+                "to": {
+                  "period": "minute",
+                  "offset": 0
+                }
+              }
+            ],
+            "weekStart": "monday"
+          }
+        }
+      ],
+      "holding": {
+        "startedAt.range": [
+          "2026-12-02T08:01:00Z/2026-12-02T09:01:00Z"
+        ]
+      },
+      "params": [
+        [
+          "startedAt.gte",
+          "2026-12-02T08:01:00Z"
+        ],
+        [
+          "startedAt.lt",
+          "2026-12-02T09:01:00Z"
+        ]
+      ]
+    },
+    {
+      "name": "two instants over a date property send nothing",
+      "now": "2026-12-02T10:00:30Z",
+      "timeZone": "Europe/Warsaw",
+      "device": {
+        "now": "2026-12-09T10:00:00Z",
+        "timeZone": "America/Los_Angeles"
+      },
+      "fields": [
+        {
+          "type": "dateRange",
+          "property": "dueOn",
+          "format": "date",
+          "presets": null
+        }
+      ],
+      "holding": {
+        "dueOn.range": [
+          "2026-12-02T08:01:00Z/2026-12-02T09:01:00Z"
+        ]
+      },
+      "params": []
     }
   ]
 }

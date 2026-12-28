@@ -52,7 +52,7 @@ observe: !ref observed
 kind: Metrics.Query
 metadata: { name: runtimeQuery }
 source: !ref store
-expr: { metric: !ref Metrics.dispatchDuration }
+expr: { aggregate: count, expr: { metric: !ref Metrics.dispatchDuration } }
 ---
 kind: Telo.Value
 metadata: { name: expression }

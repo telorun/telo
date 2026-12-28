@@ -1,0 +1,6 @@
+units:
+  modules/alerting-ui: Fixed
+  modules/alert-rules-ui: Fixed
+  modules/metrics-ui: Fixed
+body: The label columns of the tables show each label as `name=value`; their expression
+  could not be evaluated in a browser.

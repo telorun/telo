@@ -7,9 +7,11 @@ import type { Option, Semantics } from "../contract/ui-react-controls.js";
 import { holds, type Binding } from "./delegated.js";
 import { extendRoots, type Roots } from "./scope.js";
 import { MultiSelectList, SelectList } from "./choice-lists.js";
-import { DateRangeControl, pageToday } from "./date-range-control.js";
-import { daysOf, presetNames, type PresetsSpec, type RangeEntrySpec } from "./date-range-entry.js";
-import { isDay, rangeLongerThan, readKeptRange, type DayRange, type HeldRange, type LengthUnit, type RangeLength, type RequiredEnds } from "./date-ranges.js";
+import { DateRangeControl, pageMoment } from "./date-range-control.js";
+import { daysOf, presetNamed, presetNames, spanOf, unavailable, type PresetsSpec, type RangeEntrySpec } from "./date-range-entry.js";
+import { heldAsInstants, isDay, rangeLongerThan, readKeptRange, type DayRange, type HeldRange, type InstantRange, type LengthUnit, type RangeLength, type RequiredEnds } from "./date-ranges.js";
+import { currentLocale } from "./ambient-roots.js";
+import { dayOfInstant, holdsInstants, instantOf, instantsReversed, readInstantRange, type RangeSide } from "./range-instants.js";
 import { useStep } from "./control-size.js";
 import { useControls } from "./effective-controls.js";
 import { optionKey, useChosenOptions, useOptionPages, type OptionSourceSpec } from "./option-source.js";
@@ -58,6 +60,10 @@ export interface Field {
   maximumLength?: RangeLength;
   warnLongerThan?: RangeLength;
   weekNumbers?: boolean;
+  /** The zone a date range's days are days of; absent, the page's. */
+  timeZone?: string;
+  /** Its value is written to the page's address: it can be cleared, and no viewer keeps a default for it. */
+  shared?: boolean;
   /** Where a parsed-text field's typed text is read into its value. */
   parse?: AddressWire;
   /** Where a parsed-text field's held value is written as its text. */
@@ -196,6 +202,8 @@ export const rangeEntry = (field: Field): RangeEntrySpec => ({
   weekNumbers: field.weekNumbers ?? false,
   // The page document fills a range's surface.
   surface: field.surface!,
+  ...(field.timeZone ? { timeZone: field.timeZone } : {}),
+  ...(field.shared ? { shared: true } : {}),
 });
 
 /** What a date range field holds while values are entered: what it was chosen
@@ -205,6 +213,27 @@ export interface RangeValue {
   held: HeldRange | null;
   from: string;
   to: string;
+  /** The two instants it was read as, or a preset finer than a day came to; none once days are chosen. */
+  instants?: InstantRange;
+  /** Whether one of them, under no preset's name, is no day's edge, so the two days do not say what is held. */
+  timed?: boolean;
+}
+
+const rangeZone = (field: Field): string => field.timeZone ?? currentLocale().timeZone;
+
+/** Two instants as a date range field holds them, each on the day it stands on. */
+export function instantsHeld(instants: InstantRange, field: Field): RangeValue {
+  const ends = (["from", "to"] as const).map((side) => (instants[side] === null ? null : dayOfInstant(instants[side], side, rangeZone(field))));
+  const [from, to] = ends.map((end) => end?.day ?? null) as [string | null, string | null];
+  return { held: { from, to }, from: from ?? "", to: to ?? "", instants, ...(ends.some((end) => end?.edge === false) ? { timed: true } : {}) };
+}
+
+/** A range chosen, resolved as its field holds one. */
+function rangeChosen(held: HeldRange | null, entry: RangeEntrySpec, field: Field): RangeValue {
+  const at = pageMoment(field.timeZone);
+  const days = held === null ? undefined : daysOf(entry, held, at);
+  const span = held === null ? undefined : spanOf(entry, held, at);
+  return { held, from: days?.from ?? "", to: days?.to ?? "", ...(span && heldAsInstants(span) ? { instants: span } : {}) };
 }
 
 /** Which members of the range the property requires. */
@@ -213,10 +242,22 @@ export const requiredEnds = (schema: JsonSchema): RequiredEnds => {
   return { from: required.includes("from"), to: required.includes("to") };
 };
 
+/** Why a field writing to the page's address takes no such range, as the key of what it says; undefined for one it takes. */
+export function rangeRefusal(field: Field, schema: JsonSchema, range: DayRange | InstantRange): string | undefined {
+  if (heldAsInstants(range) ? instantsReversed(range) : range.from !== null && range.to !== null && range.from > range.to) return "rangeStartsAfterEnd";
+  const required = requiredEnds(schema);
+  if ((required.from && range.from === null) || (required.to && range.to === null)) return "presetOpenEnded";
+  return field.maximumLength && rangeLongerThan(range, field.maximumLength, rangeZone(field)) ? "presetTooLong" : undefined;
+}
+
+/** The ends a range holds, an open one left out. */
+const endsOf = (range: InstantRange): Record<string, string> => Object.fromEntries(Object.entries(range).filter(([, end]) => end !== null));
+
 /** A date range as a form keeps it: the name, or `{ from, to }` with each day it holds. */
 function keptRange(value: RangeValue): unknown {
   if (value.held === null) return undefined;
   if (typeof value.held === "string") return value.held;
+  if (value.timed) return endsOf(value.instants!);
   return { ...(value.held.from !== null ? { from: value.held.from } : {}), ...(value.held.to !== null ? { to: value.held.to } : {}) };
 }
 
@@ -231,12 +272,15 @@ function reversedRange(value: unknown): DayRange | null {
 }
 
 /** What a date range field shows for a value kept or edited: a preset's name
- *  resolved today, or two days as they are. */
-function enteredRange(value: unknown, field: Field): RangeValue {
+ *  resolved today, or two days or instants as they are. */
+function enteredRange(value: unknown, field: Field, schema: JsonSchema): RangeValue {
+  if (typeof value !== "string" && holdsInstants(schema)) {
+    const instants = readInstantRange(value, rangeZone(field));
+    return instants ? instantsHeld(instants, field) : { held: null, from: "", to: "" };
+  }
   const entry = rangeEntry(field);
   const held = readKeptRange(value, presetNames(entry)) ?? reversedRange(value);
-  const days: DayRange | undefined = held === null ? undefined : daysOf(entry, held, pageToday());
-  return { held, from: days?.from ?? "", to: days?.to ?? "" };
+  return rangeChosen(held, entry, field);
 }
 
 /** A labelled section of a form, drawn while `visible` holds. */
@@ -363,7 +407,7 @@ function entered(value: unknown, field: Field, schema: JsonSchema): unknown {
     return Array.isArray(value) ? value.map((each) => enteredRow(field, "", each)) : [];
   }
   if (field.type === "choice" || field.type === "picker") return chosenOf(value);
-  if (field.type === "dateRange") return enteredRange(value, field);
+  if (field.type === "dateRange") return enteredRange(value, field, schema);
   if (field.type === "parsedText") return parsedEntryOf(value);
   // A file is never kept nor started from: a field holds the files picked in this form.
   if (field.type === "file") return new ChosenFiles();
@@ -438,6 +482,11 @@ function stored(value: unknown, field: Field, schema: JsonSchema, roots: Roots):
   if (field.type === "dateRange") {
     const range = value as RangeValue;
     if (range.from === "" && range.to === "") return undefined;
+    if (range.instants) return endsOf(range.instants);
+    if (holdsInstants(schema)) {
+      const at = (day: string, side: RangeSide) => (day === "" ? null : instantOf(day, side, rangeZone(field)));
+      return endsOf({ from: at(range.from, "from"), to: at(range.to, "to") });
+    }
     return { ...(range.from !== "" ? { from: range.from } : {}), ...(range.to !== "" ? { to: range.to } : {}) };
   }
   schema = viewOf(schema);
@@ -468,6 +517,43 @@ export function enteredValues(schema: JsonSchema, fields: Field[], record?: Reco
   return Object.fromEntries(fields.map((field) => [field.property, entered(record?.[field.property], field, propertyOf(schema, field))]));
 }
 
+/** The values with every period held by a preset's name resolved again, as it is now; the same object where none is. A preset that cannot be chosen now stays as it was. */
+export function valuesNow(schema: JsonSchema, fields: Field[], values: EnteredValues): EnteredValues {
+  const next = { ...values };
+  let changed = false;
+  for (const field of fields) {
+    const value = values[field.property];
+    let now: unknown = value;
+    if (value === undefined) continue;
+    if (field.type === "object") now = valuesNow(field.model!, field.fields!, value as EnteredValues);
+    else if (field.type === "repeater") {
+      const rows = (value as RepeatRow[]).map((row) => {
+        const held = valuesNow(field.model!, field.fields!, row.values);
+        return held === row.values ? row : { ...row, values: held };
+      });
+      if (rows.some((row, at) => row !== (value as RepeatRow[])[at])) now = rows;
+    } else if (field.type === "dateRange") {
+      const { held } = value as RangeValue;
+      const entry = rangeEntry(field);
+      const preset = typeof held === "string" ? presetNamed(entry, held) : undefined;
+      const judge = { ...pageMoment(field.timeZone), maximumLength: field.maximumLength, requires: requiredEnds(propertyOf(schema, field)) };
+      if (preset && unavailable(entry, preset, judge) === null) now = rangeChosen(preset.name, entry, field);
+    }
+    if (now === value) continue;
+    next[field.property] = now;
+    changed = true;
+  }
+  return changed ? next : values;
+}
+
+/** The record of values holding a period by a preset's name, as it is now; nothing where they hold none, or where the model refuses what it came to. */
+export function recordNow(schema: JsonSchema, shown: Field[], values: EnteredValues, roots: Roots): Record<string, unknown> | undefined {
+  const now = valuesNow(schema, shown, values);
+  if (now === values) return undefined;
+  const record = enteredRecord(schema, shown, now, {}, roots);
+  return validate(schema, record).length === 0 ? record : undefined;
+}
+
 /** The record a repeater's row sends: its nested fields' values over the members none enters, kept as read. */
 export function rowRecord(field: Field, row: RepeatRow, roots: Roots): Record<string, unknown> {
   return enteredRecord(field.model!, shownFields(field.model!, field.fields!, row.values, roots, field.groups), row.values, row.held, roots);
@@ -495,9 +581,17 @@ export function sameValues(fields: Field[], a: EnteredValues, b: EnteredValues):
         ? sameValues(field.fields!, a[field.property] as EnteredValues, b[field.property] as EnteredValues)
         : field.type === "repeater"
           ? sameRows(field, a[field.property] as RepeatRow[], b[field.property] as RepeatRow[])
-          : JSON.stringify(a[field.property]) === JSON.stringify(b[field.property]),
+          : field.type === "dateRange"
+            ? sameRange(a[field.property] as RangeValue, b[field.property] as RangeValue)
+            : JSON.stringify(a[field.property]) === JSON.stringify(b[field.property]),
   );
 }
+
+/** Whether two ranges hold the same: the same choice, and the same instants where the days do not say them. */
+const sameRange = (a: RangeValue | undefined, b: RangeValue | undefined): boolean => {
+  const text = (range: RangeValue | undefined) => JSON.stringify(range && [range.held, range.from, range.to, range.timed ? range.instants : null]);
+  return text(a) === text(b);
+};
 
 function sameRows(field: Field, a: RepeatRow[], b: RepeatRow[]): boolean {
   return a.length === b.length && a.every((row, at) => row.key === b[at].key && JSON.stringify(row.held) === JSON.stringify(b[at].held) && sameValues(field.fields!, row.values, b[at].values));
@@ -589,7 +683,8 @@ export function nestedHiddenFindings(
 }
 
 /** What is wrong with a record, by place: what the model refuses of a shown
- *  field's property, a date range that starts after it ends, and text a
+ *  field's property, a date range that starts after it ends or that the
+ *  page's address would not hold, and text a
  *  parsed-text field's route refused; an object field's nested record is held
  *  to its own model the same way, each finding keyed by the nested field's
  *  place. A property no field shows is the API's to judge. */
@@ -606,7 +701,11 @@ export function fieldFindings(
   for (const field of fields) {
     const key = placeKey([...prefix, field.property]);
     const range = field.type === "dateRange" ? (values[field.property] as RangeValue | undefined) : undefined;
-    if (range && range.from !== "" && range.to !== "" && range.from > range.to) invalid[key] = say("rangeStartsAfterEnd");
+    if (range && (range.instants ? instantsReversed(range.instants) : range.from !== "" && range.to !== "" && range.from > range.to)) invalid[key] = say("rangeStartsAfterEnd");
+    else if (range && range.held !== null && field.shared) {
+      const refusal = rangeRefusal(field, propertyOf(schema, field), range.instants ?? { from: range.from || null, to: range.to || null });
+      if (refusal !== undefined) invalid[key] = say(refusal);
+    }
     const parsed = field.type === "parsedText" ? (values[field.property] as ParsedEntry | undefined) : undefined;
     if (parsed?.phase === "refused" && parsed.error !== undefined) invalid[key] = parsed.error;
     if (field.type === "keyValue") {
@@ -681,6 +780,8 @@ interface FieldsProps {
   roots: Roots;
   /** What is wrong with a field, by place: its property, `inputs/expr` for the field `expr` nested in the object field `inputs`. */
   errors: Record<string, string>;
+  /** The text of the address a field does not take, by place. */
+  ignored?: Record<string, string>;
   /** The properties of the object fields these fields are nested in, outermost first. */
   prefix?: readonly string[];
   /** A field's value changed: by a choice, which is whole when it is made, or by typing. `within` names the nested field an object field's value changed at. */
@@ -688,6 +789,14 @@ interface FieldsProps {
   /** Typed text is meant: Enter, leaving a field, releasing a slider. */
   onCommit?: () => void;
 }
+
+/** How much of an address's text a warning repeats. */
+const IGNORED_TEXT = 60;
+
+const cut = (text: string): string => {
+  const characters = [...text];
+  return characters.length > IGNORED_TEXT ? `${characters.slice(0, IGNORED_TEXT).join("")}…` : text;
+};
 
 const TYPED = ["number", "date", "datetime-local", "time"] as const;
 
@@ -954,6 +1063,7 @@ function ParsedTextInput({ semantics, field, roots, value, onChange, onType, onC
 function DateRangeField({ semantics, field, schema, value, onChange }: ControlProps) {
   useClockPlace([field.label]);
   const text = useText();
+  const say = useSay();
   const entry = rangeEntry(field);
   const range = value as RangeValue;
   return (
@@ -964,13 +1074,20 @@ function DateRangeField({ semantics, field, schema, value, onChange }: ControlPr
       owner={semantics.id}
       held={range.held}
       days={range.from === "" && range.to === "" ? null : { from: range.from || null, to: range.to || null }}
+      {...(range.timed ? { instants: range.instants } : {})}
       requires={requiredEnds(schema)}
       invalid={semantics.invalid}
       describedBy={semantics.describedBy}
-      onChange={(held) => {
-        const days = held === null ? undefined : daysOf(entry, held, pageToday());
-        onChange({ held, from: days?.from ?? "", to: days?.to ?? "" } satisfies RangeValue);
+      {...(field.shared ? { labelledBy: `${semantics.id}-label`, clearLabel: say("clear", { label: text(field.label) }) } : {})}
+      onChange={(held, how) => {
+        // An end typed beside one holding a time leaves that end as it is.
+        if (how === "commit" && range.timed && held !== null && typeof held === "object") {
+          const end = (side: RangeSide) => (held[side] === (range[side] || null) ? range.instants![side] : held[side] === null ? null : instantOf(held[side], side, rangeZone(field)));
+          return onChange(instantsHeld({ from: end("from"), to: end("to") }, field));
+        }
+        onChange(rangeChosen(held, entry, field));
       }}
+      onInstants={(moved) => onChange(instantsHeld(moved, field))}
     />
   );
 }
@@ -1033,7 +1150,7 @@ function KeyValueInput({ id, field, schema, roots, rows, invalid, onChange, onCo
 /** An object field's nested fields, drawn in a fieldset of their own: they read
  *  and write the nested record, which is `values` for their conditions and
  *  option sources. */
-function ObjectInput({ id, field, value, roots, errors, prefix, onChange, onCommit }: Pick<FieldsProps, "id" | "roots" | "errors" | "onChange" | "onCommit"> & { field: Field; value: EnteredValues; prefix: readonly string[] }) {
+function ObjectInput({ id, field, value, roots, errors, ignored, prefix, onChange, onCommit }: Pick<FieldsProps, "id" | "roots" | "errors" | "ignored" | "onChange" | "onCommit"> & { field: Field; value: EnteredValues; prefix: readonly string[] }) {
   const { model, fields, groups = [] } = field;
   const reads = useMemo(() => clockBindings([fields!.map((each) => each.visible), groups.map((group) => group.visible)]), [fields, groups]);
   useClockSite(reads.length > 0, () => shownFields(model!, fields!, value, roots, groups).map((each) => each.property).join("\u0000"));
@@ -1048,6 +1165,7 @@ function ObjectInput({ id, field, value, roots, errors, prefix, onChange, onComm
       values={value}
       roots={nested}
       errors={errors}
+      ignored={ignored}
       prefix={[...prefix, field.property]}
       onChange={(property, next, how, within = []) => onChange(field.property, { ...value, [property]: next }, how, [property, ...within])}
       onCommit={onCommit}
@@ -1180,11 +1298,12 @@ function RepeaterInput({ id, field, roots, rows, errors, prefix, invalid, onChan
 
 /** The control entering a field's value: a choice, a picker, a date range, parsed text, an input, or the held value a control cannot enter. */
 export function ValueControl({ field, declared, props, controlId, label, invalid }: { field: Field; declared: JsonSchema; props: ControlProps; controlId: string; label: string; invalid: boolean }) {
+  const say = useSay();
   const { value, roots, schema } = props;
   if (field.type === "choice") return <Choice {...props} />;
   if (field.type === "picker") {
     return (
-      <Picker id={controlId} label={label} source={field.options!} surface={field.surface!} many={isList(schema)} roots={roots} chosen={value as unknown[]} invalid={invalid} onChange={props.onChange} />
+      <Picker id={controlId} label={label} source={field.options!} surface={field.surface!} many={isList(schema)} roots={roots} chosen={value as unknown[]} invalid={invalid} describedBy={props.semantics.describedBy} {...(field.shared ? { clearLabel: say("clear", { label }) } : {})} onChange={props.onChange} />
     );
   }
   if (field.type === "dateRange") return <DateRangeField {...props} />;
@@ -1194,7 +1313,7 @@ export function ValueControl({ field, declared, props, controlId, label, invalid
 }
 
 /** One labelled field. */
-function FieldControl({ id, schema, field, values, roots, errors, prefix = [], onChange, onCommit }: Omit<FieldsProps, "fields" | "groups"> & { field: Field }) {
+function FieldControl({ id, schema, field, values, roots, errors, ignored = {}, prefix = [], onChange, onCommit }: Omit<FieldsProps, "fields" | "groups"> & { field: Field }) {
   useClockPlace([field.label, field.description]);
   const text = useText();
   const say = useSay();
@@ -1214,12 +1333,13 @@ function FieldControl({ id, schema, field, values, roots, errors, prefix = [], o
   const type = (next: unknown) => onChange(field.property, next, "typed");
   const commit = () => onCommit?.();
   const range = field.type === "dateRange" ? (value as RangeValue) : undefined;
-  const longer = range && range.from !== "" && range.to !== "" && field.warnLongerThan && rangeLongerThan({ from: range.from, to: range.to }, field.warnLongerThan);
+  const longer = range && range.from !== "" && range.to !== "" && field.warnLongerThan && rangeLongerThan(range.instants ?? { from: range.from, to: range.to }, field.warnLongerThan, rangeZone(field));
   const described = field.description != null;
+  const unread = ignored[placeKey([...prefix, field.property])];
   const semantics: Semantics = {
     size: useStep(),
     id: controlId,
-    describedBy: [described && `${controlId}-description`, error !== undefined && `${controlId}-error`].filter(Boolean).join(" ") || undefined,
+    describedBy: [described && `${controlId}-description`, error !== undefined && `${controlId}-error`, unread !== undefined && `${controlId}-ignored`].filter(Boolean).join(" ") || undefined,
     invalid: error !== undefined,
     required: Array.isArray(schema.required) && schema.required.includes(field.property),
     disabled: false,
@@ -1228,18 +1348,18 @@ function FieldControl({ id, schema, field, values, roots, errors, prefix = [], o
   const nestedRecord = field.type === "object" || field.type === "repeater" || field.type === "keyValue";
   const ownLabel = field.type === "input" && ["checkbox", "switch"].includes(widgetOf(field, property));
   const label = (
-    <label data-telo-part="label" htmlFor={controlId}>
+    <label data-telo-part="label" id={`${controlId}-label`} htmlFor={controlId}>
       {name}
     </label>
   );
   return (
     // Leaving a field commits what was typed in it.
     <div ref={wrapper} data-telo-part="field" data-invalid={error ? "true" : undefined} onBlur={commit}>
-      {!ownLabel && field.type !== "dateRange" && !nestedRecord && label}
+      {!ownLabel && (field.type !== "dateRange" || field.shared) && !nestedRecord && label}
       {field.type === "object" ? (
         <fieldset data-telo-part="field-group" id={controlId} aria-describedby={semantics.describedBy}>
           <legend data-telo-part="field-group-label">{name}</legend>
-          <ObjectInput id={controlId} field={field} value={value as EnteredValues} roots={roots} errors={errors} prefix={prefix} onChange={onChange} onCommit={onCommit} />
+          <ObjectInput id={controlId} field={field} value={value as EnteredValues} roots={roots} errors={errors} ignored={ignored} prefix={prefix} onChange={onChange} onCommit={onCommit} />
         </fieldset>
       ) : field.type === "repeater" ? (
         <fieldset data-telo-part="field-group" id={controlId} aria-describedby={semantics.describedBy}>
@@ -1282,6 +1402,11 @@ function FieldControl({ id, schema, field, values, roots, errors, prefix = [], o
       {error && (
         <span data-telo-part="field-error" id={`${controlId}-error`}>
           {error}
+        </span>
+      )}
+      {unread !== undefined && (
+        <span data-telo-part="field-warning" id={`${controlId}-ignored`} role="status">
+          {say("parameterIgnored", { value: cut(unread) })}
         </span>
       )}
       {!error && longer && (

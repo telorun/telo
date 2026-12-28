@@ -1,0 +1,46 @@
+# What a viewer reads of a panel that is not shown: a failure of the application by one code that
+# names nothing, a mistake of the dashboard or a limit it passed in words that help.
+kind: Telo.Application
+metadata: { name: FailingParts, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  Dashboards: ../
+  FailingDatasets: ./__fixtures__/failing-datasets
+  Visualization: ../../visualization
+targets: [!ref drawn]
+---
+kind: Dashboards.Dashboard
+metadata: { name: parts }
+name: parts
+title: Parts
+parameters: { size: { type: integer, default: 0 } }
+cells:
+  - panel: { kind: Dashboards.ChartPanel, name: upstream, query: { dataset: !ref FailingDatasets.upstream, measures: [visits] }, chart: { kind: Visualization.Stat, value: !cel "row.visits" } }
+  - panel: { kind: Dashboards.RepeatPanel, name: each, dataset: !ref FailingDatasets.posing, dimension: page, panel: { kind: Dashboards.TextPanel, name: page, text: Page } }
+  - panel: { kind: Dashboards.ChartPanel, name: withheld, query: { dataset: !ref FailingDatasets.withheld, measures: [visits] }, chart: { kind: Visualization.Stat, value: !cel "row.visits" } }
+  - panel: { kind: Dashboards.ChartPanel, name: lost, query: { dataset: !ref FailingDatasets.lost, measures: [visits] }, chart: { kind: Visualization.Stat, value: !cel "row.visits" } }
+  - panel: { kind: Dashboards.ChartPanel, name: crowded, query: { dataset: !ref FailingDatasets.crowded, measures: [visits] }, chart: { kind: Visualization.Stat, value: !cel "row.visits" } }
+  - panel: { kind: Dashboards.ChartPanel, name: asked, query: { dataset: !ref FailingDatasets.crowded, dimensions: [page], limit: !cel "10 / (parameters.size != null ? parameters.size : 1)" }, chart: { kind: Visualization.Stat, value: 1 } }
+  - panel: { kind: Dashboards.TextPanel, name: told, text: { text: "{$share}", values: { share: !cel "10 / (parameters.size != null ? parameters.size : 1)" } } }
+  - { panel: { kind: Dashboards.TextPanel, name: note, text: Still here. } }
+---
+kind: Telo.Sequence
+metadata: { name: drawn }
+steps:
+  - name: rendered
+    invoke: { kind: Dashboards.RenderDashboard, catalog: { kind: Dashboards.Catalog, dashboards: [!ref parts] } }
+    inputs: { dashboard: parts, principal: null }
+  - name: told
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.rendered.result.panels.map(p, [p.path, p.failure, p.text])"
+      expected:
+        - [upstream, &failed { code: ERR_DASHBOARD_PART_FAILED, message: "This part of the dashboard cannot be shown. The application's log says why." }, null]
+        - [each, *failed, null]
+        - [withheld, *failed, null]
+        - [lost, *failed, null]
+        - [crowded, { code: ERR_SEMANTIC_LAYER_LIMIT_EXCEEDED, message: "The dataset crowded reads or answers at most 1 rows for one question, and this one needs more." }, null]
+        - [asked, &mistaken { code: ERR_DASHBOARD_INVALID, message: 'Expression !cel "10 / (parameters.size != null ? parameters.size : 1)" failed: division by zero' }, null]
+        - [told, *mistaken, null]
+        - [note, null, Still here.]

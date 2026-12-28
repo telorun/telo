@@ -10,12 +10,12 @@ import { reachSites, siteRefEntry, type ReachSite } from "./reach-sites.js";
 import { holderPassedNames, slotHolderInputs } from "./derived-slots.js";
 import { holderInputNames } from "./ref-slot.js";
 import { restInputsLiveMember, restInputsLiveMessage } from "./rest-inputs-slot.js";
-import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage } from "./schema-validation.js";
+import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededSentence } from "./schema-validation.js";
 import { declared as declaredJudgement, issuesOf, unfinishedOf, type Ask, type ComparisonVerdict, type Judgement, type ValueComparison } from "./schema-comparison.js";
 import { type SignatureMismatch } from "./signature-substitution.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { isResolvedReference } from "./resolved-reference.js";
-import { printedKindOf } from "./kind-spelling.js";
+import { messageLead } from "./declaration-label.js";
 
 const SOURCE = "telo-analyzer";
 
@@ -148,7 +148,7 @@ export function refSlotWiringFindings(m: ResourceManifest, site: ReachSite, host
     // binds it: whatever it still refuses can never be started there.
     if (runSite) {
       if (targetSchema) {
-        const label = `${printedKindOf(m)}/${resource.name}`;
+        const lead = messageLead(m, resource.name);
         parts.push({
           comparison: { kind: "value", value: {}, schema: targetSchema, defaults: "creation" },
           phrase: (verdict) => {
@@ -158,7 +158,7 @@ export function refSlotWiringFindings(m: ResourceManifest, site: ReachSite, host
                 severity: DiagnosticSeverity.Error,
                 code: SCHEMA_NESTING_EXCEEDED,
                 source: SOURCE,
-                message: schemaNestingExceededMessage(label, `the call entering '${name.name}' at '${path}' with no inputs`, unfinished),
+                message: `${lead}${schemaNestingExceededSentence(`the call entering '${name.name}' at '${path}' with no inputs`, unfinished)}`,
                 data: { resource, filePath, path },
               };
             }
@@ -169,7 +169,7 @@ export function refSlotWiringFindings(m: ResourceManifest, site: ReachSite, host
               code: "CONTRACT_INPUTS_AT_RUN_SITE",
               source: SOURCE,
               message:
-                `${label}: '${name.name}' is wired at '${path}', which enters it with no inputs — ` +
+                `${lead}'${name.name}' is wired at '${path}', which enters it with no inputs — ` +
                 `its contract applied to \`{}\` — but its contract refuses \`{}\`: ` +
                 `${issues.map((issue) => issue.message).join("; ")}. Invoke it from an inline invoke step with ` +
                 `\`inputs:\` instead, or let the contract accept an empty call.`,
@@ -187,7 +187,7 @@ export function refSlotWiringFindings(m: ResourceManifest, site: ReachSite, host
           severity: DiagnosticSeverity.Error,
           code: "SCHEMA_NOT_SERIALIZABLE",
           source: SOURCE,
-          message: `${printedKindOf(m)}/${resource.name}: ${restInputsLiveMessage(name.name, path, live)}`,
+          message: `${messageLead(m, resource.name)}${restInputsLiveMessage(name.name, path, live)}`,
           data: { resource, filePath, path },
         });
       }
@@ -205,10 +205,10 @@ export function refSlotWiringFindings(m: ResourceManifest, site: ReachSite, host
       source: SOURCE,
       message:
         (entry.inputType || entry.passes) && holder
-          ? `${printedKindOf(m)}/${resource.name}: '${name.name}' is wired at '${path}', whose holder passes only ` +
+          ? `${messageLead(m, resource.name)}'${name.name}' is wired at '${path}', whose holder passes only ` +
             `${list(holderPassedNames(holder)) || "nothing"} itself, ` +
             `but its contract requires ${list(unsatisfiable)}. Nothing could supply them.`
-          : `${printedKindOf(m)}/${resource.name}: '${name.name}' is wired at '${path}', where the consumer builds the ` +
+          : `${messageLead(m, resource.name)}'${name.name}' is wired at '${path}', where the consumer builds the ` +
             `arguments from the slot's declared kind alone, but its contract requires ${list(unsatisfiable)} ` +
             `which that kind does not declare. Nothing could supply them.`,
       data: { resource, filePath, path },
@@ -367,7 +367,7 @@ export function leftoverInputsSchemaFindings(
     code: "CONTRACT_INPUTS_SCHEMA_FORM",
     source: SOURCE,
     message:
-      `${printedKindOf(m)}/${resource.name}: \`inputs:\` no longer declares an input contract — it always means ` +
+      `${messageLead(m, resource.name)}\`inputs:\` no longer declares an input contract — it always means ` +
       `values now. Move the property map to \`inputType:\` (a \`Telo.JsonSchema\` shape, a named type ` +
       `reference, or an inline schema).`,
     data: { resource, filePath, path: "inputs" },

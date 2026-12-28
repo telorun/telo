@@ -106,6 +106,7 @@ export function celRootSymbols(scope: CelScope): CelSymbol[] {
       description: variable.description ?? undefined,
     });
   }
+  for (const { name, description } of scope.ruleBindings ?? []) out.set(name, { name, type: "dyn", description });
   for (const [name, schema] of Object.entries(contextProperties(scope))) {
     const node = schema as Record<string, any>;
     // Named here and holding no value: no expression may read it.

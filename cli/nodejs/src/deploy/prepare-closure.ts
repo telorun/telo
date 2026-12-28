@@ -159,6 +159,7 @@ async function warmAnalysis(target: string, cacheRoot: string, findings: DeployF
         ...(at ?? { file: displaySourcePath(target), line: 1, column: 1 }),
         severity: "error",
         ...(diagnostic.code ? { code: diagnostic.code } : {}),
+        ...(diagnostic.rule ? { rule: diagnostic.rule } : {}),
         message,
       });
     }

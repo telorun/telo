@@ -1,0 +1,319 @@
+[
+  {
+    "id": "panels",
+    "about": "A plot is repeated in 400 panels at most, those no row is in counted too.",
+    "input": {
+      "row": {"type": "object", "properties": {"a": {"type": "integer"}, "b": {"type": "integer"}}},
+      "counted": {"rows": 20, "modulo": {"a": 20, "b": 20}},
+      "chart": {
+        "kind": "Visualization.Plot",
+        "facet": {
+          "column": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}},
+          "row": {"expression": "row.b", "chain": {"root": "row", "path": ["b"]}}
+        },
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}},
+            "y": {"expression": "row.b", "chain": {"root": "row", "path": ["b"]}}
+          }
+        ]
+      }
+    },
+    "expected": {"selections": []}
+  },
+  {
+    "id": "past-the-panels",
+    "about": "One panel more is refused, before any is made.",
+    "input": {
+      "row": {"type": "object", "properties": {"a": {"type": "integer"}}},
+      "counted": {"rows": 401, "modulo": {"a": 401}},
+      "chart": {
+        "kind": "Visualization.Plot",
+        "facet": {"column": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}}},
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}},
+            "y": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_LIMIT_EXCEEDED",
+        "message": "The plot has 401 panels, and a chart is drawn with at most 400. Repeat it by a channel with fewer values.",
+        "data": {"limit": "panels", "maximum": 400, "actual": 401}
+      }
+    }
+  },
+  {
+    "id": "things",
+    "about": "A network holds 1,000 things at most, counted over both ends.",
+    "input": {
+      "row": {"type": "object", "properties": {"a": {"type": "integer"}}},
+      "counted": {"rows": 999, "modulo": {"a": 999}},
+      "chart": {
+        "kind": "Visualization.Network",
+        "source": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}},
+        "target": {"expression": "row.a + 1"}
+      }
+    },
+    "expected": {"selections": []}
+  },
+  {
+    "id": "past-the-things",
+    "about": "One thing more is refused, before any is placed.",
+    "input": {
+      "row": {"type": "object", "properties": {"a": {"type": "integer"}}},
+      "counted": {"rows": 1000, "modulo": {"a": 1000}},
+      "chart": {
+        "kind": "Visualization.Network",
+        "source": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}},
+        "target": {"expression": "row.a + 1"}
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_LIMIT_EXCEEDED",
+        "message": "The network has 1001 things, and a chart is drawn with at most 1000. Keep fewer names, for instance with a `limit` on the query.",
+        "data": {"limit": "things", "maximum": 1000, "actual": 1001}
+      }
+    }
+  },
+  {
+    "id": "places",
+    "about": "A stacked area has a place for every series at every `x` of its panel, 100,000 at most.",
+    "input": {
+      "row": {"type": "object", "properties": {"a": {"type": "integer"}, "b": {"type": "integer"}}},
+      "counted": {"rows": 400, "modulo": {"a": 400, "b": 250}},
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.AreaMark",
+            "x": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}},
+            "y": {"value": 1},
+            "color": {"expression": "string(row.b)"}
+          }
+        ]
+      }
+    },
+    "expected": {"selections": []}
+  },
+  {
+    "id": "past-the-places",
+    "about": "The places of all marks count together: a rule across the plot is one.",
+    "input": {
+      "row": {"type": "object", "properties": {"a": {"type": "integer"}, "b": {"type": "integer"}}},
+      "counted": {"rows": 400, "modulo": {"a": 400, "b": 250}},
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.AreaMark",
+            "x": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}},
+            "y": {"value": 1},
+            "color": {"expression": "string(row.b)"}
+          },
+          {"kind": "Visualization.RuleMark", "y": {"value": 5}}
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_LIMIT_EXCEEDED",
+        "message": "The plot has 100001 places, and a chart is drawn with at most 100000. Draw fewer series, a coarser grain, or fewer rows through a filter.",
+        "data": {"limit": "places", "maximum": 100000, "actual": 100001}
+      }
+    }
+  },
+  {
+    "id": "past-the-places-hidden",
+    "about": "Neither a hidden series nor the size of the picture changes whether a plot is drawn.",
+    "input": {
+      "row": {"type": "object", "properties": {"a": {"type": "integer"}, "b": {"type": "integer"}}},
+      "counted": {"rows": 400, "modulo": {"a": 400, "b": 250}},
+      "hidden": ["0"],
+      "width": 1600,
+      "height": 900,
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.AreaMark",
+            "x": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}},
+            "y": {"value": 1},
+            "color": {"expression": "string(row.b)"}
+          },
+          {"kind": "Visualization.RuleMark", "y": {"value": 5}}
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_LIMIT_EXCEEDED",
+        "message": "The plot has 100001 places, and a chart is drawn with at most 100000. Draw fewer series, a coarser grain, or fewer rows through a filter.",
+        "data": {"limit": "places", "maximum": 100000, "actual": 100001}
+      }
+    }
+  },
+  {
+    "id": "past-the-places-over-panels",
+    "about": "A mark over the plot is drawn in every panel, so each of its rows has a place in each.",
+    "input": {
+      "row": {"type": "object", "properties": {"a": {"type": "integer"}, "b": {"type": "integer"}}},
+      "counted": {"rows": 20, "modulo": {"a": 20, "b": 20}},
+      "chart": {
+        "kind": "Visualization.Plot",
+        "facet": {
+          "column": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}},
+          "row": {"expression": "row.b", "chain": {"root": "row", "path": ["b"]}}
+        },
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}},
+            "y": {"expression": "row.b", "chain": {"root": "row", "path": ["b"]}}
+          }
+        ]
+      },
+      "overlays": [
+        {
+          "row": {"type": "object", "properties": {"a": {"type": "integer"}}},
+          "counted": {"rows": 250, "modulo": {"a": 250}},
+          "marks": [{"kind": "Visualization.RuleMark", "x": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}}}]
+        }
+      ]
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_LIMIT_EXCEEDED",
+        "message": "The plot has 100020 places, and a chart is drawn with at most 100000. Draw fewer series, a coarser grain, or fewer rows through a filter.",
+        "data": {"limit": "places", "maximum": 100000, "actual": 100020}
+      }
+    }
+  },
+  {
+    "id": "cells",
+    "about": "A pivot table has a place for each value where a line and a column cross, 100,000 at most, whether or not a row is there.",
+    "input": {
+      "row": {"type": "object", "properties": {"a": {"type": "integer"}, "b": {"type": "integer"}}},
+      "counted": {"rows": 250, "modulo": {"a": 250, "b": 200}},
+      "chart": {
+        "kind": "Visualization.PivotTable",
+        "rows": [{"value": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}}}],
+        "columns": [{"value": {"expression": "row.b", "chain": {"root": "row", "path": ["b"]}}}],
+        "values": [
+          {"value": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}}},
+          {"value": {"expression": "row.b", "chain": {"root": "row", "path": ["b"]}}}
+        ]
+      }
+    },
+    "expected": {"selections": []}
+  },
+  {
+    "id": "past-the-cells",
+    "about": "A line more is refused, before any cell is made.",
+    "input": {
+      "row": {"type": "object", "properties": {"a": {"type": "integer"}, "b": {"type": "integer"}}},
+      "counted": {"rows": 251, "modulo": {"a": 251, "b": 200}},
+      "chart": {
+        "kind": "Visualization.PivotTable",
+        "rows": [{"value": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}}}],
+        "columns": [{"value": {"expression": "row.b", "chain": {"root": "row", "path": ["b"]}}}],
+        "values": [
+          {"value": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}}},
+          {"value": {"expression": "row.b", "chain": {"root": "row", "path": ["b"]}}}
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_LIMIT_EXCEEDED",
+        "message": "The pivot table has 100400 places, and a chart is drawn with at most 100000. Draw fewer series, a coarser grain, or fewer rows through a filter.",
+        "data": {"limit": "places", "maximum": 100000, "actual": 100400}
+      }
+    }
+  },
+  {
+    "id": "evaluation",
+    "about": "The expressions of a chart cost 1,000,000 units of CEL's meter together at most, and 1,000 more for each row.",
+    "input": {
+      "row": {"type": "object", "properties": {"a": {"type": "integer"}}},
+      "rows": [{"a": 1}, {"a": 2}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}},
+            "y": {"expression": "size(range(500000)) + row.a"}
+          }
+        ]
+      }
+    },
+    "texts": [["1", 400, 5], ["1.5", 400, 15], ["2", 400, 5], ["500,001", 400, 35], ["500,001.5", 400, 45], ["500,002", 400, 35]],
+    "expected": {"data": [{"name": "X: 1, Y: 500,001", "x": 58, "y": 114.5, "rows": [0]}, {"name": "X: 2, Y: 500,002", "x": 231, "y": 10.25, "rows": [1]}]}
+  },
+  {
+    "id": "past-the-evaluation",
+    "about": "Past that the chart is refused: it is the sum over the rows that counts.",
+    "input": {
+      "row": {"type": "object", "properties": {"a": {"type": "integer"}}},
+      "rows": [{"a": 1}, {"a": 2}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}},
+            "y": {"expression": "size(range(501000)) + row.a"}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_LIMIT_EXCEEDED",
+        "message": "The expressions of the chart cost more than the 1002000 units it is drawn with at most. Compute less in them, or in the query the rows come from.",
+        "data": {"limit": "evaluation", "maximum": 1002000}
+      }
+    }
+  },
+  {
+    "id": "past-the-evaluation-together",
+    "about": "Every expression draws on the same units: a channel, an end of a domain, a label and a mark of an overlay.",
+    "input": {
+      "row": {"type": "object", "properties": {"a": {"type": "integer"}}},
+      "rows": [{"a": 1}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"y": {"kind": "Visualization.LinearScale", "domain": {"min": {"value": 0}, "max": {"expression": "size(range(260000))"}}}},
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.a", "chain": {"root": "row", "path": ["a"]}},
+            "y": {"expression": "size(range(260000)) + row.a"}
+          },
+          {"kind": "Visualization.RuleMark", "y": {"value": 1}, "label": {"text": "{$n}", "values": {"n": {"expression": "size(range(260000))"}}}}
+        ]
+      },
+      "overlays": [
+        {
+          "row": {"type": "object", "properties": {"a": {"type": "integer"}}},
+          "rows": [{"a": 1}],
+          "marks": [{"kind": "Visualization.RuleMark", "x": {"expression": "size(range(260000))"}}]
+        }
+      ]
+    },
+    "expected": {
+      "failure": {
+        "code": "ERR_VISUALIZATION_LIMIT_EXCEEDED",
+        "message": "The expressions of the chart cost more than the 1002000 units it is drawn with at most. Compute less in them, or in the query the rows come from.",
+        "data": {"limit": "evaluation", "maximum": 1002000}
+      }
+    }
+  }
+]

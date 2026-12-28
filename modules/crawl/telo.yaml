@@ -23,6 +23,8 @@ restrictions:
       A crawler's and a site's per-occasion conditions and dead-letter inputs are fields an older
       runtime refuses when the resource is created, and an older runtime hands the fields beside
       them to the controller unevaluated.
+  - requires: { telo: ">=unreleased" }
+    reason: A saved site's conditions are held to a cost budget the runtime's SDK provides, which an older one lacks, so the controllers would not load.
 imports:
   Queue: ../queue
   KvStore: ../kv-store
@@ -1671,11 +1673,11 @@ schema:
   x-telo-resource-rules:
     - condition: !cel "size(self.seeds.?urls.orValue([])) + size(self.seeds.?sitemaps.orValue([])) > 0"
       code: CRAWL_SEEDS_EMPTY
-      message: names no seed URL or sitemap, so a run has nowhere to start.
+      message: The site names no seed URL or sitemap, so a run has nowhere to start.
     - coReferrers: /crawler
       condition: !cel "!coReferrers.exists(o, o.name == self.name)"
       code: CRAWL_SITE_NAME_DUPLICATE
-      message: names a site another site of the same crawler names; give each a name of its own.
+      message: The site has a name another site of the same crawler has; give each a name of its own.
     # A client that is named is asked when the site starts: its kind may build the base URL.
     - resolve: [/crawler]
       condition: !cel >-
@@ -1683,7 +1685,7 @@ schema:
         || (has(self.crawler.fetch) && has(self.crawler.fetch.client))
       code: CRAWL_CREDENTIAL_ORIGINS_MISSING
       message: >-
-        has a credential, and is fetched through the crawler's default client, which
+        The site has a credential, and is fetched through the crawler's default client, which
         names no origin to send it to. Give the site, or the crawler's `fetch`, a
         `client` with a `baseUrl` or `credentialOrigins`.
   examples:

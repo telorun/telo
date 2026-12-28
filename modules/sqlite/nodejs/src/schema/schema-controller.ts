@@ -46,6 +46,7 @@ class SqliteSchemaResource implements SqlInstantArithmeticSchema, SqlLockSchema,
     private readonly manifest: SqliteSchemaManifest,
     private readonly ctx: ResourceContext,
     private readonly driver: SqliteSchemaDriver,
+    readonly connection: SqlConnection,
   ) {}
 
   /** Configured state is pulled, observed state is pushed — everything this
@@ -129,5 +130,5 @@ export async function create(
   if (!connection) {
     throw new Error(`SQLite.Schema "${resource.metadata.name}": missing connection`);
   }
-  return new SqliteSchemaResource(resource, ctx, new SqliteSchemaDriver(connection));
+  return new SqliteSchemaResource(resource, ctx, new SqliteSchemaDriver(connection), connection);
 }

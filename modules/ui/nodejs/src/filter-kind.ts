@@ -70,7 +70,7 @@ export const DateRangeFilterController = {
             message: `filters a property that is neither a 'date' nor a 'date-time' ('${name}'): a range of days filters a property declaring one of those formats.`,
           });
         }
-        problems.push(...dateRangeEntryProblems(entry));
+        problems.push(...dateRangeEntryProblems(entry, format));
         const unnamed = presetValues.find((value) => typeof value !== "string" || !entry.presets?.items.some((item) => item.name === value));
         if (unnamed !== undefined) {
           problems.push({

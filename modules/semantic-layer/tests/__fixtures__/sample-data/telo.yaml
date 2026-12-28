@@ -1,0 +1,66 @@
+kind: Telo.Library
+metadata:
+  name: SampleData
+  version: 1.0.0
+  description: >-
+    Datasets for tests of what is declared over them: a kind holding its rows, a measure of
+    its own, and the orders and campaigns of an invented shop. Nothing reads them.
+imports: { SemanticLayer: ../../../ }
+exports: { kinds: [RowsDataset, OwnMeasure], resources: [sales, campaigns] }
+---
+kind: Telo.Definition
+metadata: { name: RowsDataset }
+extends: SemanticLayer.Dataset
+controllers: [pkg:telo/local/js?path=./nodejs/sample-data.mjs#RowsDataset]
+schema:
+  type: object
+  additionalProperties: false
+  required: [rows]
+  properties: { rows: { type: array, items: { type: object } } }
+---
+kind: Telo.Definition
+metadata: { name: OwnMeasure }
+extends: SemanticLayer.Measure
+controllers: [pkg:telo/local/js?path=./nodejs/sample-data.mjs#RowsDataset]
+schema: { type: object, additionalProperties: false }
+---
+kind: Self.RowsDataset
+metadata: { name: sales }
+rows: []
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [orderId, orderedAt, region, orders, revenue, averageOrder, revenueToDate]
+    additionalProperties: false
+    properties:
+      orderId: { type: integer, title: Order }
+      orderedAt: { type: string, title: Ordered, format: date-time }
+      region: { type: string, title: Region }
+      orders: { type: integer, title: Orders }
+      revenue: { type: [number, "null"], title: Revenue }
+      averageOrder: { type: [number, "null"], title: Average order }
+      revenueToDate: { type: [number, "null"], title: Revenue to date }
+timeDimension: orderedAt
+dimensions: { orderId: { field: id }, orderedAt: { field: ordered_at }, region: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount, format: { unit: EUR, decimals: 0 } }
+  averageOrder: { kind: SemanticLayer.RatioMeasure, numerator: revenue, denominator: orders }
+  revenueToDate: { kind: SemanticLayer.CumulativeMeasure, measure: revenue, over: orderedAt }
+limits: { rows: 5000, duration: 5m }
+---
+kind: Self.RowsDataset
+metadata: { name: campaigns }
+rows: []
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [name, startsAt]
+    additionalProperties: false
+    properties:
+      name: { type: string, title: Campaign }
+      startsAt: { type: string, title: Starts, format: date-time }
+dimensions: { name: {}, startsAt: { field: starts_at } }
+measures: {}

@@ -1,0 +1,172 @@
+# Dashboards each holding one mistake in how a parameter is written or read.
+kind: Telo.Application
+metadata: { name: RefusedParameters, version: 1.0.0 }
+lang: en
+imports:
+  Visualization: ../../../../visualization
+  Dashboards: ../../../
+  Ui: ../../../../ui
+  SampleData: ../../../../semantic-layer/tests/__fixtures__/sample-data
+targets: []
+---
+kind: Dashboards.Dashboard
+metadata: { name: filterDimension }
+name: filter-dimension
+title: A filter over no dimension
+parameters: { region: { type: string } }
+filters: [{ dataset: !ref SampleData.sales, dimension: regoin, operator: eq, parameter: region }]
+cells: []
+---
+kind: Dashboards.Dashboard
+metadata: { name: filterParameter }
+name: filter-parameter
+title: A filter by no parameter
+parameters: { region: { type: string } }
+filters: [{ dataset: !ref SampleData.sales, dimension: region, operator: eq, parameter: regoin }]
+cells: []
+---
+kind: Dashboards.Dashboard
+metadata: { name: filterWithoutParameters }
+name: filter-without-parameters
+title: A filter where there are no parameters
+filters: [{ dataset: !ref SampleData.sales, dimension: region, operator: eq, parameter: region }]
+cells: []
+---
+kind: Dashboards.Dashboard
+metadata: { name: filterType }
+name: filter-type
+title: A filter by a parameter of another type
+parameters: { most: { type: integer } }
+filters: [{ dataset: !ref SampleData.sales, dimension: region, operator: eq, parameter: most }]
+cells: []
+---
+# A control, a selection and `unfilteredBy`, each naming a parameter the dashboard lacks.
+kind: Dashboards.Dashboard
+metadata: { name: unknown }
+name: unknown
+title: Names of no parameter
+parameters: { region: { type: string } }
+controls: [{ kind: Dashboards.TextControl, parameter: regoin }]
+cells:
+  - panel:
+      kind: Dashboards.SectionPanel
+      name: section
+      title: Section
+      cells:
+        - panel:
+            kind: Dashboards.ChartPanel
+            name: pressed
+            query: { dataset: !ref SampleData.sales, dimensions: [region], measures: [revenue] }
+            chart:
+              kind: Visualization.Plot
+              marks: [{ kind: Visualization.BarMark, x: !cel "row.revenue", y: !cel "row.region" }]
+              selections: [{ kind: Visualization.PointSelection, value: !cel "row.region", parameter: regoin }]
+        - panel:
+            kind: Dashboards.ChartPanel
+            name: unfiltered
+            query: { dataset: !ref SampleData.sales, measures: [revenue] }
+            chart: { kind: Visualization.Stat, value: !cel "row.revenue" }
+            unfilteredBy: [regoin]
+---
+kind: Dashboards.Dashboard
+metadata: { name: read }
+name: read
+title: Read
+parameters: { region: { type: string } }
+cells: [{ panel: { kind: Dashboards.TextPanel, name: note, text: { text: "{$region}", values: { region: !cel "parameters.regoin" } } } }]
+---
+# A list has no value for a parameter, so a dashboard's own title reads none.
+kind: Dashboards.Dashboard
+metadata: { name: computedTitle }
+name: computed-title
+title: { text: "Sales, {$region}", values: { region: !cel "parameters.region" } }
+parameters: { region: { type: string } }
+cells: []
+---
+kind: Dashboards.Dashboard
+metadata: { name: openTitle }
+name: open-title
+title: "Sales, {$region}"
+cells: []
+---
+# Every control writing a parameter of another type than its own.
+kind: Dashboards.Dashboard
+metadata: { name: controlTypes }
+name: control-types
+title: Controls of another type
+parameters: { from: { type: string, format: date-time }, start: { type: string, format: date-time }, end: { type: string }, most: { type: integer }, region: { type: string }, many: { type: integer } }
+controls:
+  - { kind: Dashboards.ChoiceControl, parameter: from, dataset: !ref SampleData.sales, dimension: region }
+  - { kind: Dashboards.DateRangeControl, from: start, to: end }
+  - { kind: Dashboards.TextControl, parameter: most }
+  - { kind: Dashboards.NumberControl, parameter: region }
+  - { kind: Dashboards.ToggleControl, parameter: many }
+cells: []
+---
+kind: Dashboards.Dashboard
+metadata: { name: weeks }
+name: weeks
+title: Weeks from Sunday
+weekStart: sunday
+parameters: { from: { type: string, format: date-time }, to: { type: string, format: date-time } }
+controls:
+  - kind: Dashboards.DateRangeControl
+    from: from
+    to: to
+    presets: { kind: Ui.DateRangePresets, items: [{ name: thisWeek, label: This week, from: { period: week }, to: { period: week } }] }
+cells: []
+---
+# Periods nobody offers: of the common list, and of a list of its own.
+kind: Dashboards.Dashboard
+metadata: { name: periods }
+name: periods
+title: Periods nobody offers
+parameters: { from: { type: string, format: date-time }, to: { type: string, format: date-time }, start: { type: string, format: date-time }, end: { type: string, format: date-time } }
+controls:
+  - { kind: Dashboards.DateRangeControl, from: from, to: to, default: thisYaer }
+  - { kind: Dashboards.DateRangeControl, from: start, to: end, default: lastMonth, presets: { kind: Ui.DateRangePresets, items: [{ name: thisYear, label: This year, from: { period: year }, to: { period: year } }] } }
+cells: []
+---
+# A period and a text field over one parameter, beside a control with one of its own.
+kind: Dashboards.Dashboard
+metadata: { name: shared }
+name: shared
+title: Two controls of one parameter
+parameters: { from: { type: string, format: date-time }, to: { type: string, format: date-time }, region: { type: string } }
+controls:
+  - { kind: Dashboards.DateRangeControl, from: from, to: to }
+  - { kind: Dashboards.TextControl, parameter: region }
+  - { kind: Dashboards.TextControl, parameter: to }
+cells: []
+---
+# Each parameter holds what it cannot start with.
+kind: Dashboards.Dashboard
+metadata: { name: defaults }
+name: defaults
+title: Defaults that do not fit
+parameters:
+  from: { type: string, format: date-time, default: soon }
+  to: { type: string, format: date-time }
+  many: { type: integer, default: 1.5 }
+  one: { type: string, enum: [a, b], default: c }
+  most: { type: number, maximum: 10, default: 11 }
+  on: { type: boolean, default: "true" }
+  day: { type: string, format: date, default: "2026-01-01T00:00:00Z" }
+controls: [{ kind: Dashboards.DateRangeControl, from: from, to: to }]
+cells: []
+---
+# Nothing is wrong with these.
+kind: Dashboards.Dashboard
+metadata: { name: sound }
+name: sound
+title: Defaults that fit
+parameters:
+  from: { type: string, format: date-time, default: thisYear }
+  to: { type: string, format: date-time, default: "2026-01-01T00:00:00+01:00" }
+  many: { type: integer, default: 5 }
+  one: { type: string, enum: [a, b], default: a }
+  most: { type: number, maximum: 10, default: 10 }
+  none: { type: string, default: null }
+  day: { type: string, format: date, default: "2026-01-01" }
+controls: [{ kind: Dashboards.DateRangeControl, from: from, to: to, default: lastMonth }]
+cells: []

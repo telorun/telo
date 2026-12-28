@@ -44,6 +44,23 @@ describe("completion inside an annotation's own mapping", () => {
   });
 });
 
+describe("completion inside a resource rule", () => {
+  it("offers `groupBy` beside what the rule writes already", async () => {
+    const results = await complete(`kind: Telo.Definition
+metadata: { name: Grid }
+extends: Telo.Provider
+schema:
+  type: object
+  x-telo-resource-rules:
+    - in: /cells
+      |
+      condition: "true"
+`);
+    expect(results.find((r) => r.label === "groupBy")?.documentation).toContain("`group`");
+    expect(results.map((r) => r.label)).not.toContain("in");
+  });
+});
+
 describe("hover on an annotation's own keys", () => {
   const text = DEFINITION.replace(/ *\|\n/g, "").replace("kind: Telo.Operation", "kind: Telo.Operation\n        passes: {}").replace("      condition", "      resolveInputs: []\n      condition");
   it("shows the description of `passes` and `resolveInputs`", () => {

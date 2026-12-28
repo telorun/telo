@@ -78,21 +78,25 @@ Over a `date` property the range sends `<property>.gte` its first day and
 first instant of its first day and `<property>.lt` the first instant of the day
 after its last, both in the time zone the page is delivered in — so a range is
 half-open, and a day a daylight-saving change shortens or lengthens is whole. An
-open end sends nothing for its side. The collection declares both pairs either
+open end sends nothing for its side. Over a `date-time` property the filter also
+takes [presets of minutes and hours](date-range-presets.md#minutes-and-hours), which
+send the two instants they run between. The collection declares both pairs either
 way, whichever ends a given range holds: `gte` and `lte` for a date, `gte` and
 `lt` for a date-time. A range ending before it starts, or longer than
 `maximumLength`, is marked invalid and never applied.
 
 A held preset is resolved against the page's server clock in the delivered zone
 when a listing reads its first page, and every later page of that sequence
-sends the same days; a reload or a change resolves it again. So "This week"
+sends the same range; a reload or a change resolves it again. So "This week"
 kept in the address or a store is the current week on the next visit.
 
 ### Where it starts, and how it is kept
 
-The filter holds a preset's name or two days, kept under `<property>.range`: in
+The filter holds a preset's name, two days or, over a `date-time` property, two
+instants, kept under `<property>.range`: in
 the address as `_telo.f.<key>.<property>.range`, spelled `thisWeek` or
-`2026-11-30/2026-12-06`, `..` for an open end; present and empty is cleared. A
+`2026-11-30/2026-12-06`, or `<instant>/<instant>` as stepping a preset of minutes
+leaves it, `..` for an open end; present and empty is cleared. A
 name its presets lack, or no valid interval, is dropped and what was kept is
 rewritten. The bar starts the filter from the address, else its store, else the
 filter's `default`, else the viewer's own default, else the presets' `default`;
@@ -113,10 +117,11 @@ alone offers its presets and an entry opening the calendar.
 | `UI_FILTER_NOT_ACCEPTED` | the collection does not declare both pairs the range sends |
 | `UI_DATE_RANGE_PRESET_UNKNOWN` | `default` names no item of `presets` |
 | `UI_DATE_RANGE_DEFAULT_UNAVAILABLE` | `default` names a preset with an open end beside `maximumLength`, which is never available |
+| `UI_DATE_RANGE_PRESET_FINER_THAN_DAY` | its `presets` hold one of minutes or hours, and the property is a `date` |
 | `UI_FILTER_PRESET_VALUE_INVALID` | a bar preset sets the range to anything but the name of an item of its `presets` — a number, or any value on a range with no `presets` |
 
-`UI_DATE_RANGE_PROPERTY_INVALID`, `UI_FILTER_NOT_ACCEPTED` and
-`UI_FILTER_PRESET_VALUE_INVALID` are reported at the bar's entry
+`UI_DATE_RANGE_PROPERTY_INVALID`, `UI_FILTER_NOT_ACCEPTED`,
+`UI_DATE_RANGE_PRESET_FINER_THAN_DAY` and `UI_FILTER_PRESET_VALUE_INVALID` are reported at the bar's entry
 (`REFERRER_RULE_VIOLATED`), the other two at the filter
 (`RESOURCE_RULE_VIOLATED`). Each is refused again, under the same name prefixed
 `ERR_`, when the bar is first read.

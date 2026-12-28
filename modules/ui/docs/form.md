@@ -20,6 +20,7 @@ opened from a [press](presses.md) it is drawn in the press's
 | `afterSubmit` | `close` | [what the form does once the record is saved](#the-form-owns-its-lifecycle): `close`, `keep` or `again`; needs `record` or `onSubmit` |
 | `fields` | every enterable property | the fields, top to bottom: a property name, or a [field kind](field-kinds.md) |
 | `groups` | none | labelled sections the fields name by `group` ([field kinds](field-kinds.md#groups)) |
+| `parameters` | none | the [page's own query parameters](#values-in-the-pages-address) the values are written to and read from: a parameter by property, or one per member of an object property |
 | `state` | not kept | where the values entered are kept between visits ([kept values](field-kinds.md#kept-values)) |
 
 ```yaml
@@ -168,6 +169,76 @@ every field the viewer has not changed takes the new value, and a typed value
 is kept. `initialValues` is held to fit `model`. A file is never
 started from: `initialValues`, the address and the store hold none, so a file
 field starts empty.
+
+## Values in the page's address
+
+With `parameters` a form keeps its values in the page's own address, so a link
+opens the page as it stands:
+
+```yaml
+kind: Ui.Form
+metadata: { name: view }
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties:
+      period:
+        type: object
+        title: Period
+        properties: { from: { type: string, format: date-time }, to: { type: string, format: date-time } }
+      region: { type: string, title: Region }
+      threshold: { type: integer, title: Threshold, minimum: 0, default: 25 }
+parameters: { period: { from: from, to: to }, region: region, threshold: threshold }
+fields:
+  - { kind: Ui.DateRangeField, property: period, presets: !ref periods, default: thisYear }
+  - region
+  - threshold
+```
+
+Each key is a property of the model a field enters, and names the parameter it is
+written to; an object property names one per member, a period both `from` and `to`. A parameter is named as a page's
+[query parameter](conditions.md#query-parameters) is: never with `_telo` first,
+never a CEL keyword. A property left out of `parameters` is held as in any form.
+
+**The address is what the form holds.**
+
+- Text is spelled as it is, a number and a boolean as JSON, and a list repeats its
+  key: `?region=south&threshold=30&tag=1&tag=2`.
+- An absent parameter is the value the form starts with. A present and empty one
+  is cleared.
+- A period chosen by name is that name in both ends: `?from=thisMonth&to=thisMonth`.
+- A chart's selection, a link and the browser's back button change the address,
+  and the form follows. What the form writes replaces the current entry, so back
+  leaves the page.
+- A choice, Enter and leaving a field are written at once, typed text once typing
+  pauses.
+- A value the model refuses shows its finding and is not written: the address, and
+  what reads the form, stay as they were.
+- A text the address holds that the field does not take is ignored, and the field
+  says so. The address stays until the viewer chooses. So is a period longer than its
+  field's `maximumLength`, one that ends before it starts, one open where the model
+  requires that end, and a preset that is unavailable now.
+
+A form with no write shows a **Reset** button while the address holds any of its
+parameters, which takes them all out, and stands its fields in a wrapping row.
+
+**Where a value comes from**, first to last: the address, `initialValues`, the
+form's `state`, the default. `state` never keeps a property under `parameters`
+(`UI_STATE_FIELD_NOT_KEPT`).
+
+**Read `form`, not `query`.** A query or a listing that [names the
+form](#a-query-that-follows-a-form) reads `form.period.from` as the instant it
+stands for and `form.threshold` as a number with its default. `query.from` is the
+text of the address: absent under a default, a name under a named period.
+
+```yaml
+kind: Ui.Query
+metadata: { name: sales }
+model: !ref SalesAnswer
+form: !ref view
+url: { path: /api/sales, queryParams: { from: !cel "form.period.from", to: !cel "form.period.to", region: !cel "form.region" } }
+```
 
 ## The form owns its lifecycle
 
@@ -480,6 +551,11 @@ and is valid against its `model`:
   again when the request its `url` and `input.body` resolve to changes: at most
   one read in flight, an answer to an earlier request never drawn, the drawn
   answer kept while the next is awaited. No press, no debounce key.
+- **A period by its name** is asked for as it is at each read
+  ([presets](date-range-presets.md#what-a-control-holds)), `reloadEvery` and `focus`
+  included. That is the same request read again: what is drawn stays while it is
+  awaited and where it fails, and `form` in `content` is the period the drawn answer
+  was asked for.
 - **Where the form is not drawn.** A query whose form is not on the page being
   drawn reads nothing and its nodes draw nothing.
 
@@ -581,7 +657,12 @@ form as its path and that text; a 400 with no issues shows its `detail`.
 | `UI_FIELD_GROUP_SPLIT` | a group's fields are not listed one after another |
 | `UI_FIELD_GROUP_DUPLICATE` | two groups share a name |
 | `UI_STATE_FIELD_UNKNOWN` | `state.fields` names a property no field shows |
-| `UI_STATE_FIELD_NOT_KEPT` | `state.fields` names a property that is never kept: a file, a list of files or a `writeOnly` property |
+| `UI_STATE_FIELD_NOT_KEPT` | `state.fields` names a property that is never kept: a file, a list of files, a `writeOnly` property, or one under `parameters`, which the address keeps |
+| `UI_FORM_PARAMETER_UNKNOWN_PROPERTY` | `parameters` names a property or a member the model does not declare |
+| `UI_FORM_PARAMETER_UNSUPPORTED` | `parameters` names a property no address can hold: one that is not a plain value, a list of them or — with a parameter per member — an object of plain values, or a `writeOnly` one |
+| `UI_FORM_PARAMETER_DUPLICATE` | two values are written to one parameter |
+| `UI_FORM_PARAMETER_NOT_ENTERED` | `parameters` names a property no field enters, or a member an object field's own `fields` leave out: list a field for it. An object of plain values has no field unless one is listed |
+| `UI_FORM_PARAMETER_RANGE_HALF` | a period a [date range field](field-kinds.md#uidaterangefield) enters has a parameter for one of `from` and `to` only: give both one |
 | `UI_WRITE_UNDECLARED`, `UI_WRITE_SHAPE_MISMATCH` | [the collection's write shapes](#what-it-edits); a listing's [inline fields](listing-layouts.md#editing-in-place) are held to the same codes |
 | `UI_FORM_AUTOSAVE_NOT_IDEMPOTENT` | `autosave` over a mutation whose `method` is `POST`, written or by default |
 | `UI_FORM_AUTOSAVE_FILE_UNSUPPORTED` | `autosave` over a mutation whose input holds a file or a list of files |
@@ -603,7 +684,9 @@ each field kind for its own answer, for a manifest that never passed
 A `form` node carries its `id` (the declaration's identity, under which the
 settled record of every placement is kept), `schema`, `record` (`{ basePath,
 key, answer }` — `answer` the collection's model the stored record is held to —
-or `null`), `initialValues`, `unsaved`, `afterSubmit`, `fields`, `groups`,
+or `null`), `initialValues`, `parameters` (as written, `null` when none;
+[how a renderer reads and writes them](../conformance/README.md) is
+`conformance/form-parameters.json`), `unsaved`, `afterSubmit`, `fields`, `groups`,
 `state`, `onSuccess` and `onFailure` (effect specs, `[]` when none) and
 `clearAnswerOn`. Its
 `onSubmit` is `{ mutation, inputs, label, confirm?, enabled?, result?, failure }`

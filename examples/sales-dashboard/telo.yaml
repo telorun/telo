@@ -1,0 +1,465 @@
+kind: Telo.Application
+metadata:
+  name: SalesDashboard
+  version: 1.0.0
+  categories: [Visualization, Data, Storage]
+  description: |
+    Give an application a sales dashboard its users filter, save and receive as a PDF by email. Charts and figures read totals declared once, pressing a bar or brushing a range filters the others, anyone can build and save a dashboard of their own in the browser, and a report is mailed on a schedule or on demand.
+
+    Orders are seeded over this year and last, and the mail goes to a stand-in mailbox the example starts itself, so nothing needs to be set up:
+        telo run ./examples/sales-dashboard
+lang: en
+requires: { telo: ">=unreleased" }
+imports:
+  Http: ../../modules/http-server
+  SQLite: ../../modules/sqlite
+  Authz: ../../modules/authz
+  SemanticLayer: ../../modules/semantic-layer
+  SemanticLayerSql: ../../modules/semantic-layer-sql
+  Visualization: ../../modules/visualization
+  Dashboards: ../../modules/dashboard
+  DashboardSqlite: ../../modules/dashboard-sqlite
+  DashboardUi: ../../modules/dashboard-ui
+  DashboardPdf: ../../modules/dashboard-pdf
+  Mail: ../../modules/mail
+  Schedule: ../../modules/scheduler
+  Ui: ../../modules/ui
+  UiReact: ../../modules/ui-react
+targets:
+  - !ref migrate
+  - !ref saveNorth
+  - !ref server
+  - !ref mailboxServer
+  - !ref morningReport
+  - name: openDashboard
+    invoke: !ref openUrl
+    inputs:
+      url: !interpolate "${{ resources.site != null ? resources.site.url : resources.server.status.localUrl }}/sales-overview"
+ports:
+  http: { env: PORT, protocol: http, default: 8080 }
+  mailbox: { env: MAILBOX_PORT, protocol: http, default: 8081 }
+needs: { site: { kind: Telo.PublicUrl, optional: true, parameters: { port: http } } }
+variables:
+  dbFile:
+    env: DB_FILE
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: file }
+    default: sales.db
+    description: The SQLite file holding the orders and the dashboards users save.
+  recipient:
+    env: RECIPIENT
+    type: string
+    default: sales@example.com
+    description: The address the report is mailed to.
+  reportCron:
+    env: REPORT_CRON
+    type: string
+    default: "0 7 * * *"
+    description: When the report is mailed, in UTC; every day at 07:00 by default.
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "variables.dbFile"
+---
+kind: SQLite.Table
+metadata: { name: ordersTable }
+table: orders
+columns:
+  id: { type: integer, primaryKey: true, identity: always }
+  ordered_at: { type: text, nullable: false }
+  region: { type: text, nullable: false }
+  amount: { type: real, nullable: false }
+---
+kind: SQLite.Table
+metadata: { name: campaignsTable }
+table: campaigns
+columns:
+  name: { type: text, primaryKey: true }
+  starts_at: { type: text, nullable: false }
+---
+kind: DashboardSqlite.DashboardTable
+metadata: { name: dashboardsTable }
+---
+kind: DashboardSqlite.VersionTable
+metadata: { name: versionsTable }
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref ordersTable, !ref campaignsTable, !ref dashboardsTable, !ref versionsTable]
+# Sample data, written once: orders from 1 January of last year up to now, eight a day, this year's a tenth larger.
+migrations:
+  0001_seed_orders:
+    statements:
+      - >-
+        WITH RECURSIVE days(day) AS (
+          SELECT date('now', 'start of year', '-1 year')
+          UNION ALL SELECT date(day, '+1 day') FROM days WHERE day < date('now')
+        ), slots(slot) AS (VALUES (0), (1), (2), (3), (4), (5), (6), (7))
+        INSERT INTO orders (ordered_at, region, amount)
+        SELECT strftime('%Y-%m-%dT%H:%M:%SZ', day, '+' || (slot * 3) || ' hours'),
+          CASE (CAST(julianday(day) AS INTEGER) + slot * 3) % 7 WHEN 0 THEN 'North' WHEN 1 THEN 'South' WHEN 2 THEN 'East' WHEN 3 THEN 'West' WHEN 4 THEN 'North' WHEN 5 THEN 'South' ELSE 'North' END,
+          round((220 + (CAST(julianday(day) AS INTEGER) * 37 + slot * 101) % 300)
+            * (CASE WHEN day >= date('now', 'start of year') THEN 1.1 ELSE 1.0 END)
+            * (1.0 + (CAST(strftime('%m', day) AS INTEGER) % 4) * 0.05), 2)
+        FROM days, slots
+        WHERE strftime('%Y-%m-%dT%H:%M:%SZ', day, '+' || (slot * 3) || ' hours') <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+        ORDER BY day, slot
+  0002_seed_campaigns:
+    statements:
+      - >-
+        INSERT INTO campaigns (name, starts_at) VALUES
+        ('Winter sale', strftime('%Y-%m-%dT00:00:00Z', 'now', 'start of year')),
+        ('Spring launch', strftime('%Y-%m-%dT00:00:00Z', 'now', 'start of year', '+2 months')),
+        ('Autumn offer', strftime('%Y-%m-%dT00:00:00Z', 'now', 'start of year', '+8 months'))
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: sales }
+connection: !ref db
+schema: !ref migrate
+table: !ref ordersTable
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [orderId, orderedAt, region, orders, revenue, averageOrder, revenueToDate]
+    additionalProperties: false
+    properties:
+      orderId: { type: integer, title: Order }
+      orderedAt: { type: string, title: Ordered, format: date-time }
+      region: { type: string, title: Region }
+      orders: { type: integer, title: Orders }
+      revenue: { type: [number, "null"], title: Revenue }
+      averageOrder: { type: [number, "null"], title: Average order }
+      revenueToDate: { type: [number, "null"], title: Revenue to date }
+timeDimension: orderedAt
+dimensions: { orderId: { field: id }, orderedAt: { field: ordered_at }, region: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount, format: { unit: EUR, decimals: 0 } }
+  averageOrder: { kind: SemanticLayer.RatioMeasure, numerator: revenue, denominator: orders }
+  revenueToDate: { kind: SemanticLayer.CumulativeMeasure, measure: revenue, over: orderedAt }
+limits: { rows: 5000, duration: 10s }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: campaigns }
+connection: !ref db
+schema: !ref migrate
+table: !ref campaignsTable
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [name, startsAt]
+    additionalProperties: false
+    properties:
+      name: { type: string, title: Campaign }
+      startsAt: { type: string, title: Starts, format: date-time }
+dimensions: { name: {}, startsAt: { field: starts_at } }
+measures: {}
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+datasets: { sales: !ref sales, campaigns: !ref campaigns }
+store:
+  kind: DashboardSqlite.Store
+  connection: !ref db
+  schema: !ref migrate
+  dashboards: !ref dashboardsTable
+  versions: !ref versionsTable
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "true" }] }
+dashboards:
+  - kind: Dashboards.Dashboard
+    name: sales-overview
+    title: Sales overview
+    parameters:
+      from: { type: string, format: date-time }
+      to: { type: string, format: date-time }
+      region: { type: string, title: Region }
+    controls:
+      - kind: Dashboards.DateRangeControl
+        from: from
+        to: to
+        default: thisYear
+        presets:
+          kind: Ui.DateRangePresets
+          items:
+            - { name: thisMonth, label: This month, from: { period: month }, to: { period: month } }
+            - { name: thisYear, label: This year, from: { period: year }, to: { period: year } }
+      - { kind: Dashboards.ChoiceControl, parameter: region, dataset: !ref sales, dimension: region }
+    filters:
+      - { dataset: !ref sales, dimension: orderedAt, operator: gte, parameter: from }
+      - { dataset: !ref sales, dimension: orderedAt, operator: lt, parameter: to }
+      - { dataset: !ref sales, dimension: region, operator: eq, parameter: region }
+    cells:
+      - columns: 3
+        compactColumns: 6
+        panel:
+          kind: Dashboards.ChartPanel
+          name: revenue
+          title: Revenue
+          query:
+            dataset: !ref sales
+            measures: [revenue]
+            comparison: { dimension: orderedAt, offset: { unit: year, count: 1 } }
+          chart:
+            kind: Visualization.Stat
+            value: !cel "row.revenue"
+            comparedTo: !cel "previous != null ? previous.revenue : null"
+            thresholds: [{ from: 0, color: "#c92a2a", label: Behind }, { from: 750000, color: "#2b8a3e", label: On track }]
+      - columns: 3
+        compactColumns: 6
+        panel:
+          kind: Dashboards.ChartPanel
+          name: allTimeRevenue
+          title: Revenue, all time
+          unfilteredBy: [from, to]
+          query: { dataset: !ref sales, measures: [revenue] }
+          chart: { kind: Visualization.Stat, value: !cel "row.revenue" }
+      - columns: 6
+        panel:
+          kind: Dashboards.ChartPanel
+          name: revenueByRegion
+          title: Revenue by region
+          unfilteredBy: [region]
+          query: { dataset: !ref sales, dimensions: [region], measures: [revenue] }
+          chart:
+            kind: Visualization.Plot
+            marks:
+              - { kind: Visualization.BarMark, x: !cel "row.revenue", y: !cel "row.region" }
+            selections:
+              - { kind: Visualization.PointSelection, value: !cel "row.region", parameter: region }
+      - columns: 12
+        panel:
+          kind: Dashboards.ChartPanel
+          name: revenueByMonth
+          title: Revenue by month
+          query:
+            dataset: !ref sales
+            dimensions: [orderedAt, region]
+            grains: { orderedAt: month }
+            measures: [revenue]
+          chart:
+            kind: Visualization.Plot
+            marks:
+              - { kind: Visualization.BarMark, x: !cel "row.orderedAt", y: !cel "row.revenue", color: !cel "row.region" }
+              - { kind: Visualization.RuleMark, y: 100000, label: Target }
+            selections:
+              - { kind: Visualization.IntervalSelection, channel: x, from: from, to: to }
+          overlays:
+            - query: { dataset: !ref campaigns, dimensions: [name, startsAt] }
+              marks:
+                - { kind: Visualization.RuleMark, x: !cel "row.startsAt", label: { text: "{$name}", values: { name: !cel "row.name" } } }
+            # Last year's total over this year's regions.
+            - query:
+                dataset: !ref sales
+                dimensions: [orderedAt]
+                grains: { orderedAt: month }
+                measures: [revenue]
+                comparison: { dimension: orderedAt, offset: { unit: year, count: 1 } }
+              marks:
+                - { kind: Visualization.LineMark, x: !cel "row.orderedAt", y: !cel "previous != null ? previous.revenue : null" }
+      - columns: 12
+        panel:
+          kind: Dashboards.ChartPanel
+          name: latestOrders
+          title: Latest orders
+          query:
+            dataset: !ref sales
+            dimensions: [orderId, orderedAt, region]
+            measures: [revenue]
+            sort: [{ property: orderedAt, direction: descending }]
+            limit: 10
+          chart:
+            kind: Visualization.Table
+            columns: [{ value: !cel "row.orderId" }, { value: !cel "row.orderedAt" }, { value: !cel "row.region" }, { value: !cel "row.revenue", format: { unit: EUR, decimals: 2 } }]
+          # A page the application adds to its router.
+          to: { kind: Ui.Navigate, href: { path: "/orders/{orderId}", pathParams: { orderId: !cel "row.orderId" } } }
+---
+kind: UiReact.App
+metadata: { name: ui }
+title: Sales
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  layout:
+    kind: Ui.PageLayout
+    header:
+      - kind: Ui.Navbar
+        title: Sales
+        navigation:
+          items:
+            - { kind: Ui.NavigationLink, text: Dashboards, to: { kind: Ui.Navigate, href: / } }
+            - { kind: Ui.NavigationPage, page: !ref reportPage }
+  pages:
+    # What a press on a line of "Latest orders" opens.
+    - kind: Ui.Page
+      metadata: { name: orderPage }
+      path: /orders/{orderId}
+      title: Order
+      width: contained
+      children:
+        - { kind: Ui.Text, text: { text: "Order {$id}", values: { id: !cel "params.orderId" } }, style: title }
+        - kind: Ui.QueryView
+          query:
+            kind: Ui.Query
+            model:
+              kind: Telo.JsonSchema
+              schema:
+                type: object
+                required: [orderedAt, region, amount]
+                properties: { orderedAt: { type: string, format: date-time }, region: { type: string }, amount: { type: number } }
+            url: { path: "/api/orders/{orderId}", pathParams: { orderId: !cel "params.orderId" } }
+          content:
+            - { kind: Ui.Time, value: !cel "data.orderedAt", relative: false }
+            - { kind: Ui.Text, text: { text: "Region: {$region}", values: { region: !cel "data.region" } } }
+            - { kind: Ui.Text, text: { text: "Amount: {$amount} EUR", values: { amount: !cel "data.amount" } }, style: strong }
+    - kind: Ui.Page
+      metadata: { name: reportPage }
+      path: /-/report
+      title: Report
+      width: contained
+      children:
+        - { kind: Ui.Text, text: Report, style: title }
+        - { kind: Ui.Text, text: "The sales overview is mailed as a PDF every day at 07:00 UTC. You can also send it now, or open the PDF.", style: muted }
+        - kind: Ui.Button
+          action:
+            mutation:
+              kind: Ui.Mutation
+              inputModel: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, properties: {} } }
+              outputModel:
+                kind: Telo.JsonSchema
+                schema: { type: object, required: [recipient], properties: { recipient: { type: string } } }
+              url: /api/reports
+            inputs: {}
+            label: Mail it now
+            result: { kind: Ui.Text, text: { text: "Mailed to {$recipient}.", values: { recipient: !cel "result.recipient" } } }
+        - { kind: Ui.Link, text: Open the PDF, to: { kind: Ui.Navigate, href: /api/report.pdf } }
+  mounts:
+    - { path: /, router: { kind: DashboardUi.DashboardPages, catalog: !ref catalog, basePath: /api/analytics } }
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - path: /api/analytics
+    mount: { kind: DashboardUi.Api, catalog: !ref catalog }
+    authentication: { anonymous: allow }
+  - { path: /api, mount: !ref routes, authentication: { anonymous: allow } }
+  - { path: /, mount: !ref ui, authentication: { anonymous: allow } }
+---
+kind: SQLite.Query
+metadata: { name: query }
+connection: !ref db
+---
+# A dashboard a user might have saved, saved for them on the first start and left as it is afterwards.
+kind: Telo.Sequence
+metadata: { name: saveNorth }
+steps:
+  - name: save
+    try:
+      - name: write
+        invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }
+        inputs: { dashboard: north, document: !include-text dashboards/north.yaml, principal: null }
+    catch:
+      - name: unlessThere
+        if: !cel "error.code != 'ERR_DASHBOARD_VERSION_CONFLICT'"
+        then:
+          - name: fail
+            throw: { code: !cel "error.code", message: !cel "error.message", data: !cel "error.data" }
+---
+kind: DashboardPdf.Render
+metadata: { name: render }
+catalog: !ref catalog
+pageSize: A4
+pageOrientation: landscape
+footer: [{ text: !interpolate "${{ page }} / ${{ pageCount }}", alignment: center }]
+---
+# The report, called by the schedule and by the button.
+kind: Telo.Sequence
+metadata: { name: mailReport }
+steps:
+  - name: report
+    invoke: !ref render
+    inputs: { dashboard: sales-overview, principal: null, timeZone: UTC }
+  - name: send
+    invoke: !ref mail
+    inputs:
+      from: reports@example.com
+      to: !cel "variables.recipient"
+      subject: Sales overview
+      text: The sales overview is attached.
+      attachments: [{ filename: sales-overview.pdf, content: !cel "steps.report.result.bytes" }]
+outputs:
+  recipient: !cel "variables.recipient"
+---
+kind: Schedule.Cron
+metadata: { name: morningReport }
+cron: !cel "variables.reportCron"
+timezone: UTC
+invoke: !ref mailReport
+---
+kind: Http.Api
+metadata: { name: routes }
+# A report that cannot be drawn or mailed is the server's problem, not the caller's.
+catches:
+  - status: 503
+    content: { application/json: { body: { error: !cel "error.code", message: !cel "error.message" } } }
+routes:
+  - request: { path: /reports, method: POST }
+    handler: !ref mailReport
+    inputs: {}
+    returns:
+      - status: 201
+        content: { application/json: { body: !cel "result" } }
+  - request: { path: /report.pdf, method: GET }
+    handler: !ref render
+    inputs: { dashboard: sales-overview, principal: null, timeZone: UTC }
+    returns:
+      - status: 200
+        content: { application/pdf: { body: !cel "result.bytes" } }
+  - request:
+      path: /orders/{orderId}
+      method: GET
+      schema: { params: { type: object, required: [orderId], properties: { orderId: { type: integer } } } }
+    handler:
+      kind: Telo.Sequence
+      inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, required: [id], properties: { id: { type: integer } } } }
+      steps:
+        - name: order
+          invoke: !ref query
+          inputs: { sql: "SELECT ordered_at, region, amount FROM orders WHERE id = ?", bindings: [!cel "inputs.id"] }
+      outputs:
+        rows: !cel "steps.order.result.rows"
+    inputs: { id: !cel "request.params.orderId" }
+    returns:
+      - status: 200
+        when: !cel "size(result.rows) > 0"
+        content:
+          application/json:
+            body: { orderedAt: !cel "result.rows[0].ordered_at", region: !cel "result.rows[0].region", amount: !cel "result.rows[0].amount" }
+      - status: 404
+        content: { application/json: { body: { error: ORDER_NOT_FOUND } } }
+---
+# The stand-in for a mail server: messages are kept in memory and read at /messages.
+kind: Mail.Capture
+metadata: { name: mail }
+---
+kind: Http.Api
+metadata: { name: mailboxApi }
+routes:
+  - request: { path: /messages, method: GET }
+    summary: Every message the stand-in mail server received, oldest first.
+    handler: { kind: Mail.CaptureRead, capture: !ref mail }
+    returns:
+      - status: 200
+        content: { application/json: { body: !cel "result" } }
+---
+kind: Http.Server
+metadata: { name: mailboxServer }
+listen: { port: !cel "ports.mailbox" }
+mounts:
+  - { path: /, mount: !ref mailboxApi, authentication: { anonymous: allow } }
+---
+kind: Telo.OpenUrl
+metadata: { name: openUrl }

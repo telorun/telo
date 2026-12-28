@@ -1,0 +1,8 @@
+# The report's own words in Spanish.
+kind: Self.Translations
+metadata: { name: spanishTranslations }
+lang: es
+messages:
+  notDrawn: "Esta parte solo se muestra en la página."
+  leftOut: "Solo se muestran los primeros {$count}."
+  rowsLeftOut: "Solo se muestran las primeras {$count} de {$total} filas."

@@ -1,0 +1,225 @@
+# How much one answer draws: a preview whole, a page's repeat by itself. A panel past a bound says so
+# in its place, and a repeat over whole numbers JSON would round reads each one it names.
+kind: Telo.Application
+metadata: { name: DashboardUiBoundedAnswers, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  Authz: ../../authz
+  DashboardUi: ../
+  Dashboards: ../../dashboard
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  SemanticLayer: ../../semantic-layer
+  Visualization: ../../visualization
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets: [!ref answers]
+---
+kind: Telo.JsonSchema
+metadata: { name: Numbered }
+schema: { type: object, additionalProperties: false, required: [n, many], properties: { n: { type: integer }, many: { type: integer } } }
+---
+kind: Telo.Sequence
+metadata: { name: few }
+steps: []
+outputs: { rows: !cel "range(150).map(n, {'n': n})" }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: shops }
+source: !ref few
+rows: !cel "result.rows"
+model: !ref Numbered
+dimensions: { n: {} }
+measures: { many: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: shelves }
+source: !ref few
+rows: !cel "result.rows"
+model: !ref Numbered
+dimensions: { n: {} }
+measures: { many: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: wide }
+source: { kind: Telo.Sequence, steps: [], outputs: { rows: !cel "[{'n': 9007199254740993}, {'n': 9007199254740993}, {'n': 9007199254740992}]" } }
+rows: !cel "result.rows"
+model: !ref Numbered
+dimensions: { n: {} }
+measures: { many: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: long }
+source: { kind: Telo.Sequence, steps: [], outputs: { rows: !cel "range(10000).map(n, {'n': n})" } }
+rows: !cel "result.rows"
+model: !ref Numbered
+dimensions: { n: {} }
+measures: { many: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+limits: { rows: 10000, duration: 5m }
+---
+# 200,000 bytes for each value of its repeat, and 110,000 rows in one panel.
+kind: Dashboards.Dashboard
+metadata: { name: heavy }
+name: heavy
+title: Heavy
+cells:
+  - panel:
+      kind: Dashboards.RepeatPanel
+      name: shop
+      dataset: !ref shops
+      dimension: n
+      limit: 30
+      panel: { kind: Dashboards.TextPanel, name: note, text: { text: "{$body}", values: { body: !cel "[range(200).map(n, '0123456789').join('')].map(part, range(100).map(n, part).join(''))[0]" } } }
+  - panel:
+      kind: Dashboards.ChartPanel
+      name: rows
+      query: { dataset: !ref long, dimensions: [n], limit: 10000 }
+      chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.LineMark, x: !cel "row.n", y: !cel "row.n" }] }
+      overlays:
+        - &again { query: { dataset: !ref long, dimensions: [n], limit: 10000 }, marks: [{ kind: Visualization.LineMark, x: !cel "row.n", y: !cel "row.n" }] }
+        - *again
+        - *again
+        - *again
+        - *again
+        - *again
+        - *again
+        - *again
+        - *again
+        - *again
+---
+kind: Dashboards.Dashboard
+metadata: { name: declared }
+name: declared
+title: Declared
+cells:
+  - panel:
+      kind: Dashboards.TextPanel
+      name: costly
+      title: { text: "{$steps}", values: { steps: !cel "range(10000).map(a, range(10000).map(b, a * b).size()).size()" } }
+      text: Note
+  - { panel: { kind: Dashboards.TextPanel, name: note, text: Still here. } }
+  # Six panels for each value.
+  - panel:
+      kind: Dashboards.RepeatPanel
+      name: shop
+      dataset: !ref shops
+      dimension: n
+      limit: 100
+      panel:
+        kind: Dashboards.SectionPanel
+        name: section
+        title: Section
+        cells: [{ panel: { kind: Dashboards.TextPanel, name: a, text: Note } }, { panel: { kind: Dashboards.TextPanel, name: b, text: Note } }, { panel: { kind: Dashboards.TextPanel, name: c, text: Note } }, { panel: { kind: Dashboards.TextPanel, name: d, text: Note } }, { panel: { kind: Dashboards.TextPanel, name: e, text: Note } }]
+  - panel:
+      kind: Dashboards.RepeatPanel
+      name: each
+      dataset: !ref wide
+      dimension: n
+      panel: { kind: Dashboards.ChartPanel, name: count, query: { dataset: !ref wide, measures: [many] }, chart: { kind: Visualization.Stat, value: !cel "row.many" } }
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+dashboards: [!ref declared, !ref heavy]
+datasets: { shops: !ref shops, shelves: !ref shelves }
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "true" }] }
+---
+kind: Telo.Function
+metadata: { name: repeated, description: "A draft drawing one panel for each of 100 values, and a note after them." }
+params: [{ name: panel, schema: { type: string } }]
+returns: { schema: { type: string } }
+body: !cel >-
+  '{ kind: Dashboards.Dashboard, name: draft, title: Draft, cells: [{ panel: { kind: Dashboards.RepeatPanel, name: shop, dataset: shops, dimension: n, limit: 100, panel: ' + panel
+  + ' } }, { panel: { kind: Dashboards.TextPanel, name: last, text: Still here. } }] }'
+---
+kind: Telo.Function
+metadata: { name: shown, description: "How many panels in a row are drawn first, with the type of what draws them, and what each after them says." }
+params: [{ name: cells, schema: { type: array } }]
+returns: { schema: { type: array } }
+body: !cel >-
+  [cells.map(c, c.content.children[c.content.children.size() - 1])].map(nodes, [nodes.filter(n, n.type != 'error')].map(drawn,
+    [string(drawn.size()), distinct(drawn.map(n, n.type)), string(nodes.size()), distinct(slice(nodes, drawn.size(), nodes.size()).map(n, n.type == 'error' ? n.code + ': ' + n.message : n.type))])[0])[0]
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/api", throwOnHttpError: false, timeout: 300000 }
+---
+kind: Telo.Sequence
+metadata: { name: answers }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /api, mount: { kind: DashboardUi.Api, catalog: !ref catalog } }]
+targets: [!ref server]
+steps:
+  - { name: view, invoke: !ref call, inputs: { url: /dashboards/declared/view } }
+  - { name: shop, invoke: !ref call, inputs: { url: /dashboards/declared/panels/shop/view } }
+  - { name: each, invoke: !ref call, inputs: { url: /dashboards/declared/panels/each/view } }
+  # The address a page reads the last one at, as the answer writes it.
+  - { name: named, value: !cel "steps.each.result.body.children[0].cells.map(c, c.content.children[0].query.url.queryParams.repeat.value)" }
+  - { name: count, invoke: !ref call, inputs: { url: /dashboards/declared/panels/each.count/rows, query: { repeat: !cel "steps.named.result[1]" } } }
+  - name: preview
+    invoke: !ref call
+    inputs:
+      url: /preview
+      method: POST
+      body:
+        document: |
+          kind: Dashboards.Dashboard
+          name: draft
+          title: Draft
+          cells:
+            - panel:
+                kind: Dashboards.RepeatPanel
+                name: shop
+                dataset: shops
+                dimension: n
+                limit: 100
+                panel: { kind: Dashboards.RepeatPanel, name: shelf, dataset: shelves, dimension: n, limit: 100, panel: { kind: Dashboards.TextPanel, name: note, text: { text: "{$n}", values: { n: !cel "repeat.n" } } } }
+            - panel: { kind: Dashboards.TextPanel, name: written, text: Still here. }
+            - panel: { kind: Dashboards.RepeatPanel, name: last, dataset: shops, dimension: n, panel: { kind: Dashboards.TextPanel, name: note, text: Note } }
+  - { name: heavyView, invoke: !ref call, inputs: { url: /dashboards/heavy/panels/shop/view } }
+  - { name: heavyNotes, invoke: !ref call, inputs: { url: /preview, method: POST, body: { document: !cel "Self.repeated('{ kind: Dashboards.TextPanel, name: note, text: ' + range(20000).map(n, 'abcdefghij').join('') + ' }')" } } }
+  - name: heavyCharts
+    invoke: !ref call
+    inputs:
+      url: /preview
+      method: POST
+      body: { document: !cel "Self.repeated('{ kind: Dashboards.ChartPanel, name: count, query: { dataset: shops, measures: [many] }, chart: { kind: Visualization.Table, columns: [{ value: !cel row.many, header: ' + range(10000).map(n, 'abcdefghij').join('') + ' }] } }')" }
+  - { name: rows, invoke: !ref call, inputs: { url: /dashboards/heavy/panels/rows/rows } }
+  - name: bytes
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        view: !cel "Self.shown(steps.heavyView.result.body.children[0].cells)"
+        notes: !cel "Self.shown(steps.heavyNotes.result.body.children[1].cells[0].content.children[0].cells)"
+        charts: !cel "Self.shown(steps.heavyCharts.result.body.children[1].cells[0].content.children[0].cells)"
+        # What fits beside what is left out is drawn.
+        last: !cel "[steps.heavyNotes, steps.heavyCharts].map(s, s.result.body.children[1].cells[1].content.children[0].type)"
+        rows: !cel "[steps.rows.result.status, steps.rows.result.body.code, steps.rows.result.body.detail, steps.rows.result.body.data]"
+      expected:
+        view: ["20", [markdown], "30", &heavy ["ERR_DASHBOARD_LIMIT_EXCEEDED: What one drawing writes holds at most 4 MiB, and this panel does not fit beside those before it. Shorten its text."]]
+        notes: ["20", [markdown], "100", *heavy]
+        charts: ["41", [chart], "100", *heavy]
+        last: [markdown, markdown]
+        rows: [413, ERR_DASHBOARD_LIMIT_EXCEEDED, "A panel holds at most 100,000 rows, those of its overlays included, and this one asks for more. Ask for fewer.", { limit: rows, maximum: 100000 }]
+  - name: drawn
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        view: !cel "steps.view.result.body.children[1].cells.map(c, c.content.children.map(n, n.type == 'error' ? n.code : n.type))"
+        shop: !cel "[steps.shop.result.body.children[0].cells.size(), steps.shop.result.body.children[1].text.text]"
+        named: !cel "steps.named.result"
+        count: !cel "steps.count.result.body.rows"
+        # Each shelf's notes, and what follows them where some are left out.
+        shelves: !cel "steps.preview.result.body.children[1].cells[0].content.children[0].cells.map(c, c.content.children[0].cells.size())"
+        first: !cel "steps.preview.result.body.children[1].cells[0].content.children[0].cells[0].content.children[0].cells.map(c, c.content.children[0].value.value).filter(n, int(n) < 3)"
+        others: !cel "steps.preview.result.body.children[1].cells.map(c, [c.content.children].map(nodes, nodes[nodes.size() - 1])[0]).map(n, n.type == 'error' ? [n.code, n.message] : n.type == 'markdown' ? [n.value.value] : [n.text.text])"
+      expected:
+        view: [[ERR_DASHBOARD_LIMIT_EXCEEDED], [markdown], [fragment], [fragment]]
+        shop: [83, Only the first 83 are shown.]
+        named: ['{"each":"9007199254740992"}', '{"each":"9007199254740993"}']
+        count: [{ many: 2 }]
+        shelves: [100, 100, 100, 100, 92]
+        first: ["0", "1", "2"]
+        others: [[Only the first 5 are shown.], [Still here.], [ERR_DASHBOARD_LIMIT_EXCEEDED, "One answer draws at most 500 panels, which leaves no room for what this repeats. Narrow what is repeated before it."]]

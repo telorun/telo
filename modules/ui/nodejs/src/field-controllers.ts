@@ -80,28 +80,27 @@ export const FileFieldController = fieldController<FileResource>(async (resource
   };
 });
 
-type DateRangeResource = FieldResource & DateRangeEntryConfig;
+type DateRangeResource = FieldResource & DateRangeEntryConfig & { timeZone?: string | null };
 
-/** Whether a property is one object of exactly `from` and `to`, each a date. */
-function isDateRange(property: JsonSchema): boolean {
+/** What a property that is one object of exactly `from` and `to` holds of each, a day or an instant; undefined for any other. */
+function rangeFormat(property: JsonSchema): "date" | "date-time" | undefined {
   const members = property.properties;
-  if (property.type !== "object" || members === null || typeof members !== "object") return false;
+  if (property.type !== "object" || members === null || typeof members !== "object") return undefined;
   const names = Object.keys(members);
-  return (
-    names.length === 2 &&
-    ["from", "to"].every(
-      (name) => names.includes(name) && members[name]?.type === "string" && members[name]?.format === "date",
-    )
+  if (names.length !== 2) return undefined;
+  return (["date", "date-time"] as const).find((format) =>
+    ["from", "to"].every((name) => names.includes(name) && members[name]?.type === "string" && members[name]?.format === format),
   );
 }
 
 export const DateRangeFieldController = fieldController<DateRangeResource>(async (resource, property, ctx) => {
   const name = resource.property;
   const problems: FieldProblem[] = [];
-  if (!isDateRange(property)) {
+  const format = rangeFormat(property);
+  if (!format) {
     problems.push({
       code: "UI_DATE_RANGE_PROPERTY_INVALID",
-      message: `enters a property that is not a date range ('${name}'): an object of exactly 'from' and 'to', each 'type: string' with 'format: date'.`,
+      message: `enters a property that is not a date range ('${name}'): an object of exactly 'from' and 'to', each 'type: string', both with 'format: date' or both with 'format: date-time'.`,
     });
   }
   const entry = await dateRangeEntrySpec(resource, ctx, `Ui.DateRangeField '${resource.metadata.name}'`);
@@ -111,8 +110,8 @@ export const DateRangeFieldController = fieldController<DateRangeResource>(async
       message: `starts at a preset while the model gives the property a 'default' too ('${name}'). Remove the field's 'default', or the property's.`,
     });
   }
-  problems.push(...dateRangeEntryProblems(entry));
-  return { problems, spec: { ...baseSpec("dateRange", resource, property), ...entry } };
+  problems.push(...dateRangeEntryProblems(entry, format));
+  return { problems, spec: { ...baseSpec("dateRange", resource, property), ...entry, ...(resource.timeZone == null ? {} : { timeZone: resource.timeZone }) } };
 });
 
 /** Whether a property is a map: an object with no members of its own and a schema for the rest. */

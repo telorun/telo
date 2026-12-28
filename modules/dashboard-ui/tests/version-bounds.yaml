@@ -1,0 +1,63 @@
+# A version too large to be one is refused wherever a request names it, never read as none: as none,
+# saving would create a dashboard and reading would answer the current one.
+kind: Telo.Application
+metadata: { name: DashboardUiVersionBounds, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  Authz: ../../authz
+  DashboardUi: ../
+  Dashboards: ../../dashboard
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  KeptStore: ../../dashboard/tests/__fixtures__/kept-store
+  Run: ../../run
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets: [!ref requests]
+---
+kind: KeptStore.Store
+metadata: { name: store }
+holds: [{ name: taken, document: "{ kind: Dashboards.Dashboard, name: taken, title: Taken, cells: [] }" }]
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: { kind: HttpClient.Client, baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/api", throwOnHttpError: false, timeout: 300000 }
+---
+# The first is past 64 bits, the next past every whole number an answer holds exactly, the last the largest there may be.
+kind: Run.Projection
+metadata: { name: versioned }
+collection: ["99999999999999999999", "9007199254740992", "9007199254740991"]
+steps:
+  - { name: headers, value: !cel "{'if-match': '\"' + item + '\"'}" }
+  - { name: creates, invoke: !ref call, inputs: { url: /dashboards/free, method: PUT, headers: !cel "steps.headers.result", body: { document: "{ kind: Dashboards.Dashboard, name: free, title: Free, cells: [] }" } } }
+  - { name: replaces, invoke: !ref call, inputs: { url: /dashboards/taken, method: PUT, headers: !cel "steps.headers.result", body: { document: "{ kind: Dashboards.Dashboard, name: taken, title: Third, cells: [] }" } } }
+  - { name: removes, invoke: !ref call, inputs: { url: /dashboards/taken, method: DELETE, headers: !cel "steps.headers.result" } }
+  - { name: restores, invoke: !ref call, inputs: { url: /dashboards/taken/versions/1/restore, method: POST, headers: !cel "steps.headers.result" } }
+  - { name: views, invoke: !ref call, inputs: { url: !cel "'/dashboards/taken/view?version=' + item" } }
+  - { name: reads, invoke: !ref call, inputs: { url: !cel "'/dashboards/taken/versions/' + item" } }
+outputs:
+  answers: !cel "[steps.creates, steps.replaces, steps.removes, steps.restores, steps.views, steps.reads].map(s, [string(s.result.status), s.result.body.code])"
+---
+kind: Telo.Sequence
+metadata: { name: requests }
+with:
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts: [{ path: /api, mount: { kind: DashboardUi.Api, catalog: { kind: Dashboards.Catalog, store: !ref store, policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "true" }] } } } }]
+targets: [!ref server]
+steps:
+  - { name: second, invoke: !ref call, inputs: { url: /dashboards/taken, method: PUT, headers: { if-match: '"1"' }, body: { document: "{ kind: Dashboards.Dashboard, name: taken, title: Second, cells: [] }" } } }
+  - { name: asked, invoke: !ref versioned }
+  - { name: free, invoke: !ref call, inputs: { url: /dashboards/free } }
+  - { name: taken, invoke: !ref call, inputs: { url: /dashboards/taken } }
+  - name: refused
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { answers: !cel "steps.asked.result.map(a, a.answers)", left: !cel "[string(steps.free.result.status), string(steps.taken.result.body.version)]" }
+      expected:
+        answers:
+          - &none [["400", ERR_INPUT_INVALID], ["400", ERR_INPUT_INVALID], ["400", ERR_INPUT_INVALID], ["400", ERR_INPUT_INVALID], ["400", ERR_INPUT_INVALID], ["400", ERR_INPUT_INVALID]]
+          - *none
+          - [["412", ERR_DASHBOARD_VERSION_CONFLICT], ["412", ERR_DASHBOARD_VERSION_CONFLICT], ["412", ERR_DASHBOARD_VERSION_CONFLICT], ["412", ERR_DASHBOARD_VERSION_CONFLICT], ["404", ERR_DASHBOARD_NOT_FOUND], ["404", ERR_DASHBOARD_NOT_FOUND]]
+        left: ["404", "2"]

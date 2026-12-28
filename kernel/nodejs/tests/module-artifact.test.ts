@@ -12,6 +12,7 @@ import {
 } from "../src/bundle/files-integrity.js";
 import {
   LAYER_TREES_DIRECTORY,
+  layerTreeName,
   ModuleArtifact,
   moduleArtifactFor,
   moduleDirectoryFor,
@@ -468,6 +469,19 @@ describe("ModuleArtifact", () => {
     });
     expect(fetched).toEqual([js.blob, withAbi.blob]);
     expect(await artifact.materializeBrowser({ format: "esm", abi: "ui-2" })).toBeUndefined();
+  });
+
+  it("builds a browser layer's tree again where one of an earlier layout stands", async () => {
+    const files = [file("browser/badges.js", "export {}")];
+    const badges = await layer("browser", "2", files, { format: "esm" });
+    const earlier = path.join(dir, LAYER_TREES_DIRECTORY, layerTreeName(REF, [badges.blob]));
+    fs.mkdirSync(path.join(earlier, "browser"), { recursive: true });
+    fs.writeFileSync(path.join(earlier, "browser/badges.js"), "export {}");
+
+    const { transports } = fakeTransports({ [badges.blob]: files });
+    const layerDir = (await new ModuleArtifact({ pinnedRef: REF, layers: [badges], dir, transports }).materializeBrowser({ format: "esm" }))!.dir;
+    expect(layerDir).not.toBe(earlier);
+    expect(JSON.parse(fs.readFileSync(path.join(layerDir, "package.json"), "utf8"))).toEqual({ type: "module" });
   });
 
   it("retries after a transient fetch failure rather than caching the rejection", async () => {

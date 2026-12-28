@@ -1,0 +1,68 @@
+# A language the typeface holds no letter of is refused: by `telo check` where `locale` is written, at
+# start for the application's own, and at the call where it is computed.
+kind: Telo.Application
+metadata: { name: DashboardPdfLanguageTest, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  DashboardPdf: ../
+  Dashboards: ../../dashboard
+  Font: ../../font
+targets: [!ref written, !ref application, !ref test]
+---
+kind: Assert.Manifest
+metadata: { name: written }
+source: ./__fixtures__/unwritable.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "DashboardPdf.Render/japanese: is written in 'ja', and Roboto" }
+    - { code: SCHEMA_VIOLATION, message: pageMargins }
+---
+kind: Assert.Manifest
+metadata: { name: application }
+source: ./__fixtures__/japanese-application.yaml
+expect: { runFails: holds no letter of it }
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+dashboards: [{ kind: Dashboards.Dashboard, name: empty, title: Empty, cells: [] }]
+---
+# A Latin family, which holds no Cyrillic.
+kind: Font.Family
+metadata: { name: latin }
+family: Test Sans
+faces:
+  normal: !include-bytes ./__fixtures__/fonts/TestSans-Regular.ttf
+---
+kind: Telo.Sequence
+metadata: { name: ukrainian }
+with:
+  - { kind: DashboardPdf.Render, metadata: { name: branded }, catalog: !ref catalog, locale: uk, font: { family: !ref latin } }
+steps:
+  - name: draw
+    invoke: !ref branded
+    inputs: { dashboard: empty, principal: null }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: computed
+    try:
+      - name: call
+        invoke: { kind: DashboardPdf.Render, catalog: !ref catalog, locale: !cel "inputs.dashboard == 'empty' ? 'ja' : 'en'" }
+        inputs: { dashboard: empty, principal: null }
+    catch:
+      - name: atTheCall
+        value: !cel "error.code"
+  - name: branded
+    try:
+      - name: enter
+        invoke: !ref ukrainian
+    catch:
+      - name: atStart
+        value: !cel "error.message.contains('holds no letter of it')"
+  - name: assert
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { computed: !cel "steps.atTheCall.result", branded: !cel "steps.atStart.result" }
+      expected: { computed: ERR_FONT_LANGUAGE_UNSUPPORTED, branded: true }

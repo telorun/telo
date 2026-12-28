@@ -12,14 +12,15 @@ import {
 import type { Field } from "@telorun/html";
 import { CrawlScope } from "./crawl-scope.js";
 import { msOf } from "./manifest-durations.js";
+import type { PageCost } from "./page-cost.js";
 import type { PreparedLinkFilter, PreparedPageType, PreparedRender, PreparedSite, SiteRoute } from "./declared-site.js";
 
 const DEFAULT_LINK_SELECTOR = "a[href], area[href]";
 
 type Dispatch = (inputs: Record<string, unknown>, invokeCtx?: InvokeContext) => Promise<unknown>;
 
-/** Evaluates a compiled part of the site's manifest with the bindings given. */
-export type Expand = (value: unknown, bindings: Record<string, unknown>) => unknown;
+/** Evaluates a compiled part of the site's manifest with the bindings given; a saved site's spends of `cost`. */
+export type Expand = (value: unknown, bindings: Record<string, unknown>, cost: PageCost) => unknown;
 
 export interface PageTypeManifest {
   name: unknown;
@@ -147,8 +148,8 @@ export class SiteConfiguration implements PreparedSite {
         name: String(written.name),
         matchesUrl: (url: string) => urls.length === 0 || urls.some((pattern) => pattern.matcher(url).find()),
         selector: written.match?.selector as string | undefined,
-        when: (page: Record<string, unknown>) =>
-          when === undefined || when === null ? true : predicateResult(this.expand(when, { page }), "match.when"),
+        when: (page: Record<string, unknown>, cost: PageCost) =>
+          when === undefined || when === null ? true : predicateResult(this.expand(when, { page }, cost), "match.when"),
         fields: target.fields,
         handlerName: target.handlerName,
         handle: target.handle,
@@ -167,10 +168,10 @@ export class SiteConfiguration implements PreparedSite {
     };
   }
 
-  follow(link: UrlValue, page: Record<string, unknown>, pageType: string | null): boolean {
+  follow(link: UrlValue, page: Record<string, unknown>, pageType: string | null, cost: PageCost): boolean {
     const condition = this.manifest.links?.follow;
     if (condition === undefined || condition === null) return true;
-    return predicateResult(this.expand(condition, { link, page, pageType }), "links.follow");
+    return predicateResult(this.expand(condition, { link, page, pageType }, cost), "links.follow");
   }
 
   /** The written `links.follow`, for the result digest. */

@@ -42,7 +42,7 @@ describe("`row` over a record, in the declared representation", () => {
   });
 
   it("is an int in a component layout's props, and in a component drawn in a table cell", async () => {
-    const strip = { type: "component", module: { digest: "cc", name: "layouts.js" }, export: "RecordStrip", abi: "ui_react_layouts-2", external: ["react"], stylesheets: [], props: { text: expressionOf("string(row.id + 1)") }, reads: {} };
+    const strip = { type: "component", module: { digest: "c".repeat(64), name: "layouts.js" }, export: "RecordStrip", abi: "ui_react_layouts-2", external: ["react"], stylesheets: [], props: { text: expressionOf("string(row.id + 1)") }, reads: {} };
     rendered = await show([listing(strip)], { loadModule: async () => fixtureLayouts });
     expect([...document.querySelectorAll('[data-fixture="chip"]')].map((chip) => chip.textContent)).toEqual(["2", "3"]);
     rendered.unmount();

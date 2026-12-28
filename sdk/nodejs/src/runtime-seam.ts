@@ -255,6 +255,8 @@ export interface CheckDiagnosticFix {
  *  the analyzer's own range model. */
 export interface CheckDiagnostic {
   code: string;
+  /** The `code` of the kind's own rule the finding is about, where it is about one. */
+  rule?: string;
   message: string;
   severity: CheckDiagnosticSeverity;
   /** URL of the manifest the finding is in, when the analyzer located one. */

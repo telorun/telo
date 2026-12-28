@@ -186,7 +186,7 @@ interface ProjectionArgs {
   reportModules: ReadonlySet<string>;
   /** Extra requirements seeded at forwarded export nodes, keyed
    *  `${module}\0${name}` — an imported library's derived contracts. */
-  seeds?: Map<string, ZoneRequirementSpec[]>;
+  seeds?: ReadonlyMap<string, ZoneRequirementSpec[]>;
   /** When set, record every requirement that reaches a module-level resource
    *  this returns an export name for. */
   exportOf?: (node: ResourceGraphNode) => string | undefined;
@@ -992,6 +992,8 @@ export interface ZoneAnalysisArgs {
   rootModules: ReadonlySet<string>;
   moduleDocuments?: readonly ModuleDocuments[];
   cache?: ZoneExportCache;
+  /** {@link requirementSeeds} of `moduleDocuments`, where the caller holds them. */
+  seeds?: ReadonlyMap<string, ZoneRequirementSpec[]>;
   shownAs?: (manifest: ResourceManifest) => string | undefined;
   /** Whether a template body wrote a declaration a forward view holds. */
   writtenByBody?: (node: ResourceGraphNode) => boolean;
@@ -1005,7 +1007,7 @@ export interface ZoneAnalysisArgs {
  */
 export function runZoneAnalysis(args: ZoneAnalysisArgs): AnalysisDiagnostic[] {
   const { manifests, graph, defs, aliases, aliasesByModule, rootModules } = args;
-  const seeds = requirementSeeds(args.moduleDocuments, defs, aliases, aliasesByModule, args.cache);
+  const seeds = args.seeds ?? requirementSeeds(args.moduleDocuments, defs, aliases, aliasesByModule, args.cache);
   const rootLibraries = rootLibraryExports(manifests, rootModules);
   const exportOf =
     rootLibraries.length > 0

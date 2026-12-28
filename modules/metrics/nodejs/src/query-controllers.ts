@@ -17,8 +17,9 @@ import {
 } from "./query-engine.js";
 import { attributeText, msToNanos, pinnedNames, toRawSeries } from "./stored-series.js";
 import { selectorMatchers } from "./promql/evaluator.js";
+import { unreducedSelectors } from "./promql/histogram-reduction.js";
 import {
-  ERR_METRICS_COMPONENT_INVALID, isMetricsSource, type MetricsSource, type SeriesDescriptor,
+  ERR_METRICS_COMPONENT_INVALID, ERR_METRICS_HISTOGRAM_NOT_REDUCED, isMetricsSource, type MetricsSource, type SeriesDescriptor,
 } from "./store-contract.js";
 
 interface SourceResource {
@@ -87,11 +88,11 @@ class MetricsQuery implements ResourceInstance<{ time: unknown }, unknown> {
 export const Query = {
   async create(resource: SourceResource & { expr: unknown }, ctx: ResourceContext) {
     const label = `Metrics.Query "${resource.metadata.name}"`;
-    const components: { where: string; instrument: InstrumentView }[] = [];
+    const referenced: { where: string; instrument: InstrumentView }[] = [];
     const resolve: MetricResolver = (metric, where) => {
       if (typeof metric === "string") return metric;
       const instrument = ctx.resolveRef(metric, isInstrument, () => `${label}: '${where}'`, "Metrics.Instrument");
-      components.push({ where, instrument });
+      referenced.push({ where, instrument });
       const scope = instrument.scope;
       const ref: MetricRef = { name: instrument.snapshot().name, ...(scope ? { scope } : {}) };
       return ref;
@@ -103,10 +104,18 @@ export const Query = {
       if (!isInvokeError(error)) throw error;
       throw new RuntimeError(error.code as never, `${label}: ${error.message}`);
     }
+    const unreduced = unreducedSelectors(tree);
     for (const selector of selectorsOf(tree)) {
-      if (selector.component === undefined || typeof selector.metric !== "object") continue;
-      const entry = components.find((c) => c.instrument.snapshot().name === (selector.metric as MetricRef).name);
-      if (entry && entry.instrument.type !== "histogram") {
+      if (typeof selector.metric !== "object") continue;
+      const entry = referenced.find((c) => c.instrument.snapshot().name === (selector.metric as MetricRef).name);
+      if (entry?.instrument.type === "histogram" && unreduced.has(selector)) {
+        throw new RuntimeError(
+          ERR_METRICS_HISTOGRAM_NOT_REDUCED as never,
+          `${label}: '${entry.where}' reads the histogram ${JSON.stringify(selector.metric.name)} whole, and nothing above it turns it into a number. ` +
+            "Read a 'component', or apply a function such as histogram_quantile or histogram_count.",
+        );
+      }
+      if (selector.component !== undefined && entry && entry.instrument.type !== "histogram") {
         throw new RuntimeError(
           ERR_METRICS_COMPONENT_INVALID as never,
           `${label}: '${entry.where}' names ${JSON.stringify((selector.metric as MetricRef).name)}, which has no ${selector.component}: only a histogram has buckets, a count and a sum`,

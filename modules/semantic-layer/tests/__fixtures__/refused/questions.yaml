@@ -1,0 +1,110 @@
+# Questions each holding one mistake, over `sales` (limits of its own) and `campaigns` (none, and no `timeDimension`).
+kind: Telo.Application
+metadata: { name: RefusedQuestions, version: 1.0.0 }
+imports: { SemanticLayer: ../../../, SampleData: ../sample-data }
+targets: []
+---
+# Nine dimensions and no `limits`.
+kind: SampleData.RowsDataset
+metadata: { name: wide }
+rows: []
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { a: &text { type: string }, b: *text, c: *text, d: *text, e: *text, f: *text, g: *text, h: *text, i: *text, n: { type: integer } }
+dimensions: { a: {}, b: {}, c: {}, d: {}, e: {}, f: {}, g: {}, h: {}, i: {} }
+measures: { n: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+---
+kind: SemanticLayer.Query
+metadata: { name: tooWide }
+dataset: !ref wide
+dimensions: [a, b, c, d, e, f, g, h, i]
+---
+kind: SemanticLayer.Evaluate
+metadata: { name: tooWideSamples }
+dataset: !ref wide
+measure: n
+dimensions: [a, b, c, d, e, f, g, h, i]
+---
+kind: SampleData.RowsDataset
+metadata: { name: narrow }
+rows: []
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { m: { type: integer }, n: { type: integer } } }
+dimensions: {}
+measures: { m: { kind: SemanticLayer.AggregateMeasure, aggregate: count }, n: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+limits: { measures: 1 }
+---
+kind: SemanticLayer.Query
+metadata: { name: tooManyMeasures }
+dataset: !ref narrow
+measures: [m, n]
+---
+kind: SemanticLayer.Query
+metadata: { name: sortedByAnother }
+dataset: !ref SampleData.sales
+dimensions: [region]
+sort: [{ property: revenue }]
+---
+kind: SemanticLayer.Query
+metadata: { name: grainOfAnother }
+dataset: !ref SampleData.sales
+dimensions: [region]
+grains: { orderedAt: day }
+---
+kind: SemanticLayer.Query
+metadata: { name: grainOfText }
+dataset: !ref SampleData.sales
+dimensions: [region]
+grains: { region: day }
+---
+kind: SemanticLayer.Query
+metadata: { name: comparedByText }
+dataset: !ref SampleData.sales
+measures: [revenue]
+comparison: { dimension: region, offset: { unit: year, count: 1 } }
+---
+kind: SemanticLayer.Query
+metadata: { name: comparedInstants }
+dataset: !ref SampleData.sales
+dimensions: [orderedAt]
+measures: [revenue]
+comparison: { dimension: orderedAt, offset: { unit: year, count: 1 } }
+---
+kind: SemanticLayer.Query
+metadata: { name: misspelt }
+dataset: !ref SampleData.sales
+dimensions: [regoin]
+---
+# The zone comes with the call.
+kind: SemanticLayer.Query
+metadata: { name: zoned }
+dataset: !ref SampleData.sales
+dimensions: [region]
+timeZone: Europe/Warsaw
+---
+kind: SemanticLayer.Evaluate
+metadata: { name: windowOfNoTime }
+dataset: !ref narrow
+measure: m
+window: 1h
+---
+# A caller is named, or null is.
+kind: Telo.Sequence
+metadata: { name: anonymous }
+steps:
+  - name: ask
+    invoke: { kind: SemanticLayer.Query, dataset: !ref SampleData.sales, dimensions: [region] }
+    inputs: { timeZone: UTC }
+---
+# A row holds what the question names, no more.
+kind: Telo.Sequence
+metadata: { name: readsAnother }
+steps:
+  - name: ask
+    invoke: { kind: SemanticLayer.Query, dataset: !ref SampleData.sales, dimensions: [region] }
+    inputs: { principal: null }
+outputs: { revenue: !cel "steps.ask.result.rows[0].revenue" }

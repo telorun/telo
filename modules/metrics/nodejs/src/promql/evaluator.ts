@@ -6,11 +6,12 @@
 
 import { aggregate } from "./aggregation.js";
 import {
-  COMPARISON_OPS, SET_OPS, nodeKind, numberValue,
+  COMPARISON_OPS, SET_OPS, WINDOW_RANGE, nodeKind, numberValue,
   type AggregateNode, type BinaryNode, type CallNode, type ExpressionNode, type Matcher,
   type MetricRef, type RangeNode, type SelectorNode, type SubqueryNode,
 } from "./expression.js";
 import { callFunction, type MatrixArgument } from "./functions.js";
+import { periodReach, readsPreviousSample, shiftedWindow, windowCall, windowSteps, type EvaluationWindow, type WindowSeries } from "./window.js";
 import { histogramsEqualForChanges } from "./histogram-equality.js";
 import { IncompatibleHistogramsError, type FloatHistogram } from "./native-histogram.js";
 import { checkTypes, matcherMatches } from "./parser.js";
@@ -21,7 +22,10 @@ import {
 } from "./values.js";
 
 export interface SampleReader {
-  /** Every series matching all `matchers` with its samples in `[start, end]` (ms, inclusive). */
+  /**
+   * Every series matching all `matchers` with its samples in `[start, end]` (ms, inclusive). It may
+   * answer more of a series than asked: the evaluator finds its own by search.
+   */
   select(matchers: Matcher[], start: number, end: number): Promise<RawSeries[]> | RawSeries[];
 }
 
@@ -34,6 +38,11 @@ export interface EvaluationOptions {
   maxSamples?: number;
   /** The most series the query may load. */
   maxSeries?: number;
+  /**
+   * The caller's own window, which `range: window` spans and in which a bare selector answers
+   * the level at its last sample. It applies outside subqueries only.
+   */
+  window?: EvaluationWindow;
 }
 
 export class QueryTooLargeError extends Error {
@@ -54,6 +63,9 @@ interface Context {
   lookback: number;
   subqueryStep: number;
   data: Map<SelectorNode, RawSeries[]>;
+  window?: EvaluationWindow;
+  /** Under a window, each bare selector's instant: the last sample of those sharing its shift. */
+  levels: Map<SelectorNode, number>;
 }
 
 export function selectorMatchers(selector: SelectorNode): Matcher[] {
@@ -71,51 +83,142 @@ export function selectorMatchers(selector: SelectorNode): Matcher[] {
   return out;
 }
 
+type WindowContext = Pick<Context, "lookback" | "start" | "end" | "window">;
+
+const atTime = (at: SelectorNode["at"], ctx: Pick<Context, "start" | "end">): number | undefined => {
+  if (at === undefined) return undefined;
+  if (at === "start") return ctx.start;
+  if (at === "end") return ctx.end;
+  return Math.round(at * 1000);
+};
+
+/** The window a modified read of the caller's covers; `@ start()` and `@ end()` are its own end. */
+const windowOf = (window: EvaluationWindow, at: SelectorNode["at"], offset: number | undefined) =>
+  shiftedWindow(window, typeof at === "number" ? at : undefined, offset);
+
+const writtenRange = (range: number | typeof WINDOW_RANGE, where: string): number => {
+  if (range !== WINDOW_RANGE) return range;
+  throw new PromqlEvaluationError(`a ${where} of 'window' is evaluated where no window is given`);
+};
+
+type Shift = (window: EvaluationWindow) => EvaluationWindow;
+
+/** What walking a tree under a window finds beside the windows read. */
+interface Walked {
+  /** The bare selectors under the window itself, which answer a level. */
+  levelled: Set<SelectorNode>;
+  /** The span of a given window each selector's samples are taken from. */
+  counted: Map<SelectorNode, Shift>;
+}
+
+const walked = (): Walked => ({ levelled: new Set(), counted: new Map() });
+
 /** The time window each selector reads over a query from `start` to `end`. */
-function selectorWindows(node: ExpressionNode, start: number, end: number, ctx: Pick<Context, "lookback" | "start" | "end">, out: Map<SelectorNode, [number, number]>): void {
-  const atTime = (at: SelectorNode["at"]) => at === undefined ? undefined : at === "start" ? ctx.start : at === "end" ? ctx.end : Math.round(at * 1000);
-  const add = (selector: SelectorNode, range: number) => {
-    const at = atTime(selector.at);
-    const s = (at ?? start) - (selector.offset ?? 0) - range;
-    const e = (at ?? end) - (selector.offset ?? 0);
+function selectorWindows(
+  node: ExpressionNode,
+  start: number,
+  end: number,
+  ctx: WindowContext,
+  out: Map<SelectorNode, [number, number]>,
+  found: Walked,
+  outer: Shift = (window) => window,
+): void {
+  const add = (selector: SelectorNode, from: number, to: number) => {
     const prev = out.get(selector);
-    out.set(selector, prev ? [Math.min(prev[0], s), Math.max(prev[1], e)] : [s, e]);
+    out.set(selector, prev ? [Math.min(prev[0], from), Math.max(prev[1], to)] : [from, to]);
   };
+  const read = (selector: SelectorNode, range: number) => {
+    const at = atTime(selector.at, ctx);
+    add(selector, (at ?? start) - (selector.offset ?? 0) - range, (at ?? end) - (selector.offset ?? 0));
+  };
+  const count = (selector: SelectorNode) =>
+    found.counted.set(selector, ctx.window ? (window) => windowOf(window, selector.at, selector.offset) : outer);
+  const instant = (selector: SelectorNode) => {
+    count(selector);
+    if (!ctx.window) return read(selector, ctx.lookback);
+    const window = windowOf(ctx.window, selector.at, selector.offset);
+    found.levelled.add(selector);
+    add(selector, window.from - ctx.lookback, window.until - 1);
+  };
+  const within = (child: ExpressionNode) => selectorWindows(child, start, end, ctx, out, found, outer);
   switch (nodeKind(node)) {
-    case "selector": add(node as SelectorNode, ctx.lookback); return;
-    case "range": add((node as RangeNode).selector, (node as RangeNode).range); return;
+    case "selector": instant(node as SelectorNode); return;
+    case "range": {
+      const { selector, range } = node as RangeNode;
+      count(selector);
+      if (range !== WINDOW_RANGE || !ctx.window) return read(selector, writtenRange(range, "range"));
+      const window = windowOf(ctx.window, selector.at, selector.offset);
+      // The samples before the window, as far back as its period reads.
+      add(selector, Math.min(window.from, Math.max(periodReach(window, ctx.lookback), 0)), window.until - 1);
+      return;
+    }
     case "subquery": {
       const s = node as SubqueryNode;
-      const at = atTime(s.at);
-      selectorWindows(s.subquery, (at ?? start) - (s.offset ?? 0) - s.range, (at ?? end) - (s.offset ?? 0), ctx, out);
+      const inner = { ...ctx, window: undefined };
+      if (s.range === WINDOW_RANGE && ctx.window) {
+        const window = windowOf(ctx.window, s.at, s.offset);
+        selectorWindows(s.subquery, window.from, window.until - 1, inner, out, found, (w) => windowOf(w, s.at, s.offset));
+        return;
+      }
+      const at = atTime(s.at, ctx);
+      const range = writtenRange(s.range, "subquery's range");
+      selectorWindows(s.subquery, (at ?? start) - (s.offset ?? 0) - range, (at ?? end) - (s.offset ?? 0), inner, out, found, outer);
       return;
     }
     case "call": {
       const c = node as CallNode;
-      for (const arg of c.args) selectorWindows(arg, start, end, ctx, out);
-      if (c.call === "info") add(infoSelector(c), ctx.lookback);
+      for (const arg of c.args) within(arg);
+      if (c.call === "info") instant(infoSelector(c));
       return;
     }
     case "aggregate": {
       const a = node as AggregateNode;
-      if (a.param !== undefined) selectorWindows(a.param, start, end, ctx, out);
-      selectorWindows(a.expr, start, end, ctx, out);
+      if (a.param !== undefined) within(a.param);
+      within(a.expr);
       return;
     }
     case "binary":
-      selectorWindows((node as BinaryNode).left, start, end, ctx, out);
-      selectorWindows((node as BinaryNode).right, start, end, ctx, out);
+      within((node as BinaryNode).left);
+      within((node as BinaryNode).right);
       return;
-    case "negate": selectorWindows((node as { negate: ExpressionNode }).negate, start, end, ctx, out); return;
+    case "negate": within((node as { negate: ExpressionNode }).negate); return;
     default: return;
   }
 }
 
+/** What one selector reads: the series its matchers admit, with their samples in `[start, end]` (ms). */
+export interface SelectorSpan {
+  matchers: Matcher[];
+  start: number;
+  end: number;
+  /** Which instants of a window inside the given one are the selector's own samples of it. */
+  counted(window: EvaluationWindow): EvaluationWindow;
+}
+
+/**
+ * What every selector of `expr` reads when evaluated over `window`, or over any window inside it,
+ * so a caller evaluating many windows can read once.
+ */
+export function windowSelections(expr: ExpressionNode, window: EvaluationWindow, options: EvaluationOptions = {}): SelectorSpan[] {
+  const lookback = options.lookbackDelta ?? DEFAULT_LOOKBACK;
+  const end = window.until - 1;
+  const windows = new Map<SelectorNode, [number, number]>();
+  const found = walked();
+  selectorWindows(expr, end, end, { lookback, start: end, end, window }, windows, found);
+  return [...windows].map(([selector, [from, to]]) => ({
+    matchers: selectorMatchers(selector),
+    start: from,
+    end: to,
+    counted: found.counted.get(selector)!,
+  }));
+}
+
 async function load(expr: ExpressionNode, reader: SampleReader, start: number, end: number, options: EvaluationOptions): Promise<Context> {
   const lookback = options.lookbackDelta ?? DEFAULT_LOOKBACK;
-  const base = { start, end, lookback };
+  const base = { start, end, lookback, window: options.window };
   const windows = new Map<SelectorNode, [number, number]>();
-  selectorWindows(expr, start, end, base, windows);
+  const found = walked();
+  selectorWindows(expr, start, end, base, windows, found);
   const data = new Map<SelectorNode, RawSeries[]>();
   let series = 0;
   let samples = 0;
@@ -133,7 +236,34 @@ async function load(expr: ExpressionNode, reader: SampleReader, start: number, e
     }
     data.set(selector, kept);
   }
-  return { ...base, subqueryStep: options.defaultSubqueryStep ?? DEFAULT_SUBQUERY_STEP, data };
+  return { ...base, subqueryStep: options.defaultSubqueryStep ?? DEFAULT_SUBQUERY_STEP, data, levels: levelsOf(options.window, found.levelled, data) };
+}
+
+function levelsOf(
+  window: EvaluationWindow | undefined,
+  selectors: ReadonlySet<SelectorNode>,
+  data: ReadonlyMap<SelectorNode, RawSeries[]>,
+): Map<SelectorNode, number> {
+  const levels = new Map<SelectorNode, number>();
+  if (!window) return levels;
+  const shifts = new Map<string, { selectors: SelectorNode[]; last?: number }>();
+  for (const selector of selectors) {
+    const key = JSON.stringify([selector.at ?? null, selector.offset ?? 0]);
+    const shift = shifts.get(key) ?? { selectors: [] };
+    shifts.set(key, shift);
+    shift.selectors.push(selector);
+    const { from, until } = windowOf(window, selector.at, selector.offset);
+    for (const { samples } of data.get(selector) ?? []) {
+      let at = upperIndex(samples, until - 1) - 1;
+      while (at >= 0 && samples[at]!.skipped && samples[at]!.t >= from) at--;
+      const sample = samples[at];
+      if (sample && !sample.skipped && sample.t >= from && (shift.last === undefined || sample.t > shift.last)) shift.last = sample.t;
+    }
+  }
+  for (const { selectors: sharing, last } of shifts.values()) {
+    if (last !== undefined) for (const selector of sharing) levels.set(selector, last);
+  }
+  return levels;
 }
 
 /** Evaluates `expr` at one instant `time` (ms). */
@@ -205,13 +335,6 @@ function assertUnique(labelsets: Labels[]): void {
   }
 }
 
-function atTime(at: SelectorNode["at"], ctx: Context): number | undefined {
-  if (at === undefined) return undefined;
-  if (at === "start") return ctx.start;
-  if (at === "end") return ctx.end;
-  return Math.round(at * 1000);
-}
-
 export function evaluate(node: ExpressionNode, t: number, ctx: Context): Value {
   switch (nodeKind(node)) {
     case "number": return { type: "scalar", value: numberValue(node as number) };
@@ -242,7 +365,8 @@ export function evaluate(node: ExpressionNode, t: number, ctx: Context): Value {
 }
 
 function instantSelect(selector: SelectorNode, t: number, ctx: Context): Sample[] {
-  const ref = (atTime(selector.at, ctx) ?? t) - (selector.offset ?? 0);
+  const ref = ctx.window ? ctx.levels.get(selector) : (atTime(selector.at, ctx) ?? t) - (selector.offset ?? 0);
+  if (ref === undefined) return [];
   const out: Sample[] = [];
   for (const series of ctx.data.get(selector) ?? []) {
     const samples = series.samples;
@@ -268,34 +392,42 @@ function upperIndex(samples: { t: number }[], t: number): number {
 }
 
 function rangeSelect(node: RangeNode, t: number, ctx: Context): Series[] {
-  const ref = (atTime(node.selector.at, ctx) ?? t) - (node.selector.offset ?? 0);
-  const out: Series[] = [];
+  const window =
+    node.range === WINDOW_RANGE && ctx.window ? windowOf(ctx.window, node.selector.at, node.selector.offset) : undefined;
+  const ref = window ? window.until - 1 : (atTime(node.selector.at, ctx) ?? t) - (node.selector.offset ?? 0);
+  const range = window ? window.until - window.from : writtenRange(node.range, "range");
+  const out: WindowSeries[] = [];
   for (const series of ctx.data.get(node.selector) ?? []) {
     const end = upperIndex(series.samples, ref);
-    const begin = upperIndex(series.samples, ref - node.range);
+    const begin = upperIndex(series.samples, ref - range);
     const floats: Series["floats"] = [];
     const histograms: Series["histograms"] = [];
     for (let i = begin; i < end; i++) {
       const s = series.samples[i]!;
-      if (s.stale) continue;
+      if (s.stale || (window && s.skipped)) continue;
       if (s.h) histograms.push({ t: s.t, h: s.h });
       else floats.push({ t: s.t, f: s.f ?? 0 });
     }
-    if (floats.length + histograms.length > 0) out.push({ labels: series.labels, floats, histograms });
+    if (floats.length + histograms.length === 0) continue;
+    const found: WindowSeries = { labels: series.labels, floats, histograms };
+    if (window) found.steps = windowSteps(series.samples, begin, end, window, ctx.lookback);
+    out.push(found);
   }
   return out;
 }
 
 function subquery(node: SubqueryNode, t: number, ctx: Context): Series[] {
   const step = node.step ?? ctx.subqueryStep;
-  const ref = (atTime(node.at, ctx) ?? t) - (node.offset ?? 0);
-  const from = ref - node.range;
+  const window = node.range === WINDOW_RANGE && ctx.window ? windowOf(ctx.window, node.at, node.offset) : undefined;
+  const ref = window ? window.until - 1 : (atTime(node.at, ctx) ?? t) - (node.offset ?? 0);
+  const from = window ? window.from - 1 : ref - writtenRange(node.range, "subquery's range");
+  const inner = window ? { ...ctx, window: undefined } : ctx;
   let first = step * Math.trunc(from / step);
   if (first <= from) first += step;
   const bySeries = new Map<string, Series>();
   const lastRaw = new Map<string, number>();
   for (let ts = first; ts <= ref; ts += step) {
-    const value = evaluate(node.subquery, ts, ctx);
+    const value = evaluate(node.subquery, ts, inner);
     if (value.type !== "vector") throw new PromqlEvaluationError("subquery is only allowed on instant vector");
     for (const s of value.samples) {
       const key = labelsKey(s.labels) + (s.dropName ? "#drop" : "");
@@ -362,19 +494,24 @@ function info(node: CallNode, t: number, ctx: Context): Value {
 function call(node: CallNode, t: number, ctx: Context): Value {
   if (node.call === "info") return info(node, t, ctx);
   let matrix: MatrixArgument | undefined;
+  let windowed = false;
   const args: Value[] = node.args.map((arg) => {
     const value = evaluate(arg, t, ctx);
     if (value.type === "matrix") {
       const kind = nodeKind(arg);
-      const range = kind === "range" ? (arg as RangeNode).range : (arg as SubqueryNode).range;
+      const written = kind === "range" ? (arg as RangeNode).range : (arg as SubqueryNode).range;
       const at = kind === "range" ? (arg as RangeNode).selector.at : (arg as SubqueryNode).at;
       const offset = kind === "range" ? (arg as RangeNode).selector.offset : (arg as SubqueryNode).offset;
-      const end = (atTime(at, ctx) ?? t) - (offset ?? 0);
+      const window = written === WINDOW_RANGE && ctx.window ? windowOf(ctx.window, at, offset) : undefined;
+      windowed = window !== undefined;
+      const range = window ? window.until - window.from : writtenRange(written, "range");
+      const end = window ? window.until - 1 : (atTime(at, ctx) ?? t) - (offset ?? 0);
       matrix = { range, start: end - range, end, selector: kind === "range" ? (arg as RangeNode).selector : undefined };
     }
     return value;
   });
-  return callFunction(node, args, {
+  const invoke = windowed && readsPreviousSample(node.call) ? windowCall : callFunction;
+  return invoke(node, args, {
     time: t,
     matrix,
     argumentSelector: nodeKind(node.args[0] ?? 0) === "selector" ? (node.args[0] as SelectorNode) : undefined,

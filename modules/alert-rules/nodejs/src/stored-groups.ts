@@ -1,5 +1,7 @@
 import {
+  CelCostBudget,
   formatDuration,
+  InvokeError,
   isCelDuration,
   RuntimeError,
   toPlainJson,
@@ -43,6 +45,10 @@ export interface RuleInput {
   onError?: ErrorMode;
   record?: unknown;
 }
+
+/** The cost units one evaluation of a saved rule may spend, over all its samples, and what each sample adds. */
+const EVALUATION_COST = 1_000_000;
+export const SAMPLE_COST = 1_000;
 
 /** How a saved rule reaches what its keys name: the ruler's own slots. */
 export interface StoredRuleCalls {
@@ -229,13 +235,33 @@ function ruleViewOf(rule: RuleDefinition, manifest: PreparedRuleManifest, declar
     name: rule.name,
     query,
     alerting: {
-      holds: (sample: Sample) => {
-        if (manifest.condition === undefined) return true;
-        const held = declaration.expandValue(manifest.condition, { sample });
-        if (typeof held !== "boolean") throw new Error(`${describe}: 'condition' is not a boolean`);
-        return held;
+      judging: (count) => {
+        const budget = new CelCostBudget(EVALUATION_COST + SAMPLE_COST * count);
+        return {
+          holds: (sample: Sample) => {
+            if (manifest.condition === undefined) return true;
+            const held = declaration.expandValue(manifest.condition, { sample }, budget);
+            if (typeof held !== "boolean") throw new Error(`${describe}: 'condition' is not a boolean`);
+            return held;
+          },
+          labels: (sample: Sample) => (declaration.expandValue(manifest.labels ?? {}, { sample }, budget) as Record<string, unknown>) ?? {},
+          charge(units, subject) {
+            if (units > budget.remaining) {
+              budget.charge(budget.remaining);
+              // As an expression past its budget reads.
+              throw new InvokeError(
+                "ERR_EVALUATION_LIMIT_EXCEEDED",
+                `${subject()} failed: the evaluation costs more than its budget of ${budget.limit} units and was stopped`,
+                { limit: "evaluation", maximum: budget.limit },
+              );
+            }
+            budget.charge(units);
+          },
+          get spent() {
+            return budget.spent;
+          },
+        };
       },
-      labels: (sample: Sample) => (declaration.expandValue(manifest.labels ?? {}, { sample }) as Record<string, unknown>) ?? {},
       annotations: manifest.annotations ?? {},
       forMs: durationMs(manifest.for ?? 0, `${describe}: 'for'`),
       keepFiringForMs: durationMs(manifest.keepFiringFor ?? 0, `${describe}: 'keepFiringFor'`),

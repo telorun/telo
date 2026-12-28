@@ -25,6 +25,8 @@
 import { celMapKeys, mapKeyIdentity } from "./cel-map-value.js";
 import type { CelValue } from "./cel-value.js";
 import { celError, celTypeNameOf, isCelMap, isCelRecord, isCelUint, type CelError } from "./cel-value.js";
+import type { CelCostBudget } from "./evaluation-cost.js";
+import { chargeListing } from "./evaluation-cost.js";
 import type { SourceRange } from "./syntax-tree.js";
 
 /**
@@ -182,8 +184,13 @@ export function celHas(
  * so copying it would cost the length of the list per comprehension to defend against a
  * write no expression can perform.
  */
-export function celIterable(container: CelValue, range?: SourceRange): readonly CelValue[] | CelError {
+export function celIterable(
+  container: CelValue,
+  range?: SourceRange,
+  costBudget?: CelCostBudget,
+): readonly CelValue[] | CelError {
   if (Array.isArray(container)) return container as readonly CelValue[];
+  chargeListing(costBudget, container);
   if (isCelMap(container)) return celMapKeys(container);
   if (isCelRecord(container)) return Object.keys(container);
   return celError("unsupported_container", "a comprehension reads a list or a map", range);
@@ -199,7 +206,12 @@ export interface CelIterablePairs {
  * The pairs a two-variable comprehension ranges over: a list's indexes and elements, a map's
  * keys and values, in order.
  */
-export function celIterablePairs(container: CelValue, range?: SourceRange): CelIterablePairs | CelError {
+export function celIterablePairs(
+  container: CelValue,
+  range?: SourceRange,
+  costBudget?: CelCostBudget,
+): CelIterablePairs | CelError {
+  chargeListing(costBudget, container);
   if (Array.isArray(container)) {
     return { firsts: container.map((_element, at) => BigInt(at)), seconds: container as readonly CelValue[] };
   }

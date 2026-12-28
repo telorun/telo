@@ -20,6 +20,8 @@ A Node core takes an `int` or a `uint` as a `bigint` and a `double` as a `number
 | `messages.json` | `rows` | `read` (`message` or `text`), `data` → the model (`message` or `text`) + `identity` + `variables`, or `problems` |
 | `numbers.json` | `rows` | `lang`, `value` → `text` + `category`, or `refusal` (both `formatNumber` and `pluralCategory` refuse it) |
 | `format.json` | `rows` | `lang`, `message` (data that reads), `values` → `output` or `error` |
+| `decimals.json` | `rows` | `lang`, `value`, `style` → `written` (`negative`, `digits`, `text`, `minusSign`) or `refusal` |
+| | `chains` | `tag` → `chain` |
 | `checks.json` | `categories` | `lang` → `categories` |
 | | `categoryProblems` | `lang`, `message` → `problems` |
 | | `unknownVariables` | `source`, `translation` → `problems` |

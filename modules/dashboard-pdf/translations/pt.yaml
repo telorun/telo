@@ -1,0 +1,8 @@
+# The report's own words in Portuguese.
+kind: Self.Translations
+metadata: { name: portugueseTranslations }
+lang: pt
+messages:
+  notDrawn: "Esta parte é mostrada apenas na página."
+  leftOut: "Apenas os primeiros {$count} são mostrados."
+  rowsLeftOut: "São apresentadas apenas as primeiras {$count} de {$total} linhas."

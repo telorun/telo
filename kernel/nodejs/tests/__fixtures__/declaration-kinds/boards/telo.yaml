@@ -1,0 +1,66 @@
+# Boards a store keeps as documents: panels holding cells holding panels, each
+# panel a mark and a format.
+kind: Telo.Library
+metadata: { name: Acme }
+imports: { Marks: ../marks }
+exports: { kinds: [Board, Panel, Cell, Store] }
+---
+kind: Telo.Abstract
+metadata: { name: Format }
+extends: Telo.Callable
+params: [{ name: amount, schema: { type: number } }]
+returns: { schema: { type: string } }
+---
+kind: Telo.Definition
+metadata: { name: Board }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=../controllers.mjs#Part]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    panels: { type: array, items: { x-telo-ref: { kind: Self.Panel, use: dependency } } }
+    source: { x-telo-ref: { kind: Telo.Operation, use: call } }
+---
+kind: Telo.Definition
+metadata: { name: Panel }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=../controllers.mjs#Part]
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    title: { type: string, examples: [!interpolate "Sales of ${{ month }}"] }
+    cells: { type: array, items: { x-telo-ref: { kind: Self.Cell, use: dependency } } }
+    mark: { x-telo-ref: { kind: Marks.Mark, use: dependency } }
+    format: { x-telo-ref: { kind: Self.Format, use: dependency } }
+  x-telo-resource-rules:
+    - condition: !cel "!has(self.title) || self.title != ''"
+      code: PANEL_TITLE_EMPTY
+      message: has an empty title
+---
+kind: Telo.Definition
+metadata: { name: Cell }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=../controllers.mjs#Part]
+schema:
+  type: object
+  additionalProperties: false
+  properties: { panel: { x-telo-ref: { kind: Self.Panel, use: dependency } } }
+  x-telo-referrer-rules:
+    - referrer: Self.Panel
+      condition: !cel "!has(referrer.title) || referrer.title != 'Cell'"
+      code: PANEL_TITLED_CELL
+      message: is held by a panel titled as a cell
+---
+kind: Telo.Definition
+metadata: { name: Pulse }
+extends: Marks.Mark
+controllers: [pkg:telo/local/js?path=../controllers.mjs#Part]
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: Store }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=../controllers.mjs#Store]
+schema: { type: object, additionalProperties: false }

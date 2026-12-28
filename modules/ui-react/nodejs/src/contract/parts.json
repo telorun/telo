@@ -5,8 +5,8 @@
       "layout", "main", "page", "footer", "footer-content", "tab-bar"
     ],
     "structure": [
-      "box", "stack", "columns", "column", "text", "badge", "link", "image", "svg", "value", "time", "list",
-      "list-heading", "list-empty", "query", "bar", "bar-start", "bar-center", "bar-end", "command", "button", "press"
+      "box", "stack", "columns", "column", "grid", "grid-cell", "text", "badge", "link", "image", "svg", "value", "time", "list",
+      "list-heading", "list-empty", "query", "query-stale", "fragment", "bar", "bar-start", "bar-center", "bar-end", "command", "button", "press"
     ],
     "markdown": [
       "markdown", "markdown-paragraph", "markdown-heading", "markdown-quote", "markdown-list",
@@ -36,15 +36,16 @@
       "media-viewer-position", "media-viewer-next", "media-viewer-zoom-out", "media-viewer-zoom-reset",
       "media-viewer-zoom-in", "media-viewer-download"
     ],
-    "time-series-chart": [
-      "time-series-chart", "time-series-legend", "time-series-legend-item", "time-series-reset", "time-series-plot",
-      "time-series-grid", "time-series-axis", "time-series-line", "time-series-area", "time-series-cursor",
-      "time-series-selection", "time-series-readout", "time-series-readout-time", "time-series-readout-item", "time-series-empty"
+    "chart": [
+      "chart", "chart-toolbar", "chart-clear", "chart-menu", "chart-frame", "chart-picture",
+      "chart-legend", "chart-legend-item", "chart-cursor", "chart-brush", "chart-focus", "chart-tooltip", "chart-tooltip-shared",
+      "chart-tooltip-entry", "chart-tooltip-swatch", "chart-empty", "chart-table"
     ],
     "split": ["split", "split-content"],
     "aside": ["aside", "aside-bar", "aside-actions", "aside-toggle"],
     "navigation": ["navigation", "nav-toggle", "nav-item", "nav-group", "nav-panel"],
     "tabs": ["tabs", "tab-list", "tab", "tab-panel"],
+    "collapsible": ["collapsible", "collapsible-heading", "collapsible-toggle", "collapsible-content"],
     "listing": [
       "listing", "listing-toolbar", "listing-create", "listing-main", "listing-empty", "listing-loading",
       "load-more", "pager", "pager-status", "pager-prev", "pager-next", "row-actions", "row-action", "row-edit",
@@ -69,7 +70,7 @@
     "form": [
       "form", "field", "label", "input", "textarea", "select", "checkbox", "options", "option", "tags", "tag",
       "tag-remove", "field-error", "form-error", "form-actions", "submit", "cancel", "field-group",
-      "field-group-label", "field-group-description", "field-description", "field-warning", "switch", "slider",
+      "field-group-label", "field-group-description", "field-description", "field-warning", "field-clear", "form-reset", "switch", "slider",
       "slider-value", "options-more", "option-hint", "entries", "entry", "entry-add", "entry-remove", "entry-move-up", "entry-move-down", "entry-record", "held-value"
     ],
     "file-input": [
@@ -106,7 +107,7 @@
     "status": ["component", "error", "error-code", "error-message", "loading", "value-error"]
   },
   "states": {
-    "data-state": { "values": ["idle", "loading", "error", "empty", "submitting"], "on": ["page", "query", "listing", "form", "filters", "component", "row-action", "button", "markdown", "chat"] },
+    "data-state": { "values": ["idle", "loading", "error", "empty", "submitting"], "on": ["page", "listing", "form", "filters", "component", "row-action", "button", "markdown", "chat", "chart"] },
     "data-actions": { "values": ["inside", "outside"], "on": ["chat-composer"] },
     "data-role": { "values": ["user", "assistant"], "on": ["chat-message"] },
     "data-status": {
@@ -114,18 +115,20 @@
       "on": ["chat-tool", "chat-approval", "chat-attachment-item", "chat-task-status"]
     },
     "data-invalid": { "values": ["true"], "on": ["field", "picker", "range-control", "row-field"] },
+    "data-parameters": { "values": ["true"], "on": ["form"] },
     "data-dirty": { "values": ["true"], "on": ["form"] },
     "data-compact": { "values": ["true"], "on": ["app", "layout"] },
     "data-surface": { "values": ["dialog", "drawer", "popover", "inline", "panel", "page", "confirmation"], "on": ["surface"] },
     "data-side": { "values": ["start", "end", "top", "bottom"], "on": ["app", "layout", "surface", "filters", "aside", "split", "toaster"] },
     "data-placement": { "values": ["above", "aside", "collapsible", "overlay"], "on": ["filters"] },
+    "data-columns": { "values": ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"], "on": ["grid-cell"] },
     "data-active": { "values": ["true"], "on": ["filter", "filter-chip"] },
     "data-pending": { "values": ["true"], "on": ["filters", "row-field"] },
     "data-size": {
       "values": ["xs", "sm", "md", "lg", "xl", "full"],
       "on": [
       "surface", "cards-layout", "aside", "aside-toggle", "badge", "button", "calendar-next", "calendar-period", "calendar-prev", "cancel",
-      "chat", "chat-approval-toggle", "chat-approve", "chat-attach", "chat-attachment-remove", "chat-branch-next", "chat-branch-previous",
+      "chart-clear", "chart-menu", "chart-toolbar", "collapsible-toggle", "field-clear", "form-reset", "chat", "chat-approval-toggle", "chat-approve", "chat-attach", "chat-attachment-remove", "chat-branch-next", "chat-branch-previous",
       "chat-continue", "chat-copy", "chat-edit", "chat-reasoning-toggle", "chat-regenerate", "chat-reject", "chat-retry", "chat-send", "chat-starter",
       "chat-stop", "chat-tool-preview", "chat-tool-toggle", "command", "filter-chip", "filter-remove", "filters", "filters-add",
       "filters-apply", "filters-reset", "filters-toggle", "form", "link", "listing", "listing-create", "listing-sort-option", "load-more",
@@ -143,20 +146,19 @@
     "data-fill": {
       "values": ["true"],
       "on": [
-        "app", "layout", "main", "page", "box", "stack", "columns", "text", "badge", "link", "image", "svg", "value", "time", "list", "bar",
-        "command", "button", "query", "listing", "form", "filters", "component", "chat", "split", "aside", "split-content",
-        "markdown", "navigation", "tabs", "tab-panel"
+        "app", "layout", "main", "page", "box", "stack", "columns", "grid", "grid-cell", "text", "badge", "link", "image", "svg", "value", "time", "list", "bar",
+        "command", "button", "query", "fragment", "chart", "listing", "form", "filters", "component", "chat", "split", "aside", "split-content",
+        "markdown", "navigation", "tabs", "tab-panel", "collapsible"
       ]
     },
     "data-record": { "values": ["true"], "on": ["link"] },
     "data-selected": { "values": ["true"], "on": ["table-row", "list-item", "card", "board-card", "calendar-event", "timeline-bar", "tree-item"] },
     "data-display": { "values": ["inline", "menu"], "on": ["row-actions"] },
-    "data-align": { "values": ["start", "center", "end"], "on": ["surface", "markdown-table-header-cell", "markdown-table-cell", "toaster"] },
+    "data-align": { "values": ["start", "center", "end"], "on": ["surface", "markdown-table-header-cell", "markdown-table-cell", "table-header-cell", "table-cell", "toaster"] },
     "data-modal": { "values": ["true", "false"], "on": ["surface"] },
     "data-sorted": { "values": ["asc", "desc"], "on": ["table-header-cell", "listing-sort-option"] },
     "data-width": { "values": ["contained", "full"], "on": ["header", "footer", "page"] },
-    "data-mode": { "values": ["line", "area"], "on": ["time-series-chart"] },
-    "data-series": { "values": ["0", "1", "2", "3", "4", "5", "6", "7"], "on": ["time-series-legend-item", "time-series-line", "time-series-area", "time-series-readout-item"] },
+    "data-brushes": { "values": ["x", "y"], "on": ["chart-picture"] },
     "data-level": { "values": ["1", "2", "3", "4", "5", "6"], "on": ["markdown-heading"] },
     "data-token": {
       "values": [
@@ -169,6 +171,9 @@
   "partStates": [
     { "values": ["open", "closed"], "on": ["filters-bar", "filter-chip", "chat-reasoning"] },
     { "values": ["on", "off"], "on": ["range-preset"] },
+    { "values": ["open", "closed"], "on": ["collapsible"] },
+    { "values": ["idle", "loading", "stale", "error"], "on": ["query"] },
+    { "values": ["idle", "loading", "stale", "error"], "on": ["fragment"] },
     { "values": ["open", "collapsed", "compact"], "on": ["split"] },
     { "values": ["open", "rail", "compact"], "on": ["aside"] }
   ],
@@ -178,9 +183,16 @@
     { "part": "surface-body", "properties": ["overflow-y", "min-height"], "because": "a surface's body scrolls while its header stays" },
     { "part": "form-actions", "properties": ["position", "bottom"], "because": "a form's actions stay at its surface's bottom edge" },
     { "part": "table-frame", "properties": ["overflow-x"], "because": "a grid wider than its table scrolls in its frame" },
+    { "part": "fragment", "properties": ["display"], "because": "the nodes a fragment answers stand in the room it is in" },
+    { "part": "chart-frame", "properties": ["position", "overflow"], "because": "a chart is laid out for the room its frame has, and its picture and tooltip are placed in it" },
+    { "part": "chart-picture", "properties": ["position", "top", "left", "touch-action"], "because": "the picture lies over the canvas of a dense chart, and takes the gestures along the axis it brushes" },
+    { "part": "chart-tooltip", "properties": ["position", "top", "left", "pointer-events"], "because": "the tooltip stands at the value read and never under the pointer" },
+    { "part": "chart-table", "properties": ["overflow"], "because": "a chart's table scrolls in its own frame" },
     { "part": "markdown-table-frame", "properties": ["overflow-x"], "because": "a table wider than the text scrolls in its frame" },
     { "part": "markdown-code-pre", "properties": ["overflow-x"], "because": "a long line of code scrolls in its block, not the page" },
     { "part": "markdown-code-header", "properties": ["display"], "because": "a block's language and its copy control share one row" },
+    { "part": "grid", "properties": ["display", "grid-template-columns", "grid-auto-flow", "column-gap", "align-items"], "because": "a grid's twelve tracks are filled in order, and its column gap never overflows a narrow grid" },
+    { "part": "grid-cell", "properties": ["grid-column", "align-self", "order"], "because": "a cell takes the columns it is given, where it is written, at its row's height" },
     { "part": "chat", "properties": ["display", "grid-template-columns"], "because": "the conversations sit beside the transcript and the message box" },
     { "part": "bar", "properties": ["display", "grid-template-columns"], "because": "a bar's centre stays centred whatever its start and end hold, and its regions wrap below the breakpoint" },
     { "part": "chat-transcript", "properties": ["overflow-y", "overflow-anchor"], "because": "the transcript scrolls while the message box stays, and keeps its reading position itself" },
@@ -223,9 +235,14 @@
     { "part": "layout", "state": { "attribute": "data-fill", "value": "true" }, "properties": ["grid-template-rows"], "because": "a filling page leaves the room under a nested layout's header to its page" },
     { "part": "box", "state": { "attribute": "data-fill", "value": "true" }, "properties": ["display", "flex-direction"], "because": "a filling box passes the room on to what it holds" },
     { "part": "query", "state": { "attribute": "data-fill", "value": "true" }, "properties": ["display", "flex-direction"], "because": "a filling query node passes the room on to what it draws" },
+    { "part": "fragment", "state": { "attribute": "data-fill", "value": "true" }, "properties": ["display", "flex-direction"], "because": "a filling fragment passes the room on to what it draws" },
+    { "part": "grid-cell", "state": { "attribute": "data-fill", "value": "true" }, "properties": ["display", "flex-direction"], "because": "a filling cell passes its row's height on to what it holds" },
     { "part": "columns", "state": { "attribute": "data-fill", "value": "true" }, "properties": ["align-items"], "because": "filling columns are each as tall as the row" },
     { "part": "filters", "state": { "attribute": "data-fill", "value": "true" }, "properties": ["align-items", "flex-direction", "flex-wrap", "grid-template-rows"], "because": "a filling filter bar passes the room left under its controls on to its content" },
     { "part": "split", "state": { "attribute": "data-fill", "value": "true" }, "properties": ["align-items"], "because": "a filling split view stretches its aside and its content to its height" }
   ],
-  "rendererTokens": ["width.page", "space.page", "width.sm", "width.md", "width.lg", "control-height.xs", "control-height.sm", "control-height.md", "control-height.lg", "control-height.xl"]
+  "rendererTokens": [
+    "color.chart-1", "color.chart-2", "color.chart-3", "color.chart-4", "color.chart-5", "color.chart-6", "color.chart-7", "color.chart-8",
+    "color.surface", "color.text", "color.muted", "color.border",
+    "width.page", "space.page", "width.sm", "width.md", "width.lg", "space.lg", "control-height.xs", "control-height.sm", "control-height.md", "control-height.lg", "control-height.xl"]
 }

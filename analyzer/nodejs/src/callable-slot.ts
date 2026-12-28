@@ -14,18 +14,22 @@
  * Browser-safe: no Node built-ins.
  */
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
-import { renderChain } from "./callable-flags.js";
+import { renderChain, type CallableFlags } from "./callable-flags.js";
 import {
+  claimsDeterministic,
+  instanceDeclaresSignature,
   isCallableKind,
   readParams,
   readReturns,
   requiresDeterminism,
+  resolveSignature,
   signatureDeclarer,
 } from "./callable-signature.js";
 import type { DefinitionRegistry, DefinitionLookup } from "./definition-registry.js";
-import type { DefResolver } from "./extends-resolution.js";
+import { controllerBearingAncestor, hasOwnControllerOrTemplate, type DefResolver } from "./extends-resolution.js";
 import type { FunctionReader } from "./module-function-index.js";
 import { mapJudgement, type Judgement } from "./schema-comparison.js";
+import { judgedBy } from "./schema-judge.js";
 import { signatureMismatches } from "./signature-substitution.js";
 import { describeSignatureMismatch } from "./validate-invocation-contract.js";
 import { canonicalKindName } from "./kind-spelling.js";
@@ -36,7 +40,11 @@ export interface CallableSlotContext {
   readonly registry: DefinitionLookup;
   readonly resolveDef: DefResolver;
   /** The analysis's function index, as the slot's reader reads it. */
-  readonly functions: FunctionReader;
+  readonly functions: Pick<FunctionReader, "isFunction" | "signatureOf"> & {
+    readonly flags: {
+      ofResource(manifest: ResourceManifest, label: string): Pick<CallableFlags, "deterministic" | "nondeterministicVia">;
+    };
+  };
 }
 
 export type CallableSlotVerdict =
@@ -95,6 +103,38 @@ export function callableSlotVerdict(
     });
   };
   return from(0, []);
+}
+
+/**
+ * Whether some declaration of `candidate`, a kind, satisfies a slot constrained
+ * to `targetKinds` by structure: a kind whose declarations write their own
+ * signature may at any callable abstract, any other where its signature stands in.
+ */
+export function kindStandsInForCallable(
+  candidate: ResourceDefinition,
+  targetKinds: readonly string[],
+  registry: DefinitionRegistry,
+): boolean {
+  const resolveDef: DefResolver = (kind) => registry.resolve(kind);
+  if (!isCallableKind(candidate, resolveDef)) return false;
+  const signature = resolveSignature(undefined, candidate, resolveDef);
+  const implementer = hasOwnControllerOrTemplate(candidate) ? candidate : controllerBearingAncestor(candidate, resolveDef);
+  const kind = `${candidate.metadata.module}.${candidate.metadata.name}`;
+  const verdict = judgedBy(
+    callableSlotVerdict({ kind, metadata: { name: candidate.metadata.name } } as ResourceManifest, kind, targetKinds, {
+      resources: [],
+      registry,
+      resolveDef,
+      functions: {
+        isFunction: () => true,
+        signatureOf: () => signature,
+        flags: { ofResource: () => ({ deterministic: claimsDeterministic(implementer), nondeterministicVia: [] }) },
+      },
+    }),
+    registry,
+  );
+  if (verdict === undefined) return false;
+  return verdict.satisfied || (["params", "returns"] as const).some((half) => instanceDeclaresSignature(candidate, resolveDef, half));
 }
 
 /** The analyzed manifest declaring the same kind as `def`, whose signature

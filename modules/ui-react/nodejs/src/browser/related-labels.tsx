@@ -6,7 +6,7 @@ import { DestinationAnchor } from "./destination.js";
 import { useHost, useHostStore } from "./host.js";
 import { linkAddress } from "./link-address.js";
 import { useClockPlace } from "./clock-site.js";
-import { optionKey, optionOf, optionValue, type ChoiceOption, type OptionRow, type OptionSourceSpec } from "./option-source.js";
+import { labelOver, optionKey, optionOf, optionValue, type ChoiceOption, type CollectionOptionsSpec, type OptionRow, type OptionSourceSpec } from "./option-source.js";
 import { RendererContext, RootsContext } from "./renderer-context.js";
 import type { Roots } from "./scope.js";
 import { errorSpec, type ErrorSpec } from "./ui-error.js";
@@ -26,7 +26,7 @@ export interface RelatedLabels {
 }
 
 /** The property of a related record a value is looked up by: the source's `value` path of one step. */
-const valueProperty = (spec: OptionSourceSpec): string | undefined =>
+const valueProperty = (spec: CollectionOptionsSpec): string | undefined =>
   "root" in spec.value && spec.value.path.length === 1 ? spec.value.path[0] : undefined;
 
 /** Every value a property holds — each item of a list. */
@@ -39,18 +39,20 @@ export const heldValues = (value: unknown): unknown[] =>
  * a value already labelled — or already asked — never asked again. A change
  * announced for a source's `basePath` — as it resolves over `roots`, the roots
  * in scope when none are given — forgets its labels, so the values still
- * wanted are looked up again. A source whose path does not resolve labels nothing.
+ * wanted are looked up again. A source whose path does not resolve labels nothing,
+ * and a route, asked for no label, has its values labelled over the value alone.
  */
 export function useRelatedLabels(
-  sources: Readonly<Record<string, OptionSourceSpec>>,
+  given: Readonly<Record<string, OptionSourceSpec>>,
   wanted: Readonly<Record<string, readonly unknown[]>>,
-  given?: Roots,
+  over?: Roots,
 ): RelatedLabels {
   const host = useHost();
   const { prefix } = useContext(RendererContext);
   const say = useSay();
   const inScope = useContext(RootsContext);
-  const roots = given ?? inScope;
+  const roots = over ?? inScope;
+  const sources = useMemo(() => Object.fromEntries(Object.entries(given).filter((entry): entry is [string, CollectionOptionsSpec] => entry[1].type === "collection")), [given]);
   const [known, setKnown] = useState<Readonly<Record<string, Known>>>({});
   const [failures, setFailures] = useState<Readonly<Record<string, ErrorSpec>>>({});
   const [forgotten, setForgotten] = useState(0);
@@ -143,20 +145,22 @@ export function useRelatedLabels(
   return useMemo(
     () => ({
       label: (source, value) => {
+        const spec = given[source];
+        if (spec?.type === "endpoint") return { value, label: labelOver(spec, value, roots) };
         const row = known[source]?.get(optionKey(value));
         return row && sources[source] ? optionOf(sources[source], row, say, roots) : undefined;
       },
-      drawn: (source) => (sources[source] ? [sources[source].label, sources[source].hint, sources[source].to] : []),
+      drawn: (source) => (given[source] ? [given[source].label, given[source].hint, given[source].to] : []),
       roots,
       failures,
     }),
-    [known, failures, sources, say, roots],
+    [known, failures, given, sources, say, roots],
   );
 }
 
 /** The relations a listing labels its records through, for whatever draws a value of a record. */
 export interface RelatedScope {
-  relations: Readonly<Record<string, OptionSourceSpec>>;
+  relations: Readonly<Record<string, CollectionOptionsSpec>>;
   labels: RelatedLabels;
 }
 

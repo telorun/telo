@@ -84,8 +84,17 @@ describe("what reads a call's answer", () => {
     expect(readsResult({ type: "stack", press: { to: navigateTo(fixed), label: { ...text, values: { id: boundTo("result", "id") } } }, children: [] })).toBe(true);
   });
 
+  it("counts a chart whose title the answer fills", () => {
+    const chart = { type: "chart", chart: { kind: "Visualization.Stat", value: boundTo("row", "count") }, row: {}, rows: { value: [] }, overlays: [], weekStart: "monday" };
+    const title = { message: ["Order"], lang: "en", values: { id: boundTo("result", "id") } };
+    expect([chart, { ...chart, title }].map(readsResult)).toEqual([false, true]);
+  });
+
   it("counts a time drawn in a zone the answer holds", () => {
     expect(readsResult({ type: "time", value: { value: "2026-11-05T09:00:00Z" }, timeZone: boundTo("result", "zone") })).toBe(true);
+    const inCell = (content: Record<string, unknown>) => ({ type: "grid", cells: [{ columns: 12, compactColumns: 12, content }] });
+    expect(readsResult(inCell({ type: "time", value: boundTo("result", "at") }) as never)).toBe(true);
+    expect(readsResult(inCell({ type: "time", value: { value: "2026-11-05T09:00:00Z" } }) as never)).toBe(false);
     expect(readsResult({ type: "time", value: { value: "2026-11-05T09:00:00Z" }, timeZone: { value: "Europe/Warsaw" } })).toBe(false);
   });
 });

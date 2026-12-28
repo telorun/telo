@@ -1,0 +1,28 @@
+# The schema and its table come from a library, over the connection the dataset reads by its own name.
+kind: Telo.Application
+metadata: { name: SuppliedConnection, version: 1.0.0 }
+imports:
+  SQLite: ../../../sqlite
+  SemanticLayer: ../../../semantic-layer
+  SemanticLayerSql: ../..
+  Assert: ../../../assert
+  Shared: { source: ./shared-tables, resources: { connection: !ref db } }
+targets:
+  - !ref Shared.tables
+  - { name: stored, invoke: { kind: SQLite.Command, connection: !ref db }, inputs: { sql: INSERT INTO orders (region) VALUES ('North') } }
+  - { name: read, invoke: { kind: SemanticLayer.Query, dataset: !ref regions, dimensions: [region] }, inputs: { principal: null } }
+  - { name: verify, invoke: { kind: Assert.Equals }, inputs: { actual: !cel "steps.read.result.rows", expected: [{ region: North }] } }
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: regions }
+connection: !ref db
+schema: !ref Shared.tables
+table: !ref Shared.orders
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { region: { type: string } } }
+dimensions: { region: {} }
+measures: {}

@@ -3,7 +3,7 @@ import { evaluate, type Binding } from "./delegated.js";
 import type { Roots } from "./scope.js";
 import type { DestinationWire } from "./destination.js";
 import type { EffectSpec, MutationSpec } from "./mutation-call.js";
-import type { WireText } from "./texts.js";
+import { parsedText, type WireText } from "./texts.js";
 
 export type ToastTone = "info" | "success" | "warning" | "danger";
 
@@ -55,7 +55,8 @@ const outcomeOf = (binding: Binding, roots: Roots): unknown => {
 };
 
 const structural: ToastFormat = (text, roots) => {
-  const values = "set" in text ? undefined : Object.fromEntries(Object.entries(text.values ?? {}).map(([name, binding]) => [name, outcomeOf(binding, roots)]));
+  const parsed = parsedText(text);
+  const values = "set" in parsed ? undefined : Object.fromEntries(Object.entries(parsed.values ?? {}).map(([name, binding]) => [name, outcomeOf(binding, roots)]));
   return JSON.stringify([text, values]);
 };
 

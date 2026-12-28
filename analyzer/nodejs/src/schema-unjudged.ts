@@ -26,7 +26,7 @@ import { schemaReferenceParts } from "./schema-reference.js";
 import { isModuleKind } from "./module-kinds.js";
 import { BUILT_IN, placePath, schemaPlaceOf, type WrittenSchemaPlace } from "./schema-provenance.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
-import { printedKindOf } from "./kind-spelling.js";
+import { messageLead } from "./declaration-label.js";
 import { moduleIdentityOfDocument } from "./module-identity.js";
 
 type Schema = Record<string, any>;
@@ -133,11 +133,11 @@ function shapeReferenceFinding(place: WrittenSchemaPlace, node: Schema): Analysi
   const { manifest } = place;
   const metadata = manifest.metadata as { name?: unknown; source?: unknown } | undefined;
   const name = String(metadata?.name);
-  const label = `${printedKindOf(manifest)}/${name}`;
+  const lead = messageLead(manifest, name);
   const canonical = parseCanonicalTypeSchemaId(schemaReferenceParts(String(node.$ref)).shape);
   const message = canonical
-    ? undeclaredShapeMessage(label, written, canonical.moduleName, canonical.typeName)
-    : unknownAuthorityMessage(label, written, parsed!.authority);
+    ? undeclaredShapeMessage(lead, written, canonical.moduleName, canonical.typeName)
+    : unknownAuthorityMessage(lead, written, parsed!.authority);
   return {
     severity: DiagnosticSeverity.Error,
     code: canonical ? "SCHEMA_TYPE_REF_UNRESOLVED" : "SCHEMA_TYPE_REF_UNKNOWN_ALIAS",
@@ -215,7 +215,7 @@ function findingAt(place: WrittenSchemaPlace, node: UnjudgedSchemaNode): Analysi
   const name = String(metadata?.name);
   // A choice document is named by the tag it is declared behind.
   const kind = typeof manifest.kind === "string" ? manifest.kind : (expansionTagLabel(manifest) ?? "resource");
-  const shownKind = typeof manifest.kind === "string" ? printedKindOf(manifest) : kind;
+  const lead = typeof manifest.kind === "string" ? messageLead(manifest, name) : `${kind}/${name}: `;
   const what =
     node.keywords.length > 0
       ? `${node.keywords.length === 1 ? "keyword" : "keywords"} ${node.keywords.map((k) => `'${k}'`).join(", ")}`
@@ -227,7 +227,7 @@ function findingAt(place: WrittenSchemaPlace, node: UnjudgedSchemaNode): Analysi
     severity: DiagnosticSeverity.Warning,
     code: "CEL_SCHEMA_UNJUDGED",
     source: "telo-analyzer",
-    message: `${shownKind}/${name}: the CEL type checker does not read ${what}${how} at '${path}': ${effectOf(node)}.`,
+    message: `${lead}the CEL type checker does not read ${what}${how} at '${path}': ${effectOf(node)}.`,
     data: {
       resource: { kind, name },
       filePath: metadata?.source as string | undefined,

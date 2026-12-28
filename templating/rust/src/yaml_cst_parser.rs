@@ -82,6 +82,12 @@ impl<'s> Parser<'s> {
         }
     }
 
+    /// The document being read with the collections open in it, outermost first
+    /// (`Parser.stack`).
+    pub fn open(&self) -> &[TokenId] {
+        &self.stack
+    }
+
     /// Whether every token the parser built has been yielded: the arena may be cleared once
     /// they are read.
     pub fn is_idle(&self) -> bool {

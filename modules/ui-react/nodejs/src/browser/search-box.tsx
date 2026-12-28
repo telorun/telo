@@ -2,7 +2,7 @@ import { useClockPlace } from "./clock-site.js";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ComboboxGroup } from "../contract/ui-react-controls.js";
 import type { Operator } from "./collection.js";
-import { pageToday, PRESET_REASONS, RangePanel, shownDays } from "./date-range-control.js";
+import { pageMoment, PRESET_REASONS, RangePanel, shownDays } from "./date-range-control.js";
 import { unavailable } from "./date-range-entry.js";
 import { writeHeldRange, type HeldRange } from "./date-ranges.js";
 import { useStep } from "./control-size.js";
@@ -23,7 +23,7 @@ import {
 import { RendererContext } from "./renderer-context.js";
 import { Surface } from "./surface.js";
 import { commitToken, listedValues, readToken, readValue, spellingOf, tokenParts, type TokenField, type TokenReading } from "./filter-tokens.js";
-import { optionKey, useOptionPages, type OptionSourceSpec } from "./option-source.js";
+import { optionKey, searchable, useOptionPages, type OptionSourceSpec } from "./option-source.js";
 import type { RelatedLabels } from "./related-labels.js";
 import { separated } from "./separated.js";
 import { useSay, useText, type WireText } from "./texts.js";
@@ -241,7 +241,7 @@ export function SearchBox(props: SearchBoxProps) {
     // A range offers its presets and its calendar; a typed name, label or interval is committed whole.
     const entries: Suggestion[] = [];
     if (reading.kind === "token") entries.push({ id: "typed", label: chipOf(range, reading.values), pick: () => commit(range, reading.values) });
-    const judge = { today: pageToday(), maximumLength: range.maximumLength };
+    const judge = { ...pageMoment(), maximumLength: range.maximumLength };
     for (const item of range.presets?.items ?? []) {
       const label = text(item.label);
       if (!matches(label) && !matches(item.name)) continue;
@@ -274,7 +274,7 @@ export function SearchBox(props: SearchBoxProps) {
     }
     if (records) {
       for (const option of pages.options) {
-        if (!records.options?.search && !matches(option.label)) continue;
+        if (!(records.options && searchable(records.options)) && !matches(option.label)) continue;
         const value = String(option.value);
         entries.push({
           id: `record:${optionKey(option.value)}`,
@@ -376,8 +376,8 @@ export function SearchBox(props: SearchBoxProps) {
             entry={calendar}
             owner={`${props.id}:${barFilterKey(calendar)}`}
             held={calendarHeld}
-            days={shownDays(calendar, calendarHeld, pageToday())}
-            judge={{ today: pageToday(), maximumLength: calendar.maximumLength }}
+            days={shownDays(calendar, calendarHeld, pageMoment())}
+            judge={{ ...pageMoment(), maximumLength: calendar.maximumLength }}
             onChoose={(next) => {
               holdRange(calendar, next);
               setCalendar(null);

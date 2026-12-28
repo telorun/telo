@@ -3,6 +3,7 @@
 // directory, which does not survive bundling). Only what this controller calls.
 declare module "pdfmake/build/pdfmake.js" {
   interface CreatedPdf {
+    getStream(): Promise<unknown>;
     getBuffer(): Promise<Buffer>;
   }
   const pdfMake: {

@@ -1,0 +1,101 @@
+{
+  "name": "Declaration.Read",
+  "direction": "controller-to-kernel",
+  "spec": "7. Resolution & schema",
+  "request": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "Answer what the text of a stored manifest document holds, nothing of it judged: the reading `Declaration.Prepare` judges.",
+    "type": "object",
+    "properties": {
+      "instance": {
+        "type": "string",
+        "minLength": 1
+      },
+      "text": {
+        "description": "The document as its author wrote it.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "instance",
+      "text"
+    ],
+    "additionalProperties": false
+  },
+  "response": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "description": "The document, or what keeps the text from being read: exactly one of the two holds something.",
+    "type": "object",
+    "properties": {
+      "diagnostics": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "pointer": {
+              "description": "The whole document.",
+              "const": ""
+            },
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "severity": {
+              "const": "error"
+            },
+            "data": {
+              "description": "The limit passed, under `PREPARED_LIMIT_EXCEEDED`; absent on any other finding.",
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "description": "What was counted: the document's `bytes` (UTF-8), `values` or `expressions`.",
+                  "enum": [
+                    "bytes",
+                    "values",
+                    "expressions"
+                  ]
+                },
+                "maximum": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "actual": {
+                  "description": "How much there was, where all of it was counted: the bytes of a text too long to be read.",
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "limit",
+                "maximum"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "pointer",
+            "code",
+            "message",
+            "severity"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "document": {
+        "description": "The mapping the text writes: each alias a copy of what it names, and each value behind a tag `{ __tagged: true, engine, source }`, `source` absent under a tag no stored document may hold.",
+        "type": "object"
+      }
+    },
+    "required": [
+      "diagnostics"
+    ],
+    "additionalProperties": false
+  },
+  "errors": [
+    "ERR_INVALID_VALUE"
+  ],
+  "synchronous": true,
+  "reentrant": false
+}

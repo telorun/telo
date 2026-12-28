@@ -37,6 +37,8 @@ export interface RuntimeDiagnostic {
   kind?: string;
   details?: string;
   code?: string;
+  /** The `code` of the kind's own rule the failure is about, where static analysis raised it for one. */
+  rule?: string;
   /** Set when the failure came from static analysis rather than a running
    *  resource; lets the renderer point at the offending line. */
   origin?: DiagnosticOrigin;

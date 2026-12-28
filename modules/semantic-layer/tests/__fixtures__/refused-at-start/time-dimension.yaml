@@ -1,0 +1,8 @@
+kind: Telo.Application
+metadata: { name: TimeOfText, version: 1.0.0 }
+imports: { Hidden: ../hidden-mistakes }
+targets: []
+---
+kind: Hidden.Timed
+metadata: { name: sales }
+time: region

@@ -1,0 +1,55 @@
+# What one drawing holds back holds in the file too: a panel past the 4 MiB one answer writes says so,
+# and what a failing source says of itself stays out.
+kind: Telo.Application
+metadata: { name: DashboardPdfBoundsTest, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  DashboardPdf: ../
+  Dashboards: ../../dashboard
+  Pdf: ../../pdf
+  SemanticLayer: ../../semantic-layer
+  Visualization: ../../visualization
+targets: [!ref report]
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: upstream }
+source: { kind: Telo.Sequence, steps: [{ name: asked, throw: { code: ERR_UPSTREAM, message: "https://reporter:hunter2@warehouse.internal refused the connection" } }], outputs: { rows: [] } }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [page, visits], properties: { page: { type: string }, visits: { type: integer } } }
+dimensions: { page: {} }
+measures: { visits: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+dashboards:
+  - kind: Dashboards.Dashboard
+    name: bounded
+    title: Bounded
+    cells:
+      - panel: { kind: Dashboards.ChartPanel, name: upstream, title: Upstream, query: { dataset: !ref upstream, measures: [visits] }, chart: { kind: Visualization.Stat, value: !cel "row.visits" } }
+      # 4.2 MB, past what one answer writes.
+      - panel: { kind: Dashboards.TextPanel, name: long, title: Long, text: !cel "range(2100).map(i, range(200).map(j, 'abcdefghij').join('')).join('')" }
+      - { panel: { kind: Dashboards.TextPanel, name: note, text: Still here. } }
+---
+kind: Telo.Sequence
+metadata: { name: report }
+steps:
+  - name: render
+    invoke: { kind: DashboardPdf.Render, catalog: !ref catalog }
+    inputs: { dashboard: bounded, principal: null }
+  - name: read
+    invoke: { kind: Pdf.Text }
+    inputs: { data: !cel "steps.render.result.bytes" }
+  - name: assert
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        said: !cel >-
+          ['This part of the dashboard cannot be shown.', 'What one drawing writes holds at most 4 MiB', 'Still here.']
+          .filter(words, !replace(steps.read.result.text, '\n', ' ').contains(words))
+        told: !cel "['hunter2', 'warehouse', 'abcdefghij'].filter(word, steps.read.result.text.contains(word))"
+        pages: !cel "steps.read.result.pageCount"
+      expected: { said: [], told: [], pages: 1 }

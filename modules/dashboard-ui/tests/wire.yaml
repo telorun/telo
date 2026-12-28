@@ -1,0 +1,11 @@
+# What the API answers, held to the examples it is documented with, at the instant they were written.
+kind: Telo.Application
+metadata: { name: DashboardUiWireTest, version: 1.0.0 }
+imports: { Test: ../../test }
+targets: [!ref shifted]
+---
+kind: Test.Suite
+metadata: { name: shifted }
+include: ["__fixtures__/wire/*.yaml"]
+exclude: []
+env: { TELO_HOST_CLOCK_START: "2026-12-25T08:00:00Z" }

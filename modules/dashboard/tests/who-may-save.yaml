@@ -1,0 +1,193 @@
+# Who may save, edit and use, with no policy and with one. Every attempt is written as who tries
+# what, and answers the version it wrote or the code it was refused with.
+kind: Telo.Application
+metadata: { name: WhoMaySave, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  Authz: ../../authz
+  Run: ../../run
+  Dashboards: ../
+  Ui: ../../ui
+  SampleData: ../../semantic-layer/tests/__fixtures__/sample-data
+  SavedStore: ./__fixtures__/saved-store
+targets:
+  - !ref SavedStore.migrate
+  - !ref owned
+  - !ref anonymous
+  - !ref judged
+  - !ref typed
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+store: !ref SavedStore.store
+---
+# Everything is allowed, signed in or not.
+kind: Dashboards.Catalog
+metadata: { name: openCatalog }
+store: !ref SavedStore.store
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "true" }] }
+---
+# Bob edits what is tagged for his team, and uses no costs.
+kind: Dashboards.Catalog
+metadata: { name: teamCatalog }
+datasets: { sales: !ref SampleData.sales, costs: !ref SampleData.campaigns }
+store: !ref SavedStore.store
+policy:
+  kind: Authz.CelPolicy
+  rules:
+    - { when: !cel "principal != null && principal.subject == 'ada'" }
+    - { when: !cel "action == 'dashboards.edit' && resource.name.startsWith('team-') && !resource.declared && resource.tags.exists(tag, tag == 'team')" }
+    - { when: !cel "action == 'dashboards.use' && resource.key != 'costs'" }
+---
+kind: Telo.Function
+metadata: { name: document, description: A dashboard with these tags and panels. }
+params: [{ name: name, schema: { type: string } }, { name: title, schema: { type: string } }, { name: tags, schema: { type: string } }, { name: cells, schema: { type: string } }]
+returns: { schema: { type: string } }
+body: !cel >-
+  '{ kind: Dashboards.Dashboard, name: ' + name + ', title: ' + title + ', tags: [' + tags + '], cells: [' + cells + '] }'
+---
+# Without a policy an owner is known by kind, issuer and subject alike, and nobody is an owner.
+kind: Run.Projection
+metadata: { name: ownedTries }
+collection:
+  - { caller: null, title: one, expected: null }
+  - { caller: !cel "SavedStore.caller('user', 'https://a.example', 'ada')", title: one, expected: null }
+  - { caller: !cel "SavedStore.caller('user', 'https://b.example', 'ada')", title: two, expected: 1 }
+  - { caller: !cel "SavedStore.caller('service', 'https://a.example', 'ada')", title: two, expected: 1 }
+  - { caller: null, title: two, expected: 1 }
+  # A name is taken for another, the very same document included; its owner sending it again finds it there.
+  - { caller: !cel "SavedStore.caller('user', 'https://b.example', 'ada')", title: one, expected: null }
+  - { caller: !cel "SavedStore.caller('user', 'https://a.example', 'ada')", title: one, expected: null }
+  - { caller: !cel "SavedStore.caller('user', 'https://a.example', 'ada')", title: two, expected: 1 }
+steps:
+  - name: attempt
+    try:
+      - name: answered
+        invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }
+        inputs: { dashboard: owned, document: !cel "Self.document('owned', item.title, '', '')", expectedVersion: !cel "item.expected", principal: !cel "item.caller" }
+    catch: [{ name: answered, value: !cel "error.code" }]
+outputs: { answer: !cel "steps.answered.result" }
+---
+kind: Telo.Sequence
+metadata: { name: owned }
+steps:
+  - { name: tries, invoke: !ref ownedTries }
+  - name: answered
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.tries.result.map(t, t.answer)"
+      expected:
+        - ERR_DASHBOARD_FORBIDDEN
+        - { dashboard: owned, version: 1, changed: true }
+        - ERR_DASHBOARD_FORBIDDEN
+        - ERR_DASHBOARD_FORBIDDEN
+        - ERR_DASHBOARD_FORBIDDEN
+        - ERR_DASHBOARD_VERSION_CONFLICT
+        - { dashboard: owned, version: 1, changed: false }
+        - { dashboard: owned, version: 2, changed: true }
+---
+# What an anonymous caller saved under a policy that lets everyone, nobody owns once the policy goes.
+kind: Telo.Sequence
+metadata: { name: anonymous }
+steps:
+  - { name: saved, invoke: { kind: Dashboards.SaveDashboard, catalog: !ref openCatalog }, inputs: { dashboard: guest, document: !cel "Self.document('guest', 'one', '', '')", principal: null } }
+  - { name: read, invoke: { kind: Dashboards.GetDashboard, catalog: !ref openCatalog }, inputs: { dashboard: guest, principal: null } }
+  - name: withoutThePolicy
+    try: [{ name: edited, invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }, inputs: { dashboard: guest, document: !cel "Self.document('guest', 'two', '', '')", expectedVersion: 1, principal: null } }]
+    catch: [{ name: edited, value: !cel "error.code" }]
+  - name: ownedByNobody
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.read.result.owner", !cel "steps.read.result.actor", !cel "steps.edited.result"]
+      expected: [null, null, ERR_DASHBOARD_FORBIDDEN]
+---
+kind: Run.Projection
+metadata: { name: teamTries }
+collection:
+  - { dashboard: private, caller: ada, tags: "", cells: "", expected: null }
+  # It would become his team's by his own edit.
+  - { dashboard: private, caller: bob, tags: team, cells: "", expected: 1 }
+  - { dashboard: team-board, caller: ada, tags: team, cells: "", expected: null }
+  - { dashboard: team-board, caller: bob, tags: team, cells: !cel "Self.chart('sales', 'orders')", expected: 1 }
+  # He may not take it from his team, nor ask what he may not use.
+  - { dashboard: team-board, caller: bob, tags: "", cells: "", expected: 2 }
+  - { dashboard: team-board, caller: bob, tags: team, cells: !cel "Self.chart('costs', 'orders')", expected: 2 }
+steps:
+  - name: attempt
+    try:
+      - name: answered
+        invoke: { kind: Dashboards.SaveDashboard, catalog: !ref teamCatalog }
+        inputs: { dashboard: !cel "item.dashboard", document: !cel "Self.document(item.dashboard, 'Board', item.tags, item.cells)", expectedVersion: !cel "item.expected", principal: !cel "SavedStore.caller('user', null, item.caller)" }
+    catch: [{ name: answered, value: !cel "error.code" }]
+outputs: { answer: !cel "steps.answered.result" }
+---
+kind: Telo.Function
+metadata: { name: chart, description: A cell with one figure of a dataset. }
+params: [{ name: dataset, schema: { type: string } }, { name: measure, schema: { type: string } }]
+returns: { schema: { type: string } }
+body: !cel >-
+  '{ panel: { kind: Dashboards.ChartPanel, name: figure, query: { dataset: ' + dataset + ', measures: [' + measure
+  + '] }, chart: { kind: Visualization.Stat, value: !cel row.' + measure + ' } } }'
+---
+kind: Telo.Sequence
+metadata: { name: judged }
+steps:
+  - { name: tries, invoke: !ref teamTries }
+  - name: bobRemoves
+    try: [{ name: removed, invoke: { kind: Dashboards.RemoveDashboard, catalog: !ref teamCatalog }, inputs: { dashboard: private, expectedVersion: 1, principal: !cel "SavedStore.caller('user', null, 'bob')" } }]
+    catch: [{ name: removed, value: !cel "error.code" }]
+  - name: bobLooks
+    try: [{ name: looked, invoke: { kind: Dashboards.GetDashboard, catalog: !ref teamCatalog }, inputs: { dashboard: private, principal: !cel "SavedStore.caller('user', null, 'bob')" } }]
+    catch: [{ name: looked, value: !cel "error.code" }]
+  - name: bobLooksBack
+    try: [{ name: lookedBack, invoke: { kind: Dashboards.ListVersions, catalog: !ref teamCatalog }, inputs: { dashboard: private, principal: !cel "SavedStore.caller('user', null, 'bob')" } }]
+    catch: [{ name: lookedBack, value: !cel "error.code" }]
+  - name: answered
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { saves: !cel "steps.tries.result.map(t, t.answer)", others: [!cel "steps.removed.result", !cel "steps.looked.result", !cel "steps.lookedBack.result"] }
+      expected:
+        saves:
+          - { dashboard: private, version: 1, changed: true }
+          - ERR_DASHBOARD_FORBIDDEN
+          - { dashboard: team-board, version: 1, changed: true }
+          - { dashboard: team-board, version: 2, changed: true }
+          - ERR_DASHBOARD_FORBIDDEN
+          - ERR_DASHBOARD_FORBIDDEN
+        others: [ERR_DASHBOARD_FORBIDDEN, ERR_DASHBOARD_FORBIDDEN, ERR_DASHBOARD_FORBIDDEN]
+---
+# One key in two maps is allowed apart, and a rule on the type reads any resource.
+kind: Dashboards.Catalog
+metadata: { name: typedCatalog }
+datasets: { sales: !ref SampleData.sales, costs: !ref SampleData.campaigns }
+composites: { sales: { kind: Ui.View, content: { kind: Ui.Text, text: Sales } } }
+store: !ref SavedStore.store
+policy:
+  kind: Authz.CelPolicy
+  rules:
+    - { when: !cel "resource.type == 'datasets' && resource.key == 'costs'", allow: false }
+    - { when: !cel "resource.type in ['dashboards', 'datasets']" }
+---
+kind: Run.Projection
+metadata: { name: typedTries }
+collection:
+  - { cells: !cel "Self.chart('sales', 'orders')", expected: null }
+  - { cells: "{ panel: { kind: Dashboards.CompositePanel, name: list, composite: sales } }", expected: 1 }
+  - { cells: !cel "Self.chart('costs', 'orders')", expected: 1 }
+steps:
+  - name: attempt
+    try:
+      - name: answered
+        invoke: { kind: Dashboards.SaveDashboard, catalog: !ref typedCatalog }
+        inputs: { dashboard: typed, document: !cel "Self.document('typed', 'Typed', '', item.cells)", expectedVersion: !cel "item.expected", principal: null }
+    catch: [{ name: answered, value: !cel "error.code" }]
+outputs: { answer: !cel "steps.answered.result" }
+---
+kind: Telo.Sequence
+metadata: { name: typed }
+steps:
+  - { name: tries, invoke: !ref typedTries }
+  - name: answered
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.tries.result.map(t, t.answer)", expected: [{ dashboard: typed, version: 1, changed: true }, ERR_DASHBOARD_FORBIDDEN, ERR_DASHBOARD_FORBIDDEN] }

@@ -4,10 +4,10 @@ import { resolveBasePath } from "./base-path.js";
 import { resolveParams } from "./bar-params.js";
 import { fetchFacet, fetchRequest, type CollectionPage, type CollectionRequest, type Param } from "./collection.js";
 import type { Host } from "./host.js";
-import { pageRequest, positionKey, RELOAD_PAGE_LIMIT, valuesRequest, type ListingReads, type ReadPlan, type ReadPosition, type RelatedSource } from "./listing-reads.js";
+import { pageRequest, pagesAfterRefusal, positionKey, RELOAD_PAGE_LIMIT, valuesRequest, type ListingReads, type ReadPlan, type ReadPosition, type RelatedSource } from "./listing-reads.js";
 import { useSay } from "./texts.js";
-import { optionKey, optionValue, useOptionsOf, type ChoiceOption, type OptionRow, type OptionSourceSpec } from "./option-source.js";
-import { errorSpec, type ErrorSpec } from "./ui-error.js";
+import { optionKey, optionValue, useOptionsOf, type ChoiceOption, type OptionRow, type CollectionOptionsSpec } from "./option-source.js";
+import { errorSpec, withdraws, type ErrorSpec } from "./ui-error.js";
 
 type Row = Record<string, unknown>;
 
@@ -28,6 +28,10 @@ export function readMode(layout: string, plan: ReadPlan, paging: "pages" | "more
   return paging === "pages" ? "pages" : "more";
 }
 
+/** The listing's own filters and the bars', as one sequence of pages sends them. */
+type SentFilters = Pick<ListingReads, "filters" | "bar">;
+const NO_FILTERS: SentFilters = { filters: [], bar: [] };
+
 interface ReadState {
   /** The pages drawn: every page loaded, or under `pages` the one shown. */
   pages: CollectionPage[];
@@ -36,13 +40,15 @@ interface ReadState {
   index: number;
   cursors: (string | undefined)[];
   starts: number[];
-  /** The bars' filters as this sequence of pages sends them, each value relative
-   *  to now resolved at its first page: a later page's cursor was issued for them. */
-  bar: Param[];
+  /** The filters as this sequence of pages sends them, each value relative to
+   *  now resolved at its first page: a later page's cursor was issued for them. */
+  sent: SentFilters;
   loading: boolean;
   failure?: ErrorSpec;
   /** The failure is a reload's: what was read stays drawn beside it. */
   kept?: boolean;
+  /** A failure since the last answer said the viewer may no longer see what was read, or that it is gone: whatever fails after, only an answer brings it back. */
+  withdrawn?: boolean;
 }
 
 /** A record as a layout draws it: its key, and the row as read. */
@@ -55,7 +61,7 @@ export interface ListedRecord {
 export interface ReadView {
   key: string;
   position: ReadPosition;
-  /** Every record drawn, in order, each key once. */
+  /** Every record read, in order, each key once. */
   records: ListedRecord[];
   /** The records by the page they came in: what a long listing draws in view. */
   blocks: ListedRecord[][];
@@ -67,6 +73,8 @@ export interface ReadView {
   failure?: ErrorSpec;
   /** Whether the failure is a reload's, drawn beside the records it kept rather than in their place. */
   kept: boolean;
+  /** Whether the viewer may no longer see `records`: they are held, never shown, until an answer comes. */
+  withdrawn: boolean;
   /** Whether a further page exists. */
   hasMore: boolean;
   /** Read the next page and append it; nothing while one is in flight. */
@@ -75,15 +83,23 @@ export interface ReadView {
   pager?: { index: number; start: number; hasPrevious: boolean; hasNext: boolean; previous(): void; next(): void };
 }
 
+/** The filters as a first page sends them: each value relative to now resolved now. */
+const sentNow = (listing: ListingReads, filtersNow: (() => Param[] | undefined) | undefined): SentFilters => ({
+  filters: filtersNow?.() ?? listing.filters,
+  bar: resolveParams(listing.bar, readMoment()),
+});
+
 const EMPTY: CollectionPage = { rows: [], total: 0, next: null };
 
-const blank = (bar: Param[]): ReadState => ({ pages: [], index: 0, cursors: [undefined], starts: [0], bar, loading: true });
+const blank = (sent: SentFilters): ReadState => ({ pages: [], index: 0, cursors: [undefined], starts: [0], sent, loading: true });
 
 interface ReadsInput {
   host: Host;
   prefix: string;
   /** What every read carries; absent while a fixed filter holds nothing, and nothing is read. */
   listing: ListingReads | undefined;
+  /** The listing's own filters as they are asked with now, where a followed form holds a period by a preset's name. */
+  filtersNow?: () => Param[] | undefined;
   plan: ReadPlan;
   mode: ReadMode;
   positions: readonly ReadPosition[];
@@ -108,9 +124,11 @@ export interface Reads {
  * cursor the refetch before it answered, and draws them together; with more
  * than {@link RELOAD_PAGE_LIMIT} pages loaded it refetches the first page alone,
  * in place, and leaves the rest as drawn. Records are matched by key, so a
- * record whose key remains keeps its element.
+ * record whose key remains keeps its element. A read refused because the viewer
+ * may no longer see it holds its records `withdrawn` until it answers, and then
+ * reads them again from the first page.
  */
-export function useListingReads({ host, prefix, listing, plan, mode, positions, keyOf, visible }: ReadsInput): Reads {
+export function useListingReads({ host, prefix, listing, filtersNow, plan, mode, positions, keyOf, visible }: ReadsInput): Reads {
   const query = JSON.stringify([listing ?? null, plan, mode]);
   const [held, setHeld] = useState<{ query: string; reads: ReadonlyMap<string, ReadState> }>({ query, reads: new Map() });
   const latest = useRef(held);
@@ -139,51 +157,55 @@ export function useListingReads({ host, prefix, listing, plan, mode, positions, 
     generations.current.set(key, at);
     return at;
   };
-  const request = (position: ReadPosition, bar: Param[], cursor?: string): CollectionRequest => pageRequest({ ...listing!, bar }, plan, position, cursor);
-  /** The bars' filters as a first page sends them: each value relative to now resolved now. */
-  const resolvedBar = () => resolveParams(listing!.bar, readMoment());
-  const failed = (key: string, at: number, reloading = false) => (error: unknown) =>
-    write(key, at, (state) => ({ ...state, loading: false, failure: errorSpec(error, "ERR_UI_REQUEST_FAILED"), kept: reloading && state.pages.length > 0 }));
-  const settled = { loading: false, failure: undefined, kept: false };
+  const request = (position: ReadPosition, sent: SentFilters, cursor?: string): CollectionRequest => pageRequest({ ...listing!, ...sent }, plan, position, cursor);
+  const resolved = () => sentNow(listing!, filtersNow);
+  const failed = (key: string, at: number, reloading = false) => (error: unknown) => {
+    const failure = errorSpec(error, "ERR_UI_REQUEST_FAILED");
+    write(key, at, (state) => {
+      const held = state.pages.length > 0;
+      return { ...state, loading: false, failure, kept: reloading && held, withdrawn: state.withdrawn || (held && withdraws(failure.status)) };
+    });
+  };
+  const settled = { loading: false, failure: undefined, kept: false, withdrawn: false };
 
   /** Under `all`, read the pages after `page` and append each. */
-  const readOn = (key: string, position: ReadPosition, at: number, bar: Param[], page: CollectionPage) => {
+  const readOn = (key: string, position: ReadPosition, at: number, sent: SentFilters, page: CollectionPage) => {
     if (mode !== "all" || page.next === null) return write(key, at, (state) => ({ ...state, ...settled }));
-    fetchRequest(host, prefix, request(position, bar, page.next)).then((next) => {
+    fetchRequest(host, prefix, request(position, sent, page.next)).then((next) => {
       write(key, at, (state) => ({ ...state, pages: [...state.pages, next] }));
-      readOn(key, position, at, bar, next);
+      readOn(key, position, at, sent, next);
     }, failed(key, at));
   };
 
   const open = (key: string, position: ReadPosition) => {
     const at = begin(key);
     if (!listing) {
-      setHeld((current) => ({ ...current, reads: new Map(current.reads).set(key, { ...blank([]), pages: [EMPTY], loading: false }) }));
+      setHeld((current) => ({ ...current, reads: new Map(current.reads).set(key, { ...blank(NO_FILTERS), pages: [EMPTY], loading: false }) }));
       return;
     }
-    const bar = resolvedBar();
-    setHeld((current) => ({ ...current, reads: new Map(current.reads).set(key, blank(bar)) }));
-    fetchRequest(host, prefix, request(position, bar)).then((page) => {
+    const sent = resolved();
+    setHeld((current) => ({ ...current, reads: new Map(current.reads).set(key, blank(sent)) }));
+    fetchRequest(host, prefix, request(position, sent)).then((page) => {
       write(key, at, (state) => ({ ...state, pages: [page], cursors: [undefined, page.next ?? undefined], starts: [0, page.rows.length] }));
-      readOn(key, position, at, bar, page);
+      readOn(key, position, at, sent, page);
     }, failed(key, at));
   };
 
-  /** Under `pages`, read the page at `index`: the first resolves the bars' filters anew, a later one sends what its cursor was issued for. */
+  /** Under `pages`, read the page at `index`: the first resolves the filters anew, a later one sends what its cursor was issued for. */
   const show = (key: string, position: ReadPosition, index: number, reloading = false) => {
     const state = latest.current.reads.get(key);
     if (!state || !listing) return;
-    const bar = index === 0 ? resolvedBar() : state.bar;
+    const sent = index === 0 ? resolved() : state.sent;
     const at = begin(key);
     write(key, at, (current) => ({ ...current, index, loading: true }));
-    fetchRequest(host, prefix, request(position, bar, state.cursors[index])).then(
+    fetchRequest(host, prefix, request(position, sent, state.cursors[index])).then(
       (page) =>
         write(key, at, (current) => {
           const cursors = [...current.cursors];
           const starts = [...current.starts];
           cursors[index + 1] = page.next ?? undefined;
           starts[index + 1] = (starts[index] ?? 0) + page.rows.length;
-          return { ...current, pages: [page], cursors, starts, bar, ...settled };
+          return { ...current, pages: [page], cursors, starts, sent, ...settled };
         }),
       failed(key, at, reloading),
     );
@@ -192,10 +214,10 @@ export function useListingReads({ host, prefix, listing, plan, mode, positions, 
   const more = (key: string, position: ReadPosition) => {
     const state = latest.current.reads.get(key);
     const last = state?.pages[state.pages.length - 1];
-    if (!state || !listing || state.loading || !last || last.next === null) return;
+    if (!state || !listing || state.loading || state.withdrawn || !last || last.next === null) return;
     const at = generations.current.get(key) ?? 0;
     write(key, at, (current) => ({ ...current, loading: true }));
-    fetchRequest(host, prefix, request(position, state.bar, last.next)).then(
+    fetchRequest(host, prefix, request(position, state.sent, last.next)).then(
       (page) => write(key, at, (current) => ({ ...current, pages: [...current.pages, page], ...settled })),
       failed(key, at),
     );
@@ -204,29 +226,30 @@ export function useListingReads({ host, prefix, listing, plan, mode, positions, 
   const reloadOne = (key: string, position: ReadPosition) => {
     const state = latest.current.reads.get(key);
     if (!state || !listing) return open(key, position);
-    if (mode === "pages") return show(key, position, state.index, true);
+    if (mode === "pages") return show(key, position, state.withdrawn ? 0 : state.index, true);
     const loaded = state.pages.length;
     if (loaded === 0) return open(key, position);
     const at = begin(key);
     write(key, at, (current) => ({ ...current, loading: true }));
-    if (loaded > RELOAD_PAGE_LIMIT) {
+    if (loaded > RELOAD_PAGE_LIMIT && !state.withdrawn) {
       // The later pages stay as drawn, so the first is read with what their cursors were issued for.
-      fetchRequest(host, prefix, request(position, state.bar)).then(
+      fetchRequest(host, prefix, request(position, state.sent)).then(
         (page) => write(key, at, (current) => ({ ...current, pages: [page, ...current.pages.slice(1)], ...settled })),
         failed(key, at, true),
       );
       return;
     }
     // Every loaded page again, in order, each with the cursor the one before
-    // answered, and every one with the bars' filters resolved once for the cycle.
-    const bar = resolvedBar();
+    // answered, and every one with the filters resolved once for the cycle.
+    const sent = resolved();
+    const wanted = state.withdrawn ? pagesAfterRefusal(loaded, false) : loaded;
     const refetched: CollectionPage[] = [];
     const step = (cursor: string | undefined): Promise<void> =>
-      fetchRequest(host, prefix, request(position, bar, cursor)).then((page): Promise<void> | void => {
+      fetchRequest(host, prefix, request(position, sent, cursor)).then((page): Promise<void> | void => {
         refetched.push(page);
-        const further = page.next !== null && (mode === "all" || refetched.length < loaded);
+        const further = page.next !== null && (mode === "all" || refetched.length < wanted);
         if (further) return step(page.next as string);
-        write(key, at, (current) => ({ ...current, pages: refetched, bar, ...settled }));
+        write(key, at, (current) => ({ ...current, pages: refetched, sent, ...settled }));
       }, failed(key, at, true));
     void step(undefined);
   };
@@ -279,12 +302,13 @@ export function useListingReads({ host, prefix, listing, plan, mode, positions, 
           position,
           records: blocks.flat(),
           blocks,
-          ...(pages[0] ? { total: pages[0].total } : {}),
+          ...(pages[0] && !state?.withdrawn ? { total: pages[0].total } : {}),
           answered: pages.length > 0,
           loading: state?.loading ?? true,
           ...(state?.failure ? { failure: state.failure } : {}),
           kept: state?.kept === true,
-          hasMore: mode !== "pages" && last !== undefined && last.next !== null,
+          withdrawn: state?.withdrawn === true,
+          hasMore: mode !== "pages" && !state?.withdrawn && last !== undefined && last.next !== null,
           loadMore: () => more(key, position),
           ...(mode === "pages" && state
             ? {
@@ -348,6 +372,8 @@ export interface GroupValues {
   values: GroupValue[];
   loading: boolean;
   failure?: ErrorSpec;
+  /** The values were refused since they last answered: none is held, nor a record read for one, until they answer. */
+  withdrawn?: boolean;
   hasMore: boolean;
   /** Read the next page of values. */
   more(): void;
@@ -357,7 +383,8 @@ export interface GroupValues {
  * The values a grouping reads a group for: its listed values, or — paged —
  * the present values the facet request answers under the listing's and the
  * bars' filters, or the related records of its relation. A change announced
- * for the listing's collection reads the facet again. A relation's path is
+ * for the listing's collection reads the facet again, and any values that were
+ * refused, which are dropped until they answer. A relation's path is
  * resolved over `roots`; one that does not resolve is the values' failure.
  */
 export function useGroupValues(
@@ -365,10 +392,11 @@ export function useGroupValues(
   prefix: string,
   listing: ListingReads | undefined,
   plan: ReadPlan,
-  relations: Readonly<Record<string, OptionSourceSpec>>,
+  relations: Readonly<Record<string, CollectionOptionsSpec>>,
   roots: Readonly<Record<string, unknown>>,
   visible: boolean,
   changes: number,
+  filtersNow?: () => Param[] | undefined,
 ): GroupValues | undefined {
   const say = useSay();
   const groups = plan.groups;
@@ -381,24 +409,24 @@ export function useGroupValues(
   }, [relatedKey]);
   const unresolved = groups?.relation === undefined ? undefined : resolved.find(([name]) => name === groups.relation)?.[2];
   const query = JSON.stringify([listing ?? null, groups ?? null, relatedKey, groups?.values === "present" ? changes : 0]);
-  const [state, setState] = useState<{ query?: string; values: HeldValue[]; next: string | null; bar: Param[]; loading: boolean; failure?: ErrorSpec }>({
+  const [state, setState] = useState<{ query?: string; values: HeldValue[]; next: string | null; sent: SentFilters; loading: boolean; failure?: ErrorSpec; withdrawn?: boolean }>({
     values: [],
     next: null,
-    bar: [],
+    sent: NO_FILTERS,
     loading: false,
   });
   const generation = useRef(0);
 
-  /** One page of values: the first resolves the bars' filters anew, a later one sends what its cursor was issued for. */
-  const read = (cursor: string | undefined, append: boolean, held: Param[] = []) => {
+  /** One page of values: the first resolves the filters anew, a later one sends what its cursor was issued for. */
+  const read = (cursor: string | undefined, append: boolean, held: SentFilters = NO_FILTERS) => {
     if (!groups || !listing) return;
     if (groups.values !== "present" && unresolved !== undefined && !unresolved.ok) {
-      setState({ query, values: [], next: null, bar: [], loading: false, failure: errorSpec(unresolved.error, "ERR_UI_ADDRESS_UNRESOLVED") });
+      setState({ query, values: [], next: null, sent: NO_FILTERS, loading: false, failure: errorSpec(unresolved.error, "ERR_UI_ADDRESS_UNRESOLVED") });
       return;
     }
     const at = ++generation.current;
-    const bar = append ? held : resolveParams(listing.bar, readMoment());
-    const asked = valuesRequest({ ...listing, bar }, plan, related, cursor);
+    const sent = append ? held : sentNow(listing, filtersNow);
+    const asked = valuesRequest({ ...listing, ...sent }, plan, related, cursor);
     if (!asked) return;
     setState((held) => ({ ...held, query, loading: true }));
     const spec = groups.relation === undefined ? undefined : relations[groups.relation];
@@ -418,20 +446,25 @@ export function useGroupValues(
     answered.then(
       (page) => {
         if (at !== generation.current) return;
-        setState((held) => ({ query, values: append ? [...held.values, ...page.values] : page.values, next: page.next, bar, loading: false }));
+        setState((held) => ({ query, values: append ? [...held.values, ...page.values] : page.values, next: page.next, sent, loading: false }));
       },
       (error) => {
         if (at !== generation.current) return;
-        setState((held) => ({ ...held, query, loading: false, failure: errorSpec(error, "ERR_UI_REQUEST_FAILED") }));
+        const failure = errorSpec(error, "ERR_UI_REQUEST_FAILED");
+        setState((held) => ({ ...held, query, loading: false, failure, ...(withdraws(failure.status) ? { values: [], next: null, withdrawn: true } : {}) }));
       },
     );
   };
 
+  const handled = useRef(changes);
   useEffect(() => {
     if (!visible || !groups || groups.enum) return;
-    if (state.query === query) return;
+    // Values that were refused are asked for at every reload, whichever way they are read.
+    const again = state.withdrawn === true && handled.current !== changes;
+    handled.current = changes;
+    if (state.query === query && !again) return;
     read(undefined, false);
-  }, [query, visible]);
+  }, [query, visible, changes]);
 
   const current = state.query === query;
   const held = current ? state.values : NO_VALUES;
@@ -451,9 +484,10 @@ export function useGroupValues(
     values,
     loading: !current || state.loading,
     ...(current && state.failure ? { failure: state.failure } : {}),
+    withdrawn: state.withdrawn === true,
     hasMore: current && state.next !== null,
     more: () => {
-      if (current && !state.loading && state.next !== null) read(state.next, true, state.bar);
+      if (current && !state.loading && state.next !== null) read(state.next, true, state.sent);
     },
   };
 }

@@ -69,7 +69,7 @@ date range, field groups and field descriptions included — declares no
 reserved property, and gives every token a value, light and dark — a
 contained page's measure, `width.page`, `64rem`, the page inset,
 `space.page`, `1.5rem`, the width scale of surfaces and asides, `width.sm`,
-`width.md` and `width.lg` (`20rem`, `26rem`, `36rem`), and the five control heights `1.5rem`, `1.75rem`, `2rem`,
+`width.md` and `width.lg` (`20rem`, `26rem`, `36rem`), the eight [chart colours](styling.md#tokens), and the five control heights `1.5rem`, `1.75rem`, `2rem`,
 `2.5rem` and `3rem` (`md` is the look every entry and button has had, and its quiet
 buttons — commands, row actions, the pager — are drawn at their resolved step, `2rem` at `md`). It
 holds no literal length or colour outside its token values and styles all five control steps

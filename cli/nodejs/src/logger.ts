@@ -81,6 +81,11 @@ export function resolveLocation(
   return parts && `${parts.file}:${parts.line}:${parts.column}`;
 }
 
+/** What a diagnostic's line ends with: the violated rule's own name, where it is about one, then the code, which stays the last word. */
+export function codeSuffix(d: { readonly rule?: string; readonly code?: string }, dim: (text: string) => string): string {
+  return [d.rule, d.code].map((name) => (name ? `  ${dim(name)}` : "")).join("");
+}
+
 /** An analysis diagnostic's severity as `telo check` prints and reports it. */
 export type JsonSeverity = "error" | "warning" | "info" | "hint";
 
@@ -111,6 +116,8 @@ export interface JsonDiagnostic {
   column: number;
   severity: JsonSeverity;
   code?: string;
+  /** The `code` of the kind's own rule the diagnostic is about. */
+  rule?: string;
   message: string;
   /** `<kind>/<name>` of the resource the diagnostic is pinned to. */
   resource?: string;
@@ -204,7 +211,7 @@ export function formatDiagnostics(
       const skip = d.derived && !log.verbose;
       if (!skip) {
         const severityLabel = d.severity === "warning" ? paint.warn("warning") : paint.error("error");
-        const code = d.code ? `  ${paint.dim(d.code)}` : "";
+        const code = codeSuffix(d, paint.dim);
 
         // A static failure that nothing could locate falls through to the
         // resource / bare-path branches below, which at least name what failed.
@@ -294,7 +301,19 @@ export function formatAnalysisDiagnostics(
     const severity = severityOf(d);
     const isError = severity === "error";
     const severityLabel = isError ? paint.error(severity) : paint.warn(severity);
-    const code = d.code ? `  ${paint.dim(String(d.code))}` : "";
+    const stamp = d.data as
+      | {
+          resource?: { kind: string; name: string };
+          path?: string;
+          rule?: string;
+          configurations?: Array<Record<string, unknown>>;
+        }
+      | undefined;
+    const named = {
+      ...(d.code === undefined ? {} : { code: String(d.code) }),
+      ...(stamp?.rule === undefined ? {} : { rule: stamp.rule }),
+    };
+    const code = codeSuffix(named, paint.dim);
     const migration = (d.data as { libraryMigration?: LibraryMigrationDiagnosticData } | undefined)
       ?.libraryMigration;
 
@@ -315,17 +334,10 @@ export function formatAnalysisDiagnostics(
     // stdout under `-o json` is the machine surface, and a repair the analyzer
     // already computed is the most actionable thing on it — dropping it forced
     // every consumer to re-derive the fix by parsing prose.
-    const stamp = d.data as
-      | {
-          resource?: { kind: string; name: string };
-          path?: string;
-          configurations?: Array<Record<string, unknown>>;
-        }
-      | undefined;
     collected.push({
       ...parts,
       severity,
-      ...(d.code === undefined ? {} : { code: String(d.code) }),
+      ...named,
       message: d.message,
       ...(stamp?.resource ? { resource: `${stamp.resource.kind}/${stamp.resource.name}` } : {}),
       ...(stamp?.path ? { path: stamp.path } : {}),

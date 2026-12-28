@@ -1,0 +1,84 @@
+# Charts a user saved that cannot be drawn, a map over sums of money and an expression that never ends:
+# each says so in its place, and the report has the rest.
+kind: Telo.Application
+metadata: { name: DashboardPdfSavedReportTest, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  DashboardPdf: ../
+  Dashboards: ../../dashboard
+  Pdf: ../../pdf
+  SavedStore: ../../dashboard/tests/__fixtures__/saved-store
+  SemanticLayer: ../../semantic-layer
+  Visualization: ../../visualization
+targets: [!ref SavedStore.migrate, !ref report]
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: sales }
+source:
+  kind: Telo.Sequence
+  steps: []
+  outputs: { rows: [{ region: North, revenue: 0 }, { region: South, revenue: 1000 }] }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [region, revenue]
+    additionalProperties: false
+    properties: { region: { type: string, title: Region }, revenue: { type: [number, "null"], title: Revenue } }
+dimensions: { region: {} }
+measures: { revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum } }
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+datasets: { sales: !ref sales }
+store: !ref SavedStore.store
+---
+kind: Telo.Sequence
+metadata: { name: report }
+steps:
+  - name: save
+    invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }
+    inputs:
+      dashboard: mistaken
+      principal: !cel "SavedStore.caller('user', null, 'ada')"
+      document: |
+        kind: Dashboards.Dashboard
+        name: mistaken
+        title: Mistaken charts
+        cells:
+          - panel:
+              kind: Dashboards.ChartPanel
+              name: map
+              title: Where the money is
+              query: { dataset: sales, dimensions: [region], measures: [revenue] }
+              chart:
+                kind: Visualization.Plot
+                coordinates: { kind: Visualization.GeographicCoordinates }
+                marks: [{ kind: Visualization.PointMark, x: !cel "row.revenue == null ? 0.0 : row.revenue * 1000000.0", y: 0 }]
+          - panel:
+              kind: Dashboards.ChartPanel
+              name: endless
+              title: Counted for ever
+              query: { dataset: sales, dimensions: [region], measures: [revenue] }
+              chart:
+                kind: Visualization.Plot
+                marks: [{ kind: Visualization.BarMark, x: !cel "row.region", y: !cel "size(range(1000000000))" }]
+          - panel:
+              kind: Dashboards.ChartPanel
+              name: table
+              title: Revenue by region
+              query: { dataset: sales, dimensions: [region], measures: [revenue] }
+              chart: { kind: Visualization.Table, columns: [{ value: !cel "row.region" }, { value: !cel "row.revenue" }] }
+  - name: render
+    invoke: { kind: DashboardPdf.Render, catalog: !ref catalog }
+    inputs: { dashboard: mistaken, principal: null }
+  - name: read
+    invoke: { kind: Pdf.Text }
+    inputs: { data: !cel "steps.render.result.bytes" }
+  - name: assert
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "['has no place on a geographic scale', 'The expressions of the chart cost more than', 'Revenue by region', 'North'].map(part, replace(steps.read.result.text, '\\n', ' ').contains(part))"
+      expected: [true, true, true, true]

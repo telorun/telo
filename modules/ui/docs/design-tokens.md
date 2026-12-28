@@ -23,7 +23,7 @@ misspelled token never silently does nothing.
 
 | Group | Tokens |
 | --- | --- |
-| `color.` | `background`, `surface`, `text`, `muted`, `border`, `accent`, `accent-text`, `danger`, `warning`, `success`, `scrim` |
+| `color.` | `background`, `surface`, `text`, `muted`, `border`, `accent`, `accent-text`, `danger`, `warning`, `success`, `scrim`, `chart-1` to `chart-8` |
 | `radius.` | `xs`, `sm`, `md`, `lg`, `xl`, `full` |
 | `space.` | `xs`, `sm`, `md`, `lg`, `xl`, `page` |
 | `shadow.` | `sm`, `md` |
@@ -85,3 +85,13 @@ force, and only page composition reads `width.page` and `space.page`.
 every size. Each is a CSS length in `px` or `rem`; an `em` length would resolve
 against each part's own font size, so it is refused (`SCHEMA_VIOLATION`).
 `color.scrim` is the backdrop behind a modal surface.
+
+## Chart colours
+
+`color.chart-1` to `color.chart-8` are the series of a [chart](chart.md), in order; the ninth series starts over. Give all eight, for light and for dark:
+
+- Each at least 3:1 against `color.surface` and `color.background`, so a thin line is seen.
+- Any two apart in lightness as well as in hue, so people who do not tell red from green still tell the series apart.
+- `chart-3` and `chart-6` well apart in lightness: they stand for a rise and a fall.
+
+A heatmap runs from a pale `chart-1` to `chart-1`, and a scale around a middle from `chart-2` to `chart-1`. A colour is never the only sign of anything: every series is named in the legend, the tooltip and the table.

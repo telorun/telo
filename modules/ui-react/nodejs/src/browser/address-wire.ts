@@ -164,6 +164,14 @@ export function resolveRequest(address: AddressWire, roots: Roots, where: string
   }
 }
 
+/** A path written as it is, held to the rule of {@link resolveRequest}: an answer may name no other host. */
+export function appRelative(path: string, where: string): Resolution {
+  if (isAppRelative(path)) return { ok: true, address: path };
+  const error = new AddressUnresolvedError("path", "a request target stays under the application's mount");
+  reportUnresolved(error, where);
+  return { ok: false, error };
+}
+
 /** Report an unresolved address once per distinct message. */
 function reportUnresolved(error: AddressUnresolvedError, where: string): void {
   const line = `${error.code}: ${where}: ${error.message} (parameter '${error.data.parameter}')`;

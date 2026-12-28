@@ -1,0 +1,8 @@
+# A unit that is no measure and no currency.
+kind: Telo.Application
+metadata: { name: NumberFormatUnit, version: 1.0.0 }
+imports: { Figures: ./lib }
+---
+kind: Figures.Figure
+metadata: { name: revenue }
+format: { unit: euros }

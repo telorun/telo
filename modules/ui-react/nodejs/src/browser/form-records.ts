@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import type { AutosaveWrites } from "./autosave-writes.js";
 import type { Outcome } from "./mutation-call.js";
 import { equal, validate, type JsonSchema } from "./validation.js";
@@ -17,6 +17,12 @@ const ABSENT: FormRoot = { placed: false };
 /** The writes of a form: `onSubmit`'s or the default write, and `autosave`. */
 export type FormWriteName = "submit" | "autosave";
 
+/** What a form holds once it settles: its record, and that record as it is at a later moment. */
+export interface SettledEntry {
+  record: Record<string, unknown>;
+  now: () => Record<string, unknown> | undefined;
+}
+
 /**
  * One form on one page, shared by every placement of it: what the placements
  * hold, the record `form` reads, and its writes and their last answers.
@@ -26,6 +32,8 @@ export class FormSession {
   /** What the placements hold now, and which placement last changed it. */
   values?: { held: unknown; from: object };
   root: FormRoot = ABSENT;
+  /** The record as it is at this moment, where it holds a period by a preset's name and that is another one now. */
+  now?: () => Record<string, unknown> | undefined;
   /** Which start the record belongs to: a start at another address discards it. */
   start?: string;
   autosave?: AutosaveWrites;
@@ -33,6 +41,8 @@ export class FormSession {
   answers: Partial<Record<FormWriteName, Outcome>> = {};
   /** A submit press is being judged, flushed or sent. */
   submitting = false;
+  /** What the page's address would say of each parameter the form writes where it holds none: the query its defaults make. */
+  starting = "";
   /** Advanced on every change a placement draws. */
   version = 0;
 }
@@ -46,6 +56,8 @@ export class FormSession {
 export class FormRecords {
   private readonly sessions = new Map<string, FormSession>();
   private readonly listeners = new Map<string, Set<() => void>>();
+  private readonly startingListeners = new Set<() => void>();
+  private starting = "";
 
   /** The session of a form, made the first time it is asked for. */
   session(id: string): FormSession {
@@ -73,12 +85,19 @@ export class FormRecords {
       session.autosave?.dispose();
       this.sessions.delete(id);
       this.notify(id);
+      this.publishStarting();
     };
   }
 
   /** What `form` reads of a form now. */
   root(id: string): FormRoot {
     return this.sessions.get(id)?.root ?? ABSENT;
+  }
+
+  /** The record `form` reads, as it is asked with at this moment: a period held by a preset's name is resolved again. */
+  now(id: string): Record<string, unknown> | undefined {
+    const session = this.sessions.get(id);
+    return session?.root.record && (session.now?.() ?? session.root.record);
   }
 
   /**
@@ -94,10 +113,32 @@ export class FormRecords {
     session.start = start;
     if (!restarted) return;
     session.values = undefined;
+    session.now = undefined;
     session.answers = {};
     session.autosave?.dispose();
     session.autosave = undefined;
     this.publish(id, { placed: session.root.placed });
+  }
+
+  /** What a placed form's parameters are where the address holds none of them. */
+  startsAt(id: string, query: string): void {
+    this.session(id).starting = query;
+    this.publishStarting();
+  }
+
+  /** The query the defaults of every form on the page make. */
+  readonly startingQuery = (): string => this.starting;
+
+  readonly subscribeStarting = (listener: () => void): (() => void) => {
+    this.startingListeners.add(listener);
+    return () => this.startingListeners.delete(listener);
+  };
+
+  private publishStarting(): void {
+    const next = [...this.sessions.values()].flatMap(({ starting }) => (starting === "" ? [] : [starting])).join("&");
+    if (next === this.starting) return;
+    this.starting = next;
+    for (const listener of [...this.startingListeners]) listener();
   }
 
   /** A placement changed what the form holds: every other placement follows. */
@@ -108,11 +149,13 @@ export class FormRecords {
 
   /**
    * The form's record settled: valid against its model, it is the record
-   * `form` reads; invalid, `form` keeps the last valid one.
+   * `form` reads; invalid, `form` keeps the last valid one. `now` answers it
+   * with its periods resolved again, or nothing where it holds none by name.
    */
-  settle(id: string, schema: JsonSchema, record: Record<string, unknown>): void {
+  settle(id: string, schema: JsonSchema, { record, now }: SettledEntry): void {
     const session = this.session(id);
     const settled = settledRecord(schema, session.root.record, record);
+    if (settled.valid) session.now = now;
     if (settled.changed) this.publish(id, { placed: session.root.placed, record: settled.record, schema });
   }
 
@@ -148,13 +191,20 @@ export function settledRecord(
   schema: JsonSchema,
   held: Record<string, unknown> | undefined,
   record: Record<string, unknown>,
-): { record: Record<string, unknown> | undefined; changed: boolean } {
-  if (validate(schema, record).length > 0) return { record: held, changed: false };
-  return { record, changed: held === undefined || !equal(held, record) };
+): { record: Record<string, unknown> | undefined; valid: boolean; changed: boolean } {
+  if (validate(schema, record).length > 0) return { record: held, valid: false, changed: false };
+  return { record, valid: true, changed: held === undefined || !equal(held, record) };
 }
 
 /** The forms of the page being drawn. */
 export const FormRecordsContext = createContext(new FormRecords());
+
+/** What each parameter a form of the page writes is where the address holds none of it. */
+export function useStartingParameters(): URLSearchParams {
+  const forms = useContext(FormRecordsContext);
+  const query = useSyncExternalStore(forms.subscribeStarting, forms.startingQuery);
+  return useMemo(() => new URLSearchParams(query), [query]);
+}
 
 /** What `form` reads of the form `id` names on the page drawn; nothing named, nothing read. */
 export function useFormRoot(id: string | null): FormRoot | undefined {

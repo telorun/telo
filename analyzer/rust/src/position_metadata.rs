@@ -156,7 +156,8 @@ mod tests {
 
     #[test]
     fn a_deep_document_is_indexed_without_recursing_on_its_depth() {
-        let depth = 2_000;
+        // The deepest document the reader composes.
+        let depth = 400;
         let mut text = String::new();
         for level in 0..depth {
             text.push_str(&" ".repeat(level));

@@ -186,6 +186,15 @@ export function withCanonicalAnnotationKinds<T extends object>(
 }
 
 /**
+ * `schema`, its annotation kinds canonical, with each named as `spell` writes
+ * it — what a reader of another module's names is handed. A kind `spell`
+ * answers nothing for stays as it is, and so does every evaluation environment.
+ */
+export function withSpelledAnnotationKinds<T extends object>(schema: T, spell: (canonical: string) => string | undefined): T {
+  return withAnnotationKinds(schema, "", (kind, annotation) => (annotation === "environment" ? undefined : spell(kind))) as T;
+}
+
+/**
  * Every kind name on one definition doc that does not canonicalize in
  * `resolver` — the scope of the module that DECLARES the definition — tagged
  * with why, quoting the name as written. The document is read, never written.

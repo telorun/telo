@@ -7,8 +7,9 @@ import contract from "../src/contract/parts.json" with { type: "json" };
 import data from "../src/contract/scenes.json" with { type: "json" };
 import { uiTexts } from "./ui-texts.js";
 
-// The markdown renderer is a chunk fetched on first use; transforming it is slower than a scene waits.
+// The markdown renderer and the chart engine are chunks fetched on first use; transforming one is slower than a scene waits.
 await import("../src/browser/markdown/markdown-view.js");
+await import("../src/browser/chart/chart-view.js");
 
 const listed = Object.values(contract.parts).flat();
 const scenes = data.scenes as unknown as Scene[];

@@ -419,7 +419,7 @@ abstract's): any root nothing at the site binds is typed from each placement,
 through every holder carrying `"*"`, and refused where a placement binds none or
 nothing places the resource; the kernel's own roots (`variables`, `resources`,
 `steps`, …) never travel. `x-telo-context-withheld` alone there refuses every root
-the region does not declare. Inside a templated kind's body an entry's referrers are the entries referencing it (inline, nested or by `!ref`), so a chart or a destination in a composite's body reads the `data` / `row` its holder binds. An `x-telo-context` at a kind's schema root names its
+the region does not declare. Inside a templated kind's body or a `base:` mapping an entry's referrers are the entries referencing it (inline, nested or by `!ref`), and a module resource it names is placed the same way, so a chart or a destination in a composite's body reads the `data` / `row` its holder binds. An `x-telo-context` at a kind's schema root names its
 bindings at every CEL site of the resource and marks no field as evaluated;
 children extending the kind without `base:` inherit it, their own root context
 added over it by binding name; a `base:` child inherits its `additionalProperties`
@@ -1880,21 +1880,25 @@ those relationships as CEL so `telo check` reports them instead of the boot.
         - in: /indexes
           condition: !cel "this.columns.all(c, c in self.columns)"
           code: SQL_INDEX_UNKNOWN_COLUMN
-          message: names a column this table does not declare.
+          message: An index names a column this table does not declare.
         - condition: !cel "!has(self.reclaim) || (type(dyn(self.reclaim.afterDuration)) == string ? !string(dyn(self.reclaim.afterDuration)).matches('^[+-]?(0|([0.]+(ns|us|µs|μs|ms|s|m|h|d|w))+)$') : dyn(self.reclaim.afterDuration) != 0)"
           code: SQL_RECLAIM_DURATION_DISABLED
           severity: warning
-          message: switches off the time backstop on an irreversible drop.
+          message: A reclaim.afterDuration of 0ms switches off the time backstop on an irreversible drop.
 
 `condition` is TRUE when the rule HOLDS — the same polarity as
 `Telo.JsonSchema.rules`, whose `condition` / `code` / `message` vocabulary this
 borrows. `in:` names the collection to iterate AND is the diagnostic's anchor,
 so the rule runs per element and the squiggle lands on it; omit `in:` and the
 rule is about the resource as a whole. In scope: `self` (the resource), `this`
-(the element — a map entry's VALUE), `key` (its map key). `self` stays visible
-inside the loop, which is how an element correlates against the whole.
-`message` may be `!interpolate`, its holes reading the same bindings to name
-the offending value (`!interpolate "identifier '${{ key }}' is not lower case"`);
+(the element — a map entry's VALUE), `key` (its map key) and, with `in:` only,
+`ancestors` (every object around `this`, the resource first and the nearest
+last, lists left out — `!ancestors.exists(a, has(a.aggregate))` over a tree).
+`self` stays visible inside the loop, which is how an element correlates against
+the whole.
+Write `message` as a whole sentence: the reader of a stored document sees it
+alone. It may be `!interpolate`, its holes reading the same bindings to name
+the offending value (`!interpolate "Identifier '${{ key }}' is not lower case."`);
 the holes are checked like the condition and evaluated only on a violation, in
 both rule families.
 `reachable: { kind, use, through }` instead of `in:` iterates, as `this`, every
@@ -1944,13 +1948,14 @@ so a server mounting it with no `openapi:` block has nothing to render.
       - referrer: Self.Server
         condition: !cel "has(referrer.openapi)"
         code: HTTP_REFERENCE_WITHOUT_OPENAPI
-        message: declares no `openapi:` block, so nothing is collected to render.
+        message: The server declares no `openapi:` block, so nothing is collected to render.
 
 Declaring it on the referring side would mean naming the mounted kind as a
 string, and a manifest spells a kind with the alias ITS author imported it
 under — so the rule would silently pass on every other spelling. Declared
 here, the subject is chosen by the reference itself. In scope: `self` (the
-referenced resource) and `referrer`; `this` and `key` only under `in:`.
+referenced resource) and `referrer`; `this`, `key` and `ancestors` only under
+`in:`.
 
 `referrer:` is an alias-qualified kind, the same grammar as `extends:`. Omit it
 and the rule applies to every referrer, which conflates "references me" with
@@ -1961,7 +1966,9 @@ the relation the rule is about — write it, unless the rule reads `inputs`.
 effective schema — so a field kind states one rule over `inputs.model` with no
 `referrer:`, judged in every holder whose slot passes `model`. `in: /columns`
 runs the rule once per element of MY collection, `this` bound to it, each
-verdict at its element; it never sits beside `peers:`.
+verdict at its element; it never sits beside `peers:`. `resolve:` and
+`resolveSelf:` may repeat a group, `/expr(/left|/right)*/metric`, naming every
+level the value holds; a group never steps over a reference.
 
 ### `peers:` — the declarations listed beside me
 
@@ -1974,7 +1981,7 @@ binding that collection's other entries as `peers` and my own as `entry`:
         peers: /tables
         condition: !cel "!has(self.renamedFrom) || !peers.exists(p, p.table == self.renamedFrom)"
         code: SQL_RENAME_SOURCE_STILL_DECLARED
-        message: renames from a table this schema also declares.
+        message: The schema also declares the table this one is renamed from.
 
 Entries bind AS WRITTEN with the references INSIDE them resolved one level, so
 `p` is the declaration where the entry is a bare `!ref`, and `p.mount` is the
@@ -2021,7 +2028,8 @@ none. Declare a rule every implementation shares once, on the kind they extend.
 Both families: write `condition:` with the `!cel` tag, guard optional fields,
 and expect a rule that never ran anywhere to be reported as unexercised rather
 than to pass silently. A rule is SKIPPED when a value it reads holds a `!cel` or
-an `!include-*` embed — the comparison would run against a placeholder — but
+an `!include-*` embed — the comparison would run against a placeholder; `type(…)`
+alone is answered where the tag fixes the type, as `!sql` does — but
 never for a `!ref`, which names a declaration and is exactly the value a peer
 rule compares.
 
@@ -2266,7 +2274,10 @@ things. Import it as `Metrics`.
     `otel_scope_version` (an attribute named like one is `exported_<name>`, and an instrument may not declare one: `METRICS_ATTRIBUTE_RESERVED`); an explicit histogram is also `<name>_bucket{le}` / `_count` / `_sum`. Codes:
     `ERR_METRICS_QUERY_TOO_LARGE` (past the source's `maxSeries` / `maxSamples`), `ERR_METRICS_EXPRESSION_INVALID`
     (fails at evaluation, or yields a histogram — wrap it in `histogram_quantile` / `histogram_count`),
-    `ERR_METRICS_COMPONENT_INVALID` (`component` on a non-histogram, at creation). The runtime's own instruments are
+    `ERR_METRICS_COMPONENT_INVALID` (`component` on a non-histogram, at creation). A histogram instrument read without a
+    `component` must be reduced above its selector (`histogram_quantile` and the other `histogram_*` functions,
+    `count_over_time`, `resets`, `count`, `group`, the right side of `and` / `unless`, …), or the query is refused
+    (`METRICS_HISTOGRAM_NOT_REDUCED`), a `SemanticLayerMetrics.ExpressionMeasure` alike. The runtime's own instruments are
     `!ref Metrics.dispatchDuration` (histogram), `Metrics.dispatchActive`, `Metrics.sinkDropped`.
   - **Moving metrics between apps**: `{ kind: Otlp.MetricSink, endpoint, … }` (module `otlp`) under `metrics.sinks`
     exports over OTLP/HTTP (protobuf or JSON, batched, retried with backoff, `telo.sink.dropped` counts what a full
@@ -6033,7 +6044,7 @@ Where to start:
     `ui` or renderer slot holds it, never at a step, a target or a route. A
     node is a kind too: the nodes of a page, a layout region, a tab, a query
     view or a list cell are **elements** — `Ui.Text`, `Ui.Box`, `Ui.Stack`,
-    `Ui.Columns`, `Ui.Badge`, `Ui.Link`, `Ui.Menu`, `Ui.Tabs`, `Ui.Image`,
+    `Ui.Columns`, `Ui.Grid`, `Ui.Collapsible`, `Ui.Badge`, `Ui.Link`, `Ui.Menu`, `Ui.Tabs`, `Ui.Image`,
     `Ui.Svg`, `Ui.Value`, `Ui.Time`, `Ui.Markdown`, `Ui.List`, `Ui.Button`,
     `Ui.Bar`, `Ui.CommandButton`, `Ui.QueryView`, a `Ui.Listing`, a `Ui.Form`,
     a navbar or a kind of another module, written inline or by `!ref`, in any
@@ -6041,7 +6052,12 @@ Where to start:
     load with `UI_NODE_IS_KIND`, by `telo migrate`). Only the node kinds take
     `style`, `when`, `visible` and `fill` (`style` not `Ui.Tabs`); any other
     element is wrapped in `{ kind: Ui.Placement, element, style?, when?,
-    visible?, fill? }` to take them. An element reads every root bound where
+    visible?, fill? }` to take them. `Ui.Grid` lays `cells: [{ content, columns?,
+    compactColumns? }]` on twelve columns (spans 1–12, default 12;
+    `compactColumns` is the span on a narrow page); a condition or `fill` goes
+    on a cell's `content`, and a grid takes no `press`. `Ui.Collapsible { text,
+    children, open? }` folds content, folded at start unless `open`, and folded
+    content is not read. An element reads every root bound where
     it is placed (`data`, `row`, `params`, …) with nothing declared
     (`x-telo-context-from-referrer: "*"` on `Ui.Element`), so a library exports a
     KIND, never an instance, where an element reads such a root. An element kind
@@ -6144,7 +6160,7 @@ Where to start:
     content, loading?, failure? }` draws it: `query` a `!ref` or one inline (a
     query one node draws is written inline, one several draw gets a name and
     is shared — one read for the header and the page), `content` / `loading` /
-    `failure` lists of nodes reading `data`, `error`, `query` and `params`.
+    `failure` lists of nodes reading `query` and `params`, `content` also `data`, `failure` also `error` and `data`, null where no answer stays drawn above it, so guard it.
     A sign-in gate is an inline query with `reloadOn: [unauthorized]` and a
     condition on its answer (`visible: !cel "!data.signedIn"`); `visible` on any
     node, field or group draws nothing while it is false, so a query waits on
@@ -6164,13 +6180,15 @@ Where to start:
     link or press leading where the viewer is (the current address, `_telo*`
     parameters aside, or the page open over it) is `aria-current="page"`, its
     record `data-selected`, with no authoring. A
-    `Ui.TimeSeriesChart` (a composite) draws `series` — a chain to a list of
-    `{ labels, points: [{ time, value }] }`, a non-finite value being a gap —
-    as lines or areas (`mode`, `stacked`, `format` `number` | `percent` | `bytes` |
-    `duration`, `unit` a `Text`, `label` over `series`, `from` / `to` the range)
-    with drag-to-zoom, legend toggles and a readout; `zoom: { from, to }` names
-    two page query parameters the zoom is written to and the page reads back as
-    `query`. A
+    `Ui.Chart` (a composite) draws `rows`, a list typed by `model`, with any
+    `Visualization.Chart` as its `chart` (see "Charts" below): `title?` and
+    `description?` (bound texts, the title sharing a row with the chart's menu;
+    write it on the chart, not as a text above), `overlays?: [{ model, rows,
+    marks }]` (rows of another source over a `Plot`'s axes), `to?` (opens the
+    place of the row pressed), `timeZone?`, `weekStart?`. A plot's `selections`
+    name page query parameters and the page reads them back as `query`; the
+    ends of a scale's `domain` may read `query`. In a kind's body, declare the
+    plot and marks as body `resources:` and name them with `!ref`. A
     `Ui.Bar` lays out `start`, `center` (kept centred) and `end` node lists;
     a `Ui.CommandButton` (`command: !path "<root>.<command>"`, `text`, `button?`) is a
     button running a command the place it is in binds (a `Ui.Command`
@@ -6319,7 +6337,15 @@ Where to start:
     [<property>]` clears the answers. A query or listing follows a form placed
     anywhere on the page with `form: !ref <form>`, reading its settled valid
     record as `form` (`body: { period: !cel "form.period" }`), so a preview needs
-    no button. Entries sharing a
+    no button. `parameters: { region: region, period: { from: from, to: to } }`
+    on a form keeps each property (one parameter per member of an object) in the
+    page's address: a link, Back and a chart's selection fill the form, an empty
+    parameter is cleared, and a form with no write draws Reset. Read the values
+    as `form` through a query naming the form, never as `query`
+    (`UI_FORM_PARAMETER_UNKNOWN_PROPERTY` / `_UNSUPPORTED` / `_DUPLICATE` / `_NOT_ENTERED` / `_RANGE_HALF`).
+    `Ui.EndpointOptions` (`model`, `value`, `label`, `url`, `query?`,
+    `pageSize?`) offers what a route answers as `{ choices, next }`; the route
+    takes `search`, `limit`, `cursor`. Entries sharing a
     `state` key hold each kept property as one value. For a list over a join or
     computed columns, `Crud.Reader` is a route handler over a
     `DataModel.Collection` and a table or one fixed `select: !sql` (columns
@@ -6495,6 +6521,73 @@ interfaces, then ONE `get_kinds` call for every `ui`, `ui-react`,
 `http-server` (and `data-model`, `crud`, `crud-ui`) kind you will declare, with the refs the
 hub tools give. The API comes first: a screen calls routes and never
 reaches a database itself, and the screen and its routes read the same shapes.
+
+## Charts, datasets, dashboards and reports
+
+**A chart is a `visualization` kind whose channels are `!cel` over `row`.**
+`Visualization.Plot` draws `marks` (`BarMark`, `LineMark`, `AreaMark`,
+`PointMark`, `RuleMark`, `RectangleMark`, `SectorMark`, `TextMark`, `ShapeMark`,
+`BoxPlotMark`, `CandlestickMark`) over shared `scales`, with `coordinates`
+(`PolarCoordinates` for a pie, `GeographicCoordinates` for a map), `facet` and
+`selections` (`PointSelection`, `IntervalSelection`). `Treemap`, `Sunburst`,
+`Sankey`, `Network`, `Funnel`, `Gauge`, `Stat`, `Table` and `PivotTable` are
+charts of their own. `thresholds` on a `Stat` or `Gauge` name bands. A scale's
+`domain` ends may be expressions over anything but `row`, null being the data's
+own. A chart has no height key: a `Stat`, table, `Funnel` or `Gauge` is as high
+as what it holds. `format` is an `I18n.NumberFormat` (`unit`: `percent` (a
+ratio), `bytes`, `duration` (seconds) or a currency code; `decimals`, `compact`,
+`suffix`). `Ui.Chart` draws a chart on a page; `SvgChart.Render` (`inputType`,
+`rows: !path "inputs.<list>"`, `chart`, `overlays?`, `title?`, `description?`,
+`width?`, `height?`) as SVG, its chart reading the inputs as `data`.
+
+**A figure is declared once, in a dataset.** `SemanticLayerSql.TableDataset`
+(`connection`, `schema`, `table`), `SemanticLayerSql.SelectDataset`
+(`connection`, `select`), `SemanticLayerMetrics.Dataset` (`source`, a
+`Metrics.Source`) and `SemanticLayer.RowsDataset` (`source`, `rows`) each hold
+`model` (one property per dimension and measure), `dimensions: { <property>:
+{ field? } }`, `measures: { <property>: { kind: SemanticLayer.AggregateMeasure |
+RatioMeasure | CumulativeMeasure } }` (over metrics
+`SemanticLayerMetrics.ExpressionMeasure`, ranges written `window`),
+`timeDimension?`, `restriction?` (CEL over `principal` answering filters),
+`limits?`, `cache?`. A question is `{ dataset, dimensions, measures, grains?,
+filters?, sort?, limit?, comparison? }`; `row` holds exactly the names asked, a
+`comparison` adds a nullable `previous`, and a measure other than a count admits
+null. `SemanticLayer.Query` answers one in a sequence (inputs `principal`,
+required and nullable, `filters?`, `timeZone?`, `weekStart?`);
+`SemanticLayer.Evaluate` (`dataset`, `measure`, `dimensions?`, `window?`,
+`principal?`) is an alerting rule's `source`. Never write SQL per chart.
+
+**A dashboard is a `Dashboards.Dashboard`**: `name`, `title`, `parameters`
+(typed, each nullable where read as `parameters.<name>`), `controls`
+(`DateRangeControl` writing `from` and `to`, `ChoiceControl`, `TextControl`,
+`NumberControl`, `ToggleControl`), `filters: [{ dataset, dimension, operator,
+parameter }]` and `cells: [{ columns?, compactColumns?, panel }]`. A panel is a
+`ChartPanel` (`name`, `title`, `query`, `chart`, `overlays?`, `unfilteredBy?`,
+`to?`), `TextPanel`, `CompositePanel`, `SectionPanel` (`title` required,
+`open?`), `TabsPanel` or `RepeatPanel` (`dataset`, `dimension`, `limit?` up to 100,
+`columns?`, `panel`, read as `repeat.<dimension>`). A dashboard's own `title` is a
+fixed text; the titles of panels, sections and tabs, and text panels, may read
+`parameters`. A chart's selection writes a parameter, so cross-filtering needs `unfilteredBy` on the chart selected in.
+`Dashboards.Catalog` lists `dashboards`, `datasets`, `composites`, `marks`,
+`charts`, `shapes`. `DashboardUi.Api` mounts a catalog; `DashboardUi.DashboardPages`
+(`catalog`, `basePath`: a router) lists, shows and edits, `DashboardUi.View`
+places one, and `DashboardUi.Editor` with `copy: true` saves what `dashboard` names
+as a new one. The editor calls each field by the `title` in its dataset's `model`:
+give every property one and translate it in the application's catalogs.
+`Dashboards.ListDashboards` and `RenderDashboard` take `locale`: pass
+`request.lang` to answer a reader in their language. Do not build a dashboard from `Ui.Chart` and queries by hand.
+
+An application's users save dashboards of their own when the catalog names a
+`store` (`DashboardSqlite.Store` or `DashboardPostgres.Store`, with that
+module's `DashboardTable` and `VersionTable` in the schema). A saved document
+names datasets, composites, marks, charts and shapes by catalog key, not
+`!ref`; `policy` decides `dashboards.view`, `dashboards.edit` and
+`dashboards.use`.
+
+A dashboard is mailed or filed as a PDF with `DashboardPdf.Render` (`catalog`,
+page fields, `header?`, `footer?`; inputs `dashboard`, `parameters?`,
+`principal`, `timeZone?`), not rebuilt as a `PdfMake.Document`. `header` and
+`footer`, there and in `PdfMake.Document`, read `page` and `pageCount`.
 
 ## Desktop apps — a window around a web app (the `desktop` module)
 

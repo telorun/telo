@@ -68,6 +68,7 @@ styles:
   totalsRow: { bold: true, color: "#1B36C4" }
 background:
   - svg: !include-text assets/page-background.svg
+footer: [{ text: !interpolate "${{ page }} / ${{ pageCount }}", alignment: center }]
 content:
   - text: !cel "'Customer: ' + inputs.customer"
     style: heading
@@ -84,6 +85,10 @@ content:
 
 A row carrying `style: totalsRow` renders as the totals row — the styling
 travels in the data, which is what replaces pdfmake's row callbacks.
+
+A document answers `bytes` and `missingCharacters`. It is laid out in a worker thread, so a long one does not stop the application; `ERR_RENDER_LIMIT_EXCEEDED` and `ERR_RENDER_OVERLOADED` are its bounds ([Large documents](./docs/document.md#large-documents)).
+
+`header` and `footer` are evaluated for each page and read `page` and `pageCount`. A controller that builds a PDF of its own reaches the same engine through `@telorun/pdfmake` ([Drawing in a controller](./docs/drawing-in-a-controller.md)).
 
 A runnable report that draws a chart into a PDF with one shared typeface is in [One typeface for a chart and its page](./docs/shared-typeface.md).
 

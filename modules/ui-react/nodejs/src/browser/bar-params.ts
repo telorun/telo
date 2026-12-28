@@ -7,16 +7,18 @@
  */
 import type { Param } from "./collection.js";
 import {
-  dayIn,
   dayStartInstant,
+  heldAsInstants,
   nextDay,
-  presetRange,
+  presetSpan,
   rangeEmpty,
   rangeLongerThan,
   readHeldRange,
   type DateRangePreset,
   type DayRange,
+  type InstantRange,
   type RangeLength,
+  type RangeMoment,
   type WeekStart,
 } from "./date-ranges.js";
 import { readRelative, relativeFormat, resolveRelative } from "./relative-values.js";
@@ -44,9 +46,8 @@ export type BarField = ValueBarField | DateRangeBarField;
 export type BarHolding = Readonly<Record<string, readonly string[]>>;
 
 /** When a sequence's first page is read: the page's server clock (RFC 3339) and the delivered zone. */
-export interface ReadMoment {
+export interface ReadMoment extends RangeMoment {
   now: string;
-  timeZone: string;
 }
 
 /** A filter's key in a bar's state and address: the property, with its
@@ -54,27 +55,32 @@ export interface ReadMoment {
 export const barFilterKey = (field: { type?: string; property: string; operator?: string }): string =>
   field.type === "dateRange" ? `${field.property}.range` : field.operator === "eq" ? field.property : `${field.property}.${field.operator}`;
 
-/** The days a range filter's held text names at `at`, or nothing when it names
- *  none, holds no day or is longer than the filter allows — a range that is
- *  never applied. */
-export function heldDays(field: DateRangeBarField, text: string, at: ReadMoment): DayRange | undefined {
+/** What a range filter's held text names at `at` — days, or two instants over a
+ *  `date-time` property — or nothing when it names none, holds no time or is
+ *  longer than the filter allows: a range that is never applied. */
+export function appliedRange(field: DateRangeBarField, text: string, at: ReadMoment): DayRange | InstantRange | undefined {
   const items = field.presets?.items ?? [];
-  const read = readHeldRange(text, items.map((item) => item.name));
+  const read = readHeldRange(text, items.map((item) => item.name), field.format === "date-time");
   if (!("held" in read)) return undefined;
   const held = read.held;
   const range =
     typeof held === "string"
-      ? presetRange(items.find((item) => item.name === held)!, dayIn(at.now, at.timeZone), field.presets!.weekStart)
+      ? presetSpan(items.find((item) => item.name === held)!, at, field.presets!.weekStart)
       : held;
-  if (rangeEmpty(range) || (field.maximumLength && rangeLongerThan(range, field.maximumLength))) return undefined;
+  if (rangeEmpty(range) || (field.maximumLength && rangeLongerThan(range, field.maximumLength, at.timeZone))) return undefined;
   return range;
 }
 
-/** What a range of days sends: `gte` and `lte` days over a `date` property; over
+/** What a range sends: two instants `gte` and `lt` as they are; of days `gte` and `lte` days over a `date` property; over
  *  a `date-time` one `gte` the first instant of the first day and `lt` the first
  *  instant of the day after the last, in the zone. An open end sends nothing. */
-export function rangeParams(field: DateRangeBarField, range: DayRange, timeZone: string): Param[] {
+export function rangeParams(field: DateRangeBarField, range: DayRange | InstantRange, timeZone: string): Param[] {
   const params: Param[] = [];
+  if (heldAsInstants(range)) {
+    if (range.from !== null) params.push([`${field.property}.gte`, range.from]);
+    if (range.to !== null) params.push([`${field.property}.lt`, range.to]);
+    return params;
+  }
   if (range.from !== null) {
     params.push([`${field.property}.gte`, field.format === "date" ? range.from : dayStartInstant(range.from, timeZone)]);
   }
@@ -111,8 +117,8 @@ export function resolveParams(params: readonly Param[], at: ReadMoment): Param[]
       const relative = readRelative(value);
       return [[name, relative ? resolveRelative(relative, deferred.relative, at.now, at.timeZone) : value]];
     }
-    const days = heldDays(deferred.range, value, at);
-    return days ? rangeParams(deferred.range, days, at.timeZone) : [];
+    const range = appliedRange(deferred.range, value, at);
+    return range ? rangeParams(deferred.range, range, at.timeZone) : [];
   });
 }
 

@@ -18,6 +18,11 @@
       },
       "scope": {
         "description": "Extra bindings, keyed by name, as typed frames."
+      },
+      "maxCost": {
+        "description": "The cost units the evaluation may spend, read for a prepared declaration's handle alone: 1,000,000 when absent. Several expansions share one limit by each carrying what the `cost` of those before it left.",
+        "type": "integer",
+        "minimum": 0
       }
     },
     "required": [
@@ -33,6 +38,11 @@
     "properties": {
       "value": {
         "description": "The value."
+      },
+      "cost": {
+        "description": "The cost units the evaluation spent, answered for a prepared declaration's handle.",
+        "type": "integer",
+        "minimum": 0
       }
     },
     "required": [
@@ -48,7 +58,8 @@
     "ERR_MESSAGE_SOURCE_LANGUAGE_MISSING",
     "ERR_MESSAGE_PLURAL_CATEGORY_INVALID",
     "ERR_MESSAGE_PLACEHOLDER_UNBOUND",
-    "ERR_MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED"
+    "ERR_MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED",
+    "ERR_EVALUATION_LIMIT_EXCEEDED"
   ],
   "synchronous": true,
   "reentrant": true

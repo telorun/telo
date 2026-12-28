@@ -1,0 +1,265 @@
+[
+  {
+    "id": "sankey",
+    "about": "Things in columns, each as tall as the more of what comes in and what goes out, and bands as wide as their amounts. Two rows of one link are one band.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "origin": {"type": "string", "title": "Origin"},
+          "landing": {"type": "string", "title": "Landing page"},
+          "visits": {"type": "integer", "title": "Visits"}
+        }
+      },
+      "rows": [
+        {"origin": "Search", "landing": "Shop", "visits": 30},
+        {"origin": "Email", "landing": "Shop", "visits": 10},
+        {"origin": "Search", "landing": "Shop", "visits": 10},
+        {"origin": "Shop", "landing": "Paid", "visits": 25},
+        {"origin": "Shop", "landing": "Left", "visits": 25}
+      ],
+      "width": 300,
+      "height": 108,
+      "chart": {
+        "kind": "Visualization.Sankey",
+        "source": {"expression": "row.origin", "chain": {"root": "row", "path": ["origin"]}},
+        "target": {"expression": "row.landing", "chain": {"root": "row", "path": ["landing"]}},
+        "value": {"expression": "row.visits", "chain": {"root": "row", "path": ["visits"]}}
+      }
+    },
+    "texts": [
+      ["Search", 400, 30],
+      ["Search  40", 400, 50],
+      ["Shop", 400, 20],
+      ["Shop  50", 400, 40],
+      ["Email", 400, 25],
+      ["Email  10", 400, 45],
+      ["Paid", 400, 20],
+      ["Paid  25", 400, 40],
+      ["Left", 400, 20],
+      ["Left  25", 400, 40]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M16,4C80,4 80,10.25 144,10.25L144,80.25C80,80.25 80,74 16,74Z", "fill": "#111111", "opacity": 0.35, "datum": 0},
+            {
+              "type": "path",
+              "d": "M16,86.5C80,86.5 80,80.25 144,80.25L144,97.75C80,97.75 80,104 16,104Z",
+              "fill": "#333333",
+              "opacity": 0.35,
+              "datum": 1
+            },
+            {
+              "type": "path",
+              "d": "M156,10.25C220,10.25 220,4 284,4L284,47.75C220,47.75 220,54 156,54Z",
+              "fill": "#222222",
+              "opacity": 0.35,
+              "datum": 2
+            },
+            {
+              "type": "path",
+              "d": "M156,54C220,54 220,60.25 284,60.25L284,104C220,104 220,97.75 156,97.75Z",
+              "fill": "#222222",
+              "opacity": 0.35,
+              "datum": 3
+            },
+            {"type": "rectangle", "x": 4, "y": 4, "width": 12, "height": 70, "fill": "#111111", "datum": 4},
+            {"type": "rectangle", "x": 144, "y": 10.25, "width": 12, "height": 87.5, "fill": "#222222", "datum": 5},
+            {"type": "rectangle", "x": 4, "y": 86.5, "width": 12, "height": 17.5, "fill": "#333333", "datum": 6},
+            {"type": "rectangle", "x": 284, "y": 4, "width": 12, "height": 43.75, "fill": "#444444", "datum": 7},
+            {"type": "rectangle", "x": 284, "y": 60.25, "width": 12, "height": 43.75, "fill": "#111111", "datum": 8},
+            {"type": "text", "text": "Search  40", "x": 22, "y": 42.5, "anchor": "start", "fill": "text"},
+            {"type": "text", "text": "Paid  25", "x": 278, "y": 29.38, "anchor": "end", "fill": "text"},
+            {"type": "text", "text": "Shop  50", "x": 162, "y": 57.5, "anchor": "start", "fill": "text"},
+            {"type": "text", "text": "Left  25", "x": 278, "y": 85.63, "anchor": "end", "fill": "text"},
+            {"type": "text", "text": "Email  10", "x": 22, "y": 98.75, "anchor": "start", "fill": "text"}
+          ]
+        }
+      ],
+      "data": [
+        {"name": "Origin: Search, Landing page: Shop, Visits: 40", "x": 80, "y": 42.13, "rows": [0, 2]},
+        {"name": "Origin: Email, Landing page: Shop, Visits: 10", "x": 80, "y": 92.13, "rows": [1]},
+        {"name": "Origin: Shop, Landing page: Paid, Visits: 25", "x": 220, "y": 29, "rows": [3]},
+        {"name": "Origin: Shop, Landing page: Left, Visits: 25", "x": 220, "y": 79, "rows": [4]},
+        {"name": "Origin: Search, Visits: 40", "x": 10, "y": 39, "rows": [0, 2]},
+        {"name": "Landing page: Shop, Visits: 50", "x": 150, "y": 54, "rows": [0, 1, 2, 3, 4]},
+        {"name": "Origin: Email, Visits: 10", "x": 10, "y": 95.25, "rows": [1]},
+        {"name": "Landing page: Paid, Visits: 25", "x": 290, "y": 25.88, "rows": [3]},
+        {"name": "Landing page: Left, Visits: 25", "x": 290, "y": 82.13, "rows": [4]}
+      ],
+      "reading": [{"name": "", "data": [0, 1, 2, 3]}, {"name": "", "data": [4, 5, 6, 7, 8]}],
+      "tables": [
+        {
+          "overlay": null,
+          "columns": [["Origin", "start"], ["Landing page", "start"], ["Visits", "end"]],
+          "rows": [["Search", "Shop", "30"], ["Email", "Shop", "10"], ["Search", "Shop", "10"], ["Shop", "Paid", "25"], ["Shop", "Left", "25"]]
+        }
+      ]
+    }
+  },
+  {
+    "id": "sankey-going-back",
+    "about": "A link back to where the flow has been puts nothing in a later column: its band runs back.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "origin": {"type": "string", "title": "Origin"},
+          "landing": {"type": "string", "title": "Landing page"},
+          "visits": {"type": "integer", "title": "Visits"}
+        }
+      },
+      "rows": [{"origin": "A", "landing": "B", "visits": 20}, {"origin": "B", "landing": "C", "visits": 20}, {"origin": "C", "landing": "A", "visits": 10}],
+      "width": 300,
+      "height": 58,
+      "chart": {
+        "kind": "Visualization.Sankey",
+        "source": {"expression": "row.origin", "chain": {"root": "row", "path": ["origin"]}},
+        "target": {"expression": "row.landing", "chain": {"root": "row", "path": ["landing"]}},
+        "value": {"expression": "row.visits", "chain": {"root": "row", "path": ["visits"]}}
+      }
+    },
+    "texts": [["A", 400, 5], ["A  20", 400, 25], ["B", 400, 5], ["B  20", 400, 25], ["C", 400, 5], ["C  20", 400, 25]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M16,4C80,4 80,4 144,4L144,54C80,54 80,54 16,54Z", "fill": "#111111", "opacity": 0.35, "datum": 0},
+            {"type": "path", "d": "M156,4C220,4 220,4 284,4L284,54C220,54 220,54 156,54Z", "fill": "#222222", "opacity": 0.35, "datum": 1},
+            {"type": "path", "d": "M296,4C320,4 -20,4 4,4L4,29C-20,29 320,29 296,29Z", "fill": "#333333", "opacity": 0.35, "datum": 2},
+            {"type": "rectangle", "x": 4, "y": 4, "width": 12, "height": 50, "fill": "#111111", "datum": 3},
+            {"type": "rectangle", "x": 144, "y": 4, "width": 12, "height": 50, "fill": "#222222", "datum": 4},
+            {"type": "rectangle", "x": 284, "y": 4, "width": 12, "height": 50, "fill": "#333333", "datum": 5},
+            {"type": "text", "text": "A  20", "x": 22, "y": 32.5, "anchor": "start", "fill": "text"},
+            {"type": "text", "text": "B  20", "x": 162, "y": 32.5, "anchor": "start", "fill": "text"},
+            {"type": "text", "text": "C  20", "x": 278, "y": 32.5, "anchor": "end", "fill": "text"}
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "network",
+    "about": "Linked things near each other, from positions the order of the rows gives and a set number of steps. A dot grows with what its links amount to, and a row naming one end alone is a thing without a link.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "origin": {"type": "string", "title": "Origin"},
+          "landing": {"type": "string", "title": "Landing page"},
+          "visits": {"type": "integer", "title": "Visits"}
+        }
+      },
+      "rows": [
+        {"origin": "a", "landing": "b", "visits": 4},
+        {"origin": "b", "landing": "c", "visits": 1},
+        {"origin": "c", "landing": "a", "visits": 1},
+        {"origin": "d", "landing": "c", "visits": 2},
+        {"origin": "b", "landing": "a", "visits": 4},
+        {"origin": "e", "landing": null, "visits": 1}
+      ],
+      "chart": {
+        "kind": "Visualization.Network",
+        "source": {"expression": "row.origin", "chain": {"root": "row", "path": ["origin"]}},
+        "target": {"expression": "row.landing", "chain": {"root": "row", "path": ["landing"]}},
+        "value": {"expression": "row.visits", "chain": {"root": "row", "path": ["visits"]}}
+      }
+    },
+    "texts": [["a", 400, 5], ["b", 400, 5], ["c", 400, 5], ["d", 400, 5], ["e", 400, 5]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M79.48,16L57.74,44.63", "stroke": "axis", "strokeWidth": 6, "opacity": 0.5, "datum": 0},
+            {"type": "path", "d": "M57.74,44.63L125.62,45.76", "stroke": "axis", "strokeWidth": 1.63, "opacity": 0.5, "datum": 1},
+            {"type": "path", "d": "M125.62,45.76L79.48,16", "stroke": "axis", "strokeWidth": 1.63, "opacity": 0.5, "datum": 2},
+            {"type": "path", "d": "M182.26,65.26L125.62,45.76", "stroke": "axis", "strokeWidth": 2.25, "opacity": 0.5, "datum": 3},
+            {"type": "path", "d": "M67.48,16a12,12 0 1 0 24,0a12,12 0 1 0 -24,0Z", "fill": "#111111", "datum": 4},
+            {"type": "path", "d": "M45.74,44.63a12,12 0 1 0 24,0a12,12 0 1 0 -24,0Z", "fill": "#111111", "datum": 5},
+            {"type": "path", "d": "M116.29,45.76a9.33,9.33 0 1 0 18.67,0a9.33,9.33 0 1 0 -18.67,0Z", "fill": "#111111", "datum": 6},
+            {"type": "path", "d": "M174.48,65.26a7.77,7.77 0 1 0 15.54,0a7.77,7.77 0 1 0 -15.54,0Z", "fill": "#111111", "datum": 7},
+            {"type": "path", "d": "M76.15,124a4,4 0 1 0 8,0a4,4 0 1 0 -8,0Z", "fill": "#111111", "datum": 8},
+            {"type": "text", "text": "a", "x": 94.48, "y": 19.5, "anchor": "start", "fill": "text"},
+            {"type": "text", "text": "b", "x": 72.74, "y": 48.13, "anchor": "start", "fill": "text"},
+            {"type": "text", "text": "c", "x": 137.95, "y": 49.26, "anchor": "start", "fill": "text"},
+            {"type": "text", "text": "d", "x": 193.03, "y": 68.76, "anchor": "start", "fill": "text"},
+            {"type": "text", "text": "e", "x": 87.15, "y": 127.5, "anchor": "start", "fill": "text"}
+          ]
+        }
+      ],
+      "data": [
+        {"name": "Origin: a, Landing page: b, Visits: 8", "x": 68.61, "y": 30.31, "rows": [0, 4]},
+        {"name": "Origin: b, Landing page: c, Visits: 1", "x": 91.68, "y": 45.19, "rows": [1]},
+        {"name": "Origin: c, Landing page: a, Visits: 1", "x": 102.55, "y": 30.88, "rows": [2]},
+        {"name": "Origin: d, Landing page: c, Visits: 2", "x": 153.94, "y": 55.51, "rows": [3]},
+        {"name": "Origin: a, Visits: 9", "x": 79.48, "y": 16, "rows": [0, 2, 4]},
+        {"name": "Landing page: b, Visits: 9", "x": 57.74, "y": 44.63, "rows": [0, 1, 4]},
+        {"name": "Landing page: c, Visits: 4", "x": 125.62, "y": 45.76, "rows": [1, 2, 3]},
+        {"name": "Origin: d, Visits: 2", "x": 182.26, "y": 65.26, "rows": [3]},
+        {"name": "Origin: e", "x": 80.15, "y": 124, "rows": [5]}
+      ],
+      "reading": [{"name": "", "data": [0, 1, 2, 3]}, {"name": "", "data": [4, 5, 6, 7, 8]}]
+    }
+  },
+  {
+    "id": "network-of-two-groups",
+    "about": "Without a value every link is as strong, and groups with no link between them stand apart.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "origin": {"type": "string", "title": "Origin"},
+          "landing": {"type": "string", "title": "Landing page"},
+          "visits": {"type": "integer", "title": "Visits"}
+        }
+      },
+      "rows": [
+        {"origin": "a", "landing": "b", "visits": 0},
+        {"origin": "b", "landing": "c", "visits": 0},
+        {"origin": "c", "landing": "d", "visits": 0},
+        {"origin": "x", "landing": "y", "visits": 0}
+      ],
+      "height": 200,
+      "chart": {
+        "kind": "Visualization.Network",
+        "source": {"expression": "row.origin", "chain": {"root": "row", "path": ["origin"]}},
+        "target": {"expression": "row.landing", "chain": {"root": "row", "path": ["landing"]}}
+      }
+    },
+    "texts": [["b", 400, 5], ["c", 400, 5], ["a", 400, 5], ["d", 400, 5], ["x", 400, 5], ["y", 400, 5]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M218.5,24.3L152.4,16", "stroke": "axis", "strokeWidth": 1.5, "opacity": 0.5, "datum": 0},
+            {"type": "path", "d": "M152.4,16L81.83,25.87", "stroke": "axis", "strokeWidth": 1.5, "opacity": 0.5, "datum": 1},
+            {"type": "path", "d": "M81.83,25.87L21.5,51.66", "stroke": "axis", "strokeWidth": 1.5, "opacity": 0.5, "datum": 2},
+            {"type": "path", "d": "M175.92,175.61L114.74,184", "stroke": "axis", "strokeWidth": 1.5, "opacity": 0.5, "datum": 3},
+            {"type": "path", "d": "M208.84,24.3a9.66,9.66 0 1 0 19.31,0a9.66,9.66 0 1 0 -19.31,0Z", "fill": "#111111", "datum": 4},
+            {"type": "path", "d": "M140.4,16a12,12 0 1 0 24,0a12,12 0 1 0 -24,0Z", "fill": "#111111", "datum": 5},
+            {"type": "path", "d": "M69.83,25.87a12,12 0 1 0 24,0a12,12 0 1 0 -24,0Z", "fill": "#111111", "datum": 6},
+            {"type": "path", "d": "M11.84,51.66a9.66,9.66 0 1 0 19.31,0a9.66,9.66 0 1 0 -19.31,0Z", "fill": "#111111", "datum": 7},
+            {"type": "path", "d": "M166.26,175.61a9.66,9.66 0 1 0 19.31,0a9.66,9.66 0 1 0 -19.31,0Z", "fill": "#111111", "datum": 8},
+            {"type": "path", "d": "M105.09,184a9.66,9.66 0 1 0 19.31,0a9.66,9.66 0 1 0 -19.31,0Z", "fill": "#111111", "datum": 9},
+            {"type": "text", "text": "b", "x": 167.4, "y": 19.5, "anchor": "start", "fill": "text"},
+            {"type": "text", "text": "c", "x": 96.83, "y": 29.37, "anchor": "start", "fill": "text"},
+            {"type": "text", "text": "a", "x": 205.84, "y": 27.8, "anchor": "end", "fill": "text"},
+            {"type": "text", "text": "d", "x": 34.16, "y": 55.16, "anchor": "start", "fill": "text"},
+            {"type": "text", "text": "x", "x": 188.57, "y": 179.11, "anchor": "start", "fill": "text"},
+            {"type": "text", "text": "y", "x": 127.4, "y": 187.5, "anchor": "start", "fill": "text"}
+          ]
+        }
+      ]
+    }
+  }
+]

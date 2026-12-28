@@ -1,0 +1,49 @@
+kind: Telo.Library
+metadata:
+  name: DrawingReader
+  version: 1.0.0
+  description: Test fixture drawing with a mark and reading the outlines another module publishes.
+imports: { Visualization: ../../../ }
+exports: { kinds: [Draw, ReadShapes] }
+---
+kind: Telo.Definition
+metadata: { name: Draw }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/drawing-reader.mjs#Draw]
+schema:
+  type: object
+  additionalProperties: false
+  required: [drawing]
+  properties: { drawing: { x-telo-ref: { kind: Visualization.MarkExport, use: dependency } } }
+inputType:
+  type: object
+  additionalProperties: false
+  required: [rows]
+  properties: { low: { type: number }, high: { type: number }, rows: { type: array, items: { type: object, additionalProperties: true } } }
+outputType:
+  type: object
+  required: [abi, export, settings, shapes]
+  properties:
+    abi: { type: string }
+    export: { type: string }
+    settings: { type: array, items: { type: string } }
+    shapes: { type: array, items: { type: object, additionalProperties: true } }
+---
+kind: Telo.Definition
+metadata: { name: ReadShapes }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/drawing-reader.mjs#ReadShapes]
+schema:
+  type: object
+  additionalProperties: false
+  required: [shapes]
+  properties: { shapes: { x-telo-ref: { kind: Visualization.GeographicShapes, use: dependency } } }
+inputType: { type: object, additionalProperties: false, properties: {} }
+outputType:
+  type: object
+  required: [digest, mediaType, key, features]
+  properties:
+    digest: { type: string }
+    mediaType: { type: string }
+    key: { type: string }
+    features: { type: integer }

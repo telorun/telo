@@ -81,6 +81,12 @@ fn resolve<'a, T>(table: &'a HashMap<String, T>, tag: &str, parent: fn(&str) -> 
     panic!("the CLDR data has no root locale")
 }
 
+/// The tags number data is looked up under for `tag`, in CLDR's inheritance order:
+/// lowercase, ending at `root`.
+pub fn number_locale_chain(tag: &str) -> Vec<String> {
+    std::iter::successors(Some(lookup_start(tag)), |at| main_parent(at)).collect()
+}
+
 pub(crate) fn number_entry_for(tag: &str) -> &'static CldrNumberEntry {
     resolve(&cldr().numbers, tag, main_parent)
 }

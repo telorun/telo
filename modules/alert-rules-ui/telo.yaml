@@ -942,7 +942,7 @@ resources:
               heading: Preview
               rows: !cel "data.alerts"
               columns:
-                - { header: Labels, content: { kind: Ui.Value, value: !cel "string(row.labels)" } }
+                - { header: Labels, content: { kind: Ui.Value, value: !cel "sort(row.labels.map(l, l)).map(l, l + '=' + row.labels[l]).join(', ')" } }
                 - { header: Value, content: { kind: Ui.Value, value: !cel "row.value" } }
                 - { header: Active, content: { kind: Ui.Time, value: !cel "row.activeAt" } }
                 - { header: Fired, content: { kind: Ui.Time, value: !cel "row.firedAt" } }

@@ -1,8 +1,24 @@
-import { integerInput, toPlainJson, type Clock, type Logger, type ResourceContext } from "@telorun/sdk";
-import { quoteAnsiIdentifier, SqlConnectionBase, type SqlDialect } from "@telorun/sql";
+import { integerInput, toPlainJson, type Clock, type InvokeContext, type Logger, type ResourceContext } from "@telorun/sdk";
+import {
+  BoundedReadLimit,
+  quoteAnsiIdentifier,
+  SqlConnectionBase,
+  SqlFragments,
+  type SqlBoundedReadConnection,
+  type SqlBoundedReadResult,
+  type SqlCodePointCollationDialect,
+  type SqlTimeBucketDialect,
+} from "@telorun/sql";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { CompiledQuery, Kysely, PostgresDialect } from "kysely";
-import { Pool, type ClientConfig } from "pg";
+import { Pool, type ClientConfig, type PoolClient } from "pg";
+import { BoundedReadSession, readWithinSession } from "./bounded-read-session.js";
 import { NotificationListener, type ListenOptions, type NotificationHandler } from "./notification-listener.js";
+import {
+  postgresInstantComparison,
+  postgresInstantMillis,
+  postgresTimeBucket,
+} from "./postgres-time-buckets.js";
 
 interface PoolConfig {
   min?: number;
@@ -100,7 +116,7 @@ function sslFromSslmode(mode: string | null): SslOption {
   }
 }
 
-export const postgresDialect: SqlDialect = {
+export const postgresDialect: SqlTimeBucketDialect & SqlCodePointCollationDialect = {
   placeholderStyle: "numbered",
   quoteIdentifier: quoteAnsiIdentifier,
   // PostgreSQL binds the whole set as one array parameter, which keeps the
@@ -120,6 +136,13 @@ export const postgresDialect: SqlDialect = {
   // SQLSTATE 42P01, undefined_table.
   isMissingTable(err) {
     return (err as { code?: unknown } | null | undefined)?.code === "42P01";
+  },
+  renderTimeBucket: postgresTimeBucket,
+  renderInstantComparison: postgresInstantComparison,
+  renderInstantMillis: postgresInstantMillis,
+  // An enum, a uuid and a `citext` take no such collation as they are.
+  renderCodePointCollation(expression) {
+    return new SqlFragments().text("(CAST(").append(expression).text(' AS text) COLLATE "C")');
   },
 };
 
@@ -226,16 +249,24 @@ function startHealthCheck(
   return () => disarm();
 }
 
-/** What `init()` opens from the need: the pool, and the configuration the
- *  notification listener opens its own client from. */
+/** What `init()` opens from the need: the pool, and the configuration a client
+ *  outside it — the notification listener, a cancellation — is opened from. */
 interface OpenedAccess {
   pool: Pool;
-  listenerConfig: ClientConfig;
+  clientConfig: ClientConfig;
 }
 
-class PostgresConnection extends SqlConnectionBase {
+/** Leaves the savepoint of a finished bounded read by rolling it back. */
+class BoundedReadEnd {
+  /** Set by the savepoint block when the rollback itself failed. */
+  rollbackError?: unknown;
+}
+
+class PostgresConnection extends SqlConnectionBase implements SqlBoundedReadConnection {
   #listener: NotificationListener | undefined;
   #opened: OpenedAccess | undefined;
+  /** Told of each pooled client a statement of the current call chain is sent on. */
+  readonly #sentOn = new AsyncLocalStorage<(client: PoolClient) => void>();
 
   constructor(
     private readonly poolConfig: PoolConfig | undefined,
@@ -244,10 +275,30 @@ class PostgresConnection extends SqlConnectionBase {
     // kysely asks for the pool on first use, which is `init()`'s first effect —
     // after `#open` has built it from the need.
     super(
-      new Kysely<any>({ dialect: new PostgresDialect({ pool: async () => this.#requireOpened().pool }) }),
+      new Kysely<any>({ dialect: new PostgresDialect({ pool: async () => this.#kyselyPool() }) }),
       postgresDialect,
       ctx,
     );
+  }
+
+  /** The pool as kysely drives it, reporting the client each statement is sent on:
+   *  kysely hides it, and a bounded read inside a transaction must be able to drop it. */
+  #kyselyPool() {
+    const { pool } = this.#requireOpened();
+    return {
+      options: pool.options,
+      connect: async () => {
+        const client = await pool.connect();
+        return {
+          query: ((sql: string, params: readonly unknown[]) => {
+            this.#sentOn.getStore()?.(client);
+            return client.query(sql, params as unknown[]);
+          }) as PoolClient["query"],
+          release: (discard?: boolean) => client.release(discard),
+        };
+      },
+      end: () => pool.end(),
+    };
   }
 
   #requireOpened(): OpenedAccess {
@@ -284,7 +335,7 @@ class PostgresConnection extends SqlConnectionBase {
 
     // The listener opens its own client from the same configuration — one
     // `access` on the manifest, both halves behind it.
-    this.#opened = { pool, listenerConfig: { connectionString: url.toString(), ssl } };
+    this.#opened = { pool, clientConfig: { connectionString: url.toString(), ssl } };
     return this.#opened;
   }
 
@@ -314,7 +365,7 @@ class PostgresConnection extends SqlConnectionBase {
       // pair. Performed rather than returned, because this is reached from
       // ordinary method calls — it lands on the connection's own frame and
       // closes when the connection unwinds.
-      const listener = new NotificationListener(this.#requireOpened().listenerConfig, this.ctx.log, this.ctx.clock);
+      const listener = new NotificationListener(this.#requireOpened().clientConfig, this.ctx.log, this.ctx.clock);
       await this.ctx
         .effect("notification listener", async () => {
           this.#listener = listener;
@@ -330,6 +381,100 @@ class PostgresConnection extends SqlConnectionBase {
    *  already subscribed to. */
   async notify(channel: string, payload?: string): Promise<void> {
     await this.execute("SELECT pg_notify($1, $2)", [channel, payload ?? ""]);
+  }
+
+  /**
+   * A read the server itself ends at the limit (`statement_timeout`), under
+   * settings that last only for it: in a read-only transaction of its own, or, inside the
+   * caller's, in a savepoint that is always rolled back, since releasing one keeps
+   * its settings.
+   */
+  async executeBoundedRead<T = Record<string, unknown>>(
+    statement: SqlFragments,
+    timeoutMs: number,
+    ctx?: InvokeContext,
+  ): Promise<SqlBoundedReadResult<T>> {
+    const limit = new BoundedReadLimit(this.ctx.clock, timeoutMs, ctx);
+    const sql = this.statementText(statement.fragments);
+    const params = statement.boundValues;
+    const joins = this.resolveExecutor(undefined, ctx) !== this.db;
+    return limit.run<BoundedReadSession, T>(
+      joins ? (use) => this.#inSavepoint(limit, use, ctx) : (use) => this.#inOwnTransaction(limit, use),
+      (session) =>
+        readWithinSession<T>(session, limit, sql, params, {
+          clock: this.ctx.clock,
+          log: this.ctx.log,
+          clientConfig: this.#requireOpened().clientConfig,
+        }),
+      (error) => this.ctx.log.debug("Bounded read gave up waiting; what it waited for failed later", undefined, { error }),
+    );
+  }
+
+  async #inOwnTransaction(
+    limit: BoundedReadLimit,
+    use: (session: BoundedReadSession) => Promise<void>,
+  ): Promise<void> {
+    const client = await this.#requireOpened().pool.connect();
+    const session = new BoundedReadSession(
+      "BEGIN READ ONLY; ",
+      (sql, params) =>
+        this.instrument(sql, async () => {
+          const answer: unknown = await client.query(sql, params);
+          // The driver answers several statements in one message with a list.
+          return (Array.isArray(answer) ? answer.at(-1) : answer) as { rows: unknown[] };
+        }),
+      this.ctx.log,
+    );
+    session.sentOn(client);
+    const disarm = session.discardWhenSilent(this.ctx.clock, limit);
+    try {
+      await use(session);
+    } finally {
+      const reusable = !session.began || (await this.#rolledBack(client, session));
+      disarm();
+      client.release(!reusable);
+    }
+  }
+
+  async #rolledBack(client: PoolClient, session: BoundedReadSession): Promise<boolean> {
+    if (session.discarded) return false;
+    try {
+      await client.query("ROLLBACK");
+      return true;
+    } catch (error) {
+      // How the read ended is already known, and the server rolls back what a closed connection left.
+      this.ctx.log.warn("postgres connection could not end a bounded read; discarded from pool", undefined, { error });
+      return false;
+    }
+  }
+
+  async #inSavepoint(
+    limit: BoundedReadLimit,
+    use: (session: BoundedReadSession) => Promise<void>,
+    ctx: InvokeContext | undefined,
+  ): Promise<void> {
+    const session = new BoundedReadSession(
+      "",
+      (sql, params) => this.execute(sql, params, undefined, ctx),
+      this.ctx.log,
+    );
+    const disarm = session.discardWhenSilent(this.ctx.clock, limit);
+    try {
+      await this.#sentOn.run(
+        (client) => session.sentOn(client),
+        () =>
+          this.runInNestedTransaction(async () => {
+            await use(session);
+            throw new BoundedReadEnd();
+          }, ctx),
+      );
+    } catch (error) {
+      if (!(error instanceof BoundedReadEnd)) throw error;
+      // A dropped connection has nothing left to roll back.
+      if (error.rollbackError !== undefined && !session.discarded) throw error.rollbackError;
+    } finally {
+      disarm();
+    }
   }
 
   /**

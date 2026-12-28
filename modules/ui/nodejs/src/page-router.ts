@@ -1,5 +1,6 @@
 import type { InvokeContext, ResourceContext, ResourceInstance, RuntimeResource } from "@telorun/sdk";
 import type { AssetFile } from "./composite.js";
+import { nameHeld } from "./declared-names.js";
 import type { ElementRequest } from "./element.js";
 import { isPage, type PageInstance } from "./page-controller.js";
 import { isPageLayout, type PageLayoutInstance } from "./page-layout.js";
@@ -53,10 +54,10 @@ class PageRouter implements ResourceInstance {
 
 export async function create(resource: PageRouterResource, ctx: ResourceContext): Promise<ResourceInstance> {
   const owner = `Ui.PageRouter '${resource.metadata.name}'`;
-  const pages = (resource.pages ?? []).map((entry, index) => ctx.resolveRef(entry, isPage, () => `'pages[${index}]' of ${owner}`, "Ui.Page"));
+  const pages = (resource.pages ?? []).map((entry, index) => nameHeld(ctx.resolveRef(entry, isPage, () => `'pages[${index}]' of ${owner}`, "Ui.Page"), entry, ctx));
   const mounts = (resource.mounts ?? []).map(({ path, router }, index) => ({
     path,
-    router: ctx.resolveRef(router, isRouter, () => `'mounts[${index}].router' of ${owner}`, "Ui.Router"),
+    router: nameHeld(ctx.resolveRef(router, isRouter, () => `'mounts[${index}].router' of ${owner}`, "Ui.Router"), router, ctx),
   }));
   const layout = resource.layout == null ? undefined : ctx.resolveRef(resource.layout, isPageLayout, () => `'layout' of ${owner}`, "Ui.PageLayout");
   return new PageRouter(resource, owner, pages, mounts, layout, ctx);

@@ -1,0 +1,113 @@
+kind: Telo.Application
+metadata:
+  name: UiFormParameterRefusalsTest
+  version: 1.0.0
+  description: |
+    What a form refuses of the query parameters it writes its values to — a property or member the
+    model lacks, one an address cannot hold, one parameter written twice, one no field enters, one end of
+    a period alone, a reserved name, a property `state` would keep a second time — and an option route sending `search`, `limit` or `cursor`
+    itself: by `telo check`, and again when first read.
+imports: { Assert: ../../assert }
+targets: [!ref written, !ref names, !ref unknownAtRuntime, !ref unsupportedAtRuntime, !ref nullableListAtRuntime, !ref duplicateAtRuntime, !ref fieldLeftOutAtRuntime, !ref memberLeftOutAtRuntime, !ref halfPeriodAtRuntime, !ref keptAtRuntime, !ref reservedAtRuntime]
+---
+kind: Assert.Manifest
+metadata: { name: written }
+source: ./__fixtures__/invalid/form-parameters/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/unknownProperty at 'parameters.regoin': writes a property the model does not declare" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/unknownMember at 'parameters.period': writes a property the model does not declare" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/wholeObject at 'parameters.period': writes a property an address cannot hold" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/membersOfText at 'parameters.region': writes a property an address cannot hold" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/listMember at 'parameters.nested': writes a property an address cannot hold" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/nullableListMember at 'parameters.nested': writes a property an address cannot hold" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/secretInAddress at 'parameters.secret': writes a property an address cannot hold" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/fieldLeftOut at 'parameters.region': writes a property, or a member of one, no field enters" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/objectWithNoField at 'parameters.size': writes a property, or a member of one, no field enters" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/memberLeftOut at 'parameters.size': writes a property, or a member of one, no field enters" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/halfPeriod at 'parameters.period': writes one end of a period and not the other" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/writtenTwice at 'parameters.period': writes a parameter another value is written to too" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/writtenTwice at 'parameters.region': writes a parameter another value is written to too" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/keptTwice: names a property under `state.fields` that is never kept there" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.EndpointOptions/cursorOfItsOwn at 'url.queryParams.cursor': sends a parameter the field sends itself" }
+---
+kind: Assert.Manifest
+metadata: { name: names }
+source: ./__fixtures__/invalid/form-parameter-names/telo.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "Ui.Form/reservedName: /parameters/region matches a shape that is not allowed here" }
+    - { code: CEL_UNKNOWN_FIELD, message: "Ui.EndpointOptions/undeclaredQuery: !cel: 'query.to' is not defined (available: from)" }
+---
+kind: Assert.Manifest
+metadata: { name: unknownAtRuntime }
+source: ./__fixtures__/invalid/form-parameter-unknown/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/unknownProperty at 'parameters.regoin': writes a property the model does not declare" }
+  runFails: "Ui.Form 'unknownProperty': 'parameters.regoin' writes a property the model does not declare"
+---
+kind: Assert.Manifest
+metadata: { name: unsupportedAtRuntime }
+source: ./__fixtures__/invalid/form-parameter-unsupported/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/wholeObject at 'parameters.period': writes a property an address cannot hold" }
+  runFails: "Ui.Form 'wholeObject': 'parameters.period' writes 'period', which an address cannot hold"
+---
+kind: Assert.Manifest
+metadata: { name: nullableListAtRuntime }
+source: ./__fixtures__/invalid/form-parameter-nullable-list/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/nullableListMember at 'parameters.nested': writes a property an address cannot hold" }
+  runFails: "Ui.Form 'nullableListMember': 'parameters.nested' writes the member 'aliases', which an address cannot hold"
+---
+kind: Assert.Manifest
+metadata: { name: duplicateAtRuntime }
+source: ./__fixtures__/invalid/form-parameter-duplicate/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/writtenTwice at 'parameters.period': writes a parameter another value is written to too" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/writtenTwice at 'parameters.region': writes a parameter another value is written to too" }
+  runFails: "Ui.Form 'writtenTwice': 'parameters.region' writes the parameter 'region', which 'period' is written to too"
+---
+kind: Assert.Manifest
+metadata: { name: fieldLeftOutAtRuntime }
+source: ./__fixtures__/invalid/form-parameter-field-left-out/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/fieldLeftOut at 'parameters.region': writes a property, or a member of one, no field enters" }
+  runFails: "Ui.Form 'fieldLeftOut': 'parameters.region' writes 'region', which no field enters"
+---
+kind: Assert.Manifest
+metadata: { name: memberLeftOutAtRuntime }
+source: ./__fixtures__/invalid/form-parameter-member-left-out/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/memberLeftOut at 'parameters.size': writes a property, or a member of one, no field enters" }
+  runFails: "Ui.Form 'memberLeftOut': 'parameters.size' writes the member 'width', which no field enters"
+---
+kind: Assert.Manifest
+metadata: { name: halfPeriodAtRuntime }
+source: ./__fixtures__/invalid/form-parameter-half-period/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/halfPeriod at 'parameters.period': writes one end of a period and not the other" }
+  runFails: "Ui.Form 'halfPeriod': 'parameters.period' writes one end of a period and not 'to'"
+---
+kind: Assert.Manifest
+metadata: { name: keptAtRuntime }
+source: ./__fixtures__/invalid/form-parameter-kept/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.Form/keptTwice: names a property under `state.fields` that is never kept there" }
+  runFails: "Ui.Form 'keptTwice': 'state.fields[0]' names 'region', which 'parameters' keeps in the page's address"
+---
+kind: Assert.Manifest
+metadata: { name: reservedAtRuntime }
+source: ./__fixtures__/invalid/option-parameter-reserved/telo.yaml
+expect:
+  errors:
+    - { code: RESOURCE_RULE_VIOLATED, message: "Ui.EndpointOptions/cursorOfItsOwn at 'url.queryParams.cursor': sends a parameter the field sends itself" }
+  runFails: "Ui.EndpointOptions 'cursorOfItsOwn': 'url.queryParams.cursor' is a parameter the field sends itself"

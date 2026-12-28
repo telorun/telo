@@ -36,7 +36,7 @@ async function storeOver(statements: unknown[]) {
       return { rows: [] };
     },
   };
-  const schema = { qualifiedTableName: (declared: DeclaredTable) => `"${declared.name}"` };
+  const schema = { connection, qualifiedTableName: (declared: DeclaredTable) => `"${declared.name}"` };
   const declarations: Record<string, unknown> = {
     kb: {
       connection: { name: "db" },

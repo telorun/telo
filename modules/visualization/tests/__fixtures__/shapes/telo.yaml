@@ -1,0 +1,9 @@
+# Outlines of which one lacks the property naming it.
+kind: Telo.Application
+metadata: { name: HalfNamedShapes, version: 1.0.0 }
+imports: { Visualization: ../../../, DrawingReader: ../drawing-reader }
+targets:
+  - name: read
+    invoke:
+      kind: DrawingReader.ReadShapes
+      shapes: { kind: Visualization.GeographicShapes, metadata: { name: halfNamed }, data: !include-text ./half-named.geojson, key: iso }

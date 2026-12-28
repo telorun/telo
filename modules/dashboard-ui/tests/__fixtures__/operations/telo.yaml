@@ -1,0 +1,217 @@
+# A smaller form of the operations application of docs: the queues are rows written here, and the
+# part of the interface it places is a text.
+kind: Telo.Application
+metadata: { name: Operations, version: 1.0.0 }
+lang: en
+imports:
+  SQLite: ../../../../sqlite
+  AuthBasic: ../../../../auth-basic
+  Identity: ../../../../identity
+  Crypto: ../../../../crypto
+  Authz: ../../../../authz
+  Http: ../../../../http-server
+  SemanticLayer: ../../../../semantic-layer
+  Visualization: ../../../../visualization
+  Dashboards: ../../../../dashboard
+  DashboardSqlite: ../../../../dashboard-sqlite
+  DashboardUi: ../../../
+  Ui: ../../../../ui
+  UiReact: ../../../../ui-react
+targets: [!ref migrate, !ref server]
+ports: { http: { env: PORT, protocol: http, default: 8080 } }
+secrets:
+  # s3cret, for both.
+  adaHash: { env: ADA_PASSWORD_HASH, type: string, default: "$2a$04$pFpMFKqCC0YJE9WR.bQMueer1kBsU/n2NWc/qJTlfgrEuWHTfdP5m" }
+  bobHash: { env: BOB_PASSWORD_HASH, type: string, default: "$2a$04$pFpMFKqCC0YJE9WR.bQMueer1kBsU/n2NWc/qJTlfgrEuWHTfdP5m" }
+translations:
+  catalogs: [!ref Ui.polishTranslations, !ref DashboardUi.polishTranslations]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: DashboardSqlite.DashboardTable
+metadata: { name: dashboardsTable }
+---
+kind: DashboardSqlite.VersionTable
+metadata: { name: versionsTable }
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref dashboardsTable, !ref versionsTable]
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: queues }
+source:
+  kind: Telo.Sequence
+  steps: []
+  outputs:
+    rows:
+      - { time: "2026-12-25T07:00:00Z", queue: orders, depth: 12 }
+      - { time: "2026-12-25T07:01:00Z", queue: orders, depth: 14 }
+      - { time: "2026-12-25T07:00:00Z", queue: refunds, depth: 3 }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [time, queue, depth]
+    additionalProperties: false
+    properties:
+      time: { type: string, title: Time, format: date-time }
+      queue: { type: string, title: Queue }
+      depth: { type: [number, "null"], title: Waiting }
+timeDimension: time
+dimensions: { time: {}, queue: {} }
+measures: { depth: { kind: SemanticLayer.AggregateMeasure, aggregate: sum } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: costs }
+source:
+  kind: Telo.Sequence
+  steps: []
+  outputs:
+    rows:
+      - { team: shared, monthly: 1200 }
+      - { team: payments, monthly: 5400 }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [team, cost]
+    additionalProperties: false
+    properties:
+      team: { type: string, title: Team }
+      cost: { type: [number, "null"], title: Monthly cost }
+dimensions: { team: {} }
+measures:
+  cost: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: monthly }
+restriction: !cel >-
+  principal != null && principal.subject == 'ada' ? [] : [{'dimension': 'team', 'operator': 'eq', 'value': 'shared'}]
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+datasets: { queues: !ref queues, costs: !ref costs }
+composites: { metricsExplorer: !ref explorer }
+store:
+  kind: DashboardSqlite.Store
+  connection: !ref db
+  schema: !ref migrate
+  dashboards: !ref dashboardsTable
+  versions: !ref versionsTable
+policy:
+  kind: Authz.CelPolicy
+  rules:
+    - { when: !cel "principal != null && principal.subject == 'ada'" }
+    # The mounts below admit nobody unsigned, so a null caller is the morning report.
+    - { when: !cel "action != 'dashboards.edit'" }
+dashboards:
+  - kind: Dashboards.Dashboard
+    name: operations
+    title: Operations
+    timeZone: Europe/Warsaw
+    weekStart: monday
+    reloadEvery: 30s
+    parameters:
+      queue: { type: string, title: Queue }
+      threshold: { type: integer, title: Threshold, default: 25 }
+      detailed: { type: boolean, title: Detailed, default: false }
+    controls:
+      - { kind: Dashboards.TextControl, parameter: queue }
+      - { kind: Dashboards.NumberControl, parameter: threshold }
+      - { kind: Dashboards.ToggleControl, parameter: detailed }
+    filters:
+      - { dataset: !ref queues, dimension: queue, operator: contains, parameter: queue }
+    cells:
+      - columns: 12
+        panel:
+          kind: Dashboards.SectionPanel
+          name: perQueue
+          title: { text: "Queues, {$queue}", values: { queue: !cel "parameters.queue != null ? parameters.queue : 'all queues'" } }
+          cells:
+            - panel:
+                kind: Dashboards.RepeatPanel
+                name: eachQueue
+                dataset: !ref queues
+                dimension: queue
+                limit: 6
+                columns: 6
+                panel:
+                  kind: Dashboards.ChartPanel
+                  name: depth
+                  title: { text: "{$queue}", values: { queue: !cel "repeat.queue" } }
+                  query:
+                    dataset: !ref queues
+                    dimensions: [time]
+                    grains: { time: auto }
+                    measures: [depth]
+                  chart:
+                    kind: Visualization.Plot
+                    marks:
+                      - { kind: Visualization.AreaMark, x: !cel "row.time", y: !cel "row.depth" }
+                      - { kind: Visualization.RuleMark, y: !cel "parameters.threshold", label: Alert }
+      - columns: 12
+        panel:
+          kind: Dashboards.TabsPanel
+          name: more
+          tabs:
+            - title: Costs
+              cells:
+                - columns: 8
+                  panel:
+                    kind: Dashboards.ChartPanel
+                    name: costs
+                    title: Monthly cost by team
+                    query: { dataset: !ref costs, dimensions: [team], measures: [cost] }
+                    chart:
+                      kind: Visualization.Plot
+                      coordinates: { kind: Visualization.PolarCoordinates, innerRadius: 0.6 }
+                      marks: [{ kind: Visualization.SectorMark, angle: !cel "row.cost", color: !cel "row.team" }]
+                - columns: 4
+                  panel: { kind: Dashboards.TextPanel, name: note, title: About, text: "Costs come from **last month's** invoice." }
+            - title: Metrics
+              cells:
+                - columns: 12
+                  panel: { kind: Dashboards.CompositePanel, name: explorer, title: Metrics, composite: !ref explorer }
+---
+kind: Ui.View
+metadata: { name: explorer }
+content: { kind: Ui.Text, text: Metrics are explored here. }
+---
+kind: AuthBasic.Verifier
+metadata: { name: staff }
+realm: Operations
+passwords:
+  kind: Identity.PasswordVerifier
+  hasher: { kind: Crypto.PasswordHash, algorithm: bcrypt }
+  lookups:
+    - kind: Identity.DeclaredUsers
+      users:
+        ada: { passwordHash: !cel "secrets.adaHash" }
+        bob: { passwordHash: !cel "secrets.bobHash" }
+---
+kind: UiReact.App
+metadata: { name: ui }
+title: Operations
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  pages:
+    - kind: Ui.Page
+      path: /
+      title: Operations
+      children: [{ kind: DashboardUi.View, catalog: !ref catalog, basePath: /api/analytics, dashboard: operations }]
+  mounts: [{ path: /dashboards, router: { kind: DashboardUi.DashboardPages, catalog: !ref catalog, basePath: /api/analytics } }]
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - path: /api/analytics
+    mount: { kind: DashboardUi.Api, catalog: !ref catalog }
+    authentication: { verifiers: [{ verifier: !ref staff, from: { kind: Http.FromBasic } }] }
+  - path: /
+    mount: !ref ui
+    authentication: { verifiers: [{ verifier: !ref staff, from: { kind: Http.FromBasic } }] }

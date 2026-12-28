@@ -1,0 +1,21 @@
+{
+  "name": "@telorun/semantic-layer-sql-build",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Telo semantic-layer-sql module — a dataset over a SQL table or SELECT, written against the Sql contracts and never an engine. Never published: it ships inside the module artifact as a pkg:telo/local/js bundle.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@telorun/sdk": "workspace:*",
+    "@telorun/semantic-layer": "workspace:*",
+    "@telorun/sql": "workspace:*",
+    "@types/node": "^20.0.0",
+    "esbuild": "catalog:",
+    "typescript": "^5.0.0",
+    "vitest": "^2.1.8"
+  }
+}

@@ -93,7 +93,10 @@ the entries that reference it, each read in its own kind's scope at that slot.
 The kind's own check judges the body this way, and a consumer judges what it
 forwards through its view of each entry, so a chart or a destination placed in a
 composite's body reads the `data`, `query` or `row` its holder binds, exactly as
-on a page. An entry nothing in the body references keeps the node's own reading; the
+on a page. What a `base:` mapping writes is read the same way, and a reference in a
+body or a mapping also places a resource of the module it names: a mark the
+library declares on its own reads the row of the chart its kind puts it in,
+whether or not anything uses the kind. An entry nothing in the body references keeps the node's own reading; the
 one the body's `invoke:` names is also refused what its kind withholds
 ([below](#x-telo-context-from-referrer-)).
 

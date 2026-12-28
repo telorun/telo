@@ -1,0 +1,31 @@
+units:
+  analyzer: Added
+body: >-
+  A rule of a kind can compare a list's elements by key, read a value's tag type, a tree
+  of any depth and what stands around an element, and a rule not checked to its end
+  refuses a stored document.
+
+
+  - With `in:`, `groupBy:` answers the keys an element is grouped by and binds `group`,
+  every element sharing one with `this`, so a rule about repeated names holds for a list
+  of thousands.
+
+  - With `in:`, a resource or referrer rule reads `ancestors`: every object around
+  `this`, the resource first and the nearest last, lists left out.
+
+  - `type(…)` in a rule answers for `!sql`, `!interpolate`, `!include-text` and
+  `!include-bytes`, where the rule used to be skipped (`RESOURCE_RULE_SKIPPED`).
+
+  - `AnalysisRegistry.preparedDocumentKinds(kind)` lists the kinds a stored document may
+  declare inline, each with what it extends and its self-contained schema.
+
+  - A referrer rule's `resolve:` and `resolveSelf:` take repeated groups such as
+  `/expr(/expr)*/metric`, as a resource rule's `resolve:` does.
+
+  - `StaticAnalyzer.judgeDeclaration` answers an error for a rule that threw or spent
+  its budget, and `judgeEvaluatedRules` judges the rules skipped over an expression once
+  it has a value.
+
+  - Breaking: a file with `%YAML 1.1` is read as YAML 1.2. Write `true` for `yes`,
+  `0o12` for `012`, and a merged map's keys in place of `<<`, which is an ordinary key,
+  as `!!merge <<` is.

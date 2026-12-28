@@ -11,7 +11,7 @@ metadata:
     protobuf and JSON, optionally gzipped, bounds the request body, reports data
     points a store refused, and asks senders to retry while the store is
     unavailable, so a retried export is stored once.
-requires: { telo: ">=0.148.0" }
+requires: { telo: ">=unreleased" }
 imports: { Metrics: ../metrics }
 exports: { kinds: [HttpEndpoint] }
 ---

@@ -1,0 +1,4 @@
+units:
+  modules/metrics-sql: Added
+body: A metrics store on a connection that can end a read answers `readPointsWithin` and
+  `listSeriesWithin`, so a reader of it can promise a time limit.

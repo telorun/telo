@@ -16,6 +16,14 @@
   --telo-color-warning: oklch(0.666 0.179 58.318);
   --telo-color-success: oklch(0.596 0.145 163.225);
   --telo-color-scrim: oklch(0 0 0 / 25%);
+  --telo-color-chart-1: #0d30bd;
+  --telo-color-chart-2: #9f4c01;
+  --telo-color-chart-3: #409d83;
+  --telo-color-chart-4: #643260;
+  --telo-color-chart-5: #0c7391;
+  --telo-color-chart-6: #831c09;
+  --telo-color-chart-7: #a78300;
+  --telo-color-chart-8: #8871d4;
   --telo-radius-xs: 0.125rem;
   --telo-radius-sm: 0.5rem;
   --telo-radius-md: 0.625rem;
@@ -94,6 +102,14 @@
     --telo-color-warning: oklch(0.828 0.189 84.429);
     --telo-color-success: oklch(0.765 0.177 163.223);
     --telo-color-scrim: oklch(0 0 0 / 50%);
+    --telo-color-chart-1: #3264f2;
+    --telo-color-chart-2: #e99432;
+    --telo-color-chart-3: #b5f8c3;
+    --telo-color-chart-4: #9f5c7d;
+    --telo-color-chart-5: #6bd0d9;
+    --telo-color-chart-6: #d6330f;
+    --telo-color-chart-7: #f6d91b;
+    --telo-color-chart-8: #9e88ce;
     --telo-shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 30%);
     --telo-shadow-md: 0 4px 6px -1px rgb(0 0 0 / 40%), 0 2px 4px -2px rgb(0 0 0 / 40%);
     --ui-react-derived-fill: color-mix(in oklab, var(--telo-color-text) 15%, var(--telo-color-surface));
@@ -162,6 +178,7 @@ h1[data-telo-part="text"] { font-family: var(--telo-font-heading); font-size: va
 /* Structure */
 [data-telo-part="stack"] { gap: var(--telo-space-md); }
 [data-telo-part="columns"] { gap: var(--telo-space-lg); }
+[data-telo-part="grid"] { row-gap: var(--telo-space-lg); }
 [data-telo-part="text"] { margin: 0; }
 h1[data-telo-part="text"], h2[data-telo-part="text"], h3[data-telo-part="text"] { font-family: var(--telo-font-heading); line-height: var(--telo-line-height-heading); }
 h2[data-telo-part="text"] { font-size: var(--telo-font-size-lg); font-weight: 600; letter-spacing: -0.01em; }
@@ -210,37 +227,37 @@ button[data-telo-part="button"][data-state="submitting"] { opacity: 0.7; }
 [data-telo-part="time"] { font-variant-numeric: tabular-nums; }
 [data-telo-part="time"][title] { text-decoration: underline dotted; text-decoration-color: color-mix(in oklab, currentColor 40%, transparent); text-underline-offset: 3px; cursor: help; }
 
-/* Time series chart: eight series colours from the design tokens, the same in the legend, the plot and the readout. */
-[data-series="0"] { --series-color: var(--telo-color-accent); }
-[data-series="1"] { --series-color: var(--telo-color-success); }
-[data-series="2"] { --series-color: var(--telo-color-warning); }
-[data-series="3"] { --series-color: var(--telo-color-danger); }
-[data-series="4"] { --series-color: color-mix(in oklab, var(--telo-color-accent) 55%, var(--telo-color-danger)); }
-[data-series="5"] { --series-color: color-mix(in oklab, var(--telo-color-success) 55%, var(--telo-color-accent)); }
-[data-series="6"] { --series-color: color-mix(in oklab, var(--telo-color-warning) 55%, var(--telo-color-danger)); }
-[data-series="7"] { --series-color: color-mix(in oklab, var(--telo-color-text) 60%, var(--telo-color-accent)); }
-[data-telo-part="time-series-chart"] { gap: var(--telo-space-sm); }
-[data-telo-part="time-series-legend"] { flex-wrap: wrap; gap: var(--telo-space-xs) var(--telo-space-md); align-items: center; }
-button[data-telo-part="time-series-legend-item"] { gap: var(--telo-space-xs); height: auto; padding: var(--telo-space-xs) var(--telo-space-sm); border-color: transparent; background: transparent; color: var(--telo-color-text); font-size: var(--telo-font-size-sm); }
-button[data-telo-part="time-series-legend-item"]::before { content: ""; width: calc(var(--ui-react-h) * 0.375); height: calc(var(--ui-react-h) * 0.375); border-radius: var(--telo-radius-xs); border: 2px solid var(--series-color); background: var(--series-color); }
-button[data-telo-part="time-series-legend-item"][aria-pressed="false"] { color: var(--telo-color-muted); text-decoration: line-through; }
-button[data-telo-part="time-series-legend-item"][aria-pressed="false"]::before { background: transparent; }
-button[data-telo-part="time-series-reset"] { height: auto; padding: var(--telo-space-xs) var(--telo-space-sm); font-size: var(--telo-font-size-sm); }
-[data-telo-part="time-series-plot"] { display: block; width: 100%; max-width: 100%; height: auto; touch-action: pan-y; user-select: none; cursor: crosshair; }
-[data-telo-part="time-series-plot"]:focus-visible { outline: 2px solid var(--ui-react-derived-ring); outline-offset: 2px; border-radius: var(--telo-radius-sm); }
-[data-telo-part="time-series-grid"] { stroke: var(--telo-color-border); stroke-width: 1; }
-[data-telo-part="time-series-axis"] { fill: var(--telo-color-muted); font-size: var(--telo-font-size-sm); font-variant-numeric: tabular-nums; }
-[data-telo-part="time-series-line"] { stroke: var(--series-color); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-circle[data-telo-part="time-series-line"] { fill: var(--series-color); stroke: none; }
-[data-telo-part="time-series-area"] { fill: color-mix(in oklab, var(--series-color) 25%, transparent); stroke: none; }
-[data-telo-part="time-series-cursor"] { stroke: var(--telo-color-muted); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
-[data-telo-part="time-series-selection"] { fill: color-mix(in oklab, var(--telo-color-accent) 20%, transparent); stroke: var(--telo-color-accent); stroke-width: 1; pointer-events: none; }
-[data-telo-part="time-series-readout"] { gap: var(--telo-space-xs); padding: var(--telo-space-sm); border: 1px solid var(--telo-color-border); border-radius: var(--telo-radius-md); background: var(--telo-color-surface); font-size: var(--telo-font-size-sm); font-variant-numeric: tabular-nums; }
-[data-telo-part="time-series-readout-time"] { color: var(--telo-color-muted); }
-[data-telo-part="time-series-readout-item"] { justify-content: space-between; gap: var(--telo-space-md); }
-[data-telo-part="time-series-readout-item"] > :first-child::before { content: ""; display: inline-block; width: calc(var(--ui-react-h) * 0.25); height: calc(var(--ui-react-h) * 0.25); margin-inline-end: var(--telo-space-xs); border-radius: 50%; background: var(--series-color); }
-[data-telo-part="time-series-empty"] { height: calc(var(--ui-react-h) * 3); padding: var(--telo-space-sm); color: var(--telo-color-muted); }
+/* Charts: the engine draws a chart in the `chart-1` to `chart-8` tokens and the text, muted and border ones; what stands around the picture is drawn here. */
+[data-telo-part="chart"] { gap: var(--telo-space-xs); }
+[data-telo-part="chart"]:fullscreen { box-sizing: border-box; padding: var(--telo-space-lg); background: var(--telo-color-surface); color: var(--telo-color-text); }
+/* The picture stands directly under the row, whose buttons have room of their own. */
+[data-telo-part="chart-toolbar"] { gap: var(--telo-space-xs); margin-block-end: calc(var(--telo-space-xs) * -1); }
+button[data-telo-part="chart-clear"] { height: var(--ui-react-h); padding: 0 var(--telo-space-sm); font-size: var(--telo-font-size-sm); }
+button[data-telo-part="chart-menu"] { width: var(--ui-react-h); height: var(--ui-react-h); padding: 0; color: var(--telo-color-muted); }
+button[data-telo-part="chart-menu"]:hover { background: var(--ui-react-derived-fill); color: var(--telo-color-text); }
+/* The type every word of a chart is measured and drawn in. */
+[data-telo-part="chart-frame"] { font-size: var(--telo-font-size-sm); }
+[data-telo-part="chart-picture"]:focus { outline: none; }
+[data-telo-part="chart-picture"]:focus-visible { outline: 2px solid var(--ui-react-derived-ring); outline-offset: -2px; border-radius: var(--telo-radius-sm); }
+[data-telo-part="chart-picture"][data-brushes] { cursor: crosshair; }
+[data-telo-part="chart-legend"] { gap: var(--telo-space-xs) var(--telo-space-md); }
+[data-telo-part="chart-legend-item"] { cursor: pointer; outline: none; }
+[data-telo-part="chart-legend-item"][aria-pressed="false"] { text-decoration: line-through; }
+g[data-telo-part="chart-legend-item"]:focus-visible { outline: 2px solid var(--ui-react-derived-ring); outline-offset: 1px; }
+button[data-telo-part="chart-legend-item"] { height: auto; padding: var(--telo-space-xs) var(--telo-space-sm); font-size: var(--telo-font-size-sm); }
+[data-telo-part="chart-cursor"] { stroke: var(--telo-color-muted); stroke-width: 1; stroke-dasharray: 3 3; }
+[data-telo-part="chart-brush"] { fill: color-mix(in oklab, var(--telo-color-accent) 14%, transparent); stroke: var(--telo-color-accent); stroke-width: 1; }
+[data-telo-part="chart-focus"] { fill: none; stroke: var(--telo-color-text); stroke-width: 2; }
+[data-telo-part="chart-tooltip"] { padding: var(--telo-space-xs) var(--telo-space-sm); border: 1px solid var(--telo-color-border); border-radius: var(--telo-radius-sm); background: var(--telo-color-surface); color: var(--telo-color-text); box-shadow: var(--telo-shadow-md); font-size: var(--telo-font-size-sm); font-variant-numeric: tabular-nums; }
+[data-telo-part="chart-tooltip-shared"], [data-telo-part="chart-tooltip-entry"] { gap: var(--telo-space-sm); }
+[data-telo-part="chart-tooltip-shared"] > span { color: var(--telo-color-muted); }
+[data-telo-part="chart-tooltip"] strong { font-weight: 600; }
+[data-telo-part="chart-tooltip-swatch"] { flex: none; }
+[data-telo-part="chart-empty"] { margin: 0; padding: var(--telo-space-xl) var(--telo-space-sm); color: var(--telo-color-muted); text-align: center; }
+[data-telo-part="chart-table"] { font-size: var(--telo-font-size-sm); font-variant-numeric: tabular-nums; }
+[data-telo-part="fragment"] { min-width: 0; }
 [data-telo-part="query"] { min-width: 0; }
+[data-telo-part="query-stale"] { margin: var(--telo-space-xs) 0 0; color: var(--telo-color-muted); font-size: var(--telo-font-size-sm); }
 
 /* Buttons */
 :where(button)[data-telo-part] { gap: calc(var(--ui-react-h) * 0.1875); box-sizing: border-box; padding: 0 calc(var(--ui-react-h) * 0.3125); margin: 0; border: 1px solid transparent; border-radius: var(--telo-radius-md); background: transparent; background-clip: padding-box; color: var(--telo-color-text); font: inherit; font-weight: 500; line-height: 1; outline: none; user-select: none; transition: background-color 150ms, border-color 150ms, color 150ms, box-shadow 150ms, opacity 150ms; }
@@ -277,7 +294,7 @@ circle[data-telo-part="time-series-line"] { fill: var(--series-color); stroke: n
 [data-telo-part="submit"][data-style~="danger"]:focus-visible { border-color: color-mix(in oklab, var(--telo-color-danger) 40%, transparent); box-shadow: 0 0 0 3px var(--ui-react-derived-danger-ring); }
 [data-telo-part="cancel"], [data-telo-part="pager-prev"], [data-telo-part="pager-next"], [data-telo-part="load-more"], [data-telo-part="retry"] { border-color: var(--telo-color-border); background: var(--ui-react-derived-control); }
 [data-telo-part="cancel"]:hover, [data-telo-part="pager-prev"]:hover, [data-telo-part="pager-next"]:hover, [data-telo-part="load-more"]:hover, [data-telo-part="retry"]:hover { background: var(--ui-react-derived-control-hover); }
-[data-telo-part="filters-reset"]:hover, [data-telo-part="row-action"]:hover, [data-telo-part="row-edit"]:hover, [data-telo-part="surface-close"]:hover, [data-telo-part="table-sort"]:hover { background: var(--ui-react-derived-fill); }
+[data-telo-part="filters-reset"]:hover, [data-telo-part="form-reset"]:hover, [data-telo-part="collapsible-toggle"]:hover, [data-telo-part="row-action"]:hover, [data-telo-part="row-edit"]:hover, [data-telo-part="surface-close"]:hover, [data-telo-part="table-sort"]:hover { background: var(--ui-react-derived-fill); }
 [data-telo-part="row-edit"], [data-telo-part="row-delete"], [data-telo-part="pager-prev"], [data-telo-part="pager-next"], [data-telo-part="surface-close"] { width: var(--ui-react-h); height: var(--ui-react-h); padding: 0; }
 button[data-telo-part="row-action"] { height: var(--ui-react-h); padding: 0 calc(var(--ui-react-h) * 0.25); }
 [data-telo-part="row-edit"], [data-telo-part="row-delete"] { color: var(--telo-color-muted); }
@@ -329,6 +346,10 @@ button[data-telo-part="entry-remove"], button[data-telo-part="entry-move-up"], b
 
 /* Picker */
 [data-telo-part="picker"] { gap: var(--telo-space-sm); }
+[data-telo-part="form"][data-parameters="true"] { gap: var(--telo-space-md) var(--telo-space-lg); }
+/* A switch and the reset button carry no label above them, so they stand level with the controls beside. */
+@media (width >= 36rem) { [data-telo-part="form"][data-parameters="true"] > :is([data-telo-part="form-reset"], [data-telo-part="field"]:has(> [data-telo-part="switch"])) { margin-block-start: calc(var(--ui-react-text) + var(--telo-space-sm)); } }
+[data-telo-part="form-reset"] { border-color: transparent; background: transparent; color: var(--telo-color-muted); }
 [data-telo-part="picker-value"] { gap: var(--telo-space-xs); }
 [data-telo-part="picker-chosen"] { height: calc(var(--ui-react-h) * 0.75); box-sizing: border-box; padding: 0 var(--telo-space-sm); border-radius: var(--telo-radius-full); background: var(--ui-react-derived-fill); color: var(--telo-color-text); font-size: var(--telo-font-size-sm); font-weight: 500; text-decoration: none; }
 a[data-telo-part="picker-chosen"] { color: var(--telo-color-accent); text-decoration: underline; text-decoration-color: color-mix(in oklab, var(--telo-color-accent) 35%, transparent); text-underline-offset: 2px; }
@@ -348,8 +369,8 @@ a[data-telo-part="picker-chosen"]:hover { text-decoration-color: currentColor; }
 [data-telo-part="range-control"] > [data-telo-part="range-trigger"]:hover { background: var(--ui-react-derived-fill); }
 [data-telo-part="range-control"][data-invalid="true"]:has(> [data-telo-part="range-trigger"]) { border-color: var(--telo-color-danger); box-shadow: 0 0 0 3px var(--ui-react-derived-danger-ring); }
 [data-telo-part="range-control"][data-invalid="true"] > [data-telo-part="range-trigger"] { border-color: transparent; box-shadow: none; }
-:is([data-telo-part="range-previous"], [data-telo-part="range-next"], [data-telo-part="range-pin"]) { width: var(--ui-react-h); height: var(--ui-react-h); padding: 0; border-color: transparent; background: transparent; color: var(--telo-color-muted); }
-:is([data-telo-part="range-previous"], [data-telo-part="range-next"], [data-telo-part="range-pin"]):hover { background: var(--ui-react-derived-fill); color: var(--telo-color-text); }
+:is([data-telo-part="range-previous"], [data-telo-part="range-next"], [data-telo-part="range-pin"], [data-telo-part="field-clear"]) { width: var(--ui-react-h); height: var(--ui-react-h); padding: 0; border-color: transparent; background: transparent; color: var(--telo-color-muted); }
+:is([data-telo-part="range-previous"], [data-telo-part="range-next"], [data-telo-part="range-pin"], [data-telo-part="field-clear"]):hover { background: var(--ui-react-derived-fill); color: var(--telo-color-text); }
 :is([data-telo-part="range-previous"], [data-telo-part="range-next"])[aria-disabled="true"] { opacity: 0.4; cursor: default; }
 [data-telo-part="range-pin"][aria-pressed="true"] { color: var(--telo-color-accent); }
 [data-telo-part="range-panel"] { gap: var(--telo-space-sm) var(--telo-space-lg); }
@@ -501,6 +522,9 @@ button:is([data-telo-part="switch"], [data-telo-part="filter-toggle"])[data-stat
 
 /* Tabs: a row of quiet tabs over a hairline, the chosen one underlined. */
 [data-telo-part="tabs"] { gap: var(--telo-space-md); }
+[data-telo-part="collapsible"], [data-telo-part="collapsible-content"] { gap: var(--telo-space-md); }
+[data-telo-part="collapsible-heading"] { font-size: var(--telo-font-size-lg); line-height: var(--telo-line-height-heading); }
+[data-telo-part="collapsible-toggle"] { padding: 0 var(--telo-space-sm); margin-inline-start: calc(-1 * var(--telo-space-sm)); border-color: transparent; background: transparent; color: var(--telo-color-text); font-family: var(--telo-font-heading); font-size: inherit; font-weight: 600; }
 [data-telo-part="tab-list"] { gap: var(--telo-space-xs); border-bottom: 1px solid var(--telo-color-border); }
 [data-telo-part="tab"] { height: calc(var(--ui-react-h) * 1.125); margin-bottom: calc(var(--ui-react-h) * -0.03125); border: none; border-bottom: 2px solid transparent; border-radius: 0; color: var(--telo-color-muted); }
 [data-telo-part="tab"]:hover { color: var(--telo-color-text); }
@@ -709,8 +733,8 @@ button[data-telo-part="retry"] { height: var(--ui-react-h); margin-top: var(--te
 [data-telo-part="markdown-table-head"] { background: color-mix(in oklab, var(--ui-react-derived-fill) 60%, transparent); }
 [data-telo-part="markdown-table-header-cell"], [data-telo-part="markdown-table-cell"] { padding: var(--telo-space-sm) var(--telo-space-md); text-align: left; vertical-align: top; }
 [data-telo-part="markdown-table-header-cell"] { border-bottom: 1px solid var(--telo-color-border); font-weight: 600; }
-:is([data-telo-part="markdown-table-header-cell"], [data-telo-part="markdown-table-cell"])[data-align="center"] { text-align: center; }
-:is([data-telo-part="markdown-table-header-cell"], [data-telo-part="markdown-table-cell"])[data-align="end"] { text-align: right; }
+:is([data-telo-part="markdown-table-header-cell"], [data-telo-part="markdown-table-cell"], [data-telo-part="table-header-cell"], [data-telo-part="table-cell"])[data-align="center"] { text-align: center; }
+:is([data-telo-part="markdown-table-header-cell"], [data-telo-part="markdown-table-cell"], [data-telo-part="table-header-cell"], [data-telo-part="table-cell"])[data-align="end"] { text-align: right; }
 [data-telo-part="markdown-table-body"] { background: var(--telo-color-surface); }
 [data-telo-part="markdown-table-row"] { border-bottom: 1px solid var(--telo-color-border); }
 [data-telo-part="markdown-table-body"] > [data-telo-part="markdown-table-row"]:last-child { border-bottom: 0; }

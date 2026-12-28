@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { ChatApi } from "../src/browser/chat/chat-protocol.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, type Rendered } from "./harness.js";
 import { address, buttonOf, call, literals, navigateTo, listingNode, promptOf, queryNode, reportForm, reportResult, reportSchema } from "./spec-nodes.js";
@@ -69,6 +70,22 @@ describe("addresses", () => {
     expect(rendered.parts("link")).toEqual([]);
     expect(rendered.part("text").textContent).toBe("Open");
     expect(report.mock.calls.filter(([line]) => String(line).startsWith("ERR_UI_ADDRESS_UNRESOLVED"))).toHaveLength(1);
+  });
+
+  it.each(["https://elsewhere.example/conversations", "//elsewhere.example/conversations", "/\\elsewhere.example"])("sends nothing for a collection at %s", async (basePath) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    rendered = await showConversations([listingNode({ schema: conversationSchema, basePath, columns: [], rowStyle: undefined, delete: false, create: undefined, edit: undefined, sort: { sortable: [], initial: null } })]);
+    expect(rendered.container.textContent).toContain("ERR_UI_ADDRESS_UNRESOLVED");
+    expect(rendered.requests.filter((request) => request.includes("elsewhere"))).toEqual([]);
+  });
+
+  it("sends nothing for a chat whose endpoint is another host", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const sent: unknown[] = [];
+    const host = { fetch: (input: unknown) => (sent.push(input), Promise.resolve(new Response("{}"))) };
+    const api = new ChatApi(() => host as never, "", "//elsewhere.example", (key) => key);
+    await expect(api.fetch("/conversations")).rejects.toMatchObject({ code: "ERR_UI_ADDRESS_UNRESOLVED" });
+    expect(sent).toEqual([]);
   });
 
   it("keeps a node's state across a move to the page already shown", async () => {

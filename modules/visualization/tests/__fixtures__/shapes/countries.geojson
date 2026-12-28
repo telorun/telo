@@ -1,0 +1,4 @@
+{ "type": "FeatureCollection", "features": [
+  { "type": "Feature", "properties": { "iso": "PL" }, "geometry": { "type": "Polygon", "coordinates": [[[14.1, 53.9], [15.0, 51.1], [22.6, 49.1], [24.1, 50.5], [23.5, 54.3], [14.1, 53.9]]] } },
+  { "type": "Feature", "properties": { "iso": "DE" }, "geometry": { "type": "Polygon", "coordinates": [[[6.0, 51.8], [7.6, 47.6], [13.0, 47.7], [15.0, 51.1], [14.1, 53.9], [6.0, 51.8]]] } }
+] }

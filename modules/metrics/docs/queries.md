@@ -52,6 +52,15 @@ same role.
   summary's classic series: `{ metric: !ref latency, component: bucket }` is
   `latency_bucket`. Only a histogram has them: on any other instrument the query is
   refused by `telo check` and when created (`ERR_METRICS_COMPONENT_INVALID`).
+- **A histogram read whole** (no `component`) answers histograms, not numbers, so
+  something above its selector must reduce it: `histogram_quantile`, `_fraction`,
+  `_count`, `_sum`, `_avg`, `_stddev`, `_stdvar`; `count_over_time`,
+  `present_over_time`, `changes`, `resets`, `absent`, `absent_over_time`,
+  `timestamp`, `ts_of_last_over_time`; the aggregations `count`, `group`,
+  `count_values`; or standing on the right of `and` / `unless`. Anything else is
+  refused by `telo check` (`METRICS_HISTOGRAM_NOT_REDUCED`) and when created
+  (`ERR_METRICS_HISTOGRAM_NOT_REDUCED`). Where `metric` is a name, the query fails
+  at evaluation instead (`ERR_METRICS_EXPRESSION_INVALID`).
 - Durations (`range`, `offset`, `step`) are `Telo.Duration` values: written in a
   manifest as a duration's text (`300s`) or integer milliseconds and decoded where
   written, on a wire as text, which the receiving route decodes by its declared
@@ -63,6 +72,43 @@ same role.
 - A label-name argument is `{ label }`, a destination label or any other text
   `{ string }`: `label_replace(v, "dst", "$1", "src", "(.*)")` is
   `{ call: label_replace, args: [v, { string: dst }, { string: $1 }, { label: src }, { string: "(.*)" }] }`.
+
+## Ranges written `window`
+
+A range may be written `window` instead of a duration: `{ range: window, selector }`.
+It stands for the span of whoever evaluates the query, such as a dataset's time
+bucket. A query evaluated at one instant has none: `Metrics.Query` refuses it
+(`METRICS_RANGE_INVALID`), and `Evaluate`, `EvaluateRange`, `Exemplars` and the
+text printer answer `ERR_METRICS_EXPRESSION_INVALID`.
+
+A front end that does have a window asks for it (`readExpression` with
+`{ window: true }`, `evaluateInstant` with `window: { from, until, period? }`,
+half-open, in milliseconds; `period` is the whole span the windows are part of,
+and the window itself when left out). There a sample is a record at its instant,
+and a counter's sample stands for the growth since the sample before it:
+
+- The previous sample is the last one before among those read, which reach 5
+  minutes before the period. Staleness markers are passed over. A sample the
+  caller leaves out is not counted and still stands before the next.
+- A cumulative series' first sample, with nothing before it in that reach,
+  counts in full if the series started no earlier than 5 minutes before the
+  period, and is otherwise only a baseline. Where the period has no start, each
+  series is judged by its own first sample: in full if it started within the 5
+  minutes before it.
+- A cumulative sample whose series started after the previous sample counts in
+  full, as after a reset, however high its value has climbed since.
+- Every point of a delta series counts in full at its own instant.
+- `increase` is the growth of the window's samples, with no extrapolation.
+  `rate` divides it by the window's width, or by the time the counted growth
+  covers where that is longer.
+- `delta`, `irate`, `idelta`, `changes` and `resets` read the same previous
+  sample. Every other function reads the window's samples alone.
+- A selector outside a range answers its level at the last sample in the window
+  of the selectors sharing its `offset` and `@`, looking back 5 minutes from it.
+- A subquery's own range may be `window`; its steps are evaluated as written, so
+  a range inside it is a duration.
+- `offset` moves the window and the period back. A numeric `@` reads a window of
+  the same width ending there, a period of its own.
 
 ## Labels
 

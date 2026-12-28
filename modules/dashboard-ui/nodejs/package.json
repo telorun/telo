@@ -1,0 +1,29 @@
+{
+  "name": "@telorun/dashboard-ui-build",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "description": "Build-only package for the dashboard-ui module's bundled controller. Never published — the controller ships inside the module artifact as a pkg:telo/local/js bundle. This package exists to declare the dependencies esbuild resolves and to TYPE-CHECK the source, which esbuild does not do.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json && tsc -p tsconfig.browser.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@telorun/analyzer": "workspace:*",
+    "@telorun/cel": "workspace:*",
+    "@telorun/dashboard": "workspace:*",
+    "@telorun/sdk": "workspace:*",
+    "@telorun/ui": "workspace:*",
+    "@types/node": "^20.0.0",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "esbuild": "catalog:",
+    "jsdom": "^25.0.1",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "typescript": "^5.0.0",
+    "vitest": "^2.1.8",
+    "yaml": "2.8.3"
+  }
+}

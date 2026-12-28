@@ -21,7 +21,7 @@ import { msOf } from "./manifest-durations.js";
 import { resultDigest } from "./result-digest.js";
 import { takesCredential } from "./client-origins.js";
 import { CATALOG_LEASE_MS, CATALOG_RENEW_BELOW_MS, catalogJson, crawlerCatalog, type Catalog } from "./site-catalog.js";
-import { SiteConfiguration, type SiteManifest } from "./site-configuration.js";
+import { SiteConfiguration, type Expand, type SiteManifest } from "./site-configuration.js";
 import type { SiteDefinition } from "./site-definition.js";
 import { SiteJudge } from "./site-judge.js";
 import { claimRegistryName, declaredDisplayMessage, SITE_REGISTRY, type SiteRegistry } from "./site-registry.js";
@@ -336,7 +336,7 @@ export class Crawler implements ResourceInstance, SiteRegistry {
   /** A prepared saved revision as a run works it: each page type's handler dispatched by its key through this crawler's own slot. */
   private savedConfiguration(definition: SiteDefinition, declaration: PreparedDeclaration): PreparedSite {
     const describe = `${this.describe}: saved site '${definition.name}'`;
-    const expand = (value: unknown, bindings: Record<string, unknown>) => declaration.expandValue(value, bindings);
+    const expand: Expand = (value, bindings, cost) => declaration.expandValue(value, bindings, cost.budget);
     const written = (definition.pageTypes ?? []) as Array<{ handler?: string }>;
     const links = (definition.links ?? {}) as { filter?: string };
     const clientKey = typeof definition.client === "string" ? definition.client : undefined;

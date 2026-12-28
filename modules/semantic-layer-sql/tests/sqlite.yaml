@@ -1,0 +1,256 @@
+# The dataset suites over SQLite, in memory. Its instants are text; one of the runs compares a
+# column in SQLite's case-insensitive collation, which decides no order here.
+kind: Telo.Application
+metadata: { name: SqliteDatasets, version: 1.0.0 }
+imports:
+  SQLite: ../../sqlite
+  SemanticLayer: ../../semantic-layer
+  SemanticLayerSql: ..
+  Records: ../../semantic-layer/tests/__fixtures__/dataset-records
+  Suite:
+    source: ../../semantic-layer/tests/__fixtures__/dataset-suite
+    resources: { daily: !ref daily, coarse: !ref coarse, bounded: !ref bounded, visits: !ref visits }
+  CaseInsensitive:
+    source: ../../semantic-layer/tests/__fixtures__/dataset-suite
+    resources: { daily: !ref daily, coarse: !ref coarse, bounded: !ref bounded, visits: !ref caseInsensitiveVisits }
+  Moments: { source: ../../semantic-layer/tests/__fixtures__/moment-suite, resources: { moments: !ref moments } }
+  SqlSuite:
+    source: ./__fixtures__/sql-dataset-suite
+    resources: { connection: !ref db, monthly: !ref monthly, monthlyAsText: !ref monthlyAsText, singles: !ref singles, prices: !ref prices, wholes: !ref wholes }
+targets:
+  - !ref tables
+  - !ref seed
+  - !ref Suite.comparisons
+  - !ref Suite.calendar
+  - !ref Suite.texts
+  - !ref Suite.values
+  - !ref Suite.limits
+  - !ref CaseInsensitive.texts
+  - !ref Moments.fine
+  - !ref Moments.edges
+  - !ref Moments.nulCharacters
+  - !ref SqlSuite.sources
+  - !ref SqlSuite.singlePrecision
+  - !ref SqlSuite.timeLimits
+  - !ref SqlSuite.transactions
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: SQLite.Table
+metadata: { name: dailyTable }
+table: daily
+columns: { ordered_at: { type: text, nullable: false }, kind: { type: text, nullable: false }, amount: { type: integer, nullable: false } }
+---
+kind: SQLite.Table
+metadata: { name: visitsTable }
+table: visits
+columns: { id: { type: integer, primaryKey: true }, seen_at: { type: text }, place: { type: text }, paid: { type: integer }, amount: { type: real }, day: { type: text } }
+---
+kind: SQLite.Table
+metadata: { name: singlesTable }
+table: singles
+columns: { value: { type: real, nullable: false } }
+---
+kind: SQLite.Table
+metadata: { name: pricesTable }
+table: prices
+columns: { id: { type: integer, primaryKey: true }, price: { type: real } }
+---
+kind: SQLite.Table
+metadata: { name: wholesTable }
+table: wholes
+columns: { value: { type: real, nullable: false } }
+---
+kind: SQLite.Table
+metadata: { name: momentsTable }
+table: moments
+columns: { id: { type: integer, primaryKey: true }, at: { type: text }, day: { type: text }, region: { type: text } }
+---
+kind: SQLite.Schema
+metadata: { name: tables }
+connection: !ref db
+tables: [!ref dailyTable, !ref visitsTable, !ref singlesTable, !ref pricesTable, !ref wholesTable, !ref momentsTable]
+---
+kind: Telo.Sequence
+metadata: { name: seed }
+steps:
+  - { name: daily, invoke: !ref Records.daily }
+  - { name: visits, invoke: !ref Records.visits }
+  - { name: moments, invoke: !ref Records.moments }
+  - name: storeDaily
+    invoke: { kind: SQLite.Command, connection: !ref db }
+    inputs:
+      sql: !sql >-
+        INSERT INTO daily (ordered_at, kind, amount)
+        SELECT value ->> 'ordered_at', value ->> 'kind', value ->> 'amount' FROM json_each(${{ json(steps.daily.result.rows) }})
+  - { name: storeSingles, invoke: { kind: SQLite.Command, connection: !ref db }, inputs: { sql: "INSERT INTO singles (value) VALUES (16777216), (1), (1)" } }
+  - { name: storeWholes, invoke: { kind: SQLite.Command, connection: !ref db }, inputs: { sql: "INSERT INTO wholes (value) VALUES (1000000), (123456792), (4611686018427387904)" } }
+  - name: storeMoments
+    invoke: { kind: SQLite.Command, connection: !ref db }
+    inputs:
+      sql: !sql >-
+        INSERT INTO moments (id, at, day, region)
+        SELECT value ->> 'id', value ->> 'at', value ->> 'day', value ->> 'region' FROM json_each(${{ json(steps.moments.result.rows) }})
+  - { name: storePrices, invoke: { kind: SQLite.Command, connection: !ref db }, inputs: { sql: "INSERT INTO prices (id, price) VALUES (1, 0.1), (2, 0.7), (3, 2.5), (4, 1.0 / 3)" } }
+  - name: storeVisits
+    invoke: { kind: SQLite.Command, connection: !ref db }
+    inputs:
+      sql: !sql >-
+        INSERT INTO visits (id, seen_at, place, paid, amount, day)
+        SELECT value ->> 'id', value ->> 'seen_at', value ->> 'place', value ->> 'paid', value ->> 'amount', value ->> 'day'
+        FROM json_each(${{ json(steps.visits.result.rows) }})
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: moments }
+connection: !ref db
+schema: !ref tables
+table: !ref momentsTable
+model: !ref Records.Moment
+dimensions: { id: {}, at: {}, day: {}, region: {} }
+measures: { held: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: wholes }
+connection: !ref db
+schema: !ref tables
+table: !ref wholesTable
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { value: { type: integer }, largest: { type: [integer, "null"] } } }
+dimensions: { value: {} }
+measures: { largest: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: value } }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: prices }
+connection: !ref db
+schema: !ref tables
+table: !ref pricesTable
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { id: { type: integer }, price: { type: [number, "null"] } } }
+dimensions: { id: {}, price: {} }
+measures: {}
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: singles }
+connection: !ref db
+schema: !ref tables
+table: !ref singlesTable
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { total: { type: [number, "null"] }, average: { type: [number, "null"] } } }
+dimensions: {}
+measures:
+  total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: value }
+  average: { kind: SemanticLayer.AggregateMeasure, aggregate: avg, field: value }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: daily }
+connection: !ref db
+schema: !ref tables
+table: !ref dailyTable
+model: !ref Records.Day
+timeDimension: at
+dimensions: { at: { field: ordered_at }, kind: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount }
+  totalToDate: { kind: SemanticLayer.CumulativeMeasure, measure: total, over: at }
+  average: { kind: SemanticLayer.RatioMeasure, numerator: total, denominator: orders }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: coarse }
+connection: !ref db
+schema: !ref tables
+table: !ref dailyTable
+model: !ref Records.Day
+timeDimension: at
+dimensions: { at: { field: ordered_at }, kind: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount }
+  totalToDate: { kind: SemanticLayer.CumulativeMeasure, measure: total, over: at }
+  average: { kind: SemanticLayer.RatioMeasure, numerator: total, denominator: orders }
+limits: { timeBuckets: 50 }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: bounded }
+connection: !ref db
+schema: !ref tables
+table: !ref dailyTable
+model: !ref Records.Day
+timeDimension: at
+dimensions: { at: { field: ordered_at }, kind: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount }
+  totalToDate: { kind: SemanticLayer.CumulativeMeasure, measure: total, over: at }
+  average: { kind: SemanticLayer.RatioMeasure, numerator: total, denominator: orders }
+limits: { rows: 100 }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: visits }
+connection: !ref db
+schema: !ref tables
+table: !ref visitsTable
+model: !ref Records.Visit
+dimensions: { id: {}, at: { field: seen_at }, place: {}, paid: {}, day: {} }
+measures:
+  visits: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  priced: { kind: SemanticLayer.AggregateMeasure, aggregate: count, field: amount }
+  total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount }
+  average: { kind: SemanticLayer.AggregateMeasure, aggregate: avg, field: amount }
+  cheapest: { kind: SemanticLayer.AggregateMeasure, aggregate: min, field: amount }
+  first: { kind: SemanticLayer.AggregateMeasure, aggregate: min, field: seen_at }
+  last: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: seen_at }
+  lastDay: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: day }
+  firstPlace: { kind: SemanticLayer.AggregateMeasure, aggregate: min, field: place }
+  lastPlace: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: place }
+  everPaid: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: paid }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: caseInsensitiveVisits }
+connection: !ref db
+schema: !ref tables
+table: !ref visitsTable
+model: !ref Records.Visit
+dimensions: { id: {}, at: { field: seen_at }, place: { field: !sql "place COLLATE NOCASE" }, paid: {}, day: {} }
+measures:
+  visits: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  priced: { kind: SemanticLayer.AggregateMeasure, aggregate: count, field: amount }
+  total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount }
+  average: { kind: SemanticLayer.AggregateMeasure, aggregate: avg, field: amount }
+  cheapest: { kind: SemanticLayer.AggregateMeasure, aggregate: min, field: amount }
+  first: { kind: SemanticLayer.AggregateMeasure, aggregate: min, field: seen_at }
+  last: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: seen_at }
+  lastDay: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: day }
+  firstPlace: { kind: SemanticLayer.AggregateMeasure, aggregate: min, field: !sql "place COLLATE NOCASE" }
+  lastPlace: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: !sql "place COLLATE NOCASE" }
+  everPaid: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: paid }
+---
+kind: SemanticLayerSql.SelectDataset
+metadata: { name: monthly }
+connection: !ref db
+select: !sql |-
+  SELECT substr(ordered_at, 1, 7) AS month, SUM(amount) AS total FROM daily
+  WHERE ordered_at >= ${{ '2026-01-01' }} AND kind <> ${{ 'rare' }}
+  GROUP BY substr(ordered_at, 1, 7) -- one row a month
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { month: { type: string }, total: { type: [integer, "null"] } } }
+dimensions: { month: {} }
+measures: { total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: !sql "total * ${{ 1 }}" } }
+---
+kind: SemanticLayerSql.SelectDataset
+metadata: { name: monthlyAsText }
+connection: !ref db
+select: |-
+  SELECT substr(ordered_at, 1, 7) AS month, SUM(amount) AS total FROM daily
+  WHERE ordered_at >= '2026-01-01' AND kind <> 'rare'
+  GROUP BY substr(ordered_at, 1, 7) -- one row a month
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { month: { type: string }, total: { type: [integer, "null"] } } }
+dimensions: { month: {} }
+measures: { total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: !sql "total * ${{ 1 }}" } }

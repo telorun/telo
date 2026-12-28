@@ -1,0 +1,17 @@
+kind: Telo.Application
+metadata:
+  name: I18nNumberFormatCheckTest
+  version: 1.0.0
+  description: |
+    A kind holding `I18n.NumberFormat`: a unit that is no measure and no currency
+    is refused by `telo check` where the format is written.
+imports: { Assert: ../../assert }
+targets:
+  - !ref unknownUnitRefused
+---
+kind: Assert.Manifest
+metadata: { name: unknownUnitRefused }
+source: ./__fixtures__/number-format-unit/telo.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "Figures.Figure/revenue: /format/unit must be one of 156 allowed values" }

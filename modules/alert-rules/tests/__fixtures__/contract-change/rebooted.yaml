@@ -62,5 +62,5 @@ steps:
           - name: ShardOne
             enabled: true
             health: error
-            lastError: "the saved group no longer validates: /group/rules/0/condition: [CEL_UNKNOWN_FIELD] AlertRules.RuleGroup: !cel: 'sample.labels.shard' is not defined (available: region)"
+            lastError: "the saved group no longer validates: /group/rules/0/condition: [CEL_UNKNOWN_FIELD] 'sample.labels.shard' is not defined (available: region)"
         series: [{ alertname: ShardOne, rule_state: noData }]

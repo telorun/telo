@@ -72,6 +72,11 @@
             "code": {
               "type": "string"
             },
+            "rule": {
+              "description": "The code of the rule of a kind the finding is about, a resource rule's or a referrer rule's; absent on any other finding.",
+              "type": "string",
+              "minLength": 1
+            },
             "message": {
               "type": "string"
             },
@@ -82,6 +87,37 @@
                 "information",
                 "hint"
               ]
+            },
+            "data": {
+              "description": "The limit passed, under `PREPARED_LIMIT_EXCEEDED` and `ERR_EVALUATION_LIMIT_EXCEEDED`; absent on any other finding.",
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "description": "What was counted: the document's `bytes` (UTF-8), `values`, `expressions` or `declarations`; the cost of judging its `rules`; or the cost of the `evaluation` of its creation-time expressions.",
+                  "enum": [
+                    "bytes",
+                    "values",
+                    "expressions",
+                    "declarations",
+                    "rules",
+                    "evaluation"
+                  ]
+                },
+                "maximum": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "actual": {
+                  "description": "How much there was, where all of it was counted: the bytes of a text too long to be read.",
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "limit",
+                "maximum"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [

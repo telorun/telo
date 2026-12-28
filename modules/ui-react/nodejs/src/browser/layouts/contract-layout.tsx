@@ -222,7 +222,7 @@ export function ContractLayout({ spec, node, drawing }: DrawnLayout): ReactNode 
       const own = withChildren(outermost(value.sent), value.sent);
       const written = labelFor(labels, value.value);
       const label = value.option?.label ?? (written !== undefined ? text(written) : value.value === null || value.value === undefined ? say("none") : String(value.value));
-      const count = own.total ?? value.count;
+      const count = outermost(value.sent)?.withdrawn ? undefined : own.total ?? value.count;
       return { ...own, value: value.value, label, heading: count === undefined || !(node.show as { count: boolean }).count ? label : say("valueCount", { label, count }) };
     });
     top = {

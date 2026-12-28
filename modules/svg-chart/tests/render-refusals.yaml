@@ -1,0 +1,38 @@
+# A misspelt column, rows that are none and an overlay that cannot be drawn are refused before anything runs.
+kind: Telo.Application
+metadata: { name: RenderRefusals, version: 1.0.0 }
+imports: { Assert: ../../assert }
+targets: [!ref mistaken, !ref accepted, !ref earlier, !ref missing]
+---
+kind: Assert.Manifest
+metadata: { name: mistaken }
+source: ./__fixtures__/refused/telo.yaml
+expect:
+  errors:
+    - { code: CEL_UNKNOWN_FIELD, message: "'row.salse' is not defined (available: region, sales)" }
+    - { code: CEL_UNKNOWN_FIELD, message: "'row.region' is not defined (available: released)" }
+    - { code: CEL_TYPE_ERROR, message: "CEL at 'rows' reads 'inputs.total', declared 'number', but the field expects 'array'" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "'row' is not available here: a scale covers the whole chart, so it reads no single row." }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "'previous' is not available here: a scale covers the whole chart, so it reads no single row." }
+    - { code: CEL_UNKNOWN_FIELD, message: "'data.totl' is not defined" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "'inputs' is not available here" }
+    - { code: CEL_UNKNOWN_IDENTIFIER, message: "unknown identifier 'data'" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "overTable at 'overlays[0]': is drawn over a chart that has no axes to share" }
+    - { code: RESOURCE_RULE_VIOLATED, message: "overPlot at 'overlays[0].marks[1]': draws the outlines of a map over a plot that is none" }
+---
+# Outlines over a map whose coordinates another library's kind holds out of sight.
+kind: Assert.Manifest
+metadata: { name: accepted }
+source: ./__fixtures__/accepted/telo.yaml
+expect: { errors: [], runs: true }
+---
+# Another module's mark built against an earlier scene, and one whose file lacks its function.
+kind: Assert.Manifest
+metadata: { name: earlier }
+source: ./__fixtures__/stale-marks/earlier.yaml
+expect: { errors: [], runFails: "SvgChart.Render 'drawn': the drawing function 'dots' is written against 'visualization_scene-0', and this one draws 'visualization_scene-1'." }
+---
+kind: Assert.Manifest
+metadata: { name: missing }
+source: ./__fixtures__/stale-marks/missing.yaml
+expect: { errors: [], runFails: "SvgChart.Render 'drawn': the built entry of the drawing function 'dashes' does not export it." }

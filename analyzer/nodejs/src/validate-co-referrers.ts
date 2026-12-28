@@ -1,6 +1,7 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import type { CallGraph, ResourceGraphNode } from "./call-graph.js";
-import { coReferrerScopedMessage, registeredCoReferrerCalls, scopedCoReferrerCalls } from "./co-referrers.js";
+import { registryCoReferrerCalls } from "./co-referrer-stand-ins.js";
+import { coReferrerScopedMessage, scopedCoReferrerCalls } from "./co-referrers.js";
 import type { DefinitionRegistry } from "./definition-registry.js";
 import type { AliasResolver } from "./alias-resolver.js";
 import { canonicalKindOf } from "./co-referrer-slot.js";
@@ -45,10 +46,7 @@ export function coReferrerScopedDiagnostics(
       node.type === "resource" && !node.scoped && graph.lifetimeDomainOf?.(node.id) !== undefined,
   );
   if (scoped.length === 0 && inScopedInstance.length === 0) return [];
-  const calls = registeredCoReferrerCalls(
-    defs.kinds().flatMap((kind) => defs.resolve(kind) ?? []),
-    resolve,
-  );
+  const calls = registryCoReferrerCalls(defs);
   if (calls.length === 0) return [];
 
   const out: AnalysisDiagnostic[] = [];

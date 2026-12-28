@@ -678,7 +678,7 @@ export class ModuleEmitter {
       [receiver],
       fn,
       ([held]) =>
-        `(${elements} = celIterable(${held}, ${at}), isCelError(${elements}) ? ${elements} : ${call})`,
+        `(${elements} = celIterable(${held}, ${at}, frame.costBudget), isCelError(${elements}) ? ${elements} : ${call})`,
     );
   }
 
@@ -720,7 +720,7 @@ export class ModuleEmitter {
     return this.carrying(
       [receiver],
       fn,
-      ([held]) => `(${pairs} = celIterablePairs(${held}, ${at}), isCelError(${pairs}) ? ${pairs} : ${call})`,
+      ([held]) => `(${pairs} = celIterablePairs(${held}, ${at}, frame.costBudget), isCelError(${pairs}) ? ${pairs} : ${call})`,
     );
   }
 

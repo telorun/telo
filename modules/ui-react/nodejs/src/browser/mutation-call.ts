@@ -1,3 +1,4 @@
+import { chartReads, type ChartNodeSpec } from "./chart/chart-spec.js";
 import { createContext } from "react";
 import type { Size } from "../contract/ui-react-controls.js";
 import { addressReads, resolveRefresh, resolveRequest, type AddressWire, type Refresh } from "./address-wire.js";
@@ -119,8 +120,9 @@ const readsAnswer = (binding: unknown): boolean => readsRoot((binding as Binding
 /**
  * Whether a tree drawn over an answer reads `result`. A node a composite
  * provided reads only its own roots, so only the tree's own nodes are read:
- * containers and their presses, links, menus, values, lists and the
- * conditions on them.
+ * containers, folded ones included, and their presses, grids, links, menus, values, lists, charts and
+ * the conditions on them. The nodes a fragment is answered are not here yet and
+ * may read it.
  */
 export function readsResult(node: Node | undefined): boolean {
   if (!node) return false;
@@ -131,11 +133,18 @@ export function readsResult(node: Node | undefined): boolean {
     case "box":
     case "stack":
     case "columns":
+    case "collapsible":
       return (
         (node.press != null && (destinationReads(node.press.to, "result") || textReads(node.press.label))) || (node.children as Node[]).some(readsResult)
       );
+    case "grid":
+      return (node.cells as { content: Node }[]).some((cell) => readsResult(cell.content));
     case "link":
       return destinationReads(node.to, "result");
+    case "fragment":
+      return true;
+    case "chart":
+      return textReads(node.title) || textReads(node.description) || chartReads(node as unknown as ChartNodeSpec, "result") || (node.to !== undefined && destinationReads(node.to as DestinationWire, "result"));
     case "menu":
       return (node.items as { to: DestinationWire; text: unknown; visible?: unknown }[]).some(
         (item) => destinationReads(item.to, "result") || textReads(item.text) || readsAnswer(item.visible),

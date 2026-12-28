@@ -1,0 +1,58 @@
+kind: Telo.Application
+metadata: { name: DepthAddedUp, version: 1.0.0 }
+imports:
+  Metrics: ../../../../metrics-sqlite
+  SQLite: ../../../../sqlite
+  SemanticLayer: ../../../../semantic-layer
+  SemanticLayerMetrics: ../../..
+targets: []
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: Metrics.SeriesTable
+metadata: { name: seriesTable }
+table: s
+---
+kind: Metrics.PointTable
+metadata: { name: pointTable }
+table: p
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref seriesTable, !ref pointTable]
+---
+kind: Metrics.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref migrate
+series: !ref seriesTable
+points: !ref pointTable
+retention: 30d
+---
+kind: Metrics.Gauge
+metadata: { name: depth }
+name: app.queue.depth
+---
+# A measure handed on through `base:`, which no rule over the dataset reads.
+kind: Telo.Definition
+metadata: { name: Waiting }
+extends: SemanticLayerMetrics.ExpressionMeasure
+schema: { type: object, additionalProperties: false, properties: {} }
+base: { expr: { aggregate: sum, expr: { metric: app.queue.depth } } }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: queues }
+source: !ref store
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { time: { type: string, format: date-time }, waiting: { type: [number, "null"] }, total: { type: [number, "null"] } }
+timeDimension: time
+dimensions: { time: {} }
+measures:
+  waiting: { kind: Self.Waiting }
+  total: { kind: SemanticLayer.CumulativeMeasure, measure: waiting, over: time }

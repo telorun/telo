@@ -1,0 +1,67 @@
+# Kinds whose `base:` mapping hands a dataset or a sample reading what it refuses, where no rule sees it.
+kind: Telo.Library
+metadata:
+  name: HiddenMistakes
+  version: 1.0.0
+  description: >-
+    Test fixture: datasets and a sample reading refused only when the application starts.
+imports: { SemanticLayer: ../../../ }
+exports: { kinds: [Timed, Added, Watched], resources: [untimed] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Figures }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    region: { type: string }
+    at: { type: string, format: date-time }
+    figure: { type: [number, "null"] }
+    toDate: { type: [number, "null"] }
+---
+kind: Telo.Value
+metadata: { name: nothing }
+value: { rows: [] }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: untimed }
+source: !ref nothing
+rows: !cel "result.rows"
+model: !ref Figures
+dimensions: { region: {}, at: {} }
+measures: { figure: { kind: SemanticLayer.AggregateMeasure, aggregate: sum } }
+---
+kind: Telo.Definition
+metadata: { name: Timed }
+extends: SemanticLayer.RowsDataset
+schema: { type: object, additionalProperties: false, required: [time], properties: { time: { type: string } } }
+base:
+  source: !ref nothing
+  rows: []
+  model: !ref Figures
+  timeDimension: !cel "self.time"
+  dimensions: { region: {}, at: {} }
+  measures: { figure: { kind: SemanticLayer.AggregateMeasure, aggregate: sum } }
+---
+kind: Telo.Definition
+metadata: { name: Added }
+extends: SemanticLayer.RowsDataset
+schema: { type: object, additionalProperties: false, required: [aggregate], properties: { aggregate: { type: string, enum: [sum, avg] } } }
+base:
+  source: !ref nothing
+  rows: []
+  model: !ref Figures
+  dimensions: { at: {} }
+  measures:
+    figure: { kind: SemanticLayer.AggregateMeasure, aggregate: !cel "self.aggregate" }
+    toDate: { kind: SemanticLayer.CumulativeMeasure, measure: figure, over: at }
+---
+kind: Telo.Definition
+metadata: { name: Watched }
+extends: SemanticLayer.Evaluate
+schema:
+  type: object
+  additionalProperties: false
+  required: [dataset]
+  properties: { dataset: { x-telo-ref: { kind: SemanticLayer.Dataset, use: dependency } } }
+base: { dataset: !cel "self.dataset", measure: figure, window: !cel "duration('1h')" }

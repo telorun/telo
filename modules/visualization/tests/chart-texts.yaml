@@ -1,0 +1,13 @@
+# The words of a chart are translatable: a target line's label, a column's heading and a number's
+# suffix are each reported where a served language lacks them, and only those it lacks.
+kind: Telo.Application
+metadata: { name: ChartTextsTest, version: 1.0.0 }
+imports: { Assert: ../../assert }
+targets: [!ref texts]
+---
+kind: Assert.Manifest
+metadata: { name: texts }
+source: ./__fixtures__/chart-texts/telo.yaml
+expect:
+  warnings:
+    - { code: MESSAGE_TRANSLATION_MISSING, message: "nothing translates these 3 texts into it, so each shows in the language it is written in: \"Open\", \" baskets\", \"Alert\"." }

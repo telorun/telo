@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useContext, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { Component, lazy, Suspense, useContext, useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { styleAttribute } from "./bindings.js";
 import { clockBindings, useClockOutcomes } from "./clock-site.js";
 import { evaluate, type Binding } from "./delegated.js";
@@ -10,7 +10,8 @@ import { errorSpec, UiError, type ErrorSpec } from "./ui-error.js";
 type Loader = RendererEnvironment["loadModule"];
 
 /** One lazy component per module and export, so the same node keeps the same
- *  component — and what it holds — across renders. */
+ *  component — and what it holds — across renders. One that could not be loaded
+ *  is not kept, so the next node naming it asks for it again. */
 const loaded = new WeakMap<Loader, Map<string, ComponentType<any>>>();
 
 function componentFor(load: Loader, url: string, name: string): ComponentType<any> {
@@ -24,6 +25,7 @@ function componentFor(load: Loader, url: string, name: string): ComponentType<an
       try {
         module = await load(url);
       } catch (error) {
+        known.delete(key);
         throw new UiError(
           "ERR_UI_COMPONENT_LOAD_FAILED",
           `The component '${name}' could not be loaded: ${error instanceof Error ? error.message : String(error)}`,
@@ -91,7 +93,7 @@ export function LoadedComponent({
   const environment = useContext(RendererContext);
   const [state, setState] = useState<"loading" | "idle" | "error">("loading");
   const url = assetUrl(environment, module);
-  const Loaded = componentFor(environment.loadModule, url, name);
+  const Loaded = useMemo(() => componentFor(environment.loadModule, url, name), [environment.loadModule, url, name]);
   const sheets = stylesheets.map((sheet) => assetUrl(environment, sheet));
   useEffect(() => sheets.forEach(attachStylesheet), [sheets.join("\n")]);
   return (

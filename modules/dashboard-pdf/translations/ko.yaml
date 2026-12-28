@@ -1,0 +1,5 @@
+# The report's own words in Korean.
+kind: Self.Translations
+metadata: { name: koreanTranslations }
+lang: ko
+messages: { notDrawn: "이 부분은 페이지에서만 표시됩니다.", leftOut: "처음 {$count}개만 표시됩니다.", rowsLeftOut: "전체 {$total}행 중 처음 {$count}행만 표시됩니다." }

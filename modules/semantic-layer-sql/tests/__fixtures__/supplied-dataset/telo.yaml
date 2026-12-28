@@ -1,0 +1,23 @@
+kind: Telo.Library
+metadata:
+  name: SuppliedDataset
+  version: 1.0.0
+  description: >-
+    Test fixture: a dataset over a connection, a schema and a table the importer supplies.
+imports: { SQLite: ../../../../sqlite, SemanticLayerSql: ../../.. }
+resources:
+  connection: { kind: SQLite.Connection, description: The connection asked. }
+  tables: { kind: SQLite.Schema, description: The schema listing the table. }
+  orders: { kind: SQLite.Table, description: The table read. }
+exports: { resources: [dataset] }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: dataset }
+connection: !ref connection
+schema: !ref tables
+table: !ref orders
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { region: { type: string } } }
+dimensions: { region: {} }
+measures: {}

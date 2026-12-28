@@ -513,6 +513,13 @@ texts:
   - { text: "Layouts", translation: "Układy" }
   - { text: "As cards, or a list on a narrow screen", translation: "Jako karty albo lista na wąskim ekranie" }
   - { text: "The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a list: a layout says how records are drawn, and everything else is the listing's own.", translation: "Wpisy jako karty, które doczytują kolejne, gdy dojdziesz do końca. Poniżej punktu przełamania to samo zestawienie jest listą: układ mówi, jak rysowane są rekordy, a cała reszta należy do samego zestawienia." }
+  - { text: "On a grid of twelve columns", translation: "Na siatce dwunastu kolumn" }
+  - { text: "Each cell says how many of the twelve columns it takes. Below the breakpoint a cell takes the whole row, unless it says how many columns it keeps there.", translation: "Każda komórka mówi, ile z dwunastu kolumn zajmuje. Poniżej progu szerokości komórka zajmuje cały wiersz, chyba że podaje, ile kolumn tam zachowuje." }
+  - { text: "Two thirds of a row", translation: "Dwie trzecie wiersza" }
+  - { text: "One third of a row", translation: "Jedna trzecia wiersza" }
+  - { text: "One half", translation: "Jedna połowa" }
+  - { text: "The other half", translation: "Druga połowa" }
+  - { text: "A whole row", translation: "Cały wiersz" }
   - { text: "On a board by status", translation: "Na tablicy według statusu" }
   - { text: "One column per status, each read and counted on its own. Drag a card to another column, or move it from its menu, to change its status; every list of posts on the page reads again.", translation: "Jedna kolumna na status, każda czytana i liczona osobno. Przeciągnij kartę do innej kolumny albo przenieś ją z jej menu, aby zmienić jej status; każda lista wpisów na stronie czyta się ponownie." }
   - { text: "A column's create button opens the new-post page with that column's status filled in, and the board's own button starts an empty form.", translation: "Przycisk tworzenia w kolumnie otwiera stronę nowego wpisu z uzupełnionym statusem kolumny, a własny przycisk tablicy rozpoczyna pusty formularz." }

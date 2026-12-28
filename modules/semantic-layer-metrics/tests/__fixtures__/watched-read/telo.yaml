@@ -1,0 +1,26 @@
+# Asks a question and watches the PostgreSQL server while it runs.
+kind: Telo.Library
+metadata:
+  name: WatchedRead
+  version: 1.0.0
+  description: >-
+    Test fixture: invokes a question and reports how many statements naming a text the server
+    ran while it was asked, how it ended, and how many the server still ran afterwards.
+imports: { Sql: ../../../../sql }
+exports: { kinds: [Watch] }
+---
+kind: Telo.Definition
+metadata:
+  name: Watch
+  description: Invokes a question, watching the server's activity for the statements it runs.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/watched-read.mjs&local_path=./nodejs/watched-read.ts#Watch]
+outputType: { kind: Telo.JsonSchema, schema: { type: object } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [ask, observer, naming]
+  properties:
+    ask: { x-telo-ref: { kind: Telo.Operation, use: call } }
+    observer: { x-telo-ref: { kind: Sql.Connection, use: dependency } }
+    naming: { type: string }

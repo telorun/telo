@@ -73,9 +73,10 @@ import {
   type RawTemplateBody,
   type TemplateBodyExpansion,
 } from "./template-expansion.js";
+import { messageLead } from "./declaration-label.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import type { BindingOutcome, ViewBinding } from "./view-binding.js";
-import { printedKindOf, printedModuleName } from "./kind-spelling.js";
+import { printedModuleName } from "./kind-spelling.js";
 import type { ConsumerBody } from "./template-forward.js";
 
 const SOURCE = "telo-analyzer";
@@ -320,7 +321,7 @@ export function createConsumerExpander(env: ConsumerExpansionEnvironment): {
       severity: DiagnosticSeverity.Error,
       code,
       source: SOURCE,
-      message: `${printedKindOf(at.holder)}/${String(meta?.name)}: ${message}`,
+      message: `${reportLead(at.holder)}${message}`,
       data: {
         resource: { kind: at.holder.kind, name: meta?.name },
         ...(typeof meta?.source === "string" ? { filePath: meta.source } : {}),
@@ -966,7 +967,7 @@ function duplicateSplicedKeys(
       severity: DiagnosticSeverity.Error,
       code: "REPEAT_KEY_DUPLICATE",
       source: SOURCE,
-      message: `${printedKindOf(at.holder)}/${String(meta?.name)}: ${duplicateKeyText(spliced.key)}`,
+      message: `${reportLead(at.holder)}${duplicateKeyText(spliced.key)}`,
       data: {
         resource: { kind: at.holder.kind, name: meta?.name },
         ...(typeof meta?.source === "string" ? { filePath: meta.source } : {}),
@@ -1044,9 +1045,9 @@ export function consumerTargetProblems(
     .map((problem) => ({ code: problem.code, text: `${runnerLabel(runner)}, expanded for this instance: ${problem.message}` }));
 }
 
-/** The label a report about `holder` opens with. */
-export function reportLabel(holder: ResourceManifest): string {
-  return `${printedKindOf(holder)}/${String((holder.metadata as { name?: unknown } | undefined)?.name)}`;
+/** What a report about `holder` opens with. */
+export function reportLead(holder: ResourceManifest): string {
+  return messageLead(holder, (holder.metadata as { name?: unknown } | undefined)?.name);
 }
 
 /** The marker the analyzer's consumer check hands an emitted item for a value it

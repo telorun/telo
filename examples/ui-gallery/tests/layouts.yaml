@@ -5,8 +5,9 @@ metadata:
   description: >-
     Runs `examples/ui-gallery` on a database of its own and reads its layouts
     page: posts as cards with a compact list, on a board by status and on a
-    calendar, milestones on a timeline in a lane per status, and the reporting
-    lines as a tree. It then calls what those layouts call: a board move, a
+    calendar, milestones on a timeline in a lane per status, the reporting
+    lines as a tree, and a grid whose cells each say how many of twelve columns
+    they take. It then calls what those layouts call: a board move, a
     timeline's read of one lane's period and its move, and the tree's roots
     and children.
 imports:
@@ -95,6 +96,19 @@ steps:
             startsOn: { expression: to.startsOn, chain: { root: to, path: [startsOn] } }
             endsOn: { expression: to.endsOn, chain: { root: to, path: [endsOn] } }
         tree: [managerId, /api/employees, [picker]]
+
+  - name: verifyGrid
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel >-
+        steps.page.result.body.children[0].children.filter(n, n.type == 'grid').map(g,
+        g.cells.map(c, [c.columns, c.compactColumns, c.content.type, c.content.text.message[0]]))
+      expected:
+        - - [8, 12, text, Two thirds of a row]
+          - [4, 12, text, One third of a row]
+          - [6, 6, badge, One half]
+          - [6, 6, badge, The other half]
+          - [12, 12, text, A whole row]
 
   # One lane's milestones overlapping a period, and the tree's two reads.
   - name: lane

@@ -1,5 +1,5 @@
 {
-  "description": "What a content tree under a query node that follows a form reads as `form`: the record its drawn `data` was read for, one snapshot per answer, never a newer settled record. Each row is a sequence of steps over a followed form with a `group` choice (the request is `/groups/{group}`) and a typed `note` (the request does not read it); a step names what happened and, in `shows`, the texts the tree draws right after it, in the order `form.group`, `form.note`, `data.name`.",
+  "description": "What a content tree under a query node that follows a form reads as `form`: the record its drawn `data` was read for, one snapshot per answer, never a newer settled record. Each row is a sequence of steps over a followed form with a `group` choice (the request is `/groups/{group}`) and a typed `note` (the request does not read it); a step names what happened and, in `shows`, the texts the tree draws right after it, in the order `form.group`, `form.note`, `data.name`. `fails` is a read answered with that status, `reload` the same request made again; `failure` is then what `data.name` is in the `failure` tree, \"none\" where `data` is null.",
   "rows": [
     {
       "name": "the tree reads the form and the answer of the same read",
@@ -22,6 +22,34 @@
         { "type": "kept", "shows": ["north", "", "Ada"] },
         { "pick": "south", "shows": ["north", "", "Ada"] },
         { "answer": "Grace", "shows": ["south", "kept", "Grace"] }
+      ]
+    },
+    {
+      "name": "a first read that fails has no data",
+      "steps": [
+        { "pick": "north", "fails": 503, "shows": [], "failure": "none" }
+      ]
+    },
+    {
+      "name": "a failure under an answer that stays drawn reads that answer",
+      "steps": [
+        { "pick": "north", "answer": "Ada", "shows": ["north", "", "Ada"] },
+        { "reload": true, "fails": 503, "shows": ["north", "", "Ada"], "failure": "Ada" },
+        { "reload": true, "answer": "Grace", "shows": ["north", "", "Grace"] }
+      ]
+    },
+    {
+      "name": "a changed request that fails has no data",
+      "steps": [
+        { "pick": "north", "answer": "Ada", "shows": ["north", "", "Ada"] },
+        { "pick": "south", "fails": 503, "shows": [], "failure": "none" }
+      ]
+    },
+    {
+      "name": "a refusal that hides the answer hides it from its failure too",
+      "steps": [
+        { "pick": "north", "answer": "Ada", "shows": ["north", "", "Ada"] },
+        { "reload": true, "fails": 403, "shows": [], "failure": "none" }
       ]
     }
   ]

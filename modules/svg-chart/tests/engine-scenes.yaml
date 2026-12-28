@@ -1,0 +1,89 @@
+# A chart written in a manifest is the scene the engine's own vectors pin: small multiples with other
+# rows over them, days cut in a zone, and weeks from Sunday.
+kind: Telo.Application
+metadata: { name: EngineScenesTest, version: 1.0.0 }
+lang: en
+imports: { Assert: ../../assert, EngineScenes: ./__fixtures__/engine-scenes, SvgChart: ../, Visualization: ../../visualization }
+targets:
+  - { name: facets, invoke: { kind: EngineScenes.Vector }, inputs: { file: facets, id: columns } }
+  - name: drawnFacets
+    invoke:
+      kind: SvgChart.Render
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          additionalProperties: false
+          required: [scores, best]
+          properties:
+            scores: { type: array, items: { $ref: "#/$defs/Score" } }
+            best: { type: array, items: { $ref: "#/$defs/Best" } }
+          $defs:
+            Score: { type: object, required: [team, year, n], properties: { team: { type: string, title: Team }, year: { type: string, title: Year }, n: { type: number, title: Score } } }
+            Best: { type: object, required: [team, n], properties: { team: { type: string, title: Team }, n: { type: number, title: Best } } }
+      rows: !path "inputs.scores"
+      chart:
+        kind: Visualization.Plot
+        facet: { column: !cel "row.year" }
+        marks: [{ kind: Visualization.BarMark, x: !cel "row.team", y: !cel "row.n" }, { kind: Visualization.RuleMark, y: 30 }]
+      overlays: [{ rows: !path "inputs.best", marks: [{ kind: Visualization.PointMark, x: !cel "row.team", y: !cel "row.n" }] }]
+      width: 240
+      height: 140
+      font: { size: 10 }
+      palette: ["#111111", "#222222", "#333333", "#444444"]
+    inputs: { scores: !cel "steps.facets.result.rows", best: !cel "steps.facets.result.overlaid" }
+  - name: sameFacets
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.drawnFacets.result", expected: { svg: !cel "steps.facets.result.svg", width: 240, height: 140, mediaType: image/svg+xml } }
+  - { name: days, invoke: { kind: EngineScenes.Vector }, inputs: { file: time, id: days-in-a-zone } }
+  - name: drawnDays
+    invoke:
+      kind: SvgChart.Render
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          additionalProperties: false
+          required: [rows, marked, zone]
+          properties:
+            rows: { type: array, items: { type: object, required: [day, n], properties: { day: { type: string, title: Day, format: date }, n: { type: number } } } }
+            marked: { type: array, items: { type: object, required: [t], properties: { t: { type: string, title: At, format: date-time } } } }
+            zone: { type: string, format: time-zone }
+      rows: !path "inputs.rows"
+      chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.PointMark, x: !cel "row.day", y: !cel "row.n" }] }
+      overlays: [{ rows: !path "inputs.marked", marks: [{ kind: Visualization.RuleMark, x: !cel "row.t" }] }]
+      timeZone: !cel "inputs.zone"
+      width: 240
+      height: 140
+      font: { size: 10 }
+      palette: ["#111111", "#222222", "#333333", "#444444"]
+    inputs: { rows: !cel "steps.days.result.rows", marked: !cel "steps.days.result.overlaid", zone: America/New_York }
+  - name: sameDays
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.drawnDays.result.svg", expected: !cel "steps.days.result.svg" }
+  - { name: weeks, invoke: { kind: EngineScenes.Vector }, inputs: { file: time, id: weeks-from-sunday } }
+  - name: drawnWeeks
+    invoke:
+      kind: SvgChart.Render
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          additionalProperties: false
+          required: [report]
+          properties:
+            report:
+              type: object
+              required: [weeks]
+              properties: { weeks: { type: array, items: { type: object, required: [week, n], properties: { week: { type: string, format: date }, n: { type: number } } } } }
+      rows: !path "inputs.report.weeks"
+      chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.BarMark, x: !cel "row.week", y: !cel "row.n" }] }
+      weekStart: sunday
+      width: 240
+      height: 140
+      font: { size: 10 }
+      palette: ["#111111", "#222222", "#333333", "#444444"]
+    inputs: { report: { weeks: !cel "steps.weeks.result.rows" } }
+  - name: sameWeeks
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.drawnWeeks.result.svg", expected: !cel "steps.weeks.result.svg" }

@@ -1,0 +1,11 @@
+# One library, imported twice, names its dataset once.
+kind: Telo.Application
+metadata: { name: NamedTwice, version: 1.0.0 }
+imports:
+  CacheMemory: ../../../../cache-memory
+  Krakow: { source: ../named-visits, resources: { store: !ref store } }
+  Gdansk: { source: ../named-visits, resources: { store: !ref store } }
+targets: []
+---
+kind: CacheMemory.Store
+metadata: { name: store }

@@ -5,6 +5,7 @@ import {
   emittedIdentity,
   emittedInlineName,
   isResolvedReference,
+  isShapeReadInPlace,
   manifestModuleOf,
   parseKeys,
   pathText,
@@ -281,8 +282,10 @@ function withExtractedInlines(
     let rewritten = false;
     for (const site of inputs.referenceSitesOf(entry)) {
       if (site.refs.length === 0 || !site.holder || site.key === undefined) continue;
-      if (site.refs.some((ref) => ref.slot.uses.includes("schema"))) continue;
       if (!isInline(site.data)) continue;
+      const { definitions, aliases, aliasesByModule } = inputs.analysis;
+      const uses = site.refs.flatMap((ref) => ref.slot.uses);
+      if (isShapeReadInPlace(uses, site.data, entry.metadata, definitions, aliases, aliasesByModule)) continue;
       const inline = site.data;
       const place = [...written, ...site.keys];
       const emitted = emittedInlineName(expansion, place);

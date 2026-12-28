@@ -1,0 +1,1051 @@
+[
+  {
+    "id": "uneven-months",
+    "about": "Bars start at their instant and are as wide as the shortest distance between two, here February's 28 days; an overlay at 14 March stands in March's bar and one outside the domain is not drawn, nor does it widen it.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"month": {"type": "string", "title": "Ordered", "format": "date-time"}, "n": {"type": "number", "title": "Revenue"}}
+      },
+      "rows": [{"month": "2026-01-01T00:00:00Z", "n": 10}, {"month": "2026-02-01T00:00:00Z", "n": 20}, {"month": "2026-03-01T00:00:00Z", "n": 30}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"expression": "row.month", "chain": {"root": "row", "path": ["month"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      },
+      "overlays": [
+        {
+          "row": {
+            "type": "object",
+            "properties": {"name": {"type": "string", "title": "Campaign"}, "starts": {"type": "string", "title": "Starts", "format": "date-time"}}
+          },
+          "rows": [{"name": "Spring", "starts": "2026-03-14T00:00:00Z"}, {"name": "Later", "starts": "2026-07-01T00:00:00Z"}],
+          "marks": [
+            {
+              "kind": "Visualization.RuleMark",
+              "x": {"expression": "row.starts", "chain": {"root": "row", "path": ["starts"]}},
+              "label": {"text": "{$name}", "values": {"name": {"expression": "row.name", "chain": {"root": "row", "path": ["name"]}}}}
+            }
+          ]
+        }
+      ]
+    },
+    "texts": [
+      ["Spring", 400, 30],
+      ["Later", 400, 25],
+      ["2026", 400, 20],
+      ["Feb", 400, 15],
+      ["Mar", 400, 15],
+      ["0", 400, 5],
+      ["20", 400, 10],
+      ["40", 400, 10],
+      ["Ordered", 600, 42],
+      ["Revenue", 600, 42]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M39.5,98L231,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,57.25L231,57.25", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,16.5L231,16.5", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 39.5, "y": 77.63, "width": 61.63, "height": 20.37, "fill": "#111111", "datum": 0},
+            {"type": "rectangle", "x": 107.74, "y": 57.25, "width": 61.63, "height": 40.75, "fill": "#111111", "datum": 1},
+            {"type": "rectangle", "x": 169.37, "y": 36.88, "width": 61.63, "height": 61.12, "fill": "#111111", "datum": 2}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "overlay",
+          "children": [
+            {"type": "path", "d": "M197.98,98L197.98,16.5", "stroke": "text", "strokeWidth": 1.5, "datum": 3},
+            {"type": "text", "text": "Spring", "x": 197.98, "y": 13.75, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M39.5,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,98L39.5,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "2026", "x": 39.5, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M107.74,98L107.74,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "Feb", "x": 107.74, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M169.37,98L169.37,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "Mar", "x": 169.37, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M39.5,16.5L39.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,98L34.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0", "x": 30.5, "y": 101.5, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,57.25L34.5,57.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "20", "x": 30.5, "y": 60.75, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,16.5L34.5,16.5", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "40", "x": 30.5, "y": 20, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Ordered", "x": 135.25, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Revenue", "x": 13.75, "y": 57.25, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "data": [
+        {"name": "Ordered: Jan 1, 2026, Revenue: 10", "x": 70.32, "y": 77.63, "rows": [0]},
+        {"name": "Ordered: Feb 1, 2026, Revenue: 20", "x": 138.55, "y": 57.25, "rows": [1]},
+        {"name": "Ordered: Mar 1, 2026, Revenue: 30", "x": 200.18, "y": 36.88, "rows": [2]},
+        {"name": "Spring, Starts: Mar 14, 2026", "x": 197.98, "y": 57.25, "rows": [0], "overlay": 0}
+      ]
+    }
+  },
+  {
+    "id": "widest-bar",
+    "about": "A bar on a time axis is never wider than 64 pixels.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"month": {"type": "string", "title": "Ordered", "format": "date-time"}, "n": {"type": "number", "title": "Revenue"}}
+      },
+      "rows": [{"month": "2026-01-01T00:00:00Z", "n": 10}, {"month": "2026-02-01T00:00:00Z", "n": 20}],
+      "width": 400,
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"y": {"kind": "Visualization.LinearScale", "ticks": 0}},
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"expression": "row.month", "chain": {"root": "row", "path": ["month"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["2026", 400, 20], ["Feb", 400, 15], ["Mar", 400, 15], ["Ordered", 600, 42], ["Revenue", 600, 42]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 20.5, "y": 54.13, "width": 64, "height": 43.87, "fill": "#111111", "datum": 0},
+            {"type": "rectangle", "x": 205.75, "y": 10.25, "width": 64, "height": 87.75, "fill": "#111111", "datum": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M20.5,98L391,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M20.5,98L20.5,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "2026", "x": 20.5, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M205.75,98L205.75,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "Feb", "x": 205.75, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M373.07,98L373.07,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "Mar", "x": 373.07, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {"type": "group", "part": "axis-y", "children": [{"type": "path", "d": "M20.5,10.25L20.5,98", "stroke": "axis", "strokeWidth": 1}]},
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Ordered", "x": 205.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Revenue", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ]
+    }
+  },
+  {
+    "id": "weeks-from-sunday",
+    "about": "Ticks of weekly values stand at the week's first day, so under the bars.",
+    "input": {
+      "row": {"type": "object", "properties": {"week": {"type": "string", "format": "date"}, "n": {"type": "number"}}},
+      "rows": [{"week": "2026-03-01", "n": 1}, {"week": "2026-03-08", "n": 2}, {"week": "2026-03-15", "n": 3}],
+      "weekStart": "sunday",
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"expression": "row.week", "chain": {"root": "row", "path": ["week"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["Mar", 400, 15], ["Mar 8", 400, 25], ["Mar 15", 400, 30], ["Mar 22", 400, 30], ["0", 400, 5], ["2", 400, 5], ["4", 400, 5]],
+    "expected": {
+      "data": [
+        {"name": "X: Mar 1, 2026, Y: 1", "x": 50, "y": 88.44, "rows": [0]},
+        {"name": "X: Mar 8, 2026, Y: 2", "x": 121, "y": 62.38, "rows": [1]},
+        {"name": "X: Mar 15, 2026, Y: 3", "x": 192, "y": 36.31, "rows": [2]}
+      ]
+    }
+  },
+  {
+    "id": "repeated-hour",
+    "about": "In Warsaw on 25 October 2026 the clock reads 02:00 twice, so hourly ticks do.",
+    "input": {
+      "row": {"type": "object", "properties": {"t": {"type": "string", "title": "Time", "format": "date-time"}, "n": {"type": "number", "title": "Depth"}}},
+      "rows": [{"t": "2026-10-24T23:00:00Z", "n": 0}, {"t": "2026-10-25T03:00:00Z", "n": 1}],
+      "timeZone": "Europe/Warsaw",
+      "locale": "pl",
+      "width": 480,
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"x": {"kind": "Visualization.TimeScale", "ticks": 5}},
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.t", "chain": {"root": "row", "path": ["t"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [
+      ["01:00", 400, 25],
+      ["02:00", 400, 25],
+      ["03:00", 400, 25],
+      ["04:00", 400, 25],
+      ["0", 400, 5],
+      ["0,5", 400, 15],
+      ["1", 400, 5],
+      ["Time", 600, 24],
+      ["Depth", 600, 30]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M44.5,98L471,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M44.5,54.13L471,54.13", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M44.5,10.25L471,10.25", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {"type": "group", "part": "marks", "children": [{"type": "path", "d": "M44.5,98L471,10.25", "stroke": "#111111", "strokeWidth": 2}]},
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M44.5,98L471,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M44.5,98L44.5,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "01:00", "x": 44.5, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M151.13,98L151.13,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "02:00", "x": 151.13, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M257.75,98L257.75,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "02:00", "x": 257.75, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M364.38,98L364.38,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "03:00", "x": 364.38, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M471,98L471,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "04:00", "x": 463.5, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M44.5,10.25L44.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M44.5,98L39.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0", "x": 35.5, "y": 101.5, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M44.5,54.13L39.5,54.13", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0,5", "x": 35.5, "y": 57.63, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M44.5,10.25L39.5,10.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1", "x": 35.5, "y": 13.75, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Time", "x": 257.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Depth", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "data": [
+        {"name": "Time: 25 paź 2026, 01:00, Depth: 0", "x": 44.5, "y": 98, "rows": [0]},
+        {"name": "Time: 25 paź 2026, 04:00, Depth: 1", "x": 471, "y": 10.25, "rows": [1]}
+      ]
+    }
+  },
+  {
+    "id": "skipped-midnight",
+    "about": "In Havana 8 March 2026 has no midnight and starts at one, so it is 23 hours long: its tick and its value stand 24 hours after the 7th and 23 before the 9th.",
+    "input": {
+      "row": {"type": "object", "properties": {"day": {"type": "string", "title": "Day", "format": "date"}, "n": {"type": "number"}}},
+      "rows": [{"day": "2026-03-07", "n": 0}, {"day": "2026-03-08", "n": 1}, {"day": "2026-03-09", "n": 2}],
+      "timeZone": "America/Havana",
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"y": {"kind": "Visualization.LinearScale", "ticks": 0}},
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["Mar 7", 400, 25], ["Mar 8", 400, 25], ["Mar 9", 400, 25], ["Day", 600, 18]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M0.5,98a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 0},
+            {"type": "path", "d": "M116.41,54.13a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 1},
+            {"type": "path", "d": "M227.5,10.25a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 2}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M4,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M4,98L4,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "Mar 7", "x": 16.5, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M119.91,98L119.91,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "Mar 8", "x": 119.91, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M231,98L231,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "Mar 9", "x": 223.5, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {"type": "group", "part": "axis-y", "children": [{"type": "path", "d": "M4,10.25L4,98", "stroke": "axis", "strokeWidth": 1}]},
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Day", "x": 117.5, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "data": [
+        {"name": "Day: Mar 7, 2026, Y: 0", "x": 4, "y": 98, "rows": [0]},
+        {"name": "Day: Mar 8, 2026, Y: 1", "x": 119.91, "y": 54.13, "rows": [1]},
+        {"name": "Day: Mar 9, 2026, Y: 2", "x": 231, "y": 10.25, "rows": [2]}
+      ]
+    }
+  },
+  {
+    "id": "days-in-a-zone",
+    "about": "A `date` is the day it says wherever it is read, and stands where that day starts in the chart's zone, beside instants of the same axis.",
+    "input": {
+      "row": {"type": "object", "properties": {"day": {"type": "string", "title": "Day", "format": "date"}, "n": {"type": "number"}}},
+      "rows": [{"day": "2026-03-14", "n": 1}, {"day": "2026-03-16", "n": 2}],
+      "timeZone": "America/New_York",
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.day", "chain": {"root": "row", "path": ["day"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      },
+      "overlays": [
+        {
+          "row": {"type": "object", "properties": {"t": {"type": "string", "title": "At", "format": "date-time"}}},
+          "rows": [{"t": "2026-03-15T04:00:00Z"}],
+          "marks": [{"kind": "Visualization.RuleMark", "x": {"expression": "row.t", "chain": {"root": "row", "path": ["t"]}}}]
+        }
+      ]
+    },
+    "texts": [["Mar 14", 400, 30], ["Mar 15", 400, 30], ["Mar 16", 400, 30], ["1", 400, 5], ["1.5", 400, 15], ["2", 400, 5], ["Day", 600, 18]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M28,98L231,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M28,54.13L231,54.13", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M28,10.25L231,10.25", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M24.5,98a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 0},
+            {"type": "path", "d": "M227.5,10.25a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "overlay",
+          "children": [{"type": "path", "d": "M129.5,98L129.5,10.25", "stroke": "text", "strokeWidth": 1.5, "datum": 2}]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M28,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M28,98L28,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "Mar 14", "x": 28, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M129.5,98L129.5,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "Mar 15", "x": 129.5, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M231,98L231,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "Mar 16", "x": 221, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M28,10.25L28,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M28,98L23,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1", "x": 19, "y": 101.5, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M28,54.13L23,54.13", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1.5", "x": 19, "y": 57.63, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M28,10.25L23,10.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "2", "x": 19, "y": 13.75, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Day", "x": 129.5, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "data": [
+        {"name": "Day: Mar 14, 2026, Y: 1", "x": 28, "y": 98, "rows": [0]},
+        {"name": "Day: Mar 16, 2026, Y: 2", "x": 231, "y": 10.25, "rows": [1]},
+        {"name": "At: Mar 15, 2026", "x": 129.5, "y": 54.13, "rows": [0], "overlay": 0}
+      ]
+    }
+  },
+  {
+    "id": "asked-hour",
+    "about": "The ends of a domain are read once for the chart, so an hour with ten minutes of rows is an hour long.",
+    "input": {
+      "row": {"type": "object", "properties": {"t": {"type": "string", "title": "Time", "format": "date-time"}, "n": {"type": "number", "title": "Depth"}}},
+      "rows": [{"t": "2026-03-14T09:10:00Z", "n": 10}, {"t": "2026-03-14T09:20:00Z", "n": 20}],
+      "roots": {
+        "query": {
+          "value": {"from": "2026-03-14T09:00:00Z", "to": "2026-03-14T10:00:00Z"},
+          "schema": {"type": "object", "properties": {"from": {"type": ["string", "null"]}, "to": {"type": ["string", "null"]}}}
+        }
+      },
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {
+          "x": {"kind": "Visualization.TimeScale", "domain": {"min": {"expression": "query.from"}, "max": {"expression": "query.to"}}},
+          "y": {"kind": "Visualization.LinearScale", "ticks": 0}
+        },
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.t", "chain": {"root": "row", "path": ["t"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["9:00 AM", 400, 35], ["9:30 AM", 400, 35], ["10:00 AM", 400, 40], ["Time", 600, 24], ["Depth", 600, 30]],
+    "expected": {
+      "children": [
+        {"type": "group", "part": "marks", "children": [{"type": "path", "d": "M55.58,98L90.67,10.25", "stroke": "#111111", "strokeWidth": 2}]},
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M20.5,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M20.5,98L20.5,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "9:00 AM", "x": 21.5, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M125.75,98L125.75,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "9:30 AM", "x": 125.75, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M231,98L231,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "10:00 AM", "x": 216, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {"type": "group", "part": "axis-y", "children": [{"type": "path", "d": "M20.5,10.25L20.5,98", "stroke": "axis", "strokeWidth": 1}]},
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Time", "x": 125.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Depth", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "data": [
+        {"name": "Time: Mar 14, 2026, 9:10 AM, Depth: 10", "x": 55.58, "y": 98, "rows": [0]},
+        {"name": "Time: Mar 14, 2026, 9:20 AM, Depth: 20", "x": 90.67, "y": 10.25, "rows": [1]}
+      ]
+    }
+  },
+  {
+    "id": "open-end",
+    "about": "An end that is null is the data's own.",
+    "input": {
+      "row": {"type": "object", "properties": {"t": {"type": "string", "title": "Time", "format": "date-time"}, "n": {"type": "number", "title": "Depth"}}},
+      "rows": [{"t": "2026-03-14T09:10:00Z", "n": 10}, {"t": "2026-03-14T09:20:00Z", "n": 20}],
+      "roots": {
+        "query": {
+          "value": {"from": "2026-03-14T09:00:00Z", "to": null},
+          "schema": {"type": "object", "properties": {"from": {"type": ["string", "null"]}, "to": {"type": ["string", "null"]}}}
+        }
+      },
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {
+          "x": {"kind": "Visualization.TimeScale", "domain": {"min": {"expression": "query.from"}, "max": {"expression": "query.to"}}},
+          "y": {"kind": "Visualization.LinearScale", "ticks": 0}
+        },
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.t", "chain": {"root": "row", "path": ["t"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["9:00 AM", 400, 35], ["9:15 AM", 400, 35], ["Time", 600, 24], ["Depth", 600, 30]],
+    "expected": {
+      "data": [
+        {"name": "Time: Mar 14, 2026, 9:10 AM, Depth: 10", "x": 125.75, "y": 98, "rows": [0]},
+        {"name": "Time: Mar 14, 2026, 9:20 AM, Depth: 20", "x": 231, "y": 10.25, "rows": [1]}
+      ]
+    }
+  },
+  {
+    "id": "absent-end",
+    "about": "An end that is a plain path to a member its root does not hold is the data's own too, wherever the path breaks off.",
+    "input": {
+      "row": {"type": "object", "properties": {"t": {"type": "string", "title": "Time", "format": "date-time"}, "n": {"type": "number", "title": "Depth"}}},
+      "rows": [{"t": "2026-03-14T09:10:00Z", "n": 10}, {"t": "2026-03-14T09:20:00Z", "n": 20}],
+      "roots": {"query": {"value": {"from": "2026-03-14T09:00:00Z"}}},
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {
+          "x": {
+            "kind": "Visualization.TimeScale",
+            "domain": {
+              "min": {"expression": "query.from", "chain": {"root": "query", "path": ["from"]}},
+              "max": {"expression": "query.to", "chain": {"root": "query", "path": ["to"]}}
+            }
+          },
+          "y": {
+            "kind": "Visualization.LinearScale",
+            "domain": {"max": {"expression": "query.depth.most", "chain": {"root": "query", "path": ["depth", "most"]}}},
+            "ticks": 0
+          }
+        },
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.t", "chain": {"root": "row", "path": ["t"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["9:00 AM", 400, 35], ["9:15 AM", 400, 35], ["Time", 600, 24], ["Depth", 600, 30]],
+    "expected": {
+      "data": [
+        {"name": "Time: Mar 14, 2026, 9:10 AM, Depth: 10", "x": 125.75, "y": 98, "rows": [0]},
+        {"name": "Time: Mar 14, 2026, 9:20 AM, Depth: 20", "x": 231, "y": 10.25, "rows": [1]}
+      ]
+    }
+  },
+  {
+    "id": "asked-hour-without-rows",
+    "about": "With no rows the axis still spans what was asked for, with ticks.",
+    "input": {
+      "row": {"type": "object", "properties": {"t": {"type": "string", "title": "Time", "format": "date-time"}, "n": {"type": "number", "title": "Depth"}}},
+      "rows": [],
+      "roots": {
+        "query": {
+          "value": {"from": "2026-03-14T09:00:00Z", "to": "2026-03-14T10:00:00Z"},
+          "schema": {"type": "object", "properties": {"from": {"type": ["string", "null"]}, "to": {"type": ["string", "null"]}}}
+        }
+      },
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {
+          "x": {"kind": "Visualization.TimeScale", "domain": {"min": {"expression": "query.from"}, "max": {"expression": "query.to"}}},
+          "y": {"kind": "Visualization.LinearScale", "ticks": 0}
+        },
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.t", "chain": {"root": "row", "path": ["t"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["9:00 AM", 400, 35], ["9:30 AM", 400, 35], ["10:00 AM", 400, 40], ["Time", 600, 24], ["Depth", 600, 30]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M20.5,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M20.5,98L20.5,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "9:00 AM", "x": 21.5, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M125.75,98L125.75,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "9:30 AM", "x": 125.75, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M231,98L231,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "10:00 AM", "x": 216, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {"type": "group", "part": "axis-y", "children": [{"type": "path", "d": "M20.5,10.25L20.5,98", "stroke": "axis", "strokeWidth": 1}]},
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Time", "x": 125.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Depth", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "data": []
+    }
+  },
+  {
+    "id": "domain-of-a-property",
+    "about": "`domains` gives what an axis covers by the property its channels read, one end or both; an overlay's values are its own.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"month": {"type": "string", "title": "Ordered", "format": "date-time"}, "n": {"type": "number", "title": "Revenue"}}
+      },
+      "rows": [{"month": "2026-01-01T00:00:00Z", "n": 10}, {"month": "2026-02-01T00:00:00Z", "n": 20}],
+      "domains": {"month": {"min": "2026-01-01T00:00:00Z", "max": "2026-05-01T00:00:00Z"}, "n": {"min": null, "max": 100}},
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"expression": "row.month", "chain": {"root": "row", "path": ["month"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      },
+      "overlays": [
+        {
+          "row": {
+            "type": "object",
+            "properties": {"name": {"type": "string", "title": "Campaign"}, "starts": {"type": "string", "title": "Starts", "format": "date-time"}}
+          },
+          "rows": [{"name": "Spring", "starts": "2026-03-14T00:00:00Z"}, {"name": "Later", "starts": "2026-07-01T00:00:00Z"}],
+          "marks": [
+            {
+              "kind": "Visualization.RuleMark",
+              "x": {"expression": "row.starts", "chain": {"root": "row", "path": ["starts"]}},
+              "label": {"text": "{$name}", "values": {"name": {"expression": "row.name", "chain": {"root": "row", "path": ["name"]}}}}
+            }
+          ]
+        }
+      ]
+    },
+    "texts": [
+      ["Spring", 400, 30],
+      ["Later", 400, 25],
+      ["2026", 400, 20],
+      ["Apr", 400, 15],
+      ["0", 400, 5],
+      ["50", 400, 10],
+      ["100", 400, 15],
+      ["Ordered", 600, 42],
+      ["Revenue", 600, 42]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M44.5,98L231,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M44.5,57.25L231,57.25", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M44.5,16.5L231,16.5", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 44.5, "y": 89.85, "width": 48.18, "height": 8.15, "fill": "#111111", "datum": 0},
+            {"type": "rectangle", "x": 92.68, "y": 81.7, "width": 48.18, "height": 16.3, "fill": "#111111", "datum": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "overlay",
+          "children": [
+            {"type": "path", "d": "M156.4,98L156.4,16.5", "stroke": "text", "strokeWidth": 1.5, "datum": 2},
+            {"type": "text", "text": "Spring", "x": 156.4, "y": 13.75, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M44.5,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M44.5,98L44.5,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "2026", "x": 44.5, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M184.38,98L184.38,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "Apr", "x": 184.38, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M44.5,16.5L44.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M44.5,98L39.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0", "x": 35.5, "y": 101.5, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M44.5,57.25L39.5,57.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "50", "x": 35.5, "y": 60.75, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M44.5,16.5L39.5,16.5", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "100", "x": 35.5, "y": 20, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Ordered", "x": 137.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Revenue", "x": 13.75, "y": 57.25, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "data": [
+        {"name": "Ordered: Jan 1, 2026, Revenue: 10", "x": 68.59, "y": 89.85, "rows": [0]},
+        {"name": "Ordered: Feb 1, 2026, Revenue: 20", "x": 116.77, "y": 81.7, "rows": [1]},
+        {"name": "Spring, Starts: Mar 14, 2026", "x": 156.4, "y": 57.25, "rows": [0], "overlay": 0}
+      ]
+    }
+  },
+  {
+    "id": "written-before-given",
+    "about": "A written domain takes its place whole: `{}` is the data's own, and one end alone leaves the other to the data.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"month": {"type": "string", "title": "Ordered", "format": "date-time"}, "n": {"type": "number", "title": "Revenue"}}
+      },
+      "rows": [{"month": "2026-01-01T00:00:00Z", "n": 10}, {"month": "2026-02-01T00:00:00Z", "n": 20}],
+      "domains": {"month": {"min": "2026-01-01T00:00:00Z", "max": "2026-05-01T00:00:00Z"}, "n": {"min": null, "max": 100}},
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"x": {"kind": "Visualization.TimeScale", "domain": {}}, "y": {"kind": "Visualization.LinearScale", "domain": {"min": {"value": 5}}}},
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.month", "chain": {"root": "row", "path": ["month"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["2026", 400, 20], ["Feb", 400, 15], ["10", 400, 10], ["20", 400, 10], ["Ordered", 600, 42], ["Revenue", 600, 42]],
+    "expected": {
+      "data": [
+        {"name": "Ordered: Jan 1, 2026, Revenue: 10", "x": 39.5, "y": 68.75, "rows": [0]},
+        {"name": "Ordered: Feb 1, 2026, Revenue: 20", "x": 231, "y": 10.25, "rows": [1]}
+      ]
+    }
+  },
+  {
+    "id": "to-the-last-year",
+    "about": "A bar at the last day a date can be written for is drawn, and no tick and no reading of a pointer stands after it.",
+    "input": {
+      "row": {"type": "object", "properties": {"at": {"type": "string", "title": "End", "format": "date"}, "n": {"type": "number", "title": "Load"}}},
+      "rows": [{"at": "2026-01-01", "n": 1}, {"at": "9999-12-31", "n": 2}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M34.5,98L231,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M34.5,54.13L231,54.13", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M34.5,10.25L231,10.25", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 34.5, "y": 54.13, "width": 64, "height": 43.87, "fill": "#111111", "datum": 0},
+            {"type": "rectangle", "x": 132.75, "y": 10.25, "width": 64, "height": 87.75, "fill": "#111111", "datum": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M34.5,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M46.5,98L46.5,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "3000", "x": 46.5, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M83.46,98L83.46,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "6000", "x": 83.46, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M120.43,98L120.43,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "9000", "x": 120.43, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M34.5,10.25L34.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M34.5,98L29.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0", "x": 25.5, "y": 101.5, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M34.5,54.13L29.5,54.13", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1", "x": 25.5, "y": 57.63, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M34.5,10.25L29.5,10.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "2", "x": 25.5, "y": 13.75, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "End", "x": 132.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Load", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "data": [
+        {"name": "End: Jan 1, 2026, Load: 1", "x": 66.5, "y": 54.13, "rows": [0]},
+        {"name": "End: Dec 31, 9999, Load: 2", "x": 164.75, "y": 10.25, "rows": [1]}
+      ],
+      "pointer": [{"at": [220, 60], "means": {"datum": null, "values": {"x": "9999-12-31", "y": 0.866}}}]
+    },
+    "texts": [
+      ["3000", 400, 20],
+      ["4000", 400, 20],
+      ["5000", 400, 20],
+      ["6000", 400, 20],
+      ["7000", 400, 20],
+      ["8000", 400, 20],
+      ["9000", 400, 20],
+      ["0", 400, 5],
+      ["1", 400, 5],
+      ["2", 400, 5],
+      ["End", 600, 18],
+      ["Load", 600, 24]
+    ]
+  },
+  {
+    "id": "first-day",
+    "about": "A bar at the first day a date can be written for is drawn, in a zone behind UTC too.",
+    "input": {
+      "row": {"type": "object", "properties": {"at": {"type": "string", "title": "End", "format": "date"}, "n": {"type": "number", "title": "Load"}}},
+      "rows": [{"at": "0001-01-01", "n": 1}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      },
+      "timeZone": "America/New_York"
+    },
+    "texts": [["Jan 1, 1", 400, 40], ["0", 400, 5], ["0.5", 400, 15], ["1", 400, 5], ["End", 600, 18], ["Load", 600, 24]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M44.5,98L231,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M44.5,54.13L231,54.13", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M44.5,10.25L231,10.25", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [{"type": "rectangle", "x": 137.75, "y": 10.25, "width": 64, "height": 87.75, "fill": "#111111", "datum": 0}]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M44.5,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M137.75,98L137.75,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "Jan 1, 1", "x": 137.75, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M44.5,10.25L44.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M44.5,98L39.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0", "x": 35.5, "y": 101.5, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M44.5,54.13L39.5,54.13", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0.5", "x": 35.5, "y": 57.63, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M44.5,10.25L39.5,10.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1", "x": 35.5, "y": 13.75, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "End", "x": 137.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Load", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "data": [{"name": "End: Jan 1, 1, Load: 1", "x": 169.75, "y": 10.25, "rows": [0]}]
+    }
+  },
+  {
+    "id": "past-the-last-year-of-a-zone",
+    "about": "The last second of 9999 in UTC is in no year a zone ahead of it can write, and stands at the last second of its own.",
+    "input": {
+      "row": {"type": "object", "properties": {"at": {"type": "string", "title": "End", "format": "date-time"}, "n": {"type": "number", "title": "Load"}}},
+      "rows": [{"at": "2026-01-01T00:00:00Z", "n": 1}, {"at": "9999-12-31T23:59:59Z", "n": 2}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      },
+      "timeZone": "Asia/Tokyo"
+    },
+    "texts": [
+      ["3000", 400, 20],
+      ["4000", 400, 20],
+      ["5000", 400, 20],
+      ["6000", 400, 20],
+      ["7000", 400, 20],
+      ["8000", 400, 20],
+      ["9000", 400, 20],
+      ["1", 400, 5],
+      ["1.5", 400, 15],
+      ["2", 400, 5],
+      ["End", 600, 18],
+      ["Load", 600, 24]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M44.5,98L231,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M44.5,54.13L231,54.13", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M44.5,10.25L231,10.25", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M41,98a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 0},
+            {"type": "path", "d": "M227.5,10.25a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M44.5,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M67.28,98L67.28,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "3000", "x": 67.28, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M114.06,98L114.06,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "5000", "x": 114.06, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M160.83,98L160.83,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "7000", "x": 160.83, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "path", "d": "M207.61,98L207.61,103", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "9000", "x": 207.61, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M44.5,10.25L44.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M44.5,98L39.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1", "x": 35.5, "y": 101.5, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M44.5,54.13L39.5,54.13", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "1.5", "x": 35.5, "y": 57.63, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M44.5,10.25L39.5,10.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "2", "x": 35.5, "y": 13.75, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "End", "x": 137.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Load", "x": 13.75, "y": 54.13, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "data": [
+        {"name": "End: Jan 1, 2026, 9:00:00 AM, Load: 1", "x": 44.5, "y": 98, "rows": [0]},
+        {"name": "End: Dec 31, 9999, 11:59:59 PM, Load: 2", "x": 231, "y": 10.25, "rows": [1]}
+      ]
+    }
+  }
+]

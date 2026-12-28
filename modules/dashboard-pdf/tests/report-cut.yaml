@@ -1,0 +1,112 @@
+# A report holds 5,000 lines of its tables: each is sure of its first 20, the rest go in reading
+# order, and a cut table and the answer both say so.
+kind: Telo.Application
+metadata: { name: DashboardPdfCutTest, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  DashboardPdf: ../
+  Dashboards: ../../dashboard
+  Pdf: ../../pdf
+  SemanticLayer: ../../semantic-layer
+  Visualization: ../../visualization
+translations: { catalogs: [!ref DashboardPdf.germanTranslations] }
+targets: [!ref report]
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: many }
+source: { kind: Telo.Sequence, steps: [], outputs: { rows: !cel "range(6000).map(i, {'name': 'm' + string(10000 + i), 'revenue': 1})" } }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [name, revenue]
+    additionalProperties: false
+    properties: { name: { type: string, title: Name }, revenue: { type: [number, "null"], title: Revenue } }
+dimensions: { name: {} }
+measures: { revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: most }
+source: { kind: Telo.Sequence, steps: [], outputs: { rows: !cel "range(4500).map(i, {'name': 'a' + string(10000 + i), 'revenue': 1})" } }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [name, revenue]
+    additionalProperties: false
+    properties: { name: { type: string, title: Name }, revenue: { type: [number, "null"], title: Revenue } }
+dimensions: { name: {} }
+measures: { revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: few }
+source: { kind: Telo.Sequence, steps: [], outputs: { rows: !cel "range(500).map(i, {'name': 'f' + string(100 + i), 'revenue': 1})" } }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [name, revenue]
+    additionalProperties: false
+    properties: { name: { type: string, title: Name }, revenue: { type: [number, "null"], title: Revenue } }
+dimensions: { name: {} }
+measures: { revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum } }
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+dashboards:
+  - kind: Dashboards.Dashboard
+    name: past
+    title: Past
+    cells:
+      - columns: 12
+        panel: { kind: Dashboards.ChartPanel, name: many, title: Many, query: { dataset: !ref many, dimensions: [name], measures: [revenue], limit: 6000 }, chart: &table { kind: Visualization.Table, columns: [{ value: !cel "row.name" }] } }
+      - columns: 12
+        panel: { kind: Dashboards.ChartPanel, name: few, title: Few, query: &few { dataset: !ref few, dimensions: [name], measures: [revenue], limit: 500 }, chart: *table }
+  - kind: Dashboards.Dashboard
+    name: whole
+    title: Whole
+    cells:
+      - columns: 12
+        panel: { kind: Dashboards.ChartPanel, name: most, title: Most, query: { dataset: !ref most, dimensions: [name], measures: [revenue], limit: 4500 }, chart: *table }
+      - columns: 12
+        panel: { kind: Dashboards.ChartPanel, name: few, title: Few, query: *few, chart: *table }
+---
+kind: DashboardPdf.Render
+metadata: { name: pdf }
+catalog: !ref catalog
+---
+kind: DashboardPdf.Render
+metadata: { name: german }
+catalog: !ref catalog
+locale: de
+---
+kind: Telo.Sequence
+metadata: { name: report }
+steps:
+  - name: past
+    invoke: !ref german
+    inputs: { dashboard: past, principal: null }
+  - name: readPast
+    invoke: { kind: Pdf.Text }
+    inputs: { data: !cel "steps.past.result.bytes" }
+  - name: whole
+    invoke: !ref pdf
+    inputs: { dashboard: whole, principal: null }
+  - name: readWhole
+    invoke: { kind: Pdf.Text }
+    inputs: { data: !cel "steps.whole.result.bytes" }
+  - name: assert
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        truncated: !cel "[steps.past.result.truncated, steps.whole.result.truncated]"
+        said: !cel >-
+          ['Nur die ersten 4.980 von 6.000 Zeilen werden angezeigt.', 'Nur die ersten 20 von 500 Zeilen werden angezeigt.']
+          .filter(line, !replace(steps.readPast.result.text, '\n', ' ').contains(line))
+        lines: !cel "['m14979', 'm14980', 'f119', 'f120'].map(word, steps.readPast.result.text.split('\\n').exists(line, line == word))"
+        whole: !cel "[steps.readWhole.result.text.contains('rows are shown'), steps.readWhole.result.text.contains('a14499'), steps.readWhole.result.text.contains('f599')]"
+      expected: { truncated: [true, false], said: [], lines: [true, false, true, false], whole: [false, true, true] }

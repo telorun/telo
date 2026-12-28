@@ -1,0 +1,8 @@
+kind: Telo.Application
+metadata: { name: WindowOfNoTime, version: 1.0.0 }
+imports: { Hidden: ../hidden-mistakes }
+targets: []
+---
+kind: Hidden.Watched
+metadata: { name: lastHour }
+dataset: !ref Hidden.untimed

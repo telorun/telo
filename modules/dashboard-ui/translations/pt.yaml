@@ -1,0 +1,553 @@
+# dashboard-ui's texts in Portuguese.
+kind: Telo.TextTranslations
+metadata: { name: portugueseTranslations }
+lang: pt
+texts:
+  - { text: "Dashboards", translation: "Painéis" }
+  - { text: "Dashboard", translation: "Painel" }
+  - { text: "Title", translation: "Título" }
+  - { text: "Tags", translation: "Etiquetas" }
+  - { text: "There are no dashboards you can open.", translation: "Não há painéis que você possa abrir." }
+  - { text: "More dashboards", translation: "Mais painéis" }
+  - { text: "All dashboards", translation: "Todos os painéis" }
+  - { text: "Only the first {$count} are shown.", translation: "Apenas os primeiros {$count} são mostrados." }
+  - { text: "Dashboards cannot be reached right now. Try again later.", translation: "Os painéis não estão acessíveis no momento. Tente novamente mais tarde." }
+  - { text: "Whether you may do this could not be checked. Try again later.", translation: "Não foi possível verificar se você pode fazer isso. Tente novamente mais tarde." }
+  - { text: "Undo", translation: "Desfazer" }
+  - { text: "Redo", translation: "Refazer" }
+  - { text: "Undone.", translation: "Desfeito." }
+  - { text: "Redone.", translation: "Refeito." }
+  - { text: "Preview", translation: "Pré-visualização" }
+  - { text: "Text", translation: "Texto" }
+  - { text: "History", translation: "Histórico" }
+  - { text: "Save", translation: "Salvar" }
+  - { text: "Remove", translation: "Remover" }
+  - { text: "Close", translation: "Fechar" }
+  - { text: "Cancel", translation: "Cancelar" }
+  - { text: "Done", translation: "Concluído" }
+  - { text: "More", translation: "Mais" }
+  - { text: "Name", translation: "Nome" }
+  - { text: "Time zone", translation: "Fuso horário" }
+  - { text: "First day of the week", translation: "Primeiro dia da semana" }
+  - { text: "Read again every", translation: "Ler novamente a cada" }
+  - { text: "Add", translation: "Adicionar" }
+  - { text: "The dashboard", translation: "O painel" }
+  - { text: "Settings", translation: "Configurações" }
+  - { text: "Dataset", translation: "Conjunto de dados" }
+  - { text: "Charts", translation: "Gráficos" }
+  - { text: "Panels", translation: "Blocos" }
+  - { text: "Parameters", translation: "Parâmetros" }
+  - { text: "Controls", translation: "Controles" }
+  - { text: "Filters", translation: "Filtros" }
+  - { text: "Columns", translation: "Colunas" }
+  - { text: "Columns on a narrow page", translation: "Colunas em uma página estreita" }
+  - { text: "Stands in", translation: "Fica em" }
+  - { text: "The dashboard itself", translation: "O próprio painel" }
+  - { text: "Move earlier", translation: "Mover para antes" }
+  - { text: "Move later", translation: "Mover para depois" }
+  - { text: "Narrower", translation: "Mais estreito" }
+  - { text: "Wider", translation: "Mais largo" }
+  - { text: "Duplicate", translation: "Duplicar" }
+  - { text: "Move up", translation: "Mover para cima" }
+  - { text: "Add: {$list}", translation: "Adicionar: {$list}" }
+  - { text: "Remove {$item}", translation: "Remover {$item}" }
+  - { text: "A name: {$list}", translation: "Um nome: {$list}" }
+  - { text: "Nothing to choose from.", translation: "Nada para escolher." }
+  - { text: "None", translation: "Nenhum" }
+  - { text: "As usual", translation: "Como de costume" }
+  - { text: "A fixed value", translation: "Um valor fixo" }
+  - { text: "An expression", translation: "Uma expressão" }
+  - { text: "Starts as", translation: "Começa como" }
+  - { text: "Let viewers filter by…", translation: "Permitir filtrar por…" }
+  - { text: "Viewers can now filter by {$name}.", translation: "Agora é possível filtrar por {$name}." }
+  - { text: "Dataset filtered", translation: "Conjunto de dados filtrado" }
+  - { text: "Dimension filtered", translation: "Dimensão filtrada" }
+  - { text: "Comparison", translation: "Comparação" }
+  - { text: "Parameter", translation: "Parâmetro" }
+  - { text: "Number", translation: "Número" }
+  - { text: "Whole number", translation: "Número inteiro" }
+  - { text: "Yes or no", translation: "Sim ou não" }
+  - { text: "Date and time", translation: "Data e hora" }
+  - { text: "Date", translation: "Data" }
+  - { text: "Drop a panel here.", translation: "Solte um bloco aqui." }
+  - { text: "{$title}, {$kind}, {$columns} of 12 columns", translation: "{$title}, {$kind}, {$columns} de 12 colunas" }
+  - { text: "{$title}, {$kind}, repeated", translation: "{$title}, {$kind}, repetido" }
+  - { text: "{$title} was added.", translation: "{$title} foi adicionado." }
+  - { text: "{$title} was moved.", translation: "{$title} foi movido." }
+  - { text: "{$title} was removed.", translation: "{$title} foi removido." }
+  - { text: "{$title} now takes {$columns} of 12 columns.", translation: "{$title} agora ocupa {$columns} de 12 colunas." }
+  - { text: "It cannot move further.", translation: "Não é possível mover mais." }
+  - { text: "Opening…", translation: "Abrindo…" }
+  - { text: "The server did not answer. Your changes are kept.", translation: "O servidor não respondeu. Suas alterações foram mantidas." }
+  - { text: "You may not change this dashboard.", translation: "Você não pode alterar este painel." }
+  - { text: "You may not create dashboards here.", translation: "Você não pode criar painéis aqui." }
+  - { text: "The application declares this dashboard. Copy it to change it.", translation: "O aplicativo declara este painel. Copie-o para alterá-lo." }
+  - { text: "Dashboards cannot be edited here yet: the application needs ui-react 0.28.0 or later.", translation: "Ainda não é possível editar painéis aqui: o aplicativo precisa do ui-react 0.28.0 ou posterior." }
+  - { text: "Not saved yet", translation: "Ainda não salvo" }
+  - { text: "Unsaved changes", translation: "Alterações não salvas" }
+  - { text: "Saved as version {$version}.", translation: "Salvo como versão {$version}." }
+  - { text: "Nothing had changed.", translation: "Nada havia mudado." }
+  - { text: "Not saved. What is wrong is marked where it stands.", translation: "Não foi salvo. O que está errado está marcado no lugar." }
+  - { text: "Somebody saved this dashboard after you opened it. Your changes are kept here and are not saved.", translation: "Alguém salvou este painel depois que você o abriu. Suas alterações estão mantidas aqui e não foram salvas." }
+  - { text: "Save over version {$version}", translation: "Salvar sobre a versão {$version}" }
+  - { text: "Open the saved one", translation: "Abrir o que está salvo" }
+  - { text: "Version {$version}", translation: "Versão {$version}" }
+  - { text: "The current one", translation: "A atual" }
+  - { text: "Take version {$version} back", translation: "Recuperar a versão {$version}" }
+  - { text: "Version {$version} is current again.", translation: "A versão {$version} é novamente a atual." }
+  - { text: "The dashboard as YAML. Take it away, or paste another one in its place.", translation: "O painel como YAML. Leve-o com você ou cole outro no lugar." }
+  - { text: "Copy the text", translation: "Copiar o texto" }
+  - { text: "Copied.", translation: "Copiado." }
+  - { text: "Download", translation: "Baixar" }
+  - { text: "Use this text", translation: "Usar este texto" }
+  - { text: "This cannot be read: {$reason}", translation: "Não é possível ler: {$reason}" }
+  - { text: "Remove {$name}?", translation: "Remover {$name}?" }
+  - { text: "Every version of it is removed with it.", translation: "Todas as versões serão removidas junto." }
+  - { text: "{$name} was removed.", translation: "{$name} foi removido." }
+  - { text: "Figure", translation: "Número em destaque" }
+  - { text: "Figure beside last year's", translation: "Número ao lado do ano passado" }
+  - { text: "Gauge", translation: "Medidor" }
+  - { text: "Bars", translation: "Barras" }
+  - { text: "Stacked bars over time", translation: "Barras empilhadas ao longo do tempo" }
+  - { text: "Bars with a target", translation: "Barras com meta" }
+  - { text: "Line over time", translation: "Linha ao longo do tempo" }
+  - { text: "Line per group", translation: "Linha por grupo" }
+  - { text: "Area over time", translation: "Área ao longo do tempo" }
+  - { text: "Small charts side by side", translation: "Pequenos gráficos lado a lado" }
+  - { text: "Points", translation: "Pontos" }
+  - { text: "Heat map", translation: "Mapa de calor" }
+  - { text: "Numbers in a grid", translation: "Números em uma grade" }
+  - { text: "Box plot", translation: "Diagrama de caixa" }
+  - { text: "Candlesticks", translation: "Velas" }
+  - { text: "Ring", translation: "Anel" }
+  - { text: "Treemap", translation: "Mapa de árvore" }
+  - { text: "Sunburst", translation: "Explosão solar" }
+  - { text: "Funnel", translation: "Funil" }
+  - { text: "Flows", translation: "Fluxos" }
+  - { text: "Network", translation: "Rede" }
+  - { text: "Table", translation: "Tabela" }
+  - { text: "Pivot table", translation: "Tabela dinâmica" }
+  - { text: "Map:", translation: "Mapa:" }
+  - { text: "Marks:", translation: "Marcas:" }
+  - { text: "Chart:", translation: "Gráfico:" }
+  - { text: "Note", translation: "Nota" }
+  - { text: "Section", translation: "Seção" }
+  - { text: "Tabs", translation: "Abas" }
+  - { text: "One chart per group", translation: "Um gráfico por grupo" }
+  - { text: "New dashboard", translation: "Novo painel" }
+  - { text: "Change", translation: "Alterar" }
+  - { text: "Copy", translation: "Copiar" }
+  - { text: "This part is drawn when the dashboard is opened.", translation: "Esta parte é desenhada quando o painel é aberto." }
+  - { text: "Edit a dashboard", translation: "Editar um painel" }
+  - { text: "Copy a dashboard", translation: "Copiar um painel" }
+  - { text: "Discard unsaved changes?", translation: "Descartar alterações não salvas?" }
+  - { text: "What you entered has not been saved.", translation: "O que você digitou não foi salvo." }
+  - { text: "Discard", translation: "Descartar" }
+  - { text: "Keep editing", translation: "Continuar editando" }
+  - { text: "Drop the comments in the text?", translation: "Descartar os comentários do texto?" }
+  - { text: "This change cannot be made in the text as it stands, which is written anew without its comments.", translation: "Esta alteração não pode ser feita no texto como está, que é reescrito sem os comentários." }
+  - { text: "Change it anyway", translation: "Alterar mesmo assim" }
+  - { text: "Not saved. What is written in these fields cannot be read yet.", translation: "Não salvo. O que está escrito nestes campos ainda não pode ser lido." }
+  - { text: "Discard what is written in {$item}", translation: "Descartar o que está escrito em {$item}" }
+  - { text: "This is more than a dashboard may hold.", translation: "Isto é mais do que um painel pode conter." }
+  - { text: "This dashboard can only be shown as its text. Change it here until it can be read.", translation: "Este painel só pode ser mostrado como texto. Altere-o aqui até que possa ser lido." }
+  - { text: "Somebody removed this dashboard after you opened it. Your changes are kept here and are not saved.", translation: "Alguém removeu este painel depois que você o abriu. Suas alterações foram mantidas aqui e não estão salvas." }
+  - { text: "Save as a new dashboard", translation: "Salvar como novo painel" }
+  - { text: "Yes", translation: "Sim" }
+  - { text: "No", translation: "Não" }
+  - { text: "Period", translation: "Período" }
+  - { text: "Last 60 minutes", translation: "Últimos 60 minutos" }
+  - { text: "Last 4 hours", translation: "Últimas 4 horas" }
+  - { text: "Last 24 hours", translation: "Últimas 24 horas" }
+  - { text: "Today", translation: "Hoje" }
+  - { text: "Yesterday", translation: "Ontem" }
+  - { text: "Last 7 days", translation: "Últimos 7 dias" }
+  - { text: "Last 30 days", translation: "Últimos 30 dias" }
+  - { text: "This week", translation: "Esta semana" }
+  - { text: "Last week", translation: "Semana passada" }
+  - { text: "This month", translation: "Este mês" }
+  - { text: "Last month", translation: "Mês passado" }
+  - { text: "This quarter", translation: "Este trimestre" }
+  - { text: "This year", translation: "Este ano" }
+  - { text: "Last year", translation: "Ano passado" }
+  - { text: "Chart panel", translation: "Bloco de gráfico" }
+  - { text: "A chart over the answer of one question to a dataset, with others drawn over it on the same axes. Follows every filter of the dashboard on its datasets but those it leaves out.", translation: "Um gráfico da resposta a uma pergunta a um conjunto de dados, com outros desenhados por cima nos mesmos eixos. Segue todos os filtros do painel nos seus conjuntos de dados, exceto os que deixa de fora." }
+  - { text: "What the panel is addressed by, unique among the panels beside it.", translation: "Como o bloco é identificado, único entre os que estão ao lado." }
+  - { text: "What the panel is headed by, over the dashboard's `parameters`.", translation: "O cabeçalho do bloco, sobre os `parameters` do painel." }
+  - { text: "Description", translation: "Descrição" }
+  - { text: "What the panel shows, for a viewer who asks.", translation: "O que o bloco mostra, para quem perguntar." }
+  - { text: "Chart", translation: "Gráfico" }
+  - { text: "How the rows are drawn, over `row`, one of them, and `previous`, the same row in the compared period or null.", translation: "Como as linhas são desenhadas, sobre `row`, uma delas, e `previous`, a mesma linha no período comparado ou null." }
+  - { text: "Overlays", translation: "Sobreposições" }
+  - { text: "Answers of other questions drawn over the chart on its axes. What falls outside them is not drawn.", translation: "Respostas a outras perguntas desenhadas sobre o gráfico, nos seus eixos. O que fica de fora não é desenhado." }
+  - { text: "Marks", translation: "Marcas" }
+  - { text: "The layers drawn, over `row` and `previous` of this overlay's own answer.", translation: "As camadas desenhadas, sobre `row` e `previous` da resposta desta sobreposição." }
+  - { text: "Unfiltered by", translation: "Sem filtrar por" }
+  - { text: "Parameters whose filters the panel and its overlays ignore.", translation: "Parâmetros cujos filtros o bloco e suas sobreposições ignoram." }
+  - { text: "To", translation: "Leva a" }
+  - { text: "Where pressing a datum leads, over its `row`.", translation: "Aonde leva pressionar um dado, sobre a sua `row`." }
+  - { text: "Query", translation: "Consulta" }
+  - { text: "Measures of a dataset grouped by dimensions. A row holds one property for each name asked for.", translation: "Medidas de um conjunto de dados agrupadas por dimensões. Uma linha tem uma propriedade para cada nome pedido." }
+  - { text: "The dataset asked.", translation: "O conjunto de dados consultado." }
+  - { text: "Dimensions", translation: "Dimensões" }
+  - { text: "What the measures are grouped by, each a dimension of the dataset. Omitted, one row over everything.", translation: "Pelo que as medidas são agrupadas, cada uma uma dimensão do conjunto de dados. Se omitido, uma linha para tudo." }
+  - { text: "Measures", translation: "Medidas" }
+  - { text: "The figures asked for, each a measure of the dataset. Omitted, the distinct dimension values.", translation: "Os números pedidos, cada um uma medida do conjunto de dados. Se omitido, os valores distintos das dimensões." }
+  - { text: "Grains", translation: "Granularidade" }
+  - { text: "How wide the buckets of a time dimension are, by its name. `auto` picks the finest giving at most 300 buckets, or the dataset's own limit where that is lower.", translation: "A largura dos intervalos de uma dimensão de tempo, pelo nome. `auto` escolhe a mais fina que dê no máximo 300 intervalos, ou o limite do conjunto de dados se for menor." }
+  - { text: "Which records count. All must hold.", translation: "Quais registros contam. Todos devem valer." }
+  - { text: "Sort", translation: "Ordenação" }
+  - { text: "The order of the rows, by names the query asks for, the first deciding.", translation: "A ordem das linhas, pelos nomes pedidos na consulta; o primeiro decide." }
+  - { text: "Property", translation: "Propriedade" }
+  - { text: "A dimension or measure the query asks for.", translation: "Uma dimensão ou medida que a consulta pede." }
+  - { text: "Direction", translation: "Direção" }
+  - { text: "Which end comes first.", translation: "Qual extremo vem primeiro." }
+  - { text: "Limit", translation: "Limite" }
+  - { text: "The most rows answered. Omitted, as many as the dataset allows.", translation: "O máximo de linhas respondidas. Se omitido, tantas quantas o conjunto de dados permitir." }
+  - { text: "An earlier period answered beside this one, the range filtered on a time dimension moved back.", translation: "Um período anterior ao lado deste: o intervalo filtrado de uma dimensão de tempo, movido para trás." }
+  - { text: "Dimension", translation: "Dimensão" }
+  - { text: "The time dimension whose filtered range is moved.", translation: "A dimensão de tempo cujo intervalo filtrado é movido." }
+  - { text: "Offset", translation: "Deslocamento" }
+  - { text: "How far back the compared period lies.", translation: "Quanto antes fica o período comparado." }
+  - { text: "Unit", translation: "Unidade" }
+  - { text: "The calendar unit counted.", translation: "A unidade de calendário contada." }
+  - { text: "Count", translation: "Quantidade" }
+  - { text: "How many units.", translation: "Quantas unidades." }
+  - { text: "Filter", translation: "Filtro" }
+  - { text: "Keeps the records whose dimension compares with a value.", translation: "Mantém os registros cuja dimensão satisfaz a comparação com um valor." }
+  - { text: "The dimension compared.", translation: "A dimensão comparada." }
+  - { text: "Operator", translation: "Operador" }
+  - { text: "How it is compared. `contains` looks for a text in it, `in` takes a list, and `absent` keeps records holding none.", translation: "Como é comparada. `contains` procura um texto nela, `in` aceita uma lista e `absent` mantém os registros sem valor." }
+  - { text: "Value", translation: "Valor" }
+  - { text: "What it is compared with, a list for `in`. Left out for `absent`.", translation: "Com o que é comparada, uma lista para `in`. Omitido para `absent`." }
+  - { text: "Choice control", translation: "Controle de escolha" }
+  - { text: "Chooses one of the values a dimension has, narrowed by the filters on the other parameters.", translation: "Escolhe um dos valores de uma dimensão, restritos pelos filtros dos outros parâmetros." }
+  - { text: "Label", translation: "Rótulo" }
+  - { text: "What the control says. Omitted, the title of its parameter, or its name.", translation: "O que o controle diz. Se omitido, o título do seu parâmetro, ou o nome." }
+  - { text: "The parameter written.", translation: "O parâmetro escrito." }
+  - { text: "The dataset whose values are offered.", translation: "O conjunto de dados cujos valores são oferecidos." }
+  - { text: "The dimension whose values are offered.", translation: "A dimensão cujos valores são oferecidos." }
+  - { text: "Composite panel", translation: "Bloco composto" }
+  - { text: "Any part of a user interface placed on a dashboard, such as a list of records. The dashboard's filters do not reach it.", translation: "Qualquer parte de uma interface colocada no painel, como uma lista de registros. Os filtros do painel não a alcançam." }
+  - { text: "Composite", translation: "Parte da interface" }
+  - { text: "What the panel shows.", translation: "O que o bloco mostra." }
+  - { text: "Date range control", translation: "Controle de período" }
+  - { text: "Chooses a period, one of a list by name or two days, and writes its start and the instant after its end to two parameters.", translation: "Escolhe um período, um de uma lista ou dois dias, e escreve o início e o instante após o fim em dois parâmetros." }
+  - { text: "From", translation: "De" }
+  - { text: "The parameter written with the period's start.", translation: "O parâmetro em que é escrito o início do período." }
+  - { text: "The parameter written with the instant after its end.", translation: "O parâmetro em que é escrito o instante após o fim." }
+  - { text: "Default", translation: "Padrão" }
+  - { text: "The name of the period shown at first. Omitted, the presets' own, or none.", translation: "O nome do período mostrado no início. Se omitido, o dos próprios períodos, ou nenhum." }
+  - { text: "Presets", translation: "Períodos oferecidos" }
+  - { text: "The periods offered by name. Omitted, a common list.", translation: "Os períodos oferecidos por nome. Se omitido, uma lista comum." }
+  - { text: "Number control", translation: "Controle de número" }
+  - { text: "Enters a number, such as a threshold.", translation: "Recebe um número, como um limiar." }
+  - { text: "Repeat panel", translation: "Bloco repetido" }
+  - { text: "Draws one panel once for each value of a dimension, such as a chart per queue or per region, each filtered to its value.", translation: "Desenha um bloco uma vez para cada valor de uma dimensão, como um gráfico por fila ou por região, cada um filtrado pelo seu valor." }
+  - { text: "The dataset whose values are taken.", translation: "O conjunto de dados de onde vêm os valores." }
+  - { text: "The dimension whose values the panel is drawn for, in ascending order.", translation: "A dimensão para cujos valores o bloco é desenhado, em ordem crescente." }
+  - { text: "The most values drawn. Past it the panel says that only the first are shown.", translation: "O máximo de valores desenhados. Além dele, o bloco diz que só os primeiros são mostrados." }
+  - { text: "Panel", translation: "Bloco" }
+  - { text: "What is drawn for each value, which it reads as `repeat.<dimension>`.", translation: "O que é desenhado para cada valor, lido como `repeat.<dimension>`." }
+  - { text: "Cell", translation: "Célula" }
+  - { text: "One cell of a grid of 12 columns, with how many of them it takes on a wide and on a narrow page.", translation: "Uma célula de uma grade de 12 colunas e quantas ocupa em uma página larga e em uma estreita." }
+  - { text: "Content", translation: "Conteúdo" }
+  - { text: "What the cell holds.", translation: "O que a célula contém." }
+  - { text: "How many of the 12 columns the cell takes.", translation: "Quantas das 12 colunas a célula ocupa." }
+  - { text: "Compact columns", translation: "Colunas em página estreita" }
+  - { text: "How many of the 12 columns the cell takes on a narrow page, whatever `columns` says.", translation: "Quantas das 12 colunas a célula ocupa em uma página estreita, diga o que disser `columns`." }
+  - { text: "Section panel", translation: "Bloco de seção" }
+  - { text: "Panels grouped under a title that folds them away. A folded section reads nothing until it is opened.", translation: "Blocos agrupados sob um título que os recolhe. Uma seção recolhida não lê nada até ser aberta." }
+  - { text: "Open", translation: "Aberto" }
+  - { text: "Whether it starts unfolded.", translation: "Se começa expandida." }
+  - { text: "Cells", translation: "Células" }
+  - { text: "The grid of the section.", translation: "A grade da seção." }
+  - { text: "One cell of the grid, the panel in it and how many of the 12 columns it takes.", translation: "Uma célula da grade, o bloco nela e quantas das 12 colunas ocupa." }
+  - { text: "What the cell shows.", translation: "O que a célula mostra." }
+  - { text: "Tabs panel", translation: "Bloco de abas" }
+  - { text: "Several grids of panels in one place, one chosen at a time by its tab. Only the chosen one is read.", translation: "Várias grades de blocos em um só lugar, escolhidas uma por vez pela aba. Só a escolhida é lida." }
+  - { text: "The tabs, in order.", translation: "As abas, em ordem." }
+  - { text: "What the tab says, over the dashboard's `parameters`.", translation: "O que a aba diz, sobre os `parameters` do painel." }
+  - { text: "The grid under the tab.", translation: "A grade sob a aba." }
+  - { text: "Text control", translation: "Controle de texto" }
+  - { text: "Enters a text, such as part of a name to search for.", translation: "Recebe um texto, como parte de um nome a procurar." }
+  - { text: "Text panel", translation: "Bloco de texto" }
+  - { text: "A note on a dashboard, written in Markdown: an explanation, a contact, a link. Its text may read the dashboard's parameters.", translation: "Uma nota no painel, escrita em Markdown: uma explicação, um contato, um link. O texto pode ler os parâmetros do painel." }
+  - { text: "The note as Markdown, over the dashboard's `parameters`.", translation: "A nota em Markdown, sobre os `parameters` do painel." }
+  - { text: "Toggle control", translation: "Interruptor" }
+  - { text: "Switches a parameter between true and false.", translation: "Alterna um parâmetro entre verdadeiro e falso." }
+  - { text: "Date range presets", translation: "Lista de períodos" }
+  - { text: "A shareable list of named date ranges — today, this week, last month, this quarter, a half-year, a fixed period, all time — offered by date range fields and filters alike, with the presets pinned to begin with, a default, the day a week starts on, and where each viewer's own pins and default are kept so a pin made in one control shows in every other.", translation: "Uma lista compartilhada de períodos com nome — hoje, esta semana, mês passado, este trimestre, um semestre, um período fixo, todo o tempo — oferecida por campos de datas e filtros, com os fixados no início, um padrão, o dia em que a semana começa e onde ficam os fixados e o padrão de cada pessoa, para que o que se fixa em um controle apareça em todos." }
+  - { text: "Items", translation: "Itens" }
+  - { text: "The presets, in the order drawn. Each runs from the start of its `from` through the end of its `to`; an omitted bound is open.", translation: "Os períodos, na ordem desenhada. Cada um vai do início do seu `from` ao fim do seu `to`; um limite omitido fica aberto." }
+  - { text: "What a control holds and a default names, letters and digits.", translation: "O que um controle guarda e um padrão nomeia: letras e dígitos." }
+  - { text: "How the preset is shown.", translation: "Como o período é mostrado." }
+  - { text: "The first day, or the period whose start it is.", translation: "O primeiro dia, ou o período do qual é o início." }
+  - { text: "The last day, or the period whose end it is.", translation: "O último dia, ou o período do qual é o fim." }
+  - { text: "The name of the preset a control starts at when nothing else chooses one.", translation: "O nome do período em que um controle começa quando nada mais escolhe um." }
+  - { text: "Initial pins", translation: "Fixados no início" }
+  - { text: "The names of the presets pinned until a viewer changes them, drawn in `items` order. Omitted, every preset is pinned.", translation: "Os nomes dos períodos fixados até que alguém os mude, desenhados na ordem de `items`. Se omitido, todos são fixados." }
+  - { text: "Week start", translation: "Início da semana" }
+  - { text: "The day a week begins on, for a `week` bound, stepping and week numbers.", translation: "O dia em que a semana começa, para um limite `week`, o avanço e os números de semana." }
+  - { text: "State", translation: "Estado" }
+  - { text: "Where each viewer's pins and default are kept; presets naming one `key` share them. Omitted, in memory, per control.", translation: "Onde ficam os fixados e o padrão de cada pessoa; listas com o mesmo `key` os compartilham. Se omitido, na memória, por controle." }
+  - { text: "Key", translation: "Chave" }
+  - { text: "The name they are kept under, letters and digits.", translation: "O nome sob o qual são guardados: letras e dígitos." }
+  - { text: "Store", translation: "Armazenamento" }
+  - { text: "Where they are stored between visits.", translation: "Onde são guardados entre visitas." }
+  - { text: "Periods before the one holding now (negative) or after it.", translation: "Períodos antes do atual (negativo) ou depois." }
+  - { text: "Navigate", translation: "Navegação" }
+  - { text: "Goes to an address: a page of the application, a path built from the record or page values in scope, or an outside https, http or mailto address. An address that does not resolve goes nowhere.", translation: "Vai a um endereço: uma página do aplicativo, um caminho formado por valores disponíveis do registro ou da página, ou um endereço externo https, http ou mailto. Um endereço que não se resolve não leva a lugar nenhum." }
+  - { text: "Address", translation: "Endereço" }
+  - { text: "Where it goes, its values read from the roots bound where it is written.", translation: "Aonde vai; os valores são lidos do que está disponível onde é escrito." }
+  - { text: "Path", translation: "Caminho" }
+  - { text: "The address: a path template whose `\\{name\\}` segments `pathParams` fills, an expression over data holding a whole address, the page it leads to, or a router, meaning its page at `/`.", translation: "O endereço: um modelo cujos segmentos `\\{name\\}` são preenchidos por `pathParams`, uma expressão com um endereço inteiro, a página a que leva, ou um roteador, isto é, sua página em `/`." }
+  - { text: "Path parameters", translation: "Parâmetros do caminho" }
+  - { text: "The value of each `\\{name\\}` segment of `path`: an expression over a root in scope, or a fixed value. One that holds nothing leaves the address unresolved.", translation: "O valor de cada segmento `\\{name\\}` de `path`: uma expressão ou um valor fixo. Um vazio deixa o endereço sem resolução." }
+  - { text: "Query parameters", translation: "Parâmetros da consulta" }
+  - { text: "Parameters appended to the address in the order written: an expression over a root in scope, or a fixed value. A list repeats its key; null and an empty list are left out.", translation: "Parâmetros acrescentados ao endereço na ordem escrita: uma expressão ou um valor fixo. Uma lista repete sua chave; null e uma lista vazia são omitidos." }
+  - { text: "Area mark", translation: "Área" }
+  - { text: "A filled area under a line, stacked or not, or between two values such as the bounds of an estimate.", translation: "Uma área preenchida sob uma linha, empilhada ou não, ou entre dois valores como os limites de uma estimativa." }
+  - { text: "X", translation: "X" }
+  - { text: "The horizontal position.", translation: "A posição horizontal." }
+  - { text: "Y", translation: "Y" }
+  - { text: "The vertical position.", translation: "A posição vertical." }
+  - { text: "Second Y", translation: "Segundo Y" }
+  - { text: "The other edge of the area. Omitted, zero, or the area it is stacked on.", translation: "A outra borda da área. Se omitido, zero, ou a área sobre a qual está empilhada." }
+  - { text: "Colour", translation: "Cor" }
+  - { text: "What tells one series from another, or the value a colour stands for.", translation: "O que distingue uma série de outra, ou o valor que uma cor representa." }
+  - { text: "Stack", translation: "Empilhamento" }
+  - { text: "How areas at one position share it: on top of each other (`zero`), as shares of the whole (`normalize`), or overlapping (`none`). Omitted, `zero` where `color` is given.", translation: "Como áreas dividem uma posição: uma sobre a outra (`zero`), como partes do total (`normalize`) ou sobrepostas (`none`). Se omitido, `zero` quando `color` é dado." }
+  - { text: "Channel", translation: "Canal" }
+  - { text: "One visual property of a mark, an expression over the drawn `row` or a fixed value.", translation: "Uma propriedade visual de uma marca: uma expressão sobre a `row` desenhada ou um valor fixo." }
+  - { text: "Band scale", translation: "Escala de faixas" }
+  - { text: "A strip per category, as bars and heatmap cells take.", translation: "Uma faixa por categoria, como precisam as barras e as células de um mapa de calor." }
+  - { text: "The heading of the axis or legend. Omitted, the title of the property the channel reads.", translation: "O cabeçalho do eixo ou da legenda. Se omitido, o título da propriedade que o canal lê." }
+  - { text: "Domain", translation: "Domínio" }
+  - { text: "The categories, in order. Omitted, those of the data in the order they come.", translation: "As categorias, em ordem. Se omitido, as dos dados na ordem em que vêm." }
+  - { text: "Padding", translation: "Espaçamento" }
+  - { text: "The share of each step left empty, from 0 to 1.", translation: "A parte vazia de cada passo, de 0 a 1." }
+  - { text: "Opposite side", translation: "Lado oposto" }
+  - { text: "Whether the axis stands on the other side: at the right, or at the top.", translation: "Se o eixo fica do outro lado: à direita, ou em cima." }
+  - { text: "Bar mark", translation: "Barra" }
+  - { text: "Bars, growing from the category or time axis: upright, lying, stacked or side by side.", translation: "Barras que crescem do eixo de categorias ou de tempo: verticais, horizontais, empilhadas ou lado a lado." }
+  - { text: "How bars at one position share it: on top of each other (`zero`), as shares of the whole (`normalize`), or side by side (`none`). Omitted, `zero` where `color` is given.", translation: "Como barras dividem uma posição: uma sobre a outra (`zero`), como partes do total (`normalize`) ou lado a lado (`none`). Se omitido, `zero` quando `color` é dado." }
+  - { text: "Box plot mark", translation: "Marca de caixa" }
+  - { text: "The spread of many values per category: the middle half as a box, whiskers to the usual extremes, outliers as dots.", translation: "A dispersão de muitos valores por categoria: a metade central como caixa, hastes até os extremos usuais, valores atípicos como pontos." }
+  - { text: "Candlestick mark", translation: "Vela" }
+  - { text: "The open, high, low and close of a price per period, the body coloured by whether it rose or fell.", translation: "Abertura, máxima, mínima e fechamento de um preço por período, com o corpo colorido conforme subiu ou caiu." }
+  - { text: "The period.", translation: "O período." }
+  - { text: "The first price.", translation: "O primeiro preço." }
+  - { text: "High", translation: "Máxima" }
+  - { text: "The highest price.", translation: "O preço mais alto." }
+  - { text: "Low", translation: "Mínima" }
+  - { text: "The lowest price.", translation: "O preço mais baixo." }
+  - { text: "The last price.", translation: "O último preço." }
+  - { text: "Custom chart", translation: "Gráfico personalizado" }
+  - { text: "A whole chart drawn by a function a library ships, from the channels and settings given here.", translation: "Um gráfico inteiro desenhado por uma função de uma biblioteca, com os canais e ajustes dados aqui." }
+  - { text: "The published drawing function.", translation: "A função de desenho publicada." }
+  - { text: "Channels", translation: "Canais" }
+  - { text: "The values the function reads of a row, by name.", translation: "Os valores que a função lê de uma linha, por nome." }
+  - { text: "Properties", translation: "Propriedades" }
+  - { text: "The settings the function takes, held to what it declares.", translation: "Os ajustes que a função aceita, conferidos com o que ela declara." }
+  - { text: "Column", translation: "Coluna" }
+  - { text: "One value read from the row, with the heading and the number format it is shown with.", translation: "Um valor lido da linha, com o cabeçalho e o formato de número." }
+  - { text: "What is shown, an expression over the drawn `row`.", translation: "O que é mostrado: uma expressão sobre a `row` desenhada." }
+  - { text: "Header", translation: "Cabeçalho" }
+  - { text: "What it is headed by. Omitted, the title of the property `value` reads, or nothing.", translation: "O cabeçalho. Se omitido, o título da propriedade que `value` lê, ou nada." }
+  - { text: "Format", translation: "Formato" }
+  - { text: "How a number is written. Omitted, as its measure says.", translation: "Como um número é escrito. Se omitido, como diz a sua medida." }
+  - { text: "What the number measures: `percent` takes a ratio (1 is 100 %), `bytes` a count of bytes, `duration` a number of seconds, and a currency code an amount of that currency.", translation: "O que o número mede: `percent` recebe uma razão (1 é 100 %), `bytes` um número de bytes, `duration` um número de segundos, e um código de moeda uma quantia nessa moeda." }
+  - { text: "Decimals", translation: "Casas decimais" }
+  - { text: "How many fraction digits are written; left out, the unit and language decide.", translation: "Quantas casas decimais são escritas; se omitido, a unidade e o idioma decidem." }
+  - { text: "Compact", translation: "Abreviado" }
+  - { text: "Shortens a large number, as in 1.2M.", translation: "Encurta um número grande, como 1,2 mi." }
+  - { text: "Suffix", translation: "Sufixo" }
+  - { text: "A text written right after the number, its leading space included.", translation: "Um texto escrito logo após o número, incluindo o espaço inicial." }
+  - { text: "Custom mark", translation: "Marca personalizada" }
+  - { text: "A layer drawn by a function a library ships, from the channels and settings given here.", translation: "Uma camada desenhada por uma função de uma biblioteca, com os canais e ajustes dados aqui." }
+  - { text: "Mark", translation: "Marca" }
+  - { text: "Diverging scale", translation: "Escala divergente" }
+  - { text: "Two colours meeting at a middle value, for being above or below it: profit and loss, over and under target.", translation: "Duas cores que se encontram em um valor central, para estar acima ou abaixo dele: lucro e prejuízo, acima e abaixo da meta." }
+  - { text: "The values the scale covers, and the one where the colours meet.", translation: "Os valores que a escala cobre, e aquele em que as cores se encontram." }
+  - { text: "Minimum", translation: "Mínimo" }
+  - { text: "The smallest value covered. Omitted or null, the data's own.", translation: "O menor valor coberto. Se omitido ou null, o dos dados." }
+  - { text: "The smallest value covered. Omitted or null, the data's own, and with bars or areas the power below it.", translation: "O menor valor coberto. Se omitido ou null, o dos dados e, com barras ou áreas, a potência logo abaixo dele." }
+  - { text: "Midpoint", translation: "Ponto médio" }
+  - { text: "Where the two colours meet, which the scale covers whatever its ends are. Null, at 0.", translation: "Onde as duas cores se encontram; a escala cobre este valor, quaisquer que sejam seus extremos. Null: em 0." }
+  - { text: "Maximum", translation: "Máximo" }
+  - { text: "The largest value covered. Omitted or null, the data's own.", translation: "O maior valor coberto. Se omitido ou null, o dos dados." }
+  - { text: "How its numbers are written. Omitted, as the measure says.", translation: "Como seus números são escritos. Se omitido, como diz a medida." }
+  - { text: "Steps of a process, one row per step in order, each with the share kept from the step before: sign-ups, checkouts, pipelines.", translation: "Etapas de um processo, uma linha por etapa em ordem, cada uma com a parte mantida da anterior: cadastros, compras, vendas." }
+  - { text: "Category", translation: "Categoria" }
+  - { text: "The name of a step.", translation: "O nome de uma etapa." }
+  - { text: "How many reached it.", translation: "Quantos a alcançaram." }
+  - { text: "How the value is written. Omitted, as its measure says.", translation: "Como o valor é escrito. Se omitido, como diz a sua medida." }
+  - { text: "One value between two bounds, with bands such as behind and on track. Drawn from the first row.", translation: "Um valor entre dois limites, com faixas como atrasado e no caminho. Desenhado a partir da primeira linha." }
+  - { text: "The value shown.", translation: "O valor mostrado." }
+  - { text: "The lower bound.", translation: "O limite inferior." }
+  - { text: "The upper bound.", translation: "O limite superior." }
+  - { text: "Thresholds", translation: "Limiares" }
+  - { text: "The bands between the bounds, ascending by `from`.", translation: "As faixas entre os limites, crescentes por `from`." }
+  - { text: "Threshold", translation: "Limiar" }
+  - { text: "A band of values, from a bound up to the next one, with the colour and the name it is shown by.", translation: "Uma faixa de valores, de um limite até o próximo, com a cor e o nome com que é mostrada." }
+  - { text: "The smallest value of the band.", translation: "O menor valor da faixa." }
+  - { text: "The colour of the band.", translation: "A cor da faixa." }
+  - { text: "The band's name, so colour is never its only sign.", translation: "O nome da faixa, para que a cor nunca seja seu único sinal." }
+  - { text: "Geographic coordinates", translation: "Coordenadas geográficas" }
+  - { text: "Draws on a map: longitudes and latitudes through a projection, fitted to what is drawn.", translation: "Desenha em um mapa: longitudes e latitudes em uma projeção ajustada ao que é desenhado." }
+  - { text: "Projection", translation: "Projeção" }
+  - { text: "How the globe is laid flat: keeping directions (`mercator`), areas (`equal-earth`), or neither exactly.", translation: "Como o globo é aplanado: mantendo direções (`mercator`), áreas (`equal-earth`), ou nenhuma exatamente." }
+  - { text: "Interval selection", translation: "Seleção de intervalo" }
+  - { text: "Brushing along an axis writes the two ends of the chosen range to two parameters, as a time zoom does.", translation: "Arrastar ao longo de um eixo escreve os dois extremos do intervalo escolhido em dois parâmetros, como um zoom no tempo." }
+  - { text: "The axis brushed.", translation: "O eixo ao longo do qual se arrasta." }
+  - { text: "The parameter written with the range's start.", translation: "O parâmetro em que é escrito o início do intervalo." }
+  - { text: "The parameter written with the range's end.", translation: "O parâmetro em que é escrito o fim do intervalo." }
+  - { text: "Line mark", translation: "Linha traçada" }
+  - { text: "A line through the rows of each series, in the order of its horizontal axis.", translation: "Uma linha pelas linhas de cada série, na ordem do seu eixo horizontal." }
+  - { text: "Linear scale", translation: "Escala linear" }
+  - { text: "Equal steps for equal differences, the usual scale of numbers.", translation: "Passos iguais para diferenças iguais, a escala usual dos números." }
+  - { text: "The values the scale covers. Omitted, those of the data.", translation: "Os valores que a escala cobre. Se omitido, os dos dados." }
+  - { text: "Ticks", translation: "Marcações" }
+  - { text: "About how many ticks the axis has. Omitted, as many as fit.", translation: "Quantas marcações o eixo tem, mais ou menos. Se omitido, quantas couberem." }
+  - { text: "Logarithmic scale", translation: "Escala logarítmica" }
+  - { text: "Equal steps for equal ratios, for values spanning several powers. It has no place for zero or below.", translation: "Passos iguais para razões iguais, para valores de várias ordens de grandeza. Não tem lugar para zero ou menos." }
+  - { text: "Base", translation: "Base" }
+  - { text: "The ratio between two main ticks.", translation: "A razão entre duas marcações principais." }
+  - { text: "Things and the links between them, linked ones drawn close together. One picture is drawn for the same rows wherever it is shown.", translation: "Coisas e as ligações entre elas, as ligadas próximas umas das outras. As mesmas linhas dão sempre a mesma imagem." }
+  - { text: "Source", translation: "Origem" }
+  - { text: "One end of a link.", translation: "Uma ponta de uma ligação." }
+  - { text: "Target", translation: "Destino" }
+  - { text: "The other end.", translation: "A outra ponta." }
+  - { text: "How strong the link is. Omitted, every link is as strong.", translation: "A força da ligação. Se omitido, todas são igualmente fortes." }
+  - { text: "Ordinal scale", translation: "Escala ordinal" }
+  - { text: "A fixed colour per category, such as a brand's own colour for each region.", translation: "Uma cor fixa por categoria, como a cor de uma marca para cada região." }
+  - { text: "Colours", translation: "Cores" }
+  - { text: "The colour of a category, by its value. One left out takes the next colour of the palette.", translation: "A cor de uma categoria, pelo seu valor. Uma omitida recebe a próxima cor da paleta." }
+  - { text: "Values crossed by two sets of categories: regions down the side, months across the top, revenue in each cell.", translation: "Valores no cruzamento de dois conjuntos de categorias: regiões ao lado, meses em cima, receita em cada célula." }
+  - { text: "Rows", translation: "Linhas" }
+  - { text: "The categories down the side, outermost first.", translation: "As categorias ao lado, da mais externa para dentro." }
+  - { text: "The categories across the top, outermost first.", translation: "As categorias em cima, da mais externa para dentro." }
+  - { text: "Values", translation: "Valores" }
+  - { text: "What each cell shows.", translation: "O que cada célula mostra." }
+  - { text: "Plot", translation: "Gráfico de eixos" }
+  - { text: "Layers of marks over shared axes: a bar chart with a target line, a heatmap, a pie, a map, small multiples. Marks are drawn in order, and each channel is read from the drawn row.", translation: "Camadas de marcas sobre eixos compartilhados: barras com linha de meta, mapa de calor, pizza, mapa, pequenos gráficos. As marcas são desenhadas em ordem, e cada canal é lido da linha desenhada." }
+  - { text: "The layers, drawn in order.", translation: "As camadas, desenhadas em ordem." }
+  - { text: "Scales", translation: "Escalas" }
+  - { text: "The scale of a channel, shared by every mark. Omitted, each follows the type of its values.", translation: "A escala de um canal, comum a todas as marcas. Se omitido, segue o tipo dos seus valores." }
+  - { text: "The scale of the horizontal axis.", translation: "A escala do eixo horizontal." }
+  - { text: "The scale of the vertical axis.", translation: "A escala do eixo vertical." }
+  - { text: "The scale of the colours.", translation: "A escala das cores." }
+  - { text: "Size", translation: "Tamanho" }
+  - { text: "The scale of the point sizes.", translation: "A escala dos tamanhos dos pontos." }
+  - { text: "Coordinates", translation: "Coordenadas" }
+  - { text: "The space the marks are drawn in. Omitted, a horizontal and a vertical axis.", translation: "O espaço em que as marcas são desenhadas. Se omitido, um eixo horizontal e um vertical." }
+  - { text: "Facet", translation: "Divisão" }
+  - { text: "Repeats the plot for each value of a channel, all sharing their scales.", translation: "Repete o gráfico para cada valor de um canal, todos com as mesmas escalas." }
+  - { text: "Row", translation: "Linha" }
+  - { text: "One plot below another for each value.", translation: "Um gráfico abaixo do outro para cada valor." }
+  - { text: "One plot beside another for each value.", translation: "Um gráfico ao lado do outro para cada valor." }
+  - { text: "Legend", translation: "Legenda" }
+  - { text: "Where the legend stands, drawn when a mark has a colour channel.", translation: "Onde fica a legenda, desenhada quando uma marca tem um canal de cor." }
+  - { text: "Selections", translation: "Seleções" }
+  - { text: "What pressing or brushing the plot chooses.", translation: "O que pressionar ou arrastar no gráfico escolhe." }
+  - { text: "Point mark", translation: "Ponto" }
+  - { text: "A dot per row, sized and coloured by its values: scatter plots, bubble charts, the latest value of a line.", translation: "Um ponto por linha, com tamanho e cor pelos seus valores: gráficos de dispersão e de bolhas, o último valor de uma linha." }
+  - { text: "What the area of the dot stands for.", translation: "O que a área do ponto representa." }
+  - { text: "Point scale", translation: "Escala de pontos" }
+  - { text: "An evenly spaced place per category, without a width of its own.", translation: "Um lugar por categoria a distâncias iguais, sem largura própria." }
+  - { text: "Point selection", translation: "Seleção de ponto" }
+  - { text: "Pressing one datum writes its value to a parameter, and pressing it again clears it.", translation: "Pressionar um dado escreve seu valor em um parâmetro, e pressioná-lo de novo o limpa." }
+  - { text: "What a pressed datum writes.", translation: "O que um dado pressionado escreve." }
+  - { text: "Polar coordinates", translation: "Coordenadas polares" }
+  - { text: "Draws around a centre: pies and rings of slices, bars as wedges, lines as radar charts.", translation: "Desenha ao redor de um centro: pizzas e anéis de fatias, barras como cunhas, linhas como gráficos de radar." }
+  - { text: "Inner radius", translation: "Raio interno" }
+  - { text: "How much of the radius is left empty in the middle, from 0, a pie, to 1.", translation: "Quanto do raio fica vazio no meio, de 0, uma pizza, a 1." }
+  - { text: "Rectangle mark", translation: "Retângulo" }
+  - { text: "A filled cell per row where a column and a line meet, coloured by its value: heatmaps, calendars.", translation: "Uma célula preenchida por linha onde uma coluna e uma linha se encontram, colorida pelo seu valor: mapas de calor, calendários." }
+  - { text: "Rule mark", translation: "Reta" }
+  - { text: "A straight line across the plot: a target, a limit, a release. It stands at `x`, lies at `y`, or both.", translation: "Uma reta que atravessa o gráfico: uma meta, um limite, um lançamento. Fica em `x`, em `y`, ou em ambos." }
+  - { text: "Where an upright line stands.", translation: "Onde fica uma linha vertical." }
+  - { text: "Where a level line lies.", translation: "Onde fica uma linha horizontal." }
+  - { text: "What is written at the line.", translation: "O que é escrito junto à linha." }
+  - { text: "How numbers in the label are written. Omitted, as their measure says.", translation: "Como os números do rótulo são escritos. Se omitido, como diz a sua medida." }
+  - { text: "Sankey", translation: "Diagrama de fluxos" }
+  - { text: "Flows between stages, each link as wide as the amount that takes it: where visitors go, where money ends up.", translation: "Fluxos entre etapas, cada ligação tão larga quanto a quantidade que passa por ela: aonde vão os visitantes, onde termina o dinheiro." }
+  - { text: "Where a flow starts.", translation: "Onde um fluxo começa." }
+  - { text: "Where it ends.", translation: "Onde termina." }
+  - { text: "How wide it is.", translation: "A largura dele." }
+  - { text: "Sector mark", translation: "Fatia" }
+  - { text: "Slices of a circle, each as wide as its share of the total. In polar coordinates it draws a pie or a ring.", translation: "Fatias de um círculo, cada uma tão larga quanto sua parte do total. Em coordenadas polares desenha uma pizza ou um anel." }
+  - { text: "Angle", translation: "Ângulo" }
+  - { text: "How wide a slice is.", translation: "A largura de uma fatia." }
+  - { text: "How the figure behind the angle is written. Omitted, as its measure says.", translation: "Como o número por trás do ângulo é escrito. Se omitido, como diz a sua medida." }
+  - { text: "Sequential scale", translation: "Escala sequencial" }
+  - { text: "One colour from pale to strong as the value grows, for amounts such as visits per day.", translation: "Uma cor de clara a forte conforme o valor cresce, para quantidades como visitas por dia." }
+  - { text: "Shape mark", translation: "Forma" }
+  - { text: "The outlines of a map, each coloured by the row naming it: sales by country, incidents by district. A row naming no outline is left to the table of values.", translation: "Os contornos de um mapa, cada um colorido pela linha que o nomeia: vendas por país, ocorrências por bairro. Uma linha sem contorno fica só na tabela de valores." }
+  - { text: "Shapes", translation: "Formas" }
+  - { text: "The outlines drawn.", translation: "Os contornos desenhados." }
+  - { text: "Which outline a row is about, as the outlines' own key names it.", translation: "De qual contorno trata uma linha, pela chave dos próprios contornos." }
+  - { text: "Stat", translation: "Valor único" }
+  - { text: "One figure in large type, with the change from another one, such as the same period a year ago, and the name of the band it falls in, such as healthy or too slow. Drawn from the first row.", translation: "Um número em letras grandes, com a mudança em relação a outro, como o mesmo período de um ano atrás, e o nome da faixa em que cai, como bom ou lento demais. Desenhado a partir da primeira linha." }
+  - { text: "The figure shown.", translation: "O número mostrado." }
+  - { text: "Compared to", translation: "Comparado com" }
+  - { text: "The figure the change is counted from. Omitted, or null, no change is shown.", translation: "O número a partir do qual a mudança é contada. Se omitido ou null, nenhuma mudança é mostrada." }
+  - { text: "The bands the figure can fall in, ascending by `from`. The name of the one it is in is written under it. Omitted, no band is shown.", translation: "As faixas em que o número pode cair, crescentes por `from`. O nome da sua fica escrito abaixo. Se omitido, nenhuma é mostrada." }
+  - { text: "How the figure is written. Omitted, as its measure says.", translation: "Como o número é escrito. Se omitido, como diz a sua medida." }
+  - { text: "Nested rings around a centre, each arc as long as its share of the total: a hierarchy read from the inside out.", translation: "Anéis aninhados ao redor de um centro, cada arco tão longo quanto sua parte do total: uma hierarquia lida de dentro para fora." }
+  - { text: "Levels", translation: "Níveis" }
+  - { text: "The hierarchy, outermost first, one channel per level.", translation: "A hierarquia, da mais externa para dentro, um canal por nível." }
+  - { text: "The length of an arc.", translation: "O comprimento de um arco." }
+  - { text: "The rows themselves, one line each, with chosen columns, headings and number formats.", translation: "As próprias linhas, uma por fileira, com colunas, cabeçalhos e formatos escolhidos." }
+  - { text: "The columns, in order.", translation: "As colunas, em ordem." }
+  - { text: "Text mark", translation: "Marca de texto" }
+  - { text: "A text per row at a position: the value above a bar, a note at a date.", translation: "Um texto por linha em uma posição: o valor acima de uma barra, uma nota em uma data." }
+  - { text: "What is written at the position.", translation: "O que é escrito na posição." }
+  - { text: "How the text is written where it is a number. Omitted, as its measure says.", translation: "Como o texto é escrito quando é um número. Se omitido, como diz a sua medida." }
+  - { text: "Threshold scale", translation: "Escala de limiares" }
+  - { text: "A colour and a name per band of values, such as low, medium and high.", translation: "Uma cor e um nome por faixa de valores, como baixo, médio e alto." }
+  - { text: "The bands, ascending by `from`.", translation: "As faixas, crescentes por `from`." }
+  - { text: "Time scale", translation: "Escala de tempo" }
+  - { text: "Dates and times, with ticks at whole days, weeks, months or years.", translation: "Datas e horas, com marcações em dias, semanas, meses ou anos inteiros." }
+  - { text: "The earliest instant covered. Omitted or null, the data's own.", translation: "O primeiro instante coberto. Se omitido ou null, o dos dados." }
+  - { text: "The latest instant covered. Omitted or null, the data's own.", translation: "O último instante coberto. Se omitido ou null, o dos dados." }
+  - { text: "Nested rectangles, each as large as its share of the total: what makes up a whole, by category and subcategory.", translation: "Retângulos aninhados, cada um tão grande quanto sua parte do total: do que é feito um todo, por categoria e subcategoria." }
+  - { text: "The size of a rectangle.", translation: "O tamanho de um retângulo." }
+  - { text: "Minute", translation: "Minuto" }
+  - { text: "Hour", translation: "Hora" }
+  - { text: "Day", translation: "Dia" }
+  - { text: "Week", translation: "Semana" }
+  - { text: "Month", translation: "Mês" }
+  - { text: "Quarter", translation: "Trimestre" }
+  - { text: "Year", translation: "Ano" }
+  - { text: "Automatic", translation: "Automático" }
+  - { text: "Percent", translation: "Porcentagem" }
+  - { text: "Bytes", translation: "Bytes" }
+  - { text: "Duration", translation: "Duração" }
+  - { text: "Half-year", translation: "Semestre" }
+  - { text: "Ascending", translation: "Crescente" }
+  - { text: "Descending", translation: "Decrescente" }
+  - { text: "equals", translation: "é igual a" }
+  - { text: "contains", translation: "contém" }
+  - { text: "is more than", translation: "é maior que" }
+  - { text: "is at least", translation: "é no mínimo" }
+  - { text: "is less than", translation: "é menor que" }
+  - { text: "is at most", translation: "é no máximo" }
+  - { text: "is one of", translation: "é um de" }
+  - { text: "is absent", translation: "está ausente" }
+  - { text: "Monday", translation: "Segunda-feira" }
+  - { text: "Saturday", translation: "Sábado" }
+  - { text: "Sunday", translation: "Domingo" }
+  - { text: "On top of each other", translation: "Uma sobre a outra" }
+  - { text: "As shares of the whole", translation: "Como partes do total" }
+  - { text: "Not stacked", translation: "Não empilhado" }
+  - { text: "Mercator", translation: "Mercator" }
+  - { text: "Equal Earth", translation: "Equal Earth" }
+  - { text: "Equirectangular", translation: "Equirretangular" }
+  - { text: "Natural Earth", translation: "Natural Earth" }
+  - { text: "Horizontal axis", translation: "Eixo horizontal" }
+  - { text: "Vertical axis", translation: "Eixo vertical" }
+  - { text: "At the right", translation: "À direita" }
+  - { text: "At the bottom", translation: "Embaixo" }
+  - { text: "No legend", translation: "Sem legenda" }

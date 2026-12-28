@@ -3,7 +3,7 @@ import { appendConcreteKey } from "@telorun/sdk";
 import { concretePathOf } from "@telorun/sdk";
 import type { ResourceManifest } from "@telorun/sdk";
 import { parseCanonicalTypeSchemaId, VALUE_TYPES } from "@telorun/sdk";
-import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage, VALUE_DEPTH_EXCEEDED } from "./schema-validation.js";
+import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededSentence, VALUE_DEPTH_EXCEEDED } from "./schema-validation.js";
 import { nestsPastValueDepth, type OwnValuePositions } from "./value-depth.js";
 import { isTaggedSentinel } from "@telorun/templating";
 import type { AliasResolver } from "./alias-resolver.js";
@@ -82,7 +82,7 @@ export function validateImportInputs(
       written,
       schema,
       defs,
-      { subject: `Telo.Import/${alias}`, declarer: "the imported library" },
+      { lead: `Telo.Import/${alias}: `, declarer: "the imported library" },
       entries,
     )) {
       out.push({
@@ -209,24 +209,24 @@ export interface DeclaredInputFinding {
  * What is wrong with `written` — maps of supplied inputs keyed by block — against
  * `schema`, the declarations of whoever receives them. A literal is decoded
  * through its type's plain encoding first, and an expression stands in as its
- * slot's placeholder. `subject` begins each message and `declarer` names the
+ * slot's placeholder. `lead` opens each message and `declarer` names the
  * module the declarations are read from.
  */
 export function declaredInputFindings(
   written: Record<string, unknown>,
   schema: Record<string, any>,
   defs: DefinitionRegistry,
-  wording: { subject: string; declarer: string },
+  wording: { lead: string; declarer: string },
   /** Where each supplied value sits in `written`: each is a value of its own,
    *  its depth judged from its own root and a leaf of the block's. */
   entries: OwnValuePositions,
 ): DeclaredInputFinding[] {
   const out: DeclaredInputFinding[] = [];
-  const { subject, declarer } = wording;
+  const { lead, declarer } = wording;
   for (const keys of entries) {
     if (!nestsPastValueDepth(valueAtKeys(written, keys))) continue;
     const path = pathText(keys);
-    out.push({ code: SCHEMA_NESTING_EXCEEDED, message: schemaNestingExceededMessage(subject, `'${path}'`, VALUE_DEPTH_EXCEEDED), path });
+    out.push({ code: SCHEMA_NESTING_EXCEEDED, message: `${lead}${schemaNestingExceededSentence(`'${path}'`, VALUE_DEPTH_EXCEEDED)}`, path });
   }
   if (out.length > 0) return out;
   const standIns: StandIns = new Map();
@@ -236,13 +236,13 @@ export function declaredInputFindings(
   });
   const outcome = defs.validateResourceConfig(substituted, schema, standIns, entries);
   if (!outcome.finished) {
-    out.push({ code: SCHEMA_NESTING_EXCEEDED, message: schemaNestingExceededMessage(subject, "what it supplies", outcome), path: "" });
+    out.push({ code: SCHEMA_NESTING_EXCEEDED, message: `${lead}${schemaNestingExceededSentence("what it supplies", outcome)}`, path: "" });
     return out;
   }
   for (const issue of outcome.issues) {
     const textRefusal = valueTypeRefusalCode(issue);
     if (textRefusal !== undefined) {
-      const quoted = quotingIssue(`${subject}: `, issue, issue.path);
+      const quoted = quotingIssue(lead, issue, issue.path);
       out.push({ code: textRefusal, message: quoted.message, path: issue.path, ...(quoted.quotedPlace ? { quotedPlace: quoted.quotedPlace } : {}) });
       continue;
     }
@@ -250,7 +250,7 @@ export function declaredInputFindings(
       const value = navigatePath(written, issue.path);
       if (isTaggedSentinel(value)) continue;
       const quoted = quotingIssue(
-        `${subject}: `,
+        lead,
         issue,
         issue.path,
         `. ${capitalized(declarer)} resolves nothing it is given.${alsoAccepts(navigateSchemaToExprPath(schema, issue.path))}`,
@@ -264,7 +264,7 @@ export function declaredInputFindings(
       });
       continue;
     }
-    const quoted = quotingIssue(`${subject}: `, issue, issue.path, ` — ${declarer} declares it so.`);
+    const quoted = quotingIssue(lead, issue, issue.path, ` — ${declarer} declares it so.`);
     out.push({
       code: "SCHEMA_VIOLATION",
       message: quoted.message,

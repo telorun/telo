@@ -135,7 +135,7 @@ steps:
         notFoundAtOwnAddress: !cel "steps.missing.result.status"
       expected:
         app:
-          keys: [bundle, buttonSize, compactBelow, controls, digest, fallbackSurface, pages, specVersion, stylesheets, texts, timeZone, title, toaster]
+          keys: [bundle, buttonSize, compactBelow, controls, digest, fallbackSurface, pageAddresses, pages, specVersion, stylesheets, texts, timeZone, title, toaster]
           depths: [0, 1, 1, 2, 2, 1, 1]
           sharedByTwoRouters: true
           outerKeptAround: true
@@ -156,7 +156,7 @@ steps:
         staffDiffers: true
         emptyLayout: { width: full, header: [], footer: [], aside: false }
         plain:
-          keys: [bundle, buttonSize, compactBelow, controls, digest, fallbackSurface, pages, specVersion, stylesheets, texts, timeZone, title, toaster]
+          keys: [bundle, buttonSize, compactBelow, controls, digest, fallbackSurface, pageAddresses, pages, specVersion, stylesheets, texts, timeZone, title, toaster]
           layouts: [[]]
         revalidated: 304
         revalidatedForAnother: 200

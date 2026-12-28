@@ -1,0 +1,56 @@
+# A dataset whose fields name columns, are expressions, or name nothing of the table.
+kind: Telo.Application
+metadata: { name: AcceptedColumns, version: 1.0.0 }
+imports: { SQLite: ../../../../sqlite, SemanticLayer: ../../../../semantic-layer, SemanticLayerSql: ../../.. }
+targets: []
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: SQLite.Table
+metadata: { name: orders }
+table: orders
+columns: { region: { type: text }, amount: { type: real } }
+internalColumns: { note: { type: text } }
+---
+kind: SQLite.Schema
+metadata: { name: tables }
+connection: !ref db
+tables: [!ref orders]
+---
+kind: Telo.JsonSchema
+metadata: { name: Order }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    region: { type: string }
+    place: { type: string }
+    note: { type: string }
+    upper: { type: string }
+    orders: { type: integer }
+    priced: { type: integer }
+    revenue: { type: [number, "null"] }
+    amount: { type: [number, "null"] }
+    double: { type: [number, "null"] }
+    average: { type: [number, "null"] }
+---
+kind: SemanticLayer.AggregateMeasure
+metadata: { name: doubled }
+aggregate: sum
+field: !sql "amount * 2"
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: orderFigures }
+connection: !ref db
+schema: !ref tables
+table: !ref orders
+model: !ref Order
+dimensions: { region: {}, upper: { field: !sql "upper(region)" }, place: { field: region } }
+measures: 
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  priced: { kind: SemanticLayer.AggregateMeasure, aggregate: count, field: amount }
+  amount: { kind: SemanticLayer.AggregateMeasure, aggregate: sum }
+  revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount }
+  double: !ref doubled
+  average: { kind: SemanticLayer.RatioMeasure, numerator: revenue, denominator: orders }

@@ -487,6 +487,13 @@ texts:
   - { text: "Layouts", translation: "레이아웃" }
   - { text: "As cards, or a list on a narrow screen", translation: "카드로, 좁은 화면에서는 목록으로" }
   - { text: "The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a list: a layout says how records are drawn, and everything else is the listing's own.", translation: "게시물을 카드로 보여 주며, 끝에 다다르면 더 불러옵니다. 중단점 아래에서는 같은 리스팅이 목록이 됩니다. 레이아웃은 레코드를 그리는 방식만 정하고, 나머지는 모두 리스팅의 것입니다." }
+  - { text: "On a grid of twelve columns", translation: "12열 그리드에 배치" }
+  - { text: "Each cell says how many of the twelve columns it takes. Below the breakpoint a cell takes the whole row, unless it says how many columns it keeps there.", translation: "각 셀은 12열 중 몇 열을 차지할지 정합니다. 중단점보다 좁은 화면에서는 그곳에서 유지할 열 수를 정하지 않으면 셀이 행 전체를 차지합니다." }
+  - { text: "Two thirds of a row", translation: "행의 3분의 2" }
+  - { text: "One third of a row", translation: "행의 3분의 1" }
+  - { text: "One half", translation: "절반" }
+  - { text: "The other half", translation: "나머지 절반" }
+  - { text: "A whole row", translation: "행 전체" }
   - { text: "On a board by status", translation: "상태별 보드" }
   - { text: "One column per status, each read and counted on its own. Drag a card to another column, or move it from its menu, to change its status; every list of posts on the page reads again.", translation: "상태마다 한 열이며, 각 열은 따로 읽고 셉니다. 상태를 바꾸려면 카드를 다른 열로 끌거나 메뉴에서 옮기세요. 페이지의 모든 게시물 목록을 다시 읽습니다." }
   - { text: "A column's create button opens the new-post page with that column's status filled in, and the board's own button starts an empty form.", translation: "열의 만들기 버튼은 그 열의 상태가 채워진 새 게시물 페이지를 열고, 보드 자체의 버튼은 빈 양식을 시작합니다." }

@@ -34,10 +34,10 @@ keyboard focus. It holds:
 - `tokens` — the design tokens' light values, a `Ui.DesignTokens` set, a
   contained page's measure (`width.page`) `72rem`, the page inset
   (`space.page`) `1.5rem`, the width scale of surfaces and asides (`width.sm`,
-  `width.md`, `width.lg`: `20rem`, `26rem`, `36rem`) and the five control heights (`control-height.xs` …
+  `width.md`, `width.lg`: `20rem`, `26rem`, `36rem`), the eight chart colours (`color.chart-1` … `color.chart-8`) and the five control heights (`control-height.xs` …
   `xl`, `md` being `2rem`) among them;
-- `stylesheets` — one stylesheet, `themes/radix-theme.css`, styling every part
-  of [the styling contract](https://hub.telo.run/module/oci/ghcr.io/telorun/ui-react/), giving the
+- `stylesheets` — one stylesheet, `themes/radix-theme.css`, styling every part but
+  `grid-cell` of [the styling contract](https://hub.telo.run/module/oci/ghcr.io/telorun/ui-react/), giving the
   typeface tokens and every dark-scheme value, and declaring no reserved
   property, holding no literal length or colour outside a token's value and
   styling all five control steps through `data-size`;
@@ -160,7 +160,7 @@ stylesheets: [!module-path ./acme.css]
 controls: [!ref Radix.controls]
 ```
 
-The theme's stylesheet styles every part and gives every token a value, as
+The theme's stylesheet styles every part but `grid-cell` and gives every token a value, as
 any theme's must; nothing of `Radix.theme`'s look is inherited. A set of its
 own may add controls `Radix.controls` does not implement — the entries, the
 switch, the slider, the option group — bundling whatever it uses. It cannot

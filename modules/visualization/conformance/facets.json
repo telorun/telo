@@ -1,0 +1,412 @@
+[
+  {
+    "id": "columns",
+    "about": "A plot per value beside the last, one scale for all, the vertical axis written once. A target reading no row and an overlay are drawn in each.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"team": {"type": "string", "title": "Team"}, "year": {"type": "string", "title": "Year"}, "n": {"type": "number", "title": "Score"}}
+      },
+      "rows": [{"team": "R", "year": "2025", "n": 10}, {"team": "B", "year": "2025", "n": 20}, {"team": "R", "year": "2026", "n": 40}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "facet": {"column": {"expression": "row.year", "chain": {"root": "row", "path": ["year"]}}},
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          },
+          {"kind": "Visualization.RuleMark", "y": {"value": 30}}
+        ]
+      },
+      "overlays": [
+        {
+          "row": {"type": "object", "properties": {"team": {"type": "string", "title": "Team"}, "n": {"type": "number", "title": "Best"}}},
+          "rows": [{"team": "B", "n": 35}, {"team": "Z", "n": 35}],
+          "marks": [
+            {
+              "kind": "Visualization.PointMark",
+              "x": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}},
+              "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+            }
+          ]
+        }
+      ]
+    },
+    "texts": [
+      ["R", 400, 5],
+      ["B", 400, 5],
+      ["0", 400, 5],
+      ["20", 400, 10],
+      ["40", 400, 10],
+      ["Team", 600, 24],
+      ["Score", 600, 30],
+      ["2025", 600, 24],
+      ["2026", 600, 24]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M39.5,98L127.25,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,62.38L127.25,62.38", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,26.75L127.25,26.75", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M143.25,98L231,98", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M143.25,62.38L231,62.38", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M143.25,26.75L231,26.75", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "rectangle", "x": 47.48, "y": 80.19, "width": 31.91, "height": 17.81, "fill": "#111111", "datum": 0},
+            {"type": "rectangle", "x": 87.36, "y": 62.38, "width": 31.91, "height": 35.62, "fill": "#111111", "datum": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [{"type": "path", "d": "M39.5,44.56L127.25,44.56", "stroke": "text", "strokeWidth": 1.5, "datum": 2}]
+        },
+        {
+          "type": "group",
+          "part": "overlay",
+          "children": [{"type": "path", "d": "M99.82,35.66a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#222222", "opacity": 0.8, "datum": 3}]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [{"type": "rectangle", "x": 151.23, "y": 26.75, "width": 31.91, "height": 71.25, "fill": "#111111", "datum": 4}]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [{"type": "path", "d": "M143.25,44.56L231,44.56", "stroke": "text", "strokeWidth": 1.5, "datum": 5}]
+        },
+        {
+          "type": "group",
+          "part": "overlay",
+          "children": [{"type": "path", "d": "M203.57,35.66a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#222222", "opacity": 0.8, "datum": 6}]
+        },
+        {
+          "type": "group",
+          "part": "facet",
+          "children": [{"type": "text", "text": "2025", "x": 83.38, "y": 13.75, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "facet",
+          "children": [{"type": "text", "text": "2026", "x": 187.13, "y": 13.75, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M39.5,98L127.25,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "R", "x": 63.43, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "B", "x": 103.32, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M39.5,26.75L39.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,98L34.5,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0", "x": 30.5, "y": 101.5, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,62.38L34.5,62.38", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "20", "x": 30.5, "y": 65.88, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,26.75L34.5,26.75", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "40", "x": 30.5, "y": 30.25, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M143.25,98L231,98", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "R", "x": 167.18, "y": 116.75, "anchor": "middle", "fill": "muted"},
+            {"type": "text", "text": "B", "x": 207.07, "y": 116.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {"type": "group", "part": "axis-y", "children": [{"type": "path", "d": "M143.25,26.75L143.25,98", "stroke": "axis", "strokeWidth": 1}]},
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Team", "x": 135.25, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Score", "x": 13.75, "y": 62.38, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "data": [
+        {"name": "Year: 2025, Team: R, Score: 10", "x": 63.43, "y": 80.19, "rows": [0]},
+        {"name": "Year: 2025, Team: B, Score: 20", "x": 103.32, "y": 62.38, "rows": [1]},
+        {"name": "Score: 30", "x": 83.38, "y": 44.56, "rows": []},
+        {"name": "Team: B, Best: 35", "x": 103.32, "y": 35.66, "rows": [0], "overlay": 0},
+        {"name": "Year: 2026, Team: R, Score: 40", "x": 167.18, "y": 26.75, "rows": [2]},
+        {"name": "Score: 30", "x": 187.13, "y": 44.56, "rows": []},
+        {"name": "Team: B, Best: 35", "x": 207.07, "y": 35.66, "rows": [0], "overlay": 0}
+      ],
+      "reading": [
+        {"name": "2025", "data": [0, 1]},
+        {"name": "2025", "data": [2]},
+        {"name": "2025", "data": [3]},
+        {"name": "2026", "data": [4]},
+        {"name": "2026", "data": [5]},
+        {"name": "2026", "data": [6]}
+      ]
+    }
+  },
+  {
+    "id": "rows-and-columns",
+    "about": "Both together make a grid, a row's heading at its right.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "team": {"type": "string", "title": "Team"},
+          "year": {"type": "string", "title": "Year"},
+          "n": {"type": "number", "title": "Score"},
+          "half": {"type": "string"}
+        }
+      },
+      "rows": [{"team": "R", "year": "2025", "half": "H1", "n": 10}, {"team": "R", "year": "2026", "half": "H2", "n": 20}],
+      "height": 200,
+      "chart": {
+        "kind": "Visualization.Plot",
+        "facet": {
+          "column": {"expression": "row.year", "chain": {"root": "row", "path": ["year"]}},
+          "row": {"expression": "row.half", "chain": {"root": "row", "path": ["half"]}}
+        },
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [
+      ["R", 400, 5],
+      ["0", 400, 5],
+      ["10", 400, 10],
+      ["20", 400, 10],
+      ["Team", 600, 24],
+      ["Score", 600, 30],
+      ["2025", 600, 24],
+      ["2026", 600, 24],
+      ["H1", 600, 12],
+      ["H2", 600, 12]
+    ],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M39.5,84.38L119,84.38", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,55.56L119,55.56", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,26.75L119,26.75", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M135,84.38L214.5,84.38", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M135,55.56L214.5,55.56", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M135,26.75L214.5,26.75", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M39.5,158L119,158", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,129.19L119,129.19", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,100.38L119,100.38", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M135,158L214.5,158", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M135,129.19L214.5,129.19", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M135,100.38L214.5,100.38", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [{"type": "rectangle", "x": 52.75, "y": 55.56, "width": 53, "height": 28.82, "fill": "#111111", "datum": 0}]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [{"type": "rectangle", "x": 148.25, "y": 100.38, "width": 53, "height": 57.62, "fill": "#111111", "datum": 1}]
+        },
+        {
+          "type": "group",
+          "part": "facet",
+          "children": [{"type": "text", "text": "2025", "x": 79.25, "y": 13.75, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "facet",
+          "children": [{"type": "text", "text": "2026", "x": 174.75, "y": 13.75, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "facet",
+          "children": [{"type": "text", "text": "H1", "x": 226.25, "y": 55.56, "rotate": 90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "facet",
+          "children": [{"type": "text", "text": "H2", "x": 226.25, "y": 129.19, "rotate": 90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {"type": "group", "part": "axis-x", "children": [{"type": "path", "d": "M39.5,84.38L119,84.38", "stroke": "axis", "strokeWidth": 1}]},
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M39.5,26.75L39.5,84.38", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,84.38L34.5,84.38", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0", "x": 30.5, "y": 87.88, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,55.56L34.5,55.56", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "10", "x": 30.5, "y": 59.06, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,26.75L34.5,26.75", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "20", "x": 30.5, "y": 30.25, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {"type": "group", "part": "axis-x", "children": [{"type": "path", "d": "M135,84.38L214.5,84.38", "stroke": "axis", "strokeWidth": 1}]},
+        {"type": "group", "part": "axis-y", "children": [{"type": "path", "d": "M135,26.75L135,84.38", "stroke": "axis", "strokeWidth": 1}]},
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M39.5,158L119,158", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "R", "x": 79.25, "y": 176.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M39.5,100.38L39.5,158", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,158L34.5,158", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0", "x": 30.5, "y": 161.5, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,129.19L34.5,129.19", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "10", "x": 30.5, "y": 132.69, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,100.38L34.5,100.38", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "20", "x": 30.5, "y": 103.88, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [
+            {"type": "path", "d": "M135,158L214.5,158", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "R", "x": 174.75, "y": 176.75, "anchor": "middle", "fill": "muted"}
+          ]
+        },
+        {"type": "group", "part": "axis-y", "children": [{"type": "path", "d": "M135,100.38L135,158", "stroke": "axis", "strokeWidth": 1}]},
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Team", "x": 127, "y": 193.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Score", "x": 13.75, "y": 92.38, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ]
+    }
+  },
+  {
+    "id": "no-rows",
+    "about": "Over no rows a facet is one plot without a heading, with its target drawn.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"team": {"type": "string", "title": "Team"}, "year": {"type": "string", "title": "Year"}, "n": {"type": "number", "title": "Score"}}
+      },
+      "rows": [],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "facet": {"column": {"expression": "row.year", "chain": {"root": "row", "path": ["year"]}}},
+        "marks": [
+          {
+            "kind": "Visualization.BarMark",
+            "x": {"expression": "row.team", "chain": {"root": "row", "path": ["team"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          },
+          {"kind": "Visualization.RuleMark", "y": {"value": 30}, "label": "Target"}
+        ]
+      }
+    },
+    "texts": [["Target", 400, 30], ["0", 400, 5], ["20", 400, 10], ["40", 400, 10], ["Team", 600, 24], ["Score", 600, 30]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M39.5,119.5L202,119.5", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,64.88L202,64.88", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,10.25L202,10.25", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M39.5,37.56L202,37.56", "stroke": "text", "strokeWidth": 1.5, "datum": 0},
+            {"type": "text", "text": "Target", "x": 206, "y": 41.06, "anchor": "start", "fill": "text"}
+          ]
+        },
+        {"type": "group", "part": "axis-x", "children": [{"type": "path", "d": "M39.5,119.5L202,119.5", "stroke": "axis", "strokeWidth": 1}]},
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M39.5,10.25L39.5,119.5", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M39.5,119.5L34.5,119.5", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0", "x": 30.5, "y": 123, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,64.88L34.5,64.88", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "20", "x": 30.5, "y": 68.38, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M39.5,10.25L34.5,10.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "40", "x": 30.5, "y": 13.75, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Team", "x": 120.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Score", "x": 13.75, "y": 64.88, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ],
+      "data": [{"name": "Target, Score: 30", "x": 120.75, "y": 37.56, "rows": []}]
+    }
+  }
+]

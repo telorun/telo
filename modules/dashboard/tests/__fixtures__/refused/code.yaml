@@ -1,0 +1,18 @@
+# A route answering a code no operation raises.
+kind: Telo.Application
+metadata: { name: MisspeltCode, version: 1.0.0 }
+lang: en
+imports: { Dashboards: ../../../, Http: ../../../../http-server }
+targets: []
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: "/dashboards/{dashboard}", method: GET, schema: { params: { type: object, required: [dashboard], properties: { dashboard: { type: string } } } } }
+    handler: { kind: Dashboards.GetDashboard, catalog: !ref catalog }
+    inputs: { dashboard: !cel "request.params.dashboard", principal: null }
+    returns: [{ status: 200, content: { application/json: { body: !cel "result" } } }]
+    catches: [{ when: !cel "error.code == 'ERR_DASHBORD_NOT_FOUND'", status: 404, content: { application/json: { body: { code: !cel "error.code" } } } }]

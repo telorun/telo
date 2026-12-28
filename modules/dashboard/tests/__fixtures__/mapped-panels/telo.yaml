@@ -1,0 +1,105 @@
+kind: Telo.Library
+metadata:
+  name: MappedPanels
+  version: 1.0.0
+  description: Test fixture, panels a library builds whole in the mapping of a kind, their charts written there or named.
+variables: { unit: { type: string } }
+lang: en
+imports: { Dashboards: ../../../, SemanticLayer: ../../../../semantic-layer, Ui: ../../../../ui, Visualization: ../../../../visualization }
+exports: { kinds: [Revenue, NamedRevenue, Compared, Sellers, Grouped], resources: [sales] }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: sales }
+source: { kind: Telo.Sequence, steps: [], outputs: { rows: [{ region: North, seller: ada, amount: 100 }, { region: South, seller: bob, amount: 40 }] } }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [region, seller, revenue]
+    additionalProperties: false
+    properties: { region: { type: string, title: Region }, seller: { type: string, title: Seller }, revenue: { type: [number, "null"], title: Revenue } }
+dimensions: { region: {}, seller: {} }
+measures: { revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount } }
+---
+# What is written at each point comes from the resource, from it alone and composed, from the
+# library's own variable and from the row.
+kind: Telo.Definition
+metadata: { name: Revenue, description: Revenue by region with what a resource writes at each point. }
+extends: Dashboards.ChartPanel
+schema:
+  type: object
+  additionalProperties: false
+  required: [name, note, factor]
+  properties:
+    name: { type: string }
+    note:
+      $ref: "telo://Visualization/Channel"
+      x-telo-context:
+        type: object
+        properties: { row: { x-telo-context-eval: delegated, type: object, additionalProperties: false, properties: { region: { type: string }, revenue: { type: number } } } }
+    factor: { type: integer }
+base:
+  name: !cel "self.name"
+  query: { dataset: !ref sales, dimensions: [region], measures: [revenue] }
+  chart:
+    kind: Visualization.Table
+    columns:
+      - { header: Region, value: !cel "row.region" }
+      - { header: Note, value: !cel "self.note" }
+      - { header: Factor, value: !cel "'x' + string(self.factor * 2)" }
+      - { header: Unit, value: !cel "variables.unit" }
+---
+kind: Visualization.BarMark
+metadata: { name: bars }
+x: !cel "row.revenue"
+y: !cel "row.region"
+---
+kind: Visualization.Plot
+metadata: { name: byRegion }
+marks: [!ref bars]
+---
+kind: Telo.Definition
+metadata: { name: NamedRevenue, description: Revenue by region in a chart the library names. }
+extends: Dashboards.ChartPanel
+schema: { type: object, additionalProperties: false, required: [name], properties: { name: { type: string } } }
+base:
+  name: !cel "self.name"
+  query: { dataset: !ref sales, dimensions: [region], measures: [revenue] }
+  chart: !ref byRegion
+---
+kind: Telo.Definition
+metadata: { name: Compared, description: Revenue by region under a line at the best seller's. }
+extends: Dashboards.ChartPanel
+schema: { type: object, additionalProperties: false, required: [name], properties: { name: { type: string } } }
+base:
+  name: !cel "self.name"
+  query: { dataset: !ref sales, dimensions: [region], measures: [revenue] }
+  chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.BarMark, x: !cel "row.region", y: !cel "row.revenue" }] }
+  overlays:
+    - query: { dataset: !ref sales, measures: [revenue] }
+      marks: [{ kind: Visualization.RuleMark, y: !cel "row.revenue" }]
+  to: { kind: Ui.Navigate, href: { path: "https://example.com/{region}", pathParams: { region: !cel "row.region" } } }
+---
+kind: Telo.Definition
+metadata: { name: Sellers, description: Revenue of each of a dimension the resource names. }
+extends: Dashboards.ChartPanel
+schema: { type: object, additionalProperties: false, required: [name, by], properties: { name: { type: string }, by: { type: string } } }
+base:
+  name: !cel "self.name"
+  query: { dataset: !ref sales, dimensions: !cel "[self.by]", measures: [revenue] }
+  chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.BarMark, x: !cel "row.revenue", y: !cel "row.seller" }] }
+---
+kind: Telo.Definition
+metadata: { name: Grouped, description: A section holding a chart of its own. }
+extends: Dashboards.SectionPanel
+schema: { type: object, additionalProperties: false, required: [name], properties: { name: { type: string } } }
+base:
+  name: !cel "self.name"
+  title: Regions
+  cells:
+    - panel:
+        kind: Dashboards.ChartPanel
+        name: regions
+        query: { dataset: !ref sales, dimensions: [region], measures: [revenue] }
+        chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.BarMark, x: !cel "row.revenue", y: !cel "row.region" }] }

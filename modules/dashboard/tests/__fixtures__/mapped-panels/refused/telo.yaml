@@ -1,0 +1,63 @@
+# Kinds whose `base:` reads the row wrongly: a misspelt member in a mark written there and in one the
+# chart it names holds, the row beside the resource's own settings, and the row where nothing is drawn yet.
+kind: Telo.Library
+metadata: { name: RefusedMappedPanels, version: 1.0.0 }
+lang: en
+imports: { Dashboards: ../../../../, SemanticLayer: ../../../../../semantic-layer, Visualization: ../../../../../visualization }
+exports: { kinds: [Inline, Named, Scaled, Line] }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: sales }
+source: { kind: Telo.Sequence, steps: [], outputs: { rows: [] } }
+rows: !cel "result.rows"
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [region, revenue]
+    additionalProperties: false
+    properties: { region: { type: string }, revenue: { type: [number, "null"] } }
+dimensions: { region: {} }
+measures: { revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum } }
+---
+kind: Telo.Definition
+metadata: { name: Inline, description: A misspelt member in a mark written in the mapping. }
+extends: Dashboards.ChartPanel
+schema: { type: object, additionalProperties: false, properties: {} }
+base:
+  name: inline
+  query: { dataset: !ref sales, dimensions: [region], measures: [revenue] }
+  chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.BarMark, x: !cel "row.revenu", y: !cel "row.region" }] }
+---
+kind: Visualization.BarMark
+metadata: { name: bars }
+x: !cel "row.revenue"
+y: !cel "row.regio"
+---
+kind: Visualization.Plot
+metadata: { name: byRegion }
+marks: [!ref bars]
+---
+kind: Telo.Definition
+metadata: { name: Named, description: A misspelt member in a mark of the chart the mapping names. }
+extends: Dashboards.ChartPanel
+schema: { type: object, additionalProperties: false, properties: {} }
+base:
+  name: named
+  query: { dataset: !ref sales, dimensions: [region], measures: [revenue] }
+  chart: !ref byRegion
+---
+kind: Telo.Definition
+metadata: { name: Scaled, description: The row beside a setting of the resource. }
+extends: Dashboards.ChartPanel
+schema: { type: object, additionalProperties: false, required: [factor], properties: { factor: { type: number } } }
+base:
+  name: scaled
+  query: { dataset: !ref sales, dimensions: [region], measures: [revenue] }
+  chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.BarMark, x: !cel "row.revenue * self.factor", y: !cel "row.region" }] }
+---
+kind: Telo.Definition
+metadata: { name: Line, description: The row in the mapping itself. }
+extends: Visualization.LineMark
+schema: { type: object, additionalProperties: false, properties: {} }
+base: { x: !cel "row.region", y: 1 }

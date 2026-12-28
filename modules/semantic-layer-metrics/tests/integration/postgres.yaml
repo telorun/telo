@@ -1,0 +1,168 @@
+# A question past its time over PostgreSQL, reading or listing series, or whose caller leaves: the
+# statement the server runs for it is ended there, and is gone from `pg_stat_activity`.
+#
+# NEEDS A CONTAINER ENGINE: it starts its own PostgreSQL.
+kind: Telo.Application
+metadata: { name: MetricsDatasetPostgres, version: 1.0.0 }
+imports:
+  Pg:
+    source: ../../../postgres/tests/__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  Assert: ../../../assert
+  Metrics: ../../../metrics-postgres
+  Postgres: ../../../postgres
+  SemanticLayer: ../../../semantic-layer
+  SemanticLayerMetrics: ../..
+  WatchedRead: ../__fixtures__/watched-read
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+targets: [!ref migrate, !ref run]
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref Pg.databaseAccess
+---
+kind: Postgres.Connection
+metadata: { name: observer }
+access: !ref Pg.databaseAccess
+---
+kind: Postgres.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref seriesTable, !ref pointTable]
+---
+kind: Metrics.SeriesTable
+metadata: { name: seriesTable }
+table: dataset_series
+---
+kind: Metrics.PointTable
+metadata: { name: pointTable }
+table: dataset_points
+---
+kind: Metrics.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref migrate
+series: !ref seriesTable
+points: !ref pointTable
+retention: 3650d
+---
+kind: Metrics.Gauge
+metadata: { name: depth }
+name: app.queue.depth
+---
+kind: Metrics.Write
+metadata: { name: write }
+store: !ref store
+instrument: !ref depth
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: queues }
+source: !ref store
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { time: { type: string, format: date-time }, job: { type: [string, "null"] }, depth: { type: [number, "null"] } }
+timeDimension: time
+dimensions: { time: {}, job: {} }
+measures:
+  depth:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { metric: !ref depth } }
+limits: { duration: 3s }
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: patient }
+source: !ref store
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    properties: { time: { type: string, format: date-time }, job: { type: [string, "null"] }, depth: { type: [number, "null"] } }
+timeDimension: time
+dimensions: { time: {}, job: {} }
+measures:
+  depth:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { metric: !ref depth } }
+limits: { duration: 10m }
+---
+# The values of a label, as a filter control asks for them: a listing of series, no measure read.
+kind: SemanticLayer.Query
+metadata: { name: list }
+dataset: !ref queues
+dimensions: [job]
+filters: [{ dimension: time, operator: gte, value: "2026-03-01T08:00:00Z" }, { dimension: time, operator: lt, value: "2026-03-01T09:00:00Z" }]
+---
+kind: SemanticLayer.Query
+metadata: { name: listForever }
+dataset: !ref patient
+dimensions: [job]
+filters: [{ dimension: time, operator: gte, value: "2026-03-01T08:00:00Z" }, { dimension: time, operator: lt, value: "2026-03-01T09:00:00Z" }]
+---
+kind: SemanticLayer.Query
+metadata: { name: ask }
+dataset: !ref queues
+measures: [depth]
+filters: [{ dimension: time, operator: gte, value: "2026-03-01T08:00:00Z" }, { dimension: time, operator: lt, value: "2026-03-01T09:00:00Z" }]
+---
+kind: Telo.Sequence
+metadata: { name: leaver }
+steps:
+  - { name: leaves, timeout: 1s, invoke: !ref listForever, inputs: { principal: null } }
+---
+kind: WatchedRead.Watch
+metadata: { name: watchedListing }
+ask: !ref list
+observer: !ref observer
+naming: '"dataset_series"'
+---
+kind: WatchedRead.Watch
+metadata: { name: watchedLeaving }
+ask: !ref leaver
+observer: !ref observer
+naming: '"dataset_series"'
+---
+kind: WatchedRead.Watch
+metadata: { name: watched }
+ask: !ref ask
+observer: !ref observer
+naming: '"dataset_series"'
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - name: load
+    invoke: !ref write
+    inputs: { time: "2026-03-01T08:00:10Z", samples: [{ labels: {}, value: 3 }] }
+  # From here on a statement reading the series never ends by itself.
+  - name: rename
+    invoke: &command { kind: Postgres.Command, connection: !ref db }
+    inputs: { sql: ALTER TABLE dataset_series RENAME TO dataset_series_held }
+  - name: endless
+    invoke: *command
+    inputs:
+      sql: >-
+        CREATE VIEW dataset_series AS WITH RECURSIVE n(v) AS (SELECT 1 UNION ALL SELECT v + 1 FROM n)
+        SELECT * FROM dataset_series_held WHERE (SELECT COUNT(*) FROM n) < 0
+  - { name: asked, invoke: !ref watched }
+  - { name: listed, invoke: !ref watchedListing }
+  - { name: left, invoke: !ref watchedLeaving }
+  - name: next
+    invoke: { kind: Postgres.Query, connection: !ref db }
+    inputs: { sql: SELECT COUNT(*)::int AS total FROM dataset_points }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { asked: !cel "steps.asked.result", listed: !cel "steps.listed.result", left: !cel "steps.left.result", served: !cel "steps.next.result.rows" }
+      expected:
+        asked: { ran: 1, ended: ERR_SEMANTIC_LAYER_TIMEOUT, left: 0 }
+        listed: { ran: 1, ended: ERR_SEMANTIC_LAYER_TIMEOUT, left: 0 }
+        left: { ran: 1, ended: ERR_STEP_TIMEOUT, left: 0 }
+        served: [{ total: 1 }]

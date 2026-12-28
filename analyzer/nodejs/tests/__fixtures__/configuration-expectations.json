@@ -1,5 +1,21 @@
 {
   "blueprints/agent-app/telo.yaml": [],
+  "modules/ui/tests/__fixtures__/chart-library/telo.yaml": [
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/chart-library/telo.yaml",
+      "path": "marks[0].channels.x.value",
+      "message": "Viz.Plot (Visualization.Plot)/marked: !cel: 'row' is not available here — Viz.Plot (Visualization.Plot)/marked withholds it: a chart reads only what is bound where it is placed."
+    },
+    {
+      "code": "CEL_UNKNOWN_IDENTIFIER",
+      "severity": 1,
+      "file": "modules/ui/tests/__fixtures__/chart-library/telo.yaml",
+      "path": "marks[0].channels.y.value",
+      "message": "Viz.Plot (Visualization.Plot)/marked: !cel: 'row' is not available here — Viz.Plot (Visualization.Plot)/marked withholds it: a chart reads only what is bound where it is placed."
+    }
+  ],
   "modules/ui/tests/__fixtures__/manifest-migrations/ui-data-replaced/placements/current.yaml": [],
   "modules/ui/tests/__fixtures__/manifest-migrations/ui-data-replaced/placements/legacy.yaml": [
     {

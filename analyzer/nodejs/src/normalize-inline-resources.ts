@@ -1,3 +1,4 @@
+import { CEL_VALUE_TYPE } from "@telorun/cel";
 import { concretePathOf, joinConcretePath, parseConcretePath } from "@telorun/sdk";
 import { inlineStepTargetName, type ResourceDefinition, type ResourceManifest } from "@telorun/sdk";
 import { isShallowMember, shallowMember } from "./shallow-member.js";
@@ -22,6 +23,7 @@ import {
   writtenNestedStamps,
   type WrittenStampPlace,
 } from "./metadata-stamps.js";
+import { isShapeReadInPlace } from "./inline-shape.js";
 import { definitionInScope } from "./module-alias-scope.js";
 import {
   asResolvedReference,
@@ -84,6 +86,8 @@ function sanitizeName(raw: string): string {
 export function cloneForMutation(value: unknown): unknown {
   if (value === null || typeof value !== "object") return value;
   if ((value as { __compiled?: unknown }).__compiled) return value;
+  // An evaluated instant, duration or uint: its type is a symbol no key copy carries.
+  if (CEL_VALUE_TYPE in value) return value;
   if (isShallowMember(value)) return shallowMember(value);
   // A copy is written where its source is (`schema-provenance.ts`).
   if (Array.isArray(value)) return inheritSchemaPlace(value.map(cloneForMutation), value);
@@ -143,9 +147,9 @@ interface Declaration extends Provenance {
   /** Scopes it is lexically inside and not created in — see {@link OutsideScope}.
    *  Whatever it declares inline is created where it is, so inherits them. */
   outside: OutsideScope[];
-  /** A template body entry, or an extraction from one. A `use: schema` slot is
-   *  left inline there: a shape is resolved where it is written, never looked up
-   *  as a sibling. */
+  /** A template body entry, what a `base:` mapping writes, or an extraction from
+   *  either: a shape written inline there stays where it is
+   *  ({@link isShapeReadInPlace}). */
   inBody?: true;
   /** For a template body entry, or an extraction from one: the definition, the
    *  entry's index in it, and where in the entry it is written. */
@@ -605,7 +609,7 @@ function normalizeAll<C>(
       }
       const entry = siteRefEntry(site);
       if (!acceptsInline(resource.kind, entry)) continue;
-      if (current.inBody && entry.uses.includes("schema")) continue;
+      if (current.inBody && isShapeReadInPlace(entry.uses, site.data, view.metadata, registry, aliases, aliasesByModule)) continue;
       // A site below one already extracted belongs to that declaration now.
       if (extractedAt.some((at) => at.length < site.keys.length && keysUnder(site.keys, at))) {
         continue;
@@ -820,7 +824,7 @@ function siteOutcome(
   if (site.holder && site.key !== undefined && legacy && valueOutcome === "refuses") return { kind: "legacy" };
   const entry = siteRefEntry(site);
   if (!acceptsInline(current.manifest.kind, entry)) return { kind: "written" };
-  if (current.inBody && entry.uses.includes("schema")) return { kind: "written" };
+  if (current.inBody && isShapeReadInPlace(entry.uses, site.data, view.metadata, registry, aliases, aliasesByModule)) return { kind: "written" };
   const inline = site.data;
   if (!inline || typeof inline !== "object" || Array.isArray(inline) || !site.holder || !isInlineDeclaration(inline)) return { kind: "written" };
   return { kind: "extract", context: entry.context };

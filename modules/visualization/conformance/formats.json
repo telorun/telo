@@ -1,0 +1,379 @@
+[
+  {
+    "id": "behind-a-guard",
+    "about": "A format goes with the property a value comes from, whatever guards it: read plainly, from the compared period, or with a fallback.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "at": {"type": "string", "title": "Ordered", "format": "date-time"},
+          "revenue": {"type": ["number", "null"], "title": "Revenue"},
+          "cost": {"type": "number", "title": "Cost"},
+          "orders": {"type": "integer", "title": "Orders"},
+          "share": {"type": "number", "title": "Share"}
+        }
+      },
+      "rows": [
+        {"at": "2026-01-01T00:00:00Z", "revenue": 1200.5, "cost": 1000, "orders": 3, "share": 0.125},
+        {"at": "2026-02-01T00:00:00Z", "revenue": 2400, "cost": 900, "orders": 5, "share": 0.5}
+      ],
+      "previous": [{"at": "2026-01-01T00:00:00Z", "revenue": 900, "cost": 1000, "orders": 3, "share": 0.125}, null],
+      "formats": {"revenue": {"unit": "EUR", "decimals": 2}, "cost": {"unit": "EUR", "decimals": 2}, "share": {"unit": "percent"}},
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"y": {"kind": "Visualization.LinearScale", "ticks": 2}},
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+            "y": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}}
+          },
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+            "y": {"expression": "previous != null ? previous.revenue : null"}
+          },
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+            "y": {"expression": "row.revenue != null ? row.revenue : 0"}
+          }
+        ]
+      }
+    },
+    "texts": [
+      ["2026", 400, 20],
+      ["Feb", 400, 15],
+      ["€0.00", 400, 25],
+      ["€2,000.00", 400, 45],
+      ["€4,000.00", 400, 45],
+      ["Ordered", 600, 42],
+      ["Revenue", 600, 42]
+    ],
+    "expected": {
+      "data": [
+        {"name": "Ordered: Jan 1, 2026, Revenue: €1,200.50", "x": 74.5, "y": 71.66, "rows": [0]},
+        {"name": "Ordered: Feb 1, 2026, Revenue: €2,400.00", "x": 231, "y": 45.35, "rows": [1]},
+        {"name": "Ordered: Jan 1, 2026, Revenue: €900.00", "x": 74.5, "y": 78.26, "rows": [0]},
+        {"name": "Ordered: Jan 1, 2026, Revenue: €1,200.50", "x": 74.5, "y": 71.66, "rows": [0]},
+        {"name": "Ordered: Feb 1, 2026, Revenue: €2,400.00", "x": 231, "y": 45.35, "rows": [1]}
+      ]
+    }
+  },
+  {
+    "id": "computed",
+    "about": "What is computed is plain, on its axis and where it is said.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "at": {"type": "string", "title": "Ordered", "format": "date-time"},
+          "revenue": {"type": ["number", "null"], "title": "Revenue"},
+          "cost": {"type": "number", "title": "Cost"},
+          "orders": {"type": "integer", "title": "Orders"},
+          "share": {"type": "number", "title": "Share"}
+        }
+      },
+      "rows": [
+        {"at": "2026-01-01T00:00:00Z", "revenue": 1200.5, "cost": 1000, "orders": 3, "share": 0.125},
+        {"at": "2026-02-01T00:00:00Z", "revenue": 2400, "cost": 900, "orders": 5, "share": 0.5}
+      ],
+      "previous": [{"at": "2026-01-01T00:00:00Z", "revenue": 900, "cost": 1000, "orders": 3, "share": 0.125}, null],
+      "formats": {"revenue": {"unit": "EUR", "decimals": 2}, "cost": {"unit": "EUR", "decimals": 2}, "share": {"unit": "percent"}},
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"y": {"kind": "Visualization.LinearScale", "ticks": 2}},
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+            "y": {"expression": "row.share * 100.0"}
+          }
+        ]
+      }
+    },
+    "texts": [["2026", 400, 20], ["Feb", 400, 15], ["0", 400, 5], ["20", 400, 10], ["40", 400, 10], ["60", 400, 10], ["Ordered", 600, 42]],
+    "expected": {
+      "data": [
+        {"name": "Ordered: Jan 1, 2026, Y: 12.5", "x": 23, "y": 79.72, "rows": [0]},
+        {"name": "Ordered: Feb 1, 2026, Y: 50", "x": 231, "y": 24.88, "rows": [1]}
+      ]
+    }
+  },
+  {
+    "id": "agreeing",
+    "about": "Two measures of one format share it with their axis, whose title neither gives.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "at": {"type": "string", "title": "Ordered", "format": "date-time"},
+          "revenue": {"type": ["number", "null"], "title": "Revenue"},
+          "cost": {"type": "number", "title": "Cost"},
+          "orders": {"type": "integer", "title": "Orders"},
+          "share": {"type": "number", "title": "Share"}
+        }
+      },
+      "rows": [
+        {"at": "2026-01-01T00:00:00Z", "revenue": 1200.5, "cost": 1000, "orders": 3, "share": 0.125},
+        {"at": "2026-02-01T00:00:00Z", "revenue": 2400, "cost": 900, "orders": 5, "share": 0.5}
+      ],
+      "previous": [{"at": "2026-01-01T00:00:00Z", "revenue": 900, "cost": 1000, "orders": 3, "share": 0.125}, null],
+      "formats": {"revenue": {"unit": "EUR", "decimals": 2}, "cost": {"unit": "EUR", "decimals": 2}, "share": {"unit": "percent"}},
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"y": {"kind": "Visualization.LinearScale", "ticks": 2}},
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+            "y": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}}
+          },
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+            "y": {"expression": "row.cost", "chain": {"root": "row", "path": ["cost"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["2026", 400, 20], ["Feb", 400, 15], ["€0.00", 400, 25], ["€2,000.00", 400, 45], ["€4,000.00", 400, 45], ["Ordered", 600, 42]],
+    "expected": {}
+  },
+  {
+    "id": "differing",
+    "about": "Two formats on one axis leave it plain, and each value keeps its own.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "at": {"type": "string", "title": "Ordered", "format": "date-time"},
+          "revenue": {"type": ["number", "null"], "title": "Revenue"},
+          "cost": {"type": "number", "title": "Cost"},
+          "orders": {"type": "integer", "title": "Orders"},
+          "share": {"type": "number", "title": "Share"}
+        }
+      },
+      "rows": [
+        {"at": "2026-01-01T00:00:00Z", "revenue": 1200.5, "cost": 1000, "orders": 3, "share": 0.125},
+        {"at": "2026-02-01T00:00:00Z", "revenue": 2400, "cost": 900, "orders": 5, "share": 0.5}
+      ],
+      "previous": [{"at": "2026-01-01T00:00:00Z", "revenue": 900, "cost": 1000, "orders": 3, "share": 0.125}, null],
+      "formats": {"revenue": {"unit": "EUR", "decimals": 2}, "cost": {"unit": "EUR", "decimals": 2}, "share": {"unit": "percent"}},
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"y": {"kind": "Visualization.LinearScale", "ticks": 2}},
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+            "y": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}}
+          },
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+            "y": {"expression": "row.orders", "chain": {"root": "row", "path": ["orders"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["2026", 400, 20], ["Feb", 400, 15], ["0", 400, 5], ["2,000", 400, 25], ["4,000", 400, 25], ["Ordered", 600, 42]],
+    "expected": {
+      "data": [
+        {"name": "Ordered: Jan 1, 2026, Revenue: €1,200.50", "x": 38, "y": 71.66, "rows": [0]},
+        {"name": "Ordered: Feb 1, 2026, Revenue: €2,400.00", "x": 231, "y": 45.35, "rows": [1]},
+        {"name": "Ordered: Jan 1, 2026, Orders: 3", "x": 38, "y": 97.93, "rows": [0]},
+        {"name": "Ordered: Feb 1, 2026, Orders: 5", "x": 231, "y": 97.89, "rows": [1]}
+      ]
+    }
+  },
+  {
+    "id": "written-on-the-scale",
+    "about": "The scale's format wins whole over the measure's, and its title over the property's.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "at": {"type": "string", "title": "Ordered", "format": "date-time"},
+          "revenue": {"type": ["number", "null"], "title": "Revenue"},
+          "cost": {"type": "number", "title": "Cost"},
+          "orders": {"type": "integer", "title": "Orders"},
+          "share": {"type": "number", "title": "Share"}
+        }
+      },
+      "rows": [
+        {"at": "2026-01-01T00:00:00Z", "revenue": 1200.5, "cost": 1000, "orders": 3, "share": 0.125},
+        {"at": "2026-02-01T00:00:00Z", "revenue": 2400, "cost": 900, "orders": 5, "share": 0.5}
+      ],
+      "previous": [{"at": "2026-01-01T00:00:00Z", "revenue": 900, "cost": 1000, "orders": 3, "share": 0.125}, null],
+      "formats": {"revenue": {"unit": "EUR", "decimals": 2}, "cost": {"unit": "EUR", "decimals": 2}, "share": {"unit": "percent"}},
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"y": {"kind": "Visualization.LinearScale", "ticks": 2, "title": "Sales", "format": {"compact": true}}},
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+            "y": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["2026", 400, 20], ["Feb", 400, 15], ["1K", 400, 10], ["2K", 400, 10], ["3K", 400, 10], ["Ordered", 600, 42], ["Sales", 600, 30]],
+    "expected": {
+      "data": [
+        {"name": "Ordered: Jan 1, 2026, Sales: 1.2K", "x": 39.5, "y": 89.2, "rows": [0]},
+        {"name": "Ordered: Feb 1, 2026, Sales: 2.4K", "x": 231, "y": 36.58, "rows": [1]}
+      ]
+    }
+  },
+  {
+    "id": "polish",
+    "about": "Numbers, dates and an integer computed over in the viewer's language.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {
+          "at": {"type": "string", "title": "Ordered", "format": "date-time"},
+          "revenue": {"type": ["number", "null"], "title": "Revenue"},
+          "cost": {"type": "number", "title": "Cost"},
+          "orders": {"type": "integer", "title": "Orders"},
+          "share": {"type": "number", "title": "Share"}
+        }
+      },
+      "rows": [
+        {"at": "2026-01-01T00:00:00Z", "revenue": 1200.5, "cost": 1000, "orders": 3, "share": 0.125},
+        {"at": "2026-02-01T00:00:00Z", "revenue": 2400, "cost": 900, "orders": 5, "share": 0.5}
+      ],
+      "previous": [{"at": "2026-01-01T00:00:00Z", "revenue": 900, "cost": 1000, "orders": 3, "share": 0.125}, null],
+      "formats": {"revenue": {"unit": "EUR", "decimals": 2}, "cost": {"unit": "EUR", "decimals": 2}, "share": {"unit": "percent"}},
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"y": {"kind": "Visualization.LinearScale", "ticks": 2}},
+        "marks": [
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+            "y": {"expression": "row.revenue", "chain": {"root": "row", "path": ["revenue"]}}
+          },
+          {
+            "kind": "Visualization.LineMark",
+            "x": {"expression": "row.at", "chain": {"root": "row", "path": ["at"]}},
+            "y": {"expression": "row.orders + 1"}
+          }
+        ]
+      },
+      "locale": "pl"
+    },
+    "texts": [["2026", 400, 20], ["lut", 400, 15], ["0", 400, 5], ["2000", 400, 20], ["4000", 400, 20], ["Ordered", 600, 42]],
+    "expected": {
+      "data": [
+        {"name": "Ordered: 1 sty 2026, Revenue: 1200,50 €", "x": 33, "y": 71.66, "rows": [0]},
+        {"name": "Ordered: 1 lut 2026, Revenue: 2400,00 €", "x": 231, "y": 45.35, "rows": [1]},
+        {"name": "Ordered: 1 sty 2026, Y: 4", "x": 33, "y": 97.91, "rows": [0]},
+        {"name": "Ordered: 1 lut 2026, Y: 6", "x": 231, "y": 97.87, "rows": [1]}
+      ]
+    }
+  },
+  {
+    "id": "digits-to-tell-ticks-apart",
+    "about": "A percentage has no digits of its own, so its axis takes as many as its ticks need.",
+    "input": {
+      "row": {"type": "object", "properties": {"n": {"type": "integer"}, "share": {"type": "number", "title": "Share"}}},
+      "rows": [{"n": 1, "share": 0.01}, {"n": 2, "share": 0.02}],
+      "formats": {"share": {"unit": "percent"}},
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"y": {"kind": "Visualization.LinearScale", "ticks": 4}},
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}},
+            "y": {"expression": "row.share", "chain": {"root": "row", "path": ["share"]}}
+          }
+        ]
+      }
+    },
+    "texts": [
+      ["1", 400, 5],
+      ["1.5", 400, 15],
+      ["2", 400, 5],
+      ["1.0%", 400, 20],
+      ["1.2%", 400, 20],
+      ["1.4%", 400, 20],
+      ["1.6%", 400, 20],
+      ["1.8%", 400, 20],
+      ["2.0%", 400, 20],
+      ["Share", 600, 30]
+    ],
+    "expected": {"data": [{"name": "X: 1, Share: 1%", "x": 49.5, "y": 114.5, "rows": [0]}, {"name": "X: 2, Share: 2%", "x": 231, "y": 10.25, "rows": [1]}]}
+  },
+  {
+    "id": "small-ticks",
+    "about": "Ticks are told apart however small the amounts are.",
+    "input": {
+      "row": {
+        "type": "object",
+        "properties": {"x": {"type": "number", "title": "Step"}, "n": {"type": "number", "title": "Load"}, "team": {"type": "string", "title": "Team"}}
+      },
+      "rows": [{"x": 1, "n": 1e-7}, {"x": 2, "n": 4e-7}],
+      "chart": {
+        "kind": "Visualization.Plot",
+        "scales": {"x": {"kind": "Visualization.LinearScale", "ticks": 0}},
+        "marks": [
+          {
+            "kind": "Visualization.PointMark",
+            "x": {"expression": "row.x", "chain": {"root": "row", "path": ["x"]}},
+            "y": {"expression": "row.n", "chain": {"root": "row", "path": ["n"]}}
+          }
+        ]
+      }
+    },
+    "texts": [["0.0000000", 400, 45], ["0.0000002", 400, 45], ["0.0000004", 400, 45], ["Step", 600, 24], ["Load", 600, 24]],
+    "expected": {
+      "children": [
+        {
+          "type": "group",
+          "part": "grid",
+          "children": [
+            {"type": "path", "d": "M74.5,119.5L231,119.5", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M74.5,64.88L231,64.88", "stroke": "grid", "strokeWidth": 1},
+            {"type": "path", "d": "M74.5,10.25L231,10.25", "stroke": "grid", "strokeWidth": 1}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "marks",
+          "children": [
+            {"type": "path", "d": "M71,92.19a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 0},
+            {"type": "path", "d": "M227.5,10.25a3.5,3.5 0 1 0 7,0a3.5,3.5 0 1 0 -7,0Z", "fill": "#111111", "opacity": 0.8, "datum": 1}
+          ]
+        },
+        {"type": "group", "part": "axis-x", "children": [{"type": "path", "d": "M74.5,119.5L231,119.5", "stroke": "axis", "strokeWidth": 1}]},
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [
+            {"type": "path", "d": "M74.5,10.25L74.5,119.5", "stroke": "axis", "strokeWidth": 1},
+            {"type": "path", "d": "M74.5,119.5L69.5,119.5", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0.0000000", "x": 65.5, "y": 123, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M74.5,64.88L69.5,64.88", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0.0000002", "x": 65.5, "y": 68.38, "anchor": "end", "fill": "muted"},
+            {"type": "path", "d": "M74.5,10.25L69.5,10.25", "stroke": "axis", "strokeWidth": 1},
+            {"type": "text", "text": "0.0000004", "x": 65.5, "y": 13.75, "anchor": "end", "fill": "muted"}
+          ]
+        },
+        {
+          "type": "group",
+          "part": "axis-x",
+          "children": [{"type": "text", "text": "Step", "x": 152.75, "y": 133.25, "anchor": "middle", "weight": 600, "fill": "text"}]
+        },
+        {
+          "type": "group",
+          "part": "axis-y",
+          "children": [{"type": "text", "text": "Load", "x": 13.75, "y": 64.88, "rotate": -90, "anchor": "middle", "weight": 600, "fill": "text"}]
+        }
+      ]
+    }
+  }
+]

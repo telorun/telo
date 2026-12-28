@@ -70,9 +70,16 @@ a `link`, a `row-edit` or a control in a pressed card.
 | `surface-body` | — | `overflow-y`, `min-height` | a surface's body scrolls while its header stays |
 | `form-actions` | — | `position`, `bottom` | a form's actions stay at its surface's bottom edge |
 | `table-frame` | — | `overflow-x` | a grid wider than its table scrolls in its frame |
+| `fragment` | — | `display` | the nodes a fragment answers stand in the room it is in |
+| `chart-frame` | — | `position`, `overflow` | a chart is laid out for the room its frame has, and its picture and tooltip are placed in it |
+| `chart-picture` | — | `position`, `top`, `left`, `touch-action` | the picture lies over the canvas of a dense chart, and takes the gestures along the axis it brushes |
+| `chart-tooltip` | — | `position`, `top`, `left`, `pointer-events` | the tooltip stands at the value read and never under the pointer |
+| `chart-table` | — | `overflow` | a chart's table scrolls in its own frame |
 | `markdown-table-frame` | — | `overflow-x` | a table wider than the text scrolls in its frame |
 | `markdown-code-pre` | — | `overflow-x` | a long line of code scrolls in its block, not the page |
 | `markdown-code-header` | — | `display` | a block's language and its copy control share one row |
+| `grid` | — | `display`, `grid-template-columns`, `grid-auto-flow`, `column-gap`, `align-items` | a grid's twelve tracks are filled in order, and its column gap never overflows a narrow grid |
+| `grid-cell` | — | `grid-column`, `align-self`, `order` | a cell takes the columns it is given, where it is written, at its row's height |
 | `chat` | — | `display`, `grid-template-columns` | the conversations sit beside the transcript and the message box |
 | `bar` | — | `display`, `grid-template-columns` | a bar's centre stays centred whatever its start and end hold, and its regions wrap below the breakpoint |
 | `chat-transcript` | — | `overflow-y`, `overflow-anchor` | the transcript scrolls while the message box stays, and keeps its reading position itself |
@@ -111,6 +118,8 @@ a `link`, a `row-edit` or a control in a pressed card.
 | `layout` | `data-fill="true"` | `grid-template-rows` | a filling page leaves the room under a nested layout's header to its page |
 | `box` | `data-fill="true"` | `display`, `flex-direction` | a filling box passes the room on to what it holds |
 | `query` | `data-fill="true"` | `display`, `flex-direction` | a filling query node passes the room on to what it draws |
+| `fragment` | `data-fill="true"` | `display`, `flex-direction` | a filling fragment passes the room on to what it draws |
+| `grid-cell` | `data-fill="true"` | `display`, `flex-direction` | a filling cell passes its row's height on to what it holds |
 | `columns` | `data-fill="true"` | `align-items` | filling columns are each as tall as the row |
 | `filters` | `data-fill="true"` | `align-items`, `flex-direction`, `flex-wrap`, `grid-template-rows` | a filling filter bar passes the room left under its controls on to its content |
 | `split` | `data-fill="true"` | `align-items` | a filling split view stretches its aside and its content to its height |
@@ -119,7 +128,9 @@ A shorthand or a longhand that sets a reserved property counts as setting it:
 `padding`, `padding-left` or `padding-inline-start` on `header` or `footer`, `grid-area` on
 `header`, `margin` or `margin-left` on `page`, `margin`,
 `margin-block` or `margin-block-start` on `chat-message`, `flex`, `flex-flow`,
-`block-size`, `min-block-size`, `overflow` or `place-items` on a filling part. Write a header's or the main area's block padding with
+`block-size`, `min-block-size`, `overflow` or `place-items` on a filling part, `gap`, `grid-gap` or
+`grid-column-gap` on `grid` (they set its `column-gap`; write `row-gap`), `grid` on `grid`, `place-self` on
+`grid-cell`. Write a header's or the main area's block padding with
 `padding-block` (or `padding-top` / `padding-bottom`).
 
 ## Tokens
@@ -154,9 +165,14 @@ A stylesheet is the last resort for the look, after the element's own key
 (`size`, `width`, …), the application's `defaults` and its `tokens`: write one only
 for a change none of them expresses, against the parts and tokens, never literals.
 
-The tokens below are read by the base layer rather than by a theme, and the contract
-lists them as `rendererTokens` in its parts data:
+The tokens below are read by the base layer, or by the renderer itself, rather than by a
+theme, and the contract lists them as `rendererTokens` in its parts data:
 
+- `color.chart-1` … `color.chart-8` (`--telo-color-chart-1` …) are the colours of a
+  [chart](chart.md)'s series, in order, and `color.surface`, `color.text`, `color.muted` and
+  `color.border` its ground, words, axes and gridlines. The renderer reads them where the
+  chart stands and paints its picture in them, so a stylesheet cannot reach a line or a bar:
+  set the tokens instead, on `:root` or on the element a chart is in.
 - `width.page` (`--telo-width-page`) is the widest a page's content is drawn
   while it carries `data-width="contained"`, centred; under
   `data-width="full"` the page has no maximum.
@@ -167,6 +183,9 @@ lists them as `rendererTokens` in its parts data:
   column `width.sm` × 0.9 and the filter bar beside its content `width.sm` × 0.8; the default
   theme's `column` minimum is `width.sm` × 0.6. Only page composition reads `width.page`
   and `space.page`; nothing of a surface, a menu or a card layout derives from them.
+- `space.lg` (`--telo-space-lg`) is the most a `grid`'s column gap is — never
+  more than 4% of the grid's width, so twelve columns fit a narrow one. A theme
+  spaces a grid's rows with `row-gap`.
 - `control-height.xs` … `xl` (`--telo-control-height-*`) are the units the base layer's
   measures are counted in, through the renderer-private `--ui-react-control-height`: it is
   `control-height.md` at the root and the step's height on each element whose `data-size`
@@ -241,7 +260,10 @@ and `page`, under the header and above the footer and a tab bar, is the one part
 - the last filling part of a chain scrolls inside itself — a chat in its
   transcript, as always, and a split view's half in itself — and is as short as
   the room makes it, a chat no shorter than `24rem`;
-- inside a record, a call's answer, a chat's header, a split view's actions,
+- a `grid`'s row is as tall as its tallest cell; a filling node in a cell
+  stretches to that height and marks nothing above the cell, while a filling
+  `grid` takes the page's room, its rows sharing what is spare;
+- inside a grid's cell, a record, a call's answer, a chat's header, a split view's actions,
   an in-line surface or a panel, a filling part grows to the room but is as tall
   as its content: those boxes grow with what they hold;
 - a filling filter bar above its content draws its controls one under another,
@@ -315,6 +337,8 @@ navigation text alone, so no part holds it.
 | `stack` | a `stack` node |
 | `columns` | a `columns` node |
 | `column` | one child of `columns` |
+| `grid` | a `grid` node: twelve equal tracks its cells fill in order, wrapping to a new row; no ARIA role — it is layout, not a data grid |
+| `grid-cell` | one cell of a `grid`, holding its content; `data-columns` is how many tracks it takes now (its compact span below the breakpoint). It sits in a wrapper drawing no box, which hides it with its content, so never select `[data-telo-part="grid"] > [data-telo-part="grid-cell"]` |
 | `text` | a `text` node — `p`, or `h2` / `h3` under `heading` / `subheading` |
 | `badge` | a `badge` node |
 | `link` | a `link` node; drawn as a button, an `<a>` with `data-button`, a glyph alone named by `aria-label`, and an `Icon` the look mirrors in a right-to-left page |
@@ -326,6 +350,8 @@ navigation text alone, so no part holds it.
 | `list-heading` | a list's heading, an `h3`; absent when the list declares none |
 | `list-empty` | the cell a list shows when its rows hold none |
 | `query` | a `query` node: one query's answer, laid out as a `box` lays out its children — its `loading` nodes before the node's first answer, its `content` nodes once one is in, its `failure` nodes when the read did not succeed |
+| `query-stale` | the line under a `query` or `fragment` node whose last read failed after one of the same request answered, `role="status"`: when what stands above it was read — a time of day, with the date where it is not today's |
+| `fragment` | a `fragment` node: the nodes read from its address, standing in its place as if they were written there — `data-state` is `loading` before the first answer, `idle` once one is in, `stale` while it stands and another is read, or reading the same address again failed, `error` when nothing stands |
 | `bar` | a `bar` node: its three regions in a row, `bar-center` centred whatever the sides hold; below the breakpoint the regions wrap. A bar is as tall as every bar (`--ui-react-bar-height`) |
 | `bar-start` | the bar's `start` nodes, at its start edge |
 | `bar-center` | the bar's `center` nodes; drawn, empty, when there are none |
@@ -550,29 +576,32 @@ gives a `bar` inside `chat-header` none of its own, the header being the bar.
 | `split` | the node's root; `data-frame` is how the aside is set against the content: `framed` two panels with a gap, `flush` one panel round both halves with one divider between them, `data-side` is the aside's side, `data-state` is `open` with the aside beside the content, `collapsed` with it folded to a rail, `compact` with it in the compact surface |
 | `split-content` | what the aside sits beside |
 
-### Time series chart
+### Chart
 
-A [`time-series-chart` node](time-series-chart.md): a legend of toggles above one SVG plot, and a readout under it
-while the pointer or the arrow keys hold an instant. A series' colour is `data-series`; a theme draws the eight
-from its own tokens, in the stroke of a line or the fill of an area.
+A [`chart` node](chart.md): a toolbar over a frame the picture is laid out for. The picture is
+painted in the design tokens (see [the tokens the renderer reads](#tokens)) and its marks, axes and
+gridlines are no parts; its words are drawn in the font family and the font size of `chart-frame`,
+so those two are where a theme sets a chart's type.
 
 | Part | Is |
 | --- | --- |
-| `time-series-chart` | the node's root |
-| `time-series-legend` | the toggles, a `group`, with the reset control after them |
-| `time-series-legend-item` | one series' toggle, a button whose `aria-pressed` says whether the series is drawn |
-| `time-series-reset` | the button returning a zoomed chart to its whole range |
-| `time-series-plot` | the `svg`, focusable: arrow keys move the readout, `+` and `-` zoom |
-| `time-series-grid` | a horizontal gridline, an `svg` line |
-| `time-series-axis` | an axis label, `svg` text |
-| `time-series-line` | a series' line, an `svg` path; a run of one point is a `circle` |
-| `time-series-area` | the filled area under a series' line, or between it and the series below when stacked |
-| `time-series-cursor` | the vertical line at the instant the readout holds |
-| `time-series-selection` | the span being dragged to zoom into |
-| `time-series-readout` | the values of every shown series at one instant |
-| `time-series-readout-time` | the instant, a `time` |
-| `time-series-readout-item` | one series' name and value, its value the word for none where it has a gap |
-| `time-series-empty` | drawn instead of the plot when no series holds a value in the range |
+| `chart` | the node's root; `data-state` is `loading` until the chart is laid out, `error` where it cannot be drawn, its `error` part in place of the picture |
+| `chart-toolbar` | the row above the picture: the chart's title, a `text` of style `subheading`, then `chart-clear` and `chart-menu`; the description, a `text` of style `muted`, stands under it |
+| `chart-clear` | the button clearing the range brushed or the value selected on the chart, one a form of the page starts with included |
+| `chart-menu` | the icon button opening what can be done with the chart; while it takes the whole screen, the button leaving it |
+| `chart-frame` | the room the chart is laid out for, at most 8.125 times `control-height.md` high (`260px`) unless the chart fills its own: a figure, a funnel or a gauge makes it as high as it is itself; a query holding a chart draws its `loading` in one |
+| `chart-picture` | the `svg`, focusable: the arrow keys read its values; `data-brushes` is the axis dragging selects along |
+| `chart-legend` | the entries the picture's own legend had no room for, in a row, each beside its colour: a series as a toggle, a band of values as text |
+| `chart-legend-item` | one series of the legend, a `g` in the picture or a `button` below it, whose `aria-pressed` says whether the series is drawn |
+| `chart-cursor` | the line at the instant read on this chart or on another time chart of the page, an `svg` line |
+| `chart-brush` | the stretch being dragged over, or the one the address holds, an `svg` rect |
+| `chart-focus` | the ring at the value read, an `svg` circle |
+| `chart-tooltip` | the values at the place read |
+| `chart-tooltip-shared` | what every line of the tooltip has in common, such as the time |
+| `chart-tooltip-entry` | one series there: its `chart-tooltip-swatch`, its name and its value |
+| `chart-tooltip-swatch` | an `svg` in the series' colour |
+| `chart-empty` | drawn instead of the picture when there is nothing to draw |
+| `chart-table` | the values as tables, in place of the picture, and what a chart that is a table is drawn as; a `table-cell` heading its line is a `<th>` |
 
 ### Aside
 
@@ -614,9 +643,20 @@ controls contract lists for it: `data-state` on `tab` and `tab-panel`.
 | `tab-panel` | the chosen tab's content, `role="tabpanel"`; another tab's is drawn anew when it is chosen |
 
 A `query` part carries `data-state`: `loading` before the node's first answer,
-`idle` once one is drawn, `error` while its `failure` is drawn. A reload keeps
-the content mounted; while the failure is drawn the content is kept, out of
-sight.
+`idle` once one is drawn, `stale` while the content stands although reading the
+same request again failed — its `failure` beneath it, then `query-stale` —, and
+`error` while its `failure` is drawn alone: the first read failed, a changed
+request failed, or the answer was a 401, 403, 404 or 410. The content is then
+kept, out of sight, and comes back with the next answer.
+
+### Collapsible
+
+| Part | Is |
+| --- | --- |
+| `collapsible` | a `collapsible` node: its title, then its content; `open` or `closed` |
+| `collapsible-heading` | the title, an `h3` holding the button that folds |
+| `collapsible-toggle` | that button: an icon and the title, `aria-expanded` while the content is shown |
+| `collapsible-content` | what the title folds, `hidden` while it is folded; empty until it is first opened |
 
 A node whose `visible` does not hold is drawn inside an element with
 `display: none` — kept mounted, so what it holds survives — and one that holds
@@ -760,7 +800,7 @@ near the viewport; a page out of view stands in at its height, with no part.
 
 | Part | Is |
 | --- | --- |
-| `form` | a form |
+| `form` | a form; with `data-parameters="true"` one writing to the page's address, whose fields stand in a wrapping row |
 | `field` | one field: label, control, error |
 | `label` | a field's label |
 | `input` | a single-line, number or date control |
@@ -781,11 +821,13 @@ near the viewport; a page out of view stands in at its height, with no part.
 | `field-group-label` | the section's heading |
 | `field-group-description` | the text under it; absent when the group declares none |
 | `field-description` | a field's hint: its model property's `description` |
-| `field-warning` | what a field, or a date range filter of a bar, warns of without blocking — a date range longer than its limit |
+| `field-warning` | what a field, or a date range filter of a bar, warns of without blocking — a date range longer than its limit; under a field written to the page's address also what the address asks for that the field does not offer, with `role="status"` |
+| `field-clear` | the button taking back what a picker or a date range written to the page's address holds, an icon named `Clear <label>`; absent while it holds nothing |
+| `form-reset` | the button returning every field of a form written to the page's address to what it starts with; absent while the address holds none of them, and from a form with a write; the form's first field takes the focus it held |
 | `switch` | an on/off control, drawn before its label: an input field's `toggle` |
 | `slider` | a number entered by dragging between its `minimum` and `maximum` |
 | `slider-value` | the slider's position as text, after its track |
-| `options-more` | the button reading more options of a choice drawn side by side, while its source has more |
+| `options-more` | the button reading more options of a choice drawn side by side, while its source has more; in a picker's surface, where a route answered five pages in a row with no option |
 | `option-hint` | the hint an option source gives beside an option's label |
 | `entries` | a key-value or repeater field's rows and the button adding one, inside the field's `field-group` |
 | `entry` | one row: its key box, its value's control or `held-value`, and its `entry-remove`; a repeater's holds its `entry-move-up`, `entry-move-down` and `entry-record` as well |
@@ -814,7 +856,7 @@ near the viewport; a page out of view stands in at its height, with no part.
 | Part | Is |
 | --- | --- |
 | `picker` | a picker field's control: the chosen values, then the button choosing them |
-| `picker-value` | the chosen values, each its label |
+| `picker-value` | the chosen values, each its label; the trigger is described by it |
 | `picker-chosen` | one chosen value: its label, a `link` where the source gives one |
 | `picker-trigger` | the button opening the surface the options are chosen in |
 | `picker-search` | the search box in that surface; absent when the source searches nothing (its collection declares no `query.search` and no written pair) |
@@ -833,7 +875,7 @@ viewport, unless the page names another.
 | --- | --- |
 | `range-control` | the arrows and the trigger, side by side; `invalid` while the range holds no day or more than its limit allows |
 | `range-previous` | the arrow stepping back; `aria-disabled` where the range cannot step |
-| `range-trigger` | the button showing what the range holds — a preset's label, two days, or any time, `· W49` after one whole week — which opens the panel; under a bar's `controls: chips` the `filter-chip` stands in its place |
+| `range-trigger` | the button showing what the range holds — a preset's label, two days, two instants with their times where one is no day's edge, or any time, `· W49` after one whole week — which opens the panel; under a bar's `controls: chips` the `filter-chip` stands in its place |
 | `range-next` | the arrow stepping forward; `aria-disabled` where the range cannot step |
 | `range-panel` | what the panel holds: the pinned presets, every preset, the two dates and the calendar |
 | `range-pinned` | the pinned presets, in a column beside the calendar and in a row where the panel stacks; absent when the range has no presets |
@@ -1083,8 +1125,9 @@ listed.
 
 | Attribute | Values | On |
 | --- | --- | --- |
-| `data-state="…"` | `idle`, `loading`, `error`, `empty`, `submitting` | `page`, `query`, `listing`, `form`, `filters`, `component`, `row-action`, `button`, `markdown`, `chat` |
+| `data-state="…"` | `idle`, `loading`, `error`, `empty`, `submitting` | `page`, `listing`, `form`, `filters`, `component`, `row-action`, `button`, `markdown`, `chat`, `chart` |
 | `data-invalid="…"` | `true`, while what it holds is refused; the control inside carries its own | `field`, `picker`, `range-control`, `row-field` |
+| `data-parameters="…"` | `true`, on a form writing its values to the page's address | `form` |
 | `data-dirty="…"` | `true`, while it holds input that is not saved | `form` |
 | `data-compact="…"` | `true`, while the viewport is below the application's `compactBelow` | `app`, `layout` |
 | `data-surface="…"` | `dialog`, `drawer`, `popover`, `inline`, `panel`, `confirmation` | `surface` |
@@ -1092,29 +1135,29 @@ listed.
 | `data-placement="…"` | `above`, `aside`, `collapsible`, `overlay`: where the bar's controls sit now — its compact placement's below the application's `compactBelow` | `filters` |
 | `data-active="…"` | `true`, while one of its filters holds a value | `filter`, `filter-chip` |
 | `data-pending="…"` | `true`, while what was entered in a control is not yet applied: typed text not committed, a pause under `apply: typing`, a control changed before Apply under `apply: button`; an inline field's write sent and not yet answered | `filters`, `row-field` |
-| `data-size="…"` | a step, `xs`, `sm`, `md`, `lg` or `xl`: the size of the form, filters, listing, chat, navbar or navigation column the part is drawn in, and of every button, link button, chip and control part inside it — a button outside every sized element carries the application's `buttonSize`; a width, `sm`, `md`, `lg` or `full` — a dialog's, a drawer's or a panel's; `sm`, `md` or `lg` — how wide a card layout's cards are, or a split view's aside. A part carries one meaning, never both | `surface`, `cards-layout`, `aside`, `aside-toggle`, `badge`, `button`, `calendar-next`, `calendar-period`, `calendar-prev`, `cancel`, `chat`, `chat-approval-toggle`, `chat-approve`, `chat-attach`, `chat-attachment-remove`, `chat-branch-next`, `chat-branch-previous`, `chat-continue`, `chat-copy`, `chat-edit`, `chat-reasoning-toggle`, `chat-reject`, `chat-retry`, `chat-send`, `chat-starter`, `chat-stop`, `chat-tool-preview`, `chat-tool-toggle`, `command`, `filter-chip`, `filter-remove`, `filters`, `filters-add`, `filters-apply`, `filters-reset`, `filters-toggle`, `form`, `link`, `listing`, `listing-create`, `listing-sort-option`, `load-more`, `markdown-code-copy`, `media-viewer-next`, `media-viewer-previous`, `media-viewer-zoom-in`, `media-viewer-zoom-out`, `media-viewer-zoom-reset`, `nav-column`, `nav-menu`, `navbar`, `options-more`, `pager-next`, `pager-prev`, `picker-trigger`, `range-all-toggle`, `range-make-default`, `range-next`, `range-pin`, `range-preset`, `range-previous`, `range-reset-default`, `range-trigger`, `record-create`, `record-move`, `retry`, `row-action`, `row-delete`, `row-edit`, `row-menu`, `search-token-remove`, `submit`, `summary-chip-remove`, `surface-close`, `table-sort`, `timeline-next`, `timeline-prev`, `timeline-scale`, `tree-toggle` |
+| `data-size="…"` | a step, `xs`, `sm`, `md`, `lg` or `xl`: the size of the form, filters, listing, chat, navbar or navigation column the part is drawn in, and of every button, link button, chip and control part inside it — a button outside every sized element carries the application's `buttonSize`; a width, `sm`, `md`, `lg` or `full` — a dialog's, a drawer's or a panel's; `sm`, `md` or `lg` — how wide a card layout's cards are, or a split view's aside. A part carries one meaning, never both | `surface`, `cards-layout`, `aside`, `aside-toggle`, `badge`, `button`, `calendar-next`, `calendar-period`, `calendar-prev`, `cancel`, `chart-clear`, `chart-menu`, `chart-toolbar`, `collapsible-toggle`, `field-clear`, `form-reset`, `chat`, `chat-approval-toggle`, `chat-approve`, `chat-attach`, `chat-attachment-remove`, `chat-branch-next`, `chat-branch-previous`, `chat-continue`, `chat-copy`, `chat-edit`, `chat-reasoning-toggle`, `chat-regenerate`, `chat-reject`, `chat-retry`, `chat-send`, `chat-starter`, `chat-stop`, `chat-tool-preview`, `chat-tool-toggle`, `command`, `filter-chip`, `filter-remove`, `filters`, `filters-add`, `filters-apply`, `filters-reset`, `filters-toggle`, `form`, `link`, `listing`, `listing-create`, `listing-sort-option`, `load-more`, `markdown-code-copy`, `media-viewer-next`, `media-viewer-previous`, `media-viewer-zoom-in`, `media-viewer-zoom-out`, `media-viewer-zoom-reset`, `nav-column`, `nav-menu`, `navbar`, `options-more`, `pager-next`, `pager-prev`, `picker-trigger`, `range-all-toggle`, `range-make-default`, `range-next`, `range-pin`, `range-preset`, `range-previous`, `range-reset-default`, `range-trigger`, `record-create`, `record-move`, `retry`, `row-action`, `row-delete`, `row-edit`, `row-menu`, `search-token-remove`, `submit`, `summary-chip-remove`, `surface-close`, `table-sort`, `timeline-next`, `timeline-prev`, `timeline-scale`, `tree-toggle` |
 | `data-frame="…"` | `framed`, `flush`: a split view's aside, or a list layout, drawn as a bordered panel of its own spaced from its neighbours, or with no frame and no gap, set against its neighbour by a divider | `split`, `aside`, `list-layout` |
 | `data-display="…"` | `inline`, `menu`: a record's actions drawn as buttons, or folded into one menu button | `row-actions` |
 | `data-embedded="…"` | `true`, on a part that draws a frame of its own (an outer border, radius and background) while it is the direct content of a flush split view's aside or content — a listing's layout counting as its listing — so it draws none, the split's frame being the one panel | `chat`, `list-layout`, `table-frame`, `tree-layout`, `calendar-grid` |
 | `data-button="…"` | `text`, `icon`: a `link` node drawn as a button, by its text or by a glyph, absent on a link drawn inline; how a `command` or a `button` is drawn | `link`, `command`, `button` |
 | `data-command="…"` | `chat.exportTranscript`, `chat.copyTranscript`, `chat.stop`, `chat.newConversation`: the command a `command` part runs, so a look can choose its glyph | `command` |
-| `data-fill="…"` | `true`, while the part [fills](#filling) the room it is in | `app`, `layout`, `main`, `page`, `box`, `stack`, `columns`, `text`, `badge`, `link`, `image`, `svg`, `value`, `time`, `list`, `bar`, `command`, `button`, `query`, `listing`, `form`, `filters`, `component`, `chat`, `split`, `aside`, `split-content`, `markdown`, `navigation`, `tabs`, `tab-panel` |
+| `data-fill="…"` | `true`, while the part [fills](#filling) the room it is in | `app`, `layout`, `main`, `page`, `box`, `stack`, `columns`, `grid`, `grid-cell`, `text`, `badge`, `link`, `image`, `svg`, `value`, `time`, `list`, `bar`, `command`, `button`, `query`, `fragment`, `chart`, `listing`, `form`, `filters`, `component`, `chat`, `split`, `aside`, `split-content`, `markdown`, `navigation`, `tabs`, `tab-panel`, `collapsible` |
+| `data-columns="…"` | `1` to `12`: how many of its grid's twelve columns a cell takes now | `grid-cell` |
 | `data-record="…"` | `true`: a link drawn from a record's own content — a layout's content, a column's, value's or time's `to` — and never from a relation's label, a call's answer or a form, nor for a `link` node in a list's cell, which looks as it does anywhere; absent otherwise | `link` |
 | `data-selected="…"` | `true`, while a link or press the record draws leads to where the viewer is — moving to the current location, with the same address and query, or opening the page open in a surface now — and never by a relation's label; absent otherwise | `table-row`, `list-item`, `card`, `board-card`, `calendar-event`, `timeline-bar`, `tree-item` |
-| `data-align="…"` | `start`, `center`, `end` — a popover's, along its side; a table column's alignment; where along its edge the toaster sits | `surface`, `markdown-table-header-cell`, `markdown-table-cell`, `toaster` |
+| `data-align="…"` | `start`, `center`, `end` — a popover's, along its side; a table column's alignment; where along its edge the toaster sits | `surface`, `markdown-table-header-cell`, `markdown-table-cell`, `table-header-cell`, `table-cell`, `toaster` |
 | `data-modal="…"` | `true`, `false` — a dialog's, a drawer's or a confirmation's | `surface` |
 | `data-sorted="…"` | `asc`, `desc` | `table-header-cell`, `listing-sort-option` |
 | `data-width="…"` | `contained`, `full`: on `page`, how wide the page's content is drawn, as its page document says — the page's own `width`, else the application's `defaults.elements.page.width` — the last page's while the next loads, an undeclared path's is the width its 404 answer carries; on `header` and `footer`, how wide its content is drawn — the layout's `width`, else the application's `defaults.elements.page.width` — the same on every page | `header`, `footer`, `page` |
 | `data-actions="…"` | `inside`, `outside`: where the composer's buttons sit | `chat-composer` |
 | `data-role="…"` | `user`, `assistant`: who wrote a message | `chat-message` |
 | `data-status="…"` | `running`, `done`, `failed` — a tool call's; `pending`, `approved`, `rejected` — an approval's; `uploading`, `failed` — an attached file's; `running` — a listed background task's | `chat-tool`, `chat-approval`, `chat-attachment-item`, `chat-task-status` |
-| `data-mode="…"` | `line`, `area`: whether a time series chart draws each series as a line or a filled area | `time-series-chart` |
-| `data-series="…"` | `0` to `7`: which colour of the cycle a series takes, by its place in the chart's list, so a series has one colour in the legend, the plot and the readout | `time-series-legend-item`, `time-series-line`, `time-series-area`, `time-series-readout-item` |
+| `data-brushes="…"` | `x`, `y`: the axis dragging over a chart selects along; absent on a chart that selects no range | `chart-picture` |
 | `data-level="…"` | `1` to `6`: a heading's depth | `markdown-heading` |
 | `data-token="…"` | `comment`, `string`, `number`, `keyword`, `constant`, `function`, `type`, `operator`, `punctuation`, `property`, `variable`, `inserted`, `deleted` — what a highlighted run of code is | `markdown-token` |
 | `data-style="…"` | the node's or the rule's style names, space-separated | wherever a style applies |
 
-Five parts of the renderer's own carry `data-state` with values of their own,
+Seven parts of the renderer's own carry `data-state` with values of their own,
 and every control carries the states the [controls
 contract](controls-abi.md#states) lists for it — `open` / `closed` on a list
 or an overlay, `on` / `off` on an option, `checked` / `unchecked` on a
@@ -1145,6 +1188,9 @@ to an `https:`, `http:` or `mailto:` address is never current, and a navigation
 | --- | --- |
 | `open`, `closed` | `filters-bar`, `filter-chip`, `chat-reasoning` |
 | `on`, `off` | `range-preset` |
+| `open`, `closed` | `collapsible` |
+| `idle`, `loading`, `stale`, `error` | `query` |
+| `idle`, `loading`, `stale`, `error` | `fragment` |
 | `open`, `collapsed`, `compact` | `split` |
 | `open`, `rail`, `compact` | `aside` |
 

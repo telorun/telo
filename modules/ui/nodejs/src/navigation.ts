@@ -89,7 +89,7 @@ export interface NavigationConfig {
  *  delivers the document, which replaces it with the page's path. */
 export type NavigationEntrySpec =
   | { type: "page"; key: string; path: string; text: TextRecord; icon?: AssetRef }
-  | { type: "page"; key: string; declaration: string; name?: string; text: TextRecord; icon?: AssetRef }
+  | { type: "page"; key: string; declaration: string; name?: string; page?: string; text: TextRecord; icon?: AssetRef }
   | { type: "link"; key: string; to: DestinationSpec; text: TextRecord; icon?: AssetRef }
   | { type: "group"; key: string; text: TextRecord; items: NavigationEntrySpec[]; icon?: AssetRef };
 

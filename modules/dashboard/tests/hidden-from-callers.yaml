@@ -1,0 +1,130 @@
+# What a caller may not see is never named to them: a dashboard they may not view by the cursor of a
+# listing, an entry of the catalog they may not use by what is said of a document naming it.
+kind: Telo.Application
+metadata: { name: HiddenFromCallers, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  Authz: ../../authz
+  Dashboards: ../
+  KeptStore: ./__fixtures__/kept-store
+  OpenedDashboards: ./__fixtures__/opened-dashboards
+  Run: ../../run
+  SampleData: ../../semantic-layer/tests/__fixtures__/sample-data
+targets: [!ref paged, !ref unnamed]
+---
+# More than one call asks permission for, all but one at each end hidden.
+kind: KeptStore.Store
+metadata: { name: manyHidden }
+holds: !cel >-
+  [{'name': 'a', 'document': '{}'}, {'name': 'z', 'document': '{}'}]
+  + range(600).map(n, {'name': 'secret' + string(1000 + n), 'tags': ['hidden'], 'document': '{}'})
+---
+kind: Dashboards.Catalog
+metadata: { name: hiding }
+store: !ref manyHidden
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "!has(resource.tags) || !('hidden' in resource.tags)" }, { when: !cel "action == 'dashboards.edit'" }] }
+---
+kind: Dashboards.ListDashboards
+metadata: { name: list }
+catalog: !ref hiding
+---
+# The cursor of a page that ends among hidden ones goes on behind them: with one more before it, and
+# with the one it ended at gone, which asks about those before it again and repeats none.
+kind: Telo.Sequence
+metadata: { name: paged }
+steps:
+  - { name: first, invoke: !ref list, inputs: { principal: null } }
+  - { name: second, invoke: !ref list, inputs: { principal: null, cursor: !cel "steps.first.result.next" } }
+  - { name: added, invoke: { kind: Dashboards.SaveDashboard, catalog: !ref hiding }, inputs: { dashboard: b, document: "{ kind: Dashboards.Dashboard, name: b, title: B, cells: [] }", principal: null } }
+  - { name: afterOneMore, invoke: !ref list, inputs: { principal: null, cursor: !cel "steps.first.result.next" } }
+  - { name: removed, invoke: { kind: Dashboards.RemoveDashboard, catalog: !ref hiding }, inputs: { dashboard: secret1498, expectedVersion: 1, principal: null } }
+  - { name: afterOneLess, invoke: !ref list, inputs: { principal: null, cursor: !cel "steps.first.result.next" } }
+  - { name: rest, invoke: !ref list, inputs: { principal: null, cursor: !cel "steps.afterOneLess.result.next" } }
+  - name: seen
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        pages: !cel "[steps.first, steps.second, steps.afterOneMore, steps.afterOneLess, steps.rest].map(s, s.result.dashboards.map(d, d.dashboard))"
+        ends: !cel "[steps.first, steps.second, steps.afterOneMore, steps.afterOneLess, steps.rest].map(s, s.result.next == null)"
+        names: !cel "steps.first.result.next != null && base64Decode(steps.first.result.next).contains('secret')"
+      expected:
+        pages: [[a], [z], [z], [b], [z]]
+        ends: [false, true, true, false, true]
+        names: false
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+datasets: { sales: !ref SampleData.sales, payroll: !ref SampleData.campaigns }
+store: !ref written
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "action != 'dashboards.use' || resource.key != 'payroll' || (principal != null && principal.subject == 'ada')" }] }
+---
+kind: Telo.Function
+metadata: { name: mistaken, description: "A panel over an entry of the catalog, asking for a measure it lacks." }
+params: [{ name: name, schema: { type: string } }, { name: dataset, schema: { type: string } }]
+returns: { schema: { type: string } }
+body: !cel >-
+  '{ panel: { kind: Dashboards.ChartPanel, name: ' + name + ', query: { dataset: ' + dataset
+  + ', measures: [zzz] }, chart: { kind: Visualization.Stat, value: 1 } } }'
+---
+kind: Telo.Function
+metadata: { name: dashboard, description: A dashboard of these filters and cells. }
+params: [{ name: filters, schema: { type: string } }, { name: cells, schema: { type: string } }]
+returns: { schema: { type: string } }
+body: !cel >-
+  '{ kind: Dashboards.Dashboard, name: board, title: Board, parameters: { code: { type: string } }, filters: [' + filters + '], cells: [' + cells + '] }'
+---
+# Panels asking for what is gone: of the denied dataset itself, within a repeat over it, and of a key nobody has.
+kind: Telo.Function
+metadata: { name: board, description: A dashboard whose panels no longer fit its catalog. }
+params: []
+returns: { schema: { type: string } }
+body: !cel >-
+  Self.dashboard('', Self.mistaken('own', 'payroll') + ', { panel: { kind: Dashboards.RepeatPanel, name: each, dataset: payroll, dimension: name, panel: '
+  + Self.mistaken('within', 'sales').substring(9, Self.mistaken('within', 'sales').size() - 2) + ' } }, ' + Self.mistaken('unknown', 'zz') + ', { panel: { kind: Dashboards.TextPanel, name: note, text: Still here. } }')
+---
+kind: KeptStore.Store
+metadata: { name: written }
+holds: !cel "[{'name': 'board', 'document': Self.board()}]"
+---
+kind: Dashboards.GetDashboard
+metadata: { name: get }
+catalog: !ref catalog
+---
+# Who may use it all reads what is wrong. Anyone else reads that they may not use what is named there.
+kind: Telo.Sequence
+metadata: { name: unnamed }
+steps:
+  - name: byAda
+    invoke: !ref get
+    inputs: { dashboard: board, principal: { subject: ada, issuer: null, kind: user, claims: {}, scopes: [], roles: [], permissions: [], org: null, amr: [], acr: null, sessionId: null, authenticatedAt: null, via: test } }
+  - { name: byAnother, invoke: !ref get, inputs: { dashboard: board, principal: null } }
+  - name: draft
+    invoke: { kind: OpenedDashboards.Read, catalog: !ref catalog }
+    inputs: { document: !cel "Self.board()", principal: null, reads: [{ read: rows, panel: own }, { read: rows, panel: each.within, repeat: { each: Winter sale } }, { read: rows, panel: unknown }] }
+  # Outside every panel, it leaves nothing to draw.
+  - name: filtered
+    try:
+      - name: refused
+        invoke: { kind: OpenedDashboards.Read, catalog: !ref catalog }
+        inputs: { document: !cel "Self.dashboard('{ dataset: payroll, dimension: nope, operator: eq, parameter: code }', '')", principal: null, reads: [] }
+    catch: [{ name: refused, value: !cel "error.message" }]
+  - name: told
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        ada: !cel "steps.byAda.result.issues.map(i, i.message)"
+        another: !cel "steps.byAnother.result.issues"
+        draft: !cel "steps.draft.result.answers.map(a, [a.code, a.message])"
+        filtered: !cel "steps.refused.result"
+      expected:
+        ada: ["`zz` is no key of the catalog's `datasets`. It has sales, payroll.", '"zzz" is not a known value: the map it is checked against declares no names.', '"zzz" is not one of orders, revenue, averageOrder, revenueToDate.']
+        another:
+          - { pointer: /cells/2/panel/query/dataset, code: UNRESOLVED_REFERENCE, message: "`zz` is no key of the catalog's `datasets`. It has sales." }
+          - { pointer: /cells/0/panel/query/dataset, code: DASHBOARD_FORBIDDEN, message: "You may not use the entry of the catalog's `datasets` named at '/cells/0/panel/query/dataset'." }
+          - { pointer: /cells/1/panel/dataset, code: DASHBOARD_FORBIDDEN, message: "You may not use the entry of the catalog's `datasets` named at '/cells/1/panel/dataset'." }
+        draft:
+          - [ERR_DASHBOARD_FORBIDDEN, "You may not use the entry of the catalog's `datasets` named at '/cells/0/panel/query/dataset'."]
+          - [ERR_DASHBOARD_FORBIDDEN, "You may not use the entry of the catalog's `datasets` named at '/cells/1/panel/dataset'."]
+          - [ERR_DASHBOARD_INVALID, The dashboard board is not valid.]
+        filtered: "The dashboard board is not valid: '/filters/0/dataset': You may not use the entry of the catalog's `datasets` named at '/filters/0/dataset'."

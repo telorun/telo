@@ -1,6 +1,6 @@
 import { InvalidAddressError, isFinished, type Deployment, type DeploymentEvent, type Diagnostic, type Version } from "@telorun/deploy-protocol";
 import { EXIT_REFUSED } from "../exit-status.js";
-import type { JsonDiagnostic } from "../logger.js";
+import { codeSuffix, type JsonDiagnostic } from "../logger.js";
 import { output } from "../output.js";
 import { SignInError } from "../sign-in/sign-in-error.js";
 import { pause, streamEvents, type ControlPlane } from "./control-plane-client.js";
@@ -34,7 +34,7 @@ export class BuildRefused extends Error {
 export function buildDiagnosticLine(diagnostic: JsonDiagnostic): string {
   const out = output();
   const label = diagnostic.severity === "error" ? out.stderr.error("error") : diagnostic.severity === "warning" ? out.stderr.warn("warning") : diagnostic.severity;
-  return `${diagnostic.file}:${diagnostic.line}:${diagnostic.column}  ${label}  ${diagnostic.message}${diagnostic.code ? `  ${out.stderr.dim(diagnostic.code)}` : ""}`;
+  return `${diagnostic.file}:${diagnostic.line}:${diagnostic.column}  ${label}  ${diagnostic.message}${codeSuffix(diagnostic, out.stderr.dim)}`;
 }
 
 /** What a failed command reports: the code a program reads, the sentence a person reads. */
@@ -165,10 +165,10 @@ export function sourceLine(provenance: Deployment["provenance"], digest?: string
 }
 
 /** A check's diagnostic as a deployment's error carries it: open beyond its message, so a place is read where present. */
-function diagnosticLine(diagnostic: Diagnostic & { file?: unknown; line?: unknown; column?: unknown }): string {
+function diagnosticLine(diagnostic: Diagnostic & { file?: unknown; line?: unknown; column?: unknown; rule?: unknown }): string {
   const place = typeof diagnostic.file === "string" ? [diagnostic.file, diagnostic.line, diagnostic.column].filter((part) => part !== undefined && part !== null).join(":") : "";
   const at = place ? `${place}  ` : "";
-  return `  ${at}${diagnostic.severity ?? "error"}  ${diagnostic.message}${diagnostic.code ? `  ${diagnostic.code}` : ""}`;
+  return `  ${at}${diagnostic.severity ?? "error"}  ${diagnostic.message}${codeSuffix({ code: diagnostic.code, rule: typeof diagnostic.rule === "string" ? diagnostic.rule : undefined }, (text) => text)}`;
 }
 
 /** How a deployment ended, on stderr: healthy, or why not. */

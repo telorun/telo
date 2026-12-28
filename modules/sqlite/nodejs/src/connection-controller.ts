@@ -1,5 +1,14 @@
-import type { ResourceContext } from "@telorun/sdk";
-import { quoteAnsiIdentifier, SqlConnectionBase, type SqlDialect } from "@telorun/sql";
+import type { InvokeContext, ResourceContext } from "@telorun/sdk";
+import {
+  BoundedReadLimit,
+  quoteAnsiIdentifier,
+  SqlConnectionBase,
+  SqlFragments,
+  type SqlBoundedReadConnection,
+  type SqlBoundedReadResult,
+  type SqlCodePointCollationDialect,
+  type SqlTimeBucketDialect,
+} from "@telorun/sql";
 import { Kysely, SqliteAdapter, SqliteDialect, type Driver } from "kysely";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -7,7 +16,14 @@ import { fileURLToPath } from "node:url";
 import { openDatabase as openBunDatabase } from "./sqlite-driver-bun.js";
 import type { SqliteDb } from "./sqlite-driver-interface.js";
 import { openDatabase as openNodeDatabase } from "./sqlite-driver-node.js";
-import { LOCK_WAIT_MS, LockWaitingSqliteDriver } from "./sqlite-lock-wait.js";
+import { isDatabaseBusy, LOCK_WAIT_MS, LockWaitingSqliteDriver } from "./sqlite-lock-wait.js";
+import { isInterrupted, loadReadLimit, readWithin } from "./sqlite-read-limit.js";
+import {
+  defineTimeBucketFunctions,
+  sqliteInstantComparison,
+  sqliteInstantMillis,
+  sqliteTimeBucket,
+} from "./sqlite-time-buckets.js";
 
 interface SqliteConnectionManifest {
   metadata: { name: string; module: string };
@@ -15,7 +31,7 @@ interface SqliteConnectionManifest {
   file?: string;
 }
 
-export const sqliteDialect: SqlDialect = {
+export const sqliteDialect: SqlTimeBucketDialect & SqlCodePointCollationDialect = {
   placeholderStyle: "qmark",
   quoteIdentifier: quoteAnsiIdentifier,
   // SQLite has no array type, so set membership expands to one placeholder per
@@ -37,12 +53,18 @@ export const sqliteDialect: SqlDialect = {
     const failure = err as { code?: unknown; message?: unknown } | null | undefined;
     return failure?.code === "SQLITE_ERROR" && typeof failure.message === "string" && failure.message.startsWith("no such table: ");
   },
+  renderTimeBucket: sqliteTimeBucket,
+  renderInstantComparison: sqliteInstantComparison,
+  renderInstantMillis: sqliteInstantMillis,
+  renderCodePointCollation(expression) {
+    return new SqlFragments().text("((").append(expression).text(") COLLATE BINARY)");
+  },
 };
 
 class SqliteConnection extends SqlConnectionBase {
   constructor(
     db: Kysely<any>,
-    private readonly sqlite: SqliteDb,
+    protected readonly sqlite: SqliteDb,
     ctx: ResourceContext,
   ) {
     super(db, sqliteDialect, ctx);
@@ -57,6 +79,52 @@ class SqliteConnection extends SqlConnectionBase {
       this.sqlite.exec(sql);
     } finally {
       this.sqlite.busyTimeout(0);
+    }
+  }
+}
+
+/** How often a bounded read tries again while another connection holds the lock. */
+const LOCK_RETRY_MS = 10;
+
+/** A connection whose host has the extension that ends a running statement. */
+class BoundedReadSqliteConnection extends SqliteConnection implements SqlBoundedReadConnection {
+  /** Holds the thread while the statement runs, so a cancellation is only seen before it starts. */
+  async executeBoundedRead<T = Record<string, unknown>>(
+    statement: SqlFragments,
+    timeoutMs: number,
+    ctx?: InvokeContext,
+  ): Promise<SqlBoundedReadResult<T>> {
+    const limit = new BoundedReadLimit(this.ctx.clock, timeoutMs, ctx);
+    const sql = this.statementText(statement.fragments);
+    return limit.run<void, T>(
+      (use) =>
+        this.onExecutor(
+          (executor) => (executor === this.db ? this.db.connection().execute(() => use()) : use()),
+          undefined,
+          ctx,
+        ),
+      () => this.#read<T>(sql, statement.boundValues, limit),
+      (error) => this.ctx.log.debug("Bounded read gave up waiting; what it waited for failed later", undefined, { error }),
+    );
+  }
+
+  async #read<T>(sql: string, params: unknown[], limit: BoundedReadLimit): Promise<SqlBoundedReadResult<T>> {
+    // What is already due, a cancellation among it, runs before the thread is taken.
+    await new Promise((resolve) => setImmediate(resolve));
+    const lockFailsAt = Date.now() + LOCK_WAIT_MS;
+    for (;;) {
+      limit.cancellation.throwIfCancelled();
+      const left = limit.remainingMs();
+      if (left <= 0) return { timedOut: true };
+      try {
+        const { rows } = await this.instrument(sql, async () => ({ rows: readWithin(this.sqlite, sql, params, left) }));
+        return { timedOut: false, rows: rows as T[] };
+      } catch (error) {
+        if (isInterrupted(error)) return { timedOut: true };
+        if (!isDatabaseBusy(error) || Date.now() >= lockFailsAt) throw error;
+      }
+      // Real time, as every other wait for a lock here.
+      await new Promise((resolve) => setTimeout(resolve, Math.min(LOCK_RETRY_MS, left)));
     }
   }
 }
@@ -134,8 +202,10 @@ export async function create(
 ): Promise<SqliteConnection> {
   const sqlite = await openSqliteDatabase(resource.file ?? ":memory:", ctx);
   assertForeignKeysEnforced(sqlite, resource.metadata.name);
+  defineTimeBucketFunctions(sqlite);
+  const boundsReads = await loadReadLimit(sqlite, ctx);
   const db = new Kysely<any>({
     dialect: new TransactionalSqliteDialect(sqlite),
   });
-  return new SqliteConnection(db, sqlite, ctx);
+  return new (boundsReads ? BoundedReadSqliteConnection : SqliteConnection)(db, sqlite, ctx);
 }

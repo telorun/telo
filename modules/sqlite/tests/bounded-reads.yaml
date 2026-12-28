@@ -1,0 +1,63 @@
+kind: Telo.Application
+metadata:
+  name: SqliteBoundedReads
+  version: 1.0.0
+  description: >-
+    The bounded read and time bucket contracts on SQLite, in memory: a read that never ends is
+    interrupted at its limit, and instants in every spelling fall in the same buckets. On a
+    file, waiting for another connection's lock counts toward the limit.
+imports:
+  SQLite: ..
+  Assert: ../../assert
+  Suite:
+    source: ../../sql/tests/__fixtures__/bounded-read-suite
+    resources: { connection: !ref db }
+variables:
+  stateRoot:
+    env: SQLITE_BOUNDED_READS_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+targets: [!ref Suite.limits, !ref Suite.buckets, !ref lockedFile]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+# A directory of its own per execution, so no other run holds the file.
+kind: Telo.DurableDirectory
+metadata: { name: stateDir }
+fields: { path: !cel "variables.stateRoot.joinPath('sqlite-bounded-reads-' + uuidv4())" }
+---
+kind: SQLite.Connection
+metadata: { name: reader }
+file: !cel "resources.stateDir.path.joinPath('shared.db')"
+---
+kind: SQLite.Connection
+metadata: { name: holder }
+file: !cel "resources.stateDir.path.joinPath('shared.db')"
+---
+kind: Suite.Read
+metadata: { name: readFile }
+connection: !ref reader
+---
+kind: SQLite.Command
+metadata: { name: hold }
+connection: !ref holder
+---
+kind: Telo.Sequence
+metadata: { name: lockedFile }
+steps:
+  - { name: create, invoke: !ref hold, inputs: { sql: "CREATE TABLE t (id integer)" } }
+  - { name: lock, invoke: !ref hold, inputs: { sql: "BEGIN EXCLUSIVE" } }
+  - { name: whileLocked, invoke: !ref readFile, inputs: { scenario: tableRead } }
+  - { name: unlock, invoke: !ref hold, inputs: { sql: COMMIT } }
+  - name: afterwards
+    invoke: { kind: SQLite.Query, connection: !ref reader }
+    inputs: { sql: "SELECT COUNT(*) AS total FROM t" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { whileLocked: !cel "steps.whileLocked.result.answer", afterwards: !cel "steps.afterwards.result.rows" }
+      expected:
+        whileLocked: { timedOut: true, rows: null, soon: true }
+        afterwards: [{ total: 0 }]

@@ -1,0 +1,4 @@
+kind: Telo.Application
+metadata: { name: UiInvalidParameterUnsupportedApp, version: 1.0.0 }
+imports: { Lib: ../form-parameters, Probe: ../../probe }
+targets: [{ invoke: { kind: Probe.Read, source: !ref Lib.wholeObject } }]

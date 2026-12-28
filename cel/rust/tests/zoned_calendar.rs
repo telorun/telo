@@ -5,7 +5,8 @@
 //! for a year from 1 to 99 (read as itself) re-derived from the fixed calendar — its
 //! `civilTimeIn`, `dateTextIn`, `isoTextIn`, `instantOfCivilTime` and `daysInMonth`, on Node
 //! v24.21.0 (V8 13.6.233.17-node.53, ICU 78.3, tz 2026c), whose zone data is the bundled
-//! database's release (`jiff-tzdb` 0.1.8, tz 2026c); `uuid` 14.0.1 is the slice's other pin.
+//! database's release (`jiff-tzdb` 0.1.8, tz 2026c); `uuid` 14.0.1 is the slice's other pin. The answers for a wall clock that occurs twice were
+//! re-recorded on that Node once the calendar took the earlier instant.
 //! A `RangeError` or a `NaN` is `None`. A name the zone list does not admit answers nothing in
 //! either engine, as `@telorun/cel` 0.141.0 answers on Node v24.22.0 (tz 2026c). The solver's
 //! branches the bundled database never reaches are pinned inside the crate, over synthetic
@@ -185,24 +186,20 @@ fn the_solver_moves_out_of_a_gap_and_takes_the_earlier_of_two() {
     }
 }
 
-/// Interim, Node's: the first candidate, from the offset at the wall clock read as UTC,
-/// wins whenever its offset reads back unchanged, and that decides every wall clock that
-/// occurs twice — the earlier instant west of UTC, the later east of it and in London, on
-/// standard time. `zoned-calendar.ts`'s promise of the earlier is reached only where both
-/// candidates read back, which no wall clock of the bundled database does.
+/// A wall clock that occurs twice takes its earlier instant, east of UTC as west of it.
 #[test]
-fn a_repeated_wall_clock_east_of_utc_takes_the_later_instant() {
+fn a_repeated_wall_clock_takes_the_earlier_instant() {
     for (zone, fields, instant) in [
-        ("Europe/Brussels", at(2026, 10, 25, 2, 30, 0), 1_792_891_800_000),
-        ("Europe/London", at(2026, 10, 25, 1, 30, 0), 1_792_891_800_000),
-        ("Australia/Sydney", at(2026, 4, 5, 2, 30, 0), 1_775_320_200_000),
-        ("Australia/Lord_Howe", at(2026, 4, 5, 1, 45, 0), 1_775_315_700_000),
+        ("Europe/Brussels", at(2026, 10, 25, 2, 30, 0), 1_792_888_200_000),
+        ("Europe/London", at(2026, 10, 25, 1, 30, 0), 1_792_888_200_000),
+        ("Australia/Sydney", at(2026, 4, 5, 2, 30, 0), 1_775_316_600_000),
+        ("Australia/Lord_Howe", at(2026, 4, 5, 1, 45, 0), 1_775_313_900_000),
         ("America/New_York", at(2026, 11, 1, 1, 30, 0), 1_793_511_000_000),
         ("America/Santiago", at(2026, 4, 4, 23, 30, 0), 1_775_356_200_000),
     ] {
         assert_eq!(instant_of_civil_time(&fields, zone), Some(instant), "{zone}");
     }
-    assert_eq!(iso_text_in(1_792_891_800_000, "Europe/Brussels").as_deref(), Some("2026-10-25T02:30:00.000+01:00"));
+    assert_eq!(iso_text_in(1_792_888_200_000, "Europe/Brussels").as_deref(), Some("2026-10-25T02:30:00.000+02:00"));
     assert_eq!(iso_text_in(1_793_511_000_000, "America/New_York").as_deref(), Some("2026-11-01T01:30:00.000-04:00"));
 }
 
@@ -256,15 +253,15 @@ const ZONES: &[(&str, &[i64], u64)] = &[
     ("Africa/Blantyre", &[], 0x6730_96c2_3bd9_c891),
     ("Africa/Brazzaville", &[], 0x6541_c4a4_e6dc_5ded),
     ("Africa/Bujumbura", &[], 0x6730_96c2_3bd9_c891),
-    ("Africa/Cairo", &[1_776_981_600_000, 1_793_307_600_000], 0x5aaf_d98a_b56f_415a),
-    ("Africa/Casablanca", &[1_771_120_800_000, 1_774_144_800_000, 1_789_866_000_000], 0x6dc3_c700_d24f_9dda),
-    ("Africa/Ceuta", &[1_774_746_000_000, 1_792_890_000_000], 0xd872_4539_cc26_9dbe),
+    ("Africa/Cairo", &[1_776_981_600_000, 1_793_307_600_000], 0x09a1_13c1_f3db_ba33),
+    ("Africa/Casablanca", &[1_771_120_800_000, 1_774_144_800_000, 1_789_866_000_000], 0x4a29_cbc8_bb2b_3afe),
+    ("Africa/Ceuta", &[1_774_746_000_000, 1_792_890_000_000], 0x5716_25de_91bc_3583),
     ("Africa/Conakry", &[], 0xb387_4abb_9935_b10f),
     ("Africa/Dakar", &[], 0xb387_4abb_9935_b10f),
     ("Africa/Dar_es_Salaam", &[], 0x5f18_f034_8c15_c4c6),
     ("Africa/Djibouti", &[], 0x5f18_f034_8c15_c4c6),
     ("Africa/Douala", &[], 0x6541_c4a4_e6dc_5ded),
-    ("Africa/El_Aaiun", &[1_771_120_800_000, 1_774_144_800_000, 1_789_866_000_000], 0xfaf9_e23b_26d8_7040),
+    ("Africa/El_Aaiun", &[1_771_120_800_000, 1_774_144_800_000, 1_789_866_000_000], 0x8639_3427_a98e_0e04),
     ("Africa/Freetown", &[], 0xb387_4abb_9935_b10f),
     ("Africa/Gaborone", &[], 0x6730_96c2_3bd9_c891),
     ("Africa/Harare", &[], 0x6730_96c2_3bd9_c891),
@@ -469,16 +466,16 @@ const ZONES: &[(&str, &[i64], u64)] = &[
     ("Antarctica/Casey", &[], 0x8140_6860_327d_cc4c),
     ("Antarctica/Davis", &[], 0xeb3e_abd0_07b5_9ae5),
     ("Antarctica/DumontDUrville", &[], 0x7157_1fb8_2e44_d7d5),
-    ("Antarctica/Macquarie", &[1_775_318_400_000, 1_791_043_200_000], 0x941a_b134_4b97_f0b4),
+    ("Antarctica/Macquarie", &[1_775_318_400_000, 1_791_043_200_000], 0xb576_6120_3b31_d070),
     ("Antarctica/Mawson", &[], 0xcefd_213e_0139_c5e6),
-    ("Antarctica/McMurdo", &[1_775_311_200_000, 1_790_431_200_000], 0x9679_5b45_6b98_cb4b),
+    ("Antarctica/McMurdo", &[1_775_311_200_000, 1_790_431_200_000], 0x67c4_0eb1_c59c_ea10),
     ("Antarctica/Palmer", &[], 0x9db3_bb06_e020_f513),
     ("Antarctica/Rothera", &[], 0x2490_df3a_19ee_e9d4),
-    ("Antarctica/South_Pole", &[1_775_311_200_000, 1_790_431_200_000], 0x9679_5b45_6b98_cb4b),
+    ("Antarctica/South_Pole", &[1_775_311_200_000, 1_790_431_200_000], 0x67c4_0eb1_c59c_ea10),
     ("Antarctica/Syowa", &[], 0xdc3d_f283_4a49_688e),
-    ("Antarctica/Troll", &[1_774_746_000_000, 1_792_890_000_000], 0xbc78_82b2_8f76_b9ac),
+    ("Antarctica/Troll", &[1_774_746_000_000, 1_792_890_000_000], 0x0860_3fe1_28df_fd31),
     ("Antarctica/Vostok", &[], 0x1878_c526_e685_254b),
-    ("Arctic/Longyearbyen", &[1_774_746_000_000, 1_792_890_000_000], 0x4fd2_751e_3252_56cd),
+    ("Arctic/Longyearbyen", &[1_774_746_000_000, 1_792_890_000_000], 0xf225_36f6_5b94_5a04),
     ("Asia/Aden", &[], 0xdc3d_f283_4a49_688e),
     ("Asia/Almaty", &[], 0x4938_7e34_68d0_f016),
     ("Asia/Amman", &[], 0x05a8_a20d_5a9d_afce),
@@ -493,7 +490,7 @@ const ZONES: &[(&str, &[i64], u64)] = &[
     ("Asia/Baku", &[], 0xa32d_cb9d_6d68_14ee),
     ("Asia/Bangkok", &[], 0xc6a9_8c66_fd56_a733),
     ("Asia/Barnaul", &[], 0x3048_1673_4838_6e52),
-    ("Asia/Beirut", &[1_774_735_200_000, 1_792_875_600_000], 0x7b7f_6a52_91b5_5eec),
+    ("Asia/Beirut", &[1_774_735_200_000, 1_792_875_600_000], 0x96ac_bcac_2b57_5092),
     ("Asia/Bishkek", &[], 0x9d6a_26aa_4b82_25cb),
     ("Asia/Brunei", &[], 0x96da_0739_14c3_4fea),
     ("Asia/Calcutta", &[], 0xe4e5_00e6_c6d8_e59c),
@@ -508,10 +505,10 @@ const ZONES: &[(&str, &[i64], u64)] = &[
     ("Asia/Dili", &[], 0xbbc6_d041_d24d_fda4),
     ("Asia/Dubai", &[], 0xe85a_e9b5_da33_499e),
     ("Asia/Dushanbe", &[], 0xa908_889c_e449_6bd1),
-    ("Asia/Famagusta", &[1_774_746_000_000, 1_792_890_000_000], 0x9715_df29_cf24_ecf3),
-    ("Asia/Gaza", &[1_774_656_000_000, 1_792_796_400_000], 0xcb7e_87c5_a80a_85e9),
+    ("Asia/Famagusta", &[1_774_746_000_000, 1_792_890_000_000], 0xe701_4909_67a9_cae6),
+    ("Asia/Gaza", &[1_774_656_000_000, 1_792_796_400_000], 0x36b7_a67f_c5a0_ad04),
     ("Asia/Harbin", &[], 0x0dbf_142e_816d_c833),
-    ("Asia/Hebron", &[1_774_656_000_000, 1_792_796_400_000], 0x0b4f_5d06_5df2_ea11),
+    ("Asia/Hebron", &[1_774_656_000_000, 1_792_796_400_000], 0x5288_811c_2bfe_950c),
     ("Asia/Ho_Chi_Minh", &[], 0x5f2d_ed09_2afb_148c),
     ("Asia/Hong_Kong", &[], 0xdcda_cad8_83e4_0697),
     ("Asia/Hovd", &[], 0x4588_9ab6_bb03_2bef),
@@ -519,7 +516,7 @@ const ZONES: &[(&str, &[i64], u64)] = &[
     ("Asia/Istanbul", &[], 0xb5a4_1143_9025_d054),
     ("Asia/Jakarta", &[], 0x9e3d_6fc3_a5db_fdb6),
     ("Asia/Jayapura", &[], 0x4d72_07d2_3d47_26d4),
-    ("Asia/Jerusalem", &[1_774_569_600_000, 1_792_882_800_000], 0x8386_6267_f78d_1d64),
+    ("Asia/Jerusalem", &[1_774_569_600_000, 1_792_882_800_000], 0x9233_35ff_d1d2_561a),
     ("Asia/Kabul", &[], 0xbee2_4f56_c8d4_8414),
     ("Asia/Kamchatka", &[], 0x5233_24c2_ac06_3608),
     ("Asia/Karachi", &[], 0x7ab4_a2e9_0f9c_cd2b),
@@ -538,7 +535,7 @@ const ZONES: &[(&str, &[i64], u64)] = &[
     ("Asia/Makassar", &[], 0xa937_4171_6ae2_e82e),
     ("Asia/Manila", &[], 0x789a_e098_0003_f761),
     ("Asia/Muscat", &[], 0xe85a_e9b5_da33_499e),
-    ("Asia/Nicosia", &[1_774_746_000_000, 1_792_890_000_000], 0xe69d_78f2_168c_0cc9),
+    ("Asia/Nicosia", &[1_774_746_000_000, 1_792_890_000_000], 0xde32_a219_8d41_7118),
     ("Asia/Novokuznetsk", &[], 0x4eca_2c1c_2100_5ade),
     ("Asia/Novosibirsk", &[], 0x1021_a83e_229f_e7d5),
     ("Asia/Omsk", &[], 0x1a47_60df_8246_5015),
@@ -562,7 +559,7 @@ const ZONES: &[(&str, &[i64], u64)] = &[
     ("Asia/Tashkent", &[], 0x303c_4aee_e1c5_1a4d),
     ("Asia/Tbilisi", &[], 0xf6db_63b6_7a49_6ea3),
     ("Asia/Tehran", &[], 0xaf38_fc7a_846b_b45a),
-    ("Asia/Tel_Aviv", &[1_774_569_600_000, 1_792_882_800_000], 0x8386_6267_f78d_1d64),
+    ("Asia/Tel_Aviv", &[1_774_569_600_000, 1_792_882_800_000], 0x9233_35ff_d1d2_561a),
     ("Asia/Thimbu", &[], 0x6d6e_c1a6_4a61_d639),
     ("Asia/Thimphu", &[], 0x6d6e_c1a6_4a61_d639),
     ("Asia/Tokyo", &[], 0x9aa4_520f_4a06_5705),
@@ -580,39 +577,39 @@ const ZONES: &[(&str, &[i64], u64)] = &[
     ("Asia/Yerevan", &[], 0x5e03_4890_d859_41dd),
     ("Atlantic/Azores", &[1_774_746_000_000, 1_792_890_000_000], 0x52c5_f40b_80be_b440),
     ("Atlantic/Bermuda", &[1_772_949_600_000, 1_793_509_200_000], 0xb810_414e_7911_f66d),
-    ("Atlantic/Canary", &[1_774_746_000_000, 1_792_890_000_000], 0xa1fa_637a_1619_6452),
+    ("Atlantic/Canary", &[1_774_746_000_000, 1_792_890_000_000], 0xba6b_e384_74a9_6427),
     ("Atlantic/Cape_Verde", &[], 0x0887_999f_a2aa_ced4),
-    ("Atlantic/Faeroe", &[1_774_746_000_000, 1_792_890_000_000], 0x1dbf_b66f_70cb_f41f),
-    ("Atlantic/Faroe", &[1_774_746_000_000, 1_792_890_000_000], 0x1dbf_b66f_70cb_f41f),
-    ("Atlantic/Jan_Mayen", &[1_774_746_000_000, 1_792_890_000_000], 0x4fd2_751e_3252_56cd),
-    ("Atlantic/Madeira", &[1_774_746_000_000, 1_792_890_000_000], 0x9c09_d0d2_a29d_845f),
+    ("Atlantic/Faeroe", &[1_774_746_000_000, 1_792_890_000_000], 0x5aa2_4541_6a1d_4c52),
+    ("Atlantic/Faroe", &[1_774_746_000_000, 1_792_890_000_000], 0x5aa2_4541_6a1d_4c52),
+    ("Atlantic/Jan_Mayen", &[1_774_746_000_000, 1_792_890_000_000], 0xf225_36f6_5b94_5a04),
+    ("Atlantic/Madeira", &[1_774_746_000_000, 1_792_890_000_000], 0xbc32_1fa0_ec55_3192),
     ("Atlantic/Reykjavik", &[], 0xb387_4abb_9935_b10f),
     ("Atlantic/South_Georgia", &[], 0x02ff_8c70_f1fb_ab8c),
     ("Atlantic/St_Helena", &[], 0xb387_4abb_9935_b10f),
     ("Atlantic/Stanley", &[], 0x16ec_ec2b_8d6e_3e9f),
-    ("Australia/ACT", &[1_775_318_400_000, 1_791_043_200_000], 0x614e_60a7_9cb3_207c),
-    ("Australia/Adelaide", &[1_775_320_200_000, 1_791_045_000_000], 0x354d_3810_0a7e_c69a),
+    ("Australia/ACT", &[1_775_318_400_000, 1_791_043_200_000], 0xbc99_9a22_67d0_bcf8),
+    ("Australia/Adelaide", &[1_775_320_200_000, 1_791_045_000_000], 0x2feb_522c_7159_c1f3),
     ("Australia/Brisbane", &[], 0xa688_add4_7361_ed85),
-    ("Australia/Broken_Hill", &[1_775_320_200_000, 1_791_045_000_000], 0xb9a0_d23f_8ddd_6ceb),
-    ("Australia/Canberra", &[1_775_318_400_000, 1_791_043_200_000], 0x614e_60a7_9cb3_207c),
-    ("Australia/Currie", &[1_775_318_400_000, 1_791_043_200_000], 0x7912_19e0_7f10_5c19),
+    ("Australia/Broken_Hill", &[1_775_320_200_000, 1_791_045_000_000], 0x9cb5_958c_5198_1c4e),
+    ("Australia/Canberra", &[1_775_318_400_000, 1_791_043_200_000], 0xbc99_9a22_67d0_bcf8),
+    ("Australia/Currie", &[1_775_318_400_000, 1_791_043_200_000], 0xb6a3_bc84_af11_7a9d),
     ("Australia/Darwin", &[], 0x9575_1c96_d449_a88a),
     ("Australia/Eucla", &[], 0xe7ef_60b7_015f_665b),
-    ("Australia/Hobart", &[1_775_318_400_000, 1_791_043_200_000], 0x7912_19e0_7f10_5c19),
-    ("Australia/LHI", &[1_775_314_800_000, 1_791_041_400_000], 0xec85_d3bb_9353_bb16),
+    ("Australia/Hobart", &[1_775_318_400_000, 1_791_043_200_000], 0xb6a3_bc84_af11_7a9d),
+    ("Australia/LHI", &[1_775_314_800_000, 1_791_041_400_000], 0x1151_cdf6_7ab5_5fed),
     ("Australia/Lindeman", &[], 0x2b55_920e_cad5_bf94),
-    ("Australia/Lord_Howe", &[1_775_314_800_000, 1_791_041_400_000], 0xec85_d3bb_9353_bb16),
-    ("Australia/Melbourne", &[1_775_318_400_000, 1_791_043_200_000], 0x81df_87e4_d435_09b0),
+    ("Australia/Lord_Howe", &[1_775_314_800_000, 1_791_041_400_000], 0x1151_cdf6_7ab5_5fed),
+    ("Australia/Melbourne", &[1_775_318_400_000, 1_791_043_200_000], 0x514c_01bd_4c9b_811c),
     ("Australia/North", &[], 0x9575_1c96_d449_a88a),
-    ("Australia/NSW", &[1_775_318_400_000, 1_791_043_200_000], 0x614e_60a7_9cb3_207c),
+    ("Australia/NSW", &[1_775_318_400_000, 1_791_043_200_000], 0xbc99_9a22_67d0_bcf8),
     ("Australia/Perth", &[], 0x3320_2d5d_cc51_3c09),
     ("Australia/Queensland", &[], 0xa688_add4_7361_ed85),
-    ("Australia/South", &[1_775_320_200_000, 1_791_045_000_000], 0x354d_3810_0a7e_c69a),
-    ("Australia/Sydney", &[1_775_318_400_000, 1_791_043_200_000], 0x614e_60a7_9cb3_207c),
-    ("Australia/Tasmania", &[1_775_318_400_000, 1_791_043_200_000], 0x7912_19e0_7f10_5c19),
-    ("Australia/Victoria", &[1_775_318_400_000, 1_791_043_200_000], 0x81df_87e4_d435_09b0),
+    ("Australia/South", &[1_775_320_200_000, 1_791_045_000_000], 0x2feb_522c_7159_c1f3),
+    ("Australia/Sydney", &[1_775_318_400_000, 1_791_043_200_000], 0xbc99_9a22_67d0_bcf8),
+    ("Australia/Tasmania", &[1_775_318_400_000, 1_791_043_200_000], 0xb6a3_bc84_af11_7a9d),
+    ("Australia/Victoria", &[1_775_318_400_000, 1_791_043_200_000], 0x514c_01bd_4c9b_811c),
     ("Australia/West", &[], 0x3320_2d5d_cc51_3c09),
-    ("Australia/Yancowinna", &[1_775_320_200_000, 1_791_045_000_000], 0xb9a0_d23f_8ddd_6ceb),
+    ("Australia/Yancowinna", &[1_775_320_200_000, 1_791_045_000_000], 0x9cb5_958c_5198_1c4e),
     ("Brazil/Acre", &[], 0xc8b9_f2ac_4669_f999),
     ("Brazil/DeNoronha", &[], 0xee22_31f9_c939_03a6),
     ("Brazil/East", &[], 0x0f15_f1e3_8795_e9c7),
@@ -662,70 +659,70 @@ const ZONES: &[(&str, &[i64], u64)] = &[
     ("Etc/Universal", &[], 0x6daf_ecf2_3dcf_59c0),
     ("Etc/UTC", &[], 0x6daf_ecf2_3dcf_59c0),
     ("Etc/Zulu", &[], 0x6daf_ecf2_3dcf_59c0),
-    ("Europe/Amsterdam", &[1_774_746_000_000, 1_792_890_000_000], 0xd8b9_565b_78ca_f148),
-    ("Europe/Andorra", &[1_774_746_000_000, 1_792_890_000_000], 0xc207_074f_49e8_5c5d),
+    ("Europe/Amsterdam", &[1_774_746_000_000, 1_792_890_000_000], 0xa795_6d7c_bdb8_c579),
+    ("Europe/Andorra", &[1_774_746_000_000, 1_792_890_000_000], 0x620a_dbcd_d8c9_6dd4),
     ("Europe/Astrakhan", &[], 0x560a_64e7_30ed_f7cd),
-    ("Europe/Athens", &[1_774_746_000_000, 1_792_890_000_000], 0xf2c6_9c5d_09db_4817),
-    ("Europe/Belfast", &[1_774_746_000_000, 1_792_890_000_000], 0x708c_301c_143e_8769),
-    ("Europe/Belgrade", &[1_774_746_000_000, 1_792_890_000_000], 0x3c4e_25a8_4bc0_77fb),
-    ("Europe/Berlin", &[1_774_746_000_000, 1_792_890_000_000], 0x4fd2_751e_3252_56cd),
-    ("Europe/Bratislava", &[1_774_746_000_000, 1_792_890_000_000], 0x4fbd_3b9c_0977_38fd),
-    ("Europe/Brussels", &[1_774_746_000_000, 1_792_890_000_000], 0xd8b9_565b_78ca_f148),
-    ("Europe/Bucharest", &[1_774_746_000_000, 1_792_890_000_000], 0x3078_2fd6_8246_6104),
-    ("Europe/Budapest", &[1_774_746_000_000, 1_792_890_000_000], 0x7e2b_f9a8_7ee8_1f6c),
-    ("Europe/Busingen", &[1_774_746_000_000, 1_792_890_000_000], 0x1380_71f6_c66b_27b6),
-    ("Europe/Chisinau", &[1_774_746_000_000, 1_792_890_000_000], 0x17d6_fa9e_382f_4c11),
-    ("Europe/Copenhagen", &[1_774_746_000_000, 1_792_890_000_000], 0x4fd2_751e_3252_56cd),
-    ("Europe/Dublin", &[1_774_746_000_000, 1_792_890_000_000], 0x557f_883b_c898_989b),
-    ("Europe/Gibraltar", &[1_774_746_000_000, 1_792_890_000_000], 0x9eef_fbd2_c6b1_a15c),
-    ("Europe/Guernsey", &[1_774_746_000_000, 1_792_890_000_000], 0x708c_301c_143e_8769),
-    ("Europe/Helsinki", &[1_774_746_000_000, 1_792_890_000_000], 0xc559_a3d9_49e1_0876),
-    ("Europe/Isle_of_Man", &[1_774_746_000_000, 1_792_890_000_000], 0x708c_301c_143e_8769),
+    ("Europe/Athens", &[1_774_746_000_000, 1_792_890_000_000], 0x598e_1e16_fb39_66b2),
+    ("Europe/Belfast", &[1_774_746_000_000, 1_792_890_000_000], 0x719f_768a_285d_1480),
+    ("Europe/Belgrade", &[1_774_746_000_000, 1_792_890_000_000], 0xffd4_dae3_6aa0_0cd6),
+    ("Europe/Berlin", &[1_774_746_000_000, 1_792_890_000_000], 0xf225_36f6_5b94_5a04),
+    ("Europe/Bratislava", &[1_774_746_000_000, 1_792_890_000_000], 0x5cf1_dd1f_bc7d_07f4),
+    ("Europe/Brussels", &[1_774_746_000_000, 1_792_890_000_000], 0xa795_6d7c_bdb8_c579),
+    ("Europe/Bucharest", &[1_774_746_000_000, 1_792_890_000_000], 0x2a02_027e_b476_f13d),
+    ("Europe/Budapest", &[1_774_746_000_000, 1_792_890_000_000], 0xb6e5_7ed8_9337_97f5),
+    ("Europe/Busingen", &[1_774_746_000_000, 1_792_890_000_000], 0x1ca9_f042_a907_24bb),
+    ("Europe/Chisinau", &[1_774_746_000_000, 1_792_890_000_000], 0xfdfb_54c2_f288_c100),
+    ("Europe/Copenhagen", &[1_774_746_000_000, 1_792_890_000_000], 0xf225_36f6_5b94_5a04),
+    ("Europe/Dublin", &[1_774_746_000_000, 1_792_890_000_000], 0xac36_3702_43d5_8e46),
+    ("Europe/Gibraltar", &[1_774_746_000_000, 1_792_890_000_000], 0xf948_9205_421f_1e25),
+    ("Europe/Guernsey", &[1_774_746_000_000, 1_792_890_000_000], 0x719f_768a_285d_1480),
+    ("Europe/Helsinki", &[1_774_746_000_000, 1_792_890_000_000], 0xb784_acd6_ec9c_ab53),
+    ("Europe/Isle_of_Man", &[1_774_746_000_000, 1_792_890_000_000], 0x719f_768a_285d_1480),
     ("Europe/Istanbul", &[], 0xb5a4_1143_9025_d054),
-    ("Europe/Jersey", &[1_774_746_000_000, 1_792_890_000_000], 0x708c_301c_143e_8769),
+    ("Europe/Jersey", &[1_774_746_000_000, 1_792_890_000_000], 0x719f_768a_285d_1480),
     ("Europe/Kaliningrad", &[], 0xcda2_28ad_98dd_66ec),
-    ("Europe/Kiev", &[1_774_746_000_000, 1_792_890_000_000], 0x3cbd_da64_e634_04c0),
+    ("Europe/Kiev", &[1_774_746_000_000, 1_792_890_000_000], 0x582d_bbcc_7c03_90b1),
     ("Europe/Kirov", &[], 0xd662_11da_fa3f_a158),
-    ("Europe/Kyiv", &[1_774_746_000_000, 1_792_890_000_000], 0x3cbd_da64_e634_04c0),
-    ("Europe/Lisbon", &[1_774_746_000_000, 1_792_890_000_000], 0x8b49_88bc_56b7_5cda),
-    ("Europe/Ljubljana", &[1_774_746_000_000, 1_792_890_000_000], 0x3c4e_25a8_4bc0_77fb),
-    ("Europe/London", &[1_774_746_000_000, 1_792_890_000_000], 0x708c_301c_143e_8769),
-    ("Europe/Luxembourg", &[1_774_746_000_000, 1_792_890_000_000], 0xd8b9_565b_78ca_f148),
-    ("Europe/Madrid", &[1_774_746_000_000, 1_792_890_000_000], 0x033a_3467_1d9d_f371),
-    ("Europe/Malta", &[1_774_746_000_000, 1_792_890_000_000], 0x774e_daa3_5ce7_a0e7),
-    ("Europe/Mariehamn", &[1_774_746_000_000, 1_792_890_000_000], 0xc559_a3d9_49e1_0876),
+    ("Europe/Kyiv", &[1_774_746_000_000, 1_792_890_000_000], 0x582d_bbcc_7c03_90b1),
+    ("Europe/Lisbon", &[1_774_746_000_000, 1_792_890_000_000], 0x5e86_8ce3_84f6_f0cf),
+    ("Europe/Ljubljana", &[1_774_746_000_000, 1_792_890_000_000], 0xffd4_dae3_6aa0_0cd6),
+    ("Europe/London", &[1_774_746_000_000, 1_792_890_000_000], 0x719f_768a_285d_1480),
+    ("Europe/Luxembourg", &[1_774_746_000_000, 1_792_890_000_000], 0xa795_6d7c_bdb8_c579),
+    ("Europe/Madrid", &[1_774_746_000_000, 1_792_890_000_000], 0x1958_eddb_888e_b070),
+    ("Europe/Malta", &[1_774_746_000_000, 1_792_890_000_000], 0xcd45_73ad_c691_d89a),
+    ("Europe/Mariehamn", &[1_774_746_000_000, 1_792_890_000_000], 0xb784_acd6_ec9c_ab53),
     ("Europe/Minsk", &[], 0x2dd4_aebf_0551_4fb8),
-    ("Europe/Monaco", &[1_774_746_000_000, 1_792_890_000_000], 0x1cc1_c5da_b60e_5de2),
+    ("Europe/Monaco", &[1_774_746_000_000, 1_792_890_000_000], 0x0a07_b1cf_66ed_4e6f),
     ("Europe/Moscow", &[], 0xc43a_26ec_4fb1_6381),
-    ("Europe/Nicosia", &[1_774_746_000_000, 1_792_890_000_000], 0xe69d_78f2_168c_0cc9),
-    ("Europe/Oslo", &[1_774_746_000_000, 1_792_890_000_000], 0x4fd2_751e_3252_56cd),
-    ("Europe/Paris", &[1_774_746_000_000, 1_792_890_000_000], 0x1cc1_c5da_b60e_5de2),
-    ("Europe/Podgorica", &[1_774_746_000_000, 1_792_890_000_000], 0x3c4e_25a8_4bc0_77fb),
-    ("Europe/Prague", &[1_774_746_000_000, 1_792_890_000_000], 0x4fbd_3b9c_0977_38fd),
-    ("Europe/Riga", &[1_774_746_000_000, 1_792_890_000_000], 0xe602_1c78_6d0d_6e6c),
-    ("Europe/Rome", &[1_774_746_000_000, 1_792_890_000_000], 0x8cea_d7ac_f34e_2c00),
+    ("Europe/Nicosia", &[1_774_746_000_000, 1_792_890_000_000], 0xde32_a219_8d41_7118),
+    ("Europe/Oslo", &[1_774_746_000_000, 1_792_890_000_000], 0xf225_36f6_5b94_5a04),
+    ("Europe/Paris", &[1_774_746_000_000, 1_792_890_000_000], 0x0a07_b1cf_66ed_4e6f),
+    ("Europe/Podgorica", &[1_774_746_000_000, 1_792_890_000_000], 0xffd4_dae3_6aa0_0cd6),
+    ("Europe/Prague", &[1_774_746_000_000, 1_792_890_000_000], 0x5cf1_dd1f_bc7d_07f4),
+    ("Europe/Riga", &[1_774_746_000_000, 1_792_890_000_000], 0x5d9c_e750_e271_68a5),
+    ("Europe/Rome", &[1_774_746_000_000, 1_792_890_000_000], 0xf4e9_9a3b_5d58_bef1),
     ("Europe/Samara", &[], 0xb0c3_1164_0692_aeea),
-    ("Europe/San_Marino", &[1_774_746_000_000, 1_792_890_000_000], 0x8cea_d7ac_f34e_2c00),
-    ("Europe/Sarajevo", &[1_774_746_000_000, 1_792_890_000_000], 0x3c4e_25a8_4bc0_77fb),
+    ("Europe/San_Marino", &[1_774_746_000_000, 1_792_890_000_000], 0xf4e9_9a3b_5d58_bef1),
+    ("Europe/Sarajevo", &[1_774_746_000_000, 1_792_890_000_000], 0xffd4_dae3_6aa0_0cd6),
     ("Europe/Saratov", &[], 0x8ca0_17cb_9293_a2b4),
     ("Europe/Simferopol", &[], 0x71f9_3031_09f5_791a),
-    ("Europe/Skopje", &[1_774_746_000_000, 1_792_890_000_000], 0x3c4e_25a8_4bc0_77fb),
-    ("Europe/Sofia", &[1_774_746_000_000, 1_792_890_000_000], 0x5935_9905_92a7_c534),
-    ("Europe/Stockholm", &[1_774_746_000_000, 1_792_890_000_000], 0x4fd2_751e_3252_56cd),
-    ("Europe/Tallinn", &[1_774_746_000_000, 1_792_890_000_000], 0x85b4_48fd_3910_d57b),
-    ("Europe/Tirane", &[1_774_746_000_000, 1_792_890_000_000], 0x91f8_b44b_058f_11bd),
-    ("Europe/Tiraspol", &[1_774_746_000_000, 1_792_890_000_000], 0x17d6_fa9e_382f_4c11),
+    ("Europe/Skopje", &[1_774_746_000_000, 1_792_890_000_000], 0xffd4_dae3_6aa0_0cd6),
+    ("Europe/Sofia", &[1_774_746_000_000, 1_792_890_000_000], 0x5358_f8f5_6fea_f5ad),
+    ("Europe/Stockholm", &[1_774_746_000_000, 1_792_890_000_000], 0xf225_36f6_5b94_5a04),
+    ("Europe/Tallinn", &[1_774_746_000_000, 1_792_890_000_000], 0xba24_81a1_81dc_b2ae),
+    ("Europe/Tirane", &[1_774_746_000_000, 1_792_890_000_000], 0xb9d5_2711_343e_e5b4),
+    ("Europe/Tiraspol", &[1_774_746_000_000, 1_792_890_000_000], 0xfdfb_54c2_f288_c100),
     ("Europe/Ulyanovsk", &[], 0x1a3f_9974_76b8_d2c2),
-    ("Europe/Uzhgorod", &[1_774_746_000_000, 1_792_890_000_000], 0x3cbd_da64_e634_04c0),
-    ("Europe/Vaduz", &[1_774_746_000_000, 1_792_890_000_000], 0x1380_71f6_c66b_27b6),
-    ("Europe/Vatican", &[1_774_746_000_000, 1_792_890_000_000], 0x8cea_d7ac_f34e_2c00),
-    ("Europe/Vienna", &[1_774_746_000_000, 1_792_890_000_000], 0x0fbd_5743_8e7e_2328),
-    ("Europe/Vilnius", &[1_774_746_000_000, 1_792_890_000_000], 0x45c8_5565_9db2_f253),
+    ("Europe/Uzhgorod", &[1_774_746_000_000, 1_792_890_000_000], 0x582d_bbcc_7c03_90b1),
+    ("Europe/Vaduz", &[1_774_746_000_000, 1_792_890_000_000], 0x1ca9_f042_a907_24bb),
+    ("Europe/Vatican", &[1_774_746_000_000, 1_792_890_000_000], 0xf4e9_9a3b_5d58_bef1),
+    ("Europe/Vienna", &[1_774_746_000_000, 1_792_890_000_000], 0x16c8_1546_e758_cf59),
+    ("Europe/Vilnius", &[1_774_746_000_000, 1_792_890_000_000], 0x9b62_caad_d65f_a2c6),
     ("Europe/Volgograd", &[], 0x20af_f38f_71f7_a83b),
-    ("Europe/Warsaw", &[1_774_746_000_000, 1_792_890_000_000], 0x38f2_c137_dc59_4dec),
-    ("Europe/Zagreb", &[1_774_746_000_000, 1_792_890_000_000], 0x3c4e_25a8_4bc0_77fb),
-    ("Europe/Zaporozhye", &[1_774_746_000_000, 1_792_890_000_000], 0x3cbd_da64_e634_04c0),
-    ("Europe/Zurich", &[1_774_746_000_000, 1_792_890_000_000], 0x1380_71f6_c66b_27b6),
+    ("Europe/Warsaw", &[1_774_746_000_000, 1_792_890_000_000], 0x71ac_4667_f0a8_c675),
+    ("Europe/Zagreb", &[1_774_746_000_000, 1_792_890_000_000], 0xffd4_dae3_6aa0_0cd6),
+    ("Europe/Zaporozhye", &[1_774_746_000_000, 1_792_890_000_000], 0x582d_bbcc_7c03_90b1),
+    ("Europe/Zurich", &[1_774_746_000_000, 1_792_890_000_000], 0x1ca9_f042_a907_24bb),
     ("Indian/Antananarivo", &[], 0x5f18_f034_8c15_c4c6),
     ("Indian/Chagos", &[], 0x0ed4_6b82_b332_6e1a),
     ("Indian/Christmas", &[], 0xc6a9_8c66_fd56_a733),
@@ -741,9 +738,9 @@ const ZONES: &[(&str, &[i64], u64)] = &[
     ("Mexico/BajaSur", &[], 0x0e52_8ff6_552f_ff81),
     ("Mexico/General", &[], 0x4ff4_ac1d_78a5_4223),
     ("Pacific/Apia", &[], 0x84a7_fed8_b8af_1a32),
-    ("Pacific/Auckland", &[1_775_311_200_000, 1_790_431_200_000], 0x9679_5b45_6b98_cb4b),
+    ("Pacific/Auckland", &[1_775_311_200_000, 1_790_431_200_000], 0x67c4_0eb1_c59c_ea10),
     ("Pacific/Bougainville", &[], 0x57a1_eb9a_2605_8793),
-    ("Pacific/Chatham", &[1_775_311_200_000, 1_790_431_200_000], 0x57bf_e284_1a05_5623),
+    ("Pacific/Chatham", &[1_775_311_200_000, 1_790_431_200_000], 0xc87f_b942_1470_a466),
     ("Pacific/Chuuk", &[], 0x7157_1fb8_2e44_d7d5),
     ("Pacific/Easter", &[1_775_358_000_000, 1_788_667_200_000], 0x7d10_3106_2d97_51bb),
     ("Pacific/Efate", &[], 0x4537_4a3e_adfa_6372),
@@ -766,7 +763,7 @@ const ZONES: &[(&str, &[i64], u64)] = &[
     ("Pacific/Midway", &[], 0xbd4f_2485_d626_afd5),
     ("Pacific/Nauru", &[], 0xbb4a_0efc_32ce_4fea),
     ("Pacific/Niue", &[], 0x217f_19fe_e818_0c2a),
-    ("Pacific/Norfolk", &[1_775_314_800_000, 1_791_039_600_000], 0xa862_1922_2fc7_6eec),
+    ("Pacific/Norfolk", &[1_775_314_800_000, 1_791_039_600_000], 0xc97a_297e_a540_09a6),
     ("Pacific/Noumea", &[], 0x7061_23ef_e0a6_d5d5),
     ("Pacific/Pago_Pago", &[], 0xbd4f_2485_d626_afd5),
     ("Pacific/Palau", &[], 0x2a1b_f800_19e2_741b),
@@ -1000,7 +997,7 @@ const SOLVED: &[(&str, [i64; 6], Option<i64>)] = &[
     ("Europe/London", [2026, 3, 8, 2, 30, 0], Some(1772937000000)),
     ("Europe/London", [2026, 11, 1, 1, 30, 0], Some(1793496600000)),
     ("Europe/London", [2026, 3, 29, 1, 30, 0], Some(1774747800000)),
-    ("Europe/London", [2026, 10, 25, 1, 30, 0], Some(1792891800000)),
+    ("Europe/London", [2026, 10, 25, 1, 30, 0], Some(1792888200000)),
     ("Europe/London", [2026, 4, 5, 1, 45, 0], Some(1775349900000)),
     ("Europe/London", [2026, 10, 4, 2, 15, 0], Some(1791076500000)),
     ("Europe/London", [2026, 1, 31, 12, 0, 0], Some(1769860800000)),
@@ -1247,7 +1244,7 @@ const SOLVED: &[(&str, [i64; 6], Option<i64>)] = &[
     ("Australia/Lord_Howe", [2026, 11, 1, 1, 30, 0], Some(1793457000000)),
     ("Australia/Lord_Howe", [2026, 3, 29, 1, 30, 0], Some(1774708200000)),
     ("Australia/Lord_Howe", [2026, 10, 25, 1, 30, 0], Some(1792852200000)),
-    ("Australia/Lord_Howe", [2026, 4, 5, 1, 45, 0], Some(1775315700000)),
+    ("Australia/Lord_Howe", [2026, 4, 5, 1, 45, 0], Some(1775313900000)),
     ("Australia/Lord_Howe", [2026, 10, 4, 2, 15, 0], Some(1791042300000)),
     ("Australia/Lord_Howe", [2026, 1, 31, 12, 0, 0], Some(1769821200000)),
     ("Australia/Lord_Howe", [2026, 2, 29, 0, 0, 0], Some(1772283600000)),
@@ -1399,3 +1396,38 @@ const SOLVED: &[(&str, [i64; 6], Option<i64>)] = &[
     ("Nope/Zone", [2026, 1, 1, 1000000000, 0, 0], None),
     ("Nope/Zone", [2026, 1, 1, 0, 0, 9007199254740992], None),
 ];
+
+/// The instant of a local midnight is the first instant of that day, in every listed zone, on
+/// the days either side of each offset change from 1970 to 2026: the earlier one where
+/// midnight repeats, the gap's end where it is skipped.
+#[test]
+fn midnight_is_the_first_instant_of_its_day_in_every_listed_zone() {
+    const DAY: i64 = 86_400_000;
+    let day_of = |instant: i64, zone: &str| {
+        let civil = civil_time_in(instant, zone).unwrap();
+        instant_of_civil_time(&CivilTime { hour: 0, minute: 0, second: 0, ..civil }, "UTC").unwrap() / DAY
+    };
+    let offset = |instant: i64, zone: &str| {
+        instant_of_civil_time(&civil_time_in(instant, zone).unwrap(), "UTC").unwrap() - instant
+    };
+    let mut differing = Vec::new();
+    for &(zone, _, _) in ZONES {
+        let mut before = offset(0, zone);
+        // 2,948 weeks from the epoch is the middle of 2026.
+        for week in 1..=2_948 {
+            let after = offset(week * 7 * DAY, zone);
+            if after == before {
+                continue;
+            }
+            before = after;
+            for day in (week - 1) * 7..=week * 7 + 1 {
+                let civil = civil_time_in(day * DAY, "UTC").unwrap();
+                let solved = instant_of_civil_time(&civil, zone).unwrap();
+                if day_of(solved, zone) < day || day_of(solved - 1_000, zone) >= day {
+                    differing.push((zone, civil.year, civil.month, civil.day));
+                }
+            }
+        }
+    }
+    assert!(differing.is_empty(), "midnight is not the day's first instant: {differing:?}");
+}

@@ -1,0 +1,402 @@
+# The dataset suites over PostgreSQL, sorting text by the `en_US.utf8` of its database. The
+# tables are in a schema of their own beside empty ones of the same names in `public`; the days
+# are `timestamptz` and the visits text, in every spelling. One question whose caller leaves
+# is gone from the server, and one asking for equality is served by an ordinary index.
+#
+# NEEDS A CONTAINER ENGINE: it starts its own PostgreSQL.
+kind: Telo.Application
+metadata: { name: PostgresDatasets, version: 1.0.0 }
+imports:
+  Pg:
+    source: ../../../postgres/tests/__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  Postgres: ../../../postgres
+  Assert: ../../../assert
+  SemanticLayer: ../../../semantic-layer
+  SemanticLayerSql: ../..
+  Records: ../../../semantic-layer/tests/__fixtures__/dataset-records
+  Suite:
+    source: ../../../semantic-layer/tests/__fixtures__/dataset-suite
+    resources: { daily: !ref daily, coarse: !ref coarse, bounded: !ref bounded, visits: !ref visits }
+  Enumerated:
+    source: ../../../semantic-layer/tests/__fixtures__/dataset-suite
+    resources: { daily: !ref daily, coarse: !ref coarse, bounded: !ref bounded, visits: !ref enumVisits }
+  CaseInsensitive:
+    source: ../../../semantic-layer/tests/__fixtures__/dataset-suite
+    resources: { daily: !ref daily, coarse: !ref coarse, bounded: !ref bounded, visits: !ref citextVisits }
+  Moments: { source: ../../../semantic-layer/tests/__fixtures__/moment-suite, resources: { moments: !ref moments } }
+  SqlSuite:
+    source: ../__fixtures__/sql-dataset-suite
+    resources: { connection: !ref db, monthly: !ref monthly, monthlyAsText: !ref monthlyAsText, singles: !ref singles, prices: !ref prices, wholes: !ref wholes }
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+targets:
+  - !ref tables
+  - !ref seed
+  - !ref Suite.comparisons
+  - !ref Suite.calendar
+  - !ref Suite.texts
+  - !ref Suite.values
+  - !ref Suite.limits
+  - !ref Enumerated.texts
+  - !ref CaseInsensitive.texts
+  - !ref Moments.fine
+  - !ref Moments.edges
+  - !ref Moments.nulCharacters
+  - !ref SqlSuite.sources
+  - !ref SqlSuite.singlePrecision
+  - !ref SqlSuite.timeLimits
+  - !ref SqlSuite.transactions
+  - !ref server
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access:
+  kind: Postgres.DatabaseAccess
+  fields:
+    url:
+      scheme: postgres
+      host: !cel "resources.Pg.endpoint.status.host"
+      port: !cel "resources.Pg.endpoint.status.port"
+      user: postgres
+      password: postgres
+      path: /postgres
+      query: { options: ["-c TimeZone=America/New_York"] }
+---
+# One session, so what it reports of its reads is all of them; an index that can serve one does.
+kind: Postgres.Connection
+metadata: { name: single }
+access:
+  kind: Postgres.DatabaseAccess
+  fields:
+    url:
+      scheme: postgres
+      host: !cel "resources.Pg.endpoint.status.host"
+      port: !cel "resources.Pg.endpoint.status.port"
+      user: postgres
+      password: postgres
+      path: /postgres
+      query: { options: ["-c enable_seqscan=off"] }
+pool: { min: 0, max: 1 }
+---
+kind: Postgres.Connection
+metadata: { name: observer }
+access: !ref Pg.databaseAccess
+---
+kind: Postgres.Table
+metadata: { name: dailyTable }
+table: daily
+columns: { ordered_at: { type: timestamptz, nullable: false }, kind: { type: text, nullable: false }, amount: { type: integer, nullable: false } }
+---
+kind: Postgres.Table
+metadata: { name: visitsTable }
+table: visits
+columns: { id: { type: integer, primaryKey: true }, seen_at: { type: text }, place: { type: text }, paid: { type: boolean }, amount: { type: numeric }, day: { type: date } }
+indexes: { visits_place: { columns: [place] } }
+---
+kind: Postgres.Table
+metadata: { name: singlesTable }
+table: singles
+columns: { value: { type: real, nullable: false } }
+---
+kind: Postgres.Table
+metadata: { name: pricesTable }
+table: prices
+columns: { id: { type: integer, primaryKey: true }, price: { type: real } }
+---
+kind: Postgres.Table
+metadata: { name: wholesTable }
+table: wholes
+columns: { value: { type: real, nullable: false } }
+---
+kind: Postgres.Table
+metadata: { name: momentsTable }
+table: moments
+columns: { id: { type: integer, primaryKey: true }, at: { type: timestamptz }, day: { type: date }, region: { type: text } }
+---
+kind: Postgres.Schema
+metadata: { name: tables }
+connection: !ref db
+schema: shop
+tables: [!ref dailyTable, !ref visitsTable, !ref singlesTable, !ref pricesTable, !ref wholesTable, !ref momentsTable]
+---
+# The same table, addressed on the other connection; only the schema above creates it.
+kind: Postgres.Schema
+metadata: { name: tablesOfSingle }
+connection: !ref single
+schema: shop
+tables: [!ref visitsTable]
+---
+kind: Telo.Sequence
+metadata: { name: seed }
+steps:
+  - { name: daily, invoke: !ref Records.daily }
+  - { name: visits, invoke: !ref Records.visits }
+  - { name: moments, invoke: !ref Records.moments }
+  - name: storeDaily
+    invoke: { kind: Postgres.Command, connection: !ref db }
+    inputs:
+      sql: !sql >-
+        INSERT INTO shop.daily (ordered_at, kind, amount)
+        SELECT ordered_at, kind, amount FROM json_to_recordset(CAST(${{ json(steps.daily.result.rows) }} AS json))
+          AS row(ordered_at timestamptz, kind text, amount integer)
+  - { name: storeSingles, invoke: { kind: Postgres.Command, connection: !ref db }, inputs: { sql: "INSERT INTO shop.singles (value) VALUES (16777216), (1), (1)" } }
+  - { name: storeWholes, invoke: { kind: Postgres.Command, connection: !ref db }, inputs: { sql: "INSERT INTO shop.wholes (value) VALUES (1000000), (123456792), (4611686018427387904)" } }
+  - name: storeMoments
+    invoke: { kind: Postgres.Command, connection: !ref db }
+    inputs:
+      sql: !sql >-
+        INSERT INTO shop.moments (id, at, day, region)
+        SELECT id, at, day, region FROM json_to_recordset(CAST(${{ json(steps.moments.result.rows) }} AS json)) AS row(id integer, at timestamptz, day date, region text)
+  - { name: storePrices, invoke: { kind: Postgres.Command, connection: !ref db }, inputs: { sql: "INSERT INTO shop.prices (id, price) VALUES (1, 0.1), (2, 0.7), (3, 2.5), (4, 1.0 / 3)" } }
+  - name: storeVisits
+    invoke: { kind: Postgres.Command, connection: !ref db }
+    inputs:
+      sql: !sql >-
+        INSERT INTO shop.visits (id, seen_at, place, paid, amount, day)
+        SELECT id, seen_at, place, paid, amount, day FROM json_to_recordset(CAST(${{ json(steps.visits.result.rows) }} AS json))
+          AS row(id integer, seen_at text, place text, paid boolean, amount numeric, day date)
+  - { name: decoyDaily, invoke: { kind: Postgres.Command, connection: !ref db }, inputs: { sql: CREATE TABLE public.daily (LIKE shop.daily) } }
+  - { name: decoyVisits, invoke: { kind: Postgres.Command, connection: !ref db }, inputs: { sql: CREATE TABLE public.visits (LIKE shop.visits) } }
+  - { name: citext, invoke: { kind: Postgres.Command, connection: !ref db }, inputs: { sql: CREATE EXTENSION citext } }
+  # Declared so that its own order is none of the text's.
+  - name: places
+    invoke: { kind: Postgres.Command, connection: !ref db }
+    inputs: { sql: "CREATE TYPE public.place_name AS ENUM ('zebra', '😀', 'M', 'berlin', '～', 'Łódź', 'Berlin')" }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: moments }
+connection: !ref db
+schema: !ref tables
+table: !ref momentsTable
+model: !ref Records.Moment
+dimensions: { id: {}, at: {}, day: {}, region: {} }
+measures: { held: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: wholes }
+connection: !ref db
+schema: !ref tables
+table: !ref wholesTable
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { value: { type: integer }, largest: { type: [integer, "null"] } } }
+dimensions: { value: {} }
+measures: { largest: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: value } }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: prices }
+connection: !ref db
+schema: !ref tables
+table: !ref pricesTable
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { id: { type: integer }, price: { type: [number, "null"] } } }
+dimensions: { id: {}, price: {} }
+measures: {}
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: singles }
+connection: !ref db
+schema: !ref tables
+table: !ref singlesTable
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { total: { type: [number, "null"] }, average: { type: [number, "null"] } } }
+dimensions: {}
+measures:
+  total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: value }
+  average: { kind: SemanticLayer.AggregateMeasure, aggregate: avg, field: value }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: daily }
+connection: !ref db
+schema: !ref tables
+table: !ref dailyTable
+model: !ref Records.Day
+timeDimension: at
+dimensions: { at: { field: ordered_at }, kind: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount }
+  totalToDate: { kind: SemanticLayer.CumulativeMeasure, measure: total, over: at }
+  average: { kind: SemanticLayer.RatioMeasure, numerator: total, denominator: orders }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: coarse }
+connection: !ref db
+schema: !ref tables
+table: !ref dailyTable
+model: !ref Records.Day
+timeDimension: at
+dimensions: { at: { field: ordered_at }, kind: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount }
+  totalToDate: { kind: SemanticLayer.CumulativeMeasure, measure: total, over: at }
+  average: { kind: SemanticLayer.RatioMeasure, numerator: total, denominator: orders }
+limits: { timeBuckets: 50 }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: bounded }
+connection: !ref db
+schema: !ref tables
+table: !ref dailyTable
+model: !ref Records.Day
+timeDimension: at
+dimensions: { at: { field: ordered_at }, kind: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount }
+  totalToDate: { kind: SemanticLayer.CumulativeMeasure, measure: total, over: at }
+  average: { kind: SemanticLayer.RatioMeasure, numerator: total, denominator: orders }
+limits: { rows: 100 }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: visits }
+connection: !ref db
+schema: !ref tables
+table: !ref visitsTable
+model: !ref Records.Visit
+dimensions: { id: {}, at: { field: seen_at }, place: {}, paid: {}, day: {} }
+measures:
+  visits: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  priced: { kind: SemanticLayer.AggregateMeasure, aggregate: count, field: amount }
+  total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount }
+  average: { kind: SemanticLayer.AggregateMeasure, aggregate: avg, field: amount }
+  cheapest: { kind: SemanticLayer.AggregateMeasure, aggregate: min, field: amount }
+  first: { kind: SemanticLayer.AggregateMeasure, aggregate: min, field: seen_at }
+  last: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: seen_at }
+  lastDay: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: day }
+  firstPlace: { kind: SemanticLayer.AggregateMeasure, aggregate: min, field: place }
+  lastPlace: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: place }
+  everPaid: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: paid }
+---
+kind: SemanticLayerSql.SelectDataset
+metadata: { name: enumVisits }
+connection: !ref db
+select: >-
+  SELECT id, seen_at, CAST(place AS public.place_name) AS place, paid, amount, day FROM shop.visits
+model: !ref Records.Visit
+dimensions: { id: {}, at: { field: seen_at }, place: {}, paid: {}, day: {} }
+measures:
+  visits: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  priced: { kind: SemanticLayer.AggregateMeasure, aggregate: count, field: amount }
+  total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount }
+  average: { kind: SemanticLayer.AggregateMeasure, aggregate: avg, field: amount }
+  cheapest: { kind: SemanticLayer.AggregateMeasure, aggregate: min, field: amount }
+  first: { kind: SemanticLayer.AggregateMeasure, aggregate: min, field: seen_at }
+  last: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: seen_at }
+  lastDay: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: day }
+  firstPlace: { kind: SemanticLayer.AggregateMeasure, aggregate: min, field: place }
+  lastPlace: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: place }
+  everPaid: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: paid }
+---
+kind: SemanticLayerSql.SelectDataset
+metadata: { name: citextVisits }
+connection: !ref db
+select: >-
+  SELECT id, seen_at, CAST(place AS citext) AS place, paid, amount, day FROM shop.visits
+model: !ref Records.Visit
+dimensions: { id: {}, at: { field: seen_at }, place: {}, paid: {}, day: {} }
+measures:
+  visits: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  priced: { kind: SemanticLayer.AggregateMeasure, aggregate: count, field: amount }
+  total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount }
+  average: { kind: SemanticLayer.AggregateMeasure, aggregate: avg, field: amount }
+  cheapest: { kind: SemanticLayer.AggregateMeasure, aggregate: min, field: amount }
+  first: { kind: SemanticLayer.AggregateMeasure, aggregate: min, field: seen_at }
+  last: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: seen_at }
+  lastDay: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: day }
+  firstPlace: { kind: SemanticLayer.AggregateMeasure, aggregate: min, field: place }
+  lastPlace: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: place }
+  everPaid: { kind: SemanticLayer.AggregateMeasure, aggregate: max, field: paid }
+---
+kind: SemanticLayerSql.SelectDataset
+metadata: { name: monthly }
+connection: !ref db
+select: !sql |-
+  SELECT to_char(ordered_at AT TIME ZONE 'UTC', 'YYYY-MM') AS month, SUM(amount) AS total FROM shop.daily
+  WHERE ordered_at >= ${{ '2026-01-01T00:00:00Z' }} AND kind <> ${{ 'rare' }}
+  GROUP BY to_char(ordered_at AT TIME ZONE 'UTC', 'YYYY-MM') -- one row a month
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { month: { type: string }, total: { type: [integer, "null"] } } }
+dimensions: { month: {} }
+measures: { total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: !sql "total * ${{ 1 }}" } }
+---
+kind: SemanticLayerSql.SelectDataset
+metadata: { name: monthlyAsText }
+connection: !ref db
+select: |-
+  SELECT to_char(ordered_at AT TIME ZONE 'UTC', 'YYYY-MM') AS month, SUM(amount) AS total FROM shop.daily
+  WHERE ordered_at >= '2026-01-01T00:00:00Z' AND kind <> 'rare'
+  GROUP BY to_char(ordered_at AT TIME ZONE 'UTC', 'YYYY-MM') -- one row a month
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { month: { type: string }, total: { type: [integer, "null"] } } }
+dimensions: { month: {} }
+measures: { total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: !sql "total * ${{ 1 }}" } }
+---
+kind: SemanticLayerSql.TableDataset
+metadata: { name: indexed }
+connection: !ref single
+schema: !ref tablesOfSingle
+table: !ref visitsTable
+model: !ref Records.Visit
+dimensions: { id: {}, place: {} }
+measures: {}
+---
+# Counts for ever, under a limit its caller does not wait for.
+kind: SemanticLayerSql.SelectDataset
+metadata: { name: abandoned }
+connection: !ref db
+select: "WITH RECURSIVE abandoned(value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM abandoned) SELECT value FROM abandoned"
+model:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, properties: { value: { type: integer }, counted: { type: integer } } }
+dimensions: { value: {} }
+measures: { counted: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+limits: { duration: 10m }
+---
+# What the server saw of both kinds of ending, and of a filter for equality.
+kind: Telo.Sequence
+metadata: { name: server }
+steps:
+  - name: caller
+    try:
+      - name: leaves
+        timeout: 500ms
+        invoke: { kind: SemanticLayer.Query, dataset: !ref abandoned, measures: [counted] }
+        inputs: { principal: null }
+    catch:
+      - { name: left, invoke: { kind: Assert.Equals }, inputs: { actual: !cel "error.code", expected: ERR_STEP_TIMEOUT } }
+  - name: ended
+    invoke: !ref nothingRuns
+    retry: { attempts: 50, delay: 100ms, maxDelay: 100ms }
+  - name: equality
+    invoke: { kind: SemanticLayer.Query, dataset: !ref indexed, dimensions: [id], filters: [{ dimension: place, operator: eq, value: zebra }] }
+    inputs: { principal: null }
+  - name: flushed
+    invoke: { kind: Postgres.Query, connection: !ref single }
+    inputs: { sql: SELECT pg_stat_force_next_flush() IS NOT NULL AS flushed }
+  - name: scans
+    invoke: { kind: Postgres.Query, connection: !ref observer }
+    inputs: { sql: "SELECT idx_scan > 0 AS used FROM pg_stat_user_indexes WHERE schemaname = 'shop' AND indexrelname = 'visits_place'" }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { equality: !cel "steps.equality.result.rows", index: !cel "steps.scans.result.rows" }
+      expected: { equality: [{ id: 4 }], index: [{ used: true }] }
+---
+kind: Telo.Sequence
+metadata: { name: nothingRuns }
+steps:
+  - name: running
+    invoke: { kind: Postgres.Query, connection: !ref observer }
+    inputs:
+      sql: "SELECT CAST(COUNT(*) AS integer) AS total FROM pg_stat_activity WHERE state = 'active' AND pid <> pg_backend_pid() AND query LIKE '%WITH RECURSIVE%'"
+  - { name: none, invoke: { kind: Assert.Equals }, inputs: { actual: !cel "steps.running.result.rows", expected: [{ total: 0 }] } }

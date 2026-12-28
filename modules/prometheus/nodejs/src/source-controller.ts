@@ -3,7 +3,7 @@ import {
   type ListSeriesRequest,
   type ListSeriesResult,
   type Matcher,
-  type MetricsSource,
+  type MetricsBoundedReadSource,
   type ReadPointsRequest,
   type ReadPointsResult,
   type SeriesDescriptor,
@@ -12,7 +12,15 @@ import {
   type StoredSeries,
 } from "@telorun/metrics";
 import { isHttpClient } from "@telorun/http-client";
-import { InvokeError, isCancellationError, type ControllerContext, type InvokeContext, type ResourceContext } from "@telorun/sdk";
+import {
+  deriveContext,
+  InvokeError,
+  isCancellationError,
+  UNCANCELLABLE_CONTEXT,
+  type ControllerContext,
+  type InvokeContext,
+  type ResourceContext,
+} from "@telorun/sdk";
 
 /**
  * `Prometheus.Source` — a `Metrics.Source` reading any server that speaks the
@@ -66,7 +74,7 @@ interface RemoteSeries {
   histograms?: unknown[];
 }
 
-class PrometheusSource implements MetricsSource {
+class PrometheusSource implements MetricsBoundedReadSource {
   constructor(
     private readonly resource: SourceManifest,
     private readonly ctx: ResourceContext,
@@ -111,6 +119,39 @@ class PrometheusSource implements MetricsSource {
       });
     }
     return { series };
+  }
+
+  async readPointsWithin(request: ReadPointsRequest, timeoutMs: number, invokeCtx?: InvokeContext): Promise<ReadPointsResult> {
+    return this.#within(timeoutMs, invokeCtx, (ctx) => this.readPoints(request, ctx));
+  }
+
+  async listSeriesWithin(request: ListSeriesRequest, timeoutMs: number, invokeCtx?: InvokeContext): Promise<ListSeriesResult> {
+    return this.#within(timeoutMs, invokeCtx, (ctx) => this.listSeries(request, ctx));
+  }
+
+  /** A read whose request ends once the time passes or the caller leaves. */
+  async #within<T extends { series: unknown[] }>(
+    timeoutMs: number,
+    invokeCtx: InvokeContext | undefined,
+    read: (ctx: InvokeContext) => Promise<T>,
+  ): Promise<T | { series: never[]; exceeded: "duration" }> {
+    const reading = this.ctx.createCancellationSource();
+    let timedOut = false;
+    const disarm = this.ctx.clock.schedule(Math.max(timeoutMs, 0), () => {
+      timedOut = true;
+      reading.cancel("the read passed its time limit");
+    });
+    const unlink = invokeCtx?.cancellation.onCancelled((reason) => reading.cancel(reason));
+    try {
+      return await read(deriveContext(invokeCtx ?? UNCANCELLABLE_CONTEXT, { cancellation: reading.token }));
+    } catch (error) {
+      if (timedOut && !invokeCtx?.cancellation.isCancelled) return { series: [], exceeded: "duration" };
+      throw error;
+    } finally {
+      disarm();
+      unlink?.();
+      reading.dispose();
+    }
   }
 
   async listSeries(request: ListSeriesRequest, invokeCtx?: InvokeContext): Promise<ListSeriesResult> {

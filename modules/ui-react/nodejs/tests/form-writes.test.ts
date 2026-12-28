@@ -92,7 +92,7 @@ describe("the form-writes conformance rows", () => {
         const forms = new FormRecords();
         const unplace = forms.place("Test/form");
         for (const [index, step] of row.steps.entries()) {
-          if ("settle" in step) forms.settle("Test/form", row.schema, step.settle);
+          if ("settle" in step) forms.settle("Test/form", row.schema, { record: step.settle, now: () => undefined });
           else if ("start" in step) forms.started("Test/form", step.start);
           else unplace();
           const root = forms.root("Test/form");

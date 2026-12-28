@@ -1,0 +1,71 @@
+# Panels of one name side by side: in a dashboard, in a section five levels down, and in two tabs;
+# and two dashboards of one name.
+kind: Telo.Application
+metadata: { name: RefusedNames, version: 1.0.0 }
+lang: en
+imports:
+  Dashboards: ../../../
+  SampleData: ../../../../semantic-layer/tests/__fixtures__/sample-data
+targets: []
+---
+kind: Dashboards.Dashboard
+metadata: { name: siblings }
+name: siblings
+title: Siblings
+cells:
+  - { panel: { kind: Dashboards.TextPanel, name: note, text: A note } }
+  - { panel: { kind: Dashboards.TextPanel, name: note, text: Another } }
+---
+kind: Dashboards.Dashboard
+metadata: { name: nested }
+name: nested
+title: Nested
+cells:
+  - panel:
+      kind: Dashboards.SectionPanel
+      name: one
+      title: One
+      cells:
+        - panel:
+            kind: Dashboards.TabsPanel
+            name: two
+            tabs:
+              - title: Only
+                cells:
+                  - panel:
+                      kind: Dashboards.RepeatPanel
+                      name: three
+                      dataset: !ref SampleData.sales
+                      dimension: region
+                      panel:
+                        kind: Dashboards.SectionPanel
+                        name: four
+                        title: Four
+                        cells:
+                          - { panel: { kind: Dashboards.TextPanel, name: note, text: A note } }
+                          - { panel: { kind: Dashboards.TextPanel, name: note, text: Another } }
+---
+# A section nothing can fold, having no title.
+kind: Dashboards.Dashboard
+metadata: { name: untitled }
+name: untitled
+title: Untitled
+cells: [{ panel: { kind: Dashboards.SectionPanel, name: section, cells: [] } }]
+---
+kind: Dashboards.Dashboard
+metadata: { name: tabs }
+name: tabs
+title: Tabs
+cells:
+  - panel:
+      kind: Dashboards.TabsPanel
+      name: tabs
+      tabs:
+        - { title: One, cells: [{ panel: { kind: Dashboards.TextPanel, name: note, text: A note } }] }
+        - { title: Two, cells: [{ panel: { kind: Dashboards.TextPanel, name: note, text: Another } }] }
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+dashboards:
+  - !ref tabs
+  - { kind: Dashboards.Dashboard, name: tabs, title: Again, cells: [] }

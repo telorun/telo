@@ -1,0 +1,249 @@
+# Datasets each holding one mistake; `plain` holds none.
+kind: Telo.Application
+metadata: { name: RefusedDatasets, version: 1.0.0 }
+imports: { SemanticLayer: ../../../, SampleData: ../sample-data, CacheMemory: ../../../../cache-memory }
+targets: []
+---
+kind: Telo.JsonSchema
+metadata: { name: Order }
+schema:
+  type: object
+  additionalProperties: false
+  properties:
+    orderedAt: { type: string, format: date-time }
+    region: { type: string }
+    orders: { type: integer }
+    revenue: { type: [number, "null"] }
+    total: { type: number }
+    averageOrder: { type: [number, "null"] }
+    ordersToDate: { type: [integer, "null"] }
+    figure: { type: [number, "null"] }
+    tags: { type: array, items: { type: string } }
+    sizes: { type: [object, "null"] }
+---
+kind: SampleData.RowsDataset
+metadata: { name: unheldTypes }
+rows: []
+model: !ref Order
+dimensions: { tags: {}, region: {} }
+measures: { sizes: { kind: SampleData.OwnMeasure } }
+---
+kind: SampleData.RowsDataset
+metadata: { name: plain }
+rows: []
+model: !ref Order
+timeDimension: orderedAt
+dimensions: { orderedAt: {}, region: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum }
+# Restricted by who asks; an anonymous caller has no principal.
+restriction: !cel >-
+  principal != null && principal.subject == 'ada' ? [] : [{'dimension': 'region', 'operator': 'eq', 'value': 'North'}]
+---
+# `regoin` is no property of the model.
+kind: SampleData.RowsDataset
+metadata: { name: misspeltDimension }
+rows: []
+model: !ref Order
+dimensions: { regoin: {} }
+measures: {}
+---
+kind: SampleData.RowsDataset
+metadata: { name: totalNotNullable }
+rows: []
+model: !ref Order
+dimensions: {}
+measures: { total: { kind: SemanticLayer.AggregateMeasure, aggregate: sum } }
+---
+kind: SampleData.RowsDataset
+metadata: { name: misspeltNames }
+rows: []
+model: !ref Order
+timeDimension: orderedOn
+dimensions: { region: { parent: contry } }
+measures: {}
+---
+kind: SampleData.RowsDataset
+metadata: { name: ratioOfNothing }
+rows: []
+model: !ref Order
+dimensions: { orderedAt: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  revenue: { kind: SemanticLayer.RatioMeasure, numerator: sales, denominator: orders }
+---
+kind: SampleData.RowsDataset
+metadata: { name: cumulativeOverNothing }
+rows: []
+model: !ref Order
+dimensions: { region: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  revenue: { kind: SemanticLayer.CumulativeMeasure, measure: orders, over: orderedAt }
+---
+# The caller may be nobody.
+kind: SampleData.RowsDataset
+metadata: { name: unguardedPrincipal }
+rows: []
+model: !ref Order
+dimensions: { region: {} }
+measures: {}
+restriction: !cel "[{'dimension': 'region', 'operator': 'eq', 'value': principal.subject}]"
+---
+# `region` is no date.
+kind: SampleData.RowsDataset
+metadata: { name: timeOfText }
+rows: []
+model: !ref Order
+timeDimension: region
+dimensions: { region: {} }
+measures: {}
+---
+kind: SampleData.RowsDataset
+metadata: { name: addedAlongText }
+rows: []
+model: !ref Order
+dimensions: { region: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  ordersToDate: { kind: SemanticLayer.CumulativeMeasure, measure: orders, over: region }
+---
+kind: SampleData.RowsDataset
+metadata: { name: ratioOfItself }
+rows: []
+model: !ref Order
+dimensions: {}
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  figure: { kind: SemanticLayer.RatioMeasure, numerator: figure, denominator: orders }
+---
+kind: SampleData.RowsDataset
+metadata: { name: ratiosOfEachOther }
+rows: []
+model: !ref Order
+dimensions: {}
+measures:
+  averageOrder: { kind: SemanticLayer.RatioMeasure, numerator: figure, denominator: figure }
+  figure: { kind: SemanticLayer.RatioMeasure, numerator: averageOrder, denominator: averageOrder }
+---
+kind: SampleData.RowsDataset
+metadata: { name: addedAverage }
+rows: []
+model: !ref Order
+dimensions: { orderedAt: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  figure: { kind: SemanticLayer.AggregateMeasure, aggregate: avg }
+  ordersToDate: { kind: SemanticLayer.CumulativeMeasure, measure: figure, over: orderedAt }
+---
+kind: SampleData.RowsDataset
+metadata: { name: addedSmallest }
+rows: []
+model: !ref Order
+dimensions: { orderedAt: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  figure: { kind: SemanticLayer.AggregateMeasure, aggregate: min }
+  ordersToDate: { kind: SemanticLayer.CumulativeMeasure, measure: figure, over: orderedAt }
+---
+kind: SampleData.RowsDataset
+metadata: { name: addedLargest }
+rows: []
+model: !ref Order
+dimensions: { orderedAt: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  figure: { kind: SemanticLayer.AggregateMeasure, aggregate: max }
+  ordersToDate: { kind: SemanticLayer.CumulativeMeasure, measure: figure, over: orderedAt }
+---
+kind: SampleData.RowsDataset
+metadata: { name: addedRatio }
+rows: []
+model: !ref Order
+dimensions: { orderedAt: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  figure: { kind: SemanticLayer.RatioMeasure, numerator: orders, denominator: orders }
+  ordersToDate: { kind: SemanticLayer.CumulativeMeasure, measure: figure, over: orderedAt }
+---
+kind: SampleData.RowsDataset
+metadata: { name: addedCumulative }
+rows: []
+model: !ref Order
+dimensions: { orderedAt: {} }
+measures:
+  orders: { kind: SemanticLayer.AggregateMeasure, aggregate: count }
+  figure: { kind: SemanticLayer.CumulativeMeasure, measure: orders, over: orderedAt }
+  ordersToDate: { kind: SemanticLayer.CumulativeMeasure, measure: figure, over: orderedAt }
+---
+kind: CacheMemory.Store
+metadata: { name: store }
+---
+# Two datasets under one name on one store. The third has no name, the fourth another, and every
+# dataset above keeps no answers.
+kind: SampleData.RowsDataset
+metadata: { name: namedOnce }
+rows: []
+model: !ref Order
+dimensions: { region: {} }
+measures: {}
+cache: { store: !ref store, ttl: 1m, name: orders }
+---
+kind: SampleData.RowsDataset
+metadata: { name: namedTwice }
+rows: []
+model: !ref Order
+dimensions: { region: {} }
+measures: {}
+cache: { store: !ref store, ttl: 1m, name: orders }
+---
+kind: SampleData.RowsDataset
+metadata: { name: unnamed }
+rows: []
+model: !ref Order
+dimensions: { region: {} }
+measures: {}
+cache: { store: !ref store, ttl: 1m }
+---
+kind: SampleData.RowsDataset
+metadata: { name: namedApart }
+rows: []
+model: !ref Order
+dimensions: { region: {} }
+measures: {}
+cache: { store: !ref store, ttl: 1m, name: other }
+---
+# Rows are read by the names of their properties, so SQL is no field of theirs.
+kind: Telo.Value
+metadata: { name: nothing }
+value: { rows: [] }
+---
+kind: SemanticLayer.AggregateMeasure
+metadata: { name: doubled }
+aggregate: sum
+field: !sql "amount * 2"
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: sqlDimension }
+source: !ref nothing
+rows: !cel "result.rows"
+model: !ref Order
+dimensions: { region: { field: !sql "lower(region)" } }
+measures: {}
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: sqlMeasure }
+source: !ref nothing
+rows: !cel "result.rows"
+model: !ref Order
+dimensions: {}
+measures: { revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: !sql "amount * 2" } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: sqlNamedMeasure }
+source: !ref nothing
+rows: !cel "result.rows"
+model: !ref Order
+dimensions: {}
+measures: { figure: !ref doubled }

@@ -1,3 +1,4 @@
+import { appRelative } from "../address-wire.js";
 import type { Host } from "../host.js";
 import { issuePlace, issueText, problemOf } from "../problem-details.js";
 import { underMount } from "../renderer-context.js";
@@ -222,13 +223,16 @@ export class ChatApi {
 
   /** The address a path of the endpoint is requested at. */
   url(path: string): string {
+    const base = appRelative(this.basePath, "'chat' basePath");
+    if (!base.ok) throw new ChatFailure(base.error.code, base.error.message);
     return underMount(this.prefix, this.basePath + path);
   }
 
   async fetch(path: string, init?: RequestInit): Promise<Response> {
+    const url = this.url(path);
     let response: Response;
     try {
-      response = await this.host().fetch(this.url(path), init);
+      response = await this.host().fetch(url, init);
     } catch (error) {
       if (init?.signal?.aborted) throw error;
       const failed = unansweredError(error, this.say);

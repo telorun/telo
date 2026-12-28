@@ -227,19 +227,34 @@ export abstract class SqlConnectionBase implements SqlConnection {
     zone?: ZoneEntry,
     ctx?: InvokeContext,
   ): Promise<QueryResult<T>> {
+    return this.onExecutor(
+      (executor) =>
+        this.instrument(sql, () => executor.executeQuery<T>(CompiledQuery.raw(sql, params))),
+      zone,
+      ctx,
+    );
+  }
+
+  /** Run on the executor a statement of this caller belongs to: its open
+   *  transaction's, in its turn beside the nested blocks of that transaction, or
+   *  the connection itself. */
+  protected async onExecutor<T>(
+    run: (executor: Kysely<any>) => Promise<T>,
+    zone?: ZoneEntry,
+    ctx?: InvokeContext,
+  ): Promise<T> {
     const executor = this.resolveExecutor(zone, ctx);
-    const run = () => this.instrument(sql, () => executor.executeQuery<T>(CompiledQuery.raw(sql, params)));
-    if (executor === this.db || this.#holding.getStore()?.has(executor)) return run();
-    return this.#shared(executor, run);
+    if (executor === this.db || this.#holding.getStore()?.has(executor)) return run(executor);
+    return this.#shared(executor, () => run(executor));
   }
 
   /** The single instrumentation point, shared by every path that runs a
    *  statement. The disabled branch allocates nothing and takes no clock
    *  reading — a query is the hottest thing this module does. */
-  private async instrument<T>(
+  protected async instrument<R extends { readonly rows: readonly unknown[] }>(
     sql: string,
-    run: () => Promise<QueryResult<T>>,
-  ): Promise<QueryResult<T>> {
+    run: () => Promise<R>,
+  ): Promise<R> {
     if (!this.ctx.log.enabled(SEVERITY.debug)) return run();
     const startedAt = Date.now();
     const result = await run();
@@ -281,11 +296,16 @@ export abstract class SqlConnectionBase implements SqlConnection {
     zone?: ZoneEntry,
     ctx?: InvokeContext,
   ): Promise<QueryResult<T>> {
+    return this.execute<T>(this.statementText(fragments), values, zone, ctx);
+  }
+
+  /** The statement `fragments` spell, with this dialect's placeholder in each gap. */
+  protected statementText(fragments: readonly string[]): string {
     let sql = fragments[0] ?? "";
     for (let i = 1; i < fragments.length; i++) {
       sql += this.placeholder(i) + fragments[i];
     }
-    return this.execute<T>(sql, values, zone, ctx);
+    return sql;
   }
 
   /** Hand the whole script to the driver as one statement. Backends whose driver
@@ -310,7 +330,7 @@ export abstract class SqlConnectionBase implements SqlConnection {
     return this.dialect.placeholderStyle === "numbered" ? `$${index}` : "?";
   }
 
-  private resolveExecutor(zone?: ZoneEntry, ctx?: InvokeContext): Kysely<any> {
+  protected resolveExecutor(zone?: ZoneEntry, ctx?: InvokeContext): Kysely<any> {
     if (zone && !this.#executors.has(zone)) {
       // A zone this connection did not open cannot be silently ignored: the
       // caller declared a requirement, and `?? this.db` here would execute it

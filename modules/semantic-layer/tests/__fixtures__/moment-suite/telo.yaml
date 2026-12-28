@@ -1,0 +1,161 @@
+# What every dataset answers about instants finer than a millisecond, the ends of the years there
+# are and a character no text holds, once, for every backend. A run supplies one dataset.
+kind: Telo.Library
+metadata:
+  name: MomentSuite
+  version: 1.0.0
+  description: >-
+    Test fixture: the instants, first and last days and texts a dataset compares at their
+    limits, run unchanged by every backend.
+imports: { SemanticLayer: ../../.., Assert: ../../../../assert }
+resources:
+  moments:
+    kind: SemanticLayer.Dataset
+    description: >-
+      `moments` of `../dataset-records` with its model `Moment`: the dimensions `id`, `at`, `day` and `region`, and
+      `held`, a count.
+exports: { resources: [fine, edges, nulCharacters] }
+---
+# An instant is the millisecond it lies in, however finely it is kept: what an answer shows finds
+# its own record again, and every comparison keeps the same records.
+kind: Telo.Sequence
+metadata: { name: fine }
+steps:
+  - { name: equal, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: at, operator: eq, value: "2026-03-10T12:00:00.123Z" }] }, inputs: &anyone { principal: null } }
+  - { name: listed, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: at, operator: in, value: ["2026-03-10T12:00:00.123Z", "2026-03-10T12:00:00.500Z"] }] }, inputs: *anyone }
+  - { name: after, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: at, operator: gt, value: "2026-03-10T12:00:00.123Z" }] }, inputs: *anyone }
+  - { name: from, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: at, operator: gte, value: "2026-03-10T12:00:00.500Z" }] }, inputs: *anyone }
+  - { name: before, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: at, operator: lt, value: "2026-03-10T12:00:00.500Z" }] }, inputs: *anyone }
+  - { name: upTo, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: at, operator: lte, value: "2026-03-10T12:00:00.500Z" }] }, inputs: *anyone }
+  - { name: between, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: at, operator: gt, value: "2026-03-10T12:00:00.123Z" }, { dimension: at, operator: lt, value: "2026-03-10T12:00:00.500Z" }] }, inputs: *anyone }
+  - { name: shown, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id, at] }, inputs: *anyone }
+  - name: shownAgain
+    invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id] }
+    inputs: { principal: null, filters: [{ dimension: at, operator: in, value: !cel "steps.shown.result.rows.filter(row, row.at != null).map(row, row.at)" }] }
+  - name: byDay
+    invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [at], grains: { at: day }, measures: [held], filters: [{ dimension: at, operator: gte, value: "2026-03-10" }, { dimension: at, operator: lt, value: "2026-03-12" }] }
+    inputs: *anyone
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        equal: !cel "steps.equal.result.rows.map(row, row.id)"
+        listed: !cel "steps.listed.result.rows.map(row, row.id)"
+        after: !cel "steps.after.result.rows.map(row, row.id)"
+        from: !cel "steps.from.result.rows.map(row, row.id)"
+        before: !cel "steps.before.result.rows.map(row, row.id)"
+        upTo: !cel "steps.upTo.result.rows.map(row, row.id)"
+        between: !cel "steps.between.result.rows.map(row, row.id)"
+        shown: !cel "steps.shown.result.rows.map(row, row.at)"
+        shownAgain: !cel "steps.shownAgain.result.rows.map(row, row.id)"
+        byDay: !cel "steps.byDay.result.rows"
+      expected:
+        equal: [1]
+        listed: [1, 2]
+        after: [2, 3, 4]
+        from: [2, 3, 4]
+        before: [1]
+        upTo: [1, 2]
+        between: []
+        shown: ["2026-03-10T12:00:00.123Z", "2026-03-10T12:00:00.500Z", "2026-03-10T23:59:59.999Z", "9999-12-31T23:59:59.999Z", null]
+        shownAgain: [1, 2, 3, 4]
+        byDay: [{ at: "2026-03-10T00:00:00Z", held: 3 }]
+---
+# A bound past the years 1 to 9999 keeps every record holding a value, or none.
+kind: Telo.Sequence
+metadata: { name: edges }
+steps:
+  - { name: noLastDay, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: day, operator: lte, value: "9999-12-31" }] }, inputs: &anyone { principal: null } }
+  - { name: lastDay, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: day, operator: eq, value: "9999-12-31" }] }, inputs: *anyone }
+  - { name: listedLastDay, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: day, operator: in, value: ["9999-12-31"] }] }, inputs: *anyone }
+  - { name: beforeLastDay, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: day, operator: lt, value: "9999-12-31" }] }, inputs: *anyone }
+  - { name: afterLastDay, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: day, operator: gt, value: "9999-12-31" }] }, inputs: *anyone }
+  - { name: noFirstDay, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: day, operator: gte, value: "0001-01-01" }] }, inputs: *anyone }
+  - { name: beforeYearOne, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: at, operator: gte, value: "0001-01-01T00:00:00+14:00" }] }, inputs: *anyone }
+  - { name: untilYearOne, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: at, operator: lt, value: "0001-01-01T00:00:00+14:00" }] }, inputs: *anyone }
+  - { name: lastInstant, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: at, operator: eq, value: "9999-12-31T23:59:59.999Z" }] }, inputs: *anyone }
+  - { name: afterLastInstant, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: at, operator: gt, value: "9999-12-31T23:59:59.999Z" }] }, inputs: *anyone }
+  - { name: pastYear9999, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: at, operator: lte, value: "9999-12-31T23:59:59-05:00" }] }, inputs: *anyone }
+  - { name: listedPast, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: at, operator: in, value: ["9999-12-31T23:59:59-05:00"] }] }, inputs: *anyone }
+  # The last year is a bucket like another, though no instant ends it.
+  - name: lastYears
+    invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [at], grains: { at: year }, measures: [held], filters: [{ dimension: at, operator: gte, value: "9998-01-01" }] }
+    inputs: *anyone
+  # A period, and a listed day, moved to before year 1.
+  - name: comparedPeriod
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref moments
+      measures: [held]
+      filters: [{ dimension: at, operator: gte, value: "0001-02-01" }, { dimension: at, operator: lt, value: "2026-03-11" }]
+      comparison: { dimension: at, offset: { unit: year, count: 5000 } }
+    inputs: *anyone
+  - name: comparedDay
+    invoke:
+      kind: SemanticLayer.Query
+      dataset: !ref moments
+      dimensions: [day]
+      measures: [held]
+      filters: [{ dimension: day, operator: in, value: ["0001-01-01", "0001-01-02"] }]
+      comparison: { dimension: day, offset: { unit: day, count: 1 } }
+    inputs: *anyone
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        noLastDay: !cel "steps.noLastDay.result.rows.map(row, row.id)"
+        lastDay: !cel "steps.lastDay.result.rows.map(row, row.id)"
+        listedLastDay: !cel "steps.listedLastDay.result.rows.map(row, row.id)"
+        beforeLastDay: !cel "steps.beforeLastDay.result.rows.map(row, row.id)"
+        afterLastDay: !cel "steps.afterLastDay.result.rows.map(row, row.id)"
+        noFirstDay: !cel "steps.noFirstDay.result.rows.map(row, row.id)"
+        beforeYearOne: !cel "steps.beforeYearOne.result.rows.map(row, row.id)"
+        untilYearOne: !cel "steps.untilYearOne.result.rows.map(row, row.id)"
+        lastInstant: !cel "steps.lastInstant.result.rows.map(row, row.id)"
+        afterLastInstant: !cel "steps.afterLastInstant.result.rows.map(row, row.id)"
+        pastYear9999: !cel "steps.pastYear9999.result.rows.map(row, row.id)"
+        listedPast: !cel "steps.listedPast.result.rows.map(row, row.id)"
+        lastYears: !cel "steps.lastYears.result.rows"
+        comparedPeriod: !cel "steps.comparedPeriod.result"
+        comparedDay: !cel "steps.comparedDay.result"
+      expected:
+        noLastDay: [1, 2, 3, 4]
+        lastDay: [3]
+        listedLastDay: [3]
+        beforeLastDay: [1, 2, 4]
+        afterLastDay: []
+        noFirstDay: [1, 2, 3, 4]
+        beforeYearOne: [1, 2, 3, 4]
+        untilYearOne: []
+        lastInstant: [4]
+        afterLastInstant: []
+        pastYear9999: [1, 2, 3, 4]
+        listedPast: []
+        lastYears: [{ at: "9999-01-01T00:00:00Z", held: 1 }]
+        comparedPeriod: { rows: [{ held: 3 }], previous: [{ held: 0 }] }
+        comparedDay: { rows: [{ day: "0001-01-01", held: 1 }, { day: "0001-01-02", held: 0 }], previous: [null, { day: "0001-01-01", held: 1 }] }
+---
+# No text of a record holds a NUL character, and one is compared with what holds one all the same.
+kind: Telo.Sequence
+metadata: { name: nulCharacters }
+steps:
+  - { name: equal, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: region, operator: eq, value: "No\0rth" }] }, inputs: &anyone { principal: null } }
+  - { name: listed, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: region, operator: in, value: ["No\0rth", South] }] }, inputs: *anyone }
+  - { name: contained, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: region, operator: contains, value: "\0" }] }, inputs: *anyone }
+  - { name: upTo, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: region, operator: lte, value: "North\0" }] }, inputs: *anyone }
+  - { name: after, invoke: { kind: SemanticLayer.Query, dataset: !ref moments, dimensions: [id], filters: [{ dimension: region, operator: gt, value: "North\0" }] }, inputs: *anyone }
+  - name: verify
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        equal: !cel "steps.equal.result.rows.map(row, row.id)"
+        listed: !cel "steps.listed.result.rows.map(row, row.id)"
+        contained: !cel "steps.contained.result.rows.map(row, row.id)"
+        upTo: !cel "steps.upTo.result.rows.map(row, row.id)"
+        after: !cel "steps.after.result.rows.map(row, row.id)"
+      expected:
+        equal: []
+        listed: [2, 3]
+        contained: []
+        upTo: [1, 5]
+        after: [2, 3]

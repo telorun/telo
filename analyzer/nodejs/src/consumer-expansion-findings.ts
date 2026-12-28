@@ -37,7 +37,7 @@ import { aboutDeclaration } from "./placement.js";
 import { FALSE, TRUE, type Condition } from "./presence-condition.js";
 import type { EntryImport } from "./reaching-import.js";
 import { placeByUnionKeysBy } from "./region-part.js";
-import { consumerTargetProblems, reportLabel, type HeldReport, type HeldTargets } from "./template-consumer-expansion.js";
+import { consumerTargetProblems, reportLead, type HeldReport, type HeldTargets } from "./template-consumer-expansion.js";
 import type { TemplateConsumers } from "./template-consumers.js";
 import { pathText } from "./template-expansion.js";
 
@@ -133,14 +133,14 @@ export function consumerExpansionPass(inputs: ConsumerExpansionPassInputs): Cons
       const named = { ...holder, metadata: { ...holder.metadata, name: identity.name } } as ResourceManifest;
       const source = (identity.manifest.metadata as { source?: unknown } | undefined)?.source;
       return aboutDeclaration(
-        diagnostic(code, `${reportLabel(named)}: ${text}`, identity.kind, identity.name, source, graph.relativePathBy(id, [...nested.unionKeys, ...keys], read)),
+        diagnostic(code, `${reportLead(named)}${text}`, identity.kind, identity.name, source, graph.relativePathBy(id, [...nested.unionKeys, ...keys], read)),
         id,
       );
     }
     const declaration = declarations.get(holder);
     const at = declaration && !declaration.declaredIn ? placeByUnionKeysBy(union, declaration, keys, read).at : keys;
     const meta = holder.metadata as { name?: unknown; source?: unknown } | undefined;
-    return diagnostic(code, `${reportLabel(holder)}: ${text}`, holder.kind, meta?.name, meta?.source, pathText(at));
+    return diagnostic(code, `${reportLead(holder)}${text}`, holder.kind, meta?.name, meta?.source, pathText(at));
   };
 
   const found: ReadFinding[] = [];

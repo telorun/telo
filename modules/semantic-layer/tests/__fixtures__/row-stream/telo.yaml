@@ -1,0 +1,30 @@
+kind: Telo.Library
+metadata:
+  name: RowStream
+  version: 1.0.0
+  description: >-
+    Test fixture: an operation answering its rows as a stream that never ends by itself, and
+    how many it was asked for before the reader let go of it.
+exports: { kinds: [Endless, Taken] }
+---
+kind: Telo.Definition
+metadata: { name: Endless }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/row-stream.mjs#Endless]
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, required: [prefix], properties: { prefix: { type: string } } } }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [rows]
+    properties:
+      rows: { x-telo-type: { name: Telo.Stream, of: { type: object, additionalProperties: false, required: [name], properties: { name: { type: string } } } } }
+schema: { type: object, additionalProperties: false, properties: { rows: { description: "How many rows the stream holds. Omitted, it never ends.", type: integer } } }
+---
+kind: Telo.Definition
+metadata: { name: Taken }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/row-stream.mjs#Taken]
+outputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, required: [released], properties: { released: { type: [integer, "null"] } } } }
+schema: { type: object, additionalProperties: false, required: [of], properties: { of: { x-telo-ref: { kind: Self.Endless, use: dependency } } } }

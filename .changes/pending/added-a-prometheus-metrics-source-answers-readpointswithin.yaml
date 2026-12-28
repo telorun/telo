@@ -1,0 +1,4 @@
+units:
+  modules/prometheus: Added
+body: A Prometheus metrics source answers `readPointsWithin` and `listSeriesWithin`, so
+  a reader of it can promise a time limit.

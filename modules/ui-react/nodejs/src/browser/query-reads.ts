@@ -1,8 +1,9 @@
+import { liveMilliseconds } from "./ambient-roots.js";
 import type { ResponseWatcher } from "./host.js";
 import { NO_READER, type Reader, type Validators } from "./validators.js";
 import { findingText, type Say } from "./texts.js";
 import { ReloadTimer } from "./timed-reload.js";
-import { requestErrorOf, unansweredError, type RequestError } from "./ui-error.js";
+import { requestErrorOf, unansweredError, withdraws, type RequestError } from "./ui-error.js";
 import { onViewerReturn } from "./viewer-return.js";
 import { validate, type JsonSchema } from "./validation.js";
 
@@ -24,15 +25,36 @@ export interface QueryRequest {
   changeAt?: string;
   /** The JSON body sent; absent when nothing is. */
   body?: { value: unknown };
+  /** Only an answer of the page's own origin is taken: what it holds is drawn as the page's own. */
+  sameOrigin?: true;
+  /** Where the application is mounted, told to a route answering nodes so the addresses it writes stand under it. */
+  mount?: string;
 }
 
 export type Outcome = { ok: true; data: Record<string, unknown> } | { ok: false; error: RequestError };
 
-/** What one read holds: its last outcome — and whether a tick of `reloadEvery`
- *  produced it — and the last answer that succeeded. */
+/** What one read holds: its last outcome, and the last answer that succeeded with the page's time it arrived at, in milliseconds. */
 export interface ReadState {
-  outcome?: Outcome & { tick: boolean };
+  outcome?: Outcome;
   data?: Record<string, unknown>;
+  readAt?: number;
+  /** The record of the form the query follows, as that answer was asked for it. */
+  form?: Record<string, unknown>;
+  /** A failure since then said the viewer may no longer see it, or that it is gone; whatever fails after does not bring it back. */
+  withdrawn?: true;
+}
+
+/** The header a route answering nodes reads the mount path from, as `ui`'s fragment contract names it; left out at the root. */
+const MOUNT_PATH_HEADER = "Telo-Mount-Path";
+
+/** Whether a failed read leaves its last answer on show: it answered the same request before, and nothing withdrew it since. */
+export const keepsAnswer = (state: ReadState | undefined): state is ReadState & { data: Record<string, unknown>; readAt: number } =>
+  state?.outcome?.ok === false && state.data !== undefined && !state.withdrawn;
+
+/** A request as it is asked at one moment, over the record of the form it follows: a period held by its name is another one a minute later, and the same question. */
+export interface AskedNow {
+  request: QueryRequest;
+  form: Record<string, unknown>;
 }
 
 /** A mounted node drawing a query, as the reads see it. */
@@ -44,6 +66,8 @@ export interface Holder {
   /** The node's own watcher, given to what it draws; never told of its own read. */
   own: ResponseWatcher;
   say: Say;
+  /** The node's request as it is asked now, where it may differ from the one the read is kept under. */
+  now?: () => AskedNow | undefined;
 }
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -151,7 +175,7 @@ export class QueryReads {
   /** Read the query at `key` again. */
   trigger(key: string): void {
     const read = this.reads.get(key);
-    if (read) this.run(read, false);
+    if (read) this.run(read);
   }
 
   /** What reads a read again besides its nodes: a change at its path, focus, a timer. */
@@ -161,16 +185,16 @@ export class QueryReads {
       // The validator of the path is kept as long as the read is, and sent while a holder is shown.
       read.reader = this.validators.hold(request.changeAt);
       read.stops.push(() => read.reader.release());
-      read.stops.push(this.onChanged(request.changeAt, () => this.run(read, false)));
+      read.stops.push(this.onChanged(request.changeAt, () => this.run(read)));
     }
     if (terms.reloadOn.includes("focus")) {
-      read.stops.push(onViewerReturn(() => this.run(read, false)));
+      read.stops.push(onViewerReturn(() => this.run(read)));
     }
     if (terms.reloadEvery !== undefined) {
       read.timer = new ReloadTimer(
         terms.reloadEvery,
         () => read.controller !== undefined,
-        () => this.run(read, true),
+        () => this.run(read),
       );
     }
   }
@@ -183,7 +207,7 @@ export class QueryReads {
       return;
     }
     read.timer?.start();
-    if (read.wanted) this.run(read, false);
+    if (read.wanted) this.run(read);
   }
 
   private release(read: Read, holder: Holder): void {
@@ -196,7 +220,7 @@ export class QueryReads {
     this.reads.delete(read.key);
   }
 
-  private run(read: Read, tick: boolean): void {
+  private run(read: Read): void {
     if (this.reads.get(read.key) !== read) return;
     if (!read.shown) {
       read.wanted = true;
@@ -212,7 +236,8 @@ export class QueryReads {
     const controller = new AbortController();
     read.controller = controller;
     const answered = read.request.changeAt === undefined ? () => {} : this.validators.started(read.request.changeAt);
-    const settled = this.answer(read, controller.signal, read.say).catch(
+    const asked = [...read.holders].find((holder) => holder.visible)?.now?.();
+    const settled = this.answer(read, asked?.request ?? read.request, controller.signal, read.say).catch(
       (error): Outcome => ({
         ok: false,
         error: { code: "ERR_UI_RESPONSE_INVALID", message: error instanceof Error ? error.message : String(error) },
@@ -222,11 +247,11 @@ export class QueryReads {
       try {
         if (controller.signal.aborted || this.reads.get(read.key) !== read) return;
         read.controller = undefined;
-        read.state = { outcome: { ...outcome, tick }, data: outcome.ok ? outcome.data : read.state.data };
+        read.state = outcome.ok ? { outcome, data: outcome.data, readAt: liveMilliseconds(), ...(asked ? { form: asked.form } : {}) } : { ...read.state, outcome, ...(withdraws(outcome.error.status) ? { withdrawn: true } : {}) };
         for (const listener of [...(this.listeners.get(read.key) ?? [])]) listener();
         if (read.again) {
           read.again = false;
-          this.run(read, false);
+          this.run(read);
         }
       } finally {
         // Said after a read run again has started, so a write waiting for the path waits for that one too.
@@ -236,13 +261,15 @@ export class QueryReads {
   }
 
   /** The record contract's read: a 2xx JSON object valid against the model; anything else is a failure. */
-  private async answer(read: Read, signal: AbortSignal, say: Say): Promise<Outcome> {
-    const { method, url, body } = read.request;
+  private async answer(read: Read, request: QueryRequest, signal: AbortSignal, say: Say): Promise<Outcome> {
+    const { method, url, body, mount } = request;
     let response: Response;
     try {
       response = await this.fetch(url, {
         method,
-        headers: body === undefined ? { accept: "application/json" } : { accept: "application/json", "content-type": "application/json" },
+        headers: { accept: "application/json", ...(body === undefined ? {} : { "content-type": "application/json" }), ...(mount ? { [MOUNT_PATH_HEADER]: mount } : {}) },
+        // Neither the address nor a redirect of it may answer from another origin.
+        ...(request.sameOrigin ? { mode: "same-origin" as const } : {}),
         ...(body === undefined ? {} : { body: JSON.stringify(body.value) }),
         signal,
       });

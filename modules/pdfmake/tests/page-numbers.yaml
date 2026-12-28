@@ -1,0 +1,63 @@
+# Headers and footers evaluated for each page over its number and the count, one margin for all four,
+# the characters no font holds, and what is refused before a document is drawn.
+kind: Telo.Application
+metadata: { name: PdfMakePageNumbersTest, version: 1.0.0 }
+imports: { PdfMake: ../, Pdf: ../../pdf, Assert: ../../assert }
+targets: [!ref inContent, !ref refused, !ref test]
+---
+kind: Assert.Manifest
+metadata: { name: inContent }
+source: ./__fixtures__/page-in-content.yaml
+expect:
+  errors: [{ code: CEL_UNKNOWN_IDENTIFIER, message: page }]
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/refused-fields.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: pageMargins }
+    - { code: RESOURCE_RULE_VIOLATED, message: "PdfMake.Document/faceless" }
+---
+kind: PdfMake.Document
+metadata: { name: numbered }
+pageMargins: [40]
+header:
+  - { text: !interpolate "next ${{ page + 1 }} ${{ page == pageCount ? 'End' : '' }}", margin: [40, 10] }
+footer: [{ text: !interpolate "${{ page }} / ${{ pageCount }}", alignment: center }]
+content:
+  - { text: One }
+  - { text: Two, pageBreak: before }
+  - { text: Three 田中 田, pageBreak: before }
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: render
+    invoke: !ref numbered
+  - name: read
+    invoke: { kind: Pdf.Text }
+    inputs: { data: !cel "steps.render.result.bytes" }
+  - name: unknownStyle
+    try:
+      - name: draw
+        invoke: { kind: PdfMake.Document, content: [{ text: Body }], footer: [{ text: Foot, style: heading }] }
+    catch:
+      - name: refusal
+        value: !cel "[error.code, string(error.message.contains(\"'heading'\"))]"
+  - name: assert
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        # Each page holds its own header and footer beside its content.
+        pages: !cel >-
+          [['One', 'next 2', '1 / 3'], ['Two', 'next 3', '2 / 3'], ['Three', 'next 4 End', '3 / 3']]
+          .map(words, steps.read.result.pages.exists_one(page, words.all(word, page.contains(word))))
+        count: !cel "steps.read.result.pageCount"
+        missing: !cel "steps.render.result.missingCharacters"
+        unknownStyle: !cel "steps.refusal.result"
+      expected:
+        pages: [true, true, true]
+        count: 3
+        missing: ["田", "中"]
+        unknownStyle: [ERR_RENDER_FAILED, "true"]

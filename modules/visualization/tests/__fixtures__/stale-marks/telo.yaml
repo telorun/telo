@@ -1,0 +1,32 @@
+kind: Telo.Library
+metadata:
+  name: StaleMarks
+  version: 1.0.0
+  description: Test fixture, marks nothing here can draw, one built against an earlier scene contract and one whose file lacks its function.
+imports: { Visualization: ../../../ }
+exports: { kinds: [Mark], resources: [earlier, missing] }
+---
+# Answers what it is told, as an export of a runtime that checked less would.
+kind: Telo.Definition
+metadata: { name: Mark }
+extends: Visualization.MarkExport
+controllers: [pkg:telo/local/js?path=./nodejs/stale-marks.mjs#Mark]
+schema:
+  type: object
+  additionalProperties: false
+  required: [abi, export, entry, props]
+  properties: { abi: { type: string }, export: { type: string }, entry: { type: string }, props: { x-telo-ref: { kind: Telo.Type, use: schema } } }
+---
+kind: Self.Mark
+metadata: { name: earlier }
+abi: visualization_scene-0
+entry: "@stale/marks"
+export: dots
+props: { kind: Telo.JsonSchema, schema: { type: object } }
+---
+kind: Self.Mark
+metadata: { name: missing }
+abi: visualization_scene-1
+entry: "@stale/marks"
+export: dashes
+props: { kind: Telo.JsonSchema, schema: { type: object } }

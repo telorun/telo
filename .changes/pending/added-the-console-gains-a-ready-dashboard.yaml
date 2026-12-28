@@ -1,0 +1,11 @@
+units:
+  blueprints/monitoring: Added
+body: >-
+  The console gains a ready dashboard of the application, and the library exports it
+  with its figures.
+
+  - A `/dashboard` page shows calls, failed share, latency, memory and processor time,
+  for the last 60 minutes.
+
+  - The library exports the `dashboards` catalog and the `operations` and `processes`
+  datasets.

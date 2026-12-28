@@ -1,0 +1,130 @@
+# The pages of an application's dashboards: a list and one for each, in the viewer's language, with
+# every file a saved dashboard may draw with served from the start.
+kind: Telo.Application
+metadata: { name: DashboardPagesTest, version: 1.0.0 }
+lang: en
+imports:
+  AcmeMaps: ../../visualization/tests/__fixtures__/acme-maps
+  AcmeMarks: ../../visualization/tests/__fixtures__/acme-marks
+  Assert: ../../assert
+  Authz: ../../authz
+  Dashboards: ../../dashboard
+  DashboardUi: ../
+  Http: ../../http-server
+  HttpClient: ../../http-client
+  SavedStore: ../../dashboard/tests/__fixtures__/saved-store
+  SemanticLayer: ../../semantic-layer
+  Ui: ../../ui
+  UiReact: ../../ui-react
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+translations:
+  catalogs:
+    [!ref Ui.chineseTranslations, !ref Ui.dutchTranslations, !ref Ui.frenchTranslations, !ref Ui.germanTranslations, !ref Ui.hindiTranslations, !ref Ui.italianTranslations, !ref Ui.japaneseTranslations, !ref Ui.koreanTranslations, !ref Ui.polishTranslations, !ref Ui.portugueseTranslations, !ref Ui.russianTranslations, !ref Ui.spanishTranslations, !ref Ui.turkishTranslations, !ref Ui.ukrainianTranslations, !ref DashboardUi.chineseTranslations, !ref DashboardUi.dutchTranslations, !ref DashboardUi.frenchTranslations, !ref DashboardUi.germanTranslations, !ref DashboardUi.hindiTranslations, !ref DashboardUi.italianTranslations, !ref DashboardUi.japaneseTranslations, !ref DashboardUi.koreanTranslations, !ref DashboardUi.polishTranslations, !ref DashboardUi.portugueseTranslations, !ref DashboardUi.russianTranslations, !ref DashboardUi.spanishTranslations, !ref DashboardUi.turkishTranslations, !ref DashboardUi.ukrainianTranslations]
+targets: [!ref SavedStore.migrate, !ref pages]
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: sales }
+source: { kind: Telo.Sequence, steps: [], outputs: { rows: [{ region: North, amount: 1 }] } }
+rows: !cel "result.rows"
+model: { kind: Telo.JsonSchema, schema: { type: object, required: [region, revenue], additionalProperties: false, properties: { region: { type: string }, revenue: { type: [number, "null"] } } } }
+dimensions: { region: {} }
+measures: { revenue: { kind: SemanticLayer.AggregateMeasure, aggregate: sum, field: amount } }
+---
+kind: Ui.View
+metadata: { name: help }
+content: { kind: Ui.Link, text: Help, to: { kind: Ui.Navigate, href: /help }, button: { kind: Ui.IconButton, icon: { kind: Ui.FileIcon, file: !module-path ./__fixtures__/help.svg } } }
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+datasets: { sales: !ref sales }
+composites: { help: !ref help }
+marks: { lollipop: !ref AcmeMarks.lollipop }
+shapes: { regions: !ref AcmeMaps.regions }
+store: !ref SavedStore.store
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "true" }] }
+---
+kind: HttpClient.Client
+metadata: { name: client }
+baseUrl: !interpolate "http://127.0.0.1:${{ ports.http }}"
+throwOnHttpError: false
+timeout: 300000
+---
+kind: HttpClient.Request
+metadata: { name: call }
+client: !ref client
+---
+kind: Telo.Sequence
+metadata: { name: pages }
+with:
+  - kind: UiReact.App
+    metadata: { name: ui }
+    title: Sales
+    theme: !ref UiReact.defaultTheme
+    router: { kind: DashboardUi.DashboardPages, catalog: !ref catalog, basePath: /api }
+  - kind: Http.Server
+    metadata: { name: server }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /api, mount: { kind: DashboardUi.Api, catalog: !ref catalog }, authentication: { anonymous: allow } }
+      - { path: /, mount: !ref ui, authentication: { anonymous: allow } }
+targets: [!ref server]
+steps:
+  - name: saved
+    invoke: !ref call
+    inputs:
+      url: /api/dashboards
+      method: POST
+      body:
+        document: |
+          kind: Dashboards.Dashboard
+          name: drawn
+          title: Drawn
+          cells:
+            - panel:
+                kind: Dashboards.ChartPanel
+                name: stems
+                query: { dataset: sales, dimensions: [region], measures: [revenue] }
+                chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.CustomMark, mark: lollipop, channels: { x: { value: !cel "row.region" }, y: { value: !cel "row.revenue" } } }] }
+            - panel:
+                kind: Dashboards.ChartPanel
+                name: map
+                query: { dataset: sales, dimensions: [region], measures: [revenue] }
+                chart: { kind: Visualization.Plot, coordinates: { kind: Visualization.GeographicCoordinates }, marks: [{ kind: Visualization.ShapeMark, shapes: regions, key: !cel "row.region" }] }
+            - { panel: { kind: Dashboards.CompositePanel, name: help, composite: help } }
+  - { name: app, invoke: !ref call, inputs: { url: /_telo/ui/app } }
+  - { name: list, invoke: !ref call, inputs: { url: "/_telo/ui/page?path=/", headers: { accept-language: pl } } }
+  - { name: page, invoke: !ref call, inputs: { url: "/_telo/ui/page?path=/{dashboard}" } }
+  - { name: editor, invoke: !ref call, inputs: { url: "/_telo/ui/page?path=/-/edit/{dashboard}", headers: { accept-language: pl } } }
+  - { name: view, invoke: !ref call, inputs: { url: /api/dashboards/drawn/view } }
+  - name: files
+    value: !cel >-
+      cel.bind(cells, steps.view.result.body.children[1].cells,
+        [cells[0].content.children[0].content[0].chart.marks[0].mark.module, cells[1].content.children[0].content[0].chart.marks[0].shapes.outlines, cells[2].content.children[0].button.icon])
+  - { name: mark, invoke: !ref call, inputs: { url: !interpolate "/_telo/ui/assets/${{ steps.files.result[0].digest }}/${{ steps.files.result[0].name }}" } }
+  - { name: outlines, invoke: !ref call, inputs: { url: !interpolate "/_telo/ui/assets/${{ steps.files.result[1].digest }}/${{ steps.files.result[1].name }}" } }
+  - { name: icon, invoke: !ref call, inputs: { url: !interpolate "/_telo/ui/assets/${{ steps.files.result[2].digest }}/${{ steps.files.result[2].name }}" } }
+  - name: shown
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        saved: !cel "steps.saved.result.status"
+        pages: !cel "steps.app.result.body.pages.map(p, p.path)"
+        heading: !cel "steps.list.result.body.children[0].text"
+        # Nothing of a dashboard's page is a component, so its viewers load no file of the editor.
+        nodes: !cel "steps.page.result.body.children.map(node, node.type)"
+        view: !cel "steps.page.result.body.children[2]"
+        # Each page links to what its answer permits, and draws nothing in their place until it does.
+        creating: !cel "cel.bind(link, steps.list.result.body.children[1].content[0], [link.text, link.visible.expression, link.to.href.path.value])"
+        actions: !cel "cel.bind(asked, steps.page.result.body.children[1], [[asked.loading, asked.failure], asked.content[0].start.map(link, [link.text.message[0], link.visible.expression, link.to.href.path.value])])"
+        editor: !cel "cel.bind(node, steps.editor.result.body.children[0], [node.export, node.props.dashboard.expression, node.props.texts.value.save])"
+        served: !cel "[steps.mark, steps.outlines, steps.icon].map(s, s.result.status)"
+      expected:
+        saved: 201
+        pages: [/, "/{dashboard}", /-/edit, "/-/edit/{dashboard}", "/-/copy/{dashboard}"]
+        heading: { lang: pl, message: [Pulpity] }
+        nodes: [link, query, fragment]
+        view: { type: fragment, fill: false, url: { path: { value: "/api/dashboards/{dashboard}/view" }, pathParams: { dashboard: { expression: params.dashboard, chain: { root: params, path: [dashboard] } } }, queryParams: {} } }
+        creating: [{ lang: pl, message: [Nowy pulpit] }, data.permissions.create, /-/edit]
+        actions: [[[], []], [[Change, data.permissions.edit, "/-/edit/{dashboard}"], [Copy, data.permissions.create, "/-/copy/{dashboard}"]]]
+        editor: [DashboardEditor, params.dashboard, Zapisz]
+        served: [200, 200, 200]

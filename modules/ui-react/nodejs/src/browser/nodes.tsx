@@ -5,12 +5,17 @@ import { evaluate, holds, readsRoot, rowProperty, type Binding } from "./delegat
 import { StepContext, stepOf } from "./control-size.js";
 import { useTextNode, ValueError } from "./value-error.js";
 import { Displayed, type ButtonSpec } from "./display-button.js";
+import { ChartNode } from "./chart/chart-node.js";
+import type { ChartNodeSpec } from "./chart/chart-spec.js";
 import { ChatNode, type ChatNodeSpec } from "./chat/chat-node.js";
 import { CommandNode } from "./command-node.js";
 import { ComponentNode } from "./component.js";
 import { DestinationAnchor, resolveDestination, type DestinationWire } from "./destination.js";
 import { Filters } from "./filters.js";
 import { Form } from "./form.js";
+import { FragmentNode } from "./fragment-node.js";
+import { CollapsibleNode } from "./collapsible-node.js";
+import { GridNode } from "./grid-node.js";
 import { ControlsContext, useControl } from "./effective-controls.js";
 import { useHostStore } from "./host.js";
 import { linkAddress } from "./link-address.js";
@@ -28,7 +33,6 @@ import { EmbeddedContext, RecordLinkContext, RendererContext, RootsContext, unde
 import { NavbarNode, NavigationColumnNode, type NavbarNodeSpec, type NavigationColumnNodeSpec } from "./site-navigation.js";
 import { SplitNode, type SplitNodeSpec } from "./split-view.js";
 import { TabsNode } from "./tabs-node.js";
-import { TimeSeriesChart, type TimeSeriesChartNodeSpec } from "./time-series-chart.js";
 import { TimeValue } from "./time-value.js";
 import { usePresentValue } from "./presented-text.js";
 import { Presented, ValueLink } from "./value-cell.js";
@@ -139,7 +143,7 @@ export function Node({ node }: { node: SpecNode }): ReactNode {
  * Content a condition decides is drawn. While it does not hold the content
  * stays mounted, out of sight — keeping what it holds — and starts no request.
  */
-function Shown({ condition, children }: { condition: Binding; children: ReactNode }) {
+export function Shown({ condition, children }: { condition: Binding; children: ReactNode }) {
   const roots = useContext(RootsContext);
   const visible = useContext(VisibleContext);
   useClockSite(readsRoot(condition, "clock"), () => String(holds(condition, roots)));
@@ -206,6 +210,8 @@ function Drawn({ node, embedded }: { node: SpecNode; embedded: boolean }): React
           ))}
         </div>
       );
+    case "grid":
+      return <GridNode node={node} />;
     case "text": {
       const names = [node.style ?? []].flat();
       const Element = names.includes("title") ? "h1" : names.includes("heading") ? "h2" : names.includes("subheading") ? "h3" : "p";
@@ -251,6 +257,8 @@ function Drawn({ node, embedded }: { node: SpecNode; embedded: boolean }): React
       return <MarkdownNode node={node as unknown as MarkdownNodeSpec} />;
     case "menu":
       return <MenuNode node={node} />;
+    case "collapsible":
+      return <CollapsibleNode node={node} />;
     case "tabs":
       return <TabsNode node={node} />;
     case "image":
@@ -331,6 +339,8 @@ function Drawn({ node, embedded }: { node: SpecNode; embedded: boolean }): React
       );
     case "query":
       return <QueryNode node={node} />;
+    case "fragment":
+      return <FragmentNode node={node} />;
     case "listing":
       return <Listing node={node} embedded={embedded} />;
     case "form":
@@ -345,8 +355,8 @@ function Drawn({ node, embedded }: { node: SpecNode; embedded: boolean }): React
       return <ChatNode node={node as unknown as ChatNodeSpec} embedded={embedded} />;
     case "split":
       return <SplitNode node={node as unknown as SplitNodeSpec} />;
-    case "time-series-chart":
-      return <TimeSeriesChart node={node as unknown as TimeSeriesChartNodeSpec} />;
+    case "chart":
+      return <ChartNode node={node as unknown as ChartNodeSpec} />;
     case "navbar":
       return <NavbarNode node={node as unknown as NavbarNodeSpec} />;
     case "navigation-column":

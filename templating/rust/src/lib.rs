@@ -78,7 +78,7 @@ pub use sentinel::{
 };
 pub use yaml_composer::{
     compose_first_yaml_document, compose_yaml, NodeId, ScalarValue, YamlDocument, YamlEntry, YamlNode, YamlNodeKind,
-    YamlScalar, YamlScalarStyle, YamlStream, YamlTag,
+    YamlScalar, YamlScalarStyle, YamlStream, YamlTag, NESTED_PAST_READING,
 };
 pub use yaml_errors::{LinePos, YamlError};
 pub use yaml_tags::{document_to_json, JsonRefusal, TagError, TagRefusal, UnsupportedConstruct, NESTING_REFUSAL};

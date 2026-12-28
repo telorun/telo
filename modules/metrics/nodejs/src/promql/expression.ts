@@ -30,8 +30,12 @@ export interface SelectorNode {
   at?: AtModifier;
 }
 
+/** The window of whoever evaluates the query, in place of a written range. */
+export const WINDOW_RANGE = "window";
+export type Range = number | typeof WINDOW_RANGE;
+
 export interface RangeNode {
-  range: number;
+  range: Range;
   selector: SelectorNode;
 }
 
@@ -73,7 +77,7 @@ export interface NegateNode {
 
 export interface SubqueryNode {
   subquery: ExpressionNode;
-  range: number;
+  range: Range;
   step?: number;
   offset?: number;
   at?: AtModifier;

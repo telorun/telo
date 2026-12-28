@@ -1,0 +1,11 @@
+# Questions asked at noon on 2 March 2026.
+kind: Telo.Application
+metadata: { name: MetricsDatasetToday, version: 1.0.0 }
+imports: { Test: ../../test }
+targets: [!ref run]
+---
+kind: Test.Suite
+metadata: { name: run }
+include: ["__fixtures__/today/telo.yaml"]
+exclude: []
+env: { TELO_HOST_CLOCK_START: "2026-03-02T12:00:00Z" }

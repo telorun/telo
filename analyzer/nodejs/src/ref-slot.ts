@@ -288,6 +288,17 @@ export function isDispatchOnlySlot(slot: RefSlot): boolean {
   return uses.length > 0 && uses.every(transfersControl);
 }
 
+/** The uses a slot reads what it holds through, never dispatching to it. */
+const READING_USES: ReadonlySet<RefUse> = new Set<RefUse>(["dependency", "schema"]);
+
+/** True when `slots`, every slot declared at one place, state their uses and
+ *  each, across every case of a case map, only reads what stands there: where a
+ *  stored document may declare inline. */
+export function onlyReadsTarget(slots: readonly RefSlot[]): boolean {
+  const uses = slots.flatMap(possibleUses);
+  return uses.length > 0 && uses.every((use) => READING_USES.has(use));
+}
+
 /** True when the slot states what the declaring resource does with the target.
  *  False only for the legacy bare-string form. */
 export function hasDeclaredUse(slot: RefSlot): boolean {

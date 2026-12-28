@@ -1,0 +1,26 @@
+# A feature placed twice: each copy's router and page are declared under one name.
+kind: Telo.Library
+metadata: { name: Areas, version: 1.0.0 }
+imports: { Ui: ../../../../../ui }
+exports: { kinds: [Area], resources: [guide] }
+---
+kind: Ui.Page
+metadata: { name: guide }
+path: /guide
+title: Guide
+children: []
+---
+kind: Telo.Definition
+metadata: { name: Area, description: An area of its own page. }
+extends: Ui.Router
+schema: { type: object, additionalProperties: false, properties: {} }
+resources:
+  - kind: Ui.Page
+    metadata: { name: front }
+    path: /
+    title: Front
+    children: []
+  - kind: Ui.PageRouter
+    metadata: { name: router }
+    pages: [!ref front]
+invoke: !ref router

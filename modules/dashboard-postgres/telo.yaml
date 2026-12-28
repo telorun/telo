@@ -1,0 +1,91 @@
+kind: Telo.Library
+metadata:
+  name: DashboardPostgres
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Visualization, Storage]
+  description: >-
+    Dashboards users build, kept in the application's own PostgreSQL database: every version
+    with who saved it and when, the owner and the tags. Two people saving at once never
+    overwrite each other, and a number is never used twice for one name.
+requires: { telo: ">=unreleased" }
+imports: { Dashboards: { source: ../dashboard, reexport: true }, DashboardSql: ../dashboard-sql, Postgres: ../postgres }
+exports: { kinds: [DashboardTable, VersionTable, Store] }
+---
+kind: Telo.Definition
+metadata:
+  name: DashboardTable
+  description: >-
+    The PostgreSQL table saved dashboards are kept in, a row each. The application names it;
+    its columns belong to the store. Created and migrated by the schema that lists it.
+extends: Postgres.Table
+schema:
+  type: object
+  additionalProperties: false
+  examples: [{ table: dashboards }]
+  properties:
+    table: { title: Table, description: The table's name., type: string, pattern: "^[A-Za-z_][A-Za-z0-9_]*$", default: dashboards }
+base:
+  table: !cel "self.?table.orValue('dashboards')"
+  columns: {}
+  # A removed dashboard keeps its name and last version alone.
+  internalColumns:
+    id: { type: text, primaryKey: true, nullable: false }
+    name: { type: text, nullable: false, unique: true, collation: C }
+    version: { type: bigint, nullable: false }
+    digest: { type: text }
+    title: { type: text }
+    tags: { type: text }
+    owner: { type: text }
+    created_at: { type: bigint }
+    created_by: { type: text }
+    updated_at: { type: bigint }
+    updated_by: { type: text }
+    removed_at: { type: bigint }
+    removed_by: { type: text }
+---
+kind: Telo.Definition
+metadata:
+  name: VersionTable
+  description: >-
+    The PostgreSQL table the versions of saved dashboards are kept in, a row each with the
+    document. The application names it; its columns belong to the store. Created and
+    migrated by the schema that lists it.
+extends: Postgres.Table
+schema:
+  type: object
+  additionalProperties: false
+  examples: [{ table: dashboard_versions }]
+  properties:
+    table: { title: Table, description: The table's name., type: string, pattern: "^[A-Za-z_][A-Za-z0-9_]*$", default: dashboard_versions }
+base:
+  table: !cel "self.?table.orValue('dashboard_versions')"
+  columns: {}
+  internalColumns:
+    dashboard_id: { type: text, nullable: false }
+    version: { type: bigint, nullable: false }
+    digest: { type: text, nullable: false }
+    document: { type: text, nullable: false }
+    saved_at: { type: bigint, nullable: false }
+    actor: { type: text }
+  indexes: !cel "{ 'dashboards_' + self.?table.orValue('dashboard_versions') + '_version': { 'columns': ['dashboard_id', 'version'], 'unique': true } }"
+---
+kind: Telo.Definition
+metadata:
+  name: Store
+  description: >-
+    Saved dashboards in two PostgreSQL tables beside the application's data. A save or a removal
+    is one transaction, which joins the caller's, and of two saves over one version one is refused.
+extends: DashboardSql.Store
+controllers: [pkg:telo/local/js?path=./nodejs/dashboard-postgres.mjs&local_path=./nodejs/src/index.ts#Store]
+schema:
+  type: object
+  required: [connection, schema, dashboards, versions]
+  additionalProperties: false
+  examples: [{ connection: !ref db, schema: !ref appSchema, dashboards: !ref dashboardsTable, versions: !ref versionsTable }]
+  properties:
+    connection: { title: Connection, description: The connection the tables live on., x-telo-ref: { kind: Postgres.Connection, use: dependency } }
+    schema: { title: Schema, description: The schema that lists both tables. It creates and migrates them., x-telo-ref: { kind: Postgres.Schema, use: dependency } }
+    dashboards: { title: Dashboards table, description: The table of the dashboards., x-telo-ref: { kind: Self.DashboardTable, use: dependency } }
+    versions: { title: Versions table, description: The table of their versions and documents., x-telo-ref: { kind: Self.VersionTable, use: dependency } }

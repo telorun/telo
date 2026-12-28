@@ -1,0 +1,200 @@
+kind: Telo.Library
+metadata:
+  name: SemanticLayerMetrics
+  version: 0.1.0
+  repository: https://github.com/telorun/telo
+  license: MIT
+  categories: [Data, Observability, Visualization]
+  description: >-
+    Dashboard figures and alerts over an application's metrics: queue depth by minute,
+    orders per hour or slow requests by region, grouped and filtered by metric labels,
+    compared with an earlier period and limited to what the viewer may see. A figure that
+    could not be split or added up correctly is refused before the application runs.
+requires: { telo: ">=unreleased" }
+imports: { Metrics: ../metrics, SemanticLayer: ../semantic-layer }
+exports: { kinds: [Dataset, ExpressionMeasure] }
+---
+kind: Telo.Definition
+metadata:
+  name: Dataset
+  description: >-
+    Figures over the metrics a source holds. A dimension is a label every metric read
+    declares, the time dimension is the instant of a sample, and each measure is a metrics
+    expression answered for every group and time bucket asked about.
+extends: SemanticLayer.Dataset
+controllers: [pkg:telo/local/js?path=./nodejs/semantic-layer-metrics.mjs&local_path=./nodejs/src/index.ts#Dataset]
+schema:
+  type: object
+  additionalProperties: false
+  required: [source]
+  examples:
+    - source: !ref metricsStore
+      model: !ref Queues
+      timeDimension: time
+      dimensions: { time: {}, queue: {} }
+      measures:
+        depth:
+          kind: SemanticLayerMetrics.ExpressionMeasure
+          expr: { aggregate: sum, expr: { aggregate: max, by: [queue], expr: { metric: !ref queueDepth } } }
+  properties:
+    source:
+      title: Source
+      description: Where the series are read. It must be able to end a running read.
+      x-telo-ref: { kind: Metrics.Source, use: dependency }
+    measures:
+      type: object
+      additionalProperties:
+        x-telo-ref: { kind: [Self.ExpressionMeasure, SemanticLayer.RatioMeasure, SemanticLayer.CumulativeMeasure], use: dependency }
+  x-telo-resource-rules:
+    - in: /dimensions
+      condition: !cel "!has(this.field) || type(this.field) == string"
+      code: SEMANTIC_LAYER_DIMENSION_FIELD_INVALID
+      message: !interpolate >-
+        writes the field of '${{ key }}' with `!sql`, and a metrics source is read without a database. Name a label.
+---
+kind: Telo.Definition
+metadata:
+  name: ExpressionMeasure
+  description: >-
+    A figure computed from metric samples by an expression that aggregates them: the depth
+    of queues, orders placed, the 95th percentile of a latency. A range is written
+    `window`, the time bucket asked about; an expression leaving several series is refused.
+extends: SemanticLayer.Measure
+controllers: [pkg:telo/local/js?path=./nodejs/semantic-layer-metrics.mjs&local_path=./nodejs/src/index.ts#ExpressionMeasure]
+schema:
+  type: object
+  additionalProperties: false
+  required: [expr]
+  examples:
+    - expr: { aggregate: sum, expr: { call: increase, args: [{ range: window, selector: { metric: !ref ordersPlaced } }] } }
+  properties:
+    expr:
+      title: Expression
+      description: The metrics query answering the figure over one group's series.
+      $ref: "telo://Metrics/Expression"
+  x-telo-resource-rules:
+    - in: "(/expr(/expr|/param|/left|/right|/negate|/selector|/args|/args/*)*)*"
+      condition: !cel "key != 'range' || dyn(this) == 'window'"
+      code: SEMANTIC_LAYER_MEASURE_RANGE_INVALID
+      message: writes a duration as `range`. Write `window`, the bucket the question asks about.
+    - in: "(/expr(/expr|/param|/left|/right|/negate|/selector|/args|/args/*)*)*/subquery(/expr|/param|/left|/right|/negate|/subquery|/selector|/args|/args/*)*"
+      condition: !cel "key != 'range' || dyn(this) != 'window'"
+      code: METRICS_RANGE_INVALID
+      message: writes `range` as `window` inside a subquery, whose own steps have no window. Write a duration.
+    # Below the expression's own node (which the referrer rule below judges), never entering an aggregation's operand.
+    - in: "/expr(/param|/left|/right|/negate|/subquery|/selector|/args|/args/*)*"
+      condition: !cel >-
+        !(key == null || key in ['left', 'right', 'negate', 'subquery', 'param', 'selector'])
+        || type(this) != map
+        || (!has(this.metric) && !has(this.matchers) && !has(this.selector)
+            && (!has(this.aggregate)
+                || (this.aggregate in ['topk', 'bottomk', 'limitk', 'limit_ratio', 'count_values']
+                    ? has(this.expr.aggregate) && !(this.expr.aggregate in ['topk', 'bottomk', 'limitk', 'limit_ratio', 'count_values'])
+                      && !has(this.expr.by) && !has(this.expr.without)
+                    : !has(this.without) && (!has(this.by) || this.by == ['le'])))
+            && (has(this.call) && this.call in ['histogram_quantile', 'histogram_fraction']
+                || ((!has(this.left) || type(this.left) != map || !has(this.left.by))
+                    && (!has(this.right) || type(this.right) != map || !has(this.right.by))
+                    && (!has(this.negate) || type(this.negate) != map || !has(this.negate.by))
+                    && (!has(this.subquery) || type(this.subquery) != map || !has(this.subquery.by))
+                    && (!has(this.args) || this.args.all(a, type(a) != map || !has(a.by))))))
+      code: SEMANTIC_LAYER_MEASURE_NOT_AGGREGATED
+      message: >-
+        can leave several series in a group. Aggregate what it reads, as in
+        `{ aggregate: sum, expr: … }`, without `by` or `without`.
+    - in: "(/expr(/expr|/param|/left|/right|/negate|/subquery|/selector|/args|/args/*)*)*"
+      resolve: ["/expr(/expr|/param|/left|/right|/negate|/subquery|/selector|/args/*)*/metric"]
+      kinds: { distribution: [Metrics.Histogram, Metrics.RuntimeHistogram] }
+      condition: !cel "!(type(this) == map && has(this.component) && has(this.metric) && type(this.metric) == map) || satisfies(this.metric, kinds.distribution)"
+      code: METRICS_COMPONENT_INVALID
+      message: reads a bucket, count or sum of an instrument that records no distribution — `component` needs a histogram.
+    - in: "(/expr(/expr|/param|/left|/right|/negate|/subquery|/selector|/args|/args/*)*)*"
+      resolve: ["/expr(/expr|/param|/left|/right|/negate|/subquery|/selector|/args/*)*/metric"]
+      kinds: { distribution: [Metrics.Histogram, Metrics.RuntimeHistogram] }
+      condition: !cel >-
+        !(type(this) == map && has(this.metric) && type(this.metric) == map && !has(this.component))
+        || !satisfies(this.metric, kinds.distribution)
+        || ancestors.exists(a, has(a.call) && a.call in ['histogram_count', 'histogram_sum', 'histogram_avg',
+          'histogram_quantile', 'histogram_fraction', 'histogram_stddev', 'histogram_stdvar', 'count_over_time',
+          'present_over_time', 'changes', 'resets', 'absent', 'absent_over_time', 'timestamp', 'ts_of_last_over_time'])
+        || ancestors.exists(a, has(a.aggregate) && a.aggregate in ['count', 'group', 'count_values'])
+        || ancestors.exists(a, has(a.binary) && a.binary in ['and', 'unless']
+          && (a.right == this || ancestors.exists(b, b == a.right))
+          && !(a.left == this || ancestors.exists(b, b == a.left)))
+      code: METRICS_HISTOGRAM_NOT_REDUCED
+      message: >-
+        reads a histogram whole, and nothing above it turns it into a number. Read a `component`,
+        or apply a function such as `histogram_quantile` or `histogram_count`.
+    - in: "(/expr(/expr|/param|/left|/right|/negate|/subquery|/selector|/args|/args/*)*)*"
+      resolve: ["/expr(/expr|/param|/left|/right|/negate|/subquery|/selector|/args/*)*/metric"]
+      kinds: { monotonic: [Metrics.Counter, Metrics.ObservableCounter, Metrics.Histogram, Metrics.RuntimeCounter, Metrics.RuntimeHistogram] }
+      condition: !cel >-
+        !(type(this) == map && has(this.call) && has(this.args) && size(this.args) > 0
+        && type(this.args[0]) == map && has(this.args[0].range) && has(this.args[0].selector)
+        && has(this.args[0].selector.metric) && type(this.args[0].selector.metric) == map)
+        || (this.call in ['rate', 'irate', 'increase', 'resets'] ? satisfies(this.args[0].selector.metric, kinds.monotonic)
+        : !(this.call in ['delta', 'deriv', 'predict_linear', 'holt_winters', 'double_exponential_smoothing'])
+        || !satisfies(this.args[0].selector.metric, kinds.monotonic))
+      code: METRICS_FUNCTION_INSTRUMENT_MISMATCH
+      severity: warning
+      message: >-
+        applies a function to an instrument of the wrong kind — rate, irate, increase
+        and resets read monotonic counters; delta, deriv, predict_linear and
+        holt_winters read gauges.
+  x-telo-referrer-rules:
+    # The expression's own node; the resource rule of the same code judges the rest.
+    - referrer: Self.Dataset
+      condition: !cel >-
+        cel.bind(node, dyn(self.expr), type(node) != map
+          || (!has(node.metric) && !has(node.matchers) && !has(node.selector)
+              && (!has(node.aggregate)
+                  || (node.aggregate in ['topk', 'bottomk', 'limitk', 'limit_ratio', 'count_values']
+                      ? has(node.expr.aggregate) && !(node.expr.aggregate in ['topk', 'bottomk', 'limitk', 'limit_ratio', 'count_values'])
+                        && !has(node.expr.by) && !has(node.expr.without)
+                      : !has(node.without) && !has(node.by)))
+              && (has(node.call) && node.call in ['histogram_quantile', 'histogram_fraction']
+                  || ((!has(node.left) || type(node.left) != map || !has(node.left.by))
+                      && (!has(node.right) || type(node.right) != map || !has(node.right.by))
+                      && (!has(node.negate) || type(node.negate) != map || !has(node.negate.by))
+                      && (!has(node.args) || node.args.all(a, type(a) != map || !has(a.by)))))))
+      code: SEMANTIC_LAYER_MEASURE_NOT_AGGREGATED
+      message: >-
+        can leave several series in a group. Aggregate what it reads, as in
+        `{ aggregate: sum, expr: … }`, without `by` or `without`.
+    - referrer: Self.Dataset
+      resolveSelf: ["/expr(/expr|/param|/left|/right|/negate|/subquery|/selector|/args/*)*/metric/attributes"]
+      in: "(/expr(/expr|/param|/left|/right|/negate|/subquery|/selector|/args|/args/*)*)*"
+      condition: !cel >-
+        key != 'metric' || type(this) != map
+        || referrer.dimensions.all(name, (has(referrer.timeDimension) && name == referrer.timeDimension)
+            || cel.bind(label, has(referrer.dimensions[name].field) && type(referrer.dimensions[name].field) == string
+                  ? referrer.dimensions[name].field : name,
+                 label in ['job', 'instance', 'otel_scope_name', 'otel_scope_version']
+                 || (!(label in ['le', '__name__']) && has(this.attributes) && has(this.attributes.schema)
+                     && has(this.attributes.schema.properties) && label in this.attributes.schema.properties)))
+      code: SEMANTIC_LAYER_DIMENSION_UNKNOWN_LABEL
+      message: >-
+        reads a metric that does not declare the label of one of the dataset's dimensions. Every dimension is a label
+        of every metric the measures read; put metrics with other labels in another dataset.
+    - referrer: Self.Dataset
+      resolve: [/measures/*]
+      kinds: { cumulative: SemanticLayer.CumulativeMeasure }
+      in: "(/expr(/expr|/left|/right|/negate|/args|/args/*)*)*"
+      condition: !cel >-
+        !referrer.measures.exists(m, satisfies(referrer.measures[m], kinds.cumulative)
+            && referrer.measures[m].measure in referrer.measures && referrer.measures[referrer.measures[m].measure] == self)
+        || !(key == null || key in ['left', 'right', 'negate'] || key == 'expr')
+        || (type(this) != map ? this != self.expr
+        : has(this.range) ? true
+        : has(this.number) ? this != self.expr
+        : has(this.negate) ? true
+        : has(this.aggregate) ? this.aggregate == 'sum'
+        : has(this.call) ? this.call in ['increase', 'count_over_time', 'sum_over_time', 'changes', 'resets', 'histogram_count', 'histogram_sum']
+        : !has(this.binary) ? false
+        : this.binary in ['+', '-'] ? type(this.left) == map && !has(this.left.number) && type(this.right) == map && !has(this.right.number)
+        : this.binary == '*' ? type(this.left) != map || has(this.left.number) || type(this.right) != map || has(this.right.number)
+        : this.binary == '/' && (type(this.right) != map || has(this.right.number)) && type(this.left) == map)
+      code: SEMANTIC_LAYER_MEASURE_BASIS_INVALID
+      message: >-
+        is added up by a cumulative measure and answers no amount. Its values add up only as a `sum` of
+        increases, counts or sums over the window.

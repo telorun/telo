@@ -1,0 +1,4 @@
+units:
+  modules/dashboard-sqlite: Added
+body: "New module: `DashboardSqlite.Store` keeps the dashboards users save, with every
+  version, in two tables of a SQLite database."

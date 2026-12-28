@@ -4,12 +4,14 @@
  * and its findings as the host reads them.
  *
  * A judgement reads the set the load's analysis read and the registration it
- * consumed. It is judged among only what it can reach — every module, import
- * and kind document, the named shapes, the stand-ins, and of the declarations
- * those it names, reads or calls, transitively, the others referencing what it
- * references (a co-referrer group it joins) and, where its kind's rules bind
- * them, the others of its module — so its cost is bounded by the declaration
- * and what it reaches, never by the size of the module it joins.
+ * consumed. It is judged among only what it can reach: the declarations it
+ * names, reads or calls, transitively, the others referencing what it
+ * references (a co-referrer group it joins), where its kind's rules bind them
+ * the others of its module, the documents of every kind one of those is of or
+ * extends, and the module and import documents of each module one stands in.
+ * So its cost is bounded by the declaration and what it reaches, never by the
+ * size of the application: what tells the reach — the load's set by name,
+ * module and kind — is read off the load once (`Population`).
  *
  * Browser-safe.
  */
@@ -20,15 +22,18 @@ import { moduleCallsInSource, readSourcesOf } from "./cel-access-chains.js";
 import { parseCelSource } from "./cel-environment.js";
 import type { ApplicationSourceRecords } from "./child-application.js";
 import { isStandInDeclaration } from "./choice-expansion.js";
+import { coReferrerStandIns } from "./co-referrer-stand-ins.js";
 import { isModuleInstanceDeclaration } from "./declaration-requests.js";
 import type { DefinitionRegistration } from "./definition-registration.js";
 import { kindRole, resolveParent } from "./extends-resolution.js";
+import type { JudgementRuleCost } from "./judgement-rules.js";
 import { JUDGED_DECLARATION_SOURCE, JUDGED_DECLARATION_STAMP, JUDGED_RELATION } from "./judged-declaration.js";
 import { isKindDocument } from "./kind-declaration.js";
 import { isKindExample } from "./kind-example.js";
 import { definitionInScope } from "./module-alias-scope.js";
 import type { ModuleDocuments } from "./module-documents.js";
-import { readModuleGlobals } from "./flatten-for-analyzer.js";
+import { readModuleGlobals, scopedImportMembers } from "./flatten-for-analyzer.js";
+import { moduleIdentityOfDocument } from "./module-identity.js";
 import { isModuleKind } from "./module-kinds.js";
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { refSentinelsIn } from "./contract-shapes.js";
@@ -58,6 +63,19 @@ export interface DeclarationPlacement {
   readonly importPath?: readonly string[];
 }
 
+/** How a declaration is judged. */
+export interface DeclarationJudgement {
+  /** It is a document a person outside the application wrote. */
+  readonly untrusted?: boolean;
+  /** The targets its slots are judged against, known by kind and contract. */
+  readonly standIns?: readonly PreparedStandIn[];
+  /** Told of each declaration whose rules the document was judged beside. */
+  readonly peer?: (declaration: ResourceManifest) => void;
+  /** What the rules judging it spend: one shared by the judgement of a document
+   *  and of its evaluated values, so both together keep the one total. */
+  readonly ruleCost?: JudgementRuleCost;
+}
+
 /** One finding of a judgement. */
 export interface DeclarationFinding {
   /** Where in the judged document it is (a JSON Pointer, `""` for the whole
@@ -85,18 +103,43 @@ interface Reads {
   open: boolean;
 }
 
+/** An import document of the load's set, or a scope member's with its holder. */
+interface ImportEntry {
+  /** The document standing in the set: the import's own, or its top-level holder. */
+  readonly document: ResourceManifest;
+  /** The module writing it, undefined for the entry's own. */
+  readonly owner: string | undefined;
+  readonly target: string;
+}
+
 /** The load's set, indexed for the reach of a judged declaration. */
 interface Population {
-  /** Never left out: everything that is no module instance declaration, the
-   *  stand-ins, and the instances whose kind is a type or an environment. */
-  readonly kept: Set<ResourceManifest>;
+  /** The registry generation its kinds were read at. */
+  readonly generation: number;
+  /** Where each document stands in the load's set. */
+  readonly order: ReadonlyMap<ResourceManifest, number>;
+  /** Every document by the name it declares: the declarations, the imports and
+   *  what stands in for one. */
   readonly byName: Map<string, ResourceManifest[]>;
   /** Each instance declaration by its module instance. */
   readonly byInstance: Map<string, ResourceManifest[]>;
   /** The declarations naming each name — the candidates of a co-referrer group. */
   readonly referrers: Map<string, ResourceManifest[]>;
+  /** The kind documents whose bodies name each name. */
+  readonly kindReferrers: Map<string, ResourceManifest[]>;
   /** Each kind document by its canonical kind. */
   readonly kindDocuments: Map<string, ResourceManifest>;
+  /** The module documents of each module. */
+  readonly moduleDocuments: Map<string, ResourceManifest[]>;
+  /** The entry's own module documents. */
+  readonly entryDocuments: readonly ResourceManifest[];
+  /** The imports each module writes, and those reaching each module. */
+  readonly importsOf: Map<string | undefined, ImportEntry[]>;
+  readonly importersOf: Map<string, ImportEntry[]>;
+  /** What the load's analysis stands up of its imported libraries for a
+   *  co-referrer fan-out, never among {@link order}, and those naming each name. */
+  readonly standIns: ReadonlySet<ResourceManifest>;
+  readonly standInReferrers: Map<string, ResourceManifest[]>;
   readonly readsOf: (m: ResourceManifest) => Reads;
   /** The call names of each declaring module of the set. */
   readonly callNames: ReadonlyMap<string, ReadonlySet<string>>;
@@ -105,8 +148,13 @@ interface Population {
   /** A library's own declarations forwarded for a bound reference, by module
    *  instance and name; null where the library declares none. */
   readonly internals: Map<string, ResourceManifest | null>;
+  /** What each module instance's declarations carry of its inputs. */
+  readonly moduleGlobals: Map<string, unknown>;
+  /** The declarations of each library's own documents, with what each reads. */
+  readonly libraryReads: Map<string, readonly { readonly declaration: ResourceManifest; readonly reads: Reads }[]>;
 }
 
+/** Each load's index, dropped with the load's set. */
 const populations = new WeakMap<ResourceManifest[], Population>();
 
 /** The names `declaration` references, reads under `resources` or calls, at any
@@ -163,7 +211,23 @@ function readsOfDeclaration(declaration: ResourceManifest, moduleNames: Readonly
     for (const [key, field] of Object.entries(record)) if (key !== "metadata") walk(field, [...keys, key]);
   };
   walk(declaration, []);
+  // A named shape's parents, which `extends` names as text.
+  if (!isKindDocument(declaration)) {
+    for (const parent of [(declaration as { extends?: unknown }).extends].flat()) {
+      if (typeof parent === "string") reads.names.add(parent.slice(parent.lastIndexOf(".") + 1));
+    }
+  }
   return reads;
+}
+
+/** Every named shape a schema `node` holds references — `telo://<Alias>/<Shape>`
+ *  or a canonical id — by name. */
+function shapesReferencedIn(node: unknown): string[] {
+  if (node === null || typeof node !== "object" || isTaggedSentinel(node)) return [];
+  if (Array.isArray(node)) return node.flatMap(shapesReferencedIn);
+  const { $ref } = node as { $ref?: unknown };
+  const shape = typeof $ref === "string" ? /^telo:[^#]*\/([^/#]+)/.exec($ref)?.[1] : undefined;
+  return [...(shape === undefined ? [] : [shape]), ...Object.values(node).flatMap(shapesReferencedIn)];
 }
 
 const instanceKey = (m: { metadata?: unknown }): string => {
@@ -195,15 +259,21 @@ const canonicalOf = (definition: ResourceDefinition): string => {
 };
 
 function populationOf(load: JudgedLoad): Population {
-  const known = populations.get(load.manifests);
-  if (known) return known;
   const { registration } = load;
-  const defs = registration.registry._context().definitions!;
-  const kept = new Set<ResourceManifest>();
+  const { definitions, aliases, aliasesByModule } = registration.registry._context();
+  const defs = definitions!;
+  const known = populations.get(load.manifests);
+  if (known?.generation === defs.generation) return known;
   const byName = new Map<string, ResourceManifest[]>();
   const byInstance = new Map<string, ResourceManifest[]>();
   const referrers = new Map<string, ResourceManifest[]>();
+  const kindReferrers = new Map<string, ResourceManifest[]>();
   const kindDocuments = new Map<string, ResourceManifest>();
+  const moduleDocuments = new Map<string, ResourceManifest[]>();
+  const entryDocuments: ResourceManifest[] = [];
+  const importsOf = new Map<string | undefined, ImportEntry[]>();
+  const importersOf = new Map<string, ImportEntry[]>();
+  const standInReferrers = new Map<string, ResourceManifest[]>();
   const reads = new WeakMap<ResourceManifest, Reads>();
   const held = new Set<string>();
   const callNames = moduleCallNamesByModule(load.manifests);
@@ -212,30 +282,75 @@ function populationOf(load: JudgedLoad): Population {
     if (!found) reads.set(m, (found = readsOfDeclaration(m, moduleCallNamesOf(callNames, m))));
     return found;
   };
+  const importEntry = (document: ResourceManifest, owner: string | undefined, target: unknown): void => {
+    if (typeof target !== "string") return;
+    const entry: ImportEntry = { document, owner, target };
+    push(importsOf, owner, entry);
+    push(importersOf, target, entry);
+  };
   for (const m of load.manifests) {
+    const module = declaringModule(m);
     if (isKindDocument(m)) {
-      const module = (m.metadata as { module?: string } | undefined)?.module;
       if (module) kindDocuments.set(`${module}.${m.metadata?.name as string}`, m);
-    }
-    if (!isModuleInstanceDeclaration(m) || isInjectedDeclaration(m) || isStandInDeclaration(m)) {
-      kept.add(m);
+      for (const name of readsOf(m).names) push(kindReferrers, name, m);
       continue;
     }
+    if (isModuleKind(m.kind)) {
+      const identity = moduleIdentityOfDocument(m);
+      if (identity !== undefined) push(moduleDocuments, identity, m);
+      entryDocuments.push(m);
+      continue;
+    }
+    if (typeof m.metadata?.name === "string") push(byName, m.metadata.name, m);
+    if (m.kind === "Telo.Import") {
+      importEntry(m, module, (m.metadata as { resolvedModule?: unknown }).resolvedModule);
+      continue;
+    }
+    if (!isModuleInstanceDeclaration(m) || isInjectedDeclaration(m) || isStandInDeclaration(m)) continue;
     const definition = definitionOf(m, registration);
     const role = definition ? kindRole(definition, (kind) => defs.resolve(kind)) : undefined;
-    if (role === "Telo.Type" || role === "Telo.Template") {
-      kept.add(m);
-      continue;
-    }
-    push(byName, m.metadata!.name as string, m);
+    if (role === "Telo.Type" || role === "Telo.Template") continue;
     push(byInstance, instanceKey(m), m);
     held.add(heldKey(m));
     for (const name of readsOf(m).names) push(referrers, name, m);
   }
-  const population: Population = { kept, byName, byInstance, referrers, kindDocuments, readsOf, callNames, held, internals: new Map() };
+  for (const { member, top } of scopedImportMembers(load.manifests)) {
+    importEntry(top as ResourceManifest, declaringModule(top), (member.metadata as { resolvedModule?: unknown }).resolvedModule);
+  }
+  const standIns = coReferrerStandIns(load.manifests, load.moduleDocuments, { defs, aliases: aliases!, aliasesByModule: aliasesByModule! });
+  for (const m of standIns) {
+    push(byName, m.metadata!.name as string, m);
+    for (const name of readsOf(m).names) push(standInReferrers, name, m);
+  }
+  const population: Population = {
+    generation: defs.generation,
+    order: new Map(load.manifests.map((m, index) => [m, index])),
+    byName,
+    byInstance,
+    referrers,
+    kindReferrers,
+    kindDocuments,
+    moduleDocuments,
+    entryDocuments,
+    importsOf,
+    importersOf,
+    standIns: new Set(standIns),
+    standInReferrers,
+    readsOf,
+    callNames,
+    held,
+    internals: new Map(),
+    moduleGlobals: new Map(),
+    libraryReads: new Map(),
+  };
   populations.set(load.manifests, population);
   return population;
 }
+
+const declaringModule = (m: { metadata?: unknown }): string | undefined => {
+  const module = (m.metadata as { module?: unknown } | undefined)?.module;
+  return typeof module === "string" ? module : undefined;
+};
 
 /** Whether `definition` (or a kind it extends) declares a rule binding every
  *  other declaration of its module. */
@@ -252,6 +367,9 @@ export interface JudgementPopulation {
    *  declaration of a library's instance a reference it holds is bound to that
    *  the set does not hold. */
   readonly manifests: ResourceManifest[];
+  /** What a co-referrer fan-out it takes part in reaches of the imported
+   *  libraries beyond them, as the load's analysis stands it up. */
+  readonly standIns: ResourceManifest[];
   /** Whether `m` is one of the declarations whose rules' sets it may join —
    *  read by module instance and name, as the analysis judges a copy. */
   readonly peer: (m: { readonly metadata?: unknown }) => boolean;
@@ -267,25 +385,39 @@ export function judgementPopulation(load: JudgedLoad, judged: ResourceManifest):
   const internals: ResourceManifest[] = [];
   const queue: ResourceManifest[] = [];
   const reach = (m: ResourceManifest) => {
-    if (population.kept.has(m) || reached.has(m)) return;
+    if (reached.has(m)) return;
     reached.add(m);
     queue.push(m);
   };
-  const readsFrom = (m: ResourceManifest, reads: Reads) => {
-    for (const name of reads.names) for (const named of population.byName.get(name) ?? []) reach(named);
-    if (reads.open) for (const each of population.byInstance.get(instanceKey(m)) ?? []) reach(each);
-    // A body of its kind, or of a kind it extends, reaches what it names too.
+  const reachNamed = (names: Iterable<string>) => {
+    for (const name of names) {
+      for (const named of population.byName.get(name) ?? []) reach(named);
+      for (const standIn of population.standInReferrers.get(name) ?? []) reach(standIn);
+    }
+  };
+  /** The documents of the kind `m` is of and of each it extends; a body of one
+   *  reaches what it names, and the kinds it places, too. */
+  const reachKind = (m: ResourceManifest) => {
     for (let definition = definitionOf(m, registration); definition; definition = resolveParent(definition, (kind) => defs.resolve(kind))) {
       const document = population.kindDocuments.get(canonicalOf(definition));
       if (!document) break;
-      const kindReads = population.readsOf(document);
-      for (const name of kindReads.names) for (const named of population.byName.get(name) ?? []) reach(named);
+      reach(document);
     }
+  };
+  const readsFrom = (m: ResourceManifest, reads: Reads) => {
+    reachNamed(reads.names);
+    if (reads.open) for (const each of population.byInstance.get(instanceKey(m)) ?? []) reach(each);
+    if (!isKindDocument(m)) reachKind(m);
+    for (const kind of placedKinds(m)) reachKind({ kind, metadata: m.metadata } as ResourceManifest);
   };
   const own = readsOfDeclaration(judged, moduleCallNamesOf(population.callNames, judged));
   readsFrom(judged, own);
-  // A declaration of the same name, and the others referencing what it references.
-  for (const named of population.byName.get(judged.metadata?.name as string) ?? []) reach(named);
+  reachNamed(shapesReferencedIn(judged));
+  // A declaration of the same name, the others referencing what it references,
+  // and a body naming it, which types it by the slot the body writes the name in.
+  const ownName = judged.metadata?.name as string;
+  for (const named of population.byName.get(ownName) ?? []) reach(named);
+  for (const document of population.kindReferrers.get(ownName) ?? []) reach(document);
   const joins = (m: ResourceManifest) => {
     peers.add(heldKey(m));
   };
@@ -324,11 +456,69 @@ export function judgementPopulation(load: JudgedLoad, judged: ResourceManifest):
       if (!internals.includes(internal)) internals.push(internal);
     }
   }
+  for (const internal of internals) readsFrom(internal, population.readsOf(internal));
   for (let i = 0; i < queue.length; i++) readsFrom(queue[i]!, population.readsOf(queue[i]!));
+  const documents = modulePlane(population, [judged, ...internals, ...reached], registration);
+  const manifests = [...new Set([...reached].filter((m) => !population.standIns.has(m)).concat(...documents))].sort(
+    (a, b) => population.order.get(a)! - population.order.get(b)!,
+  );
+  // One the judged declaration or an internal beside the set is already is not stood up again.
+  const present = new Set([judged, ...internals].flatMap((m) => [heldKey(m), heldKey({ metadata: { ...m.metadata, importPath: undefined } })]));
   return {
-    manifests: [...load.manifests.filter((m) => population.kept.has(m) || reached.has(m)), ...internals],
+    manifests: [...manifests, ...internals],
+    standIns: [...population.standIns].filter((m) => reached.has(m) && !present.has(heldKey(m))),
     peer: (m) => peers.has(heldKey(m)),
   };
+}
+
+/** What a kind document writes declarations in. */
+const KIND_BODY_KEYS = ["resources", "invoke", "run", "provide", "mount", "targets", "base"];
+
+/** The kind of every declaration written inside `m`: anywhere in a declaration,
+ *  in the body of a kind document. */
+function placedKinds(m: ResourceManifest): ReadonlySet<string> {
+  let known = placedKindsOf.get(m);
+  if (known) return known;
+  const kinds = new Set<string>();
+  const walk = (node: unknown, own: boolean): void => {
+    if (node === null || typeof node !== "object" || isTaggedSentinel(node)) return;
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item, false);
+      return;
+    }
+    const record = node as Record<string, unknown>;
+    if (!own && typeof record.kind === "string" && record.kind.includes(".")) kinds.add(record.kind);
+    for (const [key, field] of Object.entries(record)) if (key !== "metadata") walk(field, false);
+  };
+  if (isKindDocument(m)) for (const key of KIND_BODY_KEYS) walk((m as Record<string, unknown>)[key], false);
+  else walk(m, true);
+  placedKindsOf.set(m, (known = kinds));
+  return known;
+}
+
+const placedKindsOf = new WeakMap<ResourceManifest, ReadonlySet<string>>();
+
+/** The module and import documents a judgement among `declarations` reads: the
+ *  entry's module documents, those of each module one stands in with every
+ *  import it writes, and the imports the entry reaches each of them through. */
+function modulePlane(population: Population, declarations: readonly ResourceManifest[], registration: DefinitionRegistration): Set<ResourceManifest> {
+  const out = new Set<ResourceManifest>(population.entryDocuments);
+  const standing = new Set<string | undefined>(declarations.map(declaringModule));
+  for (const module of standing) {
+    if (module !== undefined) for (const document of population.moduleDocuments.get(module) ?? []) out.add(document);
+    for (const { document } of population.importsOf.get(module) ?? []) if (document.kind === "Telo.Import") out.add(document);
+  }
+  const queue = [...standing].filter((module): module is string => module !== undefined && !registration.rootModules.has(module));
+  const seen = new Set(queue);
+  for (let i = 0; i < queue.length; i++) {
+    for (const { document, owner } of population.importersOf.get(queue[i]!) ?? []) {
+      out.add(document);
+      if (owner === undefined || seen.has(owner)) continue;
+      seen.add(owner);
+      if (!registration.rootModules.has(owner)) queue.push(owner);
+    }
+  }
+  return out;
 }
 
 /** The declarations of a library's instance the set does not hold that name
@@ -342,16 +532,12 @@ function libraryPeers(
   names: ReadonlySet<string>,
   coDeclared: boolean,
 ): ResourceManifest[] {
-  const documents = load.moduleDocuments.find((d) => d.module === module);
-  if (!documents) return [];
   const out: ResourceManifest[] = [];
-  const callNames = moduleCallNamesByModule(documents.manifests);
-  for (const m of documents.manifests) {
-    if (!isModuleInstanceDeclaration(m) || isInjectedDeclaration(m)) continue;
-    const name = m.metadata!.name as string;
+  for (const { declaration, reads } of libraryReads(load, population, module)) {
+    const name = declaration.metadata!.name as string;
     const key = JSON.stringify([module, importPath ?? null, name]);
     if (population.held.has(key)) continue;
-    if (!coDeclared && ![...readsOfDeclaration(m, moduleCallNamesOf(callNames, m)).names].some((read) => names.has(read))) continue;
+    if (!coDeclared && ![...reads.names].some((read) => names.has(read))) continue;
     let forwarded = population.internals.get(key);
     if (forwarded === undefined) {
       forwarded = libraryInternal(load, { module, ...(importPath ? { importPath } : {}), name }) ?? null;
@@ -360,6 +546,19 @@ function libraryPeers(
     if (forwarded) out.push(forwarded);
   }
   return out;
+}
+
+/** What each declaration of the library `module`'s own documents reads, read once per load. */
+function libraryReads(load: JudgedLoad, population: Population, module: string): readonly { readonly declaration: ResourceManifest; readonly reads: Reads }[] {
+  let known = population.libraryReads.get(module);
+  if (known) return known;
+  const documents = load.moduleDocuments.find((d) => d.module === module)?.manifests ?? [];
+  const callNames = moduleCallNamesByModule(documents);
+  known = documents
+    .filter((m) => isModuleInstanceDeclaration(m) && !isInjectedDeclaration(m))
+    .map((declaration) => ({ declaration, reads: readsOfDeclaration(declaration, moduleCallNamesOf(callNames, declaration)) }));
+  population.libraryReads.set(module, known);
+  return known;
 }
 
 /** A reference bound to a declaration of a library's instance. */
@@ -513,9 +712,13 @@ export function judgedCopy(
 /** A library instance's declarations type their CEL against its inputs, which
  *  each forwarded one carries: the judged one carries them too. */
 function moduleGlobalsOf(load: JudgedLoad, placement: DeclarationPlacement): Record<string, unknown> {
+  const { byInstance, moduleGlobals } = populationOf(load);
   const key = JSON.stringify([placement.module, placement.importPath ?? null]);
-  const sibling = populationOf(load).byInstance.get(key)?.find((m) => (m.metadata as { moduleGlobals?: unknown }).moduleGlobals !== undefined);
-  const globals = (sibling?.metadata as { moduleGlobals?: unknown } | undefined)?.moduleGlobals;
+  if (!moduleGlobals.has(key)) {
+    const carried = byInstance.get(key)?.map((m) => (m.metadata as { moduleGlobals?: unknown }).moduleGlobals);
+    moduleGlobals.set(key, carried?.find((each) => each !== undefined));
+  }
+  const globals = moduleGlobals.get(key);
   return globals === undefined ? {} : { moduleGlobals: globals };
 }
 

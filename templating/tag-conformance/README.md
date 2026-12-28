@@ -87,7 +87,9 @@ loader places none. Two families:
   so a row whose tags stand anywhere else expects no refusal;
 - YAML errors, `MANIFEST_PARSE_FAILED`, worded by Telo rather than by a parser: one
   closed set of kinds — a key written twice, an alias naming no anchor before it in
-  its document, aliases expanding past `yaml`'s bound of 100, a quote never closed,
+  its document, an alias inside the value its own anchor names (told before every
+  other alias failure of its document), aliases expanding past `yaml`'s bound of 100,
+  a quote never closed,
   a flow collection never closed, a tab as indentation, a plain value holding `: `,
   a line indented to match nothing beside it, an undefined escape, a plain value
   starting with `@` or `` ` `` — each with one sentence, and every other error as
@@ -101,6 +103,14 @@ loader places none. Two families:
   bracket left open as the document continues, a tab after a value). The alias
   bound's row sits exactly one alias past it, so a loader moving the bound by one
   fails it.
+
+A document is read as YAML 1.2 whatever its `%YAML` directive says: `yes` is text, so
+a `kind: yes` is no refusal, and `<<` is an ordinary key whose aliases count as written.
+
+One error of a text is no parse failure but `SCHEMA_NESTING_EXCEEDED`: a document
+with more than 400 collections open at once, measured while the text is read and
+before anything is composed. Its error stands at the collection past the bound, the
+document holds nothing, and nothing after it is read.
 
 `rustTree`, when present, is `{ unsupported: <Construct> }`: the one construct the Rust
 loader refuses for that row because Rust holds no tree for it (a permanent reader

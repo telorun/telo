@@ -9,7 +9,8 @@ import type { AliasResolver } from "./alias-resolver.js";
 import { isStandInDeclaration } from "./choice-expansion.js";
 import type { DefinitionLookup } from "./definition-registry.js";
 import { describeValue, writesNonTextKind } from "./document-kind-refusal.js";
-import { kindScopeOf, printedKindOf, printedModuleName, quoteKind, quoteWrittenKind } from "./kind-spelling.js";
+import { messageLead } from "./declaration-label.js";
+import { kindScopeOf, printedModuleName, quoteKind, quoteWrittenKind } from "./kind-spelling.js";
 import { withQuotedPath } from "./quoted-place.js";
 import { kindSatisfies, roleSlotMismatch } from "./reference-kind-check.js";
 import { referenceSiteScopeOf } from "./reference-site-diagnostics.js";
@@ -112,14 +113,14 @@ export function stepInvokeFindings(holder: ResourceManifest, value: unknown, pat
       }
       return found(
         "UNRESOLVED_REFERENCE",
-        `${printedKindOf(holder)}/${resource.name}: step invoke at '${path}' → '${refName}' is not an exported instance of module '${module === undefined ? aliasPrefix : printedModuleName(module)}' (reference a declared instance, not a kind)`,
+        `${messageLead(holder, resource.name)}step invoke at '${path}' → '${refName}' is not an exported instance of module '${module === undefined ? aliasPrefix : printedModuleName(module)}' (reference a declared instance, not a kind)`,
       );
     }
     const localName = aliasPrefix === "Self" ? refName.slice(dot + 1) : refName;
     const address = addressOf(holder);
     const within = address ? scopeSiteAtPath(address, declaredScopes(defs.referenceSites(holder, aliases)), path) : undefined;
     if (sites.resolveLocal(localName, (holder.metadata as { module?: string } | undefined)?.module, within)) return [];
-    return found("UNRESOLVED_REFERENCE", `${printedKindOf(holder)}/${resource.name}: step invoke at '${path}' → resource '${localName}' not found`);
+    return found("UNRESOLVED_REFERENCE", `${messageLead(holder, resource.name)}step invoke at '${path}' → resource '${localName}' not found`);
   }
   // Resolved `{kind, name}` (or an inline `{kind, …}` definition) — the
   // instance exists, and is held to the step slot's kind by the one acceptance
@@ -127,7 +128,7 @@ export function stepInvokeFindings(holder: ResourceManifest, value: unknown, pat
   if (!value || typeof value !== "object" || Array.isArray(value)) return [];
   const shape = stepInvokeShapeProblem(value);
   if (shape) {
-    return found("INVALID_REFERENCE", `${printedKindOf(holder)}/${resource.name}: the step invoke at '${path}' ${shape}`);
+    return found("INVALID_REFERENCE", `${messageLead(holder, resource.name)}the step invoke at '${path}' ${shape}`);
   }
   const kind = (value as Record<string, unknown>).kind;
   if (typeof kind !== "string") return [];
@@ -139,7 +140,7 @@ export function stepInvokeFindings(holder: ResourceManifest, value: unknown, pat
   const scope = kindScopeOf(holder);
   return found(
     "REFERENCE_KIND_MISMATCH",
-    `${printedKindOf(holder)}/${resource.name}: reference at '${path}' → ` +
+    `${messageLead(holder, resource.name)}reference at '${path}' → ` +
       roleSlotMismatch(quoteWrittenKind(kind, scope), defs.effectiveKind(resolved)?.role, [STEP_INVOKE_KIND], (k) => quoteKind(k, scope)),
   );
 }

@@ -292,6 +292,11 @@ describe("telo publish — the floor preflight", () => {
         : { status: "passed" };
     const verify = (floor: string) =>
       verifyFloor(file, text(floor), { currentVersion: "0.90.0", publishedVersions: FINALS, runner });
+    // A violated rule's own name stands before the code on the line.
+    const ruled: CliRunner = async () => ({ status: "failed", output: `${file.replace("telo.yaml", ".telo-floor-measure.yaml")}:5:3  error  x  ACME_COLUMN_UNKNOWN  RESOURCE_RULE_VIOLATED` });
+    expect(await verifyFloor(file, text(">=0.80.0"), { currentVersion: "0.90.0", publishedVersions: FINALS, runner: ruled })).toMatchObject({
+      reading: "0.80.0 reports RESOURCE_RULE_VIOLATED at telo.yaml:5",
+    });
 
     expect(await verify(">=0.95.0")).toMatchObject({ status: "pending", latestPublished: "0.90.0" });
     expect(await verify(">=0.80.0")).toMatchObject({ status: "failed", reading: "0.80.0 reports SCHEMA_VIOLATION at telo.yaml:5" });

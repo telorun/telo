@@ -19,6 +19,7 @@ targets:
   - !ref rangeBesideComparisonAtRuntime
   - !ref rangeTwiceAtRuntime
   - !ref rangePropertyAtRuntime
+  - !ref rangeFinerThanDayAtRuntime
   - !ref rangePresetUnknownAtRuntime
   - !ref rangeDefaultUnavailableAtRuntime
   - !ref presetUnknownKindAtRuntime
@@ -47,6 +48,8 @@ expect:
       message: "Ui.Filters/rangeTwice at 'fields[1]': lists a property and operator another field already has, or filters a property with a filter kind"
     - code: REFERRER_RULE_VIOLATED
       message: "Ui.Filters/rangeProperty at 'fields[0]': required by Ui.DateRangeFilter — filters a property that is neither a `date` nor a `date-time`"
+    - code: REFERRER_RULE_VIOLATED
+      message: "Ui.Filters/rangeFinerThanDay at 'fields[0]': required by Ui.DateRangeFilter — offers a preset counted in minutes or hours over a property that holds days"
     - code: RESOURCE_RULE_VIOLATED
       message: "Ui.DateRangeFilter/startsNowhere: starts at a preset its `presets` do not hold"
     - code: RESOURCE_RULE_VIOLATED
@@ -95,6 +98,13 @@ source: ./__fixtures__/invalid/filter-kind-range-property/telo.yaml
 expect:
   errors: [{ code: REFERRER_RULE_VIOLATED, message: "Ui.Filters/rangeProperty at 'fields[0]': required by Ui.DateRangeFilter — filters a property that is neither a `date` nor a `date-time`" }]
   runFails: "Ui.Filters 'rangeProperty': 'fields[0]' filters a property that is neither a 'date' nor a 'date-time' ('note')"
+---
+kind: Assert.Manifest
+metadata: { name: rangeFinerThanDayAtRuntime }
+source: ./__fixtures__/invalid/filter-kind-range-finer-than-day/telo.yaml
+expect:
+  errors: [{ code: REFERRER_RULE_VIOLATED, message: "Ui.Filters/rangeFinerThanDay at 'fields[0]': required by Ui.DateRangeFilter — offers a preset counted in minutes or hours over a property that holds days" }]
+  runFails: "Ui.Filters 'rangeFinerThanDay': 'fields[0]' offers a preset counted in minutes or hours ('last60Minutes') over a property that holds days"
 ---
 kind: Assert.Manifest
 metadata: { name: rangePresetUnknownAtRuntime }

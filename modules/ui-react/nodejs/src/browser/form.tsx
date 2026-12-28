@@ -1,11 +1,13 @@
 import { useStep } from "./control-size.js";
-import { anchorRef } from "./node-anchors.js";
+import { anchorOf, anchorRef } from "./node-anchors.js";
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { segment } from "./address-wire.js";
 import { AutosaveWrites } from "./autosave-writes.js";
 import { resolveBasePath, unresolvedFailure, type BasePath } from "./base-path.js";
 import { fillAttribute, styleAttribute } from "./bindings.js";
 import { clockBindings, useClockOutcomes } from "./clock-site.js";
+import { useFormAddress } from "./form-address.js";
+import { holdsParameters, type FormParameters } from "./form-parameters.js";
 import { evaluate, readsRoot, type Binding } from "./delegated.js";
 import { failingRule } from "./enablement.js";
 import { Reasoned, unavailable } from "./reasoned.js";
@@ -57,6 +59,8 @@ interface FormSpec extends EntrySpec {
   /** The collection written, the binding of the stored record's key when it edits one, and the collection's model the stored record it answers with is held to; null for a form with no collection. */
   record: { basePath: BasePath; key: Binding | null; answer: JsonSchema } | null;
   initialValues: Binding | null;
+  /** Where it writes its values on the page's address; null where it keeps them to itself. */
+  parameters: FormParameters | null;
   unsaved: "confirm" | "discard";
   afterSubmit: "close" | "keep" | "again";
   onSubmit: SubmitSpec | null;
@@ -92,6 +96,9 @@ interface Basis {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 
+/** What the Tab key reaches of what a field draws. */
+const FOCUSABLE = ':is(button, [href], input, select, textarea, [tabindex="0"]):not(:disabled, [tabindex="-1"])';
+
 /**
  * A form over a model. With `record` it writes a record of a collection; with
  * `onSubmit` and `autosave` it runs mutations; with neither it holds values
@@ -103,7 +110,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> => value !==
  * its baseline to the record read.
  */
 export function Form({ node }: { node: SpecNode }) {
-  const spec = node as unknown as FormSpec;
+  const spec = useMemo(() => {
+    const written = node as unknown as FormSpec;
+    const { parameters } = written;
+    return parameters ? { ...written, fields: written.fields.map((field) => (Object.hasOwn(parameters, field.property) ? { ...field, shared: true } : field)) } : written;
+  }, [node]);
   const store = useHostStore();
   const forms = useContext(FormRecordsContext);
   const roots = useContext(RootsContext);
@@ -180,6 +191,7 @@ function FormBody({
   const runner = useContext(MutationRunnerContext);
   const destinations = useDestinationContext();
   const { record: written } = spec;
+  const { search } = host.location;
   const base = written === null ? undefined : resolveBasePath(written.basePath, roots, "'form' record basePath");
   let target: FormTarget | undefined;
   let unresolved: ErrorSpec | undefined = base === undefined ? undefined : unresolvedFailure(base);
@@ -218,6 +230,10 @@ function FormBody({
 
   // Where the bindings of a write read `values`: the record the form holds now, a hidden or empty field left out.
   const writeRoots = entry.roots;
+  /** The same, as it is sent now. */
+  const rootsNow = () => extendRoots(roots, { values: entry.recordNow() }, { values: schema });
+  /** The record last sent, which what follows the write reads as `values`. */
+  const sentValues = useRef(entry.record);
   const writes = writesOf(spec);
   const environment = (): CallEnvironment => ({ host, prefix, say, destinations, naming: spec.onSubmit ? text(spec.onSubmit.label) : say("save") });
   const env = useRef(environment);
@@ -245,17 +261,35 @@ function FormBody({
   const autosave = session.autosave;
 
   // What `form` reads: the record, once it settles — typed text after the typing pause.
-  const recordNow = useRef(entry.record);
-  recordNow.current = entry.record;
-  const settling = useMemo(() => new Settling(() => forms.settle(spec.id, schema, recordNow.current)), []);
+  const settle = () => forms.settle(spec.id, schema, address.settled());
+  const following = useRef(false);
+  const address = useFormAddress(
+    spec,
+    entry,
+    roots,
+    (followed) => {
+      following.current = true;
+      setSaved((held) => ({ ...held, ...followed }));
+    },
+    settle,
+  );
+  const settles = useRef(settle);
+  settles.current = () => {
+    address.write();
+    settle();
+  };
+  const settling = useMemo(() => new Settling(() => settles.current()), []);
   useEffect(() => {
     const unplace = forms.place(spec.id);
-    forms.settle(spec.id, schema, recordNow.current);
+    settle();
     return () => {
       settling.cancel();
       unplace();
     };
   }, []);
+  useEffect(() => {
+    if (spec.parameters) forms.startsAt(spec.id, address.starting);
+  }, [address.starting]);
 
   // A change here is every placement's, settled and offered to `autosave`; one another placement made is followed, and is that placement's.
   const valuesKey = JSON.stringify(values);
@@ -271,9 +305,12 @@ function FormBody({
     const edited = forms.session(spec.id).values;
     if (edited !== undefined && edited.from !== self && JSON.stringify(edited.held) === valuesKey) return;
     forms.edit(spec.id, values, self);
-    settling.change(how);
+    // A value taken from the address is settled as it is; what is typed beside it still waits.
+    if (following.current) settle();
+    else settling.change(how);
+    following.current = false;
     if (spec.autosave) {
-      const bound = boundRecord(spec.autosave, writeRoots, say);
+      const bound = boundRecord(spec.autosave, rootsNow(), say);
       // A record whose input cannot be read is not sent.
       if (bound.ok) forms.session(spec.id).autosave?.change(bound.record, how);
       else forms.session(spec.id).autosave?.refuse();
@@ -323,7 +360,10 @@ function FormBody({
 
   const change = (property: string, value: unknown, how: ChangeKind, within?: string[]) => {
     changedBy.current = how;
+    address.changed(property);
     entry.change(property, value, how, within);
+    // Choosing what is held already changes no value, but may be what the address does not say yet.
+    if (spec.parameters && JSON.stringify(value) === JSON.stringify(values[property])) settling.change(how);
     setRefused(false);
     setIssues({});
     if (spec.clearAnswerOn.includes(property) && Object.keys(session.answers).length > 0) {
@@ -395,7 +435,7 @@ function FormBody({
   const submitted = (result: Record<string, unknown> | undefined, answer: JsonSchema | undefined, savedRecord?: Record<string, unknown>) => {
     release();
     // The roots where the form is placed stay in scope beside its own.
-    const roots = extendRoots(placed, { values: entry.record, result }, { values: schema, result: answer });
+    const roots = extendRoots(placed, { values: sentValues.current, result }, { values: schema, result: answer });
     // Closing is the surface's: a page of its own stays, saved.
     if (spec.afterSubmit === "close" && opened) opened.close();
     else {
@@ -407,7 +447,7 @@ function FormBody({
   };
 
   /** What follows a submit write that was sent and did not succeed: the effects run over `values` and `error`. */
-  const failedWrite = (error: RequestError | ErrorSpec) => runner.run(spec.onFailure, extendRoots(placed, { values: entry.record, error }, { values: schema, error: REQUEST_ERROR_SCHEMA }), env.current());
+  const failedWrite = (error: RequestError | ErrorSpec) => runner.run(spec.onFailure, extendRoots(placed, { values: sentValues.current, error }, { values: schema, error: REQUEST_ERROR_SCHEMA }), env.current());
 
   const sendSubmit = async (write: SubmitSpec, input: Record<string, unknown>) => {
     busy(true);
@@ -429,10 +469,12 @@ function FormBody({
   const submitWrite = (write: SubmitSpec) => {
     setPressed(true);
     const checked = entry.check();
-    const bound = boundRecord(write, writeRoots, say);
+    const at = rootsNow();
+    const bound = boundRecord(write, at, say);
     // Refused in the page: the findings go on the fields, and nothing is sent.
     if (!checked.ok || !bound.ok || validate(write.mutation.schema, bound.record).length > 0) return setRefused(true);
     const input = bound.record;
+    sentValues.current = at.values as Record<string, unknown>;
     setRefused(false);
     const current = forms.session(spec.id);
     if (current.answers.submit !== undefined) {
@@ -459,6 +501,7 @@ function FormBody({
     for (const field of fields) if (!shown.includes(field)) delete kept[field.property];
     const checked = entry.check(kept);
     if (!checked.ok || !target || !base?.ok) return setRefused(true);
+    sentValues.current = entry.recordNow();
     setRefused(false);
     // An edit sends what changed, over the properties the form shows.
     const body = editing ? mergePatchOf(shown.map((field) => field.property), start ?? {}, checked.record) : checked.record;
@@ -557,7 +600,8 @@ function FormBody({
   const unreadParsed = (field: Field) => field.type === "parsedText" && (values[field.property] as ParsedEntry).phase === "refused";
   for (const place of placeKeys(shown, [], values)) {
     const field = shown.find((each) => placeKey([each.property]) === place);
-    const messages = [entry.errors[place]];
+    // What the address holds was entered by nobody here, so what is wrong with it is said at once.
+    const messages = [entry.errors[place] ?? (address.speaksOf(place.split("/")[0]!) ? entry.findings[place] : undefined)];
     if (entry.touched(place) && !(field && unreadParsed(field))) for (const [name] of writes) messages.push(...(judged[name]?.byField[place] ?? []));
     const distinct = [...new Set(messages.filter((message): message is string => message !== undefined))];
     if (distinct.length > 0) errors[place] = distinct.join(" ");
@@ -601,6 +645,19 @@ function FormBody({
   };
 
   const submits = written !== null || onSubmit !== null;
+  const { parameters } = spec;
+  const resets = parameters != null && !submits && spec.autosave === null && holdsParameters(parameters, search);
+  // The button goes with what it took out, so the first field takes the focus it held.
+  const focuses = useRef(false);
+  useEffect(() => {
+    if (resets || !focuses.current) return;
+    focuses.current = false;
+    anchorOf(node)?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+  }, [resets]);
+  const reset = () => {
+    focuses.current = true;
+    address.reset();
+  };
   const shownFailure = unresolved ?? failure;
   return (
     <form
@@ -610,13 +667,19 @@ function FormBody({
       autoComplete="off"
       data-state={state}
       data-dirty={dirty ? "true" : undefined}
+      data-parameters={parameters ? "true" : undefined}
       data-fill={fillAttribute(node)}
       data-style={styleAttribute(node.style)}
       noValidate
       onSubmit={submit}
     >
       {shownFailure && <ErrorNode error={shownFailure} />}
-      <Fields id={id} schema={schema} fields={shown} groups={spec.groups} values={values} roots={entry.roots} errors={errors} onChange={change} onCommit={commit} />
+      <Fields id={id} schema={schema} fields={shown} groups={spec.groups} values={values} roots={entry.roots} errors={errors} ignored={address.ignored} onChange={change} onCommit={commit} />
+      {resets && (
+        <button data-telo-part="form-reset" data-size={step} type="button" onClick={reset}>
+          {say("reset")}
+        </button>
+      )}
       {entry.formError && (
         <div data-telo-part="form-error" role="alert">
           {entry.formError}
@@ -642,7 +705,9 @@ function FormBody({
           busy={session.submitting}
           onConfirm={() => {
             setConfirming(false);
-            const bound = boundRecord(onSubmit, writeRoots, say);
+            const at = rootsNow();
+            const bound = boundRecord(onSubmit, at, say);
+            sentValues.current = at.values as Record<string, unknown>;
             if (bound.ok) void sendSubmit(onSubmit, bound.record);
           }}
           onClose={() => setConfirming(false)}

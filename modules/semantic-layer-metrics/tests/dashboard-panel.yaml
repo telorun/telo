@@ -1,0 +1,168 @@
+# A panel of a dashboard over a dataset of metrics, drawn as one over SQL rows is. Its rows read
+# also answers the span each time axis takes: the period asked for, open where it has no start.
+kind: Telo.Application
+metadata: { name: MetricsPanelTest, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  Authz: ../../authz
+  Metrics: ../../metrics-sqlite
+  SQLite: ../../sqlite
+  SemanticLayer: ../../semantic-layer
+  SemanticLayerMetrics: ../
+  Visualization: ../../visualization
+  Dashboards: ../../dashboard
+  OpenedDashboards: ../../dashboard/tests/__fixtures__/opened-dashboards
+targets: [!ref migrate, !ref run]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+---
+kind: Metrics.SeriesTable
+metadata: { name: seriesTable }
+table: s
+---
+kind: Metrics.PointTable
+metadata: { name: pointTable }
+table: p
+---
+kind: SQLite.Schema
+metadata: { name: migrate }
+connection: !ref db
+tables: [!ref seriesTable, !ref pointTable]
+---
+kind: Metrics.Store
+metadata: { name: store }
+connection: !ref db
+schema: !ref migrate
+series: !ref seriesTable
+points: !ref pointTable
+retention: 3650d
+---
+kind: Metrics.Gauge
+metadata: { name: queueDepth }
+name: operations.queue.depth
+attributes:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [queue]
+    properties: { queue: { type: string } }
+---
+kind: Metrics.Write
+metadata: { name: write }
+store: !ref store
+instrument: !ref queueDepth
+---
+kind: SemanticLayerMetrics.Dataset
+metadata: { name: queues }
+source: !ref store
+model:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    required: [time, queue, depth]
+    additionalProperties: false
+    properties:
+      time: { type: string, title: Time, format: date-time }
+      queue: { type: string, title: Queue }
+      depth: { type: [number, "null"], title: Waiting }
+timeDimension: time
+dimensions: { time: {}, queue: {} }
+measures:
+  depth:
+    kind: SemanticLayerMetrics.ExpressionMeasure
+    expr: { aggregate: sum, expr: { aggregate: max, by: [queue], expr: { metric: !ref queueDepth } } }
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+datasets: { queues: !ref queues }
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "action != 'dashboards.edit'" }] }
+dashboards:
+  - kind: Dashboards.Dashboard
+    name: operations
+    title: Operations
+    cells:
+      - columns: 12
+        panel:
+          kind: Dashboards.ChartPanel
+          name: depth
+          title: Queue depth
+          query:
+            dataset: !ref queues
+            dimensions: [time]
+            grains: { time: minute }
+            measures: [depth]
+            filters: [{ dimension: time, operator: gte, value: "2026-03-01T08:00:00Z" }, { dimension: time, operator: lt, value: "2026-03-01T08:05:00Z" }]
+          chart:
+            kind: Visualization.Plot
+            marks: [{ kind: Visualization.AreaMark, x: !cel "row.time", y: !cel "row.depth" }]
+      - columns: 12
+        panel:
+          kind: Dashboards.ChartPanel
+          name: sinceStart
+          title: Queue depth so far
+          query:
+            dataset: !ref queues
+            dimensions: [time]
+            grains: { time: minute }
+            measures: [depth]
+            filters: [{ dimension: time, operator: lt, value: "2026-03-01T08:05:00Z" }]
+          chart:
+            kind: Visualization.Plot
+            marks: [{ kind: Visualization.AreaMark, x: !cel "row.time", y: !cel "row.depth" }]
+---
+kind: OpenedDashboards.Read
+metadata: { name: read }
+catalog: !ref catalog
+---
+kind: Telo.Sequence
+metadata: { name: run }
+steps:
+  - name: first
+    invoke: !ref write
+    inputs:
+      time: "2026-03-01T08:00:10Z"
+      samples: &first
+        - { labels: { queue: orders, instance: a }, value: 12 }
+        - { labels: { queue: refunds, instance: a }, value: 3 }
+        - { labels: { queue: orders, instance: b }, value: 12 }
+  - name: later
+    invoke: !ref write
+    inputs:
+      time: "2026-03-01T08:01:10Z"
+      samples:
+        - { labels: { queue: orders, instance: a }, value: 30 }
+        - { labels: { queue: refunds, instance: a }, value: 4 }
+        - { labels: { queue: orders, instance: b }, value: 30 }
+  # The last value of the minute is the minute's; one replica says nothing and dips nothing.
+  - name: latest
+    invoke: !ref write
+    inputs:
+      time: "2026-03-01T08:01:40Z"
+      samples:
+        - { labels: { queue: orders, instance: a }, value: 28 }
+  - name: drawn
+    invoke: { kind: Dashboards.RenderDashboard, catalog: !ref catalog }
+    inputs: { dashboard: operations, principal: null, timeZone: UTC }
+  - name: opened
+    invoke: !ref read
+    inputs: { dashboard: operations, principal: null, reads: [{ read: rows, panel: depth }, { read: rows, panel: sinceStart }] }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        rows: !cel "steps.drawn.result.panels[0].rows"
+        drawn: !cel "steps.drawn.result.panels[0].picture != null"
+        failure: !cel "steps.drawn.result.panels[0].failure"
+        domains: !cel "steps.opened.result.answers.map(a, a.domains)"
+      expected:
+        rows:
+          - { time: "2026-03-01T08:00:00Z", depth: 15.0 }
+          - { time: "2026-03-01T08:01:00Z", depth: 34.0 }
+        drawn: true
+        failure: null
+        domains:
+          - { time: { min: "2026-03-01T08:00:00Z", max: "2026-03-01T08:05:00Z" } }
+          - { time: { min: null, max: "2026-03-01T08:05:00Z" } }

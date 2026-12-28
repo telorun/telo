@@ -1,0 +1,986 @@
+{
+ "rows": [
+  {
+   "id": "plain-en",
+   "format": {},
+   "lang": "en",
+   "value": {
+    "double": "1234.56789"
+   },
+   "text": "1,234.568"
+  },
+  {
+   "id": "plain-int64",
+   "format": {},
+   "lang": "en",
+   "value": {
+    "int": "9223372036854775807"
+   },
+   "text": "9,223,372,036,854,775,807"
+  },
+  {
+   "id": "plain-uint",
+   "format": {},
+   "lang": "de",
+   "value": {
+    "uint": "18446744073709551615"
+   },
+   "text": "18.446.744.073.709.551.615"
+  },
+  {
+   "id": "plain-decimals",
+   "format": {
+    "decimals": 3
+   },
+   "lang": "en",
+   "value": {
+    "int": "2"
+   },
+   "text": "2.000"
+  },
+  {
+   "id": "plain-language-without-data",
+   "format": {},
+   "lang": "sv",
+   "value": {
+    "double": "-1234.5"
+   },
+   "text": "−1 234,5"
+  },
+  {
+   "id": "eur-en",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "en",
+   "value": {
+    "double": "1234567.5"
+   },
+   "text": "€1,234,567.50"
+  },
+  {
+   "id": "eur-en-negative",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "en",
+   "value": {
+    "int": "-5"
+   },
+   "text": "-€5.00"
+  },
+  {
+   "id": "eur-pl",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "pl",
+   "value": {
+    "double": "12345.5"
+   },
+   "text": "12 345,50 €"
+  },
+  {
+   "id": "eur-pl-four-digits",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "pl",
+   "value": {
+    "double": "1234.5"
+   },
+   "text": "1234,50 €"
+  },
+  {
+   "id": "eur-de",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "de-DE",
+   "value": {
+    "double": "1234.5"
+   },
+   "text": "1.234,50 €"
+  },
+  {
+   "id": "eur-fr",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "fr",
+   "value": {
+    "double": "1234.5"
+   },
+   "text": "1 234,50 €"
+  },
+  {
+   "id": "eur-nl-negative",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "nl",
+   "value": {
+    "int": "-5"
+   },
+   "text": "€ -5,00"
+  },
+  {
+   "id": "eur-pt",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "pt",
+   "value": {
+    "int": "5"
+   },
+   "text": "€ 5,00"
+  },
+  {
+   "id": "eur-pt-pt",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "pt-PT",
+   "value": {
+    "int": "5"
+   },
+   "text": "5,00 €"
+  },
+  {
+   "id": "eur-de-ch",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "de-CH",
+   "value": {
+    "double": "1234.5"
+   },
+   "text": "EUR 1'234.50"
+  },
+  {
+   "id": "eur-de-ch-negative",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "de-CH",
+   "value": {
+    "int": "-5"
+   },
+   "text": "EUR-5.00"
+  },
+  {
+   "id": "eur-hi",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "hi",
+   "value": {
+    "double": "1234567.5"
+   },
+   "text": "€12,34,567.50"
+  },
+  {
+   "id": "eur-ja",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "ja",
+   "value": {
+    "int": "5"
+   },
+   "text": "€5.00"
+  },
+  {
+   "id": "eur-tr-negative",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "tr",
+   "value": {
+    "int": "-5"
+   },
+   "text": "-€5,00"
+  },
+  {
+   "id": "eur-ko",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "ko",
+   "value": {
+    "int": "5"
+   },
+   "text": "€5.00"
+  },
+  {
+   "id": "eur-zh",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "zh",
+   "value": {
+    "int": "5"
+   },
+   "text": "€5.00"
+  },
+  {
+   "id": "eur-es",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "es",
+   "value": {
+    "double": "1234.5"
+   },
+   "text": "1234,50 €"
+  },
+  {
+   "id": "eur-it",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "it",
+   "value": {
+    "double": "12345.5"
+   },
+   "text": "12.345,50 €"
+  },
+  {
+   "id": "eur-ru",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "ru",
+   "value": {
+    "double": "1234.5"
+   },
+   "text": "1 234,50 €"
+  },
+  {
+   "id": "eur-uk",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "uk",
+   "value": {
+    "int": "5"
+   },
+   "text": "5,00 EUR"
+  },
+  {
+   "id": "eur-language-without-data",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "sv",
+   "value": {
+    "int": "-5"
+   },
+   "text": "−€ 5,00"
+  },
+  {
+   "id": "eur-no-decimals",
+   "format": {
+    "unit": "EUR",
+    "decimals": 0
+   },
+   "lang": "en",
+   "value": {
+    "double": "1234.5"
+   },
+   "text": "€1,234"
+  },
+  {
+   "id": "eur-tie-up",
+   "format": {
+    "unit": "EUR",
+    "decimals": 0
+   },
+   "lang": "en",
+   "value": {
+    "double": "1235.5"
+   },
+   "text": "€1,236"
+  },
+  {
+   "id": "eur-negative-zero",
+   "format": {
+    "unit": "EUR",
+    "decimals": 0
+   },
+   "lang": "en",
+   "value": {
+    "double": "-0.4"
+   },
+   "text": "€0"
+  },
+  {
+   "id": "eur-tie-on-decimal-digits",
+   "format": {
+    "unit": "EUR",
+    "decimals": 2
+   },
+   "lang": "en",
+   "value": {
+    "double": "2.675"
+   },
+   "text": "€2.68"
+  },
+  {
+   "id": "eur-two-decimals",
+   "format": {
+    "unit": "EUR",
+    "decimals": 2
+   },
+   "lang": "en",
+   "value": {
+    "int": "7"
+   },
+   "text": "€7.00"
+  },
+  {
+   "id": "code-beside-number",
+   "format": {
+    "unit": "CHF"
+   },
+   "lang": "en",
+   "value": {
+    "int": "5"
+   },
+   "text": "CHF 5.00"
+  },
+  {
+   "id": "jpy-no-decimals",
+   "format": {
+    "unit": "JPY"
+   },
+   "lang": "en",
+   "value": {
+    "double": "1234.5"
+   },
+   "text": "¥1,234"
+  },
+  {
+   "id": "jpy-ja",
+   "format": {
+    "unit": "JPY"
+   },
+   "lang": "ja",
+   "value": {
+    "int": "1234"
+   },
+   "text": "￥1,234"
+  },
+  {
+   "id": "jpy-pl",
+   "format": {
+    "unit": "JPY"
+   },
+   "lang": "pl",
+   "value": {
+    "int": "1234"
+   },
+   "text": "1234 JPY"
+  },
+  {
+   "id": "bhd-three-decimals",
+   "format": {
+    "unit": "BHD"
+   },
+   "lang": "en",
+   "value": {
+    "int": "1"
+   },
+   "text": "BHD 1.000"
+  },
+  {
+   "id": "currency-without-data",
+   "format": {
+    "unit": "ZZZ"
+   },
+   "lang": "en",
+   "value": {
+    "int": "1"
+   },
+   "text": "ZZZ 1.00"
+  },
+  {
+   "id": "percent-en",
+   "format": {
+    "unit": "percent"
+   },
+   "lang": "en",
+   "value": {
+    "double": "0.1234"
+   },
+   "text": "12%"
+  },
+  {
+   "id": "percent-de",
+   "format": {
+    "unit": "percent"
+   },
+   "lang": "de",
+   "value": {
+    "double": "-0.5"
+   },
+   "text": "-50 %"
+  },
+  {
+   "id": "percent-tr",
+   "format": {
+    "unit": "percent"
+   },
+   "lang": "tr",
+   "value": {
+    "double": "-0.12"
+   },
+   "text": "-%12"
+  },
+  {
+   "id": "percent-tie",
+   "format": {
+    "unit": "percent"
+   },
+   "lang": "en",
+   "value": {
+    "double": "0.125"
+   },
+   "text": "12%"
+  },
+  {
+   "id": "percent-decimals",
+   "format": {
+    "unit": "percent",
+    "decimals": 1
+   },
+   "lang": "pl",
+   "value": {
+    "double": "1"
+   },
+   "text": "100,0%"
+  },
+  {
+   "id": "bytes-zero",
+   "format": {
+    "unit": "bytes"
+   },
+   "lang": "en",
+   "value": {
+    "int": "0"
+   },
+   "text": "0 byte"
+  },
+  {
+   "id": "bytes-below-kilo",
+   "format": {
+    "unit": "bytes"
+   },
+   "lang": "en",
+   "value": {
+    "int": "999"
+   },
+   "text": "999 byte"
+  },
+  {
+   "id": "bytes-kilo",
+   "format": {
+    "unit": "bytes"
+   },
+   "lang": "en",
+   "value": {
+    "int": "1000"
+   },
+   "text": "1 kB"
+  },
+  {
+   "id": "bytes-mega",
+   "format": {
+    "unit": "bytes"
+   },
+   "lang": "en",
+   "value": {
+    "int": "1536000"
+   },
+   "text": "1.5 MB"
+  },
+  {
+   "id": "bytes-rounded-into-next",
+   "format": {
+    "unit": "bytes"
+   },
+   "lang": "en",
+   "value": {
+    "double": "999960"
+   },
+   "text": "1 MB"
+  },
+  {
+   "id": "bytes-beyond-largest",
+   "format": {
+    "unit": "bytes"
+   },
+   "lang": "en",
+   "value": {
+    "double": "5e18"
+   },
+   "text": "5,000 PB"
+  },
+  {
+   "id": "bytes-negative",
+   "format": {
+    "unit": "bytes"
+   },
+   "lang": "en",
+   "value": {
+    "int": "-2500000"
+   },
+   "text": "-2.5 MB"
+  },
+  {
+   "id": "bytes-pl",
+   "format": {
+    "unit": "bytes"
+   },
+   "lang": "pl",
+   "value": {
+    "int": "1500000"
+   },
+   "text": "1,5 MB"
+  },
+  {
+   "id": "duration-zero",
+   "format": {
+    "unit": "duration"
+   },
+   "lang": "en",
+   "value": {
+    "int": "0"
+   },
+   "text": "0 sec"
+  },
+  {
+   "id": "duration-micro",
+   "format": {
+    "unit": "duration"
+   },
+   "lang": "en",
+   "value": {
+    "double": "0.000002"
+   },
+   "text": "2 μs"
+  },
+  {
+   "id": "duration-milli",
+   "format": {
+    "unit": "duration"
+   },
+   "lang": "en",
+   "value": {
+    "double": "0.25"
+   },
+   "text": "250 ms"
+  },
+  {
+   "id": "duration-seconds",
+   "format": {
+    "unit": "duration"
+   },
+   "lang": "en",
+   "value": {
+    "int": "45"
+   },
+   "text": "45 sec"
+  },
+  {
+   "id": "duration-rounded-into-minute",
+   "format": {
+    "unit": "duration"
+   },
+   "lang": "en",
+   "value": {
+    "double": "59.96"
+   },
+   "text": "1 min"
+  },
+  {
+   "id": "duration-minutes",
+   "format": {
+    "unit": "duration"
+   },
+   "lang": "en",
+   "value": {
+    "int": "90"
+   },
+   "text": "1.5 min"
+  },
+  {
+   "id": "duration-hours",
+   "format": {
+    "unit": "duration"
+   },
+   "lang": "en",
+   "value": {
+    "int": "5400"
+   },
+   "text": "1.5 hr"
+  },
+  {
+   "id": "duration-days",
+   "format": {
+    "unit": "duration"
+   },
+   "lang": "en",
+   "value": {
+    "int": "200000"
+   },
+   "text": "2.3 days"
+  },
+  {
+   "id": "duration-negative",
+   "format": {
+    "unit": "duration"
+   },
+   "lang": "en",
+   "value": {
+    "int": "-90"
+   },
+   "text": "-1.5 min"
+  },
+  {
+   "id": "duration-pl",
+   "format": {
+    "unit": "duration"
+   },
+   "lang": "pl",
+   "value": {
+    "int": "172800"
+   },
+   "text": "2 dni"
+  },
+  {
+   "id": "compact-below",
+   "format": {
+    "compact": true
+   },
+   "lang": "en",
+   "value": {
+    "int": "999"
+   },
+   "text": "999"
+  },
+  {
+   "id": "compact-small",
+   "format": {
+    "compact": true
+   },
+   "lang": "en",
+   "value": {
+    "double": "0.0123"
+   },
+   "text": "0.012"
+  },
+  {
+   "id": "compact-thousand",
+   "format": {
+    "compact": true
+   },
+   "lang": "en",
+   "value": {
+    "int": "1234"
+   },
+   "text": "1.2K"
+  },
+  {
+   "id": "compact-million",
+   "format": {
+    "compact": true
+   },
+   "lang": "en",
+   "value": {
+    "int": "1500000"
+   },
+   "text": "1.5M"
+  },
+  {
+   "id": "compact-rounded-into-thousand",
+   "format": {
+    "compact": true
+   },
+   "lang": "en",
+   "value": {
+    "double": "999.5"
+   },
+   "text": "1K"
+  },
+  {
+   "id": "compact-rounded-into-million",
+   "format": {
+    "compact": true
+   },
+   "lang": "en",
+   "value": {
+    "int": "999950"
+   },
+   "text": "1M"
+  },
+  {
+   "id": "compact-negative",
+   "format": {
+    "compact": true
+   },
+   "lang": "en",
+   "value": {
+    "int": "-1500"
+   },
+   "text": "-1.5K"
+  },
+  {
+   "id": "compact-beyond-largest",
+   "format": {
+    "compact": true
+   },
+   "lang": "en",
+   "value": {
+    "double": "2.5e19"
+   },
+   "text": "25,000,000T"
+  },
+  {
+   "id": "compact-pl-thousand",
+   "format": {
+    "compact": true
+   },
+   "lang": "pl",
+   "value": {
+    "int": "1234"
+   },
+   "text": "1,2 tys."
+  },
+  {
+   "id": "compact-pl-million",
+   "format": {
+    "compact": true
+   },
+   "lang": "pl",
+   "value": {
+    "int": "1200000"
+   },
+   "text": "1,2 mln"
+  },
+  {
+   "id": "compact-pl-many",
+   "format": {
+    "compact": true
+   },
+   "lang": "pl",
+   "value": {
+    "int": "25000"
+   },
+   "text": "25 tys."
+  },
+  {
+   "id": "compact-de-unshortened",
+   "format": {
+    "compact": true
+   },
+   "lang": "de",
+   "value": {
+    "int": "1234"
+   },
+   "text": "1234"
+  },
+  {
+   "id": "compact-script-of-a-region",
+   "format": {
+    "compact": true
+   },
+   "lang": "zh-TW",
+   "value": {
+    "int": "1234567"
+   },
+   "text": "123萬"
+  },
+  {
+   "id": "compact-ja-myriad",
+   "format": {
+    "compact": true
+   },
+   "lang": "ja",
+   "value": {
+    "int": "1234567"
+   },
+   "text": "123万"
+  },
+  {
+   "id": "compact-hi-lakh",
+   "format": {
+    "compact": true
+   },
+   "lang": "hi",
+   "value": {
+    "int": "1200000"
+   },
+   "text": "12 लाख"
+  },
+  {
+   "id": "compact-decimals",
+   "format": {
+    "compact": true,
+    "decimals": 2
+   },
+   "lang": "en",
+   "value": {
+    "int": "1234567"
+   },
+   "text": "1.23M"
+  },
+  {
+   "id": "compact-money-en",
+   "format": {
+    "unit": "EUR",
+    "compact": true
+   },
+   "lang": "en",
+   "value": {
+    "int": "1200000"
+   },
+   "text": "€1.2M"
+  },
+  {
+   "id": "compact-money-pl",
+   "format": {
+    "unit": "EUR",
+    "compact": true
+   },
+   "lang": "pl",
+   "value": {
+    "int": "1200000"
+   },
+   "text": "1,2 mln €"
+  },
+  {
+   "id": "compact-money-small",
+   "format": {
+    "unit": "EUR",
+    "compact": true
+   },
+   "lang": "en",
+   "value": {
+    "double": "-5.5"
+   },
+   "text": "-€5.5"
+  },
+  {
+   "id": "compact-percent",
+   "format": {
+    "unit": "percent",
+    "compact": true
+   },
+   "lang": "en",
+   "value": {
+    "int": "12"
+   },
+   "text": "1.2K%"
+  },
+  {
+   "id": "suffix",
+   "format": {
+    "compact": true,
+    "suffix": " orders"
+   },
+   "lang": "en",
+   "value": {
+    "int": "1200"
+   },
+   "text": "1.2K orders"
+  },
+  {
+   "id": "suffix-after-unit",
+   "format": {
+    "unit": "EUR",
+    "suffix": "/mo"
+   },
+   "lang": "pl",
+   "value": {
+    "int": "5"
+   },
+   "text": "5,00 €/mo"
+  },
+  {
+   "id": "null",
+   "format": {
+    "compact": true,
+    "suffix": " orders"
+   },
+   "lang": "en",
+   "value": null,
+   "text": ""
+  },
+  {
+   "id": "nan",
+   "format": {
+    "compact": true,
+    "suffix": " orders"
+   },
+   "lang": "en",
+   "value": {
+    "double": "NaN"
+   },
+   "text": "NaN"
+  },
+  {
+   "id": "nan-ru",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "ru",
+   "value": {
+    "double": "NaN"
+   },
+   "text": "не число"
+  },
+  {
+   "id": "infinity",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "en",
+   "value": {
+    "double": "Infinity"
+   },
+   "text": "∞"
+  },
+  {
+   "id": "negative-infinity",
+   "format": {
+    "unit": "EUR"
+   },
+   "lang": "en",
+   "value": {
+    "double": "-Infinity"
+   },
+   "text": "-∞"
+  }
+ ],
+ "refused": [
+  {
+   "id": "unknown-unit",
+   "format": {
+    "unit": "euros"
+   }
+  },
+  {
+   "id": "fractional-decimals",
+   "format": {
+    "decimals": 1.5
+   }
+  },
+  {
+   "id": "negative-decimals",
+   "format": {
+    "decimals": -1
+   }
+  }
+ ]
+}

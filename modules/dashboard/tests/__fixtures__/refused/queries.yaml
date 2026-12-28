@@ -1,0 +1,139 @@
+# Chart panels each holding one mistake in what they ask or in how they draw it.
+kind: Telo.Application
+metadata: { name: RefusedQueries, version: 1.0.0 }
+lang: en
+imports:
+  Visualization: ../../../../visualization
+  Dashboards: ../../../
+  SampleData: ../../../../semantic-layer/tests/__fixtures__/sample-data
+targets: []
+---
+# A measure the dataset lacks is one finding, though the chart reads it too.
+kind: Dashboards.ChartPanel
+metadata: { name: measure }
+name: measure
+query: { dataset: !ref SampleData.sales, measures: [revenu] }
+chart: { kind: Visualization.Stat, value: !cel "row.revenu" }
+---
+kind: Dashboards.ChartPanel
+metadata: { name: member }
+name: member
+query: { dataset: !ref SampleData.sales, dimensions: [region], measures: [revenue] }
+chart:
+  kind: Visualization.Plot
+  marks: [{ kind: Visualization.BarMark, x: !cel "row.region", y: !cel "row.revenu" }]
+---
+# A row of the compared period may be missing.
+kind: Dashboards.ChartPanel
+metadata: { name: compared }
+name: compared
+query:
+  dataset: !ref SampleData.sales
+  measures: [revenue]
+  comparison: { dimension: orderedAt, offset: { unit: year, count: 1 } }
+chart: { kind: Visualization.Stat, value: !cel "row.revenue", comparedTo: !cel "previous.revenue" }
+---
+kind: Dashboards.ChartPanel
+metadata: { name: calendar }
+name: calendar
+query: { dataset: !ref SampleData.sales, measures: [revenue], timeZone: UTC }
+chart: { kind: Visualization.Stat, value: !cel "row.revenue" }
+---
+kind: Dashboards.ChartPanel
+metadata: { name: sorted }
+name: sorted
+query: { dataset: !ref SampleData.sales, dimensions: [region], measures: [orders], sort: [{ property: revenue }] }
+chart: { kind: Visualization.Funnel, category: !cel "row.region", value: !cel "row.orders" }
+---
+kind: Dashboards.ChartPanel
+metadata: { name: grainOfText }
+name: grainOfText
+query: { dataset: !ref SampleData.sales, dimensions: [region], grains: { region: month }, measures: [revenue] }
+chart: { kind: Visualization.Stat, value: !cel "row.revenue" }
+---
+kind: Dashboards.ChartPanel
+metadata: { name: grainUnselected }
+name: grainUnselected
+query: { dataset: !ref SampleData.sales, dimensions: [region], grains: { orderedAt: month }, measures: [revenue] }
+chart: { kind: Visualization.Stat, value: !cel "row.revenue" }
+---
+kind: Dashboards.ChartPanel
+metadata: { name: comparedRegion }
+name: comparedRegion
+query:
+  dataset: !ref SampleData.sales
+  measures: [revenue]
+  comparison: { dimension: region, offset: { unit: year, count: 1 } }
+chart: { kind: Visualization.Stat, value: !cel "row.revenue" }
+---
+kind: Dashboards.ChartPanel
+metadata: { name: comparedInstants }
+name: comparedInstants
+query:
+  dataset: !ref SampleData.sales
+  dimensions: [orderedAt]
+  measures: [revenue]
+  comparison: { dimension: orderedAt, offset: { unit: year, count: 1 } }
+chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.LineMark, x: !cel "row.orderedAt", y: !cel "row.revenue" }] }
+overlays:
+  - query: { dataset: !ref SampleData.campaigns, dimensions: [startsAt], comparison: { dimension: startsAt, offset: { unit: year, count: 1 } } }
+    marks: [{ kind: Visualization.RuleMark, x: !cel "row.startsAt" }]
+---
+# An overlay's `row` is typed by its own query, and a table has no axes to draw one over.
+kind: Dashboards.ChartPanel
+metadata: { name: overlaid }
+name: overlaid
+query: { dataset: !ref SampleData.sales, dimensions: [orderedAt], measures: [revenue] }
+chart: { kind: Visualization.Table, columns: [{ value: !cel "row.orderedAt" }] }
+overlays:
+  - query: { dataset: !ref SampleData.campaigns, dimensions: [name, startsAt] }
+    marks: [{ kind: Visualization.RuleMark, x: !cel "row.orderedAt", label: { text: "{$name}", values: { name: !cel "row.name" } } }]
+---
+kind: Dashboards.ChartPanel
+metadata: { name: overlayNames }
+name: overlayNames
+query: { dataset: !ref SampleData.sales, dimensions: [orderedAt], measures: [revenue] }
+chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.LineMark, x: !cel "row.orderedAt", y: !cel "row.revenue" }] }
+overlays:
+  - query: { dataset: !ref SampleData.campaigns, dimensions: [region] }
+    marks: [{ kind: Visualization.RuleMark, x: !cel "row.region" }]
+---
+# Outlines are drawn on a map alone.
+kind: Dashboards.ChartPanel
+metadata: { name: outlines }
+name: outlines
+query: { dataset: !ref SampleData.sales, dimensions: [orderedAt], measures: [revenue] }
+chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.LineMark, x: !cel "row.orderedAt", y: !cel "row.revenue" }] }
+overlays:
+  - query: { dataset: !ref SampleData.sales, dimensions: [region] }
+    marks: [{ kind: Visualization.ShapeMark, shapes: { kind: Visualization.GeographicShapes, key: name, data: "{}" }, key: !cel "row.region" }]
+---
+# A label's words are fixed and its values read the row; a column is an entry, never a bare expression.
+kind: Dashboards.ChartPanel
+metadata: { name: labels }
+name: labels
+query: { dataset: !ref SampleData.campaigns, dimensions: [name, startsAt] }
+chart:
+  kind: Visualization.Plot
+  marks:
+    - { kind: Visualization.RuleMark, x: !cel "row.startsAt", label: { text: "Start of {$nme}", values: { name: !cel "row.name" } } }
+    - { kind: Visualization.RuleMark, x: !cel "row.startsAt", label: { text: "Start of {$name}", values: { name: !cel "row.nme" } } }
+    - { kind: Visualization.RuleMark, x: !cel "row.startsAt", label: !cel "row.name" }
+---
+kind: Dashboards.ChartPanel
+metadata: { name: bareColumn }
+name: bareColumn
+query: { dataset: !ref SampleData.campaigns, dimensions: [name] }
+chart: { kind: Visualization.Table, columns: [!cel "row.name"] }
+---
+kind: Dashboards.RepeatPanel
+metadata: { name: repeated }
+name: repeated
+dataset: !ref SampleData.sales
+dimension: region
+panel:
+  kind: Dashboards.ChartPanel
+  name: inside
+  title: { text: "{$region}", values: { region: !cel "repeat.regoin" } }
+  query: { dataset: !ref SampleData.sales, measures: [revenue] }
+  chart: { kind: Visualization.Stat, value: !cel "row.revenue" }

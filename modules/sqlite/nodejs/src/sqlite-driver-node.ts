@@ -37,6 +37,12 @@ export function openDatabase(file: string, addon: string): SqliteDb {
     busyTimeout(ms: number) {
       db.pragma(`busy_timeout = ${ms}`);
     },
+    defineFunction(name, body) {
+      db.function(name, { deterministic: true }, body);
+    },
+    loadExtension(file: string) {
+      db.loadExtension(file);
+    },
     close() {
       db.close();
     },

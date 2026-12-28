@@ -1,3 +1,4 @@
+import { readOnce } from "./declaration-readings.js";
 import { importerDefResolver, kindRole } from "./extends-resolution.js";
 /**
  * RESOURCE RULES AS A RELATION GROUP: a kind's `x-telo-resource-rules` judged
@@ -15,7 +16,7 @@ import { importerDefResolver, kindRole } from "./extends-resolution.js";
  * Browser-safe.
  */
 import { inFamily } from "./analysis-families.js";
-import { isJudgementPeer, judgedWithheld } from "./judged-declaration.js";
+import { isJudgementPeer, judgedWithheld, onlyRulesJudged } from "./judged-declaration.js";
 import type { ResourceDefinition, ResourceManifest } from "@telorun/sdk";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { declarationReferences, isGraphDeclaration, nodeIdFor } from "./call-graph.js";
@@ -117,15 +118,20 @@ export interface ReferrerVerdict {
 /** The scope a rule reads declarations in. */
 export type RuleDoor = Pick<
   RelationDoor,
-  "defs" | "aliases" | "aliasesByModule" | "rootModules" | "libraries" | "requests" | "declared" | "moduleNames" | "subject" | "functions"
+  "readings" | "defs" | "aliases" | "aliasesByModule" | "rootModules" | "libraries" | "requests" | "declared" | "moduleNames" | "subject" | "functions"
 >;
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
-/** The binder a rule resolves its references through, over the door's requests. */
+/** The binder a rule resolves its references through, over the door's requests:
+ *  one for a pass that holds each declaration whole. */
 export function binderOf(door: RuleDoor): PeerBinder {
+  return readOnce(door.readings, door.requests, "binder", () => binderOver(door));
+}
+
+function binderOver(door: RuleDoor): PeerBinder {
   const { defs, aliases, aliasesByModule, requests, libraries, rootModules } = door;
   const sites = new WeakMap<object, CelEvalSites | undefined>();
   const writing = analyzerWritingModules(rootModules, aliasesByModule, requests.names, libraries);
@@ -406,6 +412,7 @@ function ruleDiagnostic(report: ResourceRuleDiagnostic): AnalysisDiagnostic {
       filePath: (report.manifest.metadata as { source?: string } | undefined)?.source,
       path: report.path,
       rule: report.rule,
+      ...report.limit,
     },
   };
   return report.path === undefined ? diagnostic : withQuotedPath(diagnostic, report.path);
@@ -438,7 +445,11 @@ export function resourceRuleFindings(
   if (declared.status !== "ok") return [];
   const { defs, aliases } = door;
   const ruleDef: DefResolver = importerDefResolver(defs, aliases);
-  const groups = declaredResourceRules(declared.definition, ruleDef);
+  const only = onlyRulesJudged();
+  const groups = declaredResourceRules(declared.definition, ruleDef).flatMap(({ declarer, rules }) => {
+    const judged = only ? rules.filter((rule) => only.has(rule.code)) : rules;
+    return judged.length > 0 ? [{ declarer, rules: judged }] : [];
+  });
   if (groups.length === 0) return [];
   const definition = declared.definition as unknown as ResourceManifest;
   const module = (definition.metadata as { module?: string } | undefined)?.module;

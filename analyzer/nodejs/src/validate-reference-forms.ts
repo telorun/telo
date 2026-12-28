@@ -10,7 +10,7 @@ import { visitManifest } from "./manifest-visitor.js";
 import { definitionInScope } from "./module-alias-scope.js";
 import { isRefSourceSpelling } from "./ref-sentinel-target.js";
 import { isValueAtSlot } from "./reference-field-map.js";
-import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage } from "./schema-validation.js";
+import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage, schemaNestingExceededSentence } from "./schema-validation.js";
 import {
   carriesReferenceMarker,
   declaresNameField,
@@ -25,7 +25,8 @@ import { templateBodyEntries } from "./template-body.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { scopeAddress } from "./scope-address.js";
 import { manifestNames } from "./scoped-name-resolver.js";
-import { kindScopeOf, printWrittenKind, printedKindOf } from "./kind-spelling.js";
+import { messageLead } from "./declaration-label.js";
+import { kindScopeOf, printWrittenKind } from "./kind-spelling.js";
 
 const SOURCE = "telo-analyzer";
 const CODE = "INVALID_REFERENCE_FORM";
@@ -140,7 +141,7 @@ export function validateInstanceReferenceForms(
         if (valueOutcome === "accepts") return;
 
         const r = e.source;
-        const resourceLabel = `${printedKindOf(r)}/${r.metadata!.name as string}`;
+        const lead = messageLead(r, r.metadata!.name);
         const resourceData = { kind: r.kind, name: r.metadata!.name as string };
         const filePath = (r.metadata as { source?: string } | undefined)?.source;
         const path = e.concretePath;
@@ -152,7 +153,7 @@ export function validateInstanceReferenceForms(
             severity: DiagnosticSeverity.Error,
             code: SCHEMA_NESTING_EXCEEDED,
             source: SOURCE,
-            message: schemaNestingExceededMessage(resourceLabel, `the value at '${path}'`, valueOutcome),
+            message: `${lead}${schemaNestingExceededSentence(`the value at '${path}'`, valueOutcome)}`,
             data: { resource: resourceData, filePath, path },
           }, path));
           return;
@@ -165,7 +166,7 @@ export function validateInstanceReferenceForms(
             severity: DiagnosticSeverity.Error,
             code: CODE,
             source: SOURCE,
-            message: `${resourceLabel}: string reference at '${path}' → '${value}' is not supported; write it as '!ref ${hint}'`,
+            message: `${lead}string reference at '${path}' → '${value}' is not supported; write it as '!ref ${hint}'`,
             data: {
               resource: resourceData,
               filePath,
@@ -186,7 +187,7 @@ export function validateInstanceReferenceForms(
             severity: DiagnosticSeverity.Error,
             code: CODE,
             source: SOURCE,
-            message: `${resourceLabel}: ${formMessage(form, path)}`,
+            message: `${lead}${formMessage(form, path)}`,
             data: { resource: resourceData, filePath, path },
           }, path);
           if (!e.nested || stepTargets.has(path)) {

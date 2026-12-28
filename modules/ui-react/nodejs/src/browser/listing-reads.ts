@@ -48,6 +48,13 @@ export interface ReadPosition {
 /** With more loaded than this in one read, a reload refetches its first page only. */
 export const RELOAD_PAGE_LIMIT = 10;
 
+/**
+ * How many pages a read whose records were refused reads again, from the first:
+ * those loaded, at most {@link RELOAD_PAGE_LIMIT}; one where a page is shown at a
+ * time (`paged`), since the cursor of the one shown may be what is gone.
+ */
+export const pagesAfterRefusal = (loaded: number, paged: boolean): number => (paged ? 1 : Math.min(loaded, RELOAD_PAGE_LIMIT));
+
 /** What the plan adds to a read at `at`, dimension by dimension. */
 function planParams(plan: ReadPlan, at: ReadPosition): Param[] {
   const params: Param[] = [];
@@ -90,7 +97,8 @@ export function pageRequest(listing: ListingReads, plan: ReadPlan, at: ReadPosit
  * The requests reloading a read that has `loaded` pages, in order: each from
  * the first, its cursor the `next` the refetch before it answered (`answers`),
  * since a cursor is opaque — ending at an answer with no next. With more than
- * {@link RELOAD_PAGE_LIMIT} loaded, the first page alone.
+ * {@link RELOAD_PAGE_LIMIT} loaded, the first page alone. A read `refused`
+ * since draws none of its pages, so it reads as many as {@link pagesAfterRefusal} says.
  */
 export function reloadRequests(
   listing: ListingReads,
@@ -98,10 +106,11 @@ export function reloadRequests(
   at: ReadPosition,
   loaded: number,
   answers: readonly (string | null)[],
+  refused?: { paged: boolean },
 ): CollectionRequest[] {
-  if (loaded > RELOAD_PAGE_LIMIT) return [pageRequest(listing, plan, at)];
+  const pages = refused ? pagesAfterRefusal(loaded, refused.paged) : loaded > RELOAD_PAGE_LIMIT ? 1 : loaded;
   const requests = [pageRequest(listing, plan, at)];
-  for (let page = 1; page < loaded; page++) {
+  for (let page = 1; page < pages; page++) {
     const next = answers[page - 1];
     if (next == null) break;
     requests.push(pageRequest(listing, plan, at, next));

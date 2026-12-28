@@ -1,4 +1,4 @@
-import { resolveRequest, type AddressUnresolvedError, type Resolution } from "./address-wire.js";
+import { appRelative, resolveRequest, type AddressUnresolvedError, type Resolution } from "./address-wire.js";
 import type { Binding } from "./delegated.js";
 import type { Roots } from "./scope.js";
 import type { ErrorSpec } from "./ui-error.js";
@@ -10,11 +10,11 @@ export type BasePath = string | { path: string; pathParams: Record<string, Bindi
 /**
  * A collection's path over the roots in scope — `params` and `query`, a source
  * having no row: the literal as written, or the template filled as a request
- * target is. One that does not resolve sends nothing; it is reported once in
- * the console.
+ * target is. One that does not resolve, or leaves the application, sends
+ * nothing; it is reported once in the console.
  */
 export function resolveBasePath(basePath: BasePath, roots: Roots, where: string): Resolution {
-  if (typeof basePath === "string") return { ok: true, address: basePath };
+  if (typeof basePath === "string") return appRelative(basePath, where);
   return resolveRequest({ path: { value: basePath.path }, pathParams: basePath.pathParams, queryParams: {} }, roots, where);
 }
 

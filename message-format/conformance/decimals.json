@@ -1,0 +1,318 @@
+{
+  "rows": [
+    {
+      "id": "fixed-digits",
+      "lang": "en",
+      "value": {
+        "double": "1234.5"
+      },
+      "style": {
+        "minimumFractionDigits": 2,
+        "maximumFractionDigits": 2
+      },
+      "written": {
+        "negative": false,
+        "digits": "1234.50",
+        "text": "1,234.50",
+        "minusSign": "-"
+      }
+    },
+    {
+      "id": "tie-to-even",
+      "lang": "en",
+      "value": {
+        "double": "2.5"
+      },
+      "style": {
+        "minimumFractionDigits": 0,
+        "maximumFractionDigits": 0
+      },
+      "written": {
+        "negative": false,
+        "digits": "2",
+        "text": "2",
+        "minusSign": "-"
+      }
+    },
+    {
+      "id": "tie-to-even-up",
+      "lang": "en",
+      "value": {
+        "double": "3.5"
+      },
+      "style": {
+        "minimumFractionDigits": 0,
+        "maximumFractionDigits": 0
+      },
+      "written": {
+        "negative": false,
+        "digits": "4",
+        "text": "4",
+        "minusSign": "-"
+      }
+    },
+    {
+      "id": "negative-apart",
+      "lang": "en",
+      "value": {
+        "int": "-1500"
+      },
+      "style": {
+        "minimumFractionDigits": 0,
+        "maximumFractionDigits": 0
+      },
+      "written": {
+        "negative": true,
+        "digits": "1500",
+        "text": "1,500",
+        "minusSign": "-"
+      }
+    },
+    {
+      "id": "rounded-to-zero",
+      "lang": "en",
+      "value": {
+        "double": "-0.4"
+      },
+      "style": {
+        "minimumFractionDigits": 0,
+        "maximumFractionDigits": 0
+      },
+      "written": {
+        "negative": false,
+        "digits": "0",
+        "text": "0",
+        "minusSign": "-"
+      }
+    },
+    {
+      "id": "shift-up-exact",
+      "lang": "en",
+      "value": {
+        "double": "1.005"
+      },
+      "style": {
+        "minimumFractionDigits": 0,
+        "maximumFractionDigits": 0,
+        "shift": 2
+      },
+      "written": {
+        "negative": false,
+        "digits": "100",
+        "text": "100",
+        "minusSign": "-"
+      }
+    },
+    {
+      "id": "shift-tie",
+      "lang": "en",
+      "value": {
+        "double": "0.125"
+      },
+      "style": {
+        "minimumFractionDigits": 0,
+        "maximumFractionDigits": 0,
+        "shift": 2
+      },
+      "written": {
+        "negative": false,
+        "digits": "12",
+        "text": "12",
+        "minusSign": "-"
+      }
+    },
+    {
+      "id": "shift-down",
+      "lang": "en",
+      "value": {
+        "uint": "1250000"
+      },
+      "style": {
+        "minimumFractionDigits": 0,
+        "maximumFractionDigits": 1,
+        "shift": -6
+      },
+      "written": {
+        "negative": false,
+        "digits": "1.2",
+        "text": "1.2",
+        "minusSign": "-"
+      }
+    },
+    {
+      "id": "shift-zero-value",
+      "lang": "en",
+      "value": {
+        "int": "0"
+      },
+      "style": {
+        "minimumFractionDigits": 0,
+        "maximumFractionDigits": 1,
+        "shift": -3
+      },
+      "written": {
+        "negative": false,
+        "digits": "0",
+        "text": "0",
+        "minusSign": "-"
+      }
+    },
+    {
+      "id": "language-symbols",
+      "lang": "de",
+      "value": {
+        "double": "1234.5"
+      },
+      "style": {
+        "minimumFractionDigits": 1,
+        "maximumFractionDigits": 1
+      },
+      "written": {
+        "negative": false,
+        "digits": "1234.5",
+        "text": "1.234,5",
+        "minusSign": "-"
+      }
+    },
+    {
+      "id": "minimum-grouping",
+      "lang": "pl",
+      "value": {
+        "int": "1234"
+      },
+      "style": {
+        "minimumFractionDigits": 0,
+        "maximumFractionDigits": 0
+      },
+      "written": {
+        "negative": false,
+        "digits": "1234",
+        "text": "1234",
+        "minusSign": "-"
+      }
+    },
+    {
+      "id": "minimum-grouping-written",
+      "lang": "en",
+      "value": {
+        "int": "1234"
+      },
+      "style": {
+        "minimumFractionDigits": 0,
+        "maximumFractionDigits": 0,
+        "minimumGroupingDigits": 2
+      },
+      "written": {
+        "negative": false,
+        "digits": "1234",
+        "text": "1234",
+        "minusSign": "-"
+      }
+    },
+    {
+      "id": "separators-written",
+      "lang": "de",
+      "value": {
+        "double": "12345.5"
+      },
+      "style": {
+        "minimumFractionDigits": 1,
+        "maximumFractionDigits": 1,
+        "decimal": ".",
+        "group": "'"
+      },
+      "written": {
+        "negative": false,
+        "digits": "12345.5",
+        "text": "12'345.5",
+        "minusSign": "-"
+      }
+    },
+    {
+      "id": "pattern-grouping",
+      "lang": "en",
+      "value": {
+        "int": "1234567"
+      },
+      "style": {
+        "minimumFractionDigits": 0,
+        "maximumFractionDigits": 0,
+        "pattern": "#,##,##0"
+      },
+      "written": {
+        "negative": false,
+        "digits": "1234567",
+        "text": "12,34,567",
+        "minusSign": "-"
+      }
+    },
+    {
+      "id": "language-digits",
+      "lang": "fa",
+      "value": {
+        "int": "-12"
+      },
+      "style": {
+        "minimumFractionDigits": 0,
+        "maximumFractionDigits": 0
+      },
+      "written": {
+        "negative": true,
+        "digits": "12",
+        "text": "۱۲",
+        "minusSign": "‎−"
+      }
+    },
+    {
+      "id": "not-finite",
+      "lang": "en",
+      "value": {
+        "double": "NaN"
+      },
+      "style": {
+        "minimumFractionDigits": 0,
+        "maximumFractionDigits": 0
+      },
+      "refusal": {
+        "code": "MESSAGE_PLACEHOLDER_VALUE_UNSUPPORTED",
+        "message": "the value is not a finite number"
+      }
+    }
+  ],
+  "chains": [
+    {
+      "id": "region",
+      "tag": "en-IN",
+      "chain": [
+        "en-in",
+        "en-001",
+        "en",
+        "root"
+      ]
+    },
+    {
+      "id": "extension",
+      "tag": "pl-PL-u-nu-latn",
+      "chain": [
+        "pl-pl",
+        "pl",
+        "root"
+      ]
+    },
+    {
+      "id": "unlikely-script",
+      "tag": "zh-Hant",
+      "chain": [
+        "zh-hant",
+        "root"
+      ]
+    },
+    {
+      "id": "unknown",
+      "tag": "",
+      "chain": [
+        "root"
+      ]
+    }
+  ]
+}

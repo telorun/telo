@@ -484,6 +484,13 @@ texts:
   - { text: "Layouts", translation: "レイアウト" }
   - { text: "As cards, or a list on a narrow screen", translation: "カード、または狭い画面では一覧" }
   - { text: "The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a list: a layout says how records are drawn, and everything else is the listing's own.", translation: "投稿をカードで表示し、末尾に達するとさらに読み込みます。ブレークポイント未満では、同じリストが一覧になります。レイアウトはレコードの描き方だけを決め、ほかはすべてリスト自身のものです。" }
+  - { text: "On a grid of twelve columns", translation: "12 列のグリッドに" }
+  - { text: "Each cell says how many of the twelve columns it takes. Below the breakpoint a cell takes the whole row, unless it says how many columns it keeps there.", translation: "各セルは 12 列のうち何列を使うかを指定します。ブレークポイントより狭い画面では、そこで保つ列数を指定しない限り、セルは行全体を使います。" }
+  - { text: "Two thirds of a row", translation: "行の 3 分の 2" }
+  - { text: "One third of a row", translation: "行の 3 分の 1" }
+  - { text: "One half", translation: "半分" }
+  - { text: "The other half", translation: "もう半分" }
+  - { text: "A whole row", translation: "行全体" }
   - { text: "On a board by status", translation: "ステータス別のボード" }
   - { text: "One column per status, each read and counted on its own. Drag a card to another column, or move it from its menu, to change its status; every list of posts on the page reads again.", translation: "ステータスごとに1列で、各列は個別に読み込まれ数えられます。ステータスを変えるには、カードを別の列へドラッグするか、メニューから移動します。ページ上の投稿の一覧はすべて読み込み直されます。" }
   - { text: "A column's create button opens the new-post page with that column's status filled in, and the board's own button starts an empty form.", translation: "列の作成ボタンは、その列のステータスを入力済みにした新規投稿のページを開き、ボード自身のボタンは空のフォームを開始します。" }

@@ -751,6 +751,7 @@ mod tests {
             resource: _,
             file_path: _,
             path: _,
+            rule: _,
             suggested_kind: _,
             fix: _,
             source_line: _,

@@ -402,11 +402,14 @@ export function resolveContextAnnotations(
         if (Array.isArray(synthesized.required)) required = [...(required ?? []), ...synthesized.required];
         continue;
       }
-      if (isDynamicNode(value)) return open;
+      // The `!ref` a template body's entry writes names a type as a resolved
+      // reference does.
+      const names = atReference && isRefSentinel(value);
+      if (!names && isDynamicNode(value)) return open;
       if (atReference) {
-        const declared =
-          referenceHost?.typeSchemaOf(value, holder) ??
-          resolveTypeFieldToSchema(value, declarations ?? NO_DECLARATIONS, holder);
+        const declared = names
+          ? typeSchemaIn(value, holder, declarations ?? NO_DECLARATIONS, referenceHost)
+          : (referenceHost?.typeSchemaOf(value, holder) ?? resolveTypeFieldToSchema(value, declarations ?? NO_DECLARATIONS, holder));
         if (!declared || typeof declared !== "object") return open;
         // A tail naming nothing in the type leaves the node as it declares itself.
         const type = typeTail?.length
@@ -510,7 +513,7 @@ export function resolveContextAnnotations(
         // so the variable is typed by the CONTRACT rather than by the wrapper
         // around it. A raw JSON Schema resolves to itself, and a plain property
         // map (a transport scope) resolves to nothing and is used verbatim.
-        const resolved = resolveTypeFieldToSchema(navigated, declarations ?? NO_DECLARATIONS, manifestRoot) ?? navigated;
+        const resolved = typeSchemaIn(navigated, manifestRoot, declarations ?? NO_DECLARATIONS, referenceHost) ?? navigated;
         // A ref slot inside it holds a live instance at runtime, which the
         // kernel substitutes with that resource's published reading before
         // evaluating (`celSelfView`). Type it the same way, or `self.<ref>` is
@@ -689,6 +692,23 @@ function crossedDeclaration(
   return lookup && "manifest" in lookup ? lookup.manifest : undefined;
 }
 
+/** The schema a type field of `holder` stands for — one named by the `!ref` an
+ *  entry of a template body writes, which nothing resolves in place, read
+ *  through `host` in the holder's module. A shape only a library's own documents
+ *  hold is unknown here: its parents and references name what this set does not
+ *  declare. */
+function typeSchemaIn(
+  value: unknown,
+  holder: Record<string, any>,
+  declarations: DeclarationRequests,
+  host: ValueSchemaHost | undefined,
+): Record<string, any> | undefined {
+  if (!isRefSentinel(value)) return resolveTypeFieldToSchema(value, declarations, holder);
+  const shape = crossedDeclaration(value, holder, host);
+  const declared = shape && declarations.names.declarationsOf(shape.metadata.name).includes(shape as ResourceManifest);
+  return declared ? host!.typeSchemaOf(value, holder) : undefined;
+}
+
 /**
  * The schema an `x-telo-context-ref-from` subpath reaches in `refManifest`, the
  * declaration its reference names. A segment after one of a declaration's
@@ -705,7 +725,8 @@ function refFromSchema(
 ): Record<string, any> | undefined {
   // One segment crosses nothing: it is a field of the referenced declaration.
   if (!host || segments.length === 1) {
-    const resolved = resolveTypeFieldToSchema(navigatePath(refManifest, [...segments]), declarations, refManifest);
+    const value = navigatePath(refManifest, [...segments]);
+    const resolved = typeSchemaIn(value, refManifest, declarations, host);
     return resolved && typeof resolved === "object" ? resolved : undefined;
   }
   const schemas: Record<string, any>[] = [];

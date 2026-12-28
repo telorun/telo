@@ -1,0 +1,35 @@
+{
+  "name": "@telorun/dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Telo dashboard module — the controllers of its kinds, the contract a dashboard store implements and the one entry a dashboard is read through. Never published: it ships inside the module artifact as a pkg:telo/local/js bundle, and other modules reach it through the module's exports.code specifier.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "bun": "./src/index.ts",
+      "import": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "yaml": "2.8.3"
+  },
+  "devDependencies": {
+    "@telorun/analyzer": "workspace:*",
+    "@telorun/cel": "workspace:*",
+    "@telorun/sdk": "workspace:*",
+    "@telorun/semantic-layer": "workspace:*",
+    "@telorun/svg-chart": "workspace:*",
+    "@telorun/ui": "workspace:*",
+    "@telorun/visualization": "workspace:*",
+    "@types/node": "^20.0.0",
+    "esbuild": "catalog:",
+    "typescript": "^5.0.0",
+    "vitest": "^2.1.8"
+  }
+}

@@ -79,6 +79,15 @@ describe("a contract a resource was answered", () => {
   }, 60_000);
 });
 
+describe("the kinds a resource was answered a stored document may hold", () => {
+  it("rebuild it once the next load answers others, and not before", async () => {
+    const app = await booted(HANDLED);
+    app.holder("holder").resolveDeclarationKinds!("Self.Label");
+    expect(await app.rebuiltBy("title: { type: string }", "title: { type: string, minLength: 1 }")).toEqual(["Telo.Definition/Rule"]);
+    expect(await app.rebuiltBy("text: { type: string }", "text: { type: string, minLength: 1 }")).toEqual(["Self.Holder/holder", "Telo.Definition/Label"]);
+  }, 60_000);
+});
+
 describe("a declaration a resource was handed", () => {
   it("rebuilds a holder nothing it writes refers to the declaration by", async () => {
     const app = await booted(`kind: Self.Label

@@ -1,4 +1,4 @@
-import { formatMessage, type Message, type MessageValue } from "@telorun/message-format";
+import { formatMessage, readMessage, type Message, type MessageValue } from "@telorun/message-format";
 import { createContext, useContext } from "react";
 import { evaluate, type Binding } from "./delegated.js";
 import { RootsContext } from "./renderer-context.js";
@@ -12,9 +12,38 @@ import type { Roots } from "./scope.js";
  * document carries. The browser formats it with the message core — plural
  * choice, placeholders, numbers — and holds no catalog.
  */
-export type WireText =
-  | { message: Message; lang: string; values?: Readonly<Record<string, Binding>> }
-  | { set: string; key: string };
+export type WireText = FormattedText | WrittenText | { set: string; key: string };
+
+type FormattedText = { message: Message; lang: string; values?: Readonly<Record<string, Binding>> };
+
+/** A text as `Ui.SpecNode` writes it, which a fragment's answer holds: whoever answered chose its language. */
+interface TextRecord {
+  text: unknown;
+  context: string | null;
+  lang: string;
+  computed: boolean;
+}
+type WrittenText = TextRecord | { text: TextRecord; values: Readonly<Record<string, Binding>> };
+
+const formatted = new WeakMap<object, FormattedText>();
+
+/** Whether a member holds a text, in any of the forms one arrives in. */
+export const isWireText = (value: unknown): value is WireText =>
+  value !== null && typeof value === "object" && ("message" in value || ("set" in value && "key" in value) || ("text" in value && ("computed" in value || "values" in value)));
+
+/** A text with its Message parsed; a keyed one as it is. */
+export function parsedText(text: WireText): FormattedText | { set: string; key: string } {
+  if ("set" in text || "message" in text) return text;
+  let held = formatted.get(text);
+  if (!held) {
+    const record = "computed" in text ? text : text.text;
+    const read = readMessage(record.text);
+    if (!read.ok) throw new Error(`A text is no message: ${read.problems.map((problem) => problem.message).join("; ")}.`);
+    held = { message: read.message, lang: record.lang, ...("values" in text ? { values: text.values } : {}) };
+    formatted.set(text, held);
+  }
+  return held;
+}
 
 /** A translated text with no values of its own. */
 export type TranslatedText = { message: Message; lang: string };
@@ -54,10 +83,11 @@ export const UNAVAILABLE = Symbol("telo.ui.unavailable");
  */
 export function formatTextOutcome(
   texts: Texts,
-  text: WireText,
+  given: WireText,
   roots: Roots,
   values: Readonly<Record<string, MessageValue>> = {},
 ): string | typeof UNAVAILABLE {
+  const text = parsedText(given);
   if ("set" in text) return formatKeyed(texts, text.set, text.key, values);
   const bound: Record<string, MessageValue> = { ...values };
   for (const [name, binding] of Object.entries(text.values ?? {})) {

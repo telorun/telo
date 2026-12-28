@@ -35,7 +35,7 @@ children:
   - kind: Ui.QueryView
     query: { kind: Ui.Query, model: !ref Account, url: /api/account }
     content: []
-    failure: [{ kind: Ui.Value, value: !cel "error.mesage" }]
+    failure: [{ kind: Ui.Value, value: !cel "error.mesage" }, { kind: Ui.Value, value: !cel "data.name" }]
   - kind: Ui.QueryView
     query: { kind: Ui.Query, model: !ref Account, url: /api/account }
     content: [!ref placed]

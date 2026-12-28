@@ -1,0 +1,51 @@
+kind: Telo.Application
+metadata:
+  name: SalesDashboardScheduleTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/sales-dashboard` with a schedule of every second and waits for
+    the report to reach the stand-in mailbox with nobody asking for it.
+imports:
+  App: ../../../modules/app
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+variables:
+  scratchDir:
+    env: SALES_TEST_SCRATCH_DIR
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo
+ports:
+  http: { env: TELO_TEST_PORT, protocol: http, default: 0 }
+  mailbox: { env: TELO_TEST_PORT_2, protocol: http, default: 0 }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: received }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, required: [url], properties: { url: { type: string } } } }
+steps:
+  - name: mailbox
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !cel "inputs.url" }
+  - name: arrived
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "size(steps.mailbox.result.body.messages) > 0 ? steps.mailbox.result.body.messages[0].subject : ''"
+      expected: Sales overview
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: App.Instance
+    metadata: { name: app }
+    source: ../telo.yaml
+    ports: { http: !cel "ports.http", mailbox: !cel "ports.mailbox" }
+    variables:
+      dbFile: !cel "variables.scratchDir.joinPath('sales-schedule-' + uuidv4() + '.db')"
+      reportCron: "* * * * * *"
+targets: [!ref app]
+steps:
+  - name: wait
+    retry: { attempts: 300, delay: 100ms }
+    invoke: !ref received
+    inputs: { url: !interpolate "http://127.0.0.1:${{ ports.mailbox }}/messages" }

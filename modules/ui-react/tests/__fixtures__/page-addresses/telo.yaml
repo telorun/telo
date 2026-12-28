@@ -1,0 +1,50 @@
+kind: Telo.Application
+metadata: { name: Shop, version: 1.0.0 }
+imports: { Http: ../../../../http-server, Ui: ../../../../ui, UiReact: ../../../, Areas: ./areas }
+ports: { http: { env: PORT, default: 0, protocol: http } }
+targets: [!ref server]
+---
+kind: Ui.Page
+metadata: { name: orderPage }
+path: "/orders/{orderId}"
+title: Order
+children: []
+---
+# In no router.
+kind: Ui.Page
+metadata: { name: lostPage }
+path: /lost
+title: Lost
+children: []
+---
+kind: Ui.Page
+metadata: { name: overview }
+path: /
+title: Overview
+children: []
+---
+kind: Ui.PageRouter
+metadata: { name: reports }
+pages: [!ref overview]
+---
+{ kind: Areas.Area, metadata: { name: north } }
+---
+{ kind: Areas.Area, metadata: { name: south } }
+---
+kind: UiReact.App
+metadata: { name: shop }
+title: Shop
+theme: !ref UiReact.defaultTheme
+router:
+  kind: Ui.PageRouter
+  metadata: { name: site }
+  pages: [!ref orderPage, !ref Areas.guide]
+  mounts:
+    - { path: /reports, router: !ref reports }
+    - { path: /north, router: !ref north }
+    - { path: /south, router: !ref south }
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts: [{ path: /, mount: !ref shop }]

@@ -1,0 +1,25 @@
+# A parameter under a name an address reserves, and an option route reading a parameter its `query` lacks.
+kind: Telo.Application
+metadata: { name: UiInvalidFormParameterNamesApp, version: 1.0.0 }
+imports: { Ui: ../../../../ }
+---
+kind: Telo.JsonSchema
+metadata: { name: View }
+schema:
+  type: object
+  properties:
+    period: { type: object, properties: { from: { type: string, format: date-time }, to: { type: string, format: date-time } } }
+    region: { type: string }
+    tags: { type: array, items: { type: string } }
+    secret: { type: string, writeOnly: true }
+    nested: { type: object, properties: { names: { type: array, items: { type: string } } } }
+---
+{ kind: Ui.Form, metadata: { name: reservedName }, model: !ref View, parameters: { region: _telo_region } }
+---
+kind: Ui.EndpointOptions
+metadata: { name: undeclaredQuery }
+model: { kind: Telo.JsonSchema, schema: { type: object, required: [value], properties: { value: { type: string } } } }
+value: !path "row.value"
+label: !cel "row.value"
+query: { from: { type: string } }
+url: { path: /api/regions, queryParams: { to: !cel "query.to" } }

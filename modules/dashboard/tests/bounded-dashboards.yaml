@@ -1,0 +1,322 @@
+# What one dashboard may ask of a server: how large its document is, how many panels and rows are
+# drawn at once, and what the expressions in it may cost.
+kind: Telo.Application
+metadata: { name: BoundedDashboards, version: 1.0.0 }
+lang: en
+imports:
+  Assert: ../../assert
+  Authz: ../../authz
+  Dashboards: ../
+  KeptStore: ./__fixtures__/kept-store
+  OpenedDashboards: ./__fixtures__/opened-dashboards
+  SemanticLayer: ../../semantic-layer
+  Visualization: ../../visualization
+targets: [!ref written, !ref stored, !ref mistaken, !ref evaluated, !ref drawn]
+---
+kind: Telo.JsonSchema
+metadata: { name: Numbered }
+schema: { type: object, additionalProperties: false, required: [n, many], properties: { n: { type: integer }, many: { type: integer } } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: numbers }
+source: { kind: Telo.Sequence, steps: [], outputs: { rows: !cel "range(40000).map(n, {'n': n})" } }
+rows: !cel "result.rows"
+model: !ref Numbered
+dimensions: { n: {} }
+measures: { many: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+limits: { rows: 40000, duration: 5m }
+---
+kind: Telo.Sequence
+metadata: { name: few }
+steps: []
+outputs: { rows: !cel "range(150).map(n, {'n': n})" }
+---
+# As many as a repeat never draws, apart from each other, so that one narrows no other.
+kind: SemanticLayer.RowsDataset
+metadata: { name: shops }
+source: !ref few
+rows: !cel "result.rows"
+model: !ref Numbered
+dimensions: { n: {} }
+measures: { many: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: shelves }
+source: !ref few
+rows: !cel "result.rows"
+model: !ref Numbered
+dimensions: { n: {} }
+measures: { many: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+---
+kind: SemanticLayer.RowsDataset
+metadata: { name: goods }
+source: !ref few
+rows: !cel "result.rows"
+model: !ref Numbered
+dimensions: { n: {} }
+measures: { many: { kind: SemanticLayer.AggregateMeasure, aggregate: count } }
+---
+# What the application declares is its author's own: no bound on what its queries cost, one on its texts.
+kind: Dashboards.Dashboard
+metadata: { name: declared }
+name: declared
+title: Declared
+cells:
+  - panel:
+      kind: Dashboards.ChartPanel
+      name: asked
+      query: { dataset: !ref shops, dimensions: [n], limit: !cel "range(1500).map(a, range(1000).map(b, a * b).size()).size() > 0 ? 2 : 1" }
+      chart: { kind: Visualization.Table, columns: [{ value: !cel "row.n" }] }
+  - panel: { kind: Dashboards.TextPanel, name: told, text: { text: "{$steps}", values: { steps: !cel "range(10000).map(a, range(10000).map(b, a * b).size()).size()" } } }
+---
+kind: KeptStore.Store
+metadata: { name: store }
+holds: !cel "[{'name': 'large', 'document': Self.dashboard('large', Self.notes(201))}]"
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+dashboards: [!ref declared]
+datasets: { numbers: !ref numbers, shops: !ref shops, shelves: !ref shelves, goods: !ref goods }
+store: !ref store
+policy: { kind: Authz.CelPolicy, rules: [{ when: !cel "true" }] }
+---
+kind: Telo.Function
+metadata: { name: dashboard }
+params: [{ name: name, schema: { type: string } }, { name: cells, schema: { type: string } }]
+returns: { schema: { type: string } }
+body: !cel "'{ kind: Dashboards.Dashboard, name: ' + name + ', title: Large, cells: [' + cells + '] }'"
+---
+kind: Telo.Function
+metadata: { name: notes, description: Cells with this many notes. }
+params: [{ name: many, schema: { type: integer } }]
+returns: { schema: { type: string } }
+body: !cel "range(many).map(n, '{ panel: { kind: Dashboards.TextPanel, name: p' + string(n) + ', text: Note } }').join(', ')"
+---
+kind: Dashboards.RenderDashboard
+metadata: { name: render }
+catalog: !ref catalog
+---
+# Saves a document as a dashboard, and answers what it was refused with.
+kind: Telo.Sequence
+metadata: { name: refused }
+inputType: { kind: Telo.JsonSchema, schema: { type: object, additionalProperties: false, required: [cells], properties: { cells: { type: string } } } }
+steps:
+  - name: attempt
+    try: [{ name: outcome, invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }, inputs: { dashboard: new, document: !cel "Self.dashboard('new', inputs.cells)", principal: null } }]
+    catch: [{ name: outcome, value: !cel "{'code': error.code, 'message': error.message, 'data': error.data}" }]
+outputs: !cel "steps.outcome.result"
+---
+# Measured before anything else about it is asked, wherever a panel or a part stands.
+kind: Telo.Sequence
+metadata: { name: written }
+steps:
+  - { name: bytes, invoke: !ref refused, inputs: { cells: !cel "range(262144).map(n, ' ').join('')" } }
+  - { name: panels, invoke: !ref refused, inputs: { cells: !cel "'{ panel: { kind: Dashboards.SectionPanel, name: all, title: All, cells: [' + Self.notes(200) + '] } }'" } }
+  - { name: aliased, invoke: !ref refused, inputs: { cells: !cel "range(3).map(n, '{ panel: { kind: Dashboards.SectionPanel, name: s' + string(n) + ', title: All, cells: ' + (n == 0 ? '&notes [' + Self.notes(67) + ']' : '*notes') + ' } }').join(', ')" } }
+  - name: parts
+    invoke: !ref refused
+    inputs: { cells: !cel "'{ panel: { kind: Dashboards.ChartPanel, name: one, query: { dataset: shops, dimensions: [n] }, chart: { kind: Visualization.Plot, marks: [' + range(1001).map(n, '{ kind: Visualization.BarMark, x: 1, y: 1 }').join(', ') + '] } } }'" }
+  - { name: endless, invoke: !ref refused, inputs: { cells: "&all [*all]" } }
+  - name: overlays
+    invoke: !ref refused
+    inputs: { cells: !cel "'{ panel: { kind: Dashboards.ChartPanel, name: one, query: { dataset: shops, dimensions: [n] }, chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.BarMark, x: 1, y: 1 }] }, overlays: [' + range(11).map(n, '{ query: { dataset: shops, dimensions: [n] }, marks: [{ kind: Visualization.BarMark, x: 1, y: 1 }] }').join(', ') + '] } }'" }
+  - name: draft
+    try: [{ name: preview, invoke: { kind: OpenedDashboards.Read, catalog: !ref catalog }, inputs: { document: !cel "Self.dashboard('new', Self.notes(201))", principal: null, reads: [] } }]
+    catch: [{ name: preview, value: !cel "error.code" }]
+  - name: refusals
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: { saved: !cel "[steps.bytes, steps.panels, steps.aliased, steps.parts].map(s, s.result)", endless: !cel "steps.endless.result.data.issues.map(i, i.message)", overlays: !cel "steps.overlays.result.data.issues.map(i, [i.pointer, i.code])", draft: !cel "steps.preview.result" }
+      expected:
+        saved:
+          - { code: ERR_DASHBOARD_LIMIT_EXCEEDED, message: "The dashboard's document is larger than 256 KiB. Split it into several.", data: { limit: bytes, maximum: 262144, actual: 262210 } }
+          - &tooMany { code: ERR_DASHBOARD_LIMIT_EXCEEDED, message: The dashboard has more than 200 panels. Split it into several., data: { limit: panels, maximum: 200 } }
+          - *tooMany
+          - { code: ERR_DASHBOARD_LIMIT_EXCEEDED, message: "The dashboard has more than 1,000 parts. Split it into several.", data: { limit: parts, maximum: 1000 } }
+        endless: ["line 1, column 70: This alias stands inside the value its own anchor names, so the value would hold itself; write the value out in place of the alias, or anchor a value that does not hold it."]
+        overlays: [[/cells/0/panel/overlays, SCHEMA_VIOLATION]]
+        draft: ERR_DASHBOARD_LIMIT_EXCEEDED
+---
+# One stored past a bound is read and shortened, never drawn nor written again as it is.
+kind: Telo.Sequence
+metadata: { name: stored }
+steps:
+  - { name: read, invoke: { kind: Dashboards.GetDashboard, catalog: !ref catalog }, inputs: { dashboard: large, principal: null } }
+  - { name: listed, invoke: { kind: Dashboards.ListDashboards, catalog: !ref catalog }, inputs: { principal: null } }
+  - name: draws
+    try: [{ name: rendered, invoke: !ref render, inputs: { dashboard: large, principal: null } }]
+    catch: [{ name: rendered, value: !cel "error.code" }]
+  - { name: shortened, invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }, inputs: { dashboard: large, document: !cel "Self.dashboard('large', Self.notes(200))", expectedVersion: 1, principal: null } }
+  - name: goesBack
+    try: [{ name: restored, invoke: { kind: Dashboards.RestoreVersion, catalog: !ref catalog }, inputs: { dashboard: large, version: 1, expectedVersion: 2, principal: null } }]
+    catch: [{ name: restored, value: !cel "error.code" }]
+  - name: outcomes
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: [!cel "steps.read.result.document == Self.dashboard('large', Self.notes(201))", !cel "steps.read.result.issues", !cel "steps.listed.result.dashboards.map(d, d.dashboard)", !cel "steps.rendered.result", !cel "steps.shortened.result.version", !cel "steps.restored.result"]
+      expected: [true, [{ pointer: "", code: DASHBOARD_LIMIT_EXCEEDED, message: The dashboard has more than 200 panels. Split it into several. }], [declared, large], ERR_DASHBOARD_LIMIT_EXCEEDED, 2, ERR_DASHBOARD_LIMIT_EXCEEDED]
+---
+# As many panels as a dashboard may hold, a mistake in each, two of one name, or an expression in
+# each that fails as the dashboard is saved: every one is told. A table in each is no mistake.
+kind: Telo.Sequence
+metadata: { name: mistaken }
+steps:
+  - { name: full, invoke: !ref refused, inputs: { cells: !cel "replace(Self.notes(200), 'text: Note', 'text: Note, colour: red')" } }
+  - { name: twins, invoke: !ref refused, inputs: { cells: !cel "Self.notes(199) + ', { panel: { kind: Dashboards.TextPanel, name: p0, text: Note } }'" } }
+  - name: failing
+    invoke: !ref refused
+    inputs: { cells: !cel "range(100).map(n, '{ panel: { kind: Dashboards.RepeatPanel, name: p' + string(n) + ', dataset: shops, dimension: n, limit: !cel \"1 / 0\", panel: { kind: Dashboards.TextPanel, name: note, text: Note } } }').join(', ')" }
+  - name: tables
+    invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }
+    inputs:
+      dashboard: tables
+      principal: null
+      document: !cel >-
+        Self.dashboard('tables', range(200).map(n, '{ panel: { kind: Dashboards.ChartPanel, name: p' + string(n) + ', query: { dataset: shops, dimensions: [n] }, chart: { kind: Visualization.Table, columns: ['
+        + range(20).map(c, '{ value: !cel row.n }').join(', ') + '] } } }').join(', '))
+  # Nothing can stand in for a panel without a name, so a draft is refused, and told of it once.
+  - name: unnamed
+    try:
+      - name: preview
+        invoke: { kind: OpenedDashboards.Read, catalog: !ref catalog }
+        inputs: { document: !cel "Self.dashboard('new', '{ panel: { kind: Dashboards.TextPanel, name: !cel \"string(1 / 0)\", text: Note } }')", principal: null, reads: [] }
+    catch: [{ name: preview, value: !cel "error.data" }]
+  - name: told
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        full: !cel "distinct(steps.full.result.data.issues.map(i, i.pointer)).size()"
+        twins: !cel "steps.twins.result.data.issues.map(i, [i.pointer, i.rule])"
+        failing: !cel "steps.failing.result.data.issues.map(i, [i.pointer, i.code]) == range(100).map(n, ['/cells/' + string(n) + '/panel/limit', 'ERR_EVALUATION_FAILED'])"
+        tables: !cel "steps.tables.result.version"
+        unnamed: !cel "steps.preview.result.issues.map(i, [i.pointer, i.code])"
+      expected:
+        full: 200
+        twins: [[/cells/0, DASHBOARD_PANEL_NAME_DUPLICATE], [/cells/199, DASHBOARD_PANEL_NAME_DUPLICATE]]
+        failing: true
+        tables: 1
+        unnamed: [[/cells/0/panel/name, ERR_EVALUATION_FAILED]]
+---
+# The panel that costs too much is the one not drawn; once all of them did, so are those after it.
+kind: Telo.Sequence
+metadata: { name: evaluated }
+steps:
+  - { name: declaredOne, invoke: !ref render, inputs: { dashboard: declared, principal: null } }
+  - name: costly
+    invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }
+    inputs:
+      dashboard: costly
+      principal: null
+      document: |
+        kind: Dashboards.Dashboard
+        name: costly
+        title: Costly
+        cells:
+          - panel: { kind: Dashboards.TextPanel, name: told, text: { text: "{$steps}", values: { steps: !cel "range(10000).map(a, range(10000).map(b, a * b).size()).size()" } } }
+          - panel:
+              kind: Dashboards.ChartPanel
+              name: asked
+              query: { dataset: shops, dimensions: [n], limit: !cel "range(10000).map(a, range(10000).map(b, a * b).size()).size()" }
+              chart: { kind: Visualization.Table, columns: [{ value: !cel "row.n" }] }
+          - panel: { kind: Dashboards.TextPanel, name: note, text: Still here. }
+  - { name: costlyOne, invoke: !ref render, inputs: { dashboard: costly, principal: null } }
+  - name: many
+    invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }
+    inputs: { dashboard: many, principal: null, document: !cel "Self.dashboard('many', range(14).map(n, '{ panel: { kind: Dashboards.TextPanel, name: p' + string(n) + ', text: { text: \"{$steps}\", values: { steps: !cel \"' + (n < 13 ? 'range(450000).map(a, a).size()' : '1 + 1') + '\" } } } }').join(', '))" }
+  - { name: manyOnes, invoke: !ref render, inputs: { dashboard: many, principal: null } }
+  - name: costs
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        declared: !cel "steps.declaredOne.result.panels.map(p, [p.path, p.rows != null ? p.rows.size() : null, p.failure != null ? p.failure.code : null])"
+        costly: !cel "steps.costlyOne.result.panels.map(p, [p.path, p.text, p.failure])"
+        many: !cel "distinct(steps.manyOnes.result.panels.map(p, p.failure != null ? p.failure.message : p.text))"
+        manyDrawn: !cel "steps.manyOnes.result.panels.map(p, p.text != null)"
+      expected:
+        declared: [[asked, 2, null], [told, null, ERR_DASHBOARD_LIMIT_EXCEEDED]]
+        costly:
+          - [told, null, &tooCostly { code: ERR_DASHBOARD_LIMIT_EXCEEDED, message: "The expressions of this panel cost more than 1,000,000 units to evaluate. Compute less in the dashboard, and more in its datasets." }]
+          - [asked, null, *tooCostly]
+          - [note, Still here., null]
+        many: ["450,000", "The panels of this dashboard cost more than 10,000,000 units to evaluate. Compute less in the dashboard, and more in its datasets."]
+        manyDrawn: [true, true, true, true, true, true, true, true, true, true, true, false, false, false]
+---
+# Panels written outside every repeat always have their place, repeats share the rest in reading
+# order, and the rows drawn at once are counted likewise.
+kind: Telo.Sequence
+metadata: { name: drawn }
+steps:
+  - name: crowded
+    invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }
+    inputs:
+      dashboard: crowded
+      principal: null
+      document: |
+        kind: Dashboards.Dashboard
+        name: crowded
+        title: Crowded
+        cells:
+          - panel:
+              kind: Dashboards.RepeatPanel
+              name: shop
+              dataset: shops
+              dimension: n
+              limit: 100
+              panel:
+                kind: Dashboards.RepeatPanel
+                name: shelf
+                dataset: shelves
+                dimension: n
+                limit: 100
+                panel: { kind: Dashboards.RepeatPanel, name: good, dataset: goods, dimension: n, limit: 100, panel: { kind: Dashboards.TextPanel, name: note, text: Note } }
+          - panel: { kind: Dashboards.TextPanel, name: written, text: Still here. }
+          - panel: { kind: Dashboards.RepeatPanel, name: last, dataset: shops, dimension: n, panel: { kind: Dashboards.TextPanel, name: note, text: Note } }
+  - { name: crowdedOne, invoke: !ref render, inputs: { dashboard: crowded, principal: null } }
+  - name: long
+    invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }
+    inputs:
+      dashboard: long
+      principal: null
+      document: !cel >-
+        Self.dashboard('long', range(4).map(i, '{ panel: { kind: Dashboards.ChartPanel, name: p' + string(i) + ', query: { dataset: numbers, dimensions: [n], limit: '
+        + (i < 3 ? '40000' : '10') + ' }, chart: { kind: Visualization.Table, columns: [{ value: !cel row.n }] } } }').join(', '))
+  - { name: longOne, invoke: !ref render, inputs: { dashboard: long, principal: null } }
+  - name: heavy
+    invoke: { kind: Dashboards.SaveDashboard, catalog: !ref catalog }
+    inputs:
+      dashboard: heavy
+      principal: null
+      document: !cel >-
+        Self.dashboard('heavy', '{ panel: { kind: Dashboards.RepeatPanel, name: shop, dataset: shops, dimension: n, limit: 100, panel: { kind: Dashboards.TextPanel, name: note, title: Told, text: '
+        + range(20000).map(n, 'abcdefghij').join('') + ' } } }, { panel: { kind: Dashboards.TextPanel, name: last, text: Still here. } }')
+  - { name: heavyOne, invoke: !ref render, inputs: { dashboard: heavy, principal: null } }
+  - { name: past, invoke: !ref refused, inputs: { cells: "{ panel: { kind: Dashboards.RepeatPanel, name: all, dataset: shops, dimension: n, limit: 101, panel: { kind: Dashboards.TextPanel, name: note, text: Note } } }" } }
+  - name: room
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        panels: !cel "steps.crowdedOne.result.panels.size()"
+        repeats: !cel "steps.crowdedOne.result.panels.filter(p, p.path in ['shop', 'shop.shelf', 'written', 'last']).map(p, [p.path, p.truncated, p.failure != null ? p.failure.message : null])"
+        innermost: !cel "steps.crowdedOne.result.panels.map(p, p.repeat)[497]"
+        rows: !cel "steps.longOne.result.panels.map(p, [p.path, p.failure != null ? p.failure.message : null])"
+        # What one drawing writes is counted likewise, and a panel that fits after one that does not is drawn.
+        bytes: !cel "[steps.heavyOne.result.panels.filter(p, p.path == 'shop.note')].map(notes, [string(notes.filter(p, p.text != null).size()), distinct(slice(notes, 20, 100).map(p, [p.title, p.text, p.failure]))])[0]"
+        last: !cel "steps.heavyOne.result.panels.filter(p, p.path == 'last').map(p, p.text)"
+        past: !cel "steps.past.result.data.issues.map(i, [i.pointer, i.code])"
+      expected:
+        panels: 500
+        repeats:
+          - [shop, true, null]
+          - [shop.shelf, true, null]
+          - [written, false, null]
+          - [last, false, "One answer draws at most 500 panels, which leaves no room for what this repeats. Narrow what is repeated before it."]
+        # The fifth shelf took what four of a hundred goods each had left.
+        innermost: { shop: 0, shop.shelf: 4, shop.shelf.good: 90 }
+        rows:
+          - [p0, null]
+          - [p1, null]
+          - [p2, "What is drawn together holds at most 100,000 rows, and this panel's do not fit beside those before it. Ask for fewer."]
+          - [p3, null]
+        bytes: ["20", [[null, null, { code: ERR_DASHBOARD_LIMIT_EXCEEDED, message: "What one drawing writes holds at most 4 MiB, and this panel does not fit beside those before it. Shorten its text." }]]]
+        last: [Still here.]
+        past: [[/cells/0/panel/limit, SCHEMA_VIOLATION]]

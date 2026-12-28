@@ -30,7 +30,7 @@ import type {
   CelCallContext,
   CelImplementation,
 } from "./runtime-library.js";
-import { base64Text, constructibleOf, jsonAsCelValue } from "./runtime-library.js";
+import { base64Text, constructibleOf, joined, jsonAsCelValue, searched } from "./runtime-library.js";
 import type { LiteralArgumentCheck } from "./signature.js";
 import type {
   CelEvaluationCode,
@@ -52,9 +52,10 @@ import {
   isCelUint,
 } from "./cel-value.js";
 import { formatDuration } from "./duration-value.js";
+import { chargeNextMatch, chargePattern, type CelCostBudget } from "./evaluation-cost.js";
 import { scanJsonPrefix } from "./json-text-scan.js";
 import { re2Pattern, RE2_FLAG_LETTERS } from "./regular-expression.js";
-import type { RE2JS } from "re2js";
+import type { Matcher, RE2JS } from "re2js";
 import { celTimestamp, formatTimestamp } from "./timestamp-value.js";
 import type { ConstructibleFields } from "./value-equality.js";
 import { celEqual } from "./value-equality.js";
@@ -389,6 +390,16 @@ function formatter(what: string, specifier: CelValue | undefined): (value: numbe
   return built;
 }
 
+/** A number in a specifier, the width the specifier pads to charged first. */
+function formatted(ctx: CelCallContext, value: CelValue | undefined, specifier: CelValue | undefined): string {
+  const render = formatter("format", specifier);
+  if (ctx.costBudget) {
+    const runs = textOf("format", specifier).split(".")[0]!.match(/\d+/g) ?? [];
+    ctx.costBudget.charge(Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, ...runs.map(Number))));
+  }
+  return render(formattable("format", value));
+}
+
 /** Render a minute count against a declared day length — a policy, never an assumption. */
 function durationText(minutes: CelValue | undefined, minutesPerDay: CelValue | undefined): string {
   const perDay = Math.round(formattable("formatDuration", minutesPerDay));
@@ -586,12 +597,23 @@ function sorted(what: string, values: readonly CelValue[]): CelValue[] {
  * has: a uint, an instant and a map are objects here, so a host-level identity would call
  * two equal values different and answer a list the expression never asked for.
  */
-function distinct(values: readonly CelValue[], constructible: ConstructibleFields | undefined): CelValue[] {
+function distinct(
+  values: readonly CelValue[],
+  constructible: ConstructibleFields | undefined,
+  costBudget: CelCostBudget | undefined,
+): CelValue[] {
   const out: CelValue[] = [];
   for (const held of values) {
-    if (!out.some((kept) => celEqual(kept, held, constructible))) out.push(held);
+    // Each value is compared with every one kept.
+    costBudget?.charge(out.length >>> 4);
+    if (!out.some((kept) => celEqual(kept, held, constructible, costBudget))) out.push(held);
   }
   return out;
+}
+
+function flattened(ctx: CelCallContext, values: readonly CelValue[]): CelValue[] {
+  if (ctx.costBudget) for (const held of values) if (Array.isArray(held)) ctx.costBudget.charge(held.length);
+  return (values as CelValue[]).flat();
 }
 
 /** Drop entries whose value is null or the empty string. Nothing else. */
@@ -637,12 +659,12 @@ function mergePatched(target: CelValue | undefined, patch: CelValue | undefined)
 
 const IMPLEMENTATIONS = new Map<string, CatalogImplementation>([
   // collections
-  ["join(list<dyn>, string)", own((ctx, a, b) => list("join", a).map((held) => textOf("join", held)).join(text(b)))],
+  ["join(list<dyn>, string)", own((ctx, a, b) => joined(ctx, list("join", a).map((held) => textOf("join", held)), text(b)))],
   ["keys(map<dyn, dyn>)", own((ctx, a) => mapEntries("keys", a).map(([key]) => key))],
   ["values(map<dyn, dyn>)", own((ctx, a) => mapEntries("values", a).map(([, value]) => value))],
-  ["distinct(list<dyn>)", own((ctx, a) => distinct(list("distinct", a), constructibleOf(ctx)))],
+  ["distinct(list<dyn>)", own((ctx, a) => distinct(list("distinct", a), constructibleOf(ctx), ctx.costBudget))],
   ["reverse(list<dyn>)", own((ctx, a) => [...list("reverse", a)].reverse())],
-  ["flatten(list<dyn>)", own((ctx, a) => (list("flatten", a) as CelValue[]).flat())],
+  ["flatten(list<dyn>)", own((ctx, a) => flattened(ctx, list("flatten", a)))],
   ["sort(list<dyn>)", own((ctx, a) => sorted("sort", list("sort", a)))],
   [
     "range(int)",
@@ -682,8 +704,8 @@ const IMPLEMENTATIONS = new Map<string, CatalogImplementation>([
   ["upper(string)", own((ctx, a) => text(a).toUpperCase())],
   ["trim(string)", own((ctx, a) => text(a).trim())],
   ["normalize(string, string)", own((ctx, a, b) => text(a).normalize(normalizationForm("normalize", b)))],
-  ["replace(string, string, string)", own((ctx, a, b, c) => text(a).split(text(b)).join(text(c)))],
-  ["split(string, string)", own((ctx, a, b) => text(a).split(text(b)))],
+  ["replace(string, string, string)", own((ctx, a, b, c) => joined(ctx, searched(ctx, a, b).split(text(b)), text(c)))],
+  ["split(string, string)", own((ctx, a, b) => searched(ctx, a, b).split(text(b)))],
   [
     "trimPrefix(string, string)",
     own((ctx, a, b) => {
@@ -701,18 +723,18 @@ const IMPLEMENTATIONS = new Map<string, CatalogImplementation>([
   ],
   [
     "regexReplace(string, string, string)",
-    own((ctx, a, b, c) => pattern("regexReplace", b, undefined).matcher(text(a)).replaceAll(text(c))),
+    own((ctx, a, b, c) => everyMatchReplaced(ctx, a, b, c, undefined)),
   ],
   [
     "regexReplace(string, string, string, string)",
-    own((ctx, a, b, c, d) => pattern("regexReplace", b, d).matcher(text(a)).replaceAll(text(c))),
+    own((ctx, a, b, c, d) => everyMatchReplaced(ctx, a, b, c, d)),
   ],
-  ["regexExtract(string, string)", own((ctx, a, b) => firstMatch("regexExtract", a, b, undefined))],
-  ["regexExtract(string, string, string)", own((ctx, a, b, c) => firstMatch("regexExtract", a, b, c))],
-  ["regexExtractAll(string, string)", own((ctx, a, b) => everyMatch("regexExtractAll", a, b, undefined))],
-  ["regexExtractAll(string, string, string)", own((ctx, a, b, c) => everyMatch("regexExtractAll", a, b, c))],
-  ["regexGroups(string, string)", own((ctx, a, b) => matchGroups("regexGroups", a, b, undefined))],
-  ["regexGroups(string, string, string)", own((ctx, a, b, c) => matchGroups("regexGroups", a, b, c))],
+  ["regexExtract(string, string)", own((ctx, a, b) => firstMatch("regexExtract", ctx, a, b, undefined))],
+  ["regexExtract(string, string, string)", own((ctx, a, b, c) => firstMatch("regexExtract", ctx, a, b, c))],
+  ["regexExtractAll(string, string)", own((ctx, a, b) => everyMatch("regexExtractAll", ctx, a, b, undefined))],
+  ["regexExtractAll(string, string, string)", own((ctx, a, b, c) => everyMatch("regexExtractAll", ctx, a, b, c))],
+  ["regexGroups(string, string)", own((ctx, a, b) => matchGroups("regexGroups", ctx, a, b, undefined))],
+  ["regexGroups(string, string, string)", own((ctx, a, b, c) => matchGroups("regexGroups", ctx, a, b, c))],
 
   // math
   ["abs(dyn)", own((ctx, a) => Math.abs(numberOf(a)))],
@@ -799,8 +821,8 @@ const IMPLEMENTATIONS = new Map<string, CatalogImplementation>([
   ["addMonths(google.protobuf.Timestamp, int, string)", own((ctx, a, b, c) => addMonths(a, b, c))],
 
   // formatting
-  ["format(double, string)", own((ctx, a, b) => formatter("format", b)(formattable("format", a)))],
-  ["format(int, string)", own((ctx, a, b) => formatter("format", b)(formattable("format", a)))],
+  ["format(double, string)", own((ctx, a, b) => formatted(ctx, a, b))],
+  ["format(int, string)", own((ctx, a, b) => formatted(ctx, a, b))],
   ["fixed(double, int)", own((ctx, a, b) => fixedText(a, b))],
   ["fixed(int, int)", own((ctx, a, b) => fixedText(a, b))],
   ["formatDuration(double, int)", own((ctx, a, b) => durationText(a, b))],
@@ -841,20 +863,56 @@ function fixedText(value: CelValue | undefined, digits: CelValue | undefined): s
   return formatter("fixed", `.${digitCount("fixed", digits)}f`)(formattable("fixed", value));
 }
 
-function firstMatch(what: string, subject: CelValue | undefined, source: CelValue | undefined, flags: CelValue | undefined): string {
-  const matcher = pattern(what, source, flags).matcher(text(subject));
+/** A matcher over the text, its first scan charged. */
+function scanning(ctx: CelCallContext, compiled: RE2JS, subject: string): Matcher {
+  chargePattern(ctx.costBudget, compiled.programSize(), subject.length);
+  return compiled.matcher(subject);
+}
+
+/** Moves on to the next match, the search for the one after it charged. */
+function nextMatch(ctx: CelCallContext, matcher: Matcher, subject: string): boolean {
+  if (!matcher.find()) return false;
+  if (ctx.costBudget) chargeNextMatch(ctx.costBudget, matcher.pattern().programSize(), subject.length - matcher.end());
+  return true;
+}
+
+function firstMatch(what: string, ctx: CelCallContext, subject: CelValue | undefined, source: CelValue | undefined, flags: CelValue | undefined): string {
+  const matcher = scanning(ctx, pattern(what, source, flags), text(subject));
   return matcher.find() ? (matcher.group() ?? "") : "";
 }
 
-function everyMatch(what: string, subject: CelValue | undefined, source: CelValue | undefined, flags: CelValue | undefined): string[] {
-  const matcher = pattern(what, source, flags).matcher(text(subject));
+function everyMatch(what: string, ctx: CelCallContext, subject: CelValue | undefined, source: CelValue | undefined, flags: CelValue | undefined): string[] {
+  const matcher = scanning(ctx, pattern(what, source, flags), text(subject));
   const out: string[] = [];
-  while (matcher.find()) out.push(matcher.group() ?? "");
+  while (nextMatch(ctx, matcher, text(subject))) out.push(matcher.group() ?? "");
   return out;
 }
 
-function matchGroups(what: string, subject: CelValue | undefined, source: CelValue | undefined, flags: CelValue | undefined): string[] {
-  const matcher = pattern(what, source, flags).matcher(text(subject));
+/**
+ * The text with every match replaced. Metered, the matches are found once more beforehand: the
+ * result is as many replacements as there are matches, each holding what its `$` reads.
+ */
+function everyMatchReplaced(
+  ctx: CelCallContext,
+  subject: CelValue | undefined,
+  source: CelValue | undefined,
+  replacement: CelValue | undefined,
+  flags: CelValue | undefined,
+): string {
+  const compiled = pattern("regexReplace", source, flags);
+  const matcher = scanning(ctx, compiled, text(subject));
+  if (ctx.costBudget) {
+    const reads = text(replacement).split("$").length - 1;
+    while (nextMatch(ctx, matcher, text(subject))) {
+      ctx.costBudget.charge(text(replacement).length + reads * (matcher.end() - matcher.start()));
+    }
+    return compiled.matcher(text(subject)).replaceAll(text(replacement));
+  }
+  return matcher.replaceAll(text(replacement));
+}
+
+function matchGroups(what: string, ctx: CelCallContext, subject: CelValue | undefined, source: CelValue | undefined, flags: CelValue | undefined): string[] {
+  const matcher = scanning(ctx, pattern(what, source, flags), text(subject));
   if (!matcher.find()) return [];
   return Array.from({ length: matcher.groupCount() }, (_unused, at) => matcher.group(at + 1) ?? "");
 }

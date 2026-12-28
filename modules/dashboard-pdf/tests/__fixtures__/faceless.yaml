@@ -1,0 +1,13 @@
+# A report set in a typeface that ships no bytes, which a PDF cannot embed.
+kind: Telo.Application
+metadata: { name: FacelessReport, version: 1.0.0 }
+imports: { DashboardPdf: ../../, Dashboards: ../../../dashboard, Font: ../../../font }
+targets: []
+---
+kind: Dashboards.Catalog
+metadata: { name: catalog }
+---
+kind: DashboardPdf.Render
+metadata: { name: faceless }
+catalog: !ref catalog
+font: { family: { kind: Font.Family, family: Helvetica } }

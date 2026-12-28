@@ -489,6 +489,13 @@ texts:
   - { text: "Layouts", translation: "Düzenler" }
   - { text: "As cards, or a list on a narrow screen", translation: "Kart olarak ya da dar ekranda liste olarak" }
   - { text: "The posts as cards, loading more as you reach the end. Below the breakpoint the same listing is a list: a layout says how records are drawn, and everything else is the listing's own.", translation: "Yazılar, sona ulaştıkça daha fazlasını yükleyen kartlar olarak. Kırılma noktasının altında aynı listeleme bir liste olur: düzen kayıtların nasıl çizildiğini söyler, geri kalan her şey listelemenin kendisine aittir." }
+  - { text: "On a grid of twelve columns", translation: "On iki sütunluk bir ızgarada" }
+  - { text: "Each cell says how many of the twelve columns it takes. Below the breakpoint a cell takes the whole row, unless it says how many columns it keeps there.", translation: "Her hücre on iki sütunun kaçını kapladığını söyler. Kırılma noktasının altında bir hücre, orada kaç sütun koruyacağını söylemedikçe satırın tamamını kaplar." }
+  - { text: "Two thirds of a row", translation: "Satırın üçte ikisi" }
+  - { text: "One third of a row", translation: "Satırın üçte biri" }
+  - { text: "One half", translation: "Bir yarısı" }
+  - { text: "The other half", translation: "Diğer yarısı" }
+  - { text: "A whole row", translation: "Tam bir satır" }
   - { text: "On a board by status", translation: "Duruma göre bir panoda" }
   - { text: "One column per status, each read and counted on its own. Drag a card to another column, or move it from its menu, to change its status; every list of posts on the page reads again.", translation: "Her durum için bir sütun, her biri ayrı okunur ve sayılır. Durumunu değiştirmek için bir kartı başka bir sütuna sürükleyin ya da menüsünden taşıyın; sayfadaki her yazı listesi yeniden okunur." }
   - { text: "A column's create button opens the new-post page with that column's status filled in, and the board's own button starts an empty form.", translation: "Bir sütunun oluştur düğmesi, sütunun durumu doldurulmuş yeni gönderi sayfasını açar; panonun kendi düğmesi boş bir form başlatır." }

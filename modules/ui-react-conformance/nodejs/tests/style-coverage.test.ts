@@ -117,6 +117,26 @@ describe("the style checks", () => {
     );
   });
 
+  it("refuse a grid's and its cell's geometry, through the gap, grid and place shorthands too, and pass its row gap", () => {
+    const parts = JSON.parse(readFileSync(new URL("../../../ui-react/nodejs/src/contract/parts.json", import.meta.url), "utf8"));
+    const grid = parts.reserved.filter((entry: { part?: string; state?: unknown }) => entry.state === undefined && ["grid", "grid-cell"].includes(entry.part ?? ""));
+    const refusedBy = (css: string) => {
+      const read = readStylesheet(css);
+      if (!read.ok) throw new Error(read.message);
+      const window = new Window();
+      window.document.body.innerHTML = `<div data-telo-part="grid"><div data-telo-part="grid-cell"></div></div>`;
+      const coverage = new StyleCoverage([{ path: "/theme.css", reading: read.reading }]);
+      coverage.record(window.document as unknown as Document);
+      return coverage.problems({ parts: [], reserved: grid }, []).map((problem) => problem.subject);
+    };
+    for (const declaration of ["gap: 0", "grid-gap: 0", "grid-column-gap: 0", "column-gap: 0"]) {
+      expect(refusedBy(`[data-telo-part=grid] { ${declaration} }`), declaration).toEqual(["grid: column-gap"]);
+    }
+    expect(refusedBy(`[data-telo-part=grid] { grid: none }`)).toEqual(["grid: grid-template-columns", "grid: grid-auto-flow"]);
+    expect(refusedBy(`[data-telo-part=grid-cell] { place-self: center }`)).toEqual(["grid-cell: align-self"]);
+    expect(refusedBy(`[data-telo-part=grid] { row-gap: 0 }`)).toEqual([]);
+  });
+
   it("refuse a message's block margins through the block shorthands and logical names too", () => {
     const parts = JSON.parse(readFileSync(new URL("../../../ui-react/nodejs/src/contract/parts.json", import.meta.url), "utf8"));
     const message = parts.reserved.filter((entry: { part: string }) => entry.part === "chat-message");

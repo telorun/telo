@@ -1,0 +1,70 @@
+# Pictures each holding one mistake.
+kind: Telo.Application
+metadata: { name: RefusedPictures, version: 1.0.0 }
+imports: { SvgChart: ../../../, Visualization: ../../../../visualization, AcmeMaps: ../../../../visualization/tests/__fixtures__/acme-maps }
+targets: []
+---
+kind: Telo.JsonSchema
+metadata: { name: Sales }
+schema:
+  type: object
+  additionalProperties: false
+  required: [total, regions, releases]
+  properties:
+    total: { type: number }
+    regions: { type: array, items: { type: object, additionalProperties: false, required: [region, sales], properties: { region: { type: string }, sales: { type: number } } } }
+    releases: { type: array, items: { type: object, additionalProperties: false, required: [released], properties: { released: { type: string, format: date-time } } } }
+---
+kind: SvgChart.Render
+metadata: { name: misspelt }
+inputType: !ref Sales
+rows: !path "inputs.regions"
+chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.BarMark, x: !cel "row.region", y: !cel "row.salse" }] }
+overlays: [{ rows: !path "inputs.releases", marks: [{ kind: Visualization.RuleMark, x: !cel "row.region" }] }]
+---
+kind: SvgChart.Render
+metadata: { name: noRows }
+inputType: !ref Sales
+rows: !path "inputs.total"
+chart: { kind: Visualization.Table, columns: [{ value: 1 }] }
+---
+kind: SvgChart.Render
+metadata: { name: axisOfOneRow }
+inputType: !ref Sales
+rows: !path "inputs.regions"
+chart:
+  kind: Visualization.Plot
+  scales: { y: { kind: Visualization.LinearScale, domain: { min: !cel "row.sales", max: !cel "previous.sales" } } }
+  marks: [{ kind: Visualization.PointMark, x: 1, y: 2 }]
+---
+# The chart calls the inputs `data`, and only the chart does.
+kind: SvgChart.Render
+metadata: { name: misnamed }
+inputType: !ref Sales
+rows: !path "inputs.regions"
+width: !cel "data.total"
+chart:
+  kind: Visualization.Plot
+  scales: { y: { kind: Visualization.LinearScale, domain: { min: !cel "data.totl", max: !cel "inputs.total" } } }
+  marks: [{ kind: Visualization.PointMark, x: 1, y: 2 }]
+---
+kind: SvgChart.Render
+metadata: { name: rowsOfData }
+inputType: !ref Sales
+rows: !path "data.regions"
+chart: { kind: Visualization.Table, columns: [{ value: 1 }] }
+---
+# Outlines over a table have no axes to share, which is said once.
+kind: SvgChart.Render
+metadata: { name: overTable }
+inputType: !ref Sales
+rows: !path "inputs.regions"
+chart: { kind: Visualization.Table, columns: [{ value: !cel "row.region" }] }
+overlays: [{ rows: !path "inputs.regions", marks: [{ kind: AcmeMaps.RegionMark, region: !cel "row.region" }] }]
+---
+kind: SvgChart.Render
+metadata: { name: overPlot }
+inputType: !ref Sales
+rows: !path "inputs.regions"
+chart: { kind: Visualization.Plot, marks: [{ kind: Visualization.PointMark, x: 1, y: 2 }] }
+overlays: [{ rows: !path "inputs.regions", marks: [{ kind: Visualization.PointMark, x: 1, y: 2 }, { kind: AcmeMaps.RegionMark, region: !cel "row.region" }] }]
