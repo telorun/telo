@@ -1,0 +1,71 @@
+# An agent whose subagent uses a tool, inside a durable body: the step is recorded
+# once the subagent has ended.
+kind: Telo.Application
+metadata:
+  name: SubagentsDurableTest
+  version: 1.0.0
+  description: A durable step calling an agent with a subagent passes `telo check` and completes after the subagent.
+imports:
+  Ai: ../
+  AiEcho: ./__fixtures__/ai-echo.yaml
+  Durable: ../../durable-local
+  Journal: ../../durable-journal-file
+  Assert: ../../assert
+variables:
+  journalDir:
+    env: SUBAGENTS_JOURNAL_DIR
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/subagents-durable-test
+targets:
+  - !ref checked
+  - !ref test
+---
+kind: Assert.Manifest
+metadata: { name: checked }
+source: ./subagents-durable.yaml
+expect: { errors: [] }
+---
+kind: Journal.Journal
+metadata: { name: journal }
+directory: !cel "variables.journalDir"
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: tools }
+advertises: [work]
+---
+kind: Durable.Workflow
+metadata: { name: workflow }
+journal: !ref journal
+runId: !cel "'subagents:' + inputs.token"
+steps:
+  - name: ask
+    invoke:
+      kind: Ai.Agent
+      model:
+        kind: AiEcho.EchoModel
+        scripts:
+          go: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: work it out, subagent_type: worker } }] }, { text: done }]
+          work it out: [{ text: "", toolCalls: [{ id: w1, name: work }] }, { text: worked out }]
+      subagents: { types: { worker: { subagent: { kind: Ai.Subagent, description: Works. } } } }
+      toolProviders: [{ provider: !ref tools }]
+    inputs: { prompt: go }
+---
+kind: Durable.Result
+metadata: { name: outcome }
+journal: !ref journal
+wait: 30s
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: token, value: !cel "uuidv4()" }
+  - { name: run, invoke: !ref workflow, inputs: { token: !cel "steps.token.result" } }
+  - { name: outcome, invoke: !ref outcome, inputs: { run: !cel "steps.run.result.runId" } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        text: !cel "steps.outcome.result.result.steps.ask.result.text"
+        toolResults: !cel "steps.outcome.result.result.steps.ask.result.toolResults"
+      expected: { text: done, toolResults: [{ toolCallId: c1, name: run_subagent, content: worked out }] }

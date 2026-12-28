@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { featureTrend, linePath, parseJsonl, ratioTrend, summarize, type ComparisonRow, type FeatureRow } from "../src/components/benchmark-data.ts";
 
 const spread = (median: number) => ({ median, min: median, max: median, cv: 0 });
@@ -50,4 +52,19 @@ test("a malformed line is an error naming the file and line", () => {
 test("a line path spans the box", () => {
   const { path } = linePath([{ label: "", value: 0 }, { label: "", value: 10 }], 100, 50, 0);
   assert.equal(path, "M0.0 50.0 L100.0 0.0");
+});
+
+test("the figures survive the Babel preset the site's browser bundle is compiled with", async () => {
+  const fromDocusaurus = createRequire(createRequire(import.meta.url).resolve("@docusaurus/core/package.json"));
+  const { code } = fromDocusaurus("@babel/core").transformFileSync(
+    fileURLToPath(new URL("../src/components/benchmark-data.ts", import.meta.url)),
+    { presets: [fromDocusaurus.resolve("@docusaurus/babel/preset")], caller: { name: "client" }, babelrc: false, configFile: false },
+  );
+  // The preset imports its helpers by absolute path, which a data: module can only reach as a file: URL.
+  const source = code.replace(/from\s*"(\/[^"]+)"/g, (_: string, path: string) => `from ${JSON.stringify(pathToFileURL(path).href)}`);
+  const compiled = await import(`data:text/javascript,${encodeURIComponent(source)}`);
+  const run: FeatureRow = { teloVersion: null, feature: "f", sizes: [{ n: 4 } as FeatureRow["sizes"][number]] };
+  assert.deepEqual(compiled.summarize(row("abc", 1.5)), summarize(row("abc", 1.5)));
+  assert.deepEqual(compiled.latestFeatures([run]), [run]);
+  assert.equal(compiled.commonSize([run]), 4);
 });

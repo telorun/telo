@@ -1,0 +1,263 @@
+kind: Telo.Application
+metadata:
+  name: AiChatSubagentTurns
+  version: 1.0.0
+  description: |
+    A turn whose agent starts a named and a general subagent stays running until
+    both answered, records no task, is followed by no turn of its own and reports
+    the tokens of all three; stopping it cancels both. Its events are those of any
+    tool call, and a gated call inside a subagent asks the conversation nothing.
+imports:
+  Chat: ../
+  Bench: { source: ./__fixtures__/task-bench, resources: { chat: !ref reader, gate: !ref gate } }
+  Ai: ../../ai
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../ai-conversation-sql
+  RecordStream: ../../record-stream
+  RecordStreamSql: ../../record-stream-sql
+  Rendezvous: ../../rendezvous
+  BlobFs: ../../blob-fs
+  MediaType: ../../media-type
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Timer: ../../timer
+  Assert: ../../assert
+variables:
+  scratchDir:
+    env: AI_CHAT_SUBAGENT_TURNS_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/ai-chat-tests
+targets:
+  - !ref aTurnEndsAfterItsSubagents
+  - !ref stoppingCancelsBoth
+  - !ref aSubagentAsksNothing
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: RecordStream.Journal
+metadata: { name: journal }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
+markerRetention: 1h
+---
+kind: BlobFs.Store
+metadata: { name: blobs }
+root: !cel "variables.scratchDir.joinPath('scratch-subagent-turns')"
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: gate }
+payloadType: { kind: Telo.JsonSchema, schema: { type: string } }
+---
+kind: Chat.Conversation
+metadata: { name: reader }
+agent: { kind: Ai.AgentStream, model: { kind: AiEcho.EchoModelStream, accepts: [] } }
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Ai.Tools
+metadata: { name: tools }
+tools:
+  - name: hold
+    tool: { kind: Rendezvous.Await, point: !ref gate, timeout: 60s }
+    parameters: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+  - name: save
+    tool: { kind: Telo.Value, value: saved }
+    approval: true
+    parameters: { type: object, additionalProperties: false, properties: {} }
+---
+# One model answers the agent and its subagents, each by its first user message.
+kind: AiEcho.EchoModelStream
+metadata: { name: model }
+accepts: []
+usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: look up, subagent_type: researcher } }
+        - { id: c2, name: run_subagent, arguments: { prompt: sum up } }
+    - { text: done }
+  look up: [{ text: "", toolCalls: [{ id: h1, name: hold, arguments: { key: named } }] }, { text: looked up }]
+  sum up: [{ text: "", toolCalls: [{ id: h2, name: hold, arguments: { key: general } }] }, { text: summed up }]
+  stop:
+    - text: ""
+      toolCalls:
+        - { id: c3, name: run_subagent, arguments: { prompt: look up slowly, subagent_type: researcher } }
+        - { id: c4, name: run_subagent, arguments: { prompt: sum up slowly } }
+  look up slowly: [{ text: "", toolCalls: [{ id: h3, name: hold, arguments: { key: named-stop } }] }]
+  sum up slowly: [{ text: "", toolCalls: [{ id: h4, name: hold, arguments: { key: general-stop } }] }]
+  keep: [{ text: "", toolCalls: [{ id: c5, name: run_subagent, arguments: { prompt: save it } }] }, { text: done }]
+  save it: [{ text: "", toolCalls: [{ id: s1, name: save }] }, { text: not saved }]
+---
+kind: Chat.Conversation
+metadata: { name: chat }
+agent:
+  kind: Ai.AgentStream
+  model: !ref model
+  subagents:
+    types:
+      researcher: { subagent: { kind: Ai.Subagent, description: Looks a topic up. } }
+  toolProviders: [{ provider: !ref tools }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+# `ERR_RENDEZVOUS_KEY_BUSY` while a call waits under `key`, else
+# `ERR_RENDEZVOUS_AWAIT_TIMEOUT`; asking consumes nothing.
+kind: Telo.Sequence
+metadata: { name: probe }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+steps:
+  - name: attempt
+    try:
+      - name: waited
+        invoke: { kind: Rendezvous.Await, point: !ref gate, timeout: 0s }
+        inputs: { key: !cel "inputs.key" }
+      - { name: state, value: taken }
+    catch:
+      - { name: state, value: !cel "error.code" }
+outputs:
+  state: !cel "steps.state.result"
+---
+kind: Telo.Sequence
+metadata: { name: untilWaiting }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+steps:
+  - &probed
+    name: probed
+    invoke: !ref probe
+    inputs: { key: !cel "inputs.key" }
+  - name: poll
+    while: !cel "steps.probed.result.state != 'ERR_RENDEZVOUS_KEY_BUSY'"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - *probed
+---
+kind: Telo.Sequence
+metadata: { name: aTurnEndsAfterItsSubagents }
+steps:
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref chat }
+    inputs: { message: go, attachments: [] }
+  - { name: named, invoke: !ref untilWaiting, inputs: { key: named } }
+  - { name: general, invoke: !ref untilWaiting, inputs: { key: general } }
+  - name: meanwhile
+    invoke: { kind: Chat.ReadConversation, conversation: !ref chat }
+    inputs: { id: !cel "steps.asked.result.conversation" }
+  - { name: releaseNamed, invoke: !ref Bench.release, inputs: { key: named, payload: "1817" } }
+  - { name: releaseGeneral, invoke: !ref Bench.release, inputs: { key: general, payload: "1873" } }
+  - name: finished
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - name: after
+    invoke: { kind: Chat.ReadConversation, conversation: !ref chat }
+    inputs: { id: !cel "steps.asked.result.conversation" }
+  # The next message is admitted and its turn is the only other one.
+  - name: next
+    invoke: { kind: Chat.StartTurn, conversation: !ref chat }
+    inputs: { conversation: !cel "steps.asked.result.conversation", message: thanks, attachments: [] }
+  - name: nextFinished
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.next.result.turn" }
+  - name: branch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - name: tasks
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT count(*) AS n FROM ai_conversation_tasks" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        meanwhile: !cel "steps.meanwhile.result.running"
+        types: !cel "steps.finished.result.events.map(e, e.type)"
+        calls: !cel "steps.finished.result.events.filter(e, e.type == 'tool-call').map(e, [e.id, e.name])"
+        named: !cel "steps.finished.result.events.filter(e, e.type == 'tool-result' && e.id == 'c1').map(e, e.result)"
+        general: !cel "steps.finished.result.events.filter(e, e.type == 'tool-result' && e.id == 'c2').map(e, e.result)"
+        usage: !cel "steps.finished.result.events.filter(e, e.type in ['step-usage', 'turn-end']).map(e, int(e.usage.totalTokens))"
+        listed: !cel "size(steps.after.result.tasks)"
+        stored: !cel "steps.tasks.result.rows[0].n"
+        turns: !cel "size(steps.branch.result.turns)"
+      expected:
+        meanwhile: true
+        types: [tool-call, tool-call, step-usage, tool-result, tool-result, text-delta, step-usage, turn-end]
+        calls: [[c1, run_subagent], [c2, run_subagent]]
+        named: [looked up]
+        general: [summed up]
+        usage: [2, 2, 12]
+        listed: 0
+        stored: 0
+        turns: 2
+---
+kind: Telo.Sequence
+metadata: { name: stoppingCancelsBoth }
+steps:
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref chat }
+    inputs: { message: stop, attachments: [] }
+  - { name: named, invoke: !ref untilWaiting, inputs: { key: named-stop } }
+  - { name: general, invoke: !ref untilWaiting, inputs: { key: general-stop } }
+  - name: cancel
+    invoke: { kind: Chat.CancelTurn, conversation: !ref chat }
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - name: finished
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  # The turn's key fails after its agent is stopped, so no call waits any more.
+  - { name: namedAfter, invoke: !ref probe, inputs: { key: named-stop } }
+  - { name: generalAfter, invoke: !ref probe, inputs: { key: general-stop } }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        ended: !cel "steps.finished.result.events.filter(e, e.type == 'turn-end').map(e, e.reason)"
+        waiting: !cel "[steps.namedAfter.result.state, steps.generalAfter.result.state]"
+      expected:
+        ended: [cancelled]
+        waiting: [ERR_RENDEZVOUS_AWAIT_TIMEOUT, ERR_RENDEZVOUS_AWAIT_TIMEOUT]
+---
+kind: Telo.Sequence
+metadata: { name: aSubagentAsksNothing }
+steps:
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref chat }
+    inputs: { message: keep, attachments: [] }
+  - name: finished
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  # A conversation with an approval waiting would refuse this message.
+  - name: next
+    invoke: { kind: Chat.StartTurn, conversation: !ref chat }
+    inputs: { conversation: !cel "steps.asked.result.conversation", message: thanks, attachments: [] }
+  - name: nextFinished
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.next.result.turn" }
+  - name: branch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        approvals: !cel "steps.finished.result.events.filter(e, e.type in ['approval-request', 'approval-decision']).map(e, e.type)"
+        ended: !cel "steps.finished.result.events.filter(e, e.type == 'turn-end').map(e, e.reason)"
+        answer: !cel "steps.finished.result.events.filter(e, e.type == 'tool-result').map(e, [e.id, e.result])"
+        stored: !cel "steps.branch.result.rows.filter(r, has(r.toolCalls)).map(r, r.toolCalls.map(c, [c.id, has(c.approval) ? 'asked' : 'none']))"
+      expected:
+        approvals: []
+        ended: [stop]
+        answer: [[c5, not saved]]
+        stored: [[[c5, none]]]

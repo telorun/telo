@@ -11,7 +11,7 @@ imports:
   # modules/ai/tests/__fixtures__/. Two levels up = modules/ai/, the @telorun/ai library.
   Ai: ../../
 exports:
-  kinds: [EchoModel, EchoModelStream, EchoImageModel, StreamCollector, EchoToolProvider, StubbornTool]
+  kinds: [EchoModel, EchoModelStream, EchoImageModel, StreamCollector, EchoToolProvider, StubbornTool, EchoRequests]
 ---
 kind: Telo.Definition
 metadata: { name: EchoModel }
@@ -24,6 +24,7 @@ schema:
       title: Suffix
       description: Appended to the echoed content. Default empty.
       type: string
+      x-telo-eval: compile
     failOn:
       title: Fail-on rule
       description: |
@@ -82,9 +83,25 @@ schema:
                 arguments: { type: object, additionalProperties: true }
               required: [ id, name ]
               additionalProperties: false
-          finishReason: { type: string, enum: [ stop, length, tool-calls, content-filter ] }
+          finishReason: { type: string, enum: [ stop, length, tool-calls, content-filter, other ] }
         required: [ text ]
         additionalProperties: false
+    scripts:
+      title: Scripts
+      description: |
+        Test-only marker: `replies` per conversation, by the text of its first
+        user message, so one model answers several agents' conversations.
+      type: object
+      additionalProperties:
+        type: array
+        items:
+          type: object
+          properties:
+            text: { type: string }
+            toolCalls: { type: array, items: { type: object, additionalProperties: true } }
+            finishReason: { type: string, enum: [ stop, length, tool-calls, content-filter, other ] }
+          required: [ text ]
+          additionalProperties: false
     echoConversation:
       title: Echo conversation
       description: |
@@ -231,9 +248,25 @@ schema:
                 arguments: { type: object, additionalProperties: true }
               required: [ id, name ]
               additionalProperties: false
-          finishReason: { type: string, enum: [ stop, length, tool-calls, content-filter ] }
+          finishReason: { type: string, enum: [ stop, length, tool-calls, content-filter, other ] }
         required: [ text ]
         additionalProperties: false
+    scripts:
+      title: Scripts
+      description: |
+        Test-only marker: `replies` per conversation, by the text of its first
+        user message, so one model answers several agents' conversations.
+      type: object
+      additionalProperties:
+        type: array
+        items:
+          type: object
+          properties:
+            text: { type: string }
+            toolCalls: { type: array, items: { type: object, additionalProperties: true } }
+            finishReason: { type: string, enum: [ stop, length, tool-calls, content-filter, other ] }
+          required: [ text ]
+          additionalProperties: false
     echoConversation:
       title: Echo conversation
       description: |
@@ -369,3 +402,37 @@ status:
   properties:
     completed: { type: integer, description: How many calls went on to complete after they were cancelled. }
 schema: { type: object, additionalProperties: false }
+---
+# What an echo model was asked so far, so a test sees the requests of runs whose
+# output does not hold them.
+kind: Telo.Definition
+metadata: { name: EchoRequests }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./ai-fixtures.mjs&local_path=./src/index.ts#EchoRequestsController]
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [requests]
+    properties:
+      requests:
+        description: Every request the model was given, in order.
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [system, prompt, messages, tools, definitions, options, toolChoice]
+          properties:
+            system: { type: string }
+            prompt: { type: string, description: The first user message. }
+            messages: { type: array, items: { type: string }, description: "`role=text` each." }
+            tools: { type: array, items: { type: string } }
+            definitions: { type: array, items: { type: object, additionalProperties: true } }
+            options: { type: object, additionalProperties: true }
+            toolChoice: { type: string }
+schema:
+  type: object
+  additionalProperties: false
+  required: [model]
+  properties: { model: { x-telo-ref: { kind: [Self.EchoModel, Self.EchoModelStream], use: dependency } } }

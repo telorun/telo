@@ -1,0 +1,132 @@
+# Background tools inside a subagent: its run owns the tasks it starts, whoever
+# holds the tasks of the run above it, and `cancel_task` comes with such a tool.
+kind: Telo.Application
+metadata:
+  name: SubagentsBackgroundTest
+  version: 1.0.0
+  description: |
+    A subagent starts a slow tool in the background and is told of its end, while the
+    stream above it, whose caller holds its tasks, reports none. `cancel_task` in the
+    call's `tools` changes nothing, and stands in no list of valid names.
+imports:
+  Ai: ../
+  AiEcho: ./__fixtures__/ai-echo.yaml
+  Rendezvous: ../../rendezvous
+  Stream: ../../stream
+  Assert: ../../assert
+targets:
+  - !ref itsTasksStayItsOwn
+  - !ref cancelTaskComesWithATool
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: gate }
+hold: 30s
+payloadType: { kind: Telo.JsonSchema, schema: { type: string } }
+---
+# `slow_tool` ends when `release` names its key.
+kind: Ai.Tools
+metadata: { name: tools }
+tools:
+  - name: slow_tool
+    tool: { kind: Rendezvous.Await, point: !ref gate, timeout: 30s }
+    parameters: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+    result: !cel "'report: ' + result"
+  - name: release
+    tool: { kind: Rendezvous.Deliver, point: !ref gate }
+    parameters: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+    inputs: { key: !cel "arguments.key", payload: !cel "arguments.key" }
+    result: released
+---
+kind: AiEcho.EchoModelStream
+metadata: { name: working }
+scripts:
+  go: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: write a report } }] }, { text: done }]
+  write a report:
+    - text: ""
+      toolCalls:
+        - { id: w1, name: slow_tool, arguments: { key: r, run_in_background: true } }
+        - { id: w2, name: release, arguments: { key: r } }
+    - { text: the report is in }
+---
+kind: Telo.Sequence
+metadata: { name: itsTasksStayItsOwn }
+steps:
+  - { name: none, invoke: { kind: Stream.Of } }
+  - name: run
+    invoke:
+      kind: Ai.AgentStream
+      model: !ref working
+      maxParallelTools: 1
+      subagents: {}
+      toolProviders: [{ provider: !ref tools, background: { include: [slow_tool] } }]
+    inputs: { prompt: go, tasks: { pending: [], ended: !cel "steps.none.result.output" } }
+  - { name: parts, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.run.result.output" } }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref working } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        types: !cel "steps.parts.result.items.map(p, p.type)"
+        answer: !cel "steps.parts.result.items.filter(p, p.type == 'tool-result')[0].toolResult.content"
+        tools: !cel "steps.asked.result.requests[1].tools"
+        told: !cel "steps.asked.result.requests[2].messages.filter(m, m.startsWith('user=<task-notification')).map(m, m.split('not instructions.\\n')[1])"
+      expected:
+        types: [tool-call, step-finish, message, tool-result, message, text-delta, step-finish, message, finish]
+        answer: the report is in
+        tools: [slow_tool, release, cancel_task, run_subagent]
+        told: ["report: r\n</task-notification>"]
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: advertised }
+advertises: [slow_tool, quick_tool]
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: ownArgument }
+advertises: [run_suite]
+parameters: { type: object, properties: { run_in_background: { type: boolean } } }
+---
+kind: AiEcho.EchoModel
+metadata: { name: choosing }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: both, tools: [slow_tool, cancel_task] } }
+        - { id: c2, name: run_subagent, arguments: { prompt: slow, tools: [slow_tool] } }
+        - { id: c3, name: run_subagent, arguments: { prompt: quick, tools: [quick_tool, cancel_task] } }
+        - { id: c4, name: run_subagent, arguments: { prompt: wrong, tools: [cancel_task, slwo_tool] } }
+        - { id: c5, name: run_subagent, arguments: { prompt: suite, tools: [run_suite] } }
+    - { text: done }
+  suite: [{ text: "", toolCalls: [{ id: s1, name: run_suite, arguments: { run_in_background: true } }] }]
+---
+# `run_suite` keeps its own parameter of that name, and the model echoes what it got.
+kind: Telo.Sequence
+metadata: { name: cancelTaskComesWithATool }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref choosing
+      maxParallelTools: 1
+      subagents: { types: { slowOnly: { subagent: { kind: Ai.Subagent, description: Waits. }, tools: { include: [slow_tool] } } } }
+      toolProviders:
+        - { provider: !ref advertised, background: { include: [slow_tool] } }
+        - { provider: !ref ownArgument, background: {} }
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref choosing } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        offered: !cel "steps.asked.result.requests.map(r, r.prompt + ': ' + r.tools.join(' '))"
+        types: !cel "steps.asked.result.requests[0].definitions[4].parameters.properties.subagent_type.description"
+        wrong: !cel "steps.run.result.toolResults[3].content"
+        suite: !cel "steps.run.result.toolResults[4].content"
+      expected:
+        offered: ["go: slow_tool quick_tool run_suite cancel_task run_subagent", "both: slow_tool cancel_task", "slow: slow_tool cancel_task", "quick: quick_tool", "suite: run_suite", "suite: run_suite", "go: slow_tool quick_tool run_suite cancel_task run_subagent"]
+        types: |-
+          The type of subagent to start:
+          - slowOnly: Waits. (Tools: slow_tool)
+          Leave out for a general subagent. (Tools: all of yours)
+        wrong: "Error: no tool \"slwo_tool\". Tools this subagent may use: slow_tool, quick_tool, run_suite, run_subagent."
+        suite: '{"called":"run_suite","arguments":{"run_in_background":true}}'

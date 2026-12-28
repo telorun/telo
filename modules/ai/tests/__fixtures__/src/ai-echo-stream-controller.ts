@@ -14,6 +14,7 @@ class AiEchoModelStream extends EchoBase implements ResourceInstance, AiModelStr
     // Raised from `invoke` rather than from the stream: a request the provider
     // refuses outright fails the CALL, and only a failure during generation
     // rejects the iteration.
+    this.record(input);
     this.maybeThrow(input.messages);
     return { output: new Stream(this.parts(input)) };
   }

@@ -1,0 +1,75 @@
+# `run_subagent` in a subagent's and an entry's `tools` at any `maxDepth`, computed
+# limits, a child's `include` of a tool the application withholds, a subagent's own
+# list its entry's `include` replaces, a child's too, an author's own `cancel_task`,
+# and names no check can know beside a provider that discovers its tools.
+kind: Telo.Application
+metadata: { name: SubagentsAccepted, version: 1.0.0 }
+imports: { Ai: ../../.., AiEcho: ../ai-echo.yaml }
+variables: { most: { env: MOST, type: integer, default: 2 } }
+---
+kind: Ai.Agent
+metadata: { name: agent }
+model: { kind: AiEcho.EchoModel }
+subagents:
+  maxDepth: 1
+  maxPerRun: !cel "variables.most"
+  maxSteps: !cel "variables.most"
+  tools: { exclude: [write, cancel_task] }
+  types:
+    a_b-1:
+      subagent:
+        kind: Ai.Subagent
+        description: Delegates.
+        tools: { include: [read, run_subagent] }
+        types:
+          child: { subagent: { kind: Ai.Subagent, description: Writes., tools: { include: [write] } } }
+          replacedChild:
+            subagent: { kind: Ai.Subagent, description: Writes., tools: { include: [write_file] } }
+            tools: { include: [write] }
+      tools: { exclude: [run_subagent] }
+    replaced:
+      subagent: { kind: Ai.Subagent, description: Writes., tools: { include: [write_file] } }
+      tools: { include: [write] }
+toolProviders:
+  - provider:
+      kind: Ai.Tools
+      tools:
+        - { name: read, tool: { kind: Telo.Value, value: text }, parameters: { type: object } }
+        - { name: write, tool: { kind: Telo.Value, value: !cel "variables.most" }, parameters: { type: object } }
+        - { name: cancel_task, tool: { kind: Telo.Value, value: cancelled }, parameters: { type: object } }
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: discovered }
+advertises: [search]
+---
+kind: Ai.Tools
+metadata: { name: declared }
+tools: [{ name: read, tool: { kind: Telo.Value, value: text }, parameters: { type: object } }]
+---
+kind: Ai.Agent
+metadata: { name: partlyDiscovered }
+model: { kind: AiEcho.EchoModel }
+subagents:
+  tools: { exclude: [serch] }
+  types:
+    reader:
+      subagent:
+        kind: Ai.Subagent
+        description: Reads.
+        tools: { include: [raed, run_subagent] }
+        types: { checker: { subagent: { kind: Ai.Subagent, description: Checks., tools: { include: [chekc] } } } }
+toolProviders: [{ provider: !ref declared }, { provider: !ref discovered }]
+---
+kind: Ai.AgentStream
+metadata: { name: partlyDiscoveredStream }
+model: { kind: AiEcho.EchoModelStream }
+subagents:
+  tools: { exclude: [serch] }
+  types:
+    reader:
+      subagent:
+        kind: Ai.Subagent
+        description: Reads.
+        tools: { include: [raed, run_subagent] }
+        types: { checker: { subagent: { kind: Ai.Subagent, description: Checks., tools: { include: [chekc] } } } }
+toolProviders: [{ provider: !ref declared }, { provider: !ref discovered }]

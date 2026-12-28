@@ -1,5 +1,5 @@
 ---
-description: "Ai.Agent: a tool-use loop over any Ai.Model. Tool providers, typed caller context, tool approval (gated calls, an approver, interrupt and resume), the recorded messages, the step budget (maxSteps/onMaxSteps/conclusionPrompt), onToolError, bounded tool results, background tasks, invocation inputs, the steps and the settled tool results."
+description: "Ai.Agent: a tool-use loop over any Ai.Model. Tool providers, typed caller context, tool approval (gated calls, an approver, interrupt and resume), the recorded messages, the step budget (maxSteps/onMaxSteps/conclusionPrompt), onToolError, bounded tool results, background tasks, subagents (general ones and named Ai.Subagent specialists), invocation inputs, the steps and the settled tool results."
 sidebar_label: Ai.Agent
 ---
 
@@ -71,6 +71,7 @@ toolProviders:
 | `maxBackgroundTasks` | integer ≥ 1 | no | How many [background tasks](./background-tasks.md) may run at once in a run. Default `4`. May be computed, resolved once at startup. |
 | `maxToolResultBytes` | integer ≥ 1 | no | Bounds the text each tool result feeds the model — see [Bounded tool results](#bounded-tool-results). Unset: unbounded. |
 | `toolProviders` | array           | no       | Tool sources — see below.                                                                |
+| `subagents`     | object          | no       | Lets the model hand parts of its task to other runs of this agent — see [Subagents](#subagents). |
 | `approver`      | object          | no       | What decides a tool call that needs a decision — see [Tool approval](#tool-approval).    |
 | `resolver`      | object          | no       | Fetches referenced content for the model — see [Referenced content](#referenced-content). |
 | `textTools`     | array           | no       | Tools fed from fenced blocks in the model's reply — see [Text tools](#text-tools). |
@@ -86,7 +87,7 @@ toolProviders:
 | `approval` | `{ include?, exclude? }` | no    | Which of the entry's tools need a decision before they run — see [Tool approval](#tool-approval). |
 | `background` | `{ include?, exclude? }` | no  | Which of the entry's tools the model may run in the background — see [Background tasks](#background-tasks). |
 
-Tools are listed lazily on first invoke and cached. A name clash across providers that a `prefix` doesn't resolve is `ERR_AGENT_TOOL_COLLISION`; `telo check` reports it at each of the two tools (`REFERRER_RULE_VIOLATED`, rule `AGENT_TOOL_COLLISION`) where the providers declare them.
+Tools are listed lazily on first invoke and cached. A name clash across providers that a `prefix` doesn't resolve is `ERR_AGENT_TOOL_COLLISION`; `telo check` reports it at each of the two tools (`REFERRER_RULE_VIOLATED`, rule `AGENT_TOOL_COLLISION`) where the providers declare them. So is a tool named `run_subagent` beside [`subagents`](#subagents).
 
 ## Invocation inputs
 
@@ -122,7 +123,7 @@ A call that does not satisfy them is `CONTRACT_INPUTS_MISMATCH` at its `inputs:`
 `{ text, usage, finishReason, limit?, steps, toolResults, messages, interrupt?, approvalRequests?, approvalDecisions?, providerState? }`:
 
 - `text` — the model's final answer. On a run that [ends asking](#when-the-run-ends-asking) it is the text of the assistant turn that asked, often empty; a resumed run that ends asking again before making any model call returns an empty string.
-- `usage` — token usage summed across every model call in the loop. `cachedPromptTokens` (the part of `promptTokens` read from a cache), `cacheWritePromptTokens` (the part written to one) and `reasoningTokens` (the part of `completionTokens` spent reasoning) are summed the same way when the model reports them, and absent when no call did — absent is not zero.
+- `usage` — token usage summed across every model call in the loop and in every [subagent](#subagents) beneath it. `cachedPromptTokens` (the part of `promptTokens` read from a cache), `cacheWritePromptTokens` (the part written to one) and `reasoningTokens` (the part of `completionTokens` spent reasoning) are summed the same way when the model reports them, and absent when no call did — absent is not zero.
 - `finishReason` — from the final turn.
 - `limit` — `max-steps` when the step budget ended the run (`onMaxSteps: return` or `conclude`); absent when the model finished on its own.
 - `steps` — one entry per model call the run made, the answering and the concluding call included: `{ text, toolCalls, textCalls? }`, `textCalls` present when the agent declares [`textTools`](#text-tools). A run that [resumes](#resuming-a-run-that-ended-asking) pending calls adds no entry for them. A call's id is fixed when the model requests it — a model that supplies none gets a generated `call_<uuid>`, unique across runs — and its result's `toolCallId` and the replayed assistant message carry the same one. The number of entries is the run's `ai.agent.steps`.
@@ -130,7 +131,7 @@ A call that does not satisfy them is `CONTRACT_INPUTS_MISMATCH` at its `inputs:`
 
 - `messages` — every message the run appended to the conversation — see [The record](#the-record).
 - `interrupt` / `approvalRequests` — set when the run ended with tool calls waiting for a decision — see [When the run ends asking](#when-the-run-ends-asking).
-- `approvalDecisions` — what the approver answered, `{ toolCallId, name, decision, reason? }` per call it was asked about, in the order it answered; absent when it was never asked.
+- `approvalDecisions` — what the approver answered, `{ toolCallId, name, decision, reason? }` per call it was asked about, in the order it answered; absent when it was never asked. It covers the run's own calls, never a [subagent's](#approval).
 - `providerState` — opaque model state to pass back as the next run's `providerState`: the last state a model call produced, or the input `providerState` when no call produced one, absent when neither.
 
 ## Published reading
@@ -139,7 +140,7 @@ A call that does not satisfy them is `CONTRACT_INPUTS_MISMATCH` at its `inputs:`
 
 ## Errors
 
-The agent throws its own codes — `ERR_INVALID_INPUT`, `ERR_INVALID_REFERENCE`, `ERR_CONTRACT_VIOLATION`, `ERR_AGENT_MAX_STEPS`, `ERR_AGENT_UNKNOWN_TOOL`, `ERR_AGENT_TOOL_COLLISION`, `ERR_AGENT_APPROVAL_UNKNOWN_TOOL`, `ERR_AI_BACKGROUND_TOOL_UNKNOWN`, `ERR_AI_TEXT_TOOL_UNKNOWN`, `ERR_AI_TEXT_TOOL_ARGUMENT_UNKNOWN`, `ERR_AI_TEXT_TOOL_ARGUMENT_MISSING`, `ERR_AGENT_APPROVAL_DECISION_INVALID`, `ERR_CONTENT_RESOLUTION_INVALID` — **and whatever its model, its approver or its resolver throws**, unchanged: the kind declares `throws: { inherit: true }`, so their declared codes are part of the agent's own throw union. Every model raises the same [thirteen codes](../README.md#catching-a-models-errors), whichever provider it is. A `catch:` step or a route's `catches:` may name them, and a list with no catch-all must cover them (`UNCOVERED_THROW_CODE`). See [Ai.Text → Errors](./ai-text.md#errors) for a route that does.
+The agent throws its own codes — `ERR_INVALID_INPUT`, `ERR_INVALID_REFERENCE`, `ERR_CONTRACT_VIOLATION`, `ERR_AGENT_MAX_STEPS`, `ERR_AGENT_UNKNOWN_TOOL`, `ERR_AGENT_TOOL_COLLISION`, `ERR_AI_SUBAGENT_TOOL_UNKNOWN`, `ERR_AGENT_APPROVAL_UNKNOWN_TOOL`, `ERR_AI_BACKGROUND_TOOL_UNKNOWN`, `ERR_AI_TEXT_TOOL_UNKNOWN`, `ERR_AI_TEXT_TOOL_ARGUMENT_UNKNOWN`, `ERR_AI_TEXT_TOOL_ARGUMENT_MISSING`, `ERR_AGENT_APPROVAL_DECISION_INVALID`, `ERR_CONTENT_RESOLUTION_INVALID` — **and whatever its model, its `subagents.model`, its approver or its resolver throws**, unchanged: the kind declares `throws: { inherit: true }`, so their declared codes are part of the agent's own throw union. Every model raises the same [thirteen codes](../README.md#catching-a-models-errors), whichever provider it is. A `catch:` step or a route's `catches:` may name them, and a list with no catch-all must cover them (`UNCOVERED_THROW_CODE`) — one that names every code of an agent therefore names `ERR_AI_SUBAGENT_TOOL_UNKNOWN` too. See [Ai.Text → Errors](./ai-text.md#errors) for a route that does.
 
 The shape of the call — its messages and their content parts included, and a `tool` turn naming the call it answers by a non-empty `toolCallId` — is the declared input type's: a malformed literal is `CONTRACT_INPUTS_MISMATCH` under `telo check`, a malformed computed value `ERR_INPUT_INVALID` at dispatch; `ERR_INVALID_INPUT` is what the shape cannot state: both `prompt` and `messages`, or neither, and an `approvals` list that cannot be placed.
 
@@ -270,7 +271,7 @@ approver:
     decision: !cel "result.decision"
 ```
 
-An ask and, when it approves, the tool run it leads to hold **one** `maxParallelTools` slot back to back; asks for several gated calls run side by side up to that bound. An ask is not a step against `maxSteps`, and **the approver's own token usage is not counted** in the agent's `usage` — trace or log the approver itself to account for it.
+An ask and, when it approves, the tool run it leads to hold **one** `maxParallelTools` slot back to back; asks for several gated calls run side by side up to that bound. An ask is not a step against `maxSteps`, and **the approver's own token usage is not counted** in the agent's `usage` — trace or log the approver itself to account for it. That holds for a [subagent's](#approval) calls too.
 
 **A failed ask fails the run, whatever `onToolError` says.** The approver throwing, or a mapping failing to evaluate, propagates unchanged — its codes are part of the agent's throw union, so a route's `catches:` may name them — and cancels the calls running beside it. An answer that is not a decision — not an object, a `decision` outside the three, a `reason` that is not a string (`null` included), or any other key — is `ERR_AGENT_APPROVAL_DECISION_INVALID` (`data: { toolCallId, name }`). The gated tool is not run. On `Ai.AgentStream` the `message` parts already emitted leave the call pending, so the run can be [resumed](#resuming-a-run-that-ended-asking) once the approver is back; `Ai.Agent` returns nothing from a rejected run, so it is run again from its input. Cancelling the invocation cancels a running approver.
 
@@ -422,9 +423,291 @@ toolProviders:
   - provider: !ref WorkspaceTools
 ```
 
+## Subagents
+
+`subagents` lets the model hand parts of its task to other runs of this agent. `{}` is complete:
+
+```yaml
+kind: Ai.Agent
+metadata: { name: assistant }
+model: !ref model
+subagents: {}
+toolProviders:
+  - provider: !ref workspaceTools
+```
+
+The model gains a `run_subagent` tool. A **subagent** is the same loop run again with a fresh conversation, a prompt the model writes and at most this agent's tools — the same providers, prefixes and filters, nothing listed twice. It answers its caller with one text. The caller's `messages`, `steps` and `toolResults` hold only its `run_subagent` call and that answer, which keeps the subagent's lookups out of the caller's context. It works the same on [`Ai.AgentStream`](./ai-agent-stream.md#subagents).
+
+| `subagents` key | What it sets | Omitted |
+| --- | --- | --- |
+| `model` | The model subagents run on, an `Ai.Model` or an `Ai.ModelStream`, with its own options only. | The agent's, with the run's `options`. |
+| `system` | Their system prompt. | The run's own. |
+| `maxSteps` | Model calls a subagent may make before it has to answer. | The agent's `maxSteps`. |
+| `tools` | `{ include?, exclude? }`: which tools the subagents this agent starts are given. | All of them. |
+| `maxPerRun` | How many subagents one run may start, at every depth together. | `10` |
+| `maxDepth` | How many levels of subagents there may be. | `3` |
+| `types` | The [named subagents](#named-subagents) the agent's model may start. | None. |
+
+`maxSteps`, `maxPerRun` and `maxDepth` are integers of at least 1, and may be computed, resolved once at startup.
+
+**When to declare an `Ai.Agent` as a tool instead.** A subagent never holds a tool its caller lacks, takes one `prompt`, and ends with the run that started it. Mount an `Ai.Agent` through [`Ai.Tools`](./ai-tool-provider.md#aitools) when the specialist needs tools this agent does not have, typed arguments, or `background` on its entry. Such an agent is not a subagent: it starts a run of its own at depth 0, with its own `subagents`.
+
+### What the model is offered
+
+| `run_subagent` argument | Meaning |
+| --- | --- |
+| `description` | A label of a few words for the task, shown to people. A call without it still runs. |
+| `prompt` | Required. The whole task: the subagent sees nothing of the conversation. |
+| `subagent_type` | One of the [named subagents](#named-subagents) the run may start; present only when there is one. Omitted: a **general** subagent. |
+| `tools` | Narrows the subagent to these of the caller's tools. Omitted: every tool it can have. `[]`: none. |
+
+The tool's description tells the model that a subagent sees nothing of the conversation, cannot ask a person for approval, and that several started in one reply run side by side. For each named subagent the model reads its name, its `description` and its tools — never its `system` or model. The tools are worked out for the run that would start it: the names, when a selection in force has an `include`; otherwise `all of yours`, `all of yours except …` or `none`. `run_subagent` counts as one of them, so at the depth limit an unrestricted subagent reads `all of yours except run_subagent`.
+
+The model picks general and named subagents alike; there is no switch that turns the general one off. To have only the named ones used, say so in the agent's `system`, and write `subagents.system`: a subagent otherwise inherits the run's prompt, **an instruction to delegate included**.
+
+A call whose `prompt` is missing or blank, whose `subagent_type` is not in the run's listing, or whose `tools` is not a list of names that subagent may be given, starts nothing and does not count towards `maxPerRun`. That call, and one past `maxPerRun`, is answered with an error result whatever `onToolError` says, and never throws:
+
+```
+Error: 'prompt' is missing or blank.
+Error: no subagent type "reviewer". Types: researcher, checker. Leave 'subagent_type' out for a general subagent.
+Error: 'tools' must be a list of tool names. Tools this subagent may use: wikipedia_lookup, run_subagent.
+Error: no tool "save_note". Tools this subagent may use: wikipedia_lookup, run_subagent.
+Error: this run already started 6 subagents. Do the rest of the work yourself.
+```
+
+A run with no named subagents answers a `subagent_type` with `This run has no named subagents: leave 'subagent_type' out.`
+
+### Named subagents
+
+An `Ai.Subagent` is a specialist written once: what it is for, its own instructions and, optionally, a model, a step limit, a selection of tools and named subagents of its own.
+
+| `Ai.Subagent` key | Purpose |
+| --- | --- |
+| `description` | Required, not blank. What it does and when to use it; the calling model picks by it. |
+| `system` | Its whole system prompt. |
+| `model` | An `Ai.Model` or `Ai.ModelStream`, streaming or not on either agent. |
+| `maxSteps` | Model calls it may make before it has to answer. |
+| `tools` | `{ include?, exclude? }` of the starting run's tools. |
+| `types` | The named subagents it may start: its **children**. |
+
+It is unfinished on purpose. Its tools, approver and limits come from the agent whose model starts it, so it has no `toolProviders`, `maxDepth` or `maxPerRun`, and it cannot be invoked by itself.
+
+An agent lists the ones its model may start under `subagents.types`, each under the name the model picks it by. An entry holds the subagent, by `!ref` or declared in place, and may select tools for it:
+
+```yaml
+kind: Ai.Agent
+metadata: { name: assistant }
+model: !ref model
+subagents:
+  maxPerRun: 6
+  maxDepth: 2
+  tools: { exclude: [save_note] }
+  types:
+    researcher: { subagent: !ref researcher }
+    writer:
+      subagent:
+        kind: Ai.Subagent
+        description: Saves a finished text as a note and answers with its file name.
+        system: You save the text you are given as one note. Change nothing in it.
+      tools: { include: [save_note] }
+toolProviders:
+  - provider: !ref workspaceTools # wikipedia_lookup and save_note
+---
+kind: Ai.Subagent
+metadata: { name: researcher }
+description: Looks one topic up and reports what it found with its sources.
+system: You research one topic. Report only what you looked up, each fact with its source.
+model: !ref smallModel
+maxSteps: 12
+tools: { include: [wikipedia_lookup] }
+```
+
+A name matches `^[A-Za-z][A-Za-z0-9_-]{0,63}$`. It belongs to the listing, not to the subagent, so two libraries that both export a `researcher` are listed under two names. A subagent that lists itself, or one that started it, is refused as any reference cycle is (`DEPENDENCY_CYCLE`).
+
+### Settings
+
+`system`, `model` and `maxSteps` come from the subagent when it writes them, else from `subagents`, else from the agent. A child never takes its parent's, so what a subagent runs with does not depend on who started it — only its tools do.
+
+| Setting | The subagent writes it | The subagent leaves it out |
+| --- | --- | --- |
+| `system` | It is the whole system prompt, in place of the run's own and of `subagents.system`. | `subagents.system`, else the run's own: the `system` in force, a caller's included, and the system messages that open a caller's `messages`. |
+| `model` | That model, with its own options only. | `subagents.model`, else the agent's model with the run's `options`. |
+| `maxSteps` | That number. | `subagents.maxSteps`, else the agent's. |
+
+**A subagent prompt replaces the run's own**, so a rule every run must follow — "never quote prices" — is written again in `subagents.system` and in each named subagent's `system`. Every subagent's prompt, at every depth, ends with this note:
+
+```
+You are a subagent. Your task is the message below; your reply goes to the agent that started you, not to a person. Call only the tools you are given, even if the instructions above name others. You cannot ask a person for approval.
+```
+
+`resolver`, `approver`, `onToolError`, `maxToolResultBytes`, `maxParallelTools` and `maxBackgroundTasks` are the agent's, the last two counted for each subagent's own run. The caller's `context` reaches a subagent's tools unchanged.
+
+### Which tools a subagent gets
+
+A subagent has at most the tools of the run that starts it. Three selections narrow them, in this order, each by the names the model sees, a provider entry's `prefix` included:
+
+1. `subagents.tools` on the agent — the application's default for the subagents **the agent itself** starts. It is not applied again below them.
+2. The subagent's own `tools` — what its author says it needs.
+3. The entry's `tools` — what whoever lists it says.
+
+`include` keeps exactly those names, `exclude` drops those. Each selection narrows what is left, with one exception: **an `include` on the entry is the whole answer**, and the others are not consulted. So the application has the last word on every subagent its agent starts. A tool it withholds comes back only where an entry of its own grants it, as for the `writer` above — and what that subagent starts may then hold it too; to stop it there, leave `run_subagent` out of the same `include`. A subagent never gets a tool its starter lacks: one whose entry includes `save_note`, started by a run that was not given it, does not hold it. The call's own `tools` narrows further.
+
+A listed subagent whose own `include` names a tool that `subagents.tools` withholds is refused until its entry settles it, with `tools: { include: [...] }` to grant it or `tools: { exclude: [...] }`. A child's `include` is not refused for that, since the tools of the subagent that starts it already bound it — so **a subagent with children names in its own `include` every tool they need**.
+
+**Every name in a selection that is consulted must be a tool of the agent**, in `include` and in `exclude` alike: a wrong name is refused and never means "none". A subagent's own `tools` is not consulted, and so not checked, where its entry has an `include`; its children's always are. `run_subagent` is a name like the others in a subagent's and an entry's `tools`. `subagents.tools` may not name it (`SCHEMA_VIOLATION`): `maxDepth` says it for every subagent.
+
+### Depth
+
+The run a caller starts is at depth 0, and a subagent is one deeper than the run that started it. A subagent is offered `run_subagent` only when all three hold:
+
+1. its depth is below `maxDepth`;
+2. its selections admit `run_subagent` — its own `tools` and its entry's, read as for any other tool; a general subagent, and a named one with neither, always pass;
+3. the call that started it left `tools` out, or listed `run_subagent`.
+
+So the application sets the limit, a subagent's author and whoever lists it say whether it is a leaf, and within that the calling model decides call by call. `subagents.tools` cannot withhold it. Under the default `maxDepth: 3`, a subagent's children are offered; under `maxDepth: 1` only the agent starts subagents.
+
+Which named subagents a run may start is its own listing: the agent's model those under `subagents.types`, a named subagent those under its own `types`, and a general subagent those of the run that started it. Each may also start general ones. A named subagent is not offered its starter's types, so one from a library starts what its library gave it, in every application.
+
+A subagent with `types` must be able to hold `run_subagent`. A `tools` of its own that leaves it out is refused (`RESOURCE_RULE_VIOLATED`, rule `AI_SUBAGENT_CHILD_UNREACHABLE`; `ERR_AI_SUBAGENT_CHILD_UNREACHABLE` when it is created).
+
+### A subagent from a library
+
+A library declares its subagent, exports it and exports the tool provider it uses beside it. A subagent brings no tools of its own: the application mounts the provider, which grants the tools to its agent, and lists the subagent, which lets the agent start it. A library with no preference of model leaves `model` out; one that wants a particular model takes it as a `resources:` input.
+
+```yaml
+kind: Telo.Library
+metadata: { name: ResearchAgents, version: 1.0.0 }
+imports:
+  Ai: oci://ghcr.io/telorun/ai
+  HttpClient: oci://ghcr.io/telorun/http-client
+resources:
+  model: { kind: Ai.Model, description: The model the researcher and its date checker run on. }
+exports:
+  resources: [encyclopedia, researcher]
+---
+kind: Ai.Tools
+metadata: { name: encyclopedia }
+tools:
+  - name: wikipedia_lookup
+    description: Search English Wikipedia and return matching article titles and snippets.
+    parameters: { type: object, additionalProperties: false, required: [topic], properties: { topic: { type: string } } }
+    tool: { kind: HttpClient.Request, throwOnHttpError: true, inputs: { url: "https://en.wikipedia.org/w/api.php" } }
+    inputs: { query: { action: query, list: search, format: json, srsearch: !cel "arguments.topic" } }
+    result: !cel "result.body"
+---
+kind: Ai.Subagent
+metadata: { name: researcher }
+description: Looks one topic up and reports what it found with its sources. Use it for every question of fact.
+system: You research one topic. Report only what you looked up. Have every date confirmed by a dateChecker.
+model: !ref model
+tools: { include: [wikipedia_lookup, run_subagent] }
+types:
+  dateChecker:
+    subagent:
+      kind: Ai.Subagent
+      description: Confirms one date against the encyclopedia.
+      system: You confirm one date. Answer with the date and its article, or say that no article supports it.
+      model: !ref model
+      maxSteps: 4
+      tools: { include: [wikipedia_lookup] }
+```
+
+The application imports it, mounts `!ref Agents.encyclopedia` under `toolProviders` and lists `!ref Agents.researcher` under `subagents.types`:
+
+```yaml
+imports:
+  Agents: { source: ./research-agents, resources: { model: !ref subagentModel } }
+```
+
+**The tool names a library's subagents list are part of its contract.** The application mounts the provider so that the model sees those names, with no `prefix` unless the library states one. So a library names its tools specifically (`wikipedia_lookup`, not `search`), and where a server chooses the names it writes its selections with a prefix and states it. It also names in each subagent's `include` every tool the subagent cannot work without, so an application that forgets to mount the provider is refused rather than given a subagent with no tools.
+
+When another provider has a tool of the same name, set the `prefix` on **that other** entry. Two libraries that clash through their children go on two agents, one mounted through `Ai.Tools` — a selection names tools, never the provider they come from.
+
+### Approval
+
+A subagent can do nothing the run that started it could not. Both [gates](#which-calls-are-gated) apply to each of its calls and the agent's `approver` is asked as for the parent. **A gated call with no approver, or one the approver defers, is denied** — a subagent cannot ask a person, and the run does not end asking:
+
+```
+Denied: the call to "save_note" was not approved and did not run. Reason: it needs a person's approval, which a subagent cannot ask for. Go on without it, and say in your answer that this call did not run and what it should have contained.
+```
+
+A denial is not a tool error. A gated tool is still offered, since whether a call needs approval may depend on its arguments: to keep it out of reach, exclude it in `subagents.tools`. `run_subagent` itself is never gated; every call beneath it is judged. **The approver's decisions on a subagent's calls are not in the run's output** — `approvalDecisions` and `tool-approval-decision` cover the run's own calls — so an approver that needs an audit records each decision itself.
+
+[Text tools](#text-tools) work inside a subagent. A block for a tool the subagent does not hold is a call to an unknown tool: an error result under `onToolError: feedback`, `ERR_AGENT_UNKNOWN_TOOL` under `throw`.
+
+### The answer
+
+A subagent's answer is its final text, bounded by `maxToolResultBytes`, which cuts from the end and never cuts the opening line added to an incomplete one. At its `maxSteps` it always **concludes**, whatever the agent's `onMaxSteps` says, with the built-in concluding prompt — `conclusionPrompt` does not reach a subagent — and the answer says so:
+
+```
+The subagent reached its limit of 12 steps before it was done. What it has:
+```
+
+An answer whose last model call ended at the token limit or was stopped by a content filter (`finishReason` `length` or `content-filter`) opens with this, after the step-limit sentence when both hold:
+
+```
+The subagent's answer is incomplete. What it has:
+```
+
+A blank answer is replaced by this, and none of the three is an error result:
+
+```
+The subagent wrote no answer. Part of its work may have taken effect: before you start the same task again, make sure that repeating it does no harm.
+```
+
+### When a subagent fails
+
+| Case | Result |
+| --- | --- |
+| Its model call fails, or a tool fails under `onToolError: throw` | The `run_subagent` call fails and follows `onToolError` in the run that made it, at every depth. |
+| Its approver or resolver fails | The caller's run fails, whatever `onToolError` says. |
+| The run is cancelled or its stream abandoned | Every subagent of its tree is cancelled, with its background tasks. |
+| A tool suspends a durable run | The suspension propagates. |
+
+Under `feedback` the calling model reads a warning, then the failure:
+
+```
+Error: The subagent failed before it answered. Part of its work may have taken effect: before you start the same task again, make sure that repeating it does no harm.
+ERR_MODEL_RATE_LIMITED: the provider refused the request; retry after 20 seconds.
+```
+
+Under `throw` the code and message are unchanged. The codes of `subagents.model` are part of the agent's throw union.
+
+### Background work in a subagent
+
+`run_subagent` never runs in the background: it takes no `run_in_background`, and a subagent never outlives the run that started it. Inside a subagent, a tool its entry lists under [`background`](./background-tasks.md) works as in any run: the subagent's run owns the tasks it starts, waits for them and is told their results before it answers, and is offered `cancel_task`. Those tasks add no part or event to the run above. Work that should go on after the run is a declared `Ai.Agent` mounted through `Ai.Tools` with `background` on its entry.
+
+### Cost and bounds
+
+A run's `usage` is **the total of every model call in its tree that answered**, whether its subagent completed or failed. It is a count of tokens, summed over every model, so with different models it is not a price: the [`invoke_agent` and `chat` spans](./ai-agent-stream.md#tracing) give it per subagent and model. An approver's own usage is not counted, for a subagent's calls either. A cancelled or failed run returns no `usage`; the cost of its subagents is then on their spans.
+
+- One run starts at most `maxPerRun` subagents, at every depth together. A subagent takes one `maxParallelTools` slot of its caller's reply.
+- A tree has at most `maxPerRun` × (`maxParallelTools` + `maxBackgroundTasks`) tool calls at work beside the root's own.
+- Each subagent makes up to its `maxSteps` model calls, and one more to conclude.
+
+Lower the cost with `maxPerRun`, `maxDepth: 1`, a smaller `subagents.maxSteps` and `maxSteps`, a cheaper `subagents.model`, or a `subagents.tools` that leaves the slow and expensive tools out.
+
+### What `telo check` refuses
+
+| Diagnostic | Cause |
+| --- | --- |
+| `SCHEMA_VIOLATION` | `maxPerRun: 0`, `maxDepth: 0`, a subagent without a `description` or with a blank one, an entry without `subagent`, a name that does not match the pattern, `toolProviders` / `maxDepth` / `maxPerRun` on an `Ai.Subagent`, `run_subagent` in `subagents.tools`. |
+| `REFERENCE_KIND_MISMATCH` | An entry's `subagent` naming another kind, or a `model` that is neither model kind. |
+| `REFERRER_RULE_VIOLATED` (rule `AGENT_TOOL_COLLISION`) | A tool named `run_subagent` beside `subagents`; set a `prefix` on its entry. |
+| `RESOURCE_RULE_VIOLATED` (rule `AI_SUBAGENT_DEFAULT_TOOL_UNKNOWN`) | A name in `subagents.tools` the agent does not have. |
+| `RESOURCE_RULE_VIOLATED` (rule `AI_SUBAGENT_TOOL_UNKNOWN`) | An unknown name in an entry's `tools` or in a listed subagent's `tools`, or a listed subagent's `include` naming a withheld tool. |
+| `RESOURCE_RULE_VIOLATED` (rule `AI_SUBAGENT_CHILD_TOOL_UNKNOWN`) | An unknown name in the `tools` of a listed subagent's children or grandchildren, or of the entries listing them. |
+| `RESOURCE_RULE_VIOLATED` (rule `AI_SUBAGENT_CHILD_UNREACHABLE`) | `types` beside a `tools` that leaves `run_subagent` out. |
+
+The names are judged against providers that declare their tools. Names more than three levels deep, and every name under a provider that discovers its tools, are refused when the agent first lists its tools, before any model call, as `ERR_AI_SUBAGENT_TOOL_UNKNOWN`; a tool of such a provider called `run_subagent` is `ERR_AGENT_TOOL_COLLISION`. A withheld name in a listed subagent's `include` is reported by `telo check` whatever the providers are. A runtime message names the agent `Ai.Agent "<name>"` (`Ai.AgentStream "<name>"` for the streaming one), whatever alias it was written under:
+
+```
+Ai.Agent "research": 'subagents.types.editor.tools.include' names "fs_edit_fle", which is not a tool of this agent. Its tools: fs_read_text_file, fs_edit_file.
+```
+
 ## Tracing
 
-With tracing on, a run opens an `invoke_agent <name>` span over the whole run, a `chat <model>` span per model call and an `execute_tool <name>` span per tool call, with the OpenTelemetry GenAI attributes — token usage, finish reasons, tool name and call id, `error.type` on a failed tool — and never message content. The spans and their attributes are the streaming agent's: see [`Ai.AgentStream` → Tracing](./ai-agent-stream.md#tracing).
+With tracing on, a run opens an `invoke_agent <name>` span over the whole run, a `chat <model>` span per model call and an `execute_tool <name>` span per tool call, with the OpenTelemetry GenAI attributes — token usage, finish reasons, tool name and call id, `error.type` on a failed tool — and never message content. A [subagent](#subagents)'s run is an `invoke_agent` span inside its `execute_tool run_subagent` span. The spans and their attributes are the streaming agent's: see [`Ai.AgentStream` → Tracing](./ai-agent-stream.md#tracing).
 
 ## Cancellation
 

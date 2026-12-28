@@ -1,0 +1,24 @@
+# Subagents whose own `tools` leave out the tool that starts their children.
+kind: Telo.Library
+metadata: { name: UnreachableAgents, version: 1.0.0 }
+imports: { Ai: ../../.. }
+exports: { resources: [byInclude, byExclude] }
+---
+kind: Ai.Subagent
+metadata: { name: byInclude }
+description: Lists a child it cannot start.
+tools: { include: [search] }
+types: { child: { subagent: { kind: Ai.Subagent, description: Never started. } } }
+---
+kind: Ai.Subagent
+metadata: { name: byExclude }
+description: Withholds the tool that starts its child.
+tools: { exclude: [run_subagent] }
+types: { child: { subagent: { kind: Ai.Subagent, description: Never started. } } }
+---
+# Nothing to start, so nothing is unreachable.
+kind: Ai.Subagent
+metadata: { name: childless }
+description: Lists no child.
+tools: { include: [search] }
+types: {}

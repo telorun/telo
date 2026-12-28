@@ -3,8 +3,8 @@ import { errorTypeOf, getRefIdentity, isCancellationError, isInvokeError, isSusp
 import type { FinishReason, Usage } from "./types.js";
 
 /**
- * The spans an agent run opens — `invoke_agent <name>` over the whole run,
- * `chat <model>` per model call, `execute_tool <name>` per tool call — named and
+ * The spans an agent run opens — `invoke_agent <name>` over the whole run and
+ * over each subagent's, `chat <model>` per model call, `execute_tool <name>` per tool call — named and
  * attributed after the OpenTelemetry GenAI conventions. Never message content:
  * prompts, completions and tool arguments are the user's data, and a trace
  * backend is not where they belong.
@@ -27,11 +27,18 @@ export function openAgentSpan(
   ctx: SpanOpener,
   base: InvokeContext | undefined,
   agent: AgentSpanIdentity,
+  /** On a subagent's run, the name it runs under and its depth. */
+  subagent?: { name: string; depth: number },
 ): Promise<OpenSpan> {
+  const name = subagent?.name ?? agent.name;
   return ctx.openSpan(base, {
     ref: agent,
-    label: `invoke_agent ${agent.name}`,
-    attributes: { "gen_ai.operation.name": "invoke_agent" },
+    label: `invoke_agent ${name}`,
+    attributes: {
+      "gen_ai.operation.name": "invoke_agent",
+      "gen_ai.agent.name": name,
+      ...(subagent ? { "ai.agent.depth": subagent.depth } : {}),
+    },
   });
 }
 

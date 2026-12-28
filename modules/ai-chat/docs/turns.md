@@ -128,7 +128,9 @@ model, so a long branch of large files costs that much per turn.
 | any other `message`, `task-cancel`, `provider-state` | none |
 
 Usage is `{ inputTokens, outputTokens, totalTokens, reasoningTokens, cachedInputTokens }`,
-each present when the model reported it.
+each present when the model reported it. A `step-usage` is one model call of the turn's own; the `turn-end`'s usage also counts every call of the run's subagents (`ai/docs/ai-agent.md`).
+
+A `run_subagent` call is a `tool-call` and a `tool-result` like any other: a subagent adds no event of its own, and `Chat.CancelTurn` stops every subagent with the turn. A call inside a subagent that needs approval never raises an `approval-request` — the agent's `approver` decides it, or it is denied.
 
 ## Background tasks
 

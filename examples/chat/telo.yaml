@@ -6,8 +6,9 @@ metadata:
   description: |
     A chat over Claude in a browser, with image and PDF uploads. The assistant
     looks up the weather, Wikipedia, exchange rates and the time, searches the
-    Telo hub for modules and resource kinds, researches a topic in the background
-    while you keep chatting, and saves notes after you approve each one.
+    Telo hub for modules and resource kinds, splits a comparison between
+    subagents, researches a topic in the background while you keep chatting, and
+    saves notes after you approve each one.
     Conversations, the turn journal and uploaded files live in one state
     directory, and a turn keeps running when the page is closed.
 
@@ -155,12 +156,26 @@ agent:
     - Format answers in Markdown: short paragraphs, bullet lists, and a table when
       comparing values. Cite the Wikipedia link when you used it.
     - Save a note only when the user asks for one.
+    - To compare two or more subjects, hand each one to a subagent with
+      `run_subagent`, all in one reply, then compare what they answer.
     - When asked to research a topic, call `research_topic` with
       `run_in_background: true`, say it is under way and carry on. Give the report
       when you are told it is ready.
     - For questions about Telo modules, resource kinds or examples, use the `hub_`
       tools: they search the Telo hub. Never guess a module's name or fields.
   maxSteps: 8
+  # A subagent is this agent again, with a fresh conversation and its tools.
+  subagents:
+    # Without a prompt of their own they would inherit "hand it to a subagent".
+    system: |
+      You do one part of a larger task. Look up every fact with your tools and
+      answer in at most five sentences, citing each Wikipedia link you used.
+    maxSteps: 4
+    maxPerRun: 4
+    maxDepth: 1
+    # No subagent can ask for the approval a note needs, and a research report
+    # is the assistant's to start.
+    tools: { exclude: [save_note, research_topic] }
   # Research reports at once in one chat.
   maxBackgroundTasks: 2
   toolProviders:
@@ -454,6 +469,7 @@ router:
                 - Convert 250 EUR to PLN and USD
                 - Who invented the World Wide Web?
                 - Research the history of the bicycle while we keep chatting
+                - Compare the history of the bicycle and the typewriter
                 - Plan my Saturday in Kraków around the weather and save it as a note
                 - { prompt: Summarise the attached PDF, onChoose: fill }
               show: { usage: false }

@@ -1,5 +1,6 @@
 // Reads the benchmark history files (benchmarks/history) into the figures the results page shows.
 // Pure functions over parsed records, so the page and its test share one reading.
+// Copy a Set or iterator with Array.from: the site's Babel preset (loose) breaks `[...set]`.
 
 export const HISTORY_BASE = "https://raw.githubusercontent.com/telorun/telo/benchmark-results";
 
@@ -114,7 +115,7 @@ export function ratiosOf(row: ComparisonRow, workload: string, subject: string, 
 }
 
 export function summarize(row: ComparisonRow, subject = "telo", baseline = "node"): WorkloadSummary[] {
-  const workloads = [...new Set(row.workloadResults.map((r) => r.workload))];
+  const workloads = Array.from(new Set(row.workloadResults.map((r) => r.workload)));
   return workloads.map((workload) => {
     const results = row.workloadResults.filter((r) => r.workload === workload);
     return {
@@ -152,14 +153,14 @@ export function ratioTrend(rows: ComparisonRow[], workload: string, metric: "cpu
 export function latestFeatures(rows: FeatureRow[]): FeatureRow[] {
   const latest = new Map<string, FeatureRow>();
   for (const row of rows) latest.set(row.feature, row);
-  return [...latest.values()];
+  return Array.from(latest.values());
 }
 
 /** The largest size every given run completed, or null when they share none. */
 export function commonSize(runs: FeatureRow[]): number | null {
   if (runs.length === 0) return null;
   const sets = runs.map((run) => new Set(run.sizes.map((s) => s.n)));
-  const shared = [...sets[0]].filter((n) => sets.every((set) => set.has(n)));
+  const shared = Array.from(sets[0]).filter((n) => sets.every((set) => set.has(n)));
   return shared.length > 0 ? Math.max(...shared) : null;
 }
 

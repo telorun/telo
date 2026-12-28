@@ -20,6 +20,7 @@ import {
   RUN_IN_BACKGROUND_PARAMETER,
 } from "./background-tasks.js";
 import { isContentPart, isContentParts, type MessageContent } from "./content.js";
+import { RUN_SUBAGENT } from "./subagent-config.js";
 import { boundToolContent } from "./tool-result-bound.js";
 import type {
   AiToolProviderInstance,
@@ -62,7 +63,7 @@ export interface ToolSelection {
 
 /** Whether `selection` selects a tool: absent selects none, `include` exactly its
  *  names, otherwise every one; `exclude` takes names out. */
-function selects(selection: ToolSelection | undefined, name: string): boolean {
+export function selects(selection: ToolSelection | undefined, name: string): boolean {
   return (
     selection !== undefined &&
     (selection.include === undefined || selection.include.includes(name)) &&
@@ -208,11 +209,13 @@ export function checkApprovalNames(entries: ToolProviderEntry[] | undefined, lab
  *  names, mark the tools each entry's `approval` lists gate, and offer the ones
  *  its `background` lists enable to run in the background. A tool already taking
  *  an argument of that name keeps it and is not offered it, which `log` is told.
+ *  `delegates` reserves the name of the tool the agent adds for its subagents.
  *  `label` is the agent's identity for messages (e.g. `Ai.Agent "X"`). */
 export async function assembleTools(
   entries: ToolProviderEntry[] | undefined,
   label: string,
   log: ResourceContext["log"],
+  delegates: boolean,
 ): Promise<AssembledTools> {
   const toolDefs: ToolDefinition[] = [];
   const dispatch = new Map<string, Dispatch>();
@@ -252,6 +255,12 @@ export async function assembleTools(
         throw new InvokeError(
           "ERR_AGENT_TOOL_COLLISION",
           `${label}: a tool provider exposes a tool as "${CANCEL_TASK}", the name of the tool the agent adds for its background tasks — set a 'prefix' to disambiguate.`,
+        );
+      }
+      if (delegates && modelName === RUN_SUBAGENT) {
+        throw new InvokeError(
+          "ERR_AGENT_TOOL_COLLISION",
+          `${label}: a tool provider exposes a tool as "${RUN_SUBAGENT}", the name of the tool the agent adds for its subagents — set a 'prefix' to disambiguate.`,
         );
       }
       if (dispatch.has(modelName)) {

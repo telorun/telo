@@ -1,0 +1,9 @@
+# Reaches the creation-time refusal of a subagent an imported library declares, whose
+# own `tools` this entry's `include` sets aside.
+kind: Telo.Application
+metadata: { name: SubagentUnreachableApp, version: 1.0.0 }
+imports: { Ai: ../.., AiEcho: ./ai-echo.yaml, Agents: ./subagent-unreachable }
+targets:
+  - name: run
+    invoke: { kind: Ai.Agent, model: { kind: AiEcho.EchoModel }, subagents: { types: { a: { subagent: !ref Agents.byInclude, tools: { include: [run_subagent] } } } } }
+    inputs: { prompt: go }

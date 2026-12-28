@@ -1,0 +1,31 @@
+# A library's subagent with a child of its own, the tool both use and a model input.
+kind: Telo.Library
+metadata: { name: ResearchAgents, version: 1.0.0 }
+imports: { Ai: ../../.. }
+resources: { model: { kind: Ai.Model } }
+exports: { resources: [encyclopedia, researcher] }
+---
+kind: Ai.Tools
+metadata: { name: encyclopedia }
+tools:
+  - name: wikipedia_lookup
+    tool:
+      kind: Telo.Value
+      inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { topic: { type: string } } } }
+      value: !cel "'article on ' + inputs.topic"
+    parameters: { type: object, additionalProperties: false, required: [topic], properties: { topic: { type: string } } }
+---
+kind: Ai.Subagent
+metadata: { name: researcher }
+description: |
+  Looks one topic up
+  and reports it.
+system: You research one topic.
+model: !ref model
+tools: { include: [wikipedia_lookup, run_subagent] }
+types:
+  dateChecker:
+    subagent:
+      kind: Ai.Subagent
+      description: Confirms one date.
+      tools: { include: [wikipedia_lookup] }

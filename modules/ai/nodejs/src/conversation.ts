@@ -5,6 +5,9 @@ import type { ContentResolution } from "./content-resolution.js";
 import { isTextResultMessage, textResultIds, type TextCall } from "./text-calls.js";
 import type { AgentStreamPart, Message, ToolApproval, ToolCall } from "./types.js";
 
+/** What a conversation asks of the run's content resolution. */
+export type ReferenceResolution = Pick<ContentResolution, "messages" | "message">;
+
 /**
  * The conversation of one agent run, as a record: the messages the run was
  * given, then every message it appends, in the order it appends them. Shared by
@@ -25,13 +28,13 @@ export class Conversation {
 
   private constructor(
     private readonly sent: Message[],
-    private readonly resolution: ContentResolution,
+    private readonly resolution: ReferenceResolution,
   ) {}
 
   /** The conversation a run was given, its references resolved. */
   static async start(
     initial: readonly Message[],
-    resolution: ContentResolution,
+    resolution: ReferenceResolution,
   ): Promise<Conversation> {
     return new Conversation(await resolution.messages(initial), resolution);
   }

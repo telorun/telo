@@ -1,0 +1,194 @@
+kind: Telo.Application
+metadata:
+  name: ChatExampleSubagentsTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/chat` against a stand-in for Anthropic's API and the Telo hub.
+    Asked to compare two subjects, the assistant hands each to a subagent, which
+    is offered the lookup tool but neither `save_note`, `research_topic` nor
+    `run_subagent`, and answers the person from both reports.
+imports:
+  App: ../../../modules/app
+  Server: ../../../modules/http-server
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+  Mcp: ../../../modules/mcp-server
+variables:
+  stateRoot:
+    env: CHAT_EXAMPLE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Telo.Sequence
+    metadata: { name: answer }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [body], properties: { body: { type: object, additionalProperties: true } } }
+    steps:
+      - name: kind
+        value: !cel >-
+          inputs.body.max_tokens == 32 ? 'title'
+          : inputs.body.system.exists(s, s.text.contains('You are a subagent')) ? 'subagent'
+          : 'assistant'
+      # The blocks of the last message.
+      - name: last
+        value: !cel "inputs.body.messages[size(inputs.body.messages) - 1].content"
+      - name: subagent
+        if: !cel "steps.kind.result == 'subagent'"
+        then:
+          - name: report
+            value: !cel >-
+              !inputs.body.tools.exists(t, t.name == 'wikipedia_lookup')
+              || inputs.body.tools.exists(t, t.name in ['save_note', 'research_topic', 'run_subagent'])
+                ? 'Offered the wrong tools.'
+              : steps.last.result.exists(b, b.type == 'text' && b.text.contains('first bicycle')) ? 'The first bicycle was built in 1817.'
+              : 'The first typewriter was sold in 1873.'
+      - name: assistant
+        if: !cel "steps.kind.result == 'assistant'"
+        then:
+          - name: reply
+            value: !cel >-
+              !steps.last.result.exists(b, b.type == 'tool_result') ? ''
+              : json(steps.last.result).contains('built in 1817') && json(steps.last.result).contains('sold in 1873')
+                ? 'The bicycle came first, in 1817, and the typewriter in 1873.'
+              : 'A report is missing.'
+    outputs:
+      kind: !cel "steps.kind.result"
+      said: !cel >-
+        steps.kind.result == 'subagent' ? steps.report.result
+        : steps.kind.result == 'assistant' ? steps.reply.result
+        : 'Two inventions'
+  - kind: Server.Api
+    metadata: { name: anthropic }
+    routes:
+      - request:
+          method: POST
+          path: /messages
+          schema:
+            body:
+              type: object
+              required: [max_tokens, messages]
+              properties: { max_tokens: { type: integer }, messages: { type: array } }
+        handler: !ref answer
+        inputs: { body: !cel "request.body" }
+        catches: [{ status: 500, content: { application/problem+json: {} } }]
+        returns:
+          - status: 200
+            when: !cel "result.kind == 'title'"
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body:
+                  type: message
+                  role: assistant
+                  content: [{ type: text, text: !cel "result.said" }]
+                  stop_reason: end_turn
+                  usage: { input_tokens: 7, output_tokens: 3 }
+          # The assistant has asked for nothing yet: it starts a subagent for each subject.
+          - status: 200
+            when: !cel "result.said == ''"
+            content:
+              text/event-stream:
+                schema: { type: string }
+                body: |
+                  event: message_start
+                  data: {"type":"message_start","message":{"type":"message","role":"assistant","content":[],"usage":{"input_tokens":7,"output_tokens":1}}}
+
+                  event: content_block_start
+                  data: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_bicycle","name":"run_subagent","input":{}}}
+
+                  event: content_block_delta
+                  data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"description\":\"Bicycle history\",\"prompt\":\"When was the first bicycle built?\"}"}}
+
+                  event: content_block_stop
+                  data: {"type":"content_block_stop","index":0}
+
+                  event: content_block_start
+                  data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_typewriter","name":"run_subagent","input":{}}}
+
+                  event: content_block_delta
+                  data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"description\":\"Typewriter history\",\"prompt\":\"When was the first typewriter sold?\"}"}}
+
+                  event: content_block_stop
+                  data: {"type":"content_block_stop","index":1}
+
+                  event: message_delta
+                  data: {"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":3}}
+
+                  event: message_stop
+                  data: {"type":"message_stop"}
+          - status: 200
+            content:
+              text/event-stream:
+                schema: { type: string }
+                body: !interpolate |
+                  event: message_start
+                  data: {"type":"message_start","message":{"type":"message","role":"assistant","content":[],"usage":{"input_tokens":7,"output_tokens":1}}}
+
+                  event: content_block_start
+                  data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+                  event: content_block_delta
+                  data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"${{ result.said }}"}}
+
+                  event: content_block_stop
+                  data: {"type":"content_block_stop","index":0}
+
+                  event: message_delta
+                  data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":3}}
+
+                  event: message_stop
+                  data: {"type":"message_stop"}
+  - { kind: Mcp.Tools, metadata: { name: HubTools }, entries: [] }
+  - kind: Mcp.HttpEndpoint
+    metadata: { name: hub }
+    serverInfo: { name: stand-in-hub, version: 1.0.0 }
+    tools: [!ref HubTools]
+  - kind: Server.Server
+    metadata: { name: stub }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /v1, mount: !ref anthropic }
+      - { path: /mcp, mount: !ref hub }
+  - kind: App.Instance
+    metadata: { name: chat }
+    source: ../telo.yaml
+    variables:
+      stateDir: !cel "variables.stateRoot.joinPath('chat-' + uuidv4())"
+      anthropicUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
+      hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+    secrets: { anthropicApiKey: test-key }
+    ports: { http: 0 }
+targets: [!ref stub, !ref chat]
+steps:
+  - name: api
+    value: !interpolate "http://127.0.0.1:${{ resources.chat.status.ports.http }}/api/chat"
+  - name: asked
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "${{ steps.api.result }}/turns"
+      headers: { content-type: application/json }
+      body: { message: Compare the history of the bicycle and the typewriter, attachments: [] }
+  - name: events
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ steps.api.result }}/turns/${{ steps.asked.result.body.turn }}/events", responseType: text }
+  - name: entries
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ steps.api.result }}/conversations/${{ steps.asked.result.body.conversation }}/entries" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        started: !cel "steps.entries.result.body.rows.filter(r, has(r.toolCalls)).map(r, r.toolCalls.map(c, c.name))"
+        reports: !cel "steps.events.result.body.contains('The first bicycle was built in 1817.') && steps.events.result.body.contains('The first typewriter was sold in 1873.')"
+        answered: !cel "steps.entries.result.body.rows[0].parts"
+      expected:
+        started: [[run_subagent, run_subagent]]
+        reports: true
+        answered: [{ type: text, text: "The bicycle came first, in 1817, and the typewriter in 1873." }]

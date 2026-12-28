@@ -61,6 +61,7 @@ There is no tool to list or poll tasks: the notification carries the whole resul
 | --- | --- |
 | `approver`, `approval`, `approvals` | A gated call is settled first; approved, it then starts in the background. |
 | `textTools` | A call written as text blocks always runs in the foreground. |
+| [`subagents`](./ai-agent.md#background-work-in-a-subagent) | `run_subagent` always runs in the foreground, and `Ai.RunTask` never dispatches it. A subagent's own tasks belong to its run. |
 | `maxParallelTools` | A slot is held only while the task is started. |
 | `maxBackgroundTasks` | Tasks running at once, 4 by default. A start past it is an error result telling the model to wait or run the tool normally. |
 | `onToolError` | Covers the calls the model waits for. A failed task is always a `failed` notification. |

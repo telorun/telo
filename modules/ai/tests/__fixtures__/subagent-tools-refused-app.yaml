@@ -1,0 +1,59 @@
+# Runs each agent of the library beside it and reports how its own run refuses it.
+kind: Telo.Application
+metadata: { name: SubagentToolsRefusedApp, version: 1.0.0 }
+imports: { Lib: ./subagent-tools-refused }
+targets: [!ref firstRuns]
+---
+kind: Telo.Sequence
+metadata: { name: firstRuns }
+steps:
+  - name: defaultsAttempt
+    try: [{ name: defaultsRun, invoke: !ref Lib.defaults, inputs: { prompt: go } }]
+    catch: [{ name: defaultsError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: entriesAttempt
+    try: [{ name: entriesRun, invoke: !ref Lib.entries, inputs: { prompt: go } }]
+    catch: [{ name: entriesError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: declaredInPlaceAttempt
+    try: [{ name: declaredInPlaceRun, invoke: !ref Lib.declaredInPlace, inputs: { prompt: go } }]
+    catch: [{ name: declaredInPlaceError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: referencedAttempt
+    try: [{ name: referencedRun, invoke: !ref Lib.referenced, inputs: { prompt: go } }]
+    catch: [{ name: referencedError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: unmountedAttempt
+    try: [{ name: unmountedRun, invoke: !ref Lib.unmounted }]
+    catch: [{ name: unmountedError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: renamedAttempt
+    try: [{ name: renamedRun, invoke: !ref Lib.renamed, inputs: { prompt: go } }]
+    catch: [{ name: renamedError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: renamedChildAttempt
+    try: [{ name: renamedChildRun, invoke: !ref Lib.renamedChild, inputs: { prompt: go } }]
+    catch: [{ name: renamedChildError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: childAttempt
+    try: [{ name: childRun, invoke: !ref Lib.child, inputs: { prompt: go } }]
+    catch: [{ name: childError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: childEntryAttempt
+    try: [{ name: childEntryRun, invoke: !ref Lib.childEntry, inputs: { prompt: go } }]
+    catch: [{ name: childEntryError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: childExcludeAttempt
+    try: [{ name: childExcludeRun, invoke: !ref Lib.childExclude, inputs: { prompt: go } }]
+    catch: [{ name: childExcludeError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: grandchildAttempt
+    try: [{ name: grandchildRun, invoke: !ref Lib.grandchild, inputs: { prompt: go } }]
+    catch: [{ name: grandchildError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: childStreamAttempt
+    try: [{ name: childStreamRun, invoke: !ref Lib.childStream, inputs: { prompt: go } }]
+    catch: [{ name: childStreamError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: withheldAttempt
+    try: [{ name: withheldRun, invoke: !ref Lib.withheld, inputs: { prompt: go } }]
+    catch: [{ name: withheldError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: withheldDiscoveredAttempt
+    try: [{ name: withheldDiscoveredRun, invoke: !ref Lib.withheldDiscovered, inputs: { prompt: go } }]
+    catch: [{ name: withheldDiscoveredError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: withheldDiscoveredStreamAttempt
+    try: [{ name: withheldDiscoveredStreamRun, invoke: !ref Lib.withheldDiscoveredStream, inputs: { prompt: go } }]
+    catch: [{ name: withheldDiscoveredStreamError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: collisionAttempt
+    try: [{ name: collisionRun, invoke: !ref Lib.collision, inputs: { prompt: go } }]
+    catch: [{ name: collisionError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: report
+    throw: { code: REFUSED, message: !cel "[steps.defaultsError.result, steps.entriesError.result, steps.declaredInPlaceError.result, steps.referencedError.result, steps.unmountedError.result, steps.renamedError.result, steps.renamedChildError.result, steps.childError.result, steps.childEntryError.result, steps.childExcludeError.result, steps.grandchildError.result, steps.childStreamError.result, steps.withheldError.result, steps.withheldDiscoveredError.result, steps.withheldDiscoveredStreamError.result, steps.collisionError.result].join(' | ')" }

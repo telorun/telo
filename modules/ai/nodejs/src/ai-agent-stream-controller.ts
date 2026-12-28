@@ -41,6 +41,7 @@ import {
 } from "./background-tasks.js";
 import { ContentResolution, type ContentResolverConfig } from "./content-resolution.js";
 import { Conversation, pendingWork, type PendingCalls, type PendingWork } from "./conversation.js";
+import { Delegation, newRunTree, withDelegation, type RunTree } from "./delegation.js";
 import { interruptedCalls, recordInterrupted } from "./interrupted-calls.js";
 import {
   conclusionRequest,
@@ -49,6 +50,8 @@ import {
   type StepBudget,
   type StepBudgetConfig,
 } from "./step-budget.js";
+import { subagentLimits, type SubagentLimits, type SubagentsConfig } from "./subagent-config.js";
+import { checkSubagentTools } from "./subagent-tools.js";
 import {
   Approver,
   settleToolCalls,
@@ -84,10 +87,10 @@ import {
  * call surface as they happen.
  *
  * Tool assembly and dispatch are shared with Ai.Agent via `agent-tools.ts`, the
- * settling of a turn's calls via `tool-approval.ts` and the record of the run via
- * `conversation.ts`, so the two agents cannot drift on tool semantics. The loop
- * runs lazily inside the returned Stream — see `runLoop()` for the part order and
- * the cancellation contract.
+ * settling of a turn's calls via `tool-approval.ts`, the record of the run via
+ * `conversation.ts` and its subagents via `delegation.ts`, so the two agents cannot
+ * drift on tool semantics. The loop runs lazily inside the returned Stream — see
+ * `runLoop()` for the part order and the cancellation contract.
  *
  * Its background tasks are the run's own, as `Ai.Agent`'s are, unless the caller
  * passes the `tasks` input and so holds them: the run then only asks for a start
@@ -106,6 +109,7 @@ interface AiAgentStreamResource extends StepBudgetConfig {
   approver?: ApproverConfig;
   resolver?: ContentResolverConfig;
   textTools?: TextToolEntry[];
+  subagents?: SubagentsConfig;
 }
 
 interface AiAgentStreamInputs {
@@ -157,6 +161,8 @@ class AiAgentStream
 
   private readonly budget: StepBudget;
 
+  private readonly subagentLimits: SubagentLimits | undefined;
+
   constructor(
     private readonly resource: AiAgentStreamResource,
     private readonly ctx: ResourceContext,
@@ -166,6 +172,7 @@ class AiAgentStream
     this.maxParallelTools = parallelToolLimit(resource.maxParallelTools, label);
     this.maxBackgroundTasks = backgroundTaskLimit(resource.maxBackgroundTasks, label);
     this.budget = stepBudget(resource, label);
+    this.subagentLimits = resource.subagents && subagentLimits(resource.subagents, label);
     checkApprovalNames(resource.toolProviders, label);
     checkTextToolTags(resource.textTools, label);
   }
@@ -230,7 +237,7 @@ class AiAgentStream
 
     // Assemble tools eagerly so a collision / bad-reference error surfaces from
     // invoke() rather than mid-stream. Cached across invokes (list_changed deferred).
-    const tools = await this.tools();
+    const assembled = await this.tools();
 
     // Referenced content the run was given is resolved here, so a resolver
     // failure fails the CALL; a part a tool returns is resolved when its message
@@ -248,6 +255,34 @@ class AiAgentStream
     // stream is read; nor does one with an interrupted call to record or an ended
     // task to tell, whose messages the consumer is given before the model reads them.
     const agent: AgentSpanIdentity = { kind: "Ai.AgentStream", name };
+    const tree = newRunTree();
+    const delegation =
+      this.resource.subagents &&
+      Delegation.ofRun({
+        settings: {
+          ctx: this.ctx,
+          label,
+          agent,
+          onToolError: this.resource.onToolError ?? "feedback",
+          maxToolResultBytes: this.maxToolResultBytes,
+          maxParallelTools: this.maxParallelTools,
+          maxBackgroundTasks: this.maxBackgroundTasks,
+          context: inputs.context ?? {},
+          deriveTextCalls,
+        },
+        config: this.resource.subagents,
+        limits: this.subagentLimits!,
+        tree,
+        tools: assembled,
+        model,
+        options: mergedOptions,
+        maxSteps: this.budget.maxSteps,
+        initial,
+        approver,
+        resolver: this.resource.resolver,
+        recordsTextCalls: this.resource.textTools !== undefined,
+      });
+    const tools = withDelegation(assembled, delegation);
     const agentSpan = await openAgentSpan(this.ctx, ctx, agent);
     const spans: CallSpans = { agentSpan, agent, modelName: modelNameOf(model), label };
     const told = toldTasks(initial);
@@ -296,6 +331,8 @@ class AiAgentStream
             inputs.context ?? {},
             approver,
             tasks,
+            tree,
+            delegation,
             spans,
             first,
             ctx,
@@ -383,7 +420,8 @@ class AiAgentStream
    *
    * Each model call's own `finish` becomes a `step-finish` carrying that call's
    * usage and finish reason, emitted when the call's stream ends and before its
-   * tools run; the one terminal `finish` carries the usage of every call summed.
+   * tools run; the one terminal `finish` carries the usage of every call summed,
+   * those of the run's subagents included.
    * `text-delta`, `reasoning-delta`, `content-part`, `tool-call-delta` and
    * `provider-state` parts forward verbatim, a `tool-call` forwards with the id it
    * keeps for the rest of the run, and each executed tool emits a `tool-result`.
@@ -428,6 +466,8 @@ class AiAgentStream
     context: Record<string, unknown>,
     approver: Approver | undefined,
     tasks: RunTasks,
+    tree: RunTree,
+    delegation: Delegation | undefined,
     spans: CallSpans,
     first: OpenedCall | undefined,
     ctx: InvokeContext,
@@ -448,8 +488,10 @@ class AiAgentStream
       context,
       approver,
       tasks,
+      delegation,
     };
 
+    // The run's own calls, which its span reports; `tree.usage` adds its subagents'.
     const usage: Usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
     let finishReason: FinishReason = "stop";
     // Carried across calls, opaque throughout.
@@ -466,7 +508,7 @@ class AiAgentStream
     async function* interrupt(waiting: ToolCall[]): AsyncGenerator<AgentStreamPart> {
       for (const toolCall of waiting) yield { type: "tool-approval-request", toolCall };
       yield* tasks.tellAll(conversation);
-      const total = withTokenQuantity(usage);
+      const total = withTokenQuantity({ ...tree.usage });
       logCompletion(self.ctx.log, "Agent stream interrupted for tool approval", total, "tool-calls", {
         "ai.agent.steps": calls,
       });
@@ -520,6 +562,7 @@ class AiAgentStream
 
         finishReason = turn.finish.finishReason;
         addUsage(usage, turn.finish.usage);
+        addUsage(tree.usage, turn.finish.usage);
         yield {
           type: "step-finish",
           usage: withTokenQuantity(turn.finish.usage),
@@ -535,7 +578,7 @@ class AiAgentStream
         if (turn.toolCalls.length === 0 && textCalls.length === 0) {
           yield await conversation.append({ role: "assistant", content: turn.text });
           if (yield* tasks.tellAfterReply(conversation)) continue;
-          const total = withTokenQuantity(usage);
+          const total = withTokenQuantity({ ...tree.usage });
           // Reported on the same terms as the buffered agent: the aggregate across
           // every call, since a per-call figure understates a run that looped.
           logCompletion(this.ctx.log, "Agent stream finished", total, finishReason, {
@@ -604,12 +647,13 @@ class AiAgentStream
         );
         finishReason = turn.finish.finishReason;
         addUsage(usage, turn.finish.usage);
+        addUsage(tree.usage, turn.finish.usage);
         yield {
           type: "step-finish",
           usage: withTokenQuantity(turn.finish.usage),
           finishReason: turn.finish.finishReason,
         };
-        const total = withTokenQuantity(usage);
+        const total = withTokenQuantity({ ...tree.usage });
         logCompletion(this.ctx.log, "Agent stream concluded at maxSteps", total, finishReason, {
           "ai.agent.steps": calls,
           "ai.agent.max_steps": maxSteps,
@@ -621,7 +665,7 @@ class AiAgentStream
       }
       // `onMaxSteps: "return"` — the terminal finish is marked by `limit`. The
       // buffered agent warns here for the same reason.
-      const total = withTokenQuantity(usage);
+      const total = withTokenQuantity({ ...tree.usage });
       this.ctx.log.warn("Agent stream stopped at maxSteps without converging", {
         "ai.agent.max_steps": maxSteps,
         "gen_ai.usage.input_tokens": total.promptTokens,
@@ -687,8 +731,10 @@ class AiAgentStream
   private async tools(): Promise<AssembledTools> {
     if (!this.assembled) {
       const label = `Ai.AgentStream "${this.resource.metadata.name}"`;
-      const assembled = await assembleTools(this.resource.toolProviders, label, this.ctx.log);
-      checkTextTools(this.resource.textTools, assembled, label);
+      const { toolProviders, textTools, subagents } = this.resource;
+      const assembled = await assembleTools(toolProviders, label, this.ctx.log, subagents !== undefined);
+      checkTextTools(textTools, assembled, label);
+      checkSubagentTools(subagents, assembled, label);
       this.assembled = assembled;
     }
     return this.assembled;

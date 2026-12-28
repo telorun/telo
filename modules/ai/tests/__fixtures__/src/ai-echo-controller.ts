@@ -5,6 +5,7 @@ import { EchoBase, type EchoResource } from "./echo-base.js";
 /** The buffered echo — `Ai.Model`. */
 class AiEchoModel extends EchoBase implements ResourceInstance, AiModelInstance {
   async invoke(input: ModelInvokeInput): Promise<CompletionResult> {
+    this.record(input);
     this.maybeThrow(input.messages);
     const reply = this.scriptedReply(input);
     if (reply) {

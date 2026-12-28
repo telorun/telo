@@ -1,0 +1,38 @@
+# A name more than three levels down is judged by the agent's run alone, which knows
+# the whole tree.
+kind: Telo.Application
+metadata: { name: SubagentsChildUnknown, version: 1.0.0 }
+imports: { Ai: ../../.., AiEcho: ../ai-echo.yaml }
+targets: [!ref firstRun]
+---
+kind: Telo.Sequence
+metadata: { name: firstRun }
+steps:
+  - name: attempt
+    try: [{ name: run, invoke: !ref agent, inputs: { prompt: go } }]
+    catch: [{ name: report, throw: { code: REFUSED, message: !interpolate "${{ error.code }}: ${{ error.message }}" } }]
+---
+kind: Ai.Agent
+metadata: { name: agent }
+model: { kind: AiEcho.EchoModel, failOn: { message: go, code: ERR_MODEL_WAS_CALLED, reason: the model was called } }
+subagents:
+  types:
+    editor:
+      subagent:
+        kind: Ai.Subagent
+        description: Edits.
+        types:
+          checker:
+            subagent:
+              kind: Ai.Subagent
+              description: Checks.
+              types:
+                reader:
+                  subagent:
+                    kind: Ai.Subagent
+                    description: Reads.
+                    types: { counter: { subagent: { kind: Ai.Subagent, description: Counts., tools: { include: [raed] } } } }
+toolProviders:
+  - provider:
+      kind: Ai.Tools
+      tools: [{ name: read, tool: { kind: Telo.Value, value: text }, parameters: { type: object } }]

@@ -14,6 +14,7 @@ import type {
   MessageContent,
   ModelInvokeInput,
   ToolCall,
+  ToolDefinition,
 } from "@telorun/ai";
 
 export interface EchoFailRule {
@@ -25,7 +26,19 @@ export interface EchoFailRule {
 export interface EchoReply {
   text: string;
   toolCalls?: Array<{ id: string; name: string; arguments?: Record<string, unknown> }>;
-  finishReason?: "stop" | "length" | "tool-calls" | "content-filter";
+  finishReason?: "stop" | "length" | "tool-calls" | "content-filter" | "other";
+}
+
+/** A request as `AiEcho.EchoRequests` reports it: message text only, one
+ *  `role=text` per message. */
+export interface EchoRequest {
+  system: string;
+  prompt: string;
+  messages: string[];
+  tools: string[];
+  definitions: ToolDefinition[];
+  options: Record<string, unknown>;
+  toolChoice: string;
 }
 
 export interface EchoResource {
@@ -71,6 +84,9 @@ export interface EchoResource {
    *  answers with; a call past the list echoes. An argument written
    *  `{ taskOf: <call id> }` is the id of the background task that call started. */
   replies?: EchoReply[];
+  /** Test-only: `replies` per conversation, by the text of its first user
+   *  message, so one model answers several agents' conversations. */
+  scripts?: Record<string, EchoReply[]>;
   /** Test-only: the token usage every call reports. Zero when unset. */
   usage?: {
     promptTokens: number;
@@ -99,7 +115,24 @@ export const NO_USAGE = {
 
 /** Shared behaviour, so the two contracts cannot drift into echoing differently. */
 export abstract class EchoBase {
+  /** Every request the model was given, in order. */
+  readonly requests: EchoRequest[] = [];
+
   constructor(protected readonly resource: EchoResource) {}
+
+  protected record({ messages, tools, options, toolChoice }: ModelInvokeInput): void {
+    const textOf = (role: Message["role"]) =>
+      messages.filter((m) => m.role === role).map((m) => contentToText(m.content));
+    this.requests.push({
+      system: textOf("system").join("\n---\n"),
+      prompt: textOf("user")[0] ?? "",
+      messages: messages.map((m) => `${m.role}=${contentToText(m.content)}`),
+      tools: (tools ?? []).map((tool) => tool.name),
+      definitions: tools ?? [],
+      options: options ?? {},
+      toolChoice: toolChoice ?? "absent",
+    });
+  }
 
   protected get usage() {
     const usage = this.resource.usage;
@@ -165,7 +198,8 @@ export abstract class EchoBase {
     input: ModelInvokeInput,
   ): { text: string; toolCalls: ToolCall[]; finishReason: NonNullable<EchoReply["finishReason"]> } | undefined {
     const index = input.messages.filter((m) => m.role === "assistant").length;
-    const reply = this.resource.replies?.[index];
+    const prompt = contentToText(input.messages.find((m) => m.role === "user")?.content);
+    const reply = (this.resource.scripts?.[prompt] ?? this.resource.replies)?.[index];
     if (!reply) return undefined;
     const toolCalls: ToolCall[] = (reply.toolCalls ?? []).map((call) => ({
       id: call.id,

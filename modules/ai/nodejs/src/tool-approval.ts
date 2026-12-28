@@ -20,6 +20,9 @@ import {
   type RunTasks,
 } from "./background-tasks.js";
 import type { Conversation } from "./conversation.js";
+import type { Delegation } from "./delegation.js";
+import { APPROVAL_UNAVAILABLE } from "./run-subagent-tool.js";
+import { RUN_SUBAGENT } from "./subagent-config.js";
 import { runToolCalls } from "./tool-concurrency.js";
 import type {
   AgentStreamPart,
@@ -98,6 +101,9 @@ export class Approver {
   }
 }
 
+/** What settling a call asks of an approver. */
+export type ApprovalAsk = Pick<Approver, "ask">;
+
 /** The closed shape `approver.result` must give. */
 function isDecision(
   answer: unknown,
@@ -127,9 +133,13 @@ export interface ToolSettlement {
   clock: Clock;
   /** The agent's caller data. */
   context: Record<string, unknown>;
-  approver?: Approver;
+  approver?: ApprovalAsk;
   /** The background tasks of the run. */
   tasks: RunTasks;
+  /** Starts the subagents of the run, when it is offered to. */
+  delegation?: Delegation;
+  /** Nobody can be asked: a gated call left undecided is denied, never waiting. */
+  unattended?: boolean;
 }
 
 /**
@@ -143,7 +153,7 @@ export interface ToolSettlement {
  * One call, in order of precedence: a caller's decision in `approvals` (run it,
  * or deny it); otherwise the call is judged — ungated, it runs; gated, it goes
  * to the approver when there is one, and waits when there is none or the
- * approver defers. An ask and the tool run it approves hold one slot of the
+ * approver defers — or is denied where nobody can be asked. An ask and the tool run it approves hold one slot of the
  * bound, back to back; a call that starts a background task holds one only while
  * it is started.
  */
@@ -232,6 +242,9 @@ export async function settleToolCall(
     if (!written && tools.cancelsTasks && call.name === CANCEL_TASK) {
       return answer(false, () => tasks.cancel(call, report));
     }
+    if (!written && settlement.delegation && call.name === RUN_SUBAGENT) {
+      return settlement.delegation.settle(call, ctx);
+    }
     if (!offered || call.arguments[RUN_IN_BACKGROUND] !== true) return dispatch(onToolError, ctx, false);
     const start = () => tasks.start(call, (taskCtx) => dispatch("feedback", taskCtx, true), report);
     // A task the run owns is traced over its whole length, by its dispatch.
@@ -264,10 +277,13 @@ export async function settleToolCall(
     }
   }
   if (target && gated) {
-    if (!settlement.approver) return undefined;
-    const decision = await settlement.approver.ask(call, target.definition, ctx);
-    report({ type: "tool-approval-decision", approvalDecision: decision });
-    if (decision.decision === "defer") return undefined;
+    const decision = await settlement.approver?.ask(call, target.definition, ctx);
+    if (decision) report({ type: "tool-approval-decision", approvalDecision: decision });
+    if (decision === undefined || decision.decision === "defer") {
+      return settlement.unattended
+        ? deniedToolRecord(call, APPROVAL_UNAVAILABLE, maxToolResultBytes)
+        : undefined;
+    }
     if (decision.decision === "reject") {
       return deniedToolRecord(call, decision.reason, maxToolResultBytes);
     }

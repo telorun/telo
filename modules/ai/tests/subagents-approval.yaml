@@ -1,0 +1,185 @@
+# A call that needs a decision inside a subagent: the approver is asked as for the
+# agent, and what nobody decides is denied, never waiting for a person.
+kind: Telo.Application
+metadata:
+  name: SubagentsApprovalTest
+  version: 1.0.0
+  description: |
+    A subagent's gated call is put to the agent's approver at every depth; a deferred
+    or unasked one is denied in the fixed words and never runs, while the agent's own
+    ends the run asking. The run's output holds decisions on its own calls only.
+imports:
+  Ai: ../
+  AiEcho: ./__fixtures__/ai-echo.yaml
+  Stream: ../../stream
+  Assert: ../../assert
+targets:
+  - !ref withoutAnApproverItIsDenied
+  - !ref theAgentsOwnCallEndsTheRunAsking
+  - !ref theApproverDecidesAtEveryDepth
+  - !ref aDeferredCallIsDeniedOnTheStream
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: notes }
+advertises: [save_note]
+---
+kind: AiEcho.EchoModel
+metadata: { name: unattended }
+scripts:
+  go: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: level one } }] }, { text: done }]
+  level one:
+    - text: ""
+      toolCalls:
+        - { id: s1, name: save_note, arguments: { text: one } }
+        - { id: s2, name: run_subagent, arguments: { prompt: level two } }
+    - { text: "I could not save it: one." }
+  level two: [{ text: "", toolCalls: [{ id: s3, name: save_note, arguments: { text: two } }] }, { text: "I could not save it: two." }]
+---
+# Under `onToolError: throw`: a denial is not an error, at either depth.
+kind: Telo.Sequence
+metadata: { name: withoutAnApproverItIsDenied }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref unattended
+      maxParallelTools: 1
+      onToolError: throw
+      subagents: {}
+      toolProviders: [{ provider: !ref notes, approval: {} }]
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref unattended } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        toolResults: !cel "steps.run.result.toolResults"
+        told: !cel "steps.asked.result.requests.map(r, r.messages.filter(m, m.startsWith('tool='))).filter(t, size(t) > 0)"
+        interrupt: !cel "has(steps.run.result.interrupt)"
+      expected:
+        toolResults: [{ toolCallId: c1, name: run_subagent, content: "I could not save it: one." }]
+        told:
+          - ["tool=Denied: the call to \"save_note\" was not approved and did not run. Reason: it needs a person's approval, which a subagent cannot ask for. Go on without it, and say in your answer that this call did not run and what it should have contained."]
+          - ["tool=Denied: the call to \"save_note\" was not approved and did not run. Reason: it needs a person's approval, which a subagent cannot ask for. Go on without it, and say in your answer that this call did not run and what it should have contained.", "tool=I could not save it: two."]
+          - ["tool=I could not save it: one."]
+        interrupt: false
+---
+kind: AiEcho.EchoModel
+metadata: { name: savingAfterwards }
+scripts:
+  go:
+    - { text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: write it } }] }
+    - { text: "", toolCalls: [{ id: c2, name: save_note, arguments: { text: draft } }] }
+  write it: [{ text: draft }]
+---
+kind: Telo.Sequence
+metadata: { name: theAgentsOwnCallEndsTheRunAsking }
+steps:
+  - name: run
+    invoke: { kind: Ai.Agent, model: !ref savingAfterwards, subagents: {}, toolProviders: [{ provider: !ref notes, approval: {} }] }
+    inputs: { prompt: go }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: { interrupt: !cel "steps.run.result.interrupt", requests: !cel "steps.run.result.approvalRequests" }
+      expected: { interrupt: approval, requests: [{ id: c2, name: save_note, arguments: { text: draft } }] }
+---
+# The desk's model echoes the note it is asked about, so its requests are the
+# record of every ask.
+kind: AiEcho.EchoModel
+metadata: { name: desk }
+---
+kind: AiEcho.EchoModel
+metadata: { name: decided }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: level one } }
+        - { id: c2, name: save_note, arguments: { text: good root } }
+        - { id: c3, name: save_note, arguments: { text: bad root } }
+    - { text: done }
+  level one:
+    - text: ""
+      toolCalls:
+        - { id: s1, name: save_note, arguments: { text: good one } }
+        - { id: s2, name: save_note, arguments: { text: bad one } }
+        - { id: s3, name: run_subagent, arguments: { prompt: level two } }
+    - { text: one done }
+  level two:
+    - text: ""
+      toolCalls:
+        - { id: t1, name: save_note, arguments: { text: good two } }
+        - { id: t2, name: save_note, arguments: { text: bad two } }
+    - { text: two done }
+---
+kind: Telo.Sequence
+metadata: { name: theApproverDecidesAtEveryDepth }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref decided
+      maxParallelTools: 1
+      subagents: {}
+      toolProviders: [{ provider: !ref notes, approval: {} }]
+      approver:
+        invoke: { kind: Ai.Text, model: !ref desk }
+        inputs: { prompt: !cel "string(toolCall.arguments.text)" }
+        result: { decision: !cel "result.text.startsWith('good') ? 'approve' : (result.text.startsWith('bad') ? 'reject' : 'defer')", reason: !cel "'read ' + result.text" }
+    inputs: { prompt: go }
+  - { name: asks, invoke: { kind: AiEcho.EchoRequests, model: !ref desk } }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref decided } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        asks: !cel "steps.asks.result.requests.map(r, r.prompt)"
+        decisions: !cel "steps.run.result.approvalDecisions"
+        atDepth2: !cel "steps.asked.result.requests.filter(r, r.prompt == 'level two')[1].messages.filter(m, m.startsWith('tool='))"
+      expected:
+        asks: [good one, bad one, good two, bad two, good root, bad root]
+        decisions:
+          - { toolCallId: c2, name: save_note, decision: approve, reason: read good root }
+          - { toolCallId: c3, name: save_note, decision: reject, reason: read bad root }
+        atDepth2: ['tool={"called":"save_note","arguments":{"text":"good two"}}', 'tool=Denied: the call to "save_note" was not approved and did not run. Reason: read bad two']
+---
+kind: AiEcho.EchoModelStream
+metadata: { name: deferred }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: level one } }
+        - { id: c2, name: save_note, arguments: { text: good root } }
+    - { text: done }
+  level one: [{ text: "", toolCalls: [{ id: s1, name: save_note, arguments: { text: unsure } }, { id: s2, name: save_note, arguments: { text: good one } }] }, { text: one done }]
+---
+kind: Telo.Sequence
+metadata: { name: aDeferredCallIsDeniedOnTheStream }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.AgentStream
+      model: !ref deferred
+      maxParallelTools: 1
+      subagents: {}
+      toolProviders: [{ provider: !ref notes, approval: {} }]
+      approver:
+        invoke: { kind: Ai.Text, model: !ref desk }
+        inputs: { prompt: !cel "string(toolCall.arguments.text)" }
+        result: { decision: !cel "result.text.startsWith('good') ? 'approve' : (result.text.startsWith('bad') ? 'reject' : 'defer')", reason: !cel "'read ' + result.text" }
+    inputs: { prompt: go }
+  - { name: parts, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.run.result.output" } }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref deferred } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        decisions: !cel "steps.parts.result.items.filter(p, p.type == 'tool-approval-decision').map(p, p.approvalDecision.toolCallId)"
+        ended: !cel "steps.parts.result.items.filter(p, p.type in ['tool-approval-request', 'finish']).map(p, p.type)"
+        told: !cel "steps.asked.result.requests.filter(r, r.prompt == 'level one')[1].messages.filter(m, m.startsWith('tool='))"
+      expected:
+        decisions: [c2]
+        ended: [finish]
+        told: ["tool=Denied: the call to \"save_note\" was not approved and did not run. Reason: it needs a person's approval, which a subagent cannot ask for. Go on without it, and say in your answer that this call did not run and what it should have contained.", 'tool={"called":"save_note","arguments":{"text":"good one"}}']

@@ -1,0 +1,433 @@
+# What a caller reads of a subagent that ran: its answer, a cut, blank or failed
+# one in the fixed words, and the bounds on how many are started and run at once.
+kind: Telo.Application
+metadata:
+  name: SubagentsAnswersTest
+  version: 1.0.0
+  description: |
+    A subagent concludes at its step limit whatever the agent does at its own, an
+    answer cut short or blank says so and stays a result, a failure follows
+    `onToolError` with its cause, and one count bounds every subagent of a run.
+imports:
+  Ai: ../
+  AiEcho: ./__fixtures__/ai-echo.yaml
+  Rendezvous: ../../rendezvous
+  Stream: ../../stream
+  Assert: ../../assert
+targets:
+  - !ref itConcludesAtItsStepLimit
+  - !ref anUnfinishedAnswerSaysSo
+  - !ref theOpeningIsNeverCut
+  - !ref oneCountForTheTree
+  - !ref oneAtATime
+  - !ref sideBySide
+  - !ref aFailureIsFedBack
+  - !ref aFailureIsRaised
+  - !ref anApproverFailureEndsTheRun
+  - !ref aResolverFailureEndsTheStream
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: tools }
+advertises: [work]
+---
+kind: AiEcho.EchoModel
+metadata: { name: rootAtLimit }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: works on, subagent_type: once } }
+        - { id: c2, name: run_subagent, arguments: { prompt: is cut concluding, subagent_type: twice } }
+    - { text: done }
+  works on: [{ text: "", toolCalls: [{ id: w1, name: work }] }, { text: Half of it. }]
+  is cut concluding:
+    - { text: "", toolCalls: [{ id: w1, name: work }] }
+    - { text: "", toolCalls: [{ id: w2, name: work }] }
+    - { text: Half of, finishReason: length }
+---
+kind: AiEcho.EchoModel
+metadata: { name: concludingRoot }
+scripts:
+  go: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: works on } }] }, { text: done }]
+  works on: [{ text: "", toolCalls: [{ id: w1, name: work }] }, { text: Half of it. }]
+---
+# The agent raises at its own limit; its subagents conclude, with the built-in
+# prompt and never the agent's.
+kind: Telo.Sequence
+metadata: { name: itConcludesAtItsStepLimit }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref rootAtLimit
+      onMaxSteps: throw
+      maxParallelTools: 1
+      subagents:
+        types:
+          once: { subagent: { kind: Ai.Subagent, description: One step., maxSteps: 1 } }
+          twice: { subagent: { kind: Ai.Subagent, description: Two steps., maxSteps: 2 } }
+      toolProviders: [{ provider: !ref tools }]
+    inputs: { prompt: go }
+  - name: concluding
+    invoke:
+      kind: Ai.Agent
+      model: !ref concludingRoot
+      onMaxSteps: conclude
+      conclusionPrompt: Write to the reader.
+      subagents: { maxSteps: 1 }
+      toolProviders: [{ provider: !ref tools }]
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref concludingRoot } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        results: !cel "steps.run.result.toolResults"
+        concluded: !cel "steps.asked.result.requests[2].messages.filter(m, m.startsWith('user='))[1]"
+        toolChoice: !cel "steps.asked.result.requests[2].toolChoice"
+      expected:
+        results:
+          - { toolCallId: c1, name: run_subagent, content: "The subagent reached its limit of 1 step before it was done. What it has:\n\nHalf of it." }
+          - { toolCallId: c2, name: run_subagent, content: "The subagent reached its limit of 2 steps before it was done. The subagent's answer is incomplete. What it has:\n\nHalf of" }
+        concluded: "user=You have reached the limit of steps for this run and can call no more tools. Using only what you have learned so far, write your final answer now: say what is done, what is not done, and what the next step would be."
+        toolChoice: none
+---
+kind: AiEcho.EchoModel
+metadata: { name: unfinished }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: too long } }
+        - { id: c2, name: run_subagent, arguments: { prompt: filtered } }
+        - { id: c3, name: run_subagent, arguments: { prompt: other } }
+        - { id: c4, name: run_subagent, arguments: { prompt: blank } }
+        - { id: c5, name: run_subagent, arguments: { prompt: blank and cut } }
+    - { text: done }
+  too long: [{ text: "Before that, the", finishReason: length }]
+  filtered: [{ text: It begins, finishReason: content-filter }]
+  other: [{ text: All of it., finishReason: other }]
+  blank: [{ text: " \n" }]
+  blank and cut: [{ text: "", finishReason: length }]
+---
+# None is an error, so `onToolError: throw` lets the run go on.
+kind: Telo.Sequence
+metadata: { name: anUnfinishedAnswerSaysSo }
+steps:
+  - name: run
+    invoke: { kind: Ai.Agent, model: !ref unfinished, maxParallelTools: 1, onToolError: throw, subagents: {} }
+    inputs: { prompt: go }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: !cel "steps.run.result.toolResults"
+      expected:
+        - { toolCallId: c1, name: run_subagent, content: "The subagent's answer is incomplete. What it has:\n\nBefore that, the" }
+        - { toolCallId: c2, name: run_subagent, content: "The subagent's answer is incomplete. What it has:\n\nIt begins" }
+        - { toolCallId: c3, name: run_subagent, content: All of it. }
+        - { toolCallId: c4, name: run_subagent, content: "The subagent wrote no answer. Part of its work may have taken effect: before you start the same task again, make sure that repeating it does no harm." }
+        - { toolCallId: c5, name: run_subagent, content: "The subagent wrote no answer. Part of its work may have taken effect: before you start the same task again, make sure that repeating it does no harm." }
+---
+kind: AiEcho.EchoModelStream
+metadata: { name: boundedRoot }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: too long } }
+        - { id: c2, name: run_subagent, arguments: { prompt: whole } }
+    - { text: done }
+  too long: [{ text: "0123456789", finishReason: length }]
+  whole: [{ text: "0123456789" }]
+---
+# The opening is 51 bytes of the 54 a result may feed the model, then a bound
+# smaller than itself. What the stream reports as `output` is never cut.
+kind: Telo.Sequence
+metadata: { name: theOpeningIsNeverCut }
+steps:
+  - name: run
+    invoke: { kind: Ai.AgentStream, model: !ref boundedRoot, maxParallelTools: 1, maxToolResultBytes: 54, subagents: {} }
+    inputs: { prompt: go }
+  - { name: parts, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.run.result.output" } }
+  - name: runTight
+    invoke: { kind: Ai.AgentStream, model: !ref boundedRoot, maxParallelTools: 1, maxToolResultBytes: 4, subagents: {} }
+    inputs: { prompt: go }
+  - { name: tight, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.runTight.result.output" } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        results: !cel "steps.parts.result.items.filter(p, p.type == 'tool-result').map(p, p.toolResult.content)"
+        outputs: !cel "steps.parts.result.items.filter(p, p.type == 'tool-result').map(p, p.toolResult.output)"
+        tight: !cel "steps.tight.result.items.filter(p, p.type == 'tool-result').map(p, p.toolResult.content)"
+      expected:
+        results:
+          - "The subagent's answer is incomplete. What it has:\n\n012\n[truncated: 7 of 61 bytes cut; a tool result passes at most 54 bytes to the model]"
+          - "0123456789"
+        outputs: ["The subagent's answer is incomplete. What it has:\n\n0123456789", "0123456789"]
+        tight:
+          - "The subagent's answer is incomplete. What it has:\n\n\n[truncated: 10 of 61 bytes cut; a tool result passes at most 51 bytes to the model]"
+          - "0123\n[truncated: 6 of 10 bytes cut; a tool result passes at most 4 bytes to the model]"
+---
+kind: AiEcho.EchoModel
+metadata: { name: counted }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: the named one, subagent_type: parent } }
+        - { id: c2, name: run_subagent, arguments: { prompt: the general one } }
+    - { text: done }
+  the named one:
+    - text: ""
+      toolCalls:
+        - { id: n1, name: run_subagent, arguments: { prompt: first child, subagent_type: child } }
+        - { id: n2, name: run_subagent, arguments: { prompt: second child, subagent_type: child } }
+        - { id: n3, name: run_subagent, arguments: { prompt: "" } }
+    - { text: named done }
+---
+# The named one's two children leave nothing of the count for the agent's second.
+kind: Telo.Sequence
+metadata: { name: oneCountForTheTree }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref counted
+      maxParallelTools: 1
+      onToolError: throw
+      subagents:
+        maxPerRun: 3
+        maxDepth: 2
+        types:
+          parent:
+            subagent:
+              kind: Ai.Subagent
+              description: Starts two.
+              types: { child: { subagent: { kind: Ai.Subagent, description: One of them. } } }
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref counted } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        prompts: !cel "steps.asked.result.requests.map(r, r.prompt)"
+        results: !cel "steps.run.result.toolResults"
+      expected:
+        prompts: [go, the named one, first child, second child, the named one, go]
+        results:
+          - { toolCallId: c1, name: run_subagent, content: named done }
+          - { toolCallId: c2, name: run_subagent, content: "Error: this run already started 3 subagents. Do the rest of the work yourself.", error: true }
+---
+kind: AiEcho.EchoModel
+metadata: { name: oneByOne }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: first } }
+        - { id: c2, name: run_subagent, arguments: { prompt: second } }
+    - { text: done }
+  first: [{ text: "", toolCalls: [{ id: w1, name: work }] }, { text: done }]
+  second: [{ text: "", toolCalls: [{ id: w1, name: work }] }, { text: done }]
+---
+kind: Telo.Sequence
+metadata: { name: oneAtATime }
+steps:
+  - name: run
+    invoke: { kind: Ai.Agent, model: !ref oneByOne, maxParallelTools: 1, subagents: {}, toolProviders: [{ provider: !ref tools }] }
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref oneByOne } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs: { actual: !cel "steps.asked.result.requests.map(r, r.prompt)", expected: [go, first, first, second, second, go] }
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: gate }
+hold: 30s
+payloadType: { kind: Telo.JsonSchema, schema: { type: string } }
+---
+kind: Ai.Tools
+metadata: { name: meeting }
+tools:
+  - name: wait
+    tool: { kind: Rendezvous.Await, point: !ref gate, timeout: 30s }
+    parameters: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+  - name: release
+    tool:
+      kind: Rendezvous.Deliver
+      point: !ref gate
+    parameters: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+    inputs: { key: !cel "arguments.key", payload: !cel "arguments.key" }
+    result: released
+---
+kind: AiEcho.EchoModel
+metadata: { name: meetingModel }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: first } }
+        - { id: c2, name: run_subagent, arguments: { prompt: second } }
+    - { text: done }
+  first:
+    - text: ""
+      toolCalls: [{ id: a1, name: wait, arguments: { key: from second } }, { id: a2, name: release, arguments: { key: from first } }]
+    - { text: first done }
+  second:
+    - text: ""
+      toolCalls: [{ id: b1, name: wait, arguments: { key: from first } }, { id: b2, name: release, arguments: { key: from second } }]
+    - { text: second done }
+---
+# Each waits for what the other's second tool call hands over, so neither ends
+# unless both run at once and each runs its two calls at once.
+kind: Telo.Sequence
+metadata: { name: sideBySide }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref meetingModel
+      maxParallelTools: 2
+      onToolError: throw
+      subagents: {}
+      toolProviders: [{ provider: !ref meeting }]
+    inputs: { prompt: go }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: !cel "['c1', 'c2'].map(id, steps.run.result.toolResults.filter(r, r.toolCallId == id)[0].content)"
+      expected: [first done, second done]
+---
+kind: AiEcho.EchoModel
+metadata: { name: failing }
+failOn: { message: '{"called":"work","arguments":{}}', code: ERR_MODEL_RATE_LIMITED, reason: the provider refused the request; retry after 20 seconds. }
+scripts:
+  shallow: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: works then fails } }, { id: c2, name: run_subagent, arguments: { prompt: "" } }] }, { text: done }]
+  deep: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: hands on } }] }, { text: done }]
+  hands on: [{ text: "", toolCalls: [{ id: h1, name: run_subagent, arguments: { prompt: works then fails } }] }, { text: it failed }]
+  works then fails: [{ text: "", toolCalls: [{ id: w1, name: work }] }]
+---
+# The tool had run when the next model call failed. At depth 2 the failure is a
+# result of the subagent that started it. A small bound cuts neither line.
+kind: Telo.Sequence
+metadata: { name: aFailureIsFedBack }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      metadata: { name: tolerant }
+      model: !ref failing
+      maxToolResultBytes: 40
+      maxParallelTools: 1
+      subagents: {}
+      toolProviders: [{ provider: !ref tools }]
+    inputs: { prompt: shallow }
+  - { name: runDeep, invoke: !ref tolerant, inputs: { prompt: deep } }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref failing } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        shallow: !cel "steps.run.result.toolResults"
+        deep: !cel "steps.runDeep.result.toolResults"
+        atDepth1: !cel "steps.asked.result.requests.filter(r, r.prompt == 'hands on')[1].messages[3]"
+      expected:
+        shallow:
+          - toolCallId: c1
+            name: run_subagent
+            content: "Error: The subagent failed before it answered. Part of its work may have taken effect: before you start the same task again, make sure that repeating it does no harm.\nERR_MODEL_RATE_LIMITED: the provider refused the request; retry after 20 seconds."
+            error: true
+          - { toolCallId: c2, name: run_subagent, content: "Error: 'prompt' is missing or blank.", error: true }
+        deep: [{ toolCallId: c1, name: run_subagent, content: it failed }]
+        atDepth1: "tool=Error: The subagent failed before it answered. Part of its work may have taken effect: before you start the same task again, make sure that repeating it does no harm.\nERR_MODEL_RATE_LIMITED: the provider refused the request; retry after 20 seconds."
+---
+kind: Telo.Sequence
+metadata: { name: aFailureIsRaised }
+steps:
+  - name: shallow
+    try:
+      - { name: run1, invoke: !ref strict, inputs: { prompt: shallow } }
+      - { name: returned1, throw: { code: ERR_TEST_UNREACHABLE, message: the failure did not raise } }
+    catch: [{ name: raised1, value: !cel "error.code + ' ' + error.message" }]
+  - name: deep
+    try:
+      - { name: run2, invoke: !ref strict, inputs: { prompt: deep } }
+      - { name: returned2, throw: { code: ERR_TEST_UNREACHABLE, message: the failure did not raise } }
+    catch: [{ name: raised2, value: !cel "error.code + ' ' + error.message" }]
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: [!cel "steps.raised1.result", !cel "steps.raised2.result"]
+      expected: ["ERR_MODEL_RATE_LIMITED the provider refused the request; retry after 20 seconds.", "ERR_MODEL_RATE_LIMITED the provider refused the request; retry after 20 seconds."]
+---
+kind: Ai.Agent
+metadata: { name: strict }
+model: !ref failing
+onToolError: throw
+subagents: {}
+toolProviders: [{ provider: !ref tools }]
+---
+kind: AiEcho.EchoModel
+metadata: { name: asking }
+scripts:
+  go: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: hands on } }] }, { text: done }]
+  hands on: [{ text: "", toolCalls: [{ id: h1, name: run_subagent, arguments: { prompt: works } }] }, { text: done }]
+  works: [{ text: "", toolCalls: [{ id: w1, name: work }] }, { text: done }]
+---
+# At depth 2, under `feedback`: the approver's failure is no tool failure.
+kind: Telo.Sequence
+metadata: { name: anApproverFailureEndsTheRun }
+steps:
+  - name: attempt
+    try:
+      - name: run
+        invoke:
+          kind: Ai.Agent
+          model: !ref asking
+          subagents: {}
+          toolProviders: [{ provider: !ref tools, approval: {} }]
+          approver:
+            invoke: { kind: Telo.Sequence, steps: [{ name: fail, throw: { code: ERR_DESK_CLOSED, message: nobody is at the desk } }] }
+            inputs: {}
+            result: { decision: approve }
+        inputs: { prompt: go }
+      - { name: returned, throw: { code: ERR_TEST_UNREACHABLE, message: the approver did not raise } }
+    catch: [{ name: raised, value: !cel "error.code + ' ' + error.message" }]
+  - { name: check, invoke: !ref Assert.equals, inputs: { actual: !cel "steps.raised.result", expected: ERR_DESK_CLOSED nobody is at the desk } }
+---
+kind: Ai.Tools
+metadata: { name: pictures }
+tools:
+  - name: work
+    tool: { kind: Telo.Value, value: { type: image, mediaType: image/png, uri: "upload:cat" } }
+    parameters: { type: object }
+    result: !cel "result"
+---
+kind: AiEcho.EchoModelStream
+metadata: { name: resolving }
+scripts:
+  go: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: works } }] }, { text: done }]
+  works: [{ text: "", toolCalls: [{ id: w1, name: work }] }, { text: done }]
+---
+kind: Telo.Sequence
+metadata: { name: aResolverFailureEndsTheStream }
+steps:
+  - name: attempt
+    try:
+      - name: run
+        invoke:
+          kind: Ai.AgentStream
+          model: !ref resolving
+          subagents: {}
+          toolProviders: [{ provider: !ref pictures }]
+          resolver:
+            schemes: [upload]
+            invoke: { kind: Telo.Sequence, steps: [{ name: fail, throw: { code: ERR_UPLOAD_GONE, message: the upload is gone } }] }
+            inputs: {}
+            result: { type: text, text: a cat }
+        inputs: { prompt: go }
+      - { name: parts, invoke: { kind: Stream.Collect }, inputs: { input: !cel "steps.run.result.output" } }
+      - { name: returned, throw: { code: ERR_TEST_UNREACHABLE, message: the resolver did not raise } }
+    catch: [{ name: raised, value: !cel "error.code + ' ' + error.message" }]
+  - { name: check, invoke: !ref Assert.equals, inputs: { actual: !cel "steps.raised.result", expected: ERR_UPLOAD_GONE the upload is gone } }

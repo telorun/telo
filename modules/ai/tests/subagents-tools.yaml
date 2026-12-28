@@ -1,0 +1,416 @@
+# Which tools a subagent holds: the application's default, the subagent's own
+# selection, the entry listing it and the call, each narrowing what its caller
+# holds, with an entry's `include` the whole answer.
+kind: Telo.Application
+metadata:
+  name: SubagentsToolsTest
+  version: 1.0.0
+  description: |
+    `subagents.tools`, a subagent's `tools` and its entry's narrow the caller's tools
+    in that order; an `include` on the entry sets the others aside and grants a tool
+    the default withholds, never one the caller lacks.
+imports:
+  Ai: ../
+  AiEcho: ./__fixtures__/ai-echo.yaml
+  Agents: { source: ./__fixtures__/research-agents, resources: { model: !ref library } }
+  Assert: ../../assert
+targets:
+  - !ref anEntryGrantsWhatTheDefaultWithholds
+  - !ref selectionsNarrowInTurn
+  - !ref aGrantReachesWhatItsHolderStarts
+  - !ref theDefaultIsNotAppliedBelow
+  - !ref anUngrantedChildHoldsNothing
+  - !ref aSettledEntryIsAccepted
+  - !ref aRenamedLibraryToolIsGrantedByItsEntry
+  - !ref aLibraryRunsOnItsOwnToolNames
+  - !ref anOwnCancelTaskIsWithheld
+---
+# One line a request: whose it is and the tools it carries.
+kind: Telo.Function
+metadata: { name: offered, description: Which tools each request offered. }
+params: [{ name: requests, schema: { type: array, items: { type: object, additionalProperties: true } } }]
+returns: { schema: { type: array, items: { type: string } } }
+body: !cel "requests.map(r, r.prompt + ': ' + r.tools.join(' '))"
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: tools }
+advertises: [read, save_note]
+---
+kind: AiEcho.EchoModel
+metadata: { name: granting }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: a general one } }
+        - { id: c2, name: run_subagent, arguments: { prompt: a plain one, subagent_type: plain } }
+        - { id: c3, name: run_subagent, arguments: { prompt: a writer, subagent_type: writer } }
+    - { text: done }
+  a general one:
+    - text: ""
+      toolCalls:
+        - { id: g1, name: run_subagent, arguments: { prompt: its writer, subagent_type: writer } }
+    - { text: done }
+---
+# The same `writer` started by a run that lacks `save_note` does not hold it.
+kind: Telo.Sequence
+metadata: { name: anEntryGrantsWhatTheDefaultWithholds }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref granting
+      maxParallelTools: 1
+      subagents:
+        tools: { exclude: [save_note] }
+        types:
+          plain: { subagent: { kind: Ai.Subagent, description: No selection. } }
+          writer: { subagent: { kind: Ai.Subagent, description: Saves notes., tools: { include: [read] } }, tools: { include: [save_note] } }
+      toolProviders: [{ provider: !ref tools }]
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref granting } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: !cel "Self.offered(steps.asked.result.requests)"
+      expected: ["go: read save_note run_subagent", "a general one: read run_subagent", "its writer: ", "a general one: read run_subagent", "a plain one: read run_subagent", "a writer: save_note", "go: read save_note run_subagent"]
+---
+kind: AiEcho.EchoModel
+metadata: { name: narrowed }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: own exclude, subagent_type: own } }
+        - { id: c2, name: run_subagent, arguments: { prompt: entry exclude, subagent_type: entry } }
+        - { id: c3, name: run_subagent, arguments: { prompt: both, subagent_type: both } }
+        - { id: c4, name: run_subagent, arguments: { prompt: empty entry, subagent_type: empty } }
+    - { text: done }
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: four }
+advertises: [a, b, c, d]
+---
+kind: Telo.Sequence
+metadata: { name: selectionsNarrowInTurn }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref narrowed
+      maxParallelTools: 1
+      subagents:
+        tools: { exclude: [a] }
+        types:
+          own: { subagent: { kind: Ai.Subagent, description: Its own., tools: { exclude: [b] } } }
+          entry: { subagent: { kind: Ai.Subagent, description: The entry's. }, tools: { exclude: [c] } }
+          both: { subagent: { kind: Ai.Subagent, description: Both., tools: { exclude: [b, run_subagent] } }, tools: { exclude: [c] } }
+          empty: { subagent: { kind: Ai.Subagent, description: Its own., tools: { exclude: [b] } }, tools: {} }
+      toolProviders: [{ provider: !ref four }]
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref narrowed } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: !cel "Self.offered(steps.asked.result.requests)"
+      expected: ["go: a b c d run_subagent", "own exclude: c d run_subagent", "entry exclude: b d run_subagent", "both: d", "empty entry: c d run_subagent", "go: a b c d run_subagent"]
+---
+kind: AiEcho.EchoModel
+metadata: { name: reaching }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: a general one } }
+        - { id: c2, name: run_subagent, arguments: { prompt: a writer, subagent_type: writer } }
+    - { text: done }
+  a general one:
+    - text: ""
+      toolCalls:
+        - { id: g1, name: run_subagent, arguments: { prompt: below it } }
+    - { text: done }
+  a writer:
+    - text: ""
+      toolCalls:
+        - { id: w1, name: run_subagent, arguments: { prompt: below the writer } }
+        - { id: w2, name: run_subagent, arguments: { prompt: below without it, tools: [read] } }
+        - { id: w3, name: run_subagent, arguments: { prompt: below with it, tools: [save_note] } }
+    - { text: done }
+---
+# `tools: [read]` names one the writer was not given, so it starts nothing.
+kind: Telo.Sequence
+metadata: { name: aGrantReachesWhatItsHolderStarts }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref reaching
+      maxParallelTools: 1
+      subagents:
+        tools: { exclude: [save_note] }
+        types:
+          writer: { subagent: { kind: Ai.Subagent, description: Saves notes. }, tools: { include: [save_note, run_subagent] } }
+      toolProviders: [{ provider: !ref tools }]
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref reaching } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: !cel "Self.offered(steps.asked.result.requests)"
+      expected: ["go: read save_note run_subagent", "a general one: read run_subagent", "below it: read run_subagent", "a general one: read run_subagent", "a writer: save_note run_subagent", "below the writer: save_note run_subagent", "below with it: save_note", "a writer: save_note run_subagent", "go: read save_note run_subagent"]
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: files }
+advertises: [fs_read_text_file]
+---
+kind: AiEcho.EchoModel
+metadata: { name: library }
+scripts:
+  a researcher:
+    - text: ""
+      toolCalls:
+        - { id: r1, name: run_subagent, arguments: { prompt: its date checker, subagent_type: dateChecker } }
+        - { id: r2, name: run_subagent, arguments: { prompt: its general one } }
+    - { text: done }
+  look it up:
+    - text: ""
+      toolCalls:
+        - { id: r1, name: wikipedia_lookup, arguments: { topic: bicycles } }
+        - { id: r2, name: run_subagent, arguments: { prompt: confirm it, subagent_type: dateChecker } }
+    - { text: done }
+---
+kind: AiEcho.EchoModel
+metadata: { name: root0 }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: a researcher, subagent_type: researcher } }
+    - { text: done }
+---
+kind: AiEcho.EchoModel
+metadata: { name: root1 }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: a researcher, subagent_type: researcher } }
+    - { text: done }
+---
+# The application withholds the library's tool from general subagents and grants it
+# on the entry: the library's child and a general one below it hold it too.
+kind: Telo.Sequence
+metadata: { name: theDefaultIsNotAppliedBelow }
+steps:
+  - name: run0
+    invoke:
+      kind: Ai.Agent
+      model: !ref root0
+      subagents:
+        model: !ref library
+        tools: { include: [fs_read_text_file] }
+        types: { researcher: { subagent: !ref Agents.researcher, tools: { include: [wikipedia_lookup, run_subagent] } } }
+      toolProviders: [{ provider: !ref files }, { provider: !ref Agents.encyclopedia }]
+    inputs: { prompt: go }
+  - name: run1
+    invoke:
+      kind: Ai.Agent
+      model: !ref root1
+      subagents:
+        model: !ref library
+        tools: { exclude: [wikipedia_lookup] }
+        types: { researcher: { subagent: !ref Agents.researcher, tools: { include: [wikipedia_lookup, run_subagent] } } }
+      toolProviders: [{ provider: !ref files }, { provider: !ref Agents.encyclopedia }]
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref library } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        offered: !cel "Self.offered(steps.asked.result.requests)"
+        types: !cel "steps.asked.result.requests[0].definitions[1].parameters.properties.subagent_type.description"
+      expected:
+        offered: ["a researcher: wikipedia_lookup run_subagent", "its date checker: wikipedia_lookup", "its general one: wikipedia_lookup run_subagent", "a researcher: wikipedia_lookup run_subagent", "a researcher: wikipedia_lookup run_subagent", "its date checker: wikipedia_lookup", "its general one: wikipedia_lookup run_subagent", "a researcher: wikipedia_lookup run_subagent"]
+        types: |-
+          The type of subagent to start:
+          - dateChecker: Confirms one date. (Tools: wikipedia_lookup)
+          Leave out for a general subagent. (Tools: all of yours)
+---
+kind: AiEcho.EchoModel
+metadata: { name: ungrantedModel }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: a parent, subagent_type: parent } }
+        - { id: c2, name: run_subagent, arguments: { prompt: a granted parent, subagent_type: granted } }
+    - { text: done }
+  a parent:
+    - text: ""
+      toolCalls:
+        - { id: p1, name: run_subagent, arguments: { prompt: its child, subagent_type: child } }
+    - { text: done }
+  a granted parent:
+    - text: ""
+      toolCalls:
+        - { id: p2, name: run_subagent, arguments: { prompt: its child, subagent_type: child } }
+    - { text: done }
+---
+kind: Ai.Subagent
+metadata: { name: parent }
+description: Lists a child.
+types: { child: { subagent: { kind: Ai.Subagent, description: Looks things up., tools: { include: [save_note] } } } }
+---
+# A child's `include` of a withheld tool is refused nowhere: its caller's tools bound it.
+kind: Telo.Sequence
+metadata: { name: anUngrantedChildHoldsNothing }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref ungrantedModel
+      maxParallelTools: 1
+      subagents:
+        tools: { include: [read] }
+        types:
+          parent: { subagent: !ref parent }
+          granted: { subagent: !ref parent, tools: { include: [save_note, run_subagent] } }
+      toolProviders: [{ provider: !ref tools }]
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref ungrantedModel } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: !cel "Self.offered(steps.asked.result.requests)"
+      expected: ["go: read save_note run_subagent", "a parent: read run_subagent", "its child: ", "a parent: read run_subagent", "a granted parent: save_note run_subagent", "its child: save_note", "a granted parent: save_note run_subagent", "go: read save_note run_subagent"]
+---
+kind: AiEcho.EchoModel
+metadata: { name: settled }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: included, subagent_type: included } }
+        - { id: c2, name: run_subagent, arguments: { prompt: excluded, subagent_type: excluded } }
+    - { text: done }
+---
+kind: Ai.Subagent
+metadata: { name: noteTaker }
+description: Names a tool the application withholds.
+tools: { include: [read, save_note] }
+---
+kind: Telo.Sequence
+metadata: { name: aSettledEntryIsAccepted }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref settled
+      maxParallelTools: 1
+      subagents:
+        tools: { exclude: [save_note] }
+        types:
+          included: { subagent: !ref noteTaker, tools: { include: [save_note] } }
+          excluded: { subagent: !ref noteTaker, tools: { exclude: [save_note] } }
+      toolProviders: [{ provider: !ref tools }]
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref settled } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: !cel "Self.offered(steps.asked.result.requests)"
+      expected: ["go: read save_note run_subagent", "included: save_note", "excluded: read", "go: read save_note run_subagent"]
+---
+# Its own `include` names the tool by the library's name, which a prefix renamed.
+kind: Ai.Subagent
+metadata: { name: renamed }
+description: Looks things up.
+tools: { include: [wikipedia_lookup] }
+---
+kind: AiEcho.EchoModel
+metadata: { name: renamedModel }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: a renamed one, subagent_type: renamed } }
+    - { text: done }
+---
+kind: Telo.Sequence
+metadata: { name: aRenamedLibraryToolIsGrantedByItsEntry }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref renamedModel
+      maxParallelTools: 1
+      subagents: { types: { renamed: { subagent: !ref renamed, tools: { include: [lib_wikipedia_lookup] } } } }
+      toolProviders: [{ prefix: lib_, provider: !ref Agents.encyclopedia }]
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref renamedModel } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: !cel "Self.offered(steps.asked.result.requests)"
+      expected: ["go: lib_wikipedia_lookup run_subagent", "a renamed one: lib_wikipedia_lookup", "go: lib_wikipedia_lookup run_subagent"]
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: otherEncyclopedia }
+advertises: [wikipedia_lookup]
+---
+kind: AiEcho.EchoModel
+metadata: { name: prefixedRoot }
+replies:
+  - { text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: look it up, subagent_type: researcher } }] }
+  - { text: done }
+---
+kind: AiEcho.EchoModel
+metadata: { name: checking }
+replies: [{ text: "", toolCalls: [{ id: d1, name: wikipedia_lookup, arguments: { topic: dates } }] }]
+---
+# The clashing provider takes the prefix, so the library's names stand: its
+# subagent and that one's child both run the library's own tool.
+kind: Telo.Sequence
+metadata: { name: aLibraryRunsOnItsOwnToolNames }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref prefixedRoot
+      maxParallelTools: 1
+      subagents: { model: !ref checking, types: { researcher: { subagent: !ref Agents.researcher } } }
+      toolProviders:
+        - { prefix: other_, provider: !ref otherEncyclopedia }
+        - { provider: !ref Agents.encyclopedia }
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref library } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: !cel "steps.asked.result.requests.filter(r, r.prompt == 'look it up').map(r, r.messages.filter(m, m.startsWith('tool=')))"
+      # The child's model echoes the article it was given.
+      expected: [[], ["tool=article on bicycles", "tool=article on dates"]]
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: cancelling }
+advertises: [read, cancel_task]
+---
+kind: AiEcho.EchoModel
+metadata: { name: withholding }
+replies: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: task } }] }, { text: done }]
+---
+# An author's tool of that name, where no entry declares `background`.
+kind: Telo.Sequence
+metadata: { name: anOwnCancelTaskIsWithheld }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref withholding
+      subagents: { maxDepth: 1, model: !ref library, tools: { exclude: [cancel_task] } }
+      toolProviders: [{ provider: !ref cancelling }]
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref library } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs: { actual: !cel "Self.offered(steps.asked.result.requests).filter(r, r.startsWith('task'))", expected: ["task: read"] }

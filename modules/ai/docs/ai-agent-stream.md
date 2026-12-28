@@ -1,5 +1,5 @@
 ---
-description: "Ai.AgentStream: a streaming tool-use loop over any Ai.ModelStream. Same config as Ai.Agent, but emits a Stream of Ai.AgentStreamPart records — deltas, tool calls with stable ids, per-call usage, tool results with the tool's own output, every appended message as a record to persist, approval decisions and requests, provider state and a terminal finish marked when the step budget ended the run or it stopped to wait for approval — for live SSE, and traces the run."
+description: "Ai.AgentStream: a streaming tool-use loop over any Ai.ModelStream. Same config as Ai.Agent, but emits a Stream of Ai.AgentStreamPart records — deltas, tool calls with stable ids, per-call usage, tool results with the tool's own output, every appended message as a record to persist, approval decisions and requests, subagents, provider state and a terminal finish marked when the step budget ended the run or it stopped to wait for approval — for live SSE, and traces the run."
 sidebar_label: Ai.AgentStream
 ---
 
@@ -9,7 +9,7 @@ sidebar_label: Ai.AgentStream
 
 `Ai.AgentStream` is the streaming counterpart of [`Ai.Agent`](./ai-agent.md): it stands to `Ai.Agent` as [`Ai.TextStream`](./ai-text-stream.md) stands to [`Ai.Text`](./ai-text.md). Same tool-use loop, same configuration — but instead of returning a buffered object, it forwards the run as a `Stream` on `result.output` (the streaming-Invocable convention), so the assistant's text streams token-by-token and every tool call surfaces the moment it happens.
 
-Its schema is identical to `Ai.Agent` — `model`, `system`, `options`, `maxSteps`, `onMaxSteps`, `conclusionPrompt`, `onToolError`, `maxToolResultBytes`, `maxParallelTools`, `maxBackgroundTasks`, `toolProviders`, `approver`, `resolver`, `textTools` — and tool assembly, dispatch, approval and the recorded conversation are literally shared code, so the two agents never diverge on tool semantics. Only the output shape differs.
+Its schema is identical to `Ai.Agent` — `model`, `system`, `options`, `maxSteps`, `onMaxSteps`, `conclusionPrompt`, `onToolError`, `maxToolResultBytes`, `maxParallelTools`, `maxBackgroundTasks`, `toolProviders`, `subagents`, `approver`, `resolver`, `textTools` — and tool assembly, dispatch, approval and the recorded conversation are literally shared code, so the two agents never diverge on tool semantics. Only the output shape differs.
 
 ## The event stream
 
@@ -31,7 +31,7 @@ Its schema is identical to `Ai.Agent` — `model`, `system`, `options`, `maxStep
 | `task-finish`     | `task: { id, state, toolCall, content }`            | A background task the run holds ended; the `message` telling the model follows. Its start is the call's own `tool-result` — see [Background tasks](#background-tasks). |
 | `task-start`      | `task: { id, state: running, toolCall }`            | Only with the `tasks` input: a new task for the caller to record and run. |
 | `task-cancel`     | `taskId`                                            | Only with the `tasks` input: the task the caller is asked to stop.      |
-| `finish`          | `usage`, `finishReason`, `limit?`, `interrupt?`     | Terminal — the usage of every call summed; `limit: max-steps` when the step budget ended the run; `interrupt: approval` when it ended with calls waiting for a decision (never both). |
+| `finish`          | `usage`, `finishReason`, `limit?`, `interrupt?`     | Terminal — the usage of every call summed, subagents' included; `limit: max-steps` when the step budget ended the run; `interrupt: approval` when it ended with calls waiting for a decision (never both). |
 
 For a run that calls one tool and then answers, the order is:
 
@@ -43,7 +43,7 @@ tool-call-delta(id)… · tool-call(id) · step-finish(u1) · message(assistant)
 
 - **`step-finish`** closes each model call when its stream ends and **before** that call's tools run, so a consumer can account for spend call by call — including a run that is cancelled or fails later. A call interrupted by a cancellation before its provider's `finish` reports none; one whose `finish` arrived reports it even when the cancellation lands first.
 - **Usage detail.** When the model reports them, a `step-finish` carries that call's `cachedPromptTokens` (the part of `promptTokens` read from a cache), `cacheWritePromptTokens` (the part written to one) and `reasoningTokens` (the part of `completionTokens` spent reasoning), and `finish` carries their sums. Each is absent when the model does not report it — on `finish`, when no call did — and absent is not zero.
-- **`finish`** is the only terminator, and its `usage` is the sum of the `step-finish` usages. It carries `limit: max-steps` when the run ended because `maxSteps` was reached (`onMaxSteps: return` or `conclude`) and no `limit` when the model finished on its own; `finishReason` stays the last model call's own reason.
+- **`finish`** is the only terminator, and its `usage` is the sum of the `step-finish` usages plus those of the run's [subagents](#subagents). It carries `limit: max-steps` when the run ended because `maxSteps` was reached (`onMaxSteps: return` or `conclude`) and no `limit` when the model finished on its own; `finishReason` stays the last model call's own reason.
 - **Tool call ids** are assigned by the model and never change: a call's `tool-call-delta` parts (`toolCallId`), its `tool-call` part (`toolCall.id`), a `tool-approval-request` (`toolCall.id`) and a `tool-approval-decision` (`approvalDecision.toolCallId`) about it, the assistant message replayed to the next model call, its `tool-result` (`toolResult.toolCallId`), its tool message and a caller's `approvals` entry all carry the same string. On a resume the ids come from the recorded messages and are never generated again. A whole `tool-call` that arrives with no id gets a generated `call_<uuid>` where it is first seen, unique across calls, runs and processes, so a stored transcript never has two calls under one id.
 - The `tool-result` record is an entry of `Ai.Agent`'s `toolResults` plus `output` (see [Tool results](#tool-results)), so a streaming consumer is never a poorer signal than the buffered output.
 
@@ -83,7 +83,7 @@ tool-call(c1) · tool-call(c2) · step-finish · message(assistant) · tool-resu
 - `reject` — the decision, then a `tool-result` with `denied: true` and its `message`;
 - `defer` — the decision, then the `tool-approval-request` and `finish` above.
 
-A decision part is not a message, and a human decision passed in `approvals` emits none. A failed ask rejects the iteration, whatever `onToolError` says.
+A decision part is not a message, and a human decision passed in `approvals` emits none. Decisions on a [subagent's](./ai-agent.md#approval) calls emit no part. A failed ask rejects the iteration, whatever `onToolError` says.
 
 **Resuming** is another invocation, with `messages` (your stored input followed by every `message` part) and `approvals`. It settles the pending calls first — `tool-result` and `message` parts, no `tool-call` parts, since the calls were reported by the run that asked — and makes its first model call only once nothing is waiting. A run given [`tasks`](./background-tasks.md#holding-the-tasks-for-module-authors) and no `approvals` runs none of them: it records each as interrupted. `approvals` that cannot be placed (`ERR_INVALID_INPUT`) reject the **call**, so a route's `catches:` answers them.
 
@@ -100,6 +100,12 @@ A route serving a browser can drop `message` parts from what it forwards — the
 The model starts the tools an entry's `background` enables and goes on, exactly as with [`Ai.Agent`](./ai-agent.md#background-tasks). A task that ended is reported by `task-finish` before the next model call, and the run waits for its tasks before `finish`. When a call waits for approval while a task runs, the `tool-approval-request` comes at once, then the `task-finish` parts, then `finish`.
 
 A module that keeps tasks past the run passes the `tasks` input and runs each with `Ai.RunTask`; such a run emits `task-start` and `task-cancel` instead and never waits. See [Holding the tasks](./background-tasks.md#holding-the-tasks-for-module-authors).
+
+## Subagents
+
+[`subagents`](./ai-agent.md#subagents) works as on `Ai.Agent`: general and [named](./ai-agent.md#named-subagents) subagents, the same tool selections, depth, approval, answers and failures. What the stream adds is nothing: a `run_subagent` call is a `tool-call`, its answer a `tool-result` and a `message`, and the subagent's own deltas, tool calls and steps are never emitted. So a `step-finish` carries its own call's usage, while the terminal `finish` carries the whole tree's.
+
+A subagent is called only while the consumer drains the stream. A `subagents.model` or a subagent's `model` may be an `Ai.Model` or an `Ai.ModelStream`, whose stream the agent drains itself. Stopping the run stops every subagent. A call that names a gated tool inside a subagent produces no `tool-approval-request`: it is [denied](./ai-agent.md#approval).
 
 ## Serving over SSE
 
@@ -241,11 +247,25 @@ With tracing on (a trace sink in the application's `tracing.sinks`, or a debugge
 
 | Span | Covers | Attributes |
 | --- | --- | --- |
-| `invoke_agent <name>` | the whole run, until its `finish` (or failure, or the consumer stops reading) | `gen_ai.operation.name`, `ai.agent.steps` (model calls made), `gen_ai.usage.input_tokens` / `gen_ai.usage.output_tokens` summed over the run |
+| `invoke_agent <name>` | the whole run, until its `finish` (or failure, or the consumer stops reading) | `gen_ai.operation.name`, `gen_ai.agent.name` (the name in the label), `ai.agent.depth` (a subagent's run only, from 1), `ai.agent.steps` (model calls made), `gen_ai.usage.input_tokens` / `gen_ai.usage.output_tokens` summed over this run's own model calls |
 | `chat <model>` | one model call, until its stream ends | `gen_ai.operation.name`, `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.response.finish_reasons` |
 | `execute_tool <name>` | one tool call | `gen_ai.operation.name`, `gen_ai.tool.name`, `gen_ai.tool.call.id`, `error.type` when it failed, `ai.tool.background: true` for a background task, whose whole length it covers |
 
-`chat` and `execute_tool` spans are children of `invoke_agent`, which is a child of the dispatch that started the run. The tool resource's own dispatch span nests under its `execute_tool` span (see [`Ai.Tools`](./ai-tool-provider.md#aitools)). `<model>` is the model resource's published `model` (the provider's model id), else the resource's name. A span that ends because the consumer stopped reading is `cancelled`. No span carries message content, tool arguments or tool results.
+`chat` and `execute_tool` spans are children of `invoke_agent`, which is a child of the dispatch that started the run. The tool resource's own dispatch span nests under its `execute_tool` span (see [`Ai.Tools`](./ai-tool-provider.md#aitools)). `<model>` is the model resource's published `model` (the provider's model id), else the resource's name. A [subagent](#subagents)'s run is an `invoke_agent` span under its `execute_tool run_subagent` span: a named one is labelled with the name it is listed under, a general one with the agent's. Each carries its own model calls only, so the spans of a tree add up to the run's `usage`, and `gen_ai.agent.name` gives the cost of each type. The prompt and the description are never recorded.
+
+```
+invoke_agent assistant                    gen_ai.agent.name: assistant
+├ chat claude-sonnet-5-5
+├ execute_tool run_subagent
+│ └ invoke_agent researcher               gen_ai.agent.name: researcher   ai.agent.depth: 1
+│   ├ chat claude-haiku-5-5
+│   └ execute_tool wikipedia_lookup
+└ execute_tool run_subagent
+  └ invoke_agent assistant                gen_ai.agent.name: assistant    ai.agent.depth: 1
+    └ chat claude-haiku-5-5
+```
+
+A span that ends because the consumer stopped reading is `cancelled`. No span carries message content, tool arguments or tool results.
 
 With `maxToolResultBytes` set, `content` is bounded — at most that many UTF-8 bytes of text, cut at a character boundary, with media parts untouched — and a cut result ends with the marker
 
