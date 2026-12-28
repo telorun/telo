@@ -4,7 +4,7 @@ description: "Build a working HTTP API in Telo: a server, a router, a validated 
 
 # Your first HTTP API
 
-[Getting started](/learn/getting-started) printed a line to the console. This
+[Getting started](./getting-started.md) printed a line to the console. This
 guide builds something you can `curl`: an HTTP endpoint with a validated
 request, a typed response, and configuration bound to the environment. About
 fifteen minutes.
@@ -64,8 +64,14 @@ value:
 
 ```bash
 telo ./greeting-api
+```
+
+```bash
 curl http://localhost:8080/v1/greet
-# {"message":"Hello!"}
+```
+
+```json
+{"message":"Hello!"}
 ```
 
 That is a complete application. Read it top to bottom:
@@ -91,7 +97,7 @@ until you stop it. Ctrl-C tears everything down in order.
 
 The server logs as it goes. A log record names its emitter by the kind's own
 module name (`HttpServer.Server`), not by the alias you imported it under
-(`Http.Server`); see [Logging basics](/learn/logging-basics).
+(`Http.Server`); see [Logging](./logging.md).
 
 ## 2. Read something from the request
 
@@ -274,12 +280,22 @@ value:
 ```bash
 telo check ./greeting-api          # static: kinds, refs, CEL types
 GREETING=Hej telo ./greeting-api
+```
 
+```bash
 curl 'http://localhost:8080/v1/greet?name=World'
-# {"message":"Hej, World!"}
+```
 
-curl -i 'http://localhost:8080/v1/greet'
-# HTTP/1.1 400 Bad Request  — the request schema rejected it
+```json
+{"message":"Hej, World!"}
+```
+
+```bash
+curl -i 'http://localhost:8080/v1/greet'   # the request schema rejects it
+```
+
+```text
+HTTP/1.1 400 Bad Request
 ```
 
 The `openapi:` block means the server also describes itself — the generated
@@ -295,10 +311,10 @@ but nothing serves it.
 - **Real logic in the handler** — a `Telo.Sequence` (built in, no import) when the work is several
   steps, a `Run.Choice` when it is a decision, and `bindings:` on a `Telo.Value`
   to name the intermediate values of a calculation instead of nesting one
-  unreadable expression: [Composing behaviour](/learn/composing-behaviour).
-- **Talk to a database** — [Talking to a database](/learn/talking-to-a-database):
+  unreadable expression: [Composing behaviour](./composing-behaviour.md).
+- **Talk to a database** — [Talking to a database](./talking-to-a-database.md):
   a connection, migrations, injection-safe statements, and transactions.
-- **Test it** — [Testing your manifests](/build/testing). Tests are manifests
+- **Test it** — [Testing your manifests](../build/testing.md). Tests are manifests
   too, running on the same kernel.
-- **Ship it** — [Deploy](/deploy).
-- **Understand what just happened** — [How Telo works](/learn/how-telo-works).
+- **Ship it** — [Deploy](../deploy/overview.md).
+- **Understand what just happened** — [How Telo works](./how-telo-works.md).

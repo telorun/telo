@@ -232,7 +232,7 @@ owner publishes, at the moment the owner publishes it.
 | `RESOURCE_INPUT_UNRESOLVED` | the import | the value is not a `!ref` to a resource this module declares |
 | `RESOURCE_INPUT_KIND_MISMATCH` | the import | the supplied resource's kind does not satisfy the declared constraint, transitively |
 | `RESOURCE_INPUT_EXPORTED` | the library | an input name also listed in `exports.resources` — an input is borrowed, so there is nothing to export |
-| `RESOURCE_INPUT_NEED_TYPE` | the library | the entry's kind is a need type — a value any level up the import tree may supply is a [need](/learn/declaring-a-need), declared under `needs:` |
+| `RESOURCE_INPUT_NEED_TYPE` | the library | the entry's kind is a need type — a value any level up the import tree may supply is a [need](../guides/declaring-a-need.md), declared under `needs:` |
 
 Init order falls out on its own: the import gains a dependency edge per injected
 target — to a local resource, or to the import that exports a cross-module one —
@@ -276,7 +276,7 @@ other root child, so a borrower's own inverses still find it alive.
 
 **Every import of a singleton must agree.** One instantiation has one
 configuration, so two imports supplying different variables, secrets, resource
-instances or [needs](/learn/declaring-a-need) is a conflict, naming both aliases
+instances or [needs](../guides/declaring-a-need.md) is a conflict, naming both aliases
 and the key that differs — never the value of a secret or a need. Two values are the
 same when they are equal as the import builds them, so two spellings of one URL or
 one instant agree. Reported as `SHARED_LIBRARY_CONFLICT` at `telo check` wherever

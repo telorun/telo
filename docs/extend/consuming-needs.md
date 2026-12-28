@@ -153,6 +153,6 @@ importing a library whose constraint nothing verifies is told so at its
 ## See also
 
 - [Writing a need type](./need-types.md)
-- [Declaring a need](/learn/declaring-a-need)
-- [Providing needs](/learn/providing-needs)
-- [Diagnostics reference — needs](/reference/diagnostics#needs)
+- [Declaring a need](../guides/declaring-a-need.md)
+- [Providing needs](../guides/providing-needs.md)
+- [Diagnostics reference — needs](../reference/diagnostics.md#needs)

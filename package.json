@@ -29,6 +29,8 @@
     "telo:standalone": "pnpm --filter \"@telorun/cli...\" build && pnpm --filter @telorun/cli build:standalone && ./cli/nodejs/dist-standalone/telo",
     "publish": "bun ./cli/nodejs/bin/telo.ts publish",
     "check": "bun ./cli/nodejs/bin/telo.ts check",
+    "docs": "node scripts/open-docs.mjs",
+    "generate:docs": "bun ./scripts/generate-docs.mjs",
     "check:docs": "node scripts/check-doc-versions.mjs",
     "check:controller-protocol": "node scripts/check-controller-protocol.mjs",
     "check:cel-conformance": "node scripts/check-cel-conformance.mjs",

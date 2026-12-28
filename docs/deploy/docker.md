@@ -26,7 +26,7 @@ COPY --from=build --chown=node:node /workspace /workspace
 CMD ["telo", "run", "--no-input", "."]
 ```
 
-`--no-input` makes a missing input a refusal (exit status 1, naming the variables) instead of a prompt when the container has a terminal. The image runs as the unprivileged `node` user (uid and gid 1000, `HOME=/home/node`) and its working directory `/workspace` belongs to it, so a derived image needs no `USER` line. Copy your files with `COPY --chown=node:node` — a plain `COPY` leaves them root-owned and `telo install` cannot write `.telo/` beside them — and switch with `USER root` … `USER node` for the one step that needs root, such as `RUN apt-get install`. A read-only root filesystem, an arbitrary uid and a health check: [Running unprivileged](/deploy/production#running-unprivileged).
+`--no-input` makes a missing input a refusal (exit status 1, naming the variables) instead of a prompt when the container has a terminal. The image runs as the unprivileged `node` user (uid and gid 1000, `HOME=/home/node`) and its working directory `/workspace` belongs to it, so a derived image needs no `USER` line. Copy your files with `COPY --chown=node:node` — a plain `COPY` leaves them root-owned and `telo install` cannot write `.telo/` beside them — and switch with `USER root` … `USER node` for the one step that needs root, such as `RUN apt-get install`. A read-only root filesystem, an arbitrary uid and a health check: [Running unprivileged](./production.md#running-unprivileged).
 
 The image has a smart entrypoint (like the official `node` image): a bare manifest path or a flag is routed to `telo`, so the explicit `CMD ["telo", "--watch", "apps/my-app/telo.yaml"]` and the terse `CMD ["apps/my-app/telo.yaml"]` both work. At run time, `docker run … <image> ./manifest.yaml` or `docker run … <image> --watch ./manifest.yaml` reach the CLI, while `docker run … <image> bash` drops into a shell.
 
@@ -69,7 +69,7 @@ The cache root is resolved the same way by `install`, `check` and `run`:
 
 The two-stage Dockerfile above copies only the app directory, so no marker is copied and rule 4 applies — the cache is next to the manifest and the `COPY --from=build` ships it.
 
-**A monorepo is different.** [`telo release`](/extend/releasing-modules) asks you to put `telo-workspace.yaml` at the repository root, and a workspace whose apps import shared libraries by relative path has to copy the whole tree into the build stage anyway. Then `telo install apps/my-app` writes to `/build/.telo/cache`, not `/build/apps/my-app/.telo/cache` — and a production stage that copies only `apps/my-app` ships **no cache at all**. Nothing fails at build time; the container pulls on every boot, and fails outright when it has no network.
+**A monorepo is different.** [`telo release`](../release/modules.md) asks you to put `telo-workspace.yaml` at the repository root, and a workspace whose apps import shared libraries by relative path has to copy the whole tree into the build stage anyway. Then `telo install apps/my-app` writes to `/build/.telo/cache`, not `/build/apps/my-app/.telo/cache` — and a production stage that copies only `apps/my-app` ships **no cache at all**. Nothing fails at build time; the container pulls on every boot, and fails outright when it has no network.
 
 Either keep the marker with the manifest, or pin the location:
 
@@ -118,15 +118,15 @@ The `-rust-*` variants only need to be present in the **build** stage if your co
 
 An application that declares `needs:` fails at load with `ERR_NEED_UNMET` unless the container is given each required one. Run `telo needs report ./manifest.yaml` in the build stage or in CI — it boots nothing — and supply what it lists:
 
-- **`Telo.DurableDirectory`** — mount a volume and set the `TELO_NEED_<NEED>__PATH` variable the report names, or mount one volume and set `TELO_HOST_STATE_DIR` to it: every directory need without a variable then becomes `<state dir>/needs/<need path>`. See [Persistent state and replicas](/deploy/production#persistent-state-and-replicas) and [Durable directories](/learn/providing-needs#durable-directories).
-- **`Telo.PublicUrl`** — set the need's variable to the address the container is reached at, or set `TELO_HOST_PUBLIC_URL_TEMPLATE` (and `TELO_HOST_PUBLIC_URL_SECONDARY_TEMPLATE` for a second address on one port) and let the kernel derive them. See [Public addresses](/learn/providing-needs#public-addresses) and [deriving addresses from the templates](/learn/providing-needs#deriving-addresses-from-the-templates).
+- **`Telo.DurableDirectory`** — mount a volume and set the `TELO_NEED_<NEED>__PATH` variable the report names, or mount one volume and set `TELO_HOST_STATE_DIR` to it: every directory need without a variable then becomes `<state dir>/needs/<need path>`. See [Persistent state and replicas](./production.md#persistent-state-and-replicas) and [Durable directories](../guides/providing-needs.md#durable-directories).
+- **`Telo.PublicUrl`** — set the need's variable to the address the container is reached at, or set `TELO_HOST_PUBLIC_URL_TEMPLATE` (and `TELO_HOST_PUBLIC_URL_SECONDARY_TEMPLATE` for a second address on one port) and let the kernel derive them. See [Public addresses](../guides/providing-needs.md#public-addresses) and [deriving addresses from the templates](../guides/providing-needs.md#deriving-addresses-from-the-templates).
 - **Any other need** — one variable per field, `TELO_NEED_<PATH>__<FIELD>` or the name its `env:` binds.
 
-Every name is in [Environment variables](/reference/environment-variables); the host values and need variables are hidden from controllers once read.
+Every name is in [Environment variables](../reference/environment-variables.md); the host values and need variables are hidden from controllers once read.
 
 ## Configuring at runtime
 
-`Telo.Application` reads host env vars declared in its `variables:` / `secrets:` blocks — see [Application Environment Variables](/reference/kernel/application-env-variables). Pass them with `-e` or via your orchestrator:
+`Telo.Application` reads host env vars declared in its `variables:` / `secrets:` blocks — see [Application Environment Variables](../../kernel/docs/application-env-variables.md). Pass them with `-e` or via your orchestrator:
 
 ```bash
 docker run --rm \
@@ -180,16 +180,16 @@ docker build -t my-app:1.0.0 .
 docker run --rm --network none --read-only --tmpfs /tmp -e PORT=8080 my-app:1.0.0
 ```
 
-Run the built image once with `--network none` and the real environment; if it boots, nothing was fetched. Only the build stage ever reaches a registry, and it is the only place the credentials are needed. To carry the image into a network with no registry at all, `docker save` / `docker load` it. The base image comes from a registry too: mirror `telorun/node` and name the mirror in `FROM`, pinned by digest ([hardening checklist](/deploy/security#hardening-checklist)).
+Run the built image once with `--network none` and the real environment; if it boots, nothing was fetched. Only the build stage ever reaches a registry, and it is the only place the credentials are needed. To carry the image into a network with no registry at all, `docker save` / `docker load` it. The base image comes from a registry too: mirror `telorun/node` and name the mirror in `FROM`, pinned by digest ([hardening checklist](./security.md#hardening-checklist)).
 
-Packaging as a [standalone binary](/learn/packaging-an-app) is the other offline shape: the payload carries every module and controller.
+Packaging as a [standalone binary](../guides/packaging-an-app.md) is the other offline shape: the payload carries every module and controller.
 
 ## Readiness
 
 An image has no `HEALTHCHECK`, because only the application knows its routes. A
 host that wants to know when the application has finished starting, with no
 route declared, sets `TELO_HOST_HEALTH_LISTEN=0.0.0.0:8081` and polls
-`GET /readyz` there — see [Readiness without a route](/deploy/production#readiness-without-a-route).
+`GET /readyz` there — see [Readiness without a route](./production.md#readiness-without-a-route).
 
 ## One-shot vs long-running
 
@@ -218,8 +218,8 @@ docker buildx build \
 
 ## See also
 
-- [Telo CLI](/learn/telo-cli) — full `telo install` reference, including registry and package-manager overrides.
-- [Application Environment Variables](/reference/kernel/application-env-variables) — declaring `variables:` / `secrets:` against host env.
-- [Environment variables](/reference/environment-variables) — every variable the runtime reads.
-- [Running in production](/deploy/production) — signals, exit codes, probes, non-root, persistent state.
-- [AWS Lambda](/deploy/lambda) — the serverless alternative, for event-driven workloads.
+- [Telo CLI](../../cli/README.md) — full `telo install` reference, including registry and package-manager overrides.
+- [Application Environment Variables](../../kernel/docs/application-env-variables.md) — declaring `variables:` / `secrets:` against host env.
+- [Environment variables](../reference/environment-variables.md) — every variable the runtime reads.
+- [Running in production](./production.md) — signals, exit codes, probes, non-root, persistent state.
+- [AWS Lambda](./lambda.md) — the serverless alternative, for event-driven workloads.

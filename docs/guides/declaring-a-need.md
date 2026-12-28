@@ -28,7 +28,7 @@ needs:
 
 - `kind:` names a need type — a kind declared by a `Telo.NeedType` document,
   written alias-qualified like any other kind (`<Alias>.<Kind>`, or `Self.<Kind>`
-  for one the library declares itself). See [Writing a need type](/extend/need-types).
+  for one the library declares itself). See [Writing a need type](../extend/need-types.md).
 - `version:` is a range in explicit comparators (`>=15.0.0`, `>=15.0.0 <16.0.0`;
   the `requires:` grammar, so no `^`, `~`, `||` or bare version), legal only when the need type is versioned; `features:` asks for
   names the type lists. Anything else is `NEED_PARAMETERS_INVALID`.
@@ -55,7 +55,7 @@ and reading one unguarded is `CEL_NULLABLE_ACCESS`. A need is never handed to a
 controller as an instance (`ctx.resolveRef` on one is `ERR_REF_UNRESOLVED`): it is
 read by field, or taken whole at a reference slot of a kind that consumes it,
 whose controller opens it with `ctx.resolveNeed` — see
-[A kind that consumes and verifies a need](/extend/consuming-needs). An optional
+[A kind that consumes and verifies a need](../extend/consuming-needs.md). An optional
 need may be absent, so a `!ref` to one at any kind's reference slot is
 `NEED_OPTIONAL_REFERENCED` — except inside the branch of an `!if` that proves it
 present.
@@ -205,7 +205,7 @@ in needs it (above). An optional one, and one that configuration does not need,
 reads `null`.
 
 The name rule, precedence and the rest of the environment door are in
-[Providing needs](/learn/providing-needs).
+[Providing needs](./providing-needs.md).
 
 ## An application's own needs
 
@@ -264,9 +264,9 @@ type with no parameters. A fulfilment written in the manifest, a field-by-field
 supply and a library's address need left unforwarded are
 `NEED_ROOT_SUPPLY_REQUIRED` — a domain name never appears in a manifest. An
 `Http.Server` mount names the needs it answers in `hostnames`. The parameters
-are in [Writing a need type](/extend/need-types#kernel-declared-address-types);
+are in [Writing a need type](../extend/need-types.md#kernel-declared-address-types);
 how a host supplies the addresses — or lets the kernel derive them from its
-templates — in [Providing needs](/learn/providing-needs#public-addresses).
+templates — in [Providing needs](./providing-needs.md#public-addresses).
 
 ## Persistent storage
 
@@ -293,7 +293,7 @@ in the manifest; under `telo run` set `TELO_NEED_DATA__PATH`, or
 application may forward one whole, as long as it gives at least what the
 library asks for. What each parameter promises and how a host supplies the
 directory are in
-[Providing needs](/learn/providing-needs#durable-directories).
+[Providing needs](./providing-needs.md#durable-directories).
 
 ## One fulfilment per module instance
 
@@ -321,8 +321,8 @@ supply. A `resources:` entry constrained to a need type is
 
 ## See also
 
-- [Providing needs](/learn/providing-needs)
-- [Writing a need type](/extend/need-types)
-- [A kind that consumes and verifies a need](/extend/consuming-needs)
-- [Sharing resources across libraries](/extend/library-resource-inputs)
-- [Diagnostics reference — needs](/reference/diagnostics#needs)
+- [Providing needs](./providing-needs.md)
+- [Writing a need type](../extend/need-types.md)
+- [A kind that consumes and verifies a need](../extend/consuming-needs.md)
+- [Sharing resources across libraries](../extend/library-resource-inputs.md)
+- [Diagnostics reference — needs](../reference/diagnostics.md#needs)

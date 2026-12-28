@@ -381,16 +381,16 @@ what replaces a script depends on what it does:
   arithmetic no single expression makes readable is `bindings:` or a `value:`
   step, a string transform is usually one CEL call (`regexReplace`, `split`,
   `parseJson`, `base64Encode`, `sha256`, `uuidv7`, `nowIso` — see the
-  [CEL reference](/cel)), and branching is `Run.Choice`.
+  [CEL reference](../cel-reference.md)), and branching is `Run.Choice`.
 - **Reaching an API nothing else exposes** — `Buffer` and byte-level work,
   streams, a native library — is a new resource kind with a controller of its
   own, which the analyzer and editor can see.
 
 ## See also
 
-- [`!ref` and `!cel`](/learn/refs-and-cel) — what is in scope inside a step.
-- [Durable execution](/learn/durable-execution) — the same step grammar, recorded
+- [`!ref` and `!cel`](./refs-and-cel.md) — what is in scope inside a step.
+- [Durable execution](./durable-execution.md) — the same step grammar, recorded
   so a crash and a restart continue where the work stopped.
-- [Testing your manifests](/build/testing) — the same grammar, driving assertions.
-- [Diagnostics](/reference/diagnostics) — `UNCOVERED_THROW_CODE`,
+- [Testing your manifests](../build/testing.md) — the same grammar, driving assertions.
+- [Diagnostics](../reference/diagnostics.md) — `UNCOVERED_THROW_CODE`,
   `CEL_NULLABLE_ACCESS`, and the rest.

@@ -84,7 +84,7 @@ published. A module version cannot quietly acquire new contents.
 
 `telo install` resolves the whole import graph and every controller into the
 `.telo/cache/` cache root — beside the manifest, or beside `telo-workspace.yaml` in a
-monorepo (see [where the cache lands](/deploy/docker#where-the-cache-lands)).
+monorepo (see [where the cache lands](./docker.md#where-the-cache-lands)).
 Run it in your build stage, ship that directory with the manifest, and the
 production process performs **zero network I/O at boot** — so
 a compromised or unavailable registry cannot affect a running deployment, and
@@ -147,7 +147,7 @@ harmless it looks.
 - A credential goes only to its client's own origins (`baseUrl` and
   `credentialOrigins`). A redirect to another origin is sent without it.
 
-[Handling untrusted input](/learn/untrusted-input) shows the whole picture for
+[Handling untrusted input](../guides/untrusted-input.md) shows the whole picture for
 an app that takes text or URLs from strangers.
 
 ## Secrets
@@ -170,7 +170,7 @@ Three properties follow:
 - **They are redacted in logs automatically.** Every value bound to `secrets:`
   is redacted with no configuration. Additional paths (an `authorization`
   header, a nested token) are named explicitly under `logging.redact.paths`,
-  and bad paths are caught by `telo check`. See [Logging](/build/logging).
+  and bad paths are caught by `telo check`. See [Logging](../guides/logging.md).
 - **They are not readable from the ambient environment.** Once a name is
   declared, the kernel replaces `process.env` with a guardrail proxy under
   which that key reads back `undefined`, with a warning. A controller cannot
@@ -221,24 +221,24 @@ that exist today.
 
 1. **Pin the base image by digest**: `FROM telorun/node:<exact-ver>-slim@sha256:<digest>` — a tag, even an exact one, can be re-pushed.
 2. **Pin every module import** with its version and `#sha256-` fragment ([above](#integrity-from-the-pin-to-the-bytes)); `telo upgrade` maintains them.
-3. **Gate CI on `telo check`** run with the same CLI version as the image ([Upgrades & version skew](/deploy/upgrades#the-habit-upgrade-and-check-inside-the-target-image)); it resolves imports and verifies pins.
+3. **Gate CI on `telo check`** run with the same CLI version as the image ([Upgrades & version skew](./upgrades.md#the-habit-upgrade-and-check-inside-the-target-image)); it resolves imports and verifies pins.
 4. **Prove nothing is fetched at run time**: run the built image with `docker run --network none` and the real environment. A pre-warmed cache boots; a missing controller or manifest fails the step.
 5. **Refuse private-network module fetches** in the build with `TELO_EGRESS=public-only` ([Egress control](#egress-control)).
 6. **Set `egress: [public]`** on every `Http.Client` and `Pw.Host` that takes URLs from users, models or scraped pages ([What a running app connects to](#what-a-running-app-connects-to)), and block private ranges at the network too.
-7. **Protect open paid endpoints.** A public route that reaches a paid model needs `authentication:` or a `RateLimit.Guard`, and limits on tokens ([Handling untrusted input](/learn/untrusted-input)).
+7. **Protect open paid endpoints.** A public route that reaches a paid model needs `authentication:` or a `RateLimit.Guard`, and limits on tokens ([Handling untrusted input](../guides/untrusted-input.md)).
 8. **Never give a secret a default.** A secret with no `default:` fails the load when it is missing, instead of running with a value anyone can read.
-9. **Run unprivileged on a read-only filesystem** with dropped capabilities ([Running unprivileged](/deploy/production#running-unprivileged)).
+9. **Run unprivileged on a read-only filesystem** with dropped capabilities ([Running unprivileged](./production.md#running-unprivileged)).
 10. **Scan the final image** with your scanner; Telo does not scan module dependencies.
 
 ## Licence for self-hosting
 
-Self-hosting Telo to run your own products is permitted; offering Telo itself as a managed service is not without a commercial licence. The terms are in the [Deploy overview](/deploy#licensing-for-self-hosting).
+Self-hosting Telo to run your own products is permitted; offering Telo itself as a managed service is not without a commercial licence. The terms are in the [Deploy overview](./overview.md#licensing-for-self-hosting).
 
 ## See also
 
-- [Running in production](/deploy/production) — lifecycle, signals, unprivileged runs, state.
-- [Handling untrusted input](/learn/untrusted-input) — signed webhooks, paid routes, outbound addresses, prompt injection.
-- [Environment variables](/reference/environment-variables) — every variable the runtime reads.
-- [Docker image](/deploy/docker) — cache warming and image variants.
-- [Module system](/reference/kernel/modules) — refs, transports, and how
+- [Running in production](./production.md) — lifecycle, signals, unprivileged runs, state.
+- [Handling untrusted input](../guides/untrusted-input.md) — signed webhooks, paid routes, outbound addresses, prompt injection.
+- [Environment variables](../reference/environment-variables.md) — every variable the runtime reads.
+- [Docker image](./docker.md) — cache warming and image variants.
+- [Module system](../../kernel/docs/modules.md) — refs, transports, and how
   publisher namespaces work.

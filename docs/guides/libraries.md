@@ -102,7 +102,7 @@ Hej, World!
 An import entry is either a bare source string (`Console: oci://…`) or the
 object form above when you need to pass `variables:` / `secrets:` — or supply
 the library's typed `needs:`, a database or a signing key it asks for (see
-[Declaring a need](/learn/declaring-a-need)). Either way
+[Declaring a need](./declaring-a-need.md)). Either way
 the alias is yours to choose: it is the prefix on every kind and every
 cross-module reference in the importing file, so the library never dictates what
 you call it.
@@ -171,7 +171,7 @@ instance** — not a copy.
 
 A library implementing a contract (a store over a SQL engine) does not list the
 contract's kinds by hand: it marks the import `reexport: true`. See
-[Re-exporting a contract](/extend/library-exports).
+[Re-exporting a contract](../extend/library-exports.md).
 
 ### One router, mounted twice
 
@@ -244,8 +244,19 @@ mounts:
 ```
 
 ```bash
-curl 'http://localhost:8845/v1/hello?name=World'   # {"greeting":"Hello World!"}
-curl 'http://localhost:8845/v2/hello?name=World'   # the same, from the second mount
+curl 'http://localhost:8845/v1/hello?name=World'
+```
+
+```json
+{"greeting":"Hello World!"}
+```
+
+```bash
+curl 'http://localhost:8845/v2/hello?name=World'   # the second mount answers the same
+```
+
+```json
+{"greeting":"Hello World!"}
 ```
 
 - **The library imports what it uses.** `Http` inside `library.yaml` is the
@@ -305,7 +316,7 @@ its target.
 | Consumers should not have to know which backend you chose | a library exporting the configured **instance** |
 | Consumers need to declare many of these themselves | a library exporting the **kind** |
 | Consumers boot a set of services and reference some of them | exported **instances** plus one `Telo.Target` naming the services |
-| Other teams or repositories need it | publish the library — [Authoring a module](/extend/authoring-a-module) |
+| Other teams or repositories need it | publish the library — [Authoring a module](../extend/authoring-a-module.md) |
 | One app, one scope, files just getting long | `include:` — see below |
 
 ## Publishing
@@ -320,9 +331,9 @@ imports:
 
 `metadata.description` on the library and on each kind is what the
 [hub](https://hub.telo.run) indexes for search, so write it for someone who does
-not yet know your module exists. See [Authoring a module](/extend/authoring-a-module)
+not yet know your module exists. See [Authoring a module](../extend/authoring-a-module.md)
 and, for extending an existing kind rather than composing one,
-[Kind inheritance](/extend/kind-inheritance).
+[Kind inheritance](../extend/kind-inheritance.md).
 
 ## When you do not want a boundary — `include:`
 
@@ -357,9 +368,9 @@ a copy that can drift.
 
 ## See also
 
-- [Module system](/reference/kernel/modules) — the normative rules for scope,
+- [Module system](../../kernel/docs/modules.md) — the normative rules for scope,
   refs, and transports.
-- [Configuring an application](/learn/configuration) — the configuration
+- [Configuring an application](./configuration.md) — the configuration
   boundary this page relies on.
-- [Declaring a need](/learn/declaring-a-need) — what a library asks whoever runs
+- [Declaring a need](./declaring-a-need.md) — what a library asks whoever runs
   it for, and how an import supplies it.

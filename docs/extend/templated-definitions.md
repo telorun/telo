@@ -8,7 +8,7 @@ description: Define a new resource kind without writing a controller — compose
 
 A `Telo.Definition` does not always need a controller. When your new kind is a **composition of kinds that already exist**, you can build it entirely in YAML: declare the internal resources it wires up, and delegate its role's entry point to one of them. There is no code, the kind stays fully visual in the editor, and it remains statically analyzable.
 
-This is the *templated* form of a definition. It is the counterpart to the controller-backed form in [Authoring a Module](/extend/authoring-a-module): same `Telo.Definition` document, but instead of `controllers:` pointing at a package, a **dispatch body** describes how to assemble and run the instance.
+This is the *templated* form of a definition. It is the counterpart to the controller-backed form in [Authoring a Module](./authoring-a-module.md): same `Telo.Definition` document, but instead of `controllers:` pointing at a package, a **dispatch body** describes how to assemble and run the instance.
 
 ## Templated vs. controller-backed
 
@@ -431,7 +431,7 @@ resources:
 
 The consumer's `engine` picks the kind behind `connection`; every other entry
 refers to `connection` alone. Choices outside a body, over the application's own
-inputs, are the subject of [Choosing by configuration](/learn/choosing-by-configuration).
+inputs, are the subject of [Choosing by configuration](../guides/choosing-by-configuration.md).
 
 `telo check` checks a definition with **no consumer**: every branch, and every
 `emit:` over a representative element, against the kind its position holds. A
@@ -631,13 +631,13 @@ The analyzer validates every expression against the scope in force at its positi
 
 ## `extends` and `Self`
 
-`extends` declares the [`Telo.Abstract`](/reference/kernel/inheritance) this kind implements (e.g. `Auth.Credential` above). The prefix is an import alias, or **`Self`** — auto-registered to point at the declaring library's own module — when the abstract or composed kind lives in the same library. `Self.<Kind>` lets a template compose or implement a sibling kind without an import (a self-import would loop the loader), and resolves ungated, independent of `exports.kinds`. The CRUD example uses `Self.Reader` to compose its own internal handler kind.
+`extends` declares the [`Telo.Abstract`](../../kernel/docs/inheritance.md) this kind implements (e.g. `Auth.Credential` above). The prefix is an import alias, or **`Self`** — auto-registered to point at the declaring library's own module — when the abstract or composed kind lives in the same library. `Self.<Kind>` lets a template compose or implement a sibling kind without an import (a self-import would loop the loader), and resolves ungated, independent of `exports.kinds`. The CRUD example uses `Self.Reader` to compose its own internal handler kind.
 
 ## See also
 
-- [Resource Definition](/reference/kernel/resource-definition) — every `Telo.Definition` field and `x-telo-*` annotation, including the no-controller execution rule.
-- [Inheritance](/reference/kernel/inheritance) — `Telo.Abstract`, `extends`, and `Self`.
-- [Authoring a Module](/extend/authoring-a-module) — the controller-backed path, for behaviour a template can't express.
-- [Choosing by configuration](/learn/choosing-by-configuration) — `!if` / `!switch` outside a body, the dimensions a condition may read and how every combination is checked.
-- [Sharing Across Libraries](/extend/library-resource-inputs) — `resources:` inputs and `lifecycle: shared`, for what a template's composition cannot reach.
+- [Resource Definition](../../kernel/docs/resource-definition.md) — every `Telo.Definition` field and `x-telo-*` annotation, including the no-controller execution rule.
+- [Inheritance](../../kernel/docs/inheritance.md) — `Telo.Abstract`, `extends`, and `Self`.
+- [Authoring a Module](./authoring-a-module.md) — the controller-backed path, for behaviour a template can't express.
+- [Choosing by configuration](../guides/choosing-by-configuration.md) — `!if` / `!switch` outside a body, the dimensions a condition may read and how every combination is checked.
+- [Sharing Across Libraries](./library-resource-inputs.md) — `resources:` inputs and `lifecycle: shared`, for what a template's composition cannot reach.
 - `modules/crud` and `modules/sql-repository` — real templated modules.

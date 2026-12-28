@@ -192,7 +192,7 @@ native node (darwin/arm64/node-137): 1 file(s)
 
 A module adopting `native:` declares `requires: telo:` at the release that
 carries the block, since an older analyzer rejects the key on the module doc —
-see [Runtime Requirements](./declaring-runtime-requirements.md).
+see [Runtime Requirements](../release/runtime-requirements.md).
 
 ## Naming a native file in a manifest: `!native-path`
 
@@ -584,4 +584,4 @@ those inputs fails none.
 
 Release commands digest a staged file from its pin, publish verifies the staged
 bytes against it and never fetches, and the published `telo.yaml` carries no
-`sources:` block — see [Releasing Modules](./releasing-modules.md#staged-files).
+`sources:` block — see [Releasing Modules](../release/modules.md#staged-files).

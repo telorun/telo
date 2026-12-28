@@ -14,10 +14,10 @@ A Telo Module is a self-contained, encapsulated package of application logic, se
 
 Every module file begins with exactly one `Telo.Application` or `Telo.Library` document — the manifest and public interface for the package. Applications are runnable entry points; Libraries are units imported by others. Both use JSON Schema validation for their inputs.
 
-- **`metadata.name`**: The module's name — the canonical kind prefix (e.g. `HttpServer.*`) that the registry keys on and diagnostics print. PascalCase; see the [style guide](/learn/style-guide).
+- **`metadata.name`**: The module's name — the canonical kind prefix (e.g. `HttpServer.*`) that the registry keys on and diagnostics print. PascalCase; see the [style guide](../../docs/guides/style-guide.md).
 - **`variables`**: Standard configuration properties required by the module. JSON Schema object properties. Per the style guide, use **camelCase** (e.g., `pageSize`).
 - **`secrets`**: Sensitive inputs. Also JSON Schema object properties, handled separately to ensure secure injection and prevent accidental exposure in logs.
-- **`needs`**: Typed requests for what the module cannot create itself — access to a database, the address it is reached at — each naming a need type (`databaseAccess: { kind: Postgres.DatabaseAccess }`). An importer supplies one at the import; one nobody supplies is read from the environment when the application loads. See [Declaring a need](/learn/declaring-a-need).
+- **`needs`**: Typed requests for what the module cannot create itself — access to a database, the address it is reached at — each naming a need type (`databaseAccess: { kind: Postgres.DatabaseAccess }`). An importer supplies one at the import; one nobody supplies is read from the environment when the application loads. See [Declaring a need](../../docs/guides/declaring-a-need.md).
 - **Optionality (No `required` block)**: Requirement validation is handled via defaults. Mandatory inputs are defined without a `default`. Optional inputs must be explicitly defined with `default: null`.
 
 **Application-only:**
@@ -260,7 +260,7 @@ Examples:
 
 Where a module is published is a property of the **ref**, not of the library: a module declares nothing about its own location, and the same bytes can be published to an OCI repo or served at a URL without changing. Moving a module to a different repository is a breaking change to every consumer's `source:` field and is treated as a new module, not a version bump.
 
-**Discovery.** Modules are discovered through the **hub** ([`hub.telo.run`](https://hub.telo.run)) — a federated index over every registered module across transports (OCI and direct manifest URLs). `telo search "<query>"` and the hub's MCP tools (`search_resources`, `get_module_manifest` — see [Coding Agents](/build/coding-agents)) resolve intent to the exact kind and its owning ref. Discovery is independent of where a module is hosted: the hub stores only metadata and cached manifests, and `telo install` / `telo run` resolve the actual artifact against the module's own origin (see §7).
+**Discovery.** Modules are discovered through the **hub** ([`hub.telo.run`](https://hub.telo.run)) — a federated index over every registered module across transports (OCI and direct manifest URLs). `telo search "<query>"` and the hub's MCP tools (`search_resources`, `get_module_manifest` — see [Coding Agents](../../docs/coding-agents.md)) resolve intent to the exact kind and its owning ref. Discovery is independent of where a module is hosted: the hub stores only metadata and cached manifests, and `telo install` / `telo run` resolve the actual artifact against the module's own origin (see §7).
 
 ### 6.3 One version of each module
 

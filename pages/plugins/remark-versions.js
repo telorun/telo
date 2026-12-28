@@ -1,11 +1,11 @@
 // Remark plugin: substitute the `<version>` marker in package refs at build
 // time, so the rendered HTML carries real versions sourced from local files.
-// See pages/lib/version-map.js for the resolution rules.
+// See scripts/doc-version-markers.cjs for the resolution rules.
 //
 // Markers live in fenced code (`code`), inline code (`inlineCode`), and prose
 // (`text`) — we walk those node values directly rather than re-parsing.
 
-const { buildVersionMap, substituteVersions } = require("../lib/version-map");
+const { buildVersionMap, substituteVersions } = require("../../scripts/doc-version-markers.cjs");
 
 module.exports = function remarkVersions() {
   const map = buildVersionMap();

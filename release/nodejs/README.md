@@ -8,7 +8,7 @@ its change notes and its dependencies give it. It replaces changesets, and works
 in any Node project: of Telo's packages it needs only `@telorun/glob`.
 
 For a tour of one flow across npm, cargo, Python, Docker and Helm — and Telo modules —
-see [Versioning and releases](https://telo.run/guides/versioning-and-releases).
+see [Versioning and releases](../../docs/release/overview.md).
 
 ## Install
 

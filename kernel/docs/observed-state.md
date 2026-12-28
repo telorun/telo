@@ -211,7 +211,7 @@ inherited) with no `observed:`, `OBSERVED_STATE_UNDECLARED` an `observed:` with 
 `extends`, each with an `ERR_` twin raised when the definition registers. A
 status read of an entry the kind's dispatch never starts is
 `OBSERVED_STATE_NEVER_RUN`. Details:
-[Templated definitions](/extend/templated-definitions#observed-state--observed).
+[Templated definitions](../../docs/extend/templated-definitions.md#observed-state--observed).
 
 ## Reading it
 

@@ -69,7 +69,7 @@ A choice can stand where a value, a list item or a whole declaration goes:
 case key is a value of that type (`1`, never `01`), and the cases must cover the
 selector's domain or end in `default:`. Branches nest, in either order with
 `!for-each`. Inside a template, a choice may also pick the kind behind a named
-entry; see [Templated definitions](/extend/templated-definitions).
+entry; see [Templated definitions](../extend/templated-definitions.md).
 
 Imports are not chosen: an application imports every backend it may run on, and
 only the chosen branch's controller loads. An import's alias, kind, source and
@@ -152,7 +152,7 @@ application runs. A schema `required` key left absent by a choice is a
 `SCHEMA_VIOLATION` in the configurations where it is absent.
 
 A library admits an absent resource the same way: a `resources:` entry marked
-`optional: true` (see [Sharing across libraries](/extend/library-resource-inputs)).
+`optional: true` (see [Sharing across libraries](../extend/library-resource-inputs.md)).
 
 ## Narrowing
 
@@ -289,7 +289,7 @@ boot unrefused.
 
 ## See also
 
-- [Configuring an application](/learn/configuration) — declaring variables, secrets and ports.
-- [Declaring a need](/learn/declaring-a-need) — choosing by whether a need is supplied.
-- [Providing needs](/learn/providing-needs) — the needs report, `dimensions` and `requiredWhen`.
-- [Templated definitions](/extend/templated-definitions) — choices and repeats inside a template body.
+- [Configuring an application](./configuration.md) — declaring variables, secrets and ports.
+- [Declaring a need](./declaring-a-need.md) — choosing by whether a need is supplied.
+- [Providing needs](./providing-needs.md) — the needs report, `dimensions` and `requiredWhen`.
+- [Templated definitions](../extend/templated-definitions.md) — choices and repeats inside a template body.

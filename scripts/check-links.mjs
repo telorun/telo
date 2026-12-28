@@ -6,8 +6,16 @@
 // A module's files are published as the module's own bytes, so they may not
 // reference the repository tree at all.
 //
+// A documentation page is also read on GitHub as it is written, so in one a link
+// may not start with `/` (it leads nowhere there), and a `#fragment` naming a
+// Markdown file in the tree must be a heading of it, named as GitHub names it.
+// A link to another repository, as `https://github.com/telorun/platform/blob/main/…`,
+// is left alone.
+//
 // Scope: every tracked `*.md` / `*.mdx` except changelogs, plus `modules/**/telo.yaml`
-// (absolute-URL and preview rules only). Links inside fenced code and code spans
+// (absolute-URL and preview rules only). The `/` and heading rules read the
+// documentation pages of `doc-page-scope.mjs`: not `modules/`, `plans/`, `.claude/`,
+// `node_modules`, fixtures or changelogs. Links inside fenced code and code spans
 // are examples, not links.
 //
 // Usage: node scripts/check-links.mjs     (exit 1 when any link is refused)
@@ -17,6 +25,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { isDocPage } from "./doc-page-scope.mjs";
+import { anchorsOf, unfencedLines } from "./markdown-anchors.mjs";
 
 const HUB = "https://hub.telo.run/module/oci/ghcr.io/telorun";
 const REPO_URL = /\bhttps?:\/\/(?:github\.com\/telorun\/telo\/(?:blob|tree)\/|raw\.githubusercontent\.com\/telorun\/telo\/)[^\s)>\]"'`]*/g;
@@ -41,18 +52,41 @@ function innermost(roots, file) {
 
 /** [{ line, text }] of the link-bearing prose of a markdown text, code removed. */
 function proseLines(text) {
-  const out = [];
-  let fence = null;
-  text.split("\n").forEach((line, index) => {
-    const marker = line.match(/^\s{0,3}(`{3,}|~{3,})/);
-    if (marker) {
-      if (fence === null) fence = marker[1][0];
-      else if (marker[1][0] === fence) fence = null;
-      return;
+  return unfencedLines(text).map(({ line, text }) => ({
+    line,
+    text: text.replace(/`[^`]*`/g, (m) => " ".repeat(m.length)),
+  }));
+}
+
+function distance(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
     }
-    if (fence === null) out.push({ line: index + 1, text: line.replace(/`[^`]*`/g, (m) => " ".repeat(m.length)) });
-  });
-  return out;
+    row = next;
+  }
+  return row[b.length];
+}
+
+/** The anchor a wrong fragment most likely meant, or null when none is close. */
+function closestAnchor(fragment, anchors) {
+  let best = null;
+  let bestDistance = Math.ceil(fragment.length / 2);
+  for (const anchor of anchors) {
+    const d = anchor.startsWith(fragment) || fragment.startsWith(anchor) ? 1 : distance(fragment, anchor);
+    if (anchor && d <= bestDistance && (best === null || d < bestDistance)) [best, bestDistance] = [anchor, d];
+  }
+  return best;
+}
+
+function decoded(text) {
+  try {
+    return decodeURI(text);
+  } catch {
+    return text; // an undecodable target is compared as written
+  }
 }
 
 /** Destinations written as a link: inline, reference definition, html attribute. */
@@ -74,6 +108,11 @@ export function refusalsFor({ root, files }) {
   const roots = moduleRoots(files);
   const nameOf = (dir) => dir.replace(/^modules\//, "").replaceAll("/", "-");
   const refused = [];
+  const anchorCache = new Map();
+  const anchors = (file) => {
+    if (!anchorCache.has(file)) anchorCache.set(file, anchorsOf(readFileSync(resolve(root, file), "utf8")));
+    return anchorCache.get(file);
+  };
 
   for (const file of files) {
     const isMarkdown = /\.mdx?$/.test(file) && basename(file) !== "CHANGELOG.md";
@@ -96,26 +135,48 @@ export function refusalsFor({ root, files }) {
       if (!isMarkdown) continue;
 
       for (const href of destinations(text)) {
-        if (!href || href.startsWith("#") || href.startsWith("/") || SCHEME.test(href) || /[{}$<>]/.test(href)) continue;
-        const cut = href.search(/[?#]/);
-        let target = cut < 0 ? href : href.slice(0, cut);
-        if (!target) continue;
-        try {
-          target = decodeURI(target);
-        } catch {
-          // an undecodable target is compared as written
-        }
-        const rel = posix.normalize(posix.join(posix.dirname(file), target)).replace(/\/$/, "");
-        const exists = !rel.startsWith("..") && (tracked.has(rel) || dirs.has(rel));
-        if (!exists) {
-          refuse(href, "names no tracked file");
+        const page = isDocPage(file);
+        if (href.startsWith("/")) {
+          if (page) {
+            refuse(href, "starts with / and leads nowhere on GitHub — write the relative path of the page's file, or a full https:// URL");
+          }
           continue;
         }
-        if (own !== null && rel !== own && !rel.startsWith(`${own}/`)) {
-          const other = innermost(roots, `${rel}/`) ?? innermost(roots, rel);
-          const hint = other ? `${HUB}/${nameOf(other)}/` : "a docs page (https://telo.run/…) or another module's hub page";
-          refuse(href, `leaves the module — link to ${hint}`);
+        if (!href || SCHEME.test(href) || /[{}$<>]/.test(href)) continue;
+        const hash = href.indexOf("#");
+        const fragment = hash < 0 ? "" : decoded(href.slice(hash + 1));
+        const target = decoded((hash < 0 ? href : href.slice(0, hash)).split("?")[0]);
+
+        let rel = file;
+        if (target) {
+          rel = posix.normalize(posix.join(posix.dirname(file), target)).replace(/\/$/, "");
+          const exists = !rel.startsWith("..") && (tracked.has(rel) || dirs.has(rel));
+          if (!exists) {
+            refuse(href, "names no tracked file");
+            continue;
+          }
+          if (own !== null && rel !== own && !rel.startsWith(`${own}/`)) {
+            const other = innermost(roots, `${rel}/`) ?? innermost(roots, rel);
+            const hint = other ? `${HUB}/${nameOf(other)}/` : "a docs page (https://telo.run/…) or another module's hub page";
+            refuse(href, `leaves the module — link to ${hint}`);
+            continue;
+          }
+          // GitHub shows a directory's README beneath its listing.
+          if (dirs.has(rel)) rel = posix.join(rel, "README.md");
         }
+
+        // `#L10` selects lines of the source view rather than a heading.
+        if (!page || !fragment || /^L\d+(-L\d+)?$/.test(fragment)) continue;
+        if (!/\.mdx?$/.test(rel) || !tracked.has(rel) || !existsSync(resolve(root, rel))) continue;
+        const known = anchors(rel);
+        if (known.has(fragment)) continue;
+        const near = closestAnchor(fragment, known);
+        const path = href.slice(0, hash);
+        refuse(
+          href,
+          `names no heading of ${rel} — ` +
+            (near ? `write ${path}#${near}` : "link to a heading it has, or drop the fragment"),
+        );
       }
     }
   }

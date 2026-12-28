@@ -256,7 +256,7 @@ The first module to write `peers:` must therefore declare
 strip the block, run the previous published CLI against the manifest, confirm it
 rejects; restore it and confirm the same runtime reports
 `MODULE_REQUIRES_NEWER_RUNTIME` instead. See
-[Declaring runtime requirements](./declaring-runtime-requirements.md).
+[Declaring runtime requirements](../release/runtime-requirements.md).
 
 **Peers-by-kind across the analysis was rejected, not deferred.** A binding over
 "every resource of this kind in the analysis" needs no resolution and is unsound: a

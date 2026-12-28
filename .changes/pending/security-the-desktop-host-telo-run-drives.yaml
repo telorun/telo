@@ -1,0 +1,4 @@
+units:
+  cli: Security
+body: The desktop host `telo run` drives no longer stops reading the D-Bus session bus
+  at a message with an unknown header field (`RUSTSEC-2026-0724`).

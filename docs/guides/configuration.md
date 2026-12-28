@@ -174,19 +174,19 @@ named on a last line; `telo needs report` lists the variables they read.
   line. So a `ports:` entry always binds `env:`, and a variable bound only by `arg:` needs
   a `default:` (`ARG_BINDING_INVALID` otherwise).
 
-The full grammar is in [Application arguments](/reference/kernel/specs/application-arguments).
+The full grammar is in [Application arguments](../../kernel/specs/application-arguments.md).
 
 ## `variables` vs `secrets`
 
 Same shape, one difference that matters: **values bound to `secrets:` are
 redacted from logs automatically**, with no configuration — see
-[Logging basics](/learn/logging-basics). Put anything sensitive there — tokens,
+[Logging](./logging.md). Put anything sensitive there — tokens,
 connection strings, keys — and non-sensitive configuration in `variables:`.
 
 Telo does not integrate with a secrets manager itself. Inject the values the way
 your platform already does (a Kubernetes `Secret`, an ECS task-definition
 secret, systemd `EnvironmentFile`, a wrapper that fetches from Vault and
-`exec`s `telo`) — see [Security & supply chain](/deploy/security).
+`exec`s `telo`) — see [Security & supply chain](../deploy/security.md).
 
 ## `ports`
 
@@ -230,7 +230,7 @@ imports:
 
 That is the whole configuration boundary: one place binds the host, and
 everything below it is passed values. See
-[Libraries](/learn/libraries).
+[Libraries](./libraries.md).
 
 ## Following a value from the host to a handler
 
@@ -284,8 +284,14 @@ routes:
 
 ```bash
 API_BASE_URL=https://api.example.test API_KEY=sk_test_0000000000001234 telo run ./telo.yaml
+```
+
+```bash
 curl -X POST http://localhost:4444/v1/charge
-# {"ok":true,"upstream":"https://api.example.test","keyHint":"sk_t…1234"}
+```
+
+```json
+{"ok":true,"upstream":"https://api.example.test","keyHint":"sk_t…1234"}
 ```
 
 - **Both entries have a `default:`**, so the application runs as it is on demo
@@ -318,7 +324,7 @@ so a manifest outside every release unit is covered too. With no marker above
 the manifest, only its own directory is read.
 
 A marker can narrow both halves of that — how far the walk climbs, and which
-filenames it collects — with an [`env:` block](./workspaces.md#bounding-what-a-run-can-read),
+filenames it collects — with an [`env:` block](../release/workspace-file.md#bounding-what-a-run-can-read),
 which is how a monorepo keeps one team's `.env` out of another's runs.
 
 The nearest declaration wins — a value in the manifest's directory overrides
@@ -396,8 +402,8 @@ Save GOOGLE_CLIENT_ID to .env and GOOGLE_CLIENT_SECRET to .env.local? [y/N]
 
 ## See also
 
-- [Choosing by configuration](/learn/choosing-by-configuration) — one application on several backends, and asking only for the inputs the chosen setup uses.
-- [Application environment variables](/reference/kernel/application-env-variables) — the normative rules.
-- [Application ports](/reference/kernel/application-ports) — protocol brands and wiring checks.
-- [Environment variables](/reference/environment-variables) — the `TELO_*` variables the runtime itself reads, and the order inputs resolve in.
-- [Running in production](/deploy/production) — signals, exit codes, probes, unprivileged runs.
+- [Choosing by configuration](./choosing-by-configuration.md) — one application on several backends, and asking only for the inputs the chosen setup uses.
+- [Application environment variables](../../kernel/docs/application-env-variables.md) — the normative rules.
+- [Application ports](../../kernel/docs/application-ports.md) — protocol brands and wiring checks.
+- [Environment variables](../reference/environment-variables.md) — the `TELO_*` variables the runtime itself reads, and the order inputs resolve in.
+- [Running in production](../deploy/production.md) — signals, exit codes, probes, unprivileged runs.

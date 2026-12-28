@@ -17,7 +17,7 @@ habit that keeps it from happening.
 
 **An older module on a newer kernel is fine.** A manifest published years ago
 still loads: every keyword rename ships as a
-[migration](/extend/manifest-migrations) the loader applies in memory, and a
+[migration](../extend/manifest-migrations.md) the loader applies in memory, and a
 module that declares no requirement has none, permanently.
 
 **A newer module on an older kernel is the problem.** Telo adds syntax as minor
@@ -63,7 +63,7 @@ version's own file decides at load, so an installed pin keeps loading offline; o
 restricted version itself is refused.
 
 The standard library declares these floors, and the guide for module authors is
-[Declaring runtime requirements](/extend/declaring-runtime-requirements).
+[Declaring runtime requirements](../release/runtime-requirements.md).
 
 ## What `telo upgrade` does with it
 
@@ -110,11 +110,11 @@ docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/w -w /w telorun/node:<ver>-sli
 `-u` keeps the files `upgrade` rewrites (and the `.telo/` cache `check` may add)
 owned by you rather than root. `upgrade` queries the registries your imports name,
 so it needs network and any registry credentials
-([Air-gapped and private registries](/deploy/docker#air-gapped-and-private-registries)).
+([Air-gapped and private registries](./docker.md#air-gapped-and-private-registries)).
 `check` resolves from the `.telo/` cache when it holds the modules.
 
 with `<ver>` the exact tag your Dockerfile's `FROM` names (pin the image by
-digest too — [hardening checklist](/deploy/security#hardening-checklist)). The first moves pins
+digest too — [hardening checklist](./security.md#hardening-checklist)). The first moves pins
 only to versions that kernel can host; the second is the gate, and it fails with
 `MODULE_REQUIRES_NEWER_RUNTIME` if a hand-written pin — a ref copied from the
 hub, say — reaches past it. Put the `check` in CI and the skew cannot reach a
@@ -135,20 +135,20 @@ Because the safe direction is *older module on newer kernel*:
    declare a need the old one did not. `telo needs report apps/my-app` lists
    what the host must now provide; a required one nothing supplies stops the new
    version at load with `ERR_NEED_UNMET`, naming the variables
-   ([Providing needs](/learn/providing-needs)).
+   ([Providing needs](../guides/providing-needs.md)).
 4. **Check the pins came back.** `telo upgrade` rewrites each moved import with
    the new version *and* its `#sha256-` hash, and pins in place any import that
    was already current but unpinned. Fetching a hash is best-effort: an import
    reported as `left unpinned` needs one added by hand
    (`telo module digest <ref@version>` prints it) before the chain described in
-   [Security & supply chain](/deploy/security) is whole again.
+   [Security & supply chain](./security.md) is whole again.
 
 **Rolling back** is the other way round: put the *previous manifest* back with
 the *previous image*, together. With the Docker recipe on this site the manifest,
 its cache and the kernel are one image, so a rollback is the previous tag and
 there is nothing to keep consistent. What a rollback does not undo is state: a
 `Telo.DurableDirectory` keeps what the newer version wrote
-([Persistent state and replicas](/deploy/production#persistent-state-and-replicas)),
+([Persistent state and replicas](./production.md#persistent-state-and-replicas)),
 so an older version that cannot read it needs the directory restored from your
 own backup. Skew is a property of deployments that ship
 the two separately — a workspace synced into a long-lived runner, a manifest
@@ -165,10 +165,10 @@ for anything you deploy; the mutable form is for development.
 
 ## See also
 
-- [Declaring runtime requirements](/extend/declaring-runtime-requirements) —
+- [Declaring runtime requirements](../release/runtime-requirements.md) —
   the grammar, and how the range is verified by execution at publish.
-- [Running in production](/deploy/production) — signals, probes, unprivileged runs,
+- [Running in production](./production.md) — signals, probes, unprivileged runs,
   persistent state.
-- [Environment variables](/reference/environment-variables) — what the runtime reads.
-- [Diagnostics reference](/reference/diagnostics) — `MODULE_REQUIRES_NEWER_RUNTIME`
+- [Environment variables](../reference/environment-variables.md) — what the runtime reads.
+- [Diagnostics reference](../reference/diagnostics.md) — `MODULE_REQUIRES_NEWER_RUNTIME`
   and `REQUIRES_INVALID`.

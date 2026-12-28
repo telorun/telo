@@ -231,4 +231,4 @@ runs it against your module directly. Note the gap: a range on an *imported*
 library is not yet enforced at load time — the flattened analysis drops the
 library doc — so a consumer who hand-pins an unreadable version still meets the
 unresolvable `$ref` rather than the version message. See
-[Declaring runtime requirements](./declaring-runtime-requirements.md).
+[Declaring runtime requirements](../release/runtime-requirements.md).

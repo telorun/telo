@@ -1,51 +1,76 @@
 ---
 slug: /build/logging
-description: "Structured logging in Telo: levels, choosing sinks and their durability, per-dependency verbosity, redaction, sampling, emitting from a controller, and shipping records to OTLP."
+description: "Every Telo application logs with no configuration. Set the level, keep secrets out, choose sinks and their durability, redact, sample, log from a controller and ship records to OTLP."
 ---
 
 # Logging
 
-Telo emits **structured log records**, not text lines. Every record carries a
-severity, a message, structured attributes, the resource that produced it, and —
-when it was emitted inside a dispatch — the trace and span it belongs to. All of
-that is attached automatically; a controller just calls `ctx.log`.
+The first time you run an application, it talks:
 
-Logging is configured entirely from the manifest.
+```
+{"time":"2026-11-01T10:23:55.441382917Z","level":"INFO","severity":9,"msg":"Listening","resource":{"kind":"HttpServer.Server","name":"server","id":"HttpServer.Server.server"},"attributes":{"server.address":"0.0.0.0","server.port":8080,"url.full":"http://localhost:8080","url.scheme":"http"},"event_name":"http.server.started"}
+```
+
+Nothing in your manifest asked for that. Telo emits **structured log records**,
+not text lines. Every record carries a timestamp, a severity, a message,
+structured attributes, the resource that produced it, and, when it was emitted
+inside a dispatch, the trace and span it belongs to. All of that is attached
+automatically; a controller just calls `ctx.log`. Because the JSON form has
+fields rather than a formatted string, nothing has to be parsed back out.
+
+The `resource` names its emitter by the kind's own module name,
+`HttpServer.Server`, not by the alias your manifest imported it under
+(`Http.Server`). Logging is configured entirely from the manifest.
 
 ## Zero configuration
 
-An app with no `logging:` block still logs. The runtime behaves exactly as if a
-single console sink were declared: pretty output on a terminal, JSON when piped
-or redirected. The console sink writes to **standard error** unless it sets
-`destination: stdout`, and the choice follows that stream, so a container without
-a TTY emits JSON lines on stderr while `Console.writeLine` output stays on
-stdout.
+There is no logging to switch on. An application with no `logging:` block
+behaves exactly as if a single console sink were declared, and the format
+follows where the output is going.
+
+**On a terminal**, human-readable, aligned, coloured:
 
 ```
-12:34:56.789 INFO  Http.Server.api  listening  net.host.port=8080
+10:24:27.961  INFO   HttpServer.Server.server  Listening  server.address=0.0.0.0  server.port=8080  url.scheme=http  url.full=http://localhost:8080
 ```
+
+**Piped or redirected**, one JSON object per line, ready for whatever collects
+it (the line at the top of this page).
+
+The console sink writes to **standard error** unless it sets
+`destination: stdout`, and the choice of format follows that stream, so a
+container without a TTY emits JSON lines on stderr while `Console.writeLine`
+output stays on stdout. Same records, two encodings. You do not configure the
+switch: `telo ./telo.yaml` reads well by hand and
+`telo ./telo.yaml 2> app.log` produces something machine-readable.
 
 ## Setting a level
+
+One field on the application:
 
 ```yaml
 kind: Telo.Application
 metadata:
-  name: MyApp
+  name: GreetingApi
 logging:
-  level: debug
+  level: warn
 ```
 
 Six levels are nameable: `trace`, `debug`, `info` (the default), `warn`, `error`,
-`fatal`.
+`fatal`. At `warn` the listening line above disappears, because it is an `info`
+record: the app runs identically and simply says less. This is worth reaching for
+in a test that stands a server up, where most of the output is request logs it
+does not care about.
 
 `fatal` does **not** exit the process. Severity is a data field, never control
-flow — it does trigger an immediate flush, so a fatal record is durable on the
+flow. It does trigger an immediate flush, so a fatal record is durable on the
 console and file sinks by the time the call returns.
 
 ### Reading the level from the environment
 
-Declare a variable and reference it. This is the only supported path, and it
-keeps the value visible to `telo check` and to the editor:
+The level is an ordinary field, so it takes an expression like any other. Declare
+a variable and reference it. This is the only supported path, and it keeps the
+value visible to `telo check` and to the editor:
 
 ```yaml
 variables:
@@ -56,6 +81,47 @@ variables:
 logging:
   level: !cel "variables.logLevel"
 ```
+
+`LOG_LEVEL=debug telo ./telo.yaml` for a noisy local run, the default in
+production, and no separate logging configuration file in either case.
+
+## Redaction
+
+Values bound to `secrets:` are redacted automatically, with no configuration:
+the promise [Configuring an application](./configuration.md) makes when it tells
+you to put sensitive values there. So
+is any value whose type declares a sensitive member — a `Telo.Url` holding a
+password is written as `[redacted]` in every log record, trace and span attribute,
+and in an error message quoting a value it refuses, wherever it was built and
+whichever module logs it, while its `host` is not. A URL read at load (a resource's
+configuration, an environment variable, a need's fulfilment, an import's variable,
+or one nested inside any of these) also redacts its password and its text where they
+are logged as plain strings; a URL built per call does not, so log the URL rather
+than text you derive from it. Beyond that, name paths explicitly:
+
+```yaml
+logging:
+  redact:
+    paths:
+      - request.headers.authorization
+      - items[*].tokens[*].value
+    censor: "[redacted]"
+```
+
+Paths support dot notation, bracket notation (`a["b-c"]`), and wildcards —
+including more than one per path. The key is always preserved and only the value
+replaced, so a reader can still tell the field was present.
+
+One distinction that catches people: **what you deliberately print is not a log
+record.** `Console.writeLine` writes to standard output, so a secret you
+interpolate into it yourself is printed exactly as written. Redaction governs the
+log pipeline, not your own output.
+
+Redaction runs before serialization and before any sink sees the record. Bad
+paths are caught by `telo check`, not at runtime.
+
+Request and response headers are **not** captured by default; capturing them
+requires configuration naming the headers.
 
 ## Choosing where records go
 
@@ -177,7 +243,7 @@ library opening a log file on its importer's behalf would be a side effect
 nobody authorized.
 
 This is also how you control a server's per-request access logs. `Http.Server`
-emits its "incoming request" lines at `info`, so they appear by default and are
+emits its "Request completed" lines at `info`, so they appear by default and are
 silenced by raising the module's import to `warn` — which keeps the server's own
 `error`/`warn` diagnostics while dropping the access noise, and skips the
 per-request work entirely rather than building a record and discarding it:
@@ -189,37 +255,6 @@ imports:
     logging:
       level: warn   # server errors only, no per-request access logs
 ```
-
-## Redaction
-
-Values bound to `secrets:` are redacted automatically, with no configuration. So
-is any value whose type declares a sensitive member — a `Telo.Url` holding a
-password is written as `[redacted]` in every log record, trace and span attribute,
-and in an error message quoting a value it refuses, wherever it was built and
-whichever module logs it, while its `host` is not. A URL read at load (a resource's
-configuration, an environment variable, a need's fulfilment, an import's variable,
-or one nested inside any of these) also redacts its password and its text where they
-are logged as plain strings; a URL built per call does not, so log the URL rather
-than text you derive from it. Beyond that, name paths explicitly:
-
-```yaml
-logging:
-  redact:
-    paths:
-      - request.headers.authorization
-      - items[*].tokens[*].value
-    censor: "[redacted]"
-```
-
-Paths support dot notation, bracket notation (`a["b-c"]`), and wildcards —
-including more than one per path. The key is always preserved and only the value
-replaced, so a reader can still tell the field was present.
-
-Redaction runs before serialization and before any sink sees the record. Bad
-paths are caught by `telo check`, not at runtime.
-
-Request and response headers are **not** captured by default; capturing them
-requires configuration naming the headers.
 
 ## Sampling
 
@@ -233,7 +268,7 @@ logging:
     tick: 1s
 ```
 
-Records at `error` and above are never sampled by default. Operating guidance (level from an env var, OTLP) is in [Running in production](/deploy/production#logs-and-traces). Sampled records are
+Records at `error` and above are never sampled by default. Operating guidance (level from an env var, OTLP) is in [Running in production](../deploy/production.md#logs-and-traces). Sampled records are
 counted like any other drop.
 
 ## Emitting from a controller
@@ -251,11 +286,12 @@ innermost first, with the manifest pointer of the call (`#/steps/1`) and its
 line and column where the file position is known:
 
 ```
-12:34:56.789 ERROR Http.Api.api  request failed
-  ERR_SQL_CONSTRAINT: duplicate key value violates unique constraint "users_email"
-    at Sql.Exec.insertUser (users/telo.yaml:58:3)
-    at Telo.Sequence.createUser#/steps/1 (users/telo.yaml:40:7)
-    at Http.Api.api#/routes/3/handler (telo.yaml:18:9)
+12:34:56.789  ERROR  HttpServer.Server.server  UNIQUE constraint failed: users.email
+  ERR_EXECUTION_FAILED: UNIQUE constraint failed: users.email
+    at SQL.Command.insertUser (users/telo.yaml:58:1)
+    at Telo.Sequence.createUser#/steps/1 (users/telo.yaml:40:5)
+    at HttpServer.Api.api#/routes/0/handler (telo.yaml:18:19)
+  caused by SQLITE_CONSTRAINT_UNIQUE: UNIQUE constraint failed: users.email
 ```
 
 In the `json` encoding the record's `err` carries `stack` (these lines, files

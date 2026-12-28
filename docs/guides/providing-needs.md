@@ -6,7 +6,7 @@ description: "Provision what an application needs before starting it: read the n
 
 An application, and every library it imports, may declare **needs** — typed
 requests for something it cannot create itself, such as the address and
-credentials of a database (see [Declaring a need](/learn/declaring-a-need)).
+credentials of a database (see [Declaring a need](./declaring-a-need.md)).
 A need that no import supplies reaches the application being run, and is read
 from the environment when it loads. Nothing is fetched, provisioned or asked of
 a host at boot. The one other door is an application that runs it: a parent
@@ -204,7 +204,7 @@ it, as `resources.<need>.<field>`.
 An application declares every address it is reached at as a need of a
 kernel-declared type naming a port — one address as `Telo.PublicUrl`, a family
 of tenant hosts as `Telo.PublicHostPattern` (see
-[Writing a need type](/extend/need-types#kernel-declared-address-types)). Its
+[Writing a need type](../extend/need-types.md#kernel-declared-address-types)). Its
 `Http.Server` mounts name those needs, so the manifest never holds a domain
 name; whoever runs it is the **host** of those addresses.
 
@@ -308,13 +308,13 @@ announced. Each port is reachable at its own `<port>-<id>` address, plus every
 `Telo.PublicUrl` address the templates derive; a `Telo.PublicUrl` whose variable
 you set keeps it, and a pattern or `customDomains` need still comes from the
 environment. Setting either template beside `--share` is refused, since the
-share is the host. See [Sharing a local run](/learn/sharing-a-local-run).
+share is the host. See [Sharing a local run](./sharing-a-local-run.md).
 
 ## Durable directories
 
 An application asks for persistent storage on disk as a need of the
 kernel-declared type `Telo.DurableDirectory` (see
-[Writing a need type](/extend/need-types#kernel-declared-durable-directories)).
+[Writing a need type](../extend/need-types.md#kernel-declared-durable-directories)).
 Its one field, `path`, is a directory; the application reads it as
 `resources.<need>.path`.
 
@@ -576,7 +576,7 @@ app's own, a source checkout's build, or the release's download; set
 `TELO_HOST_DESKTOP_HELPER` to an absolute path to use another (a test and
 development seam). `telo package` writes the application as a macOS `.app`, a
 Windows GUI `.exe` or a Linux executable
-([Packaging an app](/learn/packaging-an-app)).
+([Packaging an app](./packaging-an-app.md)).
 
 Another shell supplies the need like every root need, from the environment: its
 control channel is `TELO_NEED_<NEED>__ENDPOINT` (a `unix:` or `npipe:` address)
@@ -748,6 +748,6 @@ gives each application it starts storage of its own.
 
 ## See also
 
-- [Declaring a need](/learn/declaring-a-need)
-- [Configuring an application](/learn/configuration)
-- [Diagnostics reference — needs](/reference/diagnostics#needs)
+- [Declaring a need](./declaring-a-need.md)
+- [Configuring an application](./configuration.md)
+- [Diagnostics reference — needs](../reference/diagnostics.md#needs)

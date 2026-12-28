@@ -128,6 +128,12 @@ jobs:
       - name: Check documentation version pins
         run: pnpm run check:docs
 
+      # The examples index, the CEL reference and the standard library index are
+      # committed pages derived from the examples, the function catalog and the
+      # module manifests.
+      - name: Check the derived documentation pages
+        run: pnpm run generate:docs --check
+
       # The hub and hub-web charts in every configuration, as strictly as Flux's post-render
       # reads them, with the values each must refuse refused and no cluster needed (the hub
       # chart carries hub-web of this tree, vendored offline by the script). The install is

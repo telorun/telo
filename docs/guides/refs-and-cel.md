@@ -334,13 +334,13 @@ host: !cel "cel.bind(u, steps.page.result.baseUrl.resolve(href), u != null ? u.h
 Rule of thumb: **`!ref` for identity, `!cel` for value, no tag for a literal.**
 
 Two more tags embed a file that ships beside the manifest — `!include-text` and
-`!include-bytes`. See [Embedding files](/learn/embedding-files).
+`!include-bytes`. See [Embedding files](./embedding-files.md).
 
 ## When something goes wrong
 
 `telo check` finds all of this before you run anything — see
-[Catching errors before they run](/learn/static-analysis), and the
-[diagnostics reference](/reference/diagnostics) for any specific code. The three
+[Catching errors before they run](./static-analysis.md), and the
+[diagnostics reference](../reference/diagnostics.md) for any specific code. The three
 you will meet first:
 
 - `CEL_UNKNOWN_FIELD` — the name is not in scope at that point; check the table above.

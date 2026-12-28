@@ -1,56 +1,19 @@
-import {
-  readApplicationArguments,
-  renderArgumentSynopsis,
-  type ArgBinding,
-} from "@telorun/analyzer";
+// `examples/INDEX.md`, rendered from `examples/`: the catalog's tracks in reading
+// order, each example with its command and its tests as links, one a line.
+
 import fs from "node:fs";
 import path from "node:path";
 import { parseAllDocuments } from "yaml";
 
-import {
-  catalogProblems,
-  catalogShapeProblems,
-  type Catalog,
-} from "../../scripts/example-catalog.mjs";
+import { readApplicationArguments, renderArgumentSynopsis } from "../../analyzer/nodejs/src/index.ts";
+import { catalogProblems, catalogShapeProblems } from "../example-catalog.mjs";
+import { byText } from "./text-order.mjs";
 
-// Links point at the tag being built (TELO_SITE_TAG, see docusaurus.config.ts).
-const SITE_TAG = process.env.TELO_SITE_TAG || "main";
-const GITHUB_RAW_BASE = `https://raw.githubusercontent.com/telorun/telo/${
-  process.env.TELO_SITE_TAG ? `refs/tags/${SITE_TAG}` : "refs/heads/main"
-}/examples`;
-const GITHUB_BLOB_BASE = `https://github.com/telorun/telo/blob/${SITE_TAG}/examples`;
+// The page is committed, so it runs what `main` holds; a build of a release reads its own tag.
+const GITHUB_RAW_BASE = "https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples";
 const STUDIO_BASE = "https://studio.telo.run";
 
-interface EnvBinding {
-  envKey: string;
-  value: string;
-}
-
-interface ExampleEntry {
-  file: string;
-  name: string;
-  description: string | null;
-  /** Env keys bound by required `variables:` / `secrets:` on the application
-   * doc, with synthesized placeholder values. Rendered as a `KEY=val …`
-   * prefix on the `telo <url>` line so the docs show a runnable command. */
-  envBindings: EnvBinding[];
-  /** Every command-line argument the application accepts, in the notation its
-   *  `--help` prints — rendered as a comment above the command. */
-  synopsis: string;
-  /** Arguments appended to the `telo <url>` line: every `arg:` entry that
-   *  declares `examples:`. */
-  argTokens: string[];
-  /** `metadata.categories`, shown as the example's labels. */
-  categories: string[];
-  /** The README's H1, else `metadata.name` while the example has no README. */
-  title: string;
-  /** The example's own `tests/*.yaml`, each an application of its own. */
-  tests: ExampleEntry[];
-  /** `README.md` beside the entry point, when the example has a walkthrough. */
-  readme: string | null;
-}
-
-function readExampleMetadata(absPath: string): ExampleEntry | null {
+function readExampleMetadata(absPath) {
   const raw = fs.readFileSync(absPath, "utf8");
   const docs = parseAllDocuments(raw, { logLevel: "silent" });
   for (const doc of docs) {
@@ -73,7 +36,7 @@ function readExampleMetadata(absPath: string): ExampleEntry | null {
       ];
       const synopsis = value.kind === "Telo.Application" ? renderArgumentSynopsis(value) : "";
       const categories = Array.isArray(metadata.categories)
-        ? metadata.categories.filter((c: unknown): c is string => typeof c === "string")
+        ? metadata.categories.filter((c) => typeof c === "string")
         : [];
       return {
         file: absPath,
@@ -92,23 +55,17 @@ function readExampleMetadata(absPath: string): ExampleEntry | null {
   return null;
 }
 
-type BindingKind = "variable" | "secret";
-
 /** Walk a `variables:` or `secrets:` block on the application/library doc and
  * pull out every entry that binds to an env var. Entries with a `default:`
  * are skipped — the manifest already has a fallback, so the docs don't need
  * to ask the reader to set them. */
-function collectEnvBindings(
-  block: unknown,
-  kind: BindingKind,
-  shownAsArgument: ReadonlySet<unknown>,
-): EnvBinding[] {
+function collectEnvBindings(block, kind, shownAsArgument) {
   if (!block || typeof block !== "object" || Array.isArray(block)) return [];
-  const out: EnvBinding[] = [];
-  for (const raw of Object.values(block as Record<string, unknown>)) {
+  const out = [];
+  for (const raw of Object.values(block)) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
     if (shownAsArgument.has(raw)) continue;
-    const spec = raw as Record<string, unknown>;
+    const spec = raw;
     const envKey = typeof spec.env === "string" ? spec.env : null;
     if (!envKey) continue;
     if (spec.default !== undefined) continue;
@@ -125,20 +82,16 @@ function collectEnvBindings(
  * it, so the command stays one the application accepts. `shown` names the
  * entries rendered here, so the env prefix does not supply them twice.
  */
-function collectArgTokens(doc: Record<string, unknown>): {
-  tokens: string[];
-  shown: Set<unknown>;
-} {
+function collectArgTokens(doc) {
   if (doc.kind !== "Telo.Application") return { tokens: [], shown: new Set() };
-  const specOf = (binding: ArgBinding) =>
-    ((doc[binding.block] as Record<string, Record<string, unknown>>)[binding.name] ?? {});
-  const wanted = (spec: Record<string, unknown>) => Array.isArray(spec.examples);
+  const specOf = (binding) => doc[binding.block][binding.name] ?? {};
+  const wanted = (spec) => Array.isArray(spec.examples);
 
   const { bindings } = readApplicationArguments(doc);
   const positions = bindings.filter((b) => b.form === "position");
   const lastWanted = positions.map((b) => wanted(specOf(b))).lastIndexOf(true);
-  const tokens: string[] = [];
-  const shown = new Set<unknown>();
+  const tokens = [];
+  const shown = new Set();
   for (const binding of bindings) {
     const spec = specOf(binding);
     const include =
@@ -159,9 +112,9 @@ function collectArgTokens(doc: Record<string, unknown>): {
 
 /** The value(s) one binding shows: its `examples[0]` (every element, for an
  *  array), else the same placeholder an env binding would get. */
-function exampleValues(binding: ArgBinding, spec: Record<string, unknown>): string[] {
+function exampleValues(binding, spec) {
   const example = Array.isArray(spec.examples) ? spec.examples[0] : undefined;
-  const scalar = (v: unknown) =>
+  const scalar = (v) =>
     typeof v === "string" || typeof v === "number" || typeof v === "boolean";
   if (Array.isArray(example) && binding.repeated) return example.filter(scalar).map(String);
   if (scalar(example)) return [String(example)];
@@ -172,7 +125,7 @@ function exampleValues(binding: ArgBinding, spec: Record<string, unknown>): stri
 
 /** A token that needs no quoting stays bare, so the command reads the way a
  *  person would type it. */
-function argQuote(value: string): string {
+function argQuote(value) {
   return /^[A-Za-z0-9._/:@%+=,-]+$/.test(value) ? value : shellQuote(value);
 }
 
@@ -181,11 +134,7 @@ function argQuote(value: string): string {
  * keyed off the env name so common shapes (URLs, ports, API keys) render
  * sensibly. Secrets get clearly-fake values so the docs never imply a real
  * credential. */
-function placeholderValue(
-  kind: BindingKind,
-  envKey: string,
-  spec: Record<string, unknown>,
-): string {
+function placeholderValue(kind, envKey, spec) {
   const examples = Array.isArray(spec.examples) ? spec.examples : null;
   if (examples && examples.length > 0) {
     const first = examples[0];
@@ -217,21 +166,21 @@ function placeholderValue(
 /** Numeric and boolean literals can be left bare in `KEY=val cmd` form;
  * everything else gets single-quoted so values containing spaces, URLs with
  * `&`, JSON literals like `{}`/`[]`, etc. survive the shell unchanged. */
-function shellQuote(value: string): string {
+function shellQuote(value) {
   if (/^-?\d+(\.\d+)?$/.test(value) || value === "true" || value === "false") return value;
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
-function formatEnvPrefix(bindings: ReadonlyArray<EnvBinding>): string {
+function formatEnvPrefix(bindings) {
   if (bindings.length === 0) return "";
   return bindings.map((b) => `${b.envKey}=${shellQuote(b.value)}`).join(" ") + " ";
 }
 
 /** Flat scan: every `*.yaml` directly inside `dir` (an example's `tests/`). */
-function scanDirectory(dir: string): ExampleEntry[] {
+function scanDirectory(dir) {
   if (!fs.existsSync(dir)) return [];
-  const entries: ExampleEntry[] = [];
-  for (const name of fs.readdirSync(dir).sort()) {
+  const entries = [];
+  for (const name of fs.readdirSync(dir).sort(byText)) {
     if (!name.endsWith(".yaml")) continue;
     const abs = path.join(dir, name);
     const entry = readExampleMetadata(abs);
@@ -241,11 +190,11 @@ function scanDirectory(dir: string): ExampleEntry[] {
 }
 
 /** The example directories: every immediate subdirectory holding a `telo.yaml`. */
-function exampleDirectoryNames(root: string): string[] {
+function exampleDirectoryNames(root) {
   if (!fs.existsSync(root)) return [];
   return fs
     .readdirSync(root)
-    .sort()
+    .sort(byText)
     .filter(
       (name) =>
         fs.statSync(path.join(root, name)).isDirectory() &&
@@ -254,7 +203,7 @@ function exampleDirectoryNames(root: string): string[] {
 }
 
 /** The first `# ` heading outside a fence. */
-function readmeTitle(readme: string): string | null {
+function readmeTitle(readme) {
   let fence = false;
   for (const line of fs.readFileSync(readme, "utf8").split("\n")) {
     if (/^\s{0,3}(`{3,}|~{3,})/.test(line)) fence = !fence;
@@ -266,7 +215,7 @@ function readmeTitle(readme: string): string | null {
   return null;
 }
 
-function readExample(root: string, name: string): ExampleEntry {
+function readExample(root, name) {
   const dir = path.join(root, name);
   const entry = readExampleMetadata(path.join(dir, "telo.yaml"));
   if (!entry) {
@@ -287,15 +236,15 @@ function readExample(root: string, name: string): ExampleEntry {
  * carries would render as one run-on paragraph. Each such block becomes a
  * fenced one; indented continuation lines of a list item are left alone.
  */
-function fenceIndentedBlocks(text: string): string {
+function fenceIndentedBlocks(text) {
   const lines = text.split("\n");
-  const out: string[] = [];
-  const indented = (line: string | undefined) => line !== undefined && /^ {4}/.test(line);
+  const out = [];
+  const indented = (line) => line !== undefined && /^ {4}/.test(line);
   let inList = false;
   for (let i = 0; i < lines.length; ) {
     const line = lines[i];
     if (indented(line) && !inList) {
-      const block: string[] = [];
+      const block = [];
       while (
         i < lines.length &&
         (indented(lines[i]) || (lines[i].trim() === "" && indented(lines[i + 1])))
@@ -317,17 +266,11 @@ function fenceIndentedBlocks(text: string): string {
   return out.join("\n");
 }
 
-function firstParagraph(text: string): string {
+function firstParagraph(text) {
   return text.split(/\n\s*\n/)[0];
 }
 
-/** A fence longer than any backtick run in `text`, so the text cannot close it. */
-function fenceFor(text: string): string {
-  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
-  return "`".repeat(Math.max(3, longest + 1));
-}
-
-function renderCommand(entry: ExampleEntry, rel: string, sourceUrl: string): string[] {
+function renderCommand(entry, rel, sourceUrl) {
   const lines = [`\`\`\`sh title="${rel}"`];
   if (entry.synopsis) lines.push(`# telo <url> ${entry.synopsis}`);
   const args = entry.argTokens.length > 0 ? ` ${entry.argTokens.join(" ")}` : "";
@@ -336,39 +279,27 @@ function renderCommand(entry: ExampleEntry, rel: string, sourceUrl: string): str
   return lines;
 }
 
-function renderTests(tests: ReadonlyArray<ExampleEntry>, examplesRoot: string): string[] {
-  const lines = [
-    "**Tests** — each test is an application of its own, runnable by URL like the example:",
-    "",
-  ];
+/** The path of a file beneath `examples/`, as the index links to it. */
+function relativeToExamples(examplesRoot, file) {
+  return path.relative(examplesRoot, file).replace(/\\/g, "/");
+}
+
+function renderTests(tests, examplesRoot) {
+  const lines = ["**Tests** — each test is an application of its own:", ""];
   for (const test of tests) {
-    const rel = path.relative(examplesRoot, test.file).replace(/\\/g, "/");
+    const rel = relativeToExamples(examplesRoot, test.file);
     const summary = test.description
-      ? ` — ${fenceIndentedBlocks(firstParagraph(test.description))}`
+      ? ` — ${firstParagraph(test.description).replace(/\s+/g, " ")}`
       : "";
-    lines.push(`**[${test.name}](${GITHUB_BLOB_BASE}/${rel})**${summary}`, "");
-    lines.push(...renderCommand(test, rel, `${GITHUB_RAW_BASE}/${rel}`), "");
-    const source = fs.readFileSync(test.file, "utf8").replace(/\n+$/, "");
-    const fence = fenceFor(source);
-    lines.push(
-      "<details>",
-      `<summary>Show <code>${path.basename(rel)}</code></summary>`,
-      "",
-      `${fence}yaml`,
-      source,
-      fence,
-      "",
-      "</details>",
-      "",
-    );
+    lines.push(`- [${test.name}](./${rel})${summary}`);
   }
+  lines.push("");
   return lines;
 }
 
-function renderEntry(entry: ExampleEntry, examplesRoot: string): string {
-  const rel = path.relative(examplesRoot, entry.file).replace(/\\/g, "/");
+function renderEntry(entry, examplesRoot) {
+  const rel = relativeToExamples(examplesRoot, entry.file);
   const sourceUrl = `${GITHUB_RAW_BASE}/${rel}`;
-  const blobUrl = `${GITHUB_BLOB_BASE}/${rel}`;
   const studioUrl = `${STUDIO_BASE}/?open=${encodeURIComponent(sourceUrl)}`;
   const lines = [`### ${entry.title}`, ""];
   if (entry.categories.length > 0) {
@@ -378,23 +309,17 @@ function renderEntry(entry: ExampleEntry, examplesRoot: string): string {
     lines.push(fenceIndentedBlocks(firstParagraph(entry.description)), "");
   }
   lines.push(...renderCommand(entry, rel, sourceUrl));
-  const links = [
-    `[Open in Telo Studio →](${studioUrl})`,
-    `[View \`${rel}\` on GitHub →](${blobUrl})`,
-  ];
+  const links = [`[Open in Telo Studio →](${studioUrl})`, `[View \`${rel}\` on GitHub →](./${rel})`];
   if (entry.readme) {
-    const readmeRel = path.relative(examplesRoot, entry.readme).replace(/\\/g, "/");
-    links.push(`[Read the walkthrough →](${GITHUB_BLOB_BASE}/${readmeRel})`);
+    links.push(`[Read the walkthrough →](./${relativeToExamples(examplesRoot, entry.readme)})`);
   }
   lines.push("", links.join(" · "), "");
   if (entry.tests.length > 0) lines.push(...renderTests(entry.tests, examplesRoot));
   return lines.join("\n");
 }
 
-export function generateExamplesIndex(examplesRoot: string, outFile: string): void {
-  const catalog: Catalog = JSON.parse(
-    fs.readFileSync(path.join(examplesRoot, "examples.json"), "utf8"),
-  );
+export function renderExamplesIndex(examplesRoot) {
+  const catalog = JSON.parse(fs.readFileSync(path.join(examplesRoot, "examples.json"), "utf8"));
   const shape = catalogShapeProblems(catalog);
   const problems =
     shape.length > 0
@@ -404,7 +329,7 @@ export function generateExamplesIndex(examplesRoot: string, outFile: string): vo
     throw new Error(`examples/examples.json disagrees with the examples:\n  ${problems.join("\n  ")}`);
   }
 
-  const sections: string[] = [
+  const sections = [
     "---",
     "slug: /examples",
     "---",
@@ -412,9 +337,9 @@ export function generateExamplesIndex(examplesRoot: string, outFile: string): vo
     "# Examples",
     "",
     "Runnable Telo applications, grouped into tracks. Start with the first track and",
-    "read on in order. To run an example, install [`@telorun/cli`](/learn/telo-cli),",
+    "read on in order. To run an example, install [`@telorun/cli`](../cli/README.md),",
     "and run `telo <file-url>` to execute it. Most examples carry their own tests,",
-    "listed beneath the example with the same one-line command.",
+    "linked beneath the example.",
     "",
   ];
 
@@ -425,6 +350,5 @@ export function generateExamplesIndex(examplesRoot: string, outFile: string): vo
     }
   }
 
-  fs.mkdirSync(path.dirname(outFile), { recursive: true });
-  fs.writeFileSync(outFile, sections.join("\n").replace(/\n+$/, "\n"), "utf8");
+  return sections.join("\n").replace(/\n+$/, "\n");
 }

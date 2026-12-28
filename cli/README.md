@@ -2,7 +2,7 @@
 
 The Telo CLI is the command-line interface for the Telo kernel. It loads and runs YAML manifests on your local machine, watches them for changes during development, statically validates them with `telo check`, pre-installs controllers with `telo install`, refreshes `imports:` pins with `telo upgrade`, rewrites legacy spellings with `telo migrate`, formats manifests with `telo format`, lists what an application reads from the environment with `telo needs report`, writes its `.env` / `.env.local` with `telo env template`, ships an application as a single executable with `telo package`, and lists the built-in vocabulary with `telo builtins`, signs in to Telo Cloud, a runner or a control plane with `telo auth login`, deploys applications to a control plane with `telo deploy`, selects the files a change reaches with `telo changed`, plans version bumps for modules, packages, crates, images and charts with `telo release`, and publishes module artifacts to an OCI registry with `telo publish`.
 
-For installation and a first run, see the [getting started guide](/learn/getting-started).
+For installation and a first run, see the [getting started guide](../docs/guides/getting-started.md).
 
 ## Global options
 
@@ -22,9 +22,9 @@ These apply to every command.
 3. `.telo/cache/` beside the nearest `telo-workspace.yaml` above the manifest — so one repository has one cache, whatever the manifest's depth.
 4. `.telo/cache/` beside the manifest, when no marker exists above it.
 
-A monorepo therefore keeps its cache at the workspace root, which matters when you `COPY` a single app into an image — see [Docker image](/deploy/docker#where-the-cache-lands).
+A monorepo therefore keeps its cache at the workspace root, which matters when you `COPY` a single app into an image — see [Docker image](../docs/deploy/docker.md#where-the-cache-lands).
 
-**Environment variables the CLI reads** are listed in [Running in production](/deploy/production#runtime-configuration).
+**Environment variables the CLI reads** are listed in [Running in production](../docs/deploy/production.md#runtime-configuration).
 
 ## Exit status
 
@@ -43,16 +43,16 @@ Load and run a Telo manifest. `run` is the default command, so `telo ./manifest.
 
 **Arguments:**
 
-- `path` - Path to a YAML manifest file, a directory containing `telo.yaml`, an HTTP(S) URL, or a published application's OCI ref. A pinned ref — `oci://<host>/<repo>@<version>#sha256-<pin>` — is verified against its pin before anything runs, and a mismatch names the ref, the expected pin and the actual one; an unpinned ref runs unverified. See [Distributing an application](/learn/distributing-an-application).
+- `path` - Path to a YAML manifest file, a directory containing `telo.yaml`, an HTTP(S) URL, or a published application's OCI ref. A pinned ref — `oci://<host>/<repo>@<version>#sha256-<pin>` — is verified against its pin before anything runs, and a mismatch names the ref, the expected pin and the actual one; an unpinned ref runs unverified. See [Distributing an application](../docs/guides/distributing-an-application.md).
 
 **Options:**
 
 - `--watch, -w` - Watch the manifest files for changes and reload only what changed: the running application is reconciled with the files (`[watch] reloaded <Kind>/<name>, …`, or `[watch] nothing to reload`), so a server keeps its socket and connections across an edit to a handler. An edit the application refuses prints its diagnostics and `[watch] keeping the running application; waiting for changes`. A new kernel is built (`[watch] restarting: <reason>`) when the application document changed, when a reconcile failed after it had begun, and when nothing is running to keep: an application that finishes is torn down and its exit code reported (with `--debug` / `--inspect`, as `Kernel.Stopped` with its `exitCode`), and the next change runs it again. Under `--debug` / `--inspect` each accepted reconcile is one `Kernel.Reconciled` event.
 - `--debug` - Write every kernel event, in order, to `.telo.debug.jsonl` next to the manifest. No network, no UI — the file is the machine-readable record of a run. `telo run` is exempt from `-o json` (the app owns stdout/stderr), so this is the machine surface for a run.
-- `--inspect[=[host:]port]` - Start the live inspection endpoint (default `127.0.0.1:9230`), serve the inspection UI and open it in a browser. Holds the app open even when it would otherwise exit. The endpoint streams event payloads — inputs and outputs of every call — so binding a non-loopback host is warned about; mark credentials with [`x-telo-sensitive`](/extend/sensitive-contract-fields) so they ride the wire as `[redacted]`.
+- `--inspect[=[host:]port]` - Start the live inspection endpoint (default `127.0.0.1:9230`), serve the inspection UI and open it in a browser. Holds the app open even when it would otherwise exit. The endpoint streams event payloads — inputs and outputs of every call — so binding a non-loopback host is warned about; mark credentials with [`x-telo-sensitive`](../docs/extend/sensitive-contract-fields.md) so they ride the wire as `[redacted]`.
 - `--no-open` - With `--inspect`, do not open the browser.
-- `--no-input` - Never ask for an input nothing supplies. Without it, a run whose stdin and stderr are both a terminal asks for each missing `variables:` / `secrets:` / `ports:` value and required need field (a secret without echo), then offers to save the answers to `.env` / `.env.local`; with it, or with no terminal, the load is refused naming them. Every runner passes it. See [Being asked for what is missing](/learn/configuration#being-asked-for-what-is-missing).
-- `--share[=<name>]` - Share every `tcp` port of the root Application, except one of protocol `telo.run/provisioner+http`, publicly through a control plane, and answer its `Telo.PublicUrl` needs from the share. `<name>` names the share; without it each real manifest path gets a UUID name of its own, kept in `share-names.json` in telo's per-user state directory. Needs an account sign-in to the control plane (`telo auth login <address>`); at a terminal without `--no-input`, a run with none asks `Sign in to <address> now? [Y/n]` first and runs that control plane's browser sign-in. Refused before boot with `ERR_SHARE_SIGN_IN_REQUIRED`, `ERR_SHARE_CONTROL_PLANE_AMBIGUOUS`, `ERR_SHARE_CONTROL_PLANE_UNSUPPORTED`, `ERR_SHARE_CONTROL_PLANE_UNRECOGNIZED`, `ERR_SHARE_APP_UNSUPPORTED`, `ERR_SHARE_HOST_VALUE_CONFLICT` or the failure `telo auth login <address>` would report; ends with `ERR_SHARE_LOST` (exit 1) when the share is deleted or taken over. See [Sharing a local run](/learn/sharing-a-local-run).
+- `--no-input` - Never ask for an input nothing supplies. Without it, a run whose stdin and stderr are both a terminal asks for each missing `variables:` / `secrets:` / `ports:` value and required need field (a secret without echo), then offers to save the answers to `.env` / `.env.local`; with it, or with no terminal, the load is refused naming them. Every runner passes it. See [Being asked for what is missing](../docs/guides/configuration.md#being-asked-for-what-is-missing).
+- `--share[=<name>]` - Share every `tcp` port of the root Application, except one of protocol `telo.run/provisioner+http`, publicly through a control plane, and answer its `Telo.PublicUrl` needs from the share. `<name>` names the share; without it each real manifest path gets a UUID name of its own, kept in `share-names.json` in telo's per-user state directory. Needs an account sign-in to the control plane (`telo auth login <address>`); at a terminal without `--no-input`, a run with none asks `Sign in to <address> now? [Y/n]` first and runs that control plane's browser sign-in. Refused before boot with `ERR_SHARE_SIGN_IN_REQUIRED`, `ERR_SHARE_CONTROL_PLANE_AMBIGUOUS`, `ERR_SHARE_CONTROL_PLANE_UNSUPPORTED`, `ERR_SHARE_CONTROL_PLANE_UNRECOGNIZED`, `ERR_SHARE_APP_UNSUPPORTED`, `ERR_SHARE_HOST_VALUE_CONFLICT` or the failure `telo auth login <address>` would report; ends with `ERR_SHARE_LOST` (exit 1) when the share is deleted or taken over. See [Sharing a local run](../docs/guides/sharing-a-local-run.md).
 - `--share-control-plane <address>` - The control plane a share goes to, as a deploy address: else `TELO_SHARE_CONTROL_PLANE`, else the only control plane this machine holds an account sign-in to (an OAuth sign-in kept by `telo auth login <address>`; deploy tokens and `TELO_DEPLOY_TOKEN` do not count; one on this computer — `localhost`, `*.localhost`, `127.0.0.0/8`, `[::1]` — is skipped), else `https://cp.telo.run`. More than one such control plane and none named is `ERR_SHARE_CONTROL_PLANE_AMBIGUOUS` (exit 1). Legal only beside `--share`. `--share-runner` and `TELO_RUNNER_URL` were removed: each is refused with exit 2, naming this flag.
 - `--no-cache-write` - Validate in-memory and read the existing cache, but never persist new derived entries (compiled validators, analysis stamp). For ephemeral, read-only runs (e.g. a prebuilt container whose deps are baked at `TELO_CACHE_DIR`); the cache is still used, only writes are suppressed.
 - `--` - Ends `telo`'s own options. Every token after the manifest path is the application's own whether or not `--` appears: it is read against the `arg:` bindings of the root Application's `variables:` / `ports:` entries, and a token it does not declare is refused before boot. `telo run <path> --help` prints the application's usage. No controller reads the command line (spec: `kernel/specs/application-arguments.md`).
@@ -91,7 +91,7 @@ manifest.yaml:22:7  warning  variables.port is declared but never referenced in 
 1 error, 1 warning
 ```
 
-Every code is listed in the [diagnostics reference](/reference/diagnostics),
+Every code is listed in the [diagnostics reference](../docs/reference/diagnostics.md),
 along with what triggers it and how to fix it.
 
 On success:
@@ -194,7 +194,7 @@ Available image variants:
 
 Every variant runs as the unprivileged `node` user (uid 1000) in `/workspace`, which it owns; copy files in with `--chown=node:node`.
 
-`telo` runs Node with `--max-semi-space-size=4` (about 120–145 MB less resident memory), except the npm command on Windows, which keeps Node's default; set `NODE_OPTIONS=--max-semi-space-size=<MiB>` to choose another size (not possible in a single-file executable, which bakes it in). See [Memory](/deploy/production#memory).
+`telo` runs Node with `--max-semi-space-size=4` (about 120–145 MB less resident memory), except the npm command on Windows, which keeps Node's default; set `NODE_OPTIONS=--max-semi-space-size=<MiB>` to choose another size (not possible in a single-file executable, which bakes it in). See [Memory](../docs/deploy/production.md#memory).
 
 Pin to an exact CLI version for reproducible builds; `latest`, `<major>`, and `<major>.<minor>` are rolling tags.
 
@@ -375,7 +375,7 @@ Output is one file per line, or `{ base, diffed, affected, unaffected }` under `
 
 ### `telo release <subcommand>`
 
-Plan and apply version bumps for every release unit of a workspace — Telo modules, and the npm packages, crates, images and charts beside them. A unit is a directory with one version and one changelog. Full guide: [Releasing modules](/extend/releasing-modules).
+Plan and apply version bumps for every release unit of a workspace — Telo modules, and the npm packages, crates, images and charts beside them. A unit is a directory with one version and one changelog. Full guide: [Versioning and releases](../docs/release/overview.md), and [Releasing modules](../docs/release/modules.md) for Telo modules.
 
 | Subcommand | What it does |
 | --- | --- |
@@ -537,7 +537,7 @@ A packaged binary is a manifest source: `telo describe ./orders`, `telo check ./
 
 **`TELO_APP_CLI=1` makes the binary the telo it carries** for one start, so it can be described, checked, inspected or run with every telo option where it is deployed: `TELO_APP_CLI=1 ./orders describe ./orders`, `TELO_APP_CLI=1 ./orders package inspect ./orders`, `TELO_APP_CLI=1 ./orders run --inspect --debug ./orders <app args>`. `./orders <args>` is exactly `TELO_APP_CLI=1 ./orders run ./orders <args>`, the `--debug` log included, written to the working directory. Unset or empty means the application; any other value is refused before anything starts, with exit status 2; every telo removes the variable from its own environment at start, so no application or child process sees it. `TELO_APP_INFO` is retired — a binary started with it refuses (exit status 2) and names `TELO_APP_CLI=1 <binary> package inspect <binary>`. The contract is `kernel/specs/packaged-application.md`.
 
-Full guide: [Packaging an application](/learn/packaging-an-app).
+Full guide: [Packaging an application](../docs/guides/packaging-an-app.md).
 
 
 ---
@@ -590,7 +590,7 @@ telo audit ./telo.yaml --osv-url https://osv.internal.acme.dev -o json
 
 **The upgrade hint.** For a component of an imported module the hint is what `telo upgrade` would do to the *direct* import reaching it — the version it selects, by the same newest-first walk and prerelease rule. That version's closure is read from the registry (only `sbom` layers, under the same platform filter) and checked in a second request. The hint says the upgrade removes the advisory (`upgrade.resolves: true`), or that the selected version still carries it and names the module that pins it (`false`: ask that publisher, or accept the advisory), or that it cannot tell and why (`null`: the candidate is unrecorded, or the registry did not answer). For a component of a local module it names the dependency, or the `sources:` entry, to raise (`upgrade: null`). A hint never changes the exit status, and an accepted advisory gets none.
 
-**Accepting an advisory.** The `audit:` block of the `telo-workspace.yaml` governing the application lists `ignore:` entries of `{ id, reason, expires }`, all required, `expires` a `YYYY-MM-DD` date. An entry matches an advisory whose id or any alias equals its `id`. A matched advisory is not an error: it is listed as ignored with its reason and expiry in the summary and as `ignored` in `-o json`. After `expires` the entry no longer applies and the advisory's `COMPONENT_VULNERABLE` names the expired entry and its position. A mistake inside `audit:` (`WORKSPACE_INVALID_VALUE`, `WORKSPACE_UNKNOWN_KEY`) refuses the run. See [Workspaces](/guides/workspaces).
+**Accepting an advisory.** The `audit:` block of the `telo-workspace.yaml` governing the application lists `ignore:` entries of `{ id, reason, expires }`, all required, `expires` a `YYYY-MM-DD` date. An entry matches an advisory whose id or any alias equals its `id`. A matched advisory is not an error: it is listed as ignored with its reason and expiry in the summary and as `ignored` in `-o json`. After `expires` the entry no longer applies and the advisory's `COMPONENT_VULNERABLE` names the expired entry and its position. A mistake inside `audit:` (`WORKSPACE_INVALID_VALUE`, `WORKSPACE_UNKNOWN_KEY`) refuses the run. See [Workspaces](../docs/release/workspace-file.md).
 
 **The OSV endpoint** is `--osv-url`, else `TELO_OSV_URL`, else `https://api.osv.dev`; a value that is not an http or https URL refuses the invocation (exit 2). Every request of the run, the hint's included, goes there. There is no offline mode: offline, run `telo sbom` — answered from the cache `telo install` warms — into a scanner with a local database.
 
@@ -659,7 +659,7 @@ telo needs report ./shop
 telo needs report -o json ./shop
 ```
 
-Under `-o json` it writes a versioned document (`reportVersion: 1`, a `dimensions` list of `{ key, values, env, member? }` — every dimension the application's configurations are decided over, with the environment variables its value is read from — and a `needs` list of `path`, `declaredBy`, `type: { module, name }`, `version` (the range the need states, or `null`), `features` (the features it asks for, `[]` when none), `parameters`, `optional`, `required`, `requiredWhen` (the configurations needing it, keyed by dimension, absent when every configuration or none does) and `fields`, each field `{ env, envSource, required, sensitive }`). An application the kernel would refuse has no report: the refusals are printed on stderr, nothing on stdout, and the command exits 1. See [Providing needs](/learn/providing-needs).
+Under `-o json` it writes a versioned document (`reportVersion: 1`, a `dimensions` list of `{ key, values, env, member? }` — every dimension the application's configurations are decided over, with the environment variables its value is read from — and a `needs` list of `path`, `declaredBy`, `type: { module, name }`, `version` (the range the need states, or `null`), `features` (the features it asks for, `[]` when none), `parameters`, `optional`, `required`, `requiredWhen` (the configurations needing it, keyed by dimension, absent when every configuration or none does) and `fields`, each field `{ env, envSource, required, sensitive }`). An application the kernel would refuse has no report: the refusals are printed on stderr, nothing on stdout, and the command exits 1. See [Providing needs](../docs/guides/providing-needs.md).
 
 
 ---
@@ -676,7 +676,7 @@ telo deploy promote shop production
 telo deploy rollback shop -s production
 ```
 
-The release named by the deployment's telo — `--telo`, else the marker's `telo:` (an `overrides` line, else `version`), else the telo the environment or app last ran, else this one — runs `telo check` over the application and every child application it runs, refusing on any error before anything is uploaded, and packs the **application archive**: the manifests, the files they claim and their built controllers and browser entries, never TypeScript sources, `node_modules`, `.git`, `.telo`, env files or the marker. Files the commit does not fix are refused by name (`modified`, `untracked`, `outside_repository`, `submodule_moved`, `lockfile_not_committed`, `lockfile_missing`) unless `--allow-dirty`; files the repository's own `.gitignore` declares produced are admitted and counted. A first deploy offers to create the project, the stage (`production`, or the one `-s` names) and the app, asks for the required inputs nothing supplies, and writes `deploy:` and `telo:` into `telo-workspace.yaml` (see [Workspaces](/learn/workspaces#deploying-telo-and-deploy)).
+The release named by the deployment's telo — `--telo`, else the marker's `telo:` (an `overrides` line, else `version`), else the telo the environment or app last ran, else this one — runs `telo check` over the application and every child application it runs, refusing on any error before anything is uploaded, and packs the **application archive**: the manifests, the files they claim and their built controllers and browser entries, never TypeScript sources, `node_modules`, `.git`, `.telo`, env files or the marker. Files the commit does not fix are refused by name (`modified`, `untracked`, `outside_repository`, `submodule_moved`, `lockfile_not_committed`, `lockfile_missing`) unless `--allow-dirty`; files the repository's own `.gitignore` declares produced are admitted and counted. A first deploy offers to create the project, the stage (`production`, or the one `-s` names) and the app, asks for the required inputs nothing supplies, and writes `deploy:` and `telo:` into `telo-workspace.yaml` (see [Workspaces](../docs/release/workspace-file.md#deploying-telo-and-deploy)).
 
 **Which control plane, project, stage and app.** The control plane and project are the nearest `deploy:` block of a `telo-workspace.yaml`, or `.telo/deploy.json`, walking up from the working directory; else the only control plane signed in to and its only project. A command acts on the project's **default stage** unless `-s, --stage` names one, and prints `<app> · <stage>` first; the default is a mark kept at the control plane, the same for everyone, moved only by `telo deploy stages default`. A command printed for you to run next names `-s <stage>` exactly when that stage is not the default one it would reach without it. Where an app is the only operand it may be left out: the Application around the working directory, else the project's only app.
 
@@ -714,13 +714,13 @@ The release named by the deployment's telo — `--telo`, else the marker's `telo
 | `projects list` \| `create <name> [--slug] [--stage <name>] [--target]` \| `link [project]` | Projects; `link` writes the marker's `deploy:` inside a workspace, else `.telo/deploy.json`. |
 | `targets list` \| `show` \| `enroll <name> [--base-domain <d>]… [--grant <grant>]…` \| `revoke` \| `update <target> …` \| `test` \| `drain <target> [--to <target>] [--no-wait]` \| `undrain <target>` \| `delete <target> [--yes] [--no-wait]` | Machines: `list` shows each one's state (`deleting`, `draining`, `forwarding` while it still answers addresses of applications that run elsewhere, else its status); `enroll` prints the command that installs an agent, with a single-use token; `update` takes `--name`, `--set <path>=<value>`, `--unset <path>`, `--base-domain`, `--default-base-domain` (what new applications get; no existing address changes), `--update automatic\|manual`, `--grant`, `--remove-grant`. `drain` lands nothing new on a target and moves what runs there to `--to` (else the default placement, else the only other target), following the moves until nothing more moves by itself — one line per application, `moved`, `moving (<status>)` or `blocked <code> <message>` — and exits 1 while one is blocked; run again, it tries the blocked ones again; `--no-wait` returns at once, and `show` prints the same lines; once nothing is left it names each DNS record that still leads a forwarded address to the target, with the addresses it leads, and the `delete` to run; `-o json` is `{ ok, target, environments, forwards }`. `undrain` stops it; what moved stays. `delete` has the machine remove everything the control plane put there, its agent included, and follows it until the target is gone — while its agent is connected up to ten minutes, and no longer than a minute after it is not — printing the command to run on a machine that did not answer; it first names what the machine runs that the control plane does not know, and each forwarded address that still leads to it, and asks, unless `--yes` (with nothing to name it asks nothing; with something and nobody at a terminal it exits 2). `-o json` is `{ ok, target, removed, command }`. `revoke` removes a deleted target at once. |
 | `tokens list` \| `create <name> --role <role> [--expires <date\|instant\|<n>d>]` \| `revoke <id>` | Deploy tokens; a made token is the only thing printed on stdout, once. |
-| `trusts list` \| `add github [<owner/name>] …` \| `add oidc --issuer <url> --claim <name>=<value>… --role <role> …` \| `remove <id>` | Identity token issuers trusted to deploy with no secret ([Deploy from CI](/deploy/from-ci)). |
+| `trusts list` \| `add github [<owner/name>] …` \| `add oidc --issuer <url> --claim <name>=<value>… --role <role> …` \| `remove <id>` | Identity token issuers trusted to deploy with no secret ([Deploy from CI](../docs/deploy/from-ci.md)). |
 
 `tokens create` and `trusts add` are limited to the command's project unless `--all-projects`, and to the stages repeated `--allow-stage` names. A value is never printed: only names reach stdout. Saving a variable, a need, a size or a domain deploys nothing by itself; `--redeploy`, or `Redeploy <stage> now? [y/N]` at a terminal, applies it.
 
-**Credentials**, first found wins: `TELO_DEPLOY_TOKEN`, `TELO_DEPLOY_ID_TOKEN` exchanged at the control plane, then the sign-in `telo auth login` kept in `deploy-credentials.json` (version 1, in telo's per-user state directory beside `credentials.json`). `TELO_DEPLOY_CA_SHA256` pins the control plane's authority where the credential carries none. See [Environment variables](/reference/environment-variables#deploying).
+**Credentials**, first found wins: `TELO_DEPLOY_TOKEN`, `TELO_DEPLOY_ID_TOKEN` exchanged at the control plane, then the sign-in `telo auth login` kept in `deploy-credentials.json` (version 1, in telo's per-user state directory beside `credentials.json`). `TELO_DEPLOY_CA_SHA256` pins the control plane's authority where the credential carries none. See [Environment variables](../docs/reference/environment-variables.md#deploying).
 
-A failure is printed on stderr as `error  <message>  <code>` and, under `-o json`, as `{ ok: false, problem: { code, message } }`; it exits 1, a failed rollout included, and a refused invocation exits 2. The codes are in [Diagnostics](/reference/diagnostics#deploying).
+A failure is printed on stderr as `error  <message>  <code>` and, under `-o json`, as `{ ok: false, problem: { code, message } }`; it exits 1, a failed rollout included, and a refused invocation exits 2. The codes are in [Diagnostics](../docs/reference/diagnostics.md#deploying).
 
 
 ---
@@ -734,7 +734,7 @@ Signs this machine in to Telo Cloud with one approval, at the accounts service `
 - `telo auth logout [<address>]` - Without an address, revokes the Cloud sign-in at accounts and forgets it on this machine; exits 1 with `ERR_SIGN_IN_REVOKE_FAILED` when accounts could not revoke it, and `-o json` writes `{ ok, signedIn: false, issuer, problem? }`. With an address, forgets the sign-in to that control plane on this machine and prints the `telo deploy tokens revoke …` command that ends the token itself; `-o json` writes `{ ok, address, signedIn: false }`.
 - `telo auth status` - Prints one line per control plane signed in to, each confirmed with it, then `Signed in to <issuer> as <username>` and the covered resources after confirming with accounts; exits 1 when signed out of Cloud or unconfirmed. `-o json` writes `{ ok, signedIn, issuer, account: { sub, username }, resources: { cloud }, verified, problem?, controlPlanes: [{ address, verified, role, problem? }] }`; `telo auth login -o json` writes the same document for Cloud.
 
-See [Sharing a local run](/learn/sharing-a-local-run#signing-in).
+See [Sharing a local run](../docs/guides/sharing-a-local-run.md#signing-in).
 
 
 ---
@@ -746,7 +746,7 @@ Manage the shares `telo run --share` took on a control plane. Both verbs take `-
 - `telo shares list` - Your shares, newest activity first, as a table of `ID`, `NAME`, `APPLICATION`, `CONNECTED` and `LAST ACTIVE`. `-o json` writes `{ ok, shares }`.
 - `telo shares delete <id>` - Delete a share; a run holding it ends with `ERR_SHARE_LOST`. Prints `Deleted share <id>`; an unknown, deleted or foreign id is the control plane's `404 not_found`.
 
-A refusal is printed on stderr and exits 1; under `-o json` stdout carries `{ ok: false, code, message }`. See [Sharing a local run](/learn/sharing-a-local-run).
+A refusal is printed on stderr and exits 1; under `-o json` stdout carries `{ ok: false, code, message }`. See [Sharing a local run](../docs/guides/sharing-a-local-run.md).
 
 
 ---

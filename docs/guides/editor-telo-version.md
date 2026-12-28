@@ -34,7 +34,7 @@ In telo studio the setting is per workspace, in the top bar beside the **Telo X*
 
 The choice is made per **module** — a `telo.yaml` and the partials it includes —
 from the `requires: telo:` range of the module itself and of every module it
-imports ([declaring runtime requirements](../extend/declaring-runtime-requirements.md)):
+imports ([declaring runtime requirements](../release/runtime-requirements.md)):
 
 1. **The module declares `requires: telo:`** — the lowest available version that
    its own range and every imported module's range accept. Declaring a floor says

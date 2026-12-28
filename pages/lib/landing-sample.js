@@ -2,7 +2,7 @@
 //
 // Lives here rather than in the page component so `docusaurus.config.ts` can run
 // each `manifest` through the same `<version>` substitution the docs get
-// (pages/lib/version-map.js) before handing it to the browser bundle — the
+// (scripts/doc-version-markers.cjs) before handing it to the browser bundle — the
 // substitution reads the filesystem and cannot run client-side.
 //
 // EVERY `output` BLOCK IS TRANSCRIBED FROM A REAL RUN of the manifest beside it,
