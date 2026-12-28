@@ -9,9 +9,12 @@ Two runs against one SQLite file. Release 1 (`v1.yaml`) creates an `accounts` ta
 ## Run it
 
 ```sh
-telo run ./examples/schema-evolution/v1.yaml    # release 1, seeds two rows
-telo run ./examples/schema-evolution            # release 2: renames, tombstones
-telo run ./examples/schema-evolution            # again: nothing left to do
+# release 1, seeds two rows
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/schema-evolution/v1.yaml
+# release 2: renames, tombstones
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/schema-evolution/telo.yaml
+# again: nothing left to do
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/schema-evolution/telo.yaml
 ```
 
 Nothing else is needed. The database is `schema-evolution.db` in the working directory; delete it to start over.

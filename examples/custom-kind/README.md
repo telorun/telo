@@ -9,7 +9,7 @@ The app posts two notifications to a webhook receiver it starts itself, then exi
 ## Run it
 
 ```sh
-telo run ./examples/custom-kind
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/custom-kind/telo.yaml
 ```
 
 Nothing else is needed: the receiver is a throwaway server that lives only for the run.

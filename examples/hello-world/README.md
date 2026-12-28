@@ -7,7 +7,7 @@ One line in the terminal, `Hello from Telo!`, and the program exits. It is the s
 ## Run it
 
 ```
-telo run ./examples/hello-world
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/hello-world/telo.yaml
 ```
 
 ## Try this

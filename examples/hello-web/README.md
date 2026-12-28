@@ -7,7 +7,7 @@ A two-page web app with a header menu: a home page greeting you with a link to a
 ## Run it
 
 ```
-telo run ./examples/hello-web
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/hello-web/telo.yaml
 ```
 
 It serves on port 8080 (set `PORT` to change it).

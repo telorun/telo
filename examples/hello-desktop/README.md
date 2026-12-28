@@ -6,7 +6,8 @@
 
 ## Run it
 
-```
+```sh
+git clone --depth 1 --branch stable https://github.com/telorun/telo && cd telo
 telo run ./examples/hello-desktop
 telo package ./examples/hello-desktop --out dist/Hello
 ```

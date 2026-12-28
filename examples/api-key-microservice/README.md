@@ -7,7 +7,7 @@ An orders API with no login screen. A caller proves who it is with either a bear
 ## Run it
 
 ```
-telo run ./examples/api-key-microservice
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/api-key-microservice/telo.yaml
 ```
 
 The service listens on port 8080 and the stand-in issuer on 9100 (`PORT`, `ISSUER_PORT`); the data is kept in `./tmp/orders-api.db` (`DB_FILE`). To verify against a real issuer's keys, set `JWKS_URL`.
@@ -32,7 +32,7 @@ Follow one request to `/api/orders`. The server's `/api` mount lists two verifie
 
 Authorization is one `Authz.CelPolicy`: the action a route names is the scope it needs, one rule allows when the principal holds it, and one denial per scope names what was missing in the 403's challenge. The `/admin` mount accepts tokens only and needs `keys:admin`: it issues a key (`ApiKey.Issue`, for a service and scopes the store declares, with a 24 hour retention limit), revokes one (`ApiKey.Revoke`) and revokes a token by its id (`AuthBearer.Revoke`). Revoked token ids sit in a `KvStoreSql.Store` beside the keys, so they outlive a restart. Every thrown error code has a `catches:` mapping to a problem document.
 
-`issuer.yaml` is the stand-in login service, started with `App.Instance`. It authenticates nobody, so it is for a developer's machine only; run it alone with `telo run ./examples/api-key-microservice/issuer.yaml`.
+`issuer.yaml` is the stand-in login service, started with `App.Instance`. It authenticates nobody, so it is for a developer's machine only; run it alone with `telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/api-key-microservice/issuer.yaml`.
 
 ## Change it
 

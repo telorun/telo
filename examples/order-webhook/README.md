@@ -9,7 +9,7 @@ A page on `/` with two buttons, "Send a signed order" and "Send a forged order",
 ## Run it
 
 ```sh
-telo run ./examples/order-webhook
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/order-webhook/telo.yaml
 ```
 
 Nothing else is needed, and nobody has to know the shared secret: the app asks for a generated key, which Telo derives from the host's secret seed. On a terminal, `telo run` offers to create the seed and save it in the workspace's sensitive env file the first time. The orders live in a SQLite file in the app's durable directory (under `.telo/state` in the workspace). `SWEEP_EVERY` sets how often fulfilment runs and `PORT` the port.
@@ -23,7 +23,7 @@ Nothing else is needed, and nobody has to know the shared secret: the app asks f
 
    ```sh
    export WEBHOOK_SECRET=$(openssl rand -hex 32)
-   telo run ./examples/order-webhook
+   telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/order-webhook/telo.yaml
    ```
 
    ```sh

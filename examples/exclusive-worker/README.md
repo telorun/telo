@@ -9,7 +9,7 @@ A control room on `/`. A strip shows this copy's name, the current lease holder,
 ## Run it
 
 ```sh
-telo run ./examples/exclusive-worker
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/exclusive-worker/telo.yaml
 ```
 
 Nothing else is needed. The database is a SQLite file in the app's durable directory (under `.telo/state` in the workspace). `PORT`, `INSTANCE_ID` (the copy's name, `a` by default), `TICK_EVERY`, `WORK_SECONDS` and `LEASE_SECONDS` change the defaults.
@@ -20,7 +20,7 @@ Nothing else is needed. The database is a SQLite file in the app's durable direc
 2. Start a second copy in another terminal, on another port, over the same database, and open its page:
 
    ```sh
-   PORT=8052 INSTANCE_ID=b telo run ./examples/exclusive-worker
+   PORT=8052 INSTANCE_ID=b telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/exclusive-worker/telo.yaml
    ```
 
    Start it once the first copy is up. Both pages show the same holder, and the log never shows two runs at once. [Test](tests/only-one-copy-works.yaml)

@@ -7,7 +7,7 @@ A web form, "Shorten a URL": paste an address, press **Shorten**, and get a shor
 ## Run it
 
 ```
-telo run ./examples/url-shortener
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/url-shortener/telo.yaml
 ```
 
 It serves on port 8080 (set `PORT` to change it) and keeps its links in `./tmp/url-shortener.db` (`DB_FILE`). Nothing else needs to run.

@@ -9,7 +9,7 @@ A page with the balances of two accounts (ada and grace) and a transfer form: th
 ## Run it
 
 ```sh
-telo run ./examples/money-transfer
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/money-transfer/telo.yaml
 ```
 
 Nothing else is needed. The ledger is a SQLite file in the app's durable directory (under `.telo/state` in the workspace), so balances persist between runs. `PORT` changes the port.
@@ -29,7 +29,7 @@ curl -s -XPOST localhost:8055/api/transfers -H 'content-type: application/json' 
 1. Open the page and read the two balances. [Test](tests/shows-the-balances.yaml)
 2. Transfer 2,500 cents from ada to grace. Ada's balance falls by 2,500 and Grace's rises by the same. [Test](tests/moves-money.yaml)
 3. Transfer more than Ada holds. The page says why it was refused, and both balances are exactly what they were. [Test](tests/refuses-an-overdraft.yaml)
-4. Run `telo check ./examples/money-transfer/broken.yaml`. It is the same app with one extra caller that writes outside the transaction, and the checker refuses it before it runs. [Test](tests/refuses-a-write-outside-the-transaction.yaml)
+4. Run `telo check https://raw.githubusercontent.com/telorun/telo/stable/examples/money-transfer/broken.yaml`. It is the same app with one extra caller that writes outside the transaction, and the checker refuses it before it runs. [Test](tests/refuses-a-write-outside-the-transaction.yaml)
 
 ## How it works
 
@@ -46,7 +46,7 @@ transaction: !ref transferTx
 `SQLite.Command`'s schema marks that slot `x-telo-requires-zone`, and `SQLite.Transaction`'s `steps:` slot marks itself `x-telo-provides-zone`. Together they say: *this statement is reachable only through that transaction's body*. The analyzer walks the call graph and enforces it. [`broken.yaml`](broken.yaml) is the same app with one extra caller that invokes the statement directly:
 
 ```
-$ telo check ./examples/money-transfer/broken.yaml
+$ telo check https://raw.githubusercontent.com/telorun/telo/stable/examples/money-transfer/broken.yaml
 error  SQLite.Command 'moveMoney' requires a SQL.Transaction zone on
        SQLite.Connection 'db', and the path
        moveMoney → payout → MoneyTransferBroken.targets[0]

@@ -9,7 +9,7 @@ A page with a prompt box. Describe a layout, press Draw, and after the agent has
 ## Run it
 
 ```sh
-OPENAI_API_KEY=sk-... telo run ./examples/draw-shapes-agent
+OPENAI_API_KEY=sk-... telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/draw-shapes-agent/telo.yaml
 ```
 
 The key is the only thing it asks for, and the model must be vision-capable (`MODEL` picks it; `OPENAI_BASE_URL` points it at another OpenAI-compatible endpoint). Drawings are saved under `./drawings`.

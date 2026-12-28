@@ -9,7 +9,7 @@ The console opens at `/alerts`, with the metrics explorer and the rule editor be
 ## Run it
 
 ```sh
-telo run ./examples/monitoring
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/monitoring/telo.yaml
 ```
 
 Nothing else is needed. `PORT` changes the console's port (`8080`), `MAILBOX_PORT` the stand-in mailbox's (`8081`), and `DB_FILE` the database file (`monitoring.db` in the working directory).

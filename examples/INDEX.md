@@ -22,10 +22,10 @@ Reach for `Telo.Sequence` when a boot entry needs control flow, scopes, or
 a return value.
 
 ```sh title="hello-world/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/hello-world/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/hello-world/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fhello-world%2Ftelo.yaml) · [View `hello-world/telo.yaml` on GitHub →](./hello-world/telo.yaml) · [Read the walkthrough →](./hello-world/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fhello-world%2Ftelo.yaml) · [View `hello-world/telo.yaml` on GitHub →](./hello-world/telo.yaml) · [Read the walkthrough →](./hello-world/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -43,10 +43,10 @@ nothing set up.
 
 ```sh title="hello-cli/telo.yaml"
 # telo <url> [--also|-a <string>]... [--greeting|-g <string>] [--[no-]shout] [<name>]
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/hello-cli/telo.yaml --also Grace --also Linus --shout Ada
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/hello-cli/telo.yaml --also Grace --also Linus --shout Ada
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fhello-cli%2Ftelo.yaml) · [View `hello-cli/telo.yaml` on GitHub →](./hello-cli/telo.yaml) · [Read the walkthrough →](./hello-cli/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fhello-cli%2Ftelo.yaml) · [View `hello-cli/telo.yaml` on GitHub →](./hello-cli/telo.yaml) · [Read the walkthrough →](./hello-cli/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -62,10 +62,10 @@ Shows how a request schema feeds a handler's inputs, and how the handler's
 result shapes the response body, with no code written.
 
 ```sh title="hello-api/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/hello-api/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/hello-api/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fhello-api%2Ftelo.yaml) · [View `hello-api/telo.yaml` on GitHub →](./hello-api/telo.yaml) · [Read the walkthrough →](./hello-api/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fhello-api%2Ftelo.yaml) · [View `hello-api/telo.yaml` on GitHub →](./hello-api/telo.yaml) · [Read the walkthrough →](./hello-api/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -80,10 +80,10 @@ and no hand-written frontend. It knows nothing about windows;
 `examples/hello-desktop` wraps it in a desktop shell without changing it.
 
 ```sh title="hello-web/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/hello-web/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/hello-web/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fhello-web%2Ftelo.yaml) · [View `hello-web/telo.yaml` on GitHub →](./hello-web/telo.yaml) · [Read the walkthrough →](./hello-web/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fhello-web%2Ftelo.yaml) · [View `hello-web/telo.yaml` on GitHub →](./hello-web/telo.yaml) · [Read the walkthrough →](./hello-web/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -98,10 +98,10 @@ supplies its port and opens the window on it. Packages into a desktop
 application.
 
 ```sh title="hello-desktop/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/hello-desktop/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/hello-desktop/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fhello-desktop%2Ftelo.yaml) · [View `hello-desktop/telo.yaml` on GitHub →](./hello-desktop/telo.yaml) · [Read the walkthrough →](./hello-desktop/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fhello-desktop%2Ftelo.yaml) · [View `hello-desktop/telo.yaml` on GitHub →](./hello-desktop/telo.yaml) · [Read the walkthrough →](./hello-desktop/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -126,10 +126,10 @@ error rather than a broken page, and a column the database fills in is read
 by both and written by neither.
 
 ```sh title="todo-app/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/todo-app/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/todo-app/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Ftodo-app%2Ftelo.yaml) · [View `todo-app/telo.yaml` on GitHub →](./todo-app/telo.yaml) · [Read the walkthrough →](./todo-app/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Ftodo-app%2Ftelo.yaml) · [View `todo-app/telo.yaml` on GitHub →](./todo-app/telo.yaml) · [Read the walkthrough →](./todo-app/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -146,10 +146,10 @@ and an admin route lists the links. Runs on a SQLite file with no other
 infrastructure.
 
 ```sh title="url-shortener/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/url-shortener/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/url-shortener/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Furl-shortener%2Ftelo.yaml) · [View `url-shortener/telo.yaml` on GitHub →](./url-shortener/telo.yaml) · [Read the walkthrough →](./url-shortener/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Furl-shortener%2Ftelo.yaml) · [View `url-shortener/telo.yaml` on GitHub →](./url-shortener/telo.yaml) · [Read the walkthrough →](./url-shortener/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -166,10 +166,10 @@ with warnings and per-project actions to draft an e-mail or upload. A second
 page lists a sheet's projects. The backend is stub routes over fixture data.
 
 ```sh title="report-console/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/report-console/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/report-console/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Freport-console%2Ftelo.yaml) · [View `report-console/telo.yaml` on GitHub →](./report-console/telo.yaml) · [Read the walkthrough →](./report-console/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Freport-console%2Ftelo.yaml) · [View `report-console/telo.yaml` on GitHub →](./report-console/telo.yaml) · [Read the walkthrough →](./report-console/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -188,10 +188,10 @@ Labels: `Storage` · `Data` · `Reliability`
 Move money between accounts and watch the balances. The check and both writes are one all-or-nothing database transaction, so an overdraft is refused and nothing moves. A page shows live balances and a transfer form, and the build refuses a write that escapes the transaction.
 
 ```sh title="money-transfer/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/money-transfer/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/money-transfer/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fmoney-transfer%2Ftelo.yaml) · [View `money-transfer/telo.yaml` on GitHub →](./money-transfer/telo.yaml) · [Read the walkthrough →](./money-transfer/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fmoney-transfer%2Ftelo.yaml) · [View `money-transfer/telo.yaml` on GitHub →](./money-transfer/telo.yaml) · [Read the walkthrough →](./money-transfer/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -207,10 +207,10 @@ Labels: `Streaming` · `Data` · `Transport`
 Load CSV files of accounts from a page's upload form and download the stored rows as a stream in the format you ask for, NDJSON or server-sent events. A page lists the rows and links the download; the wire format is chosen by the route, not the handler.
 
 ```sh title="streaming-export/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/streaming-export/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/streaming-export/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fstreaming-export%2Ftelo.yaml) · [View `streaming-export/telo.yaml` on GitHub →](./streaming-export/telo.yaml) · [Read the walkthrough →](./streaming-export/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fstreaming-export%2Ftelo.yaml) · [View `streaming-export/telo.yaml` on GitHub →](./streaming-export/telo.yaml) · [Read the walkthrough →](./streaming-export/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -229,10 +229,10 @@ Labels: `Reliability` · `Data` · `UI`
 Post background jobs and watch a durable queue run them: each job waits its time, fails as often as you ask, is retried with backoff, and lands as done or failed. A control room shows live counts and every job's status, attempts and last error, with Cancel for a queued job and Requeue for a failed one.
 
 ```sh title="job-queue/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/job-queue/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/job-queue/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fjob-queue%2Ftelo.yaml) · [View `job-queue/telo.yaml` on GitHub →](./job-queue/telo.yaml) · [Read the walkthrough →](./job-queue/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fjob-queue%2Ftelo.yaml) · [View `job-queue/telo.yaml` on GitHub →](./job-queue/telo.yaml) · [Read the walkthrough →](./job-queue/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -249,10 +249,10 @@ Labels: `Scheduling` · `Data` · `Storage`
 Generate a report on a schedule and read it afterwards: roll up yesterday's orders by region, write the result to a file, and keep every generated report to look back at. A control room lists the reports and the latest rollup, and a Run now button builds one on demand.
 
 ```sh title="nightly-report/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/nightly-report/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/nightly-report/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fnightly-report%2Ftelo.yaml) · [View `nightly-report/telo.yaml` on GitHub →](./nightly-report/telo.yaml) · [Read the walkthrough →](./nightly-report/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fnightly-report%2Ftelo.yaml) · [View `nightly-report/telo.yaml` on GitHub →](./nightly-report/telo.yaml) · [Read the walkthrough →](./nightly-report/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -266,10 +266,10 @@ Labels: `Coordination` · `Reliability` · `Scheduling`
 Run periodic work that must never overlap, however many copies of the app are running. Every copy ticks on a schedule and asks for one shared lease; the holder does the run and the others skip it. A control room shows the current lease holder and a log of which copy did each run.
 
 ```sh title="exclusive-worker/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/exclusive-worker/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/exclusive-worker/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fexclusive-worker%2Ftelo.yaml) · [View `exclusive-worker/telo.yaml` on GitHub →](./exclusive-worker/telo.yaml) · [Read the walkthrough →](./exclusive-worker/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fexclusive-worker%2Ftelo.yaml) · [View `exclusive-worker/telo.yaml` on GitHub →](./exclusive-worker/telo.yaml) · [Read the walkthrough →](./exclusive-worker/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -284,10 +284,10 @@ Labels: `Reliability` · `Coordination` · `Data` · `UI`
 Pay an expense exactly once, even when the app is stopped or crashes while the work waits for a manager's approval or is half way through paying. A control room lists each expense run with its steps, how many steps came back from the record after a restart, and an Approve button for any run waiting on a person.
 
 ```sh title="approval-workflow/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/approval-workflow/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/approval-workflow/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fapproval-workflow%2Ftelo.yaml) · [View `approval-workflow/telo.yaml` on GitHub →](./approval-workflow/telo.yaml) · [Read the walkthrough →](./approval-workflow/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fapproval-workflow%2Ftelo.yaml) · [View `approval-workflow/telo.yaml` on GitHub →](./approval-workflow/telo.yaml) · [Read the walkthrough →](./approval-workflow/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -303,10 +303,10 @@ Labels: `Data` · `Scheduling` · `UI`
 Scrape websites on a schedule and keep what they list: books from a catalogue, quotes with their authors, and tables of team statistics. A manager page adds and edits sites, starts and stops runs, shows run history, failures and linked files, and a records page searches everything collected.
 
 ```sh title="collect-web-data/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/collect-web-data/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/collect-web-data/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fcollect-web-data%2Ftelo.yaml) · [View `collect-web-data/telo.yaml` on GitHub →](./collect-web-data/telo.yaml) · [Read the walkthrough →](./collect-web-data/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fcollect-web-data%2Ftelo.yaml) · [View `collect-web-data/telo.yaml` on GitHub →](./collect-web-data/telo.yaml) · [Read the walkthrough →](./collect-web-data/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -330,10 +330,10 @@ is stored in SQLite so the next run signs in with nothing. No step reads a
 token or sets an Authorization header; the credential sits on the HTTP client.
 
 ```sh title="api-integration/telo.yaml"
-OAUTH_CLIENT_ID='your-secret-value' telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/api-integration/telo.yaml
+OAUTH_CLIENT_ID='your-secret-value' telo https://raw.githubusercontent.com/telorun/telo/stable/examples/api-integration/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fapi-integration%2Ftelo.yaml) · [View `api-integration/telo.yaml` on GitHub →](./api-integration/telo.yaml) · [Read the walkthrough →](./api-integration/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fapi-integration%2Ftelo.yaml) · [View `api-integration/telo.yaml` on GitHub →](./api-integration/telo.yaml) · [Read the walkthrough →](./api-integration/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -346,10 +346,10 @@ Labels: `Transport` · `Reliability` · `UI`
 Receive order webhooks that survive what providers actually do to them: forged deliveries, redelivery and work that must not block the response. Each delivery's signature is checked before its body is read, a redelivered delivery is replayed rather than processed twice, and fulfilment runs in the background after the 202.
 
 ```sh title="order-webhook/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/order-webhook/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/order-webhook/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Forder-webhook%2Ftelo.yaml) · [View `order-webhook/telo.yaml` on GitHub →](./order-webhook/telo.yaml) · [Read the walkthrough →](./order-webhook/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Forder-webhook%2Ftelo.yaml) · [View `order-webhook/telo.yaml` on GitHub →](./order-webhook/telo.yaml) · [Read the walkthrough →](./order-webhook/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -367,10 +367,10 @@ the same two handlers declared once. Exposing an existing app to a model is
 a mount and a tool bundle, not a second service to keep in sync.
 
 ```sh title="support-inbox-mcp/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/support-inbox-mcp/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/support-inbox-mcp/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fsupport-inbox-mcp%2Ftelo.yaml) · [View `support-inbox-mcp/telo.yaml` on GitHub →](./support-inbox-mcp/telo.yaml) · [Read the walkthrough →](./support-inbox-mcp/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fsupport-inbox-mcp%2Ftelo.yaml) · [View `support-inbox-mcp/telo.yaml` on GitHub →](./support-inbox-mcp/telo.yaml) · [Read the walkthrough →](./support-inbox-mcp/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -393,10 +393,10 @@ Conversations, the turn journal and uploaded files live in one state
 directory, and a turn keeps running when the page is closed.
 
 ```sh title="chat/telo.yaml"
-ANTHROPIC_API_KEY='your-secret-value' telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/chat/telo.yaml
+ANTHROPIC_API_KEY='your-secret-value' telo https://raw.githubusercontent.com/telorun/telo/stable/examples/chat/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fchat%2Ftelo.yaml) · [View `chat/telo.yaml` on GitHub →](./chat/telo.yaml) · [Read the walkthrough →](./chat/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fchat%2Ftelo.yaml) · [View `chat/telo.yaml` on GitHub →](./chat/telo.yaml) · [Read the walkthrough →](./chat/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -418,10 +418,10 @@ question is length-limited and each answer token-limited; put authentication
 in front before exposing it.
 
 ```sh title="semantic-search/telo.yaml"
-OPENAI_API_KEY='sk-your-openai-key' telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/semantic-search/telo.yaml
+OPENAI_API_KEY='sk-your-openai-key' telo https://raw.githubusercontent.com/telorun/telo/stable/examples/semantic-search/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fsemantic-search%2Ftelo.yaml) · [View `semantic-search/telo.yaml` on GitHub →](./semantic-search/telo.yaml) · [Read the walkthrough →](./semantic-search/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fsemantic-search%2Ftelo.yaml) · [View `semantic-search/telo.yaml` on GitHub →](./semantic-search/telo.yaml) · [Read the walkthrough →](./semantic-search/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -434,10 +434,10 @@ Labels: `AI` · `Transport` · `UI`
 Describe a layout in words and have an AI vision agent draw it: it renders rectangles on a canvas, looks at the picture, has an independent reviewer check it against the request and redraws until it matches. A page and an HTTP route return the summary and a link to the saved image. Anyone who can open the page can spend on the model, so the whole app shares one hourly allowance of drawings, each prompt is length-limited and each model reply token-limited; put authentication in front before exposing it.
 
 ```sh title="draw-shapes-agent/telo.yaml"
-OPENAI_API_KEY='sk-your-openai-key' telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/draw-shapes-agent/telo.yaml
+OPENAI_API_KEY='sk-your-openai-key' telo https://raw.githubusercontent.com/telorun/telo/stable/examples/draw-shapes-agent/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fdraw-shapes-agent%2Ftelo.yaml) · [View `draw-shapes-agent/telo.yaml` on GitHub →](./draw-shapes-agent/telo.yaml) · [Read the walkthrough →](./draw-shapes-agent/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fdraw-shapes-agent%2Ftelo.yaml) · [View `draw-shapes-agent/telo.yaml` on GitHub →](./draw-shapes-agent/telo.yaml) · [Read the walkthrough →](./draw-shapes-agent/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -460,10 +460,10 @@ signed-in user's notes. A stand-in provider ships beside it, so nothing needs
 registering to try the flow.
 
 ```sh title="sign-in/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/sign-in/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/sign-in/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fsign-in%2Ftelo.yaml) · [View `sign-in/telo.yaml` on GitHub →](./sign-in/telo.yaml) · [Read the walkthrough →](./sign-in/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fsign-in%2Ftelo.yaml) · [View `sign-in/telo.yaml` on GitHub →](./sign-in/telo.yaml) · [Read the walkthrough →](./sign-in/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -482,10 +482,10 @@ need their own scopes, and an admin mount issues and revokes keys and revokes
 a token by its id.
 
 ```sh title="api-key-microservice/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/api-key-microservice/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/api-key-microservice/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fapi-key-microservice%2Ftelo.yaml) · [View `api-key-microservice/telo.yaml` on GitHub →](./api-key-microservice/telo.yaml) · [Read the walkthrough →](./api-key-microservice/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fapi-key-microservice%2Ftelo.yaml) · [View `api-key-microservice/telo.yaml` on GitHub →](./api-key-microservice/telo.yaml) · [Read the walkthrough →](./api-key-microservice/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -504,10 +504,10 @@ Labels: `Observability` · `Transport`
 See what an HTTP API does while it serves requests: every request writes structured log lines and a trace of spans that share one trace id, printed in the terminal. One route succeeds and one is declined, so you can read a healthy trace and a failed one. Point a variable at an OpenTelemetry collector to export the same traces there.
 
 ```sh title="observability/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/observability/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/observability/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fobservability%2Ftelo.yaml) · [View `observability/telo.yaml` on GitHub →](./observability/telo.yaml) · [Read the walkthrough →](./observability/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fobservability%2Ftelo.yaml) · [View `observability/telo.yaml` on GitHub →](./observability/telo.yaml) · [Read the walkthrough →](./observability/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -524,10 +524,10 @@ interval, emails a firing alert to the on-call address and serves one console
 with the metrics explorer, the alerts and the rule editor.
 
 ```sh title="monitoring/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/monitoring/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/monitoring/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fmonitoring%2Ftelo.yaml) · [View `monitoring/telo.yaml` on GitHub →](./monitoring/telo.yaml) · [Read the walkthrough →](./monitoring/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fmonitoring%2Ftelo.yaml) · [View `monitoring/telo.yaml` on GitHub →](./monitoring/telo.yaml) · [Read the walkthrough →](./monitoring/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -543,10 +543,10 @@ another stands a server up inside the test and calls the route over the
 network. Each test is its own application, so nothing leaks between them.
 
 ```sh title="testing-a-manifest/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/testing-a-manifest/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/testing-a-manifest/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Ftesting-a-manifest%2Ftelo.yaml) · [View `testing-a-manifest/telo.yaml` on GitHub →](./testing-a-manifest/telo.yaml) · [Read the walkthrough →](./testing-a-manifest/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Ftesting-a-manifest%2Ftelo.yaml) · [View `testing-a-manifest/telo.yaml` on GitHub →](./testing-a-manifest/telo.yaml) · [Read the walkthrough →](./testing-a-manifest/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -563,10 +563,10 @@ window passes, and a new enum becomes a constraint, all applied from the
 declaration. Run release 1 first, then this release against the same file.
 
 ```sh title="schema-evolution/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/schema-evolution/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/schema-evolution/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fschema-evolution%2Ftelo.yaml) · [View `schema-evolution/telo.yaml` on GitHub →](./schema-evolution/telo.yaml) · [Read the walkthrough →](./schema-evolution/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fschema-evolution%2Ftelo.yaml) · [View `schema-evolution/telo.yaml` on GitHub →](./schema-evolution/telo.yaml) · [Read the walkthrough →](./schema-evolution/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -586,10 +586,10 @@ controller code, package or publish step. The app posts through both to a
 receiver it starts itself, prints what arrived and exits.
 
 ```sh title="custom-kind/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/custom-kind/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/custom-kind/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fcustom-kind%2Ftelo.yaml) · [View `custom-kind/telo.yaml` on GitHub →](./custom-kind/telo.yaml) · [Read the walkthrough →](./custom-kind/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fcustom-kind%2Ftelo.yaml) · [View `custom-kind/telo.yaml` on GitHub →](./custom-kind/telo.yaml) · [Read the walkthrough →](./custom-kind/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -606,10 +606,10 @@ report their time, so you can see what native code buys on CPU-bound work.
 
 ```sh title="local-modules/telo.yaml"
 # telo <url> [--difficulty <integer>] [<text>]
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/local-modules/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/local-modules/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Flocal-modules%2Ftelo.yaml) · [View `local-modules/telo.yaml` on GitHub →](./local-modules/telo.yaml) · [Read the walkthrough →](./local-modules/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Flocal-modules%2Ftelo.yaml) · [View `local-modules/telo.yaml` on GitHub →](./local-modules/telo.yaml) · [Read the walkthrough →](./local-modules/README.md)
 
 **Tests** — each test is an application of its own:
 
@@ -630,10 +630,10 @@ are served under four themes and in fifteen languages, over a small studio's
 data in SQLite behind a sign-in gate.
 
 ```sh title="ui-gallery/telo.yaml"
-telo https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples/ui-gallery/telo.yaml
+telo https://raw.githubusercontent.com/telorun/telo/stable/examples/ui-gallery/telo.yaml
 ```
 
-[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Frefs%2Fheads%2Fmain%2Fexamples%2Fui-gallery%2Ftelo.yaml) · [View `ui-gallery/telo.yaml` on GitHub →](./ui-gallery/telo.yaml) · [Read the walkthrough →](./ui-gallery/README.md)
+[Open in Telo Studio →](https://studio.telo.run/?open=https%3A%2F%2Fraw.githubusercontent.com%2Ftelorun%2Ftelo%2Fstable%2Fexamples%2Fui-gallery%2Ftelo.yaml) · [View `ui-gallery/telo.yaml` on GitHub →](./ui-gallery/telo.yaml) · [Read the walkthrough →](./ui-gallery/README.md)
 
 **Tests** — each test is an application of its own:
 

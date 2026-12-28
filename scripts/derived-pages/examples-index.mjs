@@ -9,8 +9,8 @@ import { readApplicationArguments, renderArgumentSynopsis } from "../../analyzer
 import { catalogProblems, catalogShapeProblems } from "../example-catalog.mjs";
 import { byText } from "./text-order.mjs";
 
-// The page is committed, so it runs what `main` holds; a build of a release reads its own tag.
-const GITHUB_RAW_BASE = "https://raw.githubusercontent.com/telorun/telo/refs/heads/main/examples";
+// `stable` holds the newest release, so the command runs with the telo a reader can install.
+const GITHUB_RAW_BASE = "https://raw.githubusercontent.com/telorun/telo/stable/examples";
 const STUDIO_BASE = "https://studio.telo.run";
 
 function readExampleMetadata(absPath) {

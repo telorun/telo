@@ -17,7 +17,7 @@ The page that opens lists the tickets in a table, each open one with a Close but
 ## Run it
 
 ```sh
-telo run ./examples/support-inbox-mcp
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/support-inbox-mcp/telo.yaml
 ```
 
 Nothing else is needed: the tickets live in a SQLite file, seeded with three rows.

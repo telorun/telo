@@ -9,7 +9,7 @@ An import form above a list of the stored rows, re-read every 5 seconds, with a 
 ## Run it
 
 ```sh
-telo run ./examples/streaming-export
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/streaming-export/telo.yaml
 ```
 
 Nothing else is needed. The rows live in a SQLite file in the app's durable directory (under `.telo/state` in the workspace). `PORT` changes the port. To export from a terminal:

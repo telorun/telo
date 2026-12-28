@@ -9,7 +9,7 @@ A control room on `/` lists each expense run with its status, the steps it has t
 ## Run it
 
 ```sh
-telo run ./examples/approval-workflow
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/approval-workflow/telo.yaml
 ```
 
 Nothing else is needed. State lives in the app's durable directory (under `.telo/state` in the workspace), a SQLite database beside the run journal, so a restart keeps it. `AUTO_APPROVE_BELOW_CENTS` moves the threshold and `PAYMENT_TIME` changes how long the stand-in payment takes.

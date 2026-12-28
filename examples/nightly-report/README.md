@@ -9,7 +9,7 @@ A page on `/` with a "Run now" button. Under it, a strip with the number of repo
 ## Run it
 
 ```sh
-telo run ./examples/nightly-report
+telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/nightly-report/telo.yaml
 ```
 
 Nothing else is needed. The orders, the reports and the latest CSV file live in the app's durable directory (under `.telo/state` in the workspace). `REPORT_CRON` sets the schedule, 03:00 UTC daily by default, and `PORT` the port.
@@ -21,7 +21,7 @@ Nothing else is needed. The orders, the reports and the latest CSV file live in 
 3. Start it again with a schedule that fires every few seconds and watch reports triggered by `schedule` appear on their own:
 
    ```sh
-   REPORT_CRON='*/10 * * * * *' telo run ./examples/nightly-report
+   REPORT_CRON='*/10 * * * * *' telo run https://raw.githubusercontent.com/telorun/telo/stable/examples/nightly-report/telo.yaml
    ```
 
    [Test](tests/builds-on-a-schedule.yaml)
