@@ -144,6 +144,17 @@ fn read_kind_schema(definition: &Definition, defs: &DefinitionRegistry, shapes: 
     }
     let shape_of = |id: &str| shapes.is_shape_id(id).then(|| defs.schema_for_id(id)).flatten();
     let schema = expanded_for_reach(&validation_schema_of(&with_root_shape(author, &shape_of)));
+    validated_against(schema, defs, shapes, skips_projection)
+}
+
+/// What a value is validated against `schema`, its manifest fragments expanded: read, compiled once
+/// with the documents it reaches, or why it is not. One pointing a slot at a projection is not judged
+/// where `skips_projection`.
+pub fn validated_against(schema: Value, defs: &DefinitionRegistry, shapes: &NamedShapeReader, skips_projection: bool) -> KindSchema {
+    let not_read = |id: &str| match shapes.is_shape_id(id).then(|| shapes.answer(id)) {
+        Some(ShapeAnswer::NotRead(why)) => Some(KindSchema::Unread(OwnSchemaUnread::Shape(why))),
+        _ => None,
+    };
     if schema.as_object().is_none_or(|schema| schema.is_empty()) {
         return KindSchema::Unvalidated;
     }

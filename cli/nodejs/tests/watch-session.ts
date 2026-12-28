@@ -97,6 +97,11 @@ export class WatchSession {
     await this.until(`${String(line)} (${count}x)`, () => this.watchLines.filter(matches).length >= count);
   }
 
+  /** Waits until `count` reconciles are in the `--debug` file, which is written apart from the printed line. */
+  async untilReconciled(count: number): Promise<void> {
+    await this.until(`${count} reconcile event(s)`, () => this.events("Kernel.Reconciled").length >= count);
+  }
+
   alive(): boolean {
     return this.child.exitCode === null && this.child.signalCode === null;
   }

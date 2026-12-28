@@ -21,6 +21,9 @@ pub fn is_hoisted_fragment_def_key(key: &str) -> bool {
     key.starts_with("telo:")
 }
 
+/// Keywords whose value is data, never a schema.
+pub const DATA_KEYWORDS: [&str; 4] = ["default", "const", "enum", "examples"];
+
 /// The keywords whose value maps names an author chose to schemas.
 pub const NAME_MAP_KEYWORDS: [&str; 6] =
     ["properties", "patternProperties", "$defs", "definitions", "dependentSchemas", "dependencies"];

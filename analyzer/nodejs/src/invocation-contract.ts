@@ -37,7 +37,7 @@ import { valueDerivedSlot } from "./value-derived-contract.js";
 import { membersSlotOf } from "./members-value-slot.js";
 import { resolveRefIn } from "./schema-compat.js";
 import { markReach } from "./schema-mark-reach.js";
-import { isTypeKind, resolveTypeFieldToSchema } from "./validate-cel-context.js";
+import { isTypeKind, resolveTypeFieldToSchema } from "./type-field-schema.js";
 import { resolveContractValueSchemas, valueSchemaFromReads, type ValueSchemaHost } from "./value-schema-slot.js";
 import { namedContractShape, type NamedContractShape } from "./validate-value-schema-location.js";
 import {

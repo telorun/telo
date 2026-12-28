@@ -30,9 +30,11 @@ use crate::forwarded_declaration::is_forwarded_declaration;
 use crate::kind_declaration::Definition;
 use crate::metadata_stamps::written_metadata_stamps;
 use crate::module_alias_scope::definition_in_scope;
+use crate::module_identity::module_identity_of_document;
 use crate::reference_field_map::{value_at_slot, SlotValueBranches, ValueBranchOutcome};
 use crate::resolved_reference::{as_resolved_reference, declares_name_field, is_inline_declaration, is_legacy_reference_form, resolved_reference};
-use crate::schema_walk::{gather_property_schemas, resolve_local_ref, walk_step_array};
+use crate::schema_walk::gather_property_schemas;
+use crate::step_bodies::{for_each_step, step_bodies_of};
 use crate::scope_declarations::{declared_scopes, is_scope_member, keys_under, member_names, outside_scope, outside_scopes_of, scope_encloses, DeclaredScope};
 use crate::step_slot::read_step_slot;
 use crate::value_schema_walk::{render_value_path, PathSegment};
@@ -154,10 +156,27 @@ struct StepTarget {
     inline: Value,
 }
 
-/// Phase 2 over `roots`, the module's top-level declarations, each stamped with its module: what
-/// it extracts to the top level appended, each extraction rewritten in place; each declaration
-/// left whole for an unread reach recorded in `unread`; and each declaration written inside another.
-pub fn normalize_inline_resources(mut roots: Vec<Value>, scope: &NormalizeScope, unread: &mut Vec<UnreadHolder>) -> (Vec<Value>, Vec<DeclaredPlace>) {
+/// What Phase 2 makes of a module's top-level declarations.
+pub struct NormalizedResources {
+    /// The declarations, each extraction rewritten in place, then those extracted to the top level.
+    pub roots: Vec<Value>,
+    /// Each declaration written inside another.
+    pub places: Vec<DeclaredPlace>,
+    /// Where its author wrote each legacy `{ kind, name }` marked as the reference it means.
+    pub legacy_references: Vec<Location>,
+    /// Each declaration left whole for an unread reach.
+    pub unread: Vec<UnreadHolder>,
+}
+
+impl NormalizedResources {
+    /// Where the author wrote the declaration held at `at`.
+    pub fn written_place_of(&self, at: &Location) -> Location {
+        self.places.iter().find(|place| place.at == *at).map_or_else(|| at.clone(), |place| place.written.clone())
+    }
+}
+
+/// Phase 2 over `roots`, the module's top-level declarations, each stamped with its module.
+pub fn normalize_inline_resources(mut roots: Vec<Value>, scope: &NormalizeScope) -> NormalizedResources {
     let written_roots = roots.len();
     let mut queue: Vec<Queued> = roots
         .iter()
@@ -167,11 +186,12 @@ pub fn normalize_inline_resources(mut roots: Vec<Value>, scope: &NormalizeScope,
             at: Location { root, keys: Vec::new() },
             home: None,
             module: module_of(manifest),
-            outside: outside_scopes_of(manifest),
+            outside: outside_scopes_of(manifest).to_vec(),
             provenance: provenance_of(manifest),
             written: Location { root, keys: Vec::new() },
         })
         .collect();
+    let (mut legacy_references, mut unread) = (Vec::new(), Vec::new());
     let mut i = 0;
     while i < queue.len() {
         let current = Queued {
@@ -191,14 +211,14 @@ pub fn normalize_inline_resources(mut roots: Vec<Value>, scope: &NormalizeScope,
                 continue;
             }
         };
-        apply(&mut roots, &mut queue, &current, &resource, plan);
+        legacy_references.extend(apply(&mut roots, &mut queue, &current, &resource, plan));
     }
     let places = queue
         .into_iter()
         .filter(|each| each.at.root >= written_roots || !each.at.keys.is_empty())
         .map(|each| DeclaredPlace { at: each.at, written: each.written })
         .collect();
-    (roots, places)
+    NormalizedResources { roots, places, legacy_references, unread }
 }
 
 fn named_declaration(manifest: &Value) -> bool {
@@ -313,29 +333,20 @@ fn step_targets(
     let owner_kind = runner.name().unwrap_or_default();
     let owner_name = resource["metadata"]["name"].as_str().unwrap_or_default();
     let base = (runner.key() != definition.key()).then(|| definition.document().get("base")).flatten();
-    let mut seen: Vec<&str> = Vec::new();
-    for (field, field_schema) in gather_property_schemas(&schema, &schema) {
-        let Some(slot) = read_step_slot(field_schema) else { continue };
-        if seen.contains(&field) {
-            continue;
-        }
-        let Some(Value::Array(steps)) = resource.get(field) else { continue };
-        seen.push(field);
+    for body in step_bodies_of(resource, &schema) {
+        let field = body.field;
         let root = match base {
             None => Some(field.to_string()),
             Some(base) => mapped_step_field(base, field, runner, scope)?,
         };
         let Some(root) = root else { continue };
-        let item_schema = field_schema.get("items").map(|items| resolve_local_ref(items, &schema).clone()).unwrap_or(Value::Null);
         let mut visited: Vec<(Vec<PathSegment>, Map<String, Value>)> = Vec::new();
-        walk_step_array(steps, &item_schema, &schema, &[PathSegment::Key(field.to_string())], &mut |step, path| {
-            visited.push((path.to_vec(), step.clone()));
-        });
+        for_each_step(&body, &schema, &mut |step, path| visited.push((path.to_vec(), step.clone())));
         for (step_path, step) in visited {
-            let Some(target) = step.get(&slot.invoke).filter(|target| target.is_object()) else { continue };
+            let Some(target) = step.get(&body.invoke_field).filter(|target| target.is_object()) else { continue };
             if legacy(target) {
                 let mut keys = step_path.clone();
-                keys.push(PathSegment::Key(slot.invoke.clone()));
+                keys.push(PathSegment::Key(body.invoke_field.clone()));
                 actions.push(Action::Mark(keys));
                 continue;
             }
@@ -359,7 +370,7 @@ fn step_targets(
             };
             actions.push(Action::ExtractStep(StepTarget {
                 step_path,
-                invoke: slot.invoke.clone(),
+                invoke: body.invoke_field.clone(),
                 name,
                 named: declared.is_some(),
                 body_field: field.to_string(),
@@ -411,7 +422,7 @@ fn inline_step_target_name(owner_kind: &str, owner_name: &str, path: &[&str], st
     out + &pascal_case(step_name)
 }
 
-fn pascal_case(text: &str) -> String {
+pub(crate) fn pascal_case(text: &str) -> String {
     text.split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|part| !part.is_empty())
         .map(|part| {
@@ -423,7 +434,7 @@ fn pascal_case(text: &str) -> String {
 }
 
 /// Replaces characters outside `[a-zA-Z0-9_]` with underscores, one per UTF-16 unit.
-fn sanitize_name(raw: &str) -> String {
+pub(crate) fn sanitize_name(raw: &str) -> String {
     raw.chars()
         .flat_map(|c| {
             let kept = c.is_ascii_alphanumeric() || c == '_';
@@ -433,11 +444,13 @@ fn sanitize_name(raw: &str) -> String {
 }
 
 /// Every rewrite of `plan`, in Node's order: the scope members queued, then each site's mark or
-/// extraction, then each step target's.
-fn apply(roots: &mut Vec<Value>, queue: &mut Vec<Queued>, current: &Queued, resource: &Value, plan: Plan) {
+/// extraction, then each step target's. Answers where each reference marked was written.
+fn apply(roots: &mut Vec<Value>, queue: &mut Vec<Queued>, current: &Queued, resource: &Value, plan: Plan) -> Vec<Location> {
+    let mut marked = Vec::new();
     let kind = resource["kind"].as_str().unwrap_or_default().to_string();
     let parent_name = resource["metadata"]["name"].as_str().unwrap_or_default().to_string();
-    let parent_module = current.module.clone();
+    // A root Application is read in the module it is, which carries no stamp.
+    let parent_module = current.module.clone().or_else(|| if kind == "Telo.Application" { module_identity_of_document(resource).map(str::to_string) } else { None });
     // Queued before anything is extracted into the arrays: an extraction queues itself.
     for declared in &plan.scopes {
         let array = current.at.below(&declared.keys);
@@ -482,6 +495,7 @@ fn apply(roots: &mut Vec<Value>, queue: &mut Vec<Queued>, current: &Queued, reso
             Action::Mark(keys) => {
                 if let Some(value) = value_at_mut(roots, &current.at.below(&keys)) {
                     *value = as_resolved_reference(value);
+                    marked.push(current.written.below(&keys));
                 }
             }
             Action::ExtractSite(index) => {
@@ -527,21 +541,20 @@ fn apply(roots: &mut Vec<Value>, queue: &mut Vec<Queued>, current: &Queued, reso
                 if !outside.is_empty() {
                     origin.insert("outsideScopes".into(), Value::Array(outside));
                 }
-                // A module document names its module by its identity, not by a stamp.
-                let step_module = if kind == "Telo.Application" { parent_module.clone().or_else(|| Some(parent_name.clone())) } else { parent_module.clone() };
-                let manifest = build_manifest(&target.inline, &target.name, origin, step_module.as_deref(), &current.provenance, None);
+                let manifest = build_manifest(&target.inline, &target.name, origin, parent_module.as_deref(), &current.provenance, None);
                 if let Some(value) = value_at_mut(roots, &current.at.below(&keys)) {
                     *value = resolved_reference(target.inline["kind"].as_str().unwrap_or_default(), &target.name);
                 }
-                place(roots, queue, manifest, current.home.clone(), step_module, current.written.below(&keys));
+                place(roots, queue, manifest, current.home.clone(), parent_module.clone(), current.written.below(&keys));
             }
         }
     }
+    marked
 }
 
 /// The name a site's extraction is drawn out under: its holder's name, then each key, an array
 /// item by its own `name` or else its index.
-fn site_name(parent_name: &str, resource: Option<&Value>, keys: &[PathSegment]) -> String {
+pub(crate) fn site_name(parent_name: &str, resource: Option<&Value>, keys: &[PathSegment]) -> String {
     let mut parts = vec![parent_name.to_string()];
     let mut value = resource;
     for key in keys {
@@ -601,7 +614,7 @@ fn build_manifest(inline: &Value, name: &str, origin: Map<String, Value>, module
 
 /// An extraction written at `written`, placed in `into`, a scope array, else at the top level, and queued.
 fn place(roots: &mut Vec<Value>, queue: &mut Vec<Queued>, manifest: Value, into: Option<Location>, module: Option<String>, written: Location) {
-    let outside = outside_scopes_of(&manifest);
+    let outside = outside_scopes_of(&manifest).to_vec();
     let module = module_of(&manifest).or(module);
     let provenance = provenance_of(&manifest);
     let at = match (into.as_ref(), into.as_ref().and_then(|array| value_at_mut(roots, array)).and_then(Value::as_array_mut)) {

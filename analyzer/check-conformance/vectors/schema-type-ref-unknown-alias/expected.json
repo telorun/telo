@@ -1,0 +1,77 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_COMPILE_ERROR",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Priced: definition schema failed to compile: can't resolve reference telo://Money/Price from id #",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Priced"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 7,
+          "character": 8
+        },
+        "end": {
+          "line": 7,
+          "character": 79
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_TYPE_REF_UNKNOWN_ALIAS",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Quoted: schema $ref 'telo://Money/Quote#/properties/total' — 'Money' is not 'Self' or a Telo.Import in this module. Declare the import or correct the authority.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Quoted"
+        },
+        "filePath": "telo.yaml",
+        "path": "inputType.properties.quote.$ref"
+      },
+      "range": {
+        "start": {
+          "line": 13,
+          "character": 56
+        },
+        "end": {
+          "line": 13,
+          "character": 94
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_TYPE_REF_UNKNOWN_ALIAS",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Priced: schema $ref 'telo://Money/Price' — 'Money' is not 'Self' or a Telo.Import in this module. Declare the import or correct the authority.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Priced"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.price.$ref"
+      },
+      "range": {
+        "start": {
+          "line": 7,
+          "character": 53
+        },
+        "end": {
+          "line": 7,
+          "character": 73
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_COMPILE_ERROR] Telo.Definition/Priced: definition schema failed to compile: can't resolve reference telo://Money/Price from id #\n  [SCHEMA_TYPE_REF_UNKNOWN_ALIAS] Telo.Definition/Priced: schema $ref 'telo://Money/Price' — 'Money' is not 'Self' or a Telo.Import in this module. Declare the import or correct the authority.\n  [SCHEMA_TYPE_REF_UNKNOWN_ALIAS] Telo.Definition/Quoted: schema $ref 'telo://Money/Quote#/properties/total' — 'Money' is not 'Self' or a Telo.Import in this module. Declare the import or correct the authority."
+}

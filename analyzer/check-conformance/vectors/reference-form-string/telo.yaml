@@ -1,0 +1,25 @@
+kind: Telo.Application
+metadata: { name: StringApp }
+---
+kind: Telo.Definition
+metadata: { name: Greeter }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-greeter?local_path=./rust#greeter"]
+---
+kind: Telo.Definition
+metadata: { name: Router }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-router?local_path=./rust#router"]
+schema:
+  type: object
+  properties:
+    handler: { x-telo-ref: { kind: Telo.Operation, use: call } }
+    guards: { type: array, items: { x-telo-ref: { kind: Telo.Operation, use: call } } }
+---
+kind: Self.Greeter
+metadata: { name: greeter }
+---
+kind: Self.Router
+metadata: { name: router }
+handler: greeter
+guards: [greeter, Other.greeter, not a name]

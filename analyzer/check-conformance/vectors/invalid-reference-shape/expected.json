@@ -1,0 +1,107 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE",
+      "source": "telo-analyzer",
+      "message": "Self.Router (ShapeApp.Router)/column: the value at 'column' is not one this slot accepts. It takes a storage class — one of \"text\", \"number\"; an object; !ref <name> naming a resource of kind ShapeApp.Store or one extending it; or an inline declaration { kind: <kind ShapeApp.Store or one extending it>, … }.",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "column"
+        },
+        "filePath": "telo.yaml",
+        "path": "column",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (ShapeApp.Router)/column: the value at '",
+            "after": "' is not one this slot accepts. It takes a storage class — one of \"text\", \"number\"; an object; !ref <name> naming a resource of kind ShapeApp.Store or one extending it; or an inline declaration { kind: <kind ShapeApp.Store or one extending it>, … }.",
+            "place": "column",
+            "from": 0,
+            "path": "column",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 32,
+          "character": 8
+        },
+        "end": {
+          "line": 32,
+          "character": 19
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE",
+      "source": "telo-analyzer",
+      "message": "Self.Router (ShapeApp.Router)/list: the value at 'handler' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Telo.Operation; or an inline declaration { kind: <a kind extending Telo.Operation>, … }.",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "list"
+        },
+        "filePath": "telo.yaml",
+        "path": "handler",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (ShapeApp.Router)/list: the value at '",
+            "after": "' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Telo.Operation; or an inline declaration { kind: <a kind extending Telo.Operation>, … }.",
+            "place": "handler",
+            "from": 0,
+            "path": "handler",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 28,
+          "character": 9
+        },
+        "end": {
+          "line": 28,
+          "character": 15
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE",
+      "source": "telo-analyzer",
+      "message": "Self.Router (ShapeApp.Router)/mapping: the value at 'handler' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Telo.Operation; or an inline declaration { kind: <a kind extending Telo.Operation>, … }.",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "mapping"
+        },
+        "filePath": "telo.yaml",
+        "path": "handler",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (ShapeApp.Router)/mapping: the value at '",
+            "after": "' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Telo.Operation; or an inline declaration { kind: <a kind extending Telo.Operation>, … }.",
+            "place": "handler",
+            "from": 0,
+            "path": "handler",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 24,
+          "character": 9
+        },
+        "end": {
+          "line": 24,
+          "character": 25
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [INVALID_REFERENCE] Self.Router (ShapeApp.Router)/mapping: the value at 'handler' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Telo.Operation; or an inline declaration { kind: <a kind extending Telo.Operation>, … }.\n  [INVALID_REFERENCE] Self.Router (ShapeApp.Router)/list: the value at 'handler' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Telo.Operation; or an inline declaration { kind: <a kind extending Telo.Operation>, … }.\n  [INVALID_REFERENCE] Self.Router (ShapeApp.Router)/column: the value at 'column' is not one this slot accepts. It takes a storage class — one of \"text\", \"number\"; an object; !ref <name> naming a resource of kind ShapeApp.Store or one extending it; or an inline declaration { kind: <kind ShapeApp.Store or one extending it>, … }."
+}

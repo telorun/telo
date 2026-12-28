@@ -1,0 +1,35 @@
+kind: Telo.Application
+metadata: { name: OutOfReachApp }
+---
+kind: Telo.Definition
+metadata: { name: Router }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-router?local_path=./rust#router"]
+schema:
+  type: object
+  properties:
+    handler: { x-telo-ref: { kind: Telo.Operation, use: call } }
+    fallback: { x-telo-ref: { kind: Telo.Operation, use: call } }
+---
+kind: Self.Router
+metadata: { name: shared }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+with:
+  - { kind: Self.Router, metadata: { name: scoped } }
+  - { kind: Self.Router, metadata: { name: shared } }
+steps:
+  - name: slots
+    invoke: { kind: Self.Router, handler: !ref scoped, fallback: !ref shared }
+  - name: steps
+    invoke:
+      kind: Telo.Sequence
+      steps:
+        - { name: tagged, invoke: !ref Self.scoped }
+        - { name: resolved, invoke: !ref shared }
+  - name: shadowed
+    invoke:
+      kind: Telo.Sequence
+      with: [{ kind: Self.Router, metadata: { name: scoped } }]
+      steps: [{ name: call, invoke: !ref scoped }]

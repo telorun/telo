@@ -1,19 +1,20 @@
 //! The placement of findings: how a finding moves to where its author wrote it, and what it
 //! carries into the finishing step. A partial twin of `../../nodejs/src/placement.ts`: a scope
 //! member's finding moved into its holder, then each finding's provenance recorded — its file,
-//! read once scope members are placed and before origins are, and the refusals it is
-//! (`CarriedCover`) — then an extraction's finding moved to the root of its origin chain,
+//! read once scope members are placed and before origins are, where it stands for the form refusals
+//! (`FormPlace`) and the refusals it is (`CarriedCover`) — then an extraction's finding moved to the root of its origin chain,
 //! labelled by it, every quoted place re-rooted. Node rides the provenance on the diagnostic under
 //! a symbol no serialization sees; here it rides beside it ([`PlacedDiagnostic`]) and the
 //! finishing step strips it.
 //!
-//! Owed, with the passes that produce what they move: forward views and the form refusals
-//! (3b-7b3, 3d-18), template bodies and expansions (3d-18, 3e-19).
+//! Owed, with the passes that produce what they move: forward views and template bodies (3d-18),
+//! and expansions (3e-19).
 
 use std::rc::Rc;
 
 use crate::quoted_place::{reported_at_holder, rerooted_quotes};
 use crate::types::{AnalysisDiagnostic, DiagnosticResource, WrittenAt};
+use crate::validate_reference_forms::{FormPlace, FormPlaces};
 
 /// What a carried cover tests: whether it covers `diagnostic`, given that finding's provenance.
 pub type CoverTest = dyn Fn(&AnalysisDiagnostic, &Provenance) -> bool;
@@ -34,6 +35,8 @@ pub struct CarriedCover {
 pub struct Provenance {
     /// Its file, once scope members are placed and before origins are.
     pub file: Option<String>,
+    /// Where its declaration's extraction chain stands for the form refusals.
+    pub form: Option<FormPlace>,
     /// The refusals it is.
     pub refuses: Vec<Rc<CarriedCover>>,
 }
@@ -87,6 +90,8 @@ pub struct PlacementWorld<'a> {
     pub scope_members: Option<&'a dyn ScopeMemberIndex>,
     /// What extraction drew out of the world's declarations, scope members aside.
     pub origins: Option<&'a dyn OriginIndex>,
+    /// How a finding stands for the form refusals among `origins`.
+    pub forms: Option<&'a FormPlaces<'a>>,
     /// The refusals a finding is.
     pub refusals: Option<&'a Refusals<'a>>,
 }
@@ -110,12 +115,14 @@ impl<'a> Placement<'a> {
                     None => diagnostic,
                 };
                 let file = diagnostic.data.as_ref().and_then(|data| data.file_path.clone());
-                let refuses = self.world.refusals.and_then(|refusals| refusals(&diagnostic, file.as_deref())).unwrap_or_default();
+                let mut refuses = self.world.refusals.and_then(|refusals| refusals(&diagnostic, file.as_deref())).unwrap_or_default();
+                let form = self.world.forms.map(|forms| forms.place_of(&diagnostic));
+                refuses.extend(form.as_ref().and_then(|form| form.refuses.clone()).map(form_cover));
                 let diagnostic = match self.world.origins {
                     Some(origins) => through_origins(diagnostic, origins),
                     None => diagnostic,
                 };
-                PlacedDiagnostic { diagnostic: rerooted_quotes(diagnostic), provenance: Provenance { file, refuses } }
+                PlacedDiagnostic { diagnostic: rerooted_quotes(diagnostic), provenance: Provenance { file, form, refuses } }
             })
             .collect()
     }
@@ -127,10 +134,17 @@ impl<'a> Placement<'a> {
             .map(|diagnostic| {
                 let file = diagnostic.data.as_ref().and_then(|data| data.file_path.clone());
                 let refuses = self.world.refusals.and_then(|refusals| refusals(&diagnostic, file.as_deref())).unwrap_or_default();
-                PlacedDiagnostic { diagnostic, provenance: Provenance { file, refuses } }
+                PlacedDiagnostic { diagnostic, provenance: Provenance { file, form: None, refuses } }
             })
             .collect()
     }
+}
+
+/// A refused `__ref` key's cover: every finding, no form refusal itself, one of whose points is
+/// `point`.
+fn form_cover(point: String) -> Rc<CarriedCover> {
+    let covers = move |_: &AnalysisDiagnostic, provenance: &Provenance| provenance.form.as_ref().is_some_and(|form| !form.refusal && form.points.contains(&point));
+    Rc::new(CarriedCover { keys: None, read_through: false, covers: Rc::new(covers) })
 }
 
 fn place_of(diagnostic: &AnalysisDiagnostic) -> FindingPlace<'_> {

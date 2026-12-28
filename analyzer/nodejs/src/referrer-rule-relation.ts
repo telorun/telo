@@ -1,6 +1,6 @@
 import { effectiveContractField, importerDefResolver } from "./extends-resolution.js";
 import { unwrapInputContract } from "./holder-members.js";
-import { isTypeKind } from "./validate-cel-context.js";
+import { isTypeKind } from "./type-field-schema.js";
 import { inputBindings, type InputsBindingEnv } from "./inputs-binding.js";
 /**
  * REFERRER RULES AS A RELATION GROUP: a kind's `x-telo-referrer-rules` judged
@@ -46,7 +46,7 @@ import { pointerSegments, pointerToPath } from "./resource-rule.js";
 import { parseKeys, pathText } from "./template-expansion.js";
 import type { DefinitionRegistry, DefinitionLookup } from "./definition-registry.js";
 import type { AliasResolver } from "./alias-resolver.js";
-import { kindSatisfies } from "./validate-references.js";
+import { kindSatisfies } from "./reference-kind-check.js";
 
 const SOURCE = "telo-analyzer";
 

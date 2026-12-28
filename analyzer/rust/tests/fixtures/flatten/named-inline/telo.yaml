@@ -1,0 +1,11 @@
+# What a library writes inline under a name of its own: an export at a slot of an export and one
+# nested in it, one no export reaches, one a choice writes, and what is no declaration of the
+# module — a scope's own, and an object at a field holding data. A scoped import's stamp names them.
+kind: Telo.Application
+metadata: { name: App }
+imports: { Lib: ./lib }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+with: [{ kind: Telo.Import, metadata: { name: Scoped }, source: ./lib }]
+steps: [{ name: call, invoke: !ref Lib.inner }]

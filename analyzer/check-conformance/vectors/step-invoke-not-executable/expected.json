@@ -1,0 +1,107 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "REFERENCE_KIND_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: reference at 'steps[0].invoke' → 'Self.Store' (StepRoleApp.Store) extends 'Telo.Provider', not 'Telo.Executable' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0].invoke",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: reference at '",
+            "after": "' → 'Self.Store' (StepRoleApp.Store) extends 'Telo.Provider', not 'Telo.Executable' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'",
+            "place": "steps[0].invoke",
+            "from": 0,
+            "path": "steps[0].invoke",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 15,
+          "character": 37
+        },
+        "end": {
+          "line": 15,
+          "character": 42
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "REFERENCE_KIND_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: reference at 'steps[1].invoke' → 'Self.Store' (StepRoleApp.Store) extends 'Telo.Provider', not 'Telo.Executable' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[1].invoke",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: reference at '",
+            "after": "' → 'Self.Store' (StepRoleApp.Store) extends 'Telo.Provider', not 'Telo.Executable' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'",
+            "place": "steps[1].invoke",
+            "from": 0,
+            "path": "steps[1].invoke",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 16,
+          "character": 29
+        },
+        "end": {
+          "line": 16,
+          "character": 49
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "REFERENCE_KIND_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: reference at 'steps[2].then[0].invoke' → 'Self.Store' (StepRoleApp.Store) extends 'Telo.Provider', not 'Telo.Executable' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[2].then[0].invoke",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: reference at '",
+            "after": "' → 'Self.Store' (StepRoleApp.Store) extends 'Telo.Provider', not 'Telo.Executable' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'",
+            "place": "steps[2].then[0].invoke",
+            "from": 0,
+            "path": "steps[2].then[0].invoke",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 20,
+          "character": 36
+        },
+        "end": {
+          "line": 20,
+          "character": 41
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [REFERENCE_KIND_MISMATCH] Telo.Sequence/main: reference at 'steps[0].invoke' → 'Self.Store' (StepRoleApp.Store) extends 'Telo.Provider', not 'Telo.Executable' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'\n  [REFERENCE_KIND_MISMATCH] Telo.Sequence/main: reference at 'steps[1].invoke' → 'Self.Store' (StepRoleApp.Store) extends 'Telo.Provider', not 'Telo.Executable' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'\n  [REFERENCE_KIND_MISMATCH] Telo.Sequence/main: reference at 'steps[2].then[0].invoke' → 'Self.Store' (StepRoleApp.Store) extends 'Telo.Provider', not 'Telo.Executable' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'"
+}

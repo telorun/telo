@@ -60,7 +60,7 @@ export function validateResourceInputs(
   registry: DefinitionRegistry,
   aliases: AliasResolver,
   rootModules: Set<string>,
-  /** Kind acceptance, transitively — the `checkKind` rule `validate-references`
+  /** Kind acceptance, transitively — the `checkKind` rule `reference-kind-check`
    *  applies at an ordinary ref slot, passed in rather than re-derived so the
    *  two cannot disagree about what satisfies a constraint. */
   acceptsKind: (

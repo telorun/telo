@@ -19,12 +19,13 @@
 //! record with [`assign_module_identities`] where Node's `moduleIdentitiesOf` assigns one on first
 //! read. A record read through another graph's reconciliation (`through`) and the claims of a
 //! graph loaded after the load (`claimModuleIdentities`) have no twin: the Rust kernel reads no
-//! library after the load. A document's identity reader (`moduleIdentityOfDocument`) is
-//! `StampedDocument::module_identity`, since the stamps are held beside the documents here.
+//! library after the load. A document whose stamps are held beside it is read by
+//! `StampedDocument::module_identity`, one carrying them by [`module_identity_of_document`].
 
 use std::collections::HashMap;
 
 use indexmap::IndexMap;
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::loaded_types::{LoadedGraph, LoadedModule};
@@ -180,6 +181,13 @@ pub fn assign_module_identities(graph: &ModuleIdentityGraph) -> ModuleIdentities
 /// name.
 pub fn module_identity_of<'g>(graph: &'g LoadedGraph, source: &str) -> Option<&'g str> {
     graph.module_identities.identity_of(source)
+}
+
+/// The identity a stamped document is declared under: its `metadata.module`, else a module
+/// document's own name.
+pub fn module_identity_of_document(manifest: &Value) -> Option<&str> {
+    let module = manifest.pointer("/metadata/module").and_then(Value::as_str).filter(|module| !module.is_empty());
+    module.or_else(|| if kind_of(manifest).is_some_and(is_module_document) { name_of(manifest) } else { None })
 }
 
 #[cfg(test)]

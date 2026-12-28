@@ -1,0 +1,23 @@
+kind: Telo.Application
+metadata: { name: NotAShapeApp }
+---
+kind: Telo.Value
+metadata: { name: thing }
+value: 1
+---
+kind: Telo.Definition
+metadata: { name: Referenced }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-referenced?local_path=./rust#referenced"]
+inputType: { type: object, properties: { thing: !ref thing } }
+outputType: thing
+---
+kind: Telo.Function
+metadata: { name: total }
+params: [{ name: order, schema: !ref thing }]
+returns: { schema: { type: integer } }
+body: !cel "1"
+---
+kind: Telo.JsonSchema
+metadata: { name: Order }
+schema: { type: object, properties: { thing: !ref thing }, x-example: !ref thing }

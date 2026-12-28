@@ -1,0 +1,73 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "UNRESOLVED_REFERENCE",
+      "source": "telo-analyzer",
+      "message": "Self.Router (UndrawnInlineName.Router)/misspelled: reference at 'handler' → resource 'drwan' not found",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "misspelled"
+        },
+        "filePath": "telo.yaml",
+        "path": "handler",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (UndrawnInlineName.Router)/misspelled: reference at '",
+            "after": "' → resource 'drwan' not found",
+            "place": "handler",
+            "from": 0,
+            "path": "handler",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 28,
+          "character": 14
+        },
+        "end": {
+          "line": 28,
+          "character": 19
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "UNRESOLVED_REFERENCE",
+      "source": "telo-analyzer",
+      "message": "Self.Router (UndrawnInlineName.Router)/misspelled: reference at 'other' → 'Lib.internal' is not exported by module 'Lib' (add it to exports.resources)",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "misspelled"
+        },
+        "filePath": "telo.yaml",
+        "path": "other",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (UndrawnInlineName.Router)/misspelled: reference at '",
+            "after": "' → 'Lib.internal' is not exported by module 'Lib' (add it to exports.resources)",
+            "place": "other",
+            "from": 0,
+            "path": "other",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 29,
+          "character": 12
+        },
+        "end": {
+          "line": 29,
+          "character": 24
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [UNRESOLVED_REFERENCE] Self.Router (UndrawnInlineName.Router)/misspelled: reference at 'handler' → resource 'drwan' not found\n  [UNRESOLVED_REFERENCE] Self.Router (UndrawnInlineName.Router)/misspelled: reference at 'other' → 'Lib.internal' is not exported by module 'Lib' (add it to exports.resources)"
+}

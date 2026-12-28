@@ -24,7 +24,7 @@
 //! place is positional, and the resolved reference stands where its `!ref` stood.
 //!
 //! [`find_unresolved_sentinels`] has no twin in Node: the Rust kernel resolves no name on demand,
-//! so it sweeps a module's documents for the sentinels left as written and refuses them.
+//! so it asks each value it consumes for the sentinels left as written and refuses them.
 
 use std::rc::Rc;
 
@@ -409,57 +409,33 @@ pub fn as_resolved_ref(value: &Value) -> Option<ResolvedRef<'_>> {
 
 /// One leftover sentinel, located for the error message.
 pub struct UnresolvedRef {
-    /// Slash-joined path from the document root, e.g. `targets/0/invoke`.
-    pub path: String,
+    /// Its place below the value read.
+    pub keys: Vec<PathSegment>,
     /// The `!ref` source text that did not resolve.
     pub source: String,
 }
 
-/// Collect every `!ref` this pass could not resolve.
+/// Every `!ref` of `value` left as written, in written order. A resolved reference is entered like
+/// any other object, so nothing nested beside it is hidden.
 pub fn find_unresolved_sentinels(value: &Value) -> Vec<UnresolvedRef> {
+    fn walk(value: &Value, keys: &mut Vec<PathSegment>, found: &mut Vec<UnresolvedRef>) {
+        if let Some(source) = ref_sentinel_source(value) {
+            found.push(UnresolvedRef { keys: keys.clone(), source: source.to_string() });
+        }
+        let mut beneath = |key, child| {
+            keys.push(key);
+            walk(child, keys, found);
+            keys.pop();
+        };
+        match value {
+            Value::Array(items) => items.iter().enumerate().for_each(|(index, item)| beneath(PathSegment::Index(index), item)),
+            Value::Object(map) => map.iter().for_each(|(key, item)| beneath(PathSegment::Key(key.clone()), item)),
+            _ => {}
+        }
+    }
     let mut found = Vec::new();
-    walk_paths(value, &mut String::new(), &mut |path, node| {
-        if let Some(source) = ref_sentinel_source(node) {
-            found.push(UnresolvedRef {
-                path: path.to_string(),
-                source: source.to_string(),
-            });
-        }
-    });
+    walk(value, &mut Vec::new(), &mut found);
     found
-}
-
-/// Depth-first walk handing each node its slash-joined path. Descends into
-/// resolved references too — they are ordinary objects once rewritten, and
-/// stopping early would hide anything nested beside them.
-fn walk_paths(value: &Value, path: &mut String, visit: &mut impl FnMut(&str, &Value)) {
-    visit(path, value);
-    match value {
-        Value::Array(items) => {
-            for (index, item) in items.iter().enumerate() {
-                let restore = path.len();
-                push_segment(path, &index.to_string());
-                walk_paths(item, path, visit);
-                path.truncate(restore);
-            }
-        }
-        Value::Object(map) => {
-            for (key, item) in map {
-                let restore = path.len();
-                push_segment(path, key);
-                walk_paths(item, path, visit);
-                path.truncate(restore);
-            }
-        }
-        _ => {}
-    }
-}
-
-fn push_segment(path: &mut String, segment: &str) {
-    if !path.is_empty() {
-        path.push('/');
-    }
-    path.push_str(segment);
 }
 
 #[cfg(test)]
@@ -679,7 +655,7 @@ mod tests {
         resolve_ref_sentinels(&mut resources, None, None, &mut resolution, None, &NO_SCOPE_MEMBERS);
         let unresolved = find_unresolved_sentinels(&resources[0]);
         assert_eq!(unresolved.len(), 1);
-        assert_eq!(unresolved[0].path, "steps/0/invoke");
+        assert_eq!(concrete_path_of(&unresolved[0].keys), "steps[0].invoke");
         assert_eq!(unresolved[0].source, "Acme.nope");
     }
 }

@@ -1,0 +1,19 @@
+kind: Telo.Application
+metadata: { name: UnresolvedShapeApp }
+imports: { Money: ./lib }
+---
+kind: Telo.Definition
+metadata: { name: Priced }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-priced?local_path=./rust#priced"]
+schema:
+  type: object
+  properties:
+    price: { $ref: "telo://Money/Price" }
+    hidden: { $ref: "telo://Money/Hidden" }
+    absent: { $ref: "telo://Money/Absent" }
+    own: { $ref: "telo://Self/Absent" }
+---
+kind: Telo.JsonSchema
+metadata: { name: Order }
+schema: { type: object, properties: { price: !ref Money.Price, total: !ref Absent } }

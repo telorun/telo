@@ -9,7 +9,7 @@ import type { DefinitionRegistry } from "./definition-registry.js";
 import { effectiveAuthorSchema, holdsMappingResources, MAPPING_ROOT, mappingPlaceOf, resolveParent, type DefResolver } from "./extends-resolution.js";
 import { withDrawnMapping, type MappingBodyScope } from "./mapping-body.js";
 import { definitionInScope, moduleAliasScope } from "./module-alias-scope.js";
-import { nominalKindErrors } from "./validate-references.js";
+import { nominalKindErrors } from "./reference-kind-check.js";
 import { SCHEMA_NESTING_EXCEEDED, schemaNestingExceededMessage } from "./schema-validation.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import { printedKindOf } from "./kind-spelling.js";

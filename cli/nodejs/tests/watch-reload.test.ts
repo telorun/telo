@@ -83,6 +83,7 @@ describe.skipIf(process.platform === "win32")("telo run --watch reconciling", ()
 
     session.write(greeter(dir, port, { text: "Hi" }));
     await session.untilPrinted("[watch] reloaded Telo.Value/greet");
+    await session.untilReconciled(1);
 
     expect(await answer(port)).toEqual({ text: "Hi" });
     expect(session.events("Kernel.Reconciled").map((event) => event.payload)).toEqual([
@@ -115,6 +116,7 @@ describe.skipIf(process.platform === "win32")("telo run --watch reconciling", ()
 
     session.write(greeter(dir, port, { comment: "a note" }));
     await session.untilPrinted("[watch] nothing to reload");
+    await session.untilReconciled(1);
 
     expect(session.events("Kernel.Reconciled").map((event) => event.payload)).toEqual([{ reinitialized: [], removed: [] }]);
   }, 180_000);
@@ -306,9 +308,10 @@ export const Greeting = {
     await session!.until("the cycle on the first save and one on the last", () => session!.events("Kernel.Reconciled").length === 2);
     expect(await answer(port)).toEqual({ text: "Four" });
 
-    // A further cycle the saves made would come before this one's.
-    edit("telo.yaml", "text: Four", "text: Four\n# marker");
-    await session!.untilPrinted("[watch] nothing to reload");
+    // A further cycle the saves made would come before this one's, rebuilding nothing.
+    edit("telo.yaml", "text: Four", "text: Five");
+    const rebuilding = () => session!.events("Kernel.Reconciled").filter((event) => event.payload.reinitialized.length > 0);
+    await session!.until("the cycle on the marker", () => rebuilding().length === 3);
     expect(session!.events("Kernel.Reconciled")).toHaveLength(3);
   }, 180_000);
 

@@ -1,0 +1,7 @@
+kind: Telo.Library
+metadata: { name: AcmeMoney }
+exports: { resources: [Price] }
+---
+kind: Telo.JsonSchema
+metadata: { name: Price }
+schema: { type: number }

@@ -8,9 +8,9 @@
 //! called `name`. The marker is read and written as Node's is; the legacy
 //! `{ kind, name }` form is told from an inline declaration by its kind's schema.
 //!
-//! `declares_name_field` takes the kind's author schema rather than a
-//! definition and a resolver: this kernel refuses `extends`, so a kind's own
-//! schema is its author schema.
+//! `declares_name_field` takes the kind's effective author schema, which its
+//! callers read through the reference reach, rather than a definition and a
+//! resolver.
 //!
 //! A resolved reference may carry a binding (`bound`) to the declaration it
 //! names, written by resolution only.

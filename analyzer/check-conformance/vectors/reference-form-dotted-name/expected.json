@@ -1,0 +1,39 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE_FORM",
+      "source": "telo-analyzer",
+      "message": "Self.Router (DottedApp.Router)/router: string reference at 'handler' → 'DottedApp.Greeter.greeter' is not supported; write it as '!ref greeter'",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "router"
+        },
+        "filePath": "telo.yaml",
+        "path": "handler",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (DottedApp.Router)/router: string reference at '",
+            "after": "' → 'DottedApp.Greeter.greeter' is not supported; write it as '!ref greeter'",
+            "place": "handler",
+            "from": 0,
+            "path": "handler",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 22,
+          "character": 9
+        },
+        "end": {
+          "line": 22,
+          "character": 34
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [INVALID_REFERENCE_FORM] Self.Router (DottedApp.Router)/router: string reference at 'handler' → 'DottedApp.Greeter.greeter' is not supported; write it as '!ref greeter'"
+}

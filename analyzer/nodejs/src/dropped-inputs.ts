@@ -21,7 +21,7 @@ import { ancestorChain, hasOwnControllerOrTemplate, type DefResolver } from "./e
 import type { ContractScope } from "./invocation-contract.js";
 import { recordingReads } from "./read-ledger.js";
 import { resolveSchemaReference, type NamedShapeLookup } from "./schema-reference.js";
-import { resolveTypeFieldToSchema } from "./validate-cel-context.js";
+import { resolveTypeFieldToSchema } from "./type-field-schema.js";
 
 type Schema = Record<string, any>;
 

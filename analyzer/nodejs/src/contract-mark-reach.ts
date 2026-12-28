@@ -2,7 +2,7 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { listRequests, type DeclarationRequests } from "./declaration-requests.js";
 import { moduleIdentityOfDocument } from "./module-identity.js";
 import { SCHEMA_REGION_KEYS } from "./schema-region.js";
-import { resolveTypeFieldToSchema } from "./validate-cel-context.js";
+import { resolveTypeFieldToSchema } from "./type-field-schema.js";
 
 /**
  * Where `telo check` finds the contracts the kernel binds, and where each schema

@@ -1,0 +1,63 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "REFERENCE_KIND_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/ApplicationSlotInline: reference at 'logging.sinks[1]' → 'ApplicationSlotInline.Store' (role 'Telo.Provider') does not implement 'Telo.LogSink' (known implementations: Telo.ConsoleSink, Telo.FileSink, ApplicationSlotInline.Sink)",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "ApplicationSlotInline"
+        },
+        "filePath": "telo.yaml",
+        "path": "logging.sinks[1]",
+        "quotedPlace": [
+          {
+            "before": "Telo.Application/ApplicationSlotInline: reference at '",
+            "after": "' → 'ApplicationSlotInline.Store' (role 'Telo.Provider') does not implement 'Telo.LogSink' (known implementations: Telo.ConsoleSink, Telo.FileSink, ApplicationSlotInline.Sink)",
+            "place": "logging.sinks[1]",
+            "from": 0,
+            "path": "logging.sinks[1]",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 12,
+          "character": 6
+        },
+        "end": {
+          "line": 13,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_TYPE_REF_UNRESOLVED",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/ApplicationSlotInline: schema $ref 'telo://Self/Missing' resolves to module 'ApplicationSlotInline', which declares no Telo.Type named 'Missing'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "ApplicationSlotInline"
+        },
+        "filePath": "telo.yaml",
+        "path": "logging.sinks[0].accepts.schema.properties.missing.$ref"
+      },
+      "range": {
+        "start": {
+          "line": 11,
+          "character": 29
+        },
+        "end": {
+          "line": 11,
+          "character": 50
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_TYPE_REF_UNRESOLVED] Telo.Application/ApplicationSlotInline: schema $ref 'telo://Self/Missing' resolves to module 'ApplicationSlotInline', which declares no Telo.Type named 'Missing'.\n  [REFERENCE_KIND_MISMATCH] Telo.Application/ApplicationSlotInline: reference at 'logging.sinks[1]' → 'ApplicationSlotInline.Store' (role 'Telo.Provider') does not implement 'Telo.LogSink' (known implementations: Telo.ConsoleSink, Telo.FileSink, ApplicationSlotInline.Sink)"
+}

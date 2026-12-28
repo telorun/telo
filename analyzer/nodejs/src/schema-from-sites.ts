@@ -9,7 +9,7 @@ import type { ResourceManifest } from "@telorun/sdk";
 import type { DerivedSlotContext } from "./derived-slots.js";
 import { moduleAliasScope } from "./module-alias-scope.js";
 import { navigateJsonPointer } from "./schema-compat.js";
-import { resolveTypeFieldToSchema } from "./validate-cel-context.js";
+import { resolveTypeFieldToSchema } from "./type-field-schema.js";
 import { readingFor, recordRead } from "./read-ledger.js";
 import { isResolvedReference } from "./resolved-reference.js";
 import { schemaAtPointer } from "./schema-at-pointer.js";

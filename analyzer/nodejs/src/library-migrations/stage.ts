@@ -40,7 +40,7 @@ import { refSentinelTarget } from "../ref-sentinel-target.js";
 import { schemaReferenceParts } from "../schema-reference.js";
 import { kindRole, MAPPING_ROOT } from "../extends-resolution.js";
 import { resolveModuleReferences, type ResolvedModuleReference } from "./reference-resolution.js";
-import { foldTypeExtends } from "../validate-cel-context.js";
+import { foldTypeExtends } from "../type-field-schema.js";
 import { renderValuePath, schemaReachGate, walkValueSchema, type ValuePath } from "../value-schema-walk.js";
 import {
   handOverRules,

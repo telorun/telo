@@ -1,0 +1,125 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_COMPILE_ERROR",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Priced: definition schema failed to compile: can't resolve reference telo:AcmeMoney/Absent from id #",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Priced"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 9,
+          "character": 2
+        },
+        "end": {
+          "line": 15,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_COMPILE_ERROR",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Priced: definition schema failed to compile: can't resolve reference telo:UnresolvedShapeApp/Absent from id #",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Priced"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema"
+      },
+      "range": {
+        "start": {
+          "line": 9,
+          "character": 2
+        },
+        "end": {
+          "line": 15,
+          "character": 0
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_TYPE_REF_UNRESOLVED",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Priced: schema $ref 'telo://Money/Absent' resolves to module 'AcmeMoney', which declares no Telo.Type named 'Absent'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Priced"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.absent.$ref"
+      },
+      "range": {
+        "start": {
+          "line": 13,
+          "character": 20
+        },
+        "end": {
+          "line": 13,
+          "character": 41
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_TYPE_REF_UNRESOLVED",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Priced: schema $ref 'telo://Self/Absent' resolves to module 'UnresolvedShapeApp', which declares no Telo.Type named 'Absent'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Priced"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.own.$ref"
+      },
+      "range": {
+        "start": {
+          "line": 14,
+          "character": 17
+        },
+        "end": {
+          "line": 14,
+          "character": 37
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_TYPE_REF_UNRESOLVED",
+      "source": "telo-analyzer",
+      "message": "Telo.JsonSchema/Order: 'schema.properties.total' names the type 'Absent' with `!ref`, and nothing by that name is declared in scope, so nothing beneath it is validated. Declare a `Telo.JsonSchema` with that name, or correct the reference.",
+      "data": {
+        "resource": {
+          "kind": "Telo.JsonSchema",
+          "name": "Order"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.total"
+      },
+      "range": {
+        "start": {
+          "line": 18,
+          "character": 75
+        },
+        "end": {
+          "line": 18,
+          "character": 81
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_COMPILE_ERROR] Telo.Definition/Priced: definition schema failed to compile: can't resolve reference telo:AcmeMoney/Absent from id #\n  [SCHEMA_COMPILE_ERROR] Telo.Definition/Priced: definition schema failed to compile: can't resolve reference telo:UnresolvedShapeApp/Absent from id #\n  [SCHEMA_TYPE_REF_UNRESOLVED] Telo.Definition/Priced: schema $ref 'telo://Money/Absent' resolves to module 'AcmeMoney', which declares no Telo.Type named 'Absent'.\n  [SCHEMA_TYPE_REF_UNRESOLVED] Telo.Definition/Priced: schema $ref 'telo://Self/Absent' resolves to module 'UnresolvedShapeApp', which declares no Telo.Type named 'Absent'.\n  [SCHEMA_TYPE_REF_UNRESOLVED] Telo.JsonSchema/Order: 'schema.properties.total' names the type 'Absent' with `!ref`, and nothing by that name is declared in scope, so nothing beneath it is validated. Declare a `Telo.JsonSchema` with that name, or correct the reference."
+}

@@ -120,7 +120,7 @@ pub fn own_schema_checks<'d>(
 }
 
 /// Stand-ins for the values at `unread`, each excusing what is found at or beneath it.
-fn unread_stand_ins(unread: &[String]) -> StandIns {
+pub(crate) fn unread_stand_ins(unread: &[String]) -> StandIns {
     unread.iter().map(|pointer| (pointer.clone(), StandIn { class: StandInClass::Computed, identity: None })).collect()
 }
 

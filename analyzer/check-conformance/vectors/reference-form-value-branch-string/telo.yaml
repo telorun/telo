@@ -1,0 +1,28 @@
+kind: Telo.Application
+metadata: { name: ValueStringApp }
+---
+kind: Telo.Definition
+metadata: { name: Store }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-store?local_path=./rust#store"]
+---
+kind: Telo.Definition
+metadata: { name: Router }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-router?local_path=./rust#router"]
+schema:
+  type: object
+  properties:
+    column:
+      anyOf:
+        - { enum: [text, number] }
+        - x-telo-ref: { kind: Self.Store, use: dependency }
+---
+kind: Telo.Definition
+metadata: { name: Refused }
+extends: Telo.Invokable
+controllers: ["pkg:cargo/acme-refused?local_path=./rust#refused"]
+---
+kind: Self.Router
+metadata: { name: router }
+column: txt

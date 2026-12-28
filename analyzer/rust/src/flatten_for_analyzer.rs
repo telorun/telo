@@ -17,9 +17,9 @@
 //! and the flattened set is a copy of each, so every copy owns its nodes — choices included, which
 //! is what Node's `withOwnChoices` gives each instance — and a node's place is positional, so
 //! nothing records one (`inheritSchemaPlace`, `carryAuthoredSchemaRef`). A scoped `Telo.Import` is
-//! stamped in every copy of its holder (`scoped_import_stamps`). A library's exported instance
-//! written inline at a slot under a name of its own (Node's `namedInlineDocuments`) is owed: this
-//! analysis says nothing of a consumer's reference to one.
+//! stamped in every copy of its holder (`scoped_import_stamps`). A library's named inline
+//! declarations cross as its documents do (`named_inline_documents`); one in a holder that is not
+//! read is handed back with why ([`UnreadInline`]).
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -28,6 +28,7 @@ use serde_json::{Map, Value};
 use telo_templating::expansion_tag_of;
 use telorun_sdk_core::{parse_canonical_type_schema_id, parse_telo_type_ref};
 
+use crate::assemble_analyzed_set::HolderUnread;
 use crate::cel_access_chains::module_call_sites;
 use crate::cel_environment_document::CEL_ENVIRONMENT_KIND;
 use crate::contract_shapes::{forwarded_shape_fields_of, ref_sentinels_in};
@@ -41,10 +42,13 @@ use crate::import_stamps::ImportStamps;
 use crate::inline_imports::IMPORT;
 use crate::kind_declaration::{is_kind_document, ABSTRACT_KIND, DEFINITION_KIND};
 use crate::loaded_types::{ImportEdge, LoadedGraph, LoadedModule, ScopeHolderStep};
+use crate::module_identity::module_identity_of_document;
 use crate::module_call_names::{module_call_names_of_file, SELF_ALIAS};
 use crate::module_documents::{collect_module_manifests, module_manifest_values, StampedDocument};
 use crate::module_globals::read_module_globals;
+use crate::named_inline_documents::{named_inline_documents, with_references_to, without_marks, NamedInlineDocuments, UnreadInlines};
 use crate::need_type::read_needs;
+use crate::normalize_inline_resources::NormalizeScope;
 use crate::re_export_forwarding::{forward_re_export_manifests, re_export_specs_from_exports, ReExportSpec};
 use crate::ref_sentinel_target::ref_sentinel_target;
 use crate::reexport_selection::{graph_reexports, reexport_entry_texts};
@@ -412,6 +416,12 @@ fn forwarded_as(manifest: &Value, stamp: &str, globals: Option<&Value>) -> Value
     stamped(manifest, &stamps)
 }
 
+/// The names the `exports.resources` of a library's document lists.
+fn exported_names(lib_doc: Option<&Value>) -> HashSet<&str> {
+    let entries = lib_doc.and_then(|doc| doc.pointer("/exports/resources")).and_then(Value::as_array);
+    entries.into_iter().flatten().filter_map(Value::as_str).map(|entry| parse_export_entry(entry).name).collect()
+}
+
 /// The import-boundary forwarding rule: every manifest of the root module; of an imported one,
 /// its kind documents and imports, the instances its `exports.resources` names (stamped
 /// `forwardedExport`), and the internal declarations and shapes those reach.
@@ -420,14 +430,7 @@ pub fn select_module_manifests_for_analysis(module_manifests: &[Value], is_root:
         return module_manifests.to_vec();
     }
     let lib_doc = module_manifests.iter().find(|m| is_module_kind(m));
-    let exported: HashSet<&str> = lib_doc
-        .and_then(|doc| doc.pointer("/exports/resources"))
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .map(|entry| parse_export_entry(entry).name)
-        .collect();
+    let exported = exported_names(lib_doc);
     let globals = read_module_globals(lib_doc);
     let mut out = Vec::new();
     for m in module_manifests {
@@ -456,16 +459,6 @@ fn own_module_names(lib_doc: Option<&Value>) -> HashSet<String> {
         names.insert(name.to_string());
     }
     names
-}
-
-/// The identity a document is declared under: its `metadata.module`, else a module document's
-/// own name.
-fn module_identity_of_document(manifest: &Value) -> Option<&str> {
-    manifest
-        .pointer("/metadata/module")
-        .and_then(Value::as_str)
-        .filter(|module| !module.is_empty())
-        .or_else(|| if is_module_kind(manifest) { name_of(manifest) } else { None })
 }
 
 /// Whether a written canonical id's module name `name` names the library `lib_doc` declares
@@ -746,21 +739,44 @@ fn own_shape_ids_in(value: &Value, own: &HashSet<String>, lib_doc: Option<&Value
 struct LibrarySelection {
     manifests: Vec<Value>,
     selected: Vec<Value>,
+    /// The names of its named inline declarations.
+    inlines: Vec<String>,
+    unread: UnreadInlines,
+}
+
+fn library_selection(written: Vec<Value>, named: Option<&NormalizeScope>) -> LibrarySelection {
+    let NamedInlineDocuments { written, documents, mark, unread } = match named {
+        Some(scope) => named_inline_documents(written, scope),
+        None => NamedInlineDocuments { written, documents: Vec::new(), mark: String::new(), unread: Vec::new() },
+    };
+    if documents.is_empty() {
+        let selected = select_module_manifests_for_analysis(&written, false);
+        return LibrarySelection { manifests: written, selected, inlines: Vec::new(), unread };
+    }
+    let (inlines, drawn): (Vec<String>, Vec<Value>) = documents.into_iter().unzip();
+    let manifests: Vec<Value> = written.into_iter().chain(drawn).collect();
+    let mut selected = select_module_manifests_for_analysis(&manifests, false);
+    // One selected with the declaration it is written in is one declaration: its holder refers to
+    // it.
+    let crossing: HashSet<String> = selected.iter().filter(|m| is_forwarded_declaration(m)).filter_map(name_of).map(str::to_string).collect();
+    let referenced = |mark: usize| inlines.get(mark).filter(|name| crossing.contains(*name)).cloned();
+    selected.iter_mut().filter(|m| is_forwarded_declaration(m)).for_each(|m| with_references_to(m, &mark, &referenced));
+    LibrarySelection { manifests: manifests.into_iter().map(|manifest| without_marks(manifest, &mark)).collect(), selected, inlines, unread }
 }
 
 /// The selections of the graph's libraries, each read once.
-struct Selections<'g> {
+struct Selections<'g, 's> {
     graph: &'g LoadedGraph,
+    /// What a library's named inline declarations are read through; none reads none.
+    named: Option<&'s NormalizeScope<'s, 's, 'g>>,
     by_source: HashMap<String, Option<LibrarySelection>>,
 }
 
-impl<'g> Selections<'g> {
+impl<'g> Selections<'g, '_> {
     fn of(&mut self, source: &str) -> Option<&LibrarySelection> {
         if !self.by_source.contains_key(source) {
             let selection = self.graph.modules.get(source).map(|module| {
-                let manifests = module_manifest_values(module, self.graph.module_identities.identity_of(source));
-                let selected = select_module_manifests_for_analysis(&manifests, false);
-                LibrarySelection { manifests, selected }
+                library_selection(module_manifest_values(module, self.graph.module_identities.identity_of(source)), self.named)
             });
             self.by_source.insert(source.to_string(), selection);
         }
@@ -773,16 +789,36 @@ fn instance_key(source: &str, import_path: &[String]) -> String {
     format!("{source}\0{}", import_path.join("/"))
 }
 
+/// A name a library writes inline in a declaration that is not read, so whether it declares it is
+/// not said.
+#[derive(Debug, Clone)]
+pub struct UnreadInline {
+    /// The library's identity.
+    pub module: String,
+    pub name: String,
+    /// Whether the library's `exports.resources` lists it.
+    pub exported: bool,
+    pub why: HolderUnread,
+}
+
+/// The flattened set of a graph.
+#[derive(Default)]
+pub struct FlattenedSet {
+    pub manifests: Vec<Value>,
+    pub unread_inlines: Vec<UnreadInline>,
+}
+
 /// The flattened set of `graph`: the entry module's documents, then what each library forwards,
 /// as the entry's import edges first reach it, one copy of each instance document per import path
 /// of a library imported more than once; then the re-exported instances, and every import stamped
-/// with what its target declares and exports.
-pub fn flatten_for_analyzer(graph: &LoadedGraph) -> Vec<Value> {
+/// with what its target declares and exports. With `named`, a library's named inline declarations
+/// cross as its documents do.
+pub fn flatten_for_analyzer<'g>(graph: &'g LoadedGraph, named: Option<&NormalizeScope<'_, '_, 'g>>) -> FlattenedSet {
     let identities = &graph.module_identities;
     let root_manifests = module_manifest_values(graph.entry(), identities.identity_of(&graph.root_source));
     let mut result = select_module_manifests_for_analysis(&root_manifests, true);
     let paths = import_paths_of(graph);
-    let mut selections = Selections { graph, by_source: HashMap::new() };
+    let mut selections = Selections { graph, named, by_source: HashMap::new() };
     let imported = imported_shapes(graph, &paths, &root_manifests, &mut selections);
     let instances = |source: &str| paths.get(source).map_or(0, Vec::len);
     for target in flattened_library_sources(graph) {
@@ -814,7 +850,7 @@ pub fn flatten_for_analyzer(graph: &LoadedGraph) -> Vec<Value> {
             }
         }
     }
-    forward_re_exports(graph, &paths, &mut result);
+    forward_re_exports(graph, &paths, &mut result, &mut selections);
     // Each import's resolved identity, read off the edge its file and alias key.
     for m in result.iter_mut() {
         if kind_of(m) != Some(IMPORT) {
@@ -826,7 +862,18 @@ pub fn flatten_for_analyzer(graph: &LoadedGraph) -> Vec<Value> {
             write_identity(graph, edge, metadata);
         }
     }
-    result
+    let unread_inlines = selections.by_source.iter().flat_map(|(source, selection)| {
+        let module = identities.identity_of(source).unwrap_or_default();
+        let exported = selection.as_ref().map(|selection| exported_names(selection.manifests.iter().find(|m| is_module_kind(m)))).unwrap_or_default();
+        let unread = selection.iter().flat_map(|selection| &selection.unread);
+        unread.map(move |(name, why)| UnreadInline {
+            module: module.to_string(),
+            name: name.clone(),
+            exported: exported.contains(name.as_str()),
+            why: why.clone(),
+        })
+    });
+    FlattenedSet { unread_inlines: unread_inlines.collect(), manifests: result }
 }
 
 /// The identity an import through `edge` resolved to, into its `metadata`.
@@ -1004,8 +1051,8 @@ fn foreign_shape_refs(read: &[Value]) -> Vec<ForeignShapeRef> {
 
 /// Each re-exported instance forwarded under every re-exporting module, and every import of
 /// `result` stamped with what its target declares and exports.
-fn forward_re_exports(graph: &LoadedGraph, paths: &IndexMap<String, Vec<Vec<String>>>, result: &mut Vec<Value>) {
-    let tables = ExportTables::of(graph);
+fn forward_re_exports(graph: &LoadedGraph, paths: &IndexMap<String, Vec<Vec<String>>>, result: &mut Vec<Value>, selections: &mut Selections) {
+    let mut tables = ExportTables::of(graph);
     let alias_to_module = |module: &str, alias: &str| tables.alias_to_module(graph, module, alias);
     let instance_paths = |module: &str| tables.owner_source_of.get(module).and_then(|source| paths.get(source)).cloned();
     let is_shared = |module: &str| tables.shared.contains(module);
@@ -1020,6 +1067,12 @@ fn forward_re_exports(graph: &LoadedGraph, paths: &IndexMap<String, Vec<Vec<Stri
             tables.write_stamps(graph, edge, metadata);
         }
     }
+    // Node's flattened set holds the plane's own imports, stamped before any inline name is read, so
+    // only a scoped import's stamp names them.
+    for source in graph.modules.keys().filter(|source| **source != graph.root_source) {
+        let Some(names) = graph.module_identities.identity_of(source).and_then(|module| tables.declared_resources.get_mut(module)) else { continue };
+        names.extend(selections.of(source).into_iter().flat_map(|selection| selection.inlines.iter().cloned()));
+    }
     stamp_scoped_imports_in(graph, result, &|edge, metadata| tables.write_stamps(graph, edge, metadata));
 }
 
@@ -1029,6 +1082,7 @@ mod tests {
 
     use super::*;
     use crate::types::{LoadError, ManifestSource, ReadManifest};
+    use crate::graph_registration::register_loaded_graph;
     use crate::{load_graph, ManifestLoader};
 
     fn fixtures() -> PathBuf {
@@ -1071,12 +1125,12 @@ mod tests {
     /// fixture and `metadata.sourceLine` — a position, which this loader keeps in the file — left out.
     #[test]
     fn flattens_each_fixture_as_node_does() {
-        for case in ["reexport", "multi-instance", "template-body", "scoped-import"] {
+        for case in ["reexport", "multi-instance", "template-body", "scoped-import", "named-inline"] {
             let dir = fixtures().join(case);
             let loader = ManifestLoader::new(vec![Box::new(Disk)]);
             let graph = load_graph(&loader, &dir.join("telo.yaml").display().to_string()).expect("graph loads");
             let prefix = format!("{}/", dir.display());
-            let flattened = canonical(&Value::Array(flatten_for_analyzer(&graph)), &prefix);
+            let flattened = canonical(&Value::Array(register_loaded_graph(&graph).flattened), &prefix);
             let expected: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("expected.json")).expect("expectation")).expect("JSON");
             assert_eq!(flattened, expected, "{case}");
         }

@@ -1,0 +1,39 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "REFERENCE_KIND_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Self.Router (OwnNameApp.Router)/router: reference at 'handler' → 'Telo.Application' extends 'Telo.Template', not 'Telo.Operation'",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "router"
+        },
+        "filePath": "telo.yaml",
+        "path": "handler",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (OwnNameApp.Router)/router: reference at '",
+            "after": "' → 'Telo.Application' extends 'Telo.Template', not 'Telo.Operation'",
+            "place": "handler",
+            "from": 0,
+            "path": "handler",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 14,
+          "character": 14
+        },
+        "end": {
+          "line": 14,
+          "character": 24
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [REFERENCE_KIND_MISMATCH] Self.Router (OwnNameApp.Router)/router: reference at 'handler' → 'Telo.Application' extends 'Telo.Template', not 'Telo.Operation'"
+}

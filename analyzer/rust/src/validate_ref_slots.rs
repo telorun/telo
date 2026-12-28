@@ -7,8 +7,8 @@
 //! (`X_TELO_REF_USE_CONFLICT`) and a `restInputs` naming no source
 //! (`X_TELO_REF_INVALID_REST_INPUTS`), over a definition's schema, a slot admitting a task while
 //! declaring what the holder passes or what it does with the answer (`slotRoleProblems`), and the
-//! walk every slot reader reports along (`forEachRefSlotNode`). Of `validateRefSlotDeclarations` the argument map's
-//! default (`ARGUMENT_MAP_DEFAULT_INVALID`, `argument-map-default.ts`) is owed to 3b-7b3;
+//! walk every slot reader reports along (`forEachRefSlotNode`), and an argument map that may be omitted
+//! with no literal to be judged as (`ARGUMENT_MAP_DEFAULT_INVALID`, `argument_map_default`).
 //! `untypedCallableSlotIssues` and the dynamic selector, which read the callable signatures and
 //! the call graph, have no twin here.
 
@@ -17,6 +17,8 @@ use std::collections::HashSet;
 use serde_json::Value;
 use telorun_sdk_core::manifest_path::append_concrete_key;
 
+use crate::argument_map_default::argument_map_default_problems;
+use crate::manifest_schemas::expanded_for_reach;
 use crate::output_to_slot::OUTPUT_TO_CODE;
 use crate::passes_slot::PASSES_CODE;
 use crate::ref_slot::{is_holder_input_type, is_ref_use, is_rest_inputs, ref_slot_call_keys, ref_slot_kinds, REF_USES, REST_INPUTS};
@@ -31,6 +33,8 @@ pub struct RefSlotIssue {
     pub path: String,
     pub message: String,
 }
+
+pub const ARGUMENT_MAP_DEFAULT_CODE: &str = "ARGUMENT_MAP_DEFAULT_INVALID";
 
 pub const REST_INPUTS_CODE: &str = "X_TELO_REF_INVALID_REST_INPUTS";
 
@@ -354,6 +358,11 @@ pub fn validate_ref_slot_declarations(definition: &Value) -> Vec<RefSlotIssue> {
         }
     });
     issues.extend(rest_inputs_problems(schema, "schema"));
+    issues.extend(argument_map_default_problems(&expanded_for_reach(schema)).into_iter().map(|problem| RefSlotIssue {
+        code: ARGUMENT_MAP_DEFAULT_CODE,
+        path: if problem.location.is_empty() { "schema".to_string() } else { format!("schema.{}", problem.location) },
+        message: problem.message,
+    }));
     issues
 }
 

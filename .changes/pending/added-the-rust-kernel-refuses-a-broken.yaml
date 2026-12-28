@@ -1,0 +1,5 @@
+units:
+  kernel: Added
+body: The Rust kernel refuses a broken reference at load with the findings `telo check`
+  reports, and a `!ref` only it cannot resolve as `ERR_UNSUPPORTED_MANIFEST_FEATURE`,
+  naming its field.

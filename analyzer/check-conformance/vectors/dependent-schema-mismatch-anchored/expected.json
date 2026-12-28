@@ -1,0 +1,141 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "DEPENDENT_SCHEMA_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Self.Holder (AnchoredApp.Holder)/holder: 'at' does not match schema from 'Self.Shapes/$defs/Directory': / must be an absolute Telo.HostPath — a relative path names nothing fixed here. Write a file that ships with the module as !module-path <path>, or read a location on the host from a variable declared x-telo-type: Telo.HostPath, which resolves a relative value against the working directory",
+      "data": {
+        "resource": {
+          "kind": "Self.Holder",
+          "name": "holder"
+        },
+        "filePath": "telo.yaml",
+        "path": "at",
+        "quotedPlace": [
+          {
+            "before": "Self.Holder (AnchoredApp.Holder)/holder: '",
+            "after": "' does not match schema from 'Self.Shapes/$defs/Directory': / must be an absolute Telo.HostPath — a relative path names nothing fixed here. Write a file that ships with the module as !module-path <path>, or read a location on the host from a variable declared x-telo-type: Telo.HostPath, which resolves a relative value against the working directory",
+            "place": "at",
+            "from": 0,
+            "path": "at",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 26,
+          "character": 4
+        },
+        "end": {
+          "line": 26,
+          "character": 10
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "DEPENDENT_SCHEMA_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Self.Holder (AnchoredApp.Holder)/holder: 'rows' does not match schema from 'Self.Shapes/$defs/Rows': /1/id must be string",
+      "data": {
+        "resource": {
+          "kind": "Self.Holder",
+          "name": "holder"
+        },
+        "filePath": "telo.yaml",
+        "path": "rows[1].id",
+        "quotedPlace": [
+          {
+            "before": "Self.Holder (AnchoredApp.Holder)/holder: '",
+            "after": "' does not match schema from 'Self.Shapes/$defs/Rows': /1/id must be string",
+            "place": "rows",
+            "from": 0,
+            "path": "rows[1].id",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 25,
+          "character": 28
+        },
+        "end": {
+          "line": 25,
+          "character": 29
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "DEPENDENT_SCHEMA_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Self.Holder (AnchoredApp.Holder)/holder: 'rows' does not match schema from 'Self.Shapes/$defs/Rows': /2 is missing required property 'id'",
+      "data": {
+        "resource": {
+          "kind": "Self.Holder",
+          "name": "holder"
+        },
+        "filePath": "telo.yaml",
+        "path": "rows[2].id",
+        "quotedPlace": [
+          {
+            "before": "Self.Holder (AnchoredApp.Holder)/holder: '",
+            "after": "' does not match schema from 'Self.Shapes/$defs/Rows': /2 is missing required property 'id'",
+            "place": "rows",
+            "from": 0,
+            "path": "rows[2].id",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 25,
+          "character": 52
+        },
+        "end": {
+          "line": 25,
+          "character": 54
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "URL_INVALID",
+      "source": "telo-analyzer",
+      "message": "Self.Holder (AnchoredApp.Holder)/holder: 'rows' does not match schema from 'Self.Shapes/$defs/Rows': /1/site is not a Telo.Url: it does not begin with a scheme ('postgres:', 'https:')",
+      "data": {
+        "resource": {
+          "kind": "Self.Holder",
+          "name": "holder"
+        },
+        "filePath": "telo.yaml",
+        "path": "rows[1].site",
+        "quotedPlace": [
+          {
+            "before": "Self.Holder (AnchoredApp.Holder)/holder: '",
+            "after": "' does not match schema from 'Self.Shapes/$defs/Rows': /1/site is not a Telo.Url: it does not begin with a scheme ('postgres:', 'https:')",
+            "place": "rows",
+            "from": 0,
+            "path": "rows[1].site",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 25,
+          "character": 37
+        },
+        "end": {
+          "line": 25,
+          "character": 48
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [DEPENDENT_SCHEMA_MISMATCH] Self.Holder (AnchoredApp.Holder)/holder: 'rows' does not match schema from 'Self.Shapes/$defs/Rows': /1/id must be string\n  [URL_INVALID] Self.Holder (AnchoredApp.Holder)/holder: 'rows' does not match schema from 'Self.Shapes/$defs/Rows': /1/site is not a Telo.Url: it does not begin with a scheme ('postgres:', 'https:')\n  [DEPENDENT_SCHEMA_MISMATCH] Self.Holder (AnchoredApp.Holder)/holder: 'rows' does not match schema from 'Self.Shapes/$defs/Rows': /2 is missing required property 'id'\n  [DEPENDENT_SCHEMA_MISMATCH] Self.Holder (AnchoredApp.Holder)/holder: 'at' does not match schema from 'Self.Shapes/$defs/Directory': / must be an absolute Telo.HostPath — a relative path names nothing fixed here. Write a file that ships with the module as !module-path <path>, or read a location on the host from a variable declared x-telo-type: Telo.HostPath, which resolves a relative value against the working directory"
+}

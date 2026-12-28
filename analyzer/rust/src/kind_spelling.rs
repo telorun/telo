@@ -119,6 +119,23 @@ pub fn quoted_kind_in(kind: &str, module: Option<&str>) -> String {
     in_module(module, |scope| quote_written_kind(kind, scope))
 }
 
+/// The `kind:` of a declaration of module `declared_in`, named for a reader of a file of module
+/// `reader`, quoted: as written where both are one module, else as that file reaches it.
+pub fn quoted_kind_for(reader: Option<&str>, kind: &str, declared_in: Option<&str>) -> String {
+    if reader == declared_in {
+        return quoted_kind_in(kind, declared_in);
+    }
+    quote_kind_in(&in_module(declared_in, |scope| canonical_of(kind, scope)), reader)
+}
+
+/// [`quoted_kind_for`], the spelling unquoted.
+pub fn printed_kind_for(reader: Option<&str>, kind: &str, declared_in: Option<&str>) -> String {
+    if reader == declared_in {
+        return printed_kind_in(kind, declared_in);
+    }
+    print_kind_in(&in_module(declared_in, |scope| canonical_of(kind, scope)), reader)
+}
+
 /// The canonical kind `canonical`, named for a reader of a file of `module`.
 pub fn print_kind_in(canonical: &str, module: Option<&str>) -> String {
     in_module(module, |scope| print_kind(canonical, scope, None))

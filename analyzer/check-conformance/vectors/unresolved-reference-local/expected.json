@@ -1,0 +1,107 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "UNRESOLVED_REFERENCE",
+      "source": "telo-analyzer",
+      "message": "Self.Router (MissApp.Router)/unknownAlias: reference at 'handler' → resource 'Absent.greeter' not found",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "unknownAlias"
+        },
+        "filePath": "telo.yaml",
+        "path": "handler",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (MissApp.Router)/unknownAlias: reference at '",
+            "after": "' → resource 'Absent.greeter' not found",
+            "place": "handler",
+            "from": 0,
+            "path": "handler",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 27,
+          "character": 14
+        },
+        "end": {
+          "line": 27,
+          "character": 28
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "UNRESOLVED_REFERENCE",
+      "source": "telo-analyzer",
+      "message": "Self.Router (MissApp.Router)/bare: reference at 'handler' → resource 'nowhere' not found",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "bare"
+        },
+        "filePath": "telo.yaml",
+        "path": "handler",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (MissApp.Router)/bare: reference at '",
+            "after": "' → resource 'nowhere' not found",
+            "place": "handler",
+            "from": 0,
+            "path": "handler",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 19,
+          "character": 14
+        },
+        "end": {
+          "line": 19,
+          "character": 21
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "UNRESOLVED_REFERENCE",
+      "source": "telo-analyzer",
+      "message": "Self.Router (MissApp.Router)/qualified: reference at 'handler' → resource 'nowhere' not found",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "qualified"
+        },
+        "filePath": "telo.yaml",
+        "path": "handler",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (MissApp.Router)/qualified: reference at '",
+            "after": "' → resource 'nowhere' not found",
+            "place": "handler",
+            "from": 0,
+            "path": "handler",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 23,
+          "character": 14
+        },
+        "end": {
+          "line": 23,
+          "character": 26
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [UNRESOLVED_REFERENCE] Self.Router (MissApp.Router)/bare: reference at 'handler' → resource 'nowhere' not found\n  [UNRESOLVED_REFERENCE] Self.Router (MissApp.Router)/qualified: reference at 'handler' → resource 'nowhere' not found\n  [UNRESOLVED_REFERENCE] Self.Router (MissApp.Router)/unknownAlias: reference at 'handler' → resource 'Absent.greeter' not found"
+}

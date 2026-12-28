@@ -1,0 +1,153 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE_FORM",
+      "source": "telo-analyzer",
+      "message": "Self.Router (StringApp.Router)/router: string reference at 'guards[1]' → 'Other.greeter' is not supported; write it as '!ref Other.greeter'",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "router"
+        },
+        "filePath": "telo.yaml",
+        "path": "guards[1]",
+        "fix": {
+          "replacement": "Other.greeter",
+          "tag": "ref"
+        },
+        "quotedPlace": [
+          {
+            "before": "Self.Router (StringApp.Router)/router: string reference at '",
+            "after": "' → 'Other.greeter' is not supported; write it as '!ref Other.greeter'",
+            "place": "guards[1]",
+            "from": 0,
+            "path": "guards[1]",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 24,
+          "character": 18
+        },
+        "end": {
+          "line": 24,
+          "character": 31
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE_FORM",
+      "source": "telo-analyzer",
+      "message": "Self.Router (StringApp.Router)/router: string reference at 'guards[0]' → 'greeter' is not supported; write it as '!ref greeter'",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "router"
+        },
+        "filePath": "telo.yaml",
+        "path": "guards[0]",
+        "fix": {
+          "replacement": "greeter",
+          "tag": "ref"
+        },
+        "quotedPlace": [
+          {
+            "before": "Self.Router (StringApp.Router)/router: string reference at '",
+            "after": "' → 'greeter' is not supported; write it as '!ref greeter'",
+            "place": "guards[0]",
+            "from": 0,
+            "path": "guards[0]",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 24,
+          "character": 9
+        },
+        "end": {
+          "line": 24,
+          "character": 16
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE_FORM",
+      "source": "telo-analyzer",
+      "message": "Self.Router (StringApp.Router)/router: string reference at 'handler' → 'greeter' is not supported; write it as '!ref greeter'",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "router"
+        },
+        "filePath": "telo.yaml",
+        "path": "handler",
+        "fix": {
+          "replacement": "greeter",
+          "tag": "ref"
+        },
+        "quotedPlace": [
+          {
+            "before": "Self.Router (StringApp.Router)/router: string reference at '",
+            "after": "' → 'greeter' is not supported; write it as '!ref greeter'",
+            "place": "handler",
+            "from": 0,
+            "path": "handler",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 23,
+          "character": 9
+        },
+        "end": {
+          "line": 23,
+          "character": 16
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE_FORM",
+      "source": "telo-analyzer",
+      "message": "Self.Router (StringApp.Router)/router: string reference at 'guards[2]' → 'not a name' is not supported; write it as '!ref not a name'",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "router"
+        },
+        "filePath": "telo.yaml",
+        "path": "guards[2]",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (StringApp.Router)/router: string reference at '",
+            "after": "' → 'not a name' is not supported; write it as '!ref not a name'",
+            "place": "guards[2]",
+            "from": 0,
+            "path": "guards[2]",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 24,
+          "character": 33
+        },
+        "end": {
+          "line": 24,
+          "character": 43
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [INVALID_REFERENCE_FORM] Self.Router (StringApp.Router)/router: string reference at 'handler' → 'greeter' is not supported; write it as '!ref greeter'\n  [INVALID_REFERENCE_FORM] Self.Router (StringApp.Router)/router: string reference at 'guards[0]' → 'greeter' is not supported; write it as '!ref greeter'\n  [INVALID_REFERENCE_FORM] Self.Router (StringApp.Router)/router: string reference at 'guards[1]' → 'Other.greeter' is not supported; write it as '!ref Other.greeter'\n  [INVALID_REFERENCE_FORM] Self.Router (StringApp.Router)/router: string reference at 'guards[2]' → 'not a name' is not supported; write it as '!ref not a name'"
+}

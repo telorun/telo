@@ -13,7 +13,7 @@
 import type { ResourceManifest } from "@telorun/sdk";
 import type { DeclarationRequests } from "./declaration-requests.js";
 import { declaredShapeOf } from "./derived-shape.js";
-import { isTypeKind, resolveTypeFieldToSchema } from "./validate-cel-context.js";
+import { isTypeKind, resolveTypeFieldToSchema } from "./type-field-schema.js";
 
 /** The reading over `requests`, the declarations a parent resolves against.
  *  A declaration with nothing to fold is returned by identity; a folded one is

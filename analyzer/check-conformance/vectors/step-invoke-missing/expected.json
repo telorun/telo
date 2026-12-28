@@ -1,0 +1,175 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: the step invoke at 'steps[3].invoke' must be `!ref <name>` or an inline declaration `{ kind: <Kind>, … }`; it is a mapping with no 'kind'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[3].invoke",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: the step invoke at '",
+            "after": "' must be `!ref <name>` or an inline declaration `{ kind: <Kind>, … }`; it is a mapping with no 'kind'.",
+            "place": "steps[3].invoke",
+            "from": 0,
+            "path": "steps[3].invoke",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 11,
+          "character": 31
+        },
+        "end": {
+          "line": 11,
+          "character": 47
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: the step invoke at 'steps[4].invoke' must be `!ref <name>` or an inline declaration `{ kind: <Kind>, … }`; it is a mapping whose 'kind' is the number 7.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[4].invoke",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: the step invoke at '",
+            "after": "' must be `!ref <name>` or an inline declaration `{ kind: <Kind>, … }`; it is a mapping whose 'kind' is the number 7.",
+            "place": "steps[4].invoke",
+            "from": 0,
+            "path": "steps[4].invoke",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 12,
+          "character": 29
+        },
+        "end": {
+          "line": 12,
+          "character": 40
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "UNRESOLVED_REFERENCE",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: step invoke at 'steps[0].invoke' → resource 'nowhere' not found",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0].invoke",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: step invoke at '",
+            "after": "' → resource 'nowhere' not found",
+            "place": "steps[0].invoke",
+            "from": 0,
+            "path": "steps[0].invoke",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 8,
+          "character": 31
+        },
+        "end": {
+          "line": 8,
+          "character": 38
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "UNRESOLVED_REFERENCE",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: step invoke at 'steps[1].invoke' → 'Greetings.Greeter' is not an exported instance of module 'AcmeGreetings' (reference a declared instance, not a kind)",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[1].invoke",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: step invoke at '",
+            "after": "' → 'Greetings.Greeter' is not an exported instance of module 'AcmeGreetings' (reference a declared instance, not a kind)",
+            "place": "steps[1].invoke",
+            "from": 0,
+            "path": "steps[1].invoke",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 9,
+          "character": 36
+        },
+        "end": {
+          "line": 9,
+          "character": 53
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "UNRESOLVED_REFERENCE",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: step invoke at 'steps[2].invoke' → 'Greetings.withheld' is not an exported instance of module 'AcmeGreetings' (reference a declared instance, not a kind)",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[2].invoke",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: step invoke at '",
+            "after": "' → 'Greetings.withheld' is not an exported instance of module 'AcmeGreetings' (reference a declared instance, not a kind)",
+            "place": "steps[2].invoke",
+            "from": 0,
+            "path": "steps[2].invoke",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 10,
+          "character": 35
+        },
+        "end": {
+          "line": 10,
+          "character": 53
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [UNRESOLVED_REFERENCE] Telo.Sequence/main: step invoke at 'steps[0].invoke' → resource 'nowhere' not found\n  [UNRESOLVED_REFERENCE] Telo.Sequence/main: step invoke at 'steps[1].invoke' → 'Greetings.Greeter' is not an exported instance of module 'AcmeGreetings' (reference a declared instance, not a kind)\n  [UNRESOLVED_REFERENCE] Telo.Sequence/main: step invoke at 'steps[2].invoke' → 'Greetings.withheld' is not an exported instance of module 'AcmeGreetings' (reference a declared instance, not a kind)\n  [INVALID_REFERENCE] Telo.Sequence/main: the step invoke at 'steps[3].invoke' must be `!ref <name>` or an inline declaration `{ kind: <Kind>, … }`; it is a mapping with no 'kind'.\n  [INVALID_REFERENCE] Telo.Sequence/main: the step invoke at 'steps[4].invoke' must be `!ref <name>` or an inline declaration `{ kind: <Kind>, … }`; it is a mapping whose 'kind' is the number 7."
+}

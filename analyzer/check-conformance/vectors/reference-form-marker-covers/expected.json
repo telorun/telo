@@ -1,0 +1,175 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE_FORM",
+      "source": "telo-analyzer",
+      "message": "Self.Router (MarkerApp.Router)/half: '__ref' at 'handler' is not supported — it marks a reference the loader resolved; write a reference as '!ref <name>'",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "half"
+        },
+        "filePath": "telo.yaml",
+        "path": "handler",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (MarkerApp.Router)/half: '__ref' at '",
+            "after": "' is not supported — it marks a reference the loader resolved; write a reference as '!ref <name>'",
+            "place": "handler",
+            "from": 0,
+            "path": "handler",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 33,
+          "character": 9
+        },
+        "end": {
+          "line": 33,
+          "character": 44
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE_FORM",
+      "source": "telo-analyzer",
+      "message": "Self.Router (MarkerApp.Router)/marked: '__ref' at 'handler' is not supported — it marks a reference the loader resolved; write a reference as '!ref nowhere'",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "marked"
+        },
+        "filePath": "telo.yaml",
+        "path": "handler",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (MarkerApp.Router)/marked: '__ref' at '",
+            "after": "' is not supported — it marks a reference the loader resolved; write a reference as '!ref nowhere'",
+            "place": "handler",
+            "from": 0,
+            "path": "handler",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 28,
+          "character": 9
+        },
+        "end": {
+          "line": 28,
+          "character": 59
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE_FORM",
+      "source": "telo-analyzer",
+      "message": "Self.Router (MarkerApp.Router)/marked: '__ref' at 'store' is not supported — it marks a reference the loader resolved; write a reference as '!ref greeter'",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "marked"
+        },
+        "filePath": "telo.yaml",
+        "path": "store",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (MarkerApp.Router)/marked: '__ref' at '",
+            "after": "' is not supported — it marks a reference the loader resolved; write a reference as '!ref greeter'",
+            "place": "store",
+            "from": 0,
+            "path": "store",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 29,
+          "character": 7
+        },
+        "end": {
+          "line": 29,
+          "character": 57
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE_FORM",
+      "source": "telo-analyzer",
+      "message": "Self.Router (MarkerApp.Router)/legacy: object reference '{ kind, name }' at 'store' is not supported; write it as '!ref greeter'",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "legacy"
+        },
+        "filePath": "telo.yaml",
+        "path": "store",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (MarkerApp.Router)/legacy: object reference '{ kind, name }' at '",
+            "after": "' is not supported; write it as '!ref greeter'",
+            "place": "store",
+            "from": 0,
+            "path": "store",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 37,
+          "character": 7
+        },
+        "end": {
+          "line": 37,
+          "character": 44
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "REFERENCE_KIND_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Self.Router (MarkerApp.Router)/legacy: reference at 'store' → 'Self.Greeter' (MarkerApp.Greeter) does not match required 'MarkerApp.Store'",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "legacy"
+        },
+        "filePath": "telo.yaml",
+        "path": "store",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (MarkerApp.Router)/legacy: reference at '",
+            "after": "' → 'Self.Greeter' (MarkerApp.Greeter) does not match required 'MarkerApp.Store'",
+            "place": "store",
+            "from": 0,
+            "path": "store",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 37,
+          "character": 7
+        },
+        "end": {
+          "line": 37,
+          "character": 44
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [INVALID_REFERENCE_FORM] Self.Router (MarkerApp.Router)/marked: '__ref' at 'handler' is not supported — it marks a reference the loader resolved; write a reference as '!ref nowhere'\n  [INVALID_REFERENCE_FORM] Self.Router (MarkerApp.Router)/marked: '__ref' at 'store' is not supported — it marks a reference the loader resolved; write a reference as '!ref greeter'\n  [INVALID_REFERENCE_FORM] Self.Router (MarkerApp.Router)/half: '__ref' at 'handler' is not supported — it marks a reference the loader resolved; write a reference as '!ref <name>'\n  [INVALID_REFERENCE_FORM] Self.Router (MarkerApp.Router)/legacy: object reference '{ kind, name }' at 'store' is not supported; write it as '!ref greeter'\n  [REFERENCE_KIND_MISMATCH] Self.Router (MarkerApp.Router)/legacy: reference at 'store' → 'Self.Greeter' (MarkerApp.Greeter) does not match required 'MarkerApp.Store'"
+}

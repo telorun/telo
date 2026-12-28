@@ -12,7 +12,7 @@ use serde_json::Value;
 
 use telorun_sdk_core::canonical_type_schema_id;
 use crate::schema_reference::{count_walk_steps, ReferenceGraph};
-use crate::validate_cel_context::fold_type_extends;
+use crate::type_field_schema::{fold_type_extends, shapes_merged_over};
 
 /// One named shape: the module that declares it, its name, its own schema and its `extends`
 /// field as written.
@@ -181,26 +181,7 @@ impl<'d> FoldedNamedShapes<'d> {
 
     /// The shapes the fold of `shape` is merged over, the last winning.
     fn merged_over(&self, shape: &'d NamedShapeDeclaration) -> Vec<&'d NamedShapeDeclaration> {
-        let parents = self.parents(shape);
-        let in_cycle = |other: &NamedShapeDeclaration| self.groups[&key(other)] == self.groups[&key(shape)];
-        if !parents.iter().any(|parent| in_cycle(parent)) {
-            return parents;
-        }
-        let mut met = HashSet::from([key(shape)]);
-        let mut over = Vec::new();
-        let mut queue = parents;
-        while let Some(at) = queue.pop() {
-            count_walk_steps(1);
-            if !met.insert(key(at)) {
-                continue;
-            }
-            over.push(at);
-            if in_cycle(at) {
-                queue.extend(self.parents(at));
-            }
-        }
-        over.reverse();
-        over
+        shapes_merged_over(shape, key, |at| self.parents(at), |other| self.groups[&key(other)] == self.groups[&key(shape)])
     }
 }
 

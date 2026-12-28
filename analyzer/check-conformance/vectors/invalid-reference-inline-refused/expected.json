@@ -1,0 +1,139 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/InlineRefusedApp: 'targets[0]' holds an inline declaration of Self.Greeter, but this slot only names a resource — declare it as its own resource and reference it with !ref <name>.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "InlineRefusedApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "targets[0]",
+        "quotedPlace": [
+          {
+            "before": "Telo.Application/InlineRefusedApp: '",
+            "after": "' holds an inline declaration of Self.Greeter, but this slot only names a resource — declare it as its own resource and reference it with !ref <name>.",
+            "place": "targets[0]",
+            "from": 0,
+            "path": "targets[0]",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 3,
+          "character": 4
+        },
+        "end": {
+          "line": 3,
+          "character": 26
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/InlineRefusedApp: 'targets[1].ref' holds an inline declaration of Self.Greeter, but this slot only names a resource — declare it as its own resource and reference it with !ref <name>.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "InlineRefusedApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "targets[1].ref",
+        "quotedPlace": [
+          {
+            "before": "Telo.Application/InlineRefusedApp: '",
+            "after": "' holds an inline declaration of Self.Greeter, but this slot only names a resource — declare it as its own resource and reference it with !ref <name>.",
+            "place": "targets[1].ref",
+            "from": 0,
+            "path": "targets[1].ref",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 4,
+          "character": 11
+        },
+        "end": {
+          "line": 4,
+          "character": 33
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/InlineRefusedApp: /targets/0 matches no alternative — expected a string, or one with 'name', or one with 'ref', or one with 'invoke'",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "InlineRefusedApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "targets[0]",
+        "quotedPlace": [
+          {
+            "before": "Telo.Application/InlineRefusedApp: ",
+            "after": " matches no alternative — expected a string, or one with 'name', or one with 'ref', or one with 'invoke'",
+            "place": "targets[0]",
+            "from": 0,
+            "path": "targets[0]"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 3,
+          "character": 4
+        },
+        "end": {
+          "line": 3,
+          "character": 26
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Telo.Application/InlineRefusedApp: /targets/1/ref matches no alternative — expected a string, or one with 'name'",
+      "data": {
+        "resource": {
+          "kind": "Telo.Application",
+          "name": "InlineRefusedApp"
+        },
+        "filePath": "telo.yaml",
+        "path": "targets[1].ref",
+        "quotedPlace": [
+          {
+            "before": "Telo.Application/InlineRefusedApp: ",
+            "after": " matches no alternative — expected a string, or one with 'name'",
+            "place": "targets[1].ref",
+            "from": 0,
+            "path": "targets[1].ref"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 4,
+          "character": 11
+        },
+        "end": {
+          "line": 4,
+          "character": 33
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [INVALID_REFERENCE] Telo.Application/InlineRefusedApp: 'targets[0]' holds an inline declaration of Self.Greeter, but this slot only names a resource — declare it as its own resource and reference it with !ref <name>.\n  [SCHEMA_VIOLATION] Telo.Application/InlineRefusedApp: /targets/0 matches no alternative — expected a string, or one with 'name', or one with 'ref', or one with 'invoke'\n  [INVALID_REFERENCE] Telo.Application/InlineRefusedApp: 'targets[1].ref' holds an inline declaration of Self.Greeter, but this slot only names a resource — declare it as its own resource and reference it with !ref <name>.\n  [SCHEMA_VIOLATION] Telo.Application/InlineRefusedApp: /targets/1/ref matches no alternative — expected a string, or one with 'name'"
+}

@@ -78,7 +78,7 @@ mod tests {
             code,
             DiagnosticData { file_path: Some(file.to_string()), ..Default::default() },
         );
-        PlacedDiagnostic { diagnostic, provenance: Provenance { file: Some(file.to_string()), refuses } }
+        PlacedDiagnostic { diagnostic, provenance: Provenance { file: Some(file.to_string()), form: None, refuses } }
     }
 
     #[test]

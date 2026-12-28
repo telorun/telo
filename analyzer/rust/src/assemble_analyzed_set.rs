@@ -12,34 +12,38 @@
 //! with its module and reason ([`AnalyzedSet::unread_holders`]). The general rule: a
 //! reader over the analyzed set that would answer "none" for an identity a recorded module could
 //! declare answers unread instead, for the recorded reason, and is silent there — the named-shape
-//! reader for that module's ids it does not hold (`Unread::HolderReach`), the scoped-import index
-//! for that module's aliases from the holder on (`ScopedImportReading::HolderReach`). A `!ref`
-//! Phase 2.5 leaves unread — beneath such a holder, or naming a scoped `Telo.Import` — keeps its
-//! sentinel and is recorded ([`AnalyzedSet::unread_references`]), so a verdict reading it stays
-//! silent. Each reason is lifted by its owner: a keyed translations declaration 3d-16, a choice or
-//! a repeat 3e-19, a need type 3e-20, a scoped import 3b-7c.
+//! reader for the ids of that module such a holder may declare (`Unread::HolderReach`), the
+//! scoped-import index for that module's aliases from the holder on
+//! (`ScopedImportReading::HolderReach`). A `!ref` Phase 2.5 leaves unread — beneath such a holder,
+//! or naming a scoped `Telo.Import` — keeps its sentinel and is recorded
+//! ([`AnalyzedSet::unread_references`]), so a verdict reading it stays silent. Each reason is lifted
+//! by its owner: a keyed translations declaration 3d-16, a choice or a repeat 3e-19, a need type
+//! 3e-20, a scoped import 3b-7c.
 
 use std::cell::OnceCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
 
-use telo_templating::{is_tagged_sentinel, ref_sentinel_verdict, RefVerdict};
+use telo_templating::{expansion_tag_of, is_tagged_sentinel, ref_sentinel_verdict, RefVerdict};
 use telorun_sdk_core::canonical_type_schema_id;
 
 use crate::definition_reference_reach::ReachUnread;
 use crate::definition_registry::DefinitionRegistry;
+use crate::forwarded_declaration::is_forwarded_declaration;
 use crate::kind_declaration::Synthesized;
+use crate::module_identity::module_identity_of_document;
 use crate::named_shape_reader::Unread;
 use crate::types::{kind_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
-use crate::normalize_inline_resources::{normalize_inline_resources, value_at, DeclaredPlace, Location, NormalizeScope};
+use crate::normalize_inline_resources::{normalize_inline_resources, value_at, DeclaredPlace, Location, NormalizeScope, NormalizedResources};
 use crate::reference_resolution::list_resolution;
-use crate::resolve_ref_sentinels::{resolve_ref_sentinels, ScopeSiteSource, UnreadReference};
+use crate::resolve_ref_sentinels::{resolve_ref_sentinels, ReferenceUnread, ScopeSiteSource, UnreadReference};
 use crate::scope_members::{collect_scope_members, HeldScopes, ScopeMember, ScopeMembers, NO_SCOPE_MEMBERS};
 use crate::resolved_reference::{is_inline_declaration, is_resolved_reference};
 use crate::rewrite_synthetic_origins::SyntheticOrigins;
 use crate::scope_declarations::key_text;
+use crate::undrawn_names::UndrawnNames;
 use crate::value_schema_walk::PathSegment;
 
 /// One declaration of the analyzed set, as a pass reads it.
@@ -76,6 +80,18 @@ pub struct UnreadHolder {
     pub why: HolderUnread,
 }
 
+/// Why no verdict is made of a reference the set holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SiteReferenceUnread {
+    /// Phase 2.5 left it unread.
+    Unresolved(ReferenceUnread),
+    /// Refused where it is written (3e-19).
+    Refused,
+    /// It names an export a choice of the library declares, or re-exports, which no choice here
+    /// decides (3e-19).
+    ChosenExport,
+}
+
 /// The analyzed set: the flattened set's documents, the extractions Phase 2 drew out to the top
 /// level after them, and the scope members.
 pub struct AnalyzedSet {
@@ -93,6 +109,16 @@ pub struct AnalyzedSet {
     pub declared_places: Vec<DeclaredPlace>,
     /// Built on the first question about a declaration's place.
     places: OnceCell<Places>,
+    /// Built on the first question about a name no declaration answers.
+    undrawn: OnceCell<Undrawn>,
+}
+
+/// The names the skipped holders of each module may declare, and which modules are the analysis's
+/// own.
+#[derive(Default)]
+struct Undrawn {
+    by_module: IndexMap<String, UndrawnNames>,
+    own: IndexSet<String>,
 }
 
 /// Where each declaration of the set stands, by the address of its value there, which nothing moves
@@ -136,21 +162,6 @@ impl AnalyzedSet {
         self.declared_places.iter().find(|place| place.at == *at).map_or_else(|| at.clone(), |place| place.written.clone())
     }
 
-    /// Each module declaring a skipped holder, with the reason whose owner lifts last.
-    pub fn holder_reach(&self) -> IndexMap<String, HolderUnread> {
-        let mut out: IndexMap<String, HolderUnread> = IndexMap::new();
-        for holder in &self.unread_holders {
-            let Some(module) = &holder.module else { continue };
-            match out.get(module) {
-                Some(known) if lifted_at(known) >= lifted_at(&holder.why) => {}
-                _ => {
-                    out.insert(module.clone(), holder.why.clone());
-                }
-            }
-        }
-        out
-    }
-
     /// Why `holder`, a declaration of this set, was skipped; none when it was not.
     pub fn holder_reach_of(&self, holder: &Value) -> Option<HolderUnread> {
         self.places().skipped.get(&(holder as *const Value)).cloned()
@@ -187,6 +198,55 @@ impl AnalyzedSet {
         out
     }
 
+    /// Why no verdict is made of the `!ref`, or the reference it resolved to, standing at `keys` of
+    /// `manifest`, a declaration of this set; none for one that is judged.
+    pub fn reference_unread_at(&self, manifest: &Value, keys: &[PathSegment], value: &Value) -> Option<SiteReferenceUnread> {
+        if refused_reference(value) {
+            return Some(SiteReferenceUnread::Refused);
+        }
+        let places = self.places();
+        let at = places.declarations.get(&(manifest as *const Value))?;
+        let mut within = places.unread_references.get(&at.root)?.iter().map(|index| &self.unread_references[*index]);
+        let unread = within.find(|reference| reference.keys.strip_prefix(at.keys.as_slice()) == Some(keys))?;
+        Some(SiteReferenceUnread::Unresolved(unread.why.clone()))
+    }
+
+    /// Each export a library's choice declares, and each re-export of one, by module and name.
+    pub fn chosen_exports(&self) -> HashSet<(&str, &str)> {
+        let stamps = self.roots.iter().filter(|root| expansion_tag_of(root).is_some()).filter_map(|root| root.get("metadata"));
+        let stamps = stamps.flat_map(|metadata| [Some(metadata), metadata.get("reExport")]).flatten();
+        stamps.filter_map(|stamp| Some((stamp.get("module")?.as_str()?, stamp.get("name")?.as_str()?))).collect()
+    }
+
+    fn undrawn(&self) -> &Undrawn {
+        self.undrawn.get_or_init(|| {
+            let mut out = Undrawn::default();
+            for holder in &self.unread_holders {
+                let Some(value) = value_at(&self.roots, &holder.at) else { continue };
+                // A root Application is read in the module it is, which carries no stamp.
+                let Some(module) = holder.module.as_deref().or_else(|| module_identity_of_document(value)) else { continue };
+                out.by_module.entry(module.to_string()).or_default().add_holder(value, &holder.why);
+                if !is_forwarded_declaration(value) {
+                    out.own.insert(module.to_string());
+                }
+            }
+            out
+        })
+    }
+
+    /// The names each module's skipped holders may declare: Node draws what one writes inline out
+    /// under its own name.
+    pub fn undrawn_names(&self) -> IndexMap<String, UndrawnNames> {
+        self.undrawn().by_module.clone()
+    }
+
+    /// Why `name`, which no declaration of the analysis's own modules answers, may still be declared
+    /// by one; none where no holder skipped in them declares it.
+    pub fn undrawn_name(&self, name: &str) -> Option<&HolderUnread> {
+        let undrawn = self.undrawn();
+        undrawn.own.iter().find_map(|module| undrawn.by_module[module].why(name))
+    }
+
     /// The index moving a finding about a scope member into its holder.
     pub fn scope_members(&self) -> ScopeMembers<'_> {
         ScopeMembers::new(&self.roots, &self.members, &self.held_scopes)
@@ -210,14 +270,11 @@ fn escape_pointer_segment(key: &str) -> String {
 /// that indexes a family member, which Node refuses everywhere but in a template body; and, with
 /// `inline`, of each inline declaration beneath it.
 fn unjudged_values(value: &Value, inline: bool, pointer: &str, at: &mut Vec<String>) {
-    if let Some(verdict) = ref_sentinel_verdict(value) {
-        if !matches!(verdict, RefVerdict::Parsed(target) if target.indexes.is_empty()) {
-            at.push(pointer.to_string());
-        }
+    let refused = refused_reference(value);
+    if ref_sentinel_verdict(value).is_some() && !refused {
         return;
     }
-    let indexed = is_resolved_reference(value) && value.get("indexes").and_then(Value::as_array).is_some_and(|indexes| !indexes.is_empty());
-    if indexed || (inline && !pointer.is_empty() && is_inline_declaration(value)) {
+    if refused || (inline && !pointer.is_empty() && is_inline_declaration(value)) {
         at.push(pointer.to_string());
         return;
     }
@@ -228,6 +285,17 @@ fn unjudged_values(value: &Value, inline: bool, pointer: &str, at: &mut Vec<Stri
         }
         Value::Array(items) => items.iter().enumerate().for_each(|(index, item)| unjudged_values(item, inline, &format!("{pointer}/{index}"), at)),
         _ => {}
+    }
+}
+
+/// Whether `value` is a `!ref` whose text the grammar refuses, or a reference indexing a family
+/// member: Node refuses each where it is written (`REF_MEMBER_INVALID`, 3e-19), covering what is
+/// found there.
+fn refused_reference(value: &Value) -> bool {
+    match ref_sentinel_verdict(value) {
+        Some(RefVerdict::Parsed(target)) => !target.indexes.is_empty(),
+        Some(RefVerdict::Refusal { .. }) => true,
+        None => is_resolved_reference(value) && value.get("indexes").and_then(Value::as_array).is_some_and(|indexes| !indexes.is_empty()),
     }
 }
 
@@ -245,22 +313,21 @@ fn analyzed_declaration(manifest: &Value) -> AnalyzedDeclaration<'_> {
 /// members collected from them.
 pub fn assemble_analyzed_set(manifests: Vec<Value>, scope: &NormalizeScope) -> AnalyzedSet {
     let written = manifests.len();
-    let mut unread_holders = Vec::new();
     // Phase 2: inline declarations extracted into first-class ones, each stamped with its
     // holder's module.
-    let (mut roots, declared_places) = normalize_inline_resources(manifests, scope, &mut unread_holders);
+    let NormalizedResources { mut roots, places: declared_places, unread: mut unread_holders, .. } = normalize_inline_resources(manifests, scope);
     // Phase 2.5: every sentinel resolved where it is written, the extractions' included.
     let mut resolution = list_resolution(&roots, &[], &NO_SCOPE_MEMBERS);
     let sites: &dyn ScopeSiteSource = scope.reach;
     let unread_references =
         resolve_ref_sentinels(&mut roots, Some(scope.aliases), Some(scope.aliases_by_module), &mut resolution, Some(sites), &NO_SCOPE_MEMBERS);
     let collected = collect_scope_members(&mut roots, scope.reach, &mut unread_holders);
-    AnalyzedSet { roots, written, members: collected.members, held_scopes: collected.held, unread_holders, unread_references, declared_places, places: OnceCell::new() }
+    AnalyzedSet { roots, written, members: collected.members, held_scopes: collected.held, unread_holders, unread_references, declared_places, places: OnceCell::new(), undrawn: OnceCell::new() }
 }
 
 /// Where in the build order the slice lifting `why` stands: of several reasons, the latest owns
 /// the silence.
-fn lifted_at(why: &HolderUnread) -> u8 {
+pub(crate) fn lifted_at(why: &HolderUnread) -> u8 {
     match why {
         HolderUnread::ValueBranch(why) | HolderUnread::Reach(ReachUnread::SynthesizedKind(why)) => synthesized_lifted_at(*why),
         HolderUnread::Reach(ReachUnread::Shape(Unread::KeyedTranslations)) => 3,

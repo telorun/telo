@@ -1,0 +1,14 @@
+kind: Telo.Library
+metadata: { name: AcmeGreetings }
+exports: { kinds: [Greeter], resources: [hello] }
+---
+kind: Telo.Definition
+metadata: { name: Greeter }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-greeter?local_path=./rust#greeter"]
+---
+kind: Self.Greeter
+metadata: { name: hello }
+---
+kind: Self.Greeter
+metadata: { name: withheld }

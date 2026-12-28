@@ -120,6 +120,7 @@ mod tests {
             data: Value::Null,
             held: true,
             slots: vec![crate::definition_reference_reach::SiteSlot { own: Vec::new(), alternatives: Vec::new(), document: json!({}).into() }],
+            kinds: Vec::new(),
             context: None,
             inline: false,
             inputs: inputs.map(str::to_string),

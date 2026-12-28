@@ -1,12 +1,11 @@
 //! The named shapes one configuration holds, as that configuration holds them: each declaration
 //! canonical in its declaring module, its `extends` parents folded, the imported libraries'
-//! shapes beside. A PARTIAL twin of `../../nodejs/src/configured-named-shapes.ts`: a shape's
-//! schema keeps the kinds its annotations name as written (`shapeSchemaWithCanonicalKinds` has
-//! no reader here, since nothing here compares a shape's slots), the forward views' lookup
-//! (`viewShapeLookup`) and `namedShapesAmong` have no reader, and a derived shape — a declaration
+//! shapes beside. A PARTIAL twin of `../../nodejs/src/configured-named-shapes.ts`: the forward
+//! views' lookup (`viewShapeLookup`) and `namedShapesAmong` have no reader, and a derived shape — a declaration
 //! writing no schema whose kind's root synthesizes one — is not folded, there being no
 //! synthesis reader here.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 
 use indexmap::{IndexMap, IndexSet};
@@ -22,6 +21,7 @@ use crate::loaded_types::LoadedGraph;
 use crate::named_shape_reading::holds_expansion;
 use crate::module_alias_scope::{declaring_module_scope, definition_in_scope};
 use crate::named_shape_extends::{FoldedNamedShapes, NamedShapeDeclaration};
+use crate::resolve_schema_ref_kinds::with_canonical_annotation_kinds;
 use crate::resolve_schema_type_refs::canonical_named_shape_schema;
 use crate::types::{kind_of, name_of};
 use crate::value_depth::{schema_nests_past_value_depth, WrittenLevel};
@@ -34,6 +34,12 @@ pub struct ConfiguredShapeScope<'s, 'd> {
     pub root_modules: &'s HashSet<String>,
 }
 
+/// A named shape's schema with every kind its annotations name canonical in `scope`, the declaring
+/// module's, so a slot a shape declares compares like one a kind declares.
+fn shape_schema_with_canonical_kinds<'s>(schema: &'s Value, scope: &AliasResolver) -> Cow<'s, Value> {
+    with_canonical_annotation_kinds(schema, scope).map_or(Cow::Borrowed(schema), Cow::Owned)
+}
+
 /// The role that makes a kind's resources named shapes.
 pub const TYPE_ROLE: &str = "Telo.Type";
 
@@ -42,11 +48,11 @@ pub const TYPE_ROLE: &str = "Telo.Type";
 /// such a shape stays declared and says nothing of the values held to it, and the declaration's own
 /// validation is the one report. A top-level declaration's was measured at load
 /// (`shape_schema_depth_refusal`), so this is for one declared inside another.
-fn written_shape_schema(schema: &Value) -> std::borrow::Cow<'_, Value> {
+pub(crate) fn written_shape_schema(schema: &Value) -> Cow<'_, Value> {
     if shape_schema_past_depth(schema) {
-        std::borrow::Cow::Owned(Value::Object(Default::default()))
+        Cow::Owned(Value::Object(Default::default()))
     } else {
-        std::borrow::Cow::Borrowed(schema)
+        Cow::Borrowed(schema)
     }
 }
 
@@ -75,7 +81,7 @@ pub fn configured_shape_declaration(m: &Value, module: &str, scope: &ConfiguredS
         module: module.to_string(),
         name: name.to_string(),
         extends: m.get("extends").cloned(),
-        schema: canonical_named_shape_schema(schema, module, module_scope),
+        schema: canonical_named_shape_schema(&shape_schema_with_canonical_kinds(schema, module_scope), module, module_scope),
     })
 }
 
@@ -126,7 +132,7 @@ pub fn library_named_shapes(graph: &LoadedGraph, scope: &ConfiguredShapeScope) -
                 module: library.to_string(),
                 name: name.to_string(),
                 extends: doc.get("extends").cloned(),
-                schema: canonical_named_shape_schema(schema, library, library_scope),
+                schema: canonical_named_shape_schema(&shape_schema_with_canonical_kinds(schema, library_scope), library, library_scope),
             });
         }
     }

@@ -1,0 +1,38 @@
+kind: Telo.Application
+metadata: { name: MarkerApp }
+---
+kind: Telo.Definition
+metadata: { name: Greeter }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-greeter?local_path=./rust#greeter"]
+---
+kind: Telo.Definition
+metadata: { name: Store }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-store?local_path=./rust#store"]
+---
+kind: Telo.Definition
+metadata: { name: Router }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-router?local_path=./rust#router"]
+schema:
+  type: object
+  properties:
+    handler: { x-telo-ref: { kind: Telo.Operation, use: call } }
+    store: { x-telo-ref: { kind: Self.Store, use: dependency } }
+---
+kind: Self.Greeter
+metadata: { name: greeter }
+---
+kind: Self.Router
+metadata: { name: marked }
+handler: { __ref: true, kind: Self.Greeter, name: nowhere }
+store: { __ref: true, kind: Self.Greeter, name: greeter }
+---
+kind: Self.Router
+metadata: { name: half }
+handler: { __ref: false, kind: Self.Absent }
+---
+kind: Self.Router
+metadata: { name: legacy }
+store: { kind: Self.Greeter, name: greeter }

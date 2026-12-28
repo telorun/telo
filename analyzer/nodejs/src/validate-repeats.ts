@@ -33,7 +33,7 @@ import type { ExternalSchemaResolver } from "./schema-compat.js";
 import { parseKeys, pathText } from "./template-expansion.js";
 import type { TemplateForwardViews } from "./template-forward.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
-import { resolveTypeFieldToSchema } from "./validate-cel-context.js";
+import { resolveTypeFieldToSchema } from "./type-field-schema.js";
 import { registeredKinds, type DefinitionLookup } from "./zone-kinds.js";
 
 type Keys = readonly (string | number)[];

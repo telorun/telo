@@ -522,13 +522,16 @@ fn a_node_no_rule_may_rewrite_is_not_refused_for_the_library() {
     assert_ne!(err.code, "ERR_UNSUPPORTED_MANIFEST_FEATURE", "{err}");
 }
 
-/// A `!ref` to the module's own name names no resource this kernel creates: refused at load as a miss.
+/// A `!ref` to the module's own name names its module document, which is no kind a target takes:
+/// the load's analysis refuses it where it is written.
 #[test]
 fn a_reference_to_the_module_itself_is_refused() {
-    let (dir, err) = load(&[("app/telo.yaml", "kind: Telo.Application\nmetadata: { name: App }\ntargets: [!ref App]\n")]);
-    assert_eq!(err.code, "ERR_RESOURCE_NOT_FOUND", "{err}");
+    let (_, err) = load(&[("app/telo.yaml", "kind: Telo.Application\nmetadata: { name: App }\ntargets: [!ref App]\n")]);
+    assert_eq!(err.code, "ERR_MANIFEST_VALIDATION_FAILED", "{err}");
+    let mismatch = err.diagnostics.iter().find(|d| d.code.as_deref() == Some("REFERENCE_KIND_MISMATCH")).expect("the mismatch is reported");
+    assert_eq!(mismatch.data.as_ref().and_then(|data| data.path.as_deref()), Some("targets[0]"));
     assert_eq!(
-        err.message,
-        format!("'{}' at 'targets/0': the `!ref` there names module 'App' itself, which is no resource", source(dir.path(), "app/telo.yaml"))
+        mismatch.message,
+        "Telo.Application/App: reference at 'targets[0]' → 'Telo.Application' extends 'Telo.Template', not 'Telo.Executable' or 'Telo.Service' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'"
     );
 }

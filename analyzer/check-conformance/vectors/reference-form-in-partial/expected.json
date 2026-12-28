@@ -1,0 +1,77 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE_FORM",
+      "source": "telo-analyzer",
+      "message": "Self.Router (PartialApp.Router)/other: string reference at 'handler' → 'greeter' is not supported; write it as '!ref greeter'",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "other"
+        },
+        "filePath": "routes.yaml",
+        "path": "handler",
+        "fix": {
+          "replacement": "greeter",
+          "tag": "ref"
+        },
+        "quotedPlace": [
+          {
+            "before": "Self.Router (PartialApp.Router)/other: string reference at '",
+            "after": "' → 'greeter' is not supported; write it as '!ref greeter'",
+            "place": "handler",
+            "from": 0,
+            "path": "handler",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 9,
+          "character": 9
+        },
+        "end": {
+          "line": 9,
+          "character": 16
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE_FORM",
+      "source": "telo-analyzer",
+      "message": "Self.Router (PartialApp.Router)/router: object reference '{ kind, name }' at 'handler' is not supported; write it as '!ref greeter'",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "router"
+        },
+        "filePath": "routes.yaml",
+        "path": "handler",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (PartialApp.Router)/router: object reference '{ kind, name }' at '",
+            "after": "' is not supported; write it as '!ref greeter'",
+            "place": "handler",
+            "from": 0,
+            "path": "handler",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 5,
+          "character": 9
+        },
+        "end": {
+          "line": 5,
+          "character": 46
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [INVALID_REFERENCE_FORM] Self.Router (PartialApp.Router)/router: object reference '{ kind, name }' at 'handler' is not supported; write it as '!ref greeter'\n  [INVALID_REFERENCE_FORM] Self.Router (PartialApp.Router)/other: string reference at 'handler' → 'greeter' is not supported; write it as '!ref greeter'"
+}

@@ -6,10 +6,7 @@ use serde_json::Value;
 use telorun_sdk_core::manifest_path::ConcretePathKey;
 use telorun_sdk_core::value_type::value_type_of;
 
-use crate::manifest_schemas::NAME_MAP_KEYWORDS;
-
-/// Keywords whose value is data, never a schema.
-const DATA_KEYWORDS: [&str; 4] = ["default", "const", "enum", "examples"];
+use crate::manifest_schemas::{DATA_KEYWORDS, NAME_MAP_KEYWORDS};
 
 const X_TELO_TYPE: &str = "x-telo-type";
 

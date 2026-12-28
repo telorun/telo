@@ -8,13 +8,16 @@
 
 use serde_json::Value;
 use telo_analyzer::system_kinds::JSON_SCHEMA;
+use telo_analyzer::{kind_of, name_of};
+use telo_templating::ref_sentinel_source;
 
 use crate::error::KernelError;
 
-/// Resolve a `inputType:` / `outputType:` field to the JSON Schema it denotes.
+/// Resolve the `inputType:` / `outputType:` field `name` of `declaration`, a resource or its
+/// kind's document, to the JSON Schema it denotes.
 /// `None` means the field was absent — the contract is simply undeclared.
-pub fn resolve_type_field(field: Option<&Value>) -> Result<Option<Value>, KernelError> {
-    let Some(field) = field else {
+pub fn resolve_type_field(declaration: &Value, name: &str) -> Result<Option<Value>, KernelError> {
+    let Some(field) = declaration.get(name) else {
         return Ok(None);
     };
     if field.is_null() {
@@ -25,6 +28,16 @@ pub fn resolve_type_field(field: Option<&Value>) -> Result<Option<Value>, Kernel
             "named type reference '{name}' cannot be resolved: this kernel has no type registry yet. Declare the type inline as `kind: {JSON_SCHEMA}` with a `schema:` block."
         ))),
         Value::Object(map) => {
+            if let Some(source) = ref_sentinel_source(field) {
+                return Err(KernelError::new(
+                    "ERR_UNSUPPORTED_MANIFEST_FEATURE",
+                    format!(
+                        "`{}/{}`: field `{name}` holds `!ref {source}`, which this kernel cannot resolve: it has no type registry yet",
+                        kind_of(declaration).unwrap_or("<no kind>"),
+                        name_of(declaration).unwrap_or("<unnamed>")
+                    ),
+                ));
+            }
             // An inline type declaration is `{kind: Telo.JsonSchema, schema: …}`.
             // Both halves are checked: a `kind` this kernel cannot construct must
             // not be read as raw JSON Schema, where `kind` would be an unknown

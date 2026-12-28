@@ -1,0 +1,36 @@
+kind: Telo.Library
+metadata: { name: Lib }
+variables: { flag: { type: boolean } }
+exports: { resources: [outer, inner, innermost, chosen] }
+---
+kind: Telo.Definition
+metadata: { name: Router }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-router?local_path=./rust#router"]
+schema:
+  type: object
+  properties:
+    handler: { x-telo-ref: { kind: Telo.Operation, use: call } }
+    fallback: { x-telo-ref: { kind: Telo.Operation, use: call } }
+    data: { type: object }
+---
+kind: Self.Router
+metadata: { name: outer }
+handler:
+  kind: Self.Router
+  metadata: { name: inner, description: Drawn out. }
+  handler: { kind: Self.Router, metadata: { name: innermost } }
+fallback: { kind: Self.Router, metadata: { name: internal } }
+data: { kind: Self.Router, metadata: { name: stored } }
+---
+kind: Self.Router
+metadata: { name: choosing }
+handler: !if
+  if: !cel "variables.flag"
+  then: { kind: Self.Router, metadata: { name: chosen } }
+  else: { kind: Self.Router, metadata: { name: chosen }, data: {} }
+---
+kind: Telo.Sequence
+metadata: { name: scope }
+with: [{ kind: Self.Router, metadata: { name: member }, handler: { kind: Self.Router, metadata: { name: scoped } } }]
+steps: [{ name: call, invoke: !ref member }]

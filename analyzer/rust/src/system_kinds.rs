@@ -26,14 +26,6 @@ pub fn is_kind_document_or_import(doc: &Value) -> bool {
     is_kind_document(doc) || doc.get("kind").and_then(Value::as_str) == Some(IMPORT)
 }
 
-/// Kinds whose bodies the reference-form readers (`validate_reference_forms.rs` and the Rust kernel's twin) do not walk.
-///
-/// A `Telo.Definition` is a blueprint, not an instance: a `!ref` inside one
-/// belongs to whatever the kind is instantiated *as*.
-pub fn skips_reference_forms(kind: &str) -> bool {
-    kind == DEFINITION
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

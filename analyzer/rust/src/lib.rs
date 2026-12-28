@@ -104,6 +104,8 @@ pub mod boot_entry_refusals;
 pub mod builtin_vocabulary;
 pub mod builtin_vocabulary_slices;
 pub mod builtins;
+pub mod callable_signature;
+pub mod callable_slot;
 pub mod cel_environment_document;
 pub mod choice_expansion;
 pub mod co_referrer_slot;
@@ -131,6 +133,7 @@ pub mod document_findings;
 pub mod document_kind_refusal;
 pub mod document_name_refusal;
 pub mod document_schema_depth_refusal;
+pub mod duplicate_names;
 pub mod entry_diagnostics;
 pub mod entry_ownership;
 pub mod export_duplicates;
@@ -168,12 +171,14 @@ pub mod levenshtein;
 pub mod library_migrations;
 pub mod load_refusal;
 pub mod load_refusal_code;
+pub mod library_declarations;
 pub mod loaded_kind_scope;
 pub mod loaded_types;
 pub mod loader_expansion_refusals;
 pub mod manifest_loader;
 pub mod manifest_navigation;
 pub mod manifest_schemas;
+pub mod manifest_visitor;
 pub mod members_value_slot;
 pub mod message_pattern_format;
 pub mod metadata_stamp_refusals;
@@ -195,6 +200,8 @@ pub mod module_version_order;
 pub mod modules_read;
 pub mod named_shape_extends;
 pub mod named_shape_reader;
+pub mod named_inline_documents;
+pub mod named_shape_references;
 pub mod native_entries;
 pub mod named_shape_reading;
 pub mod nearest_name;
@@ -218,12 +225,16 @@ pub mod reconcile_module_versions;
 pub mod reexport_selection;
 pub mod ref_sentinel_target;
 pub mod ref_slot;
+pub mod ref_slot_computed;
 pub mod reference_field_map;
 pub mod reference_resolution;
+pub mod reference_site_diagnostics;
 pub mod re_export_forwarding;
 pub mod module_call_names;
+pub mod module_function_index;
 pub mod module_globals;
 pub mod module_imports;
+pub mod reference_kind_check;
 pub mod reference_reach;
 pub mod release;
 pub mod requires_block;
@@ -249,6 +260,8 @@ pub mod schema_defaults;
 pub mod schema_error_report;
 pub mod schema_findings_judge;
 pub mod schema_if_judgement;
+pub mod schema_from_diagnostics;
+pub mod schema_from_sites;
 pub mod schema_in_place_cycle;
 pub mod schema_in_place_cycle_findings;
 pub mod schema_node_validator;
@@ -265,20 +278,24 @@ pub mod shape_schema_depth_refusal;
 pub mod source_entries;
 pub mod sources;
 pub mod stand_in_findings;
+pub mod step_bodies;
+pub mod step_invoke_diagnostics;
 pub mod step_slot;
 pub mod strongly_connected;
 pub mod system_kinds;
 pub mod telo_format;
+pub mod template_self_forward;
 pub mod telo_version;
 pub mod throws_ceiling;
 pub mod time_zone_format;
+pub mod type_field_schema;
 pub mod types;
 pub mod undeclared_kind;
+pub mod undrawn_names;
 pub mod union_outcome;
 pub mod union_tags;
 pub mod untagged_interpolation;
 pub mod upgrade_clause;
-pub mod validate_cel_context;
 pub mod validate_base_mapping;
 pub mod validate_extends;
 pub mod validate_nested_inline;
@@ -297,6 +314,7 @@ pub mod validate_references;
 pub mod validate_referrer_rules;
 pub mod validate_requires;
 pub mod validate_resource_rules;
+pub mod validate_scope_reach;
 pub mod validate_scope_slots;
 pub mod validate_source_entries;
 pub mod validate_step_inputs;
@@ -351,19 +369,7 @@ pub use parse_loaded_file::{parse_error_kind, parse_error_message, parse_loaded_
 pub use position_metadata::DocumentPosition;
 pub use release::WORKSPACE_FILENAME;
 pub use telo_version::{TELO_RUNNING_SURFACE, TELO_SURFACE_VERSION};
-pub use resolve_ref_sentinels::{
-    as_resolved_ref, find_unresolved_sentinels, ResolvedRef, UnresolvedRef,
-};
-pub use resolved_reference::{
-    carries_reference_marker, declares_name_field, is_resolved_reference,
-    RESOLVED_REFERENCE_MARKER,
-};
-pub use reference_field_map::{value_branch_accepts, value_branches_accept, ValueBranchOutcome};
-pub use validate_reference_forms::{
-    authored_object_form, find_invalid_reference_forms, mark_legacy_references, nesting_exceeded_slot_message,
-    reference_form_message, target_reference_forms, InvalidReferenceForm, ReferenceForm, ReferenceFormFindings,
-    UnfinishedSlot,
-};
+pub use resolve_ref_sentinels::{as_resolved_ref, ResolvedRef};
 pub use types::{
     kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticFix, DiagnosticFixTag, DiagnosticMigration, DiagnosticResource,
     DiagnosticSeverity, DiagnosticTag, HostEntryKind, join_relative, LoadError, ManifestSource, Position, PositionIndex, Range, ReadManifest,

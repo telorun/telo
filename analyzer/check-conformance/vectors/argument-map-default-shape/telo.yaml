@@ -1,0 +1,10 @@
+kind: Telo.Application
+metadata: { name: ArgumentMapShapeApp }
+---
+kind: Telo.JsonSchema
+metadata: { name: Route }
+schema:
+  type: object
+  properties:
+    handler: { x-telo-ref: { kind: Telo.Operation, use: call, inputs: /with } }
+    with: { type: object }

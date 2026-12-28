@@ -8,7 +8,7 @@
 //! A holder whose scope fields this analysis cannot read — its kind's effective schema is not
 //! derived here (`ReachUnread`) — is recorded where it is written: an alias whose first scoped
 //! import could be declared there answers unread, never none. So is a holder the analyzed set
-//! skipped whole (`AnalyzedSet::holder_reach`): the declarations Node extracts from
+//! skipped whole (`AnalyzedSet::holder_reach_of`): the declarations Node extracts from
 //! it are not in the set, and one of them may write a scoped import (`HolderReach`).
 
 use std::collections::HashMap;

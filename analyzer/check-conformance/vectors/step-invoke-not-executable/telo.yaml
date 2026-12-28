@@ -1,0 +1,21 @@
+kind: Telo.Application
+metadata: { name: StepRoleApp }
+targets: [!ref main]
+---
+kind: Telo.Definition
+metadata: { name: Store }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-store?local_path=./rust#store"]
+---
+kind: Self.Store
+metadata: { name: store }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - { name: referenced, invoke: !ref store }
+  - { name: inlined, invoke: { kind: Self.Store } }
+  - name: nested
+    if: true
+    then:
+      - { name: inner, invoke: !ref store }

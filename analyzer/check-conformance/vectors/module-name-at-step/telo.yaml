@@ -1,0 +1,8 @@
+kind: Telo.Application
+metadata: { name: OwnNameStepApp }
+targets: [!ref main]
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - { name: own, invoke: !ref OwnNameStepApp }

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ResourceManifest } from "@telorun/sdk";
 import { StaticAnalyzer } from "../src/analyzer.js";
 import { listRequests } from "../src/declaration-requests.js";
-import { isTypeKind } from "../src/validate-cel-context.js";
+import { isTypeKind } from "../src/type-field-schema.js";
 import { loadFile, ROOT } from "./configuration-corpus.js";
 
 /** A kind that inherits `Telo.Type` only through `extends: Telo.JsonSchema` is a named shape everywhere. */

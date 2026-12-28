@@ -1,0 +1,107 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "REFERENCE_KIND_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Self.Router (MismatchApp.Router)/router: reference at 'either' → 'Self.Greeter' (MismatchApp.Greeter) does not match required 'MismatchApp.Store'; 'Self.Greeter' (MismatchApp.Greeter) (role 'Telo.Operation') does not implement 'Telo.Task'",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "router"
+        },
+        "filePath": "telo.yaml",
+        "path": "either",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (MismatchApp.Router)/router: reference at '",
+            "after": "' → 'Self.Greeter' (MismatchApp.Greeter) does not match required 'MismatchApp.Store'; 'Self.Greeter' (MismatchApp.Greeter) (role 'Telo.Operation') does not implement 'Telo.Task'",
+            "place": "either",
+            "from": 0,
+            "path": "either",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 34,
+          "character": 13
+        },
+        "end": {
+          "line": 34,
+          "character": 20
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "REFERENCE_KIND_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Self.Router (MismatchApp.Router)/router: reference at 'handler' → 'Self.Store' (MismatchApp.Store) extends 'Telo.Provider', not 'Telo.Operation'",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "router"
+        },
+        "filePath": "telo.yaml",
+        "path": "handler",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (MismatchApp.Router)/router: reference at '",
+            "after": "' → 'Self.Store' (MismatchApp.Store) extends 'Telo.Provider', not 'Telo.Operation'",
+            "place": "handler",
+            "from": 0,
+            "path": "handler",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 32,
+          "character": 14
+        },
+        "end": {
+          "line": 32,
+          "character": 19
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "REFERENCE_KIND_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Self.Router (MismatchApp.Router)/router: reference at 'store' → 'Self.Greeter' (MismatchApp.Greeter) does not match required 'MismatchApp.Store'",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "router"
+        },
+        "filePath": "telo.yaml",
+        "path": "store",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (MismatchApp.Router)/router: reference at '",
+            "after": "' → 'Self.Greeter' (MismatchApp.Greeter) does not match required 'MismatchApp.Store'",
+            "place": "store",
+            "from": 0,
+            "path": "store",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 33,
+          "character": 12
+        },
+        "end": {
+          "line": 33,
+          "character": 19
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [REFERENCE_KIND_MISMATCH] Self.Router (MismatchApp.Router)/router: reference at 'handler' → 'Self.Store' (MismatchApp.Store) extends 'Telo.Provider', not 'Telo.Operation'\n  [REFERENCE_KIND_MISMATCH] Self.Router (MismatchApp.Router)/router: reference at 'store' → 'Self.Greeter' (MismatchApp.Greeter) does not match required 'MismatchApp.Store'\n  [REFERENCE_KIND_MISMATCH] Self.Router (MismatchApp.Router)/router: reference at 'either' → 'Self.Greeter' (MismatchApp.Greeter) does not match required 'MismatchApp.Store'; 'Self.Greeter' (MismatchApp.Greeter) (role 'Telo.Operation') does not implement 'Telo.Task'"
+}

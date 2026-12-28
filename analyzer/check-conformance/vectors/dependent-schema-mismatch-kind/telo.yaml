@@ -1,0 +1,26 @@
+kind: Telo.Application
+metadata: { name: KindApp }
+---
+kind: Telo.Definition
+metadata: { name: Store }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-store?local_path=./rust#store"]
+schema: { type: object, $defs: { Query: { type: object, properties: { limit: { type: integer } } } } }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-holder?local_path=./rust#holder"]
+schema:
+  type: object
+  properties:
+    store: { x-telo-ref: { kind: Self.Store, use: dependency } }
+    query: { x-telo-schema-from: store/$defs/Query }
+---
+kind: Self.Store
+metadata: { name: store }
+---
+kind: Self.Holder
+metadata: { name: holder }
+store: !ref store
+query: { limit: many }

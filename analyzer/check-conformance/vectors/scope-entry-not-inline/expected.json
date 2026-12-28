@@ -1,0 +1,73 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCOPE_ENTRY_NOT_INLINE",
+      "source": "telo-analyzer",
+      "message": "Self.Flow (ScopeReferenceApp.Flow)/flow: scope entry at 'parts[0]' is a reference (`!ref store`), but a scope declares inline resource definitions (a `kind:` with its config). Declare the resource inline under 'parts:', or reference an outer resource from a sibling field such as 'targets:'.",
+      "data": {
+        "resource": {
+          "kind": "Self.Flow",
+          "name": "flow"
+        },
+        "filePath": "telo.yaml",
+        "path": "parts[0]",
+        "quotedPlace": [
+          {
+            "before": "Self.Flow (ScopeReferenceApp.Flow)/flow: scope entry at '",
+            "after": "' is a reference (`!ref store`), but a scope declares inline resource definitions (a `kind:` with its config). Declare the resource inline under 'parts:', or reference an outer resource from a sibling field such as 'targets:'.",
+            "place": "parts[0]",
+            "from": 0,
+            "path": "parts[0]",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 24,
+          "character": 9
+        },
+        "end": {
+          "line": 24,
+          "character": 14
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCOPE_ENTRY_NOT_INLINE",
+      "source": "telo-analyzer",
+      "message": "Self.Flow (ScopeReferenceApp.Flow)/flow: scope entry at 'parts[1]' is a reference (`!ref nowhere`), but a scope declares inline resource definitions (a `kind:` with its config). Declare the resource inline under 'parts:', or reference an outer resource from a sibling field such as 'targets:'.",
+      "data": {
+        "resource": {
+          "kind": "Self.Flow",
+          "name": "flow"
+        },
+        "filePath": "telo.yaml",
+        "path": "parts[1]",
+        "quotedPlace": [
+          {
+            "before": "Self.Flow (ScopeReferenceApp.Flow)/flow: scope entry at '",
+            "after": "' is a reference (`!ref nowhere`), but a scope declares inline resource definitions (a `kind:` with its config). Declare the resource inline under 'parts:', or reference an outer resource from a sibling field such as 'targets:'.",
+            "place": "parts[1]",
+            "from": 0,
+            "path": "parts[1]",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 25,
+          "character": 9
+        },
+        "end": {
+          "line": 25,
+          "character": 16
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCOPE_ENTRY_NOT_INLINE] Self.Flow (ScopeReferenceApp.Flow)/flow: scope entry at 'parts[0]' is a reference (`!ref store`), but a scope declares inline resource definitions (a `kind:` with its config). Declare the resource inline under 'parts:', or reference an outer resource from a sibling field such as 'targets:'.\n  [SCOPE_ENTRY_NOT_INLINE] Self.Flow (ScopeReferenceApp.Flow)/flow: scope entry at 'parts[1]' is a reference (`!ref nowhere`), but a scope declares inline resource definitions (a `kind:` with its config). Declare the resource inline under 'parts:', or reference an outer resource from a sibling field such as 'targets:'."
+}

@@ -1,0 +1,18 @@
+kind: Telo.Library
+metadata: { name: AcmeGreetings }
+exports: { resources: [inner, hello] }
+---
+kind: Telo.Definition
+metadata: { name: Greet }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-greet?local_path=./rust#greet"]
+schema:
+  type: object
+  properties: { next: { x-telo-ref: { kind: Self.Greet, use: call } } }
+---
+kind: Self.Greet
+metadata: { name: opening }
+next: { kind: Self.Greet, metadata: { name: inner }, next: { kind: Self.Greet, metadata: { name: hello } } }
+---
+kind: Self.Greet
+metadata: { name: hello }

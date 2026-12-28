@@ -2,15 +2,18 @@
 //! sites of one resource's data. A PARTIAL twin of `../../nodejs/src/reach-sites.ts`: `reachSites`
 //! over one configuration — schema and data in tandem, recursion unrolled as deep as the data
 //! goes, static schema-from anchors and named shapes expanded — each reference site with what
-//! `isValueAtSlot` reads of its slots; `siteRefEntry` as far as inline extraction and own-value
-//! positions read it. The positions above a slot (`reachPositions`), a slot's enclosing
-//! declarations and the declared argument maps are owed to 3b-7b3, `drivenSites` to 3c-12 and the
-//! reach conditioned on varying shapes to 3e-19.
+//! `isValueAtSlot` reads of its slots; `siteRefEntry` as far as inline extraction, own-value
+//! positions and the reference verdicts read it — and the argument maps a kind's own slots pair with
+//! the property each pointer names (`declaredArgumentMaps`). The positions above a slot
+//! (`reachPositions`) are owed to 3c-9, the object enclosing a concrete slot (`enclosingProperty`,
+//! `feedingSlots`, `fedMembers`) to 3c-10, `drivenSites` to 3c-12 and the reach conditioned on varying
+//! shapes to 3e-19.
 //!
 //! The walk keeps its work on the heap and follows only the patterns the data has places for, each
 //! place named by its id among the paths it shares ([`ValuePlaces`]), so what it costs is the reaches
 //! it enters and the places it finds.
 
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -23,7 +26,9 @@ use crate::reference_reach::{
     ShapeResolver,
 };
 use crate::reference_field_map::SlotValueBranches;
-use crate::schema_reference::{count_walk_steps, PathId, SharedPaths};
+use crate::manifest_schemas::expanded_manifest_document;
+use crate::schema_reference::{count_walk_steps, follow_schema_references, PathId, SharedPaths};
+use crate::schema_error_report::unescape_segment;
 use crate::step_slot::StepSlot;
 use crate::value_schema_walk::PathSegment;
 
@@ -63,10 +68,11 @@ pub struct ReachSite<'s, 'v> {
     pub schema_from: Vec<ReachSchemaFrom<'s>>,
 }
 
-/// One entry standing for every slot at a site, as inline extraction and own-value positions read
-/// it: the first `x-telo-context` and the first `inputs:` pointer a slot declares, and whether any
-/// slot opts a system kind's inline declaration in.
+/// One entry standing for every slot at a site, as inline extraction, own-value positions and the
+/// reference verdicts read it: the kinds its slots declare, the first `x-telo-context` and the first
+/// `inputs:` pointer a slot declares, and whether any slot opts a system kind's inline declaration in.
 pub struct SiteRefEntry<'a> {
+    pub kinds: IndexSet<&'a str>,
     pub context: Option<&'a Value>,
     pub inline: bool,
     pub inputs: Option<&'a str>,
@@ -75,9 +81,111 @@ pub struct SiteRefEntry<'a> {
 /// `siteRefEntry`, as far as it is read here.
 pub fn site_ref_entry<'a>(site: &'a ReachSite) -> SiteRefEntry<'a> {
     SiteRefEntry {
+        kinds: site.refs.iter().flat_map(|r| &r.kinds).map(String::as_str).collect(),
         context: site.refs.iter().find_map(|r| r.context),
         inline: site.refs.iter().any(|r| r.inline),
         inputs: site.refs.iter().find_map(|r| r.inputs),
+    }
+}
+
+/// A property a pointer relative to the object enclosing a slot names, read from that object's
+/// conjunct declarations.
+#[derive(Debug, Clone, Default)]
+pub struct EnclosedProperty<'s> {
+    /// Some declaration declares it under `properties`.
+    pub declared: bool,
+    /// Some declaration lists it, at every level of the pointer, as required.
+    pub required: bool,
+    /// The first `default:` found, in the order the declarations were entered.
+    pub default: Option<&'s Value>,
+    /// The first declaration of it.
+    pub node: Option<&'s Value>,
+}
+
+/// The property `pointer` names relative to the object `enclosing` declares, written in `document`;
+/// none when it is not a JSON Pointer.
+fn property_of_enclosing<'s>(enclosing: &[&'s Value], document: &'s Value, pointer: &str) -> Option<EnclosedProperty<'s>> {
+    let segments: Vec<String> = pointer.strip_prefix('/')?.split('/').map(unescape_segment).collect();
+    let lists = |node: &Value, key: &str| node.get("required").and_then(Value::as_array).is_some_and(|required| required.iter().any(|each| each == key));
+    let mut out = EnclosedProperty::default();
+    if let [only] = segments.as_slice() {
+        out.required = enclosing.iter().any(|declaration| lists(declaration, only));
+    }
+    for declaration in enclosing {
+        let (mut current, mut within) = (*declaration, Some(document));
+        let (mut value, mut declared, mut required) = (None, None, true);
+        let found = segments.iter().all(|segment| {
+            required &= lists(current, segment);
+            let written = current.get("properties").and_then(|properties| properties.get(segment)).filter(|written| written.is_object() || written.is_array());
+            let Some(node) = written else { return false };
+            let (target, target_document) = follow_schema_references(node, within, Some(&|id| expanded_manifest_document(id)));
+            value = node.get("default").or_else(|| target.get("default"));
+            declared = Some(node);
+            (current, within) = (target, target_document);
+            true
+        });
+        if !found {
+            continue;
+        }
+        out.declared = true;
+        out.required |= required;
+        out.node = out.node.or(declared);
+        out.default = out.default.or(value);
+    }
+    Some(out)
+}
+
+/// A reference slot of a kind's own schema pairing an argument map through its `x-telo-ref` `inputs:`
+/// pointer, with the property that pointer names.
+#[derive(Debug, Clone)]
+pub struct DeclaredArgumentMap<'s> {
+    /// Where the slot is written in the schema (`properties.routes.items.properties.handler`).
+    pub slot_location: String,
+    /// Where the paired property is written, when some declaration declares it.
+    pub property_location: Option<String>,
+    pub pointer: &'s str,
+    pub property: EnclosedProperty<'s>,
+}
+
+/// Every reference slot `schema`'s own reach declares with an `inputs:` pointer, each with the
+/// property it pairs.
+pub fn declared_argument_maps(schema: &Value) -> Vec<DeclaredArgumentMap<'_>> {
+    let reach = reach_of_schema(schema);
+    let written = OnceCell::new();
+    let location = |node: &Value| written.get_or_init(|| WrittenLocations::of(schema)).of_node(node);
+    let pairing = reach.paths.iter().flat_map(|at| at.refs.iter().filter_map(move |entry| Some((at, entry, entry.inputs?))));
+    pairing
+        .filter_map(|(at, entry, pointer)| {
+            let property = property_of_enclosing(&reach.enclosing_declarations(at.pattern, entry), schema, pointer)?;
+            Some(DeclaredArgumentMap { slot_location: location(entry.node), property_location: property.node.map(location), pointer, property })
+        })
+        .collect()
+}
+
+/// Where every value of a document is written in it.
+struct WrittenLocations {
+    paths: SharedPaths<PathSegment>,
+    by_value: HashMap<*const Value, PathId>,
+}
+
+impl WrittenLocations {
+    fn of(document: &Value) -> Self {
+        let mut out = WrittenLocations { paths: SharedPaths::default(), by_value: HashMap::new() };
+        let mut pending = vec![(document, PathId::ROOT)];
+        while let Some((value, at)) = pending.pop() {
+            out.by_value.insert(value, at);
+            match value {
+                Value::Array(items) => pending.extend(items.iter().enumerate().map(|(index, item)| (item, out.paths.extend(at, PathSegment::Index(index))))),
+                Value::Object(map) => pending.extend(map.iter().map(|(key, item)| (item, out.paths.extend(at, PathSegment::Key(key.clone()))))),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// "" for the root, and for a node written in no place of the document.
+    fn of_node(&self, node: &Value) -> String {
+        self.by_value.get(&(node as *const Value)).map(|at| concrete_path_of(&self.paths.segments(*at))).unwrap_or_default()
     }
 }
 

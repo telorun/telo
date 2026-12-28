@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_TYPE_REF_AMBIGUOUS",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Priced: schema $ref 'telo:AcmeMoney/Price' names the module 'AcmeMoney', and 2 modules carry that name: 'first/telo.yaml' and 'second/telo.yaml'. Write `telo://<Alias>/Price` through the import of the one you mean.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Priced"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.price.$ref"
+      },
+      "range": {
+        "start": {
+          "line": 8,
+          "character": 53
+        },
+        "end": {
+          "line": 8,
+          "character": 75
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_TYPE_REF_AMBIGUOUS] Telo.Definition/Priced: schema $ref 'telo:AcmeMoney/Price' names the module 'AcmeMoney', and 2 modules carry that name: 'first/telo.yaml' and 'second/telo.yaml'. Write `telo://<Alias>/Price` through the import of the one you mean."
+}
