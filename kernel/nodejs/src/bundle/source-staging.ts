@@ -505,10 +505,15 @@ async function stageFileEntry(
       `member '${entry.member}' is ${executable ? "" : "not "}executable, but the pin says executable: ${entry.pin.executable}${served}`,
     );
   }
-  replaceEntry(path.join(dir, entry.path), (temp) => {
-    fs.writeFileSync(temp, content);
-    fs.chmodSync(temp, executable ? 0o755 : 0o644);
-  });
+  try {
+    replaceEntry(path.join(dir, entry.path), (temp) => {
+      fs.writeFileSync(temp, content);
+      fs.chmodSync(temp, executable ? 0o755 : 0o644);
+    });
+  } catch (err) {
+    // Windows refuses to replace a library another process has staged and loaded.
+    if ((await checkStagedEntry(dir, source, entry)).state !== "match") throw err;
+  }
 }
 
 /**
@@ -570,7 +575,8 @@ export interface StagingOptions {
  * is fetched, checked against its pin, written whole under a name of this
  * process's own and renamed into place, so a reader sees the old one or the
  * staged one and never a partial write, and two processes staging one entry at
- * once each write the same bytes. Within a process one staging per entry runs at a time, and the archive reader
+ * once each write the same bytes; a copy another process put there first stands
+ * when this one cannot replace it. Within a process one staging per entry runs at a time, and the archive reader
  * fetches an archive once.
  */
 export async function ensureStagedEntry(

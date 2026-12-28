@@ -61,7 +61,10 @@ test("the figures survive the Babel preset the site's browser bundle is compiled
     { presets: [fromDocusaurus.resolve("@docusaurus/babel/preset")], caller: { name: "client" }, babelrc: false, configFile: false },
   );
   // The preset imports its helpers by absolute path, which a data: module can only reach as a file: URL.
-  const source = code.replace(/from\s*"(\/[^"]+)"/g, (_: string, path: string) => `from ${JSON.stringify(pathToFileURL(path).href)}`);
+  const source = code.replace(
+    /from\s*("(?:\/|[A-Za-z]:)[^"]+")/g,
+    (_: string, path: string) => `from ${JSON.stringify(pathToFileURL(JSON.parse(path)).href)}`,
+  );
   const compiled = await import(`data:text/javascript,${encodeURIComponent(source)}`);
   const run: FeatureRow = { teloVersion: null, feature: "f", sizes: [{ n: 4 } as FeatureRow["sizes"][number]] };
   assert.deepEqual(compiled.summarize(row("abc", 1.5)), summarize(row("abc", 1.5)));
