@@ -1,0 +1,24 @@
+# Both limits below their least value.
+kind: Telo.Library
+metadata: { name: TaskLimitsBelow }
+imports:
+  Chat: ../../..
+  Ai: ../../../../ai
+  AiEcho: ../../../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../../../ai-conversation-sql
+  RecordStream: ../../../../record-stream
+  BlobFs: ../../../../blob-fs
+  MediaType: ../../../../media-type
+  SQLite: ../../../../sqlite
+variables:
+  blobRoot: { type: string, x-telo-type: { name: Telo.HostPath, entry: directory } }
+exports: { resources: [chat] }
+---
+kind: Chat.Conversation
+metadata: { name: chat }
+tasks: { maxUnattendedTurns: -1, timeout: 0s }
+agent: { kind: Ai.AgentStream, model: { kind: AiEcho.EchoModelStream, accepts: [] } }
+store: { kind: AiConversationSql.Store, connection: { kind: SQLite.Connection, file: ":memory:" } }
+journal: { kind: RecordStream.Journal, store: { kind: RecordStream.MemoryJournalStore }, markerRetention: 1h }
+blobs: { kind: BlobFs.Store, root: !cel "variables.blobRoot" }
+detector: { kind: MediaType.Detector }

@@ -9,14 +9,14 @@ metadata:
     The contract between a chat server and a chat client: what an endpoint offers
     before any message (attachment types and size limits, supported conversation
     operations), the streamed events a reply arrives as (text, reasoning, tool
-    calls, approvals, usage, errors), the transcript entries a viewer reads back,
+    calls, approvals, background tasks, usage, errors), the transcript entries a viewer reads back,
     and the routes and problems that carry them. Servers and clients agree on it
     without importing each other.
 requires: { telo: ">=0.133.0" }
 imports: { DataModel: ../data-model }
 exports:
   kinds: [Conversation]
-  resources: [conversations, Spec, AttachmentOffer, Operations, Event, Entry, TurnRequest, TurnStarted, ConversationSummary, ConversationPage, EntryPage, ConversationPatch, Attachment, Part, Usage, Problem]
+  resources: [conversations, Spec, AttachmentOffer, Operations, Event, Entry, TurnRequest, TurnStarted, ConversationSummary, ConversationPage, EntryPage, ConversationPatch, Attachment, Part, Usage, Problem, Task]
 ---
 kind: Telo.Abstract
 metadata:
@@ -84,8 +84,29 @@ schema:
     reasoningTokens: { type: integer, minimum: 0 }
     cachedInputTokens: { type: integer, minimum: 0 }
 ---
+# A tool call running beside the replies, or ended. `result` is read on an entry's
+# tool call alone, and is there exactly when the task has ended.
+kind: Telo.JsonSchema
+metadata: { name: Task }
+schema:
+  type: object
+  additionalProperties: false
+  required: [id, toolCallId, name, state, startedAt, endedAt]
+  properties:
+    id: { type: string, minLength: 1 }
+    toolCallId: { description: The tool call that started it., type: string, minLength: 1 }
+    name: { description: The tool's name., type: string, minLength: 1 }
+    state: { type: string, enum: [running, completed, failed, cancelled] }
+    startedAt: { type: string, format: date-time }
+    endedAt: { description: Null while running., type: [string, "null"], format: date-time }
+    result: { description: "What the tool answered, or why it did not." }
+  anyOf:
+    - { required: [state], properties: { state: { const: running }, endedAt: { type: "null" }, result: false } }
+    - { required: [state], properties: { state: { enum: [completed, failed, cancelled] }, endedAt: { type: string } } }
+---
 # A completed part of a message: text, reasoning, media by attachment URL, a
-# citation or a refusal.
+# citation, a refusal or the end of a background task. A client ignores a part
+# type it does not know.
 kind: Telo.JsonSchema
 metadata: { name: Part }
 schema:
@@ -125,6 +146,15 @@ schema:
       additionalProperties: false
       required: [type, text]
       properties: { type: { const: refusal }, text: { type: string } }
+    - type: object
+      additionalProperties: false
+      required: [type, taskId, toolCallId, name, state]
+      properties:
+        type: { const: task-notification }
+        taskId: { type: string, minLength: 1 }
+        toolCallId: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1 }
+        state: { type: string, enum: [completed, failed, cancelled] }
 ---
 # A closed union on `type`. The contract grows only by adding event types; a
 # client ignores a type it does not know.
@@ -185,6 +215,16 @@ schema:
         id: { type: string, minLength: 1 }
         approved: { type: boolean }
         reason: { type: string }
+    - type: object
+      additionalProperties: false
+      required: [type, task]
+      properties:
+        type: { const: task }
+        task:
+          description: A task that started, or whose end the model is told; without its result.
+          allOf:
+            - { $ref: "telo:Conversations/Task" }
+            - { not: { required: [result] } }
     - type: object
       additionalProperties: false
       required: [type, usage]
@@ -255,6 +295,13 @@ schema:
                     additionalProperties: false
                     required: [approved]
                     properties: { approved: { type: boolean }, reason: { type: string } }
+          task:
+            description: The background task the call started, with its result once ended; absent when it started none.
+            allOf:
+              - { $ref: "telo:Conversations/Task" }
+              - anyOf:
+                  - { properties: { state: { const: running } } }
+                  - { required: [result] }
     toolResults:
       type: array
       items:
@@ -325,6 +372,15 @@ schema:
     turn: { description: The latest admitted turn; null when there is none., type: [string, "null"] }
     running: { description: True only while that turn is open., type: boolean }
     updatedAt: { type: string, format: date-time }
+    tasks:
+      description: >-
+        The background tasks that are running, or that ended and may still start a turn,
+        without results; on one conversation's summary, absent from list rows.
+      type: array
+      items:
+        allOf:
+          - { $ref: "telo:Conversations/Task" }
+          - { not: { required: [result] } }
 ---
 # The list of conversations a page offers: what `GET /conversations` accepts.
 kind: DataModel.Collection

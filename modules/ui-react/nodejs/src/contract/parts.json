@@ -26,7 +26,7 @@
       "chat-approval-actions", "chat-approval-decision", "chat-approve", "chat-reject", "chat-image", "chat-media",
       "chat-attachment", "chat-sources", "chat-sources-title", "chat-source-list", "chat-source", "chat-source-quote",
       "chat-refusal", "chat-refusal-title", "chat-usage", "chat-turn-note", "chat-continue", "chat-pending",
-      "chat-reconnecting", "chat-retry", "chat-announcer", "chat-composer", "chat-starters", "chat-starter",
+      "chat-reconnecting", "chat-retry", "chat-announcer", "chat-tasks", "chat-task", "chat-task-status", "chat-task-stop", "chat-task-notification", "chat-composer", "chat-starters", "chat-starter",
       "chat-attachments", "chat-attachment-item", "chat-attachment-name", "chat-attachment-progress",
       "chat-attachment-thumbnail", "chat-attachment-problem", "chat-attachment-refusals", "chat-attachment-remove", "chat-placeholder", "chat-input",
       "chat-hint", "chat-composer-actions", "chat-attach", "chat-send", "chat-stop", "chat-drop"
@@ -111,7 +111,7 @@
     "data-role": { "values": ["user", "assistant"], "on": ["chat-message"] },
     "data-status": {
       "values": ["running", "done", "failed", "pending", "approved", "rejected", "uploading"],
-      "on": ["chat-tool", "chat-approval", "chat-attachment-item"]
+      "on": ["chat-tool", "chat-approval", "chat-attachment-item", "chat-task-status"]
     },
     "data-invalid": { "values": ["true"], "on": ["field", "picker", "range-control", "row-field"] },
     "data-dirty": { "values": ["true"], "on": ["form"] },
@@ -190,6 +190,7 @@
     { "part": "media-viewer-stage", "properties": ["overflow-x", "overflow-y", "touch-action"], "because": "a zoomed picture is panned inside its stage, which clips it and takes the gestures itself" },
     { "part": "media-viewer-image", "properties": ["transform", "max-width", "max-height"], "because": "the renderer zooms and pans the picture, which is fitted to its stage" },
     { "part": "chat-message", "properties": ["margin-top", "margin-bottom"], "because": "a message drawn stands in for the messages out of view beside it with its block margins" },
+    { "part": "chat-task-notification", "properties": ["margin-top", "margin-bottom"], "because": "a row drawn stands in for the messages out of view beside it with its block margins" },
     { "part": "chat-announcer", "properties": ["position", "clip-path"], "because": "announcements are read aloud and never drawn" },
     { "part": "split", "properties": ["display", "grid-template-columns"], "because": "the aside sits beside the content while it is open" },
     { "part": "aside", "properties": ["display", "width", "grid-column"], "because": "the aside is as wide as its size says, on its side, and a folded one is a rail holding only its bar and actions" },

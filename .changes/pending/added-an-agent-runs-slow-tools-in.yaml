@@ -1,0 +1,5 @@
+units:
+  modules/ai: Added
+body: An agent runs slow tools in the background with `toolProviders[].background`, or
+  `Ai.RunTask` for a caller; an app catching agent failures by code must add
+  `ERR_AI_BACKGROUND_TOOL_UNKNOWN`.

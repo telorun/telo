@@ -18,6 +18,10 @@ export const DEFAULT_ATTACHMENT_BOUNDS = { maxBytes: 10485760, maxPerMessage: 4 
  *  omitted; a duration has no schema `default:`, since the kernel would not decode it. */
 export const DEFAULT_PENDING_RETENTION_MS = 24 * 60 * 60 * 1000;
 
+/** The schema's `default:` of `tasks.maxUnattendedTurns`, and how long a background
+ *  task may run when `tasks.timeout` is omitted. */
+export const DEFAULT_TASK_LIMITS: TaskLimits = { maxUnattendedTurns: 10, timeoutMs: 60 * 60 * 1000 };
+
 const NANOS_PER_MILLISECOND = 1_000_000n;
 
 interface ConversationResource {
@@ -25,6 +29,15 @@ interface ConversationResource {
   agent?: unknown;
   attachments?: { maxBytes?: unknown; maxPerMessage?: unknown; pendingRetention?: unknown };
   titles?: { model?: unknown };
+  tasks?: { maxUnattendedTurns?: unknown; timeout?: unknown };
+}
+
+/** What bounds the background tasks of the endpoint's agent. */
+export interface TaskLimits {
+  /** How many turns the server may start in a row; `0` starts none. */
+  maxUnattendedTurns: number;
+  /** How long one task may run, in milliseconds. */
+  timeoutMs: number;
 }
 
 /** What the endpoint's own operations read beside the spec it provides. */
@@ -32,13 +45,15 @@ export interface ChatEndpoint {
   provide(): Promise<ConversationSpec>;
   /** How long an upload no message has sent is kept, in milliseconds. */
   pendingRetentionMs(): number;
+  taskLimits(): TaskLimits;
   /** What writes an untitled conversation's title; none when `titles` is omitted. */
   titler?(): ConversationTitler | undefined;
 }
 
 export const isChatEndpoint = (candidate: unknown): candidate is ChatEndpoint =>
   typeof (candidate as ChatEndpoint | null)?.provide === "function" &&
-  typeof (candidate as ChatEndpoint | null)?.pendingRetentionMs === "function";
+  typeof (candidate as ChatEndpoint | null)?.pendingRetentionMs === "function" &&
+  typeof (candidate as ChatEndpoint | null)?.taskLimits === "function";
 
 /** The controller twin of the `AI_CHAT_PENDING_RETENTION_NOT_POSITIVE` rule. */
 function pendingRetentionOf(written: unknown, label: string): number {
@@ -56,6 +71,16 @@ function pendingRetentionOf(written: unknown, label: string): number {
   return Number(nanos / NANOS_PER_MILLISECOND);
 }
 
+/** The bounds are the schema's; only an omitted one is filled here. */
+function taskLimitsOf(written: ConversationResource["tasks"], label: string): TaskLimits {
+  const { maxUnattendedTurns, timeout } = written ?? {};
+  const turns = maxUnattendedTurns === undefined ? DEFAULT_TASK_LIMITS.maxUnattendedTurns : integerInput(maxUnattendedTurns);
+  if (turns === undefined) throw new InvokeError("ERR_INVALID_VALUE", `${label}: 'tasks.maxUnattendedTurns' must be an integer.`);
+  if (timeout === undefined) return { maxUnattendedTurns: turns, timeoutMs: DEFAULT_TASK_LIMITS.timeoutMs };
+  if (!isCelDuration(timeout)) throw new InvokeError("ERR_INVALID_VALUE", `${label}: 'tasks.timeout' must be a duration.`);
+  return { maxUnattendedTurns: turns, timeoutMs: Number(durationNanos(timeout) / NANOS_PER_MILLISECOND) };
+}
+
 interface PublishingInstance {
   snapshot(): Record<string, unknown> | Promise<Record<string, unknown>>;
 }
@@ -65,13 +90,15 @@ const isPublishing = (candidate: unknown): candidate is PublishingInstance =>
 
 /**
  * AiChat.Conversation — publishes the `Conversation.Spec` of a chat endpoint over
- * an agent, and holds the retention of uploads no message has sent. The other
+ * an agent, and holds the retention of uploads no message has sent and the bounds
+ * of background tasks. The other
  * slots (store, journal, blobs, detector) are read by the operations through
  * the template crossing rule; this controller dispatches nothing.
  */
 class ChatConversation implements ResourceInstance, ChatEndpoint {
   private spec?: ConversationSpec;
   private readonly retentionMs: number;
+  private readonly limits: TaskLimits;
   private readonly titles?: ConversationTitler;
 
   constructor(
@@ -80,6 +107,7 @@ class ChatConversation implements ResourceInstance, ChatEndpoint {
     ctx: ResourceContext,
   ) {
     this.retentionMs = pendingRetentionOf(resource.attachments?.pendingRetention, label);
+    this.limits = taskLimitsOf(resource.tasks, label);
     if (resource.titles?.model !== undefined) {
       this.titles = new ConversationTitler(new OperationCall(ctx, resource.titles.model, `${label}: 'titles.model'`));
     }
@@ -87,6 +115,10 @@ class ChatConversation implements ResourceInstance, ChatEndpoint {
 
   pendingRetentionMs(): number {
     return this.retentionMs;
+  }
+
+  taskLimits(): TaskLimits {
+    return this.limits;
   }
 
   titler(): ConversationTitler | undefined {

@@ -1,0 +1,42 @@
+# On each agent: an `include` name the provider does not declare, one the entry's
+# own filter removes — which needs no declared list — and two tools under one
+# model-facing name, the agent's own `cancel_task` included.
+kind: Telo.Application
+metadata: { name: BackgroundToolsRefused, version: 1.0.0 }
+imports: { Ai: ../../.., AiEcho: ../ai-echo.yaml }
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: discovered }
+advertises: [search]
+---
+kind: Ai.Agent
+metadata: { name: agent }
+model: { kind: AiEcho.EchoModel }
+maxBackgroundTasks: 0
+toolProviders:
+  - background: { include: [write_report, write_reprot, erase] }
+    exclude: [erase]
+    provider:
+      kind: Ai.Tools
+      tools:
+        - { name: write_report, tool: { kind: Telo.Value, value: written }, parameters: { type: object } }
+        - { name: erase, tool: { kind: Telo.Value, value: erased }, parameters: { type: object } }
+        - { name: cancel_task, tool: { kind: Telo.Value, value: cancelled }, parameters: { type: object } }
+  - provider: !ref discovered
+    include: [search]
+    background: { include: [fetch] }
+---
+kind: Ai.AgentStream
+metadata: { name: stream }
+model: { kind: AiEcho.EchoModelStream }
+toolProviders:
+  - background: { include: [write_reprot] }
+    prefix: files_
+    provider:
+      kind: Ai.Tools
+      tools:
+        - { name: write_report, tool: { kind: Telo.Value, value: written }, parameters: { type: object } }
+  - provider:
+      kind: Ai.Tools
+      tools:
+        - { name: files_write_report, tool: { kind: Telo.Value, value: written }, parameters: { type: object } }

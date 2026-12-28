@@ -7,6 +7,7 @@ metadata:
     the path a shutdown takes — fails the turn as cancelled by the shutdown, not as
     a user's cancel: another replica reading the turn's events over the same
     database sees them close with the ERR_INVOKE_CANCELLED error and a failed ending.
+    A background task it was running is settled as interrupted by the same shutdown.
 imports:
   Chat: ../
   Ai: ../../ai
@@ -19,6 +20,8 @@ imports:
   SQLite: ../../sqlite
   Stream: ../../stream
   Assert: ../../assert
+  Sql: ../../sql
+  Timer: ../../timer
   App: ../../app
   Channel: ../../channel
 variables:
@@ -64,11 +67,20 @@ variables:
   blobRoot: !cel "variables.scratchDir.joinPath('scratch-shutdown')"
 awaitStart: false
 ---
+# One reader of the replica's output, a line at a time.
+kind: Channel.ReadUntil
+metadata: { name: line }
+channel: !ref replica
+timeout: 30s
+---
 kind: Telo.Sequence
 metadata: { name: test }
 steps:
+  - name: background
+    invoke: !ref line
+    inputs: { until: "\n" }
   - name: printed
-    invoke: { kind: Channel.ReadUntil, channel: !ref replica, timeout: 30s }
+    invoke: !ref line
     inputs: { until: "\n" }
   - name: events
     invoke: { kind: Chat.TurnEvents, conversation: !ref reader }
@@ -90,3 +102,15 @@ steps:
         - { id: 2, type: step-usage }
         - { id: 3, type: error, code: ERR_INVOKE_CANCELLED }
         - { id: 4, type: turn-end, reason: failed }
+  # The replica has exited, so nothing but its shutdown can have settled the task.
+  - name: untilExited
+    while: !cel "!has(resources.replica.status.exitCode)"
+    do: [{ name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }]
+  - name: task
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT state, content FROM ai_conversation_tasks WHERE id = ${{ steps.background.result.text.trim() }}" }
+  - name: interrupted
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.task.result.rows.map(r, [r.state, parseJson(r.content)])"
+      expected: [[failed, "The task was interrupted before it ended. It is unknown whether its work took effect."]]

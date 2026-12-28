@@ -18,9 +18,10 @@ metadata:
 requires: { telo: ">=0.148.0" }
 imports: { Run: ../run, Stream: ../stream }
 exports:
-  kinds: [Model, ModelStream, Buffered, Text, StructuredOutput, TextStream, ToolProvider, Tools, Agent, AgentStream, ImageModel, Image]
+  kinds: [Model, ModelStream, Buffered, Text, StructuredOutput, TextStream, ToolProvider, Tools, Agent, AgentStream, RunTask, ImageModel, Image]
   resources:
     - AgentStreamPart
+    - BackgroundTask
     - ContentPart
     - AcceptedContent
     - Message
@@ -102,6 +103,31 @@ schema:
       description: The call's arguments, as the model produced them.
       type: object
       additionalProperties: true
+---
+# A task's `content` is a tool message's: what the model is told, already bounded.
+kind: Telo.JsonSchema
+metadata:
+  name: BackgroundTask
+  description: A tool call running beside the agent that made it, or ended — its id, its state, the call as the model asked for it and, once it ended, what the model is told of the outcome.
+schema:
+  type: object
+  additionalProperties: false
+  required: [id, state, toolCall]
+  properties:
+    id: { type: string, minLength: 1, description: "The task's id, `tsk_` and 22 letters and digits." }
+    state:
+      type: string
+      enum: [running, completed, failed, cancelled]
+      description: "`running` until the tool returned; then how it ended."
+    toolCall: !ref ToolCall
+    content:
+      description: Once ended, the result, the error or why it was stopped, as the model is told it — text, or content parts.
+      anyOf:
+        - { type: string }
+        - { type: array, items: { $ref: "telo:AI/ContentPart" } }
+  anyOf:
+    - { required: [state], properties: { state: { const: running }, content: false } }
+    - { required: [state, content], properties: { state: { enum: [completed, failed, cancelled] } } }
 ---
 # Ai.ContentPart — what a turn can be made of, in one vocabulary.
 #
@@ -195,23 +221,35 @@ schema:
         image, audio, video or file.
     kind:
       description: >-
-        On a text part, `text-tool-result` marks the result of a text call an agent
-        ran, so a replay knows which calls were answered and history is not read
-        as a person's words. Requires `toolCallId`.
+        Marks a text part an agent wrote, so history is not read as a person's
+        words: `text-tool-result` is the result of a text call it ran,
+        `task-notification` the end of a background task. Requires `toolCallId`,
+        and a notification `taskId`.
       type: string
-      enum: [text-tool-result]
+      enum: [text-tool-result, task-notification]
     toolCallId:
       type: string
       minLength: 1
-      description: On a text part marked `kind`, the id of the text call it answers.
+      description: On a text part marked `kind`, the id of the call it answers, or that started the task.
+    taskId:
+      type: string
+      minLength: 1
+      description: On a `task-notification` text part, the id of the task that ended.
   # What each `type` must carry, as one branch per group of types. A branch names
   # its types and requires `type`, so a part is judged by the branch it plainly is.
   # A part a model produces forbids `cacheBreakpoint` with a `false` property, so
   # the finding names the key.
-  # `kind` and `toolCallId` mark a text part only, and a mark names its call.
+  # `kind`, `toolCallId` and `taskId` mark a text part only; a mark names its
+  # call, and a notification — nothing else — its task.
   dependencies:
-    kind: { required: [toolCallId], properties: { type: { const: text } } }
+    kind:
+      required: [toolCallId]
+      properties: { type: { const: text } }
+      anyOf:
+        - { required: [kind, taskId], properties: { kind: { const: task-notification } } }
+        - { required: [kind], properties: { kind: { const: text-tool-result }, taskId: false } }
     toolCallId: { properties: { type: { const: text } } }
+    taskId: { required: [kind], properties: { type: { const: text } } }
   anyOf:
     - { required: [type, text], properties: { type: { const: text } } }
     - required: [type, text]
@@ -484,7 +522,10 @@ schema:
 # `finish` that follows is marked `interrupt: approval`. A
 # `tool-call` keeps its id for the whole run: the `tool-call-delta` parts that led
 # to it, the assistant message that replays it and the `tool-result` answering it
-# carry the same one. The tools of one model call run side by side, so their
+# carry the same one. A background task the run holds is reported by a
+# `task-finish` when it ended, ahead of the `message` telling the model; its start
+# is the call's own `tool-result`. With the `tasks` input the caller holds the
+# tasks, and `task-start` and `task-cancel` ask it to act. The tools of one model call run side by side, so their
 # `tool-result` parts arrive in completion order. A `tool-result` carries
 # both what the model saw (`content`) and what the tool returned (`output`), so a
 # consumer never parses the rendering back. Exported so a consumer
@@ -492,7 +533,7 @@ schema:
 kind: Telo.JsonSchema
 metadata:
   name: AgentStreamPart
-  description: One event of a streamed tool-use run — a text or reasoning delta, a completed content part, a tool call and its arguments as they are written, a tool's result or denial, one model call's usage, a message to persist, an approval decision or request, opaque provider state, or the terminal record with total usage.
+  description: One event of a streamed tool-use run — a text or reasoning delta, a completed content part, a tool call and its arguments as they are written, a tool's result or denial, one model call's usage, a message to persist, an approval decision or request, a background task's start, stop or end, opaque provider state, or the terminal record with total usage.
 schema:
   type: object
   additionalProperties: false
@@ -500,7 +541,7 @@ schema:
   properties:
     type:
       type: string
-      enum: [text-delta, reasoning-delta, content-part, tool-call-delta, tool-call, provider-state, step-finish, tool-result, message, tool-approval-decision, tool-approval-request, finish]
+      enum: [text-delta, reasoning-delta, content-part, tool-call-delta, tool-call, provider-state, step-finish, tool-result, message, tool-approval-decision, tool-approval-request, task-start, task-cancel, task-finish, finish]
     delta:
       type: string
       description: >-
@@ -558,6 +599,17 @@ schema:
     finishReason:
       description: Why the call (`step-finish`) or the run (`finish`) ended.
       $ref: "telo://Self/FinishReason"
+    task:
+      description: >-
+        On a `task-finish`, a background task of the run that ended. On a
+        `task-start`, emitted only with the `tasks` input, a new task for the caller
+        to record and run; it follows the `message` part holding its call.
+      $ref: "telo://Self/BackgroundTask"
+    taskId:
+      description: >-
+        On a `task-cancel`, emitted only with the `tasks` input, the task the caller
+        is asked to stop.
+      type: string
     limit:
       description: >-
         On the terminal `finish`, the bound that ended the run: `max-steps` when the
@@ -1783,6 +1835,24 @@ schema:
       message: >-
         lists a tool in `approval.include` that this provider does not declare, so
         the name gates nothing. Names are matched bare, before any `prefix`.
+    - referrer: Self.Agent
+      in: /tools
+      resolve: [/toolProviders/*/provider]
+      condition: !cel >-
+        !referrer.toolProviders.filter(e, e.provider == self && (!has(e.include) || (has(this.name) ? this.name : this.tool.name) in e.include) && (!has(e.exclude) || !((has(this.name) ? this.name : this.tool.name) in e.exclude))).map(e, (has(e.prefix) ? e.prefix : '') + (has(this.name) ? this.name : this.tool.name)).exists(m, (m == 'cancel_task' && referrer.toolProviders.exists(e, has(e.background))) || sum(referrer.toolProviders.filter(e, has(e.provider.tools)).map(e, size(e.provider.tools.filter(t, cel.bind(n, has(t.name) ? t.name : t.tool.name, (!has(e.include) || n in e.include) && (!has(e.exclude) || !(n in e.exclude)) && (has(e.prefix) ? e.prefix : '') + n == m))))) > 1)
+      code: AGENT_TOOL_COLLISION
+      message: !interpolate >-
+        exposes a tool as ${{ referrer.toolProviders.filter(e, e.provider == self && (!has(e.include) || (has(this.name) ? this.name : this.tool.name) in e.include) && (!has(e.exclude) || !((has(this.name) ? this.name : this.tool.name) in e.exclude))).map(e, (has(e.prefix) ? e.prefix : '') + (has(this.name) ? this.name : this.tool.name)).filter(m, (m == 'cancel_task' && referrer.toolProviders.exists(e, has(e.background))) || sum(referrer.toolProviders.filter(e, has(e.provider.tools)).map(e, size(e.provider.tools.filter(t, cel.bind(n, has(t.name) ? t.name : t.tool.name, (!has(e.include) || n in e.include) && (!has(e.exclude) || !(n in e.exclude)) && (has(e.prefix) ? e.prefix : '') + n == m))))) > 1).map(m, m == 'cancel_task' && referrer.toolProviders.exists(e, has(e.background)) ? "'cancel_task', the name of the tool the agent adds for its background tasks" : "'" + m + "', the name another of its tools has")[0] }}.
+        Set a `prefix` on the entry.
+    - referrer: Self.AgentStream
+      in: /tools
+      resolve: [/toolProviders/*/provider]
+      condition: !cel >-
+        !referrer.toolProviders.filter(e, e.provider == self && (!has(e.include) || (has(this.name) ? this.name : this.tool.name) in e.include) && (!has(e.exclude) || !((has(this.name) ? this.name : this.tool.name) in e.exclude))).map(e, (has(e.prefix) ? e.prefix : '') + (has(this.name) ? this.name : this.tool.name)).exists(m, (m == 'cancel_task' && referrer.toolProviders.exists(e, has(e.background))) || sum(referrer.toolProviders.filter(e, has(e.provider.tools)).map(e, size(e.provider.tools.filter(t, cel.bind(n, has(t.name) ? t.name : t.tool.name, (!has(e.include) || n in e.include) && (!has(e.exclude) || !(n in e.exclude)) && (has(e.prefix) ? e.prefix : '') + n == m))))) > 1)
+      code: AGENT_TOOL_COLLISION
+      message: !interpolate >-
+        exposes a tool as ${{ referrer.toolProviders.filter(e, e.provider == self && (!has(e.include) || (has(this.name) ? this.name : this.tool.name) in e.include) && (!has(e.exclude) || !((has(this.name) ? this.name : this.tool.name) in e.exclude))).map(e, (has(e.prefix) ? e.prefix : '') + (has(this.name) ? this.name : this.tool.name)).filter(m, (m == 'cancel_task' && referrer.toolProviders.exists(e, has(e.background))) || sum(referrer.toolProviders.filter(e, has(e.provider.tools)).map(e, size(e.provider.tools.filter(t, cel.bind(n, has(t.name) ? t.name : t.tool.name, (!has(e.include) || n in e.include) && (!has(e.exclude) || !(n in e.exclude)) && (has(e.prefix) ? e.prefix : '') + n == m))))) > 1).map(m, m == 'cancel_task' && referrer.toolProviders.exists(e, has(e.background)) ? "'cancel_task', the name of the tool the agent adds for its background tasks" : "'" + m + "', the name another of its tools has")[0] }}.
+        Set a `prefix` on the entry.
   examples:
     - tools:
         - tool: !ref GetWeather
@@ -1817,7 +1887,7 @@ metadata:
     up to a bound, replays the results, and repeats until the model finishes or a step
     limit is reached. Returns the final text with accumulated usage, each model call,
     each tool result and the messages to persist. Tool calls can wait for
-    human-in-the-loop approval, and a paused run resumes.
+    human-in-the-loop approval, and slow tools can run in the background.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai.mjs&local_path=./nodejs/src/index.ts#AiAgentController]
 # `inherit`: what the model throws escapes this kind unchanged, so its codes are
@@ -1847,7 +1917,15 @@ throws:
         The loop did not converge within `maxSteps` and `onMaxSteps` is `throw`. Raised
         rather than returned so it reaches a `catch:` and a route's `catches:`.
     ERR_AGENT_UNKNOWN_TOOL: { description: The model asked for a tool no mounted provider advertises. }
-    ERR_AGENT_TOOL_COLLISION: { description: Two mounted providers advertise the same tool name. }
+    ERR_AGENT_TOOL_COLLISION:
+      description: >-
+        Two mounted providers advertise the same tool name, or one advertises
+        `cancel_task` while an entry declares `background`.
+    ERR_AI_BACKGROUND_TOOL_UNKNOWN:
+      description: >-
+        A tool provider entry's `background.include` names a tool the entry does not
+        expose, so the name would enable nothing. Raised when the tools are assembled,
+        before any model call.
     ERR_AI_TEXT_TOOL_UNKNOWN:
       description: >-
         A `textTools` entry names a tool no mounted provider advertises. Raised when
@@ -1984,7 +2062,8 @@ outputType:
       messages:
         description: >-
           Every message the run appended to the conversation, in order: each
-          assistant turn, each tool result, the final answer. The input messages
+          assistant turn, each tool result, each notification that a background task
+          ended, the final answer. The input messages
           followed by these is the conversation to persist and to pass to the next
           run.
         type: array
@@ -2036,8 +2115,9 @@ outputType:
         description: >-
           One entry per tool call the run settled — ran, failed or was denied —
           including calls a previous run left pending, in the order they were
-          recorded. A call still waiting has none and is listed in
-          `approvalRequests`.
+          recorded. The entry of a call run in the background is its task's outcome,
+          recorded when the task ended. A call still waiting has none and is listed
+          in `approvalRequests`.
         type: array
         items:
           type: object
@@ -2053,7 +2133,9 @@ outputType:
                 - { type: array, items: { $ref: "telo://Self/ContentPart" } }
             error:
               type: boolean
-              description: True when the call failed and `content` is the error fed back.
+              description: >-
+                True when the call failed, or its background task was cancelled;
+                `content` is what the model was told.
             denied:
               type: boolean
               description: >-
@@ -2163,6 +2245,15 @@ schema:
       minimum: 1
       default: 4
       x-telo-eval: compile
+    maxBackgroundTasks:
+      title: Max background tasks
+      description: >-
+        How many background tasks may run at once in a run. A start past it is answered
+        with an error telling the model to wait or to run the tool normally.
+      type: integer
+      minimum: 1
+      default: 4
+      x-telo-eval: compile
     toolProviders:
       title: Tool providers
       description: Tool sources mounted into the agent — static lists (Ai.Tools) or runtime discovery (e.g. AiMcp.ToolProvider).
@@ -2218,6 +2309,31 @@ schema:
                   Tools that need no decision — the form to use when the provider's
                   tool list may grow, since a tool added later is then gated. A name
                   the entry does not expose is ignored.
+                type: array
+                items: { type: string }
+          background:
+            title: Background
+            description: >-
+              Which of this entry's tools the model may run in the background, by bare
+              tool name (before any prefix), over the tools the entry exposes after its
+              own `include` / `exclude`. Each gains an optional `run_in_background`
+              argument, and the agent a `cancel_task` tool. `{}` enables every one;
+              `include` exactly the names it lists; `exclude` takes names out.
+            type: object
+            additionalProperties: false
+            properties:
+              include:
+                title: Include
+                description: >-
+                  The tools the model may run in the background. Each must be a tool
+                  this entry exposes. An empty list enables none.
+                type: array
+                items: { type: string }
+              exclude:
+                title: Exclude
+                description: >-
+                  Tools that always run in the foreground. A name the entry does not
+                  expose is ignored.
                 type: array
                 items: { type: string }
         required: [provider]
@@ -2359,6 +2475,18 @@ schema:
       message: >-
         lists a tool in `approval.include` that its own `include` / `exclude` removes;
         the entry never exposes that tool, so the name gates nothing.
+    - resolve: [/toolProviders/*/provider]
+      in: /toolProviders
+      condition: !cel >-
+        !has(this.background) || !has(this.background.include) ||
+        this.background.include.all(n,
+        (!has(this.include) || n in this.include) && (!has(this.exclude) || !(n in this.exclude)) &&
+        (!has(this.provider.tools) || this.provider.tools.exists(t, (has(t.name) ? t.name : t.tool.name) == n)))
+      code: AI_BACKGROUND_TOOL_UNKNOWN
+      message: !interpolate >-
+        lists ${{ this.background.include.filter(n, !((!has(this.include) || n in this.include) && (!has(this.exclude) || !(n in this.exclude)) && (!has(this.provider.tools) || this.provider.tools.exists(t, (has(t.name) ? t.name : t.tool.name) == n)))).map(n, "'" + n + "'").join(', ') }}
+        in `background.include`, which the entry does not expose, so the name enables nothing.
+        ${{ !has(this.provider.tools) ? "Its own `include` / `exclude` removes it." : 'It exposes: ' + cel.bind(names, this.provider.tools.map(t, has(t.name) ? t.name : t.tool.name).filter(n, (!has(this.include) || n in this.include) && (!has(this.exclude) || !(n in this.exclude))), size(names) == 0 ? 'no tools' : names.join(', ')) + '.' }}
     - resolve: [/toolProviders/*/provider, /toolProviders/*/provider/tools/*/tool]
       in: /textTools
       condition: !cel >-
@@ -2422,8 +2550,8 @@ metadata:
   description: >-
     Runs a tool-use loop and streams it as it happens: assistant text deltas, every tool
     call with a stable id and its result, each model call's usage, and the messages to
-    persist. Tools run in parallel up to a bound and can wait for human-in-the-loop
-    approval. Cancelling the run stops the model and every running tool.
+    persist. Tools run in parallel up to a bound, can wait for human-in-the-loop
+    approval and can run in the background. Cancelling the run stops every one.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai.mjs&local_path=./nodejs/src/index.ts#AiAgentStreamController]
 # `inherit`: what the model throws escapes this kind unchanged, so its codes are
@@ -2455,7 +2583,15 @@ throws:
         The loop did not converge within `maxSteps` and `onMaxSteps` is `throw`. Raised
         rather than returned so it reaches a `catch:` and a route's `catches:`.
     ERR_AGENT_UNKNOWN_TOOL: { description: The model asked for a tool no mounted provider advertises. }
-    ERR_AGENT_TOOL_COLLISION: { description: Two mounted providers advertise the same tool name. }
+    ERR_AGENT_TOOL_COLLISION:
+      description: >-
+        Two mounted providers advertise the same tool name, or one advertises
+        `cancel_task` while an entry declares `background`.
+    ERR_AI_BACKGROUND_TOOL_UNKNOWN:
+      description: >-
+        A tool provider entry's `background.include` names a tool the entry does not
+        expose, so the name would enable nothing. Raised when the tools are assembled,
+        before any model call.
     ERR_AI_TEXT_TOOL_UNKNOWN:
       description: >-
         A `textTools` entry names a tool no mounted provider advertises. Raised when
@@ -2547,6 +2683,30 @@ inputType:
             reason:
               type: string
               description: Why, told to the model when the call is refused.
+      tasks:
+        description: >-
+          Passed by a module that holds the run's background tasks, so they outlive
+          it. The run then hands each new task over in a `task-start` part, asks for
+          a stop in a `task-cancel` part, tells the model of the ended ones and never
+          waits; the caller records, runs, cancels and reports them. Without
+          `approvals`, a call of the last reply that `messages` leaves unanswered is
+          recorded as interrupted, its effect unknown, and never run.
+        type: object
+        additionalProperties: false
+        required: [pending, ended]
+        properties:
+          pending:
+            description: >-
+              The tasks the conversation started that are running, or have ended
+              without the model being told. The ended ones are told before the first
+              model call.
+            type: array
+            items: !ref BackgroundTask
+          ended:
+            x-telo-type: { name: Telo.Stream, of: { $ref: "telo://Self/BackgroundTask" } }
+            description: >-
+              Tasks as they end while the run goes on, each told before the next model
+              call.
     additionalProperties: false
 outputType:
   kind: Telo.JsonSchema
@@ -2566,8 +2726,10 @@ outputType:
           call that needs a decision is reported by a `tool-approval-decision` when
           the approver answers, or by a `tool-approval-request` once the turn's other
           calls have settled, after which `finish` is marked `interrupt: approval`. A
-          run given pending calls settles them before any model call. A failure or a
-          cancelled turn rejects the iteration instead.
+          run given pending calls settles them before any model call. A background
+          task's end is reported by a `task-finish`, and the run waits for its tasks
+          before it finishes, unless the caller holds them. A failure or a cancelled
+          turn rejects the iteration instead.
     required: [output]
     additionalProperties: false
 schema:
@@ -2673,6 +2835,16 @@ schema:
       minimum: 1
       default: 4
       x-telo-eval: compile
+    maxBackgroundTasks:
+      title: Max background tasks
+      description: >-
+        How many background tasks may run at once, counting those the caller
+        passed as running. A start past it is answered
+        with an error telling the model to wait or to run the tool normally.
+      type: integer
+      minimum: 1
+      default: 4
+      x-telo-eval: compile
     toolProviders:
       title: Tool providers
       description: Tool sources mounted into the agent — static lists (Ai.Tools) or runtime discovery (e.g. AiMcp.ToolProvider).
@@ -2728,6 +2900,31 @@ schema:
                   Tools that need no decision — the form to use when the provider's
                   tool list may grow, since a tool added later is then gated. A name
                   the entry does not expose is ignored.
+                type: array
+                items: { type: string }
+          background:
+            title: Background
+            description: >-
+              Which of this entry's tools the model may run in the background, by bare
+              tool name (before any prefix), over the tools the entry exposes after its
+              own `include` / `exclude`. Each gains an optional `run_in_background`
+              argument, and the agent a `cancel_task` tool. `{}` enables every one;
+              `include` exactly the names it lists; `exclude` takes names out.
+            type: object
+            additionalProperties: false
+            properties:
+              include:
+                title: Include
+                description: >-
+                  The tools the model may run in the background. Each must be a tool
+                  this entry exposes. An empty list enables none.
+                type: array
+                items: { type: string }
+              exclude:
+                title: Exclude
+                description: >-
+                  Tools that always run in the foreground. A name the entry does not
+                  expose is ignored.
                 type: array
                 items: { type: string }
         required: [provider]
@@ -2869,6 +3066,18 @@ schema:
       message: >-
         lists a tool in `approval.include` that its own `include` / `exclude` removes;
         the entry never exposes that tool, so the name gates nothing.
+    - resolve: [/toolProviders/*/provider]
+      in: /toolProviders
+      condition: !cel >-
+        !has(this.background) || !has(this.background.include) ||
+        this.background.include.all(n,
+        (!has(this.include) || n in this.include) && (!has(this.exclude) || !(n in this.exclude)) &&
+        (!has(this.provider.tools) || this.provider.tools.exists(t, (has(t.name) ? t.name : t.tool.name) == n)))
+      code: AI_BACKGROUND_TOOL_UNKNOWN
+      message: !interpolate >-
+        lists ${{ this.background.include.filter(n, !((!has(this.include) || n in this.include) && (!has(this.exclude) || !(n in this.exclude)) && (!has(this.provider.tools) || this.provider.tools.exists(t, (has(t.name) ? t.name : t.tool.name) == n)))).map(n, "'" + n + "'").join(', ') }}
+        in `background.include`, which the entry does not expose, so the name enables nothing.
+        ${{ !has(this.provider.tools) ? "Its own `include` / `exclude` removes it." : 'It exposes: ' + cel.bind(names, this.provider.tools.map(t, has(t.name) ? t.name : t.tool.name).filter(n, (!has(this.include) || n in this.include) && (!has(this.exclude) || !(n in this.exclude))), size(names) == 0 ? 'no tools' : names.join(', ')) + '.' }}
     - resolve: [/toolProviders/*/provider, /toolProviders/*/provider/tools/*/tool]
       in: /textTools
       condition: !cel >-
@@ -2911,6 +3120,67 @@ schema:
       maxSteps: 12
       toolProviders:
         - provider: !ref WorkspaceTools
+---
+# Reached by a module that passes the agent's `tasks` input; docs/background-tasks.md
+# holds what it owes in return.
+kind: Telo.Definition
+metadata:
+  name: RunTask
+  description: >-
+    Runs a background task an agent handed to the module holding its tasks: calls the
+    tool the task names with the arguments the model gave, and answers the same task
+    ended, its result ready to be told to the model. A tool that fails, or that the
+    agent no longer exposes, is an answer, never an error.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/ai.mjs&local_path=./nodejs/src/index.ts#AiRunTaskController]
+throws:
+  codes:
+    ERR_INVALID_REFERENCE:
+      description: "`agent` did not resolve to a live agent. A wiring failure, not a request failure."
+    ERR_AGENT_TOOL_COLLISION: { description: "The agent's tools share a name, as its own run raises it." }
+    ERR_AGENT_APPROVAL_UNKNOWN_TOOL: { description: "The agent's `approval.include` names a tool its entry does not expose, as its own run raises it." }
+    ERR_AI_BACKGROUND_TOOL_UNKNOWN: { description: "The agent's `background.include` names a tool its entry does not expose, as its own run raises it." }
+    ERR_AI_TEXT_TOOL_UNKNOWN: { description: "The agent's `textTools` name a tool no provider advertises, as its own run raises it." }
+    ERR_AI_TEXT_TOOL_ARGUMENT_UNKNOWN: { description: "The agent's `textTools` map an argument the tool refuses, as its own run raises it." }
+    ERR_AI_TEXT_TOOL_ARGUMENT_MISSING: { description: "The agent's `textTools` leave a required parameter unmapped, as its own run raises it." }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [task]
+    properties:
+      task:
+        description: The task as the run's `task-start` part carried it.
+        allOf:
+          - { $ref: "telo://Self/BackgroundTask" }
+          - { properties: { state: { const: running } } }
+      context:
+        description: >-
+          The caller data the tools read as `context`, as the run that started the
+          task was given it.
+        type: object
+        default: {}
+        x-telo-value-schema-from: [/agent/toolProviders/*/provider/contextType]
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    allOf:
+      - { $ref: "telo://Self/BackgroundTask" }
+      - { required: [content], properties: { state: { enum: [completed, failed, cancelled] } } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [agent]
+  properties:
+    agent:
+      title: Agent
+      description: The streaming agent whose run started the task. Its tools run the call.
+      # Its tool set is used through a method of the held instance; the agent
+      # itself is not invoked.
+      x-telo-ref: { kind: Self.AgentStream, use: dependency }
+  examples:
+    - agent: !ref assistant
 ---
 # The result of an image generation, declared once and referenced by BOTH
 # Ai.ImageModel's outputType and Ai.Image's, so the provider contract and the

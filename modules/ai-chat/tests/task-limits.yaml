@@ -1,0 +1,24 @@
+kind: Telo.Application
+metadata:
+  name: AiChatTaskLimits
+  version: 1.0.0
+  description: |
+    A negative number of unattended turns, and a time limit of zero or of more than
+    a day, are refused where they are written.
+imports: { Assert: ../../assert }
+targets: [!ref below, !ref above]
+---
+kind: Assert.Manifest
+metadata: { name: below }
+source: ./__fixtures__/task-limits/below.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "/tasks/maxUnattendedTurns must be >= 0" }
+    - { code: SCHEMA_VIOLATION, message: "/tasks/timeout must be a Telo.Duration at most 86400s and greater than 0s, not 0s" }
+---
+kind: Assert.Manifest
+metadata: { name: above }
+source: ./__fixtures__/task-limits/above.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "/tasks/timeout must be a Telo.Duration at most 86400s and greater than 0s, not 90000s" }

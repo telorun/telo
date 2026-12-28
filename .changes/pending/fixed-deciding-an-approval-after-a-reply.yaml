@@ -1,0 +1,5 @@
+units:
+  modules/ai-chat: Fixed
+body: "Deciding an approval after a reply also called a tool needing none now keeps that
+  tool's result: it is not run again and a request naming no `parent` is no longer
+  refused."

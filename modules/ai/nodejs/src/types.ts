@@ -212,6 +212,33 @@ export interface ApprovalDecision {
   reason?: string;
 }
 
+/** A tool call handed to run beside the agent that made it — `Ai.BackgroundTask`.
+ *  `toolCall` is the call as the model made it, `run_in_background` included. */
+export type BackgroundTask = RunningTask | EndedTask;
+
+export interface RunningTask {
+  id: string;
+  state: "running";
+  toolCall: ToolCall;
+}
+
+/** `content` is what the model is told of the end, already bounded. */
+export interface EndedTask {
+  id: string;
+  state: "completed" | "failed" | "cancelled";
+  toolCall: ToolCall;
+  content: MessageContent;
+}
+
+/** What a caller holding a run's background tasks passes as `Ai.AgentStream`'s
+ *  `tasks` input. */
+export interface HeldTasksInput {
+  /** The tasks that are running, or have ended without the model being told. */
+  pending: BackgroundTask[];
+  /** Tasks as they end. */
+  ended: AsyncIterable<EndedTask>;
+}
+
 /** What marks a run that ended asking for a decision on a tool call. */
 export const APPROVAL_INTERRUPT = "approval" as const;
 
@@ -221,7 +248,10 @@ export const APPROVAL_INTERRUPT = "approval" as const;
  *  call's usage, `tool-result` reports a tool the agent executed or a call that
  *  was denied, `message` carries each message the run appends to the
  *  conversation, `tool-approval-decision` reports an approver's answer,
- *  `tool-approval-request` names a call left waiting for a decision, and `finish`
+ *  `tool-approval-request` names a call left waiting for a decision,
+ *  `task-finish` reports the end of a background task the run holds,
+ *  `task-start` and `task-cancel` ask the caller holding the tasks to start or
+ *  stop one, and `finish`
  *  — the only terminator — carries the usage of every call summed, plus `limit`
  *  when the step budget ended the run or `interrupt` when it ended asking. */
 export type AgentStreamPart =
@@ -237,7 +267,10 @@ export type AgentStreamPart =
   | { type: "tool-result"; toolResult: ToolResultRecord }
   | { type: "message"; message: Message }
   | { type: "tool-approval-request"; toolCall: ToolCall }
-  | { type: "tool-approval-decision"; approvalDecision: ApprovalDecision };
+  | { type: "tool-approval-decision"; approvalDecision: ApprovalDecision }
+  | { type: "task-start"; task: RunningTask }
+  | { type: "task-cancel"; taskId: string }
+  | { type: "task-finish"; task: EndedTask };
 
 /**
  * An `Ai.Model` implementation, as the kernel binds it.

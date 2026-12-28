@@ -3,6 +3,7 @@ import { InvokeError } from "@telorun/sdk";
 export const ERR_CONVERSATION_NOT_FOUND = "ERR_CONVERSATION_NOT_FOUND";
 export const ERR_CONVERSATION_ENTRY_NOT_FOUND = "ERR_CONVERSATION_ENTRY_NOT_FOUND";
 export const ERR_CONVERSATION_TOOL_CALL_NOT_FOUND = "ERR_CONVERSATION_TOOL_CALL_NOT_FOUND";
+export const ERR_CONVERSATION_TASK_NOT_FOUND = "ERR_CONVERSATION_TASK_NOT_FOUND";
 export const ERR_CONVERSATION_CONFLICT = "ERR_CONVERSATION_CONFLICT";
 export const ERR_CONVERSATION_CURSOR_INVALID = "ERR_CONVERSATION_CURSOR_INVALID";
 export const ERR_CONVERSATION_MESSAGE_NOT_STORABLE = "ERR_CONVERSATION_MESSAGE_NOT_STORABLE";
@@ -24,6 +25,16 @@ export function toolCallNotFound(entry: string, toolCallId: string): InvokeError
   return new InvokeError(
     ERR_CONVERSATION_TOOL_CALL_NOT_FOUND,
     `Entry '${entry}' holds no tool call '${toolCallId}'.`,
+  );
+}
+
+/** `conversation` is absent where the caller named the task alone. */
+export function taskNotFound(task: string, conversation?: string): InvokeError {
+  return new InvokeError(
+    ERR_CONVERSATION_TASK_NOT_FOUND,
+    conversation === undefined
+      ? `No task '${task}' exists.`
+      : `Conversation '${conversation}' has no task '${task}'.`,
   );
 }
 

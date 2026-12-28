@@ -1,11 +1,13 @@
 import { formatTimestamp, integerInput, isCelTimestamp } from "@telorun/sdk";
+import { isNotification, type TaskRecord } from "./branch-tasks.js";
 import { ATTACHMENT_SCHEME, attachmentUrl } from "./chat-ids.js";
 
 /** A `Conversation.Part`. */
 export type WirePart =
   | { type: "text" | "reasoning" | "refusal"; text: string }
   | { type: "image" | "audio" | "video" | "file"; url: string; mediaType: string; name?: string; size?: number }
-  | { type: "citation"; url: string; title?: string; quote?: string };
+  | { type: "citation"; url: string; title?: string; quote?: string }
+  | { type: "task-notification"; taskId: string; toolCallId: string; name: string; state: string };
 
 const MEDIA = new Set(["image", "audio", "video", "file"]);
 
@@ -62,10 +64,38 @@ export function wireToolResult(result: unknown, conversation: string): unknown {
   });
 }
 
-/** The parts of a message's content: a string is one text part. */
-export function wireParts(content: unknown, conversation: string): WirePart[] {
+/** A stored task as a `Conversation.Task`, without its result: how an event and a
+ *  list carry it. */
+export function wireTask(record: TaskRecord): Record<string, unknown> {
+  return {
+    id: record.id,
+    toolCallId: record.toolCallId,
+    name: record.name,
+    state: record.state,
+    startedAt: wireInstant(record.startedAt),
+    endedAt: record.state === "running" ? null : wireInstant(record.endedAt),
+  };
+}
+
+/** The ids of the ended tasks a stored entry tells of. */
+export function toldTasks(row: Record<string, any>): string[] {
+  const { content } = row.message;
+  return Array.isArray(content) ? content.filter(isNotification).map((part) => part.taskId) : [];
+}
+
+/** The parts of a message's content: a string is one text part. An entry telling
+ *  of ended tasks is one part per task: its text and media are on the call that
+ *  started the task. */
+function wireParts(content: unknown, conversation: string, tasks: ReadonlyMap<string, TaskRecord>): WirePart[] {
   if (typeof content === "string") return content.length === 0 ? [] : [{ type: "text", text: content }];
   if (!Array.isArray(content)) return [];
+  const notifications = content.filter(isNotification);
+  if (notifications.length > 0) {
+    return notifications.flatMap(({ taskId, toolCallId }) => {
+      const task = tasks.get(taskId);
+      return task ? [{ type: "task-notification", taskId, toolCallId, name: task.name, state: task.state }] : [];
+    });
+  }
   return content.flatMap((part) => {
     const mapped = wirePart(part as Record<string, any>, conversation);
     return mapped ? [mapped] : [];
@@ -87,11 +117,16 @@ interface Approval {
 
 /** A stored entry row of `conversation` as a `Conversation.Entry`. A tool
  *  message is an assistant entry carrying its result, since a viewer draws it
- *  with the call. */
-export function wireEntry(row: Record<string, any>, conversation: string): Record<string, unknown> {
+ *  with the call; so is one telling of ended tasks, which `tasks` holds by id. */
+export function wireEntry(
+  row: Record<string, any>,
+  conversation: string,
+  tasks: ReadonlyMap<string, TaskRecord> = new Map(),
+): Record<string, unknown> {
   const message = row.message as Record<string, any>;
   const siblings = row.siblings as Record<string, unknown>;
   const approvals = (row.approvals ?? []) as Approval[];
+  const started = (row.tasks ?? []) as TaskRecord[];
   const entry: Record<string, unknown> = {
     id: row.id,
     parent: row.parent ?? null,
@@ -102,8 +137,8 @@ export function wireEntry(row: Record<string, any>, conversation: string): Recor
       previous: siblings.previous ?? null,
       next: siblings.next ?? null,
     },
-    role: message.role === "user" ? "user" : "assistant",
-    parts: message.role === "tool" ? [] : wireParts(message.content, conversation),
+    role: message.role === "user" && toldTasks(row).length === 0 ? "user" : "assistant",
+    parts: message.role === "tool" ? [] : wireParts(message.content, conversation, tasks),
     createdAt: wireInstant(row.createdAt),
   };
   if (message.role === "tool") {
@@ -112,6 +147,7 @@ export function wireEntry(row: Record<string, any>, conversation: string): Recor
   if (Array.isArray(message.toolCalls) && message.toolCalls.length > 0) {
     entry.toolCalls = message.toolCalls.map((call: Record<string, any>) => {
       const approval = approvals.find((a) => a.toolCallId === call.id);
+      const task = started.find(({ toolCallId }) => toolCallId === call.id);
       return {
         id: call.id,
         name: call.name,
@@ -126,6 +162,14 @@ export function wireEntry(row: Record<string, any>, conversation: string): Recor
                       ...(approval.decision.reason === undefined ? {} : { reason: approval.decision.reason }),
                     }
                   : null,
+              },
+            }
+          : {}),
+        ...(task
+          ? {
+              task: {
+                ...wireTask(task),
+                ...(task.state === "running" ? {} : { result: wireToolResult(task.content, conversation) }),
               },
             }
           : {}),

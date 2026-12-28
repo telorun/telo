@@ -1,0 +1,103 @@
+# A PostgreSQL database at schema version 3 with data upgrades to 4 in place.
+# Needs a container engine: it starts its own PostgreSQL.
+kind: Telo.Application
+metadata: { name: AiConversationSqlPostgresSchemaUpgrade, version: 1.0.0 }
+imports:
+  Pg:
+    source: ../../../postgres/tests/__fixtures__/container
+    variables: { engineUrl: !cel "variables.engineUrl" }
+    secrets: { engineToken: !cel "secrets.engineToken" }
+  AiConversationSql: ../..
+  Postgres: ../../../postgres
+  Sql: ../../../sql
+  Assert: ../../../assert
+variables:
+  engineUrl: { env: TELO_HOST_CONTAINER_ENGINE_URL, type: string, default: "unix:///var/run/docker.sock" }
+secrets:
+  engineToken: { env: TELO_HOST_CONTAINER_ENGINE_TOKEN, type: string, default: "" }
+targets: [!ref test]
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access: !ref Pg.databaseAccess
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: created
+    invoke: { kind: AiConversationSql.Create, store: !ref store }
+    inputs: { title: Kept }
+  - name: admitted
+    invoke: { kind: AiConversationSql.Admit, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", version: 1, turn: trn_1, attachments: [], expiredBefore: !cel "timestamp('1970-01-01T00:00:00Z')" }
+  - name: asked
+    invoke: { kind: AiConversationSql.Append, store: !ref store }
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      parent: null
+      turn: trn_1
+      message: { role: assistant, content: "", toolCalls: [{ id: call_1, name: research, arguments: {} }] }
+  # Version 4 only adds the tasks table, so dropping it leaves a version 3 database.
+  - name: dropTasks
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: DROP TABLE ai_conversation_tasks }
+  - name: recordVersion3
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: UPDATE ai_conversation_schema SET version = 3 WHERE id = 1 }
+  - name: upgraded
+    invoke: !ref upgrade
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      entry: !cel "steps.asked.result.id"
+  - name: version
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: SELECT version FROM ai_conversation_schema WHERE id = 1 }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        - !cel "steps.version.result.rows[0].version"
+        - !cel "steps.upgraded.result.branch.result.rows.map(r, r.id) == [steps.asked.result.id]"
+        - !cel "steps.upgraded.result.pending.result.tasks.map(t, [t.id, t.state])"
+        - !cel "steps.upgraded.result.secondCode.result"
+      expected: [4, true, [[tsk_0000000000000000000001, running]], ERR_CONVERSATION_CONFLICT]
+---
+# A second store over the same tables, started only once they are back at version 3.
+kind: Telo.Sequence
+metadata: { name: upgrade }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [conversation, entry]
+    properties: { conversation: { type: string }, entry: { type: string } }
+with:
+  - kind: AiConversationSql.Store
+    metadata: { name: restarted }
+    connection: !ref db
+  - { kind: AiConversationSql.Entries, metadata: { name: entries }, store: !ref restarted }
+  - { kind: AiConversationSql.CreateTask, metadata: { name: createTask }, store: !ref restarted }
+  - { kind: AiConversationSql.PendingTasks, metadata: { name: pendingTasks }, store: !ref restarted }
+steps:
+  - name: branch
+    invoke: !ref entries
+    inputs: { conversation: !cel "inputs.conversation" }
+  - name: create
+    invoke: !ref createTask
+    inputs: { id: tsk_0000000000000000000001, conversation: !cel "inputs.conversation", turn: trn_1, entry: !cel "inputs.entry", toolCallId: call_1, name: research }
+  - name: secondAttempt
+    try:
+      - name: secondCreate
+        invoke: !ref createTask
+        inputs: { id: tsk_0000000000000000000002, conversation: !cel "inputs.conversation", turn: trn_1, entry: !cel "inputs.entry", toolCallId: call_1, name: research }
+      - { name: secondPassed, value: no error }
+    catch:
+      - { name: secondCode, value: !cel "error.code" }
+  - name: pending
+    invoke: !ref pendingTasks
+    inputs: { conversation: !cel "inputs.conversation" }

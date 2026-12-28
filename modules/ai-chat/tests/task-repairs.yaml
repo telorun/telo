@@ -1,0 +1,363 @@
+kind: Telo.Application
+metadata:
+  name: AiChatTaskRepairs
+  version: 1.0.0
+  description: |
+    A call whose turn ended before its result was stored is never run again: a
+    started task's call is given its start answer, any other is recorded as
+    interrupted. A turn that died before storing anything leaves its tasks to the
+    next one. A stopped turn's task still starts the turn that tells of it, and
+    `maxUnattendedTurns` counts that turn until a person writes again.
+
+imports:
+  Chat: ../
+  Bench: { source: ./__fixtures__/task-bench, resources: { chat: !ref reader, gate: !ref gate } }
+  Ai: ../../ai
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../ai-conversation-sql
+  RecordStream: ../../record-stream
+  RecordStreamSql: ../../record-stream-sql
+  Rendezvous: ../../rendezvous
+  BlobFs: ../../blob-fs
+  MediaType: ../../media-type
+  SQLite: ../../sqlite
+  AiConversation: ../../ai-conversation
+  Sql: ../../sql
+  Timer: ../../timer
+  Assert: ../../assert
+variables:
+  scratchDir:
+    env: AI_CHAT_TASK_REPAIRS_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/ai-chat-tests
+targets:
+  - !ref decidingRepairsAStart
+  - !ref anUnansweredCallIsRecorded
+  - !ref aDeadTurnLeavesItsTasks
+  - !ref aStoppedTurnIsFollowed
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: RecordStream.Journal
+metadata: { name: journal }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
+markerRetention: 1h
+---
+kind: BlobFs.Store
+metadata: { name: blobs }
+root: !cel "variables.scratchDir.joinPath('scratch-task-repairs')"
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: gate }
+payloadType: { kind: Telo.JsonSchema, schema: { type: string } }
+---
+kind: Chat.Conversation
+metadata: { name: reader }
+agent: { kind: Ai.AgentStream, model: { kind: AiEcho.EchoModelStream, accepts: [] } }
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Telo.Sequence
+metadata: { name: counting }
+steps:
+  - name: runs
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "CREATE TABLE IF NOT EXISTS runs (key TEXT)" }
+---
+# `counted` records that it ran, then waits at the gate.
+kind: Ai.Tools
+metadata: { name: tools }
+tools:
+  - name: counted
+    tool:
+      kind: Telo.Sequence
+      inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [key], properties: { key: { type: string } } } }
+      steps:
+        - name: ran
+          invoke: { kind: Sql.Command, connection: !ref db }
+          inputs: { sql: !sql "INSERT INTO runs (key) VALUES (${{ inputs.key }})" }
+        - { name: held, invoke: { kind: Rendezvous.Await, point: !ref gate, timeout: 60s }, inputs: { key: !cel "inputs.key" } }
+      outputs: { said: !cel "steps.held.result" }
+    result: !cel "result.said"
+    parameters: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+  - name: transfer
+    tool: { kind: Telo.Value, value: sent }
+    parameters: { type: object, additionalProperties: false, properties: {} }
+    approval: !cel "true"
+---
+# How often `counted` ran under a key.
+kind: Telo.Sequence
+metadata: { name: runsOf }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [key], properties: { key: { type: string } } }
+steps:
+  - name: rows
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT count(*) AS n FROM runs WHERE key = ${{ inputs.key }}" }
+outputs: { count: !cel "steps.rows.result.rows[0].n" }
+---
+# A conversation as a turn that ended early left it: a message, then a reply
+# with its calls and no result.
+kind: Telo.Sequence
+metadata: { name: seeded }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [toolCalls], properties: { toolCalls: { type: array, items: { type: object, additionalProperties: true } } } }
+steps:
+  - name: created
+    invoke: { kind: AiConversation.Create, store: !ref store }
+  - name: admitted
+    invoke: { kind: AiConversation.Admit, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", version: !cel "steps.created.result.version", turn: trn_seed, attachments: [], expiredBefore: !cel "timestamp('1970-01-01T00:00:00Z')" }
+  - name: prompt
+    invoke: { kind: AiConversation.Append, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", parent: null, turn: trn_seed, message: { role: user, content: go } }
+  - name: reply
+    invoke: { kind: AiConversation.Append, store: !ref store }
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      parent: !cel "steps.prompt.result.id"
+      turn: trn_seed
+      message: { role: assistant, content: "", toolCalls: !cel "inputs.toolCalls" }
+outputs:
+  conversation: !cel "steps.created.result.id"
+  entry: !cel "steps.reply.result.id"
+---
+kind: Telo.Sequence
+metadata: { name: settledTask }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, required: [id, conversation, entry], properties: { id: { type: string }, conversation: { type: string }, entry: { type: string } } }
+steps:
+  - name: task
+    invoke: { kind: AiConversation.CreateTask, store: !ref store }
+    inputs: { id: !cel "inputs.id", conversation: !cel "inputs.conversation", turn: trn_seed, entry: !cel "inputs.entry", toolCallId: call_1, name: counted }
+  - name: settled
+    invoke: { kind: AiConversation.SettleTask, store: !ref store }
+    inputs: { id: !cel "inputs.id", state: completed, content: written }
+---
+kind: Chat.Conversation
+metadata: { name: echoing }
+agent:
+  kind: Ai.AgentStream
+  model: { kind: AiEcho.EchoModelStream, accepts: [], echoConversation: true }
+  toolProviders: [{ provider: !ref tools, background: { include: [counted] } }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Telo.Sequence
+metadata: { name: decidingRepairsAStart }
+steps:
+  - { name: table, invoke: !ref counting }
+  - name: seed
+    invoke: !ref seeded
+    inputs:
+      toolCalls:
+        - { id: call_1, name: counted, arguments: { key: seeded, run_in_background: true } }
+        - { id: call_2, name: transfer, arguments: {} }
+  - { name: task, invoke: !ref settledTask, inputs: { id: tsk_0000000000000000000001, conversation: !cel "steps.seed.result.conversation", entry: !cel "steps.seed.result.entry" } }
+  - name: waiting
+    invoke: { kind: AiConversation.RecordApproval, store: !ref store }
+    inputs: { conversation: !cel "steps.seed.result.conversation", turn: trn_seed, id: apr_1, entry: !cel "steps.seed.result.entry", toolCallId: call_2 }
+  - name: decided
+    invoke: { kind: Chat.StartTurn, conversation: !ref echoing }
+    inputs: { conversation: !cel "steps.seed.result.conversation", message: "", attachments: [], approvals: [{ id: apr_1, approved: true }] }
+  - name: events
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.decided.result.turn" }
+  - name: branch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.seed.result.conversation" }
+  - name: tasks
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT count(*) AS n FROM ai_conversation_tasks WHERE conversation_id = ${{ steps.seed.result.conversation }}" }
+  - { name: runs, invoke: !ref runsOf, inputs: { key: seeded } }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        model: !cel "steps.events.result.text.split(' | ').map(m, m.startsWith('user=<') ? 'told' : m)"
+        shape: !cel "steps.branch.result.shape"
+        tasks: !cel "steps.tasks.result.rows[0].n"
+        runs: !cel "steps.runs.result.count"
+      expected:
+        model: [user=go, assistant=, 'tool[call_1]={"task_id":"tsk_0000000000000000000001","state":"running"}', "tool[call_2]=sent", told]
+        shape: [user, calls, result, result, told 1, assistant]
+        tasks: 1
+        runs: 0
+---
+kind: Telo.Sequence
+metadata: { name: anUnansweredCallIsRecorded }
+steps:
+  - name: seed
+    invoke: !ref seeded
+    inputs: { toolCalls: [{ id: call_1, name: counted, arguments: { key: unanswered } }] }
+  - name: next
+    invoke: { kind: Chat.StartTurn, conversation: !ref echoing }
+    inputs: { conversation: !cel "steps.seed.result.conversation", message: and now, attachments: [] }
+  - name: events
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.next.result.turn" }
+  - name: branch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.seed.result.conversation" }
+  - { name: runs, invoke: !ref runsOf, inputs: { key: unanswered } }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        ended: !cel "steps.events.result.events.filter(e, e.type == 'turn-end').map(e, e.reason)"
+        shape: !cel "steps.branch.result.shape"
+        result: !cel "steps.branch.result.rows[3].toolResults"
+        runs: !cel "steps.runs.result.count"
+      expected:
+        ended: [stop]
+        shape: [user, calls, user, result, assistant]
+        result: [{ id: call_1, result: "Error: This call was interrupted before it returned. It is unknown whether its work took effect. Do not call it again unless the user asks." }]
+        runs: 0
+---
+# A turn admitted over the ended task, whose key ended with nothing stored.
+kind: Telo.Sequence
+metadata: { name: aDeadTurnLeavesItsTasks }
+steps:
+  - name: seed
+    invoke: !ref seeded
+    inputs: { toolCalls: [{ id: call_1, name: counted, arguments: { key: dead, run_in_background: true } }] }
+  - { name: task, invoke: !ref settledTask, inputs: { id: tsk_0000000000000000000002, conversation: !cel "steps.seed.result.conversation", entry: !cel "steps.seed.result.entry" } }
+  - name: header
+    invoke: { kind: AiConversation.Read, store: !ref store }
+    inputs: { conversation: !cel "steps.seed.result.conversation" }
+  - name: claimed
+    invoke: { kind: RecordStream.JournalClaim, journal: !ref journal }
+    inputs: { key: trn_dead, writer: wrt_dead }
+  - name: admitted
+    invoke: { kind: AiConversation.Admit, store: !ref store }
+    inputs: { conversation: !cel "steps.seed.result.conversation", version: !cel "steps.header.result.version", turn: trn_dead, attachments: [], expiredBefore: !cel "timestamp('1970-01-01T00:00:00Z')" }
+  - name: died
+    invoke: { kind: RecordStream.JournalRemoval, journal: !ref journal }
+    inputs: { key: trn_dead }
+  - name: next
+    invoke: { kind: Chat.StartTurn, conversation: !ref echoing }
+    inputs: { conversation: !cel "steps.seed.result.conversation", message: hello, attachments: [] }
+  - name: events
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.next.result.turn" }
+  - name: branch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.seed.result.conversation" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.branch.result.shape", expected: [user, calls, result, user, told 1, assistant] }
+---
+kind: Chat.Conversation
+metadata: { name: bounded }
+tasks: { maxUnattendedTurns: 1 }
+agent:
+  kind: Ai.AgentStream
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: []
+    replies:
+      - text: ""
+        toolCalls:
+          - { id: call_1, name: counted, arguments: { key: first, run_in_background: true } }
+          - { id: call_2, name: counted, arguments: { key: second, run_in_background: true } }
+          - { id: call_3, name: counted, arguments: { key: stopped } }
+      - { text: that was the first }
+      - { text: "", toolCalls: [{ id: call_4, name: counted, arguments: { key: third, run_in_background: true } }] }
+      - { text: on it }
+  toolProviders: [{ provider: !ref tools, background: { include: [counted] } }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Telo.Sequence
+metadata: { name: aStoppedTurnIsFollowed }
+steps:
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref bounded }
+    inputs: { message: go, attachments: [] }
+  - { name: runs, value: { count: 0 } }
+  - name: untilAllRun
+    while: !cel "steps.runs.result.count < 3"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - name: rows
+        invoke: { kind: Sql.Query, connection: !ref db }
+        inputs: { sql: !sql "SELECT count(*) AS n FROM runs WHERE key IN ('first', 'second', 'stopped')" }
+      - { name: runs, value: { count: !cel "steps.rows.result.rows[0].n" } }
+  - name: stop
+    invoke: { kind: Chat.CancelTurn, conversation: !ref bounded }
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - name: stopped
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - { name: first, invoke: !ref Bench.release, inputs: { key: first, payload: one } }
+  - name: untilFirst
+    invoke: !ref Bench.ended
+    inputs: { conversation: !cel "steps.asked.result.conversation", count: 1 }
+  - name: told
+    invoke: !ref Bench.turnAfter
+    inputs: { conversation: !cel "steps.asked.result.conversation", since: !cel "steps.asked.result.turn" }
+  - name: afterFirst
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - { name: foregroundRuns, invoke: !ref runsOf, inputs: { key: stopped } }
+
+  # The bound is reached: the second end starts none, and its card shows the result.
+  - { name: second, invoke: !ref Bench.release, inputs: { key: second, payload: two } }
+  - name: bothEnded
+    invoke: !ref Bench.ended
+    inputs: { conversation: !cel "steps.asked.result.conversation", count: 2 }
+  - name: atTheBound
+    invoke: !ref Bench.quiet
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+
+  # A person writes: told of it, and the count starts again.
+  - name: person
+    invoke: { kind: Chat.StartTurn, conversation: !ref bounded }
+    inputs: { conversation: !cel "steps.asked.result.conversation", message: go on, attachments: [] }
+  - name: personEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.person.result.turn" }
+  - { name: third, invoke: !ref Bench.release, inputs: { key: third, payload: three } }
+  - name: again
+    invoke: !ref Bench.followed
+    inputs: { conversation: !cel "steps.asked.result.conversation", since: !cel "steps.person.result.turn" }
+  - name: branch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        stopped: !cel "steps.stopped.result.events.filter(e, e.type == 'turn-end').map(e, e.reason)"
+        afterFirst: !cel "steps.afterFirst.result.shape"
+        interrupted: !cel "steps.afterFirst.result.rows.filter(r, has(r.toolResults) && r.turn == steps.told.result.turn).map(r, r.toolResults[0].id)"
+        foregroundRuns: !cel "steps.foregroundRuns.result.count"
+        shownAtTheBound: !cel "steps.bothEnded.result.tasks[1].result"
+        noneAtTheBound: !cel "steps.atTheBound.result.turn == steps.told.result.turn"
+        shape: !cel "steps.branch.result.shape"
+        turns: !cel "size(steps.branch.result.turns)"
+      expected:
+        stopped: [cancelled]
+        afterFirst: [user, calls, result, result, result, told 1, assistant]
+        interrupted: [call_3]
+        foregroundRuns: 1
+        shownAtTheBound: two
+        noneAtTheBound: true
+        shape: [user, calls, result, result, result, told 1, assistant, user, told 1, calls, result, assistant, told 1, assistant]
+        turns: 4

@@ -1,0 +1,39 @@
+# A tool named by its resource, names beside a `prefix`, an `exclude` name the
+# entry does not expose, a discovering provider's names, and a tool of one's own
+# named `cancel_task` where no entry declares `background`.
+kind: Telo.Application
+metadata: { name: BackgroundToolsAccepted, version: 1.0.0 }
+imports: { Ai: ../../.., AiEcho: ../ai-echo.yaml }
+---
+kind: Telo.Value
+metadata: { name: wipe }
+value: { wiped: true }
+---
+kind: Ai.Tools
+metadata: { name: diskTools }
+tools:
+  - { name: read, tool: { kind: Telo.Value, value: read }, parameters: { type: object } }
+  - { tool: !ref wipe, parameters: { type: object } }
+  - { name: cancel_task, tool: { kind: Telo.Value, value: cancelled }, parameters: { type: object } }
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: discovered }
+advertises: [search]
+---
+kind: Ai.Agent
+metadata: { name: agent }
+model: { kind: AiEcho.EchoModel }
+toolProviders:
+  - provider: !ref diskTools
+    prefix: disk_
+    background: { include: [read, wipe], exclude: [format] }
+  - provider: !ref diskTools
+    prefix: other_
+  - provider: !ref discovered
+    background: { include: [anything] }
+---
+kind: Ai.AgentStream
+metadata: { name: stream }
+model: { kind: AiEcho.EchoModelStream }
+toolProviders:
+  - provider: !ref diskTools

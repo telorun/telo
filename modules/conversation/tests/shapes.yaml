@@ -90,6 +90,25 @@ steps:
         - { id: c2, name: lookup, arguments: {}, approval: { id: a2, decision: null } }
       toolResults: [{ id: c1, result: { found: true } }]
       usage: { inputTokens: 10, outputTokens: 4 }
+  - name: backgroundTaskEvent
+    invoke: !ref checkEvent
+    inputs:
+      type: task
+      task: { id: tsk_1, toolCallId: c1, name: research, state: running, startedAt: "2026-01-01T00:00:00Z", endedAt: null }
+  - name: entryCallWithTask
+    invoke: !ref checkEntry
+    inputs:
+      id: e5
+      parent: e4
+      turn: trn_1
+      siblings: { position: 1, count: 1, previous: null, next: null }
+      role: assistant
+      parts: [{ type: task-notification, taskId: tsk_1, toolCallId: c1, name: research, state: completed }]
+      toolCalls:
+        - id: c1
+          name: research
+          arguments: {}
+          task: { id: tsk_1, toolCallId: c1, name: research, state: completed, startedAt: "2026-01-01T00:00:00Z", endedAt: "2026-01-01T00:05:00Z", result: Done }
   - name: rootEntry
     invoke: !ref checkEntry
     inputs:
@@ -113,4 +132,11 @@ steps:
     inputs: { conversation: c1, parent: null, message: Again, attachments: [] }
   - name: summary
     invoke: !ref checkSummary
-    inputs: { id: c1, title: null, archived: false, updatedAt: "2026-01-01T00:00:00Z", turn: trn_1, running: true }
+    inputs:
+      id: c1
+      title: null
+      archived: false
+      updatedAt: "2026-01-01T00:00:00Z"
+      turn: trn_1
+      running: true
+      tasks: [{ id: tsk_1, toolCallId: c1, name: research, state: running, startedAt: "2026-01-01T00:00:00Z", endedAt: null }]

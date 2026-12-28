@@ -6,8 +6,9 @@ metadata:
   description: |
     A chat over Claude in a browser, with image and PDF uploads. The assistant
     looks up the weather, Wikipedia, exchange rates and the time, searches the
-    Telo hub for modules and resource kinds, and saves notes after you approve
-    each one. Conversations, the turn journal and uploaded files live in one state
+    Telo hub for modules and resource kinds, researches a topic in the background
+    while you keep chatting, and saves notes after you approve each one.
+    Conversations, the turn journal and uploaded files live in one state
     directory, and a turn keeps running when the page is closed.
 
     Run with the Anthropic key in the environment:
@@ -106,6 +107,41 @@ metadata: { name: attachmentExpiry }
 every: 1h
 invoke: { kind: Chat.AttachmentExpiry, conversation: !ref conversation }
 ---
+# Shared by the assistant and the researcher it runs.
+kind: Anthropic.Tools
+metadata: { name: encyclopedia }
+tools:
+  - name: wikipedia_lookup
+    description: Look a topic up on English Wikipedia and return the best matching article's introduction and link.
+    parameters:
+      type: object
+      additionalProperties: false
+      required: [topic]
+      properties: { topic: { type: string, description: "What to look up, in a few words." } }
+    tool:
+      kind: HttpClient.Request
+      throwOnHttpError: true
+      inputs:
+        url: https://en.wikipedia.org/w/api.php
+        headers: { user-agent: "TeloChatExample/1.0 (https://telo.run)" }
+    inputs:
+      query:
+        action: query
+        generator: search
+        gsrsearch: !cel "arguments.topic"
+        gsrlimit: "1"
+        prop: extracts|info
+        exintro: "1"
+        explaintext: "1"
+        exsentences: "6"
+        inprop: url
+        format: json
+        formatversion: "2"
+    result: !cel >-
+      has(result.body.query)
+      ? {'title': result.body.query.pages[0].title, 'url': result.body.query.pages[0].fullurl, 'introduction': result.body.query.pages[0].extract}
+      : {'found': false}
+---
 # Read by the page for what it offers and served by the API under /api/chat.
 kind: Chat.Conversation
 metadata: { name: conversation }
@@ -119,10 +155,16 @@ agent:
     - Format answers in Markdown: short paragraphs, bullet lists, and a table when
       comparing values. Cite the Wikipedia link when you used it.
     - Save a note only when the user asks for one.
+    - When asked to research a topic, call `research_topic` with
+      `run_in_background: true`, say it is under way and carry on. Give the report
+      when you are told it is ready.
     - For questions about Telo modules, resource kinds or examples, use the `hub_`
       tools: they search the Telo hub. Never guess a module's name or fields.
   maxSteps: 8
+  # Research reports at once in one chat.
+  maxBackgroundTasks: 2
   toolProviders:
+    - provider: !ref encyclopedia
     - provider:
         kind: Anthropic.Tools
         tools:
@@ -168,36 +210,6 @@ agent:
                 daily: !cel "steps.forecast.result.body.daily"
                 units: !cel "steps.forecast.result.body.current_units"
                 weatherCodes: WMO codes — 0 clear, 1-3 partly cloudy, 45/48 fog, 51-57 drizzle, 61-67 rain, 71-77 snow, 80-82 showers, 95-99 thunderstorm
-          - name: wikipedia_lookup
-            description: Look a topic up on English Wikipedia and return the best matching article's introduction and link.
-            parameters:
-              type: object
-              additionalProperties: false
-              required: [topic]
-              properties: { topic: { type: string, description: "What to look up, in a few words." } }
-            tool:
-              kind: HttpClient.Request
-              throwOnHttpError: true
-              inputs:
-                url: https://en.wikipedia.org/w/api.php
-                headers: { user-agent: "TeloChatExample/1.0 (https://telo.run)" }
-            inputs:
-              query:
-                action: query
-                generator: search
-                gsrsearch: !cel "arguments.topic"
-                gsrlimit: "1"
-                prop: extracts|info
-                exintro: "1"
-                explaintext: "1"
-                exsentences: "6"
-                inprop: url
-                format: json
-                formatversion: "2"
-            result: !cel >-
-              has(result.body.query)
-              ? {'title': result.body.query.pages[0].title, 'url': result.body.query.pages[0].fullurl, 'introduction': result.body.query.pages[0].extract}
-              : {'found': false}
           - name: convert_currency
             description: Convert an amount between currencies at the latest European Central Bank reference rate.
             parameters:
@@ -251,6 +263,31 @@ agent:
               createParents: true
               maxBytes: 65536
             result: !cel "'Saved ' + string(result.bytesWritten) + ' bytes.'"
+          - name: research_topic
+            description: Research a topic in depth across several Wikipedia articles and write a short report. Takes a while.
+            parameters:
+              type: object
+              additionalProperties: false
+              required: [topic]
+              properties: { topic: { type: string, description: What to research. } }
+            # A second agent, with a step budget of its own.
+            tool:
+              kind: Anthropic.Agent
+              system: |
+                You are a researcher. Look up several related articles, then write a
+                report of at most 300 words in Markdown, citing each article's link.
+              maxSteps: 8
+              onMaxSteps: conclude
+              toolProviders: [{ provider: !ref encyclopedia }]
+              model:
+                kind: Anthropic.MessagesModel
+                model: !cel "variables.model"
+                maxTokens: 2048
+                request: !ref anthropicRequest
+            inputs: { prompt: !cel "arguments.topic" }
+            result: !cel "result.text"
+      # The model may start a report, answer other questions and be told when it ends.
+      background: { include: [research_topic] }
     # Discovered from the hub when a turn starts; the agent never learns they are MCP.
     - provider:
         kind: AiMcp.ToolProvider
@@ -271,6 +308,9 @@ agent:
 # A small model names each new conversation as its first turn ends.
 titles:
   model: { kind: Anthropic.MessagesModel, model: !cel "variables.titleModel", maxTokens: 32, request: !ref anthropicRequest }
+# A report outlives its turn: how long it may take, and how many replies it may
+# start by itself before someone writes again.
+tasks: { maxUnattendedTurns: 3, timeout: 5m }
 store: { kind: AiConversationSql.Store, connection: !ref db }
 journal: !ref journal
 blobs:
@@ -413,6 +453,7 @@ router:
                 - What's the weather in Tokyo this weekend?
                 - Convert 250 EUR to PLN and USD
                 - Who invented the World Wide Web?
+                - Research the history of the bicycle while we keep chatting
                 - Plan my Saturday in Kraków around the weather and save it as a note
                 - { prompt: Summarise the attached PDF, onChoose: fill }
               show: { usage: false }

@@ -13,28 +13,37 @@ import {
   type ResourceContext,
   type ResourceInstance,
 } from "@telorun/sdk";
+import type { TaskRecord } from "./branch-tasks.js";
 import { mintId } from "./chat-ids.js";
 import {
   ERR_CONVERSATION_CONFLICT,
+  ERR_CONVERSATION_NOT_FOUND,
   conflictAfterRetries,
   idempotencyConflict,
   turnRunning,
 } from "./chat-refusals.js";
 import { isChatEndpoint, type ChatEndpoint } from "./conversation-controller.js";
 import { titleIfUntitled } from "./conversation-titles.js";
+import { TASK_READ_MS } from "./ended-tasks.js";
 import { operationsOf } from "./operation-call.js";
+import { pendingTasks } from "./pending-tasks.js";
+import { TaskRuns } from "./task-runs.js";
 import {
   ERR_CONVERSATION_ATTACHMENT_NOT_FOUND,
   TURN_OPERATIONS,
   attachmentRefused,
+  latestBranch,
   planTurn,
   turnRequestOf,
+  unattendedPlan,
+  unattendedTurnDue,
   versionOf,
   type TurnOperations,
   type TurnPlan,
   type TurnRequest,
 } from "./turn-plan.js";
 import { TurnInput, turnRecords, type TurnIdentity } from "./turn-run.js";
+import { TurnTasks } from "./turn-tasks.js";
 
 /** How many rounds admission tries against a header that keeps changing. */
 const ADMISSION_ROUNDS = 3;
@@ -91,12 +100,15 @@ const codeOf = (err: unknown) => (isInvokeError(err) ? err.code : undefined);
 /**
  * The private controller behind AiChat.StartTurn: admits a turn, runs it
  * detached into the turn's journal key, and holds the running turns so a
- * shutdown fails each key as cancelled rather than leaving it to go stale.
+ * shutdown fails each key as cancelled rather than leaving it to go stale. It
+ * holds the background tasks those turns start as well, and starts a turn of its
+ * own when one that ended has nobody else to tell the model.
  */
 class TurnRunner implements ResourceInstance {
   private readonly ops: TurnOperations;
   private readonly label: string;
   private readonly shutdown: CancellationSource;
+  private readonly tasks: TaskRuns;
 
   constructor(
     private readonly resource: RunnerResource,
@@ -105,13 +117,20 @@ class TurnRunner implements ResourceInstance {
     this.shutdown = createCancellationSource(ctx.clock);
     this.label = `AiChat.StartTurn "${resource.metadata.name}"`;
     this.ops = operationsOf(ctx, resource, "AiChat.StartTurn", TURN_OPERATIONS);
+    this.tasks = new TaskRuns(this.ops, ctx, {
+      resource: { kind: "AiChat.StartTurn", name: resource.metadata.name },
+      timeoutMs: () => this.endpoint().taskLimits().timeoutMs,
+      shutdown: this.shutdown.token,
+      answerFor: (conversation, task, runCtx) => this.answerFor(conversation, task, runCtx),
+    });
   }
 
   init() {
     return this.ctx.effect("running turns", async () => ({
       result: undefined,
       // Each running turn's agent is cancelled, so its sink fails the key with
-      // ERR_INVOKE_CANCELLED; the detached drains are awaited after this.
+      // ERR_INVOKE_CANCELLED, and each background task is settled as interrupted;
+      // the detached drains are awaited after this.
       inverse: () => this.shutdown.cancel("the application is shutting down"),
     }));
   }
@@ -154,8 +173,7 @@ class TurnRunner implements ResourceInstance {
     const isNew = request.conversation === undefined;
     const endpoint = this.endpoint();
     const spec = await endpoint.provide();
-    // An upload registered before this instant has expired, whether or not an expiry pass has run.
-    const expiredBefore = celTimestampFromMillis(timestampMillis(this.ctx.now()) - endpoint.pendingRetentionMs()) as CelTimestamp;
+    const expiredBefore = this.expiredBefore();
     let turn = ids.turn;
     for (let round = 0; round < ADMISSION_ROUNDS; round++) {
       yield { fingerprint, conversation: ids.conversation, turn };
@@ -167,40 +185,108 @@ class TurnRunner implements ResourceInstance {
       const header = isNew
         ? await this.ops.create.invoke({ id: ids.conversation }, ctx)
         : await this.ops.read.invoke({ conversation: ids.conversation }, ctx);
-      if (header.turn !== null) {
-        const current = await this.ops.journalRead.invoke({ key: header.turn, limit: 0 }, ctx);
-        if (current.state === "open") throw turnRunning(ids.conversation, header.turn);
-      }
+      if (await this.isOpen(header.turn, ctx)) throw turnRunning(ids.conversation, header.turn);
+      // Read before the branch, which then shows a task whose runner died as ended.
+      if (!isNew) await this.pendingTasks(ids.conversation, ctx);
       plan ??= await planTurn(this.ops, request, ids.conversation, isNew, expiredBefore, spec, ctx);
-      const writer = mintId("wrt_");
-      await this.ops.journalClaim.invoke({ key: turn, writer }, ctx);
-      try {
-        await this.ops.admit.invoke(
-          {
-            conversation: ids.conversation,
-            version: versionOf(header),
-            turn,
-            attachments: plan.attachments,
-            expiredBefore,
-          },
-          ctx,
-        );
-      } catch (err) {
-        const code = codeOf(err);
-        if (code !== ERR_CONVERSATION_CONFLICT && code !== ERR_CONVERSATION_ATTACHMENT_NOT_FOUND) throw err;
-        await this.ops.journalRemoval.invoke({ key: turn }, ctx);
-        if (code === ERR_CONVERSATION_ATTACHMENT_NOT_FOUND) {
-          // A file bound or released between the plan and the admission.
-          const refused = String(((err as InvokeError).data as { attachment?: unknown } | undefined)?.attachment ?? "");
-          throw attachmentRefused(refused, Math.max(0, request.attachments.indexOf(refused)));
-        }
-        turn = mintId("trn_");
-        continue;
+      const text = plan.decisions.length === 0 ? request.message : undefined;
+      if (await this.admitted({ conversation: ids.conversation, turn }, header, plan, text, expiredBefore, ctx)) {
+        return { conversation: ids.conversation, turn };
       }
-      this.start({ conversation: ids.conversation, turn }, writer, plan, request.message, ctx);
-      return { conversation: ids.conversation, turn };
+      turn = mintId("trn_");
     }
     throw conflictAfterRetries(ids.conversation);
+  }
+
+  /** The instant before which an upload no message sent has expired, whether or
+   *  not an expiry pass has run. */
+  private expiredBefore(): CelTimestamp {
+    return celTimestampFromMillis(timestampMillis(this.ctx.now()) - this.endpoint().pendingRetentionMs()) as CelTimestamp;
+  }
+
+  private async isOpen(turn: string | null, ctx: InvokeContext): Promise<boolean> {
+    return turn !== null && (await this.ops.journalRead.invoke({ key: turn, limit: 0 }, ctx)).state === "open";
+  }
+
+  private pendingTasks(conversation: string, ctx: InvokeContext): Promise<TaskRecord[]> {
+    return pendingTasks(this.ops, conversation, this.tasks.held, ctx);
+  }
+
+  /** Claims the turn's key and admits it at the version `header` was read at,
+   *  then runs it; false, the key removed, when the header changed since. */
+  private async admitted(
+    identity: TurnIdentity,
+    header: Record<string, unknown>,
+    plan: TurnPlan,
+    text: string | undefined,
+    expiredBefore: CelTimestamp,
+    ctx: InvokeContext,
+  ): Promise<boolean> {
+    const { conversation, turn } = identity;
+    const writer = mintId("wrt_");
+    await this.ops.journalClaim.invoke({ key: turn, writer }, ctx);
+    try {
+      await this.ops.admit.invoke(
+        { conversation, version: versionOf(header), turn, attachments: plan.attachments, expiredBefore },
+        ctx,
+      );
+    } catch (err) {
+      const code = codeOf(err);
+      if (code !== ERR_CONVERSATION_CONFLICT && code !== ERR_CONVERSATION_ATTACHMENT_NOT_FOUND) throw err;
+      await this.ops.journalRemoval.invoke({ key: turn }, ctx);
+      if (code === ERR_CONVERSATION_CONFLICT) return false;
+      // A file bound or released between the plan and the admission.
+      const refused = String(((err as InvokeError).data as { attachment?: unknown } | undefined)?.attachment ?? "");
+      throw attachmentRefused(refused, Math.max(0, plan.attachments.indexOf(refused)));
+    }
+    this.start(identity, writer, plan, text, ctx);
+    return true;
+  }
+
+  /**
+   * Answers for a task this process ran to its end: until the model is told, it
+   * waits for a running turn, and once none runs it starts the turn that tells
+   * it — or decides that none is due. Decided from the top again whenever
+   * another write was admitted first.
+   */
+  private async answerFor(conversation: string, task: TaskRecord, ctx: InvokeContext): Promise<void> {
+    const { maxUnattendedTurns } = this.endpoint().taskLimits();
+    while (true) {
+      let header: Record<string, any>;
+      try {
+        header = await this.ops.read.invoke({ conversation }, ctx);
+      } catch (err) {
+        if (codeOf(err) === ERR_CONVERSATION_NOT_FOUND) return;
+        throw err;
+      }
+      const pending = (await this.pendingTasks(conversation, ctx)).some(({ id }) => id === task.id);
+      if (!pending || maxUnattendedTurns === 0) return;
+      if (await this.isOpen(header.turn, ctx)) {
+        await this.pause(TASK_READ_MS, ctx);
+        continue;
+      }
+      const branch = await latestBranch(this.ops, conversation, ctx);
+      if (!unattendedTurnDue(branch, task.id, maxUnattendedTurns)) return;
+      ctx.cancellation.throwIfCancelled();
+      const identity = { conversation, turn: mintId("trn_") };
+      if (await this.admitted(identity, header, unattendedPlan(branch), undefined, this.expiredBefore(), ctx)) return;
+    }
+  }
+
+  /** `ms` on the kernel's clock; a cancelled `ctx` ends it with the cancellation. */
+  private async pause(ms: number, ctx: InvokeContext): Promise<void> {
+    ctx.cancellation.throwIfCancelled();
+    await new Promise<void>((resolve) => {
+      const unlink = ctx.cancellation.onCancelled(() => {
+        disarm();
+        resolve();
+      });
+      const disarm = this.ctx.clock.schedule(ms, () => {
+        unlink();
+        resolve();
+      });
+    });
+    ctx.cancellation.throwIfCancelled();
   }
 
   /** Admission under an idempotency key kept on the turn journal. */
@@ -312,7 +398,7 @@ class TurnRunner implements ResourceInstance {
     identity: TurnIdentity,
     writer: string,
     plan: TurnPlan,
-    text: string,
+    text: string | undefined,
     admittedBy: InvokeContext,
   ): void {
     // The turn's own context, opened through the runtime: what the turn reads
@@ -336,7 +422,7 @@ class TurnRunner implements ResourceInstance {
     const beforeEnd = titler
       ? async (reply: string) => {
           try {
-            await titleIfUntitled(this.ops, titler, identity.conversation, text, reply, runCtx);
+            await titleIfUntitled(this.ops, titler, identity.conversation, text ?? "", reply, runCtx);
           } catch (err) {
             if (runCtx.cancellation.isCancelled) throw err;
             this.ctx.log.warn("A conversation could not be titled", {
@@ -348,8 +434,18 @@ class TurnRunner implements ResourceInstance {
           }
         }
       : undefined;
+    const tasks = new TurnTasks(
+      this.ops.blobGet,
+      {
+        start: (task, entry, ctx) => this.tasks.start(identity, task, entry, ctx),
+        cancel: async (id, ctx) => void (await this.ops.journalCancel.invoke({ key: id }, ctx)),
+        pending: (ctx) => this.pendingTasks(identity.conversation, ctx),
+      },
+      this.ctx.clock,
+      runCtx,
+    );
     const input = new TurnInput(
-      (agentOutput) => turnRecords(this.ops, identity, plan, text, runCtx, agentOutput, beforeEnd),
+      (agentOutput) => turnRecords(this.ops, identity, plan, text, tasks, runCtx, agentOutput, beforeEnd),
       stop,
       this.ctx.log,
       identity.turn,

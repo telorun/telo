@@ -61,3 +61,15 @@ steps:
       messages:
         - role: user
           content: [{ type: image, mediaType: image/png, data: aGk=, kind: text-tool-result, toolCallId: block_1 }]
+  - name: notificationWithoutTask
+    invoke: !ref echo
+    inputs:
+      messages:
+        - role: user
+          content: [{ type: text, text: ended, kind: task-notification, toolCallId: call_1 }]
+  - name: taskWithoutNotification
+    invoke: !ref echo
+    inputs:
+      messages:
+        - role: user
+          content: [{ type: text, text: ended, taskId: tsk_1 }]

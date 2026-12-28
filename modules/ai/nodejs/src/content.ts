@@ -21,13 +21,15 @@
  *  caller sends (text and media), never on the ones a model produces. */
 export type CacheMarker = { cacheBreakpoint?: boolean };
 
-/** A text part. `kind: text-tool-result` with `toolCallId` marks the result of
- *  a text call an agent ran, so a replay knows which calls were answered. */
+/** A text part. `kind` with `toolCallId` marks text an agent wrote, so history is
+ *  not read as a person's words: `text-tool-result` the result of a text call it
+ *  ran, `task-notification` — with `taskId` — the end of a background task. */
 export type TextPart = {
   type: "text";
   text: string;
-  kind?: "text-tool-result";
+  kind?: "text-tool-result" | "task-notification";
   toolCallId?: string;
+  taskId?: string;
 } & CacheMarker;
 
 /** A system prompt: plain text, or text parts when one of them carries a cache
@@ -105,8 +107,9 @@ export const DECLARED_KEYS: Record<string, (v: unknown) => boolean> = {
     isRecord(v.arguments),
   citation: isRecord,
   cacheBreakpoint: (v) => typeof v === "boolean",
-  kind: (v) => v === "text-tool-result",
+  kind: (v) => v === "text-tool-result" || v === "task-notification",
   toolCallId: (v) => typeof v === "string" && v.length > 0,
+  taskId: (v) => typeof v === "string" && v.length > 0,
 };
 
 /** No key outside the declared set, and every key present holding what it may. */
@@ -117,11 +120,16 @@ function holdsDeclaredKeys(part: Record<string, unknown>): boolean {
   });
 }
 
+/** Whether a part carries a text part's mark, or a piece of one. */
+function isMarked(part: Record<string, unknown>): boolean {
+  return part.kind !== undefined || part.toolCallId !== undefined || part.taskId !== undefined;
+}
+
 /** A media part: a media type, and exactly one of bytes or an absolute URI. */
 export function isMediaPart(v: unknown): v is MediaPart {
   if (!isRecord(v) || !holdsDeclaredKeys(v)) return false;
   if (typeof v.type !== "string" || !MEDIA_TYPES.has(v.type)) return false;
-  if (v.mediaType === undefined || v.kind !== undefined || v.toolCallId !== undefined) return false;
+  if (v.mediaType === undefined || isMarked(v)) return false;
   return (v.data === undefined) !== (v.uri === undefined);
 }
 
@@ -137,9 +145,10 @@ export function isImagePart(v: unknown): v is ImagePart {
  */
 export function isContentPart(v: unknown): v is ContentPart {
   if (!isRecord(v) || !holdsDeclaredKeys(v)) return false;
-  // Only a text part marks a text call's result, and a mark names its call.
-  if (v.type !== "text" && (v.kind !== undefined || v.toolCallId !== undefined)) return false;
+  // Only a text part is marked, a mark names its call, and a notification its task.
+  if (v.type !== "text" && isMarked(v)) return false;
   if (v.kind !== undefined && v.toolCallId === undefined) return false;
+  if ((v.kind === "task-notification") !== (v.taskId !== undefined)) return false;
   switch (v.type) {
     case "text":
       return v.text !== undefined;

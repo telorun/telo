@@ -23,6 +23,7 @@ import {
   type AssembledTools,
   type ToolProviderEntry,
 } from "./agent-tools.js";
+import { backgroundTaskLimit, OwnedTasks } from "./background-tasks.js";
 import { ContentResolution, type ContentResolverConfig } from "./content-resolution.js";
 import { Conversation, pendingWork } from "./conversation.js";
 import {
@@ -48,10 +49,12 @@ import {
   type TextCallTrace,
   type TextToolEntry,
 } from "./text-calls.js";
+import { toldTasks } from "./task-notification.js";
 import { parallelToolLimit } from "./tool-concurrency.js";
 import { toolResultByteLimit } from "./tool-result-bound.js";
 import {
   APPROVAL_INTERRUPT,
+  type AgentStreamPart,
   type AiModelInstance,
   type ApprovalDecision,
   type CompletionResult,
@@ -75,6 +78,10 @@ import {
  * `approvals`, by the agent's `approver`, or by ending the run with
  * `interrupt: approval` — to be continued from the returned `messages`.
  *
+ * A call the model asks to run in the background is a task the run owns: its end
+ * is told to the model before the next call, a run that ends normally waits for
+ * its tasks, and one that ends any other way cancels them.
+ *
  * The loop lives here (not in the provider) so it is provider-agnostic and observable —
  * every model call lands in `steps` and every settled tool call in `toolResults`. Tool assembly and dispatch
  * are shared with Ai.AgentStream via `agent-tools.ts`, the settling of a turn's
@@ -88,6 +95,7 @@ interface AiAgentResource extends StepBudgetConfig {
   onToolError?: "feedback" | "throw";
   maxToolResultBytes?: number | bigint;
   maxParallelTools?: number | bigint;
+  maxBackgroundTasks?: number | bigint;
   toolProviders?: ToolProviderEntry[];
   approver?: ApproverConfig;
   resolver?: ContentResolverConfig;
@@ -154,6 +162,8 @@ class AiAgent implements ResourceInstance<AiAgentInputs, AiAgentOutput> {
 
   private readonly maxParallelTools: number;
 
+  private readonly maxBackgroundTasks: number;
+
   private readonly budget: StepBudget;
 
   constructor(
@@ -163,6 +173,7 @@ class AiAgent implements ResourceInstance<AiAgentInputs, AiAgentOutput> {
     const label = `Ai.Agent "${resource.metadata.name}"`;
     this.maxToolResultBytes = toolResultByteLimit(resource.maxToolResultBytes, label);
     this.maxParallelTools = parallelToolLimit(resource.maxParallelTools, label);
+    this.maxBackgroundTasks = backgroundTaskLimit(resource.maxBackgroundTasks, label);
     this.budget = stepBudget(resource, label);
     checkApprovalNames(resource.toolProviders, label);
     checkTextToolTags(resource.textTools, label);
@@ -211,6 +222,13 @@ class AiAgent implements ResourceInstance<AiAgentInputs, AiAgentOutput> {
     let calls = 0;
     const runAttributes = () => ({ "ai.agent.steps": calls, ...usageAttributes(usage) });
     const agentSpan = await openAgentSpan(this.ctx, ctx, agent);
+    const tasks = new OwnedTasks(
+      this.maxBackgroundTasks,
+      toldTasks(initial),
+      agentSpan.context,
+      this.ctx.clock,
+      this.maxToolResultBytes,
+    );
     const settlement: ToolSettlement = {
       tools,
       onToolError: this.resource.onToolError ?? "feedback",
@@ -223,6 +241,26 @@ class AiAgent implements ResourceInstance<AiAgentInputs, AiAgentOutput> {
       ctx: agentSpan.context,
       context: inputs.context ?? {},
       approver,
+      tasks,
+    };
+
+    /** Take in what telling the model of ended tasks reports: a background
+     *  call's entry in `toolResults` holds its task's outcome. */
+    const tell = async <R>(telling: AsyncGenerator<AgentStreamPart, R>): Promise<R> => {
+      let step = await telling.next();
+      while (!step.done) {
+        if (step.value.type === "task-finish") {
+          const { state, toolCall, content } = step.value.task;
+          toolResults.push({
+            toolCallId: toolCall.id,
+            name: toolCall.name,
+            content,
+            ...(state === "completed" ? {} : { error: true }),
+          });
+        }
+        step = await telling.next();
+      }
+      return step.value;
     };
 
     /** Settle a set of calls, recording each result as it lands; returns the
@@ -236,9 +274,8 @@ class AiAgent implements ResourceInstance<AiAgentInputs, AiAgentOutput> {
       while (!step.done) {
         const part = step.value;
         if (part.type === "tool-approval-decision") decisions.push(part.approvalDecision);
-        if (part.type === "tool-result") {
-          const record = part.toolResult;
-          toolResults.push(settledRecord(record));
+        if (part.type === "tool-result" && !tasks.isStart(part.toolResult)) {
+          toolResults.push(settledRecord(part.toolResult));
         }
         step = await round.next();
       }
@@ -286,6 +323,7 @@ class AiAgent implements ResourceInstance<AiAgentInputs, AiAgentOutput> {
 
     /** The run ends asking: nothing more is called until its caller decides. */
     const interrupted = async (text: string, waiting: ToolCall[]): Promise<AiAgentOutput> => {
+      await tell(tasks.tellAll(conversation));
       const output = finished(text, "tool-calls", {
         interrupt: APPROVAL_INTERRUPT,
         approvalRequests: waiting,
@@ -310,6 +348,7 @@ class AiAgent implements ResourceInstance<AiAgentInputs, AiAgentOutput> {
       }
 
       for (let step = 0; step < maxSteps; step++) {
+        await tell(tasks.tellReady(conversation));
         ctx?.cancellation.throwIfCancelled();
         calls += 1;
         const chatSpan = await openChatSpan(this.ctx, agentSpan, agent, modelName);
@@ -348,6 +387,7 @@ class AiAgent implements ResourceInstance<AiAgentInputs, AiAgentOutput> {
           // A step is one model call, the answering one included.
           steps.push({ text, toolCalls: [], ...this.textCallsField([]) });
           await conversation.append({ role: "assistant", content: text });
+          if (await tell(tasks.tellAfterReply(conversation))) continue;
           const output = finished(result.text, result.finishReason);
           // The aggregate across every turn, which is what the run actually cost —
           // a per-turn figure would understate an agent that looped eight times.
@@ -385,6 +425,7 @@ class AiAgent implements ResourceInstance<AiAgentInputs, AiAgentOutput> {
           `Ai.Agent "${name}": did not converge within maxSteps=${maxSteps}.`,
         );
       }
+      await tell(tasks.tellAll(conversation));
       if (onMaxSteps === "conclude") {
         // One call beyond the budget, which may not use a tool: the model is asked
         // to answer from what it has. A tool call it returns anyway is not run.
@@ -435,6 +476,7 @@ class AiAgent implements ResourceInstance<AiAgentInputs, AiAgentOutput> {
       await agentSpan.settle("ok", { attributes: runAttributes() });
       return output;
     } catch (err) {
+      await tasks.abandon(err);
       await settleFailure(agentSpan, err, runAttributes());
       throw err;
     }
@@ -445,7 +487,7 @@ class AiAgent implements ResourceInstance<AiAgentInputs, AiAgentOutput> {
   private async tools(): Promise<AssembledTools> {
     if (!this.assembled) {
       const label = `Ai.Agent "${this.resource.metadata.name}"`;
-      const assembled = await assembleTools(this.resource.toolProviders, label);
+      const assembled = await assembleTools(this.resource.toolProviders, label, this.ctx.log);
       checkTextTools(this.resource.textTools, assembled, label);
       this.assembled = assembled;
     }

@@ -52,9 +52,54 @@ export interface StoredEntry {
   readonly siblings: Siblings;
 }
 
-/** An entry as a branch page reads it: its approvals folded in. */
+export type TaskEndState = "completed" | "failed" | "cancelled";
+
+/** A background task as a store answers it — `AiConversation.Task`. */
+export interface TaskRecord {
+  readonly id: string;
+  readonly conversation: string;
+  /** The entry holding the call that started it. */
+  readonly entry: string;
+  /** The turn that started it. */
+  readonly turn: string;
+  readonly toolCallId: string;
+  readonly name: string;
+  readonly state: "running" | TaskEndState;
+  /** What the model is told of the end; null while running. */
+  readonly content: unknown;
+  readonly startedAt: CelTimestamp;
+  /** Null while running. */
+  readonly endedAt: CelTimestamp | null;
+}
+
+/** An entry as a branch page reads it: its approvals and tasks folded in. */
 export interface EntryRow extends StoredEntry {
   readonly approvals: readonly ApprovalRecord[];
+  /** The tasks its tool calls started. */
+  readonly tasks: readonly TaskRecord[];
+}
+
+export interface CreateTaskRequest {
+  readonly id: string;
+  readonly conversation: string;
+  /** Must be the header's current turn. */
+  readonly turn: string;
+  readonly entry: string;
+  readonly toolCallId: string;
+  readonly name: string;
+}
+
+export interface SettleTaskRequest {
+  readonly id: string;
+  readonly state: TaskEndState;
+  readonly content: unknown;
+  /** Attachments `content` refers to, bound with the settlement: each pending, or already the task's conversation's. */
+  readonly attachments: readonly string[];
+}
+
+export interface ReadTaskRequest {
+  readonly conversation: string;
+  readonly id: string;
 }
 
 export interface Page<T> {
@@ -95,6 +140,9 @@ export interface AppendRequest {
   readonly message: unknown;
   /** Attachments bound to the conversation with the entry: each pending, or already this conversation's. */
   readonly attachments: readonly string[];
+  /** The tasks the message tells the model of. Each that is this conversation's,
+   *  ended and not yet told is marked told with the entry; any other id is ignored. */
+  readonly notifiedTasks: readonly string[];
 }
 
 export interface UpdateRequest {
@@ -156,8 +204,8 @@ export interface RecordApprovalRequest {
  * (`conflict`, `notFound`, …) itself; an operation passes them through. A
  * store keeps no claim: `turn` is a fencing token. An attachment is pending
  * until the write that first makes a conversation refer to it binds it
- * (`admit`, `append`) — or bound from its registration, fenced on a turn — and
- * released by `delete` or by `expireAttachments`.
+ * (`admit`, `append`, `settleTask`) — or bound from its registration, fenced on a
+ * turn — and released by `delete` or by `expireAttachments`.
  */
 export interface ConversationStore {
   create(request: CreateRequest, ctx?: InvokeContext): Promise<ConversationHeader>;
@@ -168,6 +216,12 @@ export interface ConversationStore {
   entries(request: EntriesRequest, ctx?: InvokeContext): Promise<Page<EntryRow>>;
   append(request: AppendRequest, ctx?: InvokeContext): Promise<StoredEntry>;
   recordApproval(request: RecordApprovalRequest, ctx?: InvokeContext): Promise<ApprovalRecord>;
+  createTask(request: CreateTaskRequest, ctx?: InvokeContext): Promise<TaskRecord>;
+  /** Ends a running task; a task that has ended is answered unchanged. */
+  settleTask(request: SettleTaskRequest, ctx?: InvokeContext): Promise<TaskRecord>;
+  readTask(request: ReadTaskRequest, ctx?: InvokeContext): Promise<TaskRecord>;
+  /** The conversation's tasks that are running, or have ended and been told on no branch. */
+  pendingTasks(conversation: string, ctx?: InvokeContext): Promise<{ tasks: TaskRecord[] }>;
   admit(request: AdmitRequest, ctx?: InvokeContext): Promise<ConversationHeader>;
   registerAttachment(request: RegisterAttachmentRequest, ctx?: InvokeContext): Promise<AttachmentRecord>;
   readAttachment(attachment: string, ctx?: InvokeContext): Promise<AttachmentRecord>;
@@ -186,6 +240,10 @@ const METHODS = [
   "entries",
   "append",
   "recordApproval",
+  "createTask",
+  "settleTask",
+  "readTask",
+  "pendingTasks",
   "admit",
   "registerAttachment",
   "readAttachment",

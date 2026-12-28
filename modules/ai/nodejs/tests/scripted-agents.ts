@@ -42,9 +42,15 @@ export const ctx = {
 } as unknown as ResourceContext;
 
 /** One model call's plan: request tools (by name, with or without ids and
- *  arguments) or answer. */
+ *  arguments, which may be read off the request) or answer. */
 export type CallPlan =
-  | { tools: Array<{ name: string; id?: string; args?: Record<string, unknown> }> }
+  | {
+      tools: Array<{
+        name: string;
+        id?: string;
+        args?: Record<string, unknown> | ((input: ModelInvokeInput) => Record<string, unknown>);
+      }>;
+    }
   | { answer: string };
 
 /** Records every input a scripted model saw. */
@@ -52,10 +58,19 @@ export interface Seen {
   inputs: ModelInvokeInput[];
 }
 
-function toolCallsOf(plan: CallPlan): ToolCall[] {
+function toolCallsOf(plan: CallPlan, input: ModelInvokeInput): ToolCall[] {
   return "tools" in plan
-    ? plan.tools.map((t) => ({ id: t.id ?? "", name: t.name, arguments: t.args ?? {} }))
+    ? plan.tools.map((t) => ({
+        id: t.id ?? "",
+        name: t.name,
+        arguments: (typeof t.args === "function" ? t.args(input) : t.args) ?? {},
+      }))
     : [];
+}
+
+/** The id of the one background task a request's messages tell of. */
+export function taskIdIn(input: ModelInvokeInput): string {
+  return /tsk_[0-9A-Za-z]{22}/.exec(JSON.stringify(input.messages))![0];
 }
 
 /** A buffered model following `plans`, one per call (the last one repeats). */
@@ -65,7 +80,7 @@ export function bufferedModel(plans: CallPlan[], seen: Seen) {
     async invoke(input: ModelInvokeInput): Promise<CompletionResult> {
       seen.inputs.push(structuredClone(input));
       const plan = plans[Math.min(call++, plans.length - 1)]!;
-      const calls = toolCallsOf(plan);
+      const calls = toolCallsOf(plan, input);
       const text = "answer" in plan ? plan.answer : "";
       return {
         content: text ? [{ type: "text", text }] : [],
@@ -88,7 +103,7 @@ export function streamingModel(plans: CallPlan[], seen: Seen, hang?: number) {
       const index = call++;
       const plan = plans[Math.min(index, plans.length - 1)]!;
       async function* parts(): AsyncIterable<StreamPart> {
-        for (const toolCall of toolCallsOf(plan)) yield { type: "tool-call", toolCall };
+        for (const toolCall of toolCallsOf(plan, input)) yield { type: "tool-call", toolCall };
         if ("answer" in plan) yield { type: "text-delta", delta: plan.answer };
         if (index === hang) {
           await new Promise<void>((_, reject) =>

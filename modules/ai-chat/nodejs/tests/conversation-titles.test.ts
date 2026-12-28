@@ -1,9 +1,10 @@
-import { InvokeError } from "@telorun/sdk";
+import { HOST_CLOCK, InvokeError } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import { ConversationTitler, cleanTitle, titleIfUntitled, titlePrompt } from "../src/conversation-titles.js";
 import type { OperationCall } from "../src/operation-call.js";
 import type { TurnOperations } from "../src/turn-plan.js";
 import { turnRecords } from "../src/turn-run.js";
+import { TurnTasks } from "../src/turn-tasks.js";
 
 const ctx = {} as never;
 
@@ -75,9 +76,10 @@ describe("titling a conversation", () => {
       append: { invoke: async () => ({ id: "ent" }) },
       agent: { invoke: async () => ({ output }) },
     } as unknown as TurnOperations;
-    const plan = { decisions: [], history: [], parent: null, media: [], attachments: [] };
+    const plan = { decisions: [], history: [], parent: null, asking: null, media: [], attachments: [] };
     const seen: string[] = [];
-    const records = turnRecords(ops, { conversation: "cnv", turn: "trn" }, plan, "Weather?", ctx, () => {}, async (reply) => {
+    const noTasks = new TurnTasks({} as never, {} as never, HOST_CLOCK, ctx);
+    const records = turnRecords(ops, { conversation: "cnv", turn: "trn" }, plan, "Weather?", noTasks, ctx, () => {}, async (reply) => {
       seen.push(`titled from ${reply}`);
     });
     for await (const record of records) seen.push(String(record.type));

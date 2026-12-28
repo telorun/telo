@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 priority: medium
 depends-on: []
 packages:
@@ -65,8 +65,8 @@ None.
 - Turn event `task` (`{ task }`); wire part `task-notification` (`taskId`, `toolCallId`, `name`, `state`).
 - A logged warning when a tool's own `run_in_background` parameter keeps it out of background running.
 - `AiConversation.CreateTask`, `AiConversation.SettleTask`, `AiConversation.ReadTask`, `AiConversation.PendingTasks`, and the store members `createTask`, `settleTask`, `readTask`, `pendingTasks`. `SettleTask` takes `attachments`, the pending files its content refers to, and binds them to the conversation as it settles.
-- Table `<tablePrefix>tasks` in `AiConversationSql.Store`: internal key, `tsk_…` id, conversation, entry, tool call, tool name, turn, state, content, start and end instants, the entry that first told the model.
-- Page texts `chatTaskRunning`, `chatTaskCompleted`, `chatTaskFailed`, `chatTaskCancelled`, `chatTaskStop`, `chatTaskNotification`; renderer parts `chat-tasks`, `chat-task`, `chat-task-status`, `chat-task-stop`, `chat-task-notification`.
+- Table `<tablePrefix>tasks` in `AiConversationSql.Store`: internal key, `tsk_…` id, conversation, entry, tool call, tool name, turn, state, content, start and end instants, the entry that first told the model; at most one per tool call of an entry.
+- Page texts `chatTaskRunning`, `chatTaskCompleted`, `chatTaskFailed`, `chatTaskCancelled`, `chatTaskStop`, `chatTaskNotificationCompleted`, `chatTaskNotificationFailed`, `chatTaskNotificationCancelled`; renderer parts `chat-tasks`, `chat-task`, `chat-task-status`, `chat-task-stop`, `chat-task-notification`.
 
 **Changed**
 
@@ -78,6 +78,7 @@ None.
 - The conversation contract — says a client ignores a part type it does not know, as it already says for events, and that an endpoint reporting a task serves its cancel route.
 - `ERR_AGENT_TOOL_COLLISION` — also raised for a tool named `cancel_task` beside `background`.
 - `toolResults` of `Ai.Agent` — the entry of a background call holds the task's final outcome.
+- The result of a call an earlier run left unanswered, in a run given `tasks` and no `approvals` — `Error: This call was interrupted before it returned. It is unknown whether its work took effect. Do not call it again unless the user asks.`, instead of running the call.
 - The transcript export of `Ui.Chat` — includes task notifications.
 
 **Removed**
@@ -90,7 +91,7 @@ None.
 
 ## Impact
 
-- **Performance:** none for an agent without `background`; a chat task costs one journal key with its heartbeat and three or four store writes, a turn whose branch has tasks still to be told, and an ended task waiting for a turn to end, one indexed read every 2 s, then one read of the branch, and a visible page whose conversation lists N tasks 3 + N small reads every 2 s (header, pending tasks, turn key, one key per task). Each branch read carries one more copy of a told task's content, bounded by `maxToolResultBytes`.
+- **Performance:** none for an agent without `background`; a chat task costs one journal key with its heartbeat and three or four store writes, a turn whose branch has tasks still to be told, and an ended task waiting for a turn to end, one indexed read every 2 s, then one read of the branch, one file read per attachment of a told task, and a visible page whose conversation lists tasks 3 + N small reads every 2 s (header, pending tasks, turn key, and one key per task running or not yet told, those N read at once). Each branch read carries one more copy of a told task's content, bounded by `maxToolResultBytes`.
 - **Complexity:** a task set shared by both agents with two rules for how a run ends, one operation, one input and an ordered part protocol between `ai` and `ai-chat`, one SQL table with four store members and a migration, one rule for who starts an unattended turn, one time limit per task, one cancel route, and a timed read and task list in the chat client, across eight modules.
 
 ## Solution
@@ -173,6 +174,7 @@ The task was cancelled before it ended. Part of its work may have taken effect.
 | `maxBackgroundTasks` | Counts the `running` tasks the run started or was passed; in a chat, those started on the turn's branch. A start past it is an error result telling the model to wait or run the tool normally. It never throws. |
 | `onToolError` | Covers only calls the model waits for. A failed task is always a `failed` notification. |
 | `maxSteps` | A model call made because of a notification counts. The concluding call is made after the notifications the run waited for. |
+| Unanswered calls | With the `tasks` input and no `approvals`, a call the conversation left unanswered is never run: it is recorded as interrupted, its effect unknown. Without `tasks`, or with `approvals`, it is settled as today. |
 | Tracing | The `execute_tool` span covers the whole task and carries `ai.tool.background: true`. In a chat, that span is opened by `Ai.RunTask` in a trace of the task's own, as detached work is traced today, and the span in the turn covers only the start. |
 
 ### A plain agent
@@ -232,7 +234,7 @@ Its answer, which is also an item of `ended` or `pending`:
 { "id": "tsk_7Qm2xVb0LrT9sKdYfHwN3a", "state": "completed", "toolCall": { "id": "call_1", "name": "research_topic", "arguments": { "topic": "bicycles", "run_in_background": true } }, "content": "The safety bicycle of 1885 made cycling popular." }
 ```
 
-The answer for a tool that returned an image, and the message the agent then writes. A chat stores the image as an attachment first, so in its `ended` and `pending` the same part holds `uri: attachment:att_…` instead of `data`:
+The answer for a tool that returned an image, and the message the agent then writes. A chat stores the image as an attachment when the task ends. In its `ended` and `pending` the part holds the bytes as `data`, read from the file store, because a model is sent them. The notification is stored with the task's own `attachment:att_…` reference: a task's media parts follow its notification in the order of `content`:
 
 ```json
 { "id": "tsk_4Rb8nYc1MsU0tLeZgJxP5d", "state": "completed", "toolCall": { "id": "call_2", "name": "draw_chart", "arguments": { "run_in_background": true } }, "content": [{ "type": "text", "text": "Sales by month." }, { "type": "image", "mediaType": "image/png", "data": "iVBORw0KGgo=" }] }
@@ -249,7 +251,7 @@ The part when the model calls `cancel_task`:
 
 ### A chat
 
-`Chat.Conversation` passes that input, so its author wires nothing. A task runs detached, through the runtime call that `Run.Detach` is built on, into a journal key named by the task's id, and is recorded as one row in the conversation store before its tool starts.
+`Chat.Conversation` passes that input, so its author wires nothing. `Chat.Conversation` passes `tasks` on every run. Before a run, each call of the reply the turn follows that has a task and no `tool` message on the branch gets one stored, `{ task_id, state: running }`, so the agent never reads a started call as interrupted. A task runs detached, through the runtime call that `Run.Detach` is built on, into a journal key named by the task's id, and is recorded as one row in the conversation store before its tool starts.
 
 A row holds the task's id, conversation, the entry and call that started it, tool name, starting turn, state, content, start and end instants, and the entry that first told the model. Its key is a UUIDv7 the store mints and never answers; everything outside the store names the task by its `tsk_…` id, a unique column. The content is exactly what the model will be told, already bounded, its media kept as attachments, registered once the tool has returned and bound to the conversation by the settlement. A settlement that loses binds nothing, and its files expire as unsent uploads do. The row and its content live as long as the conversation. `ReadTask`, `SettleTask`, `PendingTasks` (`{ tasks }`) and an entry's `tasks` answer the row as `AiConversation.Task`, without the entry that first told the model; a page is shown the content as `result`, its media as addresses it can fetch. The row has no field for the cause: a cancel the model asked for is a stored `cancel_task` call, any other came from outside the model, and an interrupted or timed-out task's content says so.
 
@@ -265,9 +267,10 @@ A task passes through one order: claim the journal key, create the row, run, set
 | An approval is undecided | No turn is started; told in the turn that decides. |
 | The task belongs to another branch | No turn is started; told when a turn runs on that branch. |
 | The user sends first | The user's message is stored, then the notifications, and the model reads both. |
+| The last reply has a call that was stopped or lost with its process | The turn starts as otherwise due. The call is recorded as interrupted, never run again, then the notifications follow. |
 
 - **Told once per branch.** A task was told on a branch when an entry of that branch holds its `task-notification` part. A branch made by editing or regenerating an earlier message, which holds the call but not the notification, is therefore told at its first turn, and the branch that was told is not told again. The mark on the row is an index over the entries, set exactly when some entry holds a notification of the task (`AiConversation.Append` reads the ids from the message it stores; one that names no ended task of the conversation marks nothing), and says only that some branch was told: `PendingTasks` answers the tasks that are running, or ended and told on none. The entry and the mark are one write, made before the model call that reads the notification; after a crash before that write the model has read nothing, and the next turn tells it.
-- **An ordinary turn.** The server starts one inside the chat's own turn runner, with the admission every turn takes and no user message; no request can ask for one, and `TurnRequest`, `Chat.StartTurn` and `AiConversation.Admit` do not change. Each admission round reads the header, the pending tasks, then the branch, and admits last, so a stale read loses there. The run is passed only tasks its branch started: the running ones, and the ended ones that branch was not told of. The same holds for what reaches it through `ended`. Both sets come from the branch's own entries, whose calls carry their tasks: `PendingTasks` leaves out a task another branch was told of, so it serves only the reads made while the turn runs, when no other turn can tell one. The branch is read anyway, so this costs no read. A task that `ended` answers again while it is being told is passed once. Its notifications come back as `message` parts and are appended as any message is, keeping the attachments the task already stored. In a turn that decides approvals they follow the settled calls' results.
+- **An ordinary turn.** The server starts one inside the chat's own turn runner, with the admission every turn takes and no user message; no request can ask for one, and `TurnRequest`, `Chat.StartTurn` and `AiConversation.Admit` do not change. Each admission round reads the header, the pending tasks, then the branch, and admits last, so a stale read loses there. The run is passed only tasks its branch started: the running ones, and the ended ones that branch was not told of. The same holds for what reaches it through `ended`. Both sets come from the branch's own entries, whose calls carry their tasks: `PendingTasks` leaves out a task another branch was told of, so it serves only the reads made while the turn runs, when no other turn can tell one. The branch is read anyway, so this costs no read. A task that `ended` answers again while it is being told is passed once. Its notifications come back as `message` parts and are appended as any message is, its media stored as the references the task already holds, never as a second copy. In a turn that decides approvals they follow the settled calls' results.
 - **One starter.** The replica that ran a task to its end answers for it until the model is told or no turn is due; the turn that ends does not look for tasks. It reads the pending tasks, again every 2 s where a step says so, and decides in this order:
   1. The task is no longer pending, or its conversation is gone: nothing to do.
   2. It is `cancelled`, or `maxUnattendedTurns` is `0`: no turn.
@@ -277,7 +280,7 @@ A task passes through one order: claim the journal key, create the row, run, set
 
   Several tasks waiting behind one turn therefore start one turn, which tells all of them.
 - **A replica that dies or shuts down starts nothing.** Its tasks are told in the next turn, and so are those of a turn that died before storing its first message.
-- **`tasks.maxUnattendedTurns`** bounds the turns the server starts in a row, 10 by default, so adding `background` to a chat's agent lets it spend tokens with nobody watching. The count is read off the branch: the turns opened by a notification since the last one a person's message or decision opened. It is the same on every replica, and nothing stores it. At the bound the page still shows the result; `0` never starts a turn.
+- **`tasks.maxUnattendedTurns`** bounds the turns the server starts in a row, 10 by default, so adding `background` to a chat's agent lets it spend tokens with nobody watching. The count is read off the branch: the turns after the last one that stored a person's message or made a decision. It is the same on every replica, and nothing stores it. At the bound the page still shows the result; `0` never starts a turn.
 
 **An interrupted task.** A shutdown settles its tasks `failed` within the runtime's 5 s drain. A killed process leaves a `running` row whose journal key goes stale once its heartbeat is older than the journal's `writerTimeout` (30 s by default); whoever next reads the conversation's pending tasks settles it `failed`: a turn, or the page's own `GET /conversations/{id}`, so an idle page sees it end and stops reading. Reading a journal key already fails a stale one in the same way, and the first settlement wins, so many pages reading at once settle it once. A process that is alive but loses its key, or whose heartbeat fails because the database is away, cancels the task's `Ai.RunTask` invocation itself and starts no turn. A result settled before that stands; after another process settled the task `failed`, a late result is dropped, since the model may already have been told. All of these say the same: the task was interrupted, and it is unknown whether its work took effect. Nothing sweeps in the background, and no resource is added.
 
@@ -285,7 +288,7 @@ A task passes through one order: claim the journal key, create the row, run, set
 
 **Stopping.** In a chat, whatever ends a task early (Stop, `cancel_task`, the time limit, a shutdown, a lost key), the runner cancels the invocation and settles at once, without waiting for a tool that ignores it. The cap counts recorded tasks, so such a tool goes on uncounted until it returns; ending it is its author's to ensure. `Chat.CancelTask` takes `{ conversation, id }` and reads the row: an unknown id, or another conversation's, is `ERR_CONVERSATION_TASK_NOT_FOUND`; a task that ended answers `ended`, and the turn it is due still starts; a running one is stopped on any replica through the journal's cancel. Stopping a turn leaves its tasks running. Deleting a conversation cancels its turn and its tasks first, and a late ending of a deleted conversation is dropped.
 
-**Precondition.** Today, when one reply calls a tool that needs approval beside one that does not, resuming loses the second tool's result: it is stored after the asking entry, so the live page's request is refused at `/approvals`, and a reloaded page's request drops the result and runs the tool again. With background tasks that would start a task twice. The defect is fixed as a change of its own before this plan is built.
+**Approvals beside other calls.** When one reply calls a gated tool beside an ungated one, the deciding turn continues after the stored results, so no call runs twice; built first.
 
 ### The page
 
@@ -302,7 +305,9 @@ A task passes through one order: claim the journal key, create the row, run, set
   chatTaskFailed: Failed
   chatTaskCancelled: Cancelled
   chatTaskStop: Stop
-  chatTaskNotification: ".input {$state :string} .match $state completed {{{$tool} finished}} failed {{{$tool} failed}} * {{{$tool} was cancelled}}"
+  chatTaskNotificationCompleted: "{$name} finished"
+  chatTaskNotificationFailed: "{$name} failed"
+  chatTaskNotificationCancelled: "{$name} was cancelled"
   ```
 - A theme styles its parts as it does the page's others:
 
@@ -395,6 +400,7 @@ A notification travels under the role `assistant`, as tool messages do. A client
 - **An approval request does not cancel running tasks.** That would throw away paid work at every request, and may leave it half done.
 - **The replica that ran the task starts the turn, not the turn that ends.** Otherwise the page could see neither a task nor a running turn between the two, and stop reading.
 - **Reading a page never starts a turn.** After a deploy that interrupts a task, its card says what happened and the model is told with the user's next message; a turn started by a read would spend tokens because someone looked.
+- **A stopped call is recorded, not re-run, and does not silence the chat.** Starting no turn would make delivery depend on the moment of the Stop.
 - **A stopped process is `failed`, not a state of its own.** A turn whose writer died is `failed` already; the content says what is unknown.
 - **A taken `run_in_background` parameter is not refused**, whichever provider the tool has. The tool works as its author declared, and otherwise a remote MCP server could stop an agent from starting by adding one.
 - **Work that must survive a restart is not a background task.** The tool starts a durable workflow or enqueues a job, as it can today.

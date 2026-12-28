@@ -140,7 +140,8 @@ by a React renderer this module ships prebuilt.
   [controls](docs/markdown.md#annotations) on the blocks they start on.
 - **A chat, drawn from what the endpoint offers.** A [`chat` node](docs/chat.md)
   is a full client of the conversation contract — streamed replies, reasoning,
-  tool calls, approvals, attachments, branches — whose upload control exists only
+  tool calls, approvals, attachments, branches, background tasks and the turns the
+  server starts for them — whose upload control exists only
   when the node's spec offers it, and which follows a query parameter of the page,
   so a listing of conversations beside it chooses the one shown.
 - **A fold-out side panel that never unmounts.** A `split` node draws an aside

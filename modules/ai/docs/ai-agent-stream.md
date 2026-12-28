@@ -9,7 +9,7 @@ sidebar_label: Ai.AgentStream
 
 `Ai.AgentStream` is the streaming counterpart of [`Ai.Agent`](./ai-agent.md): it stands to `Ai.Agent` as [`Ai.TextStream`](./ai-text-stream.md) stands to [`Ai.Text`](./ai-text.md). Same tool-use loop, same configuration — but instead of returning a buffered object, it forwards the run as a `Stream` on `result.output` (the streaming-Invocable convention), so the assistant's text streams token-by-token and every tool call surfaces the moment it happens.
 
-Its schema is identical to `Ai.Agent` — `model`, `system`, `options`, `maxSteps`, `onMaxSteps`, `conclusionPrompt`, `onToolError`, `maxToolResultBytes`, `maxParallelTools`, `toolProviders`, `approver`, `resolver`, `textTools` — and tool assembly, dispatch, approval and the recorded conversation are literally shared code, so the two agents never diverge on tool semantics. Only the output shape differs.
+Its schema is identical to `Ai.Agent` — `model`, `system`, `options`, `maxSteps`, `onMaxSteps`, `conclusionPrompt`, `onToolError`, `maxToolResultBytes`, `maxParallelTools`, `maxBackgroundTasks`, `toolProviders`, `approver`, `resolver`, `textTools` — and tool assembly, dispatch, approval and the recorded conversation are literally shared code, so the two agents never diverge on tool semantics. Only the output shape differs.
 
 ## The event stream
 
@@ -28,6 +28,9 @@ Its schema is identical to `Ai.Agent` — `model`, `system`, `options`, `maxStep
 | `message`         | `message`                                           | A message the run appended to the conversation — see [The `message` part is the record](#the-message-part-is-the-record). |
 | `tool-approval-decision` | `approvalDecision: { toolCallId, name, decision, reason? }` | What the agent's approver answered for one call — see [Tool approval](#tool-approval). |
 | `tool-approval-request` | `toolCall: { id, name, arguments }`          | A call waiting for a decision; the run ends after these.               |
+| `task-finish`     | `task: { id, state, toolCall, content }`            | A background task the run holds ended; the `message` telling the model follows. Its start is the call's own `tool-result` — see [Background tasks](#background-tasks). |
+| `task-start`      | `task: { id, state: running, toolCall }`            | Only with the `tasks` input: a new task for the caller to record and run. |
+| `task-cancel`     | `taskId`                                            | Only with the `tasks` input: the task the caller is asked to stop.      |
 | `finish`          | `usage`, `finishReason`, `limit?`, `interrupt?`     | Terminal — the usage of every call summed; `limit: max-steps` when the step budget ended the run; `interrupt: approval` when it ended with calls waiting for a decision (never both). |
 
 For a run that calls one tool and then answers, the order is:
@@ -82,7 +85,7 @@ tool-call(c1) · tool-call(c2) · step-finish · message(assistant) · tool-resu
 
 A decision part is not a message, and a human decision passed in `approvals` emits none. A failed ask rejects the iteration, whatever `onToolError` says.
 
-**Resuming** is another invocation, with `messages` (your stored input followed by every `message` part) and `approvals`. It settles the pending calls first — `tool-result` and `message` parts, no `tool-call` parts, since the calls were reported by the run that asked — and makes its first model call only once nothing is waiting. `approvals` that cannot be placed (`ERR_INVALID_INPUT`) reject the **call**, so a route's `catches:` answers them.
+**Resuming** is another invocation, with `messages` (your stored input followed by every `message` part) and `approvals`. It settles the pending calls first — `tool-result` and `message` parts, no `tool-call` parts, since the calls were reported by the run that asked — and makes its first model call only once nothing is waiting. A run given [`tasks`](./background-tasks.md#holding-the-tasks-for-module-authors) and no `approvals` runs none of them: it records each as interrupted. `approvals` that cannot be placed (`ERR_INVALID_INPUT`) reject the **call**, so a route's `catches:` answers them.
 
 ### The `message` part is the record
 
@@ -91,6 +94,12 @@ Every message the run appends to the conversation is emitted as a `message` part
 **The caller's input messages followed by every `message` part, in order, is the conversation to pass to the next invocation.** A consumer that persists the conversation stores exactly these parts and nothing else — it does not rebuild messages from deltas, tool calls and results. That holds for a run that ends asking, a run that answers, and a run that fails part-way: a tool that ran before the failure has already emitted its `message`.
 
 A route serving a browser can drop `message` parts from what it forwards — the browser renders from the deltas, tool calls and results, and has no use for the record. Persist them on the server: resuming runs the tool calls recorded in `messages`, with the arguments recorded there, so the conversation must come from your own store and never from the client — see [`Ai.Agent` → Resuming](./ai-agent.md#resuming-a-run-that-ended-asking).
+
+## Background tasks
+
+The model starts the tools an entry's `background` enables and goes on, exactly as with [`Ai.Agent`](./ai-agent.md#background-tasks). A task that ended is reported by `task-finish` before the next model call, and the run waits for its tasks before `finish`. When a call waits for approval while a task runs, the `tool-approval-request` comes at once, then the `task-finish` parts, then `finish`.
+
+A module that keeps tasks past the run passes the `tasks` input and runs each with `Ai.RunTask`; such a run emits `task-start` and `task-cancel` instead and never waits. See [Holding the tasks](./background-tasks.md#holding-the-tasks-for-module-authors).
 
 ## Serving over SSE
 
@@ -185,6 +194,7 @@ data: {"type":"finish","usage":{"promptTokens":400,"completionTokens":48,"totalT
 | --------------- | ----- | ----------------------------------------------------------------------------------- |
 | `approvals`     | array | Decisions on the tool calls `messages` leaves pending: `{ toolCallId, approved, reason? }` each. |
 | `providerState` | any   | State a previous run's `provider-state` part carried; handed to the first model call. |
+| `tasks`         | object | `{ pending, ended }`, from a module that [holds the run's background tasks](./background-tasks.md#holding-the-tasks-for-module-authors). |
 
 ## Referenced content
 
@@ -196,7 +206,7 @@ The `resolver` field is [`Ai.Agent`'s](./ai-agent.md#referenced-content): a medi
 
 ## Cancellation
 
-The first model call is made when the agent is invoked — unless the run resumes pending tool calls, which are settled first, as the stream is read; everything after it runs as the consumer pulls the stream, and each tool call is a real side effect. A consumer that received the stream reads it to its `finish` or stops it — stopping it before the first read stops that first model call just as stopping mid-run stops the one in flight. Stopping is immediate even while a read is pending: the run has a cancellation of its own, linked to the invocation's, which a consumer that stops cancels — so the model request or the tools that read is waiting on are aborted at once, the pending read rejects with `ERR_INVOKE_CANCELLED`, and no further model call is made. The invocation's context is handed to every model call **and to every tool** (a provider passes it on — `Ai.Tools` into the tool's invocation, `AiMcp.ToolProvider` into its `tools/call`), and cancellation is re-checked after every part, between calls and before each tool. A cancelled turn therefore stops the running model call or every running tool and rejects the stream with `ERR_INVOKE_CANCELLED` — whatever `onToolError` says, since a cancellation is not a tool failure. A durable suspension (`ERR_DURABLE_SUSPENDED`) passes through the same way.
+The first model call is made when the agent is invoked — unless the run settles or records calls its `messages` leave unanswered, or tells of a task that ended, which it does first, as the stream is read; everything after it runs as the consumer pulls the stream, and each tool call is a real side effect. A consumer that received the stream reads it to its `finish` or stops it — stopping it before the first read stops that first model call just as stopping mid-run stops the one in flight. Stopping is immediate even while a read is pending: the run has a cancellation of its own, linked to the invocation's, which a consumer that stops cancels — so the model request or the tools that read is waiting on are aborted at once, the pending read rejects with `ERR_INVOKE_CANCELLED`, and no further model call is made. The invocation's context is handed to every model call **and to every tool** (a provider passes it on — `Ai.Tools` into the tool's invocation, `AiMcp.ToolProvider` into its `tools/call`), and cancellation is re-checked after every part, between calls and before each tool. A cancelled turn therefore stops the running model call or every running tool and rejects the stream with `ERR_INVOKE_CANCELLED` — whatever `onToolError` says, since a cancellation is not a tool failure. A durable suspension (`ERR_DURABLE_SUSPENDED`) passes through the same way.
 
 ## Terminal & error semantics
 
@@ -233,7 +243,7 @@ With tracing on (a trace sink in the application's `tracing.sinks`, or a debugge
 | --- | --- | --- |
 | `invoke_agent <name>` | the whole run, until its `finish` (or failure, or the consumer stops reading) | `gen_ai.operation.name`, `ai.agent.steps` (model calls made), `gen_ai.usage.input_tokens` / `gen_ai.usage.output_tokens` summed over the run |
 | `chat <model>` | one model call, until its stream ends | `gen_ai.operation.name`, `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.response.finish_reasons` |
-| `execute_tool <name>` | one tool call | `gen_ai.operation.name`, `gen_ai.tool.name`, `gen_ai.tool.call.id`, `error.type` when it failed |
+| `execute_tool <name>` | one tool call | `gen_ai.operation.name`, `gen_ai.tool.name`, `gen_ai.tool.call.id`, `error.type` when it failed, `ai.tool.background: true` for a background task, whose whole length it covers |
 
 `chat` and `execute_tool` spans are children of `invoke_agent`, which is a child of the dispatch that started the run. The tool resource's own dispatch span nests under its `execute_tool` span (see [`Ai.Tools`](./ai-tool-provider.md#aitools)). `<model>` is the model resource's published `model` (the provider's model id), else the resource's name. A span that ends because the consumer stopped reading is `cancelled`. No span carries message content, tool arguments or tool results.
 

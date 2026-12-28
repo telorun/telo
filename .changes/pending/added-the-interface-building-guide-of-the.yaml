@@ -1,0 +1,4 @@
+units:
+  apps/hub: Added
+body: The interface-building guide of the hub says what a chat page shows for an agent's
+  background tasks with no field to write.

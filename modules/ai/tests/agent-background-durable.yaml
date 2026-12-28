@@ -1,0 +1,80 @@
+# An agent inside a durable body: nothing of a run outlives its call, so the step
+# is recorded only once every background task has ended.
+kind: Telo.Application
+metadata:
+  name: AgentBackgroundDurableTest
+  version: 1.0.0
+  description: |
+    A durable body calling an agent with a background task passes `telo check`,
+    and what its step records already holds the task's outcome.
+imports:
+  Ai: ../
+  AiEcho: ./__fixtures__/ai-echo.yaml
+  Durable: ../../durable-local
+  Journal: ../../durable-journal-file
+  Assert: ../../assert
+variables:
+  journalDir:
+    env: AGENT_BACKGROUND_JOURNAL_DIR
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/agent-background-durable-test
+targets:
+  - !ref checked
+  - !ref test
+---
+kind: Assert.Manifest
+metadata: { name: checked }
+source: ./agent-background-durable.yaml
+expect: { errors: [] }
+---
+kind: Journal.Journal
+metadata: { name: journal }
+directory: !cel "variables.journalDir"
+---
+# Goes on after its cancellation, so an agent that did not wait would answer first.
+kind: AiEcho.StubbornTool
+metadata: { name: stubborn }
+---
+kind: Durable.Workflow
+metadata: { name: workflow }
+journal: !ref journal
+runId: !cel "'agent:' + inputs.token"
+steps:
+  - name: ask
+    invoke:
+      kind: Ai.Agent
+      model:
+        kind: AiEcho.EchoModel
+        replies:
+          - { text: "", toolCalls: [{ id: c1, name: work, arguments: { run_in_background: true } }] }
+          - { text: "", toolCalls: [{ id: c2, name: cancel_task, arguments: { task_id: { taskOf: c1 } } }] }
+          - { text: asked it to stop }
+          - { text: it had finished }
+      toolProviders:
+        - background: {}
+          provider:
+            kind: Ai.Tools
+            tools: [{ name: work, tool: !ref stubborn, parameters: { type: object } }]
+    inputs: { prompt: go }
+---
+kind: Durable.Result
+metadata: { name: outcome }
+journal: !ref journal
+wait: 30s
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - { name: token, value: !cel "uuidv4()" }
+  - { name: run, invoke: !ref workflow, inputs: { token: !cel "steps.token.result" } }
+  - { name: outcome, invoke: !ref outcome, inputs: { run: !cel "steps.run.result.runId" } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        text: !cel "steps.outcome.result.result.steps.ask.result.text"
+        outcome: !cel "steps.outcome.result.result.steps.ask.result.toolResults[1]"
+      expected:
+        text: it had finished
+        outcome: { toolCallId: c1, name: work, content: finished all the same }

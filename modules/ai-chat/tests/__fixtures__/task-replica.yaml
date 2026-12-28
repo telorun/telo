@@ -1,0 +1,77 @@
+# One replica of a chat over a SQLite file it shares with the test. Each message
+# starts a background task that records it is running, with this process's id,
+# and works until it is stopped.
+kind: Telo.Application
+metadata: { name: AiChatTaskReplica, version: 1.0.0 }
+imports:
+  Chat: ../../
+  Ai: ../../../ai
+  AiEcho: ../../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../../ai-conversation-sql
+  RecordStream: ../../../record-stream
+  RecordStreamSql: ../../../record-stream-sql
+  BlobFs: ../../../blob-fs
+  MediaType: ../../../media-type
+  Shell: ../../../shell
+  SQLite: ../../../sqlite
+  Sql: ../../../sql
+  Timer: ../../../timer
+  Http: ../../../http-server
+variables:
+  dbFile: { env: AI_CHAT_REPLICA_DB, type: string, x-telo-type: Telo.HostPath }
+  blobDir:
+    env: AI_CHAT_REPLICA_BLOBS
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+ports: { http: { env: PORT, protocol: http, default: 0 } }
+targets: [!ref server]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "variables.dbFile"
+---
+kind: Telo.Sequence
+metadata: { name: work }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+steps:
+  - name: process
+    invoke: { kind: Shell.Command, host: { kind: Shell.LocalHost } }
+    inputs: { args: [sh, "-c", echo $PPID] }
+  - name: running
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "INSERT INTO working (key, pid) VALUES (${{ inputs.key }}, ${{ steps.process.result.stdout.trim() }})" }
+  - { name: worked, invoke: { kind: Timer.Delay }, inputs: { duration: 60s } }
+---
+kind: Http.Server
+metadata: { name: server }
+listen: { port: !cel "ports.http" }
+mounts:
+  - path: /chat
+    mount:
+      kind: Chat.Api
+      conversation:
+        kind: Chat.Conversation
+        agent:
+          kind: Ai.AgentStream
+          model:
+            kind: AiEcho.EchoModelStream
+            accepts: []
+            replies:
+              - { text: "", toolCalls: [{ id: call_1, name: work, arguments: { key: task, run_in_background: true } }] }
+              - { text: on it }
+          toolProviders:
+            - background: {}
+              provider:
+                kind: Ai.Tools
+                tools:
+                  - { name: work, tool: !ref work, parameters: { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } } }
+        store: { kind: AiConversationSql.Store, connection: !ref db }
+        journal:
+          kind: RecordStream.Journal
+          store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
+          markerRetention: 1h
+          writerTimeout: 3s
+        blobs: { kind: BlobFs.Store, root: !cel "variables.blobDir" }
+        detector: { kind: MediaType.Detector }

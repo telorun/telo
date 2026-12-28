@@ -1,0 +1,38 @@
+# A provider that declares no tools gives `telo check` nothing to hold a name to,
+# so the agent refuses both when it assembles its tools, before any model call.
+kind: Telo.Application
+metadata: { name: BackgroundToolsDiscovered, version: 1.0.0 }
+imports: { Ai: ../../.., AiEcho: ../ai-echo.yaml }
+targets:
+  - !ref firstRuns
+---
+kind: Telo.Sequence
+metadata: { name: firstRuns }
+steps:
+  - name: unknown
+    try: [{ name: run, invoke: !ref unknownName, inputs: { prompt: go } }]
+    catch: [{ name: first, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: taken
+    try: [{ name: run2, invoke: !ref takenName, inputs: { prompt: go } }]
+    catch: [{ name: second, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: report
+    throw: { code: REFUSED, message: !cel "steps.first.result + ' | ' + steps.second.result" }
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: discovered }
+advertises: [search_issues, get_file, cancel_task]
+---
+kind: Ai.Agent
+metadata: { name: unknownName }
+model: { kind: AiEcho.EchoModel }
+toolProviders:
+  - provider: !ref discovered
+    exclude: [cancel_task]
+    background: { include: [serch_issues] }
+---
+kind: Ai.Agent
+metadata: { name: takenName }
+model: { kind: AiEcho.EchoModel }
+toolProviders:
+  - provider: !ref discovered
+    background: {}

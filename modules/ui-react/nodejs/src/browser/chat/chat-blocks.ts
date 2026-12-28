@@ -1,11 +1,13 @@
-import type { ChatEvent, Entry, Part, TurnEndReason, Usage } from "./chat-protocol.js";
+import type { ChatEvent, Entry, Part, Task, TurnEndReason, Usage } from "./chat-protocol.js";
+import type { EndedTaskState } from "./chat-tasks.js";
 
 /** One drawn piece of a message, from a stored entry or built up from a turn's events. */
 export type Block =
   | { kind: "text"; text: string }
   | { kind: "reasoning"; text: string }
   | { kind: "part"; part: Part }
-  | { kind: "tool"; id: string; name?: string; written: string; arguments?: unknown; result?: unknown; isError?: boolean; done: boolean }
+  | { kind: "tool"; id: string; name?: string; written: string; arguments?: unknown; result?: unknown; isError?: boolean; done: boolean; task?: Task }
+  | TaskNotification
   | {
       kind: "approval";
       id: string;
@@ -15,6 +17,13 @@ export type Block =
       /** Whether the decision went to the server in a resuming request. */
       sent: boolean;
     };
+
+/** The end of a background task, as the model was told of it. */
+export interface TaskNotification {
+  kind: "notification";
+  name: string;
+  state: EndedTaskState;
+}
 
 /** A file the user sent, as the message shows it while its turn runs. */
 export interface SentFile {
@@ -58,6 +67,34 @@ const grow = (blocks: Block[], kind: "text" | "reasoning", text: string): Block[
   const last = blocks[blocks.length - 1];
   return last?.kind === kind ? [...blocks.slice(0, -1), { kind, text: last.text + text }] : [...blocks, { kind, text }];
 };
+
+/** A turn whose tool calls carry `tasks`, each on the call that started it. */
+export function withTasks(turn: LiveTurn, tasks: readonly Task[]): LiveTurn {
+  return {
+    ...turn,
+    blocks: turn.blocks.map((block) => {
+      if (block.kind !== "tool") return block;
+      const task = tasks.find((each) => each.toolCallId === block.id);
+      return task ? { ...block, task: { ...block.task, ...task } } : block;
+    }),
+  };
+}
+
+/** The live turn cut where it tells of tasks: a run of the reply's blocks, `offset` where it starts among them all, or the tasks told. */
+export type LiveSegment = { offset: number; blocks: Block[] } | { offset: number; told: TaskNotification[] };
+
+export function liveSegments(blocks: readonly Block[]): LiveSegment[] {
+  const segments: LiveSegment[] = [];
+  blocks.forEach((block, offset) => {
+    const last = segments[segments.length - 1];
+    if (block.kind === "notification") {
+      if (last && "told" in last) last.told.push(block);
+      else segments.push({ offset, told: [block] });
+    } else if (last && "blocks" in last) last.blocks.push(block);
+    else segments.push({ offset, blocks: [block] });
+  });
+  return segments;
+}
 
 /** A turn with one more event applied. An event of a type this renderer does not know changes nothing. */
 export function applyEvent(turn: LiveTurn, event: ChatEvent): LiveTurn {
@@ -106,6 +143,12 @@ export function applyEvent(turn: LiveTurn, event: ChatEvent): LiveTurn {
         ),
       };
     }
+    case "task": {
+      const { task } = event as { task: Task };
+      const next = withTasks(turn, [task]);
+      // A task that has ended is reported as the model is told of it.
+      return task.state === "running" ? next : { ...next, blocks: [...next.blocks, { kind: "notification", name: task.name, state: task.state }] };
+    }
     case "step-usage":
       return { ...turn, usage: addUsage(turn.usage, (event as { usage: Usage }).usage) };
     case "turn-end": {
@@ -128,16 +171,28 @@ export function toolResultsById(entries: readonly Entry[]): ReadonlyMap<string, 
   return results;
 }
 
+type NotificationPart = Part & { type: "task-notification"; name: string; state: EndedTaskState };
+
+const isNotificationPart = (part: Part): part is NotificationPart => part.type === "task-notification";
+
+/** The task ends an entry tells of; none unless that is all it holds. */
+export const entryNotifications = (entry: Entry): TaskNotification[] =>
+  entry.parts.length > 0 && entry.parts.every(isNotificationPart)
+    ? (entry.parts as NotificationPart[]).map((part) => ({ kind: "notification", name: part.name, state: part.state }))
+    : [];
+
 /**
- * The entries grouped as messages are drawn: a user entry alone, and each run of
- * consecutive assistant entries as one reply — a tool-using reply is stored as
- * an entry holding the calls, one per result and one holding the answer.
+ * The entries grouped as they are drawn: a user entry alone, an entry telling of
+ * ended tasks alone, and each run of consecutive assistant entries as one reply —
+ * a tool-using reply is stored as an entry holding the calls, one per result and
+ * one holding the answer.
  */
 export function transcriptMessages(entries: readonly Entry[]): Entry[][] {
   const messages: Entry[][] = [];
   for (const entry of entries) {
     const last = messages[messages.length - 1];
-    if (entry.role === "assistant" && last?.[0].role === "assistant") last.push(entry);
+    const reply = (each: Entry) => each.role === "assistant" && entryNotifications(each).length === 0;
+    if (last && reply(entry) && reply(last[0])) last.push(entry);
     else messages.push([entry]);
   }
   return messages;
@@ -151,7 +206,8 @@ export const messageUsage = (message: readonly Entry[]): Usage | undefined =>
 export function entryBlocks(entry: Entry, results?: ReadonlyMap<string, ToolResult>): Block[] {
   const blocks: Block[] = [];
   for (const part of entry.parts) {
-    if (part.type === "text" || part.type === "reasoning") blocks.push({ kind: part.type, text: (part as { text: string }).text });
+    if (isNotificationPart(part)) blocks.push({ kind: "notification", name: part.name, state: part.state });
+    else if (part.type === "text" || part.type === "reasoning") blocks.push({ kind: part.type, text: (part as { text: string }).text });
     else blocks.push({ kind: "part", part });
   }
   for (const call of entry.toolCalls ?? []) {
@@ -164,6 +220,7 @@ export function entryBlocks(entry: Entry, results?: ReadonlyMap<string, ToolResu
       arguments: call.arguments,
       done: answer !== undefined,
       ...(answer ? { result: answer.result, isError: answer.isError === true } : {}),
+      ...(call.task ? { task: call.task } : {}),
     });
     if (call.approval) {
       blocks.push({
@@ -205,14 +262,23 @@ export const attachmentAddress = (basePath: string, url: string): string =>
 export const partName = (part: { name?: string; url: string }): string => part.name ?? attachmentId(part.url);
 
 /** A conversation as Markdown, for export: its messages from the root, as drawn. */
-export function transcriptMarkdown(entries: readonly Entry[], labels: { user: string; assistant: string }, basePath: string): string {
+export function transcriptMarkdown(
+  entries: readonly Entry[],
+  labels: { user: string; assistant: string; notification: (told: TaskNotification) => string },
+  basePath: string,
+): string {
   const results = toolResultsById(entries);
   const sections = transcriptMessages(entries).map((message) => {
+    const told = entryNotifications(message[0]);
+    if (told.length > 0) return told.map((each) => `_${labels.notification(each)}_`).join("\n\n");
     const body = message
       .flatMap((entry) => entryBlocks(entry, results))
       .map((block) => {
         if (block.kind === "text") return block.text;
-        if (block.kind === "tool") return `\`\`\`json\n${JSON.stringify({ tool: block.name, arguments: block.arguments, result: block.result }, null, 2)}\n\`\`\``;
+        if (block.kind === "tool") {
+          const result = block.task ? block.task.result : block.result;
+          return `\`\`\`json\n${JSON.stringify({ tool: block.name, arguments: block.arguments, result }, null, 2)}\n\`\`\``;
+        }
         if (block.kind === "part" && "url" in block.part) {
           const part = block.part as { url: string; name?: string; type: string };
           const address = attachmentAddress(basePath, part.url);

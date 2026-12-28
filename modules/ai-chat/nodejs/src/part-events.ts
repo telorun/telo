@@ -13,14 +13,17 @@ export const PART_EVENTS = {
   "tool-call": "tool-call",
   "tool-result": "tool-result",
   "step-finish": "step-usage",
+  "task-start": "task",
   "tool-approval-request": "approval-request",
   "tool-approval-decision": "approval-decision",
   finish: "turn-end",
 } as const;
 
-/** Parts that never cross the wire: `message` is appended to the store, and
- *  provider state is the model's own. */
-export const DROPPED_PARTS = ["message", "provider-state"] as const;
+/** Parts that become no event of their own: `message` is appended to the store
+ *  — one telling of ended tasks sends a `task` event for each — `task-cancel` asks
+ *  this module to stop a task, `task-finish` comes only of a run holding its own
+ *  tasks, and provider state is the model's own. */
+export const DROPPED_PARTS = ["message", "task-cancel", "task-finish", "provider-state"] as const;
 
 /** An agent's token usage as a `Conversation.Usage`. */
 export function wireUsage(usage: Record<string, unknown> | undefined): Record<string, number> {

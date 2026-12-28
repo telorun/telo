@@ -115,10 +115,10 @@ describe("AiConversationSql.Store attachments", () => {
     const kept = await s.registerAttachment({ id: "att_4" });
     const late = await s.registerAttachment({ id: "att_5" });
     const message = { role: "assistant", content: "here" };
-    await s.append({ conversation: "cnv_a", id: "ent_1", parent: null, turn: "trn_cnv_a", message, attachments: [kept.id] });
+    await s.append({ conversation: "cnv_a", id: "ent_1", parent: null, turn: "trn_cnv_a", message, attachments: [kept.id], notifiedTasks: [] });
     await s.admit({ conversation: "cnv_a", version: 2, turn: "trn_next", attachments: [], expiredBefore: longAgo });
     await expect(
-      s.append({ conversation: "cnv_a", id: "ent_2", parent: null, turn: "trn_cnv_a", message, attachments: [late.id] }),
+      s.append({ conversation: "cnv_a", id: "ent_2", parent: null, turn: "trn_cnv_a", message, attachments: [late.id], notifiedTasks: [] }),
     ).rejects.toMatchObject({ code: "ERR_CONVERSATION_CONFLICT" });
     expect((await s.readAttachment(kept.id)).conversation).toBe("cnv_a");
     expect((await s.readAttachment(late.id)).conversation).toBeNull();

@@ -11,7 +11,7 @@ imports:
   # modules/ai/tests/__fixtures__/. Two levels up = modules/ai/, the @telorun/ai library.
   Ai: ../../
 exports:
-  kinds: [EchoModel, EchoModelStream, EchoImageModel, StreamCollector, EchoToolProvider]
+  kinds: [EchoModel, EchoModelStream, EchoImageModel, StreamCollector, EchoToolProvider, StubbornTool]
 ---
 kind: Telo.Definition
 metadata: { name: EchoModel }
@@ -65,7 +65,8 @@ schema:
       description: |
         Test-only marker: the replies a conversation gets, in order — the call
         whose request holds n assistant messages answers with entry n. A call
-        past the list echoes as usual.
+        past the list echoes as usual. A tool call argument written
+        `{ taskOf: <call id> }` is the id the background task of that call was given.
       type: array
       items:
         type: object
@@ -213,7 +214,8 @@ schema:
       description: |
         Test-only marker: the replies a conversation gets, in order — the call
         whose request holds n assistant messages answers with entry n. A call
-        past the list echoes as usual.
+        past the list echoes as usual. A tool call argument written
+        `{ taskOf: <call id> }` is the id the background task of that call was given.
       type: array
       items:
         type: object
@@ -347,4 +349,23 @@ schema:
       description: The names of the tools the provider advertises.
       type: array
       items: { type: string }
+    parameters:
+      title: Parameters
+      description: The parameters every tool is advertised with. An open object when unset.
+      type: object
+      additionalProperties: true
   additionalProperties: false
+---
+# Test-support tool that ignores a cancellation: it works until it is cancelled,
+# goes on for many turns of the event loop, then completes, counting itself. An
+# agent that returned before it leaves the count behind.
+kind: Telo.Definition
+metadata: { name: StubbornTool }
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./ai-fixtures.mjs&local_path=./src/index.ts#StubbornToolController]
+outputType: { kind: Telo.JsonSchema, schema: { type: string } }
+status:
+  type: object
+  properties:
+    completed: { type: integer, description: How many calls went on to complete after they were cancelled. }
+schema: { type: object, additionalProperties: false }

@@ -1,0 +1,585 @@
+kind: Telo.Application
+metadata:
+  name: AiChatTurnApprovalsBeside
+  version: 1.0.0
+  description: |
+    A reply calling a gated tool beside ungated ones: the decision follows the
+    stored results, so none is lost and no tool runs twice, whichever entry of the
+    reply the request names; nothing but a decision is admitted while one waits.
+imports:
+  Chat: ../
+  Ai: ../../ai
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversation: ../../ai-conversation
+  AiConversationSql: ../../ai-conversation-sql
+  RecordStream: ../../record-stream
+  RecordStreamSql: ../../record-stream-sql
+  BlobFs: ../../blob-fs
+  MediaType: ../../media-type
+  SQLite: ../../sqlite
+  Stream: ../../stream
+  Assert: ../../assert
+variables:
+  scratchDir:
+    env: AI_CHAT_TURN_APPROVALS_BESIDE_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/ai-chat-tests
+targets:
+  [!ref live, !ref reloaded, !ref twoStored, !ref refused, !ref twoGated, !ref wentPast, !ref marked, !ref secondRequest]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: RecordStream.Journal
+metadata: { name: journal }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
+markerRetention: 1h
+---
+kind: BlobFs.Store
+metadata: { name: blobs }
+root: !cel "variables.scratchDir.joinPath('scratch-approvals-beside')"
+---
+kind: Ai.Tools
+metadata: { name: tools }
+tools:
+  - name: lookup
+    tool:
+      kind: Telo.Value
+      inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { amount: { type: integer } } } }
+      value: { found: !cel "inputs.amount" }
+    parameters: &parameters
+      type: object
+      additionalProperties: false
+      required: [amount]
+      properties: { amount: { type: integer } }
+  - name: transfer
+    tool:
+      kind: Telo.Value
+      inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { amount: { type: integer } } } }
+      value: { sent: !cel "inputs.amount" }
+    parameters: *parameters
+    approval: !cel "arguments.amount > 100"
+---
+kind: Chat.Conversation
+metadata: { name: oneGated }
+agent:
+  kind: Ai.AgentStream
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: []
+    echoConversation: true
+    emitToolCalls:
+      - { id: call_1, name: lookup, arguments: { amount: 1 } }
+      - { id: call_2, name: transfer, arguments: { amount: 500 } }
+  toolProviders: [{ provider: !ref tools }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Chat.StartTurn
+metadata: { name: startOneGated }
+conversation: !ref oneGated
+---
+kind: Chat.Conversation
+metadata: { name: twoUngated }
+agent:
+  kind: Ai.AgentStream
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: []
+    echoConversation: true
+    emitToolCalls:
+      - { id: call_1, name: lookup, arguments: { amount: 1 } }
+      - { id: call_2, name: lookup, arguments: { amount: 2 } }
+      - { id: call_3, name: transfer, arguments: { amount: 500 } }
+  toolProviders: [{ provider: !ref tools }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Chat.StartTurn
+metadata: { name: startTwoUngated }
+conversation: !ref twoUngated
+---
+kind: Chat.Conversation
+metadata: { name: bothGated }
+agent:
+  kind: Ai.AgentStream
+  model:
+    kind: AiEcho.EchoModelStream
+    accepts: []
+    echoConversation: true
+    emitToolCalls:
+      - { id: call_1, name: lookup, arguments: { amount: 1 } }
+      - { id: call_2, name: transfer, arguments: { amount: 500 } }
+      - { id: call_3, name: transfer, arguments: { amount: 600 } }
+  toolProviders: [{ provider: !ref tools }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Chat.StartTurn
+metadata: { name: startBothGated }
+conversation: !ref bothGated
+---
+kind: Chat.ConversationEntries
+metadata: { name: entries }
+conversation: !ref oneGated
+---
+# The events of one turn, read to its end.
+kind: Telo.Sequence
+metadata: { name: finished }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [turn], properties: { turn: { type: string } } }
+steps:
+  - name: events
+    invoke: { kind: Chat.TurnEvents, conversation: !ref oneGated }
+    inputs: { turn: !cel "inputs.turn" }
+  - name: collected
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.events.result.output" }
+outputs:
+  events: !cel "steps.collected.result.items.map(f, f.event)"
+---
+# A live page names no parent; the model then reads both results in call order.
+kind: Telo.Sequence
+metadata: { name: live }
+steps:
+  - name: asking
+    invoke: !ref startOneGated
+    inputs: { message: pay, attachments: [] }
+  - name: asked
+    invoke: !ref finished
+    inputs: { turn: !cel "steps.asking.result.turn" }
+  - name: pending
+    invoke: !ref entries
+    inputs: { id: !cel "steps.asking.result.conversation" }
+  - name: decided
+    invoke: !ref startOneGated
+    inputs:
+      conversation: !cel "steps.asking.result.conversation"
+      message: ""
+      attachments: []
+      approvals: [{ id: !cel "steps.asked.result.events.filter(e, e.type == 'approval-request')[0].id", approved: true }]
+  - name: decidedEvents
+    invoke: !ref finished
+    inputs: { turn: !cel "steps.decided.result.turn" }
+  - name: after
+    invoke: !ref entries
+    inputs: { id: !cel "steps.asking.result.conversation" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        results: !cel "steps.decidedEvents.result.events.filter(e, e.type == 'tool-result').map(e, e.id)"
+        ended: !cel "steps.decidedEvents.result.events.filter(e, e.type == 'turn-end').map(e, e.reason)"
+        storedOnce: !cel "['call_1'].map(c, steps.after.result.rows.filter(r, has(r.toolResults) && r.toolResults[0].id == c).map(r, r.siblings.count))"
+        follows: !cel "steps.after.result.rows.filter(r, has(r.toolResults) && r.toolResults[0].id == 'call_2')[0].parent == steps.after.result.rows.filter(r, has(r.toolResults) && r.toolResults[0].id == 'call_1')[0].id"
+        model: !cel "steps.decidedEvents.result.events.filter(e, e.type == 'text-delta').map(e, e.text).join('')"
+        decision: !cel "steps.after.result.rows.filter(r, has(r.toolCalls))[0].toolCalls.map(c, has(c.approval) && c.approval.decision != null ? c.approval.decision.approved : false)"
+      expected:
+        results: [call_2]
+        ended: [stop]
+        storedOnce: [[1]]
+        follows: true
+        model: 'user=pay | assistant= | tool[call_1]={"found":1} | tool[call_2]={"sent":500}'
+        decision: [false, true]
+---
+# A reloaded page names the asking entry.
+kind: Telo.Sequence
+metadata: { name: reloaded }
+steps:
+  - name: asking
+    invoke: !ref startOneGated
+    inputs: { message: pay, attachments: [] }
+  - name: asked
+    invoke: !ref finished
+    inputs: { turn: !cel "steps.asking.result.turn" }
+  - name: pending
+    invoke: !ref entries
+    inputs: { id: !cel "steps.asking.result.conversation" }
+  - name: decided
+    invoke: !ref startOneGated
+    inputs:
+      conversation: !cel "steps.asking.result.conversation"
+      parent: !cel "steps.pending.result.rows.filter(r, has(r.toolCalls))[0].id"
+      message: ""
+      attachments: []
+      approvals: [{ id: !cel "steps.asked.result.events.filter(e, e.type == 'approval-request')[0].id", approved: true }]
+  - name: decidedEvents
+    invoke: !ref finished
+    inputs: { turn: !cel "steps.decided.result.turn" }
+  - name: after
+    invoke: !ref entries
+    inputs: { id: !cel "steps.asking.result.conversation" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        results: !cel "steps.decidedEvents.result.events.filter(e, e.type == 'tool-result').map(e, e.id)"
+        ended: !cel "steps.decidedEvents.result.events.filter(e, e.type == 'turn-end').map(e, e.reason)"
+        storedOnce: !cel "['call_1'].map(c, steps.after.result.rows.filter(r, has(r.toolResults) && r.toolResults[0].id == c).map(r, r.siblings.count))"
+        follows: !cel "steps.after.result.rows.filter(r, has(r.toolResults) && r.toolResults[0].id == 'call_2')[0].parent == steps.after.result.rows.filter(r, has(r.toolResults) && r.toolResults[0].id == 'call_1')[0].id"
+      expected:
+        results: [call_2]
+        ended: [stop]
+        storedOnce: [[1]]
+        follows: true
+---
+# Naming the first of two stored results reaches the same run.
+kind: Telo.Sequence
+metadata: { name: twoStored }
+steps:
+  - name: asking
+    invoke: !ref startTwoUngated
+    inputs: { message: pay, attachments: [] }
+  - name: asked
+    invoke: !ref finished
+    inputs: { turn: !cel "steps.asking.result.turn" }
+  - name: pending
+    invoke: !ref entries
+    inputs: { id: !cel "steps.asking.result.conversation" }
+  - name: decided
+    invoke: !ref startTwoUngated
+    inputs:
+      conversation: !cel "steps.asking.result.conversation"
+      parent: !cel "steps.pending.result.rows.filter(r, has(r.toolResults) && r.toolResults[0].id == 'call_1')[0].id"
+      message: ""
+      attachments: []
+      approvals: [{ id: !cel "steps.asked.result.events.filter(e, e.type == 'approval-request')[0].id", approved: true }]
+  - name: decidedEvents
+    invoke: !ref finished
+    inputs: { turn: !cel "steps.decided.result.turn" }
+  - name: after
+    invoke: !ref entries
+    inputs: { id: !cel "steps.asking.result.conversation" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        results: !cel "steps.decidedEvents.result.events.filter(e, e.type == 'tool-result').map(e, e.id)"
+        ended: !cel "steps.decidedEvents.result.events.filter(e, e.type == 'turn-end').map(e, e.reason)"
+        storedOnce: !cel "['call_1', 'call_2'].map(c, steps.after.result.rows.filter(r, has(r.toolResults) && r.toolResults[0].id == c).map(r, r.siblings.count))"
+        follows: !cel "steps.after.result.rows.filter(r, has(r.toolResults) && r.toolResults[0].id == 'call_3')[0].parent == steps.after.result.rows.filter(r, has(r.toolResults) && r.toolResults[0].id == 'call_2')[0].id"
+      expected:
+        results: [call_3]
+        ended: [stop]
+        storedOnce: [[1], [1]]
+        follows: true
+---
+# A message is refused whichever entry of the reply it follows, while editing the
+# message before the reply is not.
+kind: Telo.Sequence
+metadata: { name: refused }
+steps:
+  - name: asking
+    invoke: !ref startOneGated
+    inputs: { message: pay, attachments: [] }
+  - name: asked
+    invoke: !ref finished
+    inputs: { turn: !cel "steps.asking.result.turn" }
+  - name: pending
+    invoke: !ref entries
+    inputs: { id: !cel "steps.asking.result.conversation" }
+  - name: unnamedAttempt
+    try:
+      - name: unnamedTry
+        invoke: !ref startOneGated
+        inputs:
+          conversation: !cel "steps.asking.result.conversation"
+          message: hello
+          attachments: []
+      - { name: unnamed, value: admitted }
+    catch:
+      - { name: unnamed, value: !cel "error.code + ' ' + error.data.issues.map(i, i.pointer).join(',')" }
+  - name: namingAskingAttempt
+    try:
+      - name: namingAskingTry
+        invoke: !ref startOneGated
+        inputs:
+          conversation: !cel "steps.asking.result.conversation"
+          parent: !cel "steps.pending.result.rows.filter(r, has(r.toolCalls))[0].id"
+          message: hello
+          attachments: []
+      - { name: namingAsking, value: admitted }
+    catch:
+      - { name: namingAsking, value: !cel "error.code + ' ' + error.data.issues.map(i, i.pointer).join(',')" }
+  - name: namingResultAttempt
+    try:
+      - name: namingResultTry
+        invoke: !ref startOneGated
+        inputs:
+          conversation: !cel "steps.asking.result.conversation"
+          parent: !cel "steps.pending.result.rows.filter(r, has(r.toolResults) && r.toolResults[0].id == 'call_1')[0].id"
+          message: hello
+          attachments: []
+      - { name: namingResult, value: admitted }
+    catch:
+      - { name: namingResult, value: !cel "error.code + ' ' + error.data.issues.map(i, i.pointer).join(',')" }
+  - name: after
+    invoke: !ref entries
+    inputs: { id: !cel "steps.asking.result.conversation" }
+  - name: edited
+    invoke: !ref startOneGated
+    inputs: { conversation: !cel "steps.asking.result.conversation", parent: null, message: pay again, attachments: [] }
+  - name: editedEvents
+    invoke: !ref finished
+    inputs: { turn: !cel "steps.edited.result.turn" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        unnamed: !cel "steps.unnamed.result"
+        namingAsking: !cel "steps.namingAsking.result"
+        namingResult: !cel "steps.namingResult.result"
+        unchanged: !cel "steps.after.result.total == steps.pending.result.total"
+        edited: !cel "steps.editedEvents.result.events.filter(e, e.type == 'turn-end').map(e, e.reason)"
+      expected:
+        unnamed: ERR_INPUT_INVALID /approvals
+        namingAsking: ERR_INPUT_INVALID /approvals
+        namingResult: ERR_INPUT_INVALID /approvals
+        unchanged: true
+        edited: [approval]
+---
+kind: Telo.Sequence
+metadata: { name: twoGated }
+steps:
+  - name: asking
+    invoke: !ref startBothGated
+    inputs: { message: pay, attachments: [] }
+  - name: asked
+    invoke: !ref finished
+    inputs: { turn: !cel "steps.asking.result.turn" }
+  - name: pending
+    invoke: !ref entries
+    inputs: { id: !cel "steps.asking.result.conversation" }
+  - name: partialAttempt
+    try:
+      - name: partialTry
+        invoke: !ref startBothGated
+        inputs:
+          conversation: !cel "steps.asking.result.conversation"
+          message: ""
+          attachments: []
+          approvals: [{ id: !cel "steps.asked.result.events.filter(e, e.type == 'approval-request')[0].id", approved: true }]
+      - { name: partial, value: admitted }
+    catch:
+      - { name: partial, value: !cel "error.code + ' ' + error.data.issues.map(i, i.pointer).join(',')" }
+  - name: decided
+    invoke: !ref startBothGated
+    inputs:
+      conversation: !cel "steps.asking.result.conversation"
+      message: ""
+      attachments: []
+      approvals:
+        - { id: !cel "steps.asked.result.events.filter(e, e.type == 'approval-request')[0].id", approved: true }
+        - { id: !cel "steps.asked.result.events.filter(e, e.type == 'approval-request')[1].id", approved: true }
+  - name: decidedEvents
+    invoke: !ref finished
+    inputs: { turn: !cel "steps.decided.result.turn" }
+  - name: after
+    invoke: !ref entries
+    inputs: { id: !cel "steps.asking.result.conversation" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        partial: !cel "steps.partial.result"
+        results: !cel "steps.decidedEvents.result.events.filter(e, e.type == 'tool-result').map(e, e.id)"
+        ended: !cel "steps.decidedEvents.result.events.filter(e, e.type == 'turn-end').map(e, e.reason)"
+      expected:
+        partial: ERR_INPUT_INVALID /approvals
+        results: [call_2, call_3]
+        ended: [stop]
+---
+# A conversation that already went past its undecided approval still takes a
+# message, and approving the old card follows that reply's last result.
+kind: Telo.Sequence
+metadata: { name: wentPast }
+steps:
+  - name: created
+    invoke: { kind: AiConversation.Create, store: !ref store }
+  - name: admitted
+    invoke: { kind: AiConversation.Admit, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", version: !cel "steps.created.result.version", turn: trn_seed, attachments: [], expiredBefore: !cel "timestamp('1970-01-01T00:00:00Z')" }
+  - name: prompt
+    invoke: { kind: AiConversation.Append, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", parent: null, turn: trn_seed, message: { role: user, content: pay } }
+  - name: reply
+    invoke: { kind: AiConversation.Append, store: !ref store }
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      parent: !cel "steps.prompt.result.id"
+      turn: trn_seed
+      message:
+        role: assistant
+        content: ""
+        toolCalls:
+          - { id: call_1, name: lookup, arguments: { amount: 1 } }
+          - { id: call_2, name: transfer, arguments: { amount: 500 } }
+  - name: first
+    invoke: { kind: AiConversation.Append, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", parent: !cel "steps.reply.result.id", turn: trn_seed, message: { role: tool, toolCallId: call_1, content: '{"found":1}' } }
+  - name: waiting0
+    invoke: { kind: AiConversation.RecordApproval, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", turn: trn_seed, id: apr_past, entry: !cel "steps.reply.result.id", toolCallId: call_2 }
+  - name: later
+    invoke: { kind: AiConversation.Append, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", parent: !cel "steps.first.result.id", turn: trn_seed, message: { role: user, content: never mind } }
+  - name: answer
+    invoke: { kind: AiConversation.Append, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", parent: !cel "steps.later.result.id", turn: trn_seed, message: { role: assistant, content: fine } }
+  - name: next
+    invoke: !ref startOneGated
+    inputs: { conversation: !cel "steps.created.result.id", message: next, attachments: [] }
+  - name: nextEvents
+    invoke: !ref finished
+    inputs: { turn: !cel "steps.next.result.turn" }
+  - name: decided
+    invoke: !ref startOneGated
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      parent: !cel "steps.reply.result.id"
+      message: ""
+      attachments: []
+      approvals: [{ id: apr_past, approved: true }]
+  - name: decidedEvents
+    invoke: !ref finished
+    inputs: { turn: !cel "steps.decided.result.turn" }
+  - name: after
+    invoke: !ref entries
+    inputs: { id: !cel "steps.created.result.id" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        next: !cel "steps.nextEvents.result.events.filter(e, e.type == 'turn-end').map(e, e.reason)"
+        results: !cel "steps.decidedEvents.result.events.filter(e, e.type == 'tool-result').map(e, e.id)"
+        sibling: !cel "steps.after.result.rows.filter(r, has(r.toolResults) && r.toolResults[0].id == 'call_2').map(r, [r.parent == steps.first.result.id, r.siblings.count == 2])"
+      expected:
+        next: [stop]
+        results: [call_2]
+        sibling: [[true, true]]
+---
+# A text call's result is stored as a marked user message, part of the run.
+kind: Telo.Sequence
+metadata: { name: marked }
+steps:
+  - name: created
+    invoke: { kind: AiConversation.Create, store: !ref store }
+  - name: admitted
+    invoke: { kind: AiConversation.Admit, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", version: !cel "steps.created.result.version", turn: trn_seed, attachments: [], expiredBefore: !cel "timestamp('1970-01-01T00:00:00Z')" }
+  - name: prompt
+    invoke: { kind: AiConversation.Append, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", parent: null, turn: trn_seed, message: { role: user, content: pay } }
+  - name: reply
+    invoke: { kind: AiConversation.Append, store: !ref store }
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      parent: !cel "steps.prompt.result.id"
+      turn: trn_seed
+      message:
+        role: assistant
+        content: ""
+        toolCalls:
+          - { id: call_1, name: lookup, arguments: { amount: 1 } }
+          - { id: call_2, name: transfer, arguments: { amount: 500 } }
+  - name: first
+    invoke: { kind: AiConversation.Append, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", parent: !cel "steps.reply.result.id", turn: trn_seed, message: { role: tool, toolCallId: call_1, content: '{"found":1}' } }
+  - name: waiting0
+    invoke: { kind: AiConversation.RecordApproval, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", turn: trn_seed, id: apr_marked, entry: !cel "steps.reply.result.id", toolCallId: call_2 }
+  - name: textResult
+    invoke: { kind: AiConversation.Append, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", parent: !cel "steps.first.result.id", turn: trn_seed, message: { role: user, content: [{ type: text, text: done, kind: text-tool-result, toolCallId: text_1 }] } }
+  - name: decided
+    invoke: !ref startOneGated
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      message: ""
+      attachments: []
+      approvals: [{ id: apr_marked, approved: true }]
+  - name: decidedEvents
+    invoke: !ref finished
+    inputs: { turn: !cel "steps.decided.result.turn" }
+  - name: after
+    invoke: !ref entries
+    inputs: { id: !cel "steps.created.result.id" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        follows: !cel "steps.after.result.rows.filter(r, has(r.toolResults) && r.toolResults[0].id == 'call_2').map(r, r.parent == steps.textResult.result.id)"
+      expected: { follows: [true] }
+---
+# An approval the deciding turn requests for a call of the asking entry is
+# recorded on that entry.
+kind: Telo.Sequence
+metadata: { name: secondRequest }
+steps:
+  - name: created
+    invoke: { kind: AiConversation.Create, store: !ref store }
+  - name: admitted
+    invoke: { kind: AiConversation.Admit, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", version: !cel "steps.created.result.version", turn: trn_seed, attachments: [], expiredBefore: !cel "timestamp('1970-01-01T00:00:00Z')" }
+  - name: prompt
+    invoke: { kind: AiConversation.Append, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", parent: null, turn: trn_seed, message: { role: user, content: pay } }
+  - name: reply
+    invoke: { kind: AiConversation.Append, store: !ref store }
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      parent: !cel "steps.prompt.result.id"
+      turn: trn_seed
+      message:
+        role: assistant
+        content: ""
+        toolCalls:
+          - { id: call_1, name: transfer, arguments: { amount: 500 } }
+          - { id: call_2, name: transfer, arguments: { amount: 600 } }
+  - name: waiting0
+    invoke: { kind: AiConversation.RecordApproval, store: !ref store }
+    inputs: { conversation: !cel "steps.created.result.id", turn: trn_seed, id: apr_first, entry: !cel "steps.reply.result.id", toolCallId: call_1 }
+  - name: decided
+    invoke: !ref startOneGated
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      message: ""
+      attachments: []
+      approvals: [{ id: apr_first, approved: true }]
+  - name: decidedEvents
+    invoke: !ref finished
+    inputs: { turn: !cel "steps.decided.result.turn" }
+  - name: pending
+    invoke: !ref entries
+    inputs: { id: !cel "steps.created.result.id" }
+  - name: second
+    invoke: !ref startOneGated
+    inputs:
+      conversation: !cel "steps.created.result.id"
+      message: ""
+      attachments: []
+      approvals: [{ id: !cel "steps.decidedEvents.result.events.filter(e, e.type == 'approval-request')[0].id", approved: true }]
+  - name: secondEvents
+    invoke: !ref finished
+    inputs: { turn: !cel "steps.second.result.turn" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        recorded: !cel "steps.pending.result.rows.filter(r, has(r.toolCalls))[0].toolCalls[1].approval.id == steps.decidedEvents.result.events.filter(e, e.type == 'approval-request')[0].id"
+        first: !cel "steps.decidedEvents.result.events.filter(e, e.type == 'turn-end').map(e, e.reason)"
+        second: !cel "steps.secondEvents.result.events.filter(e, e.type == 'turn-end').map(e, e.reason)"
+      expected: { recorded: true, first: [approval], second: [stop] }

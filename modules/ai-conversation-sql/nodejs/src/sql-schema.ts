@@ -2,7 +2,7 @@ import { InvokeError, isInvokeError } from "@telorun/sdk";
 import type { SqlNames } from "./sql-names.js";
 
 /** The schema version this module writes. Version 0 is any state before a version is recorded: no tables, or the tables with no version row. */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 export const ERR_CONVERSATION_SCHEMA_NEWER = "ERR_CONVERSATION_SCHEMA_NEWER";
 export const ERR_CONVERSATION_SCHEMA_OUTDATED = "ERR_CONVERSATION_SCHEMA_OUTDATED";
@@ -73,6 +73,28 @@ const MIGRATIONS: readonly Migration[] = [
        )`,
       `CREATE INDEX IF NOT EXISTS ${n.attachmentsHolderIndex} ON ${n.attachments} (conversation_id, released_at, created_at)`,
       `CREATE INDEX IF NOT EXISTS ${n.attachmentsReleasedIndex} ON ${n.attachments} (released_at)`,
+    ],
+  },
+  {
+    to: 4,
+    statements: (n) => [
+      `CREATE TABLE IF NOT EXISTS ${n.tasks} (
+         task_key TEXT PRIMARY KEY,
+         id TEXT NOT NULL,
+         conversation_id TEXT NOT NULL,
+         entry_id TEXT NOT NULL,
+         tool_call_id TEXT NOT NULL,
+         name TEXT NOT NULL,
+         turn TEXT NOT NULL,
+         state TEXT NOT NULL,
+         content TEXT,
+         started_at BIGINT NOT NULL,
+         ended_at BIGINT,
+         told_entry_id TEXT
+       )`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS ${n.tasksIdIndex} ON ${n.tasks} (id)`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS ${n.tasksCallIndex} ON ${n.tasks} (conversation_id, entry_id, tool_call_id)`,
+      `CREATE INDEX IF NOT EXISTS ${n.tasksUntoldIndex} ON ${n.tasks} (conversation_id, told_entry_id, started_at)`,
     ],
   },
 ];

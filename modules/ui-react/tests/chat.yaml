@@ -90,7 +90,7 @@ steps:
         send: !cel "steps.polishApp.result.body.texts.sets['Ui.Translations'].chatSend"
         position: !cel "steps.polishApp.result.body.texts.sets['Ui.Translations'].chatBranchPosition"
       expected:
-        translated: 63
+        translated: 71
         message: { lang: pl, message: [Wiadomość] }
         send: { lang: pl, message: [Wyślij] }
         position: { lang: pl, message: [{ placeholder: position }, " z ", { placeholder: total }] }

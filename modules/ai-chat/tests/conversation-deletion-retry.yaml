@@ -1,0 +1,102 @@
+kind: Telo.Application
+metadata:
+  name: AiChatConversationDeletionRetry
+  version: 1.0.0
+  description: |
+    A conversation whose deletion failed is deleted by a later one, after the
+    journal has removed the key the failed deletion marked it with.
+
+imports:
+  Chat: ../
+  Ai: ../../ai
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../ai-conversation-sql
+  RecordStream: ../../record-stream
+  RecordStreamSql: ../../record-stream-sql
+  BlobFs: ../../blob-fs
+  MediaType: ../../media-type
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Stream: ../../stream
+  Assert: ../../assert
+variables:
+  scratchDir:
+    env: AI_CHAT_DELETION_RETRY_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/ai-chat-tests
+targets: [!ref retried]
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: RecordStream.Journal
+metadata: { name: journal }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
+retention: 0s
+markerRetention: 24h
+---
+kind: BlobFs.Store
+metadata: { name: blobs }
+root: !cel "variables.scratchDir.joinPath('scratch-deletion-retry')"
+---
+kind: Chat.Conversation
+metadata: { name: chat }
+agent: { kind: Ai.AgentStream, model: { kind: AiEcho.EchoModelStream, accepts: [], replies: [{ text: hi }] } }
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Telo.Sequence
+metadata: { name: retried }
+steps:
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref chat }
+    inputs: { message: go, attachments: [] }
+  - name: events
+    invoke: { kind: Chat.TurnEvents, conversation: !ref chat }
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - name: finished
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.events.result.output" }
+  # The store refuses the deletion.
+  - name: down
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "CREATE TRIGGER outage BEFORE DELETE ON ai_conversation_conversations BEGIN SELECT RAISE(ABORT, 'down'); END" }
+  - name: refused
+    try:
+      - name: first
+        invoke: { kind: Chat.DeleteConversation, conversation: !ref chat }
+        inputs: { id: !cel "steps.asked.result.conversation" }
+      - name: unexpected
+        invoke: { kind: Assert.Equals }
+        inputs: { actual: deleted, expected: refused }
+    catch:
+      - { name: code, value: !cel "error.code" }
+  - name: up
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "DROP TRIGGER outage" }
+  - name: expired
+    invoke: { kind: RecordStream.JournalExpiry, journal: !ref journal }
+  - name: mark
+    invoke: { kind: RecordStream.JournalRead, journal: !ref journal }
+    inputs: { key: !interpolate "conversation-deletion/${{ steps.asked.result.conversation }}", limit: 0 }
+  - name: second
+    invoke: { kind: Chat.DeleteConversation, conversation: !ref chat }
+    inputs: { id: !cel "steps.asked.result.conversation" }
+  - name: left
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT count(*) AS n FROM ai_conversation_conversations WHERE id = ${{ steps.asked.result.conversation }}" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        mark: !cel "steps.mark.result.state"
+        left: !cel "steps.left.result.rows[0].n"
+      expected: { mark: removed, left: 0 }

@@ -1,4 +1,5 @@
 import { InvokeError, integerInput, isInvokeError, timestampNanos, type CelTimestamp, type InvokeContext } from "@telorun/sdk";
+import { isSettling, unattendedTurns } from "./branch-tasks.js";
 import { attachmentKey, ATTACHMENT_SCHEME } from "./chat-ids.js";
 import { inputInvalid } from "./chat-refusals.js";
 import { offeredEntry, type ConversationSpec } from "./conversation-spec.js";
@@ -23,6 +24,11 @@ export const TURN_OPERATIONS = [
   "blobGet",
   "blobHead",
   "blobPut",
+  "createTask",
+  "settleTask",
+  "pendingTasks",
+  "runTask",
+  "journalCancel",
 ] as const;
 
 export type TurnOperations = Record<(typeof TURN_OPERATIONS)[number], OperationCall>;
@@ -47,8 +53,10 @@ export interface Decision {
 
 /** What admission decided from the request and the stored branch. */
 export interface TurnPlan {
-  /** The entry the turn follows; null for a new root. */
+  /** The entry the turn appends under; null for a new root. */
   parent: string | null;
+  /** The asking entry whose approvals the decisions are recorded on; null when none waits. */
+  asking: string | null;
   /** The branch from its root down to `parent`, as stored. */
   history: Array<Record<string, any>>;
   decisions: Decision[];
@@ -85,19 +93,19 @@ async function branchRows(
   return rows;
 }
 
-/** The branch a turn follows, and the entry it follows: the parent rules of the
- *  conversation contract. */
-async function resolveParent(
+/** The branch a turn reads, root first, and where on it the request points:
+ *  the parent rules of the conversation contract. `at` is -1 for a new root. */
+async function readBranch(
   ops: TurnOperations,
   request: TurnRequest,
   conversation: string,
   isNew: boolean,
   ctx: InvokeContext,
-): Promise<{ parent: string | null; history: Array<Record<string, any>> }> {
-  if (isNew || request.parent === null) return { parent: null, history: [] };
+): Promise<{ branch: Array<Record<string, any>>; at: number }> {
+  if (isNew || request.parent === null) return { branch: [], at: -1 };
   if (request.parent === undefined) {
-    const rows = await branchRows(ops, conversation, undefined, ctx);
-    return { parent: rows[0]?.id ?? null, history: rows.reverse() };
+    const branch = (await branchRows(ops, conversation, undefined, ctx)).reverse();
+    return { branch, at: branch.length - 1 };
   }
   let rows: Array<Record<string, any>>;
   try {
@@ -110,17 +118,32 @@ async function resolveParent(
     }
     throw err;
   }
-  // The branch continues below the parent; the turn follows the parent itself.
-  const at = rows.findIndex((row) => row.id === request.parent);
-  return { parent: request.parent, history: rows.slice(at).reverse() };
+  const branch = rows.reverse();
+  return { branch, at: branch.findIndex((row) => row.id === request.parent) };
 }
 
-/** The decisions a turn records: a parent with undecided approvals must have
- *  every one decided, and a decision must name one of them. */
-function decisionsOf(request: TurnRequest, parentRow: Record<string, any> | undefined): Decision[] {
-  const pending = ((parentRow?.approvals ?? []) as Array<Record<string, any>>).filter(
+const undecidedOf = (row: Record<string, any>) =>
+  ((row.approvals ?? []) as Array<Record<string, any>>).filter(
     (approval) => approval.decision === null || approval.decision === undefined,
   );
+
+/** The asking entry the followed entry belongs to, with its undecided approvals,
+ *  and where its run of settling entries ends; nothing when none waits. */
+function waitingRun(branch: Array<Record<string, any>>, at: number) {
+  let asking = at;
+  while (asking >= 0 && isSettling(branch[asking]!)) asking--;
+  const row = branch[asking];
+  if (row?.message.role !== "assistant") return undefined;
+  const pending = undecidedOf(row);
+  if (pending.length === 0) return undefined;
+  let end = asking;
+  while (end + 1 < branch.length && isSettling(branch[end + 1]!)) end++;
+  return { asking: row.id as string, pending, end };
+}
+
+/** The decisions a turn records: every undecided approval of the asking entry
+ *  decided, and no decision naming anything else. */
+function decisionsOf(request: TurnRequest, pending: Array<Record<string, any>>): Decision[] {
   const approvals = request.approvals;
   if (pending.length === 0) {
     if (approvals === undefined) return [];
@@ -130,7 +153,7 @@ function decisionsOf(request: TurnRequest, parentRow: Record<string, any> | unde
   }
   if (approvals === undefined) {
     throw inputInvalid(
-      `The entry this turn follows has ${pending.length} undecided approval(s); decide every one in 'approvals'.`,
+      `The reply this turn follows has ${pending.length} undecided approval(s); decide every one in 'approvals'.`,
       [{ pointer: "/approvals" }],
     );
   }
@@ -140,7 +163,7 @@ function decisionsOf(request: TurnRequest, parentRow: Record<string, any> | unde
   approvals.forEach((approval, index) => {
     const waiting = byId.get(approval.id);
     if (!waiting || seen.has(approval.id)) {
-      throw inputInvalid(`'${approval.id}' names no undecided approval of the entry this turn follows.`, [
+      throw inputInvalid(`'${approval.id}' names no undecided approval of the reply this turn follows.`, [
         { pointer: `/approvals/${index}` },
       ]);
     }
@@ -153,18 +176,11 @@ function decisionsOf(request: TurnRequest, parentRow: Record<string, any> | unde
     });
   });
   if (seen.size !== pending.length) {
-    throw inputInvalid("Every undecided approval of the entry this turn follows must be decided.", [
+    throw inputInvalid("Every undecided approval of the reply this turn follows must be decided.", [
       { pointer: "/approvals" },
     ]);
   }
   return decisions;
-}
-
-/** A blob's content, read whole. */
-export async function bytesOf(output: AsyncIterable<Uint8Array>): Promise<Uint8Array> {
-  const chunks: Uint8Array[] = [];
-  for await (const chunk of output) chunks.push(chunk);
-  return Buffer.concat(chunks);
 }
 
 export const ERR_CONVERSATION_ATTACHMENT_NOT_FOUND = "ERR_CONVERSATION_ATTACHMENT_NOT_FOUND";
@@ -245,9 +261,19 @@ export async function planTurn(
   ctx: InvokeContext,
 ): Promise<TurnPlan> {
   const media = await mediaOf(ops, request, conversation, isNew, expiredBefore, spec, ctx);
-  const { parent, history } = await resolveParent(ops, request, conversation, isNew, ctx);
-  const decisions = decisionsOf(request, history[history.length - 1]);
-  return { parent, history, decisions, media, attachments: [...request.attachments] };
+  const { branch, at } = await readBranch(ops, request, conversation, isNew, ctx);
+  const waiting = waitingRun(branch, at);
+  const decisions = decisionsOf(request, waiting?.pending ?? []);
+  // A decision follows the whole run, so no stored result is left behind.
+  const follows = waiting?.end ?? at;
+  return {
+    parent: branch[follows]?.id ?? null,
+    asking: waiting?.asking ?? null,
+    history: branch.slice(0, follows + 1),
+    decisions,
+    media,
+    attachments: [...request.attachments],
+  };
 }
 
 /** A turn request read from the invocable's inputs. A string parent without a
@@ -273,3 +299,37 @@ export function versionOf(header: Record<string, unknown>): number {
   if (version === undefined) throw new InvokeError("ERR_CONTRACT_VIOLATION", "A conversation header carries no version.");
   return version;
 }
+
+/** The latest branch, root first, as a turn the server starts reads it. */
+export async function latestBranch(
+  ops: TurnOperations,
+  conversation: string,
+  ctx: InvokeContext,
+): Promise<Array<Record<string, any>>> {
+  return (await branchRows(ops, conversation, undefined, ctx)).reverse();
+}
+
+/** Whether a turn may be started to tell of `task` on the latest branch: it
+ *  holds the task's call, no decision of a person's is waited for, and fewer than
+ *  `maxInARow` turns were started since a person last took part. */
+export function unattendedTurnDue(
+  branch: Array<Record<string, any>>,
+  task: string,
+  maxInARow: number,
+): boolean {
+  return (
+    branch.some((row) => (row.tasks ?? []).some(({ id }: { id: string }) => id === task)) &&
+    waitingRun(branch, branch.length - 1) === undefined &&
+    unattendedTurns(branch) < maxInARow
+  );
+}
+
+/** The plan of a turn that follows `branch` with nothing said and nothing decided. */
+export const unattendedPlan = (branch: Array<Record<string, any>>): TurnPlan => ({
+  parent: branch.at(-1)?.id ?? null,
+  asking: null,
+  history: branch,
+  decisions: [],
+  media: [],
+  attachments: [],
+});

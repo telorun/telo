@@ -200,8 +200,10 @@ For a media part:
 A part a caller sends may also carry `cacheBreakpoint` (see
 [Prompt-cache breakpoints](#prompt-cache-breakpoints)). A text part may carry
 `kind: text-tool-result` with the `toolCallId` it answers, which is how an agent records
-a [text call](./ai-agent.md#text-tools)'s result; `toolCallId` is required beside `kind`,
-and neither is legal on another part. A provider sends such a part as plain text. A part
+a [text call](./ai-agent.md#text-tools)'s result, or `kind: task-notification` with
+`toolCallId` and `taskId`, which is how it tells the end of a
+[background task](./background-tasks.md); `toolCallId` is required beside `kind`, and
+none of the three is legal on another part. A provider sends such a part as plain text. A part
 carries nothing else: there is no per-part provider directive.
 
 ```yaml

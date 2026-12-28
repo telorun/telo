@@ -52,7 +52,7 @@ export function openToolSpan(
   ctx: SpanOpener,
   base: InvokeContext | undefined,
   agent: AgentSpanIdentity,
-  tool: { name: string; callId: string },
+  tool: { name: string; callId: string; background?: boolean },
 ): Promise<OpenSpan> {
   return ctx.openSpan(base, {
     ref: agent,
@@ -61,6 +61,7 @@ export function openToolSpan(
       "gen_ai.operation.name": "execute_tool",
       "gen_ai.tool.name": tool.name,
       "gen_ai.tool.call.id": tool.callId,
+      ...(tool.background ? { "ai.tool.background": true } : {}),
     },
   });
 }

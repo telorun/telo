@@ -1,0 +1,82 @@
+# An agent's `background` over tools only a server knows: nothing is known at
+# check, so a name the server lacks fails the first run, a tool runs in the
+# background as any other, and one whose own parameter is called
+# `run_in_background` keeps it.
+kind: Telo.Application
+metadata:
+  name: AiMcpBackgroundToolsTest
+  version: 1.0.0
+  description: |
+    `background: {}` over an MCP server runs a discovered tool in the background
+    without the argument reaching it, leaves out the tool that declares a parameter
+    of that name and logs it, and refuses an `include` name the server does not offer.
+imports:
+  Ai: ../../ai
+  AiMcp: ../
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  Stub: ./__fixtures__/stub-mcp.yaml
+  CapturedLog: ../../idempotency/tests/__fixtures__/captured-log
+  Assert: ../../assert
+logging: { sinks: [!ref log] }
+targets:
+  - !ref everyToolButOne
+  - !ref anUnknownName
+---
+kind: CapturedLog.Sink
+metadata: { name: log }
+---
+kind: AiMcp.ToolProvider
+metadata: { name: remoteTools }
+client: { kind: Stub.StubClient }
+---
+kind: Ai.Agent
+metadata: { name: assistant }
+model:
+  kind: AiEcho.EchoModel
+  replies:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: echo_text, arguments: { text: hello, run_in_background: true } }
+        - { id: c2, name: run_suite, arguments: { run_in_background: true } }
+    - { text: noted }
+    - { text: noted }
+toolProviders:
+  - provider: !ref remoteTools
+    background: {}
+---
+kind: Telo.Sequence
+metadata: { name: everyToolButOne }
+steps:
+  - { name: run, invoke: !ref assistant, inputs: { prompt: go } }
+  - { name: logged, invoke: { kind: CapturedLog.Read, sink: !ref log } }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        results: !cel "['c1', 'c2'].map(id, dyn(steps.run.result.toolResults.filter(r, r.toolCallId == id)[0].content)[0].text)"
+        told: !cel "steps.run.result.messages.filter(m, m.role == 'user').map(m, dyn(m.content)[0].toolCallId)"
+        warnings: !cel "steps.logged.result.warnings.map(w, w.message)"
+      expected:
+        results: ["echoed: hello", '{"run_in_background":true}']
+        told: [c1]
+        warnings: ["Ai.Agent \"assistant\": the tool 'run_suite' has its own parameter 'run_in_background', so the model cannot run it in the background."]
+---
+kind: Telo.Sequence
+metadata: { name: anUnknownName }
+steps:
+  - name: attempt
+    try:
+      - name: run
+        invoke:
+          kind: Ai.Agent
+          model: { kind: AiEcho.EchoModel }
+          toolProviders:
+            - provider: !ref remoteTools
+              background: { include: [run_suites] }
+        inputs: { prompt: go }
+      - { name: ran, throw: { code: ERR_TEST_UNREACHABLE, message: an unknown tool name was accepted } }
+    catch:
+      - { name: raised, value: !cel "error.code" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs: { actual: !cel "steps.raised.result", expected: ERR_AI_BACKGROUND_TOOL_UNKNOWN }

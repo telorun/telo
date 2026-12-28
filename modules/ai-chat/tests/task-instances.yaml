@@ -1,0 +1,184 @@
+kind: Telo.Application
+metadata:
+  name: AiChatTaskInstances
+  version: 1.0.0
+  description: |
+    A background task running on another instance: stopped from this one, and told
+    by a turn here. When the instance running it is killed, reading the conversation
+    settles it and lists it no more, no turn starts, and the next one says that
+    its effect is unknown.
+
+imports:
+  Chat: ../
+  Bench: { source: ./__fixtures__/task-bench, resources: { chat: !ref reader, gate: !ref gate } }
+  Ai: ../../ai
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../ai-conversation-sql
+  RecordStream: ../../record-stream
+  RecordStreamSql: ../../record-stream-sql
+  Rendezvous: ../../rendezvous
+  BlobFs: ../../blob-fs
+  MediaType: ../../media-type
+  SQLite: ../../sqlite
+  App: ../../app
+  Http: ../../http-client
+  Shell: ../../shell
+  Sql: ../../sql
+  Timer: ../../timer
+  Assert: ../../assert
+variables:
+  scratchDir:
+    env: AI_CHAT_TASK_INSTANCES_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/ai-chat-tests
+  dbFile:
+    env: AI_CHAT_TASK_INSTANCES_DB
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/ai-chat-task-instances.db
+targets:
+  - !ref migrate
+  - !ref stoppedFromHere
+  - !ref killed
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: !cel "variables.dbFile"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: RecordStream.Journal
+metadata: { name: journal }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
+markerRetention: 1h
+writerTimeout: 3s
+---
+kind: BlobFs.Store
+metadata: { name: blobs }
+root: !cel "variables.scratchDir.joinPath('scratch-task-instances')"
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: gate }
+payloadType: { kind: Telo.JsonSchema, schema: { type: string } }
+---
+kind: Chat.Conversation
+metadata: { name: reader }
+agent: { kind: Ai.AgentStream, model: { kind: AiEcho.EchoModelStream, accepts: [] } }
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Telo.Sequence
+metadata: { name: migrate }
+steps:
+  - name: working
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "CREATE TABLE IF NOT EXISTS working (key TEXT, pid TEXT)" }
+  - name: none
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "DELETE FROM working" }
+---
+# In a process of its own, which is what gets killed.
+kind: Telo.Sequence
+metadata: { name: onAnother }
+inputType:
+  kind: Telo.JsonSchema
+  schema: { type: object, additionalProperties: false, required: [kill], properties: { kill: { type: boolean } } }
+with:
+  - kind: App.Instance
+    metadata: { name: other }
+    source: ./__fixtures__/task-replica.yaml
+    isolation: process
+    variables: { dbFile: !cel "variables.dbFile", blobDir: !cel "variables.scratchDir.joinPath('scratch-task-instances')" }
+    ports: { http: 0 }
+targets: [!ref other]
+steps:
+  - name: start
+    invoke: { kind: Http.Request, method: POST }
+    inputs:
+      url: !interpolate "http://127.0.0.1:${{ resources.other.status.ports.http }}/chat/turns"
+      headers: { content-type: application/json }
+      body: { message: go, attachments: [] }
+  - name: finished
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.start.result.body.turn" }
+  - &working
+    name: working
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT pid FROM working" }
+  - name: untilWorking
+    while: !cel "steps.working.result.rows.size() == 0"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - *working
+  - name: listed
+    invoke: { kind: Chat.ReadConversation, conversation: !ref reader }
+    inputs: { id: !cel "steps.start.result.body.conversation" }
+  - name: end
+    if: !cel "inputs.kill"
+    then:
+      - name: ending
+        invoke: { kind: Shell.Command, host: { kind: Shell.LocalHost } }
+        inputs: { args: [sh, "-c", 'kill -9 "$1"', sh, !cel "steps.working.result.rows[0].pid"] }
+      - { name: outcome, value: killed }
+    else:
+      - name: ending
+        invoke: { kind: Chat.CancelTask, conversation: !ref reader }
+        inputs: { conversation: !cel "steps.start.result.body.conversation", id: !cel "steps.listed.result.tasks[0].id" }
+      - { name: outcome, value: !cel "steps.ending.result.outcome" }
+  - name: idle
+    invoke: !ref Bench.quiet
+    inputs: { conversation: !cel "steps.start.result.body.conversation" }
+  - name: before
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.start.result.body.conversation" }
+  - name: next
+    invoke: { kind: Chat.StartTurn, conversation: !ref reader }
+    inputs: { conversation: !cel "steps.start.result.body.conversation", message: and, attachments: [] }
+  - name: nextEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.next.result.turn" }
+  - name: after
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.start.result.body.conversation" }
+outputs:
+  outcome: !cel "steps.outcome.result"
+  listed: !cel "steps.listed.result.tasks.map(t, t.state)"
+  noTurn: !cel "steps.idle.result.turn == steps.start.result.body.turn"
+  task: { state: !cel "steps.before.result.rows[1].toolCalls[0].task.state", result: !cel "steps.before.result.rows[1].toolCalls[0].task.result" }
+  shape: !cel "steps.after.result.shape"
+---
+kind: Telo.Sequence
+metadata: { name: stoppedFromHere }
+steps:
+  - { name: run, invoke: !ref onAnother, inputs: { kill: false } }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.run.result"
+      expected:
+        outcome: requested
+        listed: [running]
+        noTurn: true
+        task: { state: cancelled, result: "The task was cancelled before it ended. Part of its work may have taken effect." }
+        shape: [user, calls, result, assistant, user, told 1, assistant]
+---
+kind: Telo.Sequence
+metadata: { name: killed }
+steps:
+  - { name: none, invoke: { kind: Sql.Command, connection: !ref db }, inputs: { sql: !sql "DELETE FROM working" } }
+  - { name: run, invoke: !ref onAnother, inputs: { kill: true } }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual: !cel "steps.run.result"
+      expected:
+        outcome: killed
+        listed: [running]
+        noTurn: true
+        task: { state: failed, result: "The task was interrupted before it ended. It is unknown whether its work took effect." }
+        shape: [user, calls, result, assistant, user, told 1, assistant]

@@ -117,7 +117,7 @@ expect:
     - code: CEL_UNKNOWN_FIELD
       message: "Ui.Chat/unknownCommand: !path: 'chat.exportTranscrip' is not defined (available: exportTranscript, copyTranscript, stop, newConversation)"
     - code: CEL_UNKNOWN_FIELD
-      message: "Ui.Chat/unknownSummaryField: !cel: 'conversation.titel' is not defined (available: id, title, archived, turn, running, updatedAt)"
+      message: "Ui.Chat/unknownSummaryField: !cel: 'conversation.titel' is not defined (available: id, title, archived, turn, running, updatedAt, tasks)"
     - code: CEL_TYPE_ERROR
       message: "Ui.Chat/notACommand: CEL at 'header[0].command' reads 'chat', whose declared shape does not fit what the field expects"
 ---

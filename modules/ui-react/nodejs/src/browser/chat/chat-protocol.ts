@@ -38,6 +38,19 @@ export interface ApprovalDecision {
   reason?: string;
 }
 
+export type TaskState = "running" | "completed" | "failed" | "cancelled";
+
+/** A tool call running in the background, or ended. `result` comes only with an ended one read on an entry's call. */
+export interface Task {
+  id: string;
+  toolCallId: string;
+  name: string;
+  state: TaskState;
+  startedAt: string;
+  endedAt: string | null;
+  result?: unknown;
+}
+
 export interface Entry {
   id: string;
   parent: string | null;
@@ -45,7 +58,7 @@ export interface Entry {
   siblings: Siblings;
   role: "user" | "assistant";
   parts: Part[];
-  toolCalls?: { id: string; name: string; arguments: unknown; approval?: { id: string; decision: ApprovalDecision | null } }[];
+  toolCalls?: { id: string; name: string; arguments: unknown; approval?: { id: string; decision: ApprovalDecision | null }; task?: Task }[];
   toolResults?: { id: string; result: unknown; isError?: boolean }[];
   usage?: Usage;
 }
@@ -61,6 +74,7 @@ export type ChatEvent =
   | { type: "tool-result"; id: string; result: unknown; isError?: boolean }
   | { type: "approval-request"; id: string; toolCallId: string; name: string; arguments: unknown }
   | { type: "approval-decision"; id: string; approved: boolean; reason?: string }
+  | { type: "task"; task: Task }
   | { type: "step-usage"; usage: Usage }
   | { type: "turn-end"; reason: TurnEndReason; usage?: Usage }
   | { type: "error"; code: string; detail: string }
@@ -75,6 +89,8 @@ export interface ConversationSummary {
   turn: string | null;
   /** Whether that turn is still open. */
   running: boolean;
+  /** The background tasks still to be reported; absent from an endpoint that runs none. */
+  tasks?: Task[];
 }
 
 export interface Page<T> {
@@ -145,7 +161,17 @@ const SCHEMAS: Record<string, JsonSchema> = {
   summary: {
     type: "object",
     required: ["id", "title", "archived", "turn", "running"],
-    properties: { id: text, title: { type: ["string", "null"] }, archived: { type: "boolean" }, turn: { type: ["string", "null"] }, running: { type: "boolean" } },
+    properties: {
+      id: text,
+      title: { type: ["string", "null"] },
+      archived: { type: "boolean" },
+      turn: { type: ["string", "null"] },
+      running: { type: "boolean" },
+      tasks: {
+        type: "array",
+        items: { type: "object", required: ["id", "toolCallId", "name", "state"], properties: { id: text, toolCallId: text, name: text, state: text } },
+      },
+    },
   },
   entries: page({
     type: "object",
@@ -241,6 +267,11 @@ export class ChatApi {
 
   async cancelTurn(turn: string): Promise<void> {
     await this.fetch(`/turns/${encodeURIComponent(turn)}/cancel`, { method: "POST" });
+  }
+
+  /** Stops a background task; one already over is left as it ended. */
+  async cancelTask(conversation: string, task: string): Promise<void> {
+    await this.fetch(`/conversations/${encodeURIComponent(conversation)}/tasks/${encodeURIComponent(task)}/cancel`, { method: "POST" });
   }
 
   /** One conversation's summary: its latest turn and whether that turn is open. */

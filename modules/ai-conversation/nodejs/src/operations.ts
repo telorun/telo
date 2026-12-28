@@ -3,9 +3,8 @@ import { mintAttachmentId, mintConversationId, mintEntryId } from "./conversatio
 import {
   ERR_CONVERSATION_MESSAGE_NOT_STORABLE,
 } from "./conversation-errors.js";
-import { holdsBytes } from "./message-storable.js";
+import { holdsBytes, notifiedTasks } from "./message-storable.js";
 import { operation } from "./operation.js";
-
 
 const DEFAULT_LIMIT = 50;
 
@@ -25,6 +24,14 @@ function instantOf(value: unknown, field: string): CelTimestamp {
 }
 
 const idsOf = (value: unknown): string[] => (Array.isArray(value) ? (value as string[]) : []);
+
+function refuseBytes(value: unknown, what: string): void {
+  if (!holdsBytes(value)) return;
+  throw new InvokeError(
+    ERR_CONVERSATION_MESSAGE_NOT_STORABLE,
+    `${what} holds raw bytes, which a stored transcript cannot keep; refer to media by URI.`,
+  );
+}
 
 export const Create = operation("AiConversation.Create", (store, inputs, ctx) =>
   store.create(
@@ -66,12 +73,7 @@ export const Entries = operation("AiConversation.Entries", (store, inputs, ctx) 
 );
 
 export const Append = operation("AiConversation.Append", async (store, inputs, ctx) => {
-  if (holdsBytes(inputs.message)) {
-    throw new InvokeError(
-      ERR_CONVERSATION_MESSAGE_NOT_STORABLE,
-      "The message holds raw bytes, which a stored transcript cannot keep; refer to media by URI.",
-    );
-  }
+  refuseBytes(inputs.message, "The message");
   return store.append(
     {
       conversation: inputs.conversation,
@@ -80,10 +82,41 @@ export const Append = operation("AiConversation.Append", async (store, inputs, c
       turn: inputs.turn,
       message: inputs.message,
       attachments: idsOf(inputs.attachments),
+      notifiedTasks: notifiedTasks(inputs.message),
     },
     ctx,
   );
 });
+
+export const CreateTask = operation("AiConversation.CreateTask", (store, inputs, ctx) =>
+  store.createTask(
+    {
+      id: inputs.id,
+      conversation: inputs.conversation,
+      turn: inputs.turn,
+      entry: inputs.entry,
+      toolCallId: inputs.toolCallId,
+      name: inputs.name,
+    },
+    ctx,
+  ),
+);
+
+export const SettleTask = operation("AiConversation.SettleTask", async (store, inputs, ctx) => {
+  refuseBytes(inputs.content, "The task's content");
+  return store.settleTask(
+    { id: inputs.id, state: inputs.state, content: inputs.content, attachments: idsOf(inputs.attachments) },
+    ctx,
+  );
+});
+
+export const ReadTask = operation("AiConversation.ReadTask", (store, inputs, ctx) =>
+  store.readTask({ conversation: inputs.conversation, id: inputs.id }, ctx),
+);
+
+export const PendingTasks = operation("AiConversation.PendingTasks", (store, inputs, ctx) =>
+  store.pendingTasks(inputs.conversation, ctx),
+);
 
 export const Update = operation("AiConversation.Update", (store, inputs, ctx) =>
   store.update(

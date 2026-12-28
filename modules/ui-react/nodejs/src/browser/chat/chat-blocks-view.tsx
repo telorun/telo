@@ -10,8 +10,9 @@ import { errorSpec, type ErrorSpec } from "../ui-error.js";
 import { ChatButton } from "./chat-buttons.js";
 import { EntryOwnerContext, useEntryState } from "./chat-entry-state.js";
 import { partName, type Block } from "./chat-blocks.js";
+import { TASK_STATE_TEXTS, TaskNotifications } from "./chat-tasks-view.js";
 import { Thumbnail, ViewerContext, entryPictureId, livePictureId, useChatMediaSource } from "./chat-pictures.js";
-import type { Usage } from "./chat-protocol.js";
+import type { TaskState, Usage } from "./chat-protocol.js";
 
 /** What the chat's presentation lets its parts draw. */
 export interface ChatShow {
@@ -160,16 +161,24 @@ function Reasoning({ slot, text, streaming }: { slot: string; text: string; stre
   );
 }
 
+/** How a card whose call runs in the background stands, by its task's state. */
+const TASK_STATUS: Record<TaskState, "running" | "done" | "failed"> = { running: "running", completed: "done", failed: "failed", cancelled: "done" };
+
 function ToolCard({ block, detail }: { block: Extract<Block, { kind: "tool" }>; detail: boolean }) {
   const step = useStep();
   const say = useSay();
   const { id, open, toggle } = useDisclosure(`tool:${block.id}`, false);
-  const status = block.isError ? "failed" : block.done ? "done" : "running";
+  // A call run in the background was answered when it started; what it did is its task's.
+  const { task } = block;
+  const status = task ? TASK_STATUS[task.state] : block.isError ? "failed" : block.done ? "done" : "running";
+  const said = task ? TASK_STATE_TEXTS[task.state] : status === "failed" ? "chatToolFailed" : status === "running" ? "chatToolRunning" : undefined;
+  const answered = task ? task.result !== undefined : block.done;
+  const result = task ? task.result : block.result;
   return (
     <section data-telo-part="chat-tool" data-status={status}>
       <div data-telo-part="chat-tool-header">
         <span data-telo-part="chat-tool-name">{say("chatToolCall", { name: block.name ?? "…" })}</span>
-        {status !== "done" && <span data-telo-part="chat-tool-status">{say(status === "failed" ? "chatToolFailed" : "chatToolRunning")}</span>}
+        {said !== undefined && <span data-telo-part="chat-tool-status">{say(said)}</span>}
         {detail && (
           <button data-telo-part="chat-tool-toggle" data-size={step} type="button" aria-expanded={open} aria-controls={id} onClick={toggle}>
             {say(open ? "chatHideDetails" : "chatShowDetails")}
@@ -180,10 +189,10 @@ function ToolCard({ block, detail }: { block: Extract<Block, { kind: "tool" }>; 
         <div data-telo-part="chat-tool-detail" id={id}>
           <span data-telo-part="chat-tool-label">{say("chatToolArguments")}</span>
           {block.arguments !== undefined ? <ToolArguments value={block.arguments} /> : <ToolText text={block.written} />}
-          {block.done && (
+          {answered && (
             <>
               <span data-telo-part="chat-tool-label">{say("chatToolResult")}</span>
-              <ToolText text={typeof block.result === "string" ? block.result : json(block.result)} title={say("chatToolResult")} />
+              <ToolText text={typeof result === "string" ? result : json(result)} title={say("chatToolResult")} />
             </>
           )}
         </div>
@@ -328,10 +337,13 @@ const MEDIA = new Set(["image", "audio", "video", "file"]);
 /** The blocks of one message, in order, its citations gathered under it. */
 export function BlockList({
   blocks,
+  offset = 0,
   streaming,
   onDecide,
 }: {
   blocks: readonly Block[];
+  /** Where these start among the blocks of the live turn, which its pictures are numbered by. */
+  offset?: number;
   streaming: boolean;
   onDecide: (id: string, approved: boolean, reason?: string) => void;
 }) {
@@ -339,8 +351,9 @@ export function BlockList({
   const say = useSay();
   const owner = useContext(EntryOwnerContext);
   const citations: Citation[] = [];
-  const drawn = blocks.map((block, index) => {
-    const last = index === blocks.length - 1;
+  const drawn = blocks.map((block, at) => {
+    const last = at === blocks.length - 1;
+    const index = offset + at;
     switch (block.kind) {
       case "text":
         return <Markdown key={index} source={block.text} images="app-relative" />;
@@ -350,6 +363,8 @@ export function BlockList({
         return <ToolCard key={block.id} block={block} detail={show.toolDetail} />;
       case "approval":
         return <ApprovalCard key={block.id} block={block} detail={show.toolDetail} onDecide={onDecide} />;
+      case "notification":
+        return <TaskNotifications key={index} told={[block]} />;
       case "part": {
         const part = block.part;
         if (part.type === "citation") {

@@ -197,6 +197,14 @@
   [data-telo-part="chat-turn-note"] { display: flex; flex-wrap: wrap; align-items: center; }
   [data-telo-part="chat-attachments"],
   [data-telo-part="chat-attachment-refusals"] { list-style: none; margin: 0; padding: 0; }
+  [data-telo-part="chat-tasks"] { display: flex; flex-direction: column; flex: none; min-width: 0; overflow-y: auto; }
+  [data-telo-part="chat-task"] { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; overflow-wrap: anywhere; }
+  [data-telo-part="chat-task-stop"] { margin-inline-start: auto; }
+  /* A line across the transcript with what happened in its middle. */
+  [data-telo-part="chat-task-notification"] { display: flex; flex-direction: column; min-width: 0; margin-top: 0; margin-bottom: 0; }
+  [data-telo-part="chat-task-notification"] > span { display: flex; align-items: center; text-align: center; overflow-wrap: anywhere; }
+  [data-telo-part="chat-task-notification"] > span::before,
+  [data-telo-part="chat-task-notification"] > span::after { content: ""; flex: 1 1 0; border-block-start: 1px solid; }
   /* The transcript keeps its reading position itself; a message's block margins stand for the messages not drawn beside it. */
   [data-telo-part="chat-transcript"] { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-anchor: none; display: flex; flex-direction: column; }
   [data-telo-part="chat-message"] { margin-top: 0; margin-bottom: 0; }

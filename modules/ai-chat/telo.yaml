@@ -10,8 +10,9 @@ metadata:
     events as Server-Sent Events and resume them from any position on any replica,
     stop it from anywhere, upload files the model accepts, each kept by the
     conversation that sends it, and read conversations and their branching
-    transcripts back. Retried sends start one turn, and a turn whose writer dies
-    is reported as failed.
+    transcripts back. Tools run in the background while the conversation goes on,
+    and their results are answered by themselves. Retried sends start one turn,
+    and a turn whose writer dies is reported as failed.
 requires: { telo: ">=0.148.0" }
 restrictions:
   - requires: { telo: ">=0.129.0" }
@@ -29,7 +30,7 @@ imports:
   Stream: ../stream
   OctetCodec: ../octet-codec
 exports:
-  kinds: [Api, Conversation, StartTurn, TurnEvents, CancelTurn, ListConversations, ReadConversation, ConversationEntries, UpdateConversation, DeleteConversation, PutAttachment, GetAttachment, AttachmentExpiry, Capabilities]
+  kinds: [Api, Conversation, StartTurn, TurnEvents, CancelTurn, CancelTask, ListConversations, ReadConversation, ConversationEntries, UpdateConversation, DeleteConversation, PutAttachment, GetAttachment, AttachmentExpiry, Capabilities]
 ---
 kind: Telo.Definition
 metadata:
@@ -37,7 +38,8 @@ metadata:
   description: >-
     A chat endpoint over a streaming agent: where its conversations, turn journal
     and uploaded files live, how large and how many files a message may carry,
-    and how long an upload no message has sent is kept. Publishes what it offers
+    how long an upload no message has sent is kept, and how long a background
+    task may run and be answered unasked. Publishes what it offers
     — the media the agent's model accepts, each with the tighter size bound — and
     the conversation operations it supports, branching and cancelling.
 extends: Conversations.Conversation
@@ -112,6 +114,31 @@ schema:
           title: Model
           description: The model asked for a three-to-six-word title; a small, fast one is enough.
           x-telo-ref: { kind: Ai.Model, use: call }
+    tasks:
+      title: Background tasks
+      description: >-
+        Bounds on the tools the agent runs in the background, which go on after the
+        turn that started them. Read only when the agent's `background` enables one.
+      type: object
+      additionalProperties: false
+      default: {}
+      properties:
+        maxUnattendedTurns:
+          title: Turns in a row without a person
+          description: >-
+            How many turns the server may start in a row to answer tasks that ended;
+            a person's message or decision starts the count again. `0` never starts
+            one: a result is answered in the next turn a person starts.
+          type: integer
+          minimum: 0
+          default: 10
+        # No `default:`, as `pendingRetention` has none.
+        timeout:
+          title: Longest run
+          description: >-
+            How long one task may run before it is stopped and reported failed. 1h when
+            omitted.
+          x-telo-type: { name: Telo.Duration, exclusiveMinimum: 0s, maximum: 24h }
   x-telo-resource-rules:
     - condition: !cel "!has(self.attachments) || !has(self.attachments.pendingRetention) || duration(self.attachments.pendingRetention) > duration('0s')"
       code: AI_CHAT_PENDING_RETENTION_NOT_POSITIVE
@@ -213,6 +240,11 @@ resources:
   - { kind: Blob.Get, metadata: { name: blobGet }, store: !cel "self.conversation.blobs" }
   - { kind: Blob.Head, metadata: { name: blobHead }, store: !cel "self.conversation.blobs" }
   - { kind: Blob.Put, metadata: { name: blobPut }, store: !cel "self.conversation.blobs" }
+  - { kind: AiConversation.CreateTask, metadata: { name: createTask }, store: !cel "self.conversation.store" }
+  - { kind: AiConversation.SettleTask, metadata: { name: settleTask }, store: !cel "self.conversation.store" }
+  - { kind: AiConversation.PendingTasks, metadata: { name: pendingTasks }, store: !cel "self.conversation.store" }
+  - { kind: RecordStream.JournalCancel, metadata: { name: journalCancel }, journal: !cel "self.conversation.journal" }
+  - { kind: Ai.RunTask, metadata: { name: runTask }, agent: !cel "self.conversation.agent" }
   - kind: Self.TurnRunner
     metadata: { name: runner }
     conversation: !cel "self.conversation"
@@ -234,23 +266,29 @@ resources:
     blobGet: !ref blobGet
     blobHead: !ref blobHead
     blobPut: !ref blobPut
+    createTask: !ref createTask
+    settleTask: !ref settleTask
+    pendingTasks: !ref pendingTasks
+    journalCancel: !ref journalCancel
+    runTask: !ref runTask
 invoke: !ref runner
 ---
 # Not exported: the code behind StartTurn. Admission, idempotency, the detached
-# run and the part-to-event mapping; it holds the running turns.
+# run and the part-to-event mapping; it holds the running turns and tasks.
 kind: Telo.Definition
 metadata:
   name: TurnRunner
   description: >-
     Admits a chat turn, binding the files its message names, records its
     idempotency key, and runs the agent detached into the turn's journal key,
-    storing each message and the media it produces as it commits.
+    storing each message and the media it produces as it commits. Runs the
+    background tasks the turns start, and starts the turn that answers one.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/src/index.ts#TurnRunnerController]
 schema:
   type: object
   additionalProperties: false
-  required: [conversation, agent, create, read, admit, update, append, entries, recordApproval, journalRead, journalClaim, journalSink, journalSource, journalRemoval, registerAttachment, readAttachment, blobGet, blobHead, blobPut]
+  required: [conversation, agent, create, read, admit, update, append, entries, recordApproval, journalRead, journalClaim, journalSink, journalSource, journalRemoval, registerAttachment, readAttachment, blobGet, blobHead, blobPut, createTask, settleTask, pendingTasks, journalCancel, runTask]
   properties:
     conversation: { description: "The endpoint, read for what it offers.", x-telo-ref: { kind: Self.Conversation, use: dependency } }
     agent: { description: The agent each turn runs., x-telo-ref: { kind: Ai.AgentStream, use: [call, trigger.consumer] } }
@@ -271,6 +309,11 @@ schema:
     blobGet: { x-telo-ref: { kind: Blob.Get, use: call } }
     blobHead: { x-telo-ref: { kind: Blob.Head, use: call } }
     blobPut: { x-telo-ref: { kind: Blob.Put, use: call } }
+    createTask: { x-telo-ref: { kind: AiConversation.CreateTask, use: call } }
+    settleTask: { x-telo-ref: { kind: AiConversation.SettleTask, use: call } }
+    pendingTasks: { x-telo-ref: { kind: AiConversation.PendingTasks, use: call } }
+    journalCancel: { x-telo-ref: { kind: RecordStream.JournalCancel, use: call } }
+    runTask: { x-telo-ref: { kind: Ai.RunTask, use: call } }
 ---
 kind: Telo.Definition
 metadata:
@@ -342,7 +385,8 @@ metadata:
   description: >-
     Stops a running turn from any replica: its writer stops the agent and the
     turn ends cancelled. Answers requested for a running turn and ended for one
-    that already ended; an unknown turn is refused.
+    that already ended; an unknown turn is refused. Background tasks the turn
+    started go on.
 extends: Telo.Operation
 throws:
   codes:
@@ -391,6 +435,69 @@ resources:
     outputs:
       outcome: !cel "steps.cancel.result.outcome"
 invoke: !ref run
+---
+kind: Telo.Definition
+metadata:
+  name: CancelTask
+  description: >-
+    Stops a tool running in the background of a conversation, from any replica;
+    the task ends cancelled without waiting for the tool. Answers requested for a
+    running task and ended for one already over; a task the conversation does not
+    have is refused.
+extends: Telo.Operation
+throws:
+  codes:
+    ERR_CONVERSATION_TASK_NOT_FOUND: { description: The conversation has no task with the given id. }
+    ERR_CONVERSATION_UNAVAILABLE: { description: The conversation store could not be reached or failed. Retryable. }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [conversation, id]
+    properties:
+      conversation: { type: string, minLength: 1 }
+      id: { type: string, pattern: "^tsk_[0-9A-Za-z]{22}$" }
+outputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    additionalProperties: false
+    required: [outcome]
+    properties: { outcome: { enum: [requested, ended] } }
+schema:
+  type: object
+  additionalProperties: false
+  required: [conversation]
+  properties:
+    conversation:
+      title: Conversation
+      description: The chat endpoint whose task is stopped.
+      x-telo-ref: { kind: Self.Conversation, use: dependency }
+resources:
+  - { kind: AiConversation.ReadTask, metadata: { name: readTask }, store: !cel "self.conversation.store" }
+  - { kind: AiConversation.SettleTask, metadata: { name: settleTask }, store: !cel "self.conversation.store" }
+  - { kind: RecordStream.JournalRead, metadata: { name: journalRead }, journal: !cel "self.conversation.journal" }
+  - { kind: RecordStream.JournalCancel, metadata: { name: journalCancel }, journal: !cel "self.conversation.journal" }
+  - { kind: Self.TaskCanceller, metadata: { name: canceller }, readTask: !ref readTask, settleTask: !ref settleTask, journalRead: !ref journalRead, journalCancel: !ref journalCancel }
+invoke: !ref canceller
+---
+# Not exported: the code behind CancelTask.
+kind: Telo.Definition
+metadata:
+  name: TaskCanceller
+  description: Asks a running background task's writer to stop through its journal key, settling a task whose runner died.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/src/index.ts#TaskCancellerController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [readTask, settleTask, journalRead, journalCancel]
+  properties:
+    readTask: { x-telo-ref: { kind: AiConversation.ReadTask, use: call } }
+    settleTask: { x-telo-ref: { kind: AiConversation.SettleTask, use: call } }
+    journalRead: { x-telo-ref: { kind: RecordStream.JournalRead, use: call } }
+    journalCancel: { x-telo-ref: { kind: RecordStream.JournalCancel, use: call } }
 ---
 kind: Telo.Definition
 metadata:
@@ -452,8 +559,9 @@ metadata:
   name: ReadConversation
   description: >-
     Reads one conversation's summary — its title, whether it is archived, when it
-    last changed, its latest turn and whether that turn is still running — so a
-    client can reopen it and follow a turn in progress.
+    last changed, its latest turn and whether that turn is still running, and the
+    background tasks still to be reported — so a client can reopen it and follow
+    a turn in progress.
 extends: Telo.Operation
 throws:
   codes:
@@ -479,27 +587,27 @@ schema:
 resources:
   - { kind: AiConversation.Read, metadata: { name: read }, store: !cel "self.conversation.store" }
   - { kind: RecordStream.JournalRead, metadata: { name: journalRead }, journal: !cel "self.conversation.journal" }
-  - kind: Telo.Sequence
-    metadata: { name: run }
-    inputType:
-      kind: Telo.JsonSchema
-      schema: { type: object, required: [id], properties: { id: { type: string } } }
-    steps:
-      - name: header
-        invoke: !ref read
-        inputs: { conversation: !cel "inputs.id" }
-      - name: latest
-        when: !cel "steps.header.result.turn != null"
-        invoke: !ref journalRead
-        inputs: { key: !cel "string(steps.header.result.turn)", limit: 0 }
-    outputs:
-      id: !cel "steps.header.result.id"
-      title: !cel "steps.header.result.title"
-      archived: !cel "steps.header.result.archived"
-      updatedAt: !cel "string(steps.header.result.updatedAt)"
-      turn: !cel "steps.header.result.turn"
-      running: !cel "steps.header.result.turn != null && steps.latest.result.state == 'open'"
-invoke: !ref run
+  - { kind: AiConversation.PendingTasks, metadata: { name: pendingTasks }, store: !cel "self.conversation.store" }
+  - { kind: AiConversation.SettleTask, metadata: { name: settleTask }, store: !cel "self.conversation.store" }
+  - { kind: Self.ConversationReader, metadata: { name: reader }, read: !ref read, pendingTasks: !ref pendingTasks, settleTask: !ref settleTask, journalRead: !ref journalRead }
+invoke: !ref reader
+---
+# Not exported: the code behind ReadConversation.
+kind: Telo.Definition
+metadata:
+  name: ConversationReader
+  description: Reads a conversation's pending background tasks, then its header, settling a task whose runner died.
+extends: Telo.Operation
+controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/src/index.ts#ConversationReaderController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [read, pendingTasks, settleTask, journalRead]
+  properties:
+    read: { x-telo-ref: { kind: AiConversation.Read, use: call } }
+    pendingTasks: { x-telo-ref: { kind: AiConversation.PendingTasks, use: call } }
+    settleTask: { x-telo-ref: { kind: AiConversation.SettleTask, use: call } }
+    journalRead: { x-telo-ref: { kind: RecordStream.JournalRead, use: call } }
 ---
 kind: Telo.Definition
 metadata:
@@ -507,8 +615,8 @@ metadata:
   description: >-
     Reads a page of one branch of a conversation's transcript, newest first, the
     branch chosen by an entry it passes through or else the latest. Each entry
-    carries its place among its siblings, its tool calls with their approvals,
-    and its media by attachment reference.
+    carries its place among its siblings, its tool calls with their approvals and
+    background tasks, and its media by attachment reference.
 extends: Telo.Operation
 throws:
   codes:
@@ -539,7 +647,8 @@ schema:
       x-telo-ref: { kind: Self.Conversation, use: dependency }
 resources:
   - { kind: AiConversation.Entries, metadata: { name: entries }, store: !cel "self.conversation.store" }
-  - { kind: Self.EntryReader, metadata: { name: reader }, entries: !ref entries }
+  - { kind: AiConversation.ReadTask, metadata: { name: readTask }, store: !cel "self.conversation.store" }
+  - { kind: Self.EntryReader, metadata: { name: reader }, entries: !ref entries, readTask: !ref readTask }
 invoke: !ref reader
 ---
 # Not exported: the code behind ConversationEntries.
@@ -552,8 +661,10 @@ controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/sr
 schema:
   type: object
   additionalProperties: false
-  required: [entries]
-  properties: { entries: { x-telo-ref: { kind: AiConversation.Entries, use: call } } }
+  required: [entries, readTask]
+  properties:
+    entries: { x-telo-ref: { kind: AiConversation.Entries, use: call } }
+    readTask: { x-telo-ref: { kind: AiConversation.ReadTask, use: call } }
 ---
 kind: Telo.Definition
 metadata:
@@ -619,8 +730,8 @@ metadata:
   name: DeleteConversation
   description: >-
     Deletes a conversation with its whole transcript, and every file it holds is
-    unreadable at once; an expiry pass removes their bytes. A turn still running
-    on it is asked to stop first.
+    unreadable at once; an expiry pass removes their bytes. A turn and any
+    background tasks still running on it are asked to stop first.
 extends: Telo.Operation
 throws:
   codes:
@@ -647,7 +758,9 @@ resources:
   - { kind: AiConversation.Read, metadata: { name: read }, store: !cel "self.conversation.store" }
   - { kind: AiConversation.Delete, metadata: { name: delete }, store: !cel "self.conversation.store" }
   - { kind: RecordStream.JournalCancel, metadata: { name: journalCancel }, journal: !cel "self.conversation.journal" }
-  - { kind: Self.ConversationDeleter, metadata: { name: deleter }, read: !ref read, journalCancel: !ref journalCancel, delete: !ref delete }
+  - { kind: AiConversation.PendingTasks, metadata: { name: pendingTasks }, store: !cel "self.conversation.store" }
+  - { kind: RecordStream.JournalSink, metadata: { name: journalSink }, journal: !cel "self.conversation.journal" }
+  - { kind: Self.ConversationDeleter, metadata: { name: deleter }, read: !ref read, pendingTasks: !ref pendingTasks, journalCancel: !ref journalCancel, journalSink: !ref journalSink, delete: !ref delete }
 invoke: !ref deleter
 ---
 # Not exported: the code behind DeleteConversation.
@@ -655,17 +768,19 @@ kind: Telo.Definition
 metadata:
   name: ConversationDeleter
   description: >-
-    Stops a conversation's running turn, then deletes the conversation, releasing
-    its files.
+    Stops a conversation's running turn and background tasks, then deletes the
+    conversation, releasing its files.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai-chat.mjs&local_path=./nodejs/src/index.ts#ConversationDeleterController]
 schema:
   type: object
   additionalProperties: false
-  required: [read, journalCancel, delete]
+  required: [read, pendingTasks, journalCancel, journalSink, delete]
   properties:
     read: { x-telo-ref: { kind: AiConversation.Read, use: call } }
+    pendingTasks: { x-telo-ref: { kind: AiConversation.PendingTasks, use: call } }
     journalCancel: { x-telo-ref: { kind: RecordStream.JournalCancel, use: call } }
+    journalSink: { x-telo-ref: { kind: RecordStream.JournalSink, use: call } }
     delete: { x-telo-ref: { kind: AiConversation.Delete, use: call } }
 ---
 kind: Telo.Definition
@@ -905,7 +1020,8 @@ metadata:
   name: Api
   description: >-
     Serves a chat endpoint over HTTP: starting turns and streaming their events as
-    Server-Sent Events that resume from the last position seen, stopping a turn,
+    Server-Sent Events that resume from the last position seen, stopping a turn or
+    a background task,
     listing, reading, renaming, archiving and deleting conversations, paging
     their branching transcripts, uploading files and reading each back under its
     conversation. Every failure is a problem document.
@@ -927,6 +1043,7 @@ resources:
   - { kind: Self.StartTurn, metadata: { name: startTurn }, conversation: !cel "self.conversation" }
   - { kind: Self.TurnEvents, metadata: { name: turnEvents }, conversation: !cel "self.conversation" }
   - { kind: Self.CancelTurn, metadata: { name: cancelTurn }, conversation: !cel "self.conversation" }
+  - { kind: Self.CancelTask, metadata: { name: cancelTask }, conversation: !cel "self.conversation" }
   - { kind: Self.ListConversations, metadata: { name: listConversations }, conversation: !cel "self.conversation" }
   - { kind: Self.ReadConversation, metadata: { name: readConversation }, conversation: !cel "self.conversation" }
   - { kind: Self.ConversationEntries, metadata: { name: conversationEntries }, conversation: !cel "self.conversation" }
@@ -965,7 +1082,7 @@ resources:
       - when: !cel "problem.code in ['ERR_CONVERSATION_CURSOR_INVALID', 'ERR_MULTIPART_MALFORMED', 'ERR_MULTIPART_LIMIT_EXCEEDED']"
         status: 400
         content: { application/problem+json: {} }
-      - when: !cel "problem.code in ['ERR_CONVERSATION_NOT_FOUND', 'ERR_CONVERSATION_ENTRY_NOT_FOUND', 'ERR_CONVERSATION_TURN_NOT_FOUND', 'ERR_CONVERSATION_ATTACHMENT_NOT_FOUND']"
+      - when: !cel "problem.code in ['ERR_CONVERSATION_NOT_FOUND', 'ERR_CONVERSATION_ENTRY_NOT_FOUND', 'ERR_CONVERSATION_TURN_NOT_FOUND', 'ERR_CONVERSATION_TASK_NOT_FOUND', 'ERR_CONVERSATION_ATTACHMENT_NOT_FOUND']"
         status: 404
         content: { application/problem+json: {} }
       - when: !cel "problem.code in ['ERR_CONVERSATION_TURN_RUNNING', 'ERR_CONVERSATION_CONFLICT']"
@@ -1088,6 +1205,23 @@ resources:
             params: { type: object, required: [turnId], properties: { turnId: { type: string, pattern: "^trn_[0-9A-Za-z]{22}$" } } }
         handler: !ref cancelTurn
         inputs: { turn: !cel "request.params.turnId" }
+        returns:
+          - { status: 200, content: { application/json: { body: !cel "result" } } }
+
+      - operationId: cancelTask
+        summary: Stop a background task
+        request:
+          method: POST
+          path: /conversations/{conversationId}/tasks/{taskId}/cancel
+          schema:
+            params:
+              type: object
+              required: [conversationId, taskId]
+              properties:
+                conversationId: { type: string }
+                taskId: { type: string, pattern: "^tsk_[0-9A-Za-z]{22}$" }
+        handler: !ref cancelTask
+        inputs: { conversation: !cel "request.params.conversationId", id: !cel "request.params.taskId" }
         returns:
           - { status: 200, content: { application/json: { body: !cel "result" } } }
 

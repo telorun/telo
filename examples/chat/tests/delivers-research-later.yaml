@@ -1,0 +1,252 @@
+kind: Telo.Application
+metadata:
+  name: ChatExampleResearchTest
+  version: 1.0.0
+  description: >-
+    Runs `examples/chat` against a stand-in for Anthropic's API and the Telo hub.
+    Asked for research, the assistant starts it in the background and its turn
+    ends; it answers a second question while the researcher's model call is still
+    held by the stand-in; and once the test lets that call return, a turn nobody
+    sent delivers the report.
+imports:
+  App: ../../../modules/app
+  Server: ../../../modules/http-server
+  HttpClient: ../../../modules/http-client
+  Assert: ../../../modules/assert
+  Mcp: ../../../modules/mcp-server
+  Rendezvous: ../../../modules/rendezvous
+  Timer: ../../../modules/timer
+variables:
+  stateRoot:
+    env: CHAT_EXAMPLE_TEST_DIR
+    type: string
+    x-telo-type: { name: Telo.HostPath, entry: directory }
+    default: ./.telo
+ports: { http: { env: TELO_TEST_PORT, protocol: http, default: 0 } }
+targets: [!ref test]
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  # What the researcher's model answers, when the test says so.
+  - kind: Rendezvous.MemoryPoint
+    metadata: { name: gate }
+    payloadType: { kind: Telo.JsonSchema, schema: { type: string } }
+  - kind: Rendezvous.Await
+    metadata: { name: held }
+    point: !ref gate
+    timeout: 60s
+  - kind: Rendezvous.Deliver
+    metadata: { name: release }
+    point: !ref gate
+  - kind: Telo.Sequence
+    metadata: { name: answer }
+    inputType:
+      kind: Telo.JsonSchema
+      schema: { type: object, required: [body], properties: { body: { type: object, additionalProperties: true } } }
+    steps:
+      - name: kind
+        value: !cel >-
+          inputs.body.max_tokens == 32 ? 'title'
+          : inputs.body.max_tokens == 2048 ? 'research'
+          : 'chat'
+      - name: report
+        if: !cel "steps.kind.result == 'research'"
+        then:
+          - name: held
+            invoke: !ref held
+            inputs: { key: research }
+      # The blocks of the last message.
+      - name: last
+        value: !cel "inputs.body.messages[size(inputs.body.messages) - 1].content"
+      - name: chat
+        if: !cel "steps.kind.result == 'chat'"
+        then:
+          - name: said
+            value: !cel >-
+              steps.last.result.exists(b, b.type == 'text' && b.text.contains('<task-notification'))
+                ? (steps.last.result.exists(b, b.type == 'text' && b.text.contains('The safety bicycle of 1885')) ? 'Your report: the safety bicycle of 1885.' : 'The report is missing.')
+              : steps.last.result.exists(b, b.type == 'tool_result') ? 'The research is under way.'
+              : steps.last.result.exists(b, b.type == 'text' && b.text.contains('capital of France')) ? 'Paris.'
+              : ''
+    outputs:
+      kind: !cel "steps.kind.result"
+      report: !cel "steps.kind.result == 'research' ? steps.held.result : ''"
+      said: !cel "steps.kind.result == 'chat' ? steps.said.result : ''"
+  - kind: Server.Api
+    metadata: { name: anthropic }
+    routes:
+      - request:
+          method: POST
+          path: /messages
+          schema:
+            # The researcher is offered the encyclopedia; the assistant may start
+            # the research in the background.
+            body:
+              type: object
+              required: [max_tokens, messages]
+              properties: { max_tokens: { type: integer }, messages: { type: array } }
+              allOf:
+                - if: { properties: { max_tokens: { const: 2048 } } }
+                  then:
+                    required: [tools]
+                    properties:
+                      tools:
+                        type: array
+                        contains: { type: object, required: [name], properties: { name: { const: wikipedia_lookup } } }
+                - if: { properties: { max_tokens: { const: 4096 } } }
+                  then:
+                    required: [tools]
+                    properties:
+                      tools:
+                        type: array
+                        contains:
+                          type: object
+                          required: [name, input_schema]
+                          properties:
+                            name: { const: research_topic }
+                            input_schema:
+                              type: object
+                              required: [properties]
+                              properties: { properties: { type: object, required: [run_in_background] } }
+        handler: !ref answer
+        inputs: { body: !cel "request.body" }
+        catches: [{ status: 500, content: { application/problem+json: {} } }]
+        returns:
+          - status: 200
+            when: !cel "result.kind != 'chat'"
+            content:
+              application/json:
+                schema: { type: object, additionalProperties: true }
+                body:
+                  type: message
+                  role: assistant
+                  content: [{ type: text, text: !cel "result.kind == 'title' ? 'Bicycles' : result.report" }]
+                  stop_reason: end_turn
+                  usage: { input_tokens: 7, output_tokens: 3 }
+          # Nothing to say yet: the research was asked for.
+          - status: 200
+            when: !cel "result.said == ''"
+            content:
+              text/event-stream:
+                schema: { type: string }
+                body: |
+                  event: message_start
+                  data: {"type":"message_start","message":{"type":"message","role":"assistant","content":[],"usage":{"input_tokens":7,"output_tokens":1}}}
+
+                  event: content_block_start
+                  data: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_research","name":"research_topic","input":{}}}
+
+                  event: content_block_delta
+                  data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"topic\":\"bicycles\",\"run_in_background\":true}"}}
+
+                  event: content_block_stop
+                  data: {"type":"content_block_stop","index":0}
+
+                  event: message_delta
+                  data: {"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":3}}
+
+                  event: message_stop
+                  data: {"type":"message_stop"}
+          - status: 200
+            content:
+              text/event-stream:
+                schema: { type: string }
+                body: !interpolate |
+                  event: message_start
+                  data: {"type":"message_start","message":{"type":"message","role":"assistant","content":[],"usage":{"input_tokens":7,"output_tokens":1}}}
+
+                  event: content_block_start
+                  data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+                  event: content_block_delta
+                  data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"${{ result.said }}"}}
+
+                  event: content_block_stop
+                  data: {"type":"content_block_stop","index":0}
+
+                  event: message_delta
+                  data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":3}}
+
+                  event: message_stop
+                  data: {"type":"message_stop"}
+  - { kind: Mcp.Tools, metadata: { name: HubTools }, entries: [] }
+  - kind: Mcp.HttpEndpoint
+    metadata: { name: hub }
+    serverInfo: { name: stand-in-hub, version: 1.0.0 }
+    tools: [!ref HubTools]
+  - kind: Server.Server
+    metadata: { name: stub }
+    listen: { port: !cel "ports.http" }
+    mounts:
+      - { path: /v1, mount: !ref anthropic }
+      - { path: /mcp, mount: !ref hub }
+  - kind: App.Instance
+    metadata: { name: chat }
+    source: ../telo.yaml
+    variables:
+      stateDir: !cel "variables.stateRoot.joinPath('chat-' + uuidv4())"
+      anthropicUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/v1"
+      hubMcpUrl: !interpolate "http://127.0.0.1:${{ ports.http }}/mcp"
+    secrets: { anthropicApiKey: test-key }
+    ports: { http: 0 }
+targets: [!ref stub, !ref chat]
+steps:
+  - name: api
+    value: !interpolate "http://127.0.0.1:${{ resources.chat.status.ports.http }}/api/chat"
+  - name: asked
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "${{ steps.api.result }}/turns"
+      headers: { content-type: application/json }
+      body: { message: Research the history of the bicycle, attachments: [] }
+  # The turn ends while the research is held.
+  - name: askedEvents
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ steps.api.result }}/turns/${{ steps.asked.result.body.turn }}/events", responseType: text }
+  - name: meanwhile
+    invoke: { kind: HttpClient.Request, method: POST }
+    inputs:
+      url: !interpolate "${{ steps.api.result }}/turns"
+      headers: { content-type: application/json }
+      body: { conversation: !cel "steps.asked.result.body.conversation", message: What is the capital of France?, attachments: [] }
+  - name: meanwhileEvents
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ steps.api.result }}/turns/${{ steps.meanwhile.result.body.turn }}/events", responseType: text }
+  - name: running
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ steps.api.result }}/conversations/${{ steps.asked.result.body.conversation }}" }
+  - name: researched
+    invoke: !ref release
+    inputs: { key: research, payload: The safety bicycle of 1885 made cycling popular. }
+  # Until the turn the report starts has ended.
+  - name: summary
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ steps.api.result }}/conversations/${{ steps.asked.result.body.conversation }}" }
+  - name: untilDelivered
+    while: !cel "steps.summary.result.body.turn == steps.meanwhile.result.body.turn || steps.summary.result.body.running"
+    do:
+      - { name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 20ms } }
+      - name: summary
+        invoke: { kind: HttpClient.Request }
+        inputs: { url: !interpolate "${{ steps.api.result }}/conversations/${{ steps.asked.result.body.conversation }}" }
+  - name: entries
+    invoke: { kind: HttpClient.Request }
+    inputs: { url: !interpolate "${{ steps.api.result }}/conversations/${{ steps.asked.result.body.conversation }}/entries" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        started: !cel "steps.askedEvents.result.body.contains('The research is under way.')"
+        answered: !cel "steps.meanwhileEvents.result.body.contains('Paris.')"
+        running: !cel "steps.running.result.body.tasks.map(t, [t.name, t.state])"
+        delivered: !cel "steps.entries.result.body.rows[0].parts"
+        unsent: !cel "steps.entries.result.body.rows.filter(r, r.turn == steps.summary.result.body.turn && r.role == 'user').size()"
+        left: !cel "steps.summary.result.body.tasks"
+      expected:
+        started: true
+        answered: true
+        running: [[research_topic, running]]
+        delivered: [{ type: text, text: "Your report: the safety bicycle of 1885." }]
+        unsent: 0
+        left: []

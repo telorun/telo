@@ -13,6 +13,7 @@ shapes named here are exported by this module: `Conversation.Spec`,
 | `POST /turns` | `TurnRequest` → `TurnStarted` (`{ conversation, turn }`) |
 | `GET /turns/<id>/events` | server-sent events of `Conversation.Event` |
 | `POST /turns/<id>/cancel` | stops a running turn (`cancel`), on whichever replica runs it |
+| `POST /conversations/<id>/tasks/<task id>/cancel` | stops a background task; answers `{ outcome: "requested" \| "ended" }` |
 | `GET /conversations` | a page `ConversationPage`, as the collection `Conversation.conversations` declares (below) |
 | `GET /conversations/<id>` | the `ConversationSummary` of one conversation |
 | `GET /conversations/<id>/entries` | a page `EntryPage` of one branch's transcript, newest first; `?through=<entry id>` chooses the branch |
@@ -23,8 +24,9 @@ shapes named here are exported by this module: `Conversation.Spec`,
 
 Only `cancel` and `branch` belong to an operation of the spec: an endpoint that
 does not list one need not serve its route. `branch` is the choice of `parent` in
-a turn and of `through` in the entries. Every other route is served whatever the
-spec lists.
+a turn and of `through` in the entries. The task cancel route belongs to
+[background tasks](#background-tasks): an endpoint that reports a task serves it,
+whatever the spec lists. Every other route is served whatever the spec lists.
 
 ## The spec
 
@@ -57,10 +59,14 @@ spec lists.
   binds it to the conversation.
 - `approvals` — `[{ id, approved, reason? }]`, at least one — resumes a turn that
   ended with `reason: approval`, one decision per `approval-request` event, with
-  `parent` the entry holding the calls. Beside `approvals` the `message` is `""`
-  and `attachments` is `[]`; anything else is `ERR_INPUT_INVALID` at
-  `/body/message` or `/body/attachments`. A turn whose parent has an undecided
-  approval must decide every one, else `ERR_INPUT_INVALID` at `/body/approvals`.
+  `parent` the entry holding the calls. The results of the reply's other calls may
+  follow that entry; the turn then continues after the last of them. Beside
+  `approvals` the `message` is `""` and `attachments` is `[]`; anything else is
+  `ERR_INPUT_INVALID` at `/body/message` or `/body/attachments`. A turn following an
+  entry with an undecided approval, or one of the results after it, must decide
+  every one, else `ERR_INPUT_INVALID` at `/body/approvals`. An endpoint that does
+  not offer `branch` still accepts the entry holding the calls as `parent` beside
+  `approvals`.
 
 The answer is `{ conversation, turn }`. A turn already running on the
 conversation is a 409 `ERR_CONVERSATION_TURN_RUNNING`.
@@ -72,9 +78,10 @@ with a different body — another `conversation`, `parent`, `message`,
 `attachments` or `approvals` — is a 422 `ERR_IDEMPOTENCY_KEY_CONFLICT`, and so is
 a key the endpoint has stopped remembering: send a new key. How long a key is
 remembered is the endpoint's own retention of ended turns. A malformed header is
-`ERR_INPUT_INVALID` at `/headers/idempotency-key`. Nothing may follow an entry whose approvals are
-undecided: a store refuses an append beneath one, and a second decision of one
-approval, with `ERR_CONVERSATION_CONFLICT` (409).
+`ERR_INPUT_INVALID` at `/headers/idempotency-key`. Nothing but the results of the
+reply's other calls, stored before the approval is asked for, may follow an entry
+whose approvals are undecided: a store refuses an append beneath one, and a second
+decision of one approval, with `ERR_CONVERSATION_CONFLICT` (409).
 
 ## The event stream
 
@@ -95,6 +102,7 @@ a client then re-reads the branch.
 | `tool-call-delta` | `id`, `name?`, `argumentsDelta`, the arguments as they are written |
 | `tool-call` | `id`, `name`, `arguments`, the finished call |
 | `tool-result` | `id` (the call), `result`, `isError?` |
+| `task` | `task`, a background task that started, or whose end the model is now told; no `result` |
 | `approval-request` | `id`, `toolCallId`, `name`, `arguments`: a call waiting for a decision |
 | `approval-decision` | `id`, `approved`, `reason?` |
 | `step-usage` | `usage` of one model step |
@@ -105,8 +113,38 @@ a client then re-reads the branch.
 `cancelled` or `failed`. A turn ending with `approval` is resumed by a
 `POST /turns` carrying `approvals`.
 
-The contract grows only by adding event types; **a client ignores a type it does
-not know**. A member of a known type is never repurposed.
+The contract grows only by adding event types and part types; **a client ignores
+a type it does not know**, of an event or of a part. A member of a known type is
+never repurposed.
+
+## Background tasks
+
+A tool call may run in the background: its turn goes on, and ends, while the tool
+runs. An endpoint that never runs one reports nothing below.
+
+`Conversation.Task` is `{ id, toolCallId, name, state, startedAt, endedAt, result? }`:
+`id` the task's, `toolCallId` and `name` those of the call that started it, `state`
+one of `running`, `completed`, `failed`, `cancelled`, `endedAt` `null` while it
+runs. A task is reported in three places:
+
+- a `task` event of a running turn, when a task starts and when its end is told to
+  the model;
+- the `tasks` list of `GET /conversations/<id>`;
+- the `task` of the tool call that started it, in the entries.
+
+`result` is present exactly when the task has ended **and** it is read on an entry's
+tool call, its media as addresses the client fetches; an event and the list never
+carry it. It is there whether or not the model has been told yet.
+
+When the model is told that a task ended, the transcript holds an entry under the
+role `assistant` whose part is
+`{ type: "task-notification", taskId, toolCallId, name, state }`, `state` how it
+ended. The entry holds nothing else of the task: its result is on the call.
+
+`POST /conversations/<id>/tasks/<task id>/cancel` stops a running task and answers
+`{ "outcome": "requested" }`; a task that has ended answers `{ "outcome": "ended" }`.
+A task the conversation does not have is a 404 `ERR_CONVERSATION_TASK_NOT_FOUND`.
+Stopping a turn leaves its tasks running.
 
 ## Conversations and entries
 
@@ -122,7 +160,8 @@ the following page or `null`. Any other filter or sort is a 400
 list as a `Ui.Listing` over a `Ui.CollectionSource` for that collection. `turn` is the latest admitted turn (`null` when
 none); `running` is true only while that turn is open (judged from its journal after
 the stale-writer rule), false when `turn` is `null`. `GET /conversations/<id>`
-answers the same summary.
+answers the same summary, and `tasks` beside it: the conversation's
+[background tasks](#background-tasks) still to be reported, absent from list rows.
 
 ### Entries
 
@@ -134,6 +173,8 @@ the turn that appended it), `siblings`, `role`, `parts` (media by URL), `toolCal
   among the entries sharing its parent, in append order (roots are siblings of each
   other), and the neighbours' ids (`null` at either end). It is the same whichever
   branch the entry is read through.
+- A tool call that started a background task carries `task`, the
+  [`Conversation.Task`](#background-tasks) with its `result` once ended.
 - A tool call that needed a decision carries `approval: { id, decision }`, `id` the
   `approval-request` / `approval-decision` id and `decision` `null` while pending,
   else `{ approved, reason? }`. It records a human's decisions and an approver's
@@ -164,8 +205,9 @@ once it reaches an entry it already has.
 5. On `turn-end`, read the branch again.
 
 A turn that ended waiting on approval shows after a reload as tool calls with
-`decision: null` on the branch's last entry; the client draws approval cards and
-resumes with `POST /turns` carrying `approvals` and `parent` that entry.
+`decision: null` on the branch's last entry holding calls, which the results of the
+reply's other calls may follow; the client draws approval cards and resumes with
+`POST /turns` carrying `approvals` and `parent` that entry.
 
 ## Attachments
 
@@ -197,6 +239,7 @@ refused request is `ERR_INPUT_INVALID` with `data.issues`.
 | `ERR_INPUT_INVALID` | 400 | The request is refused; `data.issues` point into it (`/body/parent`, `/body/attachments/<i>`, …) |
 | `ERR_CONVERSATION_NOT_FOUND` | 404 | No conversation has the id |
 | `ERR_CONVERSATION_TURN_NOT_FOUND` | 404 | Events or a cancel for a turn that is unknown or past retention |
+| `ERR_CONVERSATION_TASK_NOT_FOUND` | 404 | A cancel for a task the conversation does not have |
 | `ERR_CONVERSATION_ATTACHMENT_NOT_FOUND` | 404 | The conversation holds no file with the id — unknown, pending, deleted or another conversation's alike; `data: { attachment }` |
 | `ERR_CONVERSATION_TURN_RUNNING` | 409 | A turn is already running on the conversation |
 | `ERR_CONVERSATION_CONFLICT` | 409 | A concurrent change won, an append beneath an undecided approval, or a second decision |

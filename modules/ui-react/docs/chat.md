@@ -31,8 +31,8 @@ drawn when there are none. Two roots are bound there: `conversation`, the
 summary `<basePath>/conversations/<id>` answers — `null` for a new conversation,
 nothing while an open one's summary is not read yet —
 read when the conversation is opened, when a write announced for that path
-reads it again, and when a turn the chat started or followed starts (its send
-admitted) and ends; and `chat`, the four commands a `command` node runs:
+reads it again, when a turn the chat started or followed starts (its send
+admitted) and ends, and on the timer of [background tasks](#background-tasks); and `chat`, the four commands a `command` node runs:
 
 | Command | Runs | Offered | Enabled |
 | --- | --- | --- | --- |
@@ -211,6 +211,48 @@ of total, previous and next) is drawn from that alone, so it is the same after a
 reload as when the versions were written. Stepping to a sibling reads the
 transcript `?through=` that sibling and joins it to the entries already drawn.
 
+## Background tasks
+
+The contract's [background tasks](https://hub.telo.run/module/oci/ghcr.io/telorun/conversation/)
+reach the chat in the entries, in a turn's events and in the conversation's
+summary. An endpoint that reports none changes nothing here.
+
+- **The card.** A tool call carrying `task` shows the task's state where another
+  call shows nothing once answered, and its details hold the task's `result` once
+  it ended, never the answer of the start. `data-status` is `running`, `done`
+  (completed or cancelled) or `failed`.
+- **The list.** Every running task of the conversation, whichever branch started
+  it, is a `chat-task` above the message box. Stop sends
+  `POST /conversations/<id>/tasks/<task id>/cancel`. A task the summary still
+  lists after it ended is not in the list.
+- **The line.** An entry telling of ended tasks is drawn as a
+  `chat-task-notification` between replies, one line per task, and never as a
+  message: it has no label, actions or place in `aria-posinset`. In the export it
+  is `_research_topic finished_`. In a turn being written, the line appears when
+  its `task` event says the task ended.
+- **Following the server.** While no turn runs here and the conversation lists
+  tasks, the summary is read every 2 s. A turn found running is followed from
+  its start, the draft untouched; otherwise the branch shown is read again when
+  `turn` or `tasks` changed. A hidden tab does not read, and reads once when it
+  is shown again. Reading stops when no task is listed, and a conversation that
+  lists none is never read on a timer. A read that fails is shown with Try again
+  and withdrawn by the next that succeeds.
+- **A message sent as the server starts a turn.** A send refused with
+  `ERR_CONVERSATION_TURN_RUNNING` is held when the conversation lists a task or
+  its latest turn tells of one: it is drawn below the reply, the turn is
+  followed, and the message is sent when that turn ends, continuing the branch
+  from there, whichever conversation is shown by then. When the branch cannot be read as the turn ends, it waits until Try again has read it. It stays held until a send
+  of it is admitted: one whose answer is lost is repeated under the same
+  `idempotency-key`, so it starts one turn. It waits out an approval the turn asks
+  for, and is lost if the page is left first. One message waits per conversation:
+  while it does, the message box does not send, Edit and Regenerate are not
+  offered, branch switching and Continue are disabled, and another send refused this way goes back to the
+  draft with its error. A refusal where nothing tells of a
+  task is shown as an error.
+- **A send that fails after the viewer switched away.** The text and files go back
+  into that conversation's draft, and the error, with Try again, is shown when it
+  is opened.
+
 ## Opening a conversation
 
 Opening one reads its summary and its latest branch, newest entries first, and
@@ -285,12 +327,13 @@ conversations, or a query of one, at an invalidated path reads again.
   `ERR_UI_UNAUTHORIZED`, `ERR_UI_FORBIDDEN` or `ERR_UI_REQUEST_FAILED`. A
   `2xx` body the contract refuses is `ERR_UI_RESPONSE_INVALID`. A failed send
   offers Try again, which repeats the send under the same `idempotency-key`, so
-  the endpoint starts one turn.
+  the endpoint starts one turn; a key the endpoint refused as spent (a `409`, or
+  `ERR_IDEMPOTENCY_KEY_CONFLICT`) is replaced by a new one.
 - An `error` event is shown in place with its code.
 - A dropped event stream is reopened with `Last-Event-ID` set to the last
   frame's `id`, after a growing pause, and again while frames keep arriving; if
-  it cannot be reopened the viewer is told and offered Try again. An event of a
-  type this renderer does not know is ignored.
+  it cannot be reopened the viewer is told and offered Try again. An event or a
+  part of a type this renderer does not know is ignored.
 
 ## Styling
 

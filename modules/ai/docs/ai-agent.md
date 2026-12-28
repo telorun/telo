@@ -1,5 +1,5 @@
 ---
-description: "Ai.Agent: a tool-use loop over any Ai.Model. Tool providers, typed caller context, tool approval (gated calls, an approver, interrupt and resume), the recorded messages, the step budget (maxSteps/onMaxSteps/conclusionPrompt), onToolError, bounded tool results, invocation inputs, the steps and the settled tool results."
+description: "Ai.Agent: a tool-use loop over any Ai.Model. Tool providers, typed caller context, tool approval (gated calls, an approver, interrupt and resume), the recorded messages, the step budget (maxSteps/onMaxSteps/conclusionPrompt), onToolError, bounded tool results, background tasks, invocation inputs, the steps and the settled tool results."
 sidebar_label: Ai.Agent
 ---
 
@@ -68,6 +68,7 @@ toolProviders:
 | `conclusionPrompt` | string (markdown) | no  | The final user message of the concluding call. Only with `onMaxSteps: conclude`; has a default wrap-up text. |
 | `onToolError`   | `feedback\|throw`| no      | When a tool throws or the model names an unknown tool: `feedback` records it in `toolResults` (`error: true`) and returns it to the model so it can recover, while the tools running beside it finish; `throw` aborts with the first failure and cancels the tools still running. Default `feedback`. A cancelled invocation and a durable suspension are not tool errors: they propagate either way. |
 | `maxParallelTools` | integer ≥ 1 | no | How many of one model response's tool calls run at once — see [Tools run side by side](#tools-run-side-by-side). Default `4`. May be computed, resolved once at startup. |
+| `maxBackgroundTasks` | integer ≥ 1 | no | How many [background tasks](./background-tasks.md) may run at once in a run. Default `4`. May be computed, resolved once at startup. |
 | `maxToolResultBytes` | integer ≥ 1 | no | Bounds the text each tool result feeds the model — see [Bounded tool results](#bounded-tool-results). Unset: unbounded. |
 | `toolProviders` | array           | no       | Tool sources — see below.                                                                |
 | `approver`      | object          | no       | What decides a tool call that needs a decision — see [Tool approval](#tool-approval).    |
@@ -83,8 +84,9 @@ toolProviders:
 | `include`  | string[]              | no       | Allowlist of bare tool names to expose.                       |
 | `exclude`  | string[]              | no       | Denylist of bare tool names.                                  |
 | `approval` | `{ include?, exclude? }` | no    | Which of the entry's tools need a decision before they run — see [Tool approval](#tool-approval). |
+| `background` | `{ include?, exclude? }` | no  | Which of the entry's tools the model may run in the background — see [Background tasks](#background-tasks). |
 
-Tools are listed lazily on first invoke and cached. A name clash across providers that a `prefix` doesn't resolve is `ERR_AGENT_TOOL_COLLISION`.
+Tools are listed lazily on first invoke and cached. A name clash across providers that a `prefix` doesn't resolve is `ERR_AGENT_TOOL_COLLISION`; `telo check` reports it at each of the two tools (`REFERRER_RULE_VIOLATED`, rule `AGENT_TOOL_COLLISION`) where the providers declare them.
 
 ## Invocation inputs
 
@@ -124,7 +126,7 @@ A call that does not satisfy them is `CONTRACT_INPUTS_MISMATCH` at its `inputs:`
 - `finishReason` — from the final turn.
 - `limit` — `max-steps` when the step budget ended the run (`onMaxSteps: return` or `conclude`); absent when the model finished on its own.
 - `steps` — one entry per model call the run made, the answering and the concluding call included: `{ text, toolCalls, textCalls? }`, `textCalls` present when the agent declares [`textTools`](#text-tools). A run that [resumes](#resuming-a-run-that-ended-asking) pending calls adds no entry for them. A call's id is fixed when the model requests it — a model that supplies none gets a generated `call_<uuid>`, unique across runs — and its result's `toolCallId` and the replayed assistant message carry the same one. The number of entries is the run's `ai.agent.steps`.
-- `toolResults` — one entry per tool call the run settled — ran, failed or was denied — including calls a previous run left pending, in the order they were recorded: `{ toolCallId, name, content, error?, denied?, origin? }`, `origin: text` marking a [text call](#text-tools). A call still waiting has none and is listed in `approvalRequests`. `content` is what the model was told — a string, or **content parts** (`ContentPart[]`) when a tool answered with an image; the agent carries parts through to the model untouched rather than JSON-stringifying them. A failure is listed here with `error: true` (not swallowed), and a call that was decided against and never ran with `denied: true`. Empty when the run settled none.
+- `toolResults` — one entry per tool call the run settled — ran, failed or was denied — including calls a previous run left pending, in the order they were recorded: `{ toolCallId, name, content, error?, denied?, origin? }`, `origin: text` marking a [text call](#text-tools). A call run in the background has its task's outcome here, recorded when the task ended. A call still waiting has none and is listed in `approvalRequests`. `content` is what the model was told — a string, or **content parts** (`ContentPart[]`) when a tool answered with an image; the agent carries parts through to the model untouched rather than JSON-stringifying them. A failure is listed here with `error: true` (not swallowed), and a call that was decided against and never ran with `denied: true`. Empty when the run settled none.
 
 - `messages` — every message the run appended to the conversation — see [The record](#the-record).
 - `interrupt` / `approvalRequests` — set when the run ended with tool calls waiting for a decision — see [When the run ends asking](#when-the-run-ends-asking).
@@ -137,7 +139,7 @@ A call that does not satisfy them is `CONTRACT_INPUTS_MISMATCH` at its `inputs:`
 
 ## Errors
 
-The agent throws its own codes — `ERR_INVALID_INPUT`, `ERR_INVALID_REFERENCE`, `ERR_CONTRACT_VIOLATION`, `ERR_AGENT_MAX_STEPS`, `ERR_AGENT_UNKNOWN_TOOL`, `ERR_AGENT_TOOL_COLLISION`, `ERR_AGENT_APPROVAL_UNKNOWN_TOOL`, `ERR_AI_TEXT_TOOL_UNKNOWN`, `ERR_AI_TEXT_TOOL_ARGUMENT_UNKNOWN`, `ERR_AI_TEXT_TOOL_ARGUMENT_MISSING`, `ERR_AGENT_APPROVAL_DECISION_INVALID`, `ERR_CONTENT_RESOLUTION_INVALID` — **and whatever its model, its approver or its resolver throws**, unchanged: the kind declares `throws: { inherit: true }`, so their declared codes are part of the agent's own throw union. Every model raises the same [thirteen codes](../README.md#catching-a-models-errors), whichever provider it is. A `catch:` step or a route's `catches:` may name them, and a list with no catch-all must cover them (`UNCOVERED_THROW_CODE`). See [Ai.Text → Errors](./ai-text.md#errors) for a route that does.
+The agent throws its own codes — `ERR_INVALID_INPUT`, `ERR_INVALID_REFERENCE`, `ERR_CONTRACT_VIOLATION`, `ERR_AGENT_MAX_STEPS`, `ERR_AGENT_UNKNOWN_TOOL`, `ERR_AGENT_TOOL_COLLISION`, `ERR_AGENT_APPROVAL_UNKNOWN_TOOL`, `ERR_AI_BACKGROUND_TOOL_UNKNOWN`, `ERR_AI_TEXT_TOOL_UNKNOWN`, `ERR_AI_TEXT_TOOL_ARGUMENT_UNKNOWN`, `ERR_AI_TEXT_TOOL_ARGUMENT_MISSING`, `ERR_AGENT_APPROVAL_DECISION_INVALID`, `ERR_CONTENT_RESOLUTION_INVALID` — **and whatever its model, its approver or its resolver throws**, unchanged: the kind declares `throws: { inherit: true }`, so their declared codes are part of the agent's own throw union. Every model raises the same [thirteen codes](../README.md#catching-a-models-errors), whichever provider it is. A `catch:` step or a route's `catches:` may name them, and a list with no catch-all must cover them (`UNCOVERED_THROW_CODE`). See [Ai.Text → Errors](./ai-text.md#errors) for a route that does.
 
 The shape of the call — its messages and their content parts included, and a `tool` turn naming the call it answers by a non-empty `toolCallId` — is the declared input type's: a malformed literal is `CONTRACT_INPUTS_MISMATCH` under `telo check`, a malformed computed value `ERR_INPUT_INVALID` at dispatch; `ERR_INVALID_INPUT` is what the shape cannot state: both `prompt` and `messages`, or neither, and an `approvals` list that cannot be placed.
 
@@ -305,6 +307,8 @@ The pending calls are read from `messages`: when they end with an assistant turn
 2. **The approver**, when the call is still gated and no decision was given.
 3. **Another interrupt**, when the call is still gated and nobody decided. A pending call that is not gated simply runs.
 
+An `Ai.AgentStream` whose caller holds its [background tasks](./background-tasks.md#holding-the-tasks-for-module-authors) and passes no `approvals` settles none of them: each is recorded as interrupted and never run.
+
 **A human decision wins**: a call named in `approvals` never reaches the approver. And **an approval does not outlive the run** — nothing is remembered between invocations, so a call the approver approved whose tool did not finish is pending on the next run and is asked about again. A call whose tool message exists is never asked about again.
 
 `ERR_INVALID_INPUT` — decided from the input alone, before anything runs — for a decision naming a call that is not pending, two decisions for one call, two pending calls sharing an id, and an `approvals` entry beside `prompt`.
@@ -313,11 +317,11 @@ The pending calls are read from `messages`: when they end with an assistant turn
 
 ## The record
 
-`messages` on the output is every message the run appended to the conversation, in the order it appended them: each assistant turn, each tool result, the final answer. **The input messages followed by `messages` is the conversation to persist and to pass to the next run** — after an interrupt and after an ordinary answer alike. (Called with `prompt`, the input is the one user message `{ role: user, content: <prompt> }`.)
+`messages` on the output is every message the run appended to the conversation, in the order it appended them: each assistant turn, each tool result, each notification that a background task ended, the final answer. **The input messages followed by `messages` is the conversation to persist and to pass to the next run** — after an interrupt and after an ordinary answer alike. (Called with `prompt`, the input is the one user message `{ role: user, content: <prompt> }`.)
 
-A [text call](#text-tools)'s result is a text part of a user message following the turn, `{ type: text, text, kind: text-tool-result, toolCallId }`, so a replay is exact and a resume knows which text calls were answered.
+A [text call](#text-tools)'s result is a text part of a user message following the turn, `{ type: text, text, kind: text-tool-result, toolCallId }`, so a replay is exact and a resume knows which text calls were answered. The end of a [background task](./background-tasks.md) is a text part of a user message too, `kind: task-notification` with `taskId` and `toolCallId`.
 
-The record is append-only, so tool messages are in completion order, and a call approved on a later run lands after its siblings. That is fine to store as it is: whenever the agent builds a model request it puts each assistant turn's tool messages back into that turn's call order.
+The record is append-only, so tool messages are in completion order, and a call approved on a later run lands after its siblings. That is fine to store as it is: whenever the agent builds a model request it puts the results of each assistant turn's calls directly after that turn, in call order, ahead of any notification recorded between them.
 
 ## Text tools
 
@@ -389,6 +393,10 @@ What a failure does to the calls beside it follows `onToolError`:
 
 Cancelling the invocation cancels every running tool. A tool that suspends a durable run does not cancel the tools beside it: they finish, no further one starts, and the suspension is then raised.
 
+## Background tasks
+
+`background: { include?, exclude? }` on a `toolProviders[]` entry lets the model start a slow tool and go on: the call is answered at once, and the model is told of its end before its next call. The run waits for its tasks before it returns, and a failed one is an entry of `toolResults` with `error: true`. See [Background tasks](./background-tasks.md).
+
 ## Bounded tool results
 
 `maxToolResultBytes` caps the UTF-8 bytes of text each tool result passes to the model, so one oversized reply (a large file, a long log) cannot fill the agent's context window. It applies to every tool whatever provider serves it — an `Ai.Tools` entry and an MCP tool alike — and to error results (`Error: …`) as well as successful ones. Only text is measured:
@@ -420,7 +428,7 @@ With tracing on, a run opens an `invoke_agent <name>` span over the whole run, a
 
 ## Cancellation
 
-The invocation's context reaches every model call and every tool: the agent hands it (through the call's span context) to the tool provider's `callTool`, which passes it on to whatever runs the tool. Cancelling the invocation — a step's `timeout:`, a cancelled run — stops every running tool and ends the agent with `ERR_INVOKE_CANCELLED`, under either `onToolError`. Tools running side by side share a cancellation scope of their own inside the invocation's, which is what lets one failure under `onToolError: throw` stop the others without cancelling the turn.
+The invocation's context reaches every model call and every tool: the agent hands it (through the call's span context) to the tool provider's `callTool`, which passes it on to whatever runs the tool. Cancelling the invocation — a step's `timeout:`, a cancelled run — stops every running tool and ends the agent with `ERR_INVOKE_CANCELLED`, under either `onToolError`. Tools running side by side share a cancellation scope of their own inside the invocation's, which is what lets one failure under `onToolError: throw` stop the others without cancelling the turn. A background task has a scope of its own, which `cancel_task` ends, and the run returns only once its tool has.
 
 ## See also
 

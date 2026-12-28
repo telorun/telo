@@ -1,0 +1,28 @@
+kind: Telo.Application
+metadata: { name: EntryEndedTaskWithoutResult, version: 1.0.0 }
+imports: { Conversation: ../../.. }
+targets:
+  - !ref refused
+---
+kind: Telo.Value
+metadata: { name: checkEntry }
+inputType: !ref Conversation.Entry
+value: true
+---
+kind: Telo.Sequence
+metadata: { name: refused }
+steps:
+  - name: entry
+    invoke: !ref checkEntry
+    inputs:
+      id: e2
+      parent: e1
+      turn: trn_1
+      siblings: { position: 1, count: 1, previous: null, next: null }
+      role: assistant
+      parts: []
+      toolCalls:
+        - id: c1
+          name: research
+          arguments: {}
+          task: { id: tsk_1, toolCallId: c1, name: research, state: completed, startedAt: "2026-01-01T00:00:00Z", endedAt: "2026-01-01T00:05:00Z" }

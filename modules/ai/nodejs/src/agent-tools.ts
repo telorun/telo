@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { InvokeContext } from "@telorun/sdk";
+import type { InvokeContext, ResourceContext } from "@telorun/sdk";
 import {
   InvokeError,
   isCancellationError,
@@ -13,6 +13,12 @@ import {
   type AgentSpanIdentity,
   type SpanOpener,
 } from "./agent-spans.js";
+import {
+  CANCEL_TASK,
+  CANCEL_TASK_DEFINITION,
+  RUN_IN_BACKGROUND,
+  RUN_IN_BACKGROUND_PARAMETER,
+} from "./background-tasks.js";
 import { isContentPart, isContentParts, type MessageContent } from "./content.js";
 import { boundToolContent } from "./tool-result-bound.js";
 import type {
@@ -43,7 +49,25 @@ export interface ToolProviderEntry {
   include?: string[];
   exclude?: string[];
   /** Which of the tools this entry exposes need a decision, by bare name. */
-  approval?: { include?: string[]; exclude?: string[] };
+  approval?: ToolSelection;
+  /** Which of them the model may run in the background, by bare name. */
+  background?: ToolSelection;
+}
+
+/** Some of the tools an entry exposes. */
+export interface ToolSelection {
+  include?: string[];
+  exclude?: string[];
+}
+
+/** Whether `selection` selects a tool: absent selects none, `include` exactly its
+ *  names, otherwise every one; `exclude` takes names out. */
+function selects(selection: ToolSelection | undefined, name: string): boolean {
+  return (
+    selection !== undefined &&
+    (selection.include === undefined || selection.include.includes(name)) &&
+    !(selection.exclude ?? []).includes(name)
+  );
 }
 
 export interface Dispatch {
@@ -51,13 +75,20 @@ export interface Dispatch {
   bareName: string;
   /** The tool as the model was told it. */
   definition: ToolDefinition;
+  /** The parameters its provider declared, without the argument the agent adds. */
+  ownParameters: Record<string, unknown>;
   /** True when the entry's own `approval` lists gate this tool. */
   gated: boolean;
+  /** True when the model was offered to run this tool in the background. */
+  background: boolean;
 }
 
 export interface AssembledTools {
   toolDefs: ToolDefinition[];
   dispatch: Map<string, Dispatch>;
+  /** Whether the model was given the agent's own `cancel_task`: an entry
+   *  declares `background`. */
+  cancelsTasks: boolean;
 }
 
 /** Per-invoke inputs shared by both agents (prompt xor messages, plus system/options
@@ -174,14 +205,18 @@ export function checkApprovalNames(entries: ToolProviderEntry[] | undefined, lab
 
 /** Merge every tool provider into one advertised tool set + dispatch map: apply
  *  prefix/include/exclude, fan out `listTools()`, reject duplicate model-facing
- *  names, and mark the tools each entry's `approval` lists gate. `label` is the
- *  agent's identity for error messages (e.g. `Ai.Agent "X"`). */
+ *  names, mark the tools each entry's `approval` lists gate, and offer the ones
+ *  its `background` lists enable to run in the background. A tool already taking
+ *  an argument of that name keeps it and is not offered it, which `log` is told.
+ *  `label` is the agent's identity for messages (e.g. `Ai.Agent "X"`). */
 export async function assembleTools(
   entries: ToolProviderEntry[] | undefined,
   label: string,
+  log: ResourceContext["log"],
 ): Promise<AssembledTools> {
   const toolDefs: ToolDefinition[] = [];
   const dispatch = new Map<string, Dispatch>();
+  const cancelsTasks = (entries ?? []).some((entry) => entry.background !== undefined);
 
   for (const entry of entries ?? []) {
     const provider = entry.provider;
@@ -200,35 +235,61 @@ export async function assembleTools(
         (!entry.include || entry.include.includes(d.name)) &&
         !(entry.exclude && entry.exclude.includes(d.name)),
     );
-    const approval = entry.approval;
-    const unknown = approval?.include?.find((name) => !exposed.some((d) => d.name === name));
-    if (unknown !== undefined) {
+    for (const [key, code] of [
+      ["approval", "ERR_AGENT_APPROVAL_UNKNOWN_TOOL"],
+      ["background", "ERR_AI_BACKGROUND_TOOL_UNKNOWN"],
+    ] as const) {
+      const unknown = entry[key]?.include?.find((name) => !exposed.some((d) => d.name === name));
+      if (unknown === undefined) continue;
       throw new InvokeError(
-        "ERR_AGENT_APPROVAL_UNKNOWN_TOOL",
-        `${label}: 'approval.include' names "${unknown}", which the tool provider entry does not expose. It exposes: ${exposed.map((d) => d.name).join(", ") || "no tools"}.`,
+        code,
+        `${label}: '${key}.include' names "${unknown}", which the tool provider entry does not expose. It exposes: ${exposed.map((d) => d.name).join(", ") || "no tools"}.`,
       );
     }
     for (const d of exposed) {
-      // Absent gates none; `include` gates exactly its names; otherwise every
-      // exposed tool is gated; `exclude` takes names out of the gated set.
-      const gated =
-        approval !== undefined &&
-        (approval.include === undefined || approval.include.includes(d.name)) &&
-        !(approval.exclude ?? []).includes(d.name);
       const modelName = (entry.prefix ?? "") + d.name;
+      if (cancelsTasks && modelName === CANCEL_TASK) {
+        throw new InvokeError(
+          "ERR_AGENT_TOOL_COLLISION",
+          `${label}: a tool provider exposes a tool as "${CANCEL_TASK}", the name of the tool the agent adds for its background tasks — set a 'prefix' to disambiguate.`,
+        );
+      }
       if (dispatch.has(modelName)) {
         throw new InvokeError(
           "ERR_AGENT_TOOL_COLLISION",
           `${label}: duplicate tool name "${modelName}" across providers — set a 'prefix' to disambiguate.`,
         );
       }
-      const definition = { name: modelName, description: d.description, parameters: d.parameters };
-      dispatch.set(modelName, { provider, bareName: d.name, definition, gated });
+      const ownProperties = (d.parameters?.properties ?? {}) as Record<string, unknown>;
+      const enabled = selects(entry.background, d.name);
+      const taken = Object.hasOwn(ownProperties, RUN_IN_BACKGROUND);
+      if (enabled && taken) {
+        log.warn(
+          `${label}: the tool '${modelName}' has its own parameter '${RUN_IN_BACKGROUND}', so the model cannot run it in the background.`,
+        );
+      }
+      const background = enabled && !taken;
+      const parameters = background
+        ? {
+            ...d.parameters,
+            properties: { ...ownProperties, [RUN_IN_BACKGROUND]: RUN_IN_BACKGROUND_PARAMETER },
+          }
+        : d.parameters;
+      const definition = { name: modelName, description: d.description, parameters };
+      dispatch.set(modelName, {
+        provider,
+        bareName: d.name,
+        definition,
+        ownParameters: d.parameters,
+        gated: selects(entry.approval, d.name),
+        background,
+      });
       toolDefs.push(definition);
     }
   }
+  if (cancelsTasks) toolDefs.push(CANCEL_TASK_DEFINITION);
 
-  return { toolDefs, dispatch };
+  return { toolDefs, dispatch, cancelsTasks };
 }
 
 /** The record of a call that failed and whose failure is fed back to the model. */
@@ -296,7 +357,7 @@ export async function refuseToolCall(
  *  for its tools to read. `output` is the tool's result before any mapping the provider
  *  applies, as plain JSON; it is never fed to the model. `content`, the error string
  *  included, is bounded by `maxToolResultBytes` (undefined: unbounded); `output`
- *  never is. */
+ *  never is. `background` marks the span of a background task's call. */
 export async function dispatchToolCall(
   call: ToolCall,
   dispatch: Map<string, Dispatch>,
@@ -307,8 +368,9 @@ export async function dispatchToolCall(
   agent: AgentSpanIdentity,
   ctx: InvokeContext | undefined,
   context: Record<string, unknown>,
+  background = false,
 ): Promise<ToolResultRecord> {
-  const span = await openToolSpan(spans, ctx, agent, { name: call.name, callId: call.id });
+  const span = await openToolSpan(spans, ctx, agent, { name: call.name, callId: call.id, background });
   const target = dispatch.get(call.name);
   if (!target) {
     const error = new InvokeError(

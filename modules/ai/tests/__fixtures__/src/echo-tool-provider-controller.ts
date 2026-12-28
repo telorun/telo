@@ -9,6 +9,7 @@ import type { AiToolProviderInstance, ToolDescriptor } from "@telorun/ai";
 interface EchoToolProviderResource {
   metadata: { name: string; module?: string };
   advertises?: string[];
+  parameters?: Record<string, unknown>;
 }
 
 class EchoToolProvider implements ResourceInstance, AiToolProviderInstance {
@@ -17,7 +18,7 @@ class EchoToolProvider implements ResourceInstance, AiToolProviderInstance {
   listTools(): ToolDescriptor[] {
     return (this.resource.advertises ?? []).map((name) => ({
       name,
-      parameters: { type: "object" },
+      parameters: this.resource.parameters ?? { type: "object" },
     }));
   }
 

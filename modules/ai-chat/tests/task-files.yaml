@@ -1,0 +1,307 @@
+kind: Telo.Application
+metadata:
+  name: AiChatTaskFiles
+  version: 1.0.0
+  description: |
+    The images two background tasks answer with: told in one message, the model is
+    sent their bytes in order while the transcript keeps the references the tasks
+    already hold and no second copy, whether the turn starts with them or hears of
+    them while it runs. A page is sent each image once, on the call.
+
+imports:
+  Chat: ../
+  Bench: { source: ./__fixtures__/task-bench, resources: { chat: !ref reader, gate: !ref gate } }
+  Ai: ../../ai
+  AiEcho: ../../ai/tests/__fixtures__/ai-echo.yaml
+  AiConversationSql: ../../ai-conversation-sql
+  RecordStream: ../../record-stream
+  RecordStreamSql: ../../record-stream-sql
+  Rendezvous: ../../rendezvous
+  BlobFs: ../../blob-fs
+  MediaType: ../../media-type
+  SQLite: ../../sqlite
+  Sql: ../../sql
+  Timer: ../../timer
+  Assert: ../../assert
+variables:
+  scratchDir:
+    env: AI_CHAT_TASK_FILES_FIXTURES
+    type: string
+    x-telo-type: Telo.HostPath
+    default: .telo/ai-chat-tests
+targets:
+  - !ref toldAsATurnStarts
+  - !ref toldWhileATurnRuns
+---
+kind: SQLite.Connection
+metadata: { name: db }
+file: ":memory:"
+---
+kind: AiConversationSql.Store
+metadata: { name: store }
+connection: !ref db
+---
+kind: RecordStream.Journal
+metadata: { name: journal }
+store: { kind: RecordStreamSql.JournalStore, connection: !ref db, pollInterval: 50ms }
+markerRetention: 1h
+---
+kind: BlobFs.Store
+metadata: { name: blobs }
+root: !cel "variables.scratchDir.joinPath('scratch-task-files')"
+---
+kind: Rendezvous.MemoryPoint
+metadata: { name: gate }
+payloadType: { kind: Telo.JsonSchema, schema: { type: string } }
+---
+kind: Chat.Conversation
+metadata: { name: reader }
+agent: { kind: Ai.AgentStream, model: { kind: AiEcho.EchoModelStream, accepts: [] } }
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+# One picture, or two beside a text, once the gate lets it through.
+kind: Ai.Tools
+metadata: { name: tools }
+tools:
+  - name: one
+    tool:
+      kind: Telo.Sequence
+      inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [key], properties: { key: { type: string } } } }
+      steps: [{ name: held, invoke: { kind: Rendezvous.Await, point: !ref gate, timeout: 60s }, inputs: { key: !cel "inputs.key" } }]
+      outputs: { parts: [{ type: image, mediaType: image/png, data: AQ== }] }
+    result: !cel "result.parts"
+    parameters: &parameters { type: object, additionalProperties: false, required: [key], properties: { key: { type: string } } }
+  - name: two
+    tool:
+      kind: Telo.Sequence
+      inputType: { kind: Telo.JsonSchema, schema: { type: object, required: [key], properties: { key: { type: string } } } }
+      steps: [{ name: held, invoke: { kind: Rendezvous.Await, point: !ref gate, timeout: 60s }, inputs: { key: !cel "inputs.key" } }]
+      outputs: { parts: [{ type: text, text: Two pictures. }, { type: image, mediaType: image/png, data: AgI=, name: second.png }, { type: image, mediaType: image/png, data: AwMD }] }
+    result: !cel "result.parts"
+    parameters: *parameters
+  - name: tick
+    tool: { kind: Telo.Sequence, steps: [{ name: pause, invoke: { kind: Timer.Delay }, inputs: { duration: 200ms } }] }
+    parameters: { type: object, additionalProperties: false, properties: {} }
+---
+kind: Telo.Sequence
+metadata: { name: recording }
+steps:
+  - name: requests
+    invoke: { kind: Sql.Command, connection: !ref db }
+    inputs: { sql: !sql "CREATE TABLE IF NOT EXISTS requests (id INTEGER PRIMARY KEY, about TEXT, media TEXT)" }
+---
+# Records the media of each request — `<bytes>` in base64, or the address of one
+# sent by reference — then answers from its script. Under `patient` it calls
+# `tick` past its script until it is told of a task.
+kind: Telo.Definition
+metadata: { name: RecordingModel }
+extends: Ai.ModelStream
+schema:
+  type: object
+  additionalProperties: false
+  required: [connection, replies]
+  properties:
+    connection: { x-telo-ref: { kind: Sql.Connection, use: dependency } }
+    replies: { type: array, items: { type: object, additionalProperties: true } }
+    patient: { type: boolean, default: false }
+resources:
+  - { kind: AiEcho.EchoModelStream, metadata: { name: script }, accepts: [{ type: image, mediaTypes: [image/*] }], replies: !cel "self.replies" }
+  - { kind: AiEcho.EchoModelStream, metadata: { name: ticking }, emitToolCall: { name: tick }, toolCallEveryTurn: true }
+  - { kind: Sql.Command, metadata: { name: record }, connection: !cel "self.connection" }
+  - kind: Telo.Sequence
+    metadata: { name: call }
+    steps:
+      - name: media
+        value: !cel >-
+          flatten(inputs.messages.filter(m, type(m.content) == list).map(m, m.content.filter(p, p.type == 'image')
+            .map(p, has(p.uri) ? p.uri : p.data.base64()))).join(' ')
+      - name: recorded
+        invoke: !ref record
+        inputs: { sql: !sql "INSERT INTO requests (about, media) VALUES (${{ string(inputs.messages[0].content) }}, ${{ steps.media.result }})" }
+      - name: told
+        value: !cel "size(flatten(inputs.messages.filter(m, type(m.content) == list).map(m, m.content.filter(p, has(p.kind)))))"
+      - name: answer
+        if: !cel "self.patient && steps.told.result < 2 && inputs.messages.filter(m, m.role == 'assistant').size() >= size(self.replies)"
+        then: [{ name: reply, invoke: !ref ticking, inputs: !cel "inputs" }]
+        else: [{ name: reply, invoke: !ref script, inputs: !cel "inputs" }]
+    outputs: { output: !cel "steps.reply.result.output" }
+invoke: !ref call
+---
+kind: Chat.Conversation
+metadata: { name: patientChat }
+agent:
+  kind: Ai.AgentStream
+  maxSteps: 200
+  model:
+    kind: AiChatTaskFiles.RecordingModel
+    connection: !ref db
+    patient: true
+    replies:
+      - text: ""
+        toolCalls:
+          - { id: call_1, name: one, arguments: { key: running-one, run_in_background: true } }
+          - { id: call_2, name: two, arguments: { key: running-two, run_in_background: true } }
+      - { text: drawing }
+  toolProviders: [{ provider: !ref tools, background: { include: [one, two] } }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+kind: Chat.Conversation
+metadata: { name: quietChat }
+# Starts no turn of its own, so the next message tells of both.
+tasks: { maxUnattendedTurns: 0 }
+agent:
+  kind: Ai.AgentStream
+  maxSteps: 200
+  model:
+    kind: AiChatTaskFiles.RecordingModel
+    connection: !ref db
+    replies:
+      - text: ""
+        toolCalls:
+          - { id: call_1, name: one, arguments: { key: idle-one, run_in_background: true } }
+          - { id: call_2, name: two, arguments: { key: idle-two, run_in_background: true } }
+      - { text: drawing }
+  toolProviders: [{ provider: !ref tools, background: { include: [one, two] } }]
+store: !ref store
+journal: !ref journal
+blobs: !ref blobs
+detector: { kind: MediaType.Detector }
+---
+# Both ended before the turn: its run is passed them as pending.
+kind: Telo.Sequence
+metadata: { name: toldAsATurnStarts }
+steps:
+  - { name: table, invoke: !ref recording }
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref quietChat }
+    inputs: { message: idle, attachments: [] }
+  - name: askedEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - { name: released1, invoke: !ref Bench.release, inputs: { key: idle-two, payload: go } }
+  - name: ended1
+    invoke: !ref Bench.ended
+    inputs: { conversation: !cel "steps.asked.result.conversation", count: 1 }
+  - { name: released2, invoke: !ref Bench.release, inputs: { key: idle-one, payload: go } }
+  - name: ended2
+    invoke: !ref Bench.ended
+    inputs: { conversation: !cel "steps.asked.result.conversation", count: 2 }
+  - name: telling
+    invoke: { kind: Chat.StartTurn, conversation: !ref quietChat }
+    inputs: { conversation: !cel "steps.asked.result.conversation", message: and, attachments: [] }
+  - name: told
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.telling.result.turn" }
+  - name: next
+    invoke: { kind: Chat.StartTurn, conversation: !ref quietChat }
+    inputs: { conversation: !cel "steps.asked.result.conversation", message: once more, attachments: [] }
+  - name: nextEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.next.result.turn" }
+  - name: requests
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT media FROM requests WHERE about = 'idle' AND media <> '' ORDER BY id DESC LIMIT 2" }
+  - name: files
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT count(*) AS n FROM ai_conversation_attachments WHERE conversation_id = ${{ steps.asked.result.conversation }}" }
+  - name: pending
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT count(*) AS n FROM ai_conversation_attachments WHERE conversation_id IS NULL" }
+  - name: stored
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT message FROM ai_conversation_entries WHERE conversation_id = ${{ steps.asked.result.conversation }} AND message LIKE '%_kind_:_task-notification_%' ORDER BY seq" }
+  - name: branch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - { name: calls, value: !cel "steps.branch.result.rows.filter(r, has(r.toolCalls))[0].toolCalls" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        # The request telling of both, and the next turn's.
+        requests: !cel "steps.requests.result.rows.map(r, r.media)"
+        attachments: [!cel "steps.files.result.rows[0].n", !cel "steps.pending.result.rows[0].n"]
+        stored: !cel "flatten(steps.stored.result.rows.map(r, parseJson(r.message).content.filter(p, p.type == 'image').map(p, 'conversations/' + steps.asked.result.conversation + '/attachments/' + p.uri.split(':')[1])))"
+        named: !cel "flatten(steps.stored.result.rows.map(r, parseJson(r.message).content.filter(p, p.type == 'image' && has(p.name)).map(p, p.name)))"
+        # The page's: each image on its call and nowhere else.
+        onNotifications: !cel "distinct(flatten(steps.branch.result.rows.map(r, r.parts.map(p, p.type))))"
+        # The two ends started none.
+        turns: !cel "size(steps.branch.result.turns)"
+      expected:
+        turns: 3
+        requests: ["AgI= AwMD AQ==", "AgI= AwMD AQ=="]
+        attachments: [3, 0]
+        stored: !cel "steps.calls.result[1].task.result.filter(p, has(p.url)).map(p, p.url) + steps.calls.result[0].task.result.map(p, p.url)"
+        named: [second.png]
+        onNotifications: [text, task-notification]
+---
+# Both end while the turn runs, and it hears of them.
+kind: Telo.Sequence
+metadata: { name: toldWhileATurnRuns }
+steps:
+  - { name: table, invoke: !ref recording }
+  - name: asked
+    invoke: { kind: Chat.StartTurn, conversation: !ref patientChat }
+    inputs: { message: running, attachments: [] }
+  - name: askedEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.asked.result.turn" }
+  - name: telling
+    invoke: { kind: Chat.StartTurn, conversation: !ref patientChat }
+    inputs: { conversation: !cel "steps.asked.result.conversation", message: and, attachments: [] }
+  - { name: released1, invoke: !ref Bench.release, inputs: { key: running-one, payload: go } }
+  - name: ended1
+    invoke: !ref Bench.ended
+    inputs: { conversation: !cel "steps.asked.result.conversation", count: 1 }
+  - { name: released2, invoke: !ref Bench.release, inputs: { key: running-two, payload: go } }
+  - name: ended2
+    invoke: !ref Bench.ended
+    inputs: { conversation: !cel "steps.asked.result.conversation", count: 2 }
+  - name: told
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.telling.result.turn" }
+  - name: next
+    invoke: { kind: Chat.StartTurn, conversation: !ref patientChat }
+    inputs: { conversation: !cel "steps.asked.result.conversation", message: once more, attachments: [] }
+  - name: nextEvents
+    invoke: !ref Bench.finished
+    inputs: { turn: !cel "steps.next.result.turn" }
+  - name: requests
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT media FROM requests WHERE about = 'running' AND media <> '' ORDER BY id DESC LIMIT 2" }
+  - name: files
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT count(*) AS n FROM ai_conversation_attachments WHERE conversation_id = ${{ steps.asked.result.conversation }}" }
+  - name: pending
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT count(*) AS n FROM ai_conversation_attachments WHERE conversation_id IS NULL" }
+  - name: stored
+    invoke: { kind: Sql.Query, connection: !ref db }
+    inputs: { sql: !sql "SELECT message FROM ai_conversation_entries WHERE conversation_id = ${{ steps.asked.result.conversation }} AND message LIKE '%_kind_:_task-notification_%' ORDER BY seq" }
+  - name: branch
+    invoke: !ref Bench.branch
+    inputs: { conversation: !cel "steps.asked.result.conversation" }
+  - { name: calls, value: !cel "steps.branch.result.rows.filter(r, has(r.toolCalls))[0].toolCalls" }
+  - name: check
+    invoke: { kind: Assert.Equals }
+    inputs:
+      actual:
+        # The request telling of both, and the next turn's.
+        requests: !cel "steps.requests.result.rows.map(r, r.media)"
+        attachments: [!cel "steps.files.result.rows[0].n", !cel "steps.pending.result.rows[0].n"]
+        stored: !cel "flatten(steps.stored.result.rows.map(r, parseJson(r.message).content.filter(p, p.type == 'image').map(p, 'conversations/' + steps.asked.result.conversation + '/attachments/' + p.uri.split(':')[1])))"
+        named: !cel "flatten(steps.stored.result.rows.map(r, parseJson(r.message).content.filter(p, p.type == 'image' && has(p.name)).map(p, p.name)))"
+        # The page's: each image on its call and nowhere else.
+        onNotifications: !cel "distinct(flatten(steps.branch.result.rows.map(r, r.parts.map(p, p.type))))"
+      expected:
+        requests: ["AQ== AgI= AwMD", "AQ== AgI= AwMD"]
+        attachments: [3, 0]
+        stored: !cel "steps.calls.result[0].task.result.map(p, p.url) + steps.calls.result[1].task.result.filter(p, has(p.url)).map(p, p.url)"
+        named: [second.png]
+        onNotifications: [text, task-notification]

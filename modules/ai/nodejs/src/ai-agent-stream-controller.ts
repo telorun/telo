@@ -24,13 +24,24 @@ import {
   assertUniqueCallId,
   buildInitialMessages,
   checkApprovalNames,
+  dispatchToolCall,
   mergeAgentOptions,
   normalizeToolCall,
   type AssembledTools,
   type ToolProviderEntry,
 } from "./agent-tools.js";
+import {
+  backgroundTaskLimit,
+  HeldTasks,
+  OwnedTasks,
+  runTask,
+  withoutRunInBackground,
+  type RunTasks,
+  type TaskRunner,
+} from "./background-tasks.js";
 import { ContentResolution, type ContentResolverConfig } from "./content-resolution.js";
-import { Conversation, pendingWork, type PendingWork } from "./conversation.js";
+import { Conversation, pendingWork, type PendingCalls, type PendingWork } from "./conversation.js";
+import { interruptedCalls, recordInterrupted } from "./interrupted-calls.js";
 import {
   conclusionRequest,
   MAX_STEPS_LIMIT,
@@ -46,15 +57,19 @@ import {
 } from "./tool-approval.js";
 import { settleTextCalls } from "./text-call-settlement.js";
 import { checkTextTools, checkTextToolTags, textCallsOf, type TextToolEntry } from "./text-calls.js";
+import { toldTasks } from "./task-notification.js";
 import { parallelToolLimit } from "./tool-concurrency.js";
 import { toolResultByteLimit } from "./tool-result-bound.js";
 import {
   APPROVAL_INTERRUPT,
   type AgentStreamPart,
   type AiModelStreamInstance,
+  type EndedTask,
   type FinishReason,
+  type HeldTasksInput,
   type Message,
   type ModelInvokeInput,
+  type RunningTask,
   type StreamPart,
   type SystemPrompt,
   type ToolApproval,
@@ -73,6 +88,10 @@ import {
  * `conversation.ts`, so the two agents cannot drift on tool semantics. The loop
  * runs lazily inside the returned Stream — see `runLoop()` for the part order and
  * the cancellation contract.
+ *
+ * Its background tasks are the run's own, as `Ai.Agent`'s are, unless the caller
+ * passes the `tasks` input and so holds them: the run then only asks for a start
+ * or a stop, and `runTask` — which `Ai.RunTask` reaches — runs one for that caller.
  */
 interface AiAgentStreamResource extends StepBudgetConfig {
   metadata: { name: string; module?: string };
@@ -82,6 +101,7 @@ interface AiAgentStreamResource extends StepBudgetConfig {
   onToolError?: "feedback" | "throw";
   maxToolResultBytes?: number | bigint;
   maxParallelTools?: number | bigint;
+  maxBackgroundTasks?: number | bigint;
   toolProviders?: ToolProviderEntry[];
   approver?: ApproverConfig;
   resolver?: ContentResolverConfig;
@@ -99,6 +119,8 @@ interface AiAgentStreamInputs {
   context?: Record<string, unknown>;
   /** The caller's decisions on the calls `messages` leaves pending. */
   approvals?: ToolApproval[];
+  /** Passed by a caller that holds the run's background tasks. */
+  tasks?: HeldTasksInput;
 }
 
 interface AiAgentStreamOutput {
@@ -122,12 +144,16 @@ interface OpenedCall {
   output: AsyncIterable<StreamPart>;
 }
 
-class AiAgentStream implements ResourceInstance<AiAgentStreamInputs, AiAgentStreamOutput> {
+class AiAgentStream
+  implements ResourceInstance<AiAgentStreamInputs, AiAgentStreamOutput>, TaskRunner
+{
   private assembled?: AssembledTools;
 
   private readonly maxToolResultBytes: number | undefined;
 
   private readonly maxParallelTools: number;
+
+  private readonly maxBackgroundTasks: number;
 
   private readonly budget: StepBudget;
 
@@ -138,6 +164,7 @@ class AiAgentStream implements ResourceInstance<AiAgentStreamInputs, AiAgentStre
     const label = `Ai.AgentStream "${resource.metadata.name}"`;
     this.maxToolResultBytes = toolResultByteLimit(resource.maxToolResultBytes, label);
     this.maxParallelTools = parallelToolLimit(resource.maxParallelTools, label);
+    this.maxBackgroundTasks = backgroundTaskLimit(resource.maxBackgroundTasks, label);
     this.budget = stepBudget(resource, label);
     checkApprovalNames(resource.toolProviders, label);
     checkTextToolTags(resource.textTools, label);
@@ -191,16 +218,19 @@ class AiAgentStream implements ResourceInstance<AiAgentStreamInputs, AiAgentStre
 
     const initial = buildInitialMessages(inputs, this.resource, label);
     // Refused here, from the input alone, so a bad `approvals` fails the CALL.
-    const pending = pendingWork(initial, inputs, label, (text) => this.textCallsOf(text));
+    const deriveTextCalls = (text: string) => this.textCallsOf(text);
+    // A run whose caller holds its tasks, given no decision, runs no call an
+    // earlier run left behind: it records each as interrupted.
+    const interrupted =
+      inputs.tasks && !inputs.approvals?.length ? interruptedCalls(initial, deriveTextCalls) : undefined;
+    const pending: PendingWork = interrupted
+      ? { calls: [], textCalls: [], approvals: new Map() }
+      : pendingWork(initial, inputs, label, deriveTextCalls);
     const mergedOptions = mergeAgentOptions(this.resource, inputs);
 
     // Assemble tools eagerly so a collision / bad-reference error surfaces from
     // invoke() rather than mid-stream. Cached across invokes (list_changed deferred).
-    if (!this.assembled) {
-      const assembled = await assembleTools(this.resource.toolProviders, label);
-      checkTextTools(this.resource.textTools, assembled, label);
-      this.assembled = assembled;
-    }
+    const tools = await this.tools();
 
     // Referenced content the run was given is resolved here, so a resolver
     // failure fails the CALL; a part a tool returns is resolved when its message
@@ -215,43 +245,66 @@ class AiAgentStream implements ResourceInstance<AiAgentStreamInputs, AiAgentStre
     // `catch:` and a route's `catches:` can still answer it, and only a failure
     // during generation rejects the iteration. A run that has pending calls to
     // settle makes no model call until they are settled, which happens as the
-    // stream is read.
+    // stream is read; nor does one with an interrupted call to record or an ended
+    // task to tell, whose messages the consumer is given before the model reads them.
     const agent: AgentSpanIdentity = { kind: "Ai.AgentStream", name };
     const agentSpan = await openAgentSpan(this.ctx, ctx, agent);
     const spans: CallSpans = { agentSpan, agent, modelName: modelNameOf(model), label };
+    const told = toldTasks(initial);
+    const held =
+      inputs.tasks &&
+      new HeldTasks(this.maxBackgroundTasks, told, inputs.tasks, this.ctx.log, label);
+    const tasks: RunTasks =
+      held ??
+      new OwnedTasks(
+        this.maxBackgroundTasks,
+        told,
+        agentSpan.context,
+        this.ctx.clock,
+        this.maxToolResultBytes,
+      );
+    const releaseRun = () => {
+      held?.close();
+      release();
+    };
     let first: OpenedCall | undefined;
-    if (pending.calls.length === 0 && pending.textCalls.length === 0) {
+    const settlesFirst = [pending, interrupted].some((left) => left && left.calls.length + left.textCalls.length > 0);
+    if (!settlesFirst && !held?.hasReady) {
       try {
         first = await this.openModelCall(
-          this.stepRequest(conversation, mergedOptions, this.assembled, inputs.providerState),
+          this.stepRequest(conversation, mergedOptions, tools, inputs.providerState),
           spans,
         );
       } catch (err) {
+        held?.close();
         await settleFailure(agentSpan, err, { "ai.agent.steps": 1 });
         throw err;
       }
     }
 
+    held?.listen();
     return {
       output: new Stream(
         this.closingUnread(
           this.runLoop(
             conversation,
+            interrupted,
             pending,
             mergedOptions,
-            this.assembled,
+            tools,
             inputs.providerState,
             inputs.context ?? {},
             approver,
+            tasks,
             spans,
             first,
             ctx,
-            release,
+            releaseRun,
           ),
           first,
           agentSpan,
           stopping,
-          release,
+          releaseRun,
         ),
       ),
     };
@@ -324,7 +377,9 @@ class AiAgentStream implements ResourceInstance<AiAgentStreamInputs, AiAgentStre
   /**
    * The multi-turn loop, run as the Stream is consumed. Its first model call
    * arrives already dispatched; every later one is dispatched here. A run given a
-   * conversation with pending calls settles those first, and has no first call.
+   * conversation with pending calls settles those first, and has no first call —
+   * or, holding no decision while its caller holds its tasks, records them as
+   * `interrupted` and runs none.
    *
    * Each model call's own `finish` becomes a `step-finish` carrying that call's
    * usage and finish reason, emitted when the call's stream ends and before its
@@ -345,6 +400,14 @@ class AiAgentStream implements ResourceInstance<AiAgentStreamInputs, AiAgentStre
    * model finishing, `onMaxSteps` decides: reject, finish, or make one concluding
    * call first — the last two marking the terminal `finish` `limit: max-steps`.
    *
+   * A call asked to run in the background is answered at once and becomes a task.
+   * One the run owns is reported by a `task-finish` part when it is told, in the
+   * `message` before the next model call; after a final reply the run waits for
+   * the next to end and goes on, and every other normal ending waits for all of
+   * them before `finish`. With the caller holding them, the run instead asks for
+   * each start and stop by a `task-start` or `task-cancel` part, tells those the
+   * caller reports as ended, and never waits.
+   *
    * Cancellation is re-checked after every part, between calls and before each
    * tool, and the invocation's cancellation reaches every model call and every
    * running tool — so a cancelled turn ends with `ERR_INVOKE_CANCELLED`. A call interrupted
@@ -357,12 +420,14 @@ class AiAgentStream implements ResourceInstance<AiAgentStreamInputs, AiAgentStre
    */
   private async *runLoop(
     conversation: Conversation,
+    interrupted: PendingCalls | undefined,
     pending: PendingWork,
     options: Record<string, unknown>,
     tools: AssembledTools,
     initialProviderState: unknown,
     context: Record<string, unknown>,
     approver: Approver | undefined,
+    tasks: RunTasks,
     spans: CallSpans,
     first: OpenedCall | undefined,
     ctx: InvokeContext,
@@ -382,6 +447,7 @@ class AiAgentStream implements ResourceInstance<AiAgentStreamInputs, AiAgentStre
       ctx: agentSpan.context,
       context,
       approver,
+      tasks,
     };
 
     const usage: Usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
@@ -395,9 +461,11 @@ class AiAgentStream implements ResourceInstance<AiAgentStreamInputs, AiAgentStre
     // here if the run ends without reading it.
     let unread: OpenedCall | undefined = first;
     const self = this;
-    /** The run ends asking: each waiting call is named, then the one `finish`. */
+    /** The run ends asking: each waiting call is named, the run's tasks are waited
+     *  for, then the one `finish`. */
     async function* interrupt(waiting: ToolCall[]): AsyncGenerator<AgentStreamPart> {
       for (const toolCall of waiting) yield { type: "tool-approval-request", toolCall };
+      yield* tasks.tellAll(conversation);
       const total = withTokenQuantity(usage);
       logCompletion(self.ctx.log, "Agent stream interrupted for tool approval", total, "tool-calls", {
         "ai.agent.steps": calls,
@@ -406,6 +474,7 @@ class AiAgentStream implements ResourceInstance<AiAgentStreamInputs, AiAgentStre
       yield { type: "finish", usage: total, finishReason: "tool-calls", interrupt: APPROVAL_INTERRUPT };
     }
     try {
+      if (interrupted) yield* recordInterrupted(interrupted, conversation);
       // Calls the conversation left pending are settled before any model call.
       if (pending.calls.length > 0) {
         const waiting = yield* settleToolCalls(
@@ -434,6 +503,8 @@ class AiAgentStream implements ResourceInstance<AiAgentStreamInputs, AiAgentStre
       }
 
       for (let step = 0; step < maxSteps; step++) {
+        // The first call, when it is already made, was made with nothing to tell.
+        if (!unread) yield* tasks.tellReady(conversation);
         ctx?.cancellation.throwIfCancelled();
 
         calls += 1;
@@ -462,6 +533,8 @@ class AiAgentStream implements ResourceInstance<AiAgentStreamInputs, AiAgentStre
 
         // No tools requested this call — the model has answered.
         if (turn.toolCalls.length === 0 && textCalls.length === 0) {
+          yield await conversation.append({ role: "assistant", content: turn.text });
+          if (yield* tasks.tellAfterReply(conversation)) continue;
           const total = withTokenQuantity(usage);
           // Reported on the same terms as the buffered agent: the aggregate across
           // every call, since a per-call figure understates a run that looped.
@@ -469,7 +542,6 @@ class AiAgentStream implements ResourceInstance<AiAgentStreamInputs, AiAgentStre
             "ai.agent.steps": calls,
           });
           await agentSpan.settle("ok", { attributes: runAttributes() });
-          yield await conversation.append({ role: "assistant", content: turn.text });
           yield { type: "finish", usage: total, finishReason };
           return;
         }
@@ -507,7 +579,9 @@ class AiAgentStream implements ResourceInstance<AiAgentStreamInputs, AiAgentStre
           `${label}: did not converge within maxSteps=${maxSteps}.`,
         );
       }
+      yield* tasks.tellAll(conversation);
       if (onMaxSteps === "conclude") {
+        yield* tasks.tellReady(conversation);
         // One call beyond the budget, which may not use a tool: the model is asked
         // to answer from what it has. A tool call it returns anyway is neither
         // emitted nor run, and neither are the argument deltas leading to it.
@@ -556,10 +630,13 @@ class AiAgentStream implements ResourceInstance<AiAgentStreamInputs, AiAgentStre
       await agentSpan.settle("ok", { attributes: runAttributes() });
       yield { type: "finish", usage: total, finishReason, limit: MAX_STEPS_LIMIT };
     } catch (err) {
+      await tasks.abandon(err);
       await settleFailure(agentSpan, err, runAttributes());
       throw err;
     } finally {
       try {
+        // Tasks are left here only when the consumer stopped reading mid-run.
+        await tasks.abandon();
         // A first call the run ended without reading is still open.
         await unread?.output[Symbol.asyncIterator]().return?.();
       } finally {
@@ -571,6 +648,50 @@ class AiAgentStream implements ResourceInstance<AiAgentStreamInputs, AiAgentStre
         release();
       }
     }
+  }
+
+  /** Run a task this agent's run handed to the caller holding its tasks, through
+   *  the tool set the run was given. The call was approved in the run and is not
+   *  judged again. A cancelled `ctx` ends it with the cancellation, once the tool
+   *  has returned, unless the tool completed all the same. */
+  async runTask(
+    task: RunningTask,
+    context: Record<string, unknown>,
+    ctx: InvokeContext = UNCANCELLABLE_CONTEXT,
+  ): Promise<EndedTask> {
+    const { name } = this.resource.metadata;
+    const { dispatch } = await this.tools();
+    const ended = await runTask(
+      task,
+      (taskCtx) =>
+        dispatchToolCall(
+          withoutRunInBackground(task.toolCall),
+          dispatch,
+          "feedback",
+          this.maxToolResultBytes,
+          `Ai.AgentStream "${name}"`,
+          this.ctx,
+          { kind: "Ai.AgentStream", name },
+          taskCtx,
+          context,
+          true,
+        ),
+      ctx,
+      this.maxToolResultBytes,
+    );
+    if (ended.state === "cancelled") ctx.cancellation.throwIfCancelled();
+    return ended;
+  }
+
+  /** The tool set, assembled on first use and cached (list_changed refresh deferred). */
+  private async tools(): Promise<AssembledTools> {
+    if (!this.assembled) {
+      const label = `Ai.AgentStream "${this.resource.metadata.name}"`;
+      const assembled = await assembleTools(this.resource.toolProviders, label, this.ctx.log);
+      checkTextTools(this.resource.textTools, assembled, label);
+      this.assembled = assembled;
+    }
+    return this.assembled;
   }
 
   /** The text calls a reply yields. */
