@@ -7,10 +7,10 @@ name: Publish
 #
 # Every release — a candidate, final, patch, module or packages release — runs, in
 # order: the unit tags and npm (`release`), modules (`publish-modules`), the
-# publication commit and every tag of the release (`publication`), the Record release
-# dispatch (`record`, never for a candidate), the artifact check (`artifact-check`),
-# then everything built from the tag — the standalone CLI signs the telo release before
-# it publishes it — and Record release once more for the signatures (`record-signatures`). Every run also
+# publication commit and every tag of the release (`publication`), the artifact check
+# (`artifact-check`), then everything built from the tag — the standalone CLI signs the
+# telo release before it publishes it — and the one Record release dispatch (`record`,
+# never for a candidate). Every run also
 # rebuilds the release PR (`release-pr`) from what `telo release status` plans.
 #
 # No job that publishes, tags or holds a release token restores or saves a package cache,
@@ -454,55 +454,13 @@ jobs:
           RELEASE_CHANNEL: ${{ needs.release.outputs.channel }}
         run: node scripts/github-releases.mjs
 
-  # Main learns what shipped through a generated record, never a merge: Record
-  # release (record-release.yml, main's own copy, run at main's tip) rebuilds the
-  # one record PR of this line from the branch's newest release tag. Dispatched
-  # once per run once the tags exist, after a final, patch, packages-only or module
-  # release, never after a candidate (a tag holding `-rc.`); a second dispatch
-  # rebuilds the same PR.
-  # TELO_BOT_TOKEN, since a dispatch made with the default token starts nothing.
-  record:
-    name: Record the release on main
-    runs-on: ubuntu-latest
-    needs: publication
-    if: ${{ always() && needs.publication.result == 'success' && needs.publication.outputs.tag != '' && !contains(needs.publication.outputs.tag, '-rc.') }}
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-
-      - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Check
-        run: node scripts/release-branch.mjs publish-check --ref "$GITHUB_REF_NAME"
-
-      - name: Dispatch Record release
-        env:
-          GH_TOKEN: ${{ secrets.TELO_BOT_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.publication.outputs.tag }}
-        run: gh workflow run record-release.yml --ref main -f tag="$TAG"
-
   # What the tag ships, checked as a user receives it: the publication commit in a
   # fresh checkout (no `.telo` cache), its imports pinned to published artifacts.
   # `telo check` over the consumer roots and the example, starter and blueprint
-  # suites. It gates everything built from the tag below, never the tags or the
-  # record above: they say what was published, and a red check leaves the release
-  # tagged and recorded with no installers, images or site until a re-run
-  # that passes or the next patch completes it.
+  # suites. It gates everything built from the tag below, never the tags: they say
+  # what was published, and a red check leaves the release tagged with no installers,
+  # images or site, and a telo release unrecorded, until a re-run that passes or the
+  # next patch completes it.
   artifact-check:
     name: Check the published release
     runs-on: ubuntu-latest
@@ -690,18 +648,22 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
 
-  # A signed release is recorded on main as a row of `signed-releases.json`, read from its
-  # signature. The record dispatched above ran before the signing jobs, so Record release is
-  # dispatched again once they have, never after a candidate (its rows are recorded with
-  # the line's next record).
-  record-signatures:
-    name: Record the signatures on main
+  # Main learns what shipped through a generated record, never a merge: Record
+  # release (record-release.yml, main's own copy, run at main's tip) builds the one
+  # record PR of this line from the branch's newest release tag. This is its ONLY
+  # dispatch: a telo release's waits until the signed release is published, since its
+  # signature is part of the record and a draft is invisible to Record release; a
+  # failure after that (the telo.sh redirect) does not hold it back. A modules-only or
+  # packages-only release signs nothing and is recorded once `cli-standalone` is
+  # skipped. Never after a candidate (a tag holding `-rc.`).
+  # TELO_BOT_TOKEN, since a dispatch made with the default token starts nothing.
+  record:
+    name: Record the release on main
     runs-on: ubuntu-latest
-    needs: [publication, cli-standalone]
+    needs: [release, publication, cli-standalone]
     if: >-
       ${{ always() && needs.publication.result == 'success' && needs.publication.outputs.tag != '' &&
-      !contains(needs.publication.outputs.tag, '-rc.') &&
-      needs.cli-standalone.result == 'success' }}
+      !contains(needs.publication.outputs.tag, '-rc.') }}
     permissions:
       contents: read
     steps:
@@ -724,6 +686,20 @@ jobs:
 
       - name: Check
         run: node scripts/release-branch.mjs publish-check --ref "$GITHUB_REF_NAME"
+
+      # Read with the default token, as Record release reads it: a draft is not found.
+      - name: The telo release is published and signed
+        if: needs.release.outputs.channel != 'none'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          assets=$(gh release view "$TAG" --json isDraft,assets --jq 'select(.isDraft | not) | .assets[].name') ||
+            { echo "::error::$TAG is not published, so it is not recorded on main. Fix the job that failed before it (the artifact check, the kernel images or the Standalone CLI) and re-run the failed jobs."; exit 1; }
+          grep -qx release.dsse.json <<<"$assets" ||
+            { echo "::error::$TAG is a draft or carries no release.dsse.json, so it is not recorded on main. Fix the job that failed before it (the artifact check, the kernel images or the Standalone CLI) and re-run the failed jobs."; exit 1; }
 
       - name: Dispatch Record release
         env:

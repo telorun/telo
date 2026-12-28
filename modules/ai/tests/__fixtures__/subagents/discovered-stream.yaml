@@ -1,0 +1,97 @@
+# A provider that declares no tools gives `telo check` nothing to hold a name to, so
+# the agent refuses each when it assembles its tools, before any model call: the
+# model here fails every call under a code of its own.
+kind: Telo.Application
+metadata: { name: SubagentsDiscovered, version: 1.0.0 }
+imports: { Ai: ../../.., AiEcho: ../ai-echo.yaml }
+targets: [!ref firstRuns]
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: discovered }
+advertises: [search_issues, save_note]
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: colliding }
+advertises: [run_subagent]
+---
+kind: AiEcho.EchoModelStream
+metadata: { name: model }
+failOn: { message: go, code: ERR_MODEL_WAS_CALLED, reason: the model was called }
+---
+kind: Telo.Sequence
+metadata: { name: firstRuns }
+steps:
+  - name: defaultIncludeAttempt
+    try: [{ name: defaultIncludeRun, invoke: !ref defaultInclude, inputs: { prompt: go } }]
+    catch: [{ name: defaultIncludeError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: defaultExcludeAttempt
+    try: [{ name: defaultExcludeRun, invoke: !ref defaultExclude, inputs: { prompt: go } }]
+    catch: [{ name: defaultExcludeError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: entryToolsAttempt
+    try: [{ name: entryToolsRun, invoke: !ref entryTools, inputs: { prompt: go } }]
+    catch: [{ name: entryToolsError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: entryExcludeAttempt
+    try: [{ name: entryExcludeRun, invoke: !ref entryExclude, inputs: { prompt: go } }]
+    catch: [{ name: entryExcludeError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: ownToolsAttempt
+    try: [{ name: ownToolsRun, invoke: !ref ownTools, inputs: { prompt: go } }]
+    catch: [{ name: ownToolsError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: childToolsAttempt
+    try: [{ name: childToolsRun, invoke: !ref childTools, inputs: { prompt: go } }]
+    catch: [{ name: childToolsError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: agentsOwnCancelAttempt
+    try: [{ name: agentsOwnCancelRun, invoke: !ref agentsOwnCancel, inputs: { prompt: go } }]
+    catch: [{ name: agentsOwnCancelError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: collisionAttempt
+    try: [{ name: collisionRun, invoke: !ref collision, inputs: { prompt: go } }]
+    catch: [{ name: collisionError, value: !interpolate "${{ error.code }}: ${{ error.message }}" }]
+  - name: report
+    throw: { code: REFUSED, message: !cel "[steps.defaultIncludeError.result, steps.defaultExcludeError.result, steps.entryToolsError.result, steps.entryExcludeError.result, steps.ownToolsError.result, steps.childToolsError.result, steps.agentsOwnCancelError.result, steps.collisionError.result].join(' | ')" }
+---
+kind: Ai.AgentStream
+metadata: { name: defaultInclude }
+model: !ref model
+subagents: { tools: { include: [serch_issues] } }
+toolProviders: [{ provider: !ref discovered }]
+---
+kind: Ai.AgentStream
+metadata: { name: defaultExclude }
+model: !ref model
+subagents: { tools: { exclude: [save_notes] } }
+toolProviders: [{ provider: !ref discovered }]
+---
+kind: Ai.AgentStream
+metadata: { name: entryTools }
+model: !ref model
+subagents: { types: { editor: { subagent: { kind: Ai.Subagent, description: Edits. }, tools: { include: [search_issues, edit_fle] } } } }
+toolProviders: [{ provider: !ref discovered }]
+---
+kind: Ai.AgentStream
+metadata: { name: entryExclude }
+model: !ref model
+subagents: { types: { editor: { subagent: { kind: Ai.Subagent, description: Edits. }, tools: { exclude: [edit_fle] } } } }
+toolProviders: [{ provider: !ref discovered }]
+---
+kind: Ai.AgentStream
+metadata: { name: ownTools }
+model: !ref model
+subagents: { types: { editor: { subagent: { kind: Ai.Subagent, description: Edits., tools: { exclude: [edit_fle] } } } } }
+toolProviders: [{ provider: !ref discovered }]
+---
+kind: Ai.AgentStream
+metadata: { name: childTools }
+model: !ref model
+subagents: { types: { editor: { subagent: { kind: Ai.Subagent, description: Edits., tools: { include: [anything, run_subagent] }, types: { checker: { subagent: { kind: Ai.Subagent, description: Checks., tools: { include: [chekc] } } } } }, tools: { include: [search_issues] } } } }
+toolProviders: [{ provider: !ref discovered }]
+---
+kind: Ai.AgentStream
+metadata: { name: agentsOwnCancel }
+model: !ref model
+subagents: { tools: { exclude: [cancel_task] } }
+toolProviders: [{ provider: !ref discovered, background: {} }]
+---
+kind: Ai.AgentStream
+metadata: { name: collision }
+model: !ref model
+subagents: {}
+toolProviders: [{ provider: !ref discovered }, { provider: !ref colliding }]

@@ -1,0 +1,125 @@
+# How deep subagents go: `maxDepth`, a subagent's or an entry's `tools`, and the
+# call, each of which can keep `run_subagent` from one.
+kind: Telo.Application
+metadata:
+  name: SubagentsDepthTest
+  version: 1.0.0
+  description: |
+    A subagent is offered `run_subagent` below `maxDepth` when its selections admit it
+    and the call did not leave it out; `subagents.tools` never withholds it, and what
+    a call narrowed stays narrowed below.
+imports: { Ai: ../, AiEcho: ./__fixtures__/ai-echo.yaml, Assert: ../../assert }
+targets:
+  - !ref whoIsOfferedToDelegate
+  - !ref theDefaultLimitIsThree
+  - !ref narrowingAddsUp
+---
+# One line a request: whose it is and the tools it carries.
+kind: Telo.Function
+metadata: { name: offered, description: Which tools each request offered. }
+params: [{ name: requests, schema: { type: array, items: { type: object, additionalProperties: true } } }]
+returns: { schema: { type: array, items: { type: string } } }
+body: !cel "requests.map(r, r.prompt + ': ' + r.tools.join(' '))"
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: tools }
+advertises: [x, y]
+---
+kind: AiEcho.EchoModel
+metadata: { name: shallow }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: omitted } }
+        - { id: c2, name: run_subagent, arguments: { prompt: left out, tools: [x] } }
+        - { id: c3, name: run_subagent, arguments: { prompt: listed, tools: [x, run_subagent] } }
+        - { id: c4, name: run_subagent, arguments: { prompt: own leaf, subagent_type: ownLeaf } }
+        - { id: c5, name: run_subagent, arguments: { prompt: entry leaf, subagent_type: entryLeaf } }
+        - { id: c6, name: run_subagent, arguments: { prompt: brancher, subagent_type: brancher } }
+        - { id: c7, name: run_subagent, arguments: { prompt: brancher withheld, subagent_type: brancher, tools: [x] } }
+    - { text: done }
+  omitted: [{ text: "", toolCalls: [{ id: o1, name: run_subagent, arguments: { prompt: below omitted } }] }, { text: done }]
+  brancher: [{ text: "", toolCalls: [{ id: b1, name: run_subagent, arguments: { prompt: below brancher, subagent_type: child } }] }, { text: done }]
+---
+kind: Telo.Sequence
+metadata: { name: whoIsOfferedToDelegate }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref shallow
+      maxParallelTools: 1
+      subagents:
+        maxDepth: 2
+        # Says nothing of `run_subagent`.
+        tools: { include: [x] }
+        types:
+          ownLeaf: { subagent: { kind: Ai.Subagent, description: A leaf by itself., tools: { include: [x] } } }
+          entryLeaf: { subagent: { kind: Ai.Subagent, description: A leaf by its entry. }, tools: { exclude: [run_subagent] } }
+          brancher:
+            subagent:
+              kind: Ai.Subagent
+              description: Starts others.
+              tools: { include: [x, run_subagent] }
+              types: { child: { subagent: { kind: Ai.Subagent, description: Its child., tools: { include: [x, run_subagent] } } } }
+      toolProviders: [{ provider: !ref tools }]
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref shallow } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: !cel "Self.offered(steps.asked.result.requests)"
+      expected: ["go: x y run_subagent", "omitted: x run_subagent", "below omitted: x", "omitted: x run_subagent", "left out: x", "listed: x run_subagent", "own leaf: x", "entry leaf: x", "brancher: x run_subagent", "below brancher: x", "brancher: x run_subagent", "brancher withheld: x", "go: x y run_subagent"]
+---
+# Each run hands the same task on, so the chain ends where the tool is not offered.
+kind: AiEcho.EchoModel
+metadata: { name: chained }
+scripts:
+  one: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: two } }] }, { text: done }]
+  two: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: three } }] }, { text: done }]
+  three: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: four } }] }, { text: done }]
+  four: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: five } }] }, { text: done }]
+---
+# A tool that is not offered is unknown when it is asked for all the same.
+kind: Telo.Sequence
+metadata: { name: theDefaultLimitIsThree }
+steps:
+  - { name: run, invoke: { kind: Ai.Agent, model: !ref chained, subagents: {} }, inputs: { prompt: one } }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref chained } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        offered: !cel "Self.offered(steps.asked.result.requests)"
+        refused: !cel "steps.asked.result.requests[4].messages[3]"
+      expected:
+        offered: ["one: run_subagent", "two: run_subagent", "three: run_subagent", "four: ", "four: ", "three: run_subagent", "two: run_subagent", "one: run_subagent"]
+        refused: "tool=Error: no such tool \"run_subagent\"."
+---
+kind: AiEcho.EchoModel
+metadata: { name: narrowed }
+scripts:
+  go: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: first, tools: [y, run_subagent] } }] }, { text: done }]
+  first: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: second, subagent_type: wantsX } }] }, { text: done }]
+  second: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: third } }] }, { text: done }]
+---
+# No type listed below brings back what the first call left out.
+kind: Telo.Sequence
+metadata: { name: narrowingAddsUp }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref narrowed
+      subagents:
+        maxDepth: 3
+        types: { wantsX: { subagent: { kind: Ai.Subagent, description: Wants x. }, tools: { include: [x, y, run_subagent] } } }
+      toolProviders: [{ provider: !ref tools }]
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref narrowed } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: !cel "Self.offered(steps.asked.result.requests)"
+      expected: ["go: x y run_subagent", "first: y run_subagent", "second: y run_subagent", "third: y", "second: y run_subagent", "first: y run_subagent", "go: x y run_subagent"]

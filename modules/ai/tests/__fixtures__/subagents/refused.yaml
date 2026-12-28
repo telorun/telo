@@ -1,0 +1,55 @@
+# What the schemas refuse about subagents, on each agent and on the subagent.
+kind: Telo.Application
+metadata: { name: SubagentsRefused, version: 1.0.0 }
+imports: { Ai: ../../.., AiEcho: ../ai-echo.yaml }
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: discovered }
+advertises: [search]
+---
+kind: Ai.Agent
+metadata: { name: agent }
+model: { kind: AiEcho.EchoModel }
+subagents:
+  maxPerRun: 0
+  maxDepth: 0
+  model: !ref discovered
+  tools: { include: [read, run_subagent] }
+  types:
+    unlisted: { tools: { include: [read] } }
+    two words: { subagent: !ref complete }
+    provider: { subagent: !ref discovered }
+    inline: { subagent: { kind: Ai.Subagent, system: You have no description. } }
+toolProviders:
+  - provider:
+      kind: Ai.Tools
+      tools: [{ name: read, tool: { kind: Telo.Value, value: text }, parameters: { type: object } }]
+---
+kind: Ai.AgentStream
+metadata: { name: stream }
+model: { kind: AiEcho.EchoModelStream }
+subagents: { maxPerRun: 0, maxDepth: 0, tools: { exclude: [run_subagent] } }
+toolProviders: [{ provider: !ref discovered }]
+---
+kind: Ai.Agent
+metadata: { name: modelless }
+subagents: { model: { kind: AiEcho.EchoModel } }
+---
+kind: Ai.Subagent
+metadata: { name: complete }
+description: Does one thing.
+---
+kind: Ai.Subagent
+metadata: { name: undescribed }
+---
+kind: Ai.Subagent
+metadata: { name: blank }
+description: " "
+---
+kind: Ai.Subagent
+metadata: { name: overreaching }
+description: Wants what the agent decides.
+model: !ref complete
+toolProviders: [{ provider: !ref discovered }]
+maxDepth: 2
+maxPerRun: 2

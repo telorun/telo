@@ -12,8 +12,8 @@ name: Record release
 # ("chore(release): record <tag> on main"), is rebuilt by every dispatch and lands
 # by squash.
 #
-# Dispatched by a release branch's Publish after every final, patch, packages-only
-# and module release, and by hand to refresh it (a missed dispatch, a conflicting
+# Dispatched once by a release branch's Publish for every final, patch, packages-only
+# and module release (a telo release's once it is signed and published), and by hand to refresh it (a missed dispatch, a conflicting
 # edit on main): `gh workflow run record-release.yml --ref main -f tag=<tag>`.
 # A candidate tag (any holding `-rc.`) is refused; any other tag of the live branch
 # records its newest.
@@ -74,7 +74,7 @@ jobs:
       # A row of `packages/release-signature/signed-releases.json` per signed release of
       # the recorded line, candidates included, each proven by the signature attached to
       # its GitHub release: what a key that stops signing is closed over. Publish
-      # dispatches this workflow again once its signing jobs have run.
+      # dispatches this workflow only once the signed release is published.
       - name: Record the signed releases
         env:
           GH_TOKEN: ${{ github.token }}

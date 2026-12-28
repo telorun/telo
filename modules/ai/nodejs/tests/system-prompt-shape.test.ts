@@ -4,8 +4,8 @@ import { parseAllDocuments } from "yaml";
 
 // `system` is one shape, `SystemPrompt`: a string, or a non-empty list of
 // `ContentPart` narrowed to text. The four operations' input contracts name it
-// by reference; their resource fields hold it written inline, with the text
-// part written out. This holds each copy to the shape and to `ContentPart`.
+// by reference; their resource fields, an agent's `subagents` and `Ai.Subagent`
+// hold it written inline, with the text part written out. This holds each copy to the shape and to `ContentPart`.
 
 const docs = parseAllDocuments(readFileSync(new URL("../../telo.yaml", import.meta.url), "utf8"), {
   logLevel: "silent",
@@ -27,8 +27,17 @@ describe("the system prompt of an operation's resource field", () => {
     });
   });
 
-  it.each(["Text", "TextStream", "Agent", "AgentStream"])("is that shape on %s", (kind) => {
-    const { title, description, ...field } = named("Telo.Definition", kind).schema.properties.system;
+  it.each([
+    ["Text"],
+    ["TextStream"],
+    ["Agent"],
+    ["AgentStream"],
+    ["Subagent"],
+    ["Agent", "subagents"],
+    ["AgentStream", "subagents"],
+  ])("is that shape on %s %s", (kind, holder?: string) => {
+    const { properties } = named("Telo.Definition", kind).schema;
+    const { title, description, ...field } = (holder ? properties[holder].properties : properties).system;
     expect(Object.keys(field)).toEqual(["anyOf"]);
     expect(field.anyOf).toHaveLength(2);
     expect(field.anyOf[0]).toEqual(text);

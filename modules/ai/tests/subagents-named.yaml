@@ -1,0 +1,377 @@
+# Named subagents: how the model is told of them, what each runs with, and which
+# ones each run may start.
+kind: Telo.Application
+metadata:
+  name: SubagentsNamedTest
+  version: 1.0.0
+  description: |
+    A listed `Ai.Subagent` is offered by name with its description and tools, and
+    started with its own prompt, model and step limit, each falling back to
+    `subagents` and then to the agent. A library's subagents are listed like any
+    other, on either agent and over either model kind.
+imports:
+  Ai: ../
+  AiEcho: ./__fixtures__/ai-echo.yaml
+  Agents: { source: ./__fixtures__/research-agents, resources: { model: !ref researchModel } }
+  Archive: ./__fixtures__/archive-agents
+  Stream: ../../stream
+  Assert: ../../assert
+targets:
+  - !ref theModelIsToldOfEachType
+  - !ref aTypeRunsWithItsOwnSettings
+  - !ref aTypeWithoutSettingsFallsBack
+  - !ref theCallersPromptIsInherited
+  - !ref promptPartsAreInherited
+  - !ref eachRunStartsItsOwnListing
+  - !ref librarySubagentsOnTheAgent
+  - !ref librarySubagentsOnTheStream
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: tools }
+advertises: [read, save_note]
+---
+# A run's own prompt closed by the note every subagent's prompt ends with.
+kind: Telo.Function
+metadata: { name: noted, description: A system prompt as a subagent is sent it. }
+params: [{ name: prompt, schema: { type: string } }]
+returns: { schema: { type: string } }
+body: !cel >-
+  prompt + '\nYou are a subagent. Your task is the message below; your reply goes to the agent that started you, not to a person. Call only the tools you are given, even if the instructions above name others. You cannot ask a person for approval.'
+---
+kind: AiEcho.EchoModel
+metadata: { name: told }
+scripts:
+  go: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: level one, tools: [save_note, run_subagent] } }] }, { text: done }]
+  level one: [{ text: one done }]
+---
+# At depth 1 of 2, a caller without `read`: the names it lacks are gone from a
+# list, and what is not its own is the difference from its own tools.
+kind: Telo.Sequence
+metadata: { name: theModelIsToldOfEachType }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref told
+      subagents:
+        maxDepth: 2
+        types:
+          zoe: { subagent: { kind: Ai.Subagent, description: Reads and saves., tools: { include: [save_note, read] } } }
+          adam: { subagent: { kind: Ai.Subagent, description: Does anything. }, tools: { exclude: [save_note] } }
+          free: { subagent: { kind: Ai.Subagent, description: Holds everything. } }
+          idle: { subagent: { kind: Ai.Subagent, description: Holds nothing. }, tools: { include: [] } }
+      toolProviders: [{ provider: !ref tools }]
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref told } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        atDepth0: !cel "steps.asked.result.requests[0].definitions[2].parameters.properties.subagent_type"
+        atDepth1: !cel "steps.asked.result.requests[1].definitions[1].parameters.properties.subagent_type.description"
+      expected:
+        atDepth0:
+          type: string
+          enum: [zoe, adam, free, idle]
+          description: |-
+            The type of subagent to start:
+            - zoe: Reads and saves. (Tools: read, save_note)
+            - adam: Does anything. (Tools: all of yours except save_note)
+            - free: Holds everything. (Tools: all of yours)
+            - idle: Holds nothing. (Tools: none)
+            Leave out for a general subagent. (Tools: all of yours)
+        atDepth1: |-
+          The type of subagent to start:
+          - zoe: Reads and saves. (Tools: save_note)
+          - adam: Does anything. (Tools: none)
+          - free: Holds everything. (Tools: all of yours except run_subagent)
+          - idle: Holds nothing. (Tools: none)
+          Leave out for a general subagent. (Tools: all of yours except run_subagent)
+---
+kind: AiEcho.EchoModel
+metadata: { name: ownRoot }
+replies: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: look it up, subagent_type: researcher } }] }, { text: done }]
+---
+kind: AiEcho.EchoModelStream
+metadata: { name: ownModel }
+emitToolCall: { name: read }
+toolCallEveryTurn: true
+---
+# Two calls of its own budget, then the concluding one; the agent's prompt, model
+# and options reach none of them.
+kind: Telo.Sequence
+metadata: { name: aTypeRunsWithItsOwnSettings }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref ownRoot
+      system: You delegate.
+      options: { temperature: 0 }
+      subagents:
+        system: You are general.
+        maxSteps: 5
+        types:
+          researcher:
+            subagent:
+              kind: Ai.Subagent
+              description: Looks things up.
+              system: You research.
+              model: !ref ownModel
+              maxSteps: 2
+              tools: { include: [read] }
+      toolProviders: [{ provider: !ref tools }]
+    inputs: { prompt: go }
+  - { name: root, invoke: { kind: AiEcho.EchoRequests, model: !ref ownRoot } }
+  - { name: own, invoke: { kind: AiEcho.EchoRequests, model: !ref ownModel } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        root: !cel "steps.root.result.requests.map(r, r.options)"
+        own: !cel "steps.own.result.requests.map(r, {'system': r.system, 'prompt': r.prompt, 'tools': r.tools, 'options': r.options, 'toolChoice': r.toolChoice})"
+      expected:
+        root: [{ temperature: 0 }, { temperature: 0 }]
+        own:
+          - { system: !cel "Self.noted('You research.')", prompt: look it up, tools: [read], options: {}, toolChoice: absent }
+          - { system: !cel "Self.noted('You research.')", prompt: look it up, tools: [read], options: {}, toolChoice: absent }
+          - { system: !cel "Self.noted('You research.')", prompt: look it up, tools: [read], options: {}, toolChoice: none }
+---
+kind: AiEcho.EchoModel
+metadata: { name: fallbackRoot }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: as plain, subagent_type: plain } }
+        - { id: c2, name: run_subagent, arguments: { prompt: as opinionated, subagent_type: opinionated } }
+    - { text: done }
+---
+kind: AiEcho.EchoModel
+metadata: { name: fallbackShared }
+---
+kind: AiEcho.EchoModel
+metadata: { name: fallbackOwn }
+scripts:
+  as opinionated:
+    - text: ""
+      toolCalls:
+        - { id: o1, name: run_subagent, arguments: { prompt: as child, subagent_type: child } }
+        - { id: o2, name: run_subagent, arguments: { prompt: as general } }
+    - { text: done }
+---
+# A child and a general subagent started by a type take `subagents`' settings,
+# never the type's.
+kind: Telo.Sequence
+metadata: { name: aTypeWithoutSettingsFallsBack }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref fallbackRoot
+      system: You delegate.
+      maxParallelTools: 1
+      subagents:
+        system: You are one of many.
+        model: !ref fallbackShared
+        types:
+          plain: { subagent: { kind: Ai.Subagent, description: Nothing of its own. } }
+          opinionated:
+            subagent:
+              kind: Ai.Subagent
+              description: Its own prompt and model.
+              system: You know better.
+              model: !ref fallbackOwn
+              types: { child: { subagent: { kind: Ai.Subagent, description: Nothing of its own. } } }
+    inputs: { prompt: go }
+  - { name: shared, invoke: { kind: AiEcho.EchoRequests, model: !ref fallbackShared } }
+  - { name: own, invoke: { kind: AiEcho.EchoRequests, model: !ref fallbackOwn } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        shared: !cel "steps.shared.result.requests.map(r, {'prompt': r.prompt, 'system': r.system})"
+        own: !cel "steps.own.result.requests.map(r, r.system)"
+      expected:
+        shared:
+          - { prompt: as plain, system: !cel "Self.noted('You are one of many.')" }
+          - { prompt: as child, system: !cel "Self.noted('You are one of many.')" }
+          - { prompt: as general, system: !cel "Self.noted('You are one of many.')" }
+        own: [!cel "Self.noted('You know better.')", !cel "Self.noted('You know better.')"]
+---
+kind: AiEcho.EchoModel
+metadata: { name: inheriting }
+scripts:
+  go: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: task } }] }, { text: done }]
+---
+kind: Ai.Agent
+metadata: { name: inheritingAgent }
+model: !ref inheriting
+system: You are the manifest's.
+subagents: {}
+---
+# The prompt in force: the caller's `system`, then the system messages opening the
+# caller's `messages`.
+kind: Telo.Sequence
+metadata: { name: theCallersPromptIsInherited }
+steps:
+  - { name: bySystem, invoke: !ref inheritingAgent, inputs: { prompt: go, system: You are the caller's. } }
+  - name: byMessages
+    invoke: { kind: Ai.Agent, model: !ref inheriting, subagents: {} }
+    inputs:
+      messages:
+        - { role: system, content: First rule. }
+        - { role: system, content: Second rule. }
+        - { role: user, content: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref inheriting } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: !cel "steps.asked.result.requests.filter(r, r.prompt == 'task').map(r, r.system)"
+      expected: [!cel "Self.noted('You are the caller\\'s.')", !cel "Self.noted('First rule.\\n---\\nSecond rule.')"]
+---
+kind: AiEcho.EchoModel
+metadata: { name: cachedModel }
+scripts:
+  go: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: task } }] }, { text: done }]
+---
+kind: Telo.Sequence
+metadata: { name: promptPartsAreInherited }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref cachedModel
+      system: [{ type: text, text: You cache., cacheBreakpoint: true }]
+      subagents: {}
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref cachedModel } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual: !cel "steps.asked.result.requests[1].system"
+      expected: !cel "Self.noted('You cache.')"
+---
+kind: AiEcho.EchoModel
+metadata: { name: listing }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: as parent, subagent_type: parent } }
+        - { id: c2, name: run_subagent, arguments: { prompt: as general } }
+        - { id: c3, name: run_subagent, arguments: { prompt: as leaf, subagent_type: leaf } }
+        - { id: c4, name: run_subagent, arguments: { prompt: as child, subagent_type: child } }
+    - { text: done }
+---
+kind: Telo.Sequence
+metadata: { name: eachRunStartsItsOwnListing }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref listing
+      maxParallelTools: 1
+      onToolError: throw
+      subagents:
+        types:
+          parent:
+            subagent:
+              kind: Ai.Subagent
+              description: Has a child.
+              types: { child: { subagent: { kind: Ai.Subagent, description: The child. } } }
+          leaf: { subagent: { kind: Ai.Subagent, description: Lists none. } }
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref listing } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        offered: !cel "steps.asked.result.requests.map(r, r.prompt + ' ' + r.definitions[0].parameters.properties[?'subagent_type'].?enum.orValue([]).map(t, string(t)).join(','))"
+        refused: !cel "steps.run.result.toolResults[3].content"
+      expected:
+        offered: ["go parent,leaf", "as parent child", "as general parent,leaf", "as leaf ", "go parent,leaf"]
+        refused: "Error: no subagent type \"child\". Types: parent, leaf. Leave 'subagent_type' out for a general subagent."
+---
+kind: AiEcho.EchoModel
+metadata: { name: researchModel }
+suffix: ", researched"
+---
+kind: AiEcho.EchoModel
+metadata: { name: bufferedRoot }
+replies:
+  - text: ""
+    toolCalls:
+      - { id: c1, name: run_subagent, arguments: { prompt: one, subagent_type: web } }
+      - { id: c2, name: run_subagent, arguments: { prompt: two, subagent_type: archive } }
+  - { text: done }
+---
+kind: AiEcho.EchoModelStream
+metadata: { name: bufferedShared }
+suffix: ", from the archive"
+---
+# The same exported `researcher` on either agent, beside another library's of that
+# name; its model is buffered, `subagents.model` the kind the agent does not take.
+kind: Telo.Sequence
+metadata: { name: librarySubagentsOnTheAgent }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref bufferedRoot
+      maxParallelTools: 1
+      subagents:
+        model: !ref bufferedShared
+        types: { web: { subagent: !ref Agents.researcher }, archive: { subagent: !ref Archive.researcher } }
+      toolProviders: [{ provider: !ref Agents.encyclopedia }]
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref bufferedRoot } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        types: !cel "steps.asked.result.requests[0].definitions[1].parameters.properties.subagent_type.description.split('\\n')"
+        results: !cel "steps.run.result.toolResults.map(r, r.content)"
+      expected:
+        types: ["The type of subagent to start:", "- web: Looks one topic up and reports it. (Tools: wikipedia_lookup, run_subagent)", "- archive: Searches the archive. (Tools: all of yours)", "Leave out for a general subagent. (Tools: all of yours)"]
+        results: ['one, researched', 'two, from the archive']
+---
+kind: AiEcho.EchoModelStream
+metadata: { name: streamingRoot }
+replies:
+  - text: ""
+    toolCalls:
+      - { id: c1, name: run_subagent, arguments: { prompt: one, subagent_type: web } }
+      - { id: c2, name: run_subagent, arguments: { prompt: two, subagent_type: archive } }
+  - { text: done }
+---
+kind: AiEcho.EchoModel
+metadata: { name: streamingShared }
+suffix: ", from the archive"
+---
+kind: Telo.Sequence
+metadata: { name: librarySubagentsOnTheStream }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.AgentStream
+      model: !ref streamingRoot
+      maxParallelTools: 1
+      subagents:
+        model: !ref streamingShared
+        types: { web: { subagent: !ref Agents.researcher }, archive: { subagent: !ref Archive.researcher } }
+      toolProviders: [{ provider: !ref Agents.encyclopedia }]
+    inputs: { prompt: go }
+  - name: parts
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.run.result.output" }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref streamingRoot } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        types: !cel "steps.asked.result.requests[0].definitions[1].parameters.properties.subagent_type.description.split('\\n')"
+        results: !cel "steps.parts.result.items.filter(p, p.type == 'message' && p.message.role == 'tool').map(p, p.message.content)"
+      expected:
+        types: ["The type of subagent to start:", "- web: Looks one topic up and reports it. (Tools: wikipedia_lookup, run_subagent)", "- archive: Searches the archive. (Tools: all of yours)", "Leave out for a general subagent. (Tools: all of yours)"]
+        results: ['one, researched', 'two, from the archive']

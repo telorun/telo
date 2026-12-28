@@ -1,0 +1,17 @@
+units:
+  modules/ai: Added
+body: >-
+  An agent can hand parts of its task to subagents, ones its model writes itself and
+  named Ai.Subagent specialists.
+
+  - `subagents` on Ai.Agent and Ai.AgentStream offers the model `run_subagent`;
+  `maxPerRun` and `maxDepth` bound the tree.
+
+  - `Ai.Subagent`, listed under `subagents.types` by an application or from a library,
+  has its own prompt, model, tools and children.
+
+  - `usage` counts every subagent of the run; `invoke_agent` spans carry
+  `gen_ai.agent.name` and `ai.agent.depth`.
+
+  - Breaking: a `catches:` that lists every agent failure code must now also list
+  `ERR_AI_SUBAGENT_TOOL_UNKNOWN`.

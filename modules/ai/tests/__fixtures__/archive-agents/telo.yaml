@@ -1,0 +1,9 @@
+# A second library exporting a subagent of the same name, with nothing but a description.
+kind: Telo.Library
+metadata: { name: ArchiveAgents, version: 1.0.0 }
+imports: { Ai: ../../.. }
+exports: { resources: [researcher] }
+---
+kind: Ai.Subagent
+metadata: { name: researcher }
+description: Searches the archive.

@@ -1,0 +1,4 @@
+# A library's subagents without the model they are to run on.
+kind: Telo.Application
+metadata: { name: SubagentsInputMissing, version: 1.0.0 }
+imports: { Agents: ../research-agents }

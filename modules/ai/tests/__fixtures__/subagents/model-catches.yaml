@@ -1,0 +1,46 @@
+# Routes naming a failure of the model subagents run on, which the agents' own
+# models here do not declare, and the refusal of a subagent's tool selection.
+kind: Telo.Library
+metadata: { name: SubagentModelRoutes, version: 1.0.0 }
+imports: { Ai: ../../.., Http: ../../../../http-server, Ndjson: ../../../../ndjson-codec }
+resources: { buffered: { kind: Ai.Model }, streaming: { kind: Ai.ModelStream } }
+exports: { resources: [api] }
+---
+kind: Telo.Definition
+metadata: { name: Quick }
+extends: Ai.Model
+controllers: [pkg:telo/local/js?path=../ai-fixtures.mjs&local_path=../src/index.ts#AiEchoController]
+throws: { codes: { ERR_MODEL_TIMEOUT: { description: The one failure this model declares. } } }
+schema: { type: object, additionalProperties: false }
+---
+kind: Telo.Definition
+metadata: { name: QuickStream }
+extends: Ai.ModelStream
+controllers: [pkg:telo/local/js?path=../ai-fixtures.mjs&local_path=../src/index.ts#AiEchoStreamController]
+throws: { codes: { ERR_MODEL_TIMEOUT: { description: The one failure this model declares. } } }
+schema: { type: object, additionalProperties: false }
+---
+kind: Http.Api
+metadata: { name: api }
+routes:
+  - request: { path: /ask, method: POST }
+    handler: { kind: Ai.Agent, model: { kind: Self.Quick }, subagents: { model: !ref streaming } }
+    inputs: { prompt: go }
+    returns: [{ status: 200, content: { application/json: { body: { answer: !cel "result.text" } } } }]
+    catches:
+      - when: !cel "error.code in ['ERR_MODEL_RATE_LIMITED', 'ERR_AI_SUBAGENT_TOOL_UNKNOWN']"
+        status: 503
+        content: { application/json: { body: { code: !cel "error.code" } } }
+      - { status: 500, content: { application/json: { body: { code: !cel "error.code" } } } }
+  - request: { path: /stream, method: POST }
+    handler: { kind: Ai.AgentStream, model: { kind: Self.QuickStream }, subagents: { model: !ref buffered } }
+    inputs: { prompt: go }
+    returns:
+      - status: 200
+        mode: stream
+        content: { application/x-ndjson: { encoder: { kind: Ndjson.Encoder } } }
+    catches:
+      - when: !cel "error.code in ['ERR_MODEL_RATE_LIMITED', 'ERR_AI_SUBAGENT_TOOL_UNKNOWN']"
+        status: 503
+        content: { application/json: { body: { code: !cel "error.code" } } }
+      - { status: 500, content: { application/json: { body: { code: !cel "error.code" } } } }

@@ -18,7 +18,7 @@ metadata:
 requires: { telo: ">=0.148.0" }
 imports: { Run: ../run, Stream: ../stream }
 exports:
-  kinds: [Model, ModelStream, Buffered, Text, StructuredOutput, TextStream, ToolProvider, Tools, Agent, AgentStream, RunTask, ImageModel, Image]
+  kinds: [Model, ModelStream, Buffered, Text, StructuredOutput, TextStream, ToolProvider, Tools, Subagent, Agent, AgentStream, RunTask, ImageModel, Image]
   resources:
     - AgentStreamPart
     - BackgroundTask
@@ -26,6 +26,7 @@ exports:
     - AcceptedContent
     - Message
     - ResponseFormat
+    - SubagentTypes
     # Exported so the operations' `resolver` schema resolves in an importer;
     # its `context` is typed from `resolver/contextType`, so it serves only a
     # field named `resolver`.
@@ -576,7 +577,7 @@ schema:
     approvalDecision:
       description: >-
         On a `tool-approval-decision`, what the agent's approver answered for one
-        call. On `approve` the call's `tool-result` follows when the tool finishes;
+        call of the run's own, never a subagent's. On `approve` the call's `tool-result` follows when the tool finishes;
         on `reject` a `tool-result` marked `denied` follows; on `defer` the call is
         named by a `tool-approval-request` before the run ends.
       type: object
@@ -594,7 +595,7 @@ schema:
     usage:
       description: >-
         On a `step-finish`, what that model call consumed; on the terminal `finish`,
-        the sum over every call.
+        the sum over every call, those of the run's subagents included.
       $ref: "telo://Self/Usage"
     finishReason:
       description: Why the call (`step-finish`) or the run (`finish`) ended.
@@ -1689,7 +1690,7 @@ schema:
 ---
 # Ai.ToolProvider — its instance methods are in docs/ai-tool-provider.md. A
 # declaration's top-level `tools` key is reserved for a complete static tool list
-# in Ai.Tools' entry shape: an agent's `textTools` rules read it.
+# in Ai.Tools' entry shape: an agent's `textTools` and `subagents` rules read it.
 kind: Telo.Abstract
 metadata:
   name: ToolProvider
@@ -1839,19 +1840,19 @@ schema:
       in: /tools
       resolve: [/toolProviders/*/provider]
       condition: !cel >-
-        !referrer.toolProviders.filter(e, e.provider == self && (!has(e.include) || (has(this.name) ? this.name : this.tool.name) in e.include) && (!has(e.exclude) || !((has(this.name) ? this.name : this.tool.name) in e.exclude))).map(e, (has(e.prefix) ? e.prefix : '') + (has(this.name) ? this.name : this.tool.name)).exists(m, (m == 'cancel_task' && referrer.toolProviders.exists(e, has(e.background))) || sum(referrer.toolProviders.filter(e, has(e.provider.tools)).map(e, size(e.provider.tools.filter(t, cel.bind(n, has(t.name) ? t.name : t.tool.name, (!has(e.include) || n in e.include) && (!has(e.exclude) || !(n in e.exclude)) && (has(e.prefix) ? e.prefix : '') + n == m))))) > 1)
+        !referrer.toolProviders.filter(e, e.provider == self && (!has(e.include) || (has(this.name) ? this.name : this.tool.name) in e.include) && (!has(e.exclude) || !((has(this.name) ? this.name : this.tool.name) in e.exclude))).map(e, (has(e.prefix) ? e.prefix : '') + (has(this.name) ? this.name : this.tool.name)).exists(m, (m == 'cancel_task' && referrer.toolProviders.exists(e, has(e.background))) || (m == 'run_subagent' && has(referrer.subagents)) || sum(referrer.toolProviders.filter(e, has(e.provider.tools)).map(e, size(e.provider.tools.filter(t, cel.bind(n, has(t.name) ? t.name : t.tool.name, (!has(e.include) || n in e.include) && (!has(e.exclude) || !(n in e.exclude)) && (has(e.prefix) ? e.prefix : '') + n == m))))) > 1)
       code: AGENT_TOOL_COLLISION
       message: !interpolate >-
-        exposes a tool as ${{ referrer.toolProviders.filter(e, e.provider == self && (!has(e.include) || (has(this.name) ? this.name : this.tool.name) in e.include) && (!has(e.exclude) || !((has(this.name) ? this.name : this.tool.name) in e.exclude))).map(e, (has(e.prefix) ? e.prefix : '') + (has(this.name) ? this.name : this.tool.name)).filter(m, (m == 'cancel_task' && referrer.toolProviders.exists(e, has(e.background))) || sum(referrer.toolProviders.filter(e, has(e.provider.tools)).map(e, size(e.provider.tools.filter(t, cel.bind(n, has(t.name) ? t.name : t.tool.name, (!has(e.include) || n in e.include) && (!has(e.exclude) || !(n in e.exclude)) && (has(e.prefix) ? e.prefix : '') + n == m))))) > 1).map(m, m == 'cancel_task' && referrer.toolProviders.exists(e, has(e.background)) ? "'cancel_task', the name of the tool the agent adds for its background tasks" : "'" + m + "', the name another of its tools has")[0] }}.
+        exposes a tool as ${{ referrer.toolProviders.filter(e, e.provider == self && (!has(e.include) || (has(this.name) ? this.name : this.tool.name) in e.include) && (!has(e.exclude) || !((has(this.name) ? this.name : this.tool.name) in e.exclude))).map(e, (has(e.prefix) ? e.prefix : '') + (has(this.name) ? this.name : this.tool.name)).filter(m, (m == 'cancel_task' && referrer.toolProviders.exists(e, has(e.background))) || (m == 'run_subagent' && has(referrer.subagents)) || sum(referrer.toolProviders.filter(e, has(e.provider.tools)).map(e, size(e.provider.tools.filter(t, cel.bind(n, has(t.name) ? t.name : t.tool.name, (!has(e.include) || n in e.include) && (!has(e.exclude) || !(n in e.exclude)) && (has(e.prefix) ? e.prefix : '') + n == m))))) > 1).map(m, m == 'cancel_task' && referrer.toolProviders.exists(e, has(e.background)) ? "'cancel_task', the name of the tool the agent adds for its background tasks" : m == 'run_subagent' && has(referrer.subagents) ? "'run_subagent', the name of the tool the agent adds for its subagents" : "'" + m + "', the name another of its tools has")[0] }}.
         Set a `prefix` on the entry.
     - referrer: Self.AgentStream
       in: /tools
       resolve: [/toolProviders/*/provider]
       condition: !cel >-
-        !referrer.toolProviders.filter(e, e.provider == self && (!has(e.include) || (has(this.name) ? this.name : this.tool.name) in e.include) && (!has(e.exclude) || !((has(this.name) ? this.name : this.tool.name) in e.exclude))).map(e, (has(e.prefix) ? e.prefix : '') + (has(this.name) ? this.name : this.tool.name)).exists(m, (m == 'cancel_task' && referrer.toolProviders.exists(e, has(e.background))) || sum(referrer.toolProviders.filter(e, has(e.provider.tools)).map(e, size(e.provider.tools.filter(t, cel.bind(n, has(t.name) ? t.name : t.tool.name, (!has(e.include) || n in e.include) && (!has(e.exclude) || !(n in e.exclude)) && (has(e.prefix) ? e.prefix : '') + n == m))))) > 1)
+        !referrer.toolProviders.filter(e, e.provider == self && (!has(e.include) || (has(this.name) ? this.name : this.tool.name) in e.include) && (!has(e.exclude) || !((has(this.name) ? this.name : this.tool.name) in e.exclude))).map(e, (has(e.prefix) ? e.prefix : '') + (has(this.name) ? this.name : this.tool.name)).exists(m, (m == 'cancel_task' && referrer.toolProviders.exists(e, has(e.background))) || (m == 'run_subagent' && has(referrer.subagents)) || sum(referrer.toolProviders.filter(e, has(e.provider.tools)).map(e, size(e.provider.tools.filter(t, cel.bind(n, has(t.name) ? t.name : t.tool.name, (!has(e.include) || n in e.include) && (!has(e.exclude) || !(n in e.exclude)) && (has(e.prefix) ? e.prefix : '') + n == m))))) > 1)
       code: AGENT_TOOL_COLLISION
       message: !interpolate >-
-        exposes a tool as ${{ referrer.toolProviders.filter(e, e.provider == self && (!has(e.include) || (has(this.name) ? this.name : this.tool.name) in e.include) && (!has(e.exclude) || !((has(this.name) ? this.name : this.tool.name) in e.exclude))).map(e, (has(e.prefix) ? e.prefix : '') + (has(this.name) ? this.name : this.tool.name)).filter(m, (m == 'cancel_task' && referrer.toolProviders.exists(e, has(e.background))) || sum(referrer.toolProviders.filter(e, has(e.provider.tools)).map(e, size(e.provider.tools.filter(t, cel.bind(n, has(t.name) ? t.name : t.tool.name, (!has(e.include) || n in e.include) && (!has(e.exclude) || !(n in e.exclude)) && (has(e.prefix) ? e.prefix : '') + n == m))))) > 1).map(m, m == 'cancel_task' && referrer.toolProviders.exists(e, has(e.background)) ? "'cancel_task', the name of the tool the agent adds for its background tasks" : "'" + m + "', the name another of its tools has")[0] }}.
+        exposes a tool as ${{ referrer.toolProviders.filter(e, e.provider == self && (!has(e.include) || (has(this.name) ? this.name : this.tool.name) in e.include) && (!has(e.exclude) || !((has(this.name) ? this.name : this.tool.name) in e.exclude))).map(e, (has(e.prefix) ? e.prefix : '') + (has(this.name) ? this.name : this.tool.name)).filter(m, (m == 'cancel_task' && referrer.toolProviders.exists(e, has(e.background))) || (m == 'run_subagent' && has(referrer.subagents)) || sum(referrer.toolProviders.filter(e, has(e.provider.tools)).map(e, size(e.provider.tools.filter(t, cel.bind(n, has(t.name) ? t.name : t.tool.name, (!has(e.include) || n in e.include) && (!has(e.exclude) || !(n in e.exclude)) && (has(e.prefix) ? e.prefix : '') + n == m))))) > 1).map(m, m == 'cancel_task' && referrer.toolProviders.exists(e, has(e.background)) ? "'cancel_task', the name of the tool the agent adds for its background tasks" : m == 'run_subagent' && has(referrer.subagents) ? "'run_subagent', the name of the tool the agent adds for its subagents" : "'" + m + "', the name another of its tools has")[0] }}.
         Set a `prefix` on the entry.
   examples:
     - tools:
@@ -1874,6 +1875,149 @@ schema:
               current_weather: "true"
           result: !cel "result.body"
 ---
+# Ai.SubagentTypes — the `types` of an agent's `subagents` and of an Ai.Subagent:
+# one shape, since both say which named subagents a model may start.
+kind: Telo.JsonSchema
+metadata:
+  name: SubagentTypes
+  description: The named subagents a model may start — each under the name the model picks it by, with the subagent itself and, optionally, which tools it is given.
+schema:
+  type: object
+  propertyNames: { pattern: "^[A-Za-z][A-Za-z0-9_-]{0,63}$" }
+  additionalProperties:
+    type: object
+    additionalProperties: false
+    required: [subagent]
+    properties:
+      subagent:
+        title: Subagent
+        description: The subagent started under this name — a reference, one a library exports included, or an inline declaration.
+        # Held and read: the agent whose model starts it runs it.
+        x-telo-ref: { kind: Self.Subagent, use: dependency }
+      tools:
+        title: Tools
+        description: >-
+          Which tools the subagent is given, by the names the model sees, any `prefix`
+          included. An `include` is the whole answer: it replaces the subagent's own
+          selection and, on an agent, `subagents.tools`. It never gives a tool the run
+          starting the subagent does not hold.
+        type: object
+        additionalProperties: false
+        properties:
+          include:
+            title: Include
+            description: >-
+              Exactly the tools the subagent is given. Leave `run_subagent` out and it
+              cannot start subagents of its own. An empty list gives none.
+            type: array
+            items: { type: string }
+          exclude:
+            title: Exclude
+            description: >-
+              Tools the subagent is not given, on top of what the other selections
+              withhold. `run_subagent` here stops it from starting subagents.
+            type: array
+            items: { type: string }
+---
+# Ai.Subagent — held by whoever lists it and run by the agent whose model starts
+# it, which supplies its tools, approver and limits.
+kind: Telo.Definition
+metadata:
+  name: Subagent
+  description: >-
+    A reusable specialist an agent's model can hand part of its work to: what it is
+    for, its own instructions, and optionally a model, a step limit, a selection of the
+    agent's tools and specialists of its own. Declare it once, share it from a library
+    and list it on any agent.
+extends: Telo.Provider
+controllers: [pkg:telo/local/js?path=./nodejs/ai.mjs&local_path=./nodejs/src/index.ts#AiSubagentController]
+schema:
+  type: object
+  additionalProperties: false
+  required: [description]
+  properties:
+    description:
+      title: Description
+      description: >-
+        What the subagent does and when to use it. The model reads it, with the
+        subagent's name and tools, to decide which one to start.
+      type: string
+      pattern: "\\S"
+    system:
+      title: System prompt
+      description: >-
+        The subagent's whole system prompt, in place of the agent's own and of
+        `subagents.system`. Omitted, it takes `subagents.system`, else the agent's.
+      # The SystemPrompt shape, written out as on the agents.
+      anyOf:
+        - { type: string, contentMediaType: text/markdown, x-telo-widget: code }
+        - type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [type, text]
+            properties:
+              type: { const: text }
+              text: { type: string }
+              cacheBreakpoint: { type: boolean }
+    model:
+      title: Model
+      description: >-
+        The model the subagent runs on, buffered or streaming, with that model's own
+        options only. Omitted, it takes `subagents.model`, else the agent's.
+      # Held for the agent that runs the subagent, which makes the calls.
+      x-telo-ref: { kind: [Self.Model, Self.ModelStream], use: dependency }
+    maxSteps:
+      title: Max steps
+      description: >-
+        How many model calls the subagent may make before it has to answer from what it
+        has. Omitted, it takes `subagents.maxSteps`, else the agent's.
+      type: integer
+      minimum: 1
+    tools:
+      title: Tools
+      description: >-
+        Which of the starting run's tools the subagent needs, by the names the model
+        sees. Omitted: every one it can have. Not read where the entry listing the
+        subagent has an `include`.
+      type: object
+      additionalProperties: false
+      properties:
+        include:
+          title: Include
+          description: >-
+            Exactly the tools the subagent is given, of those the run starting it
+            holds. Name `run_subagent` too when it lists `types`.
+          type: array
+          items: { type: string }
+        exclude:
+          title: Exclude
+          description: Tools the subagent is not given.
+          type: array
+          items: { type: string }
+    types:
+      title: Subagent types
+      description: >-
+        The named subagents this one may start, each under the name its model picks it
+        by. It may start general ones as well.
+      $ref: "telo://Self/SubagentTypes"
+  x-telo-resource-rules:
+    - condition: !cel >-
+        !has(self.types) || !self.types.exists(t, true) || !has(self.tools) ||
+        ((!has(self.tools.include) || 'run_subagent' in self.tools.include) &&
+        (!has(self.tools.exclude) || !('run_subagent' in self.tools.exclude)))
+      code: AI_SUBAGENT_CHILD_UNREACHABLE
+      message: !interpolate >-
+        lists subagents under `types`, but its `tools` leaves out 'run_subagent', so none
+        of them could ever be started. ${{ has(self.tools.include) && !('run_subagent' in self.tools.include) ? "Add 'run_subagent' to `include`." : "Remove 'run_subagent' from `exclude`." }}
+  examples:
+    - description: Looks one topic up and reports what it found with its sources. Use it for every question of fact.
+      system: You research one topic. Report only what you looked up, each fact with the article it came from.
+      model: !ref smallModel
+      maxSteps: 12
+      tools: { include: [wikipedia_lookup] }
+---
 # Ai.Agent — a tool-use loop. Invoked like Ai.Text (prompt xor messages, plus
 # system/options); calls the model with the merged tool set, executes any requested
 # tools via their providers, replays results, and loops until the model finishes or
@@ -1884,10 +2028,10 @@ metadata:
   name: Agent
   description: >-
     Runs a tool-use loop: calls the model, executes the tools it requests in parallel
-    up to a bound, replays the results, and repeats until the model finishes or a step
-    limit is reached. Returns the final text with accumulated usage, each model call,
-    each tool result and the messages to persist. Tool calls can wait for
-    human-in-the-loop approval, and slow tools can run in the background.
+    up to a bound, and repeats until the model finishes or a step limit is reached.
+    Returns the final text, the usage, every call and result, and the messages to
+    persist. Tool calls can wait for human-in-the-loop approval or run in the
+    background, and the model can delegate to subagents.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai.mjs&local_path=./nodejs/src/index.ts#AiAgentController]
 # `inherit`: what the model throws escapes this kind unchanged, so its codes are
@@ -1920,7 +2064,14 @@ throws:
     ERR_AGENT_TOOL_COLLISION:
       description: >-
         Two mounted providers advertise the same tool name, or one advertises
-        `cancel_task` while an entry declares `background`.
+        `cancel_task` while an entry declares `background`, or `run_subagent` while the
+        agent declares `subagents`.
+    ERR_AI_SUBAGENT_TOOL_UNKNOWN:
+      description: >-
+        A tool selection of `subagents`, or of a subagent anywhere beneath it, names a
+        tool the agent does not have, or a listed subagent's own `include` names one
+        `subagents.tools` withholds. Raised when the tools are first listed, before any
+        model call.
     ERR_AI_BACKGROUND_TOOL_UNKNOWN:
       description: >-
         A tool provider entry's `background.include` names a tool the entry does not
@@ -2024,8 +2175,11 @@ outputType:
     type: object
     properties:
       text: { type: string }
-      # Accumulated across the loop's turns.
-      usage: { $ref: "telo://Self/Usage" }
+      usage:
+        description: >-
+          The sum over every model call of the run, those of its subagents included at
+          every depth, whether a subagent completed or failed.
+        $ref: "telo://Self/Usage"
       finishReason: { $ref: "telo://Self/FinishReason" }
       limit:
         description: >-
@@ -2047,8 +2201,9 @@ outputType:
         items: !ref ToolCall
       approvalDecisions:
         description: >-
-          What the approver answered, one entry per call it was asked about, in the
-          order it answered. Absent when it was never asked.
+          What the approver answered on the run's own calls, one entry per call it was
+          asked about, in the order it answered. A decision on a subagent's call is not
+          here. Absent when there is none.
         type: array
         items:
           type: object
@@ -2338,6 +2493,100 @@ schema:
                 items: { type: string }
         required: [provider]
         additionalProperties: false
+    subagents:
+      title: Subagents
+      description: >-
+        Lets the model hand parts of its task to subagents: runs of this same agent
+        with a prompt the model writes, a fresh conversation and at most this agent's
+        tools, each answering with one text. The model gains a `run_subagent` tool.
+        `{}` is complete; a tool call waiting for approval is denied inside one.
+      type: object
+      additionalProperties: false
+      properties:
+        model:
+          title: Model
+          description: >-
+            The model subagents run on, buffered or streaming, with that model's own
+            options only. Omitted: the agent's, with the run's options.
+          x-telo-ref: { kind: [Self.Model, Self.ModelStream], use: [call, dependency] }
+        system:
+          title: System prompt
+          description: >-
+            The system prompt of every subagent that has none of its own, in place of the
+            agent's: a rule both must follow is written in both. Omitted: the run's own.
+          # The SystemPrompt shape, written out as on the agents.
+          anyOf:
+            - { type: string, contentMediaType: text/markdown, x-telo-widget: code }
+            - type: array
+              minItems: 1
+              items:
+                type: object
+                additionalProperties: false
+                required: [type, text]
+                properties:
+                  type: { const: text }
+                  text: { type: string }
+                  cacheBreakpoint: { type: boolean }
+        maxSteps:
+          title: Max steps
+          description: >-
+            How many model calls a subagent may make before it has to answer from what it
+            has, unless it sets its own. Omitted: the agent's `maxSteps`.
+          type: integer
+          minimum: 1
+          x-telo-eval: compile
+        tools:
+          title: Tools
+          description: >-
+            Which of the agent's tools the subagents it starts are given, unless an entry
+            of `types` has an `include`. Omitted: all of them. Not applied again to what
+            a subagent starts, which never holds more than its starter.
+          type: object
+          additionalProperties: false
+          properties:
+            include:
+              title: Include
+              description: >-
+                The only tools given to the subagents this agent starts unless an entry's
+                `include` names others, by the names the model sees, any `prefix`
+                included. Not `run_subagent`: `maxDepth` says whether subagents may start
+                subagents, and a subagent's or an entry's own `tools` may withhold it.
+              type: array
+              items: { type: string, not: { const: run_subagent } }
+            exclude:
+              title: Exclude
+              description: >-
+                Tools withheld from the subagents this agent starts unless an entry's
+                `include` names them, by the names the model sees, any `prefix` included.
+                Not `run_subagent`: `maxDepth` says whether subagents may start subagents,
+                and a subagent's or an entry's own `tools` may withhold it.
+              type: array
+              items: { type: string, not: { const: run_subagent } }
+        maxPerRun:
+          title: Max per run
+          description: >-
+            How many subagents one run may start, at every depth together. A start past it
+            is answered with an error telling the model to do the rest itself.
+          type: integer
+          minimum: 1
+          default: 10
+          x-telo-eval: compile
+        maxDepth:
+          title: Max depth
+          description: >-
+            How many levels of subagents there may be: `1` lets only the agent start them,
+            `2` lets those start their own. A subagent at the limit is not offered
+            `run_subagent`.
+          type: integer
+          minimum: 1
+          default: 3
+          x-telo-eval: compile
+        types:
+          title: Subagent types
+          description: >-
+            The named subagents the agent's model may start, each under the name it picks
+            it by. It may start general ones as well, which take their settings from here.
+          $ref: "telo://Self/SubagentTypes"
     approver:
       title: Approver
       description: >-
@@ -2521,6 +2770,95 @@ schema:
       message: >-
         lists a tag another textTools entry lists too; each block is gathered by
         exactly one entry.
+    # A provider that declares no `tools` leaves the names to the agent's own check.
+    - resolve: [/toolProviders/*/provider, /toolProviders/*/provider/tools/*/tool]
+      in: /subagents
+      condition: !cel >-
+        key != 'tools' ||
+        (has(self.toolProviders) && !self.toolProviders.all(p, has(p.provider.tools) && p.provider.tools.all(t, has(t.name) || (has(t.tool.metadata) && has(t.tool.metadata.name))))) ||
+        cel.bind(names, flatten(has(self.toolProviders) ? self.toolProviders.map(p, p.provider.tools.map(t, has(t.name) ? t.name : t.tool.metadata.name).filter(n, (!has(p.include) || n in p.include) && (!has(p.exclude) || !(n in p.exclude))).map(n, (has(p.prefix) ? p.prefix : '') + n)) : []),
+        size((has(self.subagents.tools.include) ? self.subagents.tools.include : []).filter(n, n != 'run_subagent' && !(n in names))) == 0 &&
+        size((has(self.subagents.tools.exclude) ? self.subagents.tools.exclude : []).filter(n, n != 'run_subagent' && !(n in names))) == 0)
+      code: AI_SUBAGENT_DEFAULT_TOOL_UNKNOWN
+      message: !interpolate >-
+        ${{ cel.bind(names, flatten(has(self.toolProviders) ? self.toolProviders.map(p, p.provider.tools.map(t, has(t.name) ? t.name : t.tool.metadata.name).filter(n, (!has(p.include) || n in p.include) && (!has(p.exclude) || !(n in p.exclude))).map(n, (has(p.prefix) ? p.prefix : '') + n)) : []),
+        cel.bind(included, (has(self.subagents.tools.include) ? self.subagents.tools.include : []).filter(n, n != 'run_subagent' && !(n in names)),
+        cel.bind(excluded, (has(self.subagents.tools.exclude) ? self.subagents.tools.exclude : []).filter(n, n != 'run_subagent' && !(n in names)),
+        [size(included) == 0 ? '' : "lists " + included.map(n, "'" + n + "'").join(', ') + " in `include`, " + (size(included) == 1 ? 'which is not a tool of this agent, so the name gives nothing' : 'which are not tools of this agent, so the names give nothing'),
+        size(excluded) == 0 ? '' : "lists " + excluded.map(n, "'" + n + "'").join(', ') + " in `exclude`, " + (size(excluded) == 1 ? 'which is not a tool of this agent, so the name withholds nothing' : 'which are not tools of this agent, so the names withhold nothing')].filter(c, c != '').join('; ') + '. Its tools: ' + (size(names) == 0 ? 'none' : names.join(', ')) + '.'))) }}
+    # A withheld name is wrong whatever the providers turn out to offer.
+    - resolve: [/toolProviders/*/provider, /toolProviders/*/provider/tools/*/tool, /subagents/types/*/subagent]
+      in: /subagents/types
+      condition: !cel >-
+        cel.bind(known, !has(self.toolProviders) || self.toolProviders.all(p, has(p.provider.tools) && p.provider.tools.all(t, has(t.name) || (has(t.tool.metadata) && has(t.tool.metadata.name)))),
+        cel.bind(names, known && has(self.toolProviders) ? flatten(self.toolProviders.map(p, p.provider.tools.map(t, has(t.name) ? t.name : t.tool.metadata.name).filter(n, (!has(p.include) || n in p.include) && (!has(p.exclude) || !(n in p.exclude))).map(n, (has(p.prefix) ? p.prefix : '') + n))) : [],
+        cel.bind(entry, has(this.tools) ? this.tools : {},
+        cel.bind(own, has(this.subagent.tools) && !(has(this.tools) && has(this.tools.include)) ? this.subagent.tools : {},
+        size((has(entry.include) ? entry.include : []).filter(n, n != 'run_subagent' && known && !(n in names))) == 0 &&
+        size((has(entry.exclude) ? entry.exclude : []).filter(n, n != 'run_subagent' && known && !(n in names))) == 0 &&
+        size((has(own.include) ? own.include : []).filter(n, n != 'run_subagent' && known && !(n in names))) == 0 &&
+        size((has(own.exclude) ? own.exclude : []).filter(n, n != 'run_subagent' && known && !(n in names))) == 0 &&
+        size((has(own.include) && has(self.subagents.tools) ? own.include : []).filter(n, n != 'run_subagent' && ((has(self.subagents.tools.include) && !(n in self.subagents.tools.include)) || (has(self.subagents.tools.exclude) && n in self.subagents.tools.exclude)) && !(has(entry.exclude) && n in entry.exclude))) == 0))))
+      code: AI_SUBAGENT_TOOL_UNKNOWN
+      message: !interpolate >-
+        ${{ cel.bind(known, !has(self.toolProviders) || self.toolProviders.all(p, has(p.provider.tools) && p.provider.tools.all(t, has(t.name) || (has(t.tool.metadata) && has(t.tool.metadata.name)))),
+        cel.bind(names, known && has(self.toolProviders) ? flatten(self.toolProviders.map(p, p.provider.tools.map(t, has(t.name) ? t.name : t.tool.metadata.name).filter(n, (!has(p.include) || n in p.include) && (!has(p.exclude) || !(n in p.exclude))).map(n, (has(p.prefix) ? p.prefix : '') + n))) : [],
+        cel.bind(entry, has(this.tools) ? this.tools : {},
+        cel.bind(own, has(this.subagent.tools) && !(has(this.tools) && has(this.tools.include)) ? this.subagent.tools : {},
+        cel.bind(entryIncluded, (has(entry.include) ? entry.include : []).filter(n, n != 'run_subagent' && known && !(n in names)),
+        cel.bind(entryExcluded, (has(entry.exclude) ? entry.exclude : []).filter(n, n != 'run_subagent' && known && !(n in names)),
+        cel.bind(included, (has(own.include) ? own.include : []).filter(n, n != 'run_subagent' && known && !(n in names)),
+        cel.bind(excluded, (has(own.exclude) ? own.exclude : []).filter(n, n != 'run_subagent' && known && !(n in names)),
+        cel.bind(withheld, (has(own.include) && has(self.subagents.tools) ? own.include : []).filter(n, n != 'run_subagent' && ((has(self.subagents.tools.include) && !(n in self.subagents.tools.include)) || (has(self.subagents.tools.exclude) && n in self.subagents.tools.exclude)) && !(has(entry.exclude) && n in entry.exclude)),
+        size(entryIncluded) + size(entryExcluded) + size(included) + size(excluded) > 0 ?
+        [size(entryIncluded) == 0 ? '' : "the entry lists " + entryIncluded.map(n, "'" + n + "'").join(', ') + " in `include`, " + (size(entryIncluded) == 1 ? 'which is not a tool of this agent, so the name gives nothing' : 'which are not tools of this agent, so the names give nothing'),
+        size(entryExcluded) == 0 ? '' : "the entry lists " + entryExcluded.map(n, "'" + n + "'").join(', ') + " in `exclude`, " + (size(entryExcluded) == 1 ? 'which is not a tool of this agent, so the name withholds nothing' : 'which are not tools of this agent, so the names withhold nothing'),
+        size(included) == 0 ? '' : "the subagent lists " + included.map(n, "'" + n + "'").join(', ') + " in `include`, " + (size(included) == 1 ? 'which is not a tool of this agent, so the name gives nothing' : 'which are not tools of this agent, so the names give nothing'),
+        size(excluded) == 0 ? '' : "the subagent lists " + excluded.map(n, "'" + n + "'").join(', ') + " in `exclude`, " + (size(excluded) == 1 ? 'which is not a tool of this agent, so the name withholds nothing' : 'which are not tools of this agent, so the names withhold nothing')].filter(c, c != '').join('; ') + '. Its tools: ' + (size(names) == 0 ? 'none' : names.join(', ')) + '.' +
+        (size(included) + size(excluded) == 0 ? '' : ' If a `prefix` renamed ' + (size(included) + size(excluded) == 1 ? 'it' : 'them') + ', put the prefix on the other provider instead.') :
+        "the subagent's `include` names " + withheld.map(n, "'" + n + "'").join(', ') + ", which `subagents.tools` withholds from subagents. Settle it on this entry: `tools: { include: [...] }` to grant " + (size(withheld) == 1 ? 'it' : 'them') + ", or `tools: { exclude: [" + withheld.join(', ') + "] }`."))))))))) }}
+    # Children to the default `maxDepth`; deeper ones are the agent's own check to hold.
+    - resolve: [/toolProviders/*/provider, /toolProviders/*/provider/tools/*/tool, /subagents/types/*/subagent/types/*/subagent/types/*/subagent]
+      in: /subagents/types
+      condition: !cel >-
+        !has(this.subagent.types) ||
+        (has(self.toolProviders) && !self.toolProviders.all(p, has(p.provider.tools) && p.provider.tools.all(t, has(t.name) || (has(t.tool.metadata) && has(t.tool.metadata.name))))) ||
+        cel.bind(names, flatten(has(self.toolProviders) ? self.toolProviders.map(p, p.provider.tools.map(t, has(t.name) ? t.name : t.tool.metadata.name).filter(n, (!has(p.include) || n in p.include) && (!has(p.exclude) || !(n in p.exclude))).map(n, (has(p.prefix) ? p.prefix : '') + n)) : []),
+        size(distinct(flatten(this.subagent.types.transformList(c, child, has(child.subagent), flatten([
+        has(child.tools) && has(child.tools.include) ? child.tools.include : [],
+        has(child.tools) && has(child.tools.exclude) ? child.tools.exclude : [],
+        has(child.subagent.tools) && has(child.subagent.tools.include) && !(has(child.tools) && has(child.tools.include)) ? child.subagent.tools.include : [],
+        has(child.subagent.tools) && has(child.subagent.tools.exclude) && !(has(child.tools) && has(child.tools.include)) ? child.subagent.tools.exclude : [],
+        has(child.subagent.types) ? flatten(child.subagent.types.transformList(g, grandchild, has(grandchild.subagent), flatten([
+        has(grandchild.tools) && has(grandchild.tools.include) ? grandchild.tools.include : [],
+        has(grandchild.tools) && has(grandchild.tools.exclude) ? grandchild.tools.exclude : [],
+        has(grandchild.subagent.tools) && has(grandchild.subagent.tools.include) && !(has(grandchild.tools) && has(grandchild.tools.include)) ? grandchild.subagent.tools.include : [],
+        has(grandchild.subagent.tools) && has(grandchild.subagent.tools.exclude) && !(has(grandchild.tools) && has(grandchild.tools.include)) ? grandchild.subagent.tools.exclude : []]))) : []])))).filter(n, n != 'run_subagent' && !(n in names))) == 0)
+      code: AI_SUBAGENT_CHILD_TOOL_UNKNOWN
+      message: !interpolate >-
+        ${{ cel.bind(names, flatten(has(self.toolProviders) ? self.toolProviders.map(p, p.provider.tools.map(t, has(t.name) ? t.name : t.tool.metadata.name).filter(n, (!has(p.include) || n in p.include) && (!has(p.exclude) || !(n in p.exclude))).map(n, (has(p.prefix) ? p.prefix : '') + n)) : []),
+        cel.bind(unknown, distinct(flatten(this.subagent.types.transformList(c, child, has(child.subagent), flatten([
+        has(child.tools) && has(child.tools.include) ? child.tools.include : [],
+        has(child.tools) && has(child.tools.exclude) ? child.tools.exclude : [],
+        has(child.subagent.tools) && has(child.subagent.tools.include) && !(has(child.tools) && has(child.tools.include)) ? child.subagent.tools.include : [],
+        has(child.subagent.tools) && has(child.subagent.tools.exclude) && !(has(child.tools) && has(child.tools.include)) ? child.subagent.tools.exclude : [],
+        has(child.subagent.types) ? flatten(child.subagent.types.transformList(g, grandchild, has(grandchild.subagent), flatten([
+        has(grandchild.tools) && has(grandchild.tools.include) ? grandchild.tools.include : [],
+        has(grandchild.tools) && has(grandchild.tools.exclude) ? grandchild.tools.exclude : [],
+        has(grandchild.subagent.tools) && has(grandchild.subagent.tools.include) && !(has(grandchild.tools) && has(grandchild.tools.include)) ? grandchild.subagent.tools.include : [],
+        has(grandchild.subagent.tools) && has(grandchild.subagent.tools.exclude) && !(has(grandchild.tools) && has(grandchild.tools.include)) ? grandchild.subagent.tools.exclude : []]))) : []])))).filter(n, n != 'run_subagent' && !(n in names)),
+        ['beneath the subagent, ', flatten(this.subagent.types.transformList(c, child, has(child.subagent), [
+        {'at': ['subagent.types.', c, '.tools.include'].join(''), 'names': (has(child.tools) && has(child.tools.include) ? child.tools.include : []).filter(n, n in unknown)},
+        {'at': ['subagent.types.', c, '.tools.exclude'].join(''), 'names': (has(child.tools) && has(child.tools.exclude) ? child.tools.exclude : []).filter(n, n in unknown)},
+        {'at': ['subagent.types.', c, '.subagent.tools.include'].join(''), 'names': (has(child.subagent.tools) && has(child.subagent.tools.include) && !(has(child.tools) && has(child.tools.include)) ? child.subagent.tools.include : []).filter(n, n in unknown)},
+        {'at': ['subagent.types.', c, '.subagent.tools.exclude'].join(''), 'names': (has(child.subagent.tools) && has(child.subagent.tools.exclude) && !(has(child.tools) && has(child.tools.include)) ? child.subagent.tools.exclude : []).filter(n, n in unknown)}] +
+        (has(child.subagent.types) ? flatten(child.subagent.types.transformList(g, grandchild, has(grandchild.subagent), [
+        {'at': ['subagent.types.', c, '.subagent.types.', g, '.tools.include'].join(''), 'names': (has(grandchild.tools) && has(grandchild.tools.include) ? grandchild.tools.include : []).filter(n, n in unknown)},
+        {'at': ['subagent.types.', c, '.subagent.types.', g, '.tools.exclude'].join(''), 'names': (has(grandchild.tools) && has(grandchild.tools.exclude) ? grandchild.tools.exclude : []).filter(n, n in unknown)},
+        {'at': ['subagent.types.', c, '.subagent.types.', g, '.subagent.tools.include'].join(''), 'names': (has(grandchild.subagent.tools) && has(grandchild.subagent.tools.include) && !(has(grandchild.tools) && has(grandchild.tools.include)) ? grandchild.subagent.tools.include : []).filter(n, n in unknown)},
+        {'at': ['subagent.types.', c, '.subagent.types.', g, '.subagent.tools.exclude'].join(''), 'names': (has(grandchild.subagent.tools) && has(grandchild.subagent.tools.exclude) && !(has(grandchild.tools) && has(grandchild.tools.include)) ? grandchild.subagent.tools.exclude : []).filter(n, n in unknown)}])) : []))).filter(w, size(w.names) > 0).map(w, ['`', w.at, '` names ', w.names.map(n, "'" + n + "'").join(', ')].join('')).join(', '),
+        size(unknown) == 1 ? ', which is not a tool of this agent' : ', which are not tools of this agent', '. Its tools: ', size(names) == 0 ? 'none' : names.join(', '),
+        '. If a `prefix` renamed ', size(unknown) == 1 ? 'it' : 'them', ', put the prefix on the other provider instead.'].join(''))) }}
   examples:
     - model: !ref Gpt4oMini
       system: |
@@ -2549,9 +2887,9 @@ metadata:
   name: AgentStream
   description: >-
     Runs a tool-use loop and streams it as it happens: assistant text deltas, every tool
-    call with a stable id and its result, each model call's usage, and the messages to
-    persist. Tools run in parallel up to a bound, can wait for human-in-the-loop
-    approval and can run in the background. Cancelling the run stops every one.
+    call and its result, each model call's usage, and the messages to persist. Tools run
+    in parallel up to a bound, can wait for human-in-the-loop approval or run in the
+    background, and the model can delegate to subagents. Cancelling the run stops all.
 extends: Telo.Operation
 controllers: [pkg:telo/local/js?path=./nodejs/ai.mjs&local_path=./nodejs/src/index.ts#AiAgentStreamController]
 # `inherit`: what the model throws escapes this kind unchanged, so its codes are
@@ -2586,7 +2924,14 @@ throws:
     ERR_AGENT_TOOL_COLLISION:
       description: >-
         Two mounted providers advertise the same tool name, or one advertises
-        `cancel_task` while an entry declares `background`.
+        `cancel_task` while an entry declares `background`, or `run_subagent` while the
+        agent declares `subagents`.
+    ERR_AI_SUBAGENT_TOOL_UNKNOWN:
+      description: >-
+        A tool selection of `subagents`, or of a subagent anywhere beneath it, names a
+        tool the agent does not have, or a listed subagent's own `include` names one
+        `subagents.tools` withholds. Raised when the tools are first listed, before any
+        model call.
     ERR_AI_BACKGROUND_TOOL_UNKNOWN:
       description: >-
         A tool provider entry's `background.include` names a tool the entry does not
@@ -2720,7 +3065,7 @@ outputType:
           deltas, content parts, tool-call argument deltas, tool calls, provider state)
           closed by a `step-finish` with that call's usage, then a `tool-result` per
           tool it ran, in the order the tools completed; after the last call, one
-          terminal `finish` with the usage of every call summed. Each message the run
+          terminal `finish` with the usage of every call summed, subagents included. Each message the run
           appends to the conversation follows as a `message` part: the assistant turn
           after its `step-finish`, a tool message right after its `tool-result`. A
           call that needs a decision is reported by a `tool-approval-decision` when
@@ -2929,6 +3274,101 @@ schema:
                 items: { type: string }
         required: [provider]
         additionalProperties: false
+    subagents:
+      title: Subagents
+      description: >-
+        Lets the model hand parts of its task to subagents: runs of this same agent
+        with a prompt the model writes, a fresh conversation and at most this agent's
+        tools, each answering with one text. The model gains a `run_subagent` tool.
+        `{}` is complete; a tool call waiting for approval is denied inside one.
+      type: object
+      additionalProperties: false
+      properties:
+        model:
+          title: Model
+          description: >-
+            The model subagents run on, buffered or streaming, with that model's own
+            options only. Omitted: the agent's, with the run's options.
+          # Called only while the consumer drains the run.
+          x-telo-ref: { kind: [Self.Model, Self.ModelStream], use: [trigger.consumer, dependency] }
+        system:
+          title: System prompt
+          description: >-
+            The system prompt of every subagent that has none of its own, in place of the
+            agent's: a rule both must follow is written in both. Omitted: the run's own.
+          # The SystemPrompt shape, written out as on the agents.
+          anyOf:
+            - { type: string, contentMediaType: text/markdown, x-telo-widget: code }
+            - type: array
+              minItems: 1
+              items:
+                type: object
+                additionalProperties: false
+                required: [type, text]
+                properties:
+                  type: { const: text }
+                  text: { type: string }
+                  cacheBreakpoint: { type: boolean }
+        maxSteps:
+          title: Max steps
+          description: >-
+            How many model calls a subagent may make before it has to answer from what it
+            has, unless it sets its own. Omitted: the agent's `maxSteps`.
+          type: integer
+          minimum: 1
+          x-telo-eval: compile
+        tools:
+          title: Tools
+          description: >-
+            Which of the agent's tools the subagents it starts are given, unless an entry
+            of `types` has an `include`. Omitted: all of them. Not applied again to what
+            a subagent starts, which never holds more than its starter.
+          type: object
+          additionalProperties: false
+          properties:
+            include:
+              title: Include
+              description: >-
+                The only tools given to the subagents this agent starts unless an entry's
+                `include` names others, by the names the model sees, any `prefix`
+                included. Not `run_subagent`: `maxDepth` says whether subagents may start
+                subagents, and a subagent's or an entry's own `tools` may withhold it.
+              type: array
+              items: { type: string, not: { const: run_subagent } }
+            exclude:
+              title: Exclude
+              description: >-
+                Tools withheld from the subagents this agent starts unless an entry's
+                `include` names them, by the names the model sees, any `prefix` included.
+                Not `run_subagent`: `maxDepth` says whether subagents may start subagents,
+                and a subagent's or an entry's own `tools` may withhold it.
+              type: array
+              items: { type: string, not: { const: run_subagent } }
+        maxPerRun:
+          title: Max per run
+          description: >-
+            How many subagents one run may start, at every depth together. A start past it
+            is answered with an error telling the model to do the rest itself.
+          type: integer
+          minimum: 1
+          default: 10
+          x-telo-eval: compile
+        maxDepth:
+          title: Max depth
+          description: >-
+            How many levels of subagents there may be: `1` lets only the agent start them,
+            `2` lets those start their own. A subagent at the limit is not offered
+            `run_subagent`.
+          type: integer
+          minimum: 1
+          default: 3
+          x-telo-eval: compile
+        types:
+          title: Subagent types
+          description: >-
+            The named subagents the agent's model may start, each under the name it picks
+            it by. It may start general ones as well, which take their settings from here.
+          $ref: "telo://Self/SubagentTypes"
     approver:
       title: Approver
       description: >-
@@ -3112,6 +3552,95 @@ schema:
       message: >-
         lists a tag another textTools entry lists too; each block is gathered by
         exactly one entry.
+    # A provider that declares no `tools` leaves the names to the agent's own check.
+    - resolve: [/toolProviders/*/provider, /toolProviders/*/provider/tools/*/tool]
+      in: /subagents
+      condition: !cel >-
+        key != 'tools' ||
+        (has(self.toolProviders) && !self.toolProviders.all(p, has(p.provider.tools) && p.provider.tools.all(t, has(t.name) || (has(t.tool.metadata) && has(t.tool.metadata.name))))) ||
+        cel.bind(names, flatten(has(self.toolProviders) ? self.toolProviders.map(p, p.provider.tools.map(t, has(t.name) ? t.name : t.tool.metadata.name).filter(n, (!has(p.include) || n in p.include) && (!has(p.exclude) || !(n in p.exclude))).map(n, (has(p.prefix) ? p.prefix : '') + n)) : []),
+        size((has(self.subagents.tools.include) ? self.subagents.tools.include : []).filter(n, n != 'run_subagent' && !(n in names))) == 0 &&
+        size((has(self.subagents.tools.exclude) ? self.subagents.tools.exclude : []).filter(n, n != 'run_subagent' && !(n in names))) == 0)
+      code: AI_SUBAGENT_DEFAULT_TOOL_UNKNOWN
+      message: !interpolate >-
+        ${{ cel.bind(names, flatten(has(self.toolProviders) ? self.toolProviders.map(p, p.provider.tools.map(t, has(t.name) ? t.name : t.tool.metadata.name).filter(n, (!has(p.include) || n in p.include) && (!has(p.exclude) || !(n in p.exclude))).map(n, (has(p.prefix) ? p.prefix : '') + n)) : []),
+        cel.bind(included, (has(self.subagents.tools.include) ? self.subagents.tools.include : []).filter(n, n != 'run_subagent' && !(n in names)),
+        cel.bind(excluded, (has(self.subagents.tools.exclude) ? self.subagents.tools.exclude : []).filter(n, n != 'run_subagent' && !(n in names)),
+        [size(included) == 0 ? '' : "lists " + included.map(n, "'" + n + "'").join(', ') + " in `include`, " + (size(included) == 1 ? 'which is not a tool of this agent, so the name gives nothing' : 'which are not tools of this agent, so the names give nothing'),
+        size(excluded) == 0 ? '' : "lists " + excluded.map(n, "'" + n + "'").join(', ') + " in `exclude`, " + (size(excluded) == 1 ? 'which is not a tool of this agent, so the name withholds nothing' : 'which are not tools of this agent, so the names withhold nothing')].filter(c, c != '').join('; ') + '. Its tools: ' + (size(names) == 0 ? 'none' : names.join(', ')) + '.'))) }}
+    # A withheld name is wrong whatever the providers turn out to offer.
+    - resolve: [/toolProviders/*/provider, /toolProviders/*/provider/tools/*/tool, /subagents/types/*/subagent]
+      in: /subagents/types
+      condition: !cel >-
+        cel.bind(known, !has(self.toolProviders) || self.toolProviders.all(p, has(p.provider.tools) && p.provider.tools.all(t, has(t.name) || (has(t.tool.metadata) && has(t.tool.metadata.name)))),
+        cel.bind(names, known && has(self.toolProviders) ? flatten(self.toolProviders.map(p, p.provider.tools.map(t, has(t.name) ? t.name : t.tool.metadata.name).filter(n, (!has(p.include) || n in p.include) && (!has(p.exclude) || !(n in p.exclude))).map(n, (has(p.prefix) ? p.prefix : '') + n))) : [],
+        cel.bind(entry, has(this.tools) ? this.tools : {},
+        cel.bind(own, has(this.subagent.tools) && !(has(this.tools) && has(this.tools.include)) ? this.subagent.tools : {},
+        size((has(entry.include) ? entry.include : []).filter(n, n != 'run_subagent' && known && !(n in names))) == 0 &&
+        size((has(entry.exclude) ? entry.exclude : []).filter(n, n != 'run_subagent' && known && !(n in names))) == 0 &&
+        size((has(own.include) ? own.include : []).filter(n, n != 'run_subagent' && known && !(n in names))) == 0 &&
+        size((has(own.exclude) ? own.exclude : []).filter(n, n != 'run_subagent' && known && !(n in names))) == 0 &&
+        size((has(own.include) && has(self.subagents.tools) ? own.include : []).filter(n, n != 'run_subagent' && ((has(self.subagents.tools.include) && !(n in self.subagents.tools.include)) || (has(self.subagents.tools.exclude) && n in self.subagents.tools.exclude)) && !(has(entry.exclude) && n in entry.exclude))) == 0))))
+      code: AI_SUBAGENT_TOOL_UNKNOWN
+      message: !interpolate >-
+        ${{ cel.bind(known, !has(self.toolProviders) || self.toolProviders.all(p, has(p.provider.tools) && p.provider.tools.all(t, has(t.name) || (has(t.tool.metadata) && has(t.tool.metadata.name)))),
+        cel.bind(names, known && has(self.toolProviders) ? flatten(self.toolProviders.map(p, p.provider.tools.map(t, has(t.name) ? t.name : t.tool.metadata.name).filter(n, (!has(p.include) || n in p.include) && (!has(p.exclude) || !(n in p.exclude))).map(n, (has(p.prefix) ? p.prefix : '') + n))) : [],
+        cel.bind(entry, has(this.tools) ? this.tools : {},
+        cel.bind(own, has(this.subagent.tools) && !(has(this.tools) && has(this.tools.include)) ? this.subagent.tools : {},
+        cel.bind(entryIncluded, (has(entry.include) ? entry.include : []).filter(n, n != 'run_subagent' && known && !(n in names)),
+        cel.bind(entryExcluded, (has(entry.exclude) ? entry.exclude : []).filter(n, n != 'run_subagent' && known && !(n in names)),
+        cel.bind(included, (has(own.include) ? own.include : []).filter(n, n != 'run_subagent' && known && !(n in names)),
+        cel.bind(excluded, (has(own.exclude) ? own.exclude : []).filter(n, n != 'run_subagent' && known && !(n in names)),
+        cel.bind(withheld, (has(own.include) && has(self.subagents.tools) ? own.include : []).filter(n, n != 'run_subagent' && ((has(self.subagents.tools.include) && !(n in self.subagents.tools.include)) || (has(self.subagents.tools.exclude) && n in self.subagents.tools.exclude)) && !(has(entry.exclude) && n in entry.exclude)),
+        size(entryIncluded) + size(entryExcluded) + size(included) + size(excluded) > 0 ?
+        [size(entryIncluded) == 0 ? '' : "the entry lists " + entryIncluded.map(n, "'" + n + "'").join(', ') + " in `include`, " + (size(entryIncluded) == 1 ? 'which is not a tool of this agent, so the name gives nothing' : 'which are not tools of this agent, so the names give nothing'),
+        size(entryExcluded) == 0 ? '' : "the entry lists " + entryExcluded.map(n, "'" + n + "'").join(', ') + " in `exclude`, " + (size(entryExcluded) == 1 ? 'which is not a tool of this agent, so the name withholds nothing' : 'which are not tools of this agent, so the names withhold nothing'),
+        size(included) == 0 ? '' : "the subagent lists " + included.map(n, "'" + n + "'").join(', ') + " in `include`, " + (size(included) == 1 ? 'which is not a tool of this agent, so the name gives nothing' : 'which are not tools of this agent, so the names give nothing'),
+        size(excluded) == 0 ? '' : "the subagent lists " + excluded.map(n, "'" + n + "'").join(', ') + " in `exclude`, " + (size(excluded) == 1 ? 'which is not a tool of this agent, so the name withholds nothing' : 'which are not tools of this agent, so the names withhold nothing')].filter(c, c != '').join('; ') + '. Its tools: ' + (size(names) == 0 ? 'none' : names.join(', ')) + '.' +
+        (size(included) + size(excluded) == 0 ? '' : ' If a `prefix` renamed ' + (size(included) + size(excluded) == 1 ? 'it' : 'them') + ', put the prefix on the other provider instead.') :
+        "the subagent's `include` names " + withheld.map(n, "'" + n + "'").join(', ') + ", which `subagents.tools` withholds from subagents. Settle it on this entry: `tools: { include: [...] }` to grant " + (size(withheld) == 1 ? 'it' : 'them') + ", or `tools: { exclude: [" + withheld.join(', ') + "] }`."))))))))) }}
+    # Children to the default `maxDepth`; deeper ones are the agent's own check to hold.
+    - resolve: [/toolProviders/*/provider, /toolProviders/*/provider/tools/*/tool, /subagents/types/*/subagent/types/*/subagent/types/*/subagent]
+      in: /subagents/types
+      condition: !cel >-
+        !has(this.subagent.types) ||
+        (has(self.toolProviders) && !self.toolProviders.all(p, has(p.provider.tools) && p.provider.tools.all(t, has(t.name) || (has(t.tool.metadata) && has(t.tool.metadata.name))))) ||
+        cel.bind(names, flatten(has(self.toolProviders) ? self.toolProviders.map(p, p.provider.tools.map(t, has(t.name) ? t.name : t.tool.metadata.name).filter(n, (!has(p.include) || n in p.include) && (!has(p.exclude) || !(n in p.exclude))).map(n, (has(p.prefix) ? p.prefix : '') + n)) : []),
+        size(distinct(flatten(this.subagent.types.transformList(c, child, has(child.subagent), flatten([
+        has(child.tools) && has(child.tools.include) ? child.tools.include : [],
+        has(child.tools) && has(child.tools.exclude) ? child.tools.exclude : [],
+        has(child.subagent.tools) && has(child.subagent.tools.include) && !(has(child.tools) && has(child.tools.include)) ? child.subagent.tools.include : [],
+        has(child.subagent.tools) && has(child.subagent.tools.exclude) && !(has(child.tools) && has(child.tools.include)) ? child.subagent.tools.exclude : [],
+        has(child.subagent.types) ? flatten(child.subagent.types.transformList(g, grandchild, has(grandchild.subagent), flatten([
+        has(grandchild.tools) && has(grandchild.tools.include) ? grandchild.tools.include : [],
+        has(grandchild.tools) && has(grandchild.tools.exclude) ? grandchild.tools.exclude : [],
+        has(grandchild.subagent.tools) && has(grandchild.subagent.tools.include) && !(has(grandchild.tools) && has(grandchild.tools.include)) ? grandchild.subagent.tools.include : [],
+        has(grandchild.subagent.tools) && has(grandchild.subagent.tools.exclude) && !(has(grandchild.tools) && has(grandchild.tools.include)) ? grandchild.subagent.tools.exclude : []]))) : []])))).filter(n, n != 'run_subagent' && !(n in names))) == 0)
+      code: AI_SUBAGENT_CHILD_TOOL_UNKNOWN
+      message: !interpolate >-
+        ${{ cel.bind(names, flatten(has(self.toolProviders) ? self.toolProviders.map(p, p.provider.tools.map(t, has(t.name) ? t.name : t.tool.metadata.name).filter(n, (!has(p.include) || n in p.include) && (!has(p.exclude) || !(n in p.exclude))).map(n, (has(p.prefix) ? p.prefix : '') + n)) : []),
+        cel.bind(unknown, distinct(flatten(this.subagent.types.transformList(c, child, has(child.subagent), flatten([
+        has(child.tools) && has(child.tools.include) ? child.tools.include : [],
+        has(child.tools) && has(child.tools.exclude) ? child.tools.exclude : [],
+        has(child.subagent.tools) && has(child.subagent.tools.include) && !(has(child.tools) && has(child.tools.include)) ? child.subagent.tools.include : [],
+        has(child.subagent.tools) && has(child.subagent.tools.exclude) && !(has(child.tools) && has(child.tools.include)) ? child.subagent.tools.exclude : [],
+        has(child.subagent.types) ? flatten(child.subagent.types.transformList(g, grandchild, has(grandchild.subagent), flatten([
+        has(grandchild.tools) && has(grandchild.tools.include) ? grandchild.tools.include : [],
+        has(grandchild.tools) && has(grandchild.tools.exclude) ? grandchild.tools.exclude : [],
+        has(grandchild.subagent.tools) && has(grandchild.subagent.tools.include) && !(has(grandchild.tools) && has(grandchild.tools.include)) ? grandchild.subagent.tools.include : [],
+        has(grandchild.subagent.tools) && has(grandchild.subagent.tools.exclude) && !(has(grandchild.tools) && has(grandchild.tools.include)) ? grandchild.subagent.tools.exclude : []]))) : []])))).filter(n, n != 'run_subagent' && !(n in names)),
+        ['beneath the subagent, ', flatten(this.subagent.types.transformList(c, child, has(child.subagent), [
+        {'at': ['subagent.types.', c, '.tools.include'].join(''), 'names': (has(child.tools) && has(child.tools.include) ? child.tools.include : []).filter(n, n in unknown)},
+        {'at': ['subagent.types.', c, '.tools.exclude'].join(''), 'names': (has(child.tools) && has(child.tools.exclude) ? child.tools.exclude : []).filter(n, n in unknown)},
+        {'at': ['subagent.types.', c, '.subagent.tools.include'].join(''), 'names': (has(child.subagent.tools) && has(child.subagent.tools.include) && !(has(child.tools) && has(child.tools.include)) ? child.subagent.tools.include : []).filter(n, n in unknown)},
+        {'at': ['subagent.types.', c, '.subagent.tools.exclude'].join(''), 'names': (has(child.subagent.tools) && has(child.subagent.tools.exclude) && !(has(child.tools) && has(child.tools.include)) ? child.subagent.tools.exclude : []).filter(n, n in unknown)}] +
+        (has(child.subagent.types) ? flatten(child.subagent.types.transformList(g, grandchild, has(grandchild.subagent), [
+        {'at': ['subagent.types.', c, '.subagent.types.', g, '.tools.include'].join(''), 'names': (has(grandchild.tools) && has(grandchild.tools.include) ? grandchild.tools.include : []).filter(n, n in unknown)},
+        {'at': ['subagent.types.', c, '.subagent.types.', g, '.tools.exclude'].join(''), 'names': (has(grandchild.tools) && has(grandchild.tools.exclude) ? grandchild.tools.exclude : []).filter(n, n in unknown)},
+        {'at': ['subagent.types.', c, '.subagent.types.', g, '.subagent.tools.include'].join(''), 'names': (has(grandchild.subagent.tools) && has(grandchild.subagent.tools.include) && !(has(grandchild.tools) && has(grandchild.tools.include)) ? grandchild.subagent.tools.include : []).filter(n, n in unknown)},
+        {'at': ['subagent.types.', c, '.subagent.types.', g, '.subagent.tools.exclude'].join(''), 'names': (has(grandchild.subagent.tools) && has(grandchild.subagent.tools.exclude) && !(has(grandchild.tools) && has(grandchild.tools.include)) ? grandchild.subagent.tools.exclude : []).filter(n, n in unknown)}])) : []))).filter(w, size(w.names) > 0).map(w, ['`', w.at, '` names ', w.names.map(n, "'" + n + "'").join(', ')].join('')).join(', '),
+        size(unknown) == 1 ? ', which is not a tool of this agent' : ', which are not tools of this agent', '. Its tools: ', size(names) == 0 ? 'none' : names.join(', '),
+        '. If a `prefix` renamed ', size(unknown) == 1 ? 'it' : 'them', ', put the prefix on the other provider instead.'].join(''))) }}
   examples:
     - model: !ref Gpt4oMini
       system: |
@@ -3140,6 +3669,7 @@ throws:
     ERR_AGENT_TOOL_COLLISION: { description: "The agent's tools share a name, as its own run raises it." }
     ERR_AGENT_APPROVAL_UNKNOWN_TOOL: { description: "The agent's `approval.include` names a tool its entry does not expose, as its own run raises it." }
     ERR_AI_BACKGROUND_TOOL_UNKNOWN: { description: "The agent's `background.include` names a tool its entry does not expose, as its own run raises it." }
+    ERR_AI_SUBAGENT_TOOL_UNKNOWN: { description: "A tool selection of the agent's `subagents` names a tool it does not have, as its own run raises it." }
     ERR_AI_TEXT_TOOL_UNKNOWN: { description: "The agent's `textTools` name a tool no provider advertises, as its own run raises it." }
     ERR_AI_TEXT_TOOL_ARGUMENT_UNKNOWN: { description: "The agent's `textTools` map an argument the tool refuses, as its own run raises it." }
     ERR_AI_TEXT_TOOL_ARGUMENT_MISSING: { description: "The agent's `textTools` leave a required parameter unmapped, as its own run raises it." }

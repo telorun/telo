@@ -1,0 +1,231 @@
+# Agents whose subagents are given names `telo check` can know are wrong. Exported,
+# so an application reaches the refusal of the agent's own run.
+kind: Telo.Library
+metadata: { name: SubagentToolsRefused, version: 1.0.0 }
+imports:
+  Ai: ../../..
+  AiEcho: ../ai-echo.yaml
+  Agents: { source: ../research-agents, resources: { model: !ref model } }
+exports: { resources: [defaults, entries, declaredInPlace, referenced, unmounted, renamed, renamedChild, child, childEntry, childExclude, grandchild, childStream, withheld, withheldDiscovered, withheldDiscoveredStream, collision] }
+---
+kind: AiEcho.EchoModel
+metadata: { name: model }
+failOn: { message: go, code: ERR_MODEL_WAS_CALLED, reason: the model was called }
+---
+kind: AiEcho.EchoModelStream
+metadata: { name: streaming }
+failOn: { message: go, code: ERR_MODEL_WAS_CALLED, reason: the model was called }
+---
+kind: Telo.Value
+metadata: { name: wipe }
+value: wiped
+---
+# The model sees `disk_read` and `disk_wipe`, the second named by its resource.
+kind: Ai.Tools
+metadata: { name: disk }
+tools:
+  - { name: read, tool: { kind: Telo.Value, value: text }, parameters: { type: object } }
+  - { tool: !ref wipe, parameters: { type: object } }
+  - { name: format, tool: { kind: Telo.Value, value: formatted }, parameters: { type: object } }
+---
+kind: Ai.Agent
+metadata: { name: defaults }
+model: !ref model
+subagents: { tools: { include: [read, disk_read, disk_wipe], exclude: [disk_format, disk_wpe] } }
+toolProviders: [{ provider: !ref disk, prefix: disk_, exclude: [format] }]
+---
+kind: Ai.Agent
+metadata: { name: entries }
+model: !ref model
+subagents:
+  types:
+    included: { subagent: { kind: Ai.Subagent, description: Reads. }, tools: { include: [disk_read, raed] } }
+    excluded: { subagent: { kind: Ai.Subagent, description: Reads. }, tools: { exclude: [disk_wpe] } }
+toolProviders: [{ provider: !ref disk, prefix: disk_ }]
+---
+kind: Ai.Agent
+metadata: { name: declaredInPlace }
+model: !ref model
+subagents: { types: { reader: { subagent: { kind: Ai.Subagent, description: Reads., tools: { exclude: [disk_wpe] } }, tools: { exclude: [disk_read] } } } }
+toolProviders: [{ provider: !ref disk, prefix: disk_ }]
+---
+kind: Ai.Subagent
+metadata: { name: reader }
+description: Reads one file.
+tools: { include: [raed] }
+---
+kind: Ai.Agent
+metadata: { name: referenced }
+model: !ref model
+subagents: { types: { reader: { subagent: !ref reader } } }
+toolProviders: [{ provider: !ref disk, prefix: disk_ }]
+---
+# Lists the library's subagent and not the tool provider it needs.
+kind: Telo.Sequence
+metadata: { name: unmounted }
+steps:
+  - name: answer
+    inputs: { prompt: go }
+    invoke:
+      kind: Ai.Agent
+      model: !ref model
+      subagents: { types: { researcher: { subagent: !ref Agents.researcher } } }
+---
+kind: Ai.Agent
+metadata: { name: renamed }
+model: !ref model
+subagents: { types: { researcher: { subagent: !ref Agents.researcher } } }
+toolProviders: [{ provider: !ref Agents.encyclopedia, prefix: en_ }]
+---
+# The entry settles the library's subagent alone: its child keeps the old name.
+kind: Ai.Agent
+metadata: { name: renamedChild }
+model: !ref model
+subagents: { types: { researcher: { subagent: !ref Agents.researcher, tools: { include: [en_wikipedia_lookup, run_subagent] } } } }
+toolProviders: [{ provider: !ref Agents.encyclopedia, prefix: en_ }]
+---
+kind: Ai.Agent
+metadata: { name: child }
+model: !ref model
+subagents:
+  types:
+    editor:
+      subagent:
+        kind: Ai.Subagent
+        description: Edits.
+        types: { checker: { subagent: { kind: Ai.Subagent, description: Checks., tools: { include: [disk_read, raed] } } } }
+toolProviders: [{ provider: !ref disk, prefix: disk_ }]
+---
+kind: Ai.Agent
+metadata: { name: childEntry }
+model: !ref model
+subagents:
+  types:
+    editor:
+      subagent:
+        kind: Ai.Subagent
+        description: Edits.
+        types: { checker: { subagent: { kind: Ai.Subagent, description: Checks. }, tools: { include: [disk_read, raed], exclude: [disk_wpe] } } }
+toolProviders: [{ provider: !ref disk, prefix: disk_ }]
+---
+kind: Ai.Agent
+metadata: { name: childExclude }
+model: !ref model
+subagents:
+  types:
+    editor:
+      subagent:
+        kind: Ai.Subagent
+        description: Edits.
+        types: { checker: { subagent: { kind: Ai.Subagent, description: Checks., tools: { exclude: [disk_wpe] } } } }
+toolProviders: [{ provider: !ref disk, prefix: disk_ }]
+---
+kind: Ai.Agent
+metadata: { name: grandchild }
+model: !ref model
+subagents:
+  types:
+    editor:
+      subagent:
+        kind: Ai.Subagent
+        description: Edits.
+        types:
+          checker:
+            subagent:
+              kind: Ai.Subagent
+              description: Checks.
+              types:
+                reader: { subagent: { kind: Ai.Subagent, description: Reads., tools: { include: [raed], exclude: [disk_fromat] } } }
+                writer: { subagent: { kind: Ai.Subagent, description: Writes., tools: { include: [write] } }, tools: { include: [disk_raed], exclude: [disk_wpe] } }
+toolProviders: [{ provider: !ref disk, prefix: disk_ }]
+---
+# The expression is in a field the rule does not read.
+kind: Ai.Agent
+metadata: { name: computedChild }
+model: !ref model
+subagents:
+  types:
+    editor:
+      subagent:
+        kind: Ai.Subagent
+        description: Edits.
+        types:
+          checker:
+            subagent:
+              kind: Ai.Subagent
+              description: Checks.
+              model: { kind: AiEcho.EchoModel, suffix: !cel "module.name" }
+              tools: { include: [raed] }
+toolProviders: [{ provider: !ref disk, prefix: disk_ }]
+---
+kind: Ai.Agent
+metadata: { name: withheld }
+model: !ref model
+subagents:
+  tools: { exclude: [disk_wipe] }
+  types: { cleaner: { subagent: { kind: Ai.Subagent, description: Cleans., tools: { include: [disk_read, disk_wipe] } } } }
+toolProviders: [{ provider: !ref disk, prefix: disk_ }]
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: discovered }
+advertises: [read, write]
+---
+kind: Ai.Agent
+metadata: { name: withheldDiscovered }
+model: !ref model
+subagents:
+  tools: { exclude: [write] }
+  types:
+    writer: { subagent: { kind: Ai.Subagent, description: Writes., tools: { include: [write, run_subagent] } } }
+    settled: { subagent: { kind: Ai.Subagent, description: Writes., tools: { include: [write] } }, tools: { include: [write] } }
+toolProviders: [{ provider: !ref discovered }]
+---
+kind: Ai.AgentStream
+metadata: { name: withheldDiscoveredStream }
+model: !ref streaming
+subagents:
+  tools: { include: [read] }
+  types:
+    writer: { subagent: { kind: Ai.Subagent, description: Writes., tools: { include: [write, run_subagent] } } }
+    settled: { subagent: { kind: Ai.Subagent, description: Writes., tools: { include: [write] } }, tools: { include: [write] } }
+toolProviders: [{ provider: !ref discovered }]
+---
+kind: Ai.Agent
+metadata: { name: collision }
+model: !ref model
+subagents: {}
+toolProviders:
+  - provider:
+      kind: Ai.Tools
+      tools: [{ name: run_subagent, tool: { kind: Telo.Value, value: started }, parameters: { type: object } }]
+---
+kind: Ai.AgentStream
+metadata: { name: stream }
+model: !ref streaming
+subagents:
+  tools: { include: [read, disk_read] }
+  types:
+    reader: { subagent: !ref reader }
+    cleaner: { subagent: { kind: Ai.Subagent, description: Cleans., tools: { include: [disk_wipe] } } }
+toolProviders: [{ provider: !ref disk, prefix: disk_ }]
+---
+kind: Ai.AgentStream
+metadata: { name: childStream }
+model: !ref streaming
+subagents:
+  types:
+    editor:
+      subagent:
+        kind: Ai.Subagent
+        description: Edits.
+        types: { checker: { subagent: { kind: Ai.Subagent, description: Checks., tools: { include: [raed] } } } }
+toolProviders: [{ provider: !ref disk, prefix: disk_ }]
+---
+kind: Ai.AgentStream
+metadata: { name: collidingStream }
+model: !ref streaming
+subagents: {}
+toolProviders:
+  - provider:
+      kind: Ai.Tools
+      tools: [{ name: run_subagent, tool: { kind: Telo.Value, value: started }, parameters: { type: object } }]

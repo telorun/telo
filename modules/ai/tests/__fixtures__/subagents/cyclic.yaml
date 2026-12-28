@@ -1,0 +1,19 @@
+# A subagent that lists itself, and two that list each other.
+kind: Telo.Application
+metadata: { name: SubagentsCyclic, version: 1.0.0 }
+imports: { Ai: ../../.. }
+---
+kind: Ai.Subagent
+metadata: { name: selfish }
+description: Lists itself.
+types: { again: { subagent: !ref selfish } }
+---
+kind: Ai.Subagent
+metadata: { name: first }
+description: Lists the second.
+types: { second: { subagent: !ref second } }
+---
+kind: Ai.Subagent
+metadata: { name: second }
+description: Lists the first.
+types: { first: { subagent: !ref first } }

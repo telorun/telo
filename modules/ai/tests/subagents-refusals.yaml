@@ -1,0 +1,183 @@
+# What is refused about subagents: by the schemas, the reference checks and the rules
+# at the author's own line, by the agent before its first model call, which alone
+# knows discovered tools and judges a tree deeper than three levels, and by a
+# subagent that could never start its children.
+kind: Telo.Application
+metadata:
+  name: SubagentsRefusalsTest
+  version: 1.0.0
+  description: |
+    `telo check` holds `subagents`, its `types` and `Ai.Subagent` to their shapes and
+    kinds, and the selections the agent consults, three levels down, to the tools its
+    providers declare; the run holds the whole tree's to the assembled tools before any
+    model call, as it does a tool of one's own named `run_subagent`.
+imports: { Assert: ../../assert }
+targets:
+  - !ref refused
+  - !ref cyclic
+  - !ref inputMissing
+  - !ref accepted
+  - !ref modelFailuresAreDeclared
+  - !ref refusedByTheAgent
+  - !ref refusedByTheStream
+  - !ref wrongToolNames
+  - !ref anUnreadableChild
+  - !ref aNameAtTheFourthLevelIsTheRunsToRefuse
+  - !ref unreachableAlone
+  - !ref unreachableChildren
+---
+kind: Assert.Manifest
+metadata: { name: refused }
+source: ./__fixtures__/subagents/refused.yaml
+expect:
+  errors:
+    - { code: SCHEMA_VIOLATION, message: "Ai.Agent (AI.Agent)/agent: /subagents/maxPerRun must be >= 1" }
+    - { code: SCHEMA_VIOLATION, message: "Ai.Agent (AI.Agent)/agent: /subagents/maxDepth must be >= 1" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "Ai.Agent (AI.Agent)/agent: reference at 'subagents.model' → 'AiEcho.EchoToolProvider' (role 'Telo.Mount') does not implement 'Ai.Model' (AI.Model)" }
+    - { code: SCHEMA_VIOLATION, message: "Ai.Agent (AI.Agent)/agent: /subagents/tools/include/1 matches a shape that is not allowed here" }
+    - { code: SCHEMA_VIOLATION, message: "Ai.Agent (AI.Agent)/agent: /subagents/types must match pattern \"^[A-Za-z][A-Za-z0-9_-]{0,63}$\"" }
+    - { code: SCHEMA_VIOLATION, message: "Ai.Agent (AI.Agent)/agent: /subagents/types property name must be valid" }
+    - { code: SCHEMA_VIOLATION, message: "Ai.Agent (AI.Agent)/agent: /subagents/types/unlisted is missing required property 'subagent'" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "Ai.Agent (AI.Agent)/agent: reference at 'subagents.types.provider.subagent' → 'AiEcho.EchoToolProvider' does not match required 'Ai.Subagent' (AI.Subagent)" }
+    - { code: SCHEMA_VIOLATION, message: "Ai.Agent (AI.Agent)/agent: /subagents/types/inline/subagent is missing required property 'description'" }
+    - { code: SCHEMA_VIOLATION, message: "Ai.AgentStream (AI.AgentStream)/stream: /subagents/maxPerRun must be >= 1" }
+    - { code: SCHEMA_VIOLATION, message: "Ai.AgentStream (AI.AgentStream)/stream: /subagents/maxDepth must be >= 1" }
+    - { code: SCHEMA_VIOLATION, message: "Ai.AgentStream (AI.AgentStream)/stream: /subagents/tools/exclude/0 matches a shape that is not allowed here" }
+    # `model` stays required on an agent, whatever `subagents` holds.
+    - { code: SCHEMA_VIOLATION, message: "Ai.Agent (AI.Agent)/modelless: / is missing required property 'model'" }
+    - { code: SCHEMA_VIOLATION, message: "Ai.Subagent (AI.Subagent)/undescribed: / is missing required property 'description'" }
+    - { code: SCHEMA_VIOLATION, message: "Ai.Subagent (AI.Subagent)/blank: /description must match pattern \"\\S\"" }
+    - { code: SCHEMA_VIOLATION, message: "Ai.Subagent (AI.Subagent)/overreaching: / must NOT have additional properties ('maxDepth' is not allowed)" }
+    - { code: SCHEMA_VIOLATION, message: "Ai.Subagent (AI.Subagent)/overreaching: / must NOT have additional properties ('maxPerRun' is not allowed)" }
+    - { code: SCHEMA_VIOLATION, message: "Ai.Subagent (AI.Subagent)/overreaching: / must NOT have additional properties ('toolProviders' is not allowed)" }
+    - { code: REFERENCE_KIND_MISMATCH, message: "Ai.Subagent (AI.Subagent)/overreaching: reference at 'model' → 'Ai.Subagent' (AI.Subagent) (role 'Telo.Provider') does not implement 'Ai.Model' (AI.Model)" }
+---
+kind: Assert.Manifest
+metadata: { name: cyclic }
+source: ./__fixtures__/subagents/cyclic.yaml
+expect:
+  errors:
+    - { code: DEPENDENCY_CYCLE, message: "Ai.Subagent (AI.Subagent) \"selfish\"\n    → Ai.Subagent (AI.Subagent) \"selfish\"" }
+    - { code: DEPENDENCY_CYCLE, message: "Ai.Subagent (AI.Subagent) \"first\"\n    → Ai.Subagent (AI.Subagent) \"second\"\n    → Ai.Subagent (AI.Subagent) \"first\"" }
+---
+kind: Assert.Manifest
+metadata: { name: inputMissing }
+source: ./__fixtures__/subagents/input-missing.yaml
+expect:
+  errors: [{ code: RESOURCE_INPUT_MISSING, message: "Import 'Agents' does not supply the resource input 'model', which module 'ResearchAgents' requires (kind 'AI.Model')." }]
+---
+kind: Assert.Manifest
+metadata: { name: accepted }
+source: ./__fixtures__/subagents/accepted.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: modelFailuresAreDeclared }
+source: ./__fixtures__/subagents/model-catches.yaml
+expect: { errors: [] }
+---
+kind: Assert.Manifest
+metadata: { name: refusedByTheAgent }
+source: ./__fixtures__/subagents/discovered-agent.yaml
+expect:
+  errors: []
+  runFails: "ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"defaultInclude\": 'subagents.tools.include' names \"serch_issues\", which is not a tool of this agent. Its tools: search_issues, save_note. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"defaultExclude\": 'subagents.tools.exclude' names \"save_notes\", which is not a tool of this agent. Its tools: search_issues, save_note. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"entryTools\": 'subagents.types.editor.tools.include' names \"edit_fle\", which is not a tool of this agent. Its tools: search_issues, save_note. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"entryExclude\": 'subagents.types.editor.tools.exclude' names \"edit_fle\", which is not a tool of this agent. Its tools: search_issues, save_note. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"ownTools\": 'subagents.types.editor.subagent.tools.exclude' names \"edit_fle\", which is not a tool of this agent. Its tools: search_issues, save_note. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"childTools\": 'subagents.types.editor.subagent.types.checker.subagent.tools.include' names \"chekc\", which is not a tool of this agent. Its tools: search_issues, save_note. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"agentsOwnCancel\": 'subagents.tools.exclude' names \"cancel_task\", which is not a tool of this agent. Its tools: search_issues, save_note. | ERR_AGENT_TOOL_COLLISION: Ai.Agent \"collision\": a tool provider exposes a tool as \"run_subagent\", the name of the tool the agent adds for its subagents — set a 'prefix' to disambiguate."
+---
+kind: Assert.Manifest
+metadata: { name: refusedByTheStream }
+source: ./__fixtures__/subagents/discovered-stream.yaml
+expect:
+  errors: []
+  runFails: "ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.AgentStream \"defaultInclude\": 'subagents.tools.include' names \"serch_issues\", which is not a tool of this agent. Its tools: search_issues, save_note. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.AgentStream \"defaultExclude\": 'subagents.tools.exclude' names \"save_notes\", which is not a tool of this agent. Its tools: search_issues, save_note. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.AgentStream \"entryTools\": 'subagents.types.editor.tools.include' names \"edit_fle\", which is not a tool of this agent. Its tools: search_issues, save_note. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.AgentStream \"entryExclude\": 'subagents.types.editor.tools.exclude' names \"edit_fle\", which is not a tool of this agent. Its tools: search_issues, save_note. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.AgentStream \"ownTools\": 'subagents.types.editor.subagent.tools.exclude' names \"edit_fle\", which is not a tool of this agent. Its tools: search_issues, save_note. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.AgentStream \"childTools\": 'subagents.types.editor.subagent.types.checker.subagent.tools.include' names \"chekc\", which is not a tool of this agent. Its tools: search_issues, save_note. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.AgentStream \"agentsOwnCancel\": 'subagents.tools.exclude' names \"cancel_task\", which is not a tool of this agent. Its tools: search_issues, save_note. | ERR_AGENT_TOOL_COLLISION: Ai.AgentStream \"collision\": a tool provider exposes a tool as \"run_subagent\", the name of the tool the agent adds for its subagents — set a 'prefix' to disambiguate."
+---
+# The same declarations refused by the check and by each agent's own run.
+kind: Assert.Manifest
+metadata: { name: wrongToolNames }
+source: ./__fixtures__/subagent-tools-refused-app.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/defaults at 'subagents.tools': lists 'read' in `include`, which is not a tool of this agent, so the name gives nothing; lists 'disk_format', 'disk_wpe' in `exclude`, which are not tools of this agent, so the names withhold nothing. Its tools: disk_read, disk_wipe."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/entries at 'subagents.types.included': the entry lists 'raed' in `include`, which is not a tool of this agent, so the name gives nothing. Its tools: disk_read, disk_wipe, disk_format."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/entries at 'subagents.types.excluded': the entry lists 'disk_wpe' in `exclude`, which is not a tool of this agent, so the name withholds nothing. Its tools: disk_read, disk_wipe, disk_format."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/declaredInPlace at 'subagents.types.reader': the subagent lists 'disk_wpe' in `exclude`, which is not a tool of this agent, so the name withholds nothing. Its tools: disk_read, disk_wipe, disk_format. If a `prefix` renamed it, put the prefix on the other provider instead."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/referenced at 'subagents.types.reader': the subagent lists 'raed' in `include`, which is not a tool of this agent, so the name gives nothing. Its tools: disk_read, disk_wipe, disk_format. If a `prefix` renamed it, put the prefix on the other provider instead."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Telo.Sequence/unmounted at 'steps[0].invoke.subagents.types.researcher': the subagent lists 'wikipedia_lookup' in `include`, which is not a tool of this agent, so the name gives nothing. Its tools: none. If a `prefix` renamed it, put the prefix on the other provider instead."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Telo.Sequence/unmounted at 'steps[0].invoke.subagents.types.researcher': beneath the subagent, `subagent.types.dateChecker.subagent.tools.include` names 'wikipedia_lookup', which is not a tool of this agent. Its tools: none. If a `prefix` renamed it, put the prefix on the other provider instead."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/renamed at 'subagents.types.researcher': the subagent lists 'wikipedia_lookup' in `include`, which is not a tool of this agent, so the name gives nothing. Its tools: en_wikipedia_lookup. If a `prefix` renamed it, put the prefix on the other provider instead."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/renamed at 'subagents.types.researcher': beneath the subagent, `subagent.types.dateChecker.subagent.tools.include` names 'wikipedia_lookup', which is not a tool of this agent. Its tools: en_wikipedia_lookup. If a `prefix` renamed it, put the prefix on the other provider instead."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/renamedChild at 'subagents.types.researcher': beneath the subagent, `subagent.types.dateChecker.subagent.tools.include` names 'wikipedia_lookup', which is not a tool of this agent. Its tools: en_wikipedia_lookup. If a `prefix` renamed it, put the prefix on the other provider instead."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/child at 'subagents.types.editor': beneath the subagent, `subagent.types.checker.subagent.tools.include` names 'raed', which is not a tool of this agent. Its tools: disk_read, disk_wipe, disk_format. If a `prefix` renamed it, put the prefix on the other provider instead."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/childEntry at 'subagents.types.editor': beneath the subagent, `subagent.types.checker.tools.include` names 'raed', `subagent.types.checker.tools.exclude` names 'disk_wpe', which are not tools of this agent. Its tools: disk_read, disk_wipe, disk_format. If a `prefix` renamed them, put the prefix on the other provider instead."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/childExclude at 'subagents.types.editor': beneath the subagent, `subagent.types.checker.subagent.tools.exclude` names 'disk_wpe', which is not a tool of this agent. Its tools: disk_read, disk_wipe, disk_format. If a `prefix` renamed it, put the prefix on the other provider instead."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/grandchild at 'subagents.types.editor': beneath the subagent, `subagent.types.checker.subagent.types.reader.subagent.tools.include` names 'raed', `subagent.types.checker.subagent.types.reader.subagent.tools.exclude` names 'disk_fromat', `subagent.types.checker.subagent.types.writer.tools.include` names 'disk_raed', `subagent.types.checker.subagent.types.writer.tools.exclude` names 'disk_wpe', which are not tools of this agent. Its tools: disk_read, disk_wipe, disk_format. If a `prefix` renamed them, put the prefix on the other provider instead."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/computedChild at 'subagents.types.editor': beneath the subagent, `subagent.types.checker.subagent.tools.include` names 'raed', which is not a tool of this agent. Its tools: disk_read, disk_wipe, disk_format. If a `prefix` renamed it, put the prefix on the other provider instead."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/withheld at 'subagents.types.cleaner': the subagent's `include` names 'disk_wipe', which `subagents.tools` withholds from subagents. Settle it on this entry: `tools: { include: [...] }` to grant it, or `tools: { exclude: [disk_wipe] }`."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/withheldDiscovered at 'subagents.types.writer': the subagent's `include` names 'write', which `subagents.tools` withholds from subagents. Settle it on this entry: `tools: { include: [...] }` to grant it, or `tools: { exclude: [write] }`."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.AgentStream (AI.AgentStream)/withheldDiscoveredStream at 'subagents.types.writer': the subagent's `include` names 'write', which `subagents.tools` withholds from subagents. Settle it on this entry: `tools: { include: [...] }` to grant it, or `tools: { exclude: [write] }`."
+    - code: REFERRER_RULE_VIOLATED
+      message: "at 'toolProviders[0].provider.tools[0]': required by Ai.Tools (AI.Tools) where Ai.Agent (AI.Agent)/collision references it at 'toolProviders[0].provider' — exposes a tool as 'run_subagent', the name of the tool the agent adds for its subagents. Set a `prefix` on the entry."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.AgentStream (AI.AgentStream)/stream at 'subagents.tools': lists 'read' in `include`, which is not a tool of this agent, so the name gives nothing. Its tools: disk_read, disk_wipe, disk_format."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.AgentStream (AI.AgentStream)/stream at 'subagents.types.reader': the subagent lists 'raed' in `include`, which is not a tool of this agent, so the name gives nothing. Its tools: disk_read, disk_wipe, disk_format. If a `prefix` renamed it, put the prefix on the other provider instead."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.AgentStream (AI.AgentStream)/stream at 'subagents.types.cleaner': the subagent's `include` names 'disk_wipe', which `subagents.tools` withholds from subagents. Settle it on this entry: `tools: { include: [...] }` to grant it, or `tools: { exclude: [disk_wipe] }`."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.AgentStream (AI.AgentStream)/childStream at 'subagents.types.editor': beneath the subagent, `subagent.types.checker.subagent.tools.include` names 'raed', which is not a tool of this agent. Its tools: disk_read, disk_wipe, disk_format. If a `prefix` renamed it, put the prefix on the other provider instead."
+    - code: REFERRER_RULE_VIOLATED
+      message: "at 'toolProviders[0].provider.tools[0]': required by Ai.Tools (AI.Tools) where Ai.AgentStream (AI.AgentStream)/collidingStream references it at 'toolProviders[0].provider' — exposes a tool as 'run_subagent', the name of the tool the agent adds for its subagents. Set a `prefix` on the entry."
+  runFails: "ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"defaults\": 'subagents.tools.include' names \"read\", which is not a tool of this agent. Its tools: disk_read, disk_wipe. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"entries\": 'subagents.types.included.tools.include' names \"raed\", which is not a tool of this agent. Its tools: disk_read, disk_wipe, disk_format. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"declaredInPlace\": 'subagents.types.reader.subagent.tools.exclude' names \"disk_wpe\", which is not a tool of this agent. Its tools: disk_read, disk_wipe, disk_format. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"referenced\": 'subagents.types.reader.subagent.tools.include' names \"raed\", which is not a tool of this agent. Its tools: disk_read, disk_wipe, disk_format. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"SequenceUnmountedSteps0Answer\": 'subagents.types.researcher.subagent.tools.include' names \"wikipedia_lookup\", which is not a tool of this agent. Its tools: none. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"renamed\": 'subagents.types.researcher.subagent.tools.include' names \"wikipedia_lookup\", which is not a tool of this agent. Its tools: en_wikipedia_lookup. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"renamedChild\": 'subagents.types.researcher.subagent.types.dateChecker.subagent.tools.include' names \"wikipedia_lookup\", which is not a tool of this agent. Its tools: en_wikipedia_lookup. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"child\": 'subagents.types.editor.subagent.types.checker.subagent.tools.include' names \"raed\", which is not a tool of this agent. Its tools: disk_read, disk_wipe, disk_format. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"childEntry\": 'subagents.types.editor.subagent.types.checker.tools.include' names \"raed\", which is not a tool of this agent. Its tools: disk_read, disk_wipe, disk_format. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"childExclude\": 'subagents.types.editor.subagent.types.checker.subagent.tools.exclude' names \"disk_wpe\", which is not a tool of this agent. Its tools: disk_read, disk_wipe, disk_format. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"grandchild\": 'subagents.types.editor.subagent.types.checker.subagent.types.reader.subagent.tools.include' names \"raed\", which is not a tool of this agent. Its tools: disk_read, disk_wipe, disk_format. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.AgentStream \"childStream\": 'subagents.types.editor.subagent.types.checker.subagent.tools.include' names \"raed\", which is not a tool of this agent. Its tools: disk_read, disk_wipe, disk_format. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"withheld\": 'subagents.types.cleaner.subagent.tools.include' names \"disk_wipe\", which 'subagents.tools' withholds from subagents. Settle it on the entry 'subagents.types.cleaner': 'tools: { include: [...] }' to grant it, or 'tools: { exclude: [disk_wipe] }'. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"withheldDiscovered\": 'subagents.types.writer.subagent.tools.include' names \"write\", which 'subagents.tools' withholds from subagents. Settle it on the entry 'subagents.types.writer': 'tools: { include: [...] }' to grant it, or 'tools: { exclude: [write] }'. | ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.AgentStream \"withheldDiscoveredStream\": 'subagents.types.writer.subagent.tools.include' names \"write\", which 'subagents.tools' withholds from subagents. Settle it on the entry 'subagents.types.writer': 'tools: { include: [...] }' to grant it, or 'tools: { exclude: [write] }'. | ERR_AGENT_TOOL_COLLISION: Ai.Agent \"collision\": a tool provider exposes a tool as \"run_subagent\", the name of the tool the agent adds for its subagents — set a 'prefix' to disambiguate."
+---
+kind: Assert.Manifest
+metadata: { name: anUnreadableChild }
+source: ./__fixtures__/subagents/child-unreadable.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/agent at 'subagents.types.editor': the subagent lists 'edti' in `include`, which is not a tool of this agent, so the name gives nothing. Its tools: read. If a `prefix` renamed it, put the prefix on the other provider instead."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Agent (AI.Agent)/agent at 'subagents.types.writer': beneath the subagent, `subagent.types.reader.subagent.tools.include` names 'raed', which is not a tool of this agent. Its tools: read. If a `prefix` renamed it, put the prefix on the other provider instead."
+---
+kind: Assert.Manifest
+metadata: { name: aNameAtTheFourthLevelIsTheRunsToRefuse }
+source: ./__fixtures__/subagents/child-unknown.yaml
+expect: { errors: [], runFails: "ERR_AI_SUBAGENT_TOOL_UNKNOWN: Ai.Agent \"agent\": 'subagents.types.editor.subagent.types.checker.subagent.types.reader.subagent.types.counter.subagent.tools.include' names \"raed\", which is not a tool of this agent. Its tools: read." }
+---
+kind: Assert.Manifest
+metadata: { name: unreachableAlone }
+source: ./__fixtures__/subagent-unreachable/telo.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Subagent (AI.Subagent)/byInclude: lists subagents under `types`, but its `tools` leaves out 'run_subagent', so none of them could ever be started. Add 'run_subagent' to `include`."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Subagent (AI.Subagent)/byExclude: lists subagents under `types`, but its `tools` leaves out 'run_subagent', so none of them could ever be started. Remove 'run_subagent' from `exclude`."
+---
+kind: Assert.Manifest
+metadata: { name: unreachableChildren }
+source: ./__fixtures__/subagent-unreachable-app.yaml
+expect:
+  errors:
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Subagent (AI.Subagent)/byInclude: lists subagents under `types`, but its `tools` leaves out 'run_subagent', so none of them could ever be started. Add 'run_subagent' to `include`."
+    - code: RESOURCE_RULE_VIOLATED
+      message: "Ai.Subagent (AI.Subagent)/byExclude: lists subagents under `types`, but its `tools` leaves out 'run_subagent', so none of them could ever be started. Remove 'run_subagent' from `exclude`."
+  runFails: "[ERR_AI_SUBAGENT_CHILD_UNREACHABLE] InvokeError: Ai.Subagent \"byInclude\" lists subagents under 'types', but its 'tools' leaves out \"run_subagent\", so none of them could ever be started. Add \"run_subagent\" to 'include'."

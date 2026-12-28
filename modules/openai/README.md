@@ -27,7 +27,7 @@ the model and the other a variant of it.
 
 ## One import
 
-The `ai` import is re-exported: the operations that take a model (`OpenAI.Text`, `OpenAI.TextStream`, `OpenAI.Agent`, `OpenAI.AgentStream`, `OpenAI.Buffered`, `OpenAI.Tools`, `OpenAI.StructuredOutput`, `OpenAI.Image`) and the shapes they name (`OpenAI.Message`, `OpenAI.ContentPart`, `OpenAI.AcceptedContent`, `OpenAI.ContentResolver`, `OpenAI.ResponseFormat`, `OpenAI.AgentStreamPart`) are written under this module's alias, so an application calling a OpenAI model imports this module alone. `OpenAIAcceptedContent` is this API's ceiling on what a model can be declared to take (images and files); `accepts:` on a model is checked against it, while `AcceptedContent` is `ai`'s own shape, unchanged.
+The `ai` import is re-exported: the operations that take a model (`OpenAI.Text`, `OpenAI.TextStream`, `OpenAI.Agent`, `OpenAI.AgentStream`, `OpenAI.Buffered`, `OpenAI.Tools`, `OpenAI.Subagent`, `OpenAI.StructuredOutput`, `OpenAI.Image`) and the shapes they name (`OpenAI.Message`, `OpenAI.ContentPart`, `OpenAI.AcceptedContent`, `OpenAI.ContentResolver`, `OpenAI.ResponseFormat`, `OpenAI.AgentStreamPart`, `OpenAI.SubagentTypes`) are written under this module's alias, so an application calling a OpenAI model imports this module alone. `OpenAIAcceptedContent` is this API's ceiling on what a model can be declared to take (images and files); `accepts:` on a model is checked against it, while `AcceptedContent` is `ai`'s own shape, unchanged.
 
 ## One module per system
 

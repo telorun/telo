@@ -1,0 +1,115 @@
+# An agent's text tools inside a subagent: a block is run as in any run, and one for
+# a tool the subagent was not given is a call to an unknown tool, never its answer.
+kind: Telo.Application
+metadata:
+  name: SubagentsTextToolsTest
+  version: 1.0.0
+  description: |
+    A fenced block a subagent writes runs its text tool; with the tool withheld by any
+    of the four selections it is answered as an unknown tool, and under
+    `onToolError: throw` the subagent fails with ERR_AGENT_UNKNOWN_TOOL.
+imports: { Ai: ../, AiEcho: ./__fixtures__/ai-echo.yaml, Assert: ../../assert }
+targets:
+  - !ref aBlockRunsUnlessItsToolIsWithheld
+  - !ref anUnknownToolIsRaised
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: tools }
+advertises: [apply_changes, read]
+---
+kind: AiEcho.EchoModel
+metadata: { name: writer }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: granted, subagent_type: granted } }
+        - { id: c2, name: run_subagent, arguments: { prompt: by default } }
+        - { id: c3, name: run_subagent, arguments: { prompt: by itself, subagent_type: itself } }
+        - { id: c4, name: run_subagent, arguments: { prompt: by its entry, subagent_type: entry } }
+        - { id: c5, name: run_subagent, arguments: { prompt: by the call, subagent_type: granted, tools: [read] } }
+    - { text: done }
+replies:
+  - text: |
+      ```telo-file path=apps/orders/telo.yaml
+      kind: X
+      ```
+  - { text: my answer }
+---
+# Its requests are the record of every ask.
+kind: AiEcho.EchoModel
+metadata: { name: desk }
+---
+# The agent starts: its `textTools` are held to its own tools, not a subagent's.
+kind: Telo.Sequence
+metadata: { name: aBlockRunsUnlessItsToolIsWithheld }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref writer
+      maxParallelTools: 1
+      textTools: [{ tags: [telo-file], tool: apply_changes, arguments: { paths: !cel "blocks.map(b, b.attributes.path)" } }]
+      subagents:
+        tools: { exclude: [apply_changes] }
+        types:
+          granted: { subagent: { kind: Ai.Subagent, description: May write. }, tools: { include: [apply_changes, read] } }
+          itself: { subagent: { kind: Ai.Subagent, description: Only reads., tools: { include: [read] } } }
+          entry: { subagent: { kind: Ai.Subagent, description: Only reads here. }, tools: { include: [read] } }
+      toolProviders: [{ provider: !ref tools, approval: {} }]
+      approver:
+        invoke: { kind: Ai.Text, model: !ref desk }
+        inputs: { prompt: !cel "toolCall.name" }
+        result: { decision: approve }
+    inputs: { prompt: go }
+  - { name: asks, invoke: { kind: AiEcho.EchoRequests, model: !ref desk } }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref writer } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        told: !cel "steps.asked.result.requests.filter(r, r.prompt != 'go' && size(r.messages) > 2).map(r, r.prompt + ' -> ' + r.messages[3])"
+        answers: !cel "steps.run.result.toolResults.map(r, r.content)"
+        asks: !cel "steps.asks.result.requests.map(r, r.prompt)"
+      expected:
+        told:
+          - "granted -> user=apply_changes (telo-file path=apps/orders/telo.yaml):\n{\"called\":\"apply_changes\",\"arguments\":{\"paths\":[\"apps/orders/telo.yaml\"]}}"
+          - "by default -> user=apply_changes (telo-file path=apps/orders/telo.yaml):\nError: no such tool \"apply_changes\"."
+          - "by itself -> user=apply_changes (telo-file path=apps/orders/telo.yaml):\nError: no such tool \"apply_changes\"."
+          - "by its entry -> user=apply_changes (telo-file path=apps/orders/telo.yaml):\nError: no such tool \"apply_changes\"."
+          - "by the call -> user=apply_changes (telo-file path=apps/orders/telo.yaml):\nError: no such tool \"apply_changes\"."
+        answers: [my answer, my answer, my answer, my answer, my answer]
+        asks: [apply_changes]
+---
+kind: AiEcho.EchoModel
+metadata: { name: strictWriter }
+scripts:
+  a block: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: writes it, tools: [] } }] }]
+  a call: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: calls it, tools: [] } }] }]
+  writes it:
+    - text: |
+        ```telo-file path=a.yaml
+        x
+        ```
+  calls it: [{ text: "", toolCalls: [{ id: w1, name: apply_changes, arguments: {} }] }]
+---
+kind: Ai.Agent
+metadata: { name: strict }
+model: !ref strictWriter
+onToolError: throw
+textTools: [{ tags: [telo-file], tool: apply_changes, arguments: { paths: !cel "blocks.map(b, b.attributes.path)" } }]
+subagents: {}
+toolProviders: [{ provider: !ref tools }]
+---
+kind: Telo.Sequence
+metadata: { name: anUnknownToolIsRaised }
+steps:
+  - name: block
+    try: [{ name: run1, invoke: !ref strict, inputs: { prompt: a block } }, { name: returned1, throw: { code: ERR_TEST_UNREACHABLE, message: the block did not raise } }]
+    catch: [{ name: raised1, value: !cel "error.code" }]
+  - name: call
+    try: [{ name: run2, invoke: !ref strict, inputs: { prompt: a call } }, { name: returned2, throw: { code: ERR_TEST_UNREACHABLE, message: the call did not raise } }]
+    catch: [{ name: raised2, value: !cel "error.code" }]
+  - name: check
+    invoke: !ref Assert.equals
+    inputs: { actual: [!cel "steps.raised1.result", !cel "steps.raised2.result"], expected: [ERR_AGENT_UNKNOWN_TOOL, ERR_AGENT_UNKNOWN_TOOL] }

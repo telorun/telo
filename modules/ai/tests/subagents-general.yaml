@@ -1,0 +1,307 @@
+# The subagents a model writes itself: what one is sent, what its caller is told
+# and what a call that asks for something else gets.
+kind: Telo.Application
+metadata:
+  name: SubagentsGeneralTest
+  version: 1.0.0
+  description: |
+    `subagents: {}` offers the model `run_subagent`: the subagent is sent the prompt
+    alone, under the run's own system prompt with the fixed note, and holds the run's
+    tools. The call narrows them, a wrong call starts nothing and is answered, and
+    the two agents behave alike.
+imports:
+  Ai: ../
+  AiEcho: ./__fixtures__/ai-echo.yaml
+  AiMcp: ../../ai-mcp
+  Stub: ../../ai-mcp/tests/__fixtures__/stub-mcp.yaml
+  Stream: ../../stream
+  Assert: ../../assert
+targets:
+  - !ref aSubagentIsSentThePromptAlone
+  - !ref streamAtMaxDepthOne
+  - !ref theCallNarrowsTheTools
+  - !ref wrongCallsStartNothing
+  - !ref anAgentWithoutTools
+  - !ref discoveredToolsByPrefixedName
+  - !ref contextReachesATool
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: tools }
+advertises: [lookup, cancel_task]
+---
+kind: AiEcho.EchoModel
+metadata: { name: general }
+scripts:
+  go:
+    - text: ""
+      toolCalls: [{ id: c1, name: run_subagent, arguments: { description: Bicycle date, prompt: find the year } }]
+    - { text: It was 1817. }
+  find the year: [{ text: "1817" }]
+---
+# An author's own `cancel_task` stands where no entry declares `background`.
+kind: Telo.Sequence
+metadata: { name: aSubagentIsSentThePromptAlone }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref general
+      system: You answer briefly.
+      options: { temperature: 0 }
+      subagents: {}
+      toolProviders: [{ provider: !ref tools }]
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref general } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        requests: !cel "steps.asked.result.requests.map(r, {'messages': r.messages, 'tools': r.tools, 'options': r.options})"
+        definition: !cel "steps.asked.result.requests[0].definitions[2]"
+        text: !cel "steps.run.result.text"
+        steps: !cel "steps.run.result.steps.map(s, s.toolCalls.map(c, c.name))"
+        toolResults: !cel "steps.run.result.toolResults"
+      expected:
+        requests:
+          - messages: ["system=You answer briefly.", user=go]
+            tools: [lookup, cancel_task, run_subagent]
+            options: { temperature: 0 }
+          - messages:
+              - "system=You answer briefly.\nYou are a subagent. Your task is the message below; your reply goes to the agent that started you, not to a person. Call only the tools you are given, even if the instructions above name others. You cannot ask a person for approval."
+              - user=find the year
+            tools: [lookup, cancel_task, run_subagent]
+            options: { temperature: 0 }
+          - messages: ["system=You answer briefly.", user=go, assistant=, "tool=1817"]
+            tools: [lookup, cancel_task, run_subagent]
+            options: { temperature: 0 }
+        definition:
+          name: run_subagent
+          description: Hand a self-contained part of your task to a subagent, never the whole of it. It sees nothing of this conversation and answers with one text. It cannot ask a person for approval. Start several in one reply to run them side by side.
+          parameters:
+            type: object
+            additionalProperties: false
+            required: [description, prompt]
+            properties:
+              description: { type: string, description: "A label of a few words for the task, shown to people." }
+              prompt: { type: string, description: "The whole task, with everything the subagent needs to know." }
+              tools:
+                type: array
+                items: { type: string }
+                description: Names of the tools it may use, from your own. Leave out to give it every tool it can have. Without run_subagent in the list it cannot start subagents of its own.
+        text: It was 1817.
+        steps: [[run_subagent], []]
+        toolResults: [{ toolCallId: c1, name: run_subagent, content: "1817" }]
+---
+kind: AiEcho.EchoModelStream
+metadata: { name: streaming }
+scripts:
+  go:
+    - text: ""
+      toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: find the year, run_in_background: true } }]
+    - { text: It was 1817. }
+  find the year: [{ text: "1817" }]
+---
+# The caller holds the run's tasks, and `run_subagent` is asked for in the
+# background: it runs in the foreground, as any tool call's parts.
+kind: Telo.Sequence
+metadata: { name: streamAtMaxDepthOne }
+steps:
+  - { name: none, invoke: { kind: Stream.Of } }
+  - name: run
+    invoke:
+      kind: Ai.AgentStream
+      model: !ref streaming
+      subagents: { maxDepth: 1 }
+      toolProviders: [{ provider: !ref tools }]
+    inputs: { prompt: go, tasks: { pending: [], ended: !cel "steps.none.result.output" } }
+  - name: parts
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.run.result.output" }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref streaming } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        types: !cel "steps.parts.result.items.map(p, p.type)"
+        toolResult: !cel "steps.parts.result.items.filter(p, p.type == 'tool-result')[0].toolResult"
+        requests: !cel "steps.asked.result.requests.map(r, r.prompt + ' [' + r.tools.join(' ') + ']')"
+        system: !cel "steps.asked.result.requests[1].system"
+        nesting: !cel "steps.asked.result.requests[0].definitions[2].parameters.properties.tools.description"
+      expected:
+        types: [tool-call, step-finish, message, tool-result, message, text-delta, step-finish, message, finish]
+        toolResult: { toolCallId: c1, name: run_subagent, content: "1817", output: "1817" }
+        requests: ["go [lookup cancel_task run_subagent]", "find the year [lookup cancel_task]", "go [lookup cancel_task run_subagent]"]
+        system: You are a subagent. Your task is the message below; your reply goes to the agent that started you, not to a person. Call only the tools you are given, even if the instructions above name others. You cannot ask a person for approval.
+        nesting: Names of the tools it may use, from your own. Leave out to give it every tool it can have.
+---
+kind: AiEcho.EchoToolProvider
+metadata: { name: files }
+advertises: [read, write]
+---
+kind: AiEcho.EchoModel
+metadata: { name: narrowing }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { prompt: only read, tools: [read] } }
+        - { id: c2, name: run_subagent, arguments: { prompt: nothing, tools: [] } }
+        - { id: c3, name: run_subagent, arguments: { prompt: unknown, tools: [read, raed] } }
+    - { text: done }
+  only read: [{ text: "", toolCalls: [{ id: r1, name: read, arguments: { path: a } }] }, { text: read it }]
+  nothing: [{ text: nothing to call }]
+---
+kind: Telo.Sequence
+metadata: { name: theCallNarrowsTheTools }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref narrowing
+      maxParallelTools: 1
+      subagents: {}
+      toolProviders: [{ provider: !ref files }]
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref narrowing } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        requests: !cel "steps.asked.result.requests.map(r, r.prompt + ' [' + r.tools.join(' ') + ']')"
+        toolResults: !cel "steps.run.result.toolResults"
+      expected:
+        requests: ["go [read write run_subagent]", "only read [read]", "only read [read]", "nothing []", "go [read write run_subagent]"]
+        toolResults:
+          - { toolCallId: c1, name: run_subagent, content: read it }
+          - { toolCallId: c2, name: run_subagent, content: nothing to call }
+          - { toolCallId: c3, name: run_subagent, content: "Error: no tool \"raed\". Tools this subagent may use: read, write, run_subagent.", error: true }
+---
+# Every wrong call is answered under `onToolError: throw`, and none counts: the one
+# subagent `maxPerRun` allows still starts afterwards.
+kind: AiEcho.EchoModelStream
+metadata: { name: careless }
+scripts:
+  go:
+    - text: ""
+      toolCalls:
+        - { id: c1, name: run_subagent, arguments: { description: No prompt } }
+        - { id: c2, name: run_subagent, arguments: { prompt: "  \n" } }
+        - { id: c3, name: run_subagent, arguments: { prompt: task, tools: read } }
+        - { id: c4, name: run_subagent, arguments: { prompt: task, subagent_type: reviewer } }
+        - { id: c5, name: run_subagent, arguments: { prompt: task } }
+    - { text: done }
+  task: [{ text: did it }]
+---
+kind: Telo.Sequence
+metadata: { name: wrongCallsStartNothing }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.AgentStream
+      model: !ref careless
+      maxParallelTools: 1
+      onToolError: throw
+      subagents: { maxPerRun: 1, types: {} }
+      toolProviders: [{ provider: !ref files }]
+    inputs: { prompt: go }
+  - name: parts
+    invoke: { kind: Stream.Collect }
+    inputs: { input: !cel "steps.run.result.output" }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref careless } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        results: !cel "steps.parts.result.items.filter(p, p.type == 'tool-result').map(p, p.toolResult.content)"
+        arguments: !cel "steps.asked.result.requests[0].definitions[2].parameters.properties.map(name, name)"
+        prompts: !cel "steps.asked.result.requests.map(r, r.prompt)"
+      expected:
+        results: ["Error: 'prompt' is missing or blank.", "Error: 'prompt' is missing or blank.", "Error: 'tools' must be a list of tool names. Tools this subagent may use: read, write, run_subagent.", "Error: This run has no named subagents: leave 'subagent_type' out.", did it]
+        arguments: [description, prompt, tools]
+        prompts: [go, task, go]
+---
+kind: AiEcho.EchoModel
+metadata: { name: toolless }
+scripts:
+  go: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: think, tools: [x] } }, { id: c2, name: run_subagent, arguments: { prompt: think } }] }, { text: done }]
+  think: [{ text: thought }]
+---
+kind: Telo.Sequence
+metadata: { name: anAgentWithoutTools }
+steps:
+  - name: run
+    invoke: { kind: Ai.Agent, model: !ref toolless, subagents: { maxDepth: 1 } }
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref toolless } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        requests: !cel "steps.asked.result.requests.map(r, r.prompt + ' [' + r.tools.join(' ') + ']')"
+        results: !cel "steps.run.result.toolResults.map(r, r.content)"
+      expected:
+        requests: ["go [run_subagent]", "think []", "go [run_subagent]"]
+        results: ["Error: no tool \"x\". Tools this subagent may use: none.", thought]
+---
+# An MCP server's tools, by the names the model sees; the one the application
+# withholds is in no request below the agent and in no list of valid names.
+kind: AiEcho.EchoModel
+metadata: { name: discovering }
+scripts:
+  go: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: level one } }] }, { text: done }]
+  level one:
+    - text: ""
+      toolCalls:
+        - { id: c2, name: run_subagent, arguments: { prompt: level two, tools: [srv_snapshot_image] } }
+        - { id: c3, name: run_subagent, arguments: { prompt: level two } }
+    - { text: one done }
+  level two: [{ text: two done }]
+---
+kind: Telo.Sequence
+metadata: { name: discoveredToolsByPrefixedName }
+steps:
+  - name: run
+    invoke:
+      kind: Ai.Agent
+      model: !ref discovering
+      subagents: { tools: { exclude: [srv_snapshot_image] } }
+      toolProviders:
+        - { prefix: srv_, provider: { kind: AiMcp.ToolProvider, client: { kind: Stub.StubClient } } }
+    inputs: { prompt: go }
+  - { name: asked, invoke: { kind: AiEcho.EchoRequests, model: !ref discovering } }
+  - name: check
+    invoke: !ref Assert.equals
+    inputs:
+      actual:
+        requests: !cel "steps.asked.result.requests.map(r, r.prompt + ' [' + r.tools.join(' ') + ']')"
+        refused: !cel "steps.asked.result.requests[3].messages[3]"
+      expected:
+        requests: ["go [srv_echo_text srv_snapshot_image srv_fail_with_message srv_wait_for_cancel srv_run_suite srv_cancelled_count run_subagent]", "level one [srv_echo_text srv_fail_with_message srv_wait_for_cancel srv_run_suite srv_cancelled_count run_subagent]", "level two [srv_echo_text srv_fail_with_message srv_wait_for_cancel srv_run_suite srv_cancelled_count run_subagent]", "level one [srv_echo_text srv_fail_with_message srv_wait_for_cancel srv_run_suite srv_cancelled_count run_subagent]", "go [srv_echo_text srv_snapshot_image srv_fail_with_message srv_wait_for_cancel srv_run_suite srv_cancelled_count run_subagent]"]
+        refused: "tool=Error: no tool \"srv_snapshot_image\". Tools this subagent may use: srv_echo_text, srv_fail_with_message, srv_wait_for_cancel, srv_run_suite, srv_cancelled_count, run_subagent."
+---
+kind: Ai.Tools
+metadata: { name: tenantTools }
+contextType: { kind: Telo.JsonSchema, schema: { type: object, required: [tenant], properties: { tenant: { type: string } } } }
+tools:
+  - name: whose
+    tool:
+      kind: Telo.Value
+      inputType: { kind: Telo.JsonSchema, schema: { type: object, properties: { tenant: { type: string } } } }
+      value: !cel "'of ' + inputs.tenant"
+    parameters: { type: object, additionalProperties: false, properties: {} }
+    inputs: { tenant: !cel "context.tenant" }
+---
+kind: AiEcho.EchoModel
+metadata: { name: tenantModel }
+scripts:
+  go: [{ text: "", toolCalls: [{ id: c1, name: run_subagent, arguments: { prompt: whose is it } }] }]
+  whose is it: [{ text: "", toolCalls: [{ id: w1, name: whose }] }]
+---
+# The model echoes the tool's result, so the answer is what the tool said.
+kind: Telo.Sequence
+metadata: { name: contextReachesATool }
+steps:
+  - name: run
+    invoke: { kind: Ai.Agent, model: !ref tenantModel, subagents: {}, toolProviders: [{ provider: !ref tenantTools }] }
+    inputs: { prompt: go, context: { tenant: acme } }
+  - { name: check, invoke: !ref Assert.equals, inputs: { actual: !cel "steps.run.result.text", expected: of acme } }

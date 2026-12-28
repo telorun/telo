@@ -1,0 +1,28 @@
+# A child known only by its kind, which whoever imports the library supplies, leaves
+# unjudged only what lies beneath the entry holding it.
+kind: Telo.Library
+metadata: { name: SubagentsChildUnreadable, version: 1.0.0 }
+imports: { Ai: ../../.., AiEcho: ../ai-echo.yaml }
+resources: { checker: { kind: Ai.Subagent } }
+exports: { resources: [agent] }
+---
+kind: Ai.Agent
+metadata: { name: agent }
+model: { kind: AiEcho.EchoModel }
+subagents:
+  types:
+    editor:
+      subagent:
+        kind: Ai.Subagent
+        description: Edits.
+        tools: { include: [edti, run_subagent] }
+        types: { checker: { subagent: !ref checker } }
+    writer:
+      subagent:
+        kind: Ai.Subagent
+        description: Writes.
+        types: { reader: { subagent: { kind: Ai.Subagent, description: Reads., tools: { include: [raed] } } } }
+toolProviders:
+  - provider:
+      kind: Ai.Tools
+      tools: [{ name: read, tool: { kind: Telo.Value, value: text }, parameters: { type: object } }]

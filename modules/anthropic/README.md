@@ -14,7 +14,7 @@ Each is used wherever its abstract is: `MessagesModel` by `Ai.Text`, `Ai.Agent` 
 
 ## One import
 
-The `ai` import is re-exported: the operations that take a model (`Anthropic.Text`, `Anthropic.TextStream`, `Anthropic.Agent`, `Anthropic.AgentStream`, `Anthropic.Buffered`, `Anthropic.Tools`, `Anthropic.StructuredOutput`) and the shapes they name (`Anthropic.Message`, `Anthropic.ContentPart`, `Anthropic.AcceptedContent`, `Anthropic.ContentResolver`, `Anthropic.ResponseFormat`, `Anthropic.AgentStreamPart`) are written under this module's alias, so an application calling a Anthropic model imports this module alone. `AnthropicAcceptedContent` is this API's ceiling on what a model can be declared to take (four image types, PDF and plain text); `accepts:` on a model is checked against it, while `AcceptedContent` is `ai`'s own shape, unchanged.
+The `ai` import is re-exported: the operations that take a model (`Anthropic.Text`, `Anthropic.TextStream`, `Anthropic.Agent`, `Anthropic.AgentStream`, `Anthropic.Buffered`, `Anthropic.Tools`, `Anthropic.Subagent`, `Anthropic.StructuredOutput`) and the shapes they name (`Anthropic.Message`, `Anthropic.ContentPart`, `Anthropic.AcceptedContent`, `Anthropic.ContentResolver`, `Anthropic.ResponseFormat`, `Anthropic.AgentStreamPart`, `Anthropic.SubagentTypes`) are written under this module's alias, so an application calling a Anthropic model imports this module alone. `AnthropicAcceptedContent` is this API's ceiling on what a model can be declared to take (four image types, PDF and plain text); `accepts:` on a model is checked against it, while `AcceptedContent` is `ai`'s own shape, unchanged.
 
 ## Example
 

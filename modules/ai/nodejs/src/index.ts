@@ -48,6 +48,7 @@ export * as AiBufferedController from "./ai-buffered-controller.js";
 export * as AiImageController from "./ai-image-controller.js";
 export * as AiRunTaskController from "./ai-run-task-controller.js";
 export * as AiStructuredOutputController from "./ai-structured-output-controller.js";
+export * as AiSubagentController from "./ai-subagent-controller.js";
 export * as AiTextController from "./ai-text-controller.js";
 export * as AiTextStreamController from "./ai-text-stream-controller.js";
 export * as AiToolsController from "./ai-tools-controller.js";
