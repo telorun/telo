@@ -348,6 +348,9 @@ export interface SearchRequest {
   showDeprecated: boolean;
   /** Leaves out modules exporting only contracts. */
   hideContractOnly: boolean;
+  /** A module purpose to stay within, or empty for the hub's default, which
+   *  leaves examples and starters out. */
+  purpose: string;
   offset: number;
 }
 
@@ -355,15 +358,20 @@ export interface SearchRequest {
 export interface HiddenMatches {
   deprecated: number;
   contractOnly: number;
+  /** Examples and starters, which a listing with no purpose leaves out. */
+  purpose: number;
 }
 
-/** What a response says it left out. A hub that predates the two filters says
- *  nothing, and hid nothing. */
+/** What a response says it left out. A hub that predates a filter says nothing
+ *  of it, and hid nothing by it. */
 export function hiddenMatches(data: unknown): HiddenMatches {
-  const hidden = (data as { hidden?: { deprecated?: unknown; contractOnly?: unknown } } | null)?.hidden;
+  const hidden = (
+    data as { hidden?: { deprecated?: unknown; contractOnly?: unknown; purpose?: unknown } } | null
+  )?.hidden;
   return {
     deprecated: typeof hidden?.deprecated === "number" ? hidden.deprecated : 0,
     contractOnly: typeof hidden?.contractOnly === "number" ? hidden.contractOnly : 0,
+    purpose: typeof hidden?.purpose === "number" ? hidden.purpose : 0,
   };
 }
 
@@ -377,6 +385,7 @@ export function searchQuery(request: SearchRequest): URLSearchParams {
   if (request.sort !== "relevance") params.set("sort", request.sort);
   if (!request.showDeprecated) params.set("deprecated", "exclude");
   if (request.hideContractOnly) params.set("contractOnly", "exclude");
+  if (request.purpose) params.set("purpose", request.purpose);
   const type = requestedType(request);
   for (const entry of entryQuery(type).getAll("entry")) params.append("entry", entry);
   if (request.runtime && type !== "application") params.set("runtime", request.runtime);
@@ -389,8 +398,8 @@ export function searchQuery(request: SearchRequest): URLSearchParams {
  *  ignores them, answering with every publisher in its own order. The hub
  *  echoes each one it applied, so an answer without the echo is the unfiltered
  *  catalogue — and showing it under a publisher's name would be wrong rows
- *  presented as right ones. The same holds for the contract-only filter, which
- *  a reader chose. Leaving deprecated modules out is the default and not a
+ *  presented as right ones. The same holds for the contract-only and purpose
+ *  filters, which a reader chose. Leaving deprecated modules out is the default and not a
  *  choice, so a hub that ignores it is shown as it answered: the listing then
  *  includes them, each marked deprecated. */
 export function unappliedFilter(request: SearchRequest, data: unknown): string | null {
@@ -398,6 +407,7 @@ export function unappliedFilter(request: SearchRequest, data: unknown): string |
     publisher?: unknown;
     sort?: unknown;
     contractOnly?: unknown;
+    purpose?: unknown;
   };
   if (request.publisher && echo.publisher !== request.publisher) {
     return "this hub cannot filter by publisher yet";
@@ -407,6 +417,9 @@ export function unappliedFilter(request: SearchRequest, data: unknown): string |
   }
   if (request.hideContractOnly && echo.contractOnly !== "exclude") {
     return "this hub cannot hide contract-only modules yet";
+  }
+  if (request.purpose && !(Array.isArray(echo.purpose) && echo.purpose.includes(request.purpose))) {
+    return "this hub cannot filter by purpose yet";
   }
   return null;
 }
@@ -431,7 +444,21 @@ export async function searchModules(
   }
 
   const data: unknown = await res.json().catch(() => ({}));
-  if (!res.ok) return { ok: false, error: errorMessage(data, res.status) };
+  if (!res.ok) {
+    // The hub judges a category within the purpose and type asked for, so a
+    // category they hold nothing of is refused: a listing with nothing in it.
+    // Whether the category exists at all is the route's question.
+    if (res.status === 400 && (data as { code?: unknown }).code === "ERR_UNKNOWN_CATEGORY") {
+      return {
+        ok: true,
+        hits: [],
+        total: 0,
+        hidden: hiddenMatches(null),
+        categoryFilterDropped: false,
+      };
+    }
+    return { ok: false, error: errorMessage(data, res.status) };
+  }
   const unapplied = unappliedFilter(request, data);
   if (unapplied) return { ok: false, error: unapplied };
   const hits = (data as { hits?: unknown }).hits;
@@ -456,15 +483,24 @@ export interface CategoryFacet {
   kinds?: number;
 }
 
+/** The query of the `/categories` and `/publishers` facets: those of the modules
+ *  a type and a purpose select, as a listing under the same two would hold. */
+export function facetQuery(type: ModuleType, purpose: string): URLSearchParams {
+  const params = entryQuery(type);
+  if (purpose) params.set("purpose", purpose);
+  return params;
+}
+
 /** The categories that exist, derived by the hub from what modules declare —
  *  there is no fixed vocabulary to hardcode here. A failure yields an empty
  *  list: the filter is an optional narrowing, so search still works without it. */
 export async function fetchCategories(
   origin: string,
   type: ModuleType,
+  purpose: string,
   signal?: AbortSignal,
 ): Promise<CategoryFacet[]> {
-  const res = await fetch(`${origin}/categories?${entryQuery(type)}`, {
+  const res = await fetch(`${origin}/categories?${facetQuery(type, purpose)}`, {
     headers: { accept: "application/json" },
     signal,
   });
@@ -486,9 +522,10 @@ export interface PublisherFacet {
 export async function fetchPublishers(
   origin: string,
   type: ModuleType,
+  purpose: string,
   signal?: AbortSignal,
 ): Promise<PublisherFacet[]> {
-  const res = await fetch(`${origin}/publishers?${entryQuery(type)}`, {
+  const res = await fetch(`${origin}/publishers?${facetQuery(type, purpose)}`, {
     headers: { accept: "application/json" },
     signal,
   });

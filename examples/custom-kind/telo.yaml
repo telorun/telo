@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: CustomKindDemo
   version: 1.0.0
+  purpose: example
   categories: [ Transport ]
   description: |
     Define your own resource kinds in YAML alone and use them like built-in

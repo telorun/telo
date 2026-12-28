@@ -36,7 +36,10 @@ the server build comes from. Everything else is the React Router app in `app/`.
   one, hub load equals crawl rate: one `/module` read per module page, at most
   50 `/modules` pages per sitemap shard, and one `/modules` probe per non-empty
   shard, plus one, for the sitemap index; three reads (`/categories`,
-  `/publishers`, `/search/modules`) per home, category or publisher page; and
+  `/publishers`, `/search/modules`) per home, category or publisher page, plus,
+  for a category or publisher the default listing lacks, one more `/categories`
+  or `/publishers` read under `?purpose=`, or up to two (starters, then
+  examples) with no `?purpose=`; and
   per module page two (`/module`, `/module/manifest`), plus `/dependents` when
   something imports it and one `/implementations` per contract it defines.
 
@@ -54,11 +57,15 @@ the server build comes from. Everything else is the React Router app in `app/`.
   page, other parameters kept.
 - `/category/<slug>` — one category, with the same query string, plus
   `?publisher=<publisher>` to narrow it to one publisher. The slug is one the
-  hub's `GET /categories` lists; a slug no module declares is a 404, and a hub
+  hub's `GET /categories` lists; a slug only examples or starters declare is a
+  302 to its `?purpose=starter` or `?purpose=example` view, which is not
+  indexed; a slug no module declares is a 404, and a hub
   that does not answer is a 503.
 - `/publisher/<host>/<org…>` — every module published under a host and org
   (`/publisher/ghcr.io/telorun`), with the same query string. The path is a
-  publisher the hub's `GET /publishers` lists; one it does not list is a 404,
+  publisher the hub's `GET /publishers` lists; one with only examples or
+  starters is a 302 to its `?purpose=starter` or `?purpose=example` view, which
+  is not indexed; one it does not list at all is a 404,
   and a hub that does not answer — or that cannot filter by publisher — is a
   503.
 - `/register` — the registration form.
@@ -119,7 +126,7 @@ it, and a ref without a page is shown as text.
 | module | `/module/<transport>/<rest>/` | redirected as described under Routes; `?version=` keeps the unversioned canonical |
 | register, MCP | `/register`, `/mcp` | — |
 
-- **A filter keeps the listing's canonical.** `?runtime=`, `?type=`, `?sort=`,
+- **A filter keeps the listing's canonical.** `?runtime=`, `?type=`, `?sort=`, `?purpose=`,
   `?show=`, `?hide=` and — beside a category — `?publisher=` show a subset or a
   reordering of one listing, so those addresses name the unfiltered page.
 - **A search-results address is `noindex, follow` and names no canonical.** With
@@ -158,6 +165,7 @@ the request URL.
 | 200 | a module the hub answers for |
 | 404 | an unknown module or unknown `?version=` (one body, linking to the unversioned canonical URL) |
 | 404 | an unmatched path, a `/module/…` path whose ref has no page (including local refs), a `/category/…` slug no module declares, a `/publisher/…` path the hub does not list, a bad shard name |
+| 302 | a `/category/…` slug or `/publisher/…` path only examples or starters have, asked for with no `?purpose=` |
 | 301 | a module path not in canonical form; `/?category=<slug>`; `/?publisher=<publisher>` |
 | 503 + `Retry-After: 60` | the hub is unreachable, silent for 10 s (before its headers, or between body chunks), answers a status outside the route's expected set, or sends an unreadable body |
 | 500 | a render failure |
@@ -188,6 +196,11 @@ The filters, in a rail beside the list (a bottom sheet on a narrow screen):
 - **Type** — all modules, libraries only, or applications only. Every module is
   one or the other: a library is imported for what it exports, an application
   is run. Both are listed unless one is chosen, and a card says which it is.
+- **Purpose** — the default, which leaves examples and starters out, or
+  solutions, examples or starters alone (`?purpose=`). A module may declare a
+  purpose of its own; whatever value the address carries is applied and listed.
+  The category and publisher facets follow it. When the default
+  leaves matches out, the count line says how many (the hub's `hidden.purpose`).
 - **Category** — one at a time, each a link to its page, with its module count.
 - **Publisher** — one at a time, with its module count; combinable with a
   category.
@@ -221,7 +234,7 @@ With no query the list can be ordered: the hub's default, by name, or
 is the hub's observation and not a publish date. Each card then shows that date.
 
 **A hub older than a filter is reported, not trusted.** The hub echoes the
-`publisher` and `sort` it applied; a response without the echo is the unfiltered
+`publisher`, `sort` and `purpose` it applied; a response without the echo is the unfiltered
 catalogue, and the page shows an error ("this hub cannot filter by publisher
 yet") rather than those rows.
 

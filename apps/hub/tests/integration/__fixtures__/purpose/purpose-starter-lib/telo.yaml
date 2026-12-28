@@ -1,0 +1,19 @@
+# A starter library: hidden from a read that asks for no purpose.
+kind: Telo.Library
+metadata:
+  name: VellichorStarterLib
+  version: 1.0.0
+  purpose: starter
+  description: Vellichor quires to copy and grow.
+  categories: [VellichorStarters]
+exports: { kinds: [VellichorBinder, VellichorPress] }
+---
+kind: Telo.Definition
+metadata: { name: VellichorBinder, description: Binds vellichor quires. }
+extends: Telo.Operation
+controllers: [pkg:npm/vellichor-fixture@1.0.0]
+schema: { type: object }
+---
+kind: Telo.Abstract
+metadata: { name: VellichorPress, description: A contract for pressing vellichor. }
+extends: Telo.Operation

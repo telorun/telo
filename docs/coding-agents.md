@@ -30,8 +30,9 @@ The ones an agent composes with:
   and description. A backend of a contract in another module is folded into the
   contract's hit as `matchedImplementations` (`{ name, ref, runtimes?,
   deprecated? }`) instead of being a hit of its own; the filters (`category`,
-  `publisher`, `runtime`) judge each row alone, and a backend whose contract
-  fails them stays an ordinary hit.
+  `publisher`, `runtime`, `purpose`) judge each row alone, and a backend whose
+  contract fails them stays an ordinary hit. Modules whose `metadata.purpose` is
+  `example` or `starter` are left out unless `purpose` asks for them.
 - **`get_kinds(kinds)`** — the definitions of exactly the kinds named, across
   modules: each module's `imports:` line with its version and integrity pin,
   each kind's `Telo.Definition`, and every shape or parent kind it references.

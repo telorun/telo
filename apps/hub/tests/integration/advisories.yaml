@@ -302,6 +302,45 @@ kind: Sql.Command
 metadata: { name: exec }
 connection: !ref db
 ---
+# A connection of its own, so a statement here runs beside an open transaction
+# on `db` rather than inside it.
+kind: Postgres.Connection
+metadata: { name: besideDb }
+access:
+  kind: Postgres.DatabaseAccess
+  fields:
+    url:
+      scheme: postgres
+      host: !cel "variables.dbHost"
+      port: !cel "variables.dbPort"
+      user: !cel "variables.dbUser"
+      password: !cel "variables.dbPassword"
+      path: !cel "'/' + variables.dbName"
+---
+kind: Sql.Command
+metadata: { name: execBeside }
+connection: !ref besideDb
+---
+kind: Sql.Transaction
+metadata: { name: dropTransaction }
+connection: !ref db
+steps: !ref dropDuringRefresh
+---
+kind: Telo.Sequence
+metadata: { name: dropDuringRefresh }
+steps:
+  - name: drop
+    invoke: !ref exec
+    inputs: { sql: DELETE FROM module_versions WHERE module_id = 9706 }
+  # The delete above commits only after this returns, so a refresh waiting on it
+  # would never end; the lock timeout makes that a failure.
+  - name: refresh
+    invoke: !ref execBeside
+    inputs:
+      sql: >-
+        WITH bound AS MATERIALIZED (SELECT set_config('lock_timeout', '5s', true) AS value)
+        SELECT refresh_version_advisories() FROM bound WHERE value <> ''
+---
 # One version through the ingest run, to completion: a claim minted from the
 # clock (a durable run id is never reused, so a rerun of the test must not start
 # from an attempt an earlier run burnt), the run, and its recorded outcome.
@@ -670,4 +709,27 @@ steps:
       expected:
         closures: !cel "steps.afterAdvisedPass.result"
         failureRecorded: true
+    invoke: { kind: Assert.Equals }
+  # A refresh that runs while a version is being dropped rebuilds every other
+  # one: it neither fails on the dropped version nor waits for its delete.
+  - name: started
+    invoke: !ref query
+    inputs: { sql: SELECT clock_timestamp()::text AS at }
+  - name: drop
+    invoke: !ref dropTransaction
+  - name: refreshed
+    invoke: !ref query
+    inputs:
+      sql: >-
+        SELECT m.ref, va.version FROM version_advisories va JOIN modules m ON m.id = va.module_id
+        WHERE va.module_id IN (9701, 9706) AND va.computed_at >= $1::timestamptz
+        ORDER BY m.ref, va.version
+      bindings:
+        - !cel "steps.started.result.rows[0].at"
+  - name: assertRefreshedBesideDrop
+    inputs:
+      actual: !cel "steps.refreshed.result.rows"
+      expected:
+        - { ref: oci://example.test/web, version: 1.0.0 }
+        - { ref: oci://example.test/web, version: 1.1.0 }
     invoke: { kind: Assert.Equals }

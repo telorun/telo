@@ -2,6 +2,7 @@ kind: Telo.Library
 metadata:
   name: AuditLog
   version: 1.0.0
+  purpose: starter
   description: |
     A library that owns no database: it is handed its importer's connection
     and keeps an audit trail on it. `resources:` is the third kind of library

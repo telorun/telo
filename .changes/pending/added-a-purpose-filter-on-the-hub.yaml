@@ -1,0 +1,15 @@
+units:
+  apps/hub: Added
+body: >-
+  A `purpose` filter on the hub's reads; modules whose `metadata.purpose` is `example`
+  or `starter` are now left out by default.
+
+  - `purpose` on `/search/*`, `/refs`, `/categories`, `/publishers`, `search_resources`,
+  `list_categories` and `suggest_module_refs` selects modules by their declared purpose.
+
+  - `solution`, `example` and `starter` are always accepted; another undeclared value is
+  refused with `ERR_UNKNOWN_PURPOSE`.
+
+  - `/search/modules` counts the examples and starters it left out as `hidden.purpose`.
+
+  - The `400` for an unknown category or purpose carries its `code`.

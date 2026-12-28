@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: OrderWebhook
   version: 1.0.0
+  purpose: example
   categories: [Transport, Reliability, UI]
   description: |
     Receive order webhooks that survive what providers actually do to them: forged deliveries, redelivery and work that must not block the response. Each delivery's signature is checked before its body is read, a redelivered delivery is replayed rather than processed twice, and fulfilment runs in the background after the 202.

@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: NightlyReport
   version: 1.0.0
+  purpose: example
   categories: [Scheduling, Data, Storage]
   description: |
     Generate a report on a schedule and read it afterwards: roll up yesterday's orders by region, write the result to a file, and keep every generated report to look back at. A control room lists the reports and the latest rollup, and a Run now button builds one on demand.

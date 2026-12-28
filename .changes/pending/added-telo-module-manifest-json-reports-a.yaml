@@ -1,0 +1,4 @@
+units:
+  cli: Added
+body: "`telo module manifest --json` reports a module's `metadata.purpose` as `purpose`,
+  or `null` when it declares none."

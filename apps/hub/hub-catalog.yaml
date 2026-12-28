@@ -26,12 +26,17 @@ requires:
   telo: ">=0.128.0"
 imports:
   Sql: ../../modules/sql
+  Postgres: ../../modules/postgres
   Run: ../../modules/run
   S3: oci://ghcr.io/telorun/s3@0.8.0#sha256-utdJQwmumCl0orYETnVY1oA7ytOZuik8syMIRZ1t_8o
   PlainText: ../../modules/plain-text-codec
   Yaml: ../../modules/yaml
+  Schema:
+    source: ./hub-schema.yaml
+    resources:
+      connection: !ref connection
 resources:
-  connection: { kind: Sql.Connection, description: The database holding the indexed rows. }
+  connection: { kind: Postgres.Connection, description: The database holding the indexed rows. }
   bucketGet:
     kind: S3.Get
     description: Reads a cached `telo.yaml` back out of the manifest bucket.
@@ -1257,16 +1262,28 @@ outputs:
 #
 # It completes a ref to IMPORT, so a module whose latest version is recorded as
 # an application is left out. One with no ingested version, or whose root kind
-# is not recorded, stays listed.
+# is not recorded, stays listed. The `purpose` filter applies as it does to
+# search: by default no example or starter is offered.
 kind: Telo.Sequence
 metadata: { name: refSuggestions }
+throws:
+  - code: ERR_UNKNOWN_PURPOSE
+    description: The `purpose` argument is empty, or names a value Telo does not name and no indexed module declares.
 inputType:
   kind: Telo.JsonSchema
-  schema: { type: object, properties: { q: { type: string } } }
+  schema:
+    type: object
+    properties:
+      q: { type: string }
+      purpose: { type: [array, "null"], items: { type: string }, default: null }
 outputType:
   kind: Telo.JsonSchema
   schema: { type: object, properties: { refs: { type: array } }, required: [refs] }
 steps:
+  - name: purposeGuard
+    invoke: !ref Schema.requireKnownPurpose
+    inputs:
+      purpose: !cel "inputs.purpose"
   - name: rows
     invoke: !ref query
     inputs:
@@ -1281,11 +1298,13 @@ steps:
           ON mv.module_id = m.id AND mv.version = m.latest_version
         WHERE (m.ref % $1 OR m.ref ILIKE '%' || $1 || '%')
           AND mv.root_kind IS DISTINCT FROM 'Application'
+          AND purpose_admits($2::text[], mv.purpose)
         ORDER BY (CASE WHEN regexp_replace(m.ref, '.*/', '') ILIKE '%' || $1 || '%' THEN 1 ELSE 0 END) DESC,
                  similarity(m.ref, $1) DESC, m.ref
         LIMIT 20
       bindings:
         - !cel "inputs.q"
+        - !cel "inputs.purpose"
 outputs:
   refs: !cel "steps.rows.result.rows"
 ---

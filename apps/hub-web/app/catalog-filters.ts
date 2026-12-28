@@ -15,6 +15,20 @@ export interface CatalogFilters {
    *  to build on should not have to know to filter them away. */
   showDeprecated: boolean;
   hideContractOnly: boolean;
+  /** A module's declared purpose, or empty for every module but examples and
+   *  starters. The vocabulary is open, so whatever the URL carries is kept. */
+  purpose: string;
+}
+
+/** The purposes Telo names, as the filter offers them. */
+export const PURPOSES: readonly { value: string; label: string }[] = [
+  { value: "solution", label: "Solutions" },
+  { value: "example", label: "Examples" },
+  { value: "starter", label: "Starters" },
+];
+
+export function purposeLabel(purpose: string): string {
+  return PURPOSES.find((p) => p.value === purpose)?.label ?? purpose;
 }
 
 const RUNTIMES: readonly RuntimeFilter[] = ["nodejs", "rust"];
@@ -38,6 +52,7 @@ export function readFilters(params: URLSearchParams, pathPublisher = ""): Catalo
     type,
     showDeprecated: params.getAll("show").includes("deprecated"),
     hideContractOnly: hidden.includes("contract"),
+    purpose: params.get("purpose") ?? "",
   };
 }
 
@@ -50,6 +65,7 @@ function filterParams(filters: CatalogFilters, publisherInPath: boolean): URLSea
   if (filters.runtime && filters.type !== "application") params.set("runtime", filters.runtime);
   if (filters.showDeprecated) params.set("show", "deprecated");
   if (filters.hideContractOnly) params.set("hide", "contract");
+  if (filters.purpose) params.set("purpose", filters.purpose);
   return params;
 }
 
@@ -61,6 +77,7 @@ export const NO_FILTERS: CatalogFilters = {
   type: "all",
   showDeprecated: false,
   hideContractOnly: false,
+  purpose: "",
 };
 
 /** A publisher's own page: `/publisher/ghcr.io/telorun`. */
@@ -95,6 +112,7 @@ export function searchRequest(category: string, filters: CatalogFilters, offset 
     type: filters.type,
     showDeprecated: filters.showDeprecated,
     hideContractOnly: filters.hideContractOnly,
+    purpose: filters.purpose,
     offset,
   };
 }
@@ -107,6 +125,7 @@ export function isNarrowed(category: string, filters: CatalogFilters): boolean {
       filters.publisher ||
       filters.sort !== "relevance" ||
       filters.runtime ||
-      filters.type !== "all",
+      filters.type !== "all" ||
+      filters.purpose,
   );
 }

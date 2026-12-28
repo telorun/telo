@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: ApiSync
   version: 1.0.0
+  purpose: starter
   categories: [ Transport, Reliability, Performance, Scheduling ]
   description: |
     Keeping a local copy of somebody else's API: pull it page by page on a

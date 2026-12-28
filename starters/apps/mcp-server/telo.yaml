@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: McpServer
   version: 1.0.0
+  purpose: starter
   categories: [ AI, Transport, Storage ]
   description: |
     An MCP server an assistant (Claude Desktop, Cursor, any MCP client) can

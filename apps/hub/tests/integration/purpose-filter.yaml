@@ -1,0 +1,66 @@
+kind: Telo.Application
+metadata:
+  name: HubPurposeFilterTest
+  version: 1.0.0
+  description: |
+    Ingest stores each module's `metadata.purpose`, and every read filters by it:
+    with no `purpose` examples and starters are left out and counted, a list
+    selects exactly the modules declaring one of its values, and a value Telo
+    does not name and nothing declares is refused.
+
+    Runs `__fixtures__/purpose-filter-app.yaml` in a database of its own
+    (`hub_purpose_filter`), so what the hub holds is exactly what that manifest
+    puts there. NEEDS A LIVE POSTGRES WITH PGVECTOR (DB_HOST, DB_PORT, DB_USER,
+    DB_PASSWORD, DB_NAME) and an S3 storage (STORAGE_HOST, STORAGE_PORT), which
+    `pnpm run test:e2e:hub` supplies from its own stack, and `bun` on the PATH.
+    Run only by the hub's own suite through that command.
+imports:
+  Shell: ../../../../modules/shell
+  Sql: ../../../../modules/sql
+  Postgres: ../../../../modules/postgres
+  Assert: ../../../../modules/assert
+variables:
+  dbHost: { env: DB_HOST, type: string, default: localhost }
+  dbPort: { env: DB_PORT, type: integer, default: 5432 }
+  dbUser: { env: DB_USER, type: string, default: postgres }
+  dbPassword: { env: DB_PASSWORD, type: string, default: postgres }
+  dbName: { env: DB_NAME, type: string, default: postgres }
+targets:
+  - !ref test
+---
+kind: Shell.LocalHost
+metadata: { name: localShell }
+env: { DB_NAME: hub_purpose_filter }
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access:
+  kind: Postgres.DatabaseAccess
+  fields:
+    url:
+      scheme: postgres
+      host: !cel "variables.dbHost"
+      port: !cel "variables.dbPort"
+      user: !cel "variables.dbUser"
+      password: !cel "variables.dbPassword"
+      path: !cel "'/' + variables.dbName"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+steps:
+  - name: dropDatabase
+    inputs: { sql: DROP DATABASE IF EXISTS hub_purpose_filter WITH (FORCE) }
+    invoke: { kind: Sql.Command, connection: !ref db }
+  - name: createDatabase
+    inputs: { sql: CREATE DATABASE hub_purpose_filter }
+    invoke: { kind: Sql.Command, connection: !ref db }
+  - name: run
+    inputs:
+      args: [bun, cli/nodejs/bin/telo.ts, run, apps/hub/tests/integration/__fixtures__/purpose-filter-app.yaml]
+      timeoutMs: 420000
+    invoke: { kind: Shell.Command, host: !ref localShell }
+  - name: assert
+    inputs:
+      actual: !cel "steps.run.result.exitCode == 0 ? '' : steps.run.result.stdout + steps.run.result.stderr"
+      expected: ""
+    invoke: { kind: Assert.Equals }

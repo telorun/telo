@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: ExclusiveWorker
   version: 1.0.0
+  purpose: example
   categories: [Coordination, Reliability, Scheduling]
   description: |
     Run periodic work that must never overlap, however many copies of the app are running. Every copy ticks on a schedule and asks for one shared lease; the holder does the run and the others skip it. A control room shows the current lease holder and a log of which copy did each run.

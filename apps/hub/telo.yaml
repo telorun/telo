@@ -36,8 +36,8 @@ imports:
   ApiKey: ../../modules/api-key
   # ── The hub's own libraries ────────────────────────────────────────────────
   # `hub-schema` and `hub-origin` are `lifecycle: shared`: every import of them,
-  # here and inside `hub-ingest` / `hub-registry`, is ONE instantiation, so those
-  # two reach the claim and the CLI without a linear composition.
+  # here and inside the hub's other libraries, is ONE instantiation, so those
+  # libraries reach the claim, the purpose filter and the CLI without a linear composition.
   Schema:
     source: ./hub-schema.yaml
     resources:
@@ -126,7 +126,7 @@ variables:
   # Raising it makes every tracked version due exactly once: the whole-registry
   # re-ingest, and how a change to what ingest EXTRACTS is deployed. A narrower
   # re-ingest is a write to `version_ingest`; see the README.
-  ingestRev: { env: INGEST_REV, type: integer, default: 15 }
+  ingestRev: { env: INGEST_REV, type: integer, default: 16 }
   # Where the built-in vocabulary is published, registered on every boot whatever
   # SEED_REFS says. It is the one ref a `Telo.Builtins` root is indexed at, since
   # registration is open and nobody else may publish "built-in" kinds.
@@ -410,6 +410,16 @@ routes:
         query:
           type: object
           properties:
+            purpose:
+              type: array
+              items: { type: string }
+              minItems: 1
+              description: >-
+                Narrow to modules declaring one of these `metadata.purpose`
+                values, repeatable (`purpose=solution&purpose=starter`). Omitted
+                means every module but examples and starters. `solution`,
+                `example` and `starter` are always accepted; any other value no
+                indexed module declares is a 400.
             q: { type: string, default: "", description: "Search query over resource kinds." }
             category:
               type: string
@@ -451,6 +461,7 @@ routes:
     handler: !ref Search.searchResources
     inputs:
       q: !cel "request.query.q"
+      purpose: !cel "request.query.?purpose.orValue(null)"
       category: !cel "request.query.category"
       runtime: !cel "request.query.runtime"
       entry: !cel "request.query.entry"
@@ -464,6 +475,8 @@ routes:
               category: !cel "request.query.category"
               runtime: !cel "request.query.runtime"
               publisher: !cel "request.query.publisher"
+              # The purposes applied, or null when the default was.
+              purpose: !cel "request.query.?purpose.orValue(null)"
               categories: !cel "result.categories"
               categoryFilterDropped: !cel "result.categoryFilterDropped"
               hits: !cel "result.hits"
@@ -471,10 +484,11 @@ routes:
       # A category outside the declared vocabulary is the caller's mistake, so
       # it is a 400 carrying the vocabulary — not a 200 with an empty list.
       - status: 400
-        when: !cel "error.code == 'ERR_UNKNOWN_CATEGORY'"
+        when: !cel "error.code == 'ERR_UNKNOWN_CATEGORY' || error.code == 'ERR_UNKNOWN_PURPOSE'"
         content:
           application/json:
             body:
+              code: !cel "error.code"
               error: !cel "error.message"
       # An application's runtime reach is not indexed, so a runtime filter over
       # applications has no answer to give; an unknown entry type is refused by
@@ -502,6 +516,16 @@ routes:
         query:
           type: object
           properties:
+            purpose:
+              type: array
+              items: { type: string }
+              minItems: 1
+              description: >-
+                Narrow to modules declaring one of these `metadata.purpose`
+                values, repeatable (`purpose=solution&purpose=starter`). Omitted
+                means every module but examples and starters. `solution`,
+                `example` and `starter` are always accepted; any other value no
+                indexed module declares is a 400.
             q: { type: string, default: "", description: "Search query, results grouped by module." }
             category:
               type: string
@@ -578,6 +602,7 @@ routes:
     handler: !ref Search.searchModules
     inputs:
       q: !cel "request.query.q"
+      purpose: !cel "request.query.?purpose.orValue(null)"
       category: !cel "request.query.category"
       runtime: !cel "request.query.runtime"
       publisher: !cel "request.query.publisher"
@@ -601,6 +626,7 @@ routes:
               sort: !cel "request.query.sort"
               deprecated: !cel "request.query.deprecated"
               contractOnly: !cel "request.query.contractOnly"
+              purpose: !cel "request.query.?purpose.orValue(null)"
               categories: !cel "result.categories"
               categoryFilterDropped: !cel "result.categoryFilterDropped"
               total: !cel "result.total"
@@ -608,10 +634,11 @@ routes:
               hits: !cel "result.hits"
     catches:
       - status: 400
-        when: !cel "error.code == 'ERR_UNKNOWN_CATEGORY'"
+        when: !cel "error.code == 'ERR_UNKNOWN_CATEGORY' || error.code == 'ERR_UNKNOWN_PURPOSE'"
         content:
           application/json:
             body:
+              code: !cel "error.code"
               error: !cel "error.message"
       # An application's runtime reach is not indexed, so a runtime filter over
       # applications has no answer to give; an unknown entry type is refused by
@@ -639,6 +666,16 @@ routes:
         query:
           type: object
           properties:
+            purpose:
+              type: array
+              items: { type: string }
+              minItems: 1
+              description: >-
+                Narrow to modules declaring one of these `metadata.purpose`
+                values, repeatable (`purpose=solution&purpose=starter`). Omitted
+                means every module but examples and starters. `solution`,
+                `example` and `starter` are always accepted; any other value no
+                indexed module declares is a 400.
             entry:
               type: array
               items: { type: string, enum: [kind, instance, application] }
@@ -653,6 +690,7 @@ routes:
     inputs:
       category: ""
       entry: !cel "request.query.entry"
+      purpose: !cel "request.query.?purpose.orValue(null)"
     returns:
       - status: 200
         content:
@@ -662,6 +700,13 @@ routes:
                 result.categories.map(c, {'category': c.category, 'label': c.label,
                                           'modules': c.modules, 'kinds': c.kinds})
     catches:
+      - status: 400
+        when: !cel "error.code == 'ERR_UNKNOWN_PURPOSE'"
+        content:
+          application/json:
+            body:
+              code: !cel "error.code"
+              error: !cel "error.message"
       # The query schema refuses an unknown entry type first; this maps it for
       # any other way in.
       - status: 400
@@ -682,6 +727,16 @@ routes:
         query:
           type: object
           properties:
+            purpose:
+              type: array
+              items: { type: string }
+              minItems: 1
+              description: >-
+                Narrow to modules declaring one of these `metadata.purpose`
+                values, repeatable (`purpose=solution&purpose=starter`). Omitted
+                means every module but examples and starters. `solution`,
+                `example` and `starter` are always accepted; any other value no
+                indexed module declares is a 400.
             entry:
               type: array
               items: { type: string, enum: [kind, instance, application] }
@@ -694,6 +749,7 @@ routes:
     handler: !ref Search.publisherFacet
     inputs:
       entry: !cel "request.query.entry"
+      purpose: !cel "request.query.?purpose.orValue(null)"
     returns:
       - status: 200
         content:
@@ -701,6 +757,13 @@ routes:
             body:
               publishers: !cel "result.publishers"
     catches:
+      - status: 400
+        when: !cel "error.code == 'ERR_UNKNOWN_PURPOSE'"
+        content:
+          application/json:
+            body:
+              code: !cel "error.code"
+              error: !cel "error.message"
       - status: 400
         when: !cel "error.code == 'ERR_UNKNOWN_ENTRY_TYPE'"
         content:
@@ -804,10 +867,21 @@ routes:
         query:
           type: object
           properties:
+            purpose:
+              type: array
+              items: { type: string }
+              minItems: 1
+              description: >-
+                Narrow to modules declaring one of these `metadata.purpose`
+                values, repeatable (`purpose=solution&purpose=starter`). Omitted
+                means every module but examples and starters. `solution`,
+                `example` and `starter` are always accepted; any other value no
+                indexed module declares is a 400.
             q: { type: string, default: "", description: "Fuzzy substring over registered refs." }
     handler: !ref Catalog.refSuggestions
     inputs:
       q: !cel "request.query.q"
+      purpose: !cel "request.query.?purpose.orValue(null)"
     returns:
       - status: 200
         content:
@@ -815,6 +889,14 @@ routes:
             body:
               query: !cel "request.query.q"
               refs: !cel "result.refs"
+    catches:
+      - status: 400
+        when: !cel "error.code == 'ERR_UNKNOWN_PURPOSE'"
+        content:
+          application/json:
+            body:
+              code: !cel "error.code"
+              error: !cel "error.message"
 
   # The whole catalogue — every ref `/module` answers for — paged by `seq`, the
   # module row's id. What a sitemap is built from: search folds packs into
@@ -1183,6 +1265,14 @@ entries:
           description: >-
             Optional host and org to stay within, as `list_libraries` takes it
             (`ghcr.io/telorun`). Omit unless the caller named a publisher.
+        purpose:
+          type: array
+          items: { type: string }
+          minItems: 1
+          description: >-
+            Module purposes to stay within: `solution` (deployed as it is),
+            `example` (read to learn), `starter` (copied to grow) or one a
+            publisher declares. Omitted leaves examples and starters out.
       additionalProperties: false
     handler: !ref Search.searchMany
     inputs:
@@ -1194,6 +1284,7 @@ entries:
       runtime: !cel "request.arguments.?runtime.orValue('')"
       entry: !cel "request.arguments.?entry.orValue(['kind', 'instance'])"
       publisher: !cel "request.arguments.?publisher.orValue('')"
+      purpose: !cel "request.arguments.?purpose.orValue(null)"
     result:
       content:
         - type: text
@@ -1218,7 +1309,9 @@ entries:
           message: !cel "error.message"
       # MCP arguments are not validated against `argumentsSchema`, so an unknown
       # entry type reaches the handler and is refused there.
-      - when: !cel "error.code == 'ERR_RUNTIME_FILTER_UNSUPPORTED' || error.code == 'ERR_UNKNOWN_ENTRY_TYPE'"
+      - when: !cel >-
+          error.code == 'ERR_RUNTIME_FILTER_UNSUPPORTED' || error.code == 'ERR_UNKNOWN_ENTRY_TYPE'
+            || error.code == 'ERR_UNKNOWN_PURPOSE'
         error:
           code: -32602
           message: !cel "error.message"
@@ -1619,11 +1712,19 @@ entries:
           description: >-
             Entry types whose categories to list: a category is listed when an
             entry of one of them declares it. Default `[kind, instance]`.
+        purpose:
+          type: array
+          items: { type: string }
+          minItems: 1
+          description: >-
+            Module purposes whose categories to list, as `search_resources`
+            takes them. Omitted leaves examples and starters out.
       additionalProperties: false
     handler: !ref Search.categoryVocabulary
     inputs:
       category: !cel "request.arguments.?category.orValue('')"
       entry: !cel "request.arguments.?entry.orValue(['kind', 'instance'])"
+      purpose: !cel "request.arguments.?purpose.orValue(null)"
     result:
       content:
         - type: text
@@ -1632,7 +1733,7 @@ entries:
                                                           'modules': c.modules, 'kinds': c.kinds,
                                                           'selected': c.selected})})
     catches:
-      - when: !cel "error.code == 'ERR_UNKNOWN_ENTRY_TYPE'"
+      - when: !cel "error.code == 'ERR_UNKNOWN_ENTRY_TYPE' || error.code == 'ERR_UNKNOWN_PURPOSE'"
         error:
           code: -32602
           message: !cel "error.message"
@@ -1644,23 +1745,40 @@ entries:
   - name: suggest_module_refs
     description: |
       Fuzzy-match a partial or misspelled module ref (e.g. "postgres") against
-      every ref registered with the hub, and return the exact ref plus its
+      the refs of registered libraries, and return the exact ref plus its
       latest version, description, repository and license. This is lexical
       typeahead over refs, not semantic search over capability — use
-      `search_resources` to find a module by what it does.
+      `search_resources` to find a module by what it does. An application's ref
+      is found with `search_resources` and `entry: ["application"]`. Examples
+      and starters are left out unless `purpose` asks for them.
     argumentsSchema:
       type: object
       properties:
         query: { type: string, description: "Partial or approximate module ref to resolve." }
+        purpose:
+          type: array
+          items: { type: string }
+          minItems: 1
+          description: >-
+            Module purposes to stay within, as `search_resources` takes them.
+            Omitted leaves examples and starters out.
       required: [query]
       additionalProperties: false
     handler: !ref Catalog.refSuggestions
     inputs:
       q: !cel "request.arguments.query"
+      purpose: !cel "request.arguments.?purpose.orValue(null)"
     result:
       content:
         - type: text
           text: !cel "json({'query': request.arguments.query, 'refs': result.refs})"
+    catches:
+      - when: !cel "error.code == 'ERR_UNKNOWN_PURPOSE'"
+        error:
+          code: -32602
+          message: !cel "error.message"
+          data:
+            code: !cel "error.code"
 ---
 kind: Mcp.HttpEndpoint
 metadata: { name: mcpHttp }
@@ -1693,6 +1811,8 @@ instructions: !literal |
      KINDS to declare and ready-made INSTANCES to reference, grouped under the
      module that owns them. Search UNFILTERED first — `category` is an open,
      author-declared vocabulary and a guessed slug is rejected outright.
+     Examples and starters are opt-in: `purpose` (`solution`, `example`,
+     `starter`) selects by what a module is for.
      A hit for an abstract carries the backends that matched
      (`matchedImplementations`); `find_implementations` for every backend of a
      contract you chose; `find_instances` when a kind you need has

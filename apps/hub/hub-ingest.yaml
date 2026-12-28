@@ -90,8 +90,9 @@ variables:
   # whether its bill of materials is complete. 13 records each port's
   # application protocol, transport and exposure. 14 records what a library
   # re-exports, as the CLI reports it, and registers each owner it names. 15
-  # records each kind's role, as the CLI reports it.
-  ingestRev: { type: integer, default: 15 }
+  # records each kind's role, as the CLI reports it. 16 records each module's
+  # purpose, as the CLI reports it, on its rows and its vectors.
+  ingestRev: { type: integer, default: 16 }
   # The hub's own version, which a recorded failure is keyed by beside `ingestRev`:
   # a failed version is due again once when either moves.
   hubVersion: { type: string, default: "" }
@@ -948,7 +949,7 @@ steps:
           (module_id, version, digest, module_name, description, repository, license, manifest_key,
            categories, category_labels, integrity,
            homepage, deprecated_reason, replaced_by, runtimes, runtimes_full, languages, portable,
-           runtimes_asked, root_kind)
+           runtimes_asked, root_kind, purpose)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
                 ARRAY(SELECT category_slug(l) FROM unnest($9::text[]) AS l), $9::text[],
                 COALESCE($10, ''),
@@ -960,7 +961,7 @@ steps:
                 -- decided here from $18.
                 CASE WHEN $18 THEN $14::text[] END,
                 $15::text[], $16::text[], $17,
-                TRUE, $19)
+                TRUE, $19, $20)
         ON CONFLICT (module_id, version) DO UPDATE SET
           digest = EXCLUDED.digest,
           module_name = EXCLUDED.module_name,
@@ -980,6 +981,7 @@ steps:
           portable = EXCLUDED.portable,
           runtimes_asked = TRUE,
           root_kind = EXCLUDED.root_kind,
+          purpose = EXCLUDED.purpose,
           tracked_at = NOW()
       bindings:
         - !cel "inputs.moduleId"
@@ -1015,6 +1017,8 @@ steps:
         - !cel >-
           inputs.docs[0].kind == 'Telo.Application' ? 'Application'
             : (inputs.docs[0].kind == 'Telo.Builtins' ? 'Builtins' : 'Library')
+        # What the module is for, as the CLI reports it; NULL when it declares none.
+        - !cel "inputs.payload.?purpose.orValue(null)"
   - name: clearKinds
     invoke: !ref exec
     inputs:
@@ -1339,14 +1343,17 @@ steps:
   # Read back the just-inserted entries — every exported kind, instance and
   # application, as search ranks them — for their ids: the vector id is the
   # `search_entries` id, the join key the RRF search fuses on. Each vector carries
-  # its entry type, which search filters the nearest-neighbour lookup by, so an
-  # entry type a caller did not ask for never takes a neighbour's place.
+  # its entry type and its module's purpose, which search filters the
+  # nearest-neighbour lookup by, so an entry a caller did not ask for never takes
+  # a neighbour's place.
   - name: kindRows
     invoke: !ref query
     inputs:
       sql: >-
-        SELECT id, entry, name, kind, role, description
-        FROM search_entries WHERE module_id = $1 AND version = $2 ORDER BY id
+        SELECT e.id, e.entry, e.name, e.kind, e.role, e.description, mv.purpose
+        FROM search_entries e
+        JOIN module_versions mv ON mv.module_id = e.module_id AND mv.version = e.version
+        WHERE e.module_id = $1 AND e.version = $2 ORDER BY e.id
       bindings:
         - !cel "inputs.moduleId"
         - !cel "inputs.version"
@@ -1390,7 +1397,8 @@ steps:
                     'id': string(e.value.id),
                     'vector': steps.passages.result.embeddings[e.index],
                     'metadata': {'module_id': inputs.moduleId, 'version': inputs.version,
-                                 'name': e.value.name, 'entry': e.value.entry}
+                                 'name': e.value.name, 'entry': e.value.entry,
+                                 'purpose': e.value.purpose}
                   })
         inputs:
           moduleId: !cel "inputs.moduleId"

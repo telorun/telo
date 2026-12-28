@@ -1,0 +1,7 @@
+# A product deployed as it is.
+kind: Telo.Application
+metadata:
+  name: VellichorConsole
+  version: 1.0.0
+  purpose: solution
+  description: A vellichor console, deployed as it is.

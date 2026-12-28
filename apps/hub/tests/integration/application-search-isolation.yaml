@@ -405,7 +405,9 @@ steps:
       sql: >-
         EXPLAIN SELECT id, metadata, (embedding <=> '[1,0,0]'::vector) AS distance
         FROM "isolation_vectors"
-        WHERE ((metadata->'entry' = ANY(ARRAY['"kind"'::jsonb, '"instance"'::jsonb])))
+        WHERE ((metadata->'entry' = ANY(ARRAY['"kind"'::jsonb, '"instance"'::jsonb]))
+          AND (metadata->'purpose' IS NULL
+               OR NOT (metadata->'purpose' = ANY(ARRAY['"example"'::jsonb, '"starter"'::jsonb]))))
         ORDER BY embedding <=> '[1,0,0]'::vector LIMIT 50
   - name: after
     invoke: !ref defaultSearch

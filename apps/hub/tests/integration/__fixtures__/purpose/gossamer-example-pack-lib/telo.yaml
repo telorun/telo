@@ -1,0 +1,12 @@
+# A pack of the same kind, hidden from a read that asks for no purpose.
+kind: Telo.Library
+metadata:
+  name: GossamerExamplePackLib
+  version: 1.0.0
+  purpose: example
+  description: Gossamer pack to read.
+imports: { Engine: ../gossamer-engine-lib }
+exports: { resources: [gossamerSample] }
+---
+kind: Engine.GossamerEngine
+metadata: { name: gossamerSample, description: A gossamer sample. }

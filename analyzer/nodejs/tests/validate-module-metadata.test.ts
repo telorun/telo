@@ -2,7 +2,11 @@ import type { ResourceManifest } from "@telorun/sdk";
 import { describe, expect, it } from "vitest";
 import type { AliasResolver } from "../src/alias-resolver.js";
 import type { DefinitionRegistry } from "../src/definition-registry.js";
-import { validateKindDocumentMetadata, validateModuleDocumentMetadata } from "../src/validate-module-metadata.js";
+import {
+  PUBLISH_BLOCKING_CODES,
+  validateKindDocumentMetadata,
+  validateModuleDocumentMetadata,
+} from "../src/validate-module-metadata.js";
 
 /** `Sql` is an import in scope and exports `Migrations`; `Self` names the
  *  declaring library. Anything else is unknown, so the resolution failures are
@@ -40,6 +44,29 @@ const codes = (m: ResourceManifest[]) => {
     ...validateKindDocumentMetadata(m, registry, aliases, rootModules),
   ].map((d) => d.code);
 };
+
+describe("module purpose", () => {
+  it("warns on a near-miss of a named value, ignoring case", () => {
+    for (const purpose of ["starters", "Starter", "exmaple", "Solution"]) {
+      expect(codes([library({ purpose })]), purpose).toEqual(["METADATA_UNKNOWN_VALUE"]);
+    }
+  });
+
+  it("accepts the named values and any other value a publisher coins", () => {
+    for (const purpose of ["solution", "example", "starter", "provisioner", "demo"]) {
+      expect(codes([library({ purpose })]), purpose).toEqual([]);
+    }
+  });
+
+  it("types the value and catches a misspelled key, as for every known field", () => {
+    expect(codes([library({ purpose: ["starter"] })])).toEqual(["METADATA_INVALID_TYPE"]);
+    expect(codes([library({ purpos: "starter" })])).toEqual(["METADATA_UNKNOWN_FIELD"]);
+  });
+
+  it("does not block publication over an unnamed value", () => {
+    expect(PUBLISH_BLOCKING_CODES.has("METADATA_UNKNOWN_VALUE")).toBe(false);
+  });
+});
 
 describe("module metadata field types", () => {
   it("accepts the conventional block the standard library declares", () => {

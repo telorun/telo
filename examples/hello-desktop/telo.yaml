@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: HelloDesktop
   version: 1.0.0
+  purpose: example
   description: |
     A two-page web app in a native desktop window that comes back at the size
     and place the user left it, with a tray icon whose menu opens it, logs a

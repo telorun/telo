@@ -281,6 +281,7 @@ extends: Telo.Type
     expect(payload.manifest).toBe(archive);
     expect(payload.runtime).toBeNull();
     expect(payload.application).toBeNull();
+    expect(payload.purpose).toBeNull();
   });
 
   it("carries the runtime classification the tracker stores without parsing a PURL", async () => {
@@ -502,6 +503,18 @@ fields:
     expect(stderr.mock.calls.map((c) => String(c[0])).join("")).toContain("Nope.Thing");
     stderr.mockRestore();
     process.exitCode = 0;
+  });
+
+  it("reports the purpose a module declares, and null where it declares no text", async () => {
+    const purposeOf = async (manifest: string) =>
+      (await buildManifestJsonPayload("./console", manifest, log, NOT_ANALYSED))!.purpose;
+
+    expect(await purposeOf(`${MANIFEST}  purpose: provisioner\n`)).toBe("provisioner");
+    expect(await purposeOf(MANIFEST)).toBeNull();
+    expect(await purposeOf(`${MANIFEST}  purpose: [starter]\n`)).toBeNull();
+    expect((await applicationPayload("kind: Telo.Application\nmetadata: { name: Plain, purpose: starter }\n"))!.purpose).toBe(
+      "starter",
+    );
   });
 
   it("reports no application for a library", async () => {

@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: ShopAssistant
   version: 1.0.0
+  purpose: example
   description: |
     A shop's support assistant built on the AgentApp blueprint: it answers
     customers from the conversation so far and looks orders up itself. There is

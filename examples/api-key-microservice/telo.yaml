@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: OrdersApiKeyMicroservice
   version: 1.0.0
+  purpose: example
   categories: [Security, Transport]
   description: |
     A small orders microservice with no login of its own. Callers present either

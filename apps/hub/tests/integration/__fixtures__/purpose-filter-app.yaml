@@ -1,0 +1,641 @@
+# The body of `../purpose-filter.yaml`, which creates an empty database for it
+# and runs it there. The modules it ingests are under `purpose/`.
+kind: Telo.Application
+metadata: { name: HubPurposeFilterApp, version: 1.0.0 }
+imports:
+  Run: ../../../../../modules/run
+  Http: ../../../../../modules/http-server
+  Sql: ../../../../../modules/sql
+  Postgres: ../../../../../modules/postgres
+  S3: oci://ghcr.io/telorun/s3@0.8.0#sha256-utdJQwmumCl0orYETnVY1oA7ytOZuik8syMIRZ1t_8o
+  Shell: ../../../../../modules/shell
+  Embedding: ../../../../../modules/embedding
+  OpenAI: ../../../../../modules/openai
+  HttpClient: ../../../../../modules/http-client
+  VectorStore: ../../../../../modules/vector-store
+  VectorStorePgvector: ../../../../../modules/vector-store-pgvector
+  Timer: ../../../../../modules/timer
+  Assert: ../../../../../modules/assert
+  Fs: ../../../../../modules/fs
+  Schema:
+    source: ../../../hub-schema.yaml
+    resources:
+      connection: !ref db
+  Ingest:
+    source: ../../../hub-ingest.yaml
+    resources:
+      connection: !ref db
+      bucketPut: !ref putManifest
+      embedPassage: !ref embedPassage
+      vectorUpsert: !ref vectorUpsert
+      vectorRemove: !ref vectorRemove
+      shellHost: !ref localShell
+    variables:
+      # The workspace CLI, from this directory: the telo whose `--json` payload
+      # carries `application`.
+      teloCommand: [bun, ../../../../../../cli/nodejs/bin/telo.ts]
+      ingestRev: 16
+  Search:
+    source: ../../../hub-search.yaml
+    resources:
+      connection: !ref db
+      embedQuery: !ref embedQuery
+      vectorMatch: !ref vectorMatch
+  Catalog:
+    source: ../../../hub-catalog.yaml
+    resources:
+      connection: !ref db
+      bucketGet: !ref getManifest
+variables:
+  dbHost: { env: DB_HOST, type: string, default: localhost }
+  dbPort: { env: DB_PORT, type: integer, default: 5432 }
+  dbUser: { env: DB_USER, type: string, default: postgres }
+  dbPassword: { env: DB_PASSWORD, type: string, default: postgres }
+  dbName: { env: DB_NAME, type: string, default: postgres }
+  storageHost: { env: STORAGE_HOST, type: string, default: localhost }
+  storagePort: { env: STORAGE_PORT, type: integer, default: 9000 }
+targets:
+  - !ref Schema.migrations
+  - !ref test
+---
+kind: Postgres.Connection
+metadata: { name: db }
+access:
+  kind: Postgres.DatabaseAccess
+  fields:
+    url:
+      scheme: postgres
+      host: !cel "variables.dbHost"
+      port: !cel "variables.dbPort"
+      user: !cel "variables.dbUser"
+      password: !cel "variables.dbPassword"
+      path: !cel "'/' + variables.dbName"
+---
+# The origin reads run in the modules' directory, so a local ref such as
+# `./purpose-plain-lib` is read from there.
+kind: Shell.LocalHost
+metadata: { name: localShell }
+cwd: !module-path purpose
+---
+kind: S3.Bucket
+metadata: { name: manifestStore }
+bucketName: telo-purpose-filter-test
+endpoint: !interpolate "http://${{ variables.storageHost }}:${{ variables.storagePort }}"
+forcePathStyle: true
+accessKeyId: telo-registry-access
+secretAccessKey: telo-registry-secret
+createIfMissing: true
+---
+kind: S3.Put
+metadata: { name: putManifest }
+bucketRef: !ref manifestStore
+---
+kind: S3.Get
+metadata: { name: getManifest }
+bucketRef: !ref manifestStore
+---
+kind: OpenAI.EmbeddingModel
+metadata: { name: standInEmbedder }
+model: stand-in
+request:
+  kind: HttpClient.Request
+  client: { kind: HttpClient.Client, baseUrl: http://127.0.0.1:8977 }
+---
+kind: Embedding.Passage
+metadata: { name: embedPassage }
+model: !ref standInEmbedder
+---
+kind: Embedding.Query
+metadata: { name: embedQuery }
+model: !ref standInEmbedder
+---
+kind: VectorStorePgvector.Store
+metadata: { name: vectorIndex }
+connection: !ref db
+dimensions: 3
+metric: cosine
+table: purpose_vectors
+---
+kind: VectorStore.Record
+metadata: { name: vectorUpsert }
+store: !ref vectorIndex
+---
+kind: VectorStore.Removal
+metadata: { name: vectorRemove }
+store: !ref vectorIndex
+---
+kind: VectorStore.Match
+metadata: { name: vectorMatch }
+store: !ref vectorIndex
+topK: 5
+---
+# The embedder. A query embeds next to every vellichor module hidden by default
+# and further from the plain library's; `quires` and `gossamer` embed away from
+# them, so only the lexical arm answers those, and the gossamer modules' own
+# passages lie away from every query.
+kind: Http.Api
+metadata: { name: standInApi }
+routes:
+  - request:
+      path: /embeddings
+      method: POST
+      schema:
+        body:
+          type: object
+          properties: { input: { type: array, items: { type: string } } }
+          required: [input]
+    handler:
+      kind: Telo.Value
+      inputType:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          properties: { texts: { type: array, items: { type: string } } }
+          required: [texts]
+      value:
+        data: !cel >-
+          inputs.texts.map(t, {'embedding':
+            t.contains('PurposePlain') ? [0.6, 0.8, 0.0]
+              : t.contains('Gossamer') ? [0.0, 1.0, 0.0]
+              : t == 'quires' || t == 'gossamer' ? [0.0, 0.0, 1.0]
+              : [1.0, 0.0, 0.0]})
+    inputs:
+      texts: !cel "request.body.input"
+    returns:
+      - status: 200
+        content:
+          application/json:
+            body: !cel "result"
+---
+kind: Sql.Query
+metadata: { name: query }
+connection: !ref db
+---
+kind: Sql.Command
+metadata: { name: exec }
+connection: !ref db
+---
+# Ingests one fixture module, seeded as a `./` local ref, and waits until its
+# rows and its vectors are written.
+kind: Telo.Sequence
+metadata: { name: ingestFixture }
+inputType:
+  kind: Telo.JsonSchema
+  schema:
+    type: object
+    properties: { moduleId: { type: string }, ref: { type: string } }
+    required: [moduleId, ref]
+steps:
+  - name: seedModule
+    invoke: !ref exec
+    inputs:
+      sql: INSERT INTO modules (id, ref, transport) VALUES ($1::bigint, $2, 'local')
+      bindings:
+        - !cel "inputs.moduleId"
+        - !cel "inputs.ref"
+  - name: claim
+    invoke: !ref Schema.claimVersion
+    inputs:
+      moduleId: !cel "inputs.moduleId"
+      version: 1.0.0
+      digest: sha256-fixture
+      rev: 16
+      hubVersion: test
+  - name: ingest
+    invoke: !ref Ingest.ingestVersion
+    inputs:
+      moduleId: !cel "inputs.moduleId"
+      ref: !cel "inputs.ref"
+      version: 1.0.0
+      digest: sha256-fixture
+      latestVersion: 1.0.0
+      attempt: !cel "steps.claim.result.attempt"
+  # Bounded; the last reading leaves the loop, so an ingest that never completes
+  # fails on what it showed rather than passing because the assertion never ran.
+  - name: await
+    invoke:
+      kind: Run.Loop
+      maxIterations: 60
+      condition: !cel "iteration == 0 || !previous.state.result.rows[0].completed"
+      steps:
+        - { name: wait, invoke: { kind: Timer.Delay }, inputs: { duration: 1s } }
+        - name: state
+          invoke: !ref query
+          inputs:
+            # The version is recorded complete before its vectors are written,
+            # so the run is done only once every entry has its vector.
+            sql: >-
+              SELECT vi.completed_at IS NOT NULL
+                       AND (SELECT COUNT(*) FROM purpose_vectors v
+                            WHERE v.metadata->>'module_id' = $1)
+                           = (SELECT COUNT(*) FROM search_entries e
+                              WHERE e.module_id = $1::bigint) AS completed,
+                     COALESCE(vi.last_error, '') AS "lastError"
+              FROM version_ingest vi WHERE vi.module_id = $1::bigint AND vi.version = '1.0.0'
+            bindings:
+              - !cel "inputs.moduleId"
+      outputs:
+        completed: !cel "steps.state.result.rows[0].completed"
+        lastError: !cel "steps.state.result.rows[0].lastError"
+    inputs:
+      moduleId: !cel "inputs.moduleId"
+outputs:
+  completed: !cel "steps.await.result.completed"
+  lastError: !cel "steps.await.result.lastError"
+---
+kind: Telo.Sequence
+metadata: { name: test }
+with:
+  - kind: Http.Server
+    metadata: { name: standIns }
+    listen: { address: 127.0.0.1, port: 8977 }
+    mounts:
+      - path: /
+        mount: !ref standInApi
+targets:
+  - !ref standIns
+steps:
+  # The values Telo names are those the key's schema offers.
+  - name: metadataSchema
+    invoke: { kind: Fs.File }
+    inputs: { path: sdk/builtins/fragments/ModuleMetadata.json }
+  - name: named
+    invoke: !ref query
+    inputs: { sql: "SELECT array_agg(purpose ORDER BY purpose) AS names FROM named_purposes()" }
+  - name: assertNamed
+    inputs:
+      actual: !cel "steps.named.result.rows[0].names"
+      expected: !cel "sort(parseJson(steps.metadataSchema.result.content).properties.purpose.examples)"
+    invoke: { kind: Assert.Equals }
+  # A hub holding no module of a named purpose answers it with an empty list,
+  # and refuses any other value naming the three.
+  - name: emptySolution
+    invoke: !ref Search.searchResources
+    inputs: { q: "", category: "", runtime: "", entry: [kind, instance, application], purpose: [solution] }
+  - name: emptyExample
+    invoke: !ref Search.searchResources
+    inputs: { q: "", category: "", runtime: "", entry: [kind, instance, application], purpose: [example] }
+  - name: emptyStarter
+    invoke: !ref Search.searchResources
+    inputs: { q: "", category: "", runtime: "", entry: [kind, instance, application], purpose: [starter] }
+  - name: assertEmptyHub
+    inputs:
+      actual:
+        - !cel "steps.emptySolution.result.hits"
+        - !cel "steps.emptyExample.result.hits"
+        - !cel "steps.emptyStarter.result.hits"
+      expected: [[], [], []]
+    invoke: { kind: Assert.Equals }
+  - name: unknownOnEmptyHub
+    try:
+      - name: ask
+        invoke: !ref Search.searchResources
+        inputs: { q: "", category: "", runtime: "", purpose: [blueprint] }
+      - name: answered
+        throw: { code: ERR_TEST_EXPECTED_REFUSAL, message: an undeclared purpose was answered }
+    catch:
+      - name: refused
+        inputs:
+          actual:
+            code: !cel "error.code"
+            data: !cel "error.data"
+          expected:
+            code: ERR_UNKNOWN_PURPOSE
+            data: { purpose: blueprint, known: "example, solution, starter" }
+        invoke: { kind: Assert.Equals }
+  - name: ingest0
+    invoke: !ref ingestFixture
+    inputs: { moduleId: "9901", ref: ./purpose-starter-lib }
+  - name: ingest1
+    invoke: !ref ingestFixture
+    inputs: { moduleId: "9902", ref: ./purpose-example-app }
+  - name: ingest2
+    invoke: !ref ingestFixture
+    inputs: { moduleId: "9903", ref: ./purpose-plain-lib }
+  - name: ingest3
+    invoke: !ref ingestFixture
+    inputs: { moduleId: "9904", ref: ./purpose-provisioner-lib }
+  - name: ingest4
+    invoke: !ref ingestFixture
+    inputs: { moduleId: "9905", ref: ./purpose-product-app }
+  - name: ingest5
+    invoke: !ref ingestFixture
+    inputs: { moduleId: "9906", ref: ./purpose-companion-app }
+  - name: ingest6
+    invoke: !ref ingestFixture
+    inputs: { moduleId: "9907", ref: ./purpose-seeder-app }
+  - name: ingest7
+    invoke: !ref ingestFixture
+    inputs: { moduleId: "9908", ref: ./gossamer-engine-lib }
+  - name: ingest8
+    invoke: !ref ingestFixture
+    inputs: { moduleId: "9909", ref: ./gossamer-pack-lib }
+  - name: ingest9
+    invoke: !ref ingestFixture
+    inputs: { moduleId: "9910", ref: ./gossamer-example-pack-lib }
+  - name: assertIngested
+    inputs:
+      actual:
+          - !cel "[steps.ingest0.result.completed, steps.ingest0.result.lastError]"
+          - !cel "[steps.ingest1.result.completed, steps.ingest1.result.lastError]"
+          - !cel "[steps.ingest2.result.completed, steps.ingest2.result.lastError]"
+          - !cel "[steps.ingest3.result.completed, steps.ingest3.result.lastError]"
+          - !cel "[steps.ingest4.result.completed, steps.ingest4.result.lastError]"
+          - !cel "[steps.ingest5.result.completed, steps.ingest5.result.lastError]"
+          - !cel "[steps.ingest6.result.completed, steps.ingest6.result.lastError]"
+          - !cel "[steps.ingest7.result.completed, steps.ingest7.result.lastError]"
+          - !cel "[steps.ingest8.result.completed, steps.ingest8.result.lastError]"
+          - !cel "[steps.ingest9.result.completed, steps.ingest9.result.lastError]"
+      expected:
+          - [true, ""]
+          - [true, ""]
+          - [true, ""]
+          - [true, ""]
+          - [true, ""]
+          - [true, ""]
+          - [true, ""]
+          - [true, ""]
+          - [true, ""]
+          - [true, ""]
+    invoke: { kind: Assert.Equals }
+  # With no `purpose`, the starter library's kinds and the example app are left
+  # out and counted; a purpose Telo does not name is included like none.
+  - name: defaultResources
+    invoke: !ref Search.searchResources
+    inputs:
+      q: vellichor
+      category: ""
+      runtime: ""
+      entry: [kind, instance, application]
+  - name: defaultModules
+    invoke: !ref Search.searchModules
+    inputs:
+      q: vellichor
+      category: ""
+      runtime: ""
+      entry: [kind, instance, application]
+      limit: 50
+      offset: 0
+  - name: defaultEntry
+    invoke: !ref Search.searchModules
+    inputs: { q: vellichor, category: "", runtime: "", limit: 50, offset: 0 }
+  - name: assertDefault
+    inputs:
+      actual:
+        resources: !cel "sort(steps.defaultResources.result.hits.filter(h, h.module.ref.startsWith('./purpose-')).map(h, h.name))"
+        modules: !cel "sort(steps.defaultModules.result.hits.filter(h, h.module.ref.startsWith('./purpose-')).map(h, h.module.name))"
+        hidden: !cel "steps.defaultModules.result.hidden.purpose"
+        hiddenByDefaultEntry: !cel "steps.defaultEntry.result.hidden.purpose"
+      expected:
+        resources: [PurposePlainPress, PurposeShelf, VellichorCompanion, VellichorConsole, VellichorSeeder]
+        modules: [VellichorCompanion, VellichorConsole, VellichorLib, VellichorProvisioner, VellichorSeeder]
+        hidden: 2
+        hiddenByDefaultEntry: 1
+    invoke: { kind: Assert.Equals }
+  # A list selects exactly the modules declaring one of its values, hidden ones
+  # included, and leaves nothing counted as hidden.
+  - name: solutions
+    invoke: !ref Search.searchResources
+    inputs:
+      q: vellichor
+      category: ""
+      runtime: ""
+      entry: [application]
+      purpose: [solution]
+  - name: everyApplication
+    invoke: !ref Search.searchResources
+    inputs:
+      q: vellichor
+      category: ""
+      runtime: ""
+      entry: [application]
+  - name: asked
+    invoke: !ref Search.searchModules
+    inputs:
+      q: vellichor
+      category: ""
+      runtime: ""
+      entry: [kind, instance, application]
+      purpose: [starter, provisioner]
+      limit: 50
+      offset: 0
+  - name: assertSelected
+    inputs:
+      actual:
+        solutions: !cel "sort(steps.solutions.result.hits.filter(h, h.module.ref.startsWith('./purpose-')).map(h, h.name))"
+        everyApplication: !cel "sort(steps.everyApplication.result.hits.filter(h, h.module.ref.startsWith('./purpose-')).map(h, h.name))"
+        asked: !cel "sort(steps.asked.result.hits.filter(h, h.module.ref.startsWith('./purpose-')).map(h, h.module.name))"
+        hidden: !cel "steps.asked.result.hidden.purpose"
+      expected:
+        solutions: [VellichorConsole]
+        everyApplication: [VellichorCompanion, VellichorConsole, VellichorSeeder]
+        asked: [VellichorProvisioner, VellichorStarterLib]
+        hidden: 0
+    invoke: { kind: Assert.Equals }
+  # A kind is not folded into a contract its search leaves out.
+  - name: folded
+    invoke: !ref Search.searchResources
+    inputs: { q: vellichor, category: "", runtime: "", fold: true, limit: 50 }
+  - name: assertFolded
+    inputs:
+      actual: !cel "sort(steps.folded.result.hits.filter(h, h.module.ref.startsWith('./purpose-')).map(h, h.name))"
+      expected: [PurposePlainPress, PurposeShelf]
+    invoke: { kind: Assert.Equals }
+  # The category vocabulary is that of the modules the same purposes select.
+  - name: categoriesByDefault
+    invoke: !ref Search.categoryVocabulary
+    inputs: { category: "", entry: [kind, instance] }
+  - name: starterCategories
+    invoke: !ref Search.categoryVocabulary
+    inputs: { category: "", entry: [kind, instance], purpose: [starter] }
+  - name: assertCategories
+    inputs:
+      actual:
+        byDefault: !cel >-
+          sort(steps.categoriesByDefault.result.categories.map(c, c.category)
+            .filter(c, c.startsWith('vellichor')))
+        starters: !cel >-
+          sort(steps.starterCategories.result.categories.map(c, c.category)
+            .filter(c, c.startsWith('vellichor')))
+      expected: { byDefault: [vellichor, vellichorprovisioning], starters: [vellichorstarters] }
+    invoke: { kind: Assert.Equals }
+  # A category that selects nothing is dropped; the purpose filter is not.
+  - name: broadened
+    invoke: !ref Search.searchResources
+    inputs:
+      q: quires
+      category: vellichor
+      runtime: ""
+      entry: [kind, instance]
+  - name: assertBroadened
+    inputs:
+      actual:
+        dropped: !cel "steps.broadened.result.categoryFilterDropped"
+        hits: !cel "sort(steps.broadened.result.hits.filter(h, h.module.ref.startsWith('./purpose-')).map(h, h.name))"
+      expected: { dropped: true, hits: [] }
+    invoke: { kind: Assert.Equals }
+  # Ref completion filters as search does.
+  - name: refsByDefault
+    invoke: !ref Catalog.refSuggestions
+    inputs: { q: purpose- }
+  - name: starterRefs
+    invoke: !ref Catalog.refSuggestions
+    inputs: { q: purpose-, purpose: [starter] }
+  - name: assertRefs
+    inputs:
+      actual:
+        byDefault: !cel >-
+          sort(steps.refsByDefault.result.refs.map(r, r.ref)
+            .filter(r, r.startsWith('./purpose-')))
+        starters: !cel "steps.starterRefs.result.refs.map(r, r.ref)"
+      expected:
+        byDefault: [./purpose-plain-lib, ./purpose-provisioner-lib]
+        starters: [./purpose-starter-lib]
+    invoke: { kind: Assert.Equals }
+  # A value nothing declares is a bad argument naming what is declared, and so is
+  # an empty list.
+  - name: unknown
+    try:
+      - name: ask
+        invoke: !ref Search.searchResources
+        inputs: { q: "", category: "", runtime: "", purpose: [blueprint] }
+      - name: answered
+        throw: { code: ERR_TEST_EXPECTED_REFUSAL, message: an undeclared purpose was answered }
+    catch:
+      - name: refused
+        inputs:
+          actual:
+            code: !cel "error.code"
+            data: !cel "error.data"
+          expected:
+            code: ERR_UNKNOWN_PURPOSE
+            data: { purpose: blueprint, known: "example, provisioner, solution, starter" }
+        invoke: { kind: Assert.Equals }
+  - name: emptyList
+    try:
+      - name: ask
+        invoke: !ref Search.categoryVocabulary
+        inputs: { category: "", purpose: [] }
+      - name: answered
+        throw: { code: ERR_TEST_EXPECTED_REFUSAL, message: an empty purpose list was answered }
+    catch:
+      - name: refused
+        inputs:
+          actual: !cel "error.code"
+          expected: ERR_UNKNOWN_PURPOSE
+        invoke: { kind: Assert.Equals }
+  # A hidden module only the vector arm matches is counted too.
+  - name: semanticHidden
+    invoke: !ref Search.searchModules
+    inputs: { q: zzyzx, category: "", runtime: "", entry: [kind, instance, application], limit: 50, offset: 0 }
+  - name: assertSemanticHidden
+    inputs:
+      actual: !cel "steps.semanticHidden.result.hidden.purpose"
+      expected: 2
+    invoke: { kind: Assert.Equals }
+  # The vector lookup returns 5 neighbours. Six starter vectors nearer than the
+  # plain library's kind would fill them if the filter came after.
+  - name: crowd
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO purpose_vectors (id, embedding, metadata)
+        SELECT 'k:-' || i, '[1,0,0]'::vector,
+               '{"entry":"kind","module_id":"crowd","purpose":"starter"}'::jsonb
+        FROM generate_series(1, 6) AS i
+  - name: semantic
+    invoke: !ref Search.searchResources
+    inputs: { q: zzyzx, category: "", runtime: "" }
+  - name: assertSemantic
+    inputs:
+      actual: !cel "steps.semantic.result.hits.exists(h, h.name == 'PurposePlainPress')"
+      expected: true
+    invoke: { kind: Assert.Equals }
+  # A hidden pack never joins a listed one of its kind, and is still counted.
+  - name: packs
+    invoke: !ref Search.searchModules
+    inputs: { q: gossamer, category: "", runtime: "", limit: 50, offset: 0 }
+  - name: assertPacks
+    inputs:
+      actual:
+        listed: !cel "sort(steps.packs.result.hits.map(h, h.module.name))"
+        siblings: !cel "steps.packs.result.hits.map(h, size(h.siblings))"
+        hidden: !cel "steps.packs.result.hidden.purpose"
+      expected: { listed: [GossamerEngineLib, GossamerPackLib], siblings: [0, 0], hidden: 1 }
+    invoke: { kind: Assert.Equals }
+  # 120 starter kinds matching the words better than any listed entry: the
+  # lexical cap is each side's own, so the listing neither loses nor reorders a
+  # hit, and the module is counted once.
+  - name: beforeCrowd
+    invoke: !ref Search.searchModules
+    inputs: { q: vellichor, category: "", runtime: "", limit: 50, offset: 0 }
+  - name: crowdModule
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO modules (id, ref, transport, latest_version)
+        VALUES (9920, 'oci://example.test/crowd', 'oci', '1.0.0')
+  - name: crowdVersion
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO module_versions (module_id, version, digest, module_name, manifest_key, purpose)
+        VALUES (9920, '1.0.0', 'sha256-crowd', 'Crowd', 'crowd', 'starter')
+  - name: crowdKinds
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO resource_kinds (module_id, version, name, role, exported, description, portable)
+        SELECT 9920, '1.0.0', 'VellichorCrowd' || i, 'Telo.Operation', TRUE, 'vellichor vellichor', TRUE
+        FROM generate_series(1, 120) AS i
+  - name: afterCrowd
+    invoke: !ref Search.searchModules
+    inputs: { q: vellichor, category: "", runtime: "", limit: 50, offset: 0 }
+  - name: assertCrowd
+    inputs:
+      actual:
+        hits: !cel "steps.afterCrowd.result.hits.map(h, [h.module.ref, h.score])"
+        counted: !cel "steps.afterCrowd.result.hidden.purpose - steps.beforeCrowd.result.hidden.purpose"
+      expected:
+        hits: !cel "steps.beforeCrowd.result.hits.map(h, [h.module.ref, h.score])"
+        counted: 1
+    invoke: { kind: Assert.Equals }
+  # The publisher facet counts the modules a listing would hold.
+  - name: publisherModules
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO modules (id, ref, transport, latest_version) VALUES
+          (9931, 'oci://example.test/pub-mixed/plain', 'oci', '1.0.0'),
+          (9932, 'oci://example.test/pub-mixed/starter', 'oci', '1.0.0'),
+          (9933, 'oci://example.test/pub-examples/example', 'oci', '1.0.0')
+  - name: publisherVersions
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO module_versions (module_id, version, digest, manifest_key, purpose) VALUES
+          (9931, '1.0.0', 'sha256-pub', 'pub-plain', NULL),
+          (9932, '1.0.0', 'sha256-pub', 'pub-starter', 'starter'),
+          (9933, '1.0.0', 'sha256-pub', 'pub-example', 'example')
+  - name: publisherKinds
+    invoke: !ref exec
+    inputs:
+      sql: >-
+        INSERT INTO resource_kinds (module_id, version, name, role, exported, description, portable)
+        SELECT id, '1.0.0', 'Published', 'Telo.Operation', TRUE, 'Published.', TRUE
+        FROM modules WHERE id BETWEEN 9931 AND 9933
+  - name: publishersByDefault
+    invoke: !ref Search.publisherFacet
+    inputs: {}
+  - name: starterPublishers
+    invoke: !ref Search.publisherFacet
+    inputs: { purpose: [starter] }
+  - name: assertPublishers
+    inputs:
+      actual:
+        byDefault: !cel "steps.publishersByDefault.result.publishers.filter(p, p.publisher.startsWith('example.test/pub-'))"
+        starters: !cel "steps.starterPublishers.result.publishers.filter(p, p.publisher.startsWith('example.test/pub-'))"
+      expected:
+        byDefault: [{ publisher: example.test/pub-mixed, modules: 1 }]
+        starters: [{ publisher: example.test/pub-mixed, modules: 1 }]
+    invoke: { kind: Assert.Equals }

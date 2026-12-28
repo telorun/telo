@@ -32,6 +32,7 @@ import {
   catalogPath,
   isNarrowed,
   NO_FILTERS,
+  purposeLabel,
   readFilters,
   searchRequest,
   type CatalogFilters,
@@ -77,7 +78,11 @@ const EXAMPLE_QUERIES = [
  *  the page then asks again from the browser and reports what it finds. */
 export interface CatalogSeed {
   facets: CategoryFacet[] | null;
+  /** The purpose the seeded facets were read under; empty for the default. */
+  facetsPurpose: string;
   publishers: PublisherFacet[] | null;
+  /** The purpose the seeded publishers were read under; empty for the default. */
+  publishersPurpose: string;
   page: CatalogPage | null;
 }
 
@@ -151,11 +156,16 @@ export function Catalog({
     return () => window.clearTimeout(timer);
   }, [input, change]);
 
-  const facets = useFacet(fetchCategories, browserApiOrigin, filters.type, seed.facets);
+  const facets = useFacet(
+    `${filters.type}|${filters.purpose}`,
+    (signal) => fetchCategories(browserApiOrigin, filters.type, filters.purpose, signal),
+    `all|${seed.facetsPurpose}`,
+    seed.facets,
+  );
   const publishers = useFacet(
-    fetchPublishers,
-    browserApiOrigin,
-    filters.type,
+    `${filters.type}|${filters.purpose}`,
+    (signal) => fetchPublishers(browserApiOrigin, filters.type, filters.purpose, signal),
+    `all|${seed.publishersPurpose}`,
     seed.publishers,
   );
   const results = useCatalogResults(
@@ -168,7 +178,9 @@ export function Catalog({
   const visible = page?.hits ?? [];
   // The hub leaves these out of the listing and of its total, and says how many.
   const deprecatedHidden = page?.hidden.deprecated ?? 0;
-  const hidden = deprecatedHidden + (page?.hidden.contractOnly ?? 0);
+  const contractOnlyHidden = page?.hidden.contractOnly ?? 0;
+  const purposeHidden = page?.hidden.purpose ?? 0;
+  const hidden = deprecatedHidden + contractOnlyHidden;
   const landing =
     !isNarrowed(category, filters) && !filters.showDeprecated && !filters.hideContractOnly;
   const categoryLabel = facets.find((f) => f.category === category)?.label || category;
@@ -237,7 +249,8 @@ export function Catalog({
     Number(Boolean(filters.runtime)) +
     Number(filters.type !== "all") +
     Number(filters.showDeprecated) +
-    Number(filters.hideContractOnly);
+    Number(filters.hideContractOnly) +
+    Number(Boolean(filters.purpose));
   const split = docked && selected != null;
   const backTo = `${location.pathname}${location.search}`;
 
@@ -436,10 +449,16 @@ export function Catalog({
                 <>
                   {visible.length < page.total ? `${visible.length} of ${page.total}` : page.total}{" "}
                   {page.total === 1 ? nouns.one : nouns.many}
-                  {hidden > deprecatedHidden && (
+                  {contractOnlyHidden > 0 && (
                     <span className="normal-case">
                       {" "}
-                      · {hidden - deprecatedHidden} contract-only hidden
+                      · {contractOnlyHidden} contract-only hidden
+                    </span>
+                  )}
+                  {purposeHidden > 0 && (
+                    <span className="normal-case">
+                      {" "}
+                      · {purposeHidden} {purposeHidden === 1 ? "example or starter" : "examples and starters"} hidden
                     </span>
                   )}
                 </>
@@ -546,6 +565,12 @@ export function Catalog({
                   onRemove={() => change({ hideContractOnly: false })}
                 />
               )}
+              {filters.purpose && (
+                <ActiveFilter
+                  label={purposeLabel(filters.purpose)}
+                  onRemove={() => change({ purpose: "" })}
+                />
+              )}
               <li>
                 <Link
                   to={catalogPath("", { ...NO_FILTERS, query: filters.query })}
@@ -589,6 +614,7 @@ export function Catalog({
               query={filters.query}
               categoryLabel={category ? categoryLabel : ""}
               hidden={hidden}
+              purposeHidden={purposeHidden}
               onShowDeprecated={
                 deprecatedHidden > 0 ? () => change({ showDeprecated: true }) : undefined
               }
@@ -677,36 +703,33 @@ export function Catalog({
   );
 }
 
-/** One facet — categories, publishers — for the type of module being listed.
- *  The server's read is the facet over every module; a single type's is asked
- *  for when first needed. */
+/** One facet — categories, publishers — for what is being listed, named by
+ *  `key`. The server's read is the one under `seedKey`; any other is asked for
+ *  when first needed. */
 function useFacet<T>(
-  fetcher: (origin: string, type: ModuleType, signal?: AbortSignal) => Promise<T[]>,
-  origin: string,
-  type: ModuleType,
+  key: string,
+  load: (signal: AbortSignal) => Promise<T[]>,
+  seedKey: string,
   seeded: T[] | null,
 ): T[] {
-  const [facets, setFacets] = React.useState<Record<ModuleType, T[] | null>>({
-    all: seeded,
-    library: null,
-    application: null,
-  });
-  const missing = facets[type] === null;
+  const [facets, setFacets] = React.useState<Record<string, T[] | null>>({ [seedKey]: seeded });
+  const missing = !facets[key];
 
   React.useEffect(() => {
     if (!missing) return;
     const controller = new AbortController();
-    fetcher(origin, type, controller.signal)
-      .then((list) => setFacets((f) => ({ ...f, [type]: list })))
+    load(controller.signal)
+      .then((list) => setFacets((f) => ({ ...f, [key]: list })))
       .catch(() => {
         // A facet is an optional narrowing — an unreachable hub is already
         // reported by the listing, so this stays silent rather than
         // double-reporting the same outage.
       });
     return () => controller.abort();
-  }, [fetcher, origin, type, missing]);
+    // `load` is fully described by `key`.
+  }, [key, missing]);
 
-  return facets[type] ?? [];
+  return facets[key] ?? [];
 }
 
 /** The reader's choice of layout, kept across visits. Rows until the browser
@@ -792,6 +815,7 @@ function EmptyState({
   query,
   categoryLabel,
   hidden,
+  purposeHidden,
   onShowDeprecated,
   filtered,
   facets,
@@ -801,6 +825,8 @@ function EmptyState({
   query: string;
   categoryLabel: string;
   hidden: number;
+  /** Matching examples and starters, which only the purpose filter lists. */
+  purposeHidden: number;
   /** Present when deprecated modules are among the hidden matches. */
   onShowDeprecated?: () => void;
   filtered: boolean;
@@ -827,7 +853,9 @@ function EmptyState({
             ? onShowDeprecated
               ? `${hidden} matched and ${hidden === 1 ? "is" : "are"} hidden — deprecated modules are left out unless asked for.`
               : `${hidden} matched, and your filters hide ${hidden === 1 ? "it" : "them"}.`
-            : filters.type === "application"
+            : purposeHidden > 0
+              ? "Only examples or starters match — choose one under Purpose to see them."
+              : filters.type === "application"
               ? "No application registered on this hub matches yet."
               : query
                 ? "Try describing what the resource should do — search matches on meaning, not just names."
@@ -851,7 +879,7 @@ function EmptyState({
           {facets.slice(0, 8).map((facet) => (
             <li key={facet.category}>
               <Link
-                to={catalogPath(facet.category)}
+                to={catalogPath(facet.category, { ...NO_FILTERS, purpose: filters.purpose })}
                 className="rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground transition-colors outline-none hover:border-primary/50 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {facet.label || facet.category}

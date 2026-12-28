@@ -50,10 +50,14 @@ starters/
   `library` (shown when creating a library).
 - `path` — the starter's root manifest, relative to the base URL.
 
+`category` matches the root kind: `app` is a `Telo.Application`, `library` a
+`Telo.Library`.
+
 ## Authoring rules
 
 - Every starter must pass `telo check` and be self-contained (all files under
   its own folder).
+- Its root manifest declares `metadata.purpose: starter`.
 - Write **all** CEL behind a tag — `!cel` for a computed value, `!interpolate`
   for text with values in it — never a plain string holding `${{ }}`, which is
   not evaluated.

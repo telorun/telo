@@ -432,6 +432,10 @@ export interface ManifestJsonPayload {
    *  each with the configurations requiring it, and the dimensions those are
    *  keyed by; `null` for a library. No secret's value is ever carried. */
   application: ApplicationContract | null;
+  /** The module document's `metadata.purpose` as declared; `null` when it
+   *  declares none, declares a value that is not a string, or is the built-in
+   *  vocabulary. */
+  purpose: string | null;
   /** Every kind (`list: kinds`) and shape or instance (`list: resources`) a
    *  library re-exports, computed through a `reexport: true` import or written
    *  as an `Alias.Name` export, each with the module declaring it; `[]` when it
@@ -502,7 +506,10 @@ export async function buildManifestJsonPayload(
   const local = localManifestPath(ref) !== null;
   const docs = parseDocs(text);
   const builtins = isBuiltinVocabularyRoot(docs[0]?.toJSON());
-  const moduleDoc = findModuleDoc(docs)?.toJSON() as { kind?: unknown } | undefined;
+  const moduleDoc = findModuleDoc(docs)?.toJSON() as
+    | { kind?: unknown; metadata?: { purpose?: unknown } }
+    | undefined;
+  const declared = builtins ? undefined : moduleDoc?.metadata?.purpose;
   let application: ApplicationContract | null = null;
   if (!builtins && moduleDoc?.kind === "Telo.Application") {
     const requirements = await requirementsOf();
@@ -529,6 +536,7 @@ export async function buildManifestJsonPayload(
     integrity: local ? null : await integrityForRef(ref, log),
     runtime: builtins ? null : extractKindRuntimes(docs, log),
     application,
+    purpose: typeof declared === "string" ? declared : null,
     ...(reexports ? { reexports } : {}),
     kinds,
   };

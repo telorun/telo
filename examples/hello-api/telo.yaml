@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: HelloApiExample
   version: 1.0.0
+  purpose: example
   description: |
     A minimal HTTP API: one greeting route that takes a name in the query string
     and returns JSON, with generated API documentation to browse and try it from.

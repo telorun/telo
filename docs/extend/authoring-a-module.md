@@ -78,6 +78,28 @@ A `Telo.Definition` / `Telo.Abstract` may declare its own `categories`, which **
 
 Categories are the *declared* grouping axis. The other one is derived and needs nothing from you: a kind's `extends` target identifies the contract it implements, so every backend of one abstract is discoverable together — see [Kind Inheritance](./kind-inheritance.md).
 
+### Purpose
+
+`metadata.purpose` says what a whole module is for, when its root kind does not say enough: an example, a starter and a ready-made product are all applications someone can run.
+
+```yaml
+kind: Telo.Application
+metadata:
+  name: TodoApp
+  version: 1.4.0
+  purpose: starter
+```
+
+| Value | Declare it when |
+| --- | --- |
+| `solution` | Someone deploys the application as it is and gets a complete product, configured only through its inputs. Its companion apps and seeders do not qualify. |
+| `example` | The module is built to teach one thing: you run it and read it. It is neither deployed as a product nor copied as a base. |
+| `starter` | The module is built to be copied once into your own workspace and grown as your own code. |
+
+A module has one purpose, so something meant to be copied is a `starter` even though it also teaches. Declare nothing when none applies: an application is then simply run, and a library imported.
+
+The hub filters on the value. A search leaves out examples and starters unless it asks for them by purpose, so declaring either keeps them out of the results of someone looking for something to compose with. The vocabulary is open: any other string is accepted and can be filtered on. `telo check` reports `METADATA_UNKNOWN_VALUE` for a near-miss of one of the three named values (`starters`, `Starter`), since the hub matches them exactly.
+
 ### Deprecating a module or a kind
 
 When something is superseded, say so where a machine can read it. `metadata.deprecated` takes a `reason` and an optional `replacedBy`, on a module doc or on any `Telo.Definition` / `Telo.Abstract`:

@@ -268,6 +268,7 @@ export const InvokeStepSchema = requireFragment("InvokeStep");
 export const StepSchema = requireFragment("Step");
 export const JsonSchema7Schema = requireFragment("JsonSchema7");
 export const KindSchemaSchema = requireFragment("KindSchema");
+export const ModuleMetadataSchema = requireFragment("ModuleMetadata");
 
 /** The fragments a body names directly, by `telo://manifest#/$defs/<Name>`. */
 function referencedFragments(node: unknown, out = new Set<string>()): Set<string> {

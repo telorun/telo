@@ -46,6 +46,7 @@ function requestKey(request: SearchRequest): string {
     requestedType(request),
     request.showDeprecated,
     request.hideContractOnly,
+    request.purpose,
   ]);
 }
 
@@ -73,6 +74,7 @@ export function useCatalogResults(
         type: "all",
         showDeprecated: false,
         hideContractOnly: false,
+        purpose: "",
         offset: 0,
       })
     : null;

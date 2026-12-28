@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: ApprovalWorkflow
   version: 1.0.0
+  purpose: example
   categories: [Reliability, Coordination, Data, UI]
   description: |
     Pay an expense exactly once, even when the app is stopped or crashes while the work waits for a manager's approval or is half way through paying. A control room lists each expense run with its steps, how many steps came back from the record after a restart, and an Approve button for any run waiting on a person.

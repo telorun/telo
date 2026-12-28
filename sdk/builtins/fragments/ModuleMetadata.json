@@ -18,6 +18,15 @@
     },
     "documentation": {
       "type": "string"
+    },
+    "purpose": {
+      "type": "string",
+      "description": "What the module is for: a `solution` is deployed as it is, an `example` is read to learn from, a `starter` is copied once and grown as your own code. Any other value is accepted.",
+      "examples": [
+        "solution",
+        "example",
+        "starter"
+      ]
     }
   },
   "required": [

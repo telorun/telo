@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: WorkflowApi
   version: 1.0.0
+  purpose: starter
   categories: [ Transport, Reliability ]
   description: |
     Business workflows served as endpoints, built on the WorkflowApp blueprint:

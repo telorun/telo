@@ -1,0 +1,16 @@
+# A library declaring no purpose, one of whose kinds implements the starter
+# library's contract.
+kind: Telo.Library
+metadata:
+  name: VellichorLib
+  version: 1.0.0
+  description: Vellichor tools.
+  categories: [Vellichor]
+imports: { Starters: ../purpose-starter-lib }
+exports: { kinds: [PurposePlainPress] }
+---
+kind: Telo.Definition
+metadata: { name: PurposePlainPress, description: Presses vellichor leaves. }
+extends: Starters.VellichorPress
+controllers: [pkg:npm/vellichor-fixture@1.0.0]
+schema: { type: object }

@@ -388,6 +388,61 @@ describe("catalogue", () => {
     assert.match(web.stderr(), /cannot filter by publisher/);
   });
 
+  test("a listing says how many examples and starters it left out", async () => {
+    hub.handle = (req, res, url) => {
+      if (url.pathname !== "/search/modules") return answerCatalogue(req, res, url);
+      sendJson(res, 200, { total: 0, hidden: { deprecated: 0, contractOnly: 0, purpose: 2 }, hits: [] });
+    };
+    const html = await (await get(web.origin, "/")).text();
+    assert.match(html, /2<!-- --> <!-- -->examples and starters<!-- --> hidden|2 examples and starters hidden/);
+  });
+
+  test("the purpose filter keeps whatever value the address carries", async () => {
+    hub.handle = answerCatalogue;
+    const html = await (await get(web.origin, "/?purpose=provisioner")).text();
+    assert.match(html, /aria-current="page"[^>]*href="\/\?purpose=provisioner"/);
+  });
+
+  test("a category only starters declare is served under its purpose, unindexed", async () => {
+    hub.handle = (req, res, url) => {
+      if (url.pathname === "/categories" && url.searchParams.get("purpose") === "starter") {
+        return sendJson(res, 200, {
+          categories: [{ category: "boilerplate", label: "Boilerplate", modules: 1, kinds: 0 }],
+        });
+      }
+      answerCatalogue(req, res, url);
+    };
+    const bare = await get(web.origin, "/category/boilerplate");
+    assert.equal(bare.status, 302);
+    assert.equal(bare.headers.get("location"), "/category/boilerplate?purpose=starter");
+    const res = await get(web.origin, "/category/boilerplate?purpose=starter");
+    const html = await res.text();
+    assert.equal(res.status, 200);
+    assert.match(html, /<h1[^>]*>Boilerplate<\/h1>/);
+    assert.match(html, /<meta name="robots" content="noindex, follow"\/>/);
+    assert.ok(!html.includes('rel="canonical"'));
+  });
+
+  test("a publisher of examples alone is served under that purpose, unindexed", async () => {
+    hub.handle = (req, res, url) => {
+      if (url.pathname === "/publishers") {
+        const examples = url.searchParams.get("purpose") === "example";
+        return sendJson(res, 200, {
+          publishers: examples ? [{ publisher: "example.com/samples", modules: 1 }] : [],
+        });
+      }
+      answerCatalogue(req, res, url);
+    };
+    const bare = await get(web.origin, "/publisher/example.com/samples?sort=name");
+    assert.equal(bare.status, 302);
+    assert.equal(bare.headers.get("location"), "/publisher/example.com/samples?sort=name&purpose=example");
+    const res = await get(web.origin, "/publisher/example.com/samples?purpose=example");
+    const html = await res.text();
+    assert.equal(res.status, 200);
+    assert.match(html, /<meta name="robots" content="noindex, follow"\/>/);
+    assert.ok(!html.includes('rel="canonical"'));
+  });
+
   test("the ?publisher= address on home is a 301 to the publisher page", async () => {
     const res = await get(web.origin, "/?publisher=example.com/acme&sort=name");
     assert.equal(res.status, 301);

@@ -2,6 +2,7 @@ kind: Telo.Application
 metadata:
   name: UrlShortener
   version: 1.0.0
+  purpose: example
   categories: [ Transport, Performance, Reliability ]
   description: |
     A URL shortener with a web form and a JSON API: paste a long address, get a

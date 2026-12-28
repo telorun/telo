@@ -212,7 +212,10 @@ someone composing a manifest and an application cannot be imported:
 curl 'https://telo.sh/search/resources?q=greeting&entry=application'
 ```
 
-The MCP tool `search_resources` takes the same `entry` argument. An application
+An application whose `metadata.purpose` is `example` or `starter` is left out of
+that answer too, unless the search asks for it with `purpose=example` or
+`purpose=starter`. The MCP tool `search_resources` takes the same `entry` and
+`purpose` arguments. An application
 hit carries its contract as `application`; `GET /module?ref=…` (and the MCP
 tool `get_module`) returns it for any tracked version, and
 `GET /module/versions?ref=…` (`list_module_versions`) lists every version with

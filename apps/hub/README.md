@@ -125,11 +125,11 @@ being linearized into a chain.
 
 | Verb | Path |
 | --- | --- |
-| `telo search "<query>"` | `GET /search/modules?q=…&category=…&publisher=…&runtime=…&entry=…&sort=…&deprecated=…&contractOnly=…&limit=…&offset=…` (grouped by module) |
-| `telo search --kinds "<query>"` | `GET /search/resources?q=…&category=…&publisher=…&runtime=…&entry=…` (flat hits) |
-| ref autocomplete | `GET /refs?q=…` (pg_trgm fuzzy, lexical) |
-| browse the category facet | `GET /categories?entry=…` (slug + module and kind counts) |
-| browse the publisher facet | `GET /publishers?entry=…` (publisher + module count) |
+| `telo search "<query>"` | `GET /search/modules?q=…&category=…&publisher=…&runtime=…&entry=…&purpose=…&sort=…&deprecated=…&contractOnly=…&limit=…&offset=…` (grouped by module) |
+| `telo search --kinds "<query>"` | `GET /search/resources?q=…&category=…&publisher=…&runtime=…&entry=…&purpose=…` (flat hits) |
+| ref autocomplete | `GET /refs?q=…&purpose=…` (pg_trgm fuzzy, lexical) |
+| browse the category facet | `GET /categories?entry=…&purpose=…` (slug + module and kind counts) |
+| browse the publisher facet | `GET /publishers?entry=…&purpose=…` (publisher + module count) |
 | backends of a contract | `GET /implementations?ref=…&kind=…` |
 | modules importing a module | `GET /dependents?ref=…&limit=…&offset=…` |
 | ready-made instances of a kind | `GET /instances?ref=…&kind=…` |
@@ -313,6 +313,36 @@ default: a category is listed when an entry of a requested type declares it, and
 `modules` counts modules with such an entry. The category guard on `/search/*`
 judges `category` against the vocabulary of the requested types.
 
+**Examples and starters are opt-in too** (`purpose`). A module says what it is
+for in `metadata.purpose` — `solution`, `example`, `starter`, or a value its
+publisher coins — and ingest stores it as `telo module manifest --json` reports
+it. With no `purpose`, `/search/*`, `/refs`, `/categories`, `/publishers`,
+`search_resources`, `list_categories` and `suggest_module_refs` leave out every
+row of a module whose purpose is `example` or `starter`; a module with no purpose, `solution` or
+any other value is listed. `purpose` — repeatable on HTTP
+(`purpose=solution&purpose=starter`), an array on the three tools that take it —
+replaces that default and selects exactly the modules whose purpose is one of
+the listed values. It combines with `entry`, `category`, `publisher` and
+`runtime`: every row of a module carries its purpose, so `entry=kind` with
+`purpose=starter` returns the kinds of starter libraries. Like the entry filter
+it applies before the vector lookup takes its nearest `topK`, since every vector
+carries its module's purpose.
+
+`solution`, `example` and `starter` are always accepted. Any other value no
+module declares at its latest version is a bad argument — HTTP `400`
+`{ code: "ERR_UNKNOWN_PURPOSE", error }`, JSON-RPC `-32602` with `data.code` —
+whose message names the known purposes: the three and every declared one. An
+empty list is refused the same way. So `purpose=starter` on a hub holding no
+starter answers an empty list.
+
+Both search routes echo `purpose`: the list applied, or `null` when the default
+applied. A hub that predates the filter sends no such member. `/search/modules`
+also counts what the default left out as `hidden.purpose` (`0` with an explicit
+filter).
+
+The category vocabulary, and the guard over `category`, are those of the modules
+the request's `purpose` selects.
+
 `/refs` and `suggest_module_refs` complete a ref to import, so they leave out a
 module whose latest version is recorded as an application. A module with no
 ingested version, or whose root kind is not recorded, stays listed.
@@ -416,8 +446,8 @@ open, so unlike `runtime` it cannot be an enum — and the failure mode is worse
 since an unrecognized value matches *nothing* rather than a subset: an empty hit
 list reads as "no such kind exists" and sends a caller off to build what it was
 about to find. So both `/search/*` verbs and `search_resources` do three things.
-A category outside the declared vocabulary is a bad argument — HTTP 400,
-JSON-RPC `-32602` — carrying the real slugs. A recognized one that selects
+A category outside the declared vocabulary is a bad argument — HTTP 400 (with
+`code: "ERR_UNKNOWN_CATEGORY"`), JSON-RPC `-32602` — carrying the real slugs. A recognized one that selects
 nothing *for that query* re-runs the search without it and reports
 `categoryFilterDropped: true`, because too narrow a filter is not an absent
 role. And every HTTP response carries the `categories` facet, so one search
@@ -692,8 +722,8 @@ narrows to exactly the modules whose `module.publisher` equals it. Unlike a
 category it is not refused when unknown: there is no declared vocabulary to
 refuse against, so a publisher with no module selects nothing.
 
-**Both search routes echo `publisher`, and `/search/modules` echoes `sort`,
-`deprecated` and `contractOnly`.** An older hub accepts any of these parameters
+**Both search routes echo `publisher` and `purpose`, and `/search/modules`
+echoes `sort`, `deprecated` and `contractOnly`.** An older hub accepts any of these parameters
 and ignores it, answering with the whole catalogue in its own order. A caller
 that sent a filter and reads no echo of it is looking at unfiltered rows.
 
@@ -709,10 +739,14 @@ other value is a `400`:
 
 Both are applied before the page is cut, so `total` counts what is listed and
 every page holds `limit` rows of it. The response says what was left out as
-`hidden: { deprecated, contractOnly }`, a module that is both counted as
-deprecated — so `total + hidden.deprecated + hidden.contractOnly` is the count
-with neither filter. `total` and `hidden` are reported for a page with no hits
-too: one past the last row, or one whose every match is hidden.
+`hidden: { deprecated, contractOnly, purpose }`. `purpose` counts the matching
+examples and starters the default left out, however deprecated they are; among
+the rest, a module that is both is counted as deprecated. So
+`total + hidden.deprecated + hidden.contractOnly` is the count with neither
+display filter, and adding `hidden.purpose` counts every match. With a query,
+`hidden.purpose` is bounded as `total` is, by what each ranking arm considers
+for the withheld modules. `total` and `hidden` are reported for a page with no
+hits too: one past the last row, or one whose every match is hidden.
 
 ### Sort
 
@@ -801,7 +835,7 @@ modules than it did.
 | `TRACK_CRON` | When the reconcile pass and the advisory pass run, as a 5-field cron in UTC (default `0 * * * *`, hourly) |
 | `TRACK_ENABLED` | `false` disables the periodic reconcile (tests drive `Ingest.scheduleDueVersions` directly) |
 | `BUILTINS_REF` | Where the built-in vocabulary is published, one version per telo release (default `oci://ghcr.io/telorun/telo`). Registered on every boot before `SEED_REFS`, and the only ref a `Telo.Builtins` root is indexed or registered at |
-| `INGEST_REV` | Revision of the ingest pipeline (default `15`; 15 records each kind's role). Raising it makes every tracked version due exactly once — the whole-registry re-ingest control, deployed alongside a change to what ingest extracts |
+| `INGEST_REV` | Revision of the ingest pipeline (default `16`; 16 records each module's purpose). Raising it makes every tracked version due exactly once — the whole-registry re-ingest control, deployed alongside a change to what ingest extracts |
 | `TELO_COMMAND` | The command the origin reads run, as a JSON array: a program and its leading arguments (default `["telo"]`). It must be the same telo generation as the hub, since ingest reads that CLI's `module manifest --json` contract — including how it reports a `Telo.Builtins` root |
 | `REGISTER_RATE_LIMIT` | Max `POST /register` calls per client IP per window (default `5`) |
 | `REGISTER_RATE_WINDOW` | Sliding window for that limit (default `10m`) |
