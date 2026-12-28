@@ -1,0 +1,39 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "REFERENCE_KIND_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: reference at 'steps[0].invoke' → 'Telo.Application' extends 'Telo.Template', not 'Telo.Executable' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0].invoke",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: reference at '",
+            "after": "' → 'Telo.Application' extends 'Telo.Template', not 'Telo.Executable' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'",
+            "place": "steps[0].invoke",
+            "from": 0,
+            "path": "steps[0].invoke",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 7,
+          "character": 30
+        },
+        "end": {
+          "line": 7,
+          "character": 44
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [REFERENCE_KIND_MISMATCH] Telo.Sequence/main: reference at 'steps[0].invoke' → 'Telo.Application' extends 'Telo.Template', not 'Telo.Executable' — 'Telo.Executable' takes a 'Telo.Operation' or a 'Telo.Task'"
+}

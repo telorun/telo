@@ -1,0 +1,73 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "UNRESOLVED_REFERENCE",
+      "source": "telo-analyzer",
+      "message": "Self.Router (ExportMissApp.Router)/absent: reference at 'handler' → 'Greetings.nowhere' is not exported by module 'AcmeGreetings' (add it to exports.resources)",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "absent"
+        },
+        "filePath": "telo.yaml",
+        "path": "handler",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (ExportMissApp.Router)/absent: reference at '",
+            "after": "' → 'Greetings.nowhere' is not exported by module 'AcmeGreetings' (add it to exports.resources)",
+            "place": "handler",
+            "from": 0,
+            "path": "handler",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 23,
+          "character": 14
+        },
+        "end": {
+          "line": 23,
+          "character": 31
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "UNRESOLVED_REFERENCE",
+      "source": "telo-analyzer",
+      "message": "Self.Router (ExportMissApp.Router)/withheld: reference at 'handler' → 'Greetings.withheld' is not exported by module 'AcmeGreetings' (add it to exports.resources)",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "withheld"
+        },
+        "filePath": "telo.yaml",
+        "path": "handler",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (ExportMissApp.Router)/withheld: reference at '",
+            "after": "' → 'Greetings.withheld' is not exported by module 'AcmeGreetings' (add it to exports.resources)",
+            "place": "handler",
+            "from": 0,
+            "path": "handler",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 19,
+          "character": 14
+        },
+        "end": {
+          "line": 19,
+          "character": 32
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [UNRESOLVED_REFERENCE] Self.Router (ExportMissApp.Router)/withheld: reference at 'handler' → 'Greetings.withheld' is not exported by module 'AcmeGreetings' (add it to exports.resources)\n  [UNRESOLVED_REFERENCE] Self.Router (ExportMissApp.Router)/absent: reference at 'handler' → 'Greetings.nowhere' is not exported by module 'AcmeGreetings' (add it to exports.resources)"
+}

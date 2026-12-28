@@ -1,0 +1,63 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "INVALID_SCHEMA_FROM",
+      "source": "telo-analyzer",
+      "message": "Self.Holder (SchemaFromApp.Holder)/holder: x-telo-schema-from \"Self.Shapes\" must contain at least one \"/\" to separate anchor from JSON Pointer",
+      "data": {
+        "resource": {
+          "kind": "Self.Holder",
+          "name": "holder"
+        },
+        "filePath": "telo.yaml",
+        "path": "whole"
+      },
+      "range": {
+        "start": {
+          "line": 15,
+          "character": 7
+        },
+        "end": {
+          "line": 15,
+          "character": 8
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_FROM_MISSING_PATH",
+      "source": "telo-analyzer",
+      "message": "Self.Holder (SchemaFromApp.Holder)/holder: x-telo-schema-from at 'unknown' → kind 'SchemaFromApp.Absent' has no schema",
+      "data": {
+        "resource": {
+          "kind": "Self.Holder",
+          "name": "holder"
+        },
+        "filePath": "telo.yaml",
+        "path": "unknown",
+        "quotedPlace": [
+          {
+            "before": "Self.Holder (SchemaFromApp.Holder)/holder: x-telo-schema-from at '",
+            "after": "' → kind 'SchemaFromApp.Absent' has no schema",
+            "place": "unknown",
+            "from": 0,
+            "path": "unknown",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 13,
+          "character": 0
+        },
+        "end": {
+          "line": 13,
+          "character": 9007199254740991
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_FROM_MISSING_PATH] Self.Holder (SchemaFromApp.Holder)/holder: x-telo-schema-from at 'unknown' → kind 'SchemaFromApp.Absent' has no schema\n  [INVALID_SCHEMA_FROM] Self.Holder (SchemaFromApp.Holder)/holder: x-telo-schema-from \"Self.Shapes\" must contain at least one \"/\" to separate anchor from JSON Pointer"
+}

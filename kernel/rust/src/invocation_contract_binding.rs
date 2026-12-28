@@ -146,10 +146,10 @@ fn resolve_side(
     instance_manifest: &Value,
     field: &str,
 ) -> Result<Option<Value>, KernelError> {
-    if let Some(schema) = resolve_type_field(instance_manifest.get(field))? {
+    if let Some(schema) = resolve_type_field(instance_manifest, field)? {
         return Ok(Some(schema));
     }
-    resolve_type_field(definition.get(field))
+    resolve_type_field(definition, field)
 }
 
 #[cfg(test)]

@@ -1,0 +1,10 @@
+kind: Self.Greeter
+metadata: { name: greeter }
+---
+kind: Self.Router
+metadata: { name: router }
+handler: { kind: Self.Greeter, name: greeter }
+---
+kind: Self.Router
+metadata: { name: other }
+handler: greeter

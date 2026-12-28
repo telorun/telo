@@ -1,0 +1,63 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "DUPLICATE_RESOURCE_NAME",
+      "source": "telo-analyzer",
+      "message": "Self.Greet (AcmeGreetings.Greet)/hello: resource Self.Greet (AcmeGreetings.Greet)/hello collides with resource Self.Greet (AcmeGreetings.Greet)/hello declared earlier — the kernel registers both under 'hello' in one namespace, so boot fails with ERR_DUPLICATE_RESOURCE. Rename one of them.",
+      "data": {
+        "resource": {
+          "kind": "Self.Greet",
+          "name": "hello"
+        },
+        "filePath": "lib/telo.yaml",
+        "path": "metadata.name"
+      },
+      "range": {
+        "start": {
+          "line": 16,
+          "character": 0
+        },
+        "end": {
+          "line": 16,
+          "character": 9007199254740991
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "UNRESOLVED_REFERENCE",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: step invoke at 'steps[1].invoke' → 'Greetings.hello' is not an exported instance of module 'AcmeGreetings' (reference a declared instance, not a kind)",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[1].invoke",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: step invoke at '",
+            "after": "' → 'Greetings.hello' is not an exported instance of module 'AcmeGreetings' (reference a declared instance, not a kind)",
+            "place": "steps[1].invoke",
+            "from": 0,
+            "path": "steps[1].invoke",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 8,
+          "character": 32
+        },
+        "end": {
+          "line": 8,
+          "character": 47
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [UNRESOLVED_REFERENCE] Telo.Sequence/main: step invoke at 'steps[1].invoke' → 'Greetings.hello' is not an exported instance of module 'AcmeGreetings' (reference a declared instance, not a kind)"
+}

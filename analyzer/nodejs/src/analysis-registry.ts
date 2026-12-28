@@ -972,7 +972,7 @@ export class AnalysisRegistry {
   /** Returns the **canonical** (`module.Type`) kinds that satisfy an `x-telo-ref`
    *  constraint — the assignable kinds: a roster entry's role players, an
    *  abstract's subtypes, a concrete target and its subtypes.
-   *  Resolution mirrors `validateReferences.checkKind`. Unlike
+   *  Resolution mirrors `checkKind` (`reference-kind-check.ts`). Unlike
    *  {@link userFacingKindsForRef} this is import-independent: it includes
    *  locally-defined kinds (no alias), so callers can test whether an existing
    *  resource's kind satisfies the ref by canonicalizing it (`resolveKind`) and

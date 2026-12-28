@@ -53,7 +53,7 @@ import {
 } from "./validate-resource-rules.js";
 import { compareCodePoints, type FindingOrder, type Place } from "./finding-order.js";
 import { FALSE, type Condition, type ConditionSpace } from "./presence-condition.js";
-import { kindSatisfies } from "./validate-references.js";
+import { kindSatisfies } from "./reference-kind-check.js";
 import { declarationAddress } from "./scope-members.js";
 import { declarerAtInstance } from "./declarer-instance.js";
 

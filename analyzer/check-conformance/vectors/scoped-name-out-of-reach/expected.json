@@ -1,0 +1,135 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCOPED_NAME_OUT_OF_REACH",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: 'shared' is declared in 'with:' of Telo.Sequence/main, but this inline declaration is created where 'main' is declared, outside that scope. Declare it under 'with:' with a name of its own and point at it with '!ref'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0].invoke.fallback"
+      },
+      "range": {
+        "start": {
+          "line": 23,
+          "character": 70
+        },
+        "end": {
+          "line": 23,
+          "character": 76
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCOPED_NAME_OUT_OF_REACH",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: 'scoped' is declared in 'with:' of Telo.Sequence/main, but this inline declaration is created where 'main' is declared, outside that scope. Declare it under 'with:' with a name of its own and point at it with '!ref'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0].invoke.handler"
+      },
+      "range": {
+        "start": {
+          "line": 23,
+          "character": 47
+        },
+        "end": {
+          "line": 23,
+          "character": 53
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCOPED_NAME_OUT_OF_REACH",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: 'scoped' is declared in 'with:' of Telo.Sequence/main, but this inline declaration is created where 'main' is declared, outside that scope. Declare it under 'with:' with a name of its own and point at it with '!ref'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[1].invoke.steps[0].invoke"
+      },
+      "range": {
+        "start": {
+          "line": 28,
+          "character": 39
+        },
+        "end": {
+          "line": 28,
+          "character": 50
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCOPED_NAME_OUT_OF_REACH",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: 'shared' is declared in 'with:' of Telo.Sequence/main, but this inline declaration is created where 'main' is declared, outside that scope. Declare it under 'with:' with a name of its own and point at it with '!ref'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[1].invoke.steps[1].invoke"
+      },
+      "range": {
+        "start": {
+          "line": 29,
+          "character": 41
+        },
+        "end": {
+          "line": 29,
+          "character": 47
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "UNRESOLVED_REFERENCE",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: step invoke at 'steps[1].invoke.steps[0].invoke' → resource 'scoped' not found",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[1].invoke.steps[0].invoke",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: step invoke at '",
+            "after": "' → resource 'scoped' not found",
+            "place": "steps[1].invoke.steps[0].invoke",
+            "from": 0,
+            "path": "steps[1].invoke.steps[0].invoke",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 28,
+          "character": 39
+        },
+        "end": {
+          "line": 28,
+          "character": 50
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCOPED_NAME_OUT_OF_REACH] Telo.Sequence/main: 'scoped' is declared in 'with:' of Telo.Sequence/main, but this inline declaration is created where 'main' is declared, outside that scope. Declare it under 'with:' with a name of its own and point at it with '!ref'.\n  [SCOPED_NAME_OUT_OF_REACH] Telo.Sequence/main: 'shared' is declared in 'with:' of Telo.Sequence/main, but this inline declaration is created where 'main' is declared, outside that scope. Declare it under 'with:' with a name of its own and point at it with '!ref'.\n  [SCOPED_NAME_OUT_OF_REACH] Telo.Sequence/main: 'scoped' is declared in 'with:' of Telo.Sequence/main, but this inline declaration is created where 'main' is declared, outside that scope. Declare it under 'with:' with a name of its own and point at it with '!ref'.\n  [UNRESOLVED_REFERENCE] Telo.Sequence/main: step invoke at 'steps[1].invoke.steps[0].invoke' → resource 'scoped' not found\n  [SCOPED_NAME_OUT_OF_REACH] Telo.Sequence/main: 'shared' is declared in 'with:' of Telo.Sequence/main, but this inline declaration is created where 'main' is declared, outside that scope. Declare it under 'with:' with a name of its own and point at it with '!ref'."
+}

@@ -1,0 +1,10 @@
+kind: Telo.Application
+metadata: { name: InlineRefusedApp }
+targets:
+  - { kind: Self.Greeter }
+  - { ref: { kind: Self.Greeter } }
+---
+kind: Telo.Definition
+metadata: { name: Greeter }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-greeter?local_path=./rust#greeter"]

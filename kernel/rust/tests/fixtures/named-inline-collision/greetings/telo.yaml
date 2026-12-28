@@ -1,6 +1,6 @@
 kind: Telo.Library
 metadata: { name: Greetings, version: 1.0.0, description: Greetings that may lead to another. }
-exports: { kinds: [Greet], resources: [hello] }
+exports: { kinds: [Greet], resources: [opening] }
 ---
 kind: Telo.Definition
 metadata: { name: Greet, description: A greeting, and the one after it. }

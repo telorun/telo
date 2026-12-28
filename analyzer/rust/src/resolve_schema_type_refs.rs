@@ -2,9 +2,11 @@
 //! `telo:<Name>/<Type>` and a `!ref` written where a schema belongs, each as `telo:<module>/<Type>`
 //! in the declaring module's scope. A PARTIAL twin of `../../nodejs/src/resolve-schema-type-refs.ts`:
 //! the copies a reader judging a shape or a kind document compares (`canonicalShapeSchema`,
-//! `withCanonicalRefSentinels`) and the registry's definition copy (the registered half of
-//! `registeredDefinitionForms`). The in-place pass over an analyzed set (`resolveSchemaTypeRefs`)
-//! and the shape-reference stamps have no reader here.
+//! `withCanonicalRefSentinels`), the registry's definition copy (the registered half of
+//! `registeredDefinitionForms`), and one field of a declaration as the in-place pass over an
+//! analyzed set (`resolveSchemaTypeRefs`) leaves it, its shape-reference stamps included
+//! ([`canonical_field`]), a module document's `variables:` / `secrets:` entries aside: no set is
+//! rewritten here, so each reader asks for the field it reads.
 //!
 //! A written `telo:<Name>/<Type>` names a module by name: it becomes the id of the module the
 //! written-id rule answers from the writer (`written_schema_id`), and one it answers nothing or two
@@ -19,7 +21,7 @@ use telo_templating::is_tagged_sentinel;
 use telorun_sdk_core::{canonical_type_schema_id, parse_canonical_type_schema_id, parse_telo_type_ref};
 use crate::alias_resolver::AliasResolver;
 use crate::ref_sentinel_target::ref_sentinel_target;
-use crate::resolved_reference::{is_resolved_reference, RESOLVED_REFERENCE_MARKER};
+use crate::resolved_reference::{is_resolved_reference, reference_binding_of, RESOLVED_REFERENCE_MARKER};
 use crate::schema_reference::schema_reference_parts;
 use crate::written_schema_id::WrittenModuleAnswer;
 
@@ -151,6 +153,57 @@ const SCHEMA_FIELDS: [&str; 3] = ["schema", "inputType", "outputType"];
 
 /// A callable's signature: neither is itself a reference slot, so a `!ref` in one names a shape.
 const SIGNATURE_FIELDS: [&str; 2] = ["params", "returns"];
+
+/// The field `field` of `declaration` as `resolveSchemaTypeRefs` leaves it: in a schema, a contract
+/// or a signature every shape reference canonical in the declaring module's `scope` — a contract that
+/// IS a reference keeping it, the canonical id beside it — and in any other field the canonical id
+/// beside each reference whose kind `names_shape`. `None` for an absent field.
+pub fn canonical_field(declaration: &Value, field: &str, scope: &dyn ShapeScope, names_shape: &dyn Fn(&str) -> bool) -> Option<Value> {
+    let mut copy = declaration.get(field)?.clone();
+    let own_module = declaration.pointer("/metadata/module").and_then(Value::as_str);
+    let resolve = |authority: &str, type_name: &str| {
+        if authority == "Self" {
+            own_module.map(str::to_string)
+        } else {
+            scope.declaring_module(authority, type_name)
+        }
+    };
+    if SCHEMA_FIELDS.contains(&field) || SIGNATURE_FIELDS.contains(&field) {
+        let written = |name: &str| scope.written_module(name).and_then(|answer| answer.identity().map(str::to_string));
+        canonicalize_in_place(&mut copy, &resolve, &written, own_module, SCHEMA_FIELDS.contains(&field));
+    } else if field != "kind" && field != "metadata" {
+        stamp_shape_references(&mut copy, &resolve, names_shape);
+    }
+    Some(copy)
+}
+
+/// `stampShapeReferences`: the canonical id beside each resolved reference beneath `value` whose kind
+/// `names_shape`; one naming a family member names no shape.
+fn stamp_shape_references(value: &mut Value, resolve_authority: &ShapeModuleResolver, names_shape: &dyn Fn(&str) -> bool) {
+    if is_tagged_sentinel(value) {
+        return;
+    }
+    if is_resolved_reference(value) {
+        let text = |key: &str| value.get(key).and_then(Value::as_str);
+        let member = value.get("indexes").and_then(Value::as_array).is_some_and(|indexes| !indexes.is_empty());
+        let stamped = text("$ref").is_some_and(|id| parse_canonical_type_schema_id(id).is_some());
+        if member || stamped || !names_shape(text("kind").unwrap_or_default()) {
+            return;
+        }
+        let name = text("name").unwrap_or_default();
+        let bound = reference_binding_of(value).and_then(|binding| binding.module);
+        let id = bound.or_else(|| resolve_authority(text("alias").unwrap_or("Self"), name)).map(|module| canonical_type_schema_id(&module, name));
+        if let Some(id) = id {
+            value["$ref"] = Value::String(id);
+        }
+        return;
+    }
+    match value {
+        Value::Array(items) => items.iter_mut().for_each(|item| stamp_shape_references(item, resolve_authority, names_shape)),
+        Value::Object(map) => map.values_mut().for_each(|child| stamp_shape_references(child, resolve_authority, names_shape)),
+        _ => {}
+    }
+}
 
 /// The registered half of `registeredDefinitionForms`: `kinds` — the definition with its
 /// annotation kinds canonical — with every authored `telo://<authority>/<Type>` in its schema
@@ -378,6 +431,28 @@ mod tests {
         assert_eq!(canonical_shape_schema(&schema, "App", &scope), schema);
         let lone = StandaloneWrittenModule { identity: "App", name: "App" };
         assert_eq!(written_module_of("App", Some("App"), &lone), Some(WrittenModuleAnswer::Identity("App".into())));
+    }
+
+    /// A contract that is a reference keeps it beside its id, one inside a schema becomes it, and
+    /// elsewhere only a reference to a shape is stamped.
+    #[test]
+    fn stamps_the_references_a_declaration_holds_as_the_pass_over_a_set_does() {
+        let mut scope = AliasResolver::new();
+        scope.register_import("Lib", "lib", None);
+        let shape = json!({ "__ref": true, "kind": "Telo.JsonSchema", "name": "Row", "alias": "Lib", "indexes": [] });
+        let store = json!({ "__ref": true, "kind": "Acme.Store", "name": "db", "indexes": [] });
+        let declaration = json!({
+            "metadata": { "module": "app" },
+            "inputType": shape,
+            "outputType": { "properties": { "row": shape } },
+            "uses": [shape, store]
+        });
+        let field = |name| canonical_field(&declaration, name, &scope, &|kind| kind == "Telo.JsonSchema").expect("the field");
+        let mut stamped = shape.clone();
+        stamped["$ref"] = json!("telo:lib/Row");
+        assert_eq!(field("inputType"), stamped);
+        assert_eq!(field("outputType")["properties"]["row"], json!({ "$ref": "telo:lib/Row" }));
+        assert_eq!(field("uses"), json!([stamped, store]));
     }
 
     fn make_ref(text: &str) -> Value {

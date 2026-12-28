@@ -1,0 +1,38 @@
+kind: Telo.Application
+metadata: { name: UnionApp }
+---
+kind: Telo.Definition
+metadata: { name: Greeter }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-greeter?local_path=./rust#greeter"]
+---
+kind: Telo.Definition
+metadata: { name: Router }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-router?local_path=./rust#router"]
+schema:
+  type: object
+  properties:
+    rule:
+      oneOf:
+        - type: object
+          required: [type, call]
+          properties: { type: { const: call }, call: { x-telo-ref: { kind: Telo.Operation, use: call } } }
+        - type: object
+          required: [type, call]
+          properties: { type: { const: text }, call: { type: string } }
+---
+kind: Self.Greeter
+metadata: { name: greeter }
+---
+kind: Self.Router
+metadata: { name: calling }
+rule: { type: call, call: { kind: Self.Greeter, name: greeter } }
+---
+kind: Self.Router
+metadata: { name: bare }
+rule: { type: call, call: greeter }
+---
+kind: Self.Router
+metadata: { name: textual }
+rule: { type: text, call: greeter }

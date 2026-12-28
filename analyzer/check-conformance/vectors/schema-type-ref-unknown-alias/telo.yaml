@@ -1,0 +1,14 @@
+kind: Telo.Application
+metadata: { name: UnknownAliasApp }
+---
+kind: Telo.Definition
+metadata: { name: Priced }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-priced?local_path=./rust#priced"]
+schema: { type: object, properties: { price: { $ref: "telo://Money/Price" } } }
+---
+kind: Telo.Definition
+metadata: { name: Quoted }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-quoted?local_path=./rust#quoted"]
+inputType: { type: object, properties: { quote: { $ref: "telo://Money/Quote#/properties/total" } } }

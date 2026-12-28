@@ -1,0 +1,28 @@
+kind: Telo.Application
+metadata: { name: MissApp }
+---
+kind: Telo.Definition
+metadata: { name: Greeter }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-greeter?local_path=./rust#greeter"]
+---
+kind: Telo.Definition
+metadata: { name: Router }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-router?local_path=./rust#router"]
+schema:
+  type: object
+  properties:
+    handler: { x-telo-ref: { kind: Telo.Operation, use: call } }
+---
+kind: Self.Router
+metadata: { name: bare }
+handler: !ref nowhere
+---
+kind: Self.Router
+metadata: { name: qualified }
+handler: !ref Self.nowhere
+---
+kind: Self.Router
+metadata: { name: unknownAlias }
+handler: !ref Absent.greeter

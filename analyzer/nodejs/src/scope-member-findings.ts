@@ -37,7 +37,7 @@ import { reportDocumentStage } from "./cel-site-judgements.js";
 import { TEMPLATE_BODY_FIELDS } from "./template-expansion.js";
 import type { SchemaValidationOutcome } from "./schema-validation.js";
 import { validateScopedKindMembers, type KindDocumentKind } from "./validate-scoped-kind-documents.js";
-import { duplicateNameDiagnostic } from "./validate-references.js";
+import { duplicateNameDiagnostic } from "./duplicate-names.js";
 import { scopeArrayNameCollisions } from "./validate-scoped-imports.js";
 import { sinkUnattachedDiagnostic } from "./validate-sink-attachment.js";
 import { fixedFindings, readDeadBranches, type PassTable } from "./union-passes.js";

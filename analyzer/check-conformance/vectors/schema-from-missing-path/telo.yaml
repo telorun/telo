@@ -1,0 +1,35 @@
+kind: Telo.Application
+metadata: { name: MissingPathApp }
+---
+kind: Telo.Definition
+metadata: { name: Shapes }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-shapes?local_path=./rust#shapes"]
+schema: { type: object, $defs: { Row: { type: object } } }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-holder?local_path=./rust#holder"]
+schema:
+  type: object
+  properties:
+    rows: { type: array, items: { x-telo-schema-from: Self.Shapes/$defs/Absent } }
+    entries:
+      type: array
+      items:
+        type: object
+        properties:
+          model: { x-telo-ref: { kind: Telo.Operation, use: dependency } }
+          value: { x-telo-schema-from: model/$defs/Absent }
+---
+kind: Self.Shapes
+metadata: { name: shapes }
+---
+kind: Self.Holder
+metadata: { name: decidedByKind }
+rows: [{}, {}]
+---
+kind: Self.Holder
+metadata: { name: decidedBySibling }
+entries: [{ model: !ref shapes, value: {} }, { model: !ref shapes, value: {} }]

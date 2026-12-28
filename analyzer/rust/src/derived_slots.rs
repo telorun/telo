@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use serde_json::{Map, Value};
 use telo_templating::is_tagged_sentinel;
 
-use crate::argument_map_default::step_argument_field;
+use crate::argument_map_default::step_argument_map_of;
 use crate::reach_sites::{places_of_patterns, ValuePlaces};
 use crate::reference_reach::{reach_of_schema, PatternSegment};
 use crate::schema_reference::PathId;
@@ -86,7 +86,7 @@ pub fn step_items_of<'v>(manifest: &'v Value, schema: &Value) -> Vec<StepItem<'v
         let Some(Value::Array(steps)) = manifest.get(field) else { continue };
         let Some(items) = field_schema.get("items") else { continue };
         let item_schema = resolve_local_ref(items, schema);
-        let Some(inputs_field) = step_argument_field(item_schema, schema) else { continue };
+        let Some(inputs_field) = step_argument_map_of(item_schema, schema, None).map(|map| map.field) else { continue };
         walk_step_array(steps, item_schema, schema, &[PathSegment::Key(field.clone())], &mut |step, path| {
             out.push(StepItem { path: path.to_vec(), value: step, invoke_field: invoke_field.clone(), inputs_field: inputs_field.to_string() });
         });

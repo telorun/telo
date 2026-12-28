@@ -30,7 +30,7 @@ import { FALSE, TRUE, type Condition, type ConditionSpace } from "./presence-con
 import { refSentinelTarget } from "./ref-sentinel-target.js";
 import { DiagnosticSeverity, type AnalysisDiagnostic } from "./types.js";
 import type { FindingOrder } from "./finding-order.js";
-import { duplicateNameDiagnostic, writtenFingerprint } from "./validate-references.js";
+import { duplicateNameDiagnostic, writtenFingerprint } from "./duplicate-names.js";
 import { sinkUnattachedDiagnostic } from "./validate-sink-attachment.js";
 import { observedStateRequiredDiagnostics } from "./validate-observed-state.js";
 import { validateUnusedDeclarations } from "./validate-unused-declarations.js";

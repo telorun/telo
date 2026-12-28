@@ -1,0 +1,73 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE_FORM",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: object reference '{ kind, name }' at 'steps[0].then[0].invoke' is not supported; write it as '!ref greeter'",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0].then[0].invoke",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: object reference '{ kind, name }' at '",
+            "after": "' is not supported; write it as '!ref greeter'",
+            "place": "steps[0].then[0].invoke",
+            "from": 0,
+            "path": "steps[0].then[0].invoke",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 18,
+          "character": 31
+        },
+        "end": {
+          "line": 18,
+          "character": 68
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE_FORM",
+      "source": "telo-analyzer",
+      "message": "Telo.Sequence/main: '__ref' at 'steps[0].then[1].invoke' is not supported — it marks a reference the loader resolved; write a reference as '!ref nowhere'",
+      "data": {
+        "resource": {
+          "kind": "Telo.Sequence",
+          "name": "main"
+        },
+        "filePath": "telo.yaml",
+        "path": "steps[0].then[1].invoke",
+        "quotedPlace": [
+          {
+            "before": "Telo.Sequence/main: '__ref' at '",
+            "after": "' is not supported — it marks a reference the loader resolved; write a reference as '!ref nowhere'",
+            "place": "steps[0].then[1].invoke",
+            "from": 0,
+            "path": "steps[0].then[1].invoke",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 19,
+          "character": 32
+        },
+        "end": {
+          "line": 19,
+          "character": 82
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [INVALID_REFERENCE_FORM] Telo.Sequence/main: object reference '{ kind, name }' at 'steps[0].then[0].invoke' is not supported; write it as '!ref greeter'\n  [INVALID_REFERENCE_FORM] Telo.Sequence/main: '__ref' at 'steps[0].then[1].invoke' is not supported — it marks a reference the loader resolved; write a reference as '!ref nowhere'"
+}

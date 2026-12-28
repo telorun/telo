@@ -10,8 +10,9 @@
 //! union and `allOf` branches and local `$ref`s (a reference expansion localized to a recursive
 //! manifest fragment among them), stopping at an `x-telo-scope`, an `x-telo-schema-from`, a step
 //! body and a non-local `$ref`; the pattern helpers; and `expansionsAt`, the reaches a stop hands
-//! off to. The enclosing declarations of a slot and the classed expansions over varying shapes
-//! are read by nothing here (the enclosing declarations 3b-7b3, the classed expansions 3e-19).
+//! off to, and the conjunct declarations of the object enclosing a slot (`enclosingDeclarations`).
+//! The object enclosing a reach entered through a shape (`stopEnclosing`) is owed to 3c-10, the
+//! classed expansions over varying shapes to 3e-19.
 //!
 //! The walk keeps its work on the heap, in Node's order, and what it records names a pattern and
 //! the union branches leading to it by their [`PathId`]s in the reach's own [`SharedPaths`], so a
@@ -208,6 +209,62 @@ pub struct SchemaReach<'s> {
     pub declared_keys: IndexMap<PathId, IndexSet<String>>,
     /// True when some pattern holds a step or reference slot.
     pub drives: bool,
+    declarations: Declarations<'s>,
+}
+
+/// Per pattern, every schema node entered there, in the order entered, with the union branches that
+/// first led to it.
+type Declarations<'s> = HashMap<PathId, IndexMap<*const Value, (&'s Value, PathId)>>;
+
+impl<'s> SchemaReach<'s> {
+    /// The conjunct declarations of the object enclosing the slot `entry` recorded at `pattern`, in the
+    /// order entered: those entered through no other branch of a union the slot was entered through.
+    pub fn enclosing_declarations(&self, pattern: PathId, entry: &RefEntry<'s>) -> Vec<&'s Value> {
+        let Some(declared) = self.declarations.get(&self.enclosing_pattern(pattern)) else { return Vec::new() };
+        let mut own: HashMap<*const Value, HashSet<usize>> = HashMap::new();
+        let mut run = entry.branches;
+        while let Some((above, choice)) = self.branches.last(run) {
+            count_walk_steps(1);
+            own.entry(choice.union).or_default().insert(choice.index);
+            run = above;
+        }
+        // Each run is the one it extends and a choice more.
+        let mut alternative: HashMap<PathId, bool> = HashMap::from([(PathId::ROOT, false)]);
+        let mut enclosing = Vec::new();
+        for (node, run) in declared.values() {
+            let mut unknown = Vec::new();
+            let mut at = *run;
+            while !alternative.contains_key(&at) {
+                count_walk_steps(1);
+                let (above, choice) = self.branches.last(at).expect("a run extending the empty one");
+                unknown.push((at, own.get(&choice.union).is_some_and(|taken| taken.len() > 1 || !taken.contains(&choice.index))));
+                at = above;
+            }
+            let mut takes_another = alternative[&at];
+            for (run, other) in unknown.into_iter().rev() {
+                takes_another |= other;
+                alternative.insert(run, takes_another);
+            }
+            if !takes_another {
+                enclosing.push(*node);
+            }
+        }
+        enclosing
+    }
+
+    /// The pattern of the object enclosing the value at `pattern`: `routes[].handler` → `routes[]`,
+    /// `targets[]` → the root, `a.{}` → `a`.
+    fn enclosing_pattern(&self, pattern: PathId) -> PathId {
+        let mut at = pattern;
+        while let Some((above, segment)) = self.patterns.last(at) {
+            count_walk_steps(1);
+            at = above;
+            if *segment != PatternSegment::Items {
+                break;
+            }
+        }
+        at
+    }
 }
 
 /// The resource envelope: never configuration a kind's root `additionalProperties` describes.
@@ -263,6 +320,7 @@ fn traverse<'s>(document: &'s Value, node: &'s Value, envelope: bool) -> SchemaR
         scope_nodes: walk.scope_nodes,
         declared_keys: walk.declared_keys,
         drives: walk.drives,
+        declarations: walk.declarations,
     }
 }
 
@@ -392,9 +450,7 @@ struct Walk<'s> {
     groups: Option<Groups>,
     /// Each node followed to, with the pattern and what was open of its group.
     followed: HashSet<(*const Value, PathId, PathId)>,
-    /// Per pattern, every schema node entered there, in the order entered, with the union branches
-    /// that first led to it.
-    declarations: HashMap<PathId, IndexMap<*const Value, (&'s Value, PathId)>>,
+    declarations: Declarations<'s>,
     pending: Vec<Task<'s>>,
 }
 

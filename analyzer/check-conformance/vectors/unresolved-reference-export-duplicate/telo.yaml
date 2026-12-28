@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata: { name: DoubleExportApp }
+imports: { Greetings: ./lib }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - { name: once, invoke: !ref Greetings.inner }
+  - { name: twice, invoke: !ref Greetings.hello }

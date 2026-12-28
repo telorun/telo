@@ -1,0 +1,145 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "CONTRACT_TYPE_NOT_FOUND",
+      "source": "telo-analyzer",
+      "message": "Telo.Abstract/Named: `inputType` names the type 'Order', which is not declared in scope. The contract cannot be enforced, so every call through it would fail at dispatch. Declare a `Telo.JsonSchema` with that name, or inline the shape.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Abstract",
+          "name": "Named"
+        },
+        "filePath": "telo.yaml",
+        "path": "inputType"
+      },
+      "range": {
+        "start": {
+          "line": 13,
+          "character": 11
+        },
+        "end": {
+          "line": 13,
+          "character": 16
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "CONTRACT_TYPE_NOT_FOUND",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Referenced: 'inputType' names the type 'Order' with `!ref`, and nothing by that name is declared in scope. The contract cannot be enforced, so every call through it would fail at dispatch. Declare a `Telo.JsonSchema` with that name, or correct the reference.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Referenced"
+        },
+        "filePath": "telo.yaml",
+        "path": "inputType"
+      },
+      "range": {
+        "start": {
+          "line": 7,
+          "character": 16
+        },
+        "end": {
+          "line": 7,
+          "character": 21
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "CONTRACT_TYPE_NOT_FOUND",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Referenced: 'outputType.properties.receipt' names the type 'Receipt' with `!ref`, and nothing by that name is declared in scope. The contract cannot be enforced, so every call through it would fail at dispatch. Declare a `Telo.JsonSchema` with that name, or correct the reference.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Referenced"
+        },
+        "filePath": "telo.yaml",
+        "path": "outputType.properties.receipt"
+      },
+      "range": {
+        "start": {
+          "line": 8,
+          "character": 56
+        },
+        "end": {
+          "line": 8,
+          "character": 63
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "CONTRACT_TYPE_NOT_FOUND",
+      "source": "telo-analyzer",
+      "message": "'params[0].schema.items' names the shape 'Order' with `!ref`, and nothing by that name is declared in scope — a `Telo.JsonSchema` of this module, or one an import lists in its `exports.resources`. A shape that resolves to nothing constrains nothing, so every argument would pass. Declare the shape, or correct the name.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Function",
+          "name": "total"
+        },
+        "filePath": "telo.yaml",
+        "path": "params[0].schema.items",
+        "quotedPlace": [
+          {
+            "before": "'",
+            "after": "' names the shape 'Order' with `!ref`, and nothing by that name is declared in scope — a `Telo.JsonSchema` of this module, or one an import lists in its `exports.resources`. A shape that resolves to nothing constrains nothing, so every argument would pass. Declare the shape, or correct the name.",
+            "place": "params[0].schema.items",
+            "from": 0,
+            "path": "params[0].schema.items",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 17,
+          "character": 59
+        },
+        "end": {
+          "line": 17,
+          "character": 64
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "CONTRACT_TYPE_NOT_FOUND",
+      "source": "telo-analyzer",
+      "message": "'returns.schema' names the shape 'Total' with `!ref`, and nothing by that name is declared in scope — a `Telo.JsonSchema` of this module, or one an import lists in its `exports.resources`. A shape that resolves to nothing constrains nothing, so every argument would pass. Declare the shape, or correct the name.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Function",
+          "name": "total"
+        },
+        "filePath": "telo.yaml",
+        "path": "returns.schema",
+        "quotedPlace": [
+          {
+            "before": "'",
+            "after": "' names the shape 'Total' with `!ref`, and nothing by that name is declared in scope — a `Telo.JsonSchema` of this module, or one an import lists in its `exports.resources`. A shape that resolves to nothing constrains nothing, so every argument would pass. Declare the shape, or correct the name.",
+            "place": "returns.schema",
+            "from": 0,
+            "path": "returns.schema",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 18,
+          "character": 24
+        },
+        "end": {
+          "line": 18,
+          "character": 29
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [CONTRACT_TYPE_NOT_FOUND] Telo.Definition/Referenced: 'inputType' names the type 'Order' with `!ref`, and nothing by that name is declared in scope. The contract cannot be enforced, so every call through it would fail at dispatch. Declare a `Telo.JsonSchema` with that name, or correct the reference.\n  [CONTRACT_TYPE_NOT_FOUND] Telo.Definition/Referenced: 'outputType.properties.receipt' names the type 'Receipt' with `!ref`, and nothing by that name is declared in scope. The contract cannot be enforced, so every call through it would fail at dispatch. Declare a `Telo.JsonSchema` with that name, or correct the reference.\n  [CONTRACT_TYPE_NOT_FOUND] Telo.Abstract/Named: `inputType` names the type 'Order', which is not declared in scope. The contract cannot be enforced, so every call through it would fail at dispatch. Declare a `Telo.JsonSchema` with that name, or inline the shape.\n  [CONTRACT_TYPE_NOT_FOUND] 'params[0].schema.items' names the shape 'Order' with `!ref`, and nothing by that name is declared in scope — a `Telo.JsonSchema` of this module, or one an import lists in its `exports.resources`. A shape that resolves to nothing constrains nothing, so every argument would pass. Declare the shape, or correct the name.\n  [CONTRACT_TYPE_NOT_FOUND] 'returns.schema' names the shape 'Total' with `!ref`, and nothing by that name is declared in scope — a `Telo.JsonSchema` of this module, or one an import lists in its `exports.resources`. A shape that resolves to nothing constrains nothing, so every argument would pass. Declare the shape, or correct the name."
+}

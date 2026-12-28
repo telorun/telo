@@ -1,0 +1,27 @@
+kind: Telo.Application
+metadata: { name: AnchoredApp }
+---
+kind: Telo.Definition
+metadata: { name: Shapes }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-shapes?local_path=./rust#shapes"]
+schema:
+  type: object
+  $defs:
+    Rows: { type: array, items: { type: object, required: [id], properties: { id: { type: string }, site: { x-telo-type: Telo.Url } } } }
+    Directory: { x-telo-type: { name: Telo.HostPath, entry: directory } }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-holder?local_path=./rust#holder"]
+schema:
+  type: object
+  properties:
+    rows: { x-telo-schema-from: Self.Shapes/$defs/Rows }
+    at: { x-telo-schema-from: Self.Shapes/$defs/Directory }
+---
+kind: Self.Holder
+metadata: { name: holder }
+rows: [{ id: first }, { id: 2, site: "not a url" }, {}]
+at: ./data

@@ -20,11 +20,9 @@
 //!       writes (a whole-document `!if` / `!switch` / `!for-each`, a tag at `kind:` /
 //!       `metadata.name`) — never Absent there, since a choice may declare it — those ids only;
 //!       lifted by 3e-19;
-//!   (d) every id the reader does not hold of a module declaring a holder the analyzed set
-//!       skipped whole (`HolderReach`, `AnalyzedSet::holder_reach`): the holder's inline
-//!       declarations and scope members, which Node extracts and collects, may declare it — that
-//!       module's ids only, an id the reader holds still Present; lifted by the reach reason's
-//!       owner.
+//!   (d) an id the reader does not hold that a declaration of its module left whole may declare
+//!       (`HolderReach`, `undrawn_names`): Node extracts what one writes inline and collects its
+//!       scope members — those ids only; lifted by the reach reason's owner.
 //!
 //! A shape's classes are read only through [`NamedShapeReader::answer`], so an id not read never
 //! answers an empty list, and a walk crossing one records it as not read (`kind_shape_walk`).
@@ -39,6 +37,7 @@ use crate::definition_registry::DefinitionRegistry;
 use crate::kind_declaration::Synthesized;
 use crate::named_shape_extends::{FoldedNamedShapeReads, FoldedNamedShapes, NamedShapeDeclaration, ShapeIndex};
 use crate::schema_reference::{count_walk_steps, schema_reference_parts};
+use crate::undrawn_names::UndrawnNames;
 
 /// One content a shape takes: canonical in its module, its `extends` parents folded.
 #[derive(Debug, Clone)]
@@ -68,8 +67,8 @@ pub enum Unread {
     KeyedTranslations,
     /// The id's fold reads a library shape writing a choice or a repeat (3e-19).
     LibraryExpansion,
-    /// The id's module declares a holder the analyzed set skipped whole, so a declaration
-    /// beneath it may declare the id (the reason's owner).
+    /// A declaration written inline in one of the id's module that is left whole may declare the id
+    /// (the reason's owner).
     HolderReach(Box<HolderUnread>),
 }
 
@@ -99,9 +98,9 @@ pub struct NamedShapeReader<'r, 'g, 'd> {
     unread_ids: IndexMap<String, Unread>,
     /// The libraries whose shape identity a choice writes: none of their ids is read.
     choice_identity_modules: IndexSet<String>,
-    /// The modules declaring a holder whose reach is not read, each with the reason: none of
-    /// their ids the reader does not hold is read.
-    holder_reach: IndexMap<String, HolderUnread>,
+    /// The names each module's declarations left whole may declare: none of those ids the reader does
+    /// not hold is read.
+    undrawn: IndexMap<String, UndrawnNames>,
 }
 
 impl<'r, 'g, 'd> NamedShapeReader<'r, 'g, 'd> {
@@ -127,7 +126,7 @@ impl<'r, 'g, 'd> NamedShapeReader<'r, 'g, 'd> {
             classes: IndexMap::new(),
             unread_ids: IndexMap::new(),
             choice_identity_modules,
-            holder_reach: IndexMap::new(),
+            undrawn: IndexMap::new(),
         };
         let libraries = ShapeIndex::new(&reader.libraries);
         let index = ShapeIndex::beside(reader.by_id.values().flatten().map(|declaration| &declaration.configured), &libraries);
@@ -174,14 +173,14 @@ impl<'r, 'g, 'd> NamedShapeReader<'r, 'g, 'd> {
             classes: IndexMap::new(),
             unread_ids: IndexMap::new(),
             choice_identity_modules: IndexSet::new(),
-            holder_reach: IndexMap::new(),
+            undrawn: IndexMap::new(),
         }
     }
 
-    /// This reader, each module of `holder_reach` declaring a holder whose reach is not read: an
-    /// id of one that the reader does not hold is not read, for that holder's reason.
-    pub fn with_holder_reach(mut self, holder_reach: IndexMap<String, HolderUnread>) -> Self {
-        self.holder_reach = holder_reach;
+    /// This reader, beside the names each module's declarations left whole may declare: such an id
+    /// the reader does not hold is not read, for that declaration's reason.
+    pub fn with_undrawn_names(mut self, undrawn: IndexMap<String, UndrawnNames>) -> Self {
+        self.undrawn = undrawn;
         self
     }
 
@@ -221,7 +220,7 @@ impl<'r, 'g, 'd> NamedShapeReader<'r, 'g, 'd> {
         }
         match self.classes.get(id) {
             Some(classes) if !classes.is_empty() => ShapeAnswer::Present(classes),
-            _ => match parse_canonical_type_schema_id(id).filter(|_| self.is_shape_id(id)).and_then(|(module, _)| self.holder_reach.get(module)) {
+            _ => match parse_canonical_type_schema_id(id).filter(|_| self.is_shape_id(id)).and_then(|(module, name)| self.undrawn.get(module)?.why(name)) {
                 Some(why) => ShapeAnswer::NotRead(Unread::HolderReach(Box::new(why.clone()))),
                 None => ShapeAnswer::Absent,
             },

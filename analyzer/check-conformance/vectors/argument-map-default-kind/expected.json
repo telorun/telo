@@ -1,0 +1,101 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "ARGUMENT_MAP_DEFAULT_INVALID",
+      "source": "telo-analyzer",
+      "message": "The argument map of the reference slot at 'properties.omitted' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Router"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.inputs"
+      },
+      "range": {
+        "start": {
+          "line": 13,
+          "character": 12
+        },
+        "end": {
+          "line": 13,
+          "character": 28
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "ARGUMENT_MAP_DEFAULT_INVALID",
+      "source": "telo-analyzer",
+      "message": "The argument map of the reference slot at 'properties.routes.items.properties.handler' (its 'inputs: /with') declares 'default: []', which is not a literal object. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Router"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.routes.items.properties.with"
+      },
+      "range": {
+        "start": {
+          "line": 24,
+          "character": 16
+        },
+        "end": {
+          "line": 24,
+          "character": 45
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "ARGUMENT_MAP_DEFAULT_INVALID",
+      "source": "telo-analyzer",
+      "message": "The argument map of the reference slot at 'properties.stages.items.properties.run' (its 'inputs: /arguments') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Pipeline"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.stages.items.properties.arguments"
+      },
+      "range": {
+        "start": {
+          "line": 41,
+          "character": 21
+        },
+        "end": {
+          "line": 41,
+          "character": 67
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "ARGUMENT_MAP_DEFAULT_INVALID",
+      "source": "telo-analyzer",
+      "message": "The argument map of the reference slot at 'properties.undeclared' (its 'inputs: /absent') names no property the enclosing object declares, so an omitted map has no default to be judged as. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Router"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.undeclared"
+      },
+      "range": {
+        "start": {
+          "line": 11,
+          "character": 16
+        },
+        "end": {
+          "line": 11,
+          "character": 84
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [ARGUMENT_MAP_DEFAULT_INVALID] The argument map of the reference slot at 'properties.undeclared' (its 'inputs: /absent') names no property the enclosing object declares, so an omitted map has no default to be judged as. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'.\n  [ARGUMENT_MAP_DEFAULT_INVALID] The argument map of the reference slot at 'properties.omitted' (its 'inputs: /inputs') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'.\n  [ARGUMENT_MAP_DEFAULT_INVALID] The argument map of the reference slot at 'properties.routes.items.properties.handler' (its 'inputs: /with') declares 'default: []', which is not a literal object. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'.\n  [ARGUMENT_MAP_DEFAULT_INVALID] The argument map of the reference slot at 'properties.stages.items.properties.run' (its 'inputs: /arguments') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'."
+}

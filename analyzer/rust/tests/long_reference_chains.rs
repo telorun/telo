@@ -7,8 +7,9 @@ mod reference_chains;
 
 use std::sync::Arc;
 
-use reference_chains::{application_of, as_shapes, chain, demanding, diamond, findings_of, lattice, library_of, on_a_default_stack, reexports_of, ring, ChainForm, CHAIN_FORMS};
+use reference_chains::{application_of, as_shapes, chain, demanding, diamond, findings_of, lattice, library_of, on_a_default_stack, reexports_of, refused_slots_of, ring, ChainForm, CHAIN_FORMS};
 use serde_json::{json, Value};
+use telo_analyzer::argument_map_default::argument_map_default_problems;
 use telo_analyzer::configured_named_shapes::LibraryNamedShapes;
 use telo_analyzer::declared_reach::declared_reach;
 use telo_analyzer::definition_registry::DefinitionRegistry;
@@ -30,7 +31,6 @@ use telo_analyzer::schema_opaque_value::value_of_view;
 use telo_analyzer::schema_reference::{follow_schema_references, PathId, ReachedShapes};
 use telo_analyzer::schema_validation::{cel_value_of, json_value_of, validate_against_schema, SchemaValidation, SchemaValidationConfiguration, ValidationUnfinished};
 use telo_analyzer::union_tags::read_union;
-use telo_analyzer::validate_reference_forms::find_invalid_reference_forms;
 use telo_analyzer::validate_resource_rules::{rule_collection_problem, rule_pointer_reaches, Place, Reach};
 use telo_analyzer::value_schema_walk::{render_value_path, walk_value_schema, PathSegment, SchemaPlace, ValueSchemaReader};
 use telo_analyzer::value_type_defaults::{declares_value_type_default, decode_plain_literal, map_members_slots};
@@ -143,6 +143,16 @@ fn a_value_holds_the_slot_at_the_end_of_a_chain() {
         assert_eq!(slots_at(&schema, &value), [expected.clone(), expected], "{form:?}");
         let calls: Vec<_> = slot_call_sites(&value, &schema).iter().map(|call| render_value_path(&call.inputs_path)).collect();
         assert_eq!(calls, if reached { vec![format!("{at}.args")] } else { vec![] }, "{form:?}");
+    });
+}
+
+#[test]
+fn an_argument_map_is_judged_at_the_end_of_a_chain() {
+    each_chain(|form, links| {
+        let slot = json!({ "properties": { "store": { "x-telo-ref": { "kind": "Acme.Store", "inputs": "/args" } }, "args": { "type": "object" } } });
+        let problems = argument_map_default_problems(&chain(form, links, slot));
+        assert_eq!(problems.len(), 1, "{form:?}");
+        assert!(problems[0].message.contains("declares no 'default:'"), "{form:?}");
     });
 }
 
@@ -615,12 +625,8 @@ fn a_slot_at_the_end_of_a_chain_is_judged() {
 
         let (levels, reached) = levels(form, links);
         let value = json!({ "v": form.nested(levels, json!({ "store": { "kind": "Acme.Store", "name": "one" } })) });
-        let found = find_invalid_reference_forms(&value, &schema, &|_| Some(false)).forms;
-        let paths: Vec<&str> = found.iter().map(|found| found.path.as_str()).collect();
         let at = if form == ChainForm::Items { "[0]" } else { ".next" };
-        // A node is entered through one reference, and the members of its `allOf` and `anyOf` each through theirs.
-        let read = reached && form != ChainForm::Bare;
-        assert_eq!(paths, vec![format!("v{}.store", at.repeat(levels)); usize::from(read)], "{form:?}");
+        assert_eq!(refused_slots_of(&schema, &value), vec![format!("v{}.store", at.repeat(levels)); usize::from(reached)], "{form:?}");
     });
 }
 

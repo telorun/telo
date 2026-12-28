@@ -1,0 +1,77 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE_FORM",
+      "source": "telo-analyzer",
+      "message": "Self.Router (UnionApp.Router)/bare: string reference at 'rule.call' → 'greeter' is not supported; write it as '!ref greeter'",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "bare"
+        },
+        "filePath": "telo.yaml",
+        "path": "rule.call",
+        "fix": {
+          "replacement": "greeter",
+          "tag": "ref"
+        },
+        "quotedPlace": [
+          {
+            "before": "Self.Router (UnionApp.Router)/bare: string reference at '",
+            "after": "' → 'greeter' is not supported; write it as '!ref greeter'",
+            "place": "rule.call",
+            "from": 0,
+            "path": "rule.call",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 33,
+          "character": 26
+        },
+        "end": {
+          "line": 33,
+          "character": 33
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "INVALID_REFERENCE_FORM",
+      "source": "telo-analyzer",
+      "message": "Self.Router (UnionApp.Router)/calling: object reference '{ kind, name }' at 'rule.call' is not supported; write it as '!ref greeter'",
+      "data": {
+        "resource": {
+          "kind": "Self.Router",
+          "name": "calling"
+        },
+        "filePath": "telo.yaml",
+        "path": "rule.call",
+        "quotedPlace": [
+          {
+            "before": "Self.Router (UnionApp.Router)/calling: object reference '{ kind, name }' at '",
+            "after": "' is not supported; write it as '!ref greeter'",
+            "place": "rule.call",
+            "from": 0,
+            "path": "rule.call",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 29,
+          "character": 26
+        },
+        "end": {
+          "line": 29,
+          "character": 63
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [INVALID_REFERENCE_FORM] Self.Router (UnionApp.Router)/calling: object reference '{ kind, name }' at 'rule.call' is not supported; write it as '!ref greeter'\n  [INVALID_REFERENCE_FORM] Self.Router (UnionApp.Router)/bare: string reference at 'rule.call' → 'greeter' is not supported; write it as '!ref greeter'"
+}

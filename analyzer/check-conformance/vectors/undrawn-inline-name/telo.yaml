@@ -1,0 +1,30 @@
+kind: Telo.Application
+metadata: { name: UndrawnInlineName }
+imports: { Lib: ./lib }
+---
+kind: Telo.Definition
+metadata: { name: Router }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-router?local_path=./rust#router"]
+schema:
+  type: object
+  properties:
+    place: { x-telo-schema-from: Telo.DurableDirectory/properties/fields }
+    handler: { x-telo-ref: { kind: Telo.Operation, use: call } }
+    other: { x-telo-ref: { kind: Telo.Operation, use: call } }
+---
+kind: Self.Router
+metadata: { name: holder }
+place: { path: /var/lib/acme }
+handler: { kind: Self.Router, metadata: { name: drawn } }
+other: { kind: Self.Router }
+---
+kind: Self.Router
+metadata: { name: named }
+handler: !ref drawn
+other: !ref holder_other
+---
+kind: Self.Router
+metadata: { name: misspelled }
+handler: !ref drwan
+other: !ref Lib.internal

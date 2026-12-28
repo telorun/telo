@@ -1,0 +1,33 @@
+kind: Telo.Application
+metadata: { name: ShapeApp }
+---
+kind: Telo.Definition
+metadata: { name: Store }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-store?local_path=./rust#store"]
+---
+kind: Telo.Definition
+metadata: { name: Router }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-router?local_path=./rust#router"]
+schema:
+  type: object
+  properties:
+    handler: { x-telo-ref: { kind: Telo.Operation, use: call } }
+    column:
+      anyOf:
+        - { title: a storage class, enum: [text, number] }
+        - { type: object, required: [length], properties: { length: { type: integer } } }
+        - x-telo-ref: { kind: Self.Store, use: dependency }
+---
+kind: Self.Router
+metadata: { name: mapping }
+handler: { path: /users }
+---
+kind: Self.Router
+metadata: { name: list }
+handler: [1, 2]
+---
+kind: Self.Router
+metadata: { name: column }
+column: { size: 3 }

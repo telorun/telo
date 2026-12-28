@@ -1,0 +1,13 @@
+kind: Telo.Application
+metadata: { name: StepMissApp }
+imports: { Greetings: ./lib }
+targets: [!ref main]
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - { name: bare, invoke: !ref nowhere }
+  - { name: kindNamed, invoke: !ref Greetings.Greeter }
+  - { name: withheld, invoke: !ref Greetings.withheld }
+  - { name: shapeless, invoke: { path: /users } }
+  - { name: numeric, invoke: { kind: 7 } }

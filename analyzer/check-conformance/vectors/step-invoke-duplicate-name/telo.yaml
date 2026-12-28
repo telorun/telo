@@ -1,0 +1,18 @@
+kind: Telo.Application
+metadata: { name: App }
+targets:
+  - { name: q, invoke: !ref x }
+---
+kind: Telo.Sequence
+metadata: { name: s }
+with:
+  - { kind: Telo.Value, metadata: { name: x }, value: 1 }
+steps: [{ name: a, invoke: !ref x }]
+---
+kind: Telo.Value
+metadata: { name: x }
+value: 1
+---
+kind: Telo.Value
+metadata: { name: x }
+value: 1

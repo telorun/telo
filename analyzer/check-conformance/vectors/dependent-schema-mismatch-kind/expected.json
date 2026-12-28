@@ -1,0 +1,39 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "DEPENDENT_SCHEMA_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Self.Holder (KindApp.Holder)/holder: 'query' does not match schema from 'Self.Store/$defs/Query': /limit must be integer",
+      "data": {
+        "resource": {
+          "kind": "Self.Holder",
+          "name": "holder"
+        },
+        "filePath": "telo.yaml",
+        "path": "query",
+        "quotedPlace": [
+          {
+            "before": "Self.Holder (KindApp.Holder)/holder: '",
+            "after": "' does not match schema from 'Self.Store/$defs/Query': /limit must be integer",
+            "place": "query",
+            "from": 0,
+            "path": "query",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 25,
+          "character": 7
+        },
+        "end": {
+          "line": 25,
+          "character": 22
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [DEPENDENT_SCHEMA_MISMATCH] Self.Holder (KindApp.Holder)/holder: 'query' does not match schema from 'Self.Store/$defs/Query': /limit must be integer"
+}

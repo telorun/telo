@@ -47,7 +47,7 @@ import { withCanonicalAnnotationKinds } from "./resolve-schema-ref-kinds.js";
 import { navigateJsonPointer } from "./schema-compat.js";
 import { readSchemaFrom } from "./schema-from-sites.js";
 import { schemaReferenceParts } from "./schema-reference.js";
-import { foldTypeExtends } from "./validate-cel-context.js";
+import { foldTypeExtends } from "./type-field-schema.js";
 
 type Schema = Record<string, any>;
 

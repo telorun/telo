@@ -1,0 +1,20 @@
+kind: Telo.Application
+metadata: { name: ContractApp }
+---
+kind: Telo.Definition
+metadata: { name: Referenced }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-referenced?local_path=./rust#referenced"]
+inputType: !ref Order
+outputType: { type: object, properties: { receipt: !ref Receipt } }
+---
+kind: Telo.Abstract
+metadata: { name: Named }
+extends: Telo.Operation
+inputType: Order
+---
+kind: Telo.Function
+metadata: { name: total }
+params: [{ name: order, schema: { type: array, items: !ref Order } }]
+returns: { schema: !ref Total }
+body: !cel "1"

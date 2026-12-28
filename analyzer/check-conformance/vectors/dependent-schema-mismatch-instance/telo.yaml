@@ -1,0 +1,28 @@
+kind: Telo.Application
+metadata: { name: InstanceApp }
+---
+kind: Telo.Definition
+metadata: { name: Holder }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-holder?local_path=./rust#holder"]
+schema:
+  type: object
+  properties:
+    model: { x-telo-ref: { kind: Telo.Operation, use: dependency } }
+    value: { x-telo-schema-from: model/inputType }
+    routes: { type: array, items: { type: object, properties: { value: { x-telo-schema-from: /model/inputType } } } }
+---
+kind: Telo.JsonSchema
+metadata: { name: Order }
+schema: { type: object, required: [id], properties: { id: { type: string } } }
+---
+kind: Telo.Sequence
+metadata: { name: order }
+inputType: !ref Order
+steps: []
+---
+kind: Self.Holder
+metadata: { name: holder }
+model: !ref order
+value: { id: 1 }
+routes: [{ value: { id: first } }, { value: {} }]

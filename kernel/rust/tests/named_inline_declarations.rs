@@ -19,7 +19,7 @@ fn is_named_by_a_reference_and_exported() {
 
 #[test]
 fn collides_with_another_resource_of_its_library() {
-    let err = Kernel::new().load(&fixture("named-inline-duplicate")).expect_err("load must fail");
+    let err = Kernel::new().load(&fixture("named-inline-collision")).expect_err("load must fail");
     assert_eq!(err.code, "ERR_DUPLICATE_RESOURCE", "{err}");
     assert_eq!(err.message, "Resource 'hello' is already registered");
 }

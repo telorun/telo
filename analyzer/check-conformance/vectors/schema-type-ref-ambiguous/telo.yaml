@@ -1,0 +1,9 @@
+kind: Telo.Application
+metadata: { name: AmbiguousShapeApp }
+imports: { First: ./first, Second: ./second }
+---
+kind: Telo.Definition
+metadata: { name: Priced }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-priced?local_path=./rust#priced"]
+schema: { type: object, properties: { price: { $ref: "telo:AcmeMoney/Price" } } }

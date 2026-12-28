@@ -1,0 +1,121 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_FROM_MISSING_PATH",
+      "source": "telo-analyzer",
+      "message": "Self.Holder (MissingPathApp.Holder)/decidedBySibling: x-telo-schema-from at 'entries[0].value' → kind 'Self.Shapes' (MissingPathApp.Shapes) has no schema path '/$defs/Absent'",
+      "data": {
+        "resource": {
+          "kind": "Self.Holder",
+          "name": "decidedBySibling"
+        },
+        "filePath": "telo.yaml",
+        "path": "entries[0].value",
+        "quotedPlace": [
+          {
+            "before": "Self.Holder (MissingPathApp.Holder)/decidedBySibling: x-telo-schema-from at '",
+            "after": "' → kind 'Self.Shapes' (MissingPathApp.Shapes) has no schema path '/$defs/Absent'",
+            "place": "entries[0].value",
+            "from": 0,
+            "path": "entries[0].value",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 34,
+          "character": 39
+        },
+        "end": {
+          "line": 34,
+          "character": 41
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_FROM_MISSING_PATH",
+      "source": "telo-analyzer",
+      "message": "Self.Holder (MissingPathApp.Holder)/decidedBySibling: x-telo-schema-from at 'entries[1].value' → kind 'Self.Shapes' (MissingPathApp.Shapes) has no schema path '/$defs/Absent'",
+      "data": {
+        "resource": {
+          "kind": "Self.Holder",
+          "name": "decidedBySibling"
+        },
+        "filePath": "telo.yaml",
+        "path": "entries[1].value",
+        "quotedPlace": [
+          {
+            "before": "Self.Holder (MissingPathApp.Holder)/decidedBySibling: x-telo-schema-from at '",
+            "after": "' → kind 'Self.Shapes' (MissingPathApp.Shapes) has no schema path '/$defs/Absent'",
+            "place": "entries[1].value",
+            "from": 0,
+            "path": "entries[1].value",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 34,
+          "character": 74
+        },
+        "end": {
+          "line": 34,
+          "character": 76
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_FROM_MISSING_PATH",
+      "source": "telo-analyzer",
+      "message": "Self.Holder (MissingPathApp.Holder)/decidedByKind: x-telo-schema-from at 'rows[]' → kind 'MissingPathApp.Shapes' has no schema path '/$defs/Absent'",
+      "data": {
+        "resource": {
+          "kind": "Self.Holder",
+          "name": "decidedByKind"
+        },
+        "filePath": "telo.yaml",
+        "path": "rows[]"
+      },
+      "range": {
+        "start": {
+          "line": 30,
+          "character": 0
+        },
+        "end": {
+          "line": 30,
+          "character": 4
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_FROM_MISSING_PATH",
+      "source": "telo-analyzer",
+      "message": "Self.Holder (MissingPathApp.Holder)/decidedBySibling: x-telo-schema-from at 'rows[]' → kind 'MissingPathApp.Shapes' has no schema path '/$defs/Absent'",
+      "data": {
+        "resource": {
+          "kind": "Self.Holder",
+          "name": "decidedBySibling"
+        },
+        "filePath": "telo.yaml",
+        "path": "rows[]"
+      },
+      "range": {
+        "start": {
+          "line": 32,
+          "character": 0
+        },
+        "end": {
+          "line": 32,
+          "character": 9007199254740991
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_FROM_MISSING_PATH] Self.Holder (MissingPathApp.Holder)/decidedByKind: x-telo-schema-from at 'rows[]' → kind 'MissingPathApp.Shapes' has no schema path '/$defs/Absent'\n  [SCHEMA_FROM_MISSING_PATH] Self.Holder (MissingPathApp.Holder)/decidedBySibling: x-telo-schema-from at 'rows[]' → kind 'MissingPathApp.Shapes' has no schema path '/$defs/Absent'\n  [SCHEMA_FROM_MISSING_PATH] Self.Holder (MissingPathApp.Holder)/decidedBySibling: x-telo-schema-from at 'entries[0].value' → kind 'Self.Shapes' (MissingPathApp.Shapes) has no schema path '/$defs/Absent'\n  [SCHEMA_FROM_MISSING_PATH] Self.Holder (MissingPathApp.Holder)/decidedBySibling: x-telo-schema-from at 'entries[1].value' → kind 'Self.Shapes' (MissingPathApp.Shapes) has no schema path '/$defs/Absent'"
+}

@@ -10,7 +10,7 @@
  */
 import { canonicalTypeSchemaId } from "@telorun/sdk";
 import { stronglyConnected } from "./strongly-connected.js";
-import { foldTypeExtends } from "./validate-cel-context.js";
+import { foldTypeExtends } from "./type-field-schema.js";
 
 /** One named shape: the module that declares it, its name, its own schema and
  *  its `extends` field as written. */

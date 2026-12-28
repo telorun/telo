@@ -1,42 +1,37 @@
-//! The objects an author wrote at a reference slot as a reference: the legacy
-//! `{ kind, name }` form and the `__ref` key. Mirrors the object-form half of
-//! `../../nodejs/src/validate-reference-forms.ts`, worded as it is, and the
-//! legacy reading of `../../nodejs/src/normalize-inline-resources.ts`: a
-//! dependency's `{ kind, name }` is marked as the reference it means
-//! ([`mark_legacy_references`]).
+//! The one enforcement point of "a reference is written `!ref <name>`, nothing else". A PARTIAL twin
+//! of `../../nodejs/src/validate-reference-forms.ts`:
 //!
-//! [`validate_reference_forms`] reports them for the entry module as Node's analysis does.
+//! - [`validate_instance_reference_forms`], over the shared reach: a bare string, the legacy
+//!   `{ kind, name }` of a kind declaring no `name`, and an object holding the `__ref` key;
+//! - [`FormPlaces`], how a finding stands for those refusals, which placement reads.
 //!
-//! Only reference slots are judged — the nodes a kind's schema marks
-//! `x-telo-ref`, found through `properties`, `additionalProperties`, `items`,
-//! local `$ref`s and union and `allOf` branches — never a whole document: a
-//! resource whose own kind declares a `name` field carries `kind` and `name` at
-//! its root. Where a union gives a slot value branches beside its reference
-//! branch, an object one of them accepts is a value, not a reference, and one
-//! whose validation could not finish is the slot's `SCHEMA_NESTING_EXCEEDED`,
-//! with no reference-form finding beside it.
+//! The reference forms of template bodies are owed to 3d-18. The Rust kernel reads a dependency's
+//! documents through the same check ([`ReferenceForms::dependency_refusals`]).
 
-use std::collections::HashSet;
-use std::rc::Rc;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 
+use indexmap::IndexMap;
 use serde_json::Value;
-use telorun_sdk_core::manifest_path::append_concrete_key;
+use telo_templating::{is_tagged_sentinel, parse_ref_source, RefVerdict};
+use telorun_sdk_core::manifest_path::{append_concrete_key, concrete_path_of};
 
-use telo_templating::is_tagged_sentinel;
-
-use crate::module_identity::module_identity_of;
-use crate::loaded_types::LoadedGraph;
-use crate::definition_registration::DefinitionRegistration;
+use crate::alias_resolver::AliasResolver;
+use crate::definition_reference_reach::{DefinitionReferenceReach, ReachUnread};
+use crate::definition_registry::DefinitionRegistry;
+use crate::forwarded_declaration::is_forwarded_declaration;
+use crate::kind_declaration::{is_kind_document, Synthesized};
+use crate::manifest_visitor::{visit_manifest, ManifestVisitor, RefSiteEvent, ResourceEnterEvent, VisitOptions, VisitWorld};
 use crate::module_alias_scope::definition_in_scope;
-use crate::quoted_place::with_quoted_path;
-use crate::reference_field_map::{value_branches_accept, ValueBranchOutcome};
-use crate::resolved_reference::{carries_reference_marker, declares_name_field, RESOLVED_REFERENCE_MARKER};
-use crate::schema_compat::{collected_property, resolve_ref_in, union_branches};
-use crate::schema_reference::{count_walk_steps, ComposedSchema, ComposedSchemas};
-use crate::schema_validation::{schema_nesting_exceeded_message, ValidationUnfinished, SCHEMA_NESTING_EXCEEDED};
-use crate::system_kinds::{is_module_document, skips_reference_forms};
-use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticData, DiagnosticResource};
-use crate::kind_spelling::printed_kind_in;
+use crate::named_shape_reading::holds_expansion;
+use crate::reference_field_map::{value_at_slot, SlotValueBranches, ValueBranchOutcome};
+use crate::reference_site_diagnostics::{found_at, resource_label};
+use crate::resolved_reference::{carries_reference_marker, declares_name_field, is_legacy_reference_form, RESOLVED_REFERENCE_MARKER};
+use crate::schema_validation::{schema_nesting_exceeded_message, SCHEMA_NESTING_EXCEEDED};
+use crate::scope_address::scope_address;
+use crate::scope_members::NO_SCOPE_MEMBERS;
+use crate::step_bodies::{for_each_step, step_bodies_of};
+use crate::types::{kind_of, name_of, AnalysisDiagnostic, DiagnosticFix, DiagnosticFixTag, DiagnosticResource};
 
 const CODE: &str = "INVALID_REFERENCE_FORM";
 
@@ -49,422 +44,313 @@ pub enum ReferenceForm {
     Marker,
 }
 
-/// One refused object, located for the message.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InvalidReferenceForm {
-    /// The slot's path in the resource, `mounts[0].mount`.
-    pub path: String,
-    /// The same place as a JSON Pointer into the resource.
-    pub pointer: String,
-    pub form: ReferenceForm,
-    /// The name it holds — the `!ref` repair names it.
-    pub name: Option<String>,
-}
-
-/// A reference slot whose value branch could not finish validating the value it holds.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UnfinishedSlot {
-    /// The slot's path in the resource, `mounts[0].mount`.
-    pub path: String,
-    /// The same place as a JSON Pointer into the resource.
-    pub pointer: String,
-    /// Why the validation could not finish.
-    pub unfinished: ValidationUnfinished,
-}
-
-/// What the reference slots of one resource hold that is refused: the objects written as a
-/// reference, and the slots whose value no validation could finish over.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ReferenceFormFindings {
-    pub forms: Vec<InvalidReferenceForm>,
-    pub unfinished: Vec<UnfinishedSlot>,
-}
-
-/// The sentence of a slot whose value branch could not finish validating its value.
-pub fn nesting_exceeded_slot_message(label: &str, slot: &UnfinishedSlot) -> String {
-    schema_nesting_exceeded_message(label, &format!("the value at '{}'", slot.path), slot.unfinished)
-}
-
-/// The reference spelling an author wrote, or `None` for an inline
-/// declaration. `kind_declares_name` answers for the object's own `kind`, `None`
-/// when that kind does not resolve — a `name` beside a misspelled kind is no
-/// evidence of a reference.
-pub fn authored_object_form(
-    value: &Value,
-    kind_declares_name: &dyn Fn(&str) -> Option<bool>,
-) -> Option<(ReferenceForm, Option<String>)> {
-    let object = value.as_object()?;
-    let name = object.get("name").and_then(Value::as_str).map(str::to_string);
-    if carries_reference_marker(value) {
-        return Some((ReferenceForm::Marker, name));
-    }
-    let kind = object.get("kind").and_then(Value::as_str)?;
-    let name = name?;
-    (kind_declares_name(kind) == Some(false)).then_some((ReferenceForm::Object, Some(name)))
-}
-
-/// Every refused object at a reference slot of `resource`, its kind's author
-/// schema being `schema`, and every slot whose value branch could not finish.
-pub fn find_invalid_reference_forms(
-    resource: &Value,
-    schema: &Value,
-    kind_declares_name: &dyn Fn(&str) -> Option<bool>,
-) -> ReferenceFormFindings {
-    let first = ComposedSchema::default();
-    let mut walk = Walk { kind_declares_name, found: ReferenceFormFindings::default(), met: HashSet::new(), schemas: ComposedSchemas::from(&first), pending: Vec::new() };
-    let root = Rc::new(Place { path: String::new(), pointer: String::new() });
-    let fields = resource.as_object().into_iter().flatten().filter(|(key, _)| *key != "kind" && *key != "metadata");
-    let fields = walk.members(fields, schema, schema, &root);
-    walk.pending.extend(fields.into_iter().rev());
-    while let Some(held) = walk.pending.pop() {
-        walk.visit(held);
-    }
-    walk.found
-}
-
-/// Mark every legacy `{ kind, name }` at a reference slot of `resource` as the
-/// resolved reference it means, in place, and return what is left refused: an
-/// author-written `__ref` key, which only resolution may write. How a
-/// dependency's documents are read — the entry's own refuse both spellings.
-pub fn mark_legacy_references(
-    resource: &mut Value,
-    schema: &Value,
-    kind_declares_name: &dyn Fn(&str) -> Option<bool>,
-) -> Vec<InvalidReferenceForm> {
-    let found = find_invalid_reference_forms(resource, schema, kind_declares_name);
-    let mut refused = Vec::new();
-    for form in found.forms {
-        match form.form {
-            ReferenceForm::Object => {
-                if let Some(Value::Object(object)) = resource.pointer_mut(&form.pointer) {
-                    // As the Node half marks one: the marker first, every key it
-                    // holds kept, and the empty indexes every resolved reference carries.
-                    let mut marked = serde_json::Map::with_capacity(object.len() + 2);
-                    marked.insert(RESOLVED_REFERENCE_MARKER.to_string(), Value::Bool(true));
-                    marked.extend(std::mem::take(object));
-                    marked.insert("indexes".to_string(), Value::Array(Vec::new()));
-                    *object = marked;
-                }
-            }
-            ReferenceForm::Marker => refused.push(form),
-        }
-    }
-    refused
-}
-
-/// The refusal, after the resource label — the Node analyzer's sentence.
-pub fn reference_form_message(form: &InvalidReferenceForm) -> String {
-    match form.form {
+/// The refusal sentence, after the resource label: `form`, holding `name`, at `path`.
+fn form_message(form: ReferenceForm, name: Option<&str>, path: &str) -> String {
+    match form {
         ReferenceForm::Marker => format!(
-            "'{RESOLVED_REFERENCE_MARKER}' at '{}' is not supported — it marks a reference the loader resolved; write a reference as '!ref {}'",
-            form.path,
-            form.name.as_deref().unwrap_or("<name>")
+            "'{RESOLVED_REFERENCE_MARKER}' at '{path}' is not supported — it marks a reference the loader resolved; write a reference as '!ref {}'",
+            name.unwrap_or("<name>")
         ),
-        ReferenceForm::Object => format!(
-            "object reference '{{ kind, name }}' at '{}' is not supported; write it as '!ref {}'",
-            form.path,
-            form.name.as_deref().unwrap_or_default()
-        ),
-    }
-}
-
-/// Where a value sits: its path for the message and its JSON Pointer.
-struct Place {
-    path: String,
-    pointer: String,
-}
-
-impl Place {
-    fn index(&self, index: usize) -> Place {
-        Place { path: format!("{}[{index}]", self.path), pointer: format!("{}/{index}", self.pointer) }
-    }
-
-    fn key(&self, key: &str) -> Place {
-        Place { path: append_concrete_key(&self.path, key), pointer: format!("{}/{}", self.pointer, escape_pointer(key)) }
-    }
-}
-
-fn escape_pointer(key: &str) -> String {
-    key.replace('~', "~0").replace('/', "~1")
-}
-
-/// A value to read, with a schema node typing it and the document that node is written in.
-struct Held<'a> {
-    value: &'a Value,
-    schema: &'a Value,
-    root: &'a Value,
-    at: Rc<Place>,
-}
-
-struct Walk<'a, 'k> {
-    kind_declares_name: &'k dyn Fn(&str) -> Option<bool>,
-    found: ReferenceFormFindings,
-    /// Each value with the nodes read at it: one met again says nothing more, which is what ends a
-    /// schema recursing in place, refused where it is declared.
-    met: HashSet<(*const Value, *const Value)>,
-    schemas: ComposedSchemas<'a>,
-    pending: Vec<Held<'a>>,
-}
-
-impl<'a> Walk<'a, '_> {
-    /// The `entries` of an object `schema` types, each with what the schema declares of it.
-    fn members(&self, entries: impl Iterator<Item = (&'a String, &'a Value)>, schema: &'a Value, root: &'a Value, at: &Rc<Place>) -> Vec<Held<'a>> {
-        let additional = schema.get("additionalProperties").filter(|additional| additional.is_object());
-        let member = |(key, value): (&'a String, &'a Value)| {
-            let schema = collected_property(schema, key).map(|declared| self.schemas.hold(declared)).or(additional)?;
-            Some(Held { value, schema, root, at: Rc::new(at.key(key)) })
-        };
-        entries.filter_map(member).collect()
-    }
-
-    fn visit(&mut self, Held { value, schema, root, at }: Held<'a>) {
-        count_walk_steps(1);
-        let (here, root) = resolve_ref_in(schema, root, None);
-        if !self.met.insert((value, here)) {
-            return;
+        ReferenceForm::Object => {
+            format!("object reference '{{ kind, name }}' at '{path}' is not supported; write it as '!ref {}'", name.unwrap_or_default())
         }
-        let found = &mut self.found;
-        if here.get("x-telo-ref").is_some() {
-            if let Some((form, name)) = authored_object_form(value, self.kind_declares_name) {
-                if !found.forms.iter().any(|existing| existing.path == at.path) {
-                    found.forms.push(InvalidReferenceForm { path: at.path.clone(), pointer: at.pointer.clone(), form, name });
+    }
+}
+
+/// `objectFormReader`: the spelling an author wrote at a place of a declaration, each kind read
+/// through the analysis it is asked in.
+#[derive(Clone, Copy)]
+pub struct ObjectFormReader<'a, 'w, 'd> {
+    pub registry: &'a DefinitionRegistry<'d>,
+    pub aliases: &'a AliasResolver,
+    pub aliases_by_module: &'a IndexMap<String, AliasResolver>,
+    pub reach: &'a DefinitionReferenceReach<'w, 'd>,
+}
+
+impl ObjectFormReader<'_, '_, '_> {
+    /// The reference spelling `value` is written in, in a declaration of `module`, with the name it
+    /// holds, or `None` for an inline declaration and for a kind that does not resolve — a `name`
+    /// beside a misspelled kind is no evidence of a reference. Unread where it is one only by what
+    /// its kind's schema declares, and that is not read.
+    pub fn form_of(&self, value: &Value, module: Option<&str>) -> Result<Option<(ReferenceForm, Option<String>)>, ReachUnread> {
+        let name = || value.get("name").and_then(Value::as_str).map(str::to_string);
+        if carries_reference_marker(value) {
+            return Ok(Some((ReferenceForm::Marker, name())));
+        }
+        let unread = RefCell::new(None);
+        let declares_name = |kind: &str| {
+            let definition = definition_in_scope(self.registry, kind, module, self.aliases, self.aliases_by_module)?;
+            match self.reach.effective_schema(definition) {
+                Ok(schema) => Some(schema.as_ref().is_some_and(declares_name_field)),
+                Err(why) => {
+                    unread.replace(Some(why));
+                    None
                 }
             }
-            return;
-        }
-        let branches = union_branches(here).unwrap_or_default();
-        // A union delegating its reference constraint to a branch: an object a
-        // value branch accepts is that value, so the reference branches beside
-        // it are not asked about it; one no branch could finish validating is
-        // the slot's own finding.
-        let outcome = if branches.iter().any(|branch| branch.get("x-telo-ref").is_some())
-            && value.is_object()
-            && !is_tagged_sentinel(value)
-        {
-            value_branches_accept(branches.iter().copied().filter(|branch| branch.get("x-telo-ref").is_none()), root, value)
-        } else {
-            ValueBranchOutcome::Refuses
         };
-        if let ValueBranchOutcome::Unfinished(unfinished) = outcome {
-            if !found.unfinished.iter().any(|slot| slot.path == at.path) {
-                found.unfinished.push(UnfinishedSlot { path: at.path.clone(), pointer: at.pointer.clone(), unfinished });
-            }
-            return;
-        }
-        let as_value = outcome == ValueBranchOutcome::Accepts;
-        let members = here.get("allOf").and_then(Value::as_array).into_iter().flatten();
-        let parts = branches.into_iter().filter(|branch| !(as_value && branch.get("x-telo-ref").is_some())).chain(members);
-        let mut next: Vec<Held> = parts.map(|schema| Held { value, schema, root, at: at.clone() }).collect();
-        match value {
-            Value::Array(items) => {
-                let item = here.get("items");
-                next.extend(items.iter().enumerate().filter_map(|(index, value)| Some(Held { value, schema: item?, root, at: Rc::new(at.index(index)) })));
-            }
-            Value::Object(entries) => next.extend(self.members(entries.iter(), here, root, &at)),
-            _ => {}
-        }
-        self.pending.extend(next.into_iter().rev());
+        let legacy = is_legacy_reference_form(value, &declares_name);
+        unread.take().map_or_else(|| Ok(legacy.then(|| (ReferenceForm::Object, name()))), Err)
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
+/// Where a refused object form was written: the module declaring its holder, the declaration holding
+/// it and its path there, which extraction records as an extracted declaration's origin.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormSite {
+    pub module: Option<String>,
+    pub holder: String,
+    pub path: String,
+    pub form: ReferenceForm,
+}
 
-    fn forms(resource: Value) -> Vec<(String, ReferenceForm)> {
-        let schema = json!({
-            "type": "object",
-            "properties": {
-                "label": { "type": "object" },
-                "mounts": {
-                    "type": "array",
-                    "items": { "$ref": "#/$defs/Mount" }
-                }
-            },
-            "$defs": { "Mount": { "type": "object", "properties": { "mount": { "x-telo-ref": "Self.Api" } } } }
-        });
-        let declares = |kind: &str| match kind {
-            "Self.Api" => Some(false),
-            "Self.Named" => Some(true),
-            _ => None,
-        };
-        find_invalid_reference_forms(&resource, &schema, &declares)
-            .forms
-            .into_iter()
-            .map(|form| (form.path, form.form))
-            .collect()
+/// One finding of the form check, and the site it refuses — an object form at a place normalization
+/// acts on, a reference site or a step target; none for one in plain data.
+#[derive(Debug, Clone)]
+pub struct FormFinding {
+    pub diagnostic: AnalysisDiagnostic,
+    pub site: Option<FormSite>,
+}
+
+/// Why a resource, or one value in it, is not judged, each reason lifted by its owner.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FormUnread {
+    /// Its reach, or the schema of the kind an object names, is not read (that reason's owner).
+    Reach(ReachUnread),
+    /// A value branch of the slot reaches a kind whose schema is synthesized (3e-20, 3d-16).
+    ValueBranch(Synthesized),
+    /// The value holds a choice or a repeat (3e-19).
+    Expansion,
+}
+
+/// A place no form verdict is made of: the resource, the path there — none for the resource whole —
+/// and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnreadForm {
+    pub resource: String,
+    pub path: Option<String>,
+    pub why: FormUnread,
+}
+
+/// What the form check finds, and every place it does not judge.
+#[derive(Debug, Default)]
+pub struct ReferenceForms {
+    pub findings: Vec<FormFinding>,
+    pub unread: Vec<UnreadForm>,
+}
+
+impl ReferenceForms {
+    /// What refuses a dependency an import loads, whose own analysis is not the entry's, as Node's
+    /// `StaticAnalyzer.referenceForms` answers it: the slots whose value could not finish
+    /// validating, then the author-written `__ref` keys. Its legacy `{ kind, name }` is read as the
+    /// reference it means.
+    pub fn dependency_refusals(&self) -> Vec<&AnalysisDiagnostic> {
+        let unfinished = self.findings.iter().filter(|finding| finding.diagnostic.code.as_deref() == Some(SCHEMA_NESTING_EXCEEDED));
+        let markers = self.findings.iter().filter(|finding| finding.site.as_ref().is_some_and(|site| site.form == ReferenceForm::Marker));
+        unfinished.chain(markers).map(|finding| &finding.diagnostic).collect()
     }
+}
 
-    #[test]
-    fn refuses_the_object_form_of_a_kind_without_a_name_field() {
-        let resource = json!({ "mounts": [{ "mount": { "kind": "Self.Api", "name": "usersApi" } }] });
-        assert_eq!(forms(resource), vec![("mounts[0].mount".to_string(), ReferenceForm::Object)]);
-    }
+/// The reference forms of the declarations of `resources` — each as its author wrote it, before
+/// inline extraction and `!ref` resolution — judged by their own fields: `INVALID_REFERENCE_FORM`
+/// for a string or an object written as a reference, and `SCHEMA_NESTING_EXCEEDED` for a slot whose
+/// value branch could not finish validating its value. A dependency's forwarded declarations are
+/// not judged.
+pub fn validate_instance_reference_forms<'d>(
+    resources: &[Value],
+    registry: &DefinitionRegistry<'d>,
+    aliases: &AliasResolver,
+    aliases_by_module: &IndexMap<String, AliasResolver>,
+    reach: &DefinitionReferenceReach<'_, 'd>,
+) -> ReferenceForms {
+    let forms = ObjectFormReader { registry, aliases, aliases_by_module, reach };
+    let mut visitor = FormVisitor { forms, step_targets: HashSet::new(), found: ReferenceForms::default() };
+    let world = VisitWorld { defs: registry, aliases, aliases_by_module, reach, scopes: &NO_SCOPE_MEMBERS };
+    let options = VisitOptions { discover_nested_refs: true, authored_reference_forms: true };
+    visit_manifest(resources.iter().filter(|r| !is_forwarded_declaration(r)), &world, &is_kind_document, options, &mut visitor);
+    visitor.found
+}
 
-    #[test]
-    fn reads_a_kind_declaring_a_name_field_as_a_declaration() {
-        let resource = json!({ "mounts": [{ "mount": { "kind": "Self.Named", "name": "house" } }] });
-        assert!(forms(resource).is_empty());
-    }
+struct FormVisitor<'a, 'w, 'd> {
+    forms: ObjectFormReader<'a, 'w, 'd>,
+    /// The step targets of the resource being visited: nested discovery reaches them beside plain
+    /// data, and only these, with the reach's own sites, are places inline extraction acts on.
+    step_targets: HashSet<String>,
+    found: ReferenceForms,
+}
 
-    #[test]
-    fn refuses_an_authored_marker() {
-        let resource = json!({ "mounts": [{ "mount": { "__ref": true, "kind": "Self.Named", "name": "house" } }] });
-        assert_eq!(forms(resource), vec![("mounts[0].mount".to_string(), ReferenceForm::Marker)]);
-    }
-
-    /// Only a reference slot is judged — plain data holding `kind` and `name`,
-    /// and the resource's own root, are not.
-    #[test]
-    fn judges_no_place_but_a_reference_slot() {
-        let resource = json!({
-            "kind": "Self.Named",
-            "name": "house",
-            "label": { "kind": "Self.Api", "name": "data" }
-        });
-        assert!(forms(resource).is_empty());
-    }
-
-    #[test]
-    fn marks_the_legacy_form_and_leaves_the_marker_refused() {
-        let schema = json!({
-            "type": "object",
-            "properties": {
-                "a": { "x-telo-ref": "Self.Api" },
-                "b": { "x-telo-ref": "Self.Api" },
-                "c": { "x-telo-ref": "Self.Api" }
+impl FormVisitor<'_, '_, '_> {
+    /// What the value of `event` is refused for, or why it is not judged.
+    fn judge(&self, event: &RefSiteEvent) -> Result<Option<FormFinding>, FormUnread> {
+        let RefSiteEvent { source: r, concrete_path: path, value, .. } = *event;
+        if is_tagged_sentinel(value) {
+            return Ok(None);
+        }
+        if holds_expansion(value) {
+            return Err(FormUnread::Expansion);
+        }
+        let slots: Vec<SlotValueBranches> = event.site.iter().flat_map(|site| &site.slots).map(|slot| slot.branches()).collect();
+        let finding = |code: &str, message: String| FormFinding { diagnostic: found_at(r, path, code, message), site: None };
+        match value_at_slot(value, &slots, self.forms.registry).map_err(FormUnread::ValueBranch)? {
+            ValueBranchOutcome::Accepts => return Ok(None),
+            ValueBranchOutcome::Unfinished(unfinished) => {
+                let message = schema_nesting_exceeded_message(&resource_label(r), &format!("the value at '{path}'"), unfinished);
+                return Ok(Some(finding(SCHEMA_NESTING_EXCEEDED, message)));
             }
-        });
-        let declares = |kind: &str| match kind {
-            "Self.Api" => Some(false),
-            "Self.Named" => Some(true),
-            _ => None,
-        };
-        let mut resource = json!({
-            "a": { "kind": "Self.Api", "name": "usersApi" },
-            "b": { "kind": "Self.Named", "name": "house" },
-            "c": { "__ref": true, "kind": "Self.Api", "name": "usersApi" }
-        });
-        let refused = mark_legacy_references(&mut resource, &schema, &declares);
-        assert_eq!(
-            resource["a"],
-            json!({ "__ref": true, "kind": "Self.Api", "name": "usersApi", "indexes": [] })
-        );
-        assert_eq!(resource["b"], json!({ "kind": "Self.Named", "name": "house" }));
-        assert_eq!(
-            refused.into_iter().map(|form| (form.pointer, form.form)).collect::<Vec<_>>(),
-            vec![("/c".to_string(), ReferenceForm::Marker)]
-        );
-    }
-
-    /// Where a union gives a slot a value branch beside its reference branch,
-    /// an object the value branch accepts is a value.
-    #[test]
-    fn leaves_an_object_a_value_branch_accepts() {
-        let schema = json!({
-            "type": "object",
-            "properties": {
-                "type": {
-                    "anyOf": [
-                        { "type": "object", "required": ["kind", "name", "length"] },
-                        { "x-telo-ref": "Self.Api" }
-                    ]
+            ValueBranchOutcome::Refuses => {}
+        }
+        if let Value::String(text) = value {
+            let hint = ref_hint(text);
+            let message = format!("{}: string reference at '{path}' → '{text}' is not supported; write it as '!ref {hint}'", resource_label(r));
+            let mut finding = finding(CODE, message);
+            // Only where the hint is the value: a dotted name's last segment is a guess.
+            if hint == text && is_ref_source_spelling(text) {
+                if let Some(data) = finding.diagnostic.data.as_mut() {
+                    data.fix = Some(DiagnosticFix { replacement: text.clone(), tag: Some(DiagnosticFixTag::Ref) });
                 }
             }
-        });
-        let declares = |_: &str| Some(false);
-        let value = json!({ "type": { "kind": "Self.Api", "name": "text", "length": 3 } });
-        let reference = json!({ "type": { "kind": "Self.Api", "name": "usersApi" } });
-        assert!(find_invalid_reference_forms(&value, &schema, &declares).forms.is_empty());
-        assert_eq!(find_invalid_reference_forms(&reference, &schema, &declares).forms.len(), 1);
+            return Ok(Some(finding));
+        }
+        let module = r.pointer("/metadata/module").and_then(Value::as_str);
+        let Some((form, name)) = self.forms.form_of(value, module).map_err(FormUnread::Reach)? else { return Ok(None) };
+        let mut finding = finding(CODE, format!("{}: {}", resource_label(r), form_message(form, name.as_deref(), path)));
+        if event.site.is_some() || self.step_targets.contains(path) {
+            finding.site =
+                Some(FormSite { module: module.map(str::to_string), holder: name_of(r).unwrap_or_default().to_string(), path: path.to_string(), form });
+        }
+        Ok(Some(finding))
+    }
+
+    fn record_unread(&mut self, resource: &Value, path: Option<&str>, why: FormUnread) {
+        self.found.unread.push(UnreadForm { resource: resource_label(resource), path: path.map(str::to_string), why });
     }
 }
 
-/// The objects written as a reference among a module document's `targets:` — an entry
-/// that is itself a reference, or an inline step's `invoke:`.
-pub fn target_reference_forms(
-    document: &Value,
-    kind_declares_name: &dyn Fn(&str) -> Option<bool>,
-) -> Vec<InvalidReferenceForm> {
-    let Some(targets) = document.get("targets").and_then(Value::as_array) else {
-        return Vec::new();
-    };
-    let mut found = Vec::new();
-    for (index, target) in targets.iter().enumerate() {
-        let (value, path, pointer) = match target.get("invoke") {
-            Some(invoke) if target.get("kind").is_none() => {
-                (invoke, format!("targets[{index}].invoke"), format!("/targets/{index}/invoke"))
+impl<'d> ManifestVisitor<'d> for FormVisitor<'_, '_, 'd> {
+    fn on_resource_enter(&mut self, event: &ResourceEnterEvent<'_, 'd>) {
+        self.step_targets.clear();
+        let Some(definition) = event.definition else { return };
+        match self.forms.reach.effective_schema(definition) {
+            Ok(None) => {}
+            Ok(Some(schema)) => {
+                for body in step_bodies_of(event.source, &schema) {
+                    for_each_step(&body, &schema, &mut |_, keys| {
+                        self.step_targets.insert(append_concrete_key(&concrete_path_of(keys), &body.invoke_field));
+                    });
+                }
             }
-            _ => (target, format!("targets[{index}]"), format!("/targets/{index}")),
-        };
-        if let Some((form, name)) = authored_object_form(value, kind_declares_name) {
-            found.push(InvalidReferenceForm { path, pointer, form, name });
+            Err(why) => self.record_unread(event.source, None, FormUnread::Reach(why)),
         }
     }
-    found
+
+    fn on_ref(&mut self, event: &RefSiteEvent) {
+        match self.judge(event) {
+            Ok(finding) => self.found.findings.extend(finding),
+            Err(why) => self.record_unread(event.source, Some(event.concrete_path), why),
+        }
+    }
+
+    fn on_unread(&mut self, source: &Value, why: ReachUnread) {
+        self.record_unread(source, None, FormUnread::Reach(why));
+    }
 }
 
-/// `INVALID_REFERENCE_FORM` for every object an author wrote as a reference in the entry
-/// module, and `SCHEMA_NESTING_EXCEEDED` for every slot whose value branch could not finish
-/// validating its value — a dependency's are not the consumer's to fix, and the kernel
-/// refuses only an author-written `__ref` key and such a slot there, when an import loads the
-/// library. A resource is judged against the definition its kind names in the entry module's
-/// scope (`definition_in_scope`), by that definition's own schema; one whose kind resolves to
-/// nothing, or to a definition with no schema here, is not judged.
-pub fn validate_reference_forms(graph: &LoadedGraph, registration: &DefinitionRegistration) -> Vec<AnalysisDiagnostic> {
-    let file = &graph.entry().owner;
-    let module = module_identity_of(graph, &graph.root_source);
-    let DefinitionRegistration { registry, aliases, aliases_by_module, .. } = registration;
-    let definition = |kind: &str| definition_in_scope(registry, kind, module, aliases, aliases_by_module);
-    let declares_name = |kind: &str| {
-        // A kind specializing another may declare `name` through its chain: undecided.
-        definition(kind)
-            .filter(|definition| !definition.specializes_a_kind())
-            .map(|definition| declares_name_field(definition.schema().unwrap_or(&Value::Null)))
-    };
-    let mut diagnostics = Vec::new();
-    for document in file.documents() {
-        let Some(kind) = kind_of(document) else { continue };
-        if skips_reference_forms(kind) {
-            continue;
+/// The name a string reference's repair suggests: a dotted name of two dots or more keeps its last
+/// segment, any other text is left whole.
+fn ref_hint(text: &str) -> &str {
+    if text.matches('.').count() < 2 { text } else { text.rsplit('.').next().unwrap_or(text) }
+}
+
+/// Whether `text` is what a `!ref` naming a declaration is written as, no family member indexed.
+fn is_ref_source_spelling(text: &str) -> bool {
+    matches!(parse_ref_source(text), RefVerdict::Parsed(parsed) if parsed.indexes.is_empty())
+}
+
+/// Where one finding stands for the form refusals.
+#[derive(Debug, Clone, Default)]
+pub struct FormPlace {
+    /// Whether it is a refusal of a reference form itself.
+    pub refusal: bool,
+    /// For a refused `__ref` key, the point it refuses.
+    pub refuses: Option<String>,
+    /// `<declaration>\0<path>` at the finding, then each extraction's place in the declaration it was
+    /// drawn out of, innermost first.
+    pub points: Vec<String>,
+}
+
+/// How the findings over `manifests` stand for the form refusals among them, `sites` being the ones
+/// refused. A `__ref` key's consequences are the findings at the slot itself and those about a
+/// declaration extracted out of it, found through `metadata.xTeloOrigin` before findings move to the
+/// position the author wrote. A name several declarations answer to is no point.
+pub struct FormPlaces<'a> {
+    sites: Vec<(AnalysisDiagnostic, FormSite)>,
+    by_key: HashMap<String, &'a Value>,
+    named: HashMap<&'a str, Vec<&'a Value>>,
+}
+
+impl<'a> FormPlaces<'a> {
+    pub fn new(sites: Vec<(AnalysisDiagnostic, FormSite)>, manifests: impl IntoIterator<Item = &'a Value>) -> Self {
+        let mut places = FormPlaces { sites, by_key: HashMap::new(), named: HashMap::new() };
+        // Only a refused `__ref` key covers anything.
+        if !places.sites.iter().any(|(_, site)| site.form == ReferenceForm::Marker) {
+            return places;
         }
-        let found = if is_module_document(kind) {
-            ReferenceFormFindings { forms: target_reference_forms(document, &declares_name), unfinished: Vec::new() }
-        } else {
-            let Some(schema) = definition(kind).and_then(|definition| definition.schema()) else {
-                continue;
-            };
-            find_invalid_reference_forms(document, schema, &declares_name)
-        };
-        let name = name_of(document).unwrap_or_default();
-        let at = |path: &str| DiagnosticData {
-            resource: Some(DiagnosticResource { kind: kind.to_string(), name: name.to_string() }),
-            file_path: Some(file.source.clone()),
-            path: Some(path.to_string()),
-            ..Default::default()
-        };
-        for slot in &found.unfinished {
-            let diagnostic = AnalysisDiagnostic::error(
-                SCHEMA_NESTING_EXCEEDED,
-                nesting_exceeded_slot_message(&format!("{}/{name}", printed_kind_in(kind, None)), slot),
-                at(&slot.path),
-            );
-            diagnostics.push(with_quoted_path(diagnostic, &slot.path));
+        for manifest in manifests {
+            let Some(name) = name_of(manifest) else { continue };
+            places.by_key.insert(declaration_key(module_of(manifest), name), manifest);
+            places.named.entry(name).or_default().push(manifest);
         }
-        for form in found.forms {
-            let diagnostic = AnalysisDiagnostic::error(
-                CODE,
-                format!("{}/{name}: {}", printed_kind_in(kind, None), reference_form_message(&form)),
-                DiagnosticData {
-                    resource: Some(DiagnosticResource { kind: kind.to_string(), name: name.to_string() }),
-                    file_path: Some(file.source.clone()),
-                    path: Some(form.path.clone()),
-                    ..Default::default()
-                },
-            );
-            diagnostics.push(with_quoted_path(diagnostic, &form.path));
-        }
+        places
     }
-    diagnostics
+
+    /// Where `d` stands, its scope member moved into its holder and its origins not yet followed.
+    pub fn place_of(&self, d: &AnalysisDiagnostic) -> FormPlace {
+        let site = self.sites.iter().find(|(refusal, _)| refusal == d).map(|(_, site)| site);
+        let refuses = site.filter(|site| site.form == ReferenceForm::Marker).map(|site| point(&declaration_key(site.module.as_deref(), &site.holder), &site.path));
+        FormPlace { refusal: site.is_some(), refuses, points: self.points_of(d) }
+    }
+
+    fn points_of(&self, d: &AnalysisDiagnostic) -> Vec<String> {
+        let mut points = Vec::new();
+        let Some(data) = d.data.as_ref() else { return points };
+        let Some(holder) = data.resource.as_ref().and_then(|resource| self.declaration_of(resource, data.file_path.as_deref())) else { return points };
+        let key = declaration_key(module_of(holder), name_of(holder).unwrap_or_default());
+        points.extend(data.path.as_deref().map(|path| point(&key, path)));
+        let mut seen = HashSet::new();
+        let mut current = Some(holder);
+        while let Some(origin) = current.and_then(|current| Some((current, current.pointer("/metadata/xTeloOrigin")?))) {
+            let (drawn, origin) = origin;
+            let text = |key: &str| origin.get(key).and_then(Value::as_str);
+            let (Some(parent), Some(path)) = (text("parentName"), text("pathFromParent")) else { break };
+            // An extraction carries the module of the declaration it came out of.
+            let parent = declaration_key(module_of(drawn), parent);
+            points.push(point(&parent, path));
+            current = self.by_key.get(&parent).copied();
+            if !seen.insert(parent) {
+                break;
+            }
+        }
+        points
+    }
+
+    fn declaration_of(&self, resource: &DiagnosticResource, file: Option<&str>) -> Option<&'a Value> {
+        let named = self.named.get(resource.name.as_str())?;
+        let mut candidates: Vec<&Value> = named.iter().copied().filter(|m| kind_of(m) == Some(resource.kind.as_str())).collect();
+        if candidates.len() > 1 && file.is_some() {
+            candidates.retain(|m| m.pointer("/metadata/source").and_then(Value::as_str) == file);
+        }
+        if let [only] = candidates[..] { Some(only) } else { None }
+    }
+}
+
+fn module_of(manifest: &Value) -> Option<&str> {
+    manifest.pointer("/metadata/module").and_then(Value::as_str)
+}
+
+/// A declaration's identity across modules: a name is unique only within the module declaring it.
+fn declaration_key(module: Option<&str>, name: &str) -> String {
+    scope_address(module, name).key()
+}
+
+fn point(declaration: &str, path: &str) -> String {
+    format!("{declaration}\0{path}")
 }

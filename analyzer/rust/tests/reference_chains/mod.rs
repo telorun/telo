@@ -5,12 +5,18 @@ use std::collections::HashMap;
 
 use indexmap::IndexMap;
 use serde_json::{json, Map, Value};
+use telo_analyzer::alias_resolver::AliasResolver;
 use telo_analyzer::configured_named_shapes::LibraryNamedShapes;
+use telo_analyzer::definition_reference_reach::DefinitionReferenceReach;
+use telo_analyzer::definition_registry::DefinitionRegistry;
+use telo_analyzer::kind_declaration::kind_declaration_of;
 use telo_analyzer::loaded_kind_scope::LoadedKindScope;
 use telo_analyzer::loaded_types::{ImportEdge, LoadedFile, LoadedModule};
 use telo_analyzer::named_shape_extends::NamedShapeDeclaration;
+use telo_analyzer::named_shape_reader::NamedShapeReader;
 use telo_analyzer::reexport_selection::{library_reexports, LibraryReexports};
 use telo_analyzer::types::{LoadError, ManifestSource, ReadManifest};
+use telo_analyzer::validate_reference_forms::validate_instance_reference_forms;
 use telo_analyzer::{analyze, load_graph, ManifestLoader};
 
 /// How each definition of a chain names the next.
@@ -183,6 +189,24 @@ pub fn application_of(schema: &Value, across_shapes: bool, value: &Value) -> Str
     resource.as_object_mut().expect("a resource").extend(value.as_object().expect("the fields").clone());
     documents.push(resource);
     documents.iter().map(|document| document.to_string().replace("telo:acme/", "telo://Self/")).collect::<Vec<_>>().join("\n---\n")
+}
+
+/// Each slot of a resource of a kind with `schema`, holding `value`, at which the check of reference
+/// forms refuses the legacy form of a reference to an `Acme.Store`.
+pub fn refused_slots_of(schema: &Value, value: &Value) -> Vec<String> {
+    let kind = |name: &str, schema: &Value| json!({ "kind": "Telo.Definition", "metadata": { "name": name }, "extends": "Telo.Provider", "schema": schema });
+    let (chain, store) = (kind("Chain", schema), kind("Store", &json!({ "type": "object" })));
+    let mut registry = DefinitionRegistry::new();
+    registry.register(kind_declaration_of(&chain).expect("a kind").declared_in(Some("Deep"), None));
+    registry.register(kind_declaration_of(&store).expect("a kind").declared_in(Some("Acme"), None));
+    let (aliases, aliases_by_module) = (AliasResolver::default(), IndexMap::new());
+    let shapes = NamedShapeReader::new(&registry, Vec::new(), library_of(&HashMap::new(), false));
+    let reach = DefinitionReferenceReach::new(&registry, &aliases, &aliases_by_module, &shapes);
+    let mut resource = json!({ "kind": "Deep.Chain", "metadata": { "name": "one" } });
+    resource.as_object_mut().expect("a resource").extend(value.as_object().expect("the fields").clone());
+    let forms = validate_instance_reference_forms(&[resource], &registry, &aliases, &aliases_by_module, &reach);
+    assert!(forms.unread.is_empty());
+    forms.findings.into_iter().filter_map(|finding| Some(finding.site?.path)).collect()
 }
 
 /// The one file of an application.

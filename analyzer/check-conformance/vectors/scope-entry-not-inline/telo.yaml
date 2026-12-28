@@ -1,0 +1,27 @@
+kind: Telo.Application
+metadata: { name: ScopeReferenceApp }
+---
+kind: Telo.Definition
+metadata: { name: Store }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-store?local_path=./rust#store"]
+---
+kind: Telo.Definition
+metadata: { name: Flow }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-flow?local_path=./rust#flow"]
+schema:
+  type: object
+  properties:
+    parts: { type: array, x-telo-scope: /steps, items: { type: object } }
+    steps: { type: array }
+---
+kind: Self.Store
+metadata: { name: store }
+---
+kind: Self.Flow
+metadata: { name: flow }
+parts:
+  - !ref store
+  - !ref nowhere
+  - { kind: Self.Store, metadata: { name: own } }

@@ -1,0 +1,29 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "ARGUMENT_MAP_DEFAULT_INVALID",
+      "source": "telo-analyzer",
+      "message": "The argument map of the reference slot at 'properties.handler' (its 'inputs: /with') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'.",
+      "data": {
+        "resource": {
+          "kind": "Telo.JsonSchema",
+          "name": "Route"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.with"
+      },
+      "range": {
+        "start": {
+          "line": 9,
+          "character": 10
+        },
+        "end": {
+          "line": 9,
+          "character": 26
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [ARGUMENT_MAP_DEFAULT_INVALID] The argument map of the reference slot at 'properties.handler' (its 'inputs: /with') may be omitted but declares no 'default:'. An omitted argument map is dispatched — and judged — as the default its property declares, so a property that may be omitted declares one, as a literal object (usually 'default: {}'), or lists itself in 'required'."
+}

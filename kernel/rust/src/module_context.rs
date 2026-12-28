@@ -123,19 +123,23 @@ impl ModuleContext {
         name: &str,
     ) -> Result<Rc<crate::evaluation_context::ResourceInstance>, KernelError> {
         if !self.exported_resources.contains(name) {
-            let mut names: Vec<&str> = self.exported_resources.iter().map(String::as_str).collect();
-            names.sort_unstable();
             return Err(KernelError::resource_not_found(format!(
                 "module '{}' does not export resource '{name}'. It exports: {}",
                 self.name,
-                if names.is_empty() {
-                    "(nothing)".to_string()
-                } else {
-                    names.join(", ")
-                }
+                self.exported_resource_list()
             )));
         }
         self.resources.require_resource(name)
+    }
+
+    /// The instance names an importer may reference, as a message lists them.
+    pub fn exported_resource_list(&self) -> String {
+        let mut names: Vec<&str> = self.exported_resources.iter().map(String::as_str).collect();
+        names.sort_unstable();
+        if names.is_empty() {
+            return "(nothing)".to_string();
+        }
+        names.join(", ")
     }
 
     fn alias_list(&self) -> String {

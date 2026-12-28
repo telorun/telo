@@ -1,0 +1,24 @@
+kind: Telo.Application
+metadata: { name: ExportMissApp }
+imports: { Greetings: ./lib }
+---
+kind: Telo.Definition
+metadata: { name: Router }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-router?local_path=./rust#router"]
+schema:
+  type: object
+  properties:
+    handler: { x-telo-ref: { kind: Telo.Operation, use: call } }
+---
+kind: Self.Router
+metadata: { name: exported }
+handler: !ref Greetings.hello
+---
+kind: Self.Router
+metadata: { name: withheld }
+handler: !ref Greetings.withheld
+---
+kind: Self.Router
+metadata: { name: absent }
+handler: !ref Greetings.nowhere

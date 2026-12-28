@@ -2,9 +2,10 @@
 //! `../../nodejs/src/definition-reference-reach.ts`: the plain `referenceSites` — every concrete
 //! reference, step, scope and schema-from site of a resource, over its kind's
 //! inheritance-resolved schema as the kind's own module reads it, static `x-telo-schema-from`
-//! anchors and the named shapes of one configuration (`NamedShapeReader::answer`) expanded — and
-//! the schema-from anchor resolution. The positions above a slot and `declaredReachOf` are owed to
-//! 3b-7b3, the conditioned and decided reach to 3e-19.
+//! anchors and the named shapes of one configuration (`NamedShapeReader::answer`) expanded — the
+//! patterns its kind declares, expanded the same way (`declaredReachOf`), and the schema-from anchor
+//! resolution. The positions above a slot (`reachPositions`) are owed to 3c-9, the conditioned and
+//! decided reach to 3e-19.
 //!
 //! The reach answers sites only: whether a value at a site is one of its slots' value branches is
 //! the caller's judgement (`reference_field_map::value_at_slot`), each site carrying what that
@@ -25,6 +26,7 @@ use serde_json::Value;
 use telorun_sdk_core::{canonical_type_schema_id, parse_canonical_type_schema_id, parse_telo_type_ref};
 
 use crate::alias_resolver::AliasResolver;
+use crate::declared_reach::{declared_reach, DeclaredReach};
 use crate::definition_registry::DefinitionRegistry;
 use crate::extends_resolution::author_schema_chain;
 use crate::kind_declaration::{Definition, Synthesized};
@@ -33,6 +35,8 @@ use crate::module_alias_scope::module_alias_scope;
 use crate::named_shape_reader::{NamedShapeReader, ShapeAnswer, Unread};
 use crate::reach_sites::{drives_sites, reach_sites, site_ref_entry};
 use crate::reference_field_map::SlotValueBranches;
+use crate::reference_reach::pattern_text;
+use crate::schema_from_sites::read_schema_from;
 use crate::step_slot::StepSlot;
 use crate::value_schema_walk::PathSegment;
 
@@ -81,6 +85,8 @@ pub struct Site {
     pub held: bool,
     /// The reference slots meeting here.
     pub slots: Vec<SiteSlot>,
+    /// Every kind they declare, each once.
+    pub kinds: Vec<String>,
     /// The first slot's `x-telo-context`.
     pub context: Option<Value>,
     /// Whether any slot opts a system kind's inline declaration in.
@@ -89,7 +95,25 @@ pub struct Site {
     pub inputs: Option<String>,
     pub steps: Vec<StepSlot>,
     pub scopes: Vec<Value>,
-    pub schema_from: Vec<Value>,
+    pub schema_from: Vec<SiteSchemaFrom>,
+}
+
+/// An `x-telo-schema-from` slot at a site, owned.
+#[derive(Debug, Clone)]
+pub struct SiteSchemaFrom {
+    pub schema_from: Value,
+    /// The declared pattern of the slot, as a message names it.
+    pub field_path: String,
+    /// True when a schema-from anchor's schema writes it.
+    pub via_anchor: bool,
+}
+
+impl Site {
+    /// Every non-reference alternative of the slots here: the branches each slot's own node unions,
+    /// then the slot's alternatives at its pattern.
+    pub fn value_branches(&self) -> impl Iterator<Item = &Value> {
+        self.slots.iter().flat_map(|slot| slot.own.iter().chain(slot.alternatives.iter().map(|(node, _)| node)))
+    }
 }
 
 /// The sites of a resource, or why they are not read.
@@ -150,8 +174,9 @@ pub struct DefinitionReferenceReach<'w, 'd> {
     aliases_by_module: &'w IndexMap<String, AliasResolver>,
     shapes: &'w NamedShapeReader<'w, 'w, 'd>,
     documents: RefCell<Documents>,
+    /// What each kind declares, by its key.
+    declared: RefCell<HashMap<String, Result<Rc<DeclaredReach>, ReachUnread>>>,
 }
-
 
 impl<'w, 'd> DefinitionReferenceReach<'w, 'd> {
     pub fn new(
@@ -160,24 +185,42 @@ impl<'w, 'd> DefinitionReferenceReach<'w, 'd> {
         aliases_by_module: &'w IndexMap<String, AliasResolver>,
         shapes: &'w NamedShapeReader<'w, 'w, 'd>,
     ) -> Self {
-        DefinitionReferenceReach { defs, aliases, aliases_by_module, shapes, documents: RefCell::default() }
+        DefinitionReferenceReach { defs, aliases, aliases_by_module, shapes, documents: RefCell::default(), declared: RefCell::default() }
     }
 
     /// Every concrete site of `resource`, declared in `module`; none when its kind resolves to no
     /// definition.
     pub fn reference_sites(&self, resource: &Value, module: Option<&str>) -> ReferenceSites {
-        let Some(kind) = resource.get("kind").and_then(Value::as_str) else { return Ok(Vec::new()) };
-        let scope = module_alias_scope(module, self.aliases, self.aliases_by_module);
-        let Some(key) = self.defs.kind_key_of(kind, Some(scope)) else { return Ok(Vec::new()) };
+        let Some(key) = self.kind_key(resource, module) else { return Ok(Vec::new()) };
+        self.reading(|documents, misses| self.enumerate(documents, &key, resource, misses))
+    }
+
+    /// The patterns the kind of `resource`, declared in `module`, declares, schema-from slots expanded;
+    /// none when it resolves to no definition.
+    pub fn declared_reach_of(&self, resource: &Value, module: Option<&str>) -> Result<Option<Rc<DeclaredReach>>, ReachUnread> {
+        let Some(key) = self.kind_key(resource, module) else { return Ok(None) };
+        if let Some(known) = self.declared.borrow().get(&key) {
+            return known.clone().map(Some);
+        }
+        let read = self.reading(|documents, misses| self.declared_by(documents, &key, misses)).map(Rc::new);
+        self.declared.borrow_mut().insert(key, read.clone());
+        read.map(Some)
+    }
+
+    /// The key of the kind `resource` writes, read in `module`'s scope.
+    fn kind_key(&self, resource: &Value, module: Option<&str>) -> Option<String> {
+        let kind = resource.get("kind").and_then(Value::as_str)?;
+        self.defs.kind_key_of(kind, Some(module_alias_scope(module, self.aliases, self.aliases_by_module)))
+    }
+
+    /// What `read` answers once it misses no document, each miss read before it is asked again.
+    fn reading<T>(&self, read: impl Fn(&Documents, &RefCell<Vec<DocumentKey>>) -> T) -> T {
         loop {
             let misses: RefCell<Vec<DocumentKey>> = RefCell::default();
-            let found = {
-                let documents = self.documents.borrow();
-                self.enumerate(&documents, &key, resource, &misses)
-            };
+            let answer = read(&self.documents.borrow(), &misses);
             let misses = misses.into_inner();
             if misses.is_empty() {
-                return found;
+                return answer;
             }
             self.fill(misses);
         }
@@ -243,68 +286,49 @@ impl<'w, 'd> DefinitionReferenceReach<'w, 'd> {
         }
     }
 
-    fn enumerate(&self, documents: &Documents, key: &str, resource: &Value, misses: &RefCell<Vec<DocumentKey>>) -> ReferenceSites {
+    /// The patterns the kind `key` declares, over `documents`.
+    fn declared_by(&self, documents: &Documents, key: &str, misses: &RefCell<Vec<DocumentKey>>) -> Result<DeclaredReach, ReachUnread> {
         let empty = Value::Object(Default::default());
-        let (root, root_module) = match documents.kinds.get(key) {
+        let Some(root) = self.root_document(documents, key, &empty, misses)? else { return Ok(DeclaredReach { references: Vec::new(), stops: Vec::new() }) };
+        let expansions = Expansions { reach: self, documents, root, misses, unread: RefCell::new(None) };
+        let declared = declared_reach(root.schema, Some(&|expression, document| expansions.schema_from(expression, document)), Some(&|reference, document| expansions.shape(reference, document)));
+        expansions.unread.into_inner().map_or(Ok(declared), Err)
+    }
+
+    /// The document the kind `key` is read from, `empty` for one declaring no schema; none while it is
+    /// missed.
+    fn root_document<'a>(
+        &self,
+        documents: &'a Documents,
+        key: &str,
+        empty: &'a Value,
+        misses: &RefCell<Vec<DocumentKey>>,
+    ) -> Result<Option<RootDocument<'a>>, ReachUnread> {
+        match documents.kinds.get(key) {
             None => {
                 misses.borrow_mut().push(DocumentKey::Kind(key.to_string()));
+                Ok(None)
+            }
+            Some(KindDocument::Synthesized(why)) => Err(ReachUnread::SynthesizedKind(*why)),
+            Some(KindDocument::None { module }) => Ok(Some(RootDocument { schema: empty, module: module.as_deref() })),
+            Some(KindDocument::Schema(document)) => Ok(Some(RootDocument { schema: &document.schema, module: document.module.as_deref() })),
+        }
+    }
+
+    fn enumerate(&self, documents: &Documents, key: &str, resource: &Value, misses: &RefCell<Vec<DocumentKey>>) -> ReferenceSites {
+        let empty = Value::Object(Default::default());
+        if let Some(KindDocument::Schema(document)) = documents.kinds.get(key) {
+            if !document.drives.get_or_init(|| drives_sites(&document.schema)) {
                 return Ok(Vec::new());
             }
-            Some(KindDocument::Synthesized(why)) => return Err(ReachUnread::SynthesizedKind(*why)),
-            Some(KindDocument::None { module }) => (&empty, module.clone()),
-            Some(KindDocument::Schema(document)) if !document.drives.get_or_init(|| drives_sites(&document.schema)) => return Ok(Vec::new()),
-            Some(KindDocument::Schema(document)) => (&*document.schema, document.module.clone()),
-        };
-        let module_of = |document: &Value| -> Option<Option<String>> {
-            if std::ptr::eq(document, root) {
-                return Some(root_module.clone());
-            }
-            documents.held.get(&(document as *const Value)).map(|(_, module)| module.clone())
-        };
-        let unread: RefCell<Option<ReachUnread>> = RefCell::new(None);
-        let schema_from = |expression: &Value, document: &Value| -> Option<(&Value, &Value)> {
-            let expression = expression.as_str()?;
-            let module = module_of(document)?;
-            let (anchor, pointer) = static_anchor(expression)?;
-            let scope = module_alias_scope(module.as_deref(), self.aliases, self.aliases_by_module);
-            let definition = self.defs.resolve(&scope.resolve_kind(anchor)?)?;
-            let anchor_document = match documents.kinds.get(&definition.key()) {
-                None => {
-                    misses.borrow_mut().push(DocumentKey::Kind(definition.key()));
-                    return None;
-                }
-                Some(KindDocument::Synthesized(why)) => {
-                    *unread.borrow_mut() = Some(ReachUnread::SynthesizedKind(*why));
-                    return None;
-                }
-                Some(KindDocument::None { .. }) => return None,
-                Some(KindDocument::Schema(document)) => &*document.schema,
-            };
-            let node = navigate_json_pointer(anchor_document, &pointer).filter(|node| node.is_object() || node.is_array())?;
-            Some((anchor_document, node))
-        };
-        let shapes = |reference: &str, document: &Value| -> Option<&Value> {
-            let module = module_of(document)?;
-            let scope = module_alias_scope(module.as_deref(), self.aliases, self.aliases_by_module);
-            let id = shape_id(reference, module.as_deref(), scope)?;
-            match documents.shapes.get(&id) {
-                None => {
-                    misses.borrow_mut().push(DocumentKey::Shape(id));
-                    None
-                }
-                Some(ShapeDocument::Present(document)) => Some(&*document.schema),
-                Some(ShapeDocument::Absent) => None,
-                Some(ShapeDocument::NotRead(why)) => {
-                    *unread.borrow_mut() = Some(ReachUnread::Shape(why.clone()));
-                    None
-                }
-            }
-        };
-        let sites = reach_sites(root, resource, &schema_from, &shapes);
+        }
+        let Some(root) = self.root_document(documents, key, &empty, misses)? else { return Ok(Vec::new()) };
+        let expansions = Expansions { reach: self, documents, root, misses, unread: RefCell::new(None) };
+        let sites = reach_sites(root.schema, resource, &|expression, document| expansions.schema_from(expression, document), &|reference, document| expansions.shape(reference, document));
         if !misses.borrow().is_empty() {
             return Ok(Vec::new());
         }
-        if let Some(why) = unread.borrow_mut().take() {
+        if let Some(why) = expansions.unread.borrow_mut().take() {
             return Err(why);
         }
         let document_of = |at: &Value| -> Rc<Value> {
@@ -335,28 +359,98 @@ impl<'w, 'd> DefinitionReferenceReach<'w, 'd> {
                 data: site.data.clone(),
                 held: site.held,
                 slots,
+                kinds: entry.kinds.iter().map(|kind| kind.to_string()).collect(),
                 context: entry.context.cloned(),
                 inline: entry.inline,
                 inputs: entry.inputs.map(str::to_string),
                 steps: site.steps.clone(),
                 scopes: site.scopes.clone(),
-                schema_from: site.schema_from.iter().map(|each| each.schema_from.clone()).collect(),
+                schema_from: site
+                    .schema_from
+                    .iter()
+                    .map(|each| SiteSchemaFrom { schema_from: each.schema_from.clone(), field_path: pattern_text(&each.field_keys), via_anchor: each.via_anchor })
+                    .collect(),
             });
         }
         Ok(out)
     }
 }
 
+/// The document a kind's reach is entered at, with the module it is written in.
+#[derive(Clone, Copy)]
+struct RootDocument<'a> {
+    schema: &'a Value,
+    module: Option<&'a str>,
+}
+
+/// What the stops of one kind's reach hand off to, over the documents read so far: a document missed is
+/// recorded, and one that cannot be read leaves the whole reach unread.
+struct Expansions<'a, 'w, 'd> {
+    reach: &'a DefinitionReferenceReach<'w, 'd>,
+    documents: &'a Documents,
+    root: RootDocument<'a>,
+    misses: &'a RefCell<Vec<DocumentKey>>,
+    unread: RefCell<Option<ReachUnread>>,
+}
+
+impl<'a> Expansions<'a, '_, '_> {
+    /// The alias scope of the module `document` is written in, and that module.
+    fn scope_of(&self, document: &Value) -> Option<(&AliasResolver, Option<&'a str>)> {
+        let module = match std::ptr::eq(document, self.root.schema) {
+            true => self.root.module,
+            false => self.documents.held.get(&(document as *const Value)).map(|(_, module)| module.as_deref())?,
+        };
+        Some((module_alias_scope(module, self.reach.aliases, self.reach.aliases_by_module), module))
+    }
+
+    /// The document and node a static schema-from anchor written in `document` names.
+    fn schema_from(&self, expression: &Value, document: &Value) -> Option<(&'a Value, &'a Value)> {
+        let (scope, _) = self.scope_of(document)?;
+        let (anchor, pointer) = static_anchor(expression.as_str()?)?;
+        let definition = self.reach.defs.resolve(&scope.resolve_kind(anchor)?)?;
+        let anchor_document = match self.documents.kinds.get(&definition.key()) {
+            None => {
+                self.misses.borrow_mut().push(DocumentKey::Kind(definition.key()));
+                return None;
+            }
+            Some(KindDocument::Synthesized(why)) => {
+                *self.unread.borrow_mut() = Some(ReachUnread::SynthesizedKind(*why));
+                return None;
+            }
+            Some(KindDocument::None { .. }) => return None,
+            Some(KindDocument::Schema(document)) => &*document.schema,
+        };
+        let node = navigate_json_pointer(anchor_document, &pointer).filter(|node| node.is_object() || node.is_array())?;
+        Some((anchor_document, node))
+    }
+
+    /// The schema of the named shape `reference`, written in `document`, names.
+    fn shape(&self, reference: &str, document: &Value) -> Option<&'a Value> {
+        let (scope, module) = self.scope_of(document)?;
+        let id = shape_id(reference, module, scope)?;
+        match self.documents.shapes.get(&id) {
+            None => {
+                self.misses.borrow_mut().push(DocumentKey::Shape(id));
+                None
+            }
+            Some(ShapeDocument::Present(document)) => Some(&*document.schema),
+            Some(ShapeDocument::Absent) => None,
+            Some(ShapeDocument::NotRead(why)) => {
+                *self.unread.borrow_mut() = Some(ReachUnread::Shape(why.clone()));
+                None
+            }
+        }
+    }
+}
+
 /// A static `x-telo-schema-from` anchor — an alias-qualified kind and a pointer into its schema
 /// (`Acme.Outcomes/$defs/Returns`); a relative or single-segment anchor is per resource.
 fn static_anchor(expression: &str) -> Option<(&str, String)> {
-    let expression = expression.strip_prefix('/').unwrap_or(expression);
-    let (anchor, rest) = expression.split_once('/')?;
-    anchor.contains('.').then(|| (anchor, format!("/{rest}")))
+    read_schema_from(expression).filter(|read| read.anchor.contains('.')).map(|read| (read.anchor, read.pointer))
 }
 
 /// `navigateJsonPointer`: each segment as written, through objects and lists alike.
-fn navigate_json_pointer<'a>(schema: &'a Value, pointer: &str) -> Option<&'a Value> {
+pub fn navigate_json_pointer<'a>(schema: &'a Value, pointer: &str) -> Option<&'a Value> {
     let mut current = schema;
     for segment in pointer.split('/').skip(1) {
         current = match current {

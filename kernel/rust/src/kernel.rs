@@ -17,6 +17,7 @@ use serde_json::{json, Value};
 use telo_analyzer::analyzer::written_shape_reader;
 use telo_analyzer::graph_registration::register_graph_declarations;
 use telo_analyzer::sources::oci_ref::is_oci_ref;
+use telo_analyzer::value_schema_walk::PathSegment;
 use telo_analyzer::{
     analysis, as_resolved_ref, load_graph, load_refusal, Analysis, ImportTargetPort, LoadError,
     LoadRefusalHost, LoadedFile, LoadedGraph, LoadedModule as TargetModule, ManifestLoader, ManifestSource,
@@ -28,8 +29,8 @@ use crate::bundle::module_artifact::{
 use crate::bundle::module_manifest::read_owner_manifest;
 use crate::controller_loader::ControllerLoader;
 use crate::controllers::module::import_controller::refuse_unreadable_import;
-use crate::controllers::module::module_controller::{load_module, LoadedModule, ModuleRole};
-use crate::controllers::module::module_references::ReferenceWorld;
+use crate::controllers::module::module_controller::{load_module, LoadedModule};
+use crate::controllers::module::module_references::{refuse_unresolved_references, ReferenceWorld};
 use crate::error::KernelError;
 use crate::evaluation_context::ResourceInstance;
 use crate::sentinel_pass::{compile_sentinels_at, Owner};
@@ -178,7 +179,7 @@ impl LoadEnv {
         if let Some(cached) = self.modules.borrow().get(&cache_key) {
             return Ok(Rc::clone(cached));
         }
-        let loaded = load_module(self, references, target_source, policy, ModuleRole::Import)?;
+        let loaded = load_module(self, references, target_source, policy)?;
         self.modules
             .borrow_mut()
             .insert(cache_key, Rc::clone(&loaded.context));
@@ -321,7 +322,7 @@ impl Kernel {
         let declarations = register_graph_declarations(&env.graph);
         let shapes = written_shape_reader(&env.graph, &declarations.registration);
         let references = ReferenceWorld { graph: &env.graph, registration: &declarations.registration, shapes: &shapes };
-        let root = load_module(env, &references, path, ControllerPolicy::default(), ModuleRole::Root)?;
+        let root = load_module(env, &references, path, ControllerPolicy::default())?;
         self.root = Some(root);
         Ok(())
     }
@@ -359,6 +360,8 @@ impl Kernel {
             &mut target,
             &format!("targets[{index}]"),
         )?;
+        let at = [PathSegment::Key("targets".to_string()), PathSegment::Index(index)];
+        refuse_unresolved_references(&root.context, (0, &root.documents[0]), &target, &at, &root.unread_references)?;
         let target = &target;
         if target.get("when").is_some() {
             return Err(KernelError::new(

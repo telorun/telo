@@ -48,7 +48,7 @@ import { dispatchTargetOf } from "./template-body.js";
 import { bodyDeclarationRequests, bodyEntryDeclarations } from "./template-body-lookup.js";
 import type { LibraryDeclarations } from "./library-declarations.js";
 import { isKindDocument } from "./kind-declaration.js";
-import { resolveTypeFieldToSchema } from "./validate-cel-context.js";
+import { resolveTypeFieldToSchema } from "./type-field-schema.js";
 import {
   describeValueSchemaLocation,
   keyedMapAt,

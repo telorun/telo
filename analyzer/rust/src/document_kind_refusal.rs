@@ -1,8 +1,7 @@
 //! `SCHEMA_VIOLATION` at the `kind:` of each document whose kind is written but is not a kind name.
 //! Mirrors `../../nodejs/src/document-kind-refusal.ts`: such a document names no kind any reader can
 //! resolve, so the loader drops its manifest, as an unparseable document's is. A `!if` / `!switch` /
-//! `!for-each` choosing the kind is the expansion's to decide. `writesNonTextKind`'s other callers —
-//! a step's inline declaration, a scope entry (`scopeEntryKindProblem`) — have no Rust twin yet.
+//! `!for-each` choosing the kind is the expansion's to decide.
 
 use serde_json::Value;
 use telo_templating::expansion_tag_of;
@@ -38,8 +37,13 @@ pub fn document_refusal(document_index: usize, code: &'static str, message: Stri
 
 /// The `kind:` `value` writes when that is not text — an expansion construct choosing it is the
 /// expansion's.
-fn non_text_kind(value: &Value) -> Option<&Value> {
+pub fn non_text_kind(value: &Value) -> Option<&Value> {
     value.as_object()?.get("kind").filter(|kind| !kind.is_null() && !kind.is_string() && expansion_tag_of(kind).is_none())
+}
+
+/// Why a scope entry whose `kind:` is `kind` declares nothing.
+pub fn scope_entry_kind_problem(kind: &Value) -> String {
+    format!("{KIND_AS_TEXT}; it is {}, so the scope entry declares nothing.", describe_value(kind))
 }
 
 pub fn describe_value(value: &Value) -> String {

@@ -1,0 +1,73 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Flow (ScopeKindApp.Flow)/flow: at 'parts[0].kind', 'kind' must be the name of a kind, such as 'Telo.Definition' or '<Alias>.<Kind>', written as text; it is the number 7, so the scope entry declares nothing.",
+      "data": {
+        "resource": {
+          "kind": "Self.Flow",
+          "name": "flow"
+        },
+        "filePath": "telo.yaml",
+        "path": "parts[0].kind",
+        "quotedPlace": [
+          {
+            "before": "Self.Flow (ScopeKindApp.Flow)/flow: at '",
+            "after": "', 'kind' must be the name of a kind, such as 'Telo.Definition' or '<Alias>.<Kind>', written as text; it is the number 7, so the scope entry declares nothing.",
+            "place": "parts[0].kind",
+            "from": 0,
+            "path": "parts[0].kind",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 21,
+          "character": 12
+        },
+        "end": {
+          "line": 21,
+          "character": 13
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "SCHEMA_VIOLATION",
+      "source": "telo-analyzer",
+      "message": "Self.Flow (ScopeKindApp.Flow)/flow: at 'parts[1].kind', 'kind' must be the name of a kind, such as 'Telo.Definition' or '<Alias>.<Kind>', written as text; it is a list, so the scope entry declares nothing.",
+      "data": {
+        "resource": {
+          "kind": "Self.Flow",
+          "name": "flow"
+        },
+        "filePath": "telo.yaml",
+        "path": "parts[1].kind",
+        "quotedPlace": [
+          {
+            "before": "Self.Flow (ScopeKindApp.Flow)/flow: at '",
+            "after": "', 'kind' must be the name of a kind, such as 'Telo.Definition' or '<Alias>.<Kind>', written as text; it is a list, so the scope entry declares nothing.",
+            "place": "parts[1].kind",
+            "from": 0,
+            "path": "parts[1].kind",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 22,
+          "character": 12
+        },
+        "end": {
+          "line": 22,
+          "character": 24
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [SCHEMA_VIOLATION] Self.Flow (ScopeKindApp.Flow)/flow: at 'parts[0].kind', 'kind' must be the name of a kind, such as 'Telo.Definition' or '<Alias>.<Kind>', written as text; it is the number 7, so the scope entry declares nothing.\n  [SCHEMA_VIOLATION] Self.Flow (ScopeKindApp.Flow)/flow: at 'parts[1].kind', 'kind' must be the name of a kind, such as 'Telo.Definition' or '<Alias>.<Kind>', written as text; it is a list, so the scope entry declares nothing."
+}

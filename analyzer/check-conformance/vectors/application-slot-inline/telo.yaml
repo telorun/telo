@@ -1,0 +1,29 @@
+kind: Telo.Application
+metadata: { name: ApplicationSlotInline }
+logging:
+  sinks:
+    - kind: Self.Sink
+      accepts:
+        kind: Telo.JsonSchema
+        schema:
+          type: object
+          properties:
+            line: { $ref: "telo://Self/Line" }
+            missing: { $ref: "telo://Self/Missing" }
+    - kind: Self.Store
+---
+kind: Telo.Definition
+metadata: { name: Sink }
+extends: Telo.LogSink
+controllers: ["pkg:cargo/acme-sink?local_path=./rust#sink"]
+schema: { type: object, properties: { accepts: { x-telo-ref: { kind: Telo.Type, use: schema } } } }
+---
+kind: Telo.Definition
+metadata: { name: Store }
+extends: Telo.Provider
+controllers: ["pkg:cargo/acme-store?local_path=./rust#store"]
+schema: { type: object }
+---
+kind: Telo.JsonSchema
+metadata: { name: Line }
+schema: { type: object }

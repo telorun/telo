@@ -5,7 +5,8 @@
 //! one module scope, a name two of the entry library's `reexport: true` imports both bring, and
 //! the role roster over every kind document it registers — an `extends:` no module kind may
 //! name, a chain reaching no role (a dependency's reported at the entry's import reaching it), the entry module's reference forms
-//! read through the registry, its own name, and a plain
+//! (`validate_reference_forms`), read over its flattened documents through the shapes announced, its
+//! own name, and a plain
 //! string left holding `${{` — the entry's own, and an imported library's at the entry's import
 //! reaching it, and the module documents' own blocks (`native:`, `sources:`, a library's
 //! `variables:` / `exports:`, the placement of file embeds, `reexport` on an Application's
@@ -17,7 +18,10 @@
 //! `kind:` — Node's `declarationKindFindings` — with a named type colliding with a kind's schema
 //! id, what the schema of its kind refuses in
 //! each of them and in a dependency's kind documents (`own_checks::own_schema_checks`), the inline
-//! declarations extraction leaves in place at a step or a slot (`validate_nested_inline`), a kind
+//! declarations extraction leaves in place at a step or a slot (`validate_nested_inline`), what
+//! stands at each reference slot, scope entry and step `invoke:` of the set's own declarations
+//! (`validate_references`), a name read out of its scope's reach (`validate_scope_reach`), what
+//! each reference to a named shape names (`named_shape_references`), a kind
 //! document declared as a scope member, the entry's and each imported library's
 //! (`validate_scoped_kind_documents`), and the
 //! kind-document stages (`document_findings`: `extends:`, a `base:` mapping
@@ -77,6 +81,8 @@ use crate::kind_annotation_findings::own_effective_schema;
 use crate::kind_declaration::{kind_declaration_of, Definition, ABSTRACT_KIND, DEFINITION_KIND};
 use crate::observing_slot::{observes_problems, OBSERVES_CODE};
 use crate::module_alias_scope::{definition_in_scope, TELO_BUILTIN_MODULE};
+use crate::library_declarations::LibraryDeclarations;
+use crate::named_shape_references::named_shape_reference_findings;
 use crate::named_shape_reading::{holds_expansion, NamedShapes};
 use crate::validate_referrer_rules::{
     validate_referrer_rule_declarations, InputTypeReading, ReferrerRuleDeclarationContext, REFERRER_RULE_INVALID,
@@ -126,8 +132,12 @@ use crate::validate_host_path_defaults::validate_library_host_path_defaults;
 use crate::value_depth::{held_values, landing_options};
 use crate::document_schema_depth_refusal::written_documents;
 use crate::validate_identifier_names::validate_identifier_names;
-use crate::validate_references::duplicate_name_diagnostics;
-use crate::validate_reference_forms::validate_reference_forms;
+use crate::duplicate_names::duplicate_name_diagnostics;
+use crate::reference_site_diagnostics::ReferenceSiteScope;
+use crate::validate_reference_forms::{validate_instance_reference_forms, FormPlaces};
+use crate::scope_members::ScopeMembers;
+use crate::validate_references::{validate_references, ReferenceFindings};
+use crate::validate_scope_reach::validate_scope_reach;
 use crate::validate_include_placement::validate_include_placement;
 use crate::validate_input_defaults::{validate_input_defaults, InputDefaultsScope};
 use crate::validate_library_blocks::library_block_diagnostics;
@@ -197,16 +207,26 @@ fn registered_analysis(
     diagnostics.extend(in_family("moduleDocuments", found.into_iter().flatten().cloned().collect()));
     diagnostics.extend(in_family("kindDocuments", role_diagnostics(graph, registration)));
     diagnostics.extend(in_family("templateBody", body_target_findings(registration)));
-    diagnostics.extend(validate_reference_forms(graph, registration));
     let announced = announced_shape_reader(graph, registration, &registered.flattened);
     let reach = DefinitionReferenceReach::new(&registration.registry, &registration.aliases, &registration.aliases_by_module, &announced);
+    let forms = validate_instance_reference_forms(
+        &registered.flattened,
+        &registration.registry,
+        &registration.aliases,
+        &registration.aliases_by_module,
+        &reach,
+    );
     let analyzed = analyzed_set(graph, registration, &reach, &registered.flattened);
+    let members = analyzed.as_ref().map(AnalyzedSet::scope_members);
     // Phase 2.6, silent while the named shapes are not read.
     if let (Some(analyzed), None) = (analyzed.as_ref(), announced.unread_reason()) {
         diagnostics.extend(register_named_shape_schemas(&registration.registry, &named_shape_registrations(graph, registration, analyzed)));
     }
-    let shapes = plain_shape_reader(graph, registration, analyzed.as_ref());
+    let shapes = plain_shape_reader(graph, registered, analyzed.as_ref());
     diagnostics.extend(declaration_kind_findings(graph, registered, analyzed.as_ref(), &reach, &shapes));
+    if let (Some(analyzed), Some(members)) = (analyzed.as_ref(), members.as_ref()) {
+        diagnostics.extend(reference_findings(graph, registered, analyzed, members, &shapes).diagnostics);
+    }
     diagnostics.extend(validate_identifier_names(graph));
     diagnostics.extend(validate_untagged_interpolation(graph));
     // The module documents' own blocks, in Node's order: native files, staged sources, the
@@ -251,7 +271,6 @@ fn registered_analysis(
     diagnostics.extend(validate_include_placement(documents));
     diagnostics.extend(in_family("moduleDocuments", library_block_diagnostics(documents)));
     diagnostics.extend(in_family("moduleDocuments", application_reexport_diagnostics(documents)));
-    let members = analyzed.as_ref().map(AnalyzedSet::scope_members);
     let gated = unreadable_module_refusals(unreadable_files);
     let deep_shapes = deep_shape_reports(documents, registration, analyzed.as_ref(), members.as_ref().map(|members| members as &dyn ScopeMemberIndex));
     let refusals = |d: &AnalysisDiagnostic, file: Option<&str>| {
@@ -260,9 +279,13 @@ fn registered_analysis(
         (!found.is_empty()).then_some(found)
     };
     let origins = analyzed.as_ref().map(AnalyzedSet::origins);
+    let refused = forms.findings.iter().filter_map(|finding| Some((finding.diagnostic.clone(), finding.site.clone()?))).collect();
+    let form_places = FormPlaces::new(refused, analyzed.iter().flat_map(|set| &set.roots));
+    diagnostics.extend(forms.findings.into_iter().map(|finding| finding.diagnostic));
     let placement = Placement::new(PlacementWorld {
         scope_members: members.as_ref().map(|members| members as &dyn ScopeMemberIndex),
         origins: origins.as_ref().map(|origins| origins as &dyn OriginIndex),
+        forms: Some(&form_places),
         refusals: Some(&refusals),
     });
     let order = FindingOrder::new(graph);
@@ -282,6 +305,25 @@ fn registered_analysis(
             .collect(),
         held_re_reports: held.into_iter().map(|finding| finding.diagnostic).filter(is_re_report).collect(),
     }
+}
+
+/// Phase 3, the names out of a scope's reach and the references to named shapes, over the analyzed
+/// set and the shapes it declares.
+fn reference_findings<'g>(
+    graph: &'g LoadedGraph,
+    registered: &RegisteredGraph<'g>,
+    analyzed: &AnalyzedSet,
+    members: &ScopeMembers,
+    shapes: &NamedShapeReader<'_, '_, 'g>,
+) -> ReferenceFindings {
+    let RegisteredGraph { registration, unread_inlines, .. } = registered;
+    let DefinitionRegistration { registry, aliases, aliases_by_module, .. } = registration;
+    let reach = DefinitionReferenceReach::new(registry, aliases, aliases_by_module, shapes);
+    let scope = ReferenceSiteScope::of(unread_inlines, analyzed, members, registry, aliases, aliases_by_module);
+    let mut found = validate_references(&scope, &reach, shapes);
+    found.extend(validate_scope_reach(&scope, &reach, &registration.root_modules));
+    found.extend(named_shape_reference_findings(&scope, &LibraryDeclarations::of(graph), shapes, &registration.root_modules));
+    found
 }
 
 /// The report of a named shape declared inside another declaration whose schema nests past the depth a
@@ -409,16 +451,20 @@ fn metadata_text<'v>(manifest: &'v Value, key: &str) -> Option<&'v str> {
 /// `plainShapeReader(allManifests)`: the named shapes of this one configuration, as the union's
 /// reader reads them — every declaration of the analyzed set (extractions and scope members
 /// included), every imported library's beside — the reader of the kind-document stages and of the
-/// inputs' defaults. Unread as [`announced_shape_reader`] is, and an id it does not hold of a
-/// module declaring a holder the set skipped is not read (`AnalyzedSet::holder_reach`).
+/// inputs' defaults. Unread as [`announced_shape_reader`] is, and so is an id it does not hold that
+/// a declaration left whole, of the set or of an imported library, may declare.
 fn plain_shape_reader<'r, 'a, 'g>(
     graph: &'g LoadedGraph,
-    registration: &'r DefinitionRegistration<'g>,
+    registered: &'r RegisteredGraph<'g>,
     analyzed: Option<&'a AnalyzedSet>,
 ) -> NamedShapeReader<'r, 'a, 'g> {
+    let mut undrawn = analyzed.map(AnalyzedSet::undrawn_names).unwrap_or_default();
+    for inline in &registered.unread_inlines {
+        undrawn.entry(inline.module.clone()).or_default().add_name(&inline.name, &inline.why);
+    }
     let declarations = analyzed.map(AnalyzedSet::declarations).unwrap_or_default();
-    shape_reader(graph, registration, declarations.into_iter().map(|declaration| (declaration.manifest, declaration.module, declaration.source)))
-        .with_holder_reach(analyzed.map(AnalyzedSet::holder_reach).unwrap_or_default())
+    shape_reader(graph, &registered.registration, declarations.into_iter().map(|declaration| (declaration.manifest, declaration.module, declaration.source)))
+        .with_undrawn_names(undrawn)
 }
 
 /// The reader of `declarations` — each with its declaring module and file — and the imported
@@ -995,7 +1041,11 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
-    use crate::assemble_analyzed_set::HolderUnread;
+    use crate::assemble_analyzed_set::{HolderUnread, SiteReferenceUnread};
+    use crate::reference_site_diagnostics::SiteUnread;
+    use crate::type_field_schema::TypeFieldUnread;
+    use crate::resolve_ref_sentinels::ReferenceUnread;
+    use crate::validate_reference_forms::{FormUnread, UnreadForm};
     use crate::kind_declaration::Synthesized;
     use crate::named_shape_reader::ShapeAnswer;
     use crate::own_checks::own_check_world::OwnSchemaUnread;
@@ -1233,7 +1283,7 @@ mod tests {
         let reach = DefinitionReferenceReach::new(&registration.registry, &registration.aliases, &registration.aliases_by_module, &announced);
         let set = analyzed_set(&graph, registration, &reach, &registered.flattened).expect("an analyzed set");
         register_named_shape_schemas(&registration.registry, &named_shape_registrations(&graph, registration, &set));
-        let shapes = plain_shape_reader(&graph, registration, Some(&set));
+        let shapes = plain_shape_reader(&graph, &registered, Some(&set));
         let importers = importers_by_module_of(&registered.plane.manifests, &registration.root_modules);
         let scope = DeclaredDefinitionScope {
             defs: &registration.registry,
@@ -1382,7 +1432,8 @@ mod tests {
         });
         for _ in 0..15 {
             let (case, codes) = answered.recv_timeout(std::time::Duration::from_secs(120)).expect("the analysis of each case finishes");
-            assert_eq!(codes, ["SCHEMA_IN_PLACE_CYCLE"], "{case}");
+            let expected: &[&str] = if case.contains("name: other") { &["SCHEMA_IN_PLACE_CYCLE", "INVALID_REFERENCE_FORM"] } else { &["SCHEMA_IN_PLACE_CYCLE"] };
+            assert_eq!(codes, expected, "{case}");
         }
     }
 
@@ -1698,6 +1749,248 @@ mod tests {
         analyzed_set(&graph, registration, &reach, &registered.flattened).expect("an analyzed set")
     }
 
+    /// The reference verdicts of the entry `/app/telo.yaml`, each as `<path>: <message>`, and each
+    /// place none is made of, as its path and why.
+    fn references(files: &[(&'static str, &'static str)]) -> (Vec<String>, Vec<(Option<String>, SiteUnread)>) {
+        let loader = ManifestLoader::new(vec![Box::new(Files(files.iter().copied().collect()))]);
+        let graph = load_graph(&loader, "/app/telo.yaml").expect("graph loads");
+        let registered = register_loaded_graph(&graph);
+        let registration = &registered.registration;
+        let announced = announced_shape_reader(&graph, registration, &registered.flattened);
+        let reach = DefinitionReferenceReach::new(&registration.registry, &registration.aliases, &registration.aliases_by_module, &announced);
+        let set = analyzed_set(&graph, registration, &reach, &registered.flattened).expect("an analyzed set");
+        let members = set.scope_members();
+        let shapes = plain_shape_reader(&graph, &registered, Some(&set));
+        let found = reference_findings(&graph, &registered, &set, &members, &shapes);
+        let message = |d: AnalysisDiagnostic| format!("{}: {}", d.data.and_then(|data| data.path).unwrap_or_default(), d.message);
+        (found.diagnostics.into_iter().map(message).collect(), found.unread.into_iter().map(|site| (site.path, site.why)).collect())
+    }
+
+    /// An application of a kind `Router` with two operation slots and steps, `rest` after it.
+    fn routed(rest: &str) -> &'static str {
+        Box::leak(
+            format!("kind: Telo.Application\nmetadata: {{ name: App }}\nimports: {{ Lib: ../lib }}\n---\nkind: Telo.Definition\nmetadata: {{ name: Router }}\nextends: Telo.Operation\nschema: {{ type: object, properties: {{ handler: {{ x-telo-ref: {{ kind: Telo.Operation, use: call }} }}, other: {{ x-telo-ref: {{ kind: Telo.Operation, use: call }} }} }} }}\n---\n{rest}").into_boxed_str(),
+        )
+    }
+
+    const NOTHING_EXPORTED: &str = "kind: Telo.Library\nmetadata: { name: Lib }\n";
+
+    /// A name of a scoped `Telo.Import` is left unread (3b-7c), so nothing is said of it, while a
+    /// name nothing declares is a miss.
+    #[test]
+    fn says_nothing_of_a_reference_resolution_left_unread() {
+        let app = routed("kind: Telo.Sequence\nmetadata: { name: main }\nwith:\n  - { kind: Telo.Import, metadata: { name: Inner }, source: ../lib }\n  - { kind: Self.Router, metadata: { name: member }, handler: !ref Inner.gone }\nsteps:\n  - { name: scoped, invoke: !ref Inner.gone }\n  - { name: miss, invoke: !ref gone }\n");
+        let (found, unread) = references(&[("/app/telo.yaml", app), ("/lib/telo.yaml", NOTHING_EXPORTED)]);
+        assert_eq!(found, ["steps[1].invoke: Telo.Sequence/main: step invoke at 'steps[1].invoke' → resource 'gone' not found"]);
+        let scoped = || SiteUnread::Reference(SiteReferenceUnread::Unresolved(ReferenceUnread::ScopedImport));
+        assert_eq!(unread, [(Some("handler".to_string()), scoped()), (Some("steps[0].invoke".to_string()), scoped())]);
+    }
+
+    /// A name a declaration left whole writes inline is not said to be missing, at a slot and at a
+    /// step alike, while any other name is.
+    #[test]
+    fn says_nothing_of_a_miss_beside_a_declaration_left_whole() {
+        let files = |branch: &str| {
+            let app = routed(&format!("kind: Telo.NeedType\nmetadata: {{ name: Db }}\nfields: {{ url: {{ type: string }} }}\n---\nkind: Telo.Definition\nmetadata: {{ name: Plain }}\nextends: Telo.Type\nschema: {{ type: object, required: [url] }}\n---\nkind: Telo.Definition\nmetadata: {{ name: Holder }}\nextends: Telo.Operation\nschema: {{ type: object, properties: {{ handler: {{ anyOf: [{{ x-telo-ref: {{ kind: Telo.Operation, use: call }} }}, {{ $ref: 'telo://Self/{branch}' }}] }} }} }}\n---\nkind: Self.Holder\nmetadata: {{ name: holder }}\nhandler: {{ kind: Self.Router, metadata: {{ name: drawn }} }}\n---\nkind: Self.Router\nmetadata: {{ name: router }}\nhandler: !ref drawn\n---\nkind: Telo.Sequence\nmetadata: {{ name: main }}\nsteps: [{{ name: call, invoke: !ref drawn }}, {{ name: miss, invoke: !ref gone }}]\n"));
+            [("/app/telo.yaml", app), ("/lib/telo.yaml", NOTHING_EXPORTED)]
+        };
+        let gone = ["steps[1].invoke: Telo.Sequence/main: step invoke at 'steps[1].invoke' → resource 'gone' not found"];
+        let (found, unread) = references(&files("Plain"));
+        assert_eq!(found, gone);
+        assert_eq!(unread, []);
+        let (found, unread) = references(&files("Db"));
+        assert_eq!(found, gone);
+        let undrawn = |path: &str| (Some(path.to_string()), SiteUnread::UndrawnNames(HolderUnread::ValueBranch(Synthesized::NeedType)));
+        let holder = (Some("handler".to_string()), SiteUnread::ValueBranch(Synthesized::NeedType));
+        assert_eq!(unread, [holder, undrawn("handler"), undrawn("steps[0].invoke")]);
+    }
+
+    /// Node resolves the name it generates for an unnamed declaration as any other, so one of a
+    /// declaration left whole (3e-20) is not said to be missing either: a slot's by its keys, a step's
+    /// by the kind running the body and the step's path, the body's field ending in digits or not, one
+    /// beneath by both.
+    #[test]
+    fn says_nothing_of_a_name_generated_beneath_a_declaration_left_whole() {
+        let app = routed("kind: Telo.NeedType\nmetadata: { name: Db }\nfields: { url: { type: string } }\n---\nkind: Telo.Definition\nmetadata: { name: Holder }\nextends: Telo.Operation\nschema: { type: object, properties: { target: { anyOf: [{ x-telo-ref: { kind: Telo.Operation, use: call } }, { $ref: 'telo://Self/Db' }] } } }\n---\nkind: Self.Holder\nmetadata: { name: holder }\ntarget:\n  kind: Telo.Sequence\n  steps:\n    - name: guarded\n      if: !cel \"true\"\n      then: [{ name: go, invoke: { kind: Self.Router, handler: { kind: Self.Router } } }]\n---\nkind: Telo.Sequence\nmetadata: { name: main }\nsteps:\n  - { name: a, invoke: !ref holder_target }\n  - { name: b, invoke: !ref SequenceHolderTargetSteps0Then0Go }\n  - { name: c, invoke: !ref SequenceHolderTargetSteps0Then0Go_handler }\n  - { name: d, invoke: !ref holder_other }\n  - { name: e, invoke: !ref SequenceHolderTargetSteps1Then0Go }\n  - { name: f, invoke: !ref Steps2QSteps20Stop }\n---\nkind: Telo.Definition\nmetadata: { name: Steps2 }\nextends: Telo.Operation\nschema: { type: object, properties: { steps2: { type: array, items: { $ref: 'telo://manifest#/$defs/Step' } }, handler: { anyOf: [{ x-telo-ref: { kind: Telo.Operation, use: call } }, { $ref: 'telo://Self/Db' }] } } }\n---\nkind: Self.Steps2\nmetadata: { name: q }\nhandler: { kind: Self.Router }\nsteps2: [{ name: stop, invoke: { kind: Self.Router } }]\n");
+        let (found, unread) = references(&[("/app/telo.yaml", app), ("/lib/telo.yaml", NOTHING_EXPORTED)]);
+        let missing = |step: usize, name: &str| format!("steps[{step}].invoke: Telo.Sequence/main: step invoke at 'steps[{step}].invoke' → resource '{name}' not found");
+        assert_eq!(found, [missing(3, "holder_other"), missing(4, "SequenceHolderTargetSteps1Then0Go")]);
+        let undrawn = |step: usize| (Some(format!("steps[{step}].invoke")), SiteUnread::UndrawnNames(HolderUnread::ValueBranch(Synthesized::NeedType)));
+        let holder = |path: &str| (Some(path.to_string()), SiteUnread::ValueBranch(Synthesized::NeedType));
+        assert_eq!(unread, [holder("target"), holder("handler"), undrawn(0), undrawn(1), undrawn(2), undrawn(5)]);
+    }
+
+    /// A step is judged, as a slot is, only in a declaration with a name, the empty text included.
+    #[test]
+    fn judges_no_step_of_a_declaration_with_no_name() {
+        let app = routed("kind: Telo.Sequence\nmetadata: {}\nsteps: [{ name: a, invoke: !ref gone }, { name: b, invoke: { x: 1 } }]\n---\nkind: Telo.Sequence\nmetadata: { name: \"\" }\nsteps: [{ name: a, invoke: !ref lost }]\n");
+        let (found, unread) = references(&[("/app/telo.yaml", app), ("/lib/telo.yaml", NOTHING_EXPORTED)]);
+        assert_eq!(found, ["steps[0].invoke: Telo.Sequence/: step invoke at 'steps[0].invoke' → resource 'lost' not found"]);
+        assert_eq!(unread, []);
+    }
+
+    /// A shape a declaration left whole (3e-20) writes inline is not read, whatever names it: a
+    /// contract the model of a value declares, and a schema reaching it in a library that forwards
+    /// nothing. A shape nothing writes is missing beside it.
+    #[test]
+    fn says_nothing_of_a_shape_written_in_a_declaration_left_whole() {
+        const HOLDS_A_SHAPE: &str = "kind: Telo.NeedType\nmetadata: { name: Db }\nfields: { url: { type: string } }\n---\nkind: Telo.Definition\nmetadata: { name: Shaped }\nextends: Telo.Operation\nschema: { type: object, properties: { shape: { x-telo-ref: { kind: Telo.Type, use: schema } }, target: { anyOf: [{ x-telo-ref: { kind: Telo.Operation, use: call } }, { $ref: 'telo://Self/Db' }] } } }\n---\nkind: Self.Shaped\nmetadata: { name: shaped }\ntarget: { kind: Telo.Value, value: 1 }\nshape: { kind: Telo.JsonSchema, metadata: { name: Drawn }, schema: { type: object, required: [url] } }\n";
+        let need = || HolderUnread::ValueBranch(Synthesized::NeedType);
+        let app = routed(&format!("{HELD_TO_A_MODEL}{HOLDS_A_SHAPE}---\nkind: Telo.Sequence\nmetadata: {{ name: reads }}\ninputType: !ref Drawn\nsteps: []\n---\nkind: Self.Holder\nmetadata: {{ name: holder }}\nmodel: !ref reads\nvalue: {{}}\n"));
+        let (found, unread) = references(&[("/app/telo.yaml", app), ("/lib/telo.yaml", NOTHING_EXPORTED)]);
+        assert_eq!(found, Vec::<String>::new());
+        assert_eq!(unread.last(), Some(&(Some("value".to_string()), SiteUnread::InstanceShape(TypeFieldUnread::UndrawnNames(need())))));
+
+        let library: &'static str = Box::leak(format!("{NOTHING_EXPORTED}---\n{HOLDS_A_SHAPE}").into_boxed_str());
+        let app = routed("kind: Telo.Definition\nmetadata: { name: Priced }\nextends: Telo.Operation\ninputType: Drawn\nschema: { type: object, properties: { drawn: { $ref: 'telo://Lib/Drawn' }, gone: { $ref: 'telo://Lib/Gone' } } }\n");
+        let files = [("/app/telo.yaml", app), ("/lib/telo.yaml", library)];
+        let (found, unread) = references(&files);
+        assert_eq!(found, ["schema.properties.gone.$ref: Telo.Definition/Priced: schema $ref 'telo://Lib/Gone' resolves to module 'Lib', which declares no Telo.Type named 'Gone'."]);
+        let shape = SiteUnread::Reach(ReachUnread::Shape(Unread::HolderReach(Box::new(need()))));
+        assert_eq!(unread, [(Some("schema.properties.drawn.$ref".to_string()), shape), (Some("inputType".to_string()), SiteUnread::UndrawnNames(need()))]);
+        assert_eq!(messages(&files, "SCHEMA_COMPILE_ERROR"), ["Telo.Definition/Priced: definition schema failed to compile: can't resolve reference telo:Lib/Gone from id #"]);
+    }
+
+    /// An author's own `metadata` key is data, whatever a library's inline declarations are told by
+    /// while its documents are selected.
+    #[test]
+    fn keeps_an_authors_metadata_key_beside_a_named_inline_declaration() {
+        let library = "kind: Telo.Library\nmetadata: { name: Lib }\nexports: { resources: [marked, outer, inner] }\n---\nkind: Telo.Definition\nmetadata: { name: Router }\nextends: Telo.Operation\nschema: { type: object, properties: { handler: { x-telo-ref: { kind: Telo.Operation, use: call } } } }\n---\nkind: Self.Router\nmetadata: { name: marked, xTeloNamedInline: 0 }\n---\nkind: Self.Router\nmetadata: { name: outer }\nhandler: { kind: Self.Router, metadata: { name: inner } }\n";
+        let app = routed("kind: Self.Router\nmetadata: { name: router }\nhandler: !ref Lib.marked\nother: !ref Lib.inner\n");
+        let files = [("/app/telo.yaml", app), ("/lib/telo.yaml", library)];
+        assert_eq!(references(&files), (Vec::new(), Vec::new()));
+        let set = analyzed(&files);
+        assert_eq!(root_named(&set, "marked")["metadata"]["xTeloNamedInline"], 0);
+        assert_eq!(root_named(&set, "outer")["handler"]["source"], "inner");
+    }
+
+    /// A kind `Holder` whose `value` is held to what `model` declares at its `inputType`.
+    const HELD_TO_A_MODEL: &str = "kind: Telo.Definition\nmetadata: { name: Holder }\nextends: Telo.Operation\nschema: { type: object, properties: { model: { x-telo-ref: { kind: Telo.Operation, use: call } }, value: { x-telo-schema-from: model/inputType } } }\n---\n";
+
+    /// A shape named in a scope's member is that scope's own, whatever the module declares under its
+    /// name.
+    #[test]
+    fn holds_a_value_to_the_shape_of_the_scope_its_model_stands_in() {
+        let app = routed(&format!("{HELD_TO_A_MODEL}kind: Telo.JsonSchema\nmetadata: {{ name: Order }}\nschema: {{ type: object, required: [outer] }}\n---\nkind: Telo.Sequence\nmetadata: {{ name: main }}\nwith:\n  - {{ kind: Telo.JsonSchema, metadata: {{ name: Order }}, schema: {{ type: object, required: [inner] }} }}\n  - {{ kind: Telo.Sequence, metadata: {{ name: member }}, inputType: !ref Order, steps: [] }}\n  - {{ kind: Self.Holder, metadata: {{ name: inside }}, model: !ref member, value: {{}} }}\nsteps: [{{ name: call, invoke: !ref inside }}]\n"));
+        let (found, unread) = references(&[("/app/telo.yaml", app), ("/lib/telo.yaml", NOTHING_EXPORTED)]);
+        assert_eq!(found, ["value: Self.Holder/inside: 'value' does not match the schema 'member' declares at '/inputType': / is missing required property 'inner'"]);
+        assert_eq!(unread, []);
+    }
+
+    /// Where the shape a model declares is not read (3d-17), nothing is said of the value: its kind
+    /// is no answer in its place.
+    #[test]
+    fn says_nothing_of_a_value_held_to_a_shape_that_is_not_read() {
+        let app = routed(&format!("{HELD_TO_A_MODEL}kind: Telo.Definition\nmetadata: {{ name: Columns }}\nextends: Telo.Type\nschema: {{ type: object, properties: {{ columns: {{ type: object }} }}, x-telo-synthesized-schema: {{ from: /columns }} }}\n---\nkind: Self.Columns\nmetadata: {{ name: Row }}\ncolumns: {{}}\n---\nkind: Telo.Sequence\nmetadata: {{ name: reads }}\ninputType: !ref Row\nsteps: []\n---\nkind: Self.Holder\nmetadata: {{ name: holder }}\nmodel: !ref reads\nvalue: {{}}\n"));
+        let (found, unread) = references(&[("/app/telo.yaml", app), ("/lib/telo.yaml", NOTHING_EXPORTED)]);
+        assert_eq!(found, Vec::<String>::new());
+        assert_eq!(unread, [(Some("value".to_string()), SiteUnread::InstanceShape(TypeFieldUnread::DerivedShape))]);
+    }
+
+    /// A shape a library's choice declares (3e-19) is not said to be missing, while one its documents
+    /// do not write is.
+    #[test]
+    fn says_nothing_of_a_shape_a_library_chooses() {
+        let library = "kind: Telo.Library\nmetadata: { name: Lib }\nvariables: { flag: { type: boolean } }\nexports: { resources: [Price] }\n---\n!if\nmetadata: { name: Price }\nif: !cel 'variables.flag'\nthen: { kind: Telo.JsonSchema, schema: { type: object } }\n";
+        let app = routed("kind: Telo.Definition\nmetadata: { name: Priced }\nextends: Telo.Operation\nschema: { type: object, properties: { price: { $ref: 'telo://Lib/Price' } } }\n");
+        let (found, unread) = references(&[("/app/telo.yaml", app), ("/lib/telo.yaml", library)]);
+        let at = Some("schema.properties.price.$ref".to_string());
+        assert_eq!((found, unread), (Vec::new(), vec![(at.clone(), SiteUnread::Reference(SiteReferenceUnread::ChosenExport))]));
+        let (found, unread) = references(&[("/app/telo.yaml", app), ("/lib/telo.yaml", NOTHING_EXPORTED)]);
+        assert_eq!(found, [format!("{}: Telo.Definition/Priced: schema $ref 'telo://Lib/Price' resolves to module 'Lib', which declares no Telo.Type named 'Price'.", at.unwrap())]);
+        assert_eq!(unread, []);
+    }
+
+    /// A function where a callable abstract is named may fit it by its signature, which is not read
+    /// (3c-11); at a slot of another role it is a mismatch.
+    #[test]
+    fn says_nothing_of_a_function_where_a_callable_abstract_is_named() {
+        let app = routed("kind: Telo.Abstract\nmetadata: { name: Judge }\nextends: Telo.Callable\nparams: [{ name: value, schema: { type: string } }]\nreturns: { schema: { type: boolean } }\n---\nkind: Telo.Function\nmetadata: { name: isBlank }\nparams: [{ name: value, schema: { type: string } }]\nreturns: { schema: { type: boolean } }\nbody: !cel \"value == ''\"\n---\nkind: Telo.Definition\nmetadata: { name: Judged }\nextends: Telo.Operation\nschema: { type: object, properties: { judge: { x-telo-ref: { kind: Self.Judge, use: dependency } } } }\n---\nkind: Self.Judged\nmetadata: { name: judged }\njudge: !ref isBlank\n---\nkind: Self.Router\nmetadata: { name: router }\nhandler: !ref isBlank\n");
+        let (found, unread) = references(&[("/app/telo.yaml", app), ("/lib/telo.yaml", NOTHING_EXPORTED)]);
+        assert_eq!(found, ["handler: Self.Router/router: reference at 'handler' → 'Telo.Function' extends 'Telo.Callable', not 'Telo.Operation'"]);
+        assert_eq!(unread, [(Some("judge".to_string()), SiteUnread::Signature)]);
+    }
+
+    /// An expression at a slot is not judged (3c-9); a tag no engine evaluates, and a bare
+    /// `self.<path>` forward, is held to the slot as any value is.
+    #[test]
+    fn judges_a_tag_at_a_slot_only_where_no_expression_stands_there() {
+        for (value, judged) in [("!cel '1'", false), ("!interpolate 'a'", false), ("!literal 'a'", true), ("!cel 'self.other'", true)] {
+            let app = routed(&format!("kind: Self.Router\nmetadata: {{ name: router }}\nhandler: {value}\n"));
+            let (found, unread) = references(&[("/app/telo.yaml", app), ("/lib/telo.yaml", NOTHING_EXPORTED)]);
+            let refused = "handler: Self.Router/router: the value at 'handler' is not one this slot accepts. It takes !ref <name> naming a resource of a kind extending Telo.Operation; or an inline declaration { kind: <a kind extending Telo.Operation>, … }.";
+            let expected = if judged { (vec![refused.to_string()], Vec::new()) } else { (Vec::new(), vec![(Some("handler".to_string()), SiteUnread::Computed)]) };
+            assert_eq!((found, unread), expected, "{value}");
+        }
+    }
+
+    /// An export a library's choice declares (3e-19) is one this analysis does not hold, where one
+    /// it writes inline at a slot is an export as any other and one it does not write is a miss.
+    #[test]
+    fn says_nothing_of_an_export_it_does_not_hold() {
+        let library = "kind: Telo.Library\nmetadata: { name: Lib }\nvariables: { flag: { type: boolean } }\nexports: { resources: [chosen, inner, gone] }\n---\nkind: Telo.Definition\nmetadata: { name: Router }\nextends: Telo.Operation\nschema: { type: object, properties: { handler: { x-telo-ref: { kind: Telo.Operation, use: call } } } }\n---\nkind: Self.Router\nmetadata: { name: outer }\nhandler: { kind: Self.Router, metadata: { name: inner } }\n--- !if\nmetadata: { name: chosen }\nif: !cel \"variables.flag\"\nthen: { kind: Self.Router }\nelse: { kind: Self.Router }\n";
+        let app = routed("kind: Self.Router\nmetadata: { name: router }\nhandler: !ref Lib.chosen\nother: !ref Lib.inner\n---\nkind: Telo.Sequence\nmetadata: { name: main }\nsteps: [{ name: chosen, invoke: !ref Lib.chosen }, { name: inner, invoke: !ref Lib.inner }, { name: gone, invoke: !ref Lib.gone }]\n");
+        let (found, unread) = references(&[("/app/telo.yaml", app), ("/lib/telo.yaml", library)]);
+        assert_eq!(found, ["steps[2].invoke: Telo.Sequence/main: step invoke at 'steps[2].invoke' → 'Lib.gone' is not an exported instance of module 'Lib' (reference a declared instance, not a kind)"]);
+        let chosen = || SiteUnread::Reference(SiteReferenceUnread::ChosenExport);
+        let at = |path: &str, why| (Some(path.to_string()), why);
+        assert_eq!(unread, [at("handler", chosen()), at("steps[0].invoke", chosen())]);
+    }
+
+    /// What a library exports and writes inline in a declaration left whole (3e-20) may be the export
+    /// named, so nothing is said of it, while one it does not write, and one it writes and does not
+    /// export, is a miss.
+    #[test]
+    fn says_nothing_of_an_export_written_in_a_declaration_left_whole() {
+        let library = "kind: Telo.Library\nmetadata: { name: Lib }\nexports: { resources: [inner, gone] }\n---\nkind: Telo.NeedType\nmetadata: { name: Db }\nfields: { url: { type: string } }\n---\nkind: Telo.Definition\nmetadata: { name: Holder }\nextends: Telo.Operation\nschema: { type: object, properties: { handler: { anyOf: [{ x-telo-ref: { kind: Telo.Operation, use: call } }, { $ref: 'telo://Self/Db' }] } } }\n---\nkind: Self.Holder\nmetadata: { name: outer }\nhandler: { kind: Telo.Value, metadata: { name: inner }, value: { kind: Telo.Value, metadata: { name: kept }, value: 1 } }\n";
+        let app = routed("kind: Self.Router\nmetadata: { name: router }\nhandler: !ref Lib.inner\nother: !ref Lib.gone\n---\nkind: Self.Router\nmetadata: { name: second }\nhandler: !ref Lib.kept\n");
+        let (found, unread) = references(&[("/app/telo.yaml", app), ("/lib/telo.yaml", library)]);
+        assert_eq!(
+            found,
+            [
+                "other: Self.Router/router: reference at 'other' → 'Lib.gone' is not exported by module 'Lib' (add it to exports.resources)",
+                "handler: Self.Router/second: reference at 'handler' → 'Lib.kept' is not exported by module 'Lib' (add it to exports.resources)"
+            ]
+        );
+        assert_eq!(unread, [(Some("handler".to_string()), SiteUnread::InlineExport(HolderUnread::ValueBranch(Synthesized::NeedType)))]);
+    }
+
+    /// Hides what a refused `__ref` key causes — at its slot, and in the declaration drawn out of it
+    /// — and nothing a refused `{ kind, name }` causes.
+    #[test]
+    fn hides_what_a_refused_marker_causes_and_nothing_a_legacy_form_does() {
+        let codes = |handler: &str| -> Vec<String> {
+            let app = routed(&format!("kind: Telo.Definition\nmetadata: {{ name: Store }}\nextends: Telo.Provider\n---\nkind: Self.Router\nmetadata: {{ name: router }}\nhandler: {handler}\n"));
+            let loader = ManifestLoader::new(vec![Box::new(Files([("/app/telo.yaml", app), ("/lib/telo.yaml", NOTHING_EXPORTED)].into_iter().collect()))]);
+            let found = analyze(&load_graph(&loader, "/app/telo.yaml").expect("graph loads"));
+            found.into_iter().filter_map(|d| d.code).filter(|code| code != "KIND_IMPLEMENTATION_MISSING").collect()
+        };
+        assert_eq!(codes("{ __ref: true, kind: Self.Store, name: gone }"), ["INVALID_REFERENCE_FORM"]);
+        assert_eq!(codes("{ __ref: false, kind: Self.Absent }"), ["INVALID_REFERENCE_FORM"]);
+        assert_eq!(codes("{ kind: Self.Store, name: gone }"), ["INVALID_REFERENCE_FORM", "REFERENCE_KIND_MISMATCH", "UNRESOLVED_REFERENCE"]);
+    }
+
+    /// A resource whose reach is not read (3d-16) is skipped whole by the form check, what no slot
+    /// names included, and recorded.
+    #[test]
+    fn records_a_resource_whose_reference_forms_are_not_read() {
+        let forms = |parent: &str| {
+            let app = routed(&format!("kind: Telo.KeyedTranslations\nmetadata: {{ name: Texts }}\nkeys: {{}}\n---\nkind: Telo.Definition\nmetadata: {{ name: Child }}\nextends: {parent}\nschema: {{ type: object, properties: {{ handler: {{ x-telo-ref: {{ kind: Telo.Operation, use: call }} }} }} }}\n---\nkind: Self.Child\nmetadata: {{ name: child }}\nhandler: router\ndata: {{ kind: Self.Router, name: router }}\n"));
+            let loader = ManifestLoader::new(vec![Box::new(Files([("/app/telo.yaml", app), ("/lib/telo.yaml", NOTHING_EXPORTED)].into_iter().collect()))]);
+            let graph = load_graph(&loader, "/app/telo.yaml").expect("graph loads");
+            let registered = register_loaded_graph(&graph);
+            let DefinitionRegistration { registry, aliases, aliases_by_module, .. } = &registered.registration;
+            let shapes = announced_shape_reader(&graph, &registered.registration, &registered.flattened);
+            let reach = DefinitionReferenceReach::new(registry, aliases, aliases_by_module, &shapes);
+            let found = validate_instance_reference_forms(&registered.flattened, registry, aliases, aliases_by_module, &reach);
+            let paths: Vec<_> = found.findings.into_iter().map(|finding| (finding.diagnostic.data.and_then(|data| data.path).unwrap_or_default(), finding.site.is_some())).collect();
+            (paths, found.unread)
+        };
+        assert_eq!(forms("Telo.Operation"), (vec![("handler".to_string(), false), ("data".to_string(), false)], Vec::new()));
+        let why = FormUnread::Reach(ReachUnread::SynthesizedKind(Synthesized::KeyedTranslations));
+        assert_eq!(forms("Self.Texts"), (Vec::new(), vec![UnreadForm { resource: "Self.Child/child".to_string(), path: None, why }]));
+    }
+
     fn root_named<'s>(set: &'s AnalyzedSet, name: &str) -> &'s Value {
         set.roots.iter().find(|root| name_of(root) == Some(name)).expect("declared")
     }
@@ -1739,7 +2032,7 @@ mod tests {
         let announced = announced_shape_reader(&graph, registration, &registered.flattened);
         let reach = DefinitionReferenceReach::new(&registration.registry, &registration.aliases, &registration.aliases_by_module, &announced);
         let analyzed = analyzed_set(&graph, registration, &reach, &registered.flattened);
-        match plain_shape_reader(&graph, registration, analyzed.as_ref()).answer(id) {
+        match plain_shape_reader(&graph, &registered, analyzed.as_ref()).answer(id) {
             ShapeAnswer::NotRead(why) => Some(why),
             ShapeAnswer::Present(_) | ShapeAnswer::Absent => None,
         }

@@ -1,0 +1,121 @@
+{
+  "diagnostics": [
+    {
+      "severity": 1,
+      "code": "REFERENCE_KIND_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Referenced: 'inputType.properties.thing' names 'thing', a Telo.Value, which is not a named shape, so it constrains nothing. Reference a `Telo.JsonSchema` or another named shape, or write the schema inline.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Referenced"
+        },
+        "filePath": "telo.yaml",
+        "path": "inputType.properties.thing"
+      },
+      "range": {
+        "start": {
+          "line": 11,
+          "character": 53
+        },
+        "end": {
+          "line": 11,
+          "character": 58
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "REFERENCE_KIND_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Telo.Definition/Referenced: 'outputType' names 'thing', a Telo.Value, which is not a named shape, so it constrains nothing. Reference a `Telo.JsonSchema` or another named shape, or write the schema inline.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Definition",
+          "name": "Referenced"
+        },
+        "filePath": "telo.yaml",
+        "path": "outputType"
+      },
+      "range": {
+        "start": {
+          "line": 12,
+          "character": 12
+        },
+        "end": {
+          "line": 12,
+          "character": 17
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "REFERENCE_KIND_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Telo.Function/total: 'params[0].schema' names 'thing', a Telo.Value, which is not a named shape, so it constrains nothing. Reference a `Telo.JsonSchema` or another named shape, or write the schema inline.",
+      "data": {
+        "resource": {
+          "kind": "Telo.Function",
+          "name": "total"
+        },
+        "filePath": "telo.yaml",
+        "path": "params[0].schema",
+        "quotedPlace": [
+          {
+            "before": "Telo.Function/total: '",
+            "after": "' names 'thing', a Telo.Value, which is not a named shape, so it constrains nothing. Reference a `Telo.JsonSchema` or another named shape, or write the schema inline.",
+            "place": "params[0].schema",
+            "from": 0,
+            "path": "params[0].schema",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 16,
+          "character": 37
+        },
+        "end": {
+          "line": 16,
+          "character": 42
+        }
+      }
+    },
+    {
+      "severity": 1,
+      "code": "REFERENCE_KIND_MISMATCH",
+      "source": "telo-analyzer",
+      "message": "Telo.JsonSchema/Order: 'schema.properties.thing' names 'thing', a Telo.Value, which is not a named shape, so it constrains nothing. Reference a `Telo.JsonSchema` or another named shape, or write the schema inline.",
+      "data": {
+        "resource": {
+          "kind": "Telo.JsonSchema",
+          "name": "Order"
+        },
+        "filePath": "telo.yaml",
+        "path": "schema.properties.thing",
+        "quotedPlace": [
+          {
+            "before": "Telo.JsonSchema/Order: '",
+            "after": "' names 'thing', a Telo.Value, which is not a named shape, so it constrains nothing. Reference a `Telo.JsonSchema` or another named shape, or write the schema inline.",
+            "place": "schema.properties.thing",
+            "from": 0,
+            "path": "schema.properties.thing",
+            "form": "dotted"
+          }
+        ]
+      },
+      "range": {
+        "start": {
+          "line": 22,
+          "character": 50
+        },
+        "end": {
+          "line": 22,
+          "character": 55
+        }
+      }
+    }
+  ],
+  "runFails": "[ERR_MANIFEST_VALIDATION_FAILED] Manifest validation failed\n  [REFERENCE_KIND_MISMATCH] Telo.Definition/Referenced: 'inputType.properties.thing' names 'thing', a Telo.Value, which is not a named shape, so it constrains nothing. Reference a `Telo.JsonSchema` or another named shape, or write the schema inline.\n  [REFERENCE_KIND_MISMATCH] Telo.Definition/Referenced: 'outputType' names 'thing', a Telo.Value, which is not a named shape, so it constrains nothing. Reference a `Telo.JsonSchema` or another named shape, or write the schema inline.\n  [REFERENCE_KIND_MISMATCH] Telo.Function/total: 'params[0].schema' names 'thing', a Telo.Value, which is not a named shape, so it constrains nothing. Reference a `Telo.JsonSchema` or another named shape, or write the schema inline.\n  [REFERENCE_KIND_MISMATCH] Telo.JsonSchema/Order: 'schema.properties.thing' names 'thing', a Telo.Value, which is not a named shape, so it constrains nothing. Reference a `Telo.JsonSchema` or another named shape, or write the schema inline."
+}

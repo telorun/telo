@@ -1,0 +1,42 @@
+kind: Telo.Application
+metadata: { name: ArgumentMapApp }
+---
+kind: Telo.Definition
+metadata: { name: Router }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-router?local_path=./rust#router"]
+schema:
+  type: object
+  required: [always]
+  properties:
+    undeclared: { x-telo-ref: { kind: Telo.Operation, use: call, inputs: /absent } }
+    omitted: { x-telo-ref: { kind: Telo.Operation, use: call, inputs: /inputs } }
+    inputs: { type: object }
+    required: { x-telo-ref: { kind: Telo.Operation, use: call, inputs: /always } }
+    always: { type: object }
+    literal: { x-telo-ref: { kind: Telo.Operation, use: call, inputs: /defaulted } }
+    defaulted: { type: object, default: {} }
+    routes:
+      type: array
+      items:
+        type: object
+        properties:
+          handler: { x-telo-ref: { kind: Telo.Operation, use: call, inputs: /with } }
+          with: { type: object, default: [] }
+---
+kind: Telo.Definition
+metadata: { name: Pipeline }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-pipeline?local_path=./rust#pipeline"]
+schema:
+  type: object
+  properties:
+    stages:
+      type: array
+      x-telo-topology-role: steps
+      items:
+        type: object
+        properties:
+          name: { type: string }
+          run: { x-telo-topology-role: invoke, x-telo-ref: { kind: Telo.Executable, use: call, inputs: /arguments } }
+          arguments: { type: object, x-telo-topology-role: inputs }

@@ -2,10 +2,11 @@
 //! Mirrors `../../../nodejs/src/controllers/module/module-controller.ts`.
 //!
 //! Order is the whole content of this file: imports resolve first (their
-//! exported instances are reference targets), then kinds register, then `!ref`
-//! sentinels resolve through the scopes they are written in and the module
-//! (`module_references.rs`), then resources are created. Creating before
-//! resolving would hand a controller a sentinel; the Node kernel gets the same
+//! exported instances are reference targets), then kinds register, then the
+//! resources' reference forms are read and `!ref` sentinels resolve through the
+//! scopes they are written in and the module (`module_references.rs`), then
+//! resources are created, each refused while it holds a sentinel resolution left.
+//! Creating before resolving would hand a controller a sentinel; the Node kernel gets the same
 //! ordering from its multi-pass init loop, which this kernel does not need
 //! because nothing here can defer.
 
@@ -14,30 +15,19 @@ use std::rc::Rc;
 
 use serde_json::Value;
 use telorun_sdk_core::manifest_path::append_concrete_key;
-use telo_templating::{
-    expansion_tag_of, parse_ref_source, ref_sentinel_source, ref_sentinel_verdict, ParsedRef, RefVerdict,
-    SPLICE_KEY,
-};
-use telo_analyzer::system_kinds::{is_module_document, skips_reference_forms, DEFINITION, JSON_SCHEMA};
+use telo_templating::{expansion_tag_of, ref_sentinel_source, ref_sentinel_verdict, RefVerdict, SPLICE_KEY};
+use telo_analyzer::system_kinds::{is_module_document, DEFINITION, JSON_SCHEMA};
 use telo_analyzer::export_duplicates::{export_duplicate_code, export_duplicate_sentence, export_duplicates};
 use telo_analyzer::export_entries::parse_export_entry;
 use telo_analyzer::reexport_selection::{
     library_reexports, reexport_duplicate_code, reexport_duplicate_sentence, LibraryReexports,
 };
-use telo_analyzer::kind_spelling::print_kind;
 use telo_analyzer::inline_imports::IMPORT;
-use telo_analyzer::schema_validation::SCHEMA_NESTING_EXCEEDED;
-use telo_analyzer::{
-    declares_name_field, find_invalid_reference_forms, find_unresolved_sentinels, kind_of, name_of,
-    nesting_exceeded_slot_message, reference_form_message, runtime_code_of, target_reference_forms, ReferenceForm,
-    ReferenceFormFindings, RESOLVED_REFERENCE_MARKER,
-};
-use telo_analyzer::definition_reference_reach::ReachUnread;
-use telo_analyzer::resolve_ref_sentinels::{as_resolved_ref, ReferenceUnread, UnreadReference};
-use telo_analyzer::value_schema_walk::{render_value_path, PathSegment};
+use telo_analyzer::resolve_ref_sentinels::UnreadReference;
+use telo_analyzer::{kind_of, name_of};
 
 use crate::controllers::module::import_controller::import_spec;
-use crate::controllers::module::module_references::{resolve_module_references, ModuleReach, ReferenceWorld};
+use crate::controllers::module::module_references::{refuse_unresolved_references, resolve_module_references, ModuleReach, ReferenceWorld};
 
 /// The built-in document a need type is declared with.
 const NEED_TYPE: &str = "Telo.NeedType";
@@ -65,19 +55,13 @@ use crate::resolve_include_sentinels::{resolve_include_sentinels, IncludeCache};
 use crate::resource_context::create_resource;
 use crate::runtime_registry::ControllerPolicy;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum ModuleRole {
-    /// Loaded directly: the load refused one that is not a `Telo.Application`.
-    Root,
-    /// Reached through an import: the graph refused a target that is not a `Telo.Library`.
-    Import,
-}
-
 pub struct LoadedModule {
     pub context: Rc<ModuleContext>,
-    /// Every document in the file, with `!ref` sentinels resolved. The root's
+    /// Every document in the file, with each `!ref` sentinel that names something resolved. The root's
     /// first document carries `targets:`.
     pub documents: Vec<Value>,
+    /// The sentinels of `documents` resolution left unread, each refused where it is consumed.
+    pub unread_references: Vec<UnreadReference>,
 }
 
 pub fn load_module(
@@ -85,7 +69,6 @@ pub fn load_module(
     references: &ReferenceWorld,
     path: &str,
     policy: ControllerPolicy,
-    role: ModuleRole,
 ) -> Result<LoadedModule, KernelError> {
     let module = env.module(path)?;
     let loaded = &module.owner;
@@ -182,19 +165,20 @@ pub fn load_module(
         refuse_slot_role_problems(document, name, &|kind| context.resolve_kind(kind).ok().map(|definition| definition.role.clone()))?;
     }
 
-    read_reference_forms(&context, &mut documents, role)?;
     let reach = ModuleReach::of(&context, references);
+    let normalized = reach.normalized(&documents[1..]);
+    // The load's analysis refused the entry's own forms, and said nothing where it reads none.
+    reach.read_reference_forms(&mut documents[1..], &normalized)?;
     // A shape is read where it is written: this kernel creates none as a resource.
-    for (holder, declaration) in reach.named_inline_declarations(&documents[1..]).into_iter().filter(|(_, each)| kind_of(each) != Some(JSON_SCHEMA)) {
+    for (holder, declaration) in ModuleReach::named_inline_declarations(&documents[1..], &normalized).into_iter().filter(|(_, each)| kind_of(each) != Some(JSON_SCHEMA)) {
         declared_in.push(declared_in[holder + 1]);
         documents.push(declaration);
     }
     resolve_declared_kinds(&context, &documents)?;
     let unread = resolve_module_references(&context, &reach, &mut documents);
-    reject_leftover_references(&context, &documents, &unread)?;
 
     let mut includes = IncludeCache::new();
-    for (document, declared_in) in documents.iter_mut().zip(&declared_in).skip(1) {
+    for (index, (document, declared_in)) in documents.iter_mut().zip(&declared_in).enumerate().skip(1) {
         // Owned, because reading the kind borrows the document that the embed
         // resolution below rewrites in place.
         let Some(kind) = kind_of(document).map(str::to_owned) else {
@@ -213,6 +197,7 @@ pub fn load_module(
             let name = resource_name(document, declared_in)?;
             let label = format!("{kind}/{name}");
             compile_sentinels(Owner { label: &label, source: declared_in }, document, "", &[])?;
+            refuse_unresolved_references(&context, (index, document), document, &[], &unread)?;
         }
         // Embedded files are read here, immediately before the resource is
         // built, so a marker never reaches a controller and the schema below
@@ -243,7 +228,7 @@ pub fn load_module(
         }
     }
 
-    Ok(LoadedModule { context, documents })
+    Ok(LoadedModule { context, documents, unread_references: unread })
 }
 
 /// Module-doc fields this kernel does not implement, and what each would need.
@@ -408,210 +393,6 @@ fn reject_cel_environments(documents: &[Value], source: &str) -> Result<(), Kern
         ));
     }
     Ok(())
-}
-
-/// Mark an imported library's legacy `{ kind, name }` at its reference slots as
-/// the reference it means, before `!ref` resolution writes the marker itself, and
-/// refuse an author-written `__ref` key there, and a slot whose value branch could
-/// not finish validating its value — what the Node kernel's import does with a
-/// library's documents, the slots first. The entry's own module is refused for
-/// each by the load's analysis (`INVALID_REFERENCE_FORM`, `SCHEMA_NESTING_EXCEEDED`),
-/// before any module is created.
-fn read_reference_forms(
-    context: &ModuleContext,
-    documents: &mut [Value],
-    role: ModuleRole,
-) -> Result<(), KernelError> {
-    if role == ModuleRole::Root {
-        return Ok(());
-    }
-    let kind_declares_name = |written: &str| {
-        context
-            .resolve_kind(written)
-            .ok()
-            .filter(|definition| definition.manifest.get("extends").is_none())
-            .map(|definition| declares_name_field(definition.manifest.get("schema").unwrap_or(&Value::Null)))
-    };
-    let mut unfinished = Vec::new();
-    let mut refused = None;
-    for document in documents.iter_mut() {
-        let Some(kind) = kind_of(document).map(str::to_owned) else {
-            continue;
-        };
-        if skips_reference_forms(&kind) {
-            continue;
-        }
-        let shown = context
-            .resolve_kind(&kind)
-            .map(|definition| print_kind(&definition.kind, None, Some(&kind)))
-            .unwrap_or_else(|_| kind.clone());
-        let label = format!("{shown}/{}", name_of(document).unwrap_or("<unnamed>"));
-        let found = if is_module_document(&kind) {
-            ReferenceFormFindings { forms: target_reference_forms(document, &kind_declares_name), unfinished: Vec::new() }
-        } else {
-            let Some(schema) = context
-                .resolve_kind(&kind)
-                .ok()
-                .and_then(|definition| definition.manifest.get("schema").cloned())
-            else {
-                continue;
-            };
-            find_invalid_reference_forms(document, &schema, &kind_declares_name)
-        };
-        unfinished.extend(found.unfinished.iter().map(|slot| nesting_exceeded_slot_message(&label, slot)));
-        for invalid in found.forms {
-            if invalid.form == ReferenceForm::Object {
-                if let Some(Value::Object(object)) = document.pointer_mut(&invalid.pointer) {
-                    object.insert(RESOLVED_REFERENCE_MARKER.to_string(), Value::Bool(true));
-                }
-                continue;
-            }
-            refused.get_or_insert_with(|| format!("{label}: {}", reference_form_message(&invalid)));
-        }
-    }
-    if !unfinished.is_empty() {
-        return Err(KernelError::new(runtime_code_of(SCHEMA_NESTING_EXCEEDED), unfinished.join("\n")));
-    }
-    if let Some(message) = refused {
-        return Err(KernelError::new("ERR_INVALID_REFERENCE_FORM", message));
-    }
-    Ok(())
-}
-
-/// Fail on a `!ref` resolution left as written, once it has run over every
-/// document: one it left unread (`unread`) as a construct this kernel cannot
-/// read yet, any other as a miss. Swept for explicitly because this kernel
-/// resolves no name on demand, as Node's scopes do.
-fn reject_leftover_references(
-    context: &ModuleContext,
-    documents: &[Value],
-    unread: &[UnreadReference],
-) -> Result<(), KernelError> {
-    for (index, document) in documents.iter().enumerate() {
-        for unresolved in find_unresolved_sentinels(document) {
-            return Err(match unread.iter().find(|each| each.resource == index && slash_path(&each.keys) == unresolved.path) {
-                Some(each) => unread_reference_error(context, document, &each.keys, &unresolved.source, &each.why),
-                None => unresolved_reference_error(context, &unresolved.path, &unresolved.source),
-            });
-        }
-        // Held until 3b-7b3: the shared resolver, as Node's, resolves `!ref <module name>` to the
-        // module document, which this kernel creates no instance for; refused as a miss, as before.
-        if let Some(path) = find_module_reference(document, &context.name) {
-            return Err(KernelError::resource_not_found(format!(
-                "'{}' at '{path}': the `!ref` there names module '{}' itself, which is no resource",
-                context.source, context.name
-            )));
-        }
-    }
-    Ok(())
-}
-
-/// The path of the first resolved reference naming the module document itself.
-fn find_module_reference(value: &Value, module: &str) -> Option<String> {
-    fn walk(value: &Value, module: &str, path: &mut Vec<String>) -> Option<String> {
-        if let Some(found) = as_resolved_ref(value) {
-            if is_module_document(found.kind) && found.name == module {
-                return Some(path.join("/"));
-            }
-        }
-        let children: Vec<(String, &Value)> = match value {
-            Value::Object(map) => map.iter().map(|(key, child)| (key.clone(), child)).collect(),
-            Value::Array(items) => items.iter().enumerate().map(|(index, child)| (index.to_string(), child)).collect(),
-            _ => return None,
-        };
-        for (key, child) in children {
-            path.push(key);
-            let found = walk(child, module, path);
-            path.pop();
-            if found.is_some() {
-                return found;
-            }
-        }
-        None
-    }
-    walk(value, module, &mut Vec::new())
-}
-
-/// `keys` as the slash-joined path the leftover sweep reports.
-fn slash_path(keys: &[PathSegment]) -> String {
-    keys.iter()
-        .map(|key| match key {
-            PathSegment::Key(key) => key.clone(),
-            PathSegment::Index(index) => index.to_string(),
-        })
-        .collect::<Vec<_>>()
-        .join("/")
-}
-
-/// A `!ref` the resolver did not read, and why: a construct this kernel cannot read yet.
-fn unread_reference_error(
-    context: &ModuleContext,
-    document: &Value,
-    keys: &[PathSegment],
-    source: &str,
-    why: &ReferenceUnread,
-) -> KernelError {
-    let kind = kind_of(document).unwrap_or("<no kind>");
-    let shown = context
-        .resolve_kind(kind)
-        .map(|definition| print_kind(&definition.kind, None, Some(kind)))
-        .unwrap_or_else(|_| kind.to_string());
-    let label = format!("{shown}/{}", name_of(document).unwrap_or("<unnamed>"));
-    let reason = match why {
-        ReferenceUnread::HolderReach(ReachUnread::SynthesizedKind(_)) => {
-            "a declaration enclosing it is of a kind whose schema this kernel does not derive, so the scopes it may declare are not read"
-        }
-        ReferenceUnread::HolderReach(ReachUnread::Shape(_)) => {
-            "a declaration enclosing it reaches a named shape this kernel does not read, so the scopes it may declare are not read"
-        }
-        ReferenceUnread::ScopedImport => "it names a `Telo.Import` declared as a scope member, whose exports this kernel does not resolve",
-    };
-    KernelError::new(
-        "ERR_UNSUPPORTED_MANIFEST_FEATURE",
-        format!("`{label}`: field `{}` holds `!ref {source}`, which this kernel cannot resolve: {reason}", render_value_path(keys)),
-    )
-}
-
-/// Explain an unresolved `!ref` in terms of what the author can act on.
-///
-/// A cross-module name is routed through `exported_resource` so the answer names
-/// the module's actual exports; that distinction is the whole difference between
-/// "check the spelling" and "the module declares it but does not export it".
-fn unresolved_reference_error(
-    context: &ModuleContext,
-    path: &str,
-    source: &str,
-) -> KernelError {
-    let at = format!("'{}' at '{path}'", context.source);
-    // Read through the `!ref` engine, never by splitting the text here; a text
-    // outside the grammar was refused at load, so a refusal names it whole.
-    let parsed = match parse_ref_source(source) {
-        RefVerdict::Parsed(parsed) => parsed,
-        RefVerdict::Refusal { .. } => ParsedRef { alias: None, name: source.to_string(), indexes: vec![] },
-    };
-    let alias = parsed.alias.as_deref().filter(|alias| *alias != "Self");
-    let name = parsed.name.as_str();
-
-    match alias {
-        None => KernelError::resource_not_found(format!(
-            "{at}: `!ref {source}` names no resource declared in module '{}'",
-            context.name
-        )),
-        Some(alias) => match context.imports.get(alias) {
-            // The import exists, so let it answer with its own export list —
-            // "declared but not exported" and "misspelled" need different fixes.
-            Some(import) => match import.exported_resource(name) {
-                Ok(_) => KernelError::resource_not_found(format!(
-                    "{at}: `!ref {source}` did not resolve, though import '{alias}' exports '{name}'"
-                )),
-                Err(err) => KernelError::new(err.code.clone(), format!("{at}: {}", err.message)),
-            },
-            None => KernelError::resource_not_found(format!(
-                "{at}: `!ref {source}` names import alias '{alias}', which module '{}' does not declare",
-                context.name
-            )),
-        },
-    }
 }
 
 /// Every `Telo.Import` document of `module`'s files — desugared or authored — created as the

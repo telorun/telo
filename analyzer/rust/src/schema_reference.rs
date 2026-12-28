@@ -571,7 +571,7 @@ mod tests {
     use super::*;
     use crate::named_shape_reading::NamedShapes;
     use crate::reference_chains::{
-        across, application_of, as_shapes, chain, demanding, diamond, each_on_a_default_stack, findings_of, lattice, library_of, on_a_default_stack, reexports_of, ring, ChainForm, CHAIN_FORMS,
+        across, application_of, as_shapes, chain, demanding, diamond, each_on_a_default_stack, findings_of, lattice, library_of, on_a_default_stack, reexports_of, refused_slots_of, ring, ChainForm, CHAIN_FORMS,
     };
     use crate::schema_validation::{cel_value_of, SchemaValidation, SchemaValidationConfiguration};
     use crate::validate_resource_rules::Place;
@@ -598,7 +598,7 @@ mod tests {
     }
 
     /// Each converted reader over a schema and a value of it.
-    const READERS: [(&str, Read); 27] = [
+    const READERS: [(&str, Read); 28] = [
         ("reference_reach", |schema, _| drop(crate::reference_reach::reach_of_schema(schema))),
         ("declared_reach", |schema, _| {
             let (root, shapes) = as_shapes(schema);
@@ -611,6 +611,7 @@ mod tests {
             }
         }),
         ("slot_call_sites", |schema, value| drop(crate::derived_slots::slot_call_sites(value, schema))),
+        ("argument_map_default_problems", |schema, _| drop(crate::argument_map_default::argument_map_default_problems(schema))),
         ("library_reexports", |schema, _| drop(reexports_of(schema))),
         ("read_position", |schema, value| {
             let place = crate::value_schema_walk::SchemaPlace::root_of(&schema["properties"]["v"], None);
@@ -694,7 +695,7 @@ mod tests {
             drop(crate::passes_slot::passes_problems(schema, "'Kind'", &reading));
         }),
         ("idempotent_inputs", |schema, _| drop(crate::idempotent_input::idempotent_inputs_of(schema, None))),
-        ("reference_forms", |schema, value| drop(crate::validate_reference_forms::find_invalid_reference_forms(value, schema, &|_| None))),
+        ("reference_forms", |schema, value| drop(refused_slots_of(schema, value))),
         ("reported_host_paths", |schema, _| {
             let registry = crate::definition_registry::DefinitionRegistry::new();
             let shapes = crate::named_shape_reader::NamedShapeReader::new(&registry, Vec::new(), library_of(&HashMap::new(), false));
@@ -736,11 +737,13 @@ mod tests {
     const VALIDATING: [&str; 2] = ["validation", "validate_with_shapes"];
 
     /// Those telling apart the runs of union branches leading to a slot.
-    const ALTERNATIVES: [&str; 5] = ["reference_reach", "declared_reach", "reach_sites", "slot_call_sites", "library_reexports"];
+    const ALTERNATIVES: [&str; 7] =
+        ["reference_reach", "declared_reach", "reach_sites", "reference_forms", "slot_call_sites", "library_reexports", "argument_map_default_problems"];
 
     /// Those telling apart the ways through a group of definitions leading to each other: a reach by
     /// what each closes on, a placeholder until it is of as many parts as any is built of.
-    const TELLING_CYCLES: [&str; 5] = ["reference_reach", "reach_sites", "slot_call_sites", "cel_placeholder_for_schema", "fits_a_default"];
+    const TELLING_CYCLES: [&str; 7] =
+        ["reference_reach", "reach_sites", "reference_forms", "slot_call_sites", "cel_placeholder_for_schema", "fits_a_default", "argument_map_default_problems"];
 
     fn member(node: &Arc<JsonValue>, name: &str) -> Option<Arc<JsonValue>> {
         let JsonValue::Object(members) = &**node else { return None };
@@ -858,6 +861,62 @@ mod tests {
     #[test]
     fn the_analysis_costs_what_its_chain_of_shapes_is_long() {
         gate_analysis(|schema, value| drop(findings_of(application_of(schema, true, value))));
+    }
+
+    /// The bytes an analysis of an application of a kind `Op` and a provider `Store`, `rest` after
+    /// them, allocates.
+    fn application_cost(rest: &str) -> u64 {
+        let kinds = "kind: Telo.Definition\nmetadata: { name: Op }\nextends: Telo.Operation\nschema: { type: object, properties: { next: { x-telo-ref: { kind: Telo.Operation, use: call } } } }\n---\nkind: Telo.Definition\nmetadata: { name: Store }\nextends: Telo.Provider\nschema: { type: object }";
+        let before = ALLOCATED.with(Cell::get);
+        drop(findings_of(format!("kind: Telo.Application\nmetadata: {{ name: App }}\n---\n{kinds}\n---\n{rest}")));
+        ALLOCATED.with(Cell::get) - before
+    }
+
+    fn listed(count: usize, entry: impl Fn(usize) -> String) -> String {
+        (0..count).map(|at| format!("  - {}\n", entry(at))).collect()
+    }
+
+    /// What one resource of a set is read for beside the others costs what is written. A declaration
+    /// drawn out of a scope's steps holds every name of the scope, so members and steps together
+    /// make their product, and no more.
+    #[test]
+    fn the_analysis_costs_what_its_resources_write() {
+        type Written = fn(usize) -> String;
+        let scoped: Written = |count| {
+            let members = listed(count, |at| format!("{{ kind: Self.Op, metadata: {{ name: member{at} }} }}"));
+            format!("kind: Telo.Sequence\nmetadata: {{ name: main }}\nwith:\n{members}steps:\n{}", listed(count, |at| format!("{{ name: s{at}, invoke: {{ kind: Self.Op }} }}")))
+        };
+        let mismatched: Written = |count| {
+            format!("kind: Self.Store\nmetadata: {{ name: store }}\n---\nkind: Telo.Sequence\nmetadata: {{ name: main }}\nsteps:\n{}", listed(count, |at| format!("{{ name: s{at}, invoke: !ref store }}")))
+        };
+        let one_model: Written = |count| {
+            let kind = "kind: Telo.Definition\nmetadata: { name: Held }\nextends: Telo.Operation\nschema: { type: object, properties: { model: { x-telo-ref: { kind: Telo.Operation, use: call } }, value: { x-telo-schema-from: model/inputType } } }";
+            let properties: String = (0..count).map(|at| format!("    p{at}: {{ type: string }}\n")).collect();
+            let held: String = (0..count).map(|at| format!("---\nkind: Self.Held\nmetadata: {{ name: held{at} }}\nmodel: !ref main\nvalue: {{}}\n")).collect();
+            format!("{kind}\n---\nkind: Telo.Sequence\nmetadata: {{ name: main }}\nsteps: []\ninputType:\n  type: object\n  properties:\n{properties}{held}")
+        };
+        let rows: Written = |count| {
+            let kind = "kind: Telo.Definition\nmetadata: { name: Held }\nextends: Telo.Operation\nschema: { type: object, properties: { rows: { type: array, items: { type: object, properties: { model: { x-telo-ref: { kind: Telo.Operation, use: call } }, value: { x-telo-schema-from: model/inputType } } } } } }";
+            let rows = listed(count, |_| "{ model: !ref main, value: {} }".to_string());
+            // What the resource writes beside its sites, which each of them would walk again.
+            let notes = vec!["0"; 20 * count].join(", ");
+            format!("{kind}\n---\nkind: Telo.Sequence\nmetadata: {{ name: main }}\nsteps: []\ninputType: {{ type: object }}\n---\nkind: Self.Held\nmetadata: {{ name: held }}\nnotes: [{notes}]\nrows:\n{rows}")
+        };
+        let one_shape: Written = |count| {
+            let kind = "kind: Telo.Definition\nmetadata: { name: Held }\nextends: Telo.Operation\nschema: { type: object, properties: { model: { x-telo-ref: { kind: Telo.Operation, use: call } }, value: { x-telo-schema-from: model/inputType } } }";
+            let properties: String = (0..count).map(|at| format!("    p{at}: {{ type: string }}\n")).collect();
+            let held: String = (0..count)
+                .map(|at| format!("---\nkind: Telo.Sequence\nmetadata: {{ name: model{at} }}\nsteps: []\ninputType: !ref shape\n---\nkind: Self.Held\nmetadata: {{ name: held{at} }}\nmodel: !ref model{at}\nvalue: {{}}\n"))
+                .collect();
+            format!("{kind}\n---\nkind: Telo.JsonSchema\nmetadata: {{ name: shape }}\nschema:\n  type: object\n  properties:\n{properties}{held}")
+        };
+        on_a_default_stack(move || {
+            // Twice the size is at most this much, in halves, of what half of it is.
+            for (name, written, least, halves) in [("scoped", scoped, 100, 10), ("mismatched", mismatched, 400, 5), ("one model", one_model, 100, 5), ("rows", rows, 200, 5), ("one shape", one_shape, 100, 5)] {
+                let costs = [1, 2, 4].map(|times| application_cost(&written(least * times)));
+                assert!(costs.windows(2).all(|pair| 2 * pair[1] <= halves * pair[0]), "{name}: {costs:?} bytes");
+            }
+        });
     }
 
     /// A definition is read once however many ways lead to it at one place, whatever those declare,

@@ -5,26 +5,29 @@
 //! the scope it is declared in and the scopes it declares ([`DeclarationScopes`]). Node files a
 //! member by object identity; here a member is known by the token its collection stamps on it,
 //! and a top-level holder by its place in the set. The declarations placed in a member's scope
-//! (`declareInScopeOf` / `declareInScope`, the forward views 3d-18), the scope-member lookup by
-//! name, the names out of a declaration's reach, the scoped imports a holder holds and the walk
-//! of a declaration's own expressions are owed to 3b-7b3, 3d-18 and 3b-7c.
+//! (`declareInScopeOf` / `declareInScope`, the forward views) are owed to 3d-18; the scope-member
+//! lookup by name (`scopeMemberNamed`) and the scoped imports a holder holds, both reading scoped
+//! `Telo.Import`s, to 3b-7c.
 //!
 //! A holder whose reach is not read (`ReachUnread`) collects none of its members and is recorded
 //! (`UnreadHolder`), so a reader answering "none" for its module answers unread
 //! (`assemble_analyzed_set`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
+use telo_templating::is_tagged_sentinel;
 use telorun_sdk_core::manifest_path::join_concrete_path;
 
 use crate::assemble_analyzed_set::UnreadHolder;
 use crate::definition_reference_reach::DefinitionReferenceReach;
+use crate::definition_registration::truthy;
 use crate::forwarded_declaration::is_forwarded_declaration;
 use crate::normalize_inline_resources::{value_at, value_at_mut, Location};
 use crate::placement::{FindingPlace, ScopeMemberIndex, WrittenInside};
+use crate::schema_reference::{count_walk_steps, PathId, SharedPaths};
 use crate::scope_address::{scope_address, ScopeAddress, ScopeSite};
-use crate::scope_declarations::{declared_scopes, is_scope_member, DeclaredScope};
+use crate::scope_declarations::{declared_scopes, is_scope_member, outside_scopes_of, DeclaredScope};
 use crate::system_kinds::{is_kind_document_or_import, is_module_document};
 use crate::types::DiagnosticResource;
 use crate::value_schema_walk::PathSegment;
@@ -187,6 +190,75 @@ impl<'a> ScopeMembers<'a> {
         }
         self.by_token.get(source).copied()
     }
+
+    /// The scopes around `declaration` it is created outside of: its own recorded ones and those of
+    /// each holder it is a member of, the innermost declaring a name winning it.
+    pub fn outside_scopes_around<'s>(&'s self, declaration: &'s Value) -> OutsideScopes<'s> {
+        let mut scopes: Vec<&Value> = outside_scopes_of(declaration).iter().rev().collect();
+        let mut member = self.member_of(declaration);
+        while let Some(each) = member {
+            scopes.extend(value_at(self.roots, &each.holder).map(outside_scopes_of).into_iter().flatten().rev());
+            member = self.by_place.get(&each.holder).copied();
+        }
+        OutsideScopes(scopes)
+    }
+}
+
+/// The scopes a declaration is created outside of, the innermost first.
+pub struct OutsideScopes<'s>(Vec<&'s Value>);
+
+impl<'s> OutsideScopes<'s> {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The scope declaring each of `names` that one declares.
+    pub fn declaring<'n>(&self, names: impl IntoIterator<Item = &'n str>) -> HashMap<&'n str, &'s Value> {
+        let mut asked: HashSet<&str> = names.into_iter().collect();
+        let mut found = HashMap::new();
+        for scope in &self.0 {
+            if asked.is_empty() {
+                break;
+            }
+            for name in scope.get("names").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+                count_walk_steps(1);
+                if let Some(name) = asked.take(name) {
+                    found.insert(name, *scope);
+                }
+            }
+        }
+        found
+    }
+}
+
+/// Every tagged value of `declaration` that `keep` keeps, with its place, but none a scope member
+/// writes: those are the member's own. Mirrors `walkOwnCelExpressions`.
+pub fn own_tagged_values<'v>(declaration: &'v Value, scopes: &dyn DeclarationScopes, keep: &dyn Fn(&Value) -> bool) -> Vec<(Vec<PathSegment>, &'v Value)> {
+    let mut paths: SharedPaths<PathSegment> = SharedPaths::default();
+    let mut found = Vec::new();
+    let mut pending: Vec<(PathId, &Value)> = vec![(PathId::ROOT, declaration)];
+    while let Some((at, value)) = pending.pop() {
+        if is_tagged_sentinel(value) {
+            if keep(value) {
+                found.push((paths.segments(at), value));
+            }
+            continue;
+        }
+        match value {
+            Value::Array(items) => {
+                for (index, item) in items.iter().enumerate().filter(|(_, item)| scopes.member_address(item).is_none()) {
+                    pending.push((paths.extend(at, PathSegment::Index(index)), item));
+                }
+            }
+            Value::Object(map) if !truthy(map.get("__compiled")) => {
+                for (key, item) in map {
+                    pending.push((paths.extend(at, PathSegment::Key(key.clone())), item));
+                }
+            }
+            _ => {}
+        }
+    }
+    found
 }
 
 /// Where the declarations of one analysis stand in its scopes: what Node reads off the identity

@@ -1,0 +1,20 @@
+kind: Telo.Application
+metadata: { name: NestedStepApp }
+targets: [!ref main]
+---
+kind: Telo.Definition
+metadata: { name: Greeter }
+extends: Telo.Operation
+controllers: ["pkg:cargo/acme-greeter?local_path=./rust#greeter"]
+---
+kind: Self.Greeter
+metadata: { name: greeter }
+---
+kind: Telo.Sequence
+metadata: { name: main }
+steps:
+  - name: branch
+    if: true
+    then:
+      - { name: greet, invoke: { kind: Self.Greeter, name: greeter } }
+      - { name: marked, invoke: { __ref: true, kind: Self.Greeter, name: nowhere } }

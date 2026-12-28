@@ -1,14 +1,15 @@
 //! The execution scopes one resource declares — the `x-telo-scope` arrays it holds — read off the
 //! concrete sites of its kind's reach. A PARTIAL twin of `../../nodejs/src/scope-declarations.ts`:
 //! the declared scopes, which place a scope encloses, its members, and the scopes an extracted
-//! declaration is written inside and not created in. The CEL scope a read sees
-//! (`celScopeHolder`, `celScopeAt`) is owed to 3c-9, the out-of-reach sentence to 3b-7b3 and the
-//! scope reads, which the annotation-reads table holds, to 3e-19.
+//! declaration is written inside and not created in, with what a reader of one's name is told. The
+//! CEL scope a read sees (`celScopeHolder`, `celScopeAt`) is owed to 3c-9 and the scope reads,
+//! which the annotation-reads table holds, to 3e-19.
 
 use serde_json::{json, Value};
 use telo_templating::ref_sentinel_source;
 
 use crate::definition_reference_reach::Site;
+use crate::kind_spelling::printed_kind_in;
 use crate::resolved_reference::is_inline_declaration;
 use crate::resource_rule::pointer_segments;
 use crate::scope_annotation::read_scope_annotation;
@@ -100,13 +101,19 @@ pub fn outside_scope(owner_kind: &str, owner_name: &str, field: &str, names: Vec
     json!({ "ownerKind": owner_kind, "ownerName": owner_name, "field": field, "names": names })
 }
 
+/// Why `name`, declared in `scope` ([`outside_scope`]), is out of reach of a declaration of module
+/// `reader`.
+pub fn out_of_reach_sentence(name: &str, scope: &Value, reader: Option<&str>) -> String {
+    let text = |key: &str| scope.get(key).and_then(Value::as_str).unwrap_or_default();
+    let (owner, field) = (text("ownerName"), text("field"));
+    format!(
+        "'{name}' is declared in '{field}:' of {}/{owner}, but this inline declaration is created where '{owner}' is declared, outside that scope. \
+         Declare it under '{field}:' with a name of its own and point at it with '!ref'.",
+        printed_kind_in(text("ownerKind"), reader)
+    )
+}
+
 /// The scopes recorded as out of reach for an extracted declaration.
-pub fn outside_scopes_of(manifest: &Value) -> Vec<Value> {
-    manifest
-        .get("metadata")
-        .and_then(|metadata| metadata.get("xTeloOrigin"))
-        .and_then(|origin| origin.get("outsideScopes"))
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default()
+pub fn outside_scopes_of(manifest: &Value) -> &[Value] {
+    manifest.pointer("/metadata/xTeloOrigin/outsideScopes").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default()
 }
